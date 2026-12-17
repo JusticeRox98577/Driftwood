@@ -16,6 +16,7 @@
         tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Voice copilot: skip the speech upload when there is no validated network (CopilotStt). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

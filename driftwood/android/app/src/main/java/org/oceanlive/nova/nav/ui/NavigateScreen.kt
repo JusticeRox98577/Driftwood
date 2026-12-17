@@ -350,7 +350,32 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
         } else {
             Text("Search in Park, or ask Driftwood to navigate.", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Lead)
         }
-        ui.error?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Lead) }
+        // no position for planning: why, and the button that fixes it (also before a plan, when it's already clear)
+        val inspect = LocalInspectionMode.current
+        var liveGps by remember { mutableStateOf(org.oceanlive.nova.nav.GpsState.OK) }
+        if (!inspect) {
+            LaunchedEffect(Unit) {
+                while (true) {
+                    liveGps = withContext(Dispatchers.IO) {
+                        // access granted meanwhile (the car's ADB at start, Android's settings): ask for updates again
+                        if (!org.oceanlive.nova.nav.NavLocation.registered && org.oceanlive.nova.nav.GpsStatus.hasPermission(context))
+                            org.oceanlive.nova.nav.NavLocation.refresh(context)
+                        org.oceanlive.nova.nav.GpsStatus.state(context)
+                    }
+                    delay(3000)
+                }
+            }
+            org.oceanlive.nova.ui.OnResume {
+                // back from Android's location settings or app info: ask for updates again and go on with the plan
+                val st = org.oceanlive.nova.nav.GpsStatus.state(context)
+                liveGps = st
+                if (ui.gps != null && (st == org.oceanlive.nova.nav.GpsState.OK || st == org.oceanlive.nova.nav.GpsState.NO_FIX_YET) &&
+                    ui.gps != org.oceanlive.nova.nav.GpsState.NO_FIX_YET) NavSession.retry(context)
+            }
+        }
+        val gpsShown = ui.gps ?: liveGps.takeIf { it == org.oceanlive.nova.nav.GpsState.NO_PERMISSION || it == org.oceanlive.nova.nav.GpsState.LOCATION_OFF }
+        if (gpsShown != null && !inspect) GpsCard(gpsShown) { liveGps = it }
+        if (ui.gps == null) ui.error?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Lead) }
         val list: List<Pair<String, NavPlace>> = if (results.isNotEmpty()) results.map { "" to it }
             else places.first.map { "★" to it } + places.second.map { "" to it }
         // three at most while moving, no scrolling (driver distraction rules)
@@ -362,6 +387,70 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
             searchNote?.let { Text(it, color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary) }
         }
         for ((mark, p) in shown) PlaceRow(mark, p, if (results.isNotEmpty()) org.oceanlive.nova.nav.PlaceList.conflictLabel(p, results) else null) { go(p) }
+    }
+}
+
+/**
+ * No position for planning, and the fix: location access (the car's ADB first, else Android's own dialog), location
+ * on (the car's ADB first, else Android's location settings), or another try when there's no fix yet. [onState]
+ * gets the state after a fix was tried.
+ */
+@Composable
+private fun GpsCard(state: org.oceanlive.nova.nav.GpsState, onState: (org.oceanlive.nova.nav.GpsState) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var note by remember(state) { mutableStateOf<String?>(null) }
+    fun after() {
+        val st = org.oceanlive.nova.nav.GpsStatus.state(context)
+        onState(st)
+        if (st != org.oceanlive.nova.nav.GpsState.NO_PERMISSION && st != org.oceanlive.nova.nav.GpsState.LOCATION_OFF) NavSession.retry(context)
+        else org.oceanlive.nova.nav.NavLocation.refresh(context)
+    }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.any { it }) { note = null; after() }
+        else note = "Android didn't give Driftwood location access. Allow it in Android's Settings: Apps, Driftwood, Permissions, Location."
+    }
+    Column(Modifier.fillMaxWidth().glass(org.oceanlive.nova.ui.rounded(22.dp), NovaColors.GlassDark).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        org.oceanlive.nova.nav.GpsStatus.message(state)?.let {
+            Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Lead, fontWeight = FontWeight.SemiBold)
+        }
+        val why = when (state) {
+            org.oceanlive.nova.nav.GpsState.NO_PERMISSION -> "Navigate needs the car's position to plan a route."
+            org.oceanlive.nova.nav.GpsState.LOCATION_OFF -> "Navigate needs the GPS to plan a route and guide you."
+            else -> null
+        }
+        why?.let { Text(it, color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary) }
+        note?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Secondary) }
+        val label = org.oceanlive.nova.nav.GpsStatus.action(state) ?: return@Column
+        NavButton(if (busy) "Asking the car…" else label, true) {
+            if (busy) return@NavButton
+            when (state) {
+                org.oceanlive.nova.nav.GpsState.NO_PERMISSION -> { busy = true; scope.launch {
+                    // the car's ADB grants it with no dialog; elsewhere (or when it doesn't answer) Android asks
+                    val r = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.Grants.grantLocation(context) }
+                    busy = false
+                    if (r == null) after()
+                    else runCatching {
+                        ask.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                    }.onFailure { note = "Allow location in Android's Settings: Apps, Driftwood, Permissions." }
+                } }
+                org.oceanlive.nova.nav.GpsState.LOCATION_OFF -> { busy = true; scope.launch {
+                    val on = withContext(Dispatchers.IO) {
+                        org.oceanlive.nova.nav.LiveMap.enableGpsOverAdb(context) && org.oceanlive.nova.nav.GpsStatus.gpsEnabled(context)
+                    }
+                    busy = false
+                    if (on) after()
+                    else runCatching {
+                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }.onFailure { note = "Turn on location in Android's Settings: Security & location, Location." }
+                } }
+                else -> NavSession.retry(context)
+            }
+        }
     }
 }
 
@@ -412,7 +501,15 @@ private fun Preview(ui: NavUi, parked: Boolean) {
             fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val r = ui.route
         val opt = ui.options.getOrNull(ui.selected)
-        if (r == null) Text("Planning the route…", color = NovaColors.Muted, fontFamily = Body, fontSize = 18.sp)
+        if (r == null && ui.gpsWaitMs != null) {
+            // no fix yet: how long so far, out of the ~45 s planning waits
+            val waited = ui.gpsWaitMs
+            Text(org.oceanlive.nova.nav.GpsStatus.waitingLine(waited), color = NovaColors.Muted, fontFamily = Body, fontSize = 18.sp)
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { (waited.toFloat() / org.oceanlive.nova.nav.GpsStatus.FIX_WAIT_MS).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(), color = NovaColors.Cyan, trackColor = NovaColors.Glass)
+        }
+        else if (r == null) Text("Planning the route…", color = NovaColors.Muted, fontFamily = Body, fontSize = 18.sp)
         else if (ui.options.size >= 2) {
             // Fastest and Eco side by side: drive time and arrival battery for each; the owner taps one
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -425,6 +522,8 @@ private fun Preview(ui: NavUi, parked: Boolean) {
             Stat(NavFormat.arrival(clockNow(), total * 60), "arrive")
             opt?.arrivalPct?.let { BatteryStat(it, opt.rangeText ?: "est. at arrival", opt.reserve, pending = ui.findingStops && opt.needsCharging) }
         }
+        if (r != null && ui.approxStart)
+            Text("Start is approximate: the car's last known position (no GPS fix yet).", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
         if (opt != null) {
             val finding = ui.findingStops && opt.needsCharging
             // while the stops are being found, the direct route's "not enough battery" isn't the trip's outcome

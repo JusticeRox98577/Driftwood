@@ -120,12 +120,21 @@ private const val MAP_DOTS = 60
 
 private fun busy(st: ChargersState) = st.status == ChargersState.Status.LOCATING || st.status == ChargersState.Status.LOADING
 
+/** Why there's no position for the chargers (the Navigate tab has the button that fixes access or location). */
+internal fun noLocationLine(gps: org.oceanlive.nova.nav.GpsState): String = when (gps) {
+    org.oceanlive.nova.nav.GpsState.NO_PERMISSION -> "Driftwood doesn't have location access. Open Navigate and tap Allow location."
+    org.oceanlive.nova.nav.GpsState.LOCATION_OFF -> "Location is turned off. Open Navigate and tap Turn on location."
+    else -> "No location yet. The car needs a GPS fix; try again in a moment."
+}
+
 @Composable
 private fun StatusLine(st: ChargersState) {
     val text = when {
         st.status == ChargersState.Status.LOCATING -> "Finding the car's position…"
         st.status == ChargersState.Status.LOADING -> if (st.items.isEmpty()) "Looking for chargers…" else "Updating…"
-        st.status == ChargersState.Status.NO_LOCATION -> "No location yet. The car needs a GPS fix; try again in a moment."
+        st.status == ChargersState.Status.NO_LOCATION -> noLocationLine(
+            if (androidx.compose.ui.platform.LocalInspectionMode.current) org.oceanlive.nova.nav.GpsState.NO_FIX_YET
+            else org.oceanlive.nova.nav.GpsStatus.state(androidx.compose.ui.platform.LocalContext.current, hasFix = false))
         st.status == ChargersState.Status.ERROR -> "Offline, and no saved chargers for this area yet."
         st.offline -> "Offline - showing saved results" + (st.savedAt?.let { " from ${ChargerText.age(it, System.currentTimeMillis())}" } ?: "")
         st.status == ChargersState.Status.READY ->

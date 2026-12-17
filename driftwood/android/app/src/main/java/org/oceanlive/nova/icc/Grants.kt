@@ -64,6 +64,28 @@ object Grants {
         Process.killProcess(Process.myPid())
     }
 
+    /**
+     * Location for Navigate (blocking: off the main thread), over the car's ADB, without restarting Driftwood (Android
+     * checks location per request). Returns null when it worked, or why not ("no ADB" when the car's ADB doesn't
+     * answer: the caller then asks Android's own permission dialog).
+     */
+    fun grantLocation(context: Context): String? {
+        val app = context.applicationContext
+        if (org.oceanlive.nova.nav.GpsStatus.hasPermission(app)) return null
+        // only the head unit has a local ADB (elsewhere asking it would just wait 12 s before Android's dialog)
+        if (!runCatching { org.oceanlive.nova.Platform.isIcc(app) }.getOrDefault(false)) return NO_ADB
+        // one short try: the driver is waiting on the button, and Android's dialog follows when it doesn't answer
+        if (!runCatching { LocalAdb.answersNow() }.getOrDefault(false)) return NO_ADB
+        val out = listOf("android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION").joinToString(" ") { p ->
+            runCatching { LocalAdb.exec("pm grant ${app.packageName} $p 2>&1", 20_000).trim() }.getOrElse { it.message.orEmpty() }
+        }.trim()
+        DriveLog.add("location: " + out.ifEmpty { "granted" })
+        return if (org.oceanlive.nova.nav.GpsStatus.hasPermission(app)) null else "Android didn't grant it" + (if (out.isNotEmpty()) ": ${out.take(200)}" else ".")
+    }
+
+    /** [grantLocation]'s answer when the car's ADB doesn't answer. */
+    const val NO_ADB = "The car's ADB didn't answer."
+
     /** The microphone, for voice commands (voice/VoiceEngine.kt). Needs no restart: Android checks it per recording. */
     const val MIC = "android.permission.RECORD_AUDIO"
 

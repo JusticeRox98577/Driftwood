@@ -54,10 +54,41 @@ object NavLocation {
             override fun onProviderEnabled(p: String) {}
             override fun onProviderDisabled(p: String) {}
         }
-        for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) runCatching {
-            lm.requestLocationUpdates(p, 1000L, 0f, l, t.looper)
-        }
         thread = t; listener = l
+        register(lm, l, t)
+    }
+
+    /** Asks both providers for updates; true when at least one took them (else no permission, or no provider). */
+    @SuppressLint("MissingPermission")
+    private fun register(lm: LocationManager, l: LocationListener, t: HandlerThread): Boolean {
+        var any = false
+        for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            try { lm.requestLocationUpdates(p, 1000L, 0f, l, t.looper); any = true }
+            catch (e: SecurityException) { GpsStatus.logRefused("NavLocation $p", e) }
+            catch (e: Exception) { /* no such provider on this device */ }
+        }
+        registered = any
+        return any
+    }
+
+    /** Whether Android is sending updates (false: it refused them, e.g. no location permission yet). */
+    @Volatile var registered = false
+        private set
+
+    /**
+     * Asks for updates again after location access was granted or location switched on (no restart of the app):
+     * the live map too, and the best last-known position meanwhile.
+     */
+    @Synchronized
+    fun refresh(context: Context) {
+        val app = context.applicationContext
+        LiveMap.refresh(app)
+        if (last == null) last = LiveMap.location.value ?: GpsStatus.lastKnown(app)
+        val l = listener ?: return
+        val t = thread ?: return
+        val lm = app.getSystemService(LocationManager::class.java) ?: return
+        runCatching { lm.removeUpdates(l) }
+        register(lm, l, t)
     }
 
     @Synchronized
@@ -68,7 +99,7 @@ object NavLocation {
         val l = listener ?: return
         runCatching { context.applicationContext.getSystemService(LocationManager::class.java)?.removeUpdates(l) }
         thread?.quitSafely()
-        thread = null; listener = null
+        thread = null; listener = null; registered = false
     }
 
     /**

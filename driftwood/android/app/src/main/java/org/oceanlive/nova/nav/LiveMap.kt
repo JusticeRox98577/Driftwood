@@ -26,29 +26,65 @@ object LiveMap {
     private val _location = MutableStateFlow<Location?>(null)
     val location: StateFlow<Location?> = _location.asStateFlow()
     private var listening = false
+    private var listener: LocationListener? = null
+    private var adbTriedAt = -120_000L
 
-    /** Starts GPS updates (Nova has location permission on the ICC; turns location on through ADB if it's off). */
+    /**
+     * Starts GPS updates (Driftwood has location permission on the ICC when the car's ADB granted it; turns location
+     * on through ADB if it's off). When Android refuses them (no permission yet), the next call tries again.
+     */
     @SuppressLint("MissingPermission")
+    @Synchronized
     fun start(context: Context) {
         if (listening) return
         val app = context.applicationContext
         val lm = app.getSystemService(LocationManager::class.java) ?: return
-        val listener = object : LocationListener {
+        val listener = this.listener ?: object : LocationListener {
             override fun onLocationChanged(l: Location) { _location.value = l }
             @Deprecated("") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
             override fun onProviderEnabled(p: String) {}
             override fun onProviderDisabled(p: String) {}
+        }.also { this.listener = it }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - adbTriedAt > 60_000L && runCatching { org.oceanlive.nova.Platform.isIcc(app) }.getOrDefault(false) && !runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) {
+            adbTriedAt = now
+            kotlin.concurrent.thread(isDaemon = true) { enableGpsOverAdb(app) }
         }
-        if (!runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) {
-            kotlin.concurrent.thread(isDaemon = true) {
-                runCatching { org.oceanlive.nova.icc.LocalAdb.exec("settings put secure location_providers_allowed +gps", 15_000) }
-            }
+        var any = false
+        for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            try {
+                // only a recent one (an older one may be from before a reboot, somewhere else)
+                lm.getLastKnownLocation(p)?.let { l ->
+                    val age = GpsStatus.ageMs(l)
+                    if (_location.value == null && age != null && age in 0..GpsStatus.LAST_KNOWN_MAX_AGE_MS) _location.value = l
+                }
+                lm.requestLocationUpdates(p, 2000L, 5f, listener, Looper.getMainLooper())
+                any = true
+            } catch (e: SecurityException) { GpsStatus.logRefused("LiveMap $p", e) }
+            catch (e: Exception) { /* no such provider on this device */ }
         }
-        for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) runCatching {
-            lm.getLastKnownLocation(p)?.let { if (_location.value == null) _location.value = it }
-            lm.requestLocationUpdates(p, 2000L, 5f, listener, Looper.getMainLooper())
-        }
-        listening = true
+        if (_location.value == null) GpsStatus.lastKnown(app)?.let { _location.value = it }
+        listening = any
+    }
+
+    /** Registers again (after location access was granted or location switched on). */
+    @Synchronized
+    fun refresh(context: Context) {
+        val app = context.applicationContext
+        listener?.let { l -> runCatching { app.getSystemService(LocationManager::class.java)?.removeUpdates(l) } }
+        listening = false
+        start(app)
+    }
+
+    /**
+     * Switches the GPS provider on through the car's ADB (blocking: off the main thread). True when it's on now.
+     * Only on a head unit whose ADB answers; elsewhere false straight away.
+     */
+    fun enableGpsOverAdb(context: Context): Boolean {
+        if (!runCatching { org.oceanlive.nova.Platform.isIcc(context.applicationContext) }.getOrDefault(false)) return false
+        // a short probe first: on a head unit whose ADB doesn't answer, give up in about 1.5 s (not 2 x 15 s)
+        if (!org.oceanlive.nova.icc.LocalAdb.answersNow()) return false
+        return runCatching { org.oceanlive.nova.icc.LocalAdb.exec("settings put secure location_providers_allowed +gps", 15_000); true }.getOrDefault(false)
     }
 
     /**

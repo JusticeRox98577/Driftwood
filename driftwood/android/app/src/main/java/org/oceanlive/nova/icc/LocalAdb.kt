@@ -115,6 +115,12 @@ object LocalAdb {
     fun available(): Boolean = runCatching { exec("echo ok", 5000, waitMs = 12_000).trim() == "ok" }.getOrDefault(false)
 
     /**
+     * Whether adbd answers right now: one short try (about 1.5 s on a car with no local adbd, instead of
+     * [available]'s 12 s twice), for a button the driver is waiting on.
+     */
+    fun answersNow(): Boolean = runCatching { exec("echo ok", 3000, waitMs = 1500, retry = false).trim() == "ok" }.getOrDefault(false)
+
+    /**
      * Runs [command] with sh as the shell user and returns its output (stdout and stderr). A broken connection is
      * retried once on a new one, unless [retry] is false (a command that mustn't run twice).
      */
