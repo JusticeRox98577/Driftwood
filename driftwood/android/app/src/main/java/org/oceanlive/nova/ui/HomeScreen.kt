@@ -437,7 +437,7 @@ private fun readiness(s: NovaState, source: Source, obd: ObdState, signals: Map<
         obd.status == ObdStatus.Live -> NovaColors.Good to when (signals[CarKeys.DRIVE_STATE]) {
             1.0 -> "Driving"; 2.0 -> "Charging"; else -> "Parked"
         } + " · from the OBD adapter"
-        obd.resting -> NovaColors.Muted to "Car asleep · tap Connect in Settings to read again"
+        obd.resting -> NovaColors.Muted to "Car asleep · reconnects when the car wakes"
         obd.adapterAddress == null -> NovaColors.Warn to "Choose your OBD adapter in Settings"
         obd.status == ObdStatus.Error -> NovaColors.Warn to "Can't reach the OBD adapter"
         else -> NovaColors.Warn to "Looking for the OBD adapter"

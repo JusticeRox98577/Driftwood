@@ -507,4 +507,7 @@ object LiveCarData {
 
     /** How old [v] is now, in ms. */
     fun ageMs(v: Value): Long = engine.now() - v.at
+
+    /** Whether the polling runs now (a screen watches it, or within its grace); [values] keeps its last map after it stops. */
+    val isRunning: Boolean get() = engine.isRunning
 }

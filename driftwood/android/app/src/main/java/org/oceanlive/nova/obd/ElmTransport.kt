@@ -153,19 +153,23 @@ class ElmTransport(context: Context) {
         }
     }
 
-    /** Connects and finds the UART characteristics. Retries the usual Android GATT 133 failures. */
-    suspend fun connect(address: String) {
+    /**
+     * Connects and finds the UART characteristics. Retries the usual Android GATT 133 failures, up to [tries] times in
+     * all (an automatic reconnect asks for one: its own backoff, ReconnectPolicy, does the rest).
+     */
+    suspend fun connect(address: String, tries: Int = 3) {
         stopScan()
+        closeGatt()   // a stale GATT client from a dropped link would otherwise be leaked and keep the adapter "connected"
         val device = adapter?.getRemoteDevice(address) ?: error("Bluetooth is not available.")
         var lastError: Throwable? = null
-        for (attempt in 1..3) {
+        for (attempt in 1..tries.coerceAtLeast(1)) {
             try {
                 connectOnce(device)
                 return
             } catch (e: Throwable) {
                 lastError = e
                 closeGatt()
-                delay(600L * attempt)
+                if (attempt < tries) delay(600L * attempt)
             }
         }
         throw lastError ?: IllegalStateException("Could not connect to the adapter.")

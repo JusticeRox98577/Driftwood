@@ -85,7 +85,7 @@ internal fun carDataHelp(source: Source): String = when (source) {
         "Reads the car's own data and a Bluetooth OBD adapter at the same time. The car's own value is used when it has one; " +
             "the adapter adds what it lacks (12 V, battery temperature and power) and fills in if the car's own data stops. " +
             "Values from the adapter say \"via OBD\". Both read-only, and the adapter still lets go so the car can sleep. " +
-            "If the adapter isn't found, Driftwood stops looking for it (so calls and CarPlay aren't disturbed) until you tap Connect or the car next starts."
+            "If the adapter isn't found, Driftwood tries it again now and then while the car is awake (briefly, so calls and CarPlay aren't disturbed)."
     else -> "Sample car data on the screens, for trying Driftwood. Nothing is read from or sent to a car."
 }
 
@@ -227,7 +227,9 @@ private fun AdapterPicker() {
         Text(
             "The range is an estimate from the battery level (about 210 Wh per km), shown with ≈. " +
                 "Driftwood reads only while the car is awake and stops when it sleeps, or after 10 minutes parked with Driftwood in the " +
-                "background, so the adapter doesn't keep the car awake. An adapter left plugged in still draws a little from the 12 V battery.",
+                "background, so the adapter doesn't keep the car awake. It connects to the adapter again by itself when the car wakes, " +
+                "Driftwood comes back on screen or Bluetooth is turned on, and keeps trying while the car is awake. " +
+                "An adapter left plugged in still draws a little from the 12 V battery.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp),
         )
     }

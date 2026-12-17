@@ -157,6 +157,11 @@ fun SettingsScreen() {
         // On the Ocean's ICC: Nova while driving, and where the dock sits. The test tools are under Developer options.
         if (shows("Driftwood while driving")) DriveSettings()
 
+        // On the Ocean's ICC: the owner's apps started at car start, in order (icc/StartWithCar.kt); all off by default.
+        if (shows("Start with the car")) Group("Start with the car") {
+            StartWithCarSettings()
+        }
+
         if (shows("ABRP live data")) Group("ABRP live data") {
             val a = org.oceanlive.nova.icc.AbrpLink
             var on by remember { mutableStateOf(a.enabled(context)) }

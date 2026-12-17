@@ -1,7 +1,11 @@
 // Ported from Fisker-Ocean-Apps: android/app/src/main/java/com/justicemw/oceanlive/car/Car.kt (at 3a41b91), the
 // connection and polling parts only: autoConnect, scan, connect/connectSaved, the moved-adapter search,
 // runSession, rest, poll, read. Keep them in sync, above all the sleep rules (SleepPolicy, IdleTimer, the
-// three-misses rule, the few reconnects, never connecting on a timer).
+// three-misses rule).
+// Changed on purpose from Ocean Live: Driftwood reconnects to the saved adapter by itself while the car is awake
+// (ReconnectPolicy: 2 s, 5 s, 15 s, 30 s, then every minute, never giving up while the car is awake), and starts again
+// when the car or head unit wakes, Driftwood comes on screen or Bluetooth is turned on. Ocean Live tried once and then
+// waited for the driver, which in a car meant connecting the adapter by hand, in Park, every drive.
 // Left out on purpose: clearing codes, restarting modules, fault scans and version reads (Nova is
 // read-only), 12 V watch mode while the car sleeps, history, alerts, ABRP, the widget and the watch.
 // Changes here: plain-text messages; readings go to Hub (through ObdMapping and CarFeed) while the OBD source, or the
@@ -11,10 +15,15 @@
 package org.oceanlive.nova.obd
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
+import android.os.PowerManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,9 +33,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.Prefs
 import org.oceanlive.nova.link.NovaState
@@ -37,7 +48,10 @@ data class ObdState(
     val status: ObdStatus = ObdStatus.Idle,
     /** Why it stopped or failed, in words for the driver. */
     val message: String? = null,
-    /** Stopped so the car can sleep (asleep, or parked with Nova in the background). Reconnects when Nova comes back on screen. */
+    /**
+     * Stopped so the car can sleep (asleep, or parked with Nova in the background). Reconnects by itself when the car or
+     * head unit wakes, Driftwood comes back on screen or Bluetooth is turned on.
+     */
     val resting: Boolean = false,
     val adapterName: String? = null,
     val adapterAddress: String? = null,
@@ -74,13 +88,11 @@ object Obd {
     /** While true (the OBD source, or the ICC's "Both", is chosen and there is no Nova hardware) readings go to Hub. */
     @Volatile private var active = false
 
-    /**
-     * The ICC's "Both": the saved adapter couldn't be reached on an automatic try (unplugged, out of reach). The launcher
-     * comes back on screen each time the driver leaves CarPlay, and paging an adapter that isn't there can break up
-     * Bluetooth calls, music and wireless CarPlay: no more automatic tries until the driver taps Connect. Kept in memory
-     * only, so the next car wake (the ICC starts with the car) tries once again.
-     */
-    private var quietUntilTap = false
+    /** When the car last answered a read (elapsed realtime), for [carAwake] off the ICC. */
+    private var lastAnswerAt: Long? = null
+
+    /** Bumped by a wake (or sleep) event: cuts short a wait between automatic tries so it is decided again at once. */
+    private val kick = MutableStateFlow(0)
 
     /** In the ICC's "Both" mode (the head unit reads the car anyway, the adapter only adds to it). */
     private val alongsideHeadUnit: Boolean get() = org.oceanlive.nova.CarSource.current.value == org.oceanlive.nova.Source.HEAD_UNIT_OBD
@@ -100,6 +112,49 @@ object Obd {
         val p = Prefs(app)
         _state.update { it.copy(adapterName = p.obdName, adapterAddress = p.obdAddress) }
         transport.onDisconnected = { scope.launch { onLost("Adapter disconnected.") } }
+        // The car or head unit waking (screen on), going to sleep (screen off), and Bluetooth turned on or off.
+        runCatching {
+            app.registerReceiver(wakeReceiver, IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+            })
+        }
+    }
+
+    private val wakeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                Intent.ACTION_SCREEN_ON -> onWake()
+                Intent.ACTION_SCREEN_OFF -> kick.value++   // a wait in progress checks again whether the car is awake
+                BluetoothAdapter.ACTION_STATE_CHANGED -> when (i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
+                    BluetoothAdapter.STATE_ON -> onWake()
+                    BluetoothAdapter.STATE_OFF -> { refreshChecks(); kick.value++ }
+                }
+            }
+        }
+    }
+
+    private fun isIcc(): Boolean = runCatching { org.oceanlive.nova.Platform.get(app) == org.oceanlive.nova.Platform.ICC }.getOrDefault(false)
+    private fun screenOn(): Boolean = app.getSystemService(PowerManager::class.java)?.isInteractive != false
+
+    /** Whether the car counts as awake now (ReconnectPolicy.carAwake). */
+    private fun carAwake(): Boolean {
+        val since = lastAnswerAt?.let { android.os.SystemClock.elapsedRealtime() - it }
+        return ReconnectPolicy.carAwake(isIcc(), screenOn(), inForeground, since)
+    }
+
+    /**
+     * The car or head unit woke, Driftwood came on screen, or Bluetooth came on: connect to the saved adapter if nothing
+     * is running, or try at once (from the start of the ladder) if a session is waiting between tries.
+     */
+    private fun onWake() {
+        if (!initialized || !active) return
+        refreshChecks()
+        if (_state.value.status == ObdStatus.Reconnecting && job?.isActive == true) {
+            reconnects = 0
+            kick.value++
+            return
+        }
+        autoConnect()
     }
 
     /**
@@ -128,18 +183,19 @@ object Obd {
     /** The launcher came on screen or went away (MainActivity onStart/onStop). Coming back counts as opening the app. */
     fun setForeground(on: Boolean) {
         inForeground = on
-        if (on) autoConnect()
+        if (on) onWake()
     }
 
     /**
-     * Connects to the saved adapter when Nova comes on screen. Never called on a timer, so Nova can't wake
-     * a sleeping car (Ocean Live's rule).
+     * Connects to the saved adapter when the car is awake (ReconnectPolicy.onWake): Driftwood on screen, the car or
+     * head unit waking, Bluetooth turned on, the source chosen. Only from a wake event, never on a timer of its own,
+     * so Driftwood can't wake a sleeping car; the tries after a failure are runSession's, and stop when the car sleeps.
      */
     fun autoConnect() {
         if (!initialized || !active) return
-        val s = _state.value
         refreshChecks()
-        if (!AutoConnect.allowed(s.status, s.adapterAddress != null, userStopped, quietUntilTap && alongsideHeadUnit)) return
+        val s = _state.value
+        if (!ReconnectPolicy.onWake(s.status, s.adapterAddress != null, active, userStopped, carAwake(), transport.bluetoothOn)) return
         if (missingPermissions().isEmpty()) connectSaved(auto = true)
     }
 
@@ -228,7 +284,6 @@ object Obd {
 
     private fun startSession(address: String, name: String, saved: Boolean, auto: Boolean = false) {
         if (!initialized) return
-        if (!auto) quietUntilTap = false   // the driver tapped Connect (or picked an adapter)
         stopJob()
         wantConnected = true
         userStopped = false
@@ -272,14 +327,22 @@ object Obd {
         moduleScanJob?.cancel()
     }
 
+    /**
+     * Connects and reads until the session ends. A failed try (the adapter asleep, out of reach or not answering yet, or
+     * dropped while reading) is tried again by itself while the car is awake (ReconnectPolicy: 2 s, 5 s, 15 s, 30 s, then
+     * every minute), and stops when the car sleeps or Bluetooth goes off, to start again on the next wake event.
+     */
     private suspend fun runSession(address: String, firstAttempt: Boolean, savedAdapter: Boolean, auto: Boolean = false) {
         var first = firstAttempt
+        var lookedForMoved = false
         while (wantConnected) {
             var linkUp = false
             try {
                 if (!transport.connected) {
-                    if (first && !transport.bluetoothOn) error("Bluetooth is off. Turn it on in the box's settings, then tap Connect.")
-                    transport.connect(address)
+                    if (!transport.bluetoothOn) error(ReconnectPolicy.WAITING_FOR_BLUETOOTH)
+                    // The driver's own Connect gets Android's usual three GATT tries; an automatic try pages the adapter
+                    // once (up to 15 s), so an adapter that isn't there doesn't keep the radio busy (calls, CarPlay).
+                    transport.connect(address, tries = if (first && !auto) 3 else 1)
                 }
                 linkUp = true
                 transport.initialize()
@@ -297,34 +360,77 @@ object Obd {
                 endSession()
                 if (e is StopReading) {
                     rest(e.message ?: SleepPolicy.ASLEEP_MESSAGE)
-                    return
-                }
-                if (first) {
-                    // A first attempt that fails is usually the adapter asleep or held by another app,
-                    // the wrong adapter, or the car being off. Never retried by itself.
-                    wantConnected = false
-                    val failure = AdapterHelp.failure(linkUp, notObd = e is NotObdAdapter, bluetoothOn = transport.bluetoothOn)
-                    val text = failure?.let { AdapterHelp.message(it, _state.value.adapterName) }
-                    _state.update { it.copy(status = ObdStatus.Error, message = text ?: e.message ?: "Could not connect.", bluetoothOff = !transport.bluetoothOn) }
+                    // Only the car seeming asleep while the head unit is still on (the ICC runs only while the car is
+                    // awake) is looked at again, after a long wait; the 10 minutes parked in the background are not.
+                    val again = ReconnectPolicy.afterRest(e.message == SleepPolicy.ASLEEP_MESSAGE, isIcc(), screenOn()) ?: return
+                    if (waitOrKick(again)) return                 // a wake starts a new session; the screen going off ends this one
+                    val s = _state.value
+                    if (!s.resting || s.status != ObdStatus.Idle || userStopped || !carAwake() || !transport.bluetoothOn) return
+                    wantConnected = true
+                    reconnects = 0
+                    idleTimer.reset()
+                    _state.update { it.copy(status = ObdStatus.Connecting, message = null, resting = false) }
                     publish()
-                    val both = alongsideHeadUnit
-                    if (failure == ConnectFailure.Unreachable && auto && both) quietUntilTap = true
-                    if (failure == ConnectFailure.Unreachable && savedAdapter && !(auto && both)) lookForMovedAdapter(address)
-                    return
+                    continue
                 }
-                // The adapter dropped while the car was answering: a few short tries, then give up.
-                val wait = SleepPolicy.reconnectDelay(++reconnects)
-                if (wait == null) {
-                    wantConnected = false
-                    _state.update { it.copy(status = ObdStatus.Error, message = SleepPolicy.GAVE_UP_MESSAGE) }
-                    publish()
-                    return
+                val bluetoothOn = transport.bluetoothOn
+                val failure = AdapterHelp.failure(linkUp, notObd = e is NotObdAdapter, bluetoothOn = bluetoothOn)
+                val text = failure?.let { AdapterHelp.message(it, _state.value.adapterName) } ?: e.message ?: "Could not connect."
+                // The saved adapter may be at a new Bluetooth address (a vLinker MC+ after a replug): look once per session,
+                // only listening, and only offer it. Not on an automatic try in the ICC's "Both" mode (a search can break
+                // up calls and CarPlay); the driver's tap does.
+                if (first && failure == ConnectFailure.Unreachable && savedAdapter && !lookedForMoved && !(auto && alongsideHeadUnit)) {
+                    lookedForMoved = true
+                    lookForMovedAdapter(address)
+                    if (!wantConnected) return
                 }
-                _state.update { it.copy(status = ObdStatus.Reconnecting, message = e.message) }
-                publish()
-                delay(wait)
+                first = false
+                if (!retryOrStop(text, e is NotObdAdapter)) return
             }
         }
+    }
+
+    /**
+     * After a failed try: waits for the next one (true), or stops and shows why (false). A wake event during the wait
+     * (Bluetooth or the screen coming on, Driftwood on screen) cuts it short; so does the screen going off, after which
+     * the car counts as asleep and the session stops until the next wake.
+     */
+    private suspend fun retryOrStop(text: String, notObd: Boolean): Boolean {
+        var attempt = ++reconnects
+        while (true) {
+            when (val n = ReconnectPolicy.next(attempt, carAwake(), transport.bluetoothOn, missingPermissions().isEmpty(), userStopped, notObd)) {
+                is ReconnectPolicy.Next.GiveUp -> {
+                    wantConnected = false
+                    _state.update { it.copy(status = ObdStatus.Error, message = n.why ?: text, bluetoothOff = !transport.bluetoothOn) }
+                    publish()
+                    return false
+                }
+                is ReconnectPolicy.Next.Wait -> {
+                    wantConnected = false
+                    _state.update {
+                        if (n.asleep) it.copy(status = ObdStatus.Idle, message = n.why, resting = true)
+                        else it.copy(status = ObdStatus.Error, message = n.why, bluetoothOff = true)
+                    }
+                    publish()
+                    return false
+                }
+                is ReconnectPolicy.Next.Retry -> {
+                    _state.update { it.copy(status = ObdStatus.Reconnecting, message = text, bluetoothOff = !transport.bluetoothOn) }
+                    publish()
+                    if (!waitOrKick(n.ms)) return wantConnected
+                    // Cut short: decide again with what is true now (onWake already reset the count to 0).
+                    if (!wantConnected) return false
+                    attempt = reconnects.coerceAtLeast(0)
+                    if (attempt == 0) return true        // woken: try at once
+                }
+            }
+        }
+    }
+
+    /** Waits [ms]; true if a wake or sleep event cut the wait short. */
+    private suspend fun waitOrKick(ms: Long): Boolean {
+        val seen = kick.value
+        return withTimeoutOrNull(ms) { kick.first { it != seen } } != null
     }
 
     /** A vLinker MC+ gets a new Bluetooth address each time it is plugged in: look once, only listening. */
@@ -348,7 +454,10 @@ object Obd {
         else lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
     }
 
-    /** Stops reading and lets go of the adapter so the car can sleep. Reconnects only when Nova comes back on screen or on a tap. */
+    /**
+     * Stops reading and lets go of the adapter so the car can sleep. Reconnects on the next wake event (the car or head
+     * unit waking, Driftwood on screen, Bluetooth on) or a tap, never on a timer while the car may be asleep.
+     */
     private fun rest(reason: String) {
         wantConnected = false
         _state.update { it.copy(status = ObdStatus.Idle, message = reason, resting = true) }
@@ -444,6 +553,7 @@ object Obd {
 
     private fun onReading(snap: Snapshot) {
         reconnects = 0
+        lastAnswerAt = android.os.SystemClock.elapsedRealtime()
         tracker.update(snap)
         _state.update { it.copy(snapshot = snap, lastUpdate = snap.time, mode = tracker.mode) }
         publish()
@@ -725,9 +835,9 @@ internal object AutoConnect {
     /**
      * Whether coming on screen may connect to the saved adapter: only from Idle (resting included: the car may be awake
      * again) or Error, never while connecting, reading or reconnecting (that would reset the reconnect count and the
-     * idle timer), never after the driver tapped Disconnect ([userStopped]), and never while [quiet] (the ICC's "Both"
-     * after an automatic try found no adapter: until the driver taps Connect).
+     * idle timer), and never after the driver tapped Disconnect ([userStopped]). The ICC's "Both" mode no longer stops
+     * trying after one miss: ReconnectPolicy keeps trying while the car is awake, one short page at a time.
      */
-    fun allowed(status: ObdStatus, hasAdapter: Boolean, userStopped: Boolean, quiet: Boolean = false): Boolean =
-        hasAdapter && !userStopped && !quiet && (status == ObdStatus.Idle || status == ObdStatus.Error)
+    fun allowed(status: ObdStatus, hasAdapter: Boolean, userStopped: Boolean): Boolean =
+        hasAdapter && !userStopped && (status == ObdStatus.Idle || status == ObdStatus.Error)
 }

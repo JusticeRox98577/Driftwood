@@ -111,9 +111,6 @@ class CarSourceTest {
         assertFalse(gate.allowed(ObdStatus.Idle, hasAdapter = true, userStopped = true))
         assertFalse(gate.allowed(ObdStatus.Error, hasAdapter = true, userStopped = true))
         assertFalse(gate.allowed(ObdStatus.Idle, hasAdapter = false, userStopped = false))
-        // Both on the ICC: after an automatic try found no adapter, no more tries until Connect is tapped
-        assertFalse(gate.allowed(ObdStatus.Error, hasAdapter = true, userStopped = false, quiet = true))
-        assertFalse(gate.allowed(ObdStatus.Idle, hasAdapter = true, userStopped = false, quiet = true))
     }
 
     @Test fun topBarLabels() {

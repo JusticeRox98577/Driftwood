@@ -40,10 +40,13 @@ import kotlin.concurrent.thread
  *  - Fisker mode: only the small swap button stays, in the middle; every other touch goes to Fisker's strip.
  * Nova can't read the temperature or fan on the ICC, so its strip doesn't show them; swap to Fisker's to see.
  *
- * Nova mode has two pages (icc/ClimatePages.kt), swiped left or right or switched with the page switch beside the
- * swap button (a tap: easier while driving):
- *  1. Climate: Fisker's buttons above, pressed underneath (unchanged).
- *  2. Shortcuts: Climate AUTO and the owner's shortcuts, the same list and rules as Settings, Dock shortcuts and the
+ * Nova mode has three pages (icc/ClimatePages.kt), swiped left or right or switched with the page switch beside the
+ * swap button (a tap: easier while driving, it goes round the pages):
+ *  1. Climate: Fisker's buttons, pressed underneath, and Recirculation through the VHAL bridge (writeClimate).
+ *  2. Heat: seat heat, steering-wheel heat (writeClimate) and A/C (Fisker's A/C toggle, pressed underneath). Their
+ *     state is read once when the page shows and after each tap (VhalBridge.read of VhalProps entries only), or taken
+ *     from the live readings while Driftwood's own screens poll them; not read, a button is drawn neutral.
+ *  3. Shortcuts: Climate AUTO and the owner's shortcuts, the same list and rules as Settings, Dock shortcuts and the
  *     dock's strip (ui/DockStripLogic.kt; their actions are ui/DockStrip.kt StripActions). What taps through Fisker's
  *     screens runs in Park only (an unknown gear is not Park), FiPilot only opens its page, and anything that opens an
  *     activity opens it on the main screen (display 0), never here. Messages show on the strip for a few seconds.
@@ -52,8 +55,8 @@ import kotlin.concurrent.thread
 object ClimateOverlay {
     enum class Mode { NOVA, FISKER }
 
-    /** Only the top of the climate display shows (and only it takes touches): about 67 of its 400 rows. */
-    const val VISIBLE = 66
+    /** Only the top of the climate display shows (and only it takes touches): about 66 of its 400 rows. */
+    const val VISIBLE = ClimatePages.Sizes.STRIP_H
 
     private val main = Handler(Looper.getMainLooper())
     private var wm: WindowManager? = null
@@ -70,6 +73,11 @@ object ClimateOverlay {
     /** What the Shortcuts page was drawn from, to redraw it only when something changed. */
     private var drawnFrom: Any? = null
     private var note: TextView? = null
+    /** The climate states the Climate and Heat pages show (null: not read); seat levels are the last sent from here. */
+    @Volatile private var recircOn: Boolean? = null
+    @Volatile private var wheelOn: Boolean? = null
+    private val seatLevel = HashMap<Boolean, Int>()
+    @Volatile private var sending = false
     private val hideNote = Runnable { note?.visibility = View.GONE }
     private val poll = object : Runnable {
         override fun run() {
@@ -220,13 +228,17 @@ object ClimateOverlay {
         frame?.let { showPage(it.context) }
     }
 
-    /** Draws [page] into the strip's frame (and starts or stops the Shortcuts page's poll). */
-    private fun showPage(c: Context) {
+    /** Draws [page] into the strip's frame (and starts or stops the Shortcuts page's poll; [read]: the states too). */
+    private fun showPage(c: Context, read: Boolean = true) {
         val root = frame ?: return
         main.removeCallbacks(poll); main.removeCallbacks(hideNote)
         root.removeAllViews()
         drawnFrom = null
-        val row = if (page == ClimatePages.SHORTCUTS) shortcutsRow(c) else climateRow(c)
+        val row = when (page) {
+            ClimatePages.SHORTCUTS -> shortcutsRow(c)
+            ClimatePages.HEAT -> heatRow(c)
+            else -> climateRow(c)
+        }
         root.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         note = TextView(c).apply {
             gravity = Gravity.CENTER; visibility = View.GONE; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
@@ -235,7 +247,7 @@ object ClimateOverlay {
             setOnClickListener { visibility = View.GONE }
         }
         root.addView(note, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(8, 5, 8, 5) })
-        if (page == ClimatePages.SHORTCUTS) main.post(poll)
+        if (page == ClimatePages.SHORTCUTS) main.post(poll) else if (read) readClimateStates(0)
     }
 
     /** A message on the strip for a few seconds (a tap hides it): the climate display has no toast of Driftwood's. */
@@ -245,24 +257,34 @@ object ClimateOverlay {
         main.removeCallbacks(hideNote); main.postDelayed(hideNote, 3500)
     }
 
-    /** A strip button: a glyph and a word ([label] ends in "…" when long), lit when [lit]; [dim]: Park only now. */
-    private fun cell(c: Context, glyph: String, label: String, lit: Boolean = false, dim: Boolean = false, onClick: () -> Unit) =
+    /**
+     * A strip button: a glyph and a word ([label] ends in "…" when long), lit when [lit]; [dim]: Park only now;
+     * [neutral]: its state isn't known (a plain outline, the glyph in the text colour). Sizes: ClimatePages.Sizes.
+     */
+    private fun cell(c: Context, glyph: String, label: String, lit: Boolean = false, dim: Boolean = false,
+                     neutral: Boolean = false, description: String? = null, onClick: () -> Unit) =
         LinearLayout(c).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(4, 0, 4, 0)
-            background = if (lit) round(look.accent.argb(), look.ink.argb(), 28f)
-                else round(look.ink.copy(alpha = 40 / 255f).argb(), look.accent.copy(alpha = 80 / 255f).argb(), 28f)
+            val z = ClimatePages.Sizes
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(z.CELL_PAD, 0, z.CELL_PAD, 0)
+            background = when {
+                lit -> round(look.accent.argb(), look.ink.argb(), z.RADIUS)
+                neutral -> round(look.ink.copy(alpha = 24 / 255f).argb(), look.ink.copy(alpha = 70 / 255f).argb(), z.RADIUS)
+                else -> round(look.ink.copy(alpha = 40 / 255f).argb(), look.accent.copy(alpha = 80 / 255f).argb(), z.RADIUS)
+            }
             val fg = if (lit) look.onAccent.argb() else look.ink.argb()
             addView(TextView(c).apply {
-                text = glyph; setTextColor(if (lit) fg else look.accent.argb()); setTextSize(TypedValue.COMPLEX_UNIT_PX, 34f)
-                alpha = if (dim) .5f else 1f
+                text = glyph; setTextColor(if (lit || neutral) fg else look.accent.argb()); setTextSize(TypedValue.COMPLEX_UNIT_PX, z.GLYPH_PX)
+                includeFontPadding = false
+                alpha = if (dim) .5f else if (neutral) .75f else 1f
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(TextView(c).apply {
-                text = label; setTextColor(fg); setTextSize(TypedValue.COMPLEX_UNIT_PX, 24f)
-                maxLines = 1; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; setPadding(12, 0, 0, 0)
+                text = label; setTextColor(fg); setTextSize(TypedValue.COMPLEX_UNIT_PX, z.LABEL_PX)
+                includeFontPadding = false
+                maxLines = 1; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; setPadding(z.GLYPH_GAP, 0, 0, 0)
                 alpha = if (dim) .6f else 1f
             // the word takes at most what the glyph leaves (then "…"), centred with it when short
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            contentDescription = if (dim) "$label, Park only" else label
+            contentDescription = description ?: if (dim) "$label, Park only" else label
             setOnClickListener {
                 alpha = .5f; animate().alpha(1f).setDuration(400).start()
                 onClick()
@@ -271,28 +293,21 @@ object ClimateOverlay {
 
     /** The middle: the swap button and the page switch (two dots and where a tap goes). */
     private fun middle(c: Context): Pair<View, LinearLayout.LayoutParams> {
-        val sw = VISIBLE - 10
+        val sw = ClimatePages.Sizes.SWAP
         val box = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             val swapV = FrameLayout(c).apply { addView(swapButton(c, sw), FrameLayout.LayoutParams(sw, sw, Gravity.CENTER)) }
             val sv = pageSwitch(c)
             val parts = listOf(swapV to LinearLayout.LayoutParams(sw + 12, LinearLayout.LayoutParams.MATCH_PARENT),
-                sv to LinearLayout.LayoutParams(SWITCH_W, LinearLayout.LayoutParams.MATCH_PARENT).apply { setMargins(4, 0, 4, 0) })
+                sv to LinearLayout.LayoutParams(ClimatePages.Sizes.SWITCH_W, LinearLayout.LayoutParams.MATCH_PARENT).apply { setMargins(4, 0, 4, 0) })
             (if (DriveSide.rhd) parts.reversed() else parts).forEach { (v, p) -> addView(v, p) }
         }
-        return box to LinearLayout.LayoutParams(sw + 12 + SWITCH_W + 8 + 12, LinearLayout.LayoutParams.MATCH_PARENT)
+        return box to LinearLayout.LayoutParams(ClimatePages.Sizes.MIDDLE_W, LinearLayout.LayoutParams.MATCH_PARENT)
     }
-
-    /**
-     * The page switch's width, in the climate display's pixels. Kept narrow so Fisker's page keeps nearly its old button
-     * width: the middle is 68 + 76 + 8 = 152 px (it was 80), each of the 6 buttons (1264 - 152) / 6 - 10 = about 175 px
-     * (it was 187), and with 4 + 4 px inside that leaves 167 px: "⇉ Passenger" at 24 px needs about 155 px in Roboto.
-     */
-    private const val SWITCH_W = 76
 
     private fun pageSwitch(c: Context): View = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-        background = round(look.ink.copy(alpha = 24 / 255f).argb(), look.accent.copy(alpha = 120 / 255f).argb(), 28f)
+        background = round(look.ink.copy(alpha = 24 / 255f).argb(), look.accent.copy(alpha = 120 / 255f).argb(), ClimatePages.Sizes.RADIUS)
         addView(LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             for (i in 0 until ClimatePages.PAGES) addView(View(c).apply {
@@ -300,38 +315,117 @@ object ClimateOverlay {
                     shape = GradientDrawable.OVAL
                     setColor(if (i == page) look.accent.argb() else look.ink.copy(alpha = .3f).argb())
                 }
-            }, LinearLayout.LayoutParams(10, 10).apply { setMargins(4, 0, 4, 0) })
+            }, LinearLayout.LayoutParams(9, 9).apply { setMargins(3, 0, 3, 0) })
         })
         addView(TextView(c).apply {
             text = ClimatePages.switchLabel(page); gravity = Gravity.CENTER; setTextColor(look.ink.argb())
             setTextSize(TypedValue.COMPLEX_UNIT_PX, 17f); maxLines = 1; setPadding(0, 3, 0, 0)
         })
-        contentDescription = "Page ${page + 1} of ${ClimatePages.PAGES}. Tap for ${ClimatePages.switchLabel(page).lowercase()}"
+        contentDescription = "Page ${page + 1} of ${ClimatePages.PAGES}, ${ClimatePages.title(page)}. Tap for ${ClimatePages.switchLabel(page).lowercase()}"
         setOnClickListener { setPage(ClimatePages.flip(page)) }
     }
 
     /** Lays out [left], the middle and [right] in a row, mirrored for right-hand drive (the driver's side first). */
     private fun row(c: Context, left: List<View?>, right: List<View?>): View {
-        val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(8, 5, 8, 5) }
-        val lp = { LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(5, 0, 5, 0) } }
+        val z = ClimatePages.Sizes
+        val row = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(z.ROW_PAD_H, z.ROW_PAD_V, z.ROW_PAD_H, z.ROW_PAD_V)
+        }
+        val lp = { LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(z.CELL_MARGIN, 0, z.CELL_MARGIN, 0) } }
         val cells: List<Pair<View, LinearLayout.LayoutParams>> =
             left.map { (it ?: View(c)) to lp() } + middle(c) + right.map { (it ?: View(c)) to lp() }
         (if (DriveSide.rhd) cells.reversed() else cells).forEach { (v, p) -> row.addView(v, p) }
         return row
     }
 
-    /** Page 1: Fisker's buttons, pressed underneath (unchanged). */
-    private fun climateRow(c: Context): View {
-        fun fisker(glyph: String, label: String, b: ClimateStrip.Button) = cell(c, glyph, label) { press(b) }
-        // Mirrored for right-hand drive, so the driver's Link sits on the driver's side, as on Fisker's strip.
-        return row(c,
-            listOf(fisker("⇄", "Link", ClimateStrip.Button.LINK), fisker("❄", "A/C", ClimateStrip.Button.AC),
-                fisker("⛆", "Front", ClimateStrip.Button.FRONT_DEFROST)),
-            listOf(fisker("▦", "Rear", ClimateStrip.Button.REAR_DEFROST), fisker("🔇", "Mute", ClimateStrip.Button.MUTE),
-                fisker("⇉", "Passenger", ClimateStrip.Button.PASSENGER_UNLINK)))
+    /** One Climate or Heat page button, as ClimatePages decides it (null: a free place). */
+    private fun ctlView(c: Context, ctl: ClimatePages.Ctl): View {
+        fun look(l: ClimatePages.Look, onClick: () -> Unit) =
+            cell(c, l.glyph, l.label, lit = l.lit, neutral = !l.known, description = l.description, onClick = onClick)
+        return when (ctl) {
+            is ClimatePages.Ctl.Fisker -> when (ctl.b) {
+                ClimateStrip.Button.LINK -> cell(c, "⇄", "Link") { press(ctl.b) }
+                ClimateStrip.Button.AC -> cell(c, "❄", "A/C") { press(ctl.b) }
+                ClimateStrip.Button.FRONT_DEFROST -> cell(c, "⛆", "Front", description = "Front defrost") { press(ctl.b) }
+                ClimateStrip.Button.REAR_DEFROST -> cell(c, "▦", "Rear", description = "Rear defrost") { press(ctl.b) }
+                ClimateStrip.Button.MUTE -> cell(c, "🔇", "Mute") { press(ctl.b) }
+                ClimateStrip.Button.PASSENGER_UNLINK -> cell(c, "⇉", "Passenger", description = "Passenger unlink") { press(ctl.b) }
+            }
+            // Fisker's A/C button underneath (ClimatePages.Ctl.Ac): a plain A/C toggle
+            ClimatePages.Ctl.Ac -> look(ClimatePages.acLook()) { press(ClimatePages.fiskerButton(ctl)!!) }
+            ClimatePages.Ctl.Recirc -> look(ClimatePages.recircLook(recircOn)) { send(ctl) }
+            ClimatePages.Ctl.Wheel -> look(ClimatePages.wheelLook(wheelOn)) { send(ctl) }
+            is ClimatePages.Ctl.Seat -> look(ClimatePages.seatLook(ctl.driver, seatLevel[ctl.driver])) { send(ctl) }
+        }
     }
 
-    // ---- page 2: the owner's shortcuts ----
+    private fun ctlRow(c: Context, sides: Pair<List<ClimatePages.Ctl?>, List<ClimatePages.Ctl?>>): View =
+        row(c, sides.first.map { it?.let { x -> ctlView(c, x) } }, sides.second.map { it?.let { x -> ctlView(c, x) } })
+
+    /** Page 1: Fisker's buttons, pressed underneath, and Recirculation (mirrored for right-hand drive in [row]). */
+    private fun climateRow(c: Context): View = ctlRow(c, ClimatePages.climatePage())
+
+    /** Page 2: seat heat, wheel heat and A/C. */
+    private fun heatRow(c: Context): View = ctlRow(c, ClimatePages.heatPage())
+
+    /** Redraws the Climate or Heat page (after a state read or a tap), keeping a note that shows. */
+    private fun redrawControls() {
+        val root = frame ?: return
+        if (page == ClimatePages.SHORTCUTS) return
+        val n = note?.takeIf { it.visibility == View.VISIBLE }?.text
+        showPage(root.context, read = false)
+        if (n != null) note(n.toString())
+    }
+
+    /**
+     * One press through the owner's VHAL bridge (VhalBridge.writeClimate: ClimateControl's recipe and values only,
+     * any gear, never Demo), off the main thread; a refusal or error shows as a note. Then the states are read again.
+     */
+    private fun send(ctl: ClimatePages.Ctl) {
+        val control = ClimatePages.control(ctl) ?: return
+        if (sending) return
+        sending = true
+        val value = ClimatePages.valueFor(ctl, (ctl as? ClimatePages.Ctl.Seat)?.let { seatLevel[it.driver] })
+        thread(name = "climate-strip-write", isDaemon = true) {
+            val r = runCatching { VhalBridge.writeClimate(control, value) }.getOrElse { VhalBridge.Result.Err(it.message ?: "failed") }
+            main.post {
+                sending = false
+                if (r is VhalBridge.Result.Err) note("${control.label}: ${r.message}")
+                else if (ctl is ClimatePages.Ctl.Seat) { seatLevel[ctl.driver] = value; redrawControls() }
+                readClimateStates(1200, bridgeOnly = true)
+            }
+        }
+    }
+
+    /**
+     * Reads the on/off states the Climate and Heat pages show, after [delayMs]: the live readings when Driftwood's
+     * screens are polling them and they are recent ([ClimatePages.liveOnOff]), else one read each through the bridge
+     * (VhalProps entries; nothing is written). After a tap ([bridgeOnly]) always through the bridge. Not read (no
+     * bridge, an error), a button stays neutral. Seat heat isn't read: its status reading is unconfirmed.
+     */
+    private fun readClimateStates(delayMs: Long, bridgeOnly: Boolean = false) = main.postDelayed({
+        if (frame == null || page == ClimatePages.SHORTCUTS) return@postDelayed
+        thread(name = "climate-strip-read", isDaemon = true) {
+            val polling = !bridgeOnly && runCatching { LiveCarData.isRunning }.getOrDefault(false)
+            val live = if (polling) runCatching { LiveCarData.values.value }.getOrDefault(emptyMap()) else emptyMap()
+            fun fromLive(prop: String): Boolean? = live[prop]?.let { v ->
+                ClimatePages.liveOnOff(v.raw, polling, runCatching { LiveCarData.ageMs(v) }.getOrNull())
+            }
+            fun state(prop: String): Boolean? = fromLive(prop)
+                ?: runCatching { (VhalBridge.read(prop) as? VhalBridge.Result.Ok)?.value }.getOrNull()?.let(ClimatePages::onOff)
+            val rc = state(RECIRC_STATUS)
+            val wh = state(WHEEL_STATUS)
+            main.post {
+                if (rc != recircOn || wh != wheelOn) { recircOn = rc; wheelOn = wh; redrawControls() }
+            }
+        }
+    }, delayMs)
+
+    private val RECIRC_STATUS = LiveCatalog.CLIMATE_STATUS.getValue(ClimateControl.Control.RECIRC)       // ECC_CIRCSTS
+    private val WHEEL_STATUS = LiveCatalog.CLIMATE_STATUS.getValue(ClimateControl.Control.WHEEL_HEAT)
+
+    // ---- page 3: the owner's shortcuts ----
 
     private fun parked() = org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
     private fun lookNow() = org.oceanlive.nova.ui.QuickControls.lookOf(org.oceanlive.nova.nav.map.MapTheme.mode.value)
@@ -387,7 +481,7 @@ object ClimateOverlay {
         ShortcutId.APP -> "⊞"
     }
 
-    /** Page 2: AUTO, the owner's shortcuts and Choose, 3 each side of the middle. */
+    /** Page 3: AUTO, the owner's shortcuts and Choose, 3 each side of the middle. */
     private fun shortcutsRow(c: Context): View {
         val app = appContext ?: c.applicationContext
         val parked = parked()

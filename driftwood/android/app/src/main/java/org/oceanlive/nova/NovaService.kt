@@ -60,6 +60,10 @@ class NovaService : Service() {
         // Park only (icc/HomeRecovery.kt). Nothing once the tour is done; ICC only (the head unit's own launcher elsewhere).
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.HomeRecovery.atServiceStart(this) { running } }
+        // Settings, "Start with the car": the owner's apps, in order, once per car start (icc/StartWithCar.kt).
+        // Nothing unless the owner switched an app on; ICC only.
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.StartWithCar.atServiceStart(this) { running } }
         // the floating-buttons service (CoastPlay's SHOW/HIDE, the driving lock): back if Android didn't bind it again
         // after this process was restarted (an update, a crash or ANR kill); nothing when it runs or is switched off
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)

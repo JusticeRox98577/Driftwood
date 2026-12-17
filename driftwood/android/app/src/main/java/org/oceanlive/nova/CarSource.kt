@@ -120,7 +120,7 @@ object CarSource {
     /**
      * Before the switch: stops the readers [source] doesn't use, and turns the merge on or off. A reader both the old
      * and the new source use keeps running: the adapter stays connected from OBD to Both and back, with its own sleep
-     * rules (obd/Obd.kt: SleepPolicy, IdleTimer, three misses, few reconnects, never connecting on a timer).
+     * rules (obd/Obd.kt: SleepPolicy, IdleTimer, three misses; ReconnectPolicy tries again only while the car is awake).
      */
     internal fun switchReaders(source: Source, r: Readers) {
         // Stop the old source before the new one writes to Hub.
