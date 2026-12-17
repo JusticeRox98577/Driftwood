@@ -1,0 +1,207 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+    inputs:
+      include_widgets:
+        description: "Include the widgets and Live Activity (needs the widget App ID and App Group set up in the Apple Developer account)"
+        type: boolean
+        default: true
+      include_watch:
+        description: "Include the Apple Watch app (needs the com.justice.OceanABRP.watchkitapp App ID and its profile set up in the Apple Developer account)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    env:
+      # Push builds always include the widgets; manual runs can leave them out.
+      WIDGETS: ${{ github.event_name != 'workflow_dispatch' || inputs.include_widgets }}
+      # The Apple Watch app is left out unless a manual run asks for it.
+      WATCH: ${{ github.event_name == 'workflow_dispatch' && inputs.include_watch }}
+      # "Any questions?" proxy address (repository variable; the app server is in ask-proxy/). Empty hides the button.
+      OCEAN_ASK_URL: ${{ vars.OCEAN_ASK_URL }}
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Xcode 26
+        # App Store Connect only accepts builds made with the iOS 26 SDK or later.
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -1)
+          if [ -z "$XC" ]; then
+            echo "No stable Xcode 26 on this runner. Installed:"; ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+      - name: Install the watchOS platform
+        if: env.WATCH == 'true'
+        # Compiling the watch app's asset catalog needs it; skipped when the runner already has it.
+        run: |
+          if ! xcrun simctl list runtimes | grep -q watchOS; then
+            xcodebuild -downloadPlatform watchOS
+          fi
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          if [ "$WIDGETS" != "true" ]; then
+            # Build the app without the widget extension: don't embed it, and don't offer Live Activities.
+            perl -0pi -e 's/      - target: OceanLiveWidgets\n//' project.yml
+            perl -pi -e 's/NSSupportsLiveActivities: true/NSSupportsLiveActivities: false/' project.yml
+            grep -q "target: OceanLiveWidgets" project.yml && { echo "Could not remove the widget extension"; exit 1; }
+            echo "Building without the widget extension." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$WATCH" != "true" ]; then
+            # Build the app without the Apple Watch app: don't embed it (its comment and embed lines go too).
+            perl -0pi -e 's/(?:      #[^\n]*\n)*      - target: OceanLiveWatch\n(?:        [^\n]*\n)*//' project.yml
+            grep -q "target: OceanLiveWatch" project.yml && { echo "Could not remove the Apple Watch app"; exit 1; }
+            echo "Building without the Apple Watch app." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # A target left with no dependencies loses the empty list.
+          perl -0pi -e 's/    dependencies:\n(?!      [-#])//g' project.yml
+          xcodegen generate
+          # Above every earlier upload (3.4.0 used 3000 + run number, and 3400 from Xcode).
+          echo "BUILD_NUMBER=$((3500 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - name: Build (unsigned)
+        run: |
+          xcodebuild -project OceanLive.xcodeproj -scheme OceanLive -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=$BUILD_NUMBER OCEAN_ASK_URL="$OCEAN_ASK_URL" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= build
+      - name: Unit tests
+        # The OceanLiveTests target on an iPhone simulator. A failure stops the run before any TestFlight upload.
+        run: |
+          SIM=$(xcrun simctl list devices available | grep -E '^\s+iPhone' | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          [ -n "$SIM" ] || { echo "No iPhone simulator on this runner:"; xcrun simctl list devices available; exit 1; }
+          xcodebuild -project OceanLive.xcodeproj -scheme OceanLive -destination "id=$SIM" -derivedDataPath build-test \
+            OCEAN_ASK_URL="$OCEAN_ASK_URL" CODE_SIGNING_ALLOWED=NO test
+      - name: Package unsigned IPA
+        run: |
+          rm -rf Payload && mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/OceanLive.app Payload/
+          zip -qry OceanLive-3.5-iOS-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OceanLive-iOS-unsigned
+          path: ios/OceanLive-3.5-iOS-unsigned.ipa
+      - name: Archive, sign and upload to TestFlight
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          if [ -z "$ASC_KEY_P8" ] || [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ]; then
+            echo "No App Store Connect secrets set, skipping TestFlight." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/keys"
+          KEY="$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s' "$ASC_KEY_P8" > "$KEY"
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $KEY -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+          # Archive unsigned and sign only at export (distribution). Signing the archive makes Xcode
+          # create a development certificate, and the account is at its certificate limit.
+          xcodebuild -project OceanLive.xcodeproj -scheme OceanLive -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/OceanLive.xcarchive" \
+            CURRENT_PROJECT_VERSION=$BUILD_NUMBER OCEAN_ASK_URL="$OCEAN_ASK_URL" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= archive
+          # An unsigned archive carries no entitlements, and export only re-signs what is there.
+          # Ad-hoc sign it with ours (no certificate needed) so the CarPlay and App Group entitlements
+          # survive export. Inside-out: the widget extension and the watch app first, then the app around them.
+          ARCHIVED_APP="$RUNNER_TEMP/OceanLive.xcarchive/Products/Applications/OceanLive.app"
+          ARCHIVED_WIDGETS="$ARCHIVED_APP/PlugIns/OceanLiveWidgets.appex"
+          if [ "$WIDGETS" = "true" ]; then
+            if [ ! -d "$ARCHIVED_WIDGETS" ]; then
+              echo "The archive is missing the widget extension:"; ls -la "$ARCHIVED_APP/PlugIns" || true
+              exit 1
+            fi
+            codesign --force --sign - --timestamp=none --generate-entitlement-der \
+              --entitlements OceanLiveWidgets/OceanLiveWidgets.entitlements "$ARCHIVED_WIDGETS"
+            codesign -d --entitlements - --xml "$ARCHIVED_WIDGETS" | grep -q application-groups
+          fi
+          if [ "$WATCH" = "true" ]; then
+            if ! ls -d "$ARCHIVED_APP"/Watch/*.app >/dev/null 2>&1; then
+              echo "The archive is missing the Apple Watch app:"; ls -la "$ARCHIVED_APP/Watch" || true
+              exit 1
+            fi
+            # No entitlements of its own: it only talks to the phone.
+            for WATCH_APP in "$ARCHIVED_APP"/Watch/*.app; do
+              codesign --force --sign - --timestamp=none --generate-entitlement-der "$WATCH_APP"
+            done
+          fi
+          codesign --force --sign - --timestamp=none --generate-entitlement-der \
+            --entitlements OceanLive/OceanLive.entitlements "$ARCHIVED_APP"
+          codesign -d --entitlements - --xml "$ARCHIVED_APP" | grep -q carplay-driving-task
+          codesign -d --entitlements - --xml "$ARCHIVED_APP" | grep -q application-groups
+          codesign -d --entitlements - --xml "$ARCHIVED_APP" | grep -q applesignin
+          if ! xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/OceanLive.xcarchive" \
+            -exportOptionsPlist ExportOptions.plist -exportPath build/ipa $AUTH; then
+            # Keep Xcode's detailed distribution logs: they hold Apple's actual reason for a signing failure.
+            mkdir -p "$RUNNER_TEMP/distlogs"
+            find /var/folders "$TMPDIR" -maxdepth 6 -name '*.xcdistributionlogs' -exec cp -R {} "$RUNNER_TEMP/distlogs/" \; 2>/dev/null || true
+            grep -rhiE "error|fail|denied|forbidden|not allowed|401|403|unauthor" "$RUNNER_TEMP/distlogs" 2>/dev/null | sort -u | head -80
+            exit 1
+          fi
+          # The signed app must carry the CarPlay entitlement, or CarPlay won't show the app.
+          rm -rf "$RUNNER_TEMP/check" && mkdir -p "$RUNNER_TEMP/check"
+          unzip -q build/ipa/*.ipa -d "$RUNNER_TEMP/check"
+          codesign -d --entitlements - --xml "$RUNNER_TEMP/check/Payload/OceanLive.app" > "$RUNNER_TEMP/entitlements.plist" 2>/dev/null || true
+          if ! grep -q "com.apple.developer.carplay-driving-task" "$RUNNER_TEMP/entitlements.plist"; then
+            echo "The exported app is missing the CarPlay entitlement. Signed entitlements:"
+            cat "$RUNNER_TEMP/entitlements.plist"
+            exit 1
+          fi
+          echo "CarPlay entitlement present."
+          if ! grep -q "com.apple.security.application-groups" "$RUNNER_TEMP/entitlements.plist"; then
+            echo "The exported app is missing the App Group entitlement. Signed entitlements:"
+            cat "$RUNNER_TEMP/entitlements.plist"
+            exit 1
+          fi
+          echo "App Group entitlement present."
+          if ! grep -q "com.apple.developer.applesignin" "$RUNNER_TEMP/entitlements.plist"; then
+            echo "The exported app is missing Sign in with Apple. Turn it on for the com.justice.OceanABRP App ID at developer.apple.com. Signed entitlements:"
+            cat "$RUNNER_TEMP/entitlements.plist"
+            exit 1
+          fi
+          echo "Sign in with Apple entitlement present."
+          echo "Widget extension entitlements:"
+          codesign -d --entitlements - --xml "$RUNNER_TEMP/check/Payload/OceanLive.app/PlugIns/OceanLiveWidgets.appex" 2>/dev/null || true
+          echo
+          if [ "$WATCH" = "true" ]; then
+            if ! ls -d "$RUNNER_TEMP/check/Payload/OceanLive.app"/Watch/*.app >/dev/null 2>&1; then
+              echo "The exported app is missing the Apple Watch app."
+              exit 1
+            fi
+            for WATCH_APP in "$RUNNER_TEMP/check/Payload/OceanLive.app"/Watch/*.app; do
+              echo "Apple Watch app: $(basename "$WATCH_APP")"
+              codesign -dv "$WATCH_APP" 2>&1 | grep -E "^(Identifier|TeamIdentifier)=" || true
+              codesign -d --entitlements - --xml "$WATCH_APP" 2>/dev/null || true
+              echo
+            done
+          fi
+          API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/keys" xcrun altool --upload-app --type ios -f build/ipa/*.ipa \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: signing-logs
+          path: ${{ runner.temp }}/distlogs
+          if-no-files-found: ignore
+      - name: Remove App Store Connect key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"

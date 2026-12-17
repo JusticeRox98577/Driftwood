@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PIU (Power integration unit) · Fisker Ocean module</title>
+<meta name="description" content="The Fisker Ocean power integration unit module (PIU): what Ocean Live reads from it and what it can and can't do with it.">
+<link rel="canonical" href="https://oceanlive.org/modules/piu">
+<meta property="og:url" content="https://oceanlive.org/modules/piu">
+<meta name="theme-color" content="#fbf4e6">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/icons/favicon-16.png" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Ocean Live">
+<meta property="og:title" content="PIU (Power integration unit) · Fisker Ocean module">
+<meta property="og:description" content="The Fisker Ocean power integration unit module (PIU): what Ocean Live reads from it and what it can and can't do with it.">
+<meta property="og:image" content="https://oceanlive.org/icons/icon-512.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:image:alt" content="The Ocean Live app icon">
+<meta name="twitter:card" content="summary">
+<link rel="preload" href="/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/nunito-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="progress" aria-hidden="true"><i></i></div>
+
+<header class="site-header" id="top">
+  <nav class="wrap nav" aria-label="Main">
+    <a class="brand" href="/" aria-label="Ocean Live home">
+      <span class="brand-logo"><img src="/img/driftwood-mark.svg" width="38" height="38" alt="" decoding="async"></span>
+      Ocean Live
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+    <ul class="nav-links" id="nav-links">
+      <li><a href="/driftwood">Driftwood</a></li>
+      <li><a href="/#app">Phone app</a></li>
+      <li><a href="/#family">Hardware</a></li>
+      <li><a href="/help">Help</a></li>
+      <li><a href="/codes">Fault codes</a></li>
+      <li><a href="/driftwood/report">Report a problem</a></li>
+      <li><a href="/site-index">All pages</a></li>
+      <li class="nav-menu-only"><a href="/#download">Downloads</a></li>
+    </ul>
+    <a class="btn btn-primary btn-small nav-cta" href="/#download">Downloads</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="beach doc-hero">
+  <svg class="beach-sun" viewBox="0 0 220 220" aria-hidden="true" focusable="false"><circle cx="110" cy="110" r="108" fill="#ffc861" opacity=".25"/><circle cx="110" cy="110" r="74" fill="#ffc861"/></svg>
+  <div class="wrap narrow">
+    <div class="shell-panel">
+      <div class="eyebrow">Module</div>
+      <h1>PIU</h1>
+      <p>Power integration unit</p>
+    </div>
+  </div>
+  <svg class="beach-waves" viewBox="0 0 1440 200" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <path class="w1" d="M-40 62 C 160 34, 340 92, 540 62 S 900 32, 1080 62 S 1320 92, 1480 60 V200 H-40 Z" fill="#5cb8c9"/>
+    <path class="w2" d="M-40 98 C 180 72, 380 122, 600 96 S 960 70, 1160 100 S 1380 118, 1480 94 V200 H-40 Z" fill="#2c8fa6"/>
+    <path d="M0 132 C 220 108, 420 154, 660 130 S 1000 110, 1220 134 S 1380 148, 1440 132 V200 H0 Z" fill="#0b4f6c"/>
+    <path d="M0 162 C 260 144, 520 180, 820 160 S 1240 144, 1440 160 V200 H0 Z" fill="#ead0a0"/>
+    <path d="M0 172 C 260 156, 520 190, 820 170 S 1240 154, 1440 170 V200 H0 Z" fill="#f3dcb0"/>
+    <path d="M0 190 C 300 180, 600 198, 900 188 S 1300 182, 1440 190 V200 H0 Z" fill="#fbf4e6"/>
+  </svg>
+</section>
+
+<article class="doc">
+  <div class="wrap narrow">
+    <div class="sheet">
+<nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/modules">Modules</a></li><li aria-current="page">PIU</li></ol></nav>
+    <p><strong>PIU</strong> is the power integration unit module, one of the 39 modules Ocean Live reads fault codes from with <span class="path"><span>Faults</span><i>→</i><span>Scan all modules</span></span>. The owner guide lists it as <strong>PIU</strong> (power integration unit).</p>
+    
+
+    <h2 id="actions">What the app can do</h2>
+    <ul>
+      <li>Read its stored fault codes, and its software version and part number with <span class="path"><span>Faults</span><i>→</i><span>Module versions</span><i>→</i><span>Read module versions</span></span> (reading changes nothing).</li>
+      <li><strong>Clear codes</strong> for this module, only while parked safely. Share the report first: clearing erases the history a workshop would use.</li>
+      <li>Ocean Live offers <strong>Restart</strong> for this module, only while the car is parked safely (see <a href="/codes#clearing">clearing codes and restarting</a>). A restart is not a repair.</li>
+    </ul>
+    <div class="callout"><p>Airbag (ACU), brake (ESP, IBOOSTER), steering (EPS) and high-voltage (BMS, PDU, PIU, MCU) faults should go to a qualified shop.</p></div>
+
+
+    <h2 id="more">More modules</h2>
+    <ul class="pager">
+      <li><a href="/modules/pdu" rel="prev">← PDU</a></li>
+      <li><a href="/modules">All modules</a></li>
+      <li><a href="/modules/wtc" rel="next">WTC →</a></li>
+    </ul>
+    <p class="file-meta">Made from the app's own module list and the <a href="https://github.com/JusticeRox98577/Fisker-Ocean-Apps/blob/main/ask-proxy/knowledge/ocean-guide.md" rel="noopener">Ocean owner guide</a>.</p>
+    </div>
+  </div>
+</article>
+</main>
+
+<footer class="site-footer">
+  <svg class="foot-waves" viewBox="0 0 1440 44" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 18 C 240 0, 480 36, 720 18 S 1200 0, 1440 18 V44 H0 Z" fill="#ead0a0"/><path d="M0 26 C 240 10, 480 42, 720 26 S 1200 10, 1440 26 V44 H0 Z" fill="#f3dcb0"/></svg>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="/">
+          <span class="brand-logo"><img src="/img/driftwood-mark.svg" width="38" height="38" alt="" decoding="async"></span>
+          Ocean Live
+        </a>
+        <p>Driftwood for the Ocean's screens, and the Ocean Live app: battery, 12V, trips and fault codes, read from the car through a Bluetooth OBD adapter.</p>
+      </div>
+      <div>
+        <h2>Apps</h2>
+        <ul>
+          <li><a href="/#download">Download</a></li>
+          <li><a href="/driftwood">Driftwood</a></li>
+          <li><a href="/driftwood-guide">Driftwood guide</a></li>
+          <li><a href="/driftwood/report">Report a Driftwood problem</a></li>
+          <li><a href="/releases">Releases</a></li>
+          <li><a href="/roadmap">Roadmap</a></li>
+          <li><a href="/help">Help</a></li>
+          <li><a href="/codes">Fault codes</a></li>
+          <li><a href="/glossary">Glossary</a></li>
+          <li><a href="/calculators">Calculators</a></li>
+          <li><a href="/news">News by email</a></li>
+          <li><a href="/#faq">FAQ</a></li>
+          <li><a href="/site-index">All pages</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="/about">About</a></li>
+          <li><a href="/plan">The plan</a></li>
+          <li><a href="/press">Press kit</a></li>
+          <li><a href="https://github.com/JusticeRox98577/Fisker-Ocean-Apps" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/JusticeRox98577/Fisker-Ocean-Apps/blob/main/LICENSE" rel="noopener">License</a></li>
+          <li><a href="/credits">Credits</a></li>
+          <li><a href="https://status.oceanlive.org/" rel="noopener">Service status</a></li>
+          <li><a href="mailto:justice@oceanlive.org">Contact</a></li>
+          <li><a href="https://github.com/JusticeRox98577/Fisker-Ocean-Apps/issues/new/choose" rel="noopener">Report a bug</a></li>
+          <li><a href="https://github.com/JusticeRox98577/Fisker-Ocean-Apps/security/advisories/new" rel="noopener">Report a vulnerability</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Privacy</h2>
+        <ul>
+          <li><a href="/privacy">Privacy policy</a></li>
+          <li><a href="https://account.oceanlive.org/" rel="noopener">Your account</a></li>
+          <li><a href="/delete-account">Delete your account</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="disclaimer">
+      <p>Ocean Live is an independent, owner-made app. It is not affiliated with or endorsed by Fisker Inc. "Fisker" and "Fisker Ocean" are trademarks of their respective owners and are used only to describe the vehicle the app works with. Other names are trademarks of their owners.</p>
+      <p>3D model: <a href="https://sketchfab.com/3d-models/fisker-ocean-low-poly-f506bfe876864c04b68bdfc59070739a" rel="noopener">"Fisker Ocean (low-poly)"</a> by <a href="https://sketchfab.com/LagzDesign" rel="noopener">LagzDesign</a>, <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>, changed: drawn as lines, compressed, doors separated. <a href="/credits">All credits</a>.</p>
+      <p>Use at your own risk. Values shown by the app are not a dealer diagnosis. © 2026 Ocean Live LLC.</p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

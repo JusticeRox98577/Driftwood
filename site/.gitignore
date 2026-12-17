@@ -1,0 +1,7 @@
+tools/.cache/
+tools/review-*/
+.wrangler/
+node_modules/
+# The APKs and latest.json live in R2 (tools/downloads.mjs), never in git or public/.
+public/downloads/
+public/hardware-preview/

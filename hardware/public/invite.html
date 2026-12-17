@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#8fd6ee">
+<meta name="color-scheme" content="light">
+<title>You've been picked · Driftwood beta</title>
+<meta name="description" content="Say yes or no to a Driftwood test board.">
+<link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/icons/favicon-16.png" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/nunito-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<script type="module" src="/invite.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="/">
+      <picture class="brand-logo"><source srcset="/icons/logo-rounded-96.webp" type="image/webp"><img src="/icons/logo-rounded-96.png" width="34" height="34" alt="" decoding="async"></picture>
+      Ocean Live
+    </a>
+    <span class="top-label">Hardware beta</span>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+<section class="doc-hero">
+  <div class="wrap narrow">
+    <div class="eyebrow">Driftwood beta</div>
+    <h1 id="inv-title" tabindex="-1">Checking your link…</h1>
+  </div>
+</section>
+
+<div class="wrap narrow">
+  <section class="sheet" aria-labelledby="inv-title">
+    <p class="status" id="inv-status" role="status" aria-live="polite" tabindex="-1"></p>
+
+    <div id="inv-ask" hidden>
+      <p class="lede-sm" id="inv-hello"></p>
+      <!-- EDIT: what testing involves. The install line is filled in for the products they picked. -->
+      <h2 class="h-sm">What testing involves</h2>
+      <ul class="plain-list">
+        <li>I send you a Driftwood test board and its harness, free.</li>
+        <li id="inv-install">You install it (there's a guide, and I can talk you through it), and use it in your Ocean day to day.</li>
+        <li>You tell me what works and what doesn't, roughly once a week, by email.</li>
+        <li>It's first-generation hardware running pre-release software: expect bugs. If anything goes wrong, unplugging it puts the car back to stock.</li>
+      </ul>
+      <h2 class="h-sm">Before you say yes</h2>
+      <p class="muted">You'll read and sign the first-generation disclosure, the same one pre-order customers sign. It explains what first-generation hardware means, what it does to your car, and the terms that apply. It takes a few minutes; you can <button class="link-btn" type="button" id="inv-read">read it first</button>.</p>
+      <div class="answer-row">
+        <button class="btn btn-primary" type="button" id="inv-yes-btn">Yes, I'm in: read and sign</button>
+        <button class="btn btn-ghost" type="button" data-answer="no">No thanks</button>
+      </div>
+      <p class="muted small">Saying no is fine: the board goes to the next person on the list.</p>
+    </div>
+
+    <div class="thanks" id="inv-yes" hidden>
+      <h3>You're in. Thank you!</h3>
+      <p>You've signed the first-generation disclosure. I'll email you soon about shipping and installing your board. Questions before then? Reply to the invitation email.</p>
+      <p class="small"><button class="link-btn" type="button" id="inv-reread">Read the disclosure again</button></p>
+    </div>
+    <div class="thanks thanks-neutral" id="inv-no" hidden>
+      <h3>No problem, thanks for letting me know.</h3>
+      <p>Your board goes to the next person. You stay on the sign-up list, and I'll keep you posted on Driftwood.</p>
+      <p class="small"><button class="link-btn" type="button" id="inv-undo">Changed your mind? Say yes instead</button></p>
+    </div>
+  </section>
+</div>
+</main>
+
+<footer class="foot wrap">
+  <a href="https://oceanlive.org/">oceanlive.org</a>
+  <a href="https://oceanlive.org/driftwood">Driftwood</a>
+  <a href="https://oceanlive.org/driftwood-guide">Guide</a>
+  <a href="https://oceanlive.org/driftwood-shell">Shell</a>
+  <a href="https://oceanlive.org/driftwood/report">Report a problem</a>
+  <a href="https://oceanlive.org/privacy#nova-beta">Privacy</a>
+  <a href="mailto:support@oceanlive.org">Contact</a>
+  <p class="foot-note">Ocean Live is an independent owner project, not affiliated with Fisker.</p>
+</footer>
+</body>
+</html>

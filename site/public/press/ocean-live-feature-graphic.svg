@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
+<!-- Ocean Live feature graphic in the Driftwood look (brand/driftwood.md): the beach scene, the mark, the name on a Shell panel. -->
+<defs>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#8fd6ee"/>
+    <stop offset=".55" stop-color="#dff3f8"/>
+    <stop offset="1" stop-color="#f8e3bd"/>
+  </linearGradient>
+</defs>
+<rect width="1024" height="500" fill="url(#sky)"/>
+<circle cx="840" cy="118" r="82" fill="#ffc861" fill-opacity=".25"/>
+<circle cx="840" cy="118" r="56" fill="#ffc861"/>
+<path d="M0 330 C 140 300, 280 360, 430 328 S 720 296, 860 330 S 980 350, 1024 326 V500 H0 Z" fill="#5cb8c9"/>
+<path d="M0 372 C 160 346, 320 398, 500 368 S 800 344, 1024 372 V500 H0 Z" fill="#2c8fa6"/>
+<path d="M0 410 C 180 388, 360 432, 560 406 S 860 392, 1024 410 V500 H0 Z" fill="#0b4f6c"/>
+<path d="M0 446 C 220 430, 460 462, 700 444 S 920 436, 1024 446 V500 H0 Z" fill="#ead0a0"/>
+<path d="M0 462 C 220 448, 460 478, 700 460 S 920 452, 1024 462 V500 H0 Z" fill="#f3dcb0"/>
+<rect x="64" y="84" width="560" height="232" rx="28" fill="#fbf4e6" fill-opacity=".94"/>
+<g transform="translate(100 120) scale(1.5)">
+  <circle cx="48" cy="48" r="46" fill="#0b4f6c"/>
+  <circle cx="62" cy="34" r="12" fill="#ffc861"/>
+  <path d="M10 58 C 22 50, 34 66, 48 58 S 74 50, 86 58" stroke="#7fd6cb" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <path d="M16 72 C 28 65, 40 79, 52 72 S 72 65, 82 72" stroke="#fbf4e6" stroke-width="6" fill="none" stroke-linecap="round"/>
+</g>
+<text x="270" y="178" font-family="Sora, 'Nunito Sans', system-ui, sans-serif" font-weight="700" font-size="56" fill="#071f2a">Ocean Live</text>
+<text x="272" y="222" font-family="'Nunito Sans', system-ui, sans-serif" font-weight="700" font-size="24" fill="#0e2a36">Your Fisker Ocean, live</text>
+<text x="272" y="256" font-family="'Nunito Sans', system-ui, sans-serif" font-weight="600" font-size="20" fill="#4b6b77">Battery, 12V, trips and fault codes,</text>
+<text x="272" y="282" font-family="'Nunito Sans', system-ui, sans-serif" font-weight="600" font-size="20" fill="#4b6b77">and Driftwood for the car's screen</text>
+</svg>

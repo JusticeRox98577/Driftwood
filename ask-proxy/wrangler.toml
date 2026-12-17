@@ -1,0 +1,194 @@
+# Ocean Live app server: "Any questions?", accounts and the web account page.
+name = "ocean-live-ask"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+# Older app builds use the workers.dev address, so it stays on.
+workers_dev = true
+# api.oceanlive.org: the app API. account.oceanlive.org: the web account page.
+# admin.oceanlive.org: the admin page (Google sign-in only, admins only).
+routes = [
+  { pattern = "api.oceanlive.org", custom_domain = true },
+  { pattern = "account.oceanlive.org", custom_domain = true },
+  { pattern = "admin.oceanlive.org", custom_domain = true },
+]
+
+# The web account page. The Worker runs first on every request and only serves these files
+# when the host is account.oceanlive.org; on other hosts the same paths are 404.
+# The admin page (admin/) is not in here: its files are bundled into the Worker (rule below) and
+# only served on admin.oceanlive.org.
+[assets]
+directory = "./account"
+binding = "ASSETS"
+run_worker_first = true
+
+# The knowledge guide and the admin page's files ("...?raw" imports) are bundled into the Worker as text.
+[[rules]]
+type = "Text"
+globs = ["**/*.md", "**/*?raw"]
+fallthrough = false
+
+# Counters (per device, per network, monthly spend) and the fault code table.
+# The id stays a placeholder here: the Cloudflare build fills it in from the build variable
+# ASK_KV_ID (scripts/fill-ids.mjs). It is the id `npx wrangler kv namespace create ASK_KV` printed.
+[[kv_namespaces]]
+binding = "ASK_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+# Research log of questions and answers (see migrations/ and PRIVACY.md).
+# The id stays a placeholder here: the Cloudflare build fills it in from the build variable
+# ASK_D1_ID (scripts/fill-ids.mjs). It is the id `npx wrangler d1 create ocean-live-ask-log` printed.
+[[d1_databases]]
+binding = "LOG_DB"
+database_name = "ocean-live-ask-log"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# Workers AI: speech-to-text for Nova's copilot (POST /copilot/stt, src/stt.ts, Whisper large v3 turbo) and Nova's
+# natural voice (POST /copilot/tts, src/tts.ts, Deepgram Aura 2).
+# Workers AI has no local simulator: `wrangler dev` always uses the real one (and is billed); tests mock it.
+[ai]
+binding = "AI"
+remote = true
+
+# Every day at 03:17 UTC: delete log entries older than LOG_RETENTION_DAYS.
+[triggers]
+crons = ["17 3 * * *"]
+
+# Every deploy gives the live Worker these values. GOOGLE_WEB_CLIENT_ID, GOOGLE_IOS_CLIENT_ID and
+# REVIEW_EMAIL stay empty here: the Cloudflare build fills them in from build variables of the same
+# names (scripts/fill-ids.mjs).
+[vars]
+# Days to keep the research log. PRIVACY.md promises 90; change both together.
+LOG_RETENTION_DAYS = "90"
+# Accounts. Answer questions from apps without an account (3.4)?
+# Set to "false" once the account update has been out for a while.
+ALLOW_ANONYMOUS = "true"
+# Sign in with Apple: the iPhone app's bundle ID.
+APPLE_AUDIENCES = "com.justice.OceanABRP"
+# Sign in with Google: your OAuth client IDs. Empty hides Google.
+GOOGLE_WEB_CLIENT_ID = ""
+GOOGLE_IOS_CLIENT_ID = ""
+# Email codes: the sender, on a domain verified in Resend. Email sign-in only shows once the
+# secret RESEND_API_KEY is also set.
+EMAIL_FROM = "Ocean Live <login@oceanlive.org>"
+# The proxy stops answering once this many US dollars were spent in a calendar month (UTC).
+MONTHLY_CAP_USD = "10"
+# "Any questions?" may search the web and read pages when the guide doesn't cover something (Anthropic's
+# web search and web fetch tools; the sources used are listed under the answer). "false" turns both off.
+# Signed-in accounts only: questions without an account (older app builds) never use web search or GitHub.
+WEB_TOOLS = "true"
+# Web searches per question. Each costs US$0.01 on top of the tokens and counts toward MONTHLY_CAP_USD and a
+# paid question's charge. Once a question has made this many, Claude answers with what it has; a single call
+# to Claude can't be stopped halfway, so now and then a question makes a few more (QUESTION_MAX_CENTS bounds
+# the cost). At most 10. "0" leaves web search out (reading pages stays, at most 2 pages per question).
+WEB_MAX_SEARCHES = "3"
+# Once a question has cost this many US cents, it asks for nothing more (no more searches, pages, GitHub
+# lookups or continuations): one last call without tools writes the answer from what it has. That call and the
+# one that crossed the limit still count, so a question can go over by about that much. A paid question also
+# stops at the owner's balance. Most questions cost 1-3 cents, ones that search the web 5-15.
+QUESTION_MAX_CENTS = "20"
+# Public GitHub repositories "Any questions?" may read for questions about Ocean Live itself (issues, pull
+# requests, releases and files), comma-separated "owner/name". Empty turns the GitHub tool off.
+# Signed-in accounts only, like web search.
+GITHUB_REPOS = "JusticeRox98577/Fisker-Ocean-Apps"
+# Questions per app install per day (UTC).
+DEVICE_DAILY_LIMIT = "10"
+# Questions per network (IP address) per day, across installs.
+IP_DAILY_LIMIT = "40"
+# Balance: once the free questions of the day are used up, signed-in accounts pay from their balance
+# (the answer's cost rounded up to the next cent). At most this many paid questions per account per day.
+PAID_DAILY_LIMIT = "50"
+# A paid question is only asked with at least this many cents in the balance.
+PAID_MIN_BALANCE_CENTS = "3"
+# Store rewards (US$5 + Early supporter badge). The Play reward product (one-time product).
+PLAY_REWARD_PRODUCT = "prereg_credit_5"
+# Last day rewards can be claimed (UTC date, e.g. "2027-12-31"). Empty: open.
+REWARD_CLAIM_UNTIL = ""
+# Testing only: "true" also accepts Play test purchases / App Store Sandbox pre-orders. Keep "false".
+PLAY_ALLOW_TEST = "false"
+APPLE_ALLOW_SANDBOX = "false"
+# The iPhone app's Apple ID (the number in App Store Connect). When set, App Store rewards must match it.
+APPLE_APP_ID = ""
+# "Report this answer": new reports per account (or install) per day.
+REPORT_DAILY_LIMIT = "20"
+# Store review sign-in: with this address AND the secret REVIEW_CODE set, a code requested for this
+# address is not emailed; REVIEW_CODE is the code. Empty: off. This account never gets rewards or a balance.
+REVIEW_EMAIL = "appreview@oceanlive.org"
+# Admin page (admin.oceanlive.org): balance, badge and admin changes per admin per day.
+ADMIN_WRITE_LIMIT = "100"
+# Nova's voice copilot (POST /copilot, src/copilot.ts). "true" turns it on; it also needs the secret
+# COPILOT_STATE_KEY. Signed-in accounts only; free for the owner. Its cost counts toward COPILOT_MONTHLY_CAP_USD,
+# not MONTHLY_CAP_USD, so the copilot can't use up "Any questions?". Limits are counted in D1 (copilot_counters).
+COPILOT = "true"
+# Copilot cost per calendar month (UTC), in US dollars, across all accounts. Then 503 until the next month.
+COPILOT_MONTHLY_CAP_USD = "5"
+# COPILOT_ACCOUNTS (optional, set as a secret, not here): only these account IDs (comma-separated) may use the
+# copilot during the beta. Unset: every signed-in account.
+# Copilot questions (a question or a follow-up; tool rounds don't count) per account per day (UTC).
+COPILOT_DAILY_LIMIT = "40"
+# Calls to Claude (every round, tool rounds included) per account per day (UTC).
+COPILOT_DAILY_ROUNDS = "150"
+# Copilot questions per network per day, across accounts (cars on mobile data share carrier addresses).
+COPILOT_IP_DAILY_LIMIT = "200"
+# Claude cost per account per day, in US cents, for the copilot.
+COPILOT_DAILY_CENTS = "50"
+# Claude cost per conversation (question + follow-ups) in US cents; past it the next call answers without tools
+# and follow-ups are refused.
+COPILOT_QUESTION_MAX_CENTS = "15"
+# Tool rounds per question (1 to 10); the last one answers without tools.
+COPILOT_MAX_ROUNDS = "6"
+# Nova's speech-to-text (POST /copilot/stt, src/stt.ts): the car sends a WAV of what the driver said (16 kHz mono
+# PCM16, at most 30 s) and gets the text back, transcribed by Workers AI (the [ai] binding above, Whisper large v3
+# turbo). "true" turns it on; COPILOT must be on too. Same accounts as the copilot (COPILOT_ACCOUNTS applies). The
+# audio and the text are never stored or logged. Limits are counted in D1 (copilot_counters).
+COPILOT_STT = "true"
+# Speech-to-text requests per account per day (UTC).
+COPILOT_STT_DAILY = "100"
+# Speech-to-text requests per network per day, across accounts.
+COPILOT_STT_IP_DAILY = "400"
+# Minutes of audio per calendar month (UTC), across accounts. Then 503 stt_unavailable until the next month.
+COPILOT_STT_MONTHLY_MINUTES = "600"
+# Nova's natural voice (POST /copilot/tts, src/tts.ts): the car sends the short reply it is about to say (at most 600
+# characters) and gets an MP3 back, spoken by Workers AI (the [ai] binding above, Deepgram Aura 2, a few English
+# voices). "true" turns it on; COPILOT must be on too. Same accounts as the copilot. The text is never stored or
+# logged; the audio is cached for 30 days under a hash of voice and text, so common replies cost nothing again.
+COPILOT_TTS = "true"
+# Speech requests per account per day (UTC), cache hits included.
+COPILOT_TTS_DAILY = "500"
+# Speech requests per network per day, across accounts.
+COPILOT_TTS_IP_DAILY = "2000"
+# Characters sent to the model per calendar month (UTC), across accounts (cache hits don't count). Then 503
+# tts_unavailable until the next month and Nova uses its offline voice.
+COPILOT_TTS_MONTHLY_CHARS = "300000"
+# Nova's driver profiles saved to the account (GET/PUT/DELETE /nova/profile, src/profiles.ts): saves and deletes per
+# account per day (UTC). Any signed-in account; the profile's contents are never logged.
+NOVA_PROFILE_DAILY_WRITES = "120"
+# Smart place search for Nova's map (POST /places/resolve, src/places.ts): for business-like searches the map gateway
+# (hardware, through its PLACES_API service binding to this Worker's `Places` entrypoint; not on the public routes)
+# asks Claude with web search for the actual businesses near the car (name + street address); the gateway geocodes
+# the addresses and Nova shows the list. Signed-in accounts only; same accounts as the copilot (COPILOT_ACCOUNTS
+# applies). The search text is never stored or logged. Typically 5 to 15 US cents per search (Claude + at most 3 web
+# searches per call), at most about 40; counted in D1 (copilot_counters). "false" turns it off and the gateway falls
+# back to plain OpenStreetMap search.
+PLACES = "true"
+# Smart place searches per account per day (UTC).
+PLACES_DAILY = "60"
+# Smart place searches per network per day, across accounts.
+PLACES_IP_DAILY = "200"
+# Claude cost of place searches per calendar month (UTC), US dollars, across accounts. Separate from MONTHLY_CAP_USD
+# and COPILOT_MONTHLY_CAP_USD. Then 503 budget until the next month (the gateway uses plain search).
+PLACES_MONTHLY_CAP_USD = "10"
+
+# Secrets, set with `npx wrangler secret put <NAME>`, never written here:
+#   ANTHROPIC_API_KEY  your Anthropic API key
+#   IP_SALT            any long random string, used to hash IP addresses and email codes
+#   RESEND_API_KEY     your Resend API key, for email sign-in codes
+#   GOOGLE_PLAY_SERVICE_ACCOUNT  the Google Cloud service account's JSON key, to check Play rewards
+#   REVIEW_CODE        6 digits: the sign-in code for REVIEW_EMAIL (store review)
+#   ADMIN_EMAILS       the owners' Google addresses, comma-separated (admin.oceanlive.org)
+#   COPILOT_STATE_KEY  a long random string (32+ bytes): signs Nova copilot conversation states (HMAC-SHA256)
+#   COPILOT_ACCOUNTS   optional beta allow-list of account IDs, comma-separated
+#   GITHUB_TOKEN       optional but recommended: a GitHub token with read-only access to public repositories,
+#                      for GitHub's higher rate limits when "Any questions?" reads GITHUB_REPOS. Without it,
+#                      unauthenticated (about 10 searches a minute, shared with other Cloudflare customers).

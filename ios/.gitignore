@@ -1,0 +1,11 @@
+*.xcodeproj
+OceanLive/Info.plist
+build/
+DerivedData/
+*.ipa
+xcuserdata/
+.DS_Store
+OceanLive/OceanLive.entitlements
+OceanLiveWidgets/Info.plist
+OceanLiveWidgets/OceanLiveWidgets.entitlements
+OceanLiveWatch/Info.plist

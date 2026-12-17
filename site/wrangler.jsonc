@@ -1,0 +1,66 @@
+{
+  // Ocean Live website: static files, plus src/worker.js for /api/* (the mailing list and roadmap proxies),
+  // /community* and the APK downloads (/downloads/*, from R2).
+  "name": "ocean-live-site",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  // workers.dev stays on so scripts can reach the site (oceanlive.org's bot protection blocks them), for
+  // example tools/downloads.mjs seed, which copies the downloads deployed in public/ the old way into R2.
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash",
+    // Only /api/*, the community notes pages (filled in from the app server), the downloads (from R2) and the
+    // old Nova page paths (301 to their Driftwood names, RENAMED in src/worker.js) reach the script; every
+    // other path is served from public/ without it.
+    "run_worker_first": ["/api/*", "/community", "/community/*", "/community.html", "/downloads/*", "/nova", "/nova/*", "/nova.html", "/nova-launcher", "/nova-launcher/*", "/nova-launcher.html", "/nova-guide", "/nova-guide/*", "/nova-guide.html"]
+  },
+  // The APK downloads: tools/downloads.mjs writes them, src/worker.js serves them under /downloads/.
+  "r2_buckets": [
+    { "binding": "DOWNLOADS", "bucket_name": "ocean-live-downloads" }
+  ],
+  // The mailing list lives in the mail Worker (mail/). Apply its migration and deploy it before site
+  // changes that use it reach main (Cloudflare builds and deploys the site from main).
+  // The public roadmap (/api/roadmap) comes from the app server (ask-proxy/, ocean-live-ask):
+  // deploy it with its /roadmap endpoint before site changes that use it reach main.
+  // NOTIFY: the mail Worker's Notify entry point (mail/src/notify.ts), which emails each Driftwood report
+  // (src/report.js) with its photos and a Reply-To. Deploy the mail Worker with replyTo/attachments support
+  // first; an older one sends the email without them.
+  "services": [
+    { "binding": "MAIL", "service": "ocean-live-mail" },
+    { "binding": "NOTIFY", "service": "ocean-live-mail", "entrypoint": "Notify" },
+    { "binding": "ASK", "service": "ocean-live-ask" }
+  ],
+  // The Driftwood report form's rate limits and duplicate check (src/report-limits.js): one Durable Object with
+  // SQLite storage, so counts are atomic. Created by the migration below on the next deploy; nothing to
+  // set up by hand. It also runs the retention clean-up from a daily Durable Object alarm (reports older
+  // than a year deleted from R2, ended counters dropped). No cron trigger on purpose: the account's free
+  // cron triggers are all used (deploying one fails with code 10072), and alarms need no setup.
+  "durable_objects": {
+    "bindings": [{ "name": "REPORT_LIMITS", "class_name": "ReportLimits" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ReportLimits"] }],
+  "vars": {
+    // Sender of the Driftwood report emails (the mailbox keeps its old name, nova@): must be a mailbox in webmail (mail.oceanlive.org), or nothing is
+    // emailed (reports are still stored). Copies land in its Sent folder.
+    "REPORT_FROM": "nova@oceanlive.org",
+    // Driftwood reports allowed per network (hashed IP) per hour, and in total per UTC day (over it: refused).
+    "REPORTS_PER_IP_HOUR": "5",
+    "REPORTS_PER_DAY": "100",
+    // Form posts per network per hour, valid or not (counted before the body is read).
+    "REPORT_TRIES_PER_IP_HOUR": "20",
+    // Report emails per UTC day. Over it, reports are still stored but not emailed, so the form can never
+    // use more than this of the mail Worker's shared sending budget (SEND_PER_DAY in mail/wrangler.jsonc).
+    "REPORT_EMAILS_PER_DAY": "20"
+  },
+  // Secret, set with `npx wrangler secret put REPORT_TO` (from site/), never written here: the address the
+  // Driftwood reports are emailed to. Not set: reports are stored, not emailed. (The hashed per-network counter
+  // needs no secret: the Durable Object makes and keeps its own random salt.)
+  "routes": [
+    { "pattern": "oceanlive.org", "custom_domain": true },
+    { "pattern": "www.oceanlive.org", "custom_domain": true }
+  ]
+}

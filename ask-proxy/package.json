@@ -1,0 +1,24 @@
+{
+  "name": "ocean-live-ask",
+  "private": true,
+  "description": "Ocean Live's app server: the \"Any questions?\" chat, accounts and the web account page at account.oceanlive.org.",
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "dtc": "node scripts/build-dtc-kv.mjs",
+    "deploy": "wrangler deploy",
+    "cf:build": "npm run check && npm test && node scripts/fill-ids.mjs",
+    "cf:deploy": "node scripts/fill-ids.mjs && wrangler d1 migrations apply ocean-live-ask-log --remote && wrangler deploy"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.8.2",
+    "@cloudflare/workers-types": "^5.20261114.1",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.162.0"
+  }
+}
