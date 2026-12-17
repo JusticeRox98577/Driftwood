@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "ocean-live-device")(type "KiCad")(uri "${KIPRJMOD}/lib/ocean-live-device.kicad_sym")(options "")(descr "Project symbols (LMR36506R5RPER, NanoSIM_CD)"))
+)

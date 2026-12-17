@@ -1,0 +1,22 @@
+# Driftwood Shell (Nova Install Key) firmware. Build: ../build.sh (signs Driftwood Setup, then builds nova-key.uf2).
+cmake_minimum_required(VERSION 3.13)
+set(PICO_BOARD waveshare_rp2040_zero)
+include(pico_sdk_import.cmake)
+project(nova_key C CXX ASM)
+pico_sdk_init()
+
+set(APK_PATH "" CACHE FILEPATH "Driftwood Setup APK to put on the key")
+if(NOT EXISTS "${APK_PATH}")
+  message(FATAL_ERROR "APK_PATH must point to the signed Driftwood Setup APK")
+endif()
+string(TIMESTAMP BUILD_DATE "%Y%m%dT000000" UTC)
+
+add_executable(nova_key main.c mtp_core.c)
+target_include_directories(nova_key PRIVATE ${CMAKE_CURRENT_LIST_DIR})
+# pid.codes test VID/PID until Ocean Live has its own PID (see ../README.md)
+target_compile_definitions(nova_key PRIVATE APK_PATH=${APK_PATH} BUILD_DATE="${BUILD_DATE}" KEY_VID=0x1209 KEY_PID=0x0001)
+set_source_files_properties(main.c PROPERTIES OBJECT_DEPENDS "${APK_PATH}")
+target_link_libraries(nova_key PRIVATE pico_stdlib pico_unique_id tinyusb_device)
+pico_enable_stdio_usb(nova_key 0)
+pico_enable_stdio_uart(nova_key 0)
+pico_add_extra_outputs(nova_key)

@@ -1,0 +1,122 @@
+package org.oceanlive.nova.ui
+
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import com.android.resources.ScreenOrientation
+import androidx.compose.runtime.CompositionLocalProvider
+import com.android.resources.Density
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.oceanlive.nova.Hub
+import org.oceanlive.nova.link.NovaState
+import org.oceanlive.nova.link.PowerState
+import org.oceanlive.nova.link.Status
+import org.oceanlive.nova.link.Why
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.unit.dp
+
+/**
+ * The quick settings sheet (swipe down from the top), open over Home, by day and at night, and at the other screen sizes
+ * Driftwood runs on (portrait phones, AI boxes, a 1600x900 head unit) with four notifications, so a sheet taller than
+ * the screen shows its scrolling middle, pinned handle and the columns each width gets. Record: ./gradlew :app:recordPaparazziDebug
+ */
+class QuickSettingsScreensTest {
+    @get:Rule val paparazzi = Paparazzi(
+        deviceConfig = DeviceConfig(screenWidth = 1920, screenHeight = 1080, xdpi = 240, ydpi = 240,
+            orientation = ScreenOrientation.LANDSCAPE, density = com.android.resources.Density.HIGH),
+        theme = "android:Theme.Material.NoActionBar",
+    )
+
+    @Before fun still() {
+        Motion.setForPreview(false)
+        (Tour.flow(paparazzi.context) as kotlinx.coroutines.flow.MutableStateFlow<Boolean?>).value = false
+        OpenTab.flow.value = null
+    }
+
+    private val sheet = QsSnapshot(
+        now = PREVIEW_NOW, outsideC = 17.4, fahrenheit = false, socPct = 78.0, v12mV = 12650,
+        inputs = QsInputs(wifiOn = true, wifiNetwork = "Pixel hotspot", bluetoothOn = true, bluetoothDevice = "Anna's iPhone", dndOn = false,
+            look = QsLook.AUTO, carData = "Both", driverDisplay = true),
+        brightness = .62f, canBrightness = true, volume = .4f,
+        notes = listOf(
+            QsNote("a", "Messages", "Sam", "Running 10 minutes late, see you at the beach", PREVIEW_NOW.time - 4 * 60_000),
+            QsNote("b", "Calendar", "Surf lesson", "Crystal Cove, 10:30", PREVIEW_NOW.time - 50 * 60_000),
+        ),
+    )
+
+    private val fourNotes = sheet.copy(notes = sheet.notes + listOf(
+        QsNote("c", "Phone", "Missed call: Mum", "", PREVIEW_NOW.time - 2 * 3_600_000L),
+        QsNote("d", "Driftwood", "Update ready", "Driftwood 2.0.1 installs in Park", PREVIEW_NOW.time - 26 * 3_600_000L),
+    ))
+
+    private fun size(w: Int, h: Int, d: Density) = DeviceConfig(
+        screenWidth = w, screenHeight = h, xdpi = d.dpiValue, ydpi = d.dpiValue,
+        orientation = if (w > h) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT, density = d,
+    )
+
+    private fun shot(name: String, s: QsSnapshot, night: Boolean = false, detail: (@androidx.compose.runtime.Composable () -> Unit)? = null,
+                     hint: String? = null) {
+        Hub.setState(NovaState(linkUp = true, supervisorVersion = 1, status = Status(PowerState.RUN, true, Why.NONE, 12650, 0x6F)))
+        Hub.setSignals(mapOf("soc" to 78.0, "range_km" to 344.0, "outside_c" to 17.4))
+        Themes.setForPreview(NovaLooks.Driftwood, hour = 20f, night = night)
+        try {
+            paparazzi.snapshot(name) {
+                CompositionLocalProvider(LocalMotion provides false, LocalNow provides PREVIEW_NOW,
+                    androidx.compose.ui.platform.LocalInspectionMode provides true) {
+                    NovaTheme { QuickSheetPreview(s, detail = detail, hint = hint) { NovaApp(start = Tab.HOME, hardware = false) } }
+                }
+            }
+        } finally { Themes.setForPreview(NovaLooks.Ocean, night = false) }
+    }
+
+    /** A phone upright (720 dp wide): three columns, the sliders stacked, the notes scrolling. */
+    @Test fun portrait() { paparazzi.unsafeUpdateConfig(size(1080, 1920, Density.HIGH)); shot("quick-settings-portrait", fourNotes) }
+
+    /** The small AI-box screens: the middle scrolls under the pinned clock, the handle stays in sight. */
+    @Test fun aiBox1024x600() { paparazzi.unsafeUpdateConfig(size(1024, 600, Density.MEDIUM)); shot("quick-settings-1024x600", fourNotes) }
+    @Test fun aiBox800x480() { paparazzi.unsafeUpdateConfig(size(800, 480, Density.MEDIUM)); shot("quick-settings-800x480-night", fourNotes, night = true) }
+
+    /** A wide head unit: four columns and the sliders side by side. */
+    @Test fun wide1600x900() { paparazzi.unsafeUpdateConfig(size(1600, 900, Density.MEDIUM)); shot("quick-settings-1600x900", fourNotes) }
+
+    /** Four notes on the ICC's own size, and Wi-Fi waiting for its second tap. */
+    @Test fun iccFourNotesArmed() {
+        shot("quick-settings-four-notes", fourNotes.copy(armed = QsTileId.WIFI), hint = QsConfirm.hint(QsTileId.WIFI))
+    }
+
+    /** A long press on Bluetooth: the car's phones in place of the tiles, "Forget" waiting for Park while driving. */
+    @Test fun bluetoothDetail() {
+        shot("quick-settings-bluetooth", sheet.copy(driving = true), night = true, detail = {
+            androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                ChoiceChip("‹  Back to quick settings", on = false) {}
+                BluetoothPanel(androidx.compose.ui.Modifier.fillMaxWidth(), forgetInPark = true)
+            }
+        })
+    }
+
+    @Test fun sheet() {
+        Hub.setState(NovaState(linkUp = true, supervisorVersion = 1, status = Status(PowerState.RUN, true, Why.NONE, 12650, 0x6F)))
+        Hub.setSignals(mapOf("soc" to 78.0, "range_km" to 344.0, "outside_c" to 17.4))
+        try {
+            for (night in listOf(false, true)) {
+                Themes.setForPreview(NovaLooks.Driftwood, hour = 20f, night = night)
+                paparazzi.snapshot("quick-settings${if (night) "-night" else ""}") {
+                    CompositionLocalProvider(LocalMotion provides false, LocalNow provides PREVIEW_NOW,
+                        androidx.compose.ui.platform.LocalInspectionMode provides true) {
+                        NovaTheme { QuickSheetPreview(sheet) { NovaApp(start = Tab.HOME, hardware = false) } }
+                    }
+                }
+            }
+            // the brightness hint (no permission) and no notifications, at night
+            Themes.setForPreview(NovaLooks.Driftwood, hour = 20f, night = true)
+            paparazzi.snapshot("quick-settings-no-permission-night") {
+                CompositionLocalProvider(LocalMotion provides false, LocalNow provides PREVIEW_NOW,
+                    androidx.compose.ui.platform.LocalInspectionMode provides true) {
+                    NovaTheme { QuickSheetPreview(sheet.copy(canBrightness = false, notes = emptyList(), inputs = sheet.inputs.copy(dndOn = null, driverDisplay = null))) {
+                        NovaApp(start = Tab.HOME, hardware = false) } }
+                }
+            }
+        } finally { Themes.setForPreview(NovaLooks.Ocean, night = false) }
+    }
+}

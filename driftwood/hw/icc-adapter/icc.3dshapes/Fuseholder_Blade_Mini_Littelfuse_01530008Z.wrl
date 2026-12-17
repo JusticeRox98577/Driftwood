@@ -1,0 +1,4 @@
+#VRML V2.0 utf8
+# Placeholder body (outline and height only), Ocean Live
+Transform { translation 0.0000 -0.0000 1.7717 children Shape { appearance Appearance { material Material { diffuseColor 0.08 0.08 0.08 } } geometry Box { size 3.8583 5.7480 3.5433 } } }
+Transform { translation 0.0000 -0.0000 4.9213 children Shape { appearance Appearance { material Material { diffuseColor 0.7 0.1 0.1 } } geometry Box { size 3.1496 4.3307 2.7559 } } }

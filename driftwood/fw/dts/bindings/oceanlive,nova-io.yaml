@@ -1,0 +1,71 @@
+description: Nova Core supervisor control lines (schematic net names)
+
+compatible: "oceanlive,nova-io"
+
+include: base.yaml
+
+properties:
+  sw12-det-gpios:
+    type: phandle-array
+    required: true
+  wake-gpios:
+    type: phandle-array
+    required: true
+  smarc-rst-gpios:
+    type: phandle-array
+    required: true
+  smarc-pwrbtn-gpios:
+    type: phandle-array
+    required: true
+  smarc-sleep-gpios:
+    type: phandle-array
+    required: true
+  rail-5v-off-gpios:
+    type: phandle-array
+    required: true
+  en-3v3m-gpios:
+    type: phandle-array
+    required: true
+  vid-sel-gpios:
+    type: phandle-array
+    required: true
+  vid-active-gpios:
+    type: phandle-array
+    required: true
+  vid-lock-gpios:
+    type: phandle-array
+    required: true
+  card-rst-gpios:
+    type: phandle-array
+    required: true
+  card-int-gpios:
+    type: phandle-array
+    required: true
+  can-pwr-en-gpios:
+    type: phandle-array
+    required: true
+  tx-en-gpios:
+    type: phandle-array
+    required: true
+  meas-en-gpios:
+    type: phandle-array
+    required: true
+  en-wwan-gpios:
+    type: phandle-array
+    required: true
+  nrf-disable-gpios:
+    type: phandle-array
+    required: true
+  nrf-reset-gpios:
+    type: phandle-array
+    required: true
+  nrf-wake-gpios:
+    type: phandle-array
+    required: true
+  nrf-gpio-en-gpios:
+    type: phandle-array
+    required: true
+  io-channels:
+    type: phandle-array
+  io-channel-names:
+    type: string-array

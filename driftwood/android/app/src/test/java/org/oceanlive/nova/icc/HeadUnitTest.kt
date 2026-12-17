@@ -1,0 +1,235 @@
+package org.oceanlive.nova.icc
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.oceanlive.nova.link.Gear
+
+class HeadUnitTest {
+    /** CarSensorEvent's gear values on the Ocean's ICC (Android 8.1): checked in the car, D and R. */
+    @Test
+    fun gears() {
+        assertEquals(Gear.P, HeadUnit.gearOf(101))
+        assertEquals(Gear.D, HeadUnit.gearOf(100))
+        assertEquals(Gear.R, HeadUnit.gearOf(102))
+        assertEquals(Gear.N, HeadUnit.gearOf(0))
+        assertEquals(Gear.UNKNOWN, HeadUnit.gearOf(null))
+    }
+
+    /**
+     * The ICC's car service converts the vehicle HAL's gear (VehicleGear bits) to these sensor values before Nova sees
+     * them (its conversion table, from the owner's software): NEUTRAL 0x1 -> 0, REVERSE 0x2 -> 102, PARK 0x4 -> 101,
+     * DRIVE 0x8 -> 100, GEAR_1..GEAR_9 (0x10..0x1000) -> 1..9.
+     */
+    @Test
+    fun theCarServicesConvertedValues() {
+        val converted = mapOf(0x1 to 0, 0x2 to 102, 0x4 to 101, 0x8 to 100, 0x10 to 1, 0x20 to 2, 0x40 to 3, 0x80 to 4,
+            0x100 to 5, 0x200 to 6, 0x400 to 7, 0x800 to 8, 0x1000 to 9)
+        assertEquals(Gear.N, HeadUnit.gearOf(converted[0x1]))
+        assertEquals(Gear.R, HeadUnit.gearOf(converted[0x2]))
+        assertEquals(Gear.P, HeadUnit.gearOf(converted[0x4]))
+        assertEquals(Gear.D, HeadUnit.gearOf(converted[0x8]))
+        assertEquals(Gear.D, HeadUnit.gearOf(converted[0x10]))     // the low gear (GEAR_LOW is GEAR_1)
+    }
+
+    /**
+     * The car service never passes the HAL's raw bits through, so 2, 4 and 8 (a raw R, P, D, or the converted gears
+     * 2, 4, 8) are UNKNOWN: never Park. The other converted gears read as D, never Park either.
+     */
+    @Test
+    fun rawHalBitsAreNeverPark() {
+        assertEquals(Gear.UNKNOWN, HeadUnit.gearOf(0x4))
+        assertEquals(Gear.UNKNOWN, HeadUnit.gearOf(0x2))
+        assertEquals(Gear.UNKNOWN, HeadUnit.gearOf(0x8))
+        assertEquals(Gear.D, HeadUnit.gearOf(0x1))       // never Park, whichever scheme it is
+        assertEquals(Gear.UNKNOWN, HeadUnit.gearOf(0x10))
+        assertEquals(Gear.UNKNOWN, HeadUnit.gearOf(0x1000))
+        assertEquals(Gear.UNKNOWN, HeadUnit.gearOf(-1))
+        assertEquals(Gear.UNKNOWN, HeadUnit.gearOf(103))
+        assertEquals(Gear.UNKNOWN, HeadUnit.gearOf(0x3000))
+        for (v in -5..5000) org.junit.Assert.assertTrue("$v reads as P", HeadUnit.gearOf(v) != Gear.P || v == 101)
+    }
+
+    /** The car's own gear signal, in the two log lines that carry it (formats as the ICC writes them). */
+    @Test
+    fun gearFromTheCarsLog() {
+        assertEquals(Gear.P, HeadUnit.gearFromLog("12-14 08:01:02.345 D/FiskerVehicleVHALServiceBase( 3660): event=onGearSignalChanged(gear_P), context=Global"))
+        assertEquals(Gear.D, HeadUnit.gearFromLog("D/FiskerVehicleVHALServiceBase( 3660): event=onGearSignalChanged(D_gear), context=Global"))
+        assertEquals(Gear.R, HeadUnit.gearFromLog("D/FiskerVehicleVHALServiceBase( 3660): event=onGearSignalChanged(R_gear), context=Global"))
+        assertEquals(Gear.N, HeadUnit.gearFromLog("D/FiskerVehicleVHALServiceBase( 3660): event=onGearSignalChanged(gear_N), context=Global"))
+        assertEquals(Gear.D, HeadUnit.gearFromLog("D/FiskerVehicleVHALServiceBase( 3660): event=onGearSignalChanged(gear_E), context=Global"))
+        assertEquals(Gear.D, HeadUnit.gearFromLog("D/FiskerVehicleVHALServiceBase( 3660): event=onGearSignalChanged(gear_S), context=Global"))
+        assertEquals(Gear.UNKNOWN, HeadUnit.gearFromLog("D/FiskerVehicleVHALServiceBase( 3660): event=onGearSignalChanged(Undefined_initial_value), context=Global"))
+        assertEquals(Gear.UNKNOWN, HeadUnit.gearFromLog("D/FiskerVehicleVHALServiceBase( 3660): event=onGearSignalChanged(null), context=Global"))
+        assertEquals(Gear.P, HeadUnit.gearFromLog("I/FSR: FiskerSystemUiHost( 3730): ota-timer-gear-change: vhal-update: vhal gear position: gear_P, in park?: true, otaCountDownTimer: null"))
+        assertEquals(Gear.D, HeadUnit.gearFromLog("I/FSR: FiskerSystemUiHost( 3730): ota-timer-gear-change: vhal-update: vhal gear position: D_gear, in park?: false"))
+        // Other gear lines are not the signal itself.
+        assertEquals(null, HeadUnit.gearFromLog("D/FiskerVehicleVHALServiceBase( 3660): event=onGearSignalValidtyChanged(Valid), context=Global"))
+        assertEquals(null, HeadUnit.gearFromLog("I/FSR: RotationMediator: setupObservers: gearSignal, DriveMode.ECO"))
+        assertEquals(null, HeadUnit.gearFromLog("D/FiskerVehicleVHALServiceBase( 3660): event=onBatteryChargeRatePluggedChanged(-1.9), context=Global"))
+        // Nothing gear-related reaches the battery values.
+        assertEquals(emptyMap<String, Double>(), HeadUnit.parseLog("D/FiskerVehicleVHALServiceBase( 3660): event=onGearSignalChanged(gear_P), context=Global"))
+    }
+
+    @Test
+    fun theLogGearCountsOnlyWhileTheReaderReads() {
+        assertEquals(Gear.P, HeadUnit.logGearIfFresh(Gear.P, 1_000L, 1_000L + HeadUnit.LOG_FRESH_MS))
+        assertEquals(null, HeadUnit.logGearIfFresh(Gear.P, 1_000L, 1_001L + HeadUnit.LOG_FRESH_MS))
+        assertEquals(null, HeadUnit.logGearIfFresh(Gear.P, 0L, 5_000L))         // never read
+        assertEquals(null, HeadUnit.logGearIfFresh(null, 1_000L, 2_000L))
+    }
+
+    @Test
+    fun theCarsSignalComesFirst() {
+        // Parked: the car service still answers with the last gear (D) or 0; the car's signal says P.
+        assertEquals(Gear.P, HeadUnit.bestGear(Gear.D, Gear.P, 0))
+        assertEquals(Gear.P, HeadUnit.bestGear(Gear.N, Gear.P, 0))
+        assertEquals(Gear.P, HeadUnit.bestGear(Gear.UNKNOWN, Gear.P, 0))
+        // Driving away: the signal says D while the car service still says P.
+        assertEquals(Gear.D, HeadUnit.bestGear(Gear.P, Gear.D, 0))
+        // No signal (no log, stale, or not known yet): the Car API's gear.
+        assertEquals(Gear.D, HeadUnit.bestGear(Gear.D, null, 0))
+        assertEquals(Gear.R, HeadUnit.bestGear(Gear.R, Gear.UNKNOWN, 0))
+        assertEquals(Gear.P, HeadUnit.bestGear(Gear.P, null, 0))
+        // A P at speed is stale, from either source: never Park while moving.
+        assertEquals(Gear.UNKNOWN, HeadUnit.bestGear(Gear.P, null, 2_000))
+        assertEquals(Gear.UNKNOWN, HeadUnit.bestGear(Gear.D, Gear.P, 2_000))
+        assertEquals(Gear.P, HeadUnit.bestGear(Gear.P, Gear.P, HeadUnit.MOVING_CENTI_KMH))
+    }
+
+    /** A shift out of Park the Car API saw AFTER the log's P wins at once, even at walking pace. */
+    @Test
+    fun aNewerShiftBeatsTheLogsPark() {
+        // log P, then sensor 7 changes to 100 (D) or 102 (R): drive/reverse at once, at any speed
+        assertEquals(Gear.D, HeadUnit.bestGear(Gear.D, Gear.P, 0, sensorNewer = true))
+        assertEquals(Gear.R, HeadUnit.bestGear(Gear.R, Gear.P, 100, sensorNewer = true))
+        // the owner's case: a D left over from before parking is older than the log's P
+        assertEquals(Gear.P, HeadUnit.bestGear(Gear.D, Gear.P, 0, sensorNewer = false))
+        // a newer sensor P or N never beats the log's D (only the safe direction)
+        assertEquals(Gear.D, HeadUnit.bestGear(Gear.P, Gear.D, 0, sensorNewer = true))
+        assertEquals(Gear.D, HeadUnit.bestGear(Gear.N, Gear.D, 0, sensorNewer = true))
+        // which one is newer
+        assertEquals(true, HeadUnit.sensorNewer(sensorChangedAtMs = 5_000, logGearAtMs = 1_000))
+        assertEquals(false, HeadUnit.sensorNewer(sensorChangedAtMs = 1_000, logGearAtMs = 5_000))
+        assertEquals(false, HeadUnit.sensorNewer(sensorChangedAtMs = 0, logGearAtMs = 0))      // no change since start
+        assertEquals(true, HeadUnit.sensorNewer(sensorChangedAtMs = 5_000, logGearAtMs = 0))
+        // through the state: log P, sensor changed to 100 -> D, not parked
+        val v = HeadUnit.toState(0f, 100, 0, logGear = Gear.P, sensorNewer = true).vehicle!!
+        assertEquals(Gear.D, v.gear)
+        assertEquals(false, org.oceanlive.nova.car.Driving.parked(v))
+    }
+
+    /** The stale-P speed line is DriveConfirm's: no speed where a wrong P keeps "parked" and blocks the guard. */
+    @Test
+    fun theStalePSpeedMatchesTheDriveGuard() {
+        assertEquals(org.oceanlive.nova.car.DriveConfirm.SPEED_CENTI_KMH, HeadUnit.MOVING_CENTI_KMH)
+        assertEquals(Gear.UNKNOWN, HeadUnit.bestGear(Gear.D, Gear.P, HeadUnit.MOVING_CENTI_KMH + 1))
+    }
+
+    @Test
+    fun theStateUsesTheBestGear() {
+        val parked = HeadUnit.toState(0f, 100, 0, logGear = Gear.P)
+        assertEquals(Gear.P, parked.vehicle!!.gear)
+        assertEquals(true, org.oceanlive.nova.car.Driving.parked(parked.vehicle))
+        assertEquals(false, org.oceanlive.nova.car.Driving.knownDriving(parked.vehicle))
+        val moving = HeadUnit.toState(10f, 101, 0)                       // 36 km/h with a stale P
+        assertEquals(Gear.UNKNOWN, moving.vehicle!!.gear)
+        assertEquals(false, org.oceanlive.nova.car.Driving.parked(moving.vehicle))
+        assertEquals(true, org.oceanlive.nova.car.Driving.knownDriving(moving.vehicle))
+        assertEquals(Gear.D, HeadUnit.toState(0f, 0, 0, logGear = Gear.D).vehicle!!.gear)
+        assertEquals(0.0, HeadUnit.toSignals(0f, null, 100, Gear.P)[org.oceanlive.nova.car.CarKeys.DRIVE_STATE]!!, 0.0)
+        assertEquals(1.0, HeadUnit.toSignals(0f, null, 101, Gear.D)[org.oceanlive.nova.car.CarKeys.DRIVE_STATE]!!, 0.0)
+        assertEquals(true, HeadUnit.toState(null, null, null, logGear = Gear.P).linkUp)
+    }
+}
+
+class HeadUnitLogTest {
+    /** Lines as the ICC's log had them (car data dump, 6 Dec 2026). */
+    @Test
+    fun readsFiskerLogLines() {
+        val soc = HeadUnit.parseLog("I/FSR: FiskerVehicleElectricEngineService( 3730): updateBatteryChargeLevel VHAL battery capacity: 106.3 [kWh] VHAL derived batteryCharge: 34.016 [kWh] levelPercentage: 32 [%]")
+        assertEquals(32.0, soc[org.oceanlive.nova.car.CarKeys.SOC]!!, 0.0)
+        assertEquals(34.016, soc[HeadUnit.ENERGY_KWH]!!, 1e-9)
+        assertEquals(-1.9, HeadUnit.parseLog("D/FiskerVehicleVHALServiceBase( 3660): event=onBatteryChargeRatePluggedChanged(-1.9), context=Global")[org.oceanlive.nova.car.CarKeys.POWER_KW]!!, 1e-9)
+        assertEquals(372.1, HeadUnit.parseLog("D/FiskerVehicleVHALServiceBase( 3660): event=onDcDCInputVoltageChanged(372.1), context=Global")[HeadUnit.HV_VOLTS]!!, 1e-9)
+        assertEquals(54.5, HeadUnit.parseLog("I/FSR: FiskerVehicleVHALServiceBuilder: batterRangeMetersOut: updated: 54500.0 lastChargeStartTimeUTCSecs=0")[org.oceanlive.nova.car.CarKeys.RANGE_KM]!!, 1e-9)
+        // The navigation app's own range guess is not the car's range: kept apart, never RANGE_KM.
+        val nav = HeadUnit.parseLog("I/VehicleApiKtx: vehicle updated successfully: Vehicle[Type:kCar RemainingRange:54500 isCommercial:0]")
+        assertEquals(null, nav[org.oceanlive.nova.car.CarKeys.RANGE_KM])
+        assertEquals(54.5, nav[HeadUnit.NAV_RANGE_KM]!!, 1e-9)
+        val est = HeadUnit.withEstimate(mapOf(HeadUnit.ENERGY_KWH to 32.953))
+        assertEquals(156.9, est[org.oceanlive.nova.car.CarKeys.RANGE_KM]!!, 0.1)
+        assertEquals(1.0, est[org.oceanlive.nova.car.CarKeys.RANGE_ESTIMATED]!!, 0.0)
+        // Cold day: Fisker says 54.5 km with 35.079 kWh left; the estimate then follows the car, not 210 Wh/km.
+        val k = HeadUnit.learnedKmPerKwh(mapOf(org.oceanlive.nova.car.CarKeys.RANGE_KM to 54.5, HeadUnit.ENERGY_KWH to 35.079))!!
+        assertEquals(1.554, k, 0.001)
+        assertEquals(52.8, HeadUnit.withEstimate(mapOf(HeadUnit.ENERGY_KWH to 34.0), k)[org.oceanlive.nova.car.CarKeys.RANGE_KM]!!, 0.1)
+        assertEquals(null, HeadUnit.learnedKmPerKwh(mapOf(org.oceanlive.nova.car.CarKeys.RANGE_KM to 54.5,
+            org.oceanlive.nova.car.CarKeys.RANGE_ESTIMATED to 1.0, HeadUnit.ENERGY_KWH to 35.0)))
+        assertEquals(emptyMap<String, Double>(), HeadUnit.parseLog("D/FiskerAudioMgrServiceLiveDataApi( 3660): event=getVolumeMute(#21D)"))
+    }
+
+    @org.junit.Test fun findsTheLastLogTime() {
+        val t = "12-07 09:20:01.100 I/FSR( 1): a\n12-07 09:22:50.123 D/Fisker( 2): b\n"
+        org.junit.Assert.assertEquals("12-07 09:22:50.123", HeadUnit.lastTime(t))
+        org.junit.Assert.assertEquals(null, HeadUnit.lastTime(""))
+    }
+
+    @org.junit.Test fun readsTheTireWarningAndIgnition() {
+        org.junit.Assert.assertEquals(true, HeadUnit.tireWarning("D/FiskerVehicleVHALServiceBase: event=onTpmsWarningChanged(true)"))
+        org.junit.Assert.assertEquals(false, HeadUnit.tireWarning("I/FSR: TPMS warning cleared"))
+        org.junit.Assert.assertEquals(null, HeadUnit.tireWarning("I/Foo: the entire retirement plan is active"))
+        org.junit.Assert.assertEquals(1.0, HeadUnit.parseLog("W/Fisker: tire pressure low warning")[HeadUnit.TIRE_WARNING]!!, 0.0)
+        org.junit.Assert.assertTrue(HeadUnit.ignitionOn(0))
+        org.junit.Assert.assertTrue(HeadUnit.ignitionOn(4))
+        org.junit.Assert.assertFalse(HeadUnit.ignitionOn(2))
+    }
+
+    /** The two lines seen live on the owner's car (13 Dec 2026): the nav app said 753 km, the car 150.5 km at 61 %. */
+    @org.junit.Test fun onlyTheCarsOwnRangeLineSetsTheRange() {
+        val k = org.oceanlive.nova.car.CarKeys.RANGE_KM
+        val nav = HeadUnit.parseLog("12-13 04:12:23.101 I/VehicleApiKtx( 2210): vehicle updated successfully: Vehicle[Type:kCar RemainingRange:752958 isCommercial:0]")
+        assertEquals(null, nav[k])
+        val car = HeadUnit.parseLog("12-13 04:12:29.442 I/FSR     ( 3730): FiskerVehicleVHALServiceBuilder: batterRangeMetersOut: updated: 150500.0")
+        assertEquals(150.5, car[k]!!, 1e-9)
+        assertEquals(0.0, car[org.oceanlive.nova.car.CarKeys.RANGE_ESTIMATED]!!, 0.0)
+        // a "no reading" code or an impossible value never becomes a range
+        assertEquals(null, HeadUnit.parseLog("I/FSR: batterRangeMetersOut: updated: 4294967295")[k])
+        // a real 65.535 km is not a "no reading" code here (the log gives metres, not a raw field)
+        assertEquals(65.535, HeadUnit.parseLog("I/FSR: batterRangeMetersOut: updated: 65535")[k]!!, 1e-9)
+        assertEquals(null, HeadUnit.parseLog("I/FSR: batterRangeMetersOut: updated: 900000.0")[k])
+    }
+
+    @org.junit.Test fun publishesTheCarsRangeWhileFreshThenTheEstimate() {
+        val k = org.oceanlive.nova.car.CarKeys.RANGE_KM
+        val est = org.oceanlive.nova.car.CarKeys.RANGE_ESTIMATED
+        val soc = org.oceanlive.nova.car.CarKeys.SOC
+        val t0 = 1_800_000_000_000L
+        val car = org.oceanlive.nova.car.CarRange(150.5, t0, 61.0)
+        val sig = mapOf(soc to 61.0, HeadUnit.ENERGY_KWH to 64.843)
+        val now = HeadUnit.publishRange(sig, car, 2.32, t0 + 60_000)
+        assertEquals(150.5, now[k]!!, 1e-9); assertEquals(0.0, now[est]!!, 0.0)
+        // 16 minutes later: stale, so the estimate (energy x learned km/kWh), marked as one
+        val later = HeadUnit.publishRange(sig, car, 2.32, t0 + 16 * 60_000)
+        assertEquals(64.843 * 2.32, later[k]!!, 0.01); assertEquals(1.0, later[est]!!, 0.0)
+        // the battery moved 3 points (charging): stale too
+        val charged = HeadUnit.publishRange(mapOf(soc to 64.0), car, null, t0 + 60_000)
+        assertEquals(1.0, charged[est]!!, 0.0)
+        // the 753 km nav value can't get in even as a "car" reading: rejected at 61 %
+        val bad = HeadUnit.publishRange(sig, org.oceanlive.nova.car.CarRange(752.958, t0, 61.0), null, t0)
+        assertEquals(1.0, bad[est]!!, 0.0)
+        org.junit.Assert.assertTrue(bad[k]!! < 400)
+        // a stray range in the signals is replaced, never passed on
+        assertEquals(1.0, HeadUnit.publishRange(sig + (k to 752.958), null, null, t0)[est]!!, 0.0)
+    }
+
+    @org.junit.Test fun readsTheLineTime() {
+        val tz = java.util.TimeZone.getTimeZone("UTC")
+        val now = java.util.Calendar.getInstance(tz).apply { clear(); set(2026, 11, 13, 4, 20, 0) }.timeInMillis
+        val t = HeadUnit.lineTimeMs("12-13 04:12:29.442 I/FSR: x", now, tz)!!
+        assertEquals(now - (7 * 60 + 30) * 1000L - 558, t)
+        // December's line read on 1 January is last year's
+        val jan = java.util.Calendar.getInstance(tz).apply { clear(); set(2027, 0, 1, 0, 5, 0) }.timeInMillis
+        assertEquals(true, HeadUnit.lineTimeMs("12-31 23:59:00.000 I/FSR: x", jan, tz)!! < jan)
+        assertEquals(null, HeadUnit.lineTimeMs("I/FSR: no time", now, tz))
+    }
+}

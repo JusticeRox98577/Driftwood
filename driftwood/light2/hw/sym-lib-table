@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "nova-light-2")(type "KiCad")(uri "${KIPRJMOD}/lib/nova-light-2.kicad_sym")(options "")(descr "Project symbols (LMR36506R5RPER, LMR38020, SY8089, SN74CB3T3245, SN74HC21, SN74LVC2G34, NanoSIM_CD)"))
+)

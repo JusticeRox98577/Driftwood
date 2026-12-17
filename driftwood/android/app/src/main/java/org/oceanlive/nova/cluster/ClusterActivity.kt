@@ -1,0 +1,58 @@
+package org.oceanlive.nova.cluster
+
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import org.oceanlive.nova.ui.ClusterApp
+import org.oceanlive.nova.ui.NovaTheme
+import java.lang.ref.WeakReference
+
+/**
+ * The driver display. Started by [ClusterDisplay] on the secondary display, or on the main screen as a
+ * development preview ([EXTRA_PREVIEW]). It hosts only Nova's own Compose UI (ui/ClusterScreen.kt): no
+ * other app's surfaces, no media or video, no casting (docs/nova-app.md, "Driver display").
+ */
+class ClusterActivity : ComponentActivity() {
+    private val preview get() = intent?.getBooleanExtra(EXTRA_PREVIEW, false) == true
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (!preview) {
+            // one driver display at a time
+            onCluster?.get()?.takeIf { it !== this && !it.isFinishing }?.finish()
+            onCluster = WeakReference(this)
+        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        org.oceanlive.nova.ui.Themes.load(this)   // the chosen look, before the first frame
+        org.oceanlive.nova.ui.Themes.paint(window)
+        setContent { NovaTheme { org.oceanlive.nova.ui.WindowFollowsLook(window); ClusterApp(preview = preview, onClose = { finish() }) } }
+    }
+
+    override fun onDestroy() {
+        if (onCluster?.get() === this) onCluster = null
+        super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_PREVIEW = "preview"
+        private var onCluster: WeakReference<ClusterActivity>? = null
+
+        /** Whether the driver display is up (so it isn't started twice). */
+        val showing: Boolean get() = onCluster?.get()?.let { !it.isFinishing && !it.isDestroyed } == true
+
+        /** Closes the driver display (the setting was switched off or the display went away). */
+        fun closeOnCluster() {
+            onCluster?.get()?.finish()
+            onCluster = null
+        }
+    }
+}

@@ -1,0 +1,253 @@
+{
+ "_about": "Driftwood's in-car Help = the website's Driftwood guide (driftwood-guide.html) + this file (tools/help/make_help.py). Fold these into the website guide when it is next updated, then delete them here.",
+
+ "replace": [
+  {"find": "Driftwood updates, only with Update while driving on; ", "with": "Driftwood's Navigate tab, with search from Favourites and Recent places; "},
+  {"find": "the tabs are Home, Media, Watch, Car, Battery, Charge, Route, Climate, Apps, Store and Settings.", "with": "the tabs are Home, Media, Watch, Car, Battery, Charge, Route, Navigate, Climate, Apps, Store and Settings."},
+  {"find": "Driftwood has no turn-by-turn navigation of its own.", "with": "For Driftwood's own turn-by-turn, use the Navigate tab."},
+  {"find": "Nothing listens until you tap, and clear commands", "with": "Nothing listens until you tap (or say \"Hey Nova\", if you turn it on), and clear commands"},
+  {"find": "Driftwood ignores \"hey Driftwood\", \"please\", \"can you\" and similar", "with": "Driftwood ignores \"please\", \"can you\" and similar"},
+  {"find": "Say \"What can I say?\", \"Help\": Shows the list of commands.", "with": "Say \"What can I say?\": Shows the list of commands. Say \"Help\" or \"Open help\": Opens this guide."},
+  {"find": "Test microphone: Finds the way of opening the car's microphone that works (about 25 s).", "with": "Test microphone: Checks the way Driftwood opens the car's microphone (a few seconds). Test all tries every way (up to half a minute)."},
+  {"find": "Pause music while listening: Music resumes afterwards.", "with": "Pause music while listening: Pauses music when the mic opens, a Bluetooth phone too, and resumes only what Driftwood paused."},
+  {"find": "While it runs (about 25 s) it says", "with": "While it runs it says"},
+  {"find": "Automatic updates wait for Park unless Update while driving is on; ", "with": "Automatic updates wait while the car is driving, and open Android's install screen only while Driftwood is in front; "},
+  {"find": "Several switches: See Updates and CoastPlay.", "with": "Install updates by themselves, Beta updates, the CoastPlay switches and Check for updates now: see Updates and CoastPlay."},
+  {"find": "Driftwood checks about every 6 hours. In Park, Android's install screen asks you to tap Install.", "with": "Driftwood checks about every 6 hours. Android's install screen asks you to tap Install; if another app is in front, an \"Update ready – tap to install\" card waits for you instead."},
+  {"find": "No. The microphone opens only when you tap the mic and closes when you finish.", "with": "No. The microphone opens only when you tap the mic and closes when you finish, unless you turn on \"Hey Nova\" (Settings → Voice), which listens on the car while the screen is on and sends nothing anywhere."},
+  {"find": "No. Driftwood plans trips and finds chargers, then opens your maps app, such as", "with": "Yes: the Navigate tab has Driftwood's own turn-by-turn, with arrival battery and charging stops. Driftwood can also open another maps app, such as"},
+  {"find": "Streaming in Firefox: Prime Video (turn on \"Desktop site\" if it asks for the app), Netflix", "with": "Prime Video: full screen, like the app (see Prime Video below). Streaming in Firefox: Netflix"}
+ ],
+
+ "dropLines": [
+  "Update while driving (off)"
+ ],
+
+ "addSections": [
+  {
+   "after": "tabs",
+   "id": "navigate",
+   "title": "Navigate",
+   "entries": [
+    {"title": "Driftwood's own turn-by-turn", "lines": [
+     "The Navigate tab is Driftwood's own navigation: search a place, check the route preview, tap Start, then follow the map with the next-turn banner, lanes, the speed limit and an arrival strip.",
+     "Guidance and its voice keep going when you leave the tab. If the map can't start, the same guidance shows as a list of upcoming turns.",
+     "Routes and search come from Ocean Live's map service, so Navigate needs the same Ocean Live sign-in as the copilot (Settings → Copilot)."],
+     "actions": ["tab:NAVIGATE", "settings:Copilot"]},
+    {"title": "Searching for a place", "lines": [
+     "• In Park, type a place, an address or a business and tap Search. Nothing is sent until you press Search.",
+     "• Results come as a list with the distance to each; far-away ones are marked. Pick the one you mean: Driftwood never picks for you.",
+     "• Business names (\"coffee\", a shop, a restaurant) are also looked up on the web, so you get real places to choose from.",
+     "• While driving, typing waits for Park: use Favourites and Recent places, or tap the mic and ask Driftwood. When it isn't sure, it asks which place you mean."],
+     "actions": ["tab:NAVIGATE"]},
+    {"title": "One address, two places", "lines": [
+     "Sometimes the map has two different points for the same address. Driftwood shows both side by side so you can choose the right one, instead of guessing."]},
+    {"title": "Fastest or Eco", "lines": [
+     "The route preview shows Fastest and Eco side by side. Eco keeps to a lower top speed (shown as \"Eco · max …\") to save battery and may take a little longer. Tap one, then Start."],
+     "actions": ["tab:NAVIGATE"]},
+    {"title": "Arrival battery and charging stops", "lines": [
+     "• The preview shows the battery % you'll arrive with (≈ means an estimate), and it keeps updating while you drive. If you would arrive below your reserve, Driftwood warns you.",
+     "• If the trip needs charging, Driftwood finds charging stops along the route and adds them as stops on the way, with a card at each one (\"Then continue to …\").",
+     "• The estimate uses the car's own range, the speed limits on the way, the forecast temperature and how this car has been driving.",
+     "• Your reserve and the chargers to plan with are in Settings → Route planner."],
+     "actions": ["settings:Route planner"]},
+    {"title": "The map's colours, day and night", "lines": [
+     "The map is painted in the colours of your look, so it changes with Settings → Theme.",
+     "Auto shows the light map by day and the dark map at night, from sunrise and sunset where the car is. Choose Auto, Day or Night in Settings → Map; the open map switches at once."],
+     "actions": ["settings:Map", "settings:Theme"]},
+    {"title": "Navigate by voice", "lines": [
+     "Say \"Stop navigation\", \"Mute directions\" or \"Unmute directions\". With the copilot on you can also ask it to plan or start a trip.",
+     "If another maps app is guiding, Driftwood's own spoken directions stay quiet (\"Voice off: another maps app is guiding\")."],
+     "actions": ["settings:Voice"]}
+   ]
+  },
+  {
+   "after": "home",
+   "id": "profiles",
+   "title": "Profiles and Who's driving",
+   "entries": [
+    {"title": "What a profile keeps", "lines": [
+     "Each driver gets their own look and dock (tabs and position), floating buttons, map day/night, units, places (favourites and recents), route planner settings and media source.",
+     "Voice and the copilot stay the same for everyone in this car. The settings Driftwood had before profiles became the first profile."],
+     "actions": ["settings:Profiles"]},
+    {"title": "Who's driving?", "lines": [
+     "With more than one driver, Driftwood asks \"Who's driving?\" when it starts or the car wakes (never while the car is driving). Tap your name.",
+     "If nobody answers, Driftwood carries on as the last driver after a few seconds (\"Continue as …\").",
+     "The driver button in the top bar switches driver at any time. \"Don't ask at start\" stops the question."],
+     "actions": ["do:whos_driving", "settings:Profiles"]},
+    {"title": "Adding drivers and linking an account", "lines": [
+     "In Park, open Settings → Profiles: Add a driver, Rename, or Manage drivers.",
+     "Link to an Ocean Live account: the profile is saved there and comes back after a reinstall or in another Ocean. Unlink keeps the profile on this car only."],
+     "actions": ["settings:Profiles"]}
+   ]
+  }
+ ],
+
+ "addEntries": [
+  {
+   "section": "trouble",
+   "entries": [
+    {
+     "title": "12 V charge or health looks wrong",
+     "lines": [
+      "The car's own 12 V charge and health percentages come from a sensor on the 12 V battery. After the 12 V battery was disconnected or replaced, after a deep drain, and on cars built before October 2023, that sensor can read wrong until it is recalibrated. Driftwood's 12 V grade comes from the measured voltage, so it isn't affected.",
+      "To recalibrate it (about 35 minutes; park on level ground with the doors closed):",
+      "• First charge the 12 V battery to full with a separate 12 V charger. Go by the charger's reading, not the car's or an app's; 15 A or more is best. Keep the charger on until just before the 30-minute wait.",
+      "• 1. Sit in, buckle the driver's seat belt, press the brake so the car shows READY, then select N with the parking brake on.",
+      "• 2. Get out, leaving the key inside and the belt buckled behind you, and close the door. Don't open it again until step 5.",
+      "• 3. Open the trunk, then the hood. The Ocean's hood is bolted down: lift out the service lid at the front and undo the hood bolts with a 13 mm socket.",
+      "• 4. Wait at least 30 minutes. The pedestrian warning sound plays meanwhile.",
+      "• 5. Open the driver's door and check the pedestrian sound has stopped.",
+      "• 6. Unplug the first-responder loop behind the service flap on the right of the trunk.",
+      "• 7. Open the cover over the 12 V battery, pull the 5 A mini fuse, wait one minute, put it back and close the cover.",
+      "• 8. Plug the first-responder loop back in until it clicks.",
+      "• 9. Get in, press the brake and check READY comes on. Get out, unbuckle the belt, and close the trunk. Close the hood and tighten its bolts firmly (19 Nm with a torque wrench).",
+      "If anything interrupts it, start again from step 1. If you'd rather not work at the 12 V battery, a service centre can do it."
+     ],
+     "actions": [
+      "settings:12 V battery"
+     ]
+    }
+   ]
+  },
+  {"section": "tabs", "entries": [
+   {"title": "Prime Video", "lines": [
+    "Prime Video's app can't run on this car (its car version needs Android 10, the others are made for other chips), so Driftwood plays Amazon's own website, primevideo.com, full screen like the app: no address bar, no browser menus. Sign in once; Driftwood remembers it.",
+    "• Open it from Watch (or the Store's Prime Video tile). It plays in Park only. If the car leaves Park (or the gear reading drops out) the film pauses and the picture goes away until Park is read again; nothing plays behind it.",
+    "• Back (the floating button) goes back a page; at the first page it closes Prime Video. The site's full-screen button fills the whole screen.",
+    "• Two players, one tap apart (the Driftwood / Firefox button on the Watch card, or Use Firefox in the Store): Driftwood's own player (the car's built-in browser, Chromium 61, usually the smoothest) and Firefox (newer, so the site always works, but it can be slower on this car).",
+    "• If Prime Video says the browser isn't supported, or the page stays empty, Driftwood offers Firefox. You can switch back any time.",
+    "• For Firefox without its toolbar: in Firefox, open primevideo.com, then menu → Add app to Home screen (or Install). Driftwood keeps that app and the Prime Video button opens it. If the site offers no app, Firefox opens it in a tab (full-screen video still hides the toolbar).",
+    "• Choppy video? Choose a lower video quality in Prime Video's Account & Settings (Good or Data saver, where Amazon offers it): less to decode and download. Also check the car's connection: a weak hotspot stutters in any player.",
+    "Driftwood doesn't change Amazon's app or its copy protection: it's Amazon's website with the car's own Widevine, as in any browser."],
+    "actions": ["tab:WATCH", "tab:STORE"]}
+  ]},
+  {"section": "voice", "entries": [
+   {"title": "\"Hey Nova\"", "lines": [
+    "Turn on Settings → Voice → Listen for \"Hey Nova\" to start a command by saying \"Hey Nova\" instead of tapping the mic. It's off until you turn it on.",
+    "It listens on the car only while the screen is on, and steps aside for calls, CarPlay and other apps using the microphone. Nothing is sent anywhere.",
+    "A dot on the mic button shows it's listening. It needs voice commands on and the voice model downloaded."],
+    "actions": ["settings:Voice"]},
+   {"title": "Natural voice", "lines": [
+    "Settings → Voice → Natural voice (online) has Driftwood's replies spoken by a natural voice from Ocean Live's server. Pick the voice you like.",
+    "It needs the Ocean Live sign-in (Settings → Copilot). The text of each reply goes to Ocean Live to be spoken and is not stored; short common replies are kept there as audio so they play at once.",
+    "Offline, or without the sign-in, Driftwood uses its offline voice."],
+    "actions": ["settings:Voice", "settings:Copilot"]},
+   {"title": "Music pauses while you talk", "lines": [
+    "With Pause music while listening on, Driftwood pauses the music when the mic opens, including a phone playing over Bluetooth, and resumes only what it paused. Saying \"pause\" keeps it paused."],
+    "actions": ["settings:Voice"]},
+   {"title": "Testing the microphone", "lines": [
+    "Settings → Voice → Test microphone checks the way Driftwood opens the car's microphone, in a few seconds. Test all tries every way (up to half a minute).",
+    "While it runs, keep talking or tap the dash near the screen so the microphone hears something. Driftwood keeps the way that works.",
+    "If Driftwood isn't allowed the microphone yet, tap Grant it."],
+    "actions": ["do:test_mic"]},
+   {"title": "Help by voice", "lines": [
+    "Say \"Help\" or \"Open help\" to open this guide. \"What can I say?\" lists the commands on screen."]}
+  ]},
+  {"section": "updates", "entries": [
+   {"title": "Installs always use Android's install screen", "lines": [
+    "Every install (Driftwood's own updates, CoastPlay and the Store) goes through Android's install screen, where you tap Install. Nothing installs silently.",
+    "Driftwood opens that screen only while Driftwood is in front. If another app is in front, an \"Update ready – tap to install\" card waits for you.",
+    "Installs wait while the car is known to be driving."],
+    "actions": ["do:check_updates"]}
+  ]},
+  {"section": "home", "entries": [
+   {"title": "Quick settings", "lines": [
+    "Pull down from the very top of the screen for quick settings, like a phone's: Wi-Fi, Bluetooth, brightness, media volume, day or night, Settings and Home, with the clock, outside temperature, charge and 12 V battery at the top.",
+    "Drag it back up, tap outside it, or press Back to close it. Look for the small pill at the top middle.",
+    "Turning Wi-Fi or Bluetooth off takes a second tap, so calls, phone audio and the hotspot's internet don't stop by accident. Hold Wi-Fi or Bluetooth for more.",
+    "Over other apps (maps, music) only the middle of the top edge works, and a tap that starts right there reaches the app a moment late. Not over CoastPlay: CarPlay and Android Auto keep every touch.",
+    "Turn it off, or off over other apps, in Settings → Quick settings."],
+    "actions": ["settings:Quick settings"]},
+   {"title": "Your shortcuts on the climate display", "lines": [
+    "On the car your shortcuts are on the climate display (the screen under this one), on the second page of Driftwood's climate strip. Swipe that strip left, or tap More beside its swap button; swipe right or tap Climate to go back.",
+    "• Page 1: Fisker's climate buttons, as before (Link, A/C, Front, Rear, Mute, Passenger).",
+    "• Page 2: AUTO, then up to 4 shortcuts you choose, such as FiPilot's speed warning page, Fisker's surround view or 3D view, directions on the driver display, day or night, Do not disturb, Fisker's screen, Settings or a favourite app. Choose, in a free place, opens Settings → Dock shortcuts. Anything that opens an app or Driftwood opens it on the main screen.",
+    "• AUTO and the FiPilot page work in Park only; while driving they say \"Park only\" and do nothing. Driftwood only opens FiPilot's page: you turn the speed warning off yourself.",
+    "• Surround view and 3D view open Fisker's own camera views, at parking speeds: in Park, Driftwood brings up Fisker's home screen and presses that button beside the car picture for you, once. While driving they say \"Park only\" and do nothing.",
+    "• AUTO needs teaching once: Settings → Driftwood while driving → Set climate to Auto at start.",
+    "• The dock's own strip (at its foot, or the end of the bar when the screen is upright) is off on the car while the climate display strip is showing, so the shortcuts are in one place (if that strip is off or can't show, the dock keeps its strip). Turn it on in Settings → Dock shortcuts → Climate strip on the dock too: it has Climate (Fisker's climate screen), AUTO and Defrost, and the same shortcuts on its second page. Long press it in Park to choose them there.",
+    "• Temperature and fan stay on the car's own buttons. Changing them from Driftwood comes with Driftwood Harbor."],
+    "actions": ["settings:Dock shortcuts", "settings:Driftwood while driving"]}
+  ]},
+  {"section": "coastplay", "entries": [
+   {"title": "Phones on the USB port", "lines": [
+    "An iPhone plugged in is given to CoastPlay straight away, for wired CarPlay.",
+    "An Android phone stays in File transfer, so the car's Files app can open it. Start Android Auto in CoastPlay to switch the phone over to it."]}
+  ]}
+ ],
+
+ "actions": [
+  {"section": "install", "entry": "first-start tour", "add": ["do:tour"]},
+  {"section": "home", "entry": "The dock", "add": ["settings:Dock tabs", "settings:Dock position"]},
+  {"section": "home", "entry": "floating buttons", "add": ["settings:Driving side"]},
+  {"section": "tabs", "entry": "Media", "add": ["tab:MEDIA"]},
+  {"section": "tabs", "entry": "Watch", "add": ["tab:WATCH"]},
+  {"section": "tabs", "entry": "Car", "add": ["tab:CAR"]},
+  {"section": "tabs", "entry": "Battery", "add": ["tab:BATTERY"]},
+  {"section": "tabs", "entry": "12 V battery guard", "add": ["settings:12 V battery"]},
+  {"section": "tabs", "entry": "Charge", "add": ["tab:CHARGE", "settings:Chargers"]},
+  {"section": "tabs", "entry": "Route", "add": ["tab:ROUTE", "settings:Route planner"]},
+  {"section": "tabs", "entry": "Climate", "add": ["tab:CLIMATE"]},
+  {"section": "tabs", "entry": "Apps", "add": ["tab:APPS"]},
+  {"section": "tabs", "entry": "Store", "add": ["tab:STORE"]},
+  {"section": "voice", "entry": "Voice commands", "add": ["settings:Voice", "do:try_voice"]},
+  {"section": "copilot", "entry": "*", "add": ["settings:Copilot"]},
+  {"section": "climate", "entry": "*", "add": ["settings:Driftwood while driving"]},
+  {"section": "driving", "entry": "*", "add": ["do:drive_check", "settings:Driftwood while driving"]},
+  {"section": "settings", "entry": "About", "add": ["do:tour", "do:drive_check"]},
+  {"section": "updates", "entry": "Updates", "add": ["do:check_updates", "settings:Updates"]},
+  {"section": "coastplay", "entry": "*", "add": ["settings:Updates"]},
+  {"section": "trouble", "entry": "mic hears nothing", "add": ["do:test_mic"]},
+  {"section": "trouble", "entry": "Voice isn't set up", "add": ["settings:Voice"]},
+  {"section": "trouble", "entry": "hard to catch", "add": ["settings:Voice"]},
+  {"section": "trouble", "entry": "update seems stuck", "add": ["do:check_updates"]},
+  {"section": "trouble", "entry": "sign in again", "add": ["settings:Copilot"]},
+  {"section": "trouble", "entry": "Open Charge Map key", "add": ["settings:Chargers"]},
+  {"section": "trouble", "entry": "disappears when driving", "add": ["do:drive_check"]},
+  {"section": "trouble", "entry": "Still stuck", "add": ["do:drive_check"]},
+  {"section": "trouble", "entry": "Allow Driftwood to see", "add": ["tab:MEDIA"]},
+  {"section": "faq", "entry": "own navigation", "add": ["tab:NAVIGATE"]},
+  {"section": "faq", "entry": "listen all the time", "add": ["settings:Voice"]}
+ ],
+
+ "labels": {
+  "settings:Quick settings": "Quick settings",
+  "settings:Voice": "Voice settings",
+  "settings:Profiles": "Profiles",
+  "settings:Map": "Map settings",
+  "settings:Theme": "Theme",
+  "settings:Dock tabs": "Dock tabs",
+  "settings:Dock position": "Dock position",
+  "settings:Dock shortcuts": "Dock shortcuts",
+  "settings:Driving side": "Driving side",
+  "settings:Chargers": "Charger key",
+  "settings:Copilot": "Copilot and sign-in",
+  "settings:Route planner": "Route planner settings",
+  "settings:Updates": "Update settings",
+  "settings:12 V battery": "12 V battery settings",
+  "settings:Trips": "Trips settings",
+  "settings:Wi-Fi": "Wi-Fi",
+  "settings:Car data": "Car data",
+  "settings:ABRP live data": "ABRP live data",
+  "settings:Motion effects": "Motion effects",
+  "settings:Driftwood while driving": "Driftwood while driving",
+  "tab:HOME": "Open Home",
+  "tab:MEDIA": "Open Media",
+  "tab:WATCH": "Open Watch",
+  "tab:CAR": "Open Car",
+  "tab:BATTERY": "Open Battery",
+  "tab:CHARGE": "Open Charge",
+  "tab:ROUTE": "Open Route",
+  "tab:NAVIGATE": "Open Navigate",
+  "tab:CLIMATE": "Open Climate",
+  "tab:APPS": "Open Apps",
+  "tab:STORE": "Open Store",
+  "do:check_updates": "Check for updates now",
+  "do:test_mic": "Test microphone",
+  "do:tour": "Show the tour again",
+  "do:drive_check": "Drive check",
+  "do:whos_driving": "Who's driving?",
+  "do:try_voice": "Try a command"
+ }
+}

@@ -1,0 +1,678 @@
+package org.oceanlive.nova.ui
+
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.oceanlive.nova.icc.CarProbe
+import org.oceanlive.nova.icc.LocalAdb
+
+/** Settings, "ADB on this car": shell commands through the head unit's own adbd (icc/LocalAdb.kt). */
+@Composable
+fun AdbSettings() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var ok by remember { mutableStateOf<Boolean?>(null) }
+    var output by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var cmd by remember { mutableStateOf("id") }
+    var bridge by remember { mutableStateOf(LocalAdb.bridgeOn) }
+    val revCtx = androidx.compose.ui.platform.LocalContext.current
+    var host by remember { mutableStateOf(org.oceanlive.nova.icc.ReverseAuto.saved(revCtx, org.oceanlive.nova.icc.Wifi.current(revCtx)) ?: "192.0.2.10:443") }
+    var reverse by remember { mutableStateOf(LocalAdb.reverseRunning) }
+    var reverseStatus by remember { mutableStateOf(LocalAdb.reverseStatus) }
+    var reverseAuto by remember { mutableStateOf(org.oceanlive.nova.icc.ReverseAuto.enabled(revCtx)) }
+    var reverseSaved by remember { mutableStateOf(org.oceanlive.nova.icc.ReverseAuto.savedAll(revCtx)) }
+    fun recheck() { ok = null; scope.launch { ok = withContext(Dispatchers.IO) { LocalAdb.available() } } }
+    LaunchedEffect(Unit) { ok = withContext(Dispatchers.IO) { LocalAdb.available() } }
+    LaunchedEffect(Unit) {
+        while (true) {
+            reverseStatus = LocalAdb.reverseStatus; reverse = LocalAdb.reverseRunning
+            reverseAuto = org.oceanlive.nova.icc.ReverseAuto.enabled(revCtx); reverseSaved = org.oceanlive.nova.icc.ReverseAuto.savedAll(revCtx)
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+
+    fun run(label: String, upload: Boolean, vararg commands: String) {
+        busy = true; output = "$label…"
+        scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                commands.joinToString("\n") { c ->
+                    "$ $c\n" + runCatching { LocalAdb.exec(c) }.getOrElse { "(failed: ${it.javaClass.simpleName}: ${it.message})\n" }
+                }
+            }
+            output = text
+            if (upload) {
+                val r = withContext(Dispatchers.IO) { CarProbe.upload("Nova Car Probe report ($label)\n$text") }
+                output = r + "\n\n" + text
+            }
+            busy = false
+        }
+    }
+
+    Group("Remote diagnostics") {
+        var on by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.enabled(context)) }
+        var st by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.status) }
+        LaunchedEffect(on) { while (true) { st = org.oceanlive.nova.icc.RemoteDiag.status; kotlinx.coroutines.delay(1000) } }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Let Ocean Live run checks on this car remotely", fontSize = NovaType.Body)
+                Text("Driftwood asks hardware.oceanlive.org for a command every 20 s, runs it through this car's ADB and sends back the " +
+                    "output. Only this car (once approved), only while this is on, and only Ocean Live's release key can send commands.",
+                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            }
+            NovaSwitch(checked = on, onCheckedChange = { on = it; org.oceanlive.nova.icc.RemoteDiag.setEnabled(context, it) })
+        }
+        Text(st, fontSize = NovaType.Secondary, color = NovaColors.Muted, modifier = Modifier.padding(top = 6.dp))
+        if (org.oceanlive.nova.icc.RemoteDiag.last.isNotEmpty())
+            Text("Last command: " + org.oceanlive.nova.icc.RemoteDiag.last.take(120), fontSize = NovaType.Secondary, color = NovaColors.Dim)
+    }
+
+    Group("ADB to my computer") {
+        var on by remember { mutableStateOf(org.oceanlive.nova.icc.AdbBridge.enabled(context)) }
+        var addr by remember { mutableStateOf(org.oceanlive.nova.icc.AdbBridge.host(context).let { h ->
+            if (h.isEmpty()) "" else "$h:${org.oceanlive.nova.icc.AdbBridge.port(context)}" }) }
+        var st by remember { mutableStateOf(org.oceanlive.nova.icc.AdbBridge.status) }
+        LaunchedEffect(on) { while (true) { st = org.oceanlive.nova.icc.AdbBridge.status; kotlinx.coroutines.delay(1000) } }
+        Text("Driftwood connects out to your computer and joins it to this car's ADB, so adb on the computer reaches the car " +
+            "directly. Same rights as Driftwood's ADB, not root. Switches itself off after 2 hours. On the computer run: " +
+            "socat TCP-LISTEN:7000,reuseaddr,fork TCP-LISTEN:5555,reuseaddr, then adb connect 127.0.0.1:5555.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        androidx.compose.material3.OutlinedTextField(value = addr, onValueChange = { addr = it.take(80) }, singleLine = true,
+            label = { Text("Computer address (IP or IP:port, port 7000 if none)") },
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            Text(st, fontSize = NovaType.Secondary, color = NovaColors.Muted, modifier = Modifier.weight(1f))
+            NovaSwitch(checked = on, onCheckedChange = { want ->
+                if (want && org.oceanlive.nova.icc.AdbBridge.parse(addr) == null) { st = "That address doesn't look right"; return@NovaSwitch }
+                on = want; org.oceanlive.nova.icc.AdbBridge.setEnabled(context, want, addr)
+            })
+        }
+    }
+
+    Group("ADB on this car") {
+        Text(
+            when (ok) {
+                null -> "Checking…"
+                true -> "This car's ADB answers Driftwood directly (as Android's shell user, not root)."
+                false -> "ADB didn't answer just now (it may be restarting). The buttons still try, waiting up to 15 s."
+            },
+            color = if (ok == true) NovaColors.Good else NovaColors.Muted, fontSize = NovaType.Secondary,
+        )
+        if (ok == false) OutlinedButton(onClick = { recheck() }, modifier = Modifier.padding(top = 6.dp)) { Text("Try again") }
+
+        val pkg = context.packageName
+        Row(Modifier.padding(top = 8.dp)) {
+            Button(enabled = !busy, onClick = {
+                run("permissions", false,
+                    "pm grant $pkg android.permission.READ_LOGS",
+                    "pm grant $pkg android.permission.DUMP",
+                    "pm grant $pkg android.permission.WRITE_SECURE_SETTINGS",
+                    "pm grant $pkg android.permission.PACKAGE_USAGE_STATS",
+                    "appops set $pkg GET_USAGE_STATS allow",
+                    // notification access: Nova's media card shows and controls what other apps play
+                    "cmd notification allow_listener $pkg/org.oceanlive.nova.media.MediaListener",
+                    "pm grant $pkg android.permission.ACCESS_FINE_LOCATION",
+                    "pm grant $pkg android.permission.ACCESS_COARSE_LOCATION",
+                    // the microphone is granted only when voice commands are switched on (Settings, Voice)
+                    "dumpsys package $pkg | grep -E 'READ_LOGS|DUMP|WRITE_SECURE|USAGE_STATS|RECORD_AUDIO'")
+            }) { Text("Give Driftwood extra permissions") }
+        }
+        Text("Reading the system log, dumping services, changing secure settings. Driftwood restarts after a permission change.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        Row(Modifier.padding(top = 8.dp)) {
+            Button(enabled = !busy, onClick = {
+                run("car dump", true,
+                    "dumpsys car_service",
+                    "dumpsys activity service com.android.car",
+                    "logcat -d -v time -t 3000 | grep -iE 'battery|soc|charg|range|VHAL|Vehicle|kwh|ICC_'")
+            }) { Text("Car data dump (uploads)") }
+        }
+        Text("What the car service and the log show about the car, uploaded to hardware.oceanlive.org for you.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        Row(Modifier.padding(top = 8.dp)) {
+            Button(enabled = !busy, onClick = {
+                run("display check", true,
+                    "dumpsys display",
+                    "dumpsys clusterproxyservice",
+                    "dumpsys activity service com.harman.car.cluster",
+                    "dumpsys activity service com.harman.ethernetapp",
+                    "dumpsys package com.harman.car.cluster | grep -iE 'activity|service|permission|Receiver' | head -60",
+                    "getprop | grep -iE 'cluster|display|hdmi|multidisplay|ipc'",
+                    "settings list global | grep -iE 'cluster|display'",
+                    "settings list system | grep -iE 'cluster|display'",
+                    "dumpsys window displays | head -80",
+                    "dumpsys activity activities | grep -E 'Display #|Stack #|TaskRecord|Hist #' | head -60",
+                    "dumpsys SurfaceFlinger | grep -iE 'layerStack|Display [0-9]|name=|HWC' | head -120",
+                    "dumpsys activity services | grep -iE 'ServiceRecord.*(cluster|display|fisker|harman)' | head -40",
+                    "pm list packages | grep -iE 'cluster|fisker|harman|tomtom|nav'",
+                    "dumpsys package com.harman.car.cluster | grep -iE 'Activity|Service|Receiver|Provider|exported' | head -40",
+                    "logcat -d -v brief -t 6000 | grep -iE 'cluster|HDMI|Display[A-Z]|Presentation' | grep -v ipcclient | tail -120")
+            }) { Text("Display check (uploads)") }
+        }
+        var screenMsg by remember { mutableStateOf("") }
+        Row(Modifier.padding(top = 8.dp)) {
+            Button(onClick = { screenMsg = org.oceanlive.nova.icc.ScreenTest.run(context) +
+                "\nLabels close by themselves in ${org.oceanlive.nova.icc.ScreenTest.SECONDS} s." }) { Text("Screen test") }
+        }
+        Text("Puts a big \"DISPLAY 1\" (blue) and \"DISPLAY 2\" (green) on the extra screens for 20 s. Tell me where each one appears.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        if (screenMsg.isNotEmpty()) Text(screenMsg, fontSize = NovaType.Body)
+    }
+
+    Group("Car controls (test)") {
+        Text("Through Fisker's own Alexa car controls: Driftwood sends the same message Alexa would, and Fisker's software acts on it. " +
+            "Try one at a time in Park, then Check what Fisker did.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        var ccMsg by remember { mutableStateOf("") }
+        @Composable fun cc(label: String, act: () -> String) =
+            OutlinedButton(onClick = { ccMsg = act() }, modifier = Modifier.padding(end = 6.dp, top = 4.dp)) { Text(label) }
+        val acc = org.oceanlive.nova.icc.AlexaCarControl
+        Row { cc("Windows down (California)") { acc.californiaMode(context, true) }; cc("Windows up") { acc.californiaMode(context, false) } }
+        Row { cc("Recirculate on") { acc.recirculate(context, true) }; cc("Recirculate off") { acc.recirculate(context, false) } }
+        Row { cc("Ambient on") { acc.ambient(context, true) }; cc("Ambient off") { acc.ambient(context, false) }
+            cc("Bright 10") { acc.ambientBrightness(context, 10) }; cc("Bright 2") { acc.ambientBrightness(context, 2) } }
+        Row { cc("Passenger seat −") { acc.passengerSeatStep(context, -1) }; cc("Passenger seat +") { acc.passengerSeatStep(context, 1) } }
+        Text("Experimental climate (only in Fisker's test files, may do nothing):", color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
+        Row { cc("Climate on") { acc.climate(context, "default", true) }; cc("Climate off") { acc.climate(context, "default", false) } }
+        Row { cc("Driver 20 °C") { acc.temperature(context, "driver", 20.0) }; cc("Driver 23 °C") { acc.temperature(context, "driver", 23.0) }
+            cc("Driver −1") { acc.temperatureStep(context, "driver", -1.0) }; cc("Driver +1") { acc.temperatureStep(context, "driver", 1.0) } }
+        Row { cc("All 21 °C") { acc.temperature(context, "default", 21.0) } }
+        if (ccMsg.isNotEmpty()) Text(ccMsg, fontSize = NovaType.Body)
+        Row(Modifier.padding(top = 6.dp)) {
+            Button(enabled = !busy, onClick = {
+                run("car controls log", true,
+                    "logcat -d -v time -t 8000 | grep -iE 'aacs|alexa|carcontrol|controller|california|recirc|ambient|passenger|Permission Denial|AacsMessage|BroadcastQueue|aasb|FiskerHome|tomtom.*(error|exception)' | tail -200",
+                    "dumpsys activity broadcasts | grep -iE -B2 -A6 'aasb' | head -40",
+                    "pm list permissions -f 2>/dev/null | grep -A6 -iE 'alexaautoclientservice|aacs' | head -40",
+                    "dumpsys package org.oceanlive.nova | grep -iE 'alexaautoclientservice' ",
+                    "dumpsys package com.tomtom.ivi.fisker.product.fiskerapp | grep -iE -A3 'declared permissions|alexaautoclientservice' | head -30")
+            }) { Text("Check what Fisker did (uploads)") }
+        }
+    }
+
+    Group("Climate check") {
+        Text("With Fisker's climate buttons on screen, uploads how they're built (the screen's layout, the windows, the climate " +
+            "values in the log), so Driftwood can get its own climate controls.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        Row(Modifier.padding(top = 6.dp)) {
+            Button(enabled = !busy, onClick = {
+                run("climate check", true,
+                    "uiautomator dump /sdcard/nova-ui.xml >/dev/null 2>&1; cat /sdcard/nova-ui.xml; rm -f /sdcard/nova-ui.xml",
+                    "dumpsys window windows | grep -E 'Window #|mOwnerUid|mFrame=|mDisplayId|ty=' | head -120",
+                    "dumpsys activity activities | grep -E 'Display #|ActivityRecord' | head -40",
+                    "logcat -d -v brief -t 6000 | grep -iE 'hvac|climate|temperature|fanspeed|fan_speed|defrost|seatheat|seat_heat|onHvac' | tail -150",
+                    "dumpsys car_service | grep -iE -A3 'hvac|climate' | head -60",
+                    "getevent -lp 2>&1 | head -200",
+                    "dumpsys input | grep -iE -A12 'Device [0-9]+:' | grep -iE 'Device [0-9]+:|Name|Classes|Path|AssociatedDisplay|Touch|X:|Y:' | head -120")
+            }) { Text("Climate check (uploads)") }
+        }
+        Row(Modifier.padding(top = 6.dp)) {
+            OutlinedButton(enabled = !busy, onClick = {
+                run("climate apps", true,
+                    "pm list packages | grep -iE 'hvac|climate|fisker|tomtom|harman|alexa|voice'",
+                    "for p in \$(pm list packages | grep -iE 'hvac|climate|tomtom|fisker' | cut -d: -f2); do echo \"== \$p\"; " +
+                        "dumpsys package \$p | grep -iE 'Action: \\\"[^\\\"]*(hvac|climate|temp|fan|seat|defrost|defog|heat|cool|ac[_.]|alexa|voice|command|intent)' | sort -u | head -40; done",
+                    "dumpsys package com.tomtom.ivi.fisker.product.fiskerapp | grep -E '^ +[0-9a-f]+ com\\.tomtom[^ ]* filter|^ +(Action|Scheme|Category):' | head -200",
+                    "dumpsys activity providers | grep -iE 'Provider\\{|authority' | grep -iE 'hvac|climate|vehicle|car|fisker|tomtom' | head -40")
+            }) { Text("Climate apps check (uploads)") }
+        }
+        Text("Climate screen touches: tap Record, then within 20 seconds press each climate button once, slowly, in this order: " +
+            "driver temp up, driver temp down, fan up, fan down, A/C, front defrost, rear defrost, driver seat heat, " +
+            "passenger temp up, passenger temp down, passenger seat heat, steering wheel heat. Then wait for the upload.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
+        Row(Modifier.padding(top = 6.dp)) {
+            Button(enabled = !busy, onClick = {
+                run("climate touches", true,
+                    "id; ls -l /dev/input/event1",
+                    "timeout 20 getevent -lt /dev/input/event1 | grep -E 'POSITION_X|POSITION_Y|BTN_TOUCH|TRACKING_ID'",
+                    "screencap -d 1 -p > /data/local/tmp/climate.png 2>/dev/null; ls -l /data/local/tmp/climate.png; " +
+                        "echo BEGIN-PNG; base64 /data/local/tmp/climate.png; echo END-PNG; rm -f /data/local/tmp/climate.png")
+            }) { Text("Record climate touches (uploads)") }
+        }
+        Text("Climate buttons: tap Listen, then within 25 seconds press the physical buttons slowly: driver temp up, driver " +
+            "temp down, fan +, fan −, volume +, volume −, passenger temp up, passenger temp down. Then wait for the upload.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
+        Row(Modifier.padding(top = 6.dp)) {
+            Button(enabled = !busy, onClick = {
+                run("climate listen", true,
+                    "logcat -c; sleep 25; logcat -d -v time | grep -vE 'ipcclient|SecureTime' | " +
+                        "grep -iE 'event=|vhal|hvac|fan|temp|setpoint|climate|volume|defrost|recirc|onPropertyEvent|CarPropertyEvent' | head -400",
+                    "logcat -d -v brief | grep -oE 'event=on[A-Za-z]+' | sort | uniq -c | sort -rn | head -80",
+                    "lshal debug android.hardware.automotive.vehicle@2.0::IVehicle/default 2>&1 | head -300",
+                    "dumpsys activity service com.android.car --hal 2>&1 | head -200")
+            }) { Text("Listen to climate buttons (uploads)") }
+        }
+        Row(Modifier.padding(top = 6.dp)) {
+            OutlinedButton(enabled = !busy, onClick = {
+                busy = true; output = "Reading Fisker's car controls…"
+                scope.launch {
+                    output = withContext(Dispatchers.IO) {
+                        CarProbe.upload("Nova Car Probe report (fisker car control)\n" + org.oceanlive.nova.icc.FiskerCarControl.report(context))
+                    }
+                    busy = false
+                }
+            }) { Text("Fisker car controls check (uploads)") }
+        }
+        Text("Adaptive cruise: start this, then use the cruise as normal for 40 s (on, set, + and -, gap, cancel). " +
+            "A passenger presses the button; the driver only drives. Driftwood only listens: it never sends anything to the car.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
+        Row(Modifier.padding(top = 6.dp)) {
+            Button(enabled = !busy, onClick = {
+                run("cruise listen", true, *org.oceanlive.nova.icc.Cruise.listenCommands(),
+                    "echo 'seen by Nova: " + org.oceanlive.nova.icc.Cruise.seen().entries.joinToString { "${it.key}=${it.value}" }.replace("'", "") + "'")
+            }) { Text("Listen to cruise (uploads)") }
+        }
+        Row(Modifier.padding(top = 6.dp)) {
+            OutlinedButton(enabled = !busy, onClick = {
+                busy = true; output = "Looking for the ICC's blocked features…"
+                scope.launch {
+                    output = withContext(Dispatchers.IO) {
+                        CarProbe.upload("Nova Car Probe report (blocked features)\n" + org.oceanlive.nova.icc.FeatureCheck.report(context))
+                    }
+                    busy = false
+                }
+            }) { Text("Blocked features check (uploads)") }
+        }
+    }
+
+    Group("Media sources check") {
+        Text("Uploads what the car's media service offers (Bluetooth, USB) and the media sessions, to set up Bluetooth audio.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        Row(Modifier.padding(top = 6.dp)) {
+            Button(enabled = !busy, onClick = {
+                busy = true; output = "Checking…"
+                scope.launch {
+                    output = withContext(Dispatchers.IO) {
+                        val sessions = runCatching { LocalAdb.exec("dumpsys media_session | head -120", 20_000) }.getOrElse { "dumpsys: ${it.message}" }
+                        val audio = runCatching { LocalAdb.exec("dumpsys audio | grep -iE 'bluetooth|a2dp|focus' | head -40", 20_000) }.getOrElse { "" }
+                        CarProbe.upload("Nova Car Probe report (media sources)\n" + org.oceanlive.nova.media.BluetoothAudio.describe() +
+                            "\n$ dumpsys media_session\n" + sessions + "\n$ dumpsys audio (bluetooth)\n" + audio)
+                    }
+                    busy = false
+                }
+            }) { Text("Media sources check (uploads)") }
+        }
+    }
+
+    Group("Home screen") {
+        Text("Which app the car's Home goes to and starts on. The floating Home button's long press always opens Fisker's.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        Row(Modifier.padding(top = 6.dp)) {
+            Button(enabled = !busy, onClick = {
+                org.oceanlive.nova.icc.HomeRecovery.setOwnerChoseFisker(context, false)
+                run("home screen", false, "cmd package set-home-activity ${context.packageName}/org.oceanlive.nova.ui.MainActivity",
+                    "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
+            }) { Text("Make Driftwood the home screen") }
+            OutlinedButton(enabled = !busy, modifier = Modifier.padding(start = 8.dp), onClick = {
+                val fisker = context.packageManager.queryIntentActivities(
+                    android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0)
+                    .map { it.activityInfo }.firstOrNull { it.packageName == org.oceanlive.nova.icc.BackButtonService.FISKER }
+                if (fisker == null) output = "Fisker's home screen wasn't found."
+                // the owner's own choice: Driftwood never takes the home screen back by itself (icc/HomeRecovery.kt)
+                else {
+                    org.oceanlive.nova.icc.HomeRecovery.setOwnerChoseFisker(context, true)
+                    run("home screen", false, "cmd package set-home-activity ${fisker.packageName}/${fisker.name}",
+                        "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
+                }
+            }) { Text("Back to Fisker's") }
+        }
+    }
+
+    Group("Stream test (Driftwood Box)") {
+        Text("Shows video from a computer running tools/stream-test/stream_server.py (port 80) and times each tap " +
+            "to the changed picture. Tap the picture a few times, then Stop and upload.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        val streamPrefs = remember { context.getSharedPreferences("stream_test", android.content.Context.MODE_PRIVATE) }
+        var streamAddr by remember { mutableStateOf(streamPrefs.getString("addr", "192.0.2.10:80")!!) }
+        OutlinedTextField(value = streamAddr, onValueChange = { streamAddr = it.trim() }, label = { Text("Computer address:port") },
+            singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+        Row(Modifier.padding(top = 6.dp)) {
+            Button(onClick = {
+                streamPrefs.edit().putString("addr", streamAddr).apply()
+                val host = streamAddr.substringBefore(':')
+                val port = streamAddr.substringAfter(':', "80").toIntOrNull() ?: 80
+                context.startActivity(android.content.Intent(context, org.oceanlive.nova.icc.StreamTestActivity::class.java)
+                    .putExtra("host", host).putExtra("port", port))
+            }) { Text("Start stream test") }
+        }
+    }
+
+    Group("Newer Android check") {
+        Text("Read-only: the kernel, partitions, A/B slots, vendor interfaces and HALs, uploaded so we can judge a newer Android. Changes nothing.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        Row(Modifier.padding(top = 6.dp)) {
+            Button(enabled = !busy, onClick = {
+                run("upgrade check", true,
+                    "uname -a; cat /proc/version",
+                    "cat /proc/cmdline | sed -E 's/(serialno|vin|mac)[^ ]*/\\1=x/gI'",
+                    "getprop | grep -iE 'treble|vndk|slot|ab_update|verifiedboot|vbmeta|flash.locked|first_api|build.version|vendor.build|bootimage|system_root|dynamic|virtual_ab|bootctrl|ro.boot.mode|hypervisor|crypto'",
+                    "ls -l /dev/block/by-name /dev/block/platform/*/by-name 2>/dev/null | head -80",
+                    "cat /proc/partitions",
+                    "df -h /system /vendor /data 2>/dev/null; mount | grep -E ' /system| /vendor| / ' | head",
+                    "ls /vendor/etc/vintf /vendor/manifest.xml /vendor/etc/vintf/manifest 2>/dev/null",
+                    "cat /vendor/manifest.xml /vendor/etc/vintf/manifest.xml 2>/dev/null | grep -E '<name>|<version>|<fqname>|<instance>|target-level|sepolicy' | head -200",
+                    "lshal --types=b,c,l 2>/dev/null | head -150 || lshal | head -150",
+                    "cat /proc/cpuinfo | grep -m3 -E 'model name|flags'",
+                    "grep -E 'MemTotal' /proc/meminfo",
+                    "ls /dev/kvm /dev/vda* /sys/bus/virtio/devices 2>/dev/null | head -40",
+                    "getenforce")
+            }) { Text("Newer Android check (uploads)") }
+        }
+    }
+
+    Group("App crashes") {
+        Text("After an app crashes, this uploads why: the crash log, the WebView and Google services versions, and memory.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        Row(Modifier.padding(top = 6.dp)) {
+            Button(enabled = !busy, onClick = {
+                run("crash report", true,
+                    "logcat -d -b crash -t 400",
+                    "logcat -d -v brief -t 6000 | grep -iE 'FATAL|AndroidRuntime|DEBUG|libc|abrp|iternio|chromium|webview|flutter|GooglePlayServices|gms|lowmemorykiller|am_low_memory' | tail -250",
+                    "dumpsys webviewupdate",
+                    "pm list packages -f | grep -iE 'webview|gms|gsf|vending|chrome|iternio'",
+                    "dumpsys package com.iternio.abrpapp | grep -iE 'versionName|versionCode|primaryCpuAbi|minSdk|targetSdk|flags=' | head",
+                    "getprop ro.product.cpu.abilist",
+                    "grep -E 'MemTotal|MemAvailable' /proc/meminfo")
+            }) { Text("Crash report (uploads)") }
+        }
+    }
+
+    Group("Memory") {
+        Text("Closes the background processes of the apps you installed (never Fisker's, Bluetooth or Android's own, " +
+            "nothing on screen or playing). Shows the free memory before and after. Speed up all apps compiles " +
+            "every installed app fully ahead of time (a few minutes; apps open and run faster afterwards).", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        Row(Modifier.padding(top = 6.dp)) {
+            Button(enabled = !busy, onClick = {
+                run("free memory", false,
+                    "grep -E 'MemTotal|MemAvailable' /proc/meminfo",
+                    org.oceanlive.nova.icc.Grants.freeMemoryCommand(context.packageName),
+                    "sleep 2; grep -E 'MemAvailable' /proc/meminfo",
+                    "dumpsys meminfo | grep -A12 'Total PSS by process' | tail -11")
+            }) { Text("Free memory") }
+        OutlinedButton(enabled = !busy, modifier = Modifier.padding(start = 8.dp), onClick = {
+            run("speed up apps", false,
+                "(for p in \$(pm list packages -3 | cut -d: -f2); do echo \"\$p: \$(cmd package compile -m speed \$p | tail -1)\"; done) " +
+                    "> /data/local/tmp/nova-compile.log 2>&1 &",
+                "echo 'Started: every app is being compiled in the background (a few minutes). Tap again later to see the result:'; " +
+                    "cat /data/local/tmp/nova-compile.log 2>/dev/null")
+        }) { Text("Speed up all apps") }
+        }
+    }
+
+    Group("App library") {
+        val libId = remember { org.oceanlive.nova.icc.AppLibrary.id(context) }
+        var libApps by remember { mutableStateOf<List<org.oceanlive.nova.icc.AppLibrary.App>>(emptyList()) }
+        var libMsg by remember { mutableStateOf("") }
+        fun loadLibrary() { libMsg = "Loading…"; scope.launch {
+            withContext(Dispatchers.IO) { org.oceanlive.nova.icc.AppLibrary.list(context) }
+                .onSuccess { libApps = it; libMsg = if (it.isEmpty()) "The library is empty." else "" }
+                .onFailure { libMsg = it.message ?: "Can't load the library" }
+        } }
+        LaunchedEffect(Unit) { loadLibrary() }
+        Text("Apps chosen for this car on hardware.oceanlive.org. Library ID: $libId", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        if (libMsg.isNotEmpty()) Text(libMsg, color = NovaColors.Warn, fontSize = NovaType.Body)
+        libApps.forEach { a ->
+            val have = org.oceanlive.nova.icc.AppLibrary.installed(context, a.pkg)
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(a.label, fontSize = NovaType.Body)
+                    Text("${a.size / 1_000_000} MB" + (if (have != null) " · installed" else ""), color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                }
+                Button(enabled = !busy && (have == null || have < a.version), onClick = {
+                    busy = true; output = "Starting ${a.label}…"
+                    scope.launch {
+                        output = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.AppInstaller.fromUrl(context, a.url) { s -> output = s } }
+                        busy = false; loadLibrary()
+                    }
+                }) { Text(when { have == null -> "Install"; have < a.version -> "Update"; else -> "Installed" }) }
+            }
+        }
+        OutlinedButton(onClick = { loadLibrary() }, modifier = Modifier.padding(top = 6.dp)) { Text("Refresh") }
+    }
+
+    Group("Install an app") {
+        Text("From a download link (the APK itself, not the web page) or a file on a USB stick. Android's install screen opens in Park: tap Install.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        var link by remember { mutableStateOf("") }
+        OutlinedTextField(value = link, onValueChange = { link = it.trim() }, label = { Text("Download link") }, singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+        val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) { busy = true; scope.launch {
+                output = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.AppInstaller.fromUri(context, uri) { s -> output = s } }; busy = false } }
+        }
+        Row(Modifier.padding(top = 6.dp)) {
+            Button(enabled = !busy && link.startsWith("http"), onClick = {
+                busy = true; output = "Starting…"
+                scope.launch { output = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.AppInstaller.fromUrl(context, link) { s -> output = s } }; busy = false }
+            }) { Text("Download and install") }
+            OutlinedButton(enabled = !busy, onClick = { pick.launch("*/*") }, modifier = Modifier.padding(start = 8.dp)) { Text("Pick a file") }
+        }
+    }
+
+    Group("Commands") {
+        OutlinedTextField(value = cmd, onValueChange = { cmd = it }, label = { Text("Command") }, singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+        Row(Modifier.padding(top = 6.dp)) {
+            Button(enabled = !busy && cmd.isNotBlank(), onClick = { run("command", false, cmd) }) { Text("Run") }
+            OutlinedButton(enabled = !busy && cmd.isNotBlank(), onClick = { run("command", true, cmd) }, modifier = Modifier.padding(start = 8.dp)) { Text("Run and upload") }
+        }
+
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Wi-Fi bridge for a computer", fontSize = NovaType.Body)
+                Text("Lets a computer on this Wi-Fi run adb connect <car address>:${LocalAdb.BRIDGE_PORT}. Anyone on the same Wi-Fi " +
+                    "could use it while it's on: only on your own network. Turns off after 30 minutes.",
+                    color = NovaColors.Warn, fontSize = NovaType.Body)
+            }
+            NovaSwitch(checked = bridge, onCheckedChange = { on ->
+                if (on) runCatching { LocalAdb.startBridge() }.onFailure { output = "Bridge failed: ${it.message}" } else LocalAdb.stopBridge()
+                bridge = LocalAdb.bridgeOn
+            })
+        }
+
+        BtNetworkPanel(onUse = { host = it })
+
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Reverse bridge to a computer", fontSize = NovaType.Body)
+                Text("For when the computer can't reach the car (the car's firewall refuses incoming connections): " +
+                    "Driftwood connects out to the computer, where icc-adb-relay.py runs; then adb connect 127.0.0.1:5555 there. " +
+                    "Turns off after 30 minutes.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                OutlinedTextField(value = host, onValueChange = { host = it.trim() }, label = { Text("Computer's address (address:port)") },
+                    singleLine = true, modifier = Modifier.padding(top = 6.dp))
+                if (reverseStatus.isNotEmpty()) Text(reverseStatus, fontSize = NovaType.Secondary,
+                    color = if (reverseStatus.startsWith("Connected")) NovaColors.Good else NovaColors.Muted)
+            }
+            NovaSwitch(checked = reverse, onCheckedChange = { on ->
+                // "address" or "address:port": the car's firewall only lets it connect out to some ports (web: 80, 443).
+                if (on) { if (!org.oceanlive.nova.icc.ReverseAuto.startManual(revCtx, host)) output = "That address isn't host or host:port." }
+                else LocalAdb.stopReverse()
+                reverse = LocalAdb.reverseRunning
+            })
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Reconnect automatically", fontSize = NovaType.Body)
+                Text("Driftwood remembers the address that worked on each Wi-Fi and connects by itself when the car is on that " +
+                    "Wi-Fi again (also after a restart), retrying until the Wi-Fi goes. On once a connection has worked.",
+                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                reverseSaved.forEach { (ssid, addr) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("$ssid → $addr", color = NovaColors.Ink, fontSize = NovaType.Body, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.TextButton(onClick = {
+                            org.oceanlive.nova.icc.ReverseAuto.forget(revCtx, ssid); reverseSaved = org.oceanlive.nova.icc.ReverseAuto.savedAll(revCtx)
+                        }) { Text("Forget") }
+                    }
+                }
+            }
+            NovaSwitch(checked = reverseAuto, onCheckedChange = { on ->
+                org.oceanlive.nova.icc.ReverseAuto.setEnabled(revCtx, on); reverseAuto = on
+            })
+        }
+    }
+
+    if (output.isNotEmpty()) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).padding(top = 8.dp).verticalScroll(rememberScrollState())) {
+            SelectionContainer { Text(output.take(80_000), fontFamily = FontFamily.Monospace, fontSize = NovaType.Caption, color = NovaColors.Ink) }
+        }
+    }
+}
+
+/** Settings, "Nova while driving": the full Nova over the car's driving lock (icc/DriveOverlay.kt). */
+@Composable
+fun DriveSettings() {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(org.oceanlive.nova.icc.DriveOverlay.enabled(context)) }
+    Group("Driftwood while driving") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Keep Driftwood on screen in Drive", fontSize = NovaType.Body)
+                Text("The car blocks apps that aren't Fisker's once it leaves Park. With this on, Driftwood comes back over that lock " +
+                    "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps still open only in Park.",
+                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            }
+            NovaSwitch(checked = on, onCheckedChange = { on = it; org.oceanlive.nova.icc.DriveOverlay.setEnabled(context, it) })
+        }
+        var always by remember { mutableStateOf(org.oceanlive.nova.icc.DriveOverlay.alwaysOnTop(context)) }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Keep Driftwood on top in every gear", fontSize = NovaType.Body)
+                Text("Driftwood floats over the car's screen in Park too, so changing gear never flashes Fisker's screen. It still " +
+                    "makes way for other apps you open, for Fisker's screen (long press), and for the camera in Reverse.",
+                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            }
+            NovaSwitch(checked = always, onCheckedChange = { always = it; org.oceanlive.nova.icc.DriveOverlay.setAlwaysOnTop(context, it) })
+        }
+        var home by remember { mutableStateOf(org.oceanlive.nova.icc.DriveOverlay.replacesHome(context)) }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Open Driftwood instead of Fisker's home", fontSize = NovaType.Body)
+                Text("When the car starts or Fisker's home comes up by itself, Driftwood opens. Long press a floating button " +
+                    "for Fisker's screen; it stays until you open Driftwood again.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            }
+            NovaSwitch(checked = home, onCheckedChange = { home = it; org.oceanlive.nova.icc.DriveOverlay.setReplacesHome(context, it) })
+        }
+        val np = remember { context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE) }
+        var free by remember { mutableStateOf(np.getBoolean("freeMemoryOnStart", true)) }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Free memory when Driftwood starts", fontSize = NovaType.Body)
+                Text("Once per car start, in Park: closes the background processes of apps you installed (never Fisker's or the " +
+                    "car's own), so Driftwood and your apps run smoother.",
+                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            }
+            NovaSwitch(checked = free, onCheckedChange = { free = it; np.edit().putBoolean("freeMemoryOnStart", it).apply() })
+        }
+        var fip by remember { mutableStateOf(org.oceanlive.nova.icc.FiPilotShortcut.enabled(context)) }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Open FiPilot's speed warning on start", fontSize = NovaType.Body)
+                Text("When the car starts, Driftwood opens Fisker's Settings, Driving Assistance, FiPilot at Speed Limit Assistance, " +
+                    "so you can switch the speed warning off for this drive with one tap. You tap the switch; Driftwood never does. " +
+                    "Needs the Driftwood back button turned on.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            }
+            NovaSwitch(checked = fip, onCheckedChange = { fip = it; org.oceanlive.nova.icc.FiPilotShortcut.setEnabled(context, it) })
+        }
+        // runs before the FiPilot shortcut at car start and hands over to it (ClimateAutoOnStart.kt)
+        org.oceanlive.nova.icc.ClimateAutoSetting()
+        var strip by remember { mutableStateOf(org.oceanlive.nova.icc.ClimateOverlay.enabled(context)) }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Driftwood climate strip", fontSize = NovaType.Body)
+                Text("Driftwood's own climate strip over Fisker's on the climate display, with a swap button in the middle to go " +
+                    "between them. Swipe it, or tap More beside the swap button, for its second page: AUTO and your shortcuts " +
+                    "(Settings, Dock shortcuts).",
+                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            }
+            NovaSwitch(checked = strip, onCheckedChange = { strip = it; org.oceanlive.nova.icc.ClimateOverlay.setEnabled(context, it) })
+        }
+    }
+}
+
+/**
+ * "Network over Bluetooth" (icc/BtNetwork.kt): when the car's Wi-Fi won't join anything, a computer or phone shares
+ * a network over Bluetooth and the reverse bridge runs over that. [onUse] puts the sharing side's address in the
+ * reverse bridge's address box.
+ */
+@Composable
+fun BtNetworkPanel(onUse: (String) -> Unit) {
+    val context = LocalContext.current
+    val bt = org.oceanlive.nova.icc.BtNetwork
+    var on by remember { mutableStateOf(bt.isOn()) }
+    var paired by remember { mutableStateOf(bt.paired()) }
+    var joined by remember { mutableStateOf(bt.joined()) }
+    var link by remember { mutableStateOf(bt.link()) }
+    var ready by remember { mutableStateOf(bt.panSupported()) }
+    var msg by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            bt.start(context)
+            on = bt.isOn(); paired = bt.paired(); joined = bt.joined(); ready = bt.panSupported()
+            link = withContext(Dispatchers.IO) { bt.link() }
+            kotlinx.coroutines.delay(2000)
+        }
+    }
+
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Text("Network over Bluetooth", fontSize = NovaType.Body)
+        Text("For when this car's Wi-Fi won't join anything. Pair a phone with this car and turn on its hotspot " +
+            "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its " +
+            "network here. Put the computer on the same phone's hotspot (Wi-Fi or USB), run icc-adb-relay.py there and " +
+            "enter the computer's own address below (Mac: ipconfig getifaddr en0). A Windows or Linux computer that " +
+            "shares over Bluetooth itself can be joined directly: then use its address.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        if (!bt.available()) {
+            Text("This screen has no Bluetooth for Android.", color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 6.dp))
+            return@Column
+        }
+        Text(when {
+            !on -> "Bluetooth: off"
+            link != null -> "On a Bluetooth network: this car ${link!!.address}, the sharing device ${link!!.gateway} (${link!!.iface})"
+            ready == null -> "Bluetooth: on. Waiting for Android's Bluetooth network service…"
+            else -> "Bluetooth: on, not on a Bluetooth network"
+        }, fontSize = NovaType.Body, modifier = Modifier.padding(top = 6.dp))
+        Row(Modifier.padding(top = 6.dp)) {
+            if (!on) Button(onClick = { msg = bt.turnOn() ?: "Switching Bluetooth on…" }) { Text("Turn on Bluetooth") }
+            OutlinedButton(onClick = { bt.openSettings(context) }, modifier = Modifier.padding(start = if (on) 0.dp else 8.dp)) { Text("Bluetooth settings") }
+            link?.let { l ->
+                Button(onClick = { onUse("${l.gateway}:443"); msg = "Reverse bridge address set to ${l.gateway}:443" },
+                    modifier = Modifier.padding(start = 8.dp)) { Text("Bridge to the sharing device") }
+            }
+        }
+        if (on) {
+            if (paired.isEmpty()) Text("Nothing paired yet: pair the computer in Bluetooth settings.", color = NovaColors.Muted,
+                fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
+            paired.forEach { d ->
+                val isJoined = d.address in joined
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(d.name + if (isJoined) "  (joined)" else "", fontSize = NovaType.Body, modifier = Modifier.weight(1f))
+                    if (isJoined) OutlinedButton(onClick = { bt.leave(d.address); msg = "Leaving ${d.name}'s network" }) { Text("Leave") }
+                    else OutlinedButton(onClick = { msg = bt.join(d.address) ?: "Joining ${d.name}'s network…" }) { Text("Join network") }
+                }
+            }
+        }
+        if (msg.isNotEmpty()) Text(msg, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
+    }
+}

@@ -1,0 +1,6 @@
+board:
+  name: nova_core
+  full_name: Ocean Live Nova Core (supervisor MCU)
+  vendor: oceanlive
+  socs:
+    - name: stm32g0b1xx

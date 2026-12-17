@@ -1,0 +1,148 @@
+package org.oceanlive.nova.icc
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.view.accessibility.AccessibilityNodeInfo
+import org.oceanlive.nova.car.Driving
+
+/**
+ * Settings, "Open FiPilot's speed warning on start": when the car starts, Nova opens Fisker's
+ * Settings, Driving Assistance, FiPilot page and stops at "Speed Limit Assistance", so switching the speed
+ * warning off for this drive is one tap. Nova never taps the switch itself: the EU's speed assistant (ISA)
+ * must come back on every drive and only the driver may turn it off.
+ *
+ * Fisker's app has no link to that page, so the Nova back button (an accessibility service) taps through
+ * the menus by their labels. The labels are read from Fisker's own app, so they match the car's language.
+ */
+object FiPilotShortcut {
+    private const val PREFS = "nova"
+    private const val KEY = "openFiPilotOnStart"
+    const val FISKER = "com.tomtom.ivi.fisker.product.fiskerapp"
+
+    fun enabled(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+    fun setEnabled(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()
+
+    /** The menus to tap, in order; each step is one or more of Fisker's string names (the first found is used). */
+    val STEPS = listOf(
+        listOf("ttivi_vehicle_settings_menuitem_name", "menu_item_settings", "status_bar_settings", "options_panel_settings_button_text"),
+        listOf("fsr_settings_driver_assistants_header"),
+        listOf("fsr_settings_driving_assistance_fi_pilot_menu"),
+    )
+    /** Where it stops: brought on screen, never tapped. */
+    val TARGET = listOf("fsr_settings_fi_pilot_speed_limit_control_header", "fsr_settings_driver_assistants_speed_limit_subheader")
+
+    /** Fisker's text for each string name, in the car's language; missing names are left out. */
+    fun labels(c: Context, names: List<String>): List<String> {
+        val res = runCatching { c.packageManager.getResourcesForApplication(FISKER) }.getOrNull() ?: return emptyList()
+        return names.mapNotNull { n ->
+            val id = res.getIdentifier(n, "string", FISKER)
+            if (id == 0) null else runCatching { res.getString(id) }.getOrNull()?.takeIf { it.isNotBlank() }
+        }.distinct()
+    }
+
+    /** True when a node's text or description is exactly one of [labels] (case and spaces ignored). */
+    fun matches(text: CharSequence?, labels: List<String>): Boolean {
+        val t = text?.toString()?.trim()?.lowercase() ?: return false
+        return labels.any { it.trim().lowercase() == t }
+    }
+
+    /** Pure: what one tick of a run does. */
+    enum class Tick { GO, STOP_NOT_PARKED, STOP_TIMED_OUT }
+
+    /**
+     * Pure: a run taps through Fisker's menus only while the car is in Park (gear P known; an unknown gear is not
+     * Park). Leaving Park stops it at once, before anything else; so does running out of time.
+     */
+    fun tick(parked: Boolean, timedOut: Boolean): Tick = when {
+        !parked -> Tick.STOP_NOT_PARKED
+        timedOut -> Tick.STOP_TIMED_OUT
+        else -> Tick.GO
+    }
+
+    private fun parked() = Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
+
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    /** A run is going on (climate AUTO at start waits for it, and it for climate). */
+    @Volatile var running = false
+        private set
+
+    /**
+     * Runs once: [open] brings Fisker's app up, then each menu is tapped as it appears (checked every 0.5 s,
+     * up to 25 s in all). Gives up quietly if a label never shows up. Returns whether it started (never while
+     * climate AUTO at start, ClimateAutoOnStart.kt, is running: that one hands over to this one when it is done).
+     */
+    fun run(svc: AccessibilityService, open: () -> Unit): Boolean {
+        if (running || ClimateAutoOnStart.running || FiskerClimateOpen.running || FiskerCameraTap.running) return false
+        if (!parked()) return false
+        val steps = STEPS.map { labels(svc, it) }
+        val target = labels(svc, TARGET)
+        if (steps.any { it.isEmpty() } || target.isEmpty()) return false      // not Fisker's app as we know it
+        running = true
+        DriveLog.add("FiPilot shortcut: start")
+        open()
+        var step = 0
+        val deadline = System.currentTimeMillis() + 25_000
+        val tick = object : Runnable {
+            override fun run() {
+                when (tick(parked(), System.currentTimeMillis() > deadline)) {
+                    Tick.STOP_NOT_PARKED -> { running = false; DriveLog.add("FiPilot shortcut: stopped, not in Park (step $step)"); return }
+                    Tick.STOP_TIMED_OUT -> { running = false; DriveLog.add("FiPilot shortcut: gave up (step $step)"); return }
+                    Tick.GO -> {}
+                }
+                val root = runCatching { svc.rootInActiveWindow }.getOrNull()
+                if (root != null && root.packageName?.toString() == FISKER) {
+                    if (step < steps.size) {
+                        // a later menu already showing (the app remembered where it was): skip ahead
+                        val later = (steps.size - 1 downTo step).firstOrNull { find(root, steps[it]) != null && it > step }
+                        if (find(root, target) != null) step = steps.size
+                        else if (later != null) step = later
+                        val n = if (step < steps.size) find(root, steps[step]) else null
+                        if (n != null && click(n)) step++
+                    }
+                    if (step >= steps.size) {
+                        val t = find(root, target)
+                        if (t != null && parked()) { t.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id); running = false; DriveLog.add("FiPilot shortcut: at Speed Limit Assistance"); return }
+                        scrollAny(root)
+                    }
+                }
+                main.postDelayed(this, 500)
+            }
+        }
+        main.postDelayed(tick, 1500)
+        return true
+    }
+
+    private fun find(root: AccessibilityNodeInfo, labels: List<String>): AccessibilityNodeInfo? {
+        for (l in labels) {
+            root.findAccessibilityNodeInfosByText(l)?.firstOrNull { matches(it.text, labels) || matches(it.contentDescription, labels) }
+                ?.let { return it }
+        }
+        return null
+    }
+
+    /** Taps the node, or the nearest parent that takes taps (list rows usually do), in Park only. */
+    private fun click(n: AccessibilityNodeInfo): Boolean {
+        if (!parked()) return false
+        var x: AccessibilityNodeInfo? = n
+        repeat(6) {
+            val cur = x ?: return false
+            if (cur.isClickable) return cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            x = cur.parent
+        }
+        return false
+    }
+
+    /** Scrolls Fisker's list on, in Park only. */
+    private fun scrollAny(root: AccessibilityNodeInfo) {
+        if (!parked()) return
+        val q = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
+        var seen = 0
+        while (q.isNotEmpty() && seen < 400) {
+            val n = q.removeFirst(); seen++
+            if (n.isScrollable) { n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD); return }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { q.add(it) }
+        }
+    }
+}

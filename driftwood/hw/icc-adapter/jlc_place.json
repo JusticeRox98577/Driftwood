@@ -1,0 +1,72 @@
+{
+ "C17224360": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "ref": "J1",
+  "rot": 0,
+  "why": "stAK50h J1: no EasyEDA footprint; through-hole, the drill pattern fixes it"
+ },
+ "C17902": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "R1206",
+  "err": 0.016,
+  "pads": 2,
+  "ref": "R1",
+  "rot": 0
+ },
+ "C189895": {
+  "dx": 0.0005,
+  "dy": -0.2504,
+  "easyeda": "CONN-SMD_4P-P1.25_SM04B-GHS-TB-LF-SN",
+  "err": 0.0,
+  "pads": 4,
+  "ref": "J4",
+  "rot": 0
+ },
+ "C206907": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "01530008Z",
+  "err": 0.0,
+  "pads": 2,
+  "ref": "F1",
+  "rot": 0
+ },
+ "C595172": {
+  "dx": 0.0001,
+  "dy": -0.0999,
+  "easyeda": "CONN-SMD_11P-P1.25_JUSHUO_GH125-S11DCA-00",
+  "err": 0.0,
+  "pads": 11,
+  "ref": "J6",
+  "rot": 0
+ },
+ "C75176": {
+  "dx": 0.0208,
+  "dy": 0.0,
+  "easyeda": "SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR",
+  "err": 0.083,
+  "pads": 3,
+  "ref": "D1",
+  "rot": 180
+ },
+ "C7545789": {
+  "dx": 0.0002,
+  "dy": -2.59,
+  "easyeda": "CONN-SMD_6P-P3.00_430450610",
+  "err": 0.005,
+  "pads": 6,
+  "ref": "J3",
+  "rot": 180
+ },
+ "C883126": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "F1206",
+  "err": 0.045,
+  "pads": 2,
+  "ref": "F2",
+  "rot": 0
+ }
+}

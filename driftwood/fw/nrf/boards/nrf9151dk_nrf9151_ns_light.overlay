@@ -1,0 +1,2 @@
+/* Nova firmware, Light build: the Nova Light v0.2 pin map, exactly as the board was ordered. */
+#include "../../../light/firmware/boards/nrf9151dk_nrf9151_ns.overlay"

@@ -1,0 +1,169 @@
+package org.oceanlive.nova.ui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class HelpContentTest {
+    private val sample = """
+        {"version":1,"title":"Driftwood guide","sections":[
+         {"id":"voice","title":"Voice commands","entries":[
+          {"id":"v","title":"Voice commands","lines":["Switch on Settings → Voice and download the voice model.","• Tap the mic and speak."],
+           "actions":[{"id":"settings:Voice","label":"Voice settings"},{"id":"do:try_voice","label":"Try a command"}]},
+          {"id":"mic","title":"Testing the microphone","lines":["Test microphone checks the way Driftwood opens the car's microphone."],
+           "actions":[{"id":"do:test_mic","label":"Test microphone"},{"id":"do:fly","label":"Unknown in this app"}]}
+         ]},
+         {"id":"navigate","title":"Navigate","entries":[
+          {"id":"stops","title":"Arrival battery and charging stops","lines":["If the trip needs charging, Driftwood finds charging stops along the route."],"actions":[]},
+          {"id":"eco","title":"Fastest or Eco","lines":["Eco keeps to a lower top speed to save battery."],"actions":[{"id":"tab:NAVIGATE","label":"Open Navigate"}]}
+         ]},
+         {"id":"wifi","title":"Settings reference","entries":[
+          {"id":"w","title":"Wi-Fi","lines":["Join a phone hotspot or home Wi-Fi for video and downloads."],"actions":[]},
+          {"id":"empty","title":"No lines","lines":[],"actions":[]}
+         ]},
+         {"id":"blank","title":"","entries":[{"id":"x","title":"x","lines":["y"]}]}
+        ]}
+    """.trimIndent()
+
+    private val doc = HelpContent.parse(sample)
+
+    @Test fun parsesSectionsEntriesAndActions() {
+        assertEquals(listOf("Voice commands", "Navigate", "Settings reference"), doc.sections.map { it.title })
+        assertEquals(5, doc.entryCount)                       // the entry with no lines and the untitled section are skipped
+        val v = doc.sections[0].entries[0]
+        assertEquals(listOf("Voice settings", "Try a command"), v.actions.map { it.label })
+        assertEquals("• Tap the mic and speak.", v.lines[1])
+        // an action this app doesn't know is dropped, not shown as a dead button
+        assertEquals(listOf("do:test_mic"), doc.sections[0].entries[1].actions.map { it.id })
+    }
+
+    @Test fun brokenJsonGivesAnEmptyGuide() {
+        assertTrue(HelpContent.parse("not json").sections.isEmpty())
+        assertTrue(HelpContent.parse("{}").sections.isEmpty())
+    }
+
+    @Test fun actionTargets() {
+        assertEquals(HelpTarget.Settings("Voice"), HelpContent.target("settings:Voice"))
+        assertEquals(HelpTarget.Settings("Route planner"), HelpContent.target("settings:Route planner"))
+        assertEquals(HelpTarget.Settings("Voice", then = "test_mic"), HelpContent.target("do:test_mic"))
+        assertEquals(HelpTarget.OpenTab("NAVIGATE"), HelpContent.target("tab:NAVIGATE"))
+        assertEquals(HelpTarget.Do("check_updates"), HelpContent.target("do:check_updates"))
+        assertNull(HelpContent.target("do:unlock_doors"))
+        assertNull(HelpContent.target("tab:navigate"))
+        assertNull(HelpContent.target("settings:"))
+        assertNull(HelpContent.target("nonsense"))
+    }
+
+    @Test fun searchFindsByPrefixAndRanksTitlesFirst() {
+        val mic = HelpContent.search(doc, "mic")
+        assertEquals("Testing the microphone", mic.first().title)      // "mic" -> microphone, in the title
+        assertTrue(mic.any { it.title == "Voice commands" })            // and "the mic" in a line
+        val stops = HelpContent.search(doc, "charging stops")
+        assertEquals("Arrival battery and charging stops", stops.first().title)
+        assertEquals("Navigate", stops.first().sectionTitle)
+    }
+
+    @Test fun searchNeedsEveryWord() {
+        assertTrue(HelpContent.search(doc, "eco microphone").isEmpty())
+        assertEquals(listOf("Fastest or Eco"), HelpContent.search(doc, "eco battery").map { it.title })
+    }
+
+    @Test fun searchHandlesHyphensPluralsAndFiller() {
+        assertEquals("Wi-Fi", HelpContent.search(doc, "wifi").first().title)
+        assertEquals("Wi-Fi", HelpContent.search(doc, "Wi-Fi").first().title)
+        assertTrue(HelpContent.search(doc, "how do I test the microphones?").any { it.title == "Testing the microphone" })
+        assertTrue(HelpContent.search(doc, "").isEmpty())
+        assertTrue(HelpContent.search(doc, "  ?! ").isEmpty())
+        assertTrue(HelpContent.search(doc, "zebra").isEmpty())
+    }
+
+    @Test fun snippetIsTheMatchingLineCutAroundTheWord() {
+        val e = HelpEntry("x", "T", listOf("First line.", "A".repeat(200) + " microphone " + "B".repeat(200)), emptyList())
+        val s = HelpContent.snippet(e, listOf("microphone"))
+        assertTrue(s.contains("microphone"))
+        assertTrue(s.startsWith("…") && s.endsWith("…"))
+        assertTrue(s.length <= 145)
+        assertEquals("First line.", HelpContent.snippet(e, listOf("first")))
+    }
+
+    @Test fun lineMarkers() {
+        assertEquals("•" to "Tap the mic.", HelpText.marker("• Tap the mic."))
+        assertEquals("2." to "Type the code.", HelpText.marker("2. Type the code."))
+        assertNull(HelpText.marker("Plain text 2. not a step"))
+    }
+
+    @Test fun settingsFocusIsForOneSectionAndExpires() {
+        val r = SettingsFocus.request("Voice", then = "test_mic", now = 1_000)
+        assertTrue(SettingsFocus.isFor(r, "voice", now = 2_000))
+        assertFalse(SettingsFocus.isFor(r, "Updates", now = 2_000))
+        assertFalse(SettingsFocus.isFor(r, "Voice", now = 1_000 + SettingsFocus.FRESH_MS + 1))
+        assertFalse(SettingsFocus.takeThen("Updates", "test_mic", now = 2_000))
+        assertTrue(SettingsFocus.takeThen("Voice", "test_mic", now = 2_000))
+        assertFalse(SettingsFocus.takeThen("Voice", "test_mic", now = 2_000))      // once only
+        SettingsFocus.done(r)
+        assertNull(SettingsFocus.flow.value)
+    }
+
+    /** The bundled guide (tools/help/make_help.py): it reads, and the topics the car needs are all there. */
+    @Test fun bundledGuideParsesAndCoversTheNewFeatures() {
+        val f = File("src/main/assets/help/nova_help.json")
+        assertTrue("run tools/help/make_help.py", f.exists())
+        val g = HelpContent.parse(f.readText())
+        assertTrue(g.sections.size >= 10)
+        assertTrue(g.entryCount >= 60)
+        val ids = g.sections.map { it.id }
+        for (id in listOf("start", "navigate", "profiles", "voice", "settings", "updates", "trouble")) assertTrue(id, id in ids)
+        // every button in the asset is one this app can follow
+        for (s in g.sections) for (e in s.entries) for (a in e.actions) assertTrue(a.id, HelpContent.target(a.id) != null)
+        fun first(q: String) = HelpContent.search(g, q).firstOrNull()?.title
+        assertEquals("\"Hey Nova\"", first("hey nova"))
+        assertEquals("Fastest or Eco", first("eco"))
+        assertEquals("Who's driving?", first("who's driving"))
+        assertTrue(HelpContent.search(g, "natural voice").any { it.title == "Natural voice" })
+        assertTrue(HelpContent.search(g, "bluetooth pause").any { it.title == "Music pauses while you talk" })
+        assertTrue(HelpContent.search(g, "test microphone").any { e -> e.title == "Testing the microphone" })
+        // the website's old "Update while driving" switch is gone from the in-car guide
+        assertFalse(g.sections.any { s -> s.entries.any { e -> e.lines.any { "Update while driving" in it } } })
+        // the mic test entry carries its button
+        val mic = g.sections.first { it.id == "voice" }.entries.first { it.title == "Testing the microphone" }
+        assertEquals(listOf("do:test_mic"), mic.actions.map { it.id })
+    }
+
+    /** Every "settings:" button in the guide names a real section: renaming a Group fails the build, not the car. */
+    @Test fun guideSectionsMatchTheRealSettingsGroups() {
+        val groups = File("src/main/java").walkTopDown().filter { it.extension == "kt" }
+            .flatMap { f -> Regex("""\bGroup\("([^"]+)"""").findAll(f.readText()).map { it.groupValues[1] } }.toSet()
+        assertTrue(groups.size >= 15)
+        val g = HelpContent.parse(File("src/main/assets/help/nova_help.json").readText())
+        for (s in g.sections) for (e in s.entries) for (a in e.actions) {
+            val t = HelpContent.target(a.id) as? HelpTarget.Settings ?: continue
+            assertTrue("${a.id} has no Group(\"${t.group}\")", t.group in groups)
+        }
+        // and the platform rules only name real sections
+        for (t in SettingsSections.ICC_ONLY + SettingsSections.NO_HARDWARE_ONLY + SettingsSections.WITH_TAB.keys) assertTrue(t, t in groups)
+    }
+
+    @Test fun helpLeavesOutSectionsThisNovaDoesntDraw() {
+        val all = Tab.entries
+        // the head unit: its own sections, not hardware ones
+        assertTrue(SettingsSections.shown("Wi-Fi", hardware = false, icc = true, platformTabs = all))
+        assertTrue(SettingsSections.shown("Driving side", hardware = false, icc = true, platformTabs = all))
+        // an AI box: no head-unit sections
+        assertFalse(SettingsSections.shown("Driftwood while driving", hardware = false, icc = false, platformTabs = all))
+        assertFalse(SettingsSections.shown("Dock position", hardware = false, icc = false, platformTabs = all))
+        // Nova hardware: no Driving side or Motion effects
+        assertFalse(SettingsSections.shown("Motion effects", hardware = true, icc = false, platformTabs = all))
+        // tab sections follow the tabs
+        assertFalse(SettingsSections.shown("Route planner", hardware = false, icc = false, platformTabs = all - Tab.ROUTE))
+        assertTrue(SettingsSections.shown("Map", hardware = false, icc = false, platformTabs = listOf(Tab.NAVIGATE)))
+        // everything else always
+        assertTrue(SettingsSections.shown("Voice", hardware = true, icc = false, platformTabs = emptyList()))
+        // the tour and the drive check only on the head unit
+        assertFalse(SettingsSections.available(HelpTarget.Do("tour"), hardware = false, icc = false, platformTabs = all))
+        assertTrue(SettingsSections.available(HelpTarget.Do("drive_check"), hardware = false, icc = true, platformTabs = all))
+        assertTrue(SettingsSections.available(HelpTarget.Do("try_voice"), hardware = true, icc = false, platformTabs = all))
+    }
+}

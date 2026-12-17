@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "nova-light-2")(type "KiCad")(uri "${KIPRJMOD}/lib/nova-light-2.pretty")(options "")(descr "Project footprints (TI RPE VQFN-HR-9, SIM304-TZ7P)"))
+)

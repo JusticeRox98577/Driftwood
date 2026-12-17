@@ -1,0 +1,7 @@
+(version 1)
+
+# Written by tools/gen_pcb.py. The RF keep-out areas allow vias so the 50 ohm lines can be
+# fenced with GND vias; any other net's via there is an error.
+(rule "RF area: GND vias only"
+	(constraint disallow via)
+	(condition "A.Type == 'Via' && A.NetName != '/GND' && (A.intersectsArea('RF_KEEPOUT') || A.intersectsArea('RF_KEEPOUT_GNSS'))"))

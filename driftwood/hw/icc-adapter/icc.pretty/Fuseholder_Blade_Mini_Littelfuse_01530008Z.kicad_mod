@@ -1,0 +1,214 @@
+(footprint "Fuseholder_Blade_Mini_Littelfuse_01530008Z"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "Littelfuse MINI 153-PC single vertical fuse holder 01530008Z (LCSC C206907) for MINI blade fuses (Littelfuse 297 series). Land pattern from LCSC/EasyEDA: pins 7.62 x 3.45 mm diagonal, 1.40 mm holes")
+	(tags "fuse holder mini blade automotive 01530008Z")
+	(property "Reference" "REF**"
+		(at -2.4 -3.6 0)
+		(layer "F.SilkS")
+		(uuid "1ba74662-e668-47b7-9141-840c0a41f567")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "Fuseholder_Blade_Mini_Littelfuse_01530008Z"
+		(at 0 8.5 0)
+		(layer "F.Fab")
+		(uuid "ba849254-9d6b-4819-b4db-01b5dd1a2b75")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "51559bd6-bf3c-428f-b975-e52f13f5435a")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "c9ce256b-dbc7-48b2-96a5-0090e8d30da2")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr through_hole)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -4.98 -7.39)
+		(end 4.98 -7.39)
+		(stroke
+			(width 0.15)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "f037f3f8-9b78-4caf-b196-088c12bbac1c")
+	)
+	(fp_line
+		(start -4.98 7.39)
+		(end -4.98 -7.39)
+		(stroke
+			(width 0.15)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "46f05a5a-f22f-45e3-95ce-267222489e1d")
+	)
+	(fp_line
+		(start 4.98 -7.39)
+		(end 4.98 7.39)
+		(stroke
+			(width 0.15)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "464c309c-0532-4233-9ecb-3406df4b42b4")
+	)
+	(fp_line
+		(start 4.98 7.39)
+		(end -4.98 7.39)
+		(stroke
+			(width 0.15)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "0c282754-55be-421a-a094-d9afba0ce3b7")
+	)
+	(fp_line
+		(start -5.1 -7.5)
+		(end 5.1 -7.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+		(uuid "72d3872b-8bf1-4f5a-8058-9ed74cd7b70e")
+	)
+	(fp_line
+		(start -5.1 7.5)
+		(end -5.1 -7.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+		(uuid "916cdacf-3269-42c3-8215-9921fff22f45")
+	)
+	(fp_line
+		(start 5.1 -7.5)
+		(end 5.1 7.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+		(uuid "b1f04d08-ab35-48f2-bdd7-096732902994")
+	)
+	(fp_line
+		(start 5.1 7.5)
+		(end -5.1 7.5)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+		(uuid "8a53ae28-6f40-40d7-a8f7-06da5e222c1a")
+	)
+	(fp_line
+		(start -4.83 -7.24)
+		(end 4.83 -7.24)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Fab")
+		(uuid "fc7dcffb-abe0-449e-9bdf-b3208653ea94")
+	)
+	(fp_line
+		(start -4.83 7.24)
+		(end -4.83 -7.24)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Fab")
+		(uuid "70859b5c-6b7d-4d5d-87c1-0f36c2da0a50")
+	)
+	(fp_line
+		(start 4.83 -7.24)
+		(end 4.83 7.24)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Fab")
+		(uuid "12a90f53-fbbe-4ac9-8b5f-a8a0ad8a7f52")
+	)
+	(fp_line
+		(start 4.83 7.24)
+		(end -4.83 7.24)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.Fab")
+		(uuid "a6355f21-6a42-402e-a5fe-0257292e4207")
+	)
+	(fp_text user "5A"
+		(at 2.6 3.8 0)
+		(layer "F.SilkS")
+		(uuid "c819507e-961b-432f-96c5-48235cf398e9")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(pad "" np_thru_hole circle
+		(at 0 0)
+		(size 3.81 3.81)
+		(drill 3.81)
+		(layers "*.Cu" "*.Mask")
+		(uuid "236e8ae0-8584-4cf1-a25e-0ff14dd41c90")
+	)
+	(pad "1" thru_hole circle
+		(at -1.727 3.81)
+		(size 2.4 2.4)
+		(drill 1.4)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "90ffdc4a-2049-4d92-8bd9-f367987ba228")
+	)
+	(pad "2" thru_hole circle
+		(at 1.727 -3.81)
+		(size 2.4 2.4)
+		(drill 1.4)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+		(uuid "09caa3aa-7c21-4d53-92f1-206160b255cf")
+	)
+	(embedded_fonts no)
+	(model "${KIPRJMOD}/icc.3dshapes/Fuseholder_Blade_Mini_Littelfuse_01530008Z.wrl"
+		(offset (xyz 0 0 0))
+		(scale (xyz 1 1 1))
+		(rotate (xyz 0 0 0))
+	)
+)

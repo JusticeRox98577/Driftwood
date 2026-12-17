@@ -1,0 +1,52 @@
+/* SuperNova's nRF9151 pins (hw/tools/design.py, nRF9151 sheet) on Nordic's nrf9151dk definition. */
+&pinctrl {
+	smarc_default: smarc_default {
+		group1 { psels = <NRF_PSEL(UART_TX, 0, 27)>; };
+		group2 { psels = <NRF_PSEL(UART_RX, 0, 26)>; bias-pull-up; };
+	};
+	smarc_sleep: smarc_sleep {
+		group1 { psels = <NRF_PSEL(UART_TX, 0, 27)>, <NRF_PSEL(UART_RX, 0, 26)>; low-power-enable; };
+	};
+	sup_default: sup_default {
+		group1 { psels = <NRF_PSEL(UART_TX, 0, 29)>; };
+		group2 { psels = <NRF_PSEL(UART_RX, 0, 28)>; bias-pull-up; };
+	};
+	sup_sleep: sup_sleep {
+		group1 { psels = <NRF_PSEL(UART_TX, 0, 29)>, <NRF_PSEL(UART_RX, 0, 28)>; low-power-enable; };
+	};
+};
+
+/* compute module (SMARC SER2): the same Nova link as the supervisor's, 921600 */
+&uart0 {
+	status = "okay";
+	current-speed = <921600>;
+	pinctrl-0 = <&smarc_default>;
+	pinctrl-1 = <&smarc_sleep>;
+	pinctrl-names = "default", "sleep";
+};
+
+/* supervisor (its USART2), 115200 */
+&uart1 {
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&sup_default>;
+	pinctrl-1 = <&sup_sleep>;
+	pinctrl-names = "default", "sleep";
+};
+
+/ {
+	aliases {
+		smarc-uart = &uart0;
+		sup-uart = &uart1;
+	};
+	chosen {
+		/delete-property/ zephyr,console;
+		/delete-property/ zephyr,shell-uart;
+	};
+	nova_nrf_io: nova-nrf-io {
+		compatible = "gpio-keys";
+		/* TX_EN_NRF (P0.10): this chip's half of the CAN transmit gate; NRF_WAKE (P0.11) from the supervisor */
+		tx_en: tx_en { gpios = <&gpio0 10 GPIO_ACTIVE_HIGH>; };
+		wake: wake { gpios = <&gpio0 11 GPIO_ACTIVE_HIGH>; };
+	};
+};

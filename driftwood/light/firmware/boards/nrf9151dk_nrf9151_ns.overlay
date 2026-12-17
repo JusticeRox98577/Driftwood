@@ -1,0 +1,135 @@
+/*
+ * Ocean Live device v0.2 pin map, GPIO map rev C of 2026-11-18 (design-v0.1.md
+ * section 13.2, "nRF9151 GPIO map"; hw/tools/gen_schematic.py nrf_pins) applied to the
+ * nRF9151 SiP. Rev C = rev B without the three transceiver silent pins: CAN1-3_SCTL
+ * left P0.10 / P0.13 / P0.16 for each MCP2518FD's own INT0/GPIO0/XSTBY pin (pin 9),
+ * driven through IOCON by src/logic/ol_mcp_drv.c. Nothing else moved.
+ *
+ * Build target: nrf9151dk/nrf9151/ns (dev kit first). For the custom board,
+ * copy the DK board files and keep this overlay: the pins are the same SiP pins.
+ *
+ * On the DK some of these pins are wired to DK parts (LEDs, buttons, the
+ * debugger UART). That only matters on the DK itself; the custom board has
+ * nothing else on them. The DK's UART0/UART1/SPI3/I2C2 are switched off here
+ * because their DK pin choices overlap this map (logs go over RTT instead).
+ *
+ *   P0.00 I2C_SDA (DNP)  P0.08 CAN_MISO       P0.17 CAN4_CS
+ *   P0.01 I2C_SCL (DNP)  P0.09 CAN1_INT       P0.18 CAN4_INT
+ *   P0.02 MEAS_EN        P0.11 CAN2_CS        P0.19 AIN6 = 12V
+ *   P0.03 CAN_PWR_EN     P0.12 CAN2_INT       P0.25 SIM_DET
+ *   P0.04 CAN_SCK        P0.14 CAN3_CS        P0.31 LED_N (DNP)
+ *   P0.05 CAN_MOSI       P0.15 CAN3_INT
+ *   P0.06 FLASH_CS
+ *   P0.07 CAN1_CS
+ *   Free: P0.10, P0.13 (AIN0), P0.16, P0.20 (AIN7), P0.21-P0.24, P0.26-P0.30.
+ *   The free pins are left at their reset state (input, disconnected).
+ */
+
+#include <zephyr/dt-bindings/adc/adc.h>
+#include <zephyr/dt-bindings/adc/nrf-saadc.h>
+
+/ {
+	aliases {
+		ol-wdt = &wdt0;
+	};
+
+	zephyr,user {
+		/* 12V divider switch (Q3 -> Q2), active high, R9 pull-down. */
+		meas-en-gpios = <&gpio0 2 GPIO_ACTIVE_HIGH>;
+		/* CAN domain power (Q5 -> Q4), active high, R16 pull-down = off through reset. */
+		can-pwr-en-gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;
+		/* LED_N, DNP. Not driven by the firmware. */
+		led-gpios = <&gpio0 31 GPIO_ACTIVE_LOW>;
+		/* Nano-SIM card detect: open with a card in; pull-up enabled only while checking. */
+		sim-det-gpios = <&gpio0 25 GPIO_ACTIVE_HIGH>;
+		/* MCP2518FD chip selects (1 k series + 10 k pull-up to 3V3_CAN), CH1..CH4. */
+		can-cs-gpios = <&gpio0 7 GPIO_ACTIVE_LOW>,
+			       <&gpio0 11 GPIO_ACTIVE_LOW>,
+			       <&gpio0 14 GPIO_ACTIVE_LOW>,
+			       <&gpio0 17 GPIO_ACTIVE_LOW>;
+		/* MCP2518FD INT (active low), CH1..CH4. */
+		can-int-gpios = <&gpio0 9 GPIO_ACTIVE_LOW>,
+				<&gpio0 12 GPIO_ACTIVE_LOW>,
+				<&gpio0 15 GPIO_ACTIVE_LOW>,
+				<&gpio0 18 GPIO_ACTIVE_LOW>;
+		/* Discovery-log SPI NOR chip select. */
+		flash-cs-gpios = <&gpio0 6 GPIO_ACTIVE_LOW>;
+		/* No can-sctl-gpios (map rev C): the CA-IF1051VS silent pins of CH1..CH3 are
+		 * driven by each MCP2518FD's GPIO0 (high = transmitter off; input after any
+		 * reset, Rn07 pull-up = silent). can_domain.c BUILD_ASSERTs the property is absent. */
+		io-channels = <&adc 0>;
+	};
+};
+
+/* 12V sense: AIN6 (P0.19), gain 1/4, internal 0.6 V reference -> 2.4 V full scale (21.6 V at pin 16). */
+&adc {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1_4";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		/* 17.8 k source with 100 nF on the node: 40 us acquisition is ample. */
+		zephyr,acquisition-time = <ADC_ACQ_TIME(ADC_ACQ_TIME_MICROSECONDS, 40)>;
+		zephyr,input-positive = <NRF_SAADC_AIN6>;
+		zephyr,resolution = <12>;
+		zephyr,oversampling = <5>;
+	};
+};
+
+/* Shared CAN-domain SPI bus: 4 x MCP2518FD + the log flash. No cs-gpios: the
+ * firmware drives each chip select so every pin can be disconnected before the
+ * domain is powered down (design 7.5). The sleep state disconnects the pins. */
+&spi2 {
+	compatible = "nordic,nrf-spim";
+	status = "okay";
+	pinctrl-0 = <&ol_spi2_default>;
+	pinctrl-1 = <&ol_spi2_sleep>;
+	pinctrl-names = "default", "sleep";
+};
+
+&pinctrl {
+	ol_spi2_default: ol_spi2_default {
+		group1 {
+			psels = <NRF_PSEL(SPIM_SCK, 0, 4)>,
+				<NRF_PSEL(SPIM_MOSI, 0, 5)>,
+				<NRF_PSEL(SPIM_MISO, 0, 8)>;
+		};
+	};
+
+	ol_spi2_sleep: ol_spi2_sleep {
+		group1 {
+			psels = <NRF_PSEL(SPIM_SCK, 0, 4)>,
+				<NRF_PSEL(SPIM_MOSI, 0, 5)>,
+				<NRF_PSEL(SPIM_MISO, 0, 8)>;
+			low-power-enable;
+		};
+	};
+};
+
+&wdt0 {
+	status = "okay";
+};
+
+/* DK peripherals whose pins overlap this map, or that share SPI2's serial block. */
+&i2c2 {
+	status = "disabled";
+};
+
+&uart0 {
+	status = "disabled";
+};
+
+&uart1 {
+	status = "disabled";
+};
+
+&uart2 {
+	status = "disabled";
+};
+
+&spi3 {
+	status = "disabled";
+};

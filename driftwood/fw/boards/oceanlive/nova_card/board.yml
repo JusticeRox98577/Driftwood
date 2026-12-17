@@ -1,0 +1,6 @@
+board:
+  name: nova_card
+  full_name: Ocean Live Nova video card MCU
+  vendor: oceanlive
+  socs:
+    - name: stm32g0b1xx

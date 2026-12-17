@@ -1,0 +1,1270 @@
+package org.oceanlive.nova.icc
+
+import androidx.compose.ui.graphics.toArgb
+import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
+import android.content.res.Configuration
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.widget.TextView
+
+/**
+ * Floating Back and Home buttons over every app, for head units without a navigation bar (the Ocean's ICC
+ * with Android's own launcher). Back: tap Back, long press the car's home. Home: tap opens Nova, long press
+ * the car's home. Drag any button to move them all together; on release the group snaps to the nearest spot on the
+ * left or right edge (FloatingGroup.kt), which is remembered.
+ *
+ * It is an accessibility service because that is the only way an ordinary app may press Back in other
+ * apps (performGlobalAction), and its overlay needs no further permission. The owner turns it on once in
+ * Android's Settings, Accessibility, "Nova back button". It reads the screen only for "Open FiPilot's speed
+ * warning on start" (FiPilotShortcut.kt) and "Set climate to Auto at start" (ClimateAutoOnStart.kt), and only inside
+ * Fisker's app (plus a check for notices in other windows during the climate run).
+ */
+class BackButtonService : AccessibilityService() {
+    private val buttons = mutableListOf<View>()
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private val size get() = dp(64)
+    /** Top to top of two buttons in the stack. */
+    private val step get() = dp(80)
+    /** The group's top-left now (moved by drags and snaps). */
+    private var groupX = 0; private var groupY = 0
+    private var snapAnim: android.animation.ValueAnimator? = null
+
+    /** What a drag needs, worked out once when the finger goes down and reused for every move and the snap. */
+    private class DragGeometry(val views: List<View>, val size: Int, val step: Int, val gh: Int, val w: Int, val h: Int)
+    private fun dragGeometry(): DragGeometry {
+        val m = resources.displayMetrics
+        return DragGeometry(stack(), size, step, groupHeight(), m.widthPixels, m.heightPixels)
+    }
+
+    private fun landscape() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    /** The screen and what Nova keeps clear: the status bar on top, in portrait the climate strip / dock below. */
+    private fun area(): FloatingGroup.Area {
+        val m = resources.displayMetrics
+        val sb = resources.getIdentifier("status_bar_height", "dimen", "android").takeIf { it != 0 }
+            ?.let { runCatching { resources.getDimensionPixelSize(it) }.getOrNull() } ?: 0
+        val bottom = if (landscape()) 0 else runCatching { AppMargin.px(this) }.getOrDefault(0)
+        return FloatingGroup.Area(m.widthPixels, m.heightPixels, top = sb, bottom = bottom, margin = dp(12))
+    }
+
+    /** The buttons from the top of the stack down. */
+    private fun stack(): List<View> = FloatingGroup.ordered(buttons.map { it.tag as? String ?: "" }).mapNotNull { t -> buttons.firstOrNull { it.tag == t } }
+    private fun groupHeight() = FloatingGroup.groupHeight(buttons.size, size, step)
+
+    /** The saved anchor; before the first drag the old Back spot (if any) picks the nearest one, else the driver's edge. */
+    private fun anchor(): FloatingGroup.Anchor {
+        val prefs = getSharedPreferences("back_button", MODE_PRIVATE)
+        FloatingGroup.decode(prefs.getString(ANCHOR, null))?.let { return it }
+        if (prefs.contains("x") && prefs.contains("y")) {
+            // the old spot was Back's own: move up by Back's place in the stack so the group lands where Back was
+            val backIndex = FloatingGroup.ordered(buttons.map { it.tag as? String ?: "" }).indexOf("")
+            val a = FloatingGroup.migrateOldSpot(prefs.getInt("x", 0), prefs.getInt("y", 0), backIndex, step, area(), size, groupHeight())
+            prefs.edit().putString(ANCHOR, a.encode()).apply()
+            return a
+        }
+        return FloatingGroup.defaultAnchor(DriveSide.rhd)
+    }
+
+    /**
+     * Puts every button where its place in the stack says, with the group's top-left at [x], [y]. During a drag the
+     * stack and step come from its [DragGeometry]; the same as FloatingGroup.buttonSpots, without a list per move.
+     */
+    private fun moveGroup(x: Int, y: Int, views: List<View> = stack(), step: Int = this.step) {
+        val wm = windowManager ?: return
+        groupX = x; groupY = y
+        for (i in views.indices) {
+            val v = views[i]; val lp = v.layoutParams as? WindowManager.LayoutParams ?: continue
+            val by = y + i * step
+            if (lp.x != x || lp.y != by) { lp.x = x; lp.y = by; if (v.isAttachedToWindow) runCatching { wm.updateViewLayout(v, lp) } }
+        }
+    }
+    private val windowManager by lazy { getSystemService(WindowManager::class.java) }
+
+    /** The group to its anchor (buttons added or removed, a rotation, the driving side, a reset). */
+    private fun placeGroup() {
+        snapAnim?.cancel(); snapAnim = null
+        val (x, y) = FloatingGroup.anchorSpot(anchor(), area(), size, groupHeight())
+        moveGroup(x, y)
+    }
+
+    /** A drag ended: the group slides to the nearest anchor, which is remembered ([g] from the drag's start). */
+    private fun snapGroup(g: DragGeometry) {
+        val area = area()
+        val a = FloatingGroup.nearestAnchor(groupX, groupY, area, g.size, g.gh)
+        getSharedPreferences("back_button", MODE_PRIVATE).edit().putString(ANCHOR, a.encode()).apply()
+        val (tx, ty) = FloatingGroup.anchorSpot(a, area, g.size, g.gh)
+        val fx = groupX; val fy = groupY
+        snapAnim?.cancel()
+        snapAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = FloatingGroup.SNAP_MS
+            addUpdateListener { va ->
+                val f = va.animatedValue as Float
+                moveGroup(fx + Math.round((tx - fx) * f), fy + Math.round((ty - fy) * f), g.views, g.step)
+            }
+            start()
+        }
+    }
+
+    /** The screen rotated: the group goes to its anchor in the new orientation. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        main.post {
+            placeGroup()
+            frontPackage?.let { AppMargin.onFront(this, it) }   // the bottom margin is for portrait only
+        }
+    }
+
+    override fun onServiceConnected() {
+        org.oceanlive.nova.CarSource.init(this)   // the floating Nova can start the process before MainActivity
+        running = java.lang.ref.WeakReference(this)
+        DriveLog.init(this)
+        DriveLog.add("Nova buttons service started")
+        DriveOverlay.needsActivity = { main.post { pauseAlwaysForActivity() } }
+        // Android restarted this service (a Nova update, a crash): what was in front is still in front
+        alwaysFrontOk = getSharedPreferences("back_button", MODE_PRIVATE).let { p ->
+            if (p.getString("alwaysFrontBootId", null) == bootId() && p.contains("alwaysFront")) p.getBoolean("alwaysFront", true) else null
+        }
+        main.postDelayed(alwaysWatch, 2000)
+        DriveSide.init(this)
+        // Switching the driving side moves the buttons to the other edge.
+        DriveSide.onChange = { main.post { mirrorButtons() } }
+        // Back: tap Back, long press Android's home (the car's own home screen).
+        addButton("back", "‹", 34f, "Back",
+            // with the quick settings sheet up over an app, Back closes the sheet first (QuickStrip.kt)
+            tap = { if (!QuickStrip.close()) performGlobalAction(GLOBAL_ACTION_BACK) },
+            long = { openFisker() })
+        // Home: tap opens Nova, long press the car's own home screen.
+        addButton("home", "⌂", 28f, "Home",
+            tap = { QuickStrip.close(); openNova("Nova button") },
+            long = { openFisker() })
+        // Swap: Nova <-> CoastPlay, also while driving (CoastPlaySwap.kt). Only while CoastPlay is installed.
+        refreshSwapButton()
+        // Voice: the listening panel shows in this service's own window, over other apps and the driving lock
+        // (ui/VoiceOverlay.kt); the mic button above Back starts a voice command. Only while voice is on (Settings, Voice).
+        org.oceanlive.nova.ui.VoiceOverlayWindow.install(this)
+        refreshMicButton()
+        // Quick settings over other apps: the thin strip along the top edge, pull down for the sheet (QuickStrip.kt)
+        QuickStrip.install(this)
+        // "Hey Nova" (opt-in, Settings, Voice): follows the screen, calls and other recorders; listens only when allowed.
+        // (after the first frame: when it listens it loads the voice model, which the start doesn't need)
+        val svc = this
+        org.oceanlive.nova.perf.Perf.afterFirstFrame { if (!destroyed) runCatching { org.oceanlive.nova.voice.WakeListener.start(svc) } }
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(this, packages, android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_PACKAGE_ADDED); addAction(android.content.Intent.ACTION_PACKAGE_REMOVED)
+                addAction(android.content.Intent.ACTION_PACKAGE_REPLACED); addDataScheme("package")
+            }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        }.onFailure { android.util.Log.w("NovaSwap", "package receiver", it) }
+        runCatching {
+            contentResolver.registerContentObserver(android.provider.Settings.Secure.getUriFor(android.provider.Settings.Secure.DEFAULT_INPUT_METHOD), false, imeObserver)
+            contentResolver.registerContentObserver(android.provider.Settings.Secure.getUriFor(android.provider.Settings.Secure.ENABLED_INPUT_METHODS), false, imeObserver)
+            imeObserved = true
+        }
+        runCatching {
+            // sent by CoastPlay, a separate app, so it must be exported
+            androidx.core.content.ContextCompat.registerReceiver(this, fromCoastPlay,
+                android.content.IntentFilter(CoastPlaySwap.SHOW_NOVA), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+        }.onFailure { android.util.Log.w("NovaSwap", "SHOW_NOVA receiver", it) }
+        // Android restarted this service while CoastPlay was chosen: put it back the way it was, once the gear is
+        // known (an unknown gear is not taken as Drive here). While driving the car's lock also brings it back.
+        if (coastChosen) main.postDelayed(restore, 1500)
+        // the car just started (this service starts with Android): climate AUTO, then FiPilot's speed warning page,
+        // one after the other (climate hands over when it is done or skipped), each only if asked and in Park
+        val fiPilotNext: () -> Boolean = {
+            FiPilotShortcut.enabled(this) && parked() && FiPilotShortcut.run(this) { openFisker() }
+        }
+        ClimateAutoOnStart.attach(this, launch = { launchFiskerForAutomation() }, restore = { b, p -> restoreAfterAutomation(b, p) })
+        if (ClimateAutoOnStart.enabled(this)) ClimateAutoOnStart.atStart(this, next = fiPilotNext)
+        else if (FiPilotShortcut.enabled(this)) main.postDelayed({ fiPilotNext() }, ClimateAutoOnStart.START_DELAY_MS)
+    }
+
+    /**
+     * The owner asked for Fisker's screen (long press): Nova stays out of the way until it is opened again. Kept in
+     * the preferences, so it holds if Android restarts this service while Fisker's app is in front.
+     */
+    private var fiskerChosen: Boolean
+        get() {
+            val p = getSharedPreferences("back_button", MODE_PRIVATE)
+            // only for this start of the car: a new start begins on Nova again
+            return p.getBoolean("fiskerChosen", false) && p.getString("fiskerChosenBootId", null) == bootId()
+        }
+        set(v) { getSharedPreferences("back_button", MODE_PRIVATE).edit().putBoolean("fiskerChosen", v).putString("fiskerChosenBootId", bootId()).apply() }
+    /** This start of Android: the kernel's boot id, which a clock change does not move (wall-clock fallback). */
+    private val bootIdCached: String by lazy {
+        runCatching { java.io.File("/proc/sys/kernel/random/boot_id").readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() }
+            ?: runCatching { android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.BOOT_COUNT).toString() }.getOrNull()
+            ?: ((System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()) / 60_000).toString()
+    }
+    private fun bootId() = bootIdCached
+    /**
+     * CoastPlay was chosen with the swap button (or opened in Park): Nova's Drive overlay stays away. Kept like
+     * [fiskerChosen], for this start of the car only.
+     */
+    private var coastChosen: Boolean
+        get() {
+            val p = getSharedPreferences("back_button", MODE_PRIVATE)
+            return p.getBoolean("coastChosen", false) && p.getString("coastChosenBootId", null) == bootId()
+        }
+        set(v) { getSharedPreferences("back_button", MODE_PRIVATE).edit().putBoolean("coastChosen", v).putString("coastChosenBootId", bootId()).apply() }
+    /** CoastPlay confirmed its drive window is up. */
+    private var coastShowing = false
+    /** Fisker's screen was the choice before CoastPlay, to go back to if CoastPlay can't show. */
+    private var coastFromFisker = false
+    /** A SHOW is waiting for CoastPlay's answer (a newer one replaces it). */
+    private var showSeq = 0
+    private var showPending = 0
+    /** A SHOW went out since the last HIDE: CoastPlay's window may be up even without a confirmation. */
+    private var showSent = false
+    private var destroyed = false
+
+    /** When the gear first read P during [restore] (elapsedRealtime), 0 while it doesn't. */
+    private var restoreParkedSince = 0L
+    /**
+     * After Android restarted this service (a Driftwood update, a crash or ANR kill) with CoastPlay chosen: once the
+     * gear is known, SHOW if driving, HIDE only on a P that holds (CoastPlaySwap.restoreStep), else look again. No
+     * try limit: it used to give up silently after 60 s without car data. The 500 ms watch (alwaysWatch,
+     * CoastPlaySwap.showDue) also brings SHOW back on its own.
+     */
+    private val restore: Runnable = object : Runnable {
+        override fun run() {
+            if (!coastChosen || destroyed) return
+            val v = org.oceanlive.nova.Hub.state.value.vehicle
+            val now = android.os.SystemClock.elapsedRealtime()
+            val parkedNow = parked()
+            if (!parkedNow) restoreParkedSince = 0L else if (restoreParkedSince == 0L) restoreParkedSince = now
+            when (CoastPlaySwap.restoreStep(v != null, v != null && drivingKnown(), parkedNow, if (parkedNow) now - restoreParkedSince else 0L)) {
+                CoastPlaySwap.Restore.SHOW -> { DriveLog.add("restart with CoastPlay chosen: driving, asking for its window"); if (!coastShowing && showPending == 0) coastWindow() }
+                CoastPlaySwap.Restore.HIDE -> sendHide()   // a drive window left from before goes; CoastPlay may still be open as an app
+                CoastPlaySwap.Restore.WAIT -> main.postDelayed(this, 2000)
+            }
+        }
+    }
+    /** When the last SHOW went out (elapsedRealtime; 0: none yet in this service). */
+    private var lastShowAt = 0L
+
+    /** The CoastPlay build the owner actually opened (both may be installed), else the first installed one. */
+    private var coastPkg: String?
+        get() = getSharedPreferences("back_button", MODE_PRIVATE).getString("coastPkg", null)
+        set(v) { getSharedPreferences("back_button", MODE_PRIVATE).edit().putString("coastPkg", v).apply() }
+    private fun coastPackage(): String? {
+        // cached until a CoastPlay package is added, replaced or removed ([packages]) or the chosen build changes:
+        // it was a PackageManager call on the main thread on every window change and heartbeat
+        val chosen = coastPkg
+        coastCache?.let { (forChosen, pkg) -> if (forChosen == chosen) return pkg }
+        val pkg = chosen?.takeIf { p -> runCatching { packageManager.getPackageInfo(p, 0) }.isSuccess } ?: CoastPlaySwap.installed(packageManager)
+        coastCache = chosen to pkg
+        return pkg
+    }
+    /** (coastPkg it was worked out for, the answer), or null: see [coastPackage]. */
+    @Volatile private var coastCache: Pair<String?, String?>? = null
+    /** Whether a CoastPlay package can show its drive window, per package; cleared with [coastCache]. */
+    private val canDriveCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /** Tells CoastPlay to take its drive window away (safe to repeat). */
+    private fun sendHide() {
+        showSent = false
+        val pkg = coastPackage() ?: return
+        runCatching { sendBroadcast(CoastPlaySwap.intent(pkg, show = false, parked = parked(), from = packageName)) }
+    }
+    private fun coastCanDrive() = coastPackage()?.let { canDrive(it) } == true
+    private fun canDrive(pkg: String) = canDriveCache.getOrPut(pkg) { CoastPlaySwap.canDrive(packageManager, pkg) }
+    private val front get() = when {
+        coastChosen -> CoastPlaySwap.Front.COASTPLAY
+        fiskerChosen -> CoastPlaySwap.Front.FISKER
+        else -> CoastPlaySwap.Front.NOVA
+    }
+    private var lastBounce = 0L        // when Nova last handed back to Fisker's screen
+    private var novaAsked = false      // Nova is being opened on purpose (Home button, back in Park, car start)
+
+    /**
+     * Every activity this service opens goes to the main screen (display 0), named explicitly: these launches also
+     * come from the climate display strip (page 2, icc/ClimateOverlay.kt), and the climate display must never get one.
+     */
+    private fun startMain(i: android.content.Intent) {
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (android.os.Build.VERSION.SDK_INT >= 26)
+            startActivity(i, android.app.ActivityOptions.makeBasic().setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY).toBundle())
+        else startActivity(i)
+    }
+
+    private fun openFisker() {
+        leaveCoastPlay()
+        fiskerChosen = true
+        novaAsked = false
+        DriveOverlay.hide(this)
+        keepBluetoothPlaying()
+        val i = packageManager.getLaunchIntentForPackage(FISKER)
+        if (i == null || runCatching { startMain(i) }.isFailure) {
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        }
+    }
+
+    /**
+     * Fisker's app to the front for an automation (climate AUTO): unlike [openFisker] it changes nothing the owner
+     * chose (Fisker's screen, Nova, CoastPlay), so Nova's own front-app logic is as before once the run ends.
+     */
+    private fun launchFiskerForAutomation() {
+        keepBluetoothPlaying()
+        val i = packageManager.getLaunchIntentForPackage(FISKER) ?: return
+        runCatching { startMain(i) }
+    }
+
+    /**
+     * After an automation: back to what was in front before. Nothing while not in Park (the driving logic owns the
+     * screen then). Fisker's screen stays only if it was really the choice (chosen, floating Nova over it, or Nova
+     * not replacing Fisker's home); at car start Fisker's home may have come up by itself, and Nova takes over then.
+     */
+    private fun restoreAfterAutomation(before: String?, openedPanel: Boolean): String {
+        if (!parked()) return "not in Park: the screen is left to the driving logic"
+        val fiskerActive = runCatching { rootInActiveWindow }.getOrNull()?.let { r ->
+            try { r.packageName?.toString() == FISKER } finally { runCatching { r.recycle() } }
+        } == true
+        return when {
+            before == FISKER && (fiskerChosen || floating() || !DriveOverlay.replacesHome(this)) ->
+                if (openedPanel && fiskerActive) { performGlobalAction(GLOBAL_ACTION_BACK); "Back (Fisker's screen was in front)" }
+                else "Fisker's screen stays"
+            before == null || before == packageName || before == FISKER -> { openNova("climate AUTO done"); "Driftwood" }
+            else -> {
+                val i = packageManager.getLaunchIntentForPackage(before)
+                if (i != null && runCatching { startMain(i) }.isSuccess) "back to $before"
+                else { openNova("climate AUTO done, $before didn't open"); "Driftwood ($before didn't open)" }
+            }
+        }
+    }
+
+    /**
+     * Fisker's app switches the car's audio to its own last source when it comes to the front, which stops
+     * Bluetooth. If Bluetooth was playing, it's started again once Fisker's app has opened (and checked again).
+     */
+    private fun keepBluetoothPlaying() {
+        val wasPlaying = org.oceanlive.nova.media.BluetoothAudio.source.value == org.oceanlive.nova.media.BluetoothAudio.Source.BLUETOOTH &&
+            org.oceanlive.nova.media.Media.now.value?.playing == true
+        if (!wasPlaying) return
+        for (delay in listOf(1500L, 4000L)) main.postDelayed({
+            if (org.oceanlive.nova.media.Media.now.value?.playing != true) org.oceanlive.nova.media.BluetoothAudio.play()
+        }, delay)
+    }
+
+    private fun openNova(reason: String) {
+        android.util.Log.i("NovaFront", "Nova to the front: $reason (last in front: $lastPkg)")
+        DriveLog.add("-> Nova to the front: $reason")
+        leaveCoastPlay()
+        fiskerChosen = false
+        novaAsked = true
+        val i = packageManager.getLaunchIntentForPackage(packageName) ?: return
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        runCatching { startMain(i) }
+    }
+
+    private fun parked() = org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
+
+    /** Driving is KNOWN (gear D or a real speed, held; car/DriveConfirm), read fresh from the car's latest data. */
+    private fun drivingKnown(): Boolean {
+        val v = org.oceanlive.nova.Hub.state.value.vehicle
+        val was = org.oceanlive.nova.car.DriveConfirm.now.driving
+        val now = org.oceanlive.nova.car.DriveConfirm.update(v?.gear, v?.speedCentiKmh, android.os.SystemClock.elapsedRealtime())
+        if (now != was) DriveLog.add(if (now) "driving confirmed (gear ${gearNow()}, ${v?.speedKmh ?: 0.0} km/h)" else "driving no longer confirmed (gear ${gearNow()})")
+        return now
+    }
+    private fun gearNow() = org.oceanlive.nova.Hub.state.value.vehicle?.gear ?: "none"
+
+    /** The swap button: CoastPlay if Nova (or Fisker's screen) is in front, else Nova. */
+    private fun swap() {
+        if (CoastPlaySwap.target(front) == CoastPlaySwap.Front.NOVA) novaFromCoast() else openCoastPlay()
+    }
+
+    /** Back to Nova from CoastPlay. While driving the lock is already in front, so Nova's window comes up at once. */
+    private fun novaFromCoast() {
+        if (parked()) { openNova("swap button"); return }
+        leaveCoastPlay()
+        fiskerChosen = false
+        novaAsked = true
+        showOverlay()
+    }
+
+    /**
+     * CoastPlay to the front. In Park it opens as an app; while driving the car's lock covers apps, so CoastPlay is
+     * asked to show its own window, and Nova's goes once CoastPlay confirms.
+     */
+    private fun openCoastPlay() {
+        val pkg = coastPackage() ?: return
+        coastPkg = pkg
+        if (parked()) {
+            val i = packageManager.getLaunchIntentForPackage(pkg)
+            if (i == null || runCatching { startMain(i) }.isFailure) {
+                DriveLog.add("-> CoastPlay ($pkg) didn't open")   // the plain launch would fail the same way
+                return
+            }
+            chooseCoast()
+        } else if (!canDrive(pkg)) {
+            // the button itself says so: a toast would be hidden under Nova's Drive overlay
+            buttons.firstOrNull { it.tag == "swap_" }?.let { b ->
+                (b as? TextView)?.text = "P"; b.contentDescription = "CoastPlay opens in Park only"
+                main.postDelayed({ swapLabel(); b.contentDescription = "Swap Driftwood and CoastPlay" }, 2000)
+            }
+        } else {
+            chooseCoast()
+            coastWindow()
+        }
+    }
+
+    private fun chooseCoast() {
+        main.removeCallbacks(rotationWatch)
+        // Fisker's own screen is what is under the lock only when the swap comes from it while driving
+        coastFromFisker = fiskerChosen && !parked() && lastPkg == FISKER
+        fiskerChosen = false; novaAsked = false
+        coastChosen = true
+        swapLabel()
+    }
+
+    /**
+     * While driving: asks CoastPlay for its window. Nova's own window stays (or comes up) until CoastPlay confirms;
+     * without a confirmation within [CoastPlaySwap.SHOW_TIMEOUT_MS], Nova stays. While CoastPlay's window is up the same request
+     * repeats every [CoastPlaySwap.HEARTBEAT_MS] as a check that it is still there: a CoastPlay that crashed or was updated is
+     * started again and shows its window again, or Nova comes back. Back in Park, CoastPlay opens as an app.
+     */
+    private fun coastWindow() {
+        DriveLog.add("-> asking CoastPlay for its drive window")
+        val pkg = coastPackage()
+        if (pkg == null || !canDrive(pkg)) { coastFailed(); return }
+        if (reversing()) {
+            // never over the camera (heartbeat, a lock repeat, the swap button): asked again once out of Reverse
+            DriveLog.add("-> not now (Reverse, the camera shows): CoastPlay's window once out of Reverse")
+            coastAfterReverse = true
+            return
+        }
+        val seq = ++showSeq
+        showPending = seq
+        // never just the lock screen while waiting (Fisker's own screen, allowed while driving, stays instead). Only
+        // if CoastPlay hasn't answered within COVER_AFTER_MS: building Nova's full window on the main thread just to
+        // cover a wait that CoastPlay usually answers in well under a second blocked touches for seconds (the ANR of
+        // 15 Dec, 2.0, right after the self-update while Android was still compiling Driftwood).
+        if (!coastShowing && !parked() && !coastFromFisker && !DriveOverlay.showing) {
+            main.postDelayed({
+                if (!destroyed && showPending == seq && coastChosen && !coastShowing && !parked() && !coastFromFisker) showOverlay()
+            }, COVER_AFTER_MS)
+        }
+        val result = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+                if (destroyed) return
+                val ok = resultCode == android.app.Activity.RESULT_OK
+                if (seq != showPending || !coastChosen) {
+                    // a late answer (timed out, or the owner went elsewhere): a window it put up must not stay
+                    if (ok && showPending == 0 && !coastShowing) sendHide()
+                    if (seq == showPending) showPending = 0
+                    return
+                }
+                showPending = 0
+                if (!ok) { coastFailed(); return }
+                coastShowing = true
+                if (parked()) { main.post(watchParkCoast); return }   // Park came first: app instead
+                DriveOverlay.hide(this@BackButtonService)
+                main.removeCallbacks(heartbeat); main.postDelayed(heartbeat, CoastPlaySwap.HEARTBEAT_MS)   // counted from the answer
+            }
+        }
+        showSent = true
+        lastShowAt = android.os.SystemClock.elapsedRealtime()
+        if (runCatching {
+                sendOrderedBroadcast(CoastPlaySwap.intent(pkg, show = true, parked = false, from = packageName),
+                    null, result, main, android.app.Activity.RESULT_CANCELED, null, null)
+            }.isFailure) { showPending = 0; coastFailed(); return }
+        main.postDelayed({ if (!destroyed && showPending == seq) { showPending = 0; coastFailed() } }, CoastPlaySwap.SHOW_TIMEOUT_MS)
+        main.removeCallbacks(watchParkCoast); main.postDelayed(watchParkCoast, 1000)
+    }
+
+    /** While CoastPlay's window is up and the car drives: is it still there? */
+    private val heartbeat: Runnable = Runnable {
+        if (coastChosen && coastShowing && !parked() && showPending == 0) coastWindow()
+    }
+
+    /**
+     * CoastPlay did not show its window: back to what was there before (Fisker's screen, or Nova), so the owner
+     * never sees just the lock screen.
+     */
+    private fun coastFailed() {
+        DriveLog.add("-> CoastPlay didn't show its drive window")
+        if (coastShowing || showSent) sendHide()                     // also a window that might still come up late
+        coastChosen = false; coastShowing = false
+        main.removeCallbacks(heartbeat)
+        swapLabel()
+        if (coastFromFisker && !parked()) { coastFromFisker = false; openFisker(); return }   // Fisker's app is allowed while driving
+        coastFromFisker = false
+        if (!parked()) showOverlay()
+    }
+
+    /** Back in Park with CoastPlay's drive window up: CoastPlay opens as an app, then its window goes. */
+    private val watchParkCoast: Runnable = object : Runnable {
+        override fun run() {
+            if (!coastChosen) return
+            if (!parked()) { main.postDelayed(this, 1000); return }
+            if (!coastShowing) return                                 // already an app (or never a window)
+            val pkg = coastPackage() ?: return
+            packageManager.getLaunchIntentForPackage(pkg)?.let {
+                runCatching { startMain(it) }
+            }
+            coastShowing = false
+            main.removeCallbacks(heartbeat)
+            sendHide()
+        }
+    }
+
+    /** Leaving CoastPlay for Nova or Fisker's screen: CoastPlay takes its drive window away. */
+    private fun leaveCoastPlay() {
+        if (!coastChosen && !coastShowing && !showSent) return
+        coastChosen = false; coastShowing = false; showPending = 0; coastFromFisker = false
+        main.removeCallbacks(heartbeat)
+        swapLabel()
+        sendHide()
+    }
+
+    /** CoastPlay installed, updated or removed: the swap button follows. */
+    private val packages = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+            if (i.data?.schemeSpecificPart in CoastPlaySwap.PACKAGES) { coastCache = null; canDriveCache.clear(); main.post { refreshSwapButton() } }
+        }
+    }
+
+    /** CoastPlay's own "back to Nova". */
+    private val fromCoastPlay = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: android.content.Intent) { if (coastChosen) novaFromCoast() }
+    }
+
+    /** Adds the swap button while CoastPlay is installed (and the button is on), removes it otherwise. */
+    private fun refreshSwapButton() {
+        val want = CoastPlaySwap.enabled(this) && CoastPlaySwap.installed(packageManager) != null
+        val have = buttons.firstOrNull { it.tag == "swap_" }
+        if (want && have == null) {
+            addButton("swap", if (coastChosen) SWAP_TO_NOVA else SWAP_TO_COAST, 26f, "Swap Driftwood and CoastPlay",
+                tap = { swap() }, long = { openFisker() })
+            if (DriveOverlay.showing) raiseButtons()
+        } else if (!want && have != null) {
+            runCatching { getSystemService(WindowManager::class.java)?.removeView(have) }
+            buttons.remove(have)
+            placeGroup()
+            if (coastChosen) { coastChosen = false; coastShowing = false; if (!parked()) showOverlay() }
+        }
+    }
+
+    /**
+     * Adds the mic button while voice commands are on (Settings, Voice), removes it otherwise. Tap: talk (the panel
+     * opens and listens until you stop speaking; tap again to finish at once). Hold: Nova's Settings, where Voice is.
+     */
+    private fun refreshMicButton() {
+        val want = org.oceanlive.nova.ui.VoicePrefs.enabled(this)
+        val have = buttons.firstOrNull { it.tag == "mic_" }
+        if (want && have == null) {
+            addButton("mic", "", 20f, "Voice command",
+                tap = { org.oceanlive.nova.ui.VoiceUi.toggle(this) },
+                long = { org.oceanlive.nova.voice.VoiceActions.openTab(this, org.oceanlive.nova.ui.Tab.SETTINGS) })
+            buttons.firstOrNull { it.tag == "mic_" }?.foreground = MicDrawable(resources.displayMetrics.density)
+            if (DriveOverlay.showing) raiseButtons()
+        } else if (!want && have != null) {
+            runCatching { getSystemService(WindowManager::class.java)?.removeView(have) }
+            buttons.remove(have)
+            placeGroup()
+        }
+    }
+
+    /** The swap button shows where a tap goes. */
+    private fun swapLabel() {
+        buttons.firstOrNull { it.tag == "swap_" }?.let { (it as? TextView)?.text = if (coastChosen) SWAP_TO_NOVA else SWAP_TO_COAST }
+    }
+
+    /** One round floating button in the group; a drag on it moves the whole group (see [snapGroup]). */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun addButton(key: String, label: String, textSp: Float, description: String,
+                          tap: () -> Unit, long: () -> Unit) {
+        val wm = getSystemService(WindowManager::class.java) ?: return
+        val px = if (key == "back") "" else "${key}_"           // the Back button's tag stays "" (old saved spot)
+        val size = size
+        val lp = WindowManager.LayoutParams(
+            size, size,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = groupX
+            y = groupY
+        }
+        val v = TextView(this).apply {
+            text = label
+            textSize = textSp
+            gravity = Gravity.CENTER
+            // in the chosen look (Settings, Theme): its text, panel and accent colours
+            org.oceanlive.nova.ui.Themes.load(this@BackButtonService)
+            style(this, size)
+            contentDescription = description
+            tag = px
+        }
+        val density = resources.displayMetrics.density           // a bump in a moving car is not a drag (FloatingGroup.SLOP_DP)
+        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var dragging = false; var downAt = 0L
+        var g: DragGeometry? = null
+        v.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    snapAnim?.end(); snapAnim = null                // a snap still running jumps to its spot first
+                    downX = e.rawX; downY = e.rawY; startX = groupX; startY = groupY; dragging = false; downAt = e.eventTime
+                    g = null
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX; val dy = e.rawY - downY
+                    if (dragging || FloatingGroup.startsDrag(dx, dy, density)) {
+                        dragging = true
+                        val dg = g ?: dragGeometry().also { g = it }
+                        val (gx, gy) = FloatingGroup.dragTo(startX, startY, dx, dy, dg.size, dg.gh, dg.w, dg.h)
+                        moveGroup(gx, gy, dg.views, dg.step)
+                    }
+                }
+                MotionEvent.ACTION_UP -> when (FloatingGroup.release(dragging, e.eventTime - downAt)) {
+                    FloatingGroup.Release.DROP -> snapGroup(g ?: dragGeometry())
+                    FloatingGroup.Release.LONG -> long()
+                    FloatingGroup.Release.TAP -> tap()
+                }
+                MotionEvent.ACTION_CANCEL -> if (dragging) snapGroup(g ?: dragGeometry())
+            }
+            true
+        }
+        runCatching { wm.addView(v, lp) }.onSuccess { buttons += v; placeGroup() }
+    }
+
+    /** Colours and corners of a floating button in the current look: round on looks with round pills, else the look's square. */
+    private fun style(v: TextView, size: Int) {
+        val look = org.oceanlive.nova.ui.Themes.current
+        val c = look.palette
+        v.setTextColor(c.ink.toArgb())
+        v.background = LookDrawables.button(look, c.navy.copy(alpha = .7f).toArgb(), c.accent.toArgb(),
+            (2 * resources.displayMetrics.density).toInt(), size)
+    }
+
+    /** The driving side was switched: the group goes to the same height on the other edge (a saved anchor follows). */
+    private fun mirrorButtons() {
+        val prefs = getSharedPreferences("back_button", MODE_PRIVATE)
+        FloatingGroup.decode(prefs.getString(ANCHOR, null))?.let { prefs.edit().putString(ANCHOR, FloatingGroup.mirror(it).encode()).apply() }
+        placeGroup()                                  // with nothing saved yet the default follows the new side
+    }
+
+    private var lastPkg: String? = null
+    /** The car's driving lock is in front (since its last window, until a real app's): a repeat is not a new lock. */
+    private var lockUp = false
+    /** Counts the lock's coming up over a real app, for the CoastPlay update notice (once per lock). */
+    private var lockSeq = 0
+    private var noticeSeq = -1
+    private var noticeAt: Long? = null
+    private var noticeView: View? = null
+    /** The lock came up over CoastPlay in Reverse: its drive window once out of Reverse, never over the camera. */
+    private var coastAfterReverse = false
+
+    /**
+     * The lock just came up over CoastPlay, the last real app in front, opened some other way than the swap button
+     * (Fisker's launcher, or with the swap button off): CoastPlay's drive window, as if the swap button chose it.
+     * The rest is the swap button's: Nova's window covers the lock while CoastPlay is asked, Nova stays if it
+     * doesn't answer. A CoastPlay too old for a drive window: Nova, and the update notice once.
+     */
+    private fun lockOverCoast(covered: String?) {
+        if (coastChosen || covered == null || covered !in CoastPlaySwap.PACKAGES) return
+        val can = canDrive(covered)
+        when (CoastPlaySwap.lockStep(true, covered, can, parked(), reversing())) {
+            CoastPlaySwap.LockStep.DRIVE_WINDOW -> {
+                DriveLog.add("-> the lock covered CoastPlay: its drive window")
+                coastPkg = covered
+                chooseCoast()                  // the lock handling below asks for the window (front is CoastPlay now)
+            }
+            CoastPlaySwap.LockStep.AFTER_REVERSE -> { coastAfterReverse = true; coastPkg = covered }
+            CoastPlaySwap.LockStep.WAIT -> {
+                // the gear lags the lock (as for fiskerOverCoast): Nova covers the lock meanwhile, never a CoastPlay
+                // window over the camera when the car is backing out
+                lockCovered = covered
+                main.removeCallbacks(lockSettled); main.postDelayed(lockSettled, 1500)
+            }
+            CoastPlaySwap.LockStep.UPDATE_NOTICE -> {
+                DriveLog.add("-> the lock covered CoastPlay, which has no drive window: update notice")
+                showCoastNotice()
+            }
+            CoastPlaySwap.LockStep.NONE -> {}
+        }
+    }
+    private var lockCovered: String? = null
+
+    /** See lockOverCoast: the gear has settled since the lock came up over CoastPlay. */
+    private val lockSettled = Runnable {
+        val covered = lockCovered ?: return@Runnable
+        lockCovered = null
+        if (destroyed || !lockUp || coastChosen || fiskerChosen) return@Runnable
+        val can = canDrive(covered)
+        when (CoastPlaySwap.lockStep(true, covered, can, parked(), reversing())) {
+            CoastPlaySwap.LockStep.DRIVE_WINDOW -> {
+                DriveLog.add("-> the lock covered CoastPlay: its drive window")
+                coastPkg = covered; chooseCoast(); coastWindow()
+            }
+            CoastPlaySwap.LockStep.AFTER_REVERSE -> { coastAfterReverse = true; coastPkg = covered }
+            else -> {}                         // still Park: nothing to do
+        }
+    }
+
+    private fun reversing() = org.oceanlive.nova.Hub.state.value.vehicle?.gear == org.oceanlive.nova.link.Gear.R
+
+    /** The CoastPlay update notice, above Nova's window and the lock (an accessibility overlay; a toast would be under). */
+    private fun showCoastNotice(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!CoastPlaySwap.noticeDue(lockSeq, noticeSeq, now, noticeAt)) return true
+        noticeSeq = lockSeq; noticeAt = now
+        val wm = getSystemService(WindowManager::class.java) ?: return false
+        noticeView?.let { runCatching { wm.removeView(it) } }
+        val pad = dp(16)
+        val v = TextView(this).apply {
+            text = CoastPlaySwap.UPDATE_NOTICE
+            textSize = 18f
+            setPadding(pad * 2, pad, pad * 2, pad)
+            val c = org.oceanlive.nova.ui.Themes.current.palette
+            setTextColor(c.ink.toArgb())
+            background = GradientDrawable().apply { setColor(c.navy.copy(alpha = .92f).toArgb()); cornerRadius = dp(20).toFloat() }
+            setOnClickListener { runCatching { wm.removeView(this) }; if (noticeView === this) noticeView = null }
+        }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = dp(48) }
+        if (runCatching { wm.addView(v, lp) }.isFailure) return false
+        noticeView = v
+        main.postDelayed({ runCatching { wm.removeView(v) }; if (noticeView === v) noticeView = null }, 6_000)
+        return true
+    }
+
+    /** See onAccessibilityEvent: driving now means CoastPlay's window; still in Park means the owner left CoastPlay. */
+    private val fiskerOverCoast = Runnable {
+        if (!coastChosen) return@Runnable
+        if (!parked()) { if (coastCanDrive()) { if (!coastShowing && showPending == 0) coastWindow() } else { leaveCoastPlay(); showOverlay() } }
+        else { leaveCoastPlay(); if (DriveOverlay.replacesHome(this)) openNova("Home over CoastPlay in Park") }
+    }
+
+    /** Keeps Nova on screen when the car's driving lock covers it (DriveOverlay.kt). */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString(); val cls = event.className?.toString()
+        val parked = org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
+        val imes = imePackages()
+        val type = windowTypeOf(event)
+        val keyboard = DriveOverlay.isKeyboard(pkg, cls, type, imes)
+        DriveLog.add("window $pkg/${DriveLog.short(cls)} gear=${org.oceanlive.nova.Hub.state.value.vehicle?.gear ?: "none"} " +
+            "front=$front overlay=${DriveOverlay.showing} coast=${if (coastChosen) "chosen" else "-"}${if (coastShowing) ",showing" else ""}" +
+            if (keyboard) " keyboard (ignored)" else "")
+        // the keyboard coming up (typing in the floating Nova, a Settings field) says nothing about what's in front: it
+        // must never hide or end the overlay (each hide used to start the floating Nova again on Home)
+        if (keyboard) return
+        // FiskerCameraTap: what Fisker's app shows now on the main screen (its climate strip is on the other display)
+        if (pkg == FISKER && cls?.contains("ButtonBar") != true) fiskerWindowCls = cls
+        if (DriveOverlay.isDrivingLock(cls)) DriveLog.lockSeen(this, "$pkg/$cls")
+        // climate AUTO is pressing through Fisker's app: no unasked-home, bounce or overlay reaction to its windows
+        // (the driving lock still counts: leaving Park stops the run, and the overlay logic takes over after it)
+        if (ClimateAutoOnStart.busy() && !DriveOverlay.isDrivingLock(cls)) return
+        val alwaysFront = DriveOverlay.alwaysFront(pkg, cls, packageName, imes, type)
+        if (alwaysFront != null && alwaysFront != alwaysFrontOk) {
+            alwaysFrontOk = alwaysFront
+            DriveLog.add("floating Nova: front ok=$alwaysFront, set by $pkg/${DriveLog.short(cls)}")
+            getSharedPreferences("back_button", MODE_PRIVATE).edit().putBoolean("alwaysFront", alwaysFront)
+                .putString("alwaysFrontBootId", bootId()).apply()
+        }
+        if (CoastPlaySwap.isCoastPlay(pkg, cls)) {
+            // CoastPlay opened as an app (swap button or Nova's app list in Park), only with the swap button on
+            if (!coastChosen && buttons.any { it.tag == "swap_" }) { coastPkg = pkg; chooseCoast() }
+            else if (coastChosen && pkg != coastPkg) { if (coastShowing || showSent) sendHide(); coastPkg = pkg }   // the other build
+        } else if (pkg == packageName && cls?.contains("MainActivity") == true) {
+            // Fisker's app sends the car "home" (Nova) by itself: while Fisker's screen is chosen, give way
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (DriveOverlay.novaBouncedBack(fiskerChosen, novaAsked, now - lastBounce)) {
+                lastBounce = now
+                packageManager.getLaunchIntentForPackage(FISKER)?.let {
+                    runCatching { startMain(it) }
+                }
+                return
+            }
+            if (coastChosen && !novaAsked && (coastShowing || showPending != 0 || !parked)) {
+                // Nova came up by itself while CoastPlay's drive window is up (the car's lock went as it parked, or
+                // Fisker's app sent "home" while driving): CoastPlay stays chosen and opens as an app in Park
+                if (parked) main.post(watchParkCoast)
+                return
+            }
+            // Nova in Park otherwise (Back from CoastPlay, CoastPlay closed): the owner is on Nova now
+            if (coastChosen) leaveCoastPlay()
+            fiskerChosen = false; novaAsked = false
+        }
+        if (DriveOverlay.isDrivingLock(cls)) {
+            // a new lock (not a repeat while it stays) over CoastPlay, the last real app in front: CoastPlay's window
+            if (!lockUp) { lockUp = true; lockSeq++; lockOverCoast(lastPkg) }
+            if (coastChosen && !coastCanDrive()) leaveCoastPlay()     // can't show while driving: Nova, and the label says so
+            if (CoastPlaySwap.novaOverlayOnLock(front, coastChosen)) showOverlay()
+            else if (coastChosen && !coastShowing && showPending == 0) coastWindow()   // the lock covered CoastPlay: its window
+        } else if (coastChosen && !parked && DriveOverlay.fiskerHomeUnasked(pkg, cls, fiskerChosen) && coastCanDrive()) {
+            // Fisker's home came up by itself while driving with CoastPlay chosen (the car left Park): CoastPlay's window
+            if (!coastShowing && showPending == 0) coastWindow()
+        } else if (coastChosen && parked && CoastPlaySwap.PACKAGES.contains(lastPkg) && DriveOverlay.fiskerHomeUnasked(pkg, cls, fiskerChosen)) {
+            // Fisker's home over CoastPlay with the gear still reading P: the car may be leaving Park (the gear lags
+            // the window), or the owner pressed the strip's Home. Decide once the gear has had time to change.
+            main.removeCallbacks(fiskerOverCoast); main.postDelayed(fiskerOverCoast, 1500)
+        } else if (DriveOverlay.fiskerHomeUnasked(pkg, cls, fiskerChosen) && !FiskerCameraTap.running) {
+            // (never while Driftwood is opening Fisker's camera view on purpose: FiskerCameraTap.kt)
+            if (coastChosen) leaveCoastPlay()
+            // Setup tour not finished and Driftwood isn't the home screen (the owner picked Fisker in Android's chooser):
+            // the real Driftwood once per car start, in Park only (icc/HomeRecovery.kt), so the tour can make it home
+            if (parked && !drivingKnown() && HomeRecovery.onFiskerHome(this)) novaAsked = true
+            // Fisker's home came up by itself: the car left Park, or just started, or the strip's Home button. Only a
+            // KNOWN drive state counts as driving: an unknown gear (this ICC often can't read P) used to float Nova's
+            // window here, which then stayed over the next app the owner opened in Park.
+            else when (DriveOverlay.fiskerHomeReaction(drivingKnown(), floating(), DriveOverlay.replacesHome(this), lastPkg == packageName,
+                    org.oceanlive.nova.Hub.state.value.vehicle?.gear == org.oceanlive.nova.link.Gear.R)) {
+                DriveOverlay.HomeReaction.OVERLAY -> showOverlay()   // driving, or always on top: nothing switches
+                // From Nova, this is the strip's Home button: holding it rotates the screen in Fisker's app, so wait
+                // for that; at car start (nothing in front yet) Nova takes over at once
+                DriveOverlay.HomeReaction.WAIT_ROTATION -> waitForRotation()
+                DriveOverlay.HomeReaction.OPEN_NOVA -> openNova("Fisker home unasked" + if (parked) " in Park" else " (gear ${gearNow()})")
+                DriveOverlay.HomeReaction.NONE -> {}
+            }
+        } else if (DriveOverlay.showing && (if (floating()) alwaysFront == false else DriveOverlay.endsOverlay(pkg, cls, imes, type))) {
+            // a real app is in front: Nova in Park, Fisker's home; floating, any other screen (also Nova's own video screens)
+            DriveOverlay.hide(this)
+        }
+        if (DriveOverlay.endsOverlay(pkg, cls, imes, type)) {
+            lockUp = false; coastAfterReverse = false
+            if (pkg != lastPkg) getSharedPreferences("back_button", MODE_PRIVATE).edit().putString(LAST_FRONT, pkg).apply()
+            lastPkg = pkg; frontPackage = pkg; AppMargin.onFront(this, pkg!!)
+            // another app opened in Park: the CoastPlay choice ends there
+            if (coastChosen && parked && CoastPlaySwap.otherApp(pkg, packageName, FISKER)) leaveCoastPlay()
+        }
+    }
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * The keyboards Android knows: the default one and every enabled one. Read once and again only when Android's
+     * keyboard settings change ([imeObserver]): every window change used to read the setting and ask the input method
+     * service (binder calls on the main thread, several per Park-to-Drive change).
+     */
+    @Volatile private var imeCache: Set<String>? = null
+    private val imeObserver = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) { imeCache = null }
+    }
+    private var imeObserved = false
+    private fun imePackages(): Set<String> = if (!imeObserved) readImePackages() else imeCache ?: readImePackages().also { imeCache = it }
+    private fun readImePackages(): Set<String> {
+        val set = HashSet<String>()
+        DriveOverlay.imePackageOf(runCatching {
+            android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
+        }.getOrNull())?.let { set += it }
+        runCatching {
+            getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.enabledInputMethodList?.forEach { set += it.packageName }
+        }
+        return set
+    }
+
+    /** The type of the window [event] came from (AccessibilityWindowInfo.TYPE_*), when Android lists it, else null. */
+    private fun windowTypeOf(event: AccessibilityEvent): Int? = runCatching {
+        val all = windows
+        try { all.firstOrNull { it.id == event.windowId }?.type } finally { all.forEach { runCatching { it.recycle() } } }
+    }.getOrNull()
+
+    private fun landscapeNow(): Boolean {
+        val d = getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            ?: return false
+        val p = android.graphics.Point(); @Suppress("DEPRECATION") d.getRealSize(p)
+        return p.x > p.y
+    }
+
+    /** The owner pressed Home on the strip while in Nova: let Fisker's app rotate the screen, then come back. */
+    private fun waitForRotation() {
+        main.removeCallbacks(rotationWatch)
+        val start = android.os.SystemClock.elapsedRealtime()
+        val was = landscapeNow()
+        var rotated = false; var changedAt = start; var last = was
+        rotationWatch = object : Runnable {
+            override fun run() {
+                if (fiskerChosen || coastChosen || lastPkg != FISKER && lastPkg != packageName) return   // the owner chose something else
+                val now = android.os.SystemClock.elapsedRealtime()
+                val l = landscapeNow()
+                if (l != last) { rotated = true; changedAt = now; last = l }
+                if (DriveOverlay.homeWaitDone(now - start, rotated, now - changedAt)) { openNova("after Home rotation"); return }
+                main.postDelayed(this, 500)
+            }
+        }
+        main.postDelayed(rotationWatch, 500)
+    }
+    private var rotationWatch: Runnable = Runnable {}
+
+    private fun showOverlay() {
+        if (org.oceanlive.nova.Hub.state.value.vehicle?.gear == org.oceanlive.nova.link.Gear.R) {
+            // the camera must show: never over it, whoever asks; back once out of Reverse (alwaysWatch)
+            if (!reversedAway) DriveLog.add("-> Drive overlay: not up (Reverse, the camera shows)")
+            reversedAway = true
+            return
+        }
+        if (DriveOverlay.showing) { main.removeCallbacks(watchPark); main.postDelayed(watchPark, 1000); return }
+        DriveOverlay.show(this) { raiseButtons() }
+        if (DriveOverlay.showing) { overlayFailed = null; DriveLog.add("-> Drive overlay: up") }
+        else {
+            val why = DriveOverlay.whyNot(this)
+            if (why != overlayFailed) DriveLog.add("-> Drive overlay: not up ($why)")   // a repeated failure once
+            overlayFailed = why
+            alwaysRetryAt = android.os.SystemClock.elapsedRealtime() + ALWAYS_RETRY_MS
+        }
+        main.removeCallbacks(watchPark); main.postDelayed(watchPark, 1000)
+    }
+    /** The last reason the overlay didn't come up (null once it did), and when alwaysWatch may try again. */
+    private var overlayFailed: String? = null
+    private var alwaysRetryAt = 0L
+
+    /** Back in Park: the real Nova comes back (its window then closes the overlay). */
+    private val watchPark: Runnable = object : Runnable {
+        override fun run() {
+            if (!DriveOverlay.showing) return
+            if (!org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)) { main.postDelayed(this, 1000); return }
+            if (coastChosen) {
+                // parked while CoastPlay was being asked for its window: CoastPlay as an app, as chosen
+                showPending = 0
+                coastPackage()?.let { pkg -> packageManager.getLaunchIntentForPackage(pkg)?.let {
+                    runCatching { startMain(it) }
+                } }
+                coastShowing = false
+                sendHide()
+                return
+            }
+            if (alwaysOn() && !alwaysPaused) return     // always on top: the floating Nova simply stays
+            if (!CoastPlaySwap.novaMayTakeFront(lastPkg)) {
+                // CoastPlay was opened some other way and is in front: Nova only takes its drive window away
+                android.util.Log.i("NovaFront", "parked with CoastPlay in front: Nova stays behind")
+                DriveOverlay.hide(this@BackButtonService)
+                return
+            }
+            openNova("parked after driving")
+        }
+    }
+
+    // ---- Nova always on top (DriveOverlay.alwaysOnTop) ----
+    /** A picker or permission screen asked for the real Nova: floating pauses until the car next leaves Park. */
+    private var alwaysPaused = false
+    private var pausedParked = false
+    private fun alwaysOn() = DriveOverlay.enabled(this) && DriveOverlay.alwaysOnTop(this) && !coastChosen && !fiskerChosen
+    /** Floating now: always on top and not paused for a picker. */
+    private fun floating() = alwaysOn() && !alwaysPaused
+    /**
+     * Floating Nova: whether Nova's main screen or Fisker's app is in front (true), another screen (false), or nothing
+     * seen yet this start of the car (null: the car just started, Nova comes up). See DriveOverlay.alwaysFront.
+     */
+    private var alwaysFrontOk: Boolean? = null
+
+    private fun pauseAlwaysForActivity() {
+        if (!parked()) return                             // while driving the activity can't open anyway
+        alwaysPaused = true; pausedParked = true
+        DriveLog.add("-> floating Nova paused: something needs the real Nova (tap it again there)")
+        DriveOverlay.hide(this)
+        openNova("needs an activity")
+    }
+
+    /** Keeps the floating Nova up while it should be, and out of the way in Reverse. */
+    private val alwaysWatch: Runnable = object : Runnable {
+        override fun run() {
+            if (destroyed) return
+            val v = org.oceanlive.nova.Hub.state.value.vehicle
+            val reverse = v?.gear == org.oceanlive.nova.link.Gear.R
+            val parkedNow = org.oceanlive.nova.car.Driving.parked(v)
+            if (alwaysPaused && pausedParked && !parkedNow && v != null) { alwaysPaused = false; pausedParked = false }   // left Park: floating again
+            val novaInFront = alwaysFrontOk != false || DriveOverlay.showing
+            val drivingNow = drivingKnown()
+            val want = DriveOverlay.alwaysWanted(alwaysOn(), novaInFront, reverse, alwaysPaused)
+            if (CoastPlaySwap.coastAsideInReverse(reverse, coastChosen, coastShowing, showPending != 0)) {
+                // CoastPlay never looks at the gear: its window (or one about to come up) goes for the camera
+                DriveLog.add("-> Reverse: CoastPlay's window steps aside for the camera")
+                sendHide(); coastShowing = false; showPending = 0; main.removeCallbacks(heartbeat)
+                coastAfterReverse = true
+            }
+            if (reverse && DriveOverlay.showing && (alwaysOn() || !parkedNow)) {
+                DriveLog.add("-> Reverse: Nova steps aside for the camera"); DriveOverlay.hide(this@BackButtonService); reversedAway = true
+            } else if (CoastPlaySwap.coastBackAfterReverse(reverse, coastAfterReverse, parkedNow, fiskerChosen)) {
+                coastAfterReverse = false                  // CoastPlay stepped aside in Reverse: its window now
+                when {
+                    coastChosen && coastCanDrive() -> coastWindow()
+                    coastChosen -> { leaveCoastPlay(); showOverlay() }
+                    coastCanDrive() -> { chooseCoast(); coastWindow() }
+                    else -> showOverlay()
+                }
+            } else if (want && !DriveOverlay.showing && android.os.SystemClock.elapsedRealtime() >= alwaysRetryAt) {
+                showOverlay()                              // after a failure, again only every ALWAYS_RETRY_MS
+            } else if (org.oceanlive.nova.car.DriveConfirm.coverVideo(drivingNow, lastPkg, DriveOverlay.showing, reverse) &&
+                !coastChosen && android.os.SystemClock.elapsedRealtime() >= alwaysRetryAt) {
+                // NO VIDEO WHILE DRIVING, Nova's own guard on top of the car's lock: a video app in front while the car
+                // is KNOWN to move (never on an unknown or flickering reading) goes under Nova's window; its audio goes on
+                DriveLog.add("-> driving with $lastPkg in front: Nova covers it")
+                showOverlay()
+            } else if (reversedAway && !reverse && !DriveOverlay.showing && !parkedNow && !coastChosen && !fiskerChosen) {
+                showOverlay()                              // out of Reverse while driving: back as before
+            }
+            // SHOW watchdog: CoastPlay chosen, driving known, no window confirmed or the heartbeat chain broke (a restart,
+            // a main-thread stall, a late answer): ask again by itself, without waiting for a new driving lock
+            if (CoastPlaySwap.showDue(coastChosen, drivingNow, reverse, showPending != 0, coastAfterReverse, coastShowing,
+                    android.os.SystemClock.elapsedRealtime() - lastShowAt) && !ClimateAutoOnStart.busy()) {
+                DriveLog.add("-> SHOW watchdog: " + if (coastShowing) "heartbeat stopped, asking again" else "no drive window yet, asking")
+                if (coastCanDrive()) coastWindow() else { leaveCoastPlay(); showOverlay() }
+            }
+            // out of Reverse (into Park, or the branch above ran): a stale "after Reverse" must never open CoastPlay later
+            if (!reverse) { reversedAway = false; coastAfterReverse = false }
+            main.postDelayed(this, 500)
+        }
+    }
+    private var reversedAway = false
+
+    /** The class of the last window Fisker's app showed (FiskerCameraTap: its home screen, or something else). */
+    @Volatile private var fiskerWindowCls: String? = null
+
+    /** Where Driftwood's floating buttons are on screen (FiskerCameraTap: their windows don't count as covering). */
+    private fun buttonBoxes(): List<FiskerCameraTap.Box> = buttons.filter { it.isAttachedToWindow }.map { v ->
+        val at = IntArray(2).also { v.getLocationOnScreen(it) }
+        FiskerCameraTap.Box(at[0], at[1], at[0] + v.width, at[1] + v.height)
+    }
+
+    /** The main screen's (display 0) real size in px, or null. */
+    private fun mainSize(): Pair<Int, Int>? = runCatching {
+        val p = android.graphics.Point()
+        @Suppress("DEPRECATION") getSystemService(WindowManager::class.java)!!.defaultDisplay.getRealSize(p)
+        p.x to p.y
+    }.getOrNull()?.takeIf { it.first > 0 && it.second > 0 }
+
+    /**
+     * For a tap Driftwood makes on Fisker's screen at [x], [y] (FiskerCameraTap.kt): the floating buttons over that spot
+     * stop taking touches and hide. Returns what puts them back (safe to call more than once).
+     */
+    private fun hideButtonsAt(x: Int, y: Int): () -> Unit {
+        val wm = getSystemService(WindowManager::class.java) ?: return {}
+        val margin = (FiskerCameraTap.BUTTON_MARGIN * resources.displayMetrics.widthPixels / FiskerCameraTap.REF_W.toFloat()).toInt()
+        val hidden = buttons.filter { v ->
+            val lp = v.layoutParams as? WindowManager.LayoutParams ?: return@filter false
+            val at = IntArray(2).also { if (v.isAttachedToWindow) v.getLocationOnScreen(it) else { it[0] = lp.x; it[1] = lp.y } }
+            FiskerCameraTap.covers(at[0], at[1], v.width.takeIf { it > 0 } ?: size, v.height.takeIf { it > 0 } ?: size, x, y, margin)
+        }
+        hidden.forEach { v ->
+            val lp = v.layoutParams as WindowManager.LayoutParams
+            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            v.visibility = View.INVISIBLE
+            runCatching { wm.updateViewLayout(v, lp) }
+        }
+        if (hidden.isNotEmpty()) DriveLog.add("floating buttons off the spot for a tap: ${hidden.size}")
+        var back = false
+        return {
+            if (!back) {
+                back = true
+                hidden.forEach { v ->
+                    val lp = v.layoutParams as? WindowManager.LayoutParams
+                    if (lp != null) lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                    v.visibility = View.VISIBLE
+                    if (lp != null && v.isAttachedToWindow) runCatching { wm.updateViewLayout(v, lp) }
+                }
+            }
+        }
+    }
+
+    /** Puts the floating buttons, and the CoastPlay update notice, back above the Drive overlay. */
+    private fun raiseButtons() {
+        val wm = getSystemService(WindowManager::class.java) ?: return
+        buttons.forEach { b -> val lp = b.layoutParams; runCatching { wm.removeView(b); wm.addView(b, lp) } }
+        noticeView?.let { n -> val lp = n.layoutParams; runCatching { wm.removeView(n); wm.addView(n, lp) } }
+    }
+    override fun onInterrupt() {}
+
+    companion object {
+        const val FISKER = "com.tomtom.ivi.fisker.product.fiskerapp"
+        /** Whether CoastPlay is chosen with the swap button or showing its drive window (false without the service). */
+        fun isRunning(): Boolean = running?.get() != null
+        fun coastActive(): Boolean = running?.get()?.let { it.coastChosen || it.coastShowing } ?: false
+        /** The app last seen in front (null until this service has seen one), for the updater. */
+        @Volatile var frontPackage: String? = null
+        /** Saved app last in front: an update restarts Nova's process, and UpdatedReceiver still needs to know. */
+        const val LAST_FRONT = "lastFront"
+        fun lastFront(context: android.content.Context): String? = frontPackage
+            ?: context.getSharedPreferences("back_button", android.content.Context.MODE_PRIVATE).getString(LAST_FRONT, null)
+        /** The floating buttons' saved anchor (FloatingGroup.Anchor.encode). */
+        const val ANCHOR = "floatAnchor"
+
+        /** Settings' "Reset floating buttons position": back to the driver's edge, middle; old per-button spots go too. */
+        fun resetFloatingPosition(context: android.content.Context) {
+            val e = context.getSharedPreferences("back_button", android.content.Context.MODE_PRIVATE).edit().remove(ANCHOR)
+            for (tag in FloatingGroup.ORDER) for (axis in listOf("x", "y")) { e.remove("$tag$axis"); e.remove("$tag${axis}_land") }
+            e.apply()
+            val s = running?.get() ?: return
+            s.main.post { if (!s.destroyed) s.placeGroup() }
+        }
+
+        /** A driver profile put another anchor in place (profile/Profiles.kt): the group moves to it. */
+        fun floatingAnchorChanged() {
+            val s = running?.get() ?: return
+            s.main.post { if (!s.destroyed) s.placeGroup() }
+        }
+
+        private const val SWAP_TO_COAST = "⇄"
+        private const val SWAP_TO_NOVA = "N"
+        /** How long CoastPlay may take to answer a SHOW before Nova's own window covers the driving lock. */
+        private const val COVER_AFTER_MS = 1_000L
+        private const val ALWAYS_RETRY_MS = 30_000L
+        /** The running service, to restyle its buttons when the look changes. */
+        @Volatile private var running: java.lang.ref.WeakReference<BackButtonService>? = null
+
+        /**
+         * Fisker's screen to the front on purpose (pairing a phone: only Fisker's app can confirm the code), so Nova
+         * doesn't take over again when Fisker's home appears. False when the service isn't running.
+         */
+        fun showFisker(): Boolean = running?.get()?.let { s -> s.main.post { s.openFisker() }; true } ?: false
+
+        /**
+         * CoastPlay ([pkg]) opened from inside Nova: the swap button's way (an app in Park, its drive window while
+         * driving). False when the service isn't running.
+         */
+        fun openCoastPlay(pkg: String): Boolean = running?.get()?.let { s ->
+            s.main.post { if (!s.destroyed) { s.coastPkg = pkg; s.openCoastPlay() } }; true } ?: false
+
+        /** The CoastPlay update notice (once per lock event). False when the service isn't running. */
+        fun coastUpdateNotice(): Boolean = running?.get()?.let { s -> s.main.post { if (!s.destroyed) s.showCoastNotice() }; true } ?: false
+
+        /**
+         * The dock strip's Climate and Defrost (ui/DockStrip.kt): Fisker's app to the front, as the long press does;
+         * in Park Driftwood then taps Fisker's Climate button once (FiskerClimateOpen.kt). Not in Park it taps nothing
+         * and the driver taps Climate. False when the service isn't running.
+         */
+        fun openFiskerClimate(): Boolean = running?.get()?.let { s ->
+            s.main.post { if (!s.destroyed) { if (!s.parked() || !FiskerClimateOpen.run(s) { s.openFisker() }) s.openFisker() } }; true } ?: false
+
+        /**
+         * The dock strip's FiPilot shortcut: Fisker's FiPilot page at Speed Limit Assistance (FiPilotShortcut.kt), in Park
+         * only. Driftwood never taps the switch. False when the service isn't running or the car isn't in Park.
+         */
+        fun openFiPilot(): Boolean = running?.get()?.let { s ->
+            if (!s.parked()) false else { s.main.post { if (!s.destroyed && s.parked()) FiPilotShortcut.run(s) { s.openFisker() } }; true }
+        } ?: false
+
+        /**
+         * The dock strip's Surround view and 3D view: Fisker's app to the front (as the long press does, so Driftwood
+         * stays out of its way) and, in Park, one tap on that button of Fisker's home screen (FiskerCameraTap.kt).
+         * Returns why it didn't start (shown to the owner), or null.
+         */
+        fun openFiskerCamera(t: FiskerCameraTap.Target): String? {
+            val s = running?.get()?.takeIf { !it.destroyed } ?: return "Turn on the Driftwood back button first"
+            if (!s.parked()) return "Park only"
+            val (w, h) = s.mainSize() ?: return "Fisker's ${t.what} button isn't known on this screen"
+            FiskerCameraTap.refusal(w, h, t)?.let { return it }
+            fun start() = !s.destroyed && s.parked() && FiskerCameraTap.run(s, t, w, h, open = { s.openFisker() },
+                hide = { x, y -> s.hideButtonsAt(x, y) }, fiskerClass = { s.fiskerWindowCls }, mine = { s.buttonBoxes() })
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper())
+                return if (start()) null else "Fisker's ${t.what} didn't start (Park only, or Driftwood is busy in Fisker's app)"
+            s.main.post {
+                if (!start()) {
+                    DriveLog.add("dock ${t.what}: didn't start (not in Park, or busy)")
+                    android.widget.Toast.makeText(s, "Fisker's ${t.what} didn't start", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            return null
+        }
+
+        /** Nova back to the front (the phone is paired). */
+        fun showNova(reason: String): Boolean = running?.get()?.let { s -> s.main.post { s.openNova(reason) }; true } ?: false
+
+        /**
+         * Nova to the front from the quick settings sheet over another app: the app in Park (or with the gear unknown),
+         * its drive overlay while driving is known (the car's lock covers apps then; never over the camera).
+         */
+        fun showNovaAnywhere(reason: String): Boolean = running?.get()?.let { s ->
+            s.main.post { if (!s.destroyed) { if (s.drivingKnown()) s.showOverlay() else s.openNova(reason) } }; true } ?: false
+
+        /** Whether the car's driving lock is in front (the quick settings strip stays off over it: QuickStrip.kt). */
+        fun lockShowing(): Boolean = running?.get()?.let { s -> !s.destroyed && s.lockUp } ?: false
+
+        /** The voice panel's window was just added: the floating buttons go back on top, so the mic's tap still finishes. */
+        fun raiseFloating() {
+            val s = running?.get() ?: return
+            s.main.post { if (!s.destroyed) s.raiseButtons() }
+        }
+
+        /** Whether the floating mic button is up (then Nova's top bar leaves its own mic out). */
+        fun micFloating(): Boolean = running?.get()?.let { s -> !s.destroyed && s.buttons.any { it.tag == "mic_" } } ?: false
+
+        /** Voice commands were switched on or off (Settings, Voice): the mic button follows. */
+        fun refreshVoice() {
+            val s = running?.get() ?: return
+            s.main.post { if (!s.destroyed) s.refreshMicButton() }
+        }
+
+        /** Redraws the floating buttons in the current look (Settings, Theme; Night Sky's accent each quarter hour). */
+        fun restyle() {
+            val s = running?.get() ?: return
+            s.main.post { s.buttons.forEach { v -> (v as? TextView)?.let { s.style(it, it.width.takeIf { w -> w > 0 } ?: (64 * s.resources.displayMetrics.density).toInt()) } } }
+        }
+    }
+
+    override fun onDestroy() {
+        snapAnim?.cancel(); snapAnim = null
+        if (running?.get() === this) running = null
+        DriveSide.onChange = null
+        main.removeCallbacks(watchPark)
+        main.removeCallbacks(rotationWatch)
+        main.removeCallbacks(alwaysWatch)
+        main.removeCallbacks(lockSettled)
+        DriveOverlay.needsActivity = null
+        destroyed = true
+        main.removeCallbacksAndMessages(null)                     // this service's own timers only (its own Handler)
+        runCatching { unregisterReceiver(packages) }; runCatching { unregisterReceiver(fromCoastPlay) }
+        runCatching { contentResolver.unregisterContentObserver(imeObserver) }
+        // CoastPlay's window never outlives this service; the choice is kept and restored when it starts again
+        if (coastShowing || showSent || showPending != 0) sendHide()
+        coastShowing = false; showPending = 0
+        DriveOverlay.hide(this)
+        org.oceanlive.nova.ui.VoiceOverlayWindow.uninstall()
+        QuickStrip.uninstall()
+        org.oceanlive.nova.voice.WakeListener.stop()
+        val wm = getSystemService(WindowManager::class.java)
+        buttons.forEach { b -> runCatching { wm?.removeView(b) } }
+        buttons.clear()
+        noticeView?.let { runCatching { wm?.removeView(it) } }; noticeView = null
+        super.onDestroy()
+    }
+}
+
+/** Pure: a floating button's spot moved so the whole [size] button is on a [w] x [h] screen. */
+internal fun clampSpot(x: Int, y: Int, size: Int, w: Int, h: Int): Pair<Int, Int> =
+    FloatingGroup.clampGroup(x, y, size, size, w, h)
+
+/**
+ * The mic on the floating voice button, drawn over the button's look (its background) in the look's text colour, read
+ * at each draw so a new look (restyle) applies at once.
+ */
+private class MicDrawable(private val density: Float) : android.graphics.drawable.Drawable() {
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeCap = android.graphics.Paint.Cap.ROUND
+    }
+    private val oval = android.graphics.RectF()
+
+    override fun draw(canvas: android.graphics.Canvas) {
+        val b = bounds
+        val u = minOf(b.width(), b.height()) / 24f * 0.62f            // a 24-unit icon, about 60 % of the button
+        val cx = b.exactCenterX(); val top = b.exactCenterY() - 12f * u
+        paint.color = org.oceanlive.nova.ui.Themes.current.palette.ink.toArgb()
+        paint.strokeWidth = maxOf(2f * density, 2f * u)
+        // the capsule
+        oval.set(cx - 3.5f * u, top + 2f * u, cx + 3.5f * u, top + 15f * u)
+        canvas.drawRoundRect(oval, 3.5f * u, 3.5f * u, paint)
+        // the holder: a U around the lower half
+        oval.set(cx - 7f * u, top + 4f * u, cx + 7f * u, top + 18f * u)
+        canvas.drawArc(oval, 0f, 180f, false, paint)
+        // the stem and the foot
+        canvas.drawLine(cx, top + 18f * u, cx, top + 22f * u, paint)
+        canvas.drawLine(cx - 4f * u, top + 22f * u, cx + 4f * u, top + 22f * u, paint)
+    }
+
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+}

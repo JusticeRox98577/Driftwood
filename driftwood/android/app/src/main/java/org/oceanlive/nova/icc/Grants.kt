@@ -1,0 +1,326 @@
+package org.oceanlive.nova.icc
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Process
+import android.util.Log
+import kotlin.concurrent.thread
+import org.oceanlive.nova.perf.CompilePolicy
+import org.oceanlive.nova.perf.PerfMath
+
+/**
+ * Keeps the permissions Nova was given through ADB. An update can drop them (seen on the Ocean's ICC:
+ * READ_LOGS gone after 11 -> 12), and then the battery values from Fisker's log stop. At start, if the
+ * head unit's ADB answers and READ_LOGS is missing, Nova grants them again and restarts once (a new
+ * permission's group only applies to a fresh process). At most once per app version, so it can't loop.
+ */
+object Grants {
+    private const val TAG = "Grants"
+
+    /**
+     * The setup's "Try again" (blocking): grants now, whatever was tried before, and says what Android answered if
+     * READ_LOGS is still missing. When it worked, Nova restarts once so the permission applies.
+     */
+    fun grantNow(context: Context): String? {
+        val app = context.applicationContext
+        if (!LocalAdb.available()) return "The car's ADB didn't answer."
+        val pkg = app.packageName
+        val out = StringBuilder()
+        commands(pkg).forEach { c ->
+            // the exit code too: pm grant prints nothing when it works
+            val r = runCatching { LocalAdb.exec("$c 2>&1; echo rc=$?", 20_000).trim() }.getOrElse { "failed: ${it.message}" }
+            out.append(c.substringAfterLast('.').substringAfterLast(' ')).append(": ").append(r.replace('\n', ' ')).append('\n')
+        }
+        val listed = runCatching { LocalAdb.exec("dumpsys package $pkg | grep -i 'read_logs'", 20_000).trim() }
+            .getOrElse { "failed: ${it.message}" }
+        DriveLog.add("permissions: " + out.toString().replace('\n', ' ') + "| dumpsys: " + listed.replace('\n', ' ').ifEmpty { "nothing" })
+        val granted = listed.contains("granted=true") ||
+            app.checkSelfPermission("android.permission.READ_LOGS") == PackageManager.PERMISSION_GRANTED
+        if (!granted) return "Android didn't grant it. " + out.lineSequence().firstOrNull().orEmpty().take(150) +
+            " | Android lists: " + listed.ifEmpty { "nothing" }.take(150)
+        restart(app)
+        return null
+    }
+
+    private fun commands(pkg: String) = listOf(
+        "pm grant $pkg android.permission.READ_LOGS",
+        "pm grant $pkg android.permission.DUMP",
+        "pm grant $pkg android.permission.WRITE_SECURE_SETTINGS",
+        "pm grant $pkg android.permission.PACKAGE_USAGE_STATS",
+        "pm grant $pkg android.permission.ACCESS_FINE_LOCATION",
+        "pm grant $pkg android.permission.ACCESS_COARSE_LOCATION",
+        "pm grant $pkg $PHONE",
+        "cmd notification allow_listener $pkg/org.oceanlive.nova.media.MediaListener",
+    )
+
+    /** Back in a second as a fresh process, so a new permission (or freshly compiled code) applies. */
+    private fun restart(app: Context) {
+        val launch = app.packageManager.getLaunchIntentForPackage(app.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return
+        val pi = PendingIntent.getActivity(app, 7, launch, PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        app.getSystemService(AlarmManager::class.java)?.set(AlarmManager.RTC, System.currentTimeMillis() + 1500, pi)
+        Process.killProcess(Process.myPid())
+    }
+
+    /** The microphone, for voice commands (voice/VoiceEngine.kt). Needs no restart: Android checks it per recording. */
+    const val MIC = "android.permission.RECORD_AUDIO"
+
+    fun micGranted(context: Context) = context.checkSelfPermission(MIC) == PackageManager.PERMISSION_GRANTED
+
+    /** The phone's call state, granted with the microphone: Nova leaves the microphone mute alone during a call. */
+    const val PHONE = "android.permission.READ_PHONE_STATE"
+
+    fun phoneGranted(context: Context) = context.checkSelfPermission(PHONE) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Grants the microphone over the car's ADB (blocking: off the main thread). Returns null when it worked, or why not.
+     * Used by the setup's Permissions step, Settings, Voice and [ensureMic].
+     */
+    fun grantMic(context: Context): String? {
+        val app = context.applicationContext
+        if (micGranted(app) && phoneGranted(app)) return null
+        if (!runCatching { LocalAdb.available() }.getOrDefault(false)) return if (micGranted(app)) null else "The car's ADB didn't answer."
+        // the call state is best effort: only the microphone's answer is reported
+        if (!phoneGranted(app)) runCatching { LocalAdb.exec("pm grant ${app.packageName} $PHONE", 20_000) }
+        if (micGranted(app)) return null
+        val out = runCatching { LocalAdb.exec("pm grant ${app.packageName} $MIC 2>&1", 20_000).trim() }.getOrElse { it.message.orEmpty() }
+        DriveLog.add("microphone: " + out.ifEmpty { "granted" })
+        org.oceanlive.nova.voice.VoiceEngine.refresh(app)
+        return if (micGranted(app)) null else "Android didn't grant it" + (if (out.isNotEmpty()) ": ${out.take(200)}" else ".")
+    }
+
+    /**
+     * At start: voice commands are on (the owner switched them on) but the microphone isn't granted (a Nova from before voice, or an update that
+     * dropped it): grant it, at most once per app version, without restarting Nova.
+     */
+    fun ensureMic(context: Context) {
+        val app = context.applicationContext
+        if ((micGranted(app) && phoneGranted(app)) || !org.oceanlive.nova.ui.VoicePrefs.enabled(app)) return
+        val prefs = app.getSharedPreferences("grants", Context.MODE_PRIVATE)
+        val version = runCatching { @Suppress("DEPRECATION") app.packageManager.getPackageInfo(app.packageName, 0).versionCode.toString() }.getOrDefault("?")
+        if (prefs.getString("micTried", null) == version) return
+        thread(name = "grant-mic", isDaemon = true) {
+            if (!runCatching { LocalAdb.available() }.getOrDefault(false)) return@thread
+            prefs.edit().putString("micTried", version).apply()
+            grantMic(app)
+        }
+    }
+
+    fun ensure(context: Context) {
+        val app = context.applicationContext
+        if (app.checkSelfPermission("android.permission.READ_LOGS") == PackageManager.PERMISSION_GRANTED) return
+        val prefs = app.getSharedPreferences("grants", Context.MODE_PRIVATE)
+        val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName + "/" +
+            @Suppress("DEPRECATION") app.packageManager.getPackageInfo(app.packageName, 0).versionCode }.getOrDefault("?")
+        if (prefs.getString("tried", null) == version) return
+        thread(name = "grants", isDaemon = true) {
+            if (!LocalAdb.available()) return@thread
+            prefs.edit().putString("tried", version).commit()
+            commands(app.packageName).forEach { c -> runCatching { LocalAdb.exec(c, 20_000) }.onFailure { Log.i(TAG, "$c: ${it.message}") } }
+            restart(app)
+        }
+    }
+
+    /**
+     * Frees memory once per car start, in Park: closes the background processes of the apps the owner installed
+     * (`am kill` per third-party app, which Android only does where it is safe: nothing on screen or playing).
+     * Never Fisker's, Harman's, TomTom's, Bluetooth or Android's own processes: the old `am kill-all` closed Fisker's
+     * navigation and voice services too, which made Fisker's app crash and the car's Bluetooth restart (owner's car,
+     * 2026-12-08). Settings, Nova while driving, can turn it off.
+     */
+    fun freeMemoryOnStart(context: Context) {
+        val p = context.applicationContext.getSharedPreferences("nova", Context.MODE_PRIVATE)
+        if (!p.getBoolean("freeMemoryOnStart", true)) return
+        val parked = org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
+        val boot = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()
+        if (!shouldFreeMemory(parked, p.getLong("freedBoot", 0), boot)) return
+        p.edit().putLong("freedBoot", boot).apply()
+        thread(name = "free-memory", isDaemon = true) {
+            if (runCatching { LocalAdb.available() }.getOrDefault(false)) runCatching { LocalAdb.exec(freeMemoryCommand(context.packageName), 60_000) }
+        }
+    }
+
+    /** Pure: in Park, and not yet done since this car start ([lastBoot] within 10 s of [boot] is the same start). */
+    fun shouldFreeMemory(parked: Boolean, lastBoot: Long, boot: Long): Boolean = parked && kotlin.math.abs(boot - lastBoot) > 10_000
+
+    /** Pure: the shell command: `am kill` for every app the owner installed, except Nova and the voice (eSpeak). */
+    fun freeMemoryCommand(nova: String): String =
+        "for p in \$(pm list packages -3 | cut -d: -f2); do case \"\$p\" in $nova|com.reecedunn.espeak) ;; *) am kill \"\$p\";; esac; done"
+
+    /** Where the detached compile writes its output on the head unit (shell user's temp folder). */
+    private const val COMPILE_LOG = "/data/local/tmp/nova-compile.txt"
+
+    /**
+     * Pure: the shell command that compiles [pkg] fully ahead of time, detached, so it needs no open ADB command. All
+     * three of its streams are moved off the ADB connection (stdin too): on Android 8 the shell gives the command the
+     * connection as stdin, stdout and stderr, and a background command holding any of them keeps the ADB command open
+     * until the compile ends, so the start would time out.
+     */
+    fun compileCommand(pkg: String): String = "nohup cmd package compile -m speed $pkg </dev/null >$COMPILE_LOG 2>&1 &"
+
+    /**
+     * Compiles Nova fully ahead of time once per version, and makes it count (docs/speed-plan.md, item 1). Android 8
+     * otherwise compiles an app bit by bit over days, so right after an update Nova runs partly interpreted.
+     *  - Waits until the car has been parked (or standing still with no gear known) for 3 minutes without a break.
+     *  - Starts `cmd package compile -m speed` detached and reads Android's own compile state every 30 s until it
+     *    says `speed` (not "Success" from a command left waiting): the one ADB connection ([LocalAdb.exec] is
+     *    synchronized) stays free for everything else meanwhile, and no time-out can lose the result. No `-f`: a
+     *    fresh install is at a lower filter, so this compiles; a repeat on an already compiled app is a quick no-op.
+     *  - Android only uses the new code in a new process, and Nova (the home screen) rarely ends, so it then
+     *    restarts once, parked and with the screen left alone for 2 minutes ([CompilePolicy.mayRestart]: Home blinks
+     *    back within a few seconds, nothing playing or recording is cut off); a car start that ends the process
+     *    first does the same job.
+     * The time it took is logged (tag Grants and the drive log) and kept for Settings, Developer tools, Performance.
+     */
+    fun compileOncePerVersion(context: Context) {
+        val app = context.applicationContext
+        val p = app.getSharedPreferences("nova", Context.MODE_PRIVATE)
+        @Suppress("DEPRECATION") val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionCode }.getOrDefault(0)
+        synchronized(this) {
+            if (p.getInt("compiledVersion", -1) == version || compiling) return
+            compiling = true
+        }
+        thread(name = "compile", isDaemon = true, priority = Thread.MIN_PRIORITY) {
+            try {
+                // the car must stand for CompilePolicy.QUIET_MS without a break (checked every 15 s), not just read P once
+                var stillSince = 0L
+                while (true) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val still = CompilePolicy.stillNow(parkedNow(), gearKnown(), speedKmh())
+                    if (!still) stillSince = 0L else if (stillSince == 0L) stillSince = now
+                    if (CompilePolicy.mayStart(p.getInt("compiledVersion", -1), version, parkedNow(), gearKnown(), speedKmh(),
+                            if (stillSince == 0L) 0L else now - stillSince)) break
+                    Thread.sleep(15_000)
+                }
+                if (!runCatching { LocalAdb.available() }.getOrDefault(false)) return@thread
+                val result = compileNow(app)
+                if (!result.done) return@thread
+                p.edit().putInt("compiledVersion", version).apply()
+                // nothing new to load when Android had already compiled it before this process started
+                if (result.ran) restartWhenSafe(app)
+            } finally { compiling = false }
+        }
+    }
+
+    @Volatile var compiling = false
+        private set
+
+    /**
+     * The Performance panel's "Compile now": only in Park (the compile loads the car's computer for minutes) and never
+     * alongside the automatic one ([compiling]). Blocking; off the main thread.
+     */
+    fun compileFromPanel(context: Context): CompileResult {
+        if (!parkedNow()) return CompileResult(false, false, 0, "only in Park")
+        synchronized(this) {
+            if (compiling) return CompileResult(false, false, 0, "a compile is already running")
+            compiling = true
+        }
+        try { return compileNow(context) } finally { compiling = false }
+    }
+
+    /** What a compile did: [done] Android reports `speed` now; [ran] Nova started the compile (it wasn't already). */
+    data class CompileResult(val done: Boolean, val ran: Boolean, val seconds: Long, val note: String)
+
+    /**
+     * Compiles now (blocking, minutes at most; off the main thread). Also the Performance panel's "Compile now". Saves
+     * the outcome in prefs ("compileNote") for the panel.
+     */
+    fun compileNow(context: Context): CompileResult {
+        val app = context.applicationContext
+        val pkg = app.packageName
+        val p = app.getSharedPreferences("nova", Context.MODE_PRIVATE)
+        // only Nova's few lines of the dump (polled every 30 s; the whole dump lists every app on the car)
+        fun state() = runCatching { LocalAdb.exec("dumpsys package dexopt | grep -F -A12 '[$pkg]'", 30_000) }.getOrDefault("")
+        val before = PerfMath.compileFilter(state(), pkg)
+        if (PerfMath.fullyCompiled(before)) return CompileResult(true, false, 0, "already compiled ($before)").also { save(p, it) }
+        val started = android.os.SystemClock.elapsedRealtime()
+        runCatching { LocalAdb.exec(compileCommand(pkg), 15_000, retry = false) }
+            .onFailure { return CompileResult(false, false, 0, "couldn't start: ${it.message}").also { r -> save(p, r) } }
+        var filter: String? = before
+        // up to 20 minutes: the plan's guess for the Atom is 0.5 to 3+ minutes; nobody has measured it yet
+        for (i in 0 until 40) {
+            Thread.sleep(30_000)
+            filter = PerfMath.compileFilter(state(), pkg)
+            if (PerfMath.fullyCompiled(filter)) break
+            val out = runCatching { LocalAdb.exec("cat $COMPILE_LOG 2>/dev/null", 10_000) }.getOrDefault("")
+            if (out.contains("Failure") || out.contains("Error")) { filter = null; break }
+        }
+        val secs = (android.os.SystemClock.elapsedRealtime() - started) / 1000
+        val done = PerfMath.fullyCompiled(filter)
+        val r = CompileResult(done, done, secs, if (done) "compiled to $filter in $secs s (was ${before ?: "?"})" else "not finished after $secs s (now ${filter ?: "?"})")
+        Log.i(TAG, "compile: ${r.note}")
+        DriveLog.add("compile: ${r.note}")
+        save(p, r)
+        return r
+    }
+
+    private fun save(p: android.content.SharedPreferences, r: CompileResult) =
+        p.edit().putString("compileNote", r.note).putLong("compileAt", System.currentTimeMillis()).apply()
+
+    /**
+     * Restarts Nova once, at the first moment [CompilePolicy.mayRestart] allows (checked every 30 s, given up after
+     * 12 hours: by then the car has normally been switched off and Nova started fresh anyway).
+     */
+    private fun restartWhenSafe(app: Context) {
+        val until = android.os.SystemClock.elapsedRealtime() + 12 * 3600_000L
+        while (android.os.SystemClock.elapsedRealtime() < until) {
+            Thread.sleep(30_000)
+            val v = org.oceanlive.nova.Hub.state.value.vehicle
+            val ok = CompilePolicy.mayRestart(
+                parked = org.oceanlive.nova.car.Driving.parked(v),
+                novaInFront = org.oceanlive.nova.update.NovaFront.activityResumed,
+                idleMs = android.os.SystemClock.elapsedRealtime() - org.oceanlive.nova.perf.Perf.lastTouchAt,
+                dashcamRecording = org.oceanlive.nova.dashcam.DashcamRecorder.recordingNow,
+                overlayShowing = DriveOverlay.showing,
+                guiding = org.oceanlive.nova.nav.NavSession.ui.value.guidance != null,
+                voiceOpen = org.oceanlive.nova.ui.VoiceUi.panel.value.open,
+                installing = org.oceanlive.nova.update.InstallCenter.jobs.value.isNotEmpty(),
+                audioPlaying = org.oceanlive.nova.bb.InApp.playing,
+            )
+            if (ok) {
+                DriveLog.add("compile: restarting once to use the compiled code")
+                Log.i(TAG, "restarting to use the compiled code")
+                restart(app)
+                return
+            }
+        }
+    }
+
+    private fun parkedNow() = org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
+    private fun gearKnown() = org.oceanlive.nova.Hub.state.value.vehicle?.gear.let { it != null && it != org.oceanlive.nova.link.Gear.UNKNOWN }
+    private fun speedKmh(): Double? = org.oceanlive.nova.Hub.state.value.vehicle?.speedKmh
+
+    /** Fisker's voice engines (Amazon Polly, Alexa's) refuse every other app; an app that speaks then crashes at start. */
+    private val LOCKED_VOICES = setOf("com.aws.pollyttsengine", "com.tomtom.ivi.fisker.product.fiskerapp")
+    /** Free voice engines other apps may use, best first (from the Store). */
+    val FREE_VOICES = listOf("com.reecedunn.espeak", "com.github.olga_yakovleva.rhvoice.android")
+
+    /** Engines any app may use: when one of these is the default, the owner's choice stays. */
+    private val OPEN_VOICES = FREE_VOICES.toSet() + "com.google.android.tts"
+
+    /**
+     * Pure: the voice engine to make the default, or null to leave it. Fisker's cars ship different locked engines by
+     * software version (Polly on 2.2/2.6, others on 2.0), so: switch whenever the default isn't an engine other apps can
+     * use (and is still installed), and a free one is.
+     */
+    fun voiceToUse(current: String?, installed: Set<String>): String? =
+        if (current != null && current in OPEN_VOICES && (current in installed || current !in FREE_VOICES)) null
+        else FREE_VOICES.firstOrNull { it in installed }
+
+    /**
+     * Makes a free voice engine the default when Fisker's locked one is (otherwise navigation apps like Organic Maps and
+     * ABRP crash at start). Runs at start; cheap when nothing needs changing.
+     */
+    fun ensureVoice(context: Context) {
+        val app = context.applicationContext
+        val current = android.provider.Settings.Secure.getString(app.contentResolver, "tts_default_synth")
+        val installed = FREE_VOICES.filter { runCatching { app.packageManager.getPackageInfo(it, 0) }.isSuccess }.toSet()
+        val pick = voiceToUse(current, installed) ?: return
+        thread(name = "voice", isDaemon = true) {
+            if (runCatching { LocalAdb.available() }.getOrDefault(false))
+                runCatching { LocalAdb.exec("settings put secure tts_default_synth $pick", 15_000) }
+        }
+    }
+}

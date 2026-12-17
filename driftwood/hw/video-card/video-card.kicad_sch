@@ -1,0 +1,178 @@
+(kicad_sch
+	(version 20250114)
+	(generator "nova-gen")
+	(generator_version "10.0")
+	(uuid "89f80a96-23a2-503b-8f86-9f3db7fca7d3")
+	(paper "A3")
+	(title_block
+		(title "Ocean Live Nova video card (universal FPD-Link III interposer)")
+		(company "Ocean Live")
+		(rev "A")
+	)
+	(lib_symbols)
+	(sheet
+		(at 30 40)
+		(size 55 25)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "31861052-2b8b-554f-97e1-8798d3155106")
+		(property "Sheetname" "Interface to the Nova Core (J11) and power"
+			(at 30 39.3 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "interface.kicad_sch"
+			(at 30 65.6 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "video-card"
+				(path "/89f80a96-23a2-503b-8f86-9f3db7fca7d3"
+					(page "2")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 100 40)
+		(size 55 25)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "902b1c76-bf92-5d78-a8e5-4ccfedc553cc")
+		(property "Sheetname" "FPD-Link III: DS90UB940N on the ICC side, DS90UB941AS to the display"
+			(at 100 39.3 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "serdes.kicad_sch"
+			(at 100 65.6 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "video-card"
+				(path "/89f80a96-23a2-503b-8f86-9f3db7fca7d3"
+					(page "3")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 170 40)
+		(size 55 25)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "ea01b7ac-4c48-5eb7-a3af-a4205a7af921")
+		(property "Sheetname" "HSD connectors, bypass and takeover relays"
+			(at 170 39.3 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "relays.kicad_sch"
+			(at 170 65.6 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "video-card"
+				(path "/89f80a96-23a2-503b-8f86-9f3db7fca7d3"
+					(page "4")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 240 40)
+		(size 55 25)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "2d165d09-6fb6-56a9-9759-cde34ea3a1c9")
+		(property "Sheetname" "Card MCU, DIP switch, display wake line (#28), USB HID to the SMARC"
+			(at 240 39.3 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "mcu.kicad_sch"
+			(at 240 65.6 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "video-card"
+				(path "/89f80a96-23a2-503b-8f86-9f3db7fca7d3"
+					(page "5")
+				)
+			)
+		)
+	)
+	(sheet_instances
+		(path "/"
+			(page "1")
+		)
+	)
+)

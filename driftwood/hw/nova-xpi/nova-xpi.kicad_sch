@@ -1,0 +1,258 @@
+(kicad_sch
+	(version 20250114)
+	(generator "nova-gen")
+	(generator_version "10.0")
+	(uuid "89f80a96-23a2-503b-8f86-9f3db7fca7d3")
+	(paper "A3")
+	(title_block
+		(title "Ocean Live Nova Box add-on (XPI-3576)")
+		(company "Ocean Live")
+		(rev "A")
+	)
+	(lib_symbols)
+	(sheet
+		(at 30 40)
+		(size 55 25)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "9d94d060-2e47-576c-8398-0f8ed70580e0")
+		(property "Sheetname" "Power: 12 V in, switched 12 V to the XPI-3576, always-on 3.3 V"
+			(at 30 39.3 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "power.kicad_sch"
+			(at 30 65.6 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "nova-xpi"
+				(path "/89f80a96-23a2-503b-8f86-9f3db7fca7d3"
+					(page "2")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 100 40)
+		(size 55 25)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "3dfb86d2-3cf8-5115-9d62-1af8497fa6b3")
+		(property "Sheetname" "Supervisor: on with the car, clean shutdown, off under 100 uA"
+			(at 100 39.3 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "supervisor.kicad_sch"
+			(at 100 65.6 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "nova-xpi"
+				(path "/89f80a96-23a2-503b-8f86-9f3db7fca7d3"
+					(page "3")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 170 40)
+		(size 55 25)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "33440751-550c-5a02-b7e7-7d8f6a71bcac")
+		(property "Sheetname" "XPI-3576 40-pin header"
+			(at 170 39.3 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "header.kicad_sch"
+			(at 170 65.6 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "nova-xpi"
+				(path "/89f80a96-23a2-503b-8f86-9f3db7fca7d3"
+					(page "4")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 240 40)
+		(size 55 25)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "14580454-a1b6-5713-b941-a1cc12bfdfd2")
+		(property "Sheetname" "CAN: four channels, any bus, CAN FD to 5 Mbit/s"
+			(at 240 39.3 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "can.kicad_sch"
+			(at 240 65.6 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "nova-xpi"
+				(path "/89f80a96-23a2-503b-8f86-9f3db7fca7d3"
+					(page "5")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 30 80)
+		(size 55 25)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "ef37cc40-fb9e-55d0-96f6-637f96d98672")
+		(property "Sheetname" "UWB: Qorvo DWM3001C (CoastKey)"
+			(at 30 79.3 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "uwb.kicad_sch"
+			(at 30 105.6 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "nova-xpi"
+				(path "/89f80a96-23a2-503b-8f86-9f3db7fca7d3"
+					(page "6")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 100 80)
+		(size 55 25)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "762d932a-ff43-5cfa-847b-1272051e4c44")
+		(property "Sheetname" "Mounting holes"
+			(at 100 79.3 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "mech.kicad_sch"
+			(at 100 105.6 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "nova-xpi"
+				(path "/89f80a96-23a2-503b-8f86-9f3db7fca7d3"
+					(page "7")
+				)
+			)
+		)
+	)
+	(sheet_instances
+		(path "/"
+			(page "1")
+		)
+	)
+)

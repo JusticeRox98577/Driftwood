@@ -1,0 +1,76 @@
+pin,signal,notes
+1,CONFIG_3,"EM05-G CONFIG strap (read by host, optional); EM05-G name: CONFIG_3; EM05-G: not connected internally (NC)"
+2,3.3V,"EM05-G USES; EM05-G name: VCC; 3.3V rail; EM05-G VCC 3.135-4.4 V, supply >=2 A; bulk 220 uF + 1 uF/100 nF/33 pF/10 pF near pins, 4.7 V TVS (ref design)"
+3,GND,EM05-G USES; EM05-G name: GND
+4,3.3V,EM05-G USES; EM05-G name: VCC; same as pin 2
+5,GND,EM05-G USES; EM05-G name: GND
+6,FULL_CARD_POWER_OFF#,"EM05-G USES (connect); EM05-G name: FULL_CARD_POWER_OFF#; host GPIO; H=on, L=off; internal 100k PD; VIH 1.19-4.4 V so 1.8 V or 3.3 V GPIO OK; assert >=30 ms after VCC stable"
+7,USB_D+,EM05-G USES (connect); EM05-G name: USB_DP; USB 2.0 HS D+; 90 ohm diff; test point recommended
+8,W_DISABLE1#,"EM05-G USES (connect); EM05-G name: W_DISABLE1#; airplane mode, active low, OD-type input pulled up by module; ref design adds 10k PU to host IO rail (1.8/3.3 V)"
+9,USB_D-,EM05-G USES (connect); EM05-G name: USB_DM; USB 2.0 HS D-; 90 ohm diff
+10,LED_1# (GPIO_9),"EM05-G USES (connect); EM05-G name: WWAN_LED#; open drain, active low, sinks up to 9 mA; LED + 330R to VCC"
+11,GND,EM05-G USES; EM05-G name: GND
+12,KEY (no contact),"Key B notch: positions 12-19 removed (odd 13,15,17,19 top row; even 12,14,16,18 bottom row). Socket has 67 contacts."
+13,KEY (no contact),"Key B notch: positions 12-19 removed (odd 13,15,17,19 top row; even 12,14,16,18 bottom row). Socket has 67 contacts."
+14,KEY (no contact),"Key B notch: positions 12-19 removed (odd 13,15,17,19 top row; even 12,14,16,18 bottom row). Socket has 67 contacts."
+15,KEY (no contact),"Key B notch: positions 12-19 removed (odd 13,15,17,19 top row; even 12,14,16,18 bottom row). Socket has 67 contacts."
+16,KEY (no contact),"Key B notch: positions 12-19 removed (odd 13,15,17,19 top row; even 12,14,16,18 bottom row). Socket has 67 contacts."
+17,KEY (no contact),"Key B notch: positions 12-19 removed (odd 13,15,17,19 top row; even 12,14,16,18 bottom row). Socket has 67 contacts."
+18,KEY (no contact),"Key B notch: positions 12-19 removed (odd 13,15,17,19 top row; even 12,14,16,18 bottom row). Socket has 67 contacts."
+19,KEY (no contact),"Key B notch: positions 12-19 removed (odd 13,15,17,19 top row; even 12,14,16,18 bottom row). Socket has 67 contacts."
+20,GPIO_5 (AUDIO_0),"EM05-G pin present but not needed here; EM05-G name: PCM_CLK; PCM audio, 1.8 V; unused - leave open"
+21,CONFIG_0,"EM05-G CONFIG strap (read by host, optional); EM05-G name: CONFIG_0; EM05-G: connected to GND internally"
+22,GPIO_6 (AUDIO_1),"EM05-G pin present but not needed here; EM05-G name: PCM_DIN; PCM audio, 1.8 V; unused - leave open"
+23,GPIO_11 (WAKE_ON_WWAN#),EM05-G USES (connect); EM05-G name: WOWWAN#; open drain wake to host (1 s low pulse on URC); needs host pull-up (ref: 10k to VCC_IO_AP)
+24,GPIO_7 (AUDIO_2),EM05-G pin present but not needed here; EM05-G name: VDDIO_1V8/PCM_DOUT; PCM out / 1.8 V IO rail; leave open
+25,DPR,"EM05-G pin present but not needed here; EM05-G name: DPR; dynamic power reduction input, internal PU (high by default); leave open if unused"
+26,GPIO_10 (W_DISABLE2#),"EM05-G pin present but not needed here; EM05-G name: W_DISABLE2#; GNSS disable, active low; GNSS not needed - may leave open or pull up 10k"
+27,GND,EM05-G USES; EM05-G name: GND
+28,GPIO_8 (AUDIO_3),"EM05-G pin present but not needed here; EM05-G name: PCM_SYNC; PCM audio, 1.8 V; unused - leave open"
+29,PERn1 / USB3.x_Rx- / SSIC-TxN,"EM05-G: not used; EM05-G name: NC; Quectel EM05 HDG lists this Socket-2 pin with its SSIC name (module perspective); PCIe/USB3 alternate names are from memory of the PCI-SIG table (host perspective), not verified against the spec PDF"
+30,UIM_RESET,EM05-G USES (connect); EM05-G name: USIM1_RST; to SIM holder via 22R
+31,PERp1 / USB3.x_Rx+ / SSIC-TxP,"EM05-G: not used; EM05-G name: NC; Quectel EM05 HDG lists this Socket-2 pin with its SSIC name (module perspective); PCIe/USB3 alternate names are from memory of the PCI-SIG table (host perspective), not verified against the spec PDF"
+32,UIM_CLK,EM05-G USES (connect); EM05-G name: USIM1_CLK; to SIM holder via 22R
+33,GND,EM05-G USES; EM05-G name: GND
+34,UIM_DATA,EM05-G USES (connect); EM05-G name: USIM1_DATA; to SIM holder via 22R
+35,PETn1 / USB3.x_Tx- / SSIC-RxN,"EM05-G: not used; EM05-G name: NC; Quectel EM05 HDG lists this Socket-2 pin with its SSIC name (module perspective); PCIe/USB3 alternate names are from memory of the PCI-SIG table (host perspective), not verified against the spec PDF"
+36,UIM_PWR,EM05-G USES (connect); EM05-G name: USIM1_VDD; SIM holder VCC (1.8/3.0 V)
+37,PETp1 / USB3.x_Tx+ / SSIC-RxP,"EM05-G: not used; EM05-G name: NC; Quectel EM05 HDG lists this Socket-2 pin with its SSIC name (module perspective); PCIe/USB3 alternate names are from memory of the PCI-SIG table (host perspective), not verified against the spec PDF"
+38,DEVSLP (N/C for WWAN),EM05-G: not used; EM05-G name: NC
+39,GND,EM05-G USES; EM05-G name: GND
+40,GPIO_0 (SIM_DETECT_2 / GNSS_SCL),EM05-G pin present but not needed here; EM05-G name: USIM2_DET; (U)SIM2 detect; SIM2 defaults to internal eSIM - leave open
+41,PERn0 / SATA-B+,EM05-G: not used; EM05-G name: NC
+42,GPIO_1 (UIM2_DATA / GNSS_SDA),EM05-G pin present but not needed here; EM05-G name: USIM2_DATA; SIM2/eSIM - leave open
+43,PERp0 / SATA-B-,EM05-G: not used; EM05-G name: NC
+44,GPIO_2 (UIM2_CLK / GNSS_IRQ),EM05-G pin present but not needed here; EM05-G name: USIM2_CLK; SIM2/eSIM - leave open
+45,GND,EM05-G USES; EM05-G name: GND
+46,GPIO_3 (UIM2_RESET / SYSCLK),EM05-G pin present but not needed here; EM05-G name: USIM2_RST; SIM2/eSIM - leave open
+47,PETn0 / SATA-A-,EM05-G: not used; EM05-G name: NC
+48,GPIO_4 (UIM2_PWR / TX_BLANKING),EM05-G pin present but not needed here; EM05-G name: USIM2_VDD; SIM2/eSIM - leave open
+49,PETp0 / SATA-A+,EM05-G: not used; EM05-G name: NC
+50,PERST#,EM05-G: not used; EM05-G name: NC
+51,GND,EM05-G USES; EM05-G name: GND
+52,CLKREQ#,EM05-G: not used; EM05-G name: NC
+53,REFCLKn,EM05-G: not used; EM05-G name: NC
+54,PEWAKE#,EM05-G: not used; EM05-G name: NC
+55,REFCLKp,EM05-G: not used; EM05-G name: NC
+56,RFU (MIPI RFFE SCLK),EM05-G pin present but not needed here; EM05-G name: RFFE_CLK; MIPI RFFE (external antenna tuner); leave open
+57,GND,EM05-G USES; EM05-G name: GND
+58,RFU (MIPI RFFE SDATA),EM05-G pin present but not needed here; EM05-G name: RFFE_DATA; MIPI RFFE; leave open
+59,ANTCTL0,EM05-G pin present but not needed here; EM05-G name: ANTCTL0; antenna control out; leave open
+60,COEX3,EM05-G: not used; EM05-G name: NC (HDG V1.0.0 prelim: WLAN_PA_EN)
+61,ANTCTL1,EM05-G pin present but not needed here; EM05-G name: ANTCTL1; antenna control out; leave open
+62,COEX2 (COEX_RXD),EM05-G pin present but not needed here; EM05-G name: COEX_RXD; LTE/WLAN coex; leave open
+63,ANTCTL2,EM05-G pin present but not needed here; EM05-G name: ANTCTL2; antenna control out; leave open
+64,COEX1 (COEX_TXD),EM05-G pin present but not needed here; EM05-G name: COEX_TXD; LTE/WLAN coex; leave open
+65,ANTCTL3,EM05-G pin present but not needed here; EM05-G name: ANTCTL3; antenna control out; leave open
+66,SIM_DETECT,"EM05-G USES (connect); EM05-G name: USIM1_DET; SIM1 card detect input, internal PU (EM05-G HDG: DI,PU; 1.8 V domain per original EM05 HDG); ref design: normally-closed SIM holder, high = card present; do NOT pull to 3.3 V"
+67,RESET#,"EM05-G USES (connect); EM05-G name: RESET#; active low reset, internal PU (1.8 V domain per original EM05 HDG; EM05-G HDG: DI,PU); drive with open-collector NPN (ref: DTC043ZEB); low pulse 150-460 ms; <47 pF on pin"
+68,SUSCLK (32 kHz),EM05-G: not used; EM05-G name: NC (HDG V1.0.0 prelim: ANT_CONFIG)
+69,CONFIG_1,"EM05-G CONFIG strap (read by host, optional); EM05-G name: CONFIG_1; EM05-G: connected to GND internally"
+70,3.3V,EM05-G USES; EM05-G name: VCC; same as pin 2
+71,GND,EM05-G USES; EM05-G name: GND
+72,3.3V,EM05-G USES; EM05-G name: VCC; same as pin 2
+73,GND,EM05-G USES; EM05-G name: GND
+74,3.3V,EM05-G USES; EM05-G name: VCC; same as pin 2
+75,CONFIG_2,"EM05-G CONFIG strap (read by host, optional); EM05-G name: CONFIG_2; EM05-G: not connected internally (NC)"

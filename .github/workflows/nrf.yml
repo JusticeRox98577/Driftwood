@@ -1,0 +1,76 @@
+name: nRF9151
+
+on:
+  push:
+    branches: [main]
+    paths: ['driftwood/fw/nrf/**', 'driftwood/fw/boot/**', 'driftwood/fw/lib/**', 'driftwood/light/firmware/**', '.github/workflows/nrf.yml']
+
+# One run per branch at a time: a newer push cancels the older run (saves Actions minutes).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Driftwood
+      - name: Light logic host tests (light/firmware)
+        run: python3 Driftwood/driftwood/light/firmware/tests/run_tests.py
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends device-tree-compiler gperf ninja-build cmake
+          python3 -m venv ~/venv
+          ~/venv/bin/pip install west pymonocypher
+          wget -q https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v0.17.4/zephyr-sdk-0.17.4_linux-x86_64_minimal.tar.xz
+          tar xf zephyr-sdk-0.17.4_linux-x86_64_minimal.tar.xz -C ~
+          cd ~/zephyr-sdk-0.17.4
+          wget -q https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v0.17.4/toolchain_linux-x86_64_arm-zephyr-eabi.tar.xz
+          tar xf toolchain_linux-x86_64_arm-zephyr-eabi.tar.xz
+      - name: nRF Connect SDK
+        run: |
+          source ~/venv/bin/activate
+          west init -m https://github.com/nrfconnect/sdk-nrf --mr v3.3.5 ncs
+          cd ncs
+          west config manifest.project-filter -- '-.*,+nrf,+zephyr,+nrfxlib,+hal_nordic,+cmsis,+cmsis_6,+mbedtls,+oberon-psa-crypto,+trusted-firmware-m,+tf-m-tests,+psa-arch-tests,+zcbor,+segger,+tinycrypt,+mcuboot,+cjson'
+          west update --narrow -o=--depth=1
+          pip install -r zephyr/scripts/requirements-base.txt -r nrf/scripts/requirements-build.txt
+      - name: Build both bootloaders, the SuperNova build and the Light build; sign with a throwaway development key
+        run: |
+          source ~/venv/bin/activate
+          # a fresh development key pair on every run (nothing secret is in the repository); the bootloader build
+          # picks up driftwood/fw/boot/keys/dev-owner.pub and dev-lease.pub by default
+          python3 Driftwood/driftwood/fw/tools/novaboot.py keygen Driftwood/driftwood/fw/boot/keys/dev-owner
+          python3 Driftwood/driftwood/fw/tools/novaboot.py keygen Driftwood/driftwood/fw/boot/keys/dev-lease
+          cd ncs
+          export ZEPHYR_BASE=$PWD/zephyr ZEPHYR_TOOLCHAIN_VARIANT=zephyr ZEPHYR_SDK_INSTALL_DIR=$HOME/zephyr-sdk-0.17.4
+          west build --no-sysbuild -b nrf9151dk/nrf9151 ../Driftwood/driftwood/fw/boot -d build-boot
+          west build -b nrf9151dk/nrf9151/ns ../Driftwood/driftwood/fw/nrf -d build-nrf
+          west build --no-sysbuild -b nrf9151dk/nrf9151 ../Driftwood/driftwood/fw/boot -d build-boot-light -- -DFILE_SUFFIX=light
+          west build -b nrf9151dk/nrf9151/ns ../Driftwood/driftwood/fw/nrf -d build-light -- -DFILE_SUFFIX=light -DPM_STATIC_YML_FILE=pm_static_light.yml
+          # The owner-only dev TX build compiles (docs/light-tx-dev.md). Build check only, never uploaded; the
+          # key is the public RFC 8032 test vector, not anyone's dev key.
+          west build -b nrf9151dk/nrf9151/ns ../Driftwood/driftwood/fw/nrf -d build-light-tx -- -DFILE_SUFFIX=light \
+            -DPM_STATIC_YML_FILE=pm_static_light.yml -DEXTRA_CONF_FILE="light_research.conf;light_tx.conf" \
+            -DCONFIG_OL_LIGHT_TX_PUBKEY=\"d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a\"
+          python3 ../Driftwood/driftwood/fw/tools/novaboot.py sign --key ../Driftwood/driftwood/fw/boot/keys/dev-owner.key \
+            --target nrf --version 0.0.0 build-nrf/merged.hex build-nrf/nrf-test-signed.nova
+          python3 ../Driftwood/driftwood/fw/tools/novaboot.py sign --key ../Driftwood/driftwood/fw/boot/keys/dev-owner.key \
+            --target nrf --version "$(awk '/MAJOR/{a=$3}/MINOR/{b=$3}/PATCHLEVEL/{c=$3}END{print a"."b"."c}' ../Driftwood/driftwood/fw/nrf/VERSION)" \
+            build-light/merged.hex build-light/light-test-signed.nova
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nrf9151
+          path: |
+            ncs/build-boot/zephyr/zephyr.hex
+            ncs/build-nrf/merged.hex
+            ncs/build-nrf/nrf-test-signed.nova
+            ncs/build-boot-light/zephyr/zephyr.hex
+            ncs/build-light/merged.hex
+            ncs/build-light/light-test-signed.nova
+            ncs/build-light/nrf/zephyr/zephyr.elf
+            ncs/build-light/nrf/tfm/bin/tfm_s.elf
+            ncs/build-boot-light/zephyr/zephyr.elf

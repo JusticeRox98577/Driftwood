@@ -1,0 +1,75 @@
+package org.oceanlive.nova.car
+
+import org.oceanlive.nova.link.Gear
+
+/**
+ * Whether the car is KNOWN to be driving, for anything that covers or closes the owner's apps (the floating Nova
+ * over a video app). Only real evidence counts, held without a break for [HOLD_MS]: gear D, or a speed above
+ * [SPEED_CENTI_KMH]. An unknown gear (this ICC often can't read P), N (the raw 0 may be what this car sends while
+ * standing) and a reading that flickers never count, so a car standing in Park never has its apps covered.
+ *
+ * The car's own driving lock (the ICC's car service) stays the first line for "no video while driving": this only
+ * adds Nova's own guard on top of it, and only on known driving.
+ */
+object DriveConfirm {
+    /** 3 km/h, in the link's 0.01 km/h. */
+    const val SPEED_CENTI_KMH = 300
+    /** How long the evidence must hold without a break before it counts. */
+    const val HOLD_MS = 3_000L
+
+    /** [since]: when the current unbroken run of evidence began (null: none now). [driving]: confirmed. */
+    data class State(val since: Long? = null, val driving: Boolean = false)
+
+    /**
+     * Pure: whether one reading is evidence of driving: gear D, or a real speed. Never UNKNOWN, N or no data alone, and
+     * never while P is read (a car in P can't move: a speed then is stale or noise, and must not cover a parked app).
+     */
+    fun evidence(gear: Gear?, speedCentiKmh: Int?): Boolean =
+        gear != Gear.P && (gear == Gear.D || (speedCentiKmh ?: 0) > SPEED_CENTI_KMH)
+
+    /**
+     * Pure: the next state after a reading at [nowMs]. Driving is confirmed once evidence has held for [HOLD_MS];
+     * any reading without evidence (UNKNOWN, P, N, standing still) breaks the run and ends the confirmation.
+     */
+    fun step(s: State, gear: Gear?, speedCentiKmh: Int?, nowMs: Long): State {
+        if (!evidence(gear, speedCentiKmh)) return State()
+        val since = s.since ?: nowMs
+        return State(since, nowMs - since >= HOLD_MS)
+    }
+
+    /** The live state, fed by BackButtonService every half second. */
+    @Volatile var now: State = State()
+        private set
+
+    /** Feeds one reading of the car's latest data; returns whether driving is confirmed now. */
+    fun update(gear: Gear?, speedCentiKmh: Int?, nowMs: Long): Boolean {
+        now = step(now, gear, speedCentiKmh, nowMs)
+        return now.driving
+    }
+
+    /** Video players (Nova's Watch tab) and the browser it opens streaming sites in: never on screen while driving. */
+    private val videoApps = setOf(
+        "org.schabi.newpipe",
+        "com.github.libretube",
+        "com.github.andreyasadchy.xtra",
+        "org.jellyfin.mobile",
+        "org.videolan.vlc",
+        "is.xyz.mpv",
+        "org.mozilla.fennec_fdroid",
+        "org.mozilla.firefox",
+        "org.mozilla.focus",
+        "com.google.android.youtube",
+        "com.netflix.mediaclient",
+        "com.amazon.avod.thirdpartyclient",
+        "com.disney.disneyplus",
+    )
+
+    fun isVideoApp(pkg: String?): Boolean = pkg != null && (pkg in videoApps || videoApps.any { pkg.startsWith("$it.") })
+
+    /**
+     * Pure: whether Nova should cover the app in front with its window now: only a video app, only when driving is
+     * confirmed ([driving], see [step]), never in Reverse (the camera), never twice (already [overlayShowing]).
+     */
+    fun coverVideo(driving: Boolean, frontPkg: String?, overlayShowing: Boolean, reverse: Boolean): Boolean =
+        driving && !overlayShowing && !reverse && isVideoApp(frontPkg)
+}

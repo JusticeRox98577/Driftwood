@@ -1,0 +1,68 @@
+description: Nova video card MCU control lines (schematic net names)
+
+compatible: "oceanlive,nova-card-io"
+
+include: base.yaml
+
+properties:
+  des-pdb-gpios:
+    type: phandle-array
+    required: true
+  des-lock-gpios:
+    type: phandle-array
+    required: true
+  des-pass-gpios:
+    type: phandle-array
+    required: true
+  ser-pdb-gpios:
+    type: phandle-array
+    required: true
+  ser-int-gpios:
+    type: phandle-array
+    required: true
+  card-ready-gpios:
+    type: phandle-array
+    required: true
+  wake-en-gpios:
+    type: phandle-array
+    required: true
+    description: WAKE_EN, enables the 12 V display wake output on cable #28 (gated with RLY_ON on the board)
+  vid-sel-gpios:
+    type: phandle-array
+    required: true
+  vid-active-gpios:
+    type: phandle-array
+    required: true
+  vid-lock-gpios:
+    type: phandle-array
+    required: true
+  card-int-gpios:
+    type: phandle-array
+    required: true
+  dip1-gpios:
+    type: phandle-array
+    required: true
+  dip2-gpios:
+    type: phandle-array
+    required: true
+  dip3-gpios:
+    type: phandle-array
+    required: true
+  dip4-gpios:
+    type: phandle-array
+    required: true
+  tap-a-gpios:
+    type: phandle-array
+    required: true
+  tap-b-gpios:
+    type: phandle-array
+    required: true
+  tap-c-gpios:
+    type: phandle-array
+    required: true
+  bc-gpios:
+    type: phandle-array
+    description: |
+      Touch passthrough links (board 2026-12-03), each through 1k: entry 0 = 940N D_GPIO3, 1-3 = 940N GPIO1-3.
+      Firmware sets the matching 940N pin as a back-channel input and drives this line to raise the ICC's touch
+      interrupt. Keep them inputs (high-Z) until the 940N side is configured.

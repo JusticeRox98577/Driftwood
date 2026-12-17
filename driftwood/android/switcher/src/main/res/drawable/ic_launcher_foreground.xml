@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Driftwood's mark (docs/brand-driftwood.md, Logo) on the adaptive icon's 108 grid, scaled into the 66 dp safe zone:
+     a Deep sea disc, a Sunshine sun, a Sea foam wave and a Shell wave. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.7" android:scaleY="0.7" android:translateX="20.4" android:translateY="20.4">
+        <path android:fillColor="#FF0B4F6C" android:pathData="M2,48 a46,46 0 1,0 92,0 a46,46 0 1,0 -92,0 Z" />
+        <path android:fillColor="#FFFFC861" android:pathData="M50,34 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0 Z" />
+        <path android:strokeColor="#FF7FD6CB" android:strokeWidth="7" android:strokeLineCap="round" android:fillColor="#00000000"
+            android:pathData="M10,58 C22,50 34,66 48,58 S74,50 86,58" />
+        <path android:strokeColor="#FFFBF4E6" android:strokeWidth="6" android:strokeLineCap="round" android:fillColor="#00000000"
+            android:pathData="M16,72 C28,65 40,79 52,72 S72,65 82,72" />
+    </group>
+</vector>

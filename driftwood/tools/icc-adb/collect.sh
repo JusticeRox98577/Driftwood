@@ -1,0 +1,25 @@
+#!/bin/sh
+# ICC ADB collector (Mac/Linux). Read-only: it only lists and reads, it changes nothing on the ICC.
+OUT="icc-adb-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT"
+adb devices -l | tee "$OUT/00-devices.txt"
+adb get-state >/dev/null 2>&1 || { echo "No ADB device. Check cable, Device mode, and the car screen for an 'Allow USB debugging' prompt."; exit 1; }
+run() { echo "  $1"; adb shell "$2" > "$OUT/$1.txt" 2>&1; }
+run 01-props "getprop"
+run 02-id "id; uname -a; cat /proc/version; cat /proc/cpuinfo | head -40; cat /proc/meminfo | head -5"
+run 03-packages "pm list packages -f -U --show-versioncode"
+run 04-features "pm list features; pm list libraries"
+run 05-users "pm list users; settings list global; settings list system; settings list secure"
+run 06-mounts "mount; df -h; cat /proc/partitions; ls -l /dev/block/by-name /dev/block/platform/*/by-name 2>/dev/null"
+run 07-services "service list"
+run 08-processes "ps -A -o USER,PID,PPID,NAME,ARGS"
+run 09-network "ip addr; ip route; netstat -tlnup 2>/dev/null || ss -tlnup"
+run 10-usb "ls -lR /sys/class/udc /config/usb_gadget 2>/dev/null; getprop | grep -i usb"
+run 11-dirs "ls -la / /system /system/app /system/priv-app /vendor /vendor/app /product/app /product/priv-app /data/local/tmp /sdcard 2>&1"
+run 12-security "getenforce; getprop ro.boot.verifiedbootstate; getprop ro.boot.flash.locked; getprop ro.debuggable; getprop ro.secure; getprop ro.build.type; getprop ro.build.tags; su -c id 2>&1; which su"
+run 13-activities "dumpsys package | grep -iE 'engineer|debug|update|swdl|ota|usb|harman|fisker|tomtom|indigo' | head -400"
+run 14-car "dumpsys car_service 2>/dev/null | head -400"
+run 15-display "dumpsys display | head -200; dumpsys SurfaceFlinger --display-id"
+run 16-logcat "logcat -d -v time"
+run 17-dmesg "dmesg 2>&1 | tail -2000"
+adb exec-out screencap -p > "$OUT/18-screen.png"
+echo "Done. Zip $OUT and send it."

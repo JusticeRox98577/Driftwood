@@ -1,0 +1,16 @@
+Nova Core: notes for the PCB order (JLCPCB)
+
+Board: 6 layers, 1.6 mm, impedance stack JLC06161H-1080, via-in-pad epoxy filled and capped.
+Surface finish: ENIG (not HASL: with HASL the fingers come out tinned).
+Gold fingers: YES. Bevel: 30 degrees.
+The gold fingers are the 34.3 mm tongue on the top edge (the edge with the two notches and the key slot).
+Only this tongue is bevelled. It stands 1.5 mm proud of the rest of that edge.
+Delivery: single boards with a routed outline. No V-cut (a V-cut panel cannot be bevelled).
+If assembly rails are needed, put them on the LEFT and RIGHT edges, never on the finger edge.
+Notches beside the tongue and the key slot: inside corner radius 0.5 mm as drawn (router bit 1.0 mm or smaller).
+No solder mask on the fingers (the Gerbers open both rows completely). No copper in the bevel:
+the pads end 1.3 mm before the tip and no layer has copper closer than that.
+
+Remark to paste into the order:
+"Gold fingers on the top edge tongue, ENIG, 30 degree bevel on the tongue only. Please confirm the tongue
+(1.5 mm proud, between two 3.5 mm notches) can be bevelled before production."

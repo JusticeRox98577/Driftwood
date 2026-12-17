@@ -1,0 +1,36 @@
+menu "Nova nRF9151"
+
+config NOVA_FW_VERSION
+	hex "Firmware version (major << 24 | minor << 16 | patch)"
+	default 0x00010000
+
+config NOVA_CLOUD_HOST
+	string "Telemetry and remote-command server"
+	default "hardware.oceanlive.org"
+
+config NOVA_CLOUD_PATH
+	string "Check-in path on that server"
+	default "/api/box/checkin"
+
+config NOVA_CLOUD_SEC_TAG
+	int "Modem security tag holding the server's CA certificate"
+	default 42
+
+config NOVA_UPLOAD_PARKED_S
+	int "Seconds between check-ins while the car is off"
+	default 900
+
+config NOVA_UPLOAD_DRIVING_S
+	int "Seconds between check-ins while the car is on"
+	default 60
+
+config NOVA_GNSS_INTERVAL_S
+	int "Seconds between GNSS fixes"
+	default 300
+
+endmenu
+
+# The Light build (FILE_SUFFIX=light) uses the Ocean Live device options of light/firmware.
+rsource "../../light/firmware/Kconfig.ol"
+
+source "Kconfig.zephyr"

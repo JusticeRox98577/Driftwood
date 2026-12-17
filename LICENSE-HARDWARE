@@ -1,0 +1,28 @@
+Copyright Ocean Live LLC and contributors 2026.
+
+This source describes Open Hardware and is licensed under the CERN-OHL-P v2.
+
+You may redistribute and modify this documentation and make products using it
+under the terms of the CERN-OHL-P v2 (https://ohwr.org/cern_ohl_p_v2.txt).
+This documentation is distributed WITHOUT ANY EXPRESS OR IMPLIED WARRANTY,
+INCLUDING OF MERCHANTABILITY, SATISFACTORY QUALITY AND FITNESS FOR A
+PARTICULAR PURPOSE. Please see the CERN-OHL-P v2 for applicable conditions.
+
+SPDX-License-Identifier: CERN-OHL-P-2.0
+
+Scope
+-----
+This licence covers the hardware design sources in this repository:
+
+  driftwood/hw/       ICC adapter, Nova boards, enclosures, packaging
+  driftwood/light/    Nova Light hardware (driftwood/light/hw/, driftwood/light/enclosure/)
+  driftwood/light2/   Nova Light 2 hardware (driftwood/light2/hw/)
+
+and any other KiCad, enclosure or mechanical design file in the repository.
+Firmware and software in those directories (for example driftwood/light/firmware/ and
+the Python generator scripts) are covered by the MIT licence in LICENSE.
+
+The full licence text is at https://ohwr.org/cern_ohl_p_v2.txt
+
+The "Driftwood" and "Ocean Live" names and logos are not licensed. See
+TRADEMARKS.md.

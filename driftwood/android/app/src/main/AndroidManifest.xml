@@ -1,0 +1,323 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Bluetooth LE to an OBD adapter, only on boxes without Nova hardware (read-only, obd/). Same set as
+         the Ocean Live phone app. Location is only for Bluetooth searches on Android 11, which needs it. -->
+    <!-- Nova's climate strip on the climate display (icc/ClimateOverlay.kt); granted through ADB (appops). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Fisker's Alexa car-control receiver only takes messages from apps with this (icc/AlexaCarControl.kt). -->
+    <uses-permission android:name="com.amazon.alexaautoclientservice.ping" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Voice copilot: skip the speech upload when there is no validated network (CopilotStt). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Granted only when the app is a privileged app in the Nova system image (docs/nova-app.md). -->
+    <uses-permission android:name="android.permission.SHUTDOWN" tools:ignore="ProtectedPermissions" />
+    <!-- Self-updates without asking (privileged app); otherwise Android asks the user. -->
+    <uses-permission android:name="android.permission.INSTALL_PACKAGES" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android A/B system updates through update_engine (privileged app in the Nova image). -->
+    <uses-permission android:name="android.permission.ACCESS_UPDATE_ENGINE" tools:ignore="ProtectedPermissions" />
+
+    <!-- The reverse camera on the driver display: the video card's CSI capture (cluster/ReverseCamera.kt).
+         Granted to the privileged app by the Nova image. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Voice commands (voice/VoiceEngine.kt): recognised on the car, nothing is sent anywhere. The ICC has no permission
+         dialog to speak of; Nova grants it to itself over the car's ADB (icc/Grants.kt). Listens only while asked. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- A normal permission: the car's software mutes the microphone when its own assistant is off; Nova clears that
+         mute only while it listens and puts it back after (voice/MicMute.kt). Never during a call. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Only to see whether a phone call is ringing or on, so Nova never touches the microphone mute during one
+         (voice/MicMute.kt). Nova grants it to itself over the car's ADB with the microphone (icc/Grants.kt). -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.external" android:required="false" />
+
+    <!-- Car probe (icc/CarProbe.kt) on a head unit with the Android Automotive Car API, such as the Ocean's
+         ICC: asked for so the probe can see which ones an ordinary app gets. Reading only. -->
+    <uses-permission android:name="android.car.permission.CAR_SPEED" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_ENERGY" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_ENERGY_PORTS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_POWERTRAIN" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_INFO" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_EXTERIOR_ENVIRONMENT" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_MILEAGE" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_TIRES" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_DYNAMICS_STATE" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_POWER" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_IDENTIFICATION" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_EXTERIOR_LIGHTS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_INTERIOR_LIGHTS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.READ_CAR_DISPLAY_UNITS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_NAVIGATION_MANAGER" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_HVAC" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_CABIN" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_VENDOR_EXTENSION" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_DIAGNOSTICS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_FUEL" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_DRIVING_STATE" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_ENGINE_DETAILED" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_DOORS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_SEATS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_WINDOWS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.car.permission.CAR_MIRRORS" tools:ignore="ProtectedPermissions" />
+    <!-- Granted only through ADB (ui/AdbScreen.kt, "Give Nova extra permissions"): the system log, service dumps,
+         secure settings and app usage. Without that grant they do nothing. -->
+    <uses-permission android:name="android.permission.READ_LOGS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.DUMP" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+
+    <!-- The app grid lists every launchable app. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Nova Switch, the helper for the move from a test build to public Nova (handover/, docs/nova-switch.md). -->
+        <package android:name="org.oceanlive.novaswitch" />
+        <!-- Firefox, Prime Video's second engine (ui/PrimeLaunch.kt): its web-app launcher. -->
+        <package android:name="org.mozilla.firefox" />
+        <package android:name="org.mozilla.fennec_fdroid" />
+    </queries>
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.Nova"
+        android:supportsRtl="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules">
+
+        <!-- The Car API, where the head unit has it (icc/CarProbe.kt). -->
+        <uses-library android:name="android.car" android:required="false" />
+
+        <!-- The box's home screen. -->
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"
+            android:resizeableActivity="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Safe to use while driving (the launcher itself: big targets, no video; video screens are separate
+                 Park-only activities without this flag). -->
+            <meta-data android:name="distractionOptimized" android:value="true" />
+        </activity>
+
+        <!-- The driver display (instrument cluster) on the secondary display. Only Nova's own UI: no video,
+             no other apps (docs/nova-app.md, "Driver display"). -->
+        <!-- Nova updates carried by CoastPilot/CoastPlay; only CoastPlay signed by its maintainer (icc/UpdateBridge.kt). -->
+        <!-- The hand-over to Nova Switch (handover/SwitchOut.kt, docs/nova-switch.md): not exported, read access only by
+             grant, and only to files/switch/. Nova Switch takes the hand-over only from this authority. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="org.oceanlive.nova.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/switch_paths" />
+        </provider>
+        <provider
+            android:name=".icc.UpdateBridge"
+            android:authorities="org.oceanlive.nova.update"
+            android:exported="true" />
+        <!-- Opens Nova again right after it updates itself (icc/UpdatedReceiver.kt). -->
+        <receiver android:name=".icc.UpdatedReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <!-- Nova Link over USB: opens when a device with USB debugging is plugged in (cast/BoxMirrorActivity.kt). -->
+        <activity
+            android:name=".cast.BoxMirrorActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/adb_device_filter" />
+        </activity>
+        <!-- Nova Link: an AI box's screen on the ICC (cast/). -->
+        <activity
+            android:name=".cast.BoxViewActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <activity
+            android:name=".cast.CastStartActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service
+            android:name=".cast.CastService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+        <service
+            android:name=".cast.CastTouchService"
+            android:exported="true"
+            android:label="@string/link_touch_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/link_touch_service" />
+        </service>
+        <!-- Prime Video, full screen like the app: Amazon's website in the System WebView, Park only
+             (ui/PrimeVideoActivity.kt, media/PrimeVideo.kt). Its own task, so closing it goes back to where you were. -->
+        <activity
+            android:name=".ui.PrimeVideoActivity"
+            android:exported="false"
+            android:label="Prime Video"
+            android:launchMode="singleTask"
+            android:taskAffinity="org.oceanlive.nova.prime"
+            android:hardwareAccelerated="true"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode|density" />
+        <!-- "Add to Home screen": Driftwood (the home screen) takes only Firefox's Prime Video web app (ui/PrimePinActivity.kt). -->
+        <activity
+            android:name=".ui.PrimePinActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+            </intent-filter>
+        </activity>
+        <!-- Dog mode: full-screen calm message while a pet waits in the car, Park only (ui/DogModeActivity.kt,
+             icc/DogMode.kt). Not marked safe while driving: it closes itself when the car leaves Park. -->
+        <activity
+            android:name=".ui.DogModeActivity"
+            android:exported="false"
+            android:label="Dog mode"
+            android:launchMode="singleTask"
+            android:taskAffinity="org.oceanlive.nova.dogmode"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode" />
+        <!-- Nova Box stream test (icc/StreamTestActivity.kt). -->
+        <activity
+            android:name=".icc.StreamTestActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <activity
+            android:name=".cluster.ClusterActivity"
+            android:exported="false"
+            android:taskAffinity="org.oceanlive.nova.cluster"
+            android:excludeFromRecents="true"
+            android:resizeableActivity="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden"
+            android:theme="@style/Theme.Nova.Cluster">
+            <!-- Driver display: directions only. -->
+            <meta-data android:name="distractionOptimized" android:value="true" />
+        </activity>
+
+        <service
+            android:name=".NovaService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Link to the in-car Nova supervisor MCU: keeps the screen takeover alive and the box's power in step with the car." />
+        </service>
+
+        <!-- Lets the home screen show what's playing in other apps (media sessions). It reads notifications only for
+             the quick settings sheet's list (ui/QuickNotes.kt, in memory, with its own switch in Settings). The Nova
+             system image allows it at setup; otherwise Media asks once. -->
+        <service
+            android:name=".media.MediaListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Turn-by-turn for the driver display: reads only Google Maps' and Waze's guidance notifications
+             (nav/NavGuidance.kt). Allowed by the driver in Settings, Driver display. -->
+        <service
+            android:name=".nav.NavListener"
+            android:exported="true"
+            android:label="Driftwood turn-by-turn"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Dashcam: records the car's camera to a USB stick while the head unit is on (dashcam/). No audio. -->
+        <service
+            android:name=".dashcam.DashcamService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
+
+        <!-- Read-only car data for CoastPlay, only for its maintainer-signed builds (icc/CarDataProvider.kt). -->
+        <provider
+            android:name=".icc.CarDataProvider"
+            android:authorities="org.oceanlive.nova.cardata"
+            android:exported="true" />
+
+        <!-- The floating Back button for head units without a navigation bar (icc/BackButtonService.kt). -->
+        <service
+            android:name=".icc.BackButtonService"
+            android:exported="true"
+            android:label="@string/back_button_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/back_button_service" />
+        </service>
+
+        <receiver
+            android:name=".update.Updater$InstallResult"
+            android:exported="false" />
+
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true"
+            android:directBootAware="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

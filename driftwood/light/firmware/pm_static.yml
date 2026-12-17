@@ -1,0 +1,90 @@
+# Ocean Live flash map for the nRF9151 (Partition Manager, static, NCS v3.3.5).
+# The SDK's own layout, with the app shortened by 0x1e000 to make room for
+# ol_nvs and ol_ring just below nonsecure_storage. (NCS v3.3 under sysbuild
+# ignored the old app-level pm_ol.yml.) Only flash_primary is fixed; SRAM stays dynamic.
+tfm:
+  address: 0x0
+  end_address: 0x40000
+  region: flash_primary
+  size: 0x40000
+tfm_secure:
+  address: 0x0
+  end_address: 0x40000
+  region: flash_primary
+  size: 0x40000
+  span: [tfm]
+app:
+  address: 0x40000
+  end_address: 0xc2000
+  region: flash_primary
+  size: 0x82000
+tfm_nonsecure:
+  address: 0x40000
+  end_address: 0xc2000
+  region: flash_primary
+  size: 0x82000
+  span: [app]
+# NVS: settings, counters, calibration, device ID, 64 events, 8 CAN summaries.
+ol_nvs:
+  address: 0xc2000
+  end_address: 0xc8000
+  region: flash_primary
+  size: 0x6000
+# 12V reading ring: 24 x 4 KB pages x 510 readings = 12,240 readings (~32 days).
+ol_ring:
+  address: 0xc8000
+  end_address: 0xe0000
+  region: flash_primary
+  size: 0x18000
+nvs_storage:
+  address: 0xe0000
+  end_address: 0xe6000
+  region: flash_primary
+  size: 0x6000
+nonsecure_storage:
+  address: 0xe0000
+  end_address: 0xe6000
+  region: flash_primary
+  size: 0x6000
+  span: [nvs_storage]
+EMPTY_3:
+  address: 0xe6000
+  end_address: 0xe8000
+  region: flash_primary
+  size: 0x2000
+tfm_its:
+  address: 0xe8000
+  end_address: 0xea000
+  region: flash_primary
+  size: 0x2000
+EMPTY_2:
+  address: 0xea000
+  end_address: 0xf0000
+  region: flash_primary
+  size: 0x6000
+tfm_otp_nv_counters:
+  address: 0xf0000
+  end_address: 0xf2000
+  region: flash_primary
+  size: 0x2000
+EMPTY_1:
+  address: 0xf2000
+  end_address: 0xf8000
+  region: flash_primary
+  size: 0x6000
+tfm_ps:
+  address: 0xf8000
+  end_address: 0xfc000
+  region: flash_primary
+  size: 0x4000
+tfm_storage:
+  address: 0xe8000
+  end_address: 0xfc000
+  region: flash_primary
+  size: 0x14000
+  span: [tfm_ps, tfm_its, tfm_otp_nv_counters]
+EMPTY_0:
+  address: 0xfc000
+  end_address: 0x100000
+  region: flash_primary
+  size: 0x4000

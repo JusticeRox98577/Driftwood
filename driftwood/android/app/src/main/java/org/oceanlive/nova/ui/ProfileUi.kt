@@ -1,0 +1,292 @@
+package org.oceanlive.nova.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import org.oceanlive.nova.profile.PickerPolicy
+import org.oceanlive.nova.profile.Profile
+import org.oceanlive.nova.profile.ProfileColours
+import org.oceanlive.nova.profile.ProfileSync
+import org.oceanlive.nova.profile.Profiles
+
+fun profileColour(p: Profile): Color = Color(ProfileColours.ARGB[p.colour.coerceIn(0, ProfileColours.COUNT - 1)])
+
+/** A driver's initial on their colour. */
+@Composable
+fun ProfileInitial(p: Profile, size: Dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(profileColour(p)), contentAlignment = Alignment.Center) {
+        Text(p.initial, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.46f).sp, color = Color(0xFF0B1220))
+    }
+}
+
+/** The top bar's driver bubble: who is driving; a tap opens "Who's driving?". */
+@Composable
+fun ProfileBubble() {
+    val s by Profiles.state.collectAsState()
+    val p = s.current ?: return
+    Box(Modifier.size(48.dp).press { Profiles.showPicker() }.semantics { contentDescription = "Driver: ${p.name}. Tap to change." },
+        contentAlignment = Alignment.Center) {
+        ProfileInitial(p, 36.dp)
+    }
+}
+
+/**
+ * "Who's driving?": full screen, big tiles, one tap each (fine while driving: nothing to type). Untouched, it carries
+ * on with the last driver after 15 s. In Park, "Manage drivers" opens Settings to add or rename one.
+ */
+@Composable
+fun ProfilePickerHost() {
+    val s by Profiles.state.collectAsState()
+    if (!s.picker || s.profiles.isEmpty()) return
+    val context = LocalContext.current
+    val openTab = LocalOpenTab.current
+    val hub by org.oceanlive.nova.Hub.state.collectAsState()
+    val parked = org.oceanlive.nova.car.Driving.parked(hub.vehicle)
+    // Nova asked by itself (start, wake, also a restart mid-drive) and the car is driving: no full-screen picker over
+    // the road; it carries on with the driver it had. The driver button still opens it any time.
+    if (s.pickerAuto && org.oceanlive.nova.car.Driving.knownDriving(hub.vehicle)) {
+        LaunchedEffect(s.pickerSince) { Profiles.closePicker() }
+        return
+    }
+    var left by remember(s.pickerSince) { mutableStateOf(PickerPolicy.secondsLeft(s.pickerSince, android.os.SystemClock.elapsedRealtime())) }
+    LaunchedEffect(s.pickerSince) {
+        while (true) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            left = PickerPolicy.secondsLeft(s.pickerSince, now)
+            if (PickerPolicy.timedOut(s.pickerSince, now)) {
+                val id = PickerPolicy.autoChoice(Profiles.state.value.active ?: Profiles.state.value.last, Profiles.state.value.profiles.map { it.id })
+                if (id != null && id != Profiles.state.value.active) Profiles.choose(context, id) else Profiles.closePicker()
+                break
+            }
+            kotlinx.coroutines.delay(250)
+        }
+    }
+    val carryOn = s.profiles.firstOrNull { it.id == (s.active ?: s.last) } ?: s.profiles.first()
+    Box(Modifier.fillMaxSize().background(NovaColors.Deep.copy(alpha = 0.96f))
+        // touches behind the tiles don't reach the screen underneath
+        .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { }) {
+        Backdrop()
+        BoxWithConstraints(Modifier.fillMaxSize().padding(32.dp)) {
+            val landscape = maxWidth > maxHeight
+            val cols = when { s.profiles.size <= 2 -> s.profiles.size; landscape -> minOf(4, s.profiles.size); else -> 2 }
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Text("Who's driving?", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 40.sp, color = NovaColors.Ink)
+                Spacer(Modifier.height(28.dp))
+                s.profiles.chunked(cols).forEach { row ->
+                    Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        row.forEach { p -> PickerTile(p, p.id == s.active) { Profiles.choose(context, p.id) } }
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+                Text("Carrying on as ${carryOn.name} in $left s", fontSize = 20.sp, color = NovaColors.Muted)
+                Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    OutlinedButton(onClick = { Profiles.closePicker() }, modifier = Modifier.height(56.dp)) { Text("Continue as ${carryOn.name}", fontSize = 18.sp) }
+                    if (parked) OutlinedButton(onClick = { Profiles.closePicker(); openTab(Tab.SETTINGS) }, modifier = Modifier.height(56.dp)) {
+                        Text("Manage drivers", fontSize = 18.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerTile(p: Profile, current: Boolean, onPick: () -> Unit) {
+    val shape = rounded(28.dp)
+    Column(
+        Modifier.width(200.dp).height(220.dp).glass(shape, if (current) LitFill else CardFill).litEdge(current, shape)
+            .press(onClick = onPick).semantics { contentDescription = "${p.name} is driving" }.padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        ProfileInitial(p, 104.dp)
+        Spacer(Modifier.height(16.dp))
+        Text(p.name, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = NovaColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (p.linked) Text("Ocean Live", fontSize = NovaType.Secondary, color = NovaColors.Muted)
+    }
+}
+
+/**
+ * Settings, Profiles: the drivers on this car; add, rename, delete; link to an Ocean Live account (email code, typed in
+ * Park only) or unlink; and "Don't ask at start".
+ */
+@Composable
+fun ProfileSettings() {
+    val context = LocalContext.current
+    val s by Profiles.state.collectAsState()
+    val hub by org.oceanlive.nova.Hub.state.collectAsState()
+    val parked = org.oceanlive.nova.car.Driving.parked(hub.vehicle)
+    Column(Modifier.fillMaxWidth()) {
+        Text("Each driver's look and dock, floating buttons, map day/night, units, places, route planner settings and media " +
+            "source. Voice and copilot settings stay with the car. A profile linked to an Ocean Live account is saved there " +
+            "and follows the driver to another Ocean with Driftwood; others stay on this car.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        s.profiles.forEach { p -> ProfileRow(p, p.id == s.active, s.profiles.size > 1, parked, s.problems[p.id]) }
+        if (parked) {
+            var adding by remember { mutableStateOf(false) }
+            var name by remember { mutableStateOf("") }
+            if (!adding) OutlinedButton(onClick = { adding = true }, modifier = Modifier.padding(top = 12.dp)) { Text("Add a driver") }
+            else Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(value = name, onValueChange = { name = it.take(Profile.MAX_NAME) }, singleLine = true, label = { Text("Name") },
+                    modifier = Modifier.weight(1f))
+                Button(onClick = { Profiles.add(name); name = ""; adding = false }, modifier = Modifier.padding(start = 10.dp)) { Text("Add") }
+            }
+        } else Text("Add, rename or link drivers while parked.", color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Don't ask at start", color = NovaColors.Ink, fontSize = NovaType.Lead)
+                Text("Driftwood carries on with the last driver when it starts or the car wakes. The driver button at the top still switches.",
+                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            }
+            NovaSwitch(checked = !s.askAtStart, onCheckedChange = { Profiles.setAskAtStart(!it) })
+        }
+    }
+}
+
+@Composable
+private fun ProfileRow(p: Profile, current: Boolean, canDelete: Boolean, parked: Boolean, problem: String?) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).glass(rounded(18.dp), CardFill).padding(14.dp)) {
+        Row(Modifier.fillMaxWidth().press { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+            ProfileInitial(p, 40.dp)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(p.name + if (current) "  (driving)" else "", color = NovaColors.Ink, fontSize = 18.sp)
+                Text(when {
+                    p.needsSignIn -> "Linked to ${p.email}: sign in again"
+                    p.linked -> "Linked to ${p.email}" + if (p.dirty) " · saving…" else ""
+                    else -> "On this car only"
+                }, color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            }
+            if (!current) OutlinedButton(onClick = { Profiles.choose(context, p.id) }) { Text("Drive") }
+        }
+        problem?.let { Text(it, color = NovaColors.Warn, fontSize = NovaType.Label, modifier = Modifier.padding(top = 6.dp)) }
+        if (!open) return@Column
+        if (parked) {
+            var name by remember(p.id) { mutableStateOf(p.name) }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(value = name, onValueChange = { name = it.take(Profile.MAX_NAME) }, singleLine = true, label = { Text("Name") },
+                    modifier = Modifier.weight(1f))
+                OutlinedButton(enabled = Profile.cleanName(name) != null && name.trim() != p.name, onClick = { Profiles.rename(p.id, name) },
+                    modifier = Modifier.padding(start = 10.dp)) { Text("Rename") }
+            }
+        }
+        if (p.linked && !p.needsSignIn) {
+            var sureRemove by remember(p.id) { mutableStateOf(false) }
+            var busy by remember(p.id) { mutableStateOf(false) }
+            var unlinkProblem by remember(p.id) { mutableStateOf<String?>(null) }
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (current) OutlinedButton(onClick = { Profiles.syncNow(context) }) { Text("Save now") }
+                OutlinedButton(enabled = !busy, onClick = {
+                    busy = true; unlinkProblem = null
+                    scope.launch { unlinkProblem = Profiles.unlink(context, p.id, removeFromAccount = false); busy = false }
+                }) { Text("Unlink") }
+                // two taps, as Delete: this removes the driver's copy from the account for every car
+                OutlinedButton(enabled = !busy, onClick = {
+                    if (!sureRemove) { sureRemove = true; return@OutlinedButton }
+                    busy = true; unlinkProblem = null; sureRemove = false
+                    scope.launch { unlinkProblem = Profiles.unlink(context, p.id, removeFromAccount = true); busy = false }
+                }) { Text(if (busy) "Removing…" else if (sureRemove) "Tap again to remove from the account" else "Unlink and remove from account") }
+            }
+            if (sureRemove) Text("The profile stays on this car. Other cars still linked to it stop saving it to the account the next time they check.",
+                color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
+            unlinkProblem?.let { Text(it, color = NovaColors.Warn, fontSize = NovaType.Label, modifier = Modifier.padding(top = 6.dp)) }
+        } else if (parked) {
+            LinkAccount(p)
+        } else {
+            Text("Link to an Ocean Live account while parked.", color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
+        }
+        if (canDelete) {
+            var sure by remember { mutableStateOf(false) }
+            OutlinedButton(onClick = { if (sure) Profiles.delete(context, p.id) else sure = true }, modifier = Modifier.padding(top = 10.dp)) {
+                Text(if (sure) "Tap again to delete ${p.name}" + if (p.linked) " (stays on the account)" else "" else "Delete")
+            }
+        }
+    }
+}
+
+/** Email code sign-in for one profile (Park only; the copilot's own sign-in is not touched). */
+@Composable
+private fun LinkAccount(p: Profile) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val copilot by org.oceanlive.nova.copilot.Copilot.status.collectAsState()
+    var email by remember(p.id) { mutableStateOf(p.email.orEmpty()) }
+    var code by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Text("Link to an Ocean Live account: the profile is saved there and comes back after a reinstall or in another Ocean. " +
+            "A 6-digit code is emailed to you.", color = NovaColors.Ink, fontSize = NovaType.Body)
+        if (copilot.signedIn && copilot.email != null && !p.needsSignIn) OutlinedButton(enabled = !busy, modifier = Modifier.padding(top = 8.dp), onClick = {
+            busy = true; problem = null
+            scope.launch { problem = Profiles.linkWithCopilot(context, p.id); busy = false }
+        }) { Text("Use the copilot's account (${copilot.email})") }
+        if (copilot.signedIn && copilot.email != null && !p.needsSignIn) Text("Shares the copilot's sign-in: signing the copilot out asks this " +
+            "profile to sign in again. An emailed code gives the profile its own sign-in.", color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
+        OutlinedTextField(value = email, onValueChange = { email = it.trim(); sent = false }, label = { Text("Email") }, singleLine = true,
+            enabled = !busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        if (!sent) {
+            Button(enabled = !busy && email.contains('@'), modifier = Modifier.padding(top = 8.dp), onClick = {
+                busy = true; problem = null
+                scope.launch { problem = ProfileSync.startEmail(context, email); sent = problem == null; busy = false }
+            }) { Text(if (busy) "Sending…" else "Email me a code") }
+        } else {
+            OutlinedTextField(value = code, onValueChange = { v -> code = v.filter { it.isDigit() }.take(8) }, label = { Text("Code") }, singleLine = true,
+                enabled = !busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(enabled = !busy && code.length >= 6, onClick = {
+                    busy = true; problem = null
+                    scope.launch {
+                        problem = ProfileSync.verifyEmail(context, email, code).fold({ Profiles.link(context, p.id, it) }, { it.message ?: "Sign-in failed. Try again." })
+                        if (problem == null) { code = ""; sent = false }
+                        busy = false
+                    }
+                }) { Text(if (busy) "Checking…" else "Link") }
+                OutlinedButton(enabled = !busy, onClick = { sent = false; code = "" }) { Text("New code") }
+            }
+        }
+        problem?.let { Text(it, color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 6.dp)) }
+    }
+}

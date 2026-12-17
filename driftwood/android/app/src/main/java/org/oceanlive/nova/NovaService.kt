@@ -1,0 +1,286 @@
+package org.oceanlive.nova
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import android.os.SystemClock
+import android.util.Log
+import org.oceanlive.nova.car.Signals
+import org.oceanlive.nova.link.Build
+import org.oceanlive.nova.link.Msg
+import org.oceanlive.nova.link.Session
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/**
+ * Owns the Nova link UART for the whole time the box is on: heartbeats (so the supervisor keeps Nova on
+ * screen), car data in, shutdown out. Started at boot and by the home screen; never stopped by the app.
+ */
+class NovaService : Service() {
+
+    sealed interface Command {
+        data class WantsNova(val on: Boolean) : Command
+        data class TapControl(val bits: Int) : Command
+        data object Reopen : Command
+        data class Tokens(val tokens: List<ByteArray>) : Command
+        class Flash(val target: Int, val image: ByteArray) : Command
+        /** SuperNova: pair a phone for remote commands (its public key), or unpair all (empty). */
+        class Pair(val publicKey: ByteArray) : Command
+    }
+
+    private sealed interface Event {
+        class Bytes(val port: Int, val data: ByteArray, val len: Int) : Event
+        class Cmd(val c: Command) : Event
+        class ReaderDied(val port: Int) : Event
+    }
+
+    private val events = LinkedBlockingQueue<Event>()
+    /** The longest wait between UART tries on this platform (UartRetry). */
+    private val retryCap by lazy { UartRetry.cap(Platform.get(this)) }
+    @Volatile private var running = true
+    private var loop: Thread? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        CarSource.init(this)   // the saved car data source, also when the service starts Nova before MainActivity
+        startInForeground()
+        Hub.sink = { events.offer(Event.Cmd(it)) }
+        loop = Thread(::run, "nova-link").apply { start() }
+        // Setup tour not finished and Driftwood isn't the home screen: Driftwood to the front once this car start, in
+        // Park only (icc/HomeRecovery.kt). Nothing once the tour is done; ICC only (the head unit's own launcher elsewhere).
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.HomeRecovery.atServiceStart(this) { running } }
+        // the floating-buttons service (CoastPlay's SHOW/HIDE, the driving lock): back if Android didn't bind it again
+        // after this process was restarted (an update, a crash or ANR kill); nothing when it runs or is switched off
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.ButtonsGuard.check(this, "Driftwood started") }
+        // None of these is needed for the first screen: they start once it is drawn and the main thread is idle
+        // (perf/Perf.kt; at most 15 s after the process started when Nova's window isn't drawn).
+        val svc = this
+        org.oceanlive.nova.perf.Perf.afterFirstFrame {
+            if (!running) return@afterFirstFrame                                   // the service already ended
+            runCatching { org.oceanlive.nova.icc.CoastPlayUsb.start(svc) }    // phones plugged in: USB access for CoastPlay
+            runCatching { org.oceanlive.nova.icc.ReverseAuto.start(svc) }     // the reverse bridge on known Wi-Fi
+            // Read-only recorders on background threads (they only read Hub/Obd, never send to the car); once per process.
+            runCatching { org.oceanlive.nova.car.Battery12VGuard.start(svc) } // the 12 V battery guard
+            runCatching { org.oceanlive.nova.car.TripLog.start(svc) }         // trips and charging history
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+
+    override fun onDestroy() {
+        running = false
+        org.oceanlive.nova.icc.CoastPlayUsb.stop(this)
+        org.oceanlive.nova.icc.ReverseAuto.stop(this)
+        loop?.interrupt()
+        Hub.sink = null
+        super.onDestroy()
+    }
+
+    private fun startInForeground() {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel_link), NotificationManager.IMPORTANCE_MIN))
+        val n = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_nova)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(getString(R.string.link_running))
+            .setOngoing(true)
+            .build()
+        // The typed form is API 29+; the Ocean ICC (test installs) is Android 8.0.
+        if (android.os.Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(1, n)
+    }
+
+    /** One UART with a Nova link: the supervisor's, or (SuperNova) the nRF9151's. */
+    private inner class Port(val id: Int, val path: () -> String?, val baud: Int, val onOpen: () -> Unit = {}) {
+        var out: FileOutputStream? = null
+        private var input: FileInputStream? = null
+        private var reader: Thread? = null
+        var retryAt = 0L
+        var error: String? = null
+        /** Failed tries in a row (UartRetry: the next wait doubles up to a cap; reset on success and "reconnect"). */
+        private var failures = 0
+        /** The last failure kind that was logged: the same failure again is not logged again (log once). */
+        private var lastLogged: UartRetry.Kind? = null
+        /** When the port last opened: a reader that dies at once counts as a failure, not a fresh start. */
+        private var openedAt = 0L
+        /** Whether the open has held past [UartRetry.STABLE_MS]: only then the failure count and log-once state reset. */
+        private var stable = true
+
+        fun write(b: ByteArray) {
+            runCatching { out?.write(b) }
+        }
+
+        fun close() {
+            runCatching { input?.close() }
+            runCatching { out?.close() }
+            input = null
+            out = null
+            reader?.interrupt()
+            reader = null
+        }
+
+        /** "Save and reconnect" in Settings: try at once, and log the next failure again. */
+        fun reset() { close(); retryAt = 0; failures = 0; lastLogged = null; stable = true }
+
+        /** Called every loop: once an open has held past [UartRetry.STABLE_MS], it counts as a real success. */
+        fun settle(now: Long) {
+            if (stable || out == null || now - openedAt < UartRetry.STABLE_MS) return
+            stable = true
+            if (failures > 0) Log.i(TAG, "${path() ?: "?"} open and steady after $failures failed tries")
+            failures = 0; lastLogged = null
+        }
+
+        private fun failed(now: Long, kind: UartRetry.Kind, why: String, e: Throwable?) {
+            failures++
+            retryAt = now + UartRetry.delayMs(failures, retryCap)
+            error = why
+            if (UartRetry.shouldLog(kind, lastLogged)) {
+                // a stack trace only the first time anything is logged for this port; later changes are one line
+                if (lastLogged == null && e != null) Log.w(TAG, "can't open: $why (retrying with back-off)", e)
+                else Log.w(TAG, "can't open: $why (retrying with back-off)")
+                lastLogged = kind
+            }
+        }
+
+        /** The reader stopped (the device went away): try again soon, with back-off if it keeps dying at once. */
+        fun readerDied(now: Long) {
+            settle(now)
+            close()
+            if (!stable) failed(now, UartRetry.Kind.READER_DIED, "${path() ?: "?"}: closed right after opening", null)
+            else retryAt = now + 1000
+        }
+
+        fun open(now: Long) {
+            close()
+            val p = path() ?: run { retryAt = now + UartRetry.FIRST_MS; return }
+            // no device (the ICC and the AI box never have the supervisor UART): no stty, no exception, no stack trace
+            if (!File(p).exists()) { failed(now, UartRetry.Kind.MISSING, "$p: not present", null); return }
+            try {
+                Uart.configure(p, baud)
+                val i = FileInputStream(File(p))
+                out = FileOutputStream(File(p))
+                input = i
+                reader = Thread({
+                    val buf = ByteArray(1024)
+                    try {
+                        while (running) {
+                            val n = i.read(buf)
+                            if (n < 0) break
+                            if (n > 0) events.offer(Event.Bytes(id, buf.copyOf(n), n))
+                        }
+                    } catch (_: Exception) {
+                    }
+                    events.offer(Event.ReaderDied(id))
+                }, "nova-uart-$id").apply { isDaemon = true; start() }
+                error = null
+                openedAt = now
+                // failures and log-once reset only when the open holds (settle): a reader that dies at once keeps
+                // backing off and isn't logged again every cycle
+                stable = false
+                onOpen()
+            } catch (e: Exception) {
+                close()
+                failed(now, UartRetry.kindOf(e), "$p: ${e.message}", e)
+            }
+        }
+    }
+
+    private fun run() {
+        val prefs = Prefs(this)
+        val signals = Signals(Signals.ocean)
+        val dev = DevAccess(this) { tokens -> events.offer(Event.Cmd(Command.Tokens(tokens))) }
+        var lastDevTick = 0L
+        var lastUpdateTick = 0L
+        val updater = org.oceanlive.nova.update.Updater(this) { target, image ->
+            events.offer(Event.Cmd(Command.Flash(target, image)))
+        }
+        lateinit var session: Session
+        lateinit var nrf: Session
+        lateinit var sup: Port
+        sup = Port(0, { prefs.uart }, Prefs.BAUD) {
+            // ask for the frames the dashboard decodes
+            for ((bus, f) in signals.filters) session.request(Msg.CAN_FILTER, Build.canFilter(bus, f))
+        }
+        // SuperNova only: the nRF9151's own Nova link (SMARC SER2)
+        val nrfPort = Port(1, { if (prefs.product == "supernova") prefs.nrfUart else null }, Prefs.BAUD)
+        session = Session(
+            send = sup::write,
+            firmware = "nova-app ${BuildConfigInfo.version(this)}",
+            onState = { if (CarSource.current.value == Source.NOVA) Hub.setState(it) },
+            onCan = { frames ->
+                val tap = frames.filter { it.bus == Msg.BUS_TAP_CAN || it.bus == Msg.BUS_TAP_SERIAL }
+                if (tap.isNotEmpty()) Hub.addTap(tap)
+                if (signals.feed(frames) && CarSource.current.value == Source.NOVA) Hub.setSignals(signals.snapshot())
+            },
+            onShutdown = { seconds -> Power.shutdown(this, seconds) },
+            onBootHello = { h -> dev.maybeCheckIn(session.state, h, force = true) },
+        )
+        nrf = Session(
+            send = nrfPort::write,
+            firmware = "nova-app ${BuildConfigInfo.version(this)}",
+            onState = Hub::setNrfState,
+            onBootHello = { h -> dev.maybeCheckIn(session.state, h, force = true) },
+        )
+        nrf.wantsNova = false // the nRF9151 has no say over the screen
+        session.wantsNova = prefs.novaAtStart
+        Hub.setWantsNova(prefs.novaAtStart)
+        val ports = listOf(sup, nrfPort)
+        val sessions = listOf(session, nrf)
+
+        while (running) {
+            val now = SystemClock.elapsedRealtime()
+            for (p in ports) if (p.out == null && now >= p.retryAt) p.open(now)
+            for (p in ports) p.settle(now)
+            Hub.setLinkError(sup.error)
+            when (val e = try { events.poll(20, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { null }) {
+                is Event.Bytes -> sessions[e.port].receive(e.data, e.len, now)
+                is Event.Cmd -> when (val c = e.c) {
+                    is Command.WantsNova -> session.wantsNova = c.on
+                    is Command.TapControl -> session.request(Msg.TAP_CTL, Build.tapCtl(c.bits))
+                    Command.Reopen -> { for (p in ports) p.reset() }
+                    is Command.Tokens -> { session.deliverTokens(c.tokens); nrf.deliverTokens(c.tokens) }
+                    is Command.Flash -> (if (c.target == Msg.TARGET_NRF) nrf else session)
+                        .flash(c.target, c.image, now) { ok, why -> updater.flashed(c.target, ok, why) }
+                    is Command.Pair -> nrf.request(Msg.NRF_PAIR, c.publicKey)
+                }
+                is Event.ReaderDied -> ports[e.port].readerDied(now)
+                null -> Unit
+            }
+            session.clusterWanted = Hub.clusterWanted.value
+            session.clusterFrameAt = Hub.clusterFrameAt
+            for (i in ports.indices) if (ports[i].out != null) sessions[i].tick(SystemClock.elapsedRealtime())
+            if (now - lastUpdateTick > 5_000) {
+                lastUpdateTick = now
+                updater.tick(session.state, session.flasher != null || nrf.flasher != null, nrf.state)
+            }
+            if (now - lastDevTick > 60_000) {
+                lastDevTick = now
+                session.state.bootHello?.let { dev.maybeCheckIn(session.state, it) }
+                session.state.cardBootHello?.let { dev.maybeCheckIn(session.state, it) }
+                nrf.state.bootHello?.let { dev.maybeCheckIn(session.state, it) }
+            }
+        }
+        for (p in ports) p.close()
+    }
+
+    companion object {
+        private const val TAG = "NovaService"
+        private const val CHANNEL = "link"
+
+        fun start(context: Context) {
+            context.startForegroundService(Intent(context, NovaService::class.java))
+        }
+    }
+}

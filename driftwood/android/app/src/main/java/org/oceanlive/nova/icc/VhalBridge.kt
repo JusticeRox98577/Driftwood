@@ -1,0 +1,451 @@
+package org.oceanlive.nova.icc
+
+import android.os.Looper
+import android.util.Log
+import org.oceanlive.nova.link.Gear
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.InetSocketAddress
+import java.net.Socket
+
+/**
+ * Driftwood's client for the owner's VHAL bridge: a small server on the head unit that listens on
+ * 127.0.0.1:8899 and takes one text command per connection (adapted from the owner's Vhal.kt):
+ *
+ *   global property (no area; with one the bridge throws):  GETI/GETF <propId>          SETI/SETF <propId> <value>
+ *   zoned property:                                          GETI/GETF <propId> <areaId>
+ *   replies: "OK <value>", "OK" or "ERR <message>"   (seen on the car, 2026-12-16: "GETI 557842752" -> "OK 1")
+ *
+ * Only the owner's car has the bridge. Without it (connection refused, timeout) every call returns [Result.Err]
+ * ([NOT_AVAILABLE]) and Driftwood behaves exactly as before: nothing is shown to the user and nothing is logged
+ * (the probe's "not answering" is logged once per process).
+ *
+ * Rules, enforced here and unit-tested (VhalBridgeTest):
+ * - Reads only for the properties in [VhalProps] (the owner's list of non-forbidden vendor properties). Nothing
+ *   classified "forbidden" (driving, brakes, steering, ADAS, powertrain) is ever requested.
+ * - Writes only through [write] and [writeProp], and only what [WriteRules] allows, only with the gear known to be P:
+ *   the owner-approved camera view request (ICC_VIEWREQ 0/2/3 and the
+ *   ICC_SVS_CAMVWCNCLREQ pulse 1 then 0), and the head unit's own non-forbidden commands ([WriteRules.writable]:
+ *   climate, seats, lights, windows, audio, charge schedule…, minus [WriteRules.DENY]). Never another module's
+ *   signals, never a forbidden property. Everything else is refused before anything is sent.
+ * - Never on the main thread (refused), connect and read time out after [TIMEOUT_MS], at most ~20 requests a second.
+ *
+ * The regular screens read the car through icc/LiveData.kt (LiveCarData: a curated, read-only list polled every 2 s
+ * while a screen watches; values not yet checked on the car show "unconfirmed"). Developer tools, "Car data (VHAL)"
+ * (ui/VhalScreen.kt), is how the owner checks what each value means. Earlier notes on first candidates:
+ * - FISKER_BUS1_ECC_AUTOSTS (climate Auto on/off, for the climate strip),
+ * - FISKER_BUS1_BMS_BAT_SOC_USABLE (usable state of charge, for Home and the battery dashboard),
+ * - door status: FISKER_BUS1_BCM_DRFRNTDOORSTS, FISKER_BUS1_BCM_PASFRNTDOORSTS, FISKER_BUS1_BCM_LEREDOORSTS,
+ *   FISKER_BUS1_BCM_RIREDOORSTS, FISKER_BUS1_BCM_FRNTDRDOORLOCKSTS (Car screen),
+ * - FISKER_POWER_MODE and FISKER_THERMAL_STATUS (car awake / ready state).
+ */
+object VhalBridge {
+    private const val TAG = "VhalBridge"
+    const val HOST = "127.0.0.1"
+    const val PORT = 8899
+    const val TIMEOUT_MS = 1500
+    const val PROBE_TTL_MS = 30_000L
+    /** At most ~20 requests a second, whoever asks. */
+    const val MIN_GAP_MS = 50L
+    const val NOT_AVAILABLE = "bridge not available"
+
+    sealed class Result {
+        data class Ok(val value: String?) : Result()
+        data class Err(val message: String) : Result()
+        val isOk: Boolean get() = this is Ok
+        /** The value for display: the reply's value, "OK" for a bare OK, "ERR …" for an error. */
+        fun text(): String = when (this) { is Ok -> value ?: "OK"; is Err -> "ERR $message" }
+    }
+
+    /** Pure: one reply line from the bridge. */
+    fun parse(line: String?): Result {
+        val l = line?.trim() ?: return Result.Err("no response")
+        return when {
+            l == "OK" -> Result.Ok(null)
+            l.startsWith("OK ") -> Result.Ok(l.substring(3).trim().ifEmpty { null })
+            l == "ERR" -> Result.Err("error")
+            l.startsWith("ERR ") || l.startsWith("ERR:") -> Result.Err(l.substring(4).trim().ifEmpty { "error" })
+            l.isEmpty() -> Result.Err("no response")
+            else -> Result.Err("unexpected reply: ${l.take(80)}")
+        }
+    }
+
+    /**
+     * Pure: whether an ERR means "this bridge doesn't know GETG/SETG" (then the typed command with area 0 is used).
+     * Only command-level wording counts: a property-level error ("unsupported property", "not available") doesn't.
+     */
+    fun unsupportedCommand(message: String): Boolean {
+        val m = message.trim().lowercase()
+        if (m.startsWith("usage")) return true
+        // the owner's bridge only takes GETI/GETF/GETB/SETI/SETF/SETB: an error that names the command is about it
+        if (Regex("\\b(getg|setg)\\b").containsMatchIn(m)) return true
+        return listOf("unknown command", "unknown cmd", "bad command", "invalid command", "unsupported command",
+            "unrecognized command", "unrecognised command").any { it in m }
+    }
+
+    /** How old the head unit's gear may be for a write (it polls every 0.5 s). */
+    const val GEAR_FRESH_MS = 3_000L
+
+    /**
+     * Pure: the gear a write goes by. Only the head unit's own reading ([headUnit], taken [ageMs] ago while its link
+     * was up), never the Demo car's sample state (it says P whatever the car does): null (refused) while Demo is on,
+     * without a reading, with a stale one, or while moving (P with a speed isn't trusted either).
+     */
+    fun writeGear(headUnit: org.oceanlive.nova.link.Vehicle?, ageMs: Long?, demo: Boolean): Gear? {
+        if (demo || headUnit == null || ageMs == null || ageMs !in 0..GEAR_FRESH_MS) return null
+        if (headUnit.speedCentiKmh != 0) return null
+        return headUnit.gear
+    }
+
+    /**
+     * Pure: the read command for [prop] (which must come from [VhalProps]); null when it can't be read with this
+     * bridge (bytes and int arrays). The owner's bridge (seen on the car): a global property is read without an
+     * area ("GETI <id>"; with an area it throws), a zoned one with its area ("GETI <id> <area>").
+     */
+    fun readCommand(prop: VhalProps.Prop, area: Int): String? {
+        if (!readable(prop)) return null
+        val verb = when (prop.t) { "I" -> "GETI"; "F" -> "GETF"; else -> return null }
+        return if (prop.global) "$verb ${prop.id}" else "$verb ${prop.id} $area"
+    }
+
+    /** Pure: only the exact entries of [VhalProps] are readable (never a forbidden property, never a made-up id). */
+    fun readable(prop: VhalProps.Prop): Boolean = VhalProps.byId[prop.id] == prop
+    fun readable(id: Int): Boolean = VhalProps.byId.containsKey(id)
+
+    // ---- the allowlist for writes ----
+
+    object WriteRules {
+        data class Rule(val name: String, val id: Int, val values: Set<Int>)
+        val VIEW_REQ = Rule("ICC_VIEWREQ", 0x21400794, setOf(0, 2, 3))              // 0 none, 2 left flank, 3 right flank
+        val CAM_CANCEL = Rule("ICC_SVS_CAMVWCNCLREQ", 0x21401091, setOf(1, 0))       // the stock cancel pulse: 1, then 0
+        val ALL = listOf(VIEW_REQ, CAM_CANCEL)
+
+        fun ruleFor(name: String): Rule? {
+            val n = name.trim().uppercase()
+            return ALL.firstOrNull { n == it.name || n == "FISKER_BUS2_${it.name}" }
+        }
+
+        /**
+         * Pure: null when the write is allowed, otherwise why not. [cancelPending]: a cancel 1 was sent and its 0
+         * hasn't been yet (the 0 is only allowed then, so the pulse is always 1 then 0).
+         */
+        fun check(name: String, value: Int, gear: Gear?, cancelPending: Boolean): String? {
+            val r = ruleFor(name) ?: return "not on the write allowlist"
+            if (value !in r.values) return "value $value not allowed for ${r.name}"
+            if (gear != Gear.P) return "only in Park (gear ${gear?.letter ?: "unknown"})"
+            if (r == CAM_CANCEL && value == 0 && !cancelPending) return "cancel 0 only after a cancel 1"
+            return null
+        }
+
+        // ---- the head unit's own commands (owner: "all of the ok commands") ----
+
+        /** Only what the head unit itself sends on the bus: its settings and requests, never another module's signals. */
+        private val ICC_PREFIXES = listOf("FISKER_BUS1_ICC_", "FISKER_BUS2_ICC_")
+
+        /**
+         * Words that keep a head-unit command off the write list even though it isn't on the forbidden list: raw and
+         * reserved frames, power/wake/shutdown timing, telematics mode and remote-request replies, the pedestrian
+         * warning sound, and anything about gear, torque, brakes, crash or driver assistance.
+         */
+        val DENY = listOf("RESERVED", "_0X", "VEHFLAMEOUT", "CALIFMOD", "REMREQ", "POWER", "PWR", "WAKE", "GEAR",
+            "TORQ", "BRAKE", "BRK", "CRASH", "AIRBAG", "ADAS", "DRVMOD", "DRIVEMODE", "VSPCTRL")
+
+        /** Pure: whether [p] (an exact [VhalProps] entry) is a head-unit command Driftwood may set. */
+        fun writable(p: VhalProps.Prop): Boolean =
+            VhalProps.byId[p.id] == p && ICC_PREFIXES.any { p.name.startsWith(it) } && (p.t == "I" || p.t == "F") &&
+                DENY.none { it in p.name }
+
+        val WRITABLE: List<VhalProps.Prop> by lazy { VhalProps.ALL.filter(::writable) }
+
+        /** Pure: [raw] as the value to send for [p] (an INT 0..65535, a FLOAT -100..1000), or null when it isn't one. */
+        fun value(p: VhalProps.Prop, raw: String): String? {
+            val t = raw.trim()
+            return when (p.t) {
+                "I" -> t.toIntOrNull()?.takeIf { it in 0..0xFFFF }?.toString()
+                "F" -> t.toFloatOrNull()?.takeIf { it.isFinite() && it in -100f..1000f }?.toString()
+                else -> null
+            }
+        }
+
+        /** Pure: null when setting [p] to [raw] is allowed now, otherwise why not. */
+        fun checkProp(p: VhalProps.Prop, raw: String, gear: Gear?): String? {
+            if (!writable(p)) return "not a head-unit command Driftwood may set"
+            value(p, raw) ?: return if (p.t == "F") "needs a number from -100 to 1000" else "needs a whole number from 0 to 65535"
+            if (gear != Gear.P) return "only in Park (gear ${gear?.letter ?: "unknown"})"
+            return null
+        }
+
+        /** Pure: the set command for an allowed head-unit command (all of them are global: no area). */
+        fun propCommand(p: VhalProps.Prop, v: String): String = if (p.t == "F") "SETF ${p.id} $v" else "SETI ${p.id} $v"
+
+        /** Pure: the set command for an allowed rule (both are global INT properties). */
+        fun command(rule: Rule, value: Int): String = "SETI ${rule.id} $value"
+    }
+
+    // ---- availability ----
+
+    /** Answers whether the bridge is there, asking it at most once per [ttlMs]. */
+    class Probe(private val ttlMs: Long, private val now: () -> Long, private val check: () -> Boolean) {
+        /** The last answer and when (null: not asked yet, or forgotten). Read without a lock: [cached] never waits. */
+        private class Answer(val value: Boolean, val at: Long)
+        @Volatile private var answer: Answer? = null
+        /** Serializes the asking only (one probe at a time); the socket exchange never holds what [cached] needs. */
+        private val asking = Any()
+
+        fun available(): Boolean {
+            fresh()?.let { return it }
+            synchronized(asking) {
+                fresh()?.let { return it }          // another thread just asked
+                val t = now()
+                val v = runCatching(check).getOrDefault(false)
+                answer = Answer(v, t)
+                return v
+            }
+        }
+        private fun fresh(): Boolean? = answer?.takeIf { now() - it.at < ttlMs }?.value
+        /** The last answer without asking (null: not asked yet). Never blocks (safe on the main thread). */
+        fun cached(): Boolean? = answer?.value
+        /** A request just failed to connect: count the bridge as gone until the next probe. */
+        fun down() { answer = Answer(false, now()) }
+        fun forget() { answer = null }
+    }
+
+    /** Spaces requests at least [gapMs] apart; returns how long the caller must wait first. */
+    class Pacer(private val gapMs: Long, private val now: () -> Long) {
+        private var next = Long.MIN_VALUE
+        @Synchronized fun reserve(): Long {
+            val t = now()
+            val start = if (next == Long.MIN_VALUE || next <= t) t else next
+            next = start + gapMs
+            return start - t
+        }
+    }
+
+    // ---- plumbing (replaceable in tests) ----
+
+    /** Sends one command line and returns the reply line (null: closed without one). Throws when unreachable. */
+    fun interface Transport { fun exchange(line: String): String? }
+
+    private val socketTransport = Transport { line ->
+        Socket().use { s ->
+            s.connect(InetSocketAddress(HOST, PORT), TIMEOUT_MS)
+            s.soTimeout = TIMEOUT_MS
+            s.tcpNoDelay = true
+            val out = s.getOutputStream()
+            out.write((line + "\n").toByteArray(Charsets.US_ASCII))
+            out.flush()
+            BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8)).readLine()
+        }
+    }
+
+    @Volatile internal var transport: Transport = socketTransport
+    @Volatile internal var now: () -> Long = { System.nanoTime() / 1_000_000 }
+    @Volatile internal var sleep: (Long) -> Unit = { Thread.sleep(it) }
+    @Volatile internal var onMainThread: () -> Boolean =
+        { runCatching { Looper.getMainLooper()?.thread === Thread.currentThread() }.getOrDefault(false) }
+    /** The gear for [write]: the head unit's real reading only (see [writeGear]), never Hub's (Demo writes P there). */
+    @Volatile internal var gear: () -> Gear? = {
+        runCatching {
+            val (v, at) = org.oceanlive.nova.CarFeed.lastHeadUnitVehicle()
+            writeGear(v, at?.let { android.os.SystemClock.elapsedRealtime() - it }, org.oceanlive.nova.Demo.on.value)
+        }.getOrNull()
+    }
+    @Volatile internal var log: (String) -> Unit = { m -> runCatching { Log.i(TAG, m) } }
+
+    private val probeCommand = "GETI ${VhalProps.byName["FISKER_POWER_MODE"]?.id ?: 557844999}"
+    @Volatile private var probe = newProbe()
+    @Volatile private var pacer = Pacer(MIN_GAP_MS) { now() }
+    @Volatile private var cancelPending = false
+    private val logged = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val writeLock = Any()
+
+    private fun newProbe() = Probe(PROBE_TTL_MS, { now() }) {
+        val wait = pacer.reserve()                  // the probe counts toward the ~20 a second too
+        if (wait > 0) sleep(wait)
+        val r = runCatching { transport.exchange(probeCommand) }.getOrNull()?.trim()
+        r != null && (r.startsWith("OK") || r.startsWith("ERR"))
+    }
+
+    private fun logOnce(key: String, message: String) { if (logged.add(key)) log(message) }
+
+    /** Whether the bridge answers (asks it at most every 30 s). Off the main thread only (false there). */
+    fun available(): Boolean {
+        if (onMainThread()) return probe.cached() ?: false
+        val a = probe.available()
+        if (!a) logOnce("absent", "no VHAL bridge on $HOST:$PORT; VHAL features stay off")
+        return a
+    }
+
+    /** The last availability answer without asking (null: not asked yet). Safe on the main thread. */
+    fun availableCached(): Boolean? = probe.cached()
+
+    /** Asks again at the next [available] (the Developer tools' "Check again"). */
+    fun recheck() = probe.forget()
+
+    /** One request, paced; a connection failure marks the bridge as gone (until the next probe). */
+    private fun send(line: String): Result {
+        val wait = pacer.reserve()
+        if (wait > 0) sleep(wait)
+        return try {
+            parse(transport.exchange(line))
+        } catch (e: Exception) {
+            probe.down()
+            Result.Err(NOT_AVAILABLE)
+        }
+    }
+
+    // ---- the API ----
+
+    /** Reads the [VhalProps] property called [name]. Off the main thread. */
+    fun read(name: String, area: Int = 0): Result {
+        val prop = VhalProps.byName[name] ?: run {
+            logOnce("read-unknown:$name", "read refused: $name isn't in VhalProps")
+            return Result.Err("not a readable property")
+        }
+        return read(prop, area)
+    }
+
+    /** Reads [prop], which must be an entry of [VhalProps]. Off the main thread. */
+    fun read(prop: VhalProps.Prop, area: Int = 0): Result {
+        if (!readable(prop)) {
+            logOnce("read-unknown:${prop.id}", "read refused: ${prop.name} (${prop.hex}) isn't in VhalProps")
+            return Result.Err("not a readable property")
+        }
+        if (onMainThread()) {
+            logOnce("main-read", "read refused on the main thread (${prop.name})")
+            return Result.Err("not on the main thread")
+        }
+        if (!available()) return Result.Err(NOT_AVAILABLE)
+        val cmd = readCommand(prop, area) ?: return Result.Err("type ${prop.t} can't be read through this bridge")
+        return send(cmd)
+    }
+
+    /**
+     * The only way Driftwood writes to the car. Refuses (without sending anything) whatever [WriteRules] doesn't
+     * allow: another property, another value, a gear other than P (unknown included), a cancel 0 without its 1.
+     * A refusal is logged once per reason; each write that is sent is logged.
+     */
+    fun write(name: String, value: Int): Result = synchronized(writeLock) {
+        val g = gear()
+        val why = WriteRules.check(name, value, g, cancelPending)
+        if (why != null) {
+            logOnce("write:$name:$why", "write refused: $name=$value: $why")
+            return Result.Err("refused: $why")
+        }
+        val rule = WriteRules.ruleFor(name)!!
+        if (onMainThread()) {
+            logOnce("main-write", "write refused on the main thread (${rule.name})")
+            return Result.Err("not on the main thread")
+        }
+        if (!available()) return Result.Err(NOT_AVAILABLE)
+        if (rule == WriteRules.CAM_CANCEL) cancelPending = value == 1
+        val r = send(WriteRules.command(rule, value))
+        log("write ${rule.name}=$value gear=${g?.letter} -> ${r.text()}")
+        r
+    }
+
+    /**
+     * Sets one head-unit command ([WriteRules.writable]) to [raw], after the owner confirmed it in Car data (VHAL).
+     * Park only (the head unit's own gear, at speed 0, never Demo); refused without sending anything otherwise.
+     * Each write that is sent is logged with its answer.
+     */
+    fun writeProp(p: VhalProps.Prop, raw: String): Result = synchronized(writeLock) {
+        val g = gear()
+        val why = WriteRules.checkProp(p, raw, g)
+        if (why != null) {
+            logOnce("writep:${p.name}:$why", "write refused: ${p.name}=$raw: $why")
+            return Result.Err("refused: $why")
+        }
+        if (onMainThread()) {
+            logOnce("main-write", "write refused on the main thread (${p.name})")
+            return Result.Err("not on the main thread")
+        }
+        if (!available()) return Result.Err(NOT_AVAILABLE)
+        val v = WriteRules.value(p, raw)!!
+        val r = send(WriteRules.propCommand(p, v))
+        log("write ${p.name}=$v gear=${g?.letter} -> ${r.text()}")
+        r
+    }
+
+    /** Whether Demo is on (climate writes are refused then: there's no real car). */
+    @Volatile internal var demo: () -> Boolean = { runCatching { org.oceanlive.nova.Demo.on.value }.getOrDefault(false) }
+
+    /**
+     * One climate press (icc/ClimateControl.kt): the climate-request marker, then the control, exactly as Fisker's own
+     * climate service sends them. Any gear (ordinary climate controls), never in Demo, never on the main thread; only
+     * ClimateControl's properties and values. Stops at the first error; each press is logged.
+     */
+    fun writeClimate(c: ClimateControl.Control, value: Int): Result = synchronized(writeLock) {
+        val why = ClimateControl.check(c, value, demo())
+        if (why != null) {
+            logOnce("climate:${c.name}:$why", "climate refused: ${c.label}=$value: $why")
+            return Result.Err("refused: $why")
+        }
+        if (onMainThread()) {
+            logOnce("main-write", "write refused on the main thread (${c.label})")
+            return Result.Err("not on the main thread")
+        }
+        if (!available()) return Result.Err(NOT_AVAILABLE)
+        var r: Result = Result.Ok(null)
+        for (cmd in ClimateControl.commands(c, value)) {
+            r = send(cmd)
+            if (r is Result.Err) break
+        }
+        log("climate ${c.label}=$value -> ${r.text()}")
+        r
+    }
+
+    /** Back to a fresh state, with the real socket and clock (tests). */
+    internal fun resetForTest() {
+        transport = socketTransport
+        now = { System.nanoTime() / 1_000_000 }
+        sleep = { Thread.sleep(it) }
+        onMainThread = { false }
+        gear = { null }
+        demo = { false }
+        log = { }
+        probe = newProbe(); pacer = Pacer(MIN_GAP_MS) { now() }
+        cancelPending = false; logged.clear()
+    }
+}
+
+/** Pure helpers for the Developer tools list (ui/VhalScreen.kt). */
+object VhalCatalog {
+    val categories: List<String> = VhalProps.ALL.map { it.category }.distinct().sorted()
+
+    /** [VhalProps] entries in [category] (null: all) whose name or hex id contains [query], sorted by name. */
+    fun filter(query: String, category: String?): List<VhalProps.Prop> {
+        val q = query.trim().uppercase()
+        return VhalProps.ALL.filter { p ->
+            (category == null || p.category == category) &&
+                (q.isEmpty() || p.name.contains(q) || p.hex.uppercase().contains(q) || p.id.toString() == q)
+        }.sortedBy { it.name }
+    }
+
+    /** Pure: the car refused the read itself (the bridge wraps it): usually a command property, which is write-only. */
+    fun refused(value: String?): Boolean = value != null && value.startsWith("ERR") && "InvocationTargetException" in value
+
+    /** Pure: a value as the list shows it (a refused read says why, in words). */
+    fun shown(value: String): String = if (refused(value)) "can't be read (a command: use Set)" else value
+
+    /** A row's value while its read is in flight (not copied). */
+    const val PENDING = "…"
+
+    /** The props of [props] that have a value read (a read still in flight doesn't count). */
+    fun withValues(props: List<VhalProps.Prop>, values: Map<String, String>): List<VhalProps.Prop> =
+        props.filter { values[it.name].let { v -> v != null && v != PENDING } }
+
+    /**
+     * The text "Copy" puts on the clipboard: [header] with the count, then one line per property of [props] that has
+     * a value read so far.
+     */
+    fun snapshot(props: List<VhalProps.Prop>, values: Map<String, String>, header: String): String = buildString {
+        val rows = withValues(props, values)
+        append(header).append(" (").append(rows.size).append(" read)").append('\n')
+        for (p in rows) {
+            val v = values.getValue(p.name)
+            append(p.name).append(' ').append(p.hex).append(' ').append(p.t).append(' ').append(p.category)
+                .append(" = ").append(v).append('\n')
+        }
+    }
+}

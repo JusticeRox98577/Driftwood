@@ -1,0 +1,61 @@
+mainmenu "Nova supervisor"
+
+menu "Nova supervisor"
+
+config NOVA_CAN_BITRATE
+	int "Nominal CAN bit rate (all four buses)"
+	default 500000
+
+config NOVA_CAN_FD
+	bool "Use CAN FD on the buses"
+	default y
+
+config NOVA_CAN_DATA_BITRATE
+	int "CAN FD data bit rate"
+	default 2000000
+	depends on NOVA_CAN_FD
+
+config NOVA_GEAR_BUS
+	int "Bus (1-4) carrying the gear signal, 0 = not configured"
+	default 0
+	help
+	  Until the Ocean's gear frame is identified on the car, leave 0: the supervisor then never
+	  sees a valid gear and always shows the factory picture (fail safe).
+
+config NOVA_GEAR_ID
+	hex "CAN identifier of the gear frame"
+	default 0x0
+
+config NOVA_GEAR_BYTE
+	int "Byte holding the gear value"
+	default 0
+
+config NOVA_GEAR_MASK
+	hex "Mask applied to that byte"
+	default 0xff
+
+config NOVA_GEAR_VAL_P
+	hex "Masked value for Park"
+	default 0x1
+
+config NOVA_GEAR_VAL_R
+	hex "Masked value for Reverse"
+	default 0x2
+
+config NOVA_GEAR_VAL_N
+	hex "Masked value for Neutral"
+	default 0x3
+
+config NOVA_GEAR_VAL_D
+	hex "Masked value for Drive"
+	default 0x4
+
+config NOVA_BENCH_MODE
+	bool "Bench mode: pretend the car is in Park (NEVER in a car)"
+	default n
+	help
+	  For bench testing without a car. Feeds Park to the safety rules every cycle.
+
+endmenu
+
+source "Kconfig.zephyr"

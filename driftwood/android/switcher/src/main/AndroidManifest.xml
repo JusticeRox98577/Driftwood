@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- No INTERNET: Nova hands this app the public Nova APK; nothing is downloaded here. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Only enforced from Android 9; harmless on the ICC's 8.1. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Brings the screen back at the next car start if Nova is gone and the public one isn't in yet. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- The gap watch (GapService) runs as a foreground service. Not enforced before Android 9. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- The Car API's speed, to never ask for anything or come back while the car moves (CarSpeed.kt). If the car
+         doesn't grant it, the speed counts as unknown. -->
+    <uses-permission android:name="android.car.permission.CAR_SPEED" />
+
+    <application
+        android:label="Driftwood Switch"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity
+            android:name=".SwitchActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:excludeFromRecents="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="org.oceanlive.novaswitch.START" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <!-- The home screen while the car has no Nova (on from the hand-over until public Nova is in; Pm.setHome). Test
+             Nova makes it the car's home through the car's local shell before the hand-over (docs/nova-switch.md). -->
+        <activity-alias
+            android:name=".HomeAlias"
+            android:targetActivity=".SwitchActivity"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+        <service android:name=".GapService" android:exported="false" />
+        <receiver android:name=".InstallResult" android:exported="false" />
+        <receiver android:name=".BootReceiver$Again" android:exported="false" />
+        <!-- BOOT_COMPLETED is a protected broadcast, and the receiver checks the action. -->
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+        <!-- Exported, but call() alone answers, and only to Nova signed with Ocean Live's release key (checked in code). -->
+        <provider
+            android:name=".SettingsProvider"
+            android:authorities="org.oceanlive.novaswitch.settings"
+            android:exported="true" />
+    </application>
+</manifest>

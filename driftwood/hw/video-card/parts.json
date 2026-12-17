@@ -1,0 +1,2596 @@
+[
+ {
+  "ref": "J1",
+  "value": "Nova Core J11",
+  "footprint": "Connector_Hirose_DF40:Hirose_DF40HC(3.0)-80DS-0.4V_2x40_P0.4mm",
+  "lcsc": "C2858577",
+  "mpn": "DF40HC(3.0)-80DS-0.4V(51)",
+  "mfr": "Hirose",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "GND",
+   "2": "GND",
+   "3": "DSI0_D0P",
+   "4": "CSI_CK_P",
+   "5": "DSI0_D0N",
+   "6": "CSI_CK_N",
+   "7": "GND",
+   "8": "GND",
+   "9": "DSI0_D1P",
+   "10": "CSI_0_P",
+   "11": "DSI0_D1N",
+   "12": "CSI_0_N",
+   "13": "GND",
+   "14": "GND",
+   "15": "DSI0_D2P",
+   "16": "CSI_1_P",
+   "17": "DSI0_D2N",
+   "18": "CSI_1_N",
+   "19": "GND",
+   "20": "GND",
+   "21": "DSI0_CLKP",
+   "22": "CSI_2_P",
+   "23": "DSI0_CLKN",
+   "24": "CSI_2_N",
+   "25": "GND",
+   "26": "GND",
+   "27": "DSI0_D3P",
+   "28": "CSI_3_P",
+   "29": "DSI0_D3N",
+   "30": "CSI_3_N",
+   "31": "GND",
+   "32": "GND",
+   "33": "USB_VID_P",
+   "34": "GND",
+   "35": "USB_VID_N",
+   "36": "GND",
+   "37": "GND",
+   "38": "GND",
+   "39": "V5",
+   "40": "V5",
+   "41": "V5",
+   "42": "V5",
+   "43": "V5",
+   "44": "V5",
+   "45": "GND",
+   "46": "GND",
+   "47": "V3V3",
+   "48": "V3V3",
+   "49": "V3V3",
+   "50": "V3V3",
+   "51": "GND",
+   "52": "GND",
+   "53": "VID_SEL",
+   "55": "VID_ACTIVE",
+   "57": "VID_LOCK",
+   "59": "CARD_RST_N",
+   "61": "CARD_INT_N",
+   "63": "CARD_SCL",
+   "65": "CARD_SDA",
+   "67": "GND",
+   "68": "GND",
+   "75": "GND",
+   "76": "GND",
+   "77": "WAKE_12V",
+   "78": "WAKE_ON",
+   "79": "GND",
+   "80": "GND"
+  }
+ },
+ {
+  "ref": "C101",
+  "value": "22uF/25V",
+  "footprint": "Capacitor_SMD:C_0805_2012Metric",
+  "lcsc": "C45783",
+  "mpn": "CL21A226MAQNNNE",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V5",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C102",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V5",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C103",
+  "value": "22uF/25V",
+  "footprint": "Capacitor_SMD:C_0805_2012Metric",
+  "lcsc": "C45783",
+  "mpn": "CL21A226MAQNNNE",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C104",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "U101",
+  "value": "TLV62569",
+  "footprint": "Package_TO_SOT_SMD:SOT-23-5",
+  "lcsc": "C141836",
+  "mpn": "TLV62569DBVR",
+  "mfr": "TI",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V5",
+   "2": "GND",
+   "3": "U18_SW",
+   "4": "V5",
+   "5": "U18_FB"
+  }
+ },
+ {
+  "ref": "L101",
+  "value": "2.2uH",
+  "footprint": "Inductor_SMD:L_Changjiang_FNR4020S",
+  "lcsc": "C167825",
+  "mpn": "FNR4020S2R2MT",
+  "mfr": "Changjiang",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "U18_SW",
+   "2": "V1V8"
+  }
+ },
+ {
+  "ref": "R101",
+  "value": "200k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25764",
+  "mpn": "0402WGF2003TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V1V8",
+   "2": "U18_FB"
+  }
+ },
+ {
+  "ref": "R102",
+  "value": "100k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25741",
+  "mpn": "0402WGF1003TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "U18_FB",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C105",
+  "value": "10uF/25V",
+  "footprint": "Capacitor_SMD:C_0603_1608Metric",
+  "lcsc": "C96446",
+  "mpn": "CL10A106MA8NRNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V5",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C106",
+  "value": "22uF/25V",
+  "footprint": "Capacitor_SMD:C_0805_2012Metric",
+  "lcsc": "C45783",
+  "mpn": "CL21A226MAQNNNE",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V1V8",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C107",
+  "value": "22uF/25V",
+  "footprint": "Capacitor_SMD:C_0805_2012Metric",
+  "lcsc": "C45783",
+  "mpn": "CL21A226MAQNNNE",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V1V8",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "U102",
+  "value": "TLV62569",
+  "footprint": "Package_TO_SOT_SMD:SOT-23-5",
+  "lcsc": "C141836",
+  "mpn": "TLV62569DBVR",
+  "mfr": "TI",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V5",
+   "2": "GND",
+   "3": "U12_SW",
+   "4": "V5",
+   "5": "U12_FB"
+  }
+ },
+ {
+  "ref": "L102",
+  "value": "2.2uH",
+  "footprint": "Inductor_SMD:L_Changjiang_FNR4020S",
+  "lcsc": "C167825",
+  "mpn": "FNR4020S2R2MT",
+  "mfr": "Changjiang",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "U12_SW",
+   "2": "V1V2"
+  }
+ },
+ {
+  "ref": "R103",
+  "value": "100k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25741",
+  "mpn": "0402WGF1003TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V1V2",
+   "2": "U12_FB"
+  }
+ },
+ {
+  "ref": "R104",
+  "value": "100k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25741",
+  "mpn": "0402WGF1003TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "U12_FB",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C108",
+  "value": "10uF/25V",
+  "footprint": "Capacitor_SMD:C_0603_1608Metric",
+  "lcsc": "C96446",
+  "mpn": "CL10A106MA8NRNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V5",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C109",
+  "value": "22uF/25V",
+  "footprint": "Capacitor_SMD:C_0805_2012Metric",
+  "lcsc": "C45783",
+  "mpn": "CL21A226MAQNNNE",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C110",
+  "value": "22uF/25V",
+  "footprint": "Capacitor_SMD:C_0805_2012Metric",
+  "lcsc": "C45783",
+  "mpn": "CL21A226MAQNNNE",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "U103",
+  "value": "TLV62569",
+  "footprint": "Package_TO_SOT_SMD:SOT-23-5",
+  "lcsc": "C141836",
+  "mpn": "TLV62569DBVR",
+  "mfr": "TI",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V5",
+   "2": "GND",
+   "3": "U11_SW",
+   "4": "V5",
+   "5": "U11_FB"
+  }
+ },
+ {
+  "ref": "L103",
+  "value": "2.2uH",
+  "footprint": "Inductor_SMD:L_Changjiang_FNR4020S",
+  "lcsc": "C167825",
+  "mpn": "FNR4020S2R2MT",
+  "mfr": "Changjiang",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "U11_SW",
+   "2": "V1V1"
+  }
+ },
+ {
+  "ref": "R105",
+  "value": "100k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25741",
+  "mpn": "0402WGF1003TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V1V1",
+   "2": "U11_FB"
+  }
+ },
+ {
+  "ref": "R106",
+  "value": "120k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25750",
+  "mpn": "0402WGF1203TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "U11_FB",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C111",
+  "value": "10uF/25V",
+  "footprint": "Capacitor_SMD:C_0603_1608Metric",
+  "lcsc": "C96446",
+  "mpn": "CL10A106MA8NRNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V5",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C112",
+  "value": "22uF/25V",
+  "footprint": "Capacitor_SMD:C_0805_2012Metric",
+  "lcsc": "C45783",
+  "mpn": "CL21A226MAQNNNE",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V1V1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C113",
+  "value": "22uF/25V",
+  "footprint": "Capacitor_SMD:C_0805_2012Metric",
+  "lcsc": "C45783",
+  "mpn": "CL21A226MAQNNNE",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "interface",
+  "pins": {
+   "1": "V1V1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "U201",
+  "value": "DS90UB940N-Q1",
+  "footprint": "Package_DFN_QFN:QFN-64-1EP_9x9mm_P0.5mm_EP7.15x7.15mm_ThermalVias",
+  "lcsc": "C2652188",
+  "mpn": "DS90UB940NTNKDTQ1",
+  "mfr": "TI",
+  "fit": "C",
+  "note": "LCSC stock 2026-12-02: 7 x KDTQ1 (C2652188) + 2 x KDRQ1, short of 10 cards: rest via JLC Global Sourcing or consigned",
+  "sheet": "serdes",
+  "pins": {
+   "1": "DES_LOCK",
+   "2": "DES_CAPI2S",
+   "3": "V3V3",
+   "4": "DES_BISTC",
+   "5": "GND",
+   "6": "V1V2",
+   "7": "DES_PASS",
+   "8": "DES_GPIO1",
+   "9": "DES_GPIO3",
+   "10": "DES_GPIO2",
+   "11": "DES_GPIO5",
+   "12": "DES_GPIO6",
+   "13": "DES_GPIO8",
+   "14": "DES_GPIO7",
+   "15": "DES_GPIO9",
+   "16": "DES_DGPIO3",
+   "20": "V1V2",
+   "21": "CSI_CK_N",
+   "22": "CSI_CK_P",
+   "23": "CSI_0_N",
+   "24": "CSI_0_P",
+   "25": "CSI_1_N",
+   "26": "CSI_1_P",
+   "27": "CSI_2_N",
+   "28": "CSI_2_P",
+   "29": "CSI_3_N",
+   "30": "CSI_3_P",
+   "31": "V3V3",
+   "32": "V1V2",
+   "33": "V1V2",
+   "44": "V1V2",
+   "45": "SD_SCL",
+   "46": "SD_SDA",
+   "47": "DES_IDX",
+   "48": "DES_PDB",
+   "50": "DES_MS1",
+   "51": "V1V2",
+   "52": "V1V2",
+   "53": "DES_RIN0P",
+   "54": "DES_RIN0N",
+   "55": "DES_CMF",
+   "56": "V3V3",
+   "57": "V1V2",
+   "58": "DES_RIN1P",
+   "59": "DES_RIN1N",
+   "60": "V1V2",
+   "61": "DES_MS0",
+   "62": "DES_CMLP",
+   "63": "DES_CMLN",
+   "65": "GND"
+  }
+ },
+ {
+  "ref": "C201",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "DES_CAPI2S",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C202",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C203",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "DES_CMF",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "R201",
+  "value": "100R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25076",
+  "mpn": "0402WGF1000TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "DES_CMLP",
+   "2": "DES_CMLN"
+  }
+ },
+ {
+  "ref": "R202",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "DES_BISTC",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "R203",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "DES_PDB",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "R204",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "DES_MS0",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "R205",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "DES_MS1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "R206",
+  "value": "73.2k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C26986",
+  "mpn": "0402WGF7322TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V3V3",
+   "2": "DES_IDX"
+  }
+ },
+ {
+  "ref": "R207",
+  "value": "15k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25756",
+  "mpn": "0402WGF1502TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "DES_IDX",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C204",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C205",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C206",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C207",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C208",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C209",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C210",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C211",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C212",
+  "value": "1uF/25V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C52923",
+  "mpn": "CL05A105KA5NQNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C213",
+  "value": "1uF/25V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C52923",
+  "mpn": "CL05A105KA5NQNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C214",
+  "value": "10uF/25V",
+  "footprint": "Capacitor_SMD:C_0603_1608Metric",
+  "lcsc": "C96446",
+  "mpn": "CL10A106MA8NRNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C215",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C216",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C217",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C218",
+  "value": "1uF/25V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C52923",
+  "mpn": "CL05A105KA5NQNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "U202",
+  "value": "DS90UB941AS-Q1",
+  "footprint": "Package_DFN_QFN:QFN-64-1EP_9x9mm_P0.5mm_EP7.5x7.5mm_ThermalVias",
+  "lcsc": "C32710520",
+  "mpn": "DS90UB941ASRTDRQ1",
+  "mfr": "TI",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "9": "V1V1",
+   "42": "V1V1",
+   "11": "GND",
+   "12": "V1V1",
+   "16": "V3V3",
+   "33": "V3V3",
+   "17": "V1V1",
+   "18": "SER_MS0",
+   "19": "SER_IDX",
+   "20": "SER_LFT",
+   "21": "V1V1",
+   "22": "SER_DOUT1N",
+   "23": "SER_DOUT1P",
+   "24": "V1V8",
+   "61": "V1V8",
+   "25": "V1V1",
+   "26": "SER_DOUT0N",
+   "27": "SER_DOUT0P",
+   "28": "V1V1",
+   "29": "GND",
+   "30": "SER_INT_N",
+   "31": "SER_PDB",
+   "32": "SER_MS1",
+   "41": "GND",
+   "47": "SD_SCL",
+   "48": "SD_SDA",
+   "49": "SER_LFDSI",
+   "50": "V1V1",
+   "51": "DSI0_D3N",
+   "52": "DSI0_D3P",
+   "53": "DSI0_D2N",
+   "54": "DSI0_D2P",
+   "55": "DSI0_D1N",
+   "56": "DSI0_D1P",
+   "57": "DSI0_D0N",
+   "58": "DSI0_D0P",
+   "59": "DSI0_CLKN",
+   "60": "DSI0_CLKP",
+   "64": "V1V1",
+   "65": "GND"
+  }
+ },
+ {
+  "ref": "C219",
+  "value": "10nF/50V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C15195",
+  "mpn": "CL05B103KB5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "SER_LFT",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C220",
+  "value": "10nF/50V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C15195",
+  "mpn": "CL05B103KB5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "SER_LFDSI",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "R208",
+  "value": "4.7k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25900",
+  "mpn": "0402WGF4701TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "SER_INT_N",
+   "2": "V3V3"
+  }
+ },
+ {
+  "ref": "R209",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "SER_PDB",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "R210",
+  "value": "51.1k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25904",
+  "mpn": "0402WGF5112TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V8",
+   "2": "SER_MS0"
+  }
+ },
+ {
+  "ref": "R211",
+  "value": "40.2k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25893",
+  "mpn": "0402WGF4022TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "SER_MS0",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "R212",
+  "value": "73.2k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C26986",
+  "mpn": "0402WGF7322TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V8",
+   "2": "SER_MS1"
+  }
+ },
+ {
+  "ref": "R213",
+  "value": "20k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25765",
+  "mpn": "0402WGF2002TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "SER_MS1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "R214",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V8",
+   "2": "SER_IDX"
+  }
+ },
+ {
+  "ref": "R215",
+  "value": "2.2k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25879",
+  "mpn": "0402WGF2201TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "SD_SCL",
+   "2": "V3V3"
+  }
+ },
+ {
+  "ref": "R216",
+  "value": "2.2k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25879",
+  "mpn": "0402WGF2201TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "SD_SDA",
+   "2": "V3V3"
+  }
+ },
+ {
+  "ref": "C221",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C222",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C223",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C224",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C225",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C226",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C227",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C228",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C229",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C230",
+  "value": "1uF/25V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C52923",
+  "mpn": "CL05A105KA5NQNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C231",
+  "value": "1uF/25V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C52923",
+  "mpn": "CL05A105KA5NQNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C232",
+  "value": "10uF/25V",
+  "footprint": "Capacitor_SMD:C_0603_1608Metric",
+  "lcsc": "C96446",
+  "mpn": "CL10A106MA8NRNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V1",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C233",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V8",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C234",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V8",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C235",
+  "value": "1uF/25V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C52923",
+  "mpn": "CL05A105KA5NQNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V8",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C236",
+  "value": "10uF/25V",
+  "footprint": "Capacitor_SMD:C_0603_1608Metric",
+  "lcsc": "C96446",
+  "mpn": "CL10A106MA8NRNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V8",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C237",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C238",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C239",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "DES_RIN0P",
+   "2": "DES_L0P"
+  }
+ },
+ {
+  "ref": "C240",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "DES_RIN0N",
+   "2": "DES_L0N"
+  }
+ },
+ {
+  "ref": "C241",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "SER_DOUT0P",
+   "2": "SER_L0P"
+  }
+ },
+ {
+  "ref": "C242",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "SER_DOUT0N",
+   "2": "SER_L0N"
+  }
+ },
+ {
+  "ref": "C243",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "DES_RIN1P",
+   "2": "DES_L1P"
+  }
+ },
+ {
+  "ref": "C244",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "DES_RIN1N",
+   "2": "DES_L1N"
+  }
+ },
+ {
+  "ref": "C245",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "SER_DOUT1P",
+   "2": "SER_L1P"
+  }
+ },
+ {
+  "ref": "C246",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "SER_DOUT1N",
+   "2": "SER_L1N"
+  }
+ },
+ {
+  "ref": "RN201",
+  "value": "4x10k",
+  "footprint": "Resistor_SMD:R_Array_Convex_4x0402",
+  "lcsc": "C25725",
+  "mpn": "4D02WGJ0103TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "Pull-downs on unused 940N GPIOs",
+  "sheet": "serdes",
+  "pins": {
+   "1": "DES_GPIO5",
+   "2": "DES_GPIO2",
+   "3": "DES_GPIO3",
+   "4": "DES_GPIO1",
+   "5": "GND",
+   "6": "GND",
+   "7": "GND",
+   "8": "GND"
+  }
+ },
+ {
+  "ref": "RN202",
+  "value": "4x10k",
+  "footprint": "Resistor_SMD:R_Array_Convex_4x0402",
+  "lcsc": "C25725",
+  "mpn": "4D02WGJ0103TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "Pull-downs on unused 940N GPIOs",
+  "sheet": "serdes",
+  "pins": {
+   "1": "DES_GPIO9",
+   "2": "DES_GPIO7",
+   "3": "DES_GPIO8",
+   "4": "DES_GPIO6",
+   "5": "GND",
+   "6": "GND",
+   "7": "GND",
+   "8": "GND"
+  }
+ },
+ {
+  "ref": "C247",
+  "value": "10nF/50V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C15195",
+  "mpn": "CL05B103KB5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C248",
+  "value": "10nF/50V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C15195",
+  "mpn": "CL05B103KB5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C249",
+  "value": "10nF/50V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C15195",
+  "mpn": "CL05B103KB5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C250",
+  "value": "10nF/50V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C15195",
+  "mpn": "CL05B103KB5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C251",
+  "value": "10nF/50V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C15195",
+  "mpn": "CL05B103KB5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C252",
+  "value": "10nF/50V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C15195",
+  "mpn": "CL05B103KB5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C253",
+  "value": "10nF/50V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C15195",
+  "mpn": "CL05B103KB5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C254",
+  "value": "10nF/50V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C15195",
+  "mpn": "CL05B103KB5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C255",
+  "value": "10nF/50V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C15195",
+  "mpn": "CL05B103KB5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C256",
+  "value": "1uF/25V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C52923",
+  "mpn": "CL05A105KA5NQNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C257",
+  "value": "1uF/25V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C52923",
+  "mpn": "CL05A105KA5NQNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C258",
+  "value": "10uF/25V",
+  "footprint": "Capacitor_SMD:C_0603_1608Metric",
+  "lcsc": "C96446",
+  "mpn": "CL10A106MA8NRNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "serdes",
+  "pins": {
+   "1": "V1V2",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "J2",
+  "value": "To ICC",
+  "footprint": "nova:HSD_Rosenberger_D4S20L-40MA5_Horizontal",
+  "lcsc": "C3173738",
+  "mpn": "D4S20L-40MA5-Z",
+  "mfr": "Rosenberger",
+  "fit": "C",
+  "note": "Code Z = universal coding",
+  "sheet": "relays",
+  "pins": {
+   "3": "ICC_L0P",
+   "1": "ICC_L0N",
+   "4": "ICC_L1P",
+   "2": "ICC_L1N",
+   "S": "GND"
+  }
+ },
+ {
+  "ref": "J3",
+  "value": "Display cable",
+  "footprint": "nova:HSD_Rosenberger_D4S20L-40MA5_Horizontal",
+  "lcsc": "C3173738",
+  "mpn": "D4S20L-40MA5-Z",
+  "mfr": "Rosenberger",
+  "fit": "C",
+  "note": "Code Z = universal coding",
+  "sheet": "relays",
+  "pins": {
+   "3": "DSP_L0P",
+   "1": "DSP_L0N",
+   "4": "DSP_L1P",
+   "2": "DSP_L1N",
+   "S": "GND"
+  }
+ },
+ {
+  "ref": "K301",
+  "value": "G6K-2F 5V",
+  "footprint": "Relay_SMD:Relay_DPDT_Omron_G6K-2F",
+  "lcsc": "C397196",
+  "mpn": "G6K-2F DC5",
+  "mfr": "Omron",
+  "fit": "C",
+  "note": "",
+  "sheet": "relays",
+  "pins": {
+   "11": "ICC_L0P",
+   "21": "ICC_L0N",
+   "12": "BYP_L0P",
+   "22": "BYP_L0N",
+   "14": "DES_L0P",
+   "24": "DES_L0N",
+   "A1": "V5",
+   "A2": "RLY_COIL_N"
+  }
+ },
+ {
+  "ref": "D301",
+  "value": "1N4148W",
+  "footprint": "Diode_SMD:D_SOD-123",
+  "lcsc": "C81598",
+  "mpn": "1N4148W",
+  "mfr": "Changjiang",
+  "fit": "C",
+  "note": "",
+  "sheet": "relays",
+  "pins": {
+   "1": "V5",
+   "2": "RLY_COIL_N"
+  }
+ },
+ {
+  "ref": "K302",
+  "value": "G6K-2F 5V",
+  "footprint": "Relay_SMD:Relay_DPDT_Omron_G6K-2F",
+  "lcsc": "C397196",
+  "mpn": "G6K-2F DC5",
+  "mfr": "Omron",
+  "fit": "C",
+  "note": "",
+  "sheet": "relays",
+  "pins": {
+   "11": "DSP_L0P",
+   "21": "DSP_L0N",
+   "12": "BYP_L0P",
+   "22": "BYP_L0N",
+   "14": "SER_L0P",
+   "24": "SER_L0N",
+   "A1": "V5",
+   "A2": "RLY_COIL_N"
+  }
+ },
+ {
+  "ref": "D302",
+  "value": "1N4148W",
+  "footprint": "Diode_SMD:D_SOD-123",
+  "lcsc": "C81598",
+  "mpn": "1N4148W",
+  "mfr": "Changjiang",
+  "fit": "C",
+  "note": "",
+  "sheet": "relays",
+  "pins": {
+   "1": "V5",
+   "2": "RLY_COIL_N"
+  }
+ },
+ {
+  "ref": "K303",
+  "value": "G6K-2F 5V",
+  "footprint": "Relay_SMD:Relay_DPDT_Omron_G6K-2F",
+  "lcsc": "C397196",
+  "mpn": "G6K-2F DC5",
+  "mfr": "Omron",
+  "fit": "C",
+  "note": "",
+  "sheet": "relays",
+  "pins": {
+   "11": "ICC_L1P",
+   "21": "ICC_L1N",
+   "12": "BYP_L1P",
+   "22": "BYP_L1N",
+   "14": "DES_L1P",
+   "24": "DES_L1N",
+   "A1": "V5",
+   "A2": "RLY_COIL_N"
+  }
+ },
+ {
+  "ref": "D303",
+  "value": "1N4148W",
+  "footprint": "Diode_SMD:D_SOD-123",
+  "lcsc": "C81598",
+  "mpn": "1N4148W",
+  "mfr": "Changjiang",
+  "fit": "C",
+  "note": "",
+  "sheet": "relays",
+  "pins": {
+   "1": "V5",
+   "2": "RLY_COIL_N"
+  }
+ },
+ {
+  "ref": "K304",
+  "value": "G6K-2F 5V",
+  "footprint": "Relay_SMD:Relay_DPDT_Omron_G6K-2F",
+  "lcsc": "C397196",
+  "mpn": "G6K-2F DC5",
+  "mfr": "Omron",
+  "fit": "C",
+  "note": "",
+  "sheet": "relays",
+  "pins": {
+   "11": "DSP_L1P",
+   "21": "DSP_L1N",
+   "12": "BYP_L1P",
+   "22": "BYP_L1N",
+   "14": "SER_L1P",
+   "24": "SER_L1N",
+   "A1": "V5",
+   "A2": "RLY_COIL_N"
+  }
+ },
+ {
+  "ref": "D304",
+  "value": "1N4148W",
+  "footprint": "Diode_SMD:D_SOD-123",
+  "lcsc": "C81598",
+  "mpn": "1N4148W",
+  "mfr": "Changjiang",
+  "fit": "C",
+  "note": "",
+  "sheet": "relays",
+  "pins": {
+   "1": "V5",
+   "2": "RLY_COIL_N"
+  }
+ },
+ {
+  "ref": "U301",
+  "value": "74LVC1G11",
+  "footprint": "Package_TO_SOT_SMD:SOT-363_SC-70-6",
+  "lcsc": "C282348",
+  "mpn": "74LVC1G11GW",
+  "mfr": "Nexperia",
+  "fit": "C",
+  "note": "3-input AND",
+  "sheet": "relays",
+  "pins": {
+   "1": "VID_ACTIVE",
+   "3": "VID_SEL",
+   "6": "CARD_READY",
+   "4": "RLY_ON",
+   "5": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "Q301",
+  "value": "AO3400A",
+  "footprint": "Package_TO_SOT_SMD:SOT-23",
+  "lcsc": "C20917",
+  "mpn": "AO3400A",
+  "mfr": "AOS",
+  "fit": "C",
+  "note": "",
+  "sheet": "relays",
+  "pins": {
+   "1": "RLY_ON",
+   "3": "RLY_COIL_N",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "R301",
+  "value": "100k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25741",
+  "mpn": "0402WGF1003TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "relays",
+  "pins": {
+   "1": "VID_ACTIVE",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "R302",
+  "value": "100k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25741",
+  "mpn": "0402WGF1003TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "relays",
+  "pins": {
+   "1": "VID_SEL",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "R303",
+  "value": "100k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25741",
+  "mpn": "0402WGF1003TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "relays",
+  "pins": {
+   "1": "CARD_READY",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "R304",
+  "value": "100k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25741",
+  "mpn": "0402WGF1003TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "relays",
+  "pins": {
+   "1": "RLY_ON",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C301",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "relays",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "U401",
+  "value": "STM32G0B1CBT6",
+  "footprint": "Package_QFP:LQFP-48_7x7mm_P0.5mm",
+  "lcsc": "C2847904",
+  "mpn": "STM32G0B1CBT6",
+  "mfr": "ST",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "LED_CARD",
+   "4": "V3V3",
+   "5": "V3V3",
+   "6": "V3V3",
+   "7": "GND",
+   "10": "CARD_RST_N",
+   "11": "TAP_C_L",
+   "13": "TAP_B_L",
+   "14": "TAP_A_L",
+   "15": "DES_PDB",
+   "16": "DES_LOCK",
+   "17": "DES_PASS",
+   "18": "SER_PDB",
+   "19": "CARD_READY",
+   "20": "VID_SEL",
+   "21": "VID_ACTIVE",
+   "22": "SD_SCL",
+   "23": "SD_SDA",
+   "24": "DIP1",
+   "25": "DIP2",
+   "26": "DIP3",
+   "27": "DIP4",
+   "28": "SER_INT_N",
+   "30": "VID_LOCK",
+   "31": "CARD_INT_N",
+   "33": "USB_VID_N",
+   "34": "USB_VID_P",
+   "35": "CARD_SWDIO",
+   "36": "CARD_SWCLK",
+   "38": "TAP_CAN_RXD",
+   "39": "CARD_BC0",
+   "40": "CARD_BC1",
+   "41": "CARD_BC2",
+   "42": "TAP_A_L",
+   "43": "TAP_B_L",
+   "44": "CARD_BC3",
+   "45": "WAKE_EN",
+   "47": "CARD_SCL",
+   "48": "CARD_SDA"
+  }
+ },
+ {
+  "ref": "C401",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C402",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C403",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C404",
+  "value": "4.7uF/16V",
+  "footprint": "Capacitor_SMD:C_0603_1608Metric",
+  "lcsc": "C19666",
+  "mpn": "CL10A475KO8NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C405",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "CARD_RST_N",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "J401",
+  "value": "SWD card",
+  "footprint": "Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical",
+  "lcsc": "",
+  "mpn": "",
+  "mfr": "",
+  "fit": "SPF",
+  "note": "Pads only; no part placed",
+  "sheet": "mcu",
+  "pins": {
+   "1": "V3V3",
+   "2": "CARD_SWDIO",
+   "3": "CARD_RST_N",
+   "4": "CARD_SWCLK",
+   "5": "GND"
+  }
+ },
+ {
+  "ref": "D401",
+  "value": "green",
+  "footprint": "LED_SMD:LED_0603_1608Metric",
+  "lcsc": "C12624",
+  "mpn": "KT-0603G",
+  "mfr": "Hubei KENTO",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "2": "LED_CARD_R",
+   "1": "GND"
+  }
+ },
+ {
+  "ref": "R401",
+  "value": "1k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C11702",
+  "mpn": "0402WGF1001TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "LED_CARD",
+   "2": "LED_CARD_R"
+  }
+ },
+ {
+  "ref": "SW1",
+  "value": "Link options",
+  "footprint": "Button_Switch_SMD:SW_DIP_SPSTx04_Slide_KingTek_DSHP04TS_W7.62mm_P1.27mm",
+  "lcsc": "C40736",
+  "mpn": "DSHP04TSGET",
+  "mfr": "Kingtek",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "DIP1",
+   "2": "DIP2",
+   "3": "DIP3",
+   "4": "DIP4",
+   "5": "GND",
+   "6": "GND",
+   "7": "GND",
+   "8": "GND"
+  }
+ },
+ {
+  "ref": "R402",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "DIP1",
+   "2": "V3V3"
+  }
+ },
+ {
+  "ref": "R403",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "DIP2",
+   "2": "V3V3"
+  }
+ },
+ {
+  "ref": "R404",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "DIP3",
+   "2": "V3V3"
+  }
+ },
+ {
+  "ref": "R405",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "DIP4",
+   "2": "V3V3"
+  }
+ },
+ {
+  "ref": "J4",
+  "value": "Display wake #28",
+  "footprint": "Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal",
+  "lcsc": "C189895",
+  "mpn": "SM04B-GHS-TB(LF)(SN)",
+  "mfr": "JST",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "TAP_A",
+   "2": "TAP_B",
+   "3": "TAP_C",
+   "4": "GND",
+   "MP": "GND"
+  }
+ },
+ {
+  "ref": "R406",
+  "value": "100k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25741",
+  "mpn": "0402WGF1003TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "TAP_A",
+   "2": "TAP_A_L"
+  }
+ },
+ {
+  "ref": "D402",
+  "value": "BAT54S",
+  "footprint": "Package_TO_SOT_SMD:SOT-23",
+  "lcsc": "C47546",
+  "mpn": "BAT54S,215",
+  "mfr": "Nexperia",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "GND",
+   "2": "V3V3",
+   "3": "TAP_A_L"
+  }
+ },
+ {
+  "ref": "R407",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "TAP_B",
+   "2": "TAP_B_L"
+  }
+ },
+ {
+  "ref": "D403",
+  "value": "BAT54S",
+  "footprint": "Package_TO_SOT_SMD:SOT-23",
+  "lcsc": "C47546",
+  "mpn": "BAT54S,215",
+  "mfr": "Nexperia",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "GND",
+   "2": "V3V3",
+   "3": "TAP_B_L"
+  }
+ },
+ {
+  "ref": "R408",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25744",
+  "mpn": "0402WGF1002TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "TAP_C",
+   "2": "TAP_C_L"
+  }
+ },
+ {
+  "ref": "D404",
+  "value": "BAT54S",
+  "footprint": "Package_TO_SOT_SMD:SOT-23",
+  "lcsc": "C47546",
+  "mpn": "BAT54S,215",
+  "mfr": "Nexperia",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "GND",
+   "2": "V3V3",
+   "3": "TAP_C_L"
+  }
+ },
+ {
+  "ref": "U402",
+  "value": "CA-IF1051VS",
+  "footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+  "lcsc": "C5121952",
+  "mpn": "CA-IF1051VS",
+  "mfr": "Chipanalog",
+  "fit": "C",
+  "note": "Silent mode, TXD high: receive only. On the spare inputs: its 2.5 V bias must not reach the wake wire",
+  "sheet": "mcu",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND",
+   "3": "V5",
+   "4": "TAP_CAN_RXD",
+   "5": "V3V3",
+   "6": "TAP_C",
+   "7": "TAP_B",
+   "8": "V3V3"
+  }
+ },
+ {
+  "ref": "C406",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "V5",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C407",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "U403",
+  "value": "74LVC1G11",
+  "footprint": "Package_TO_SOT_SMD:SOT-363_SC-70-6",
+  "lcsc": "C282348",
+  "mpn": "74LVC1G11GW",
+  "mfr": "Nexperia",
+  "fit": "C",
+  "note": "Wake interlock: relays on AND firmware enable",
+  "sheet": "mcu",
+  "pins": {
+   "1": "RLY_ON",
+   "3": "WAKE_EN",
+   "6": "V3V3",
+   "4": "WAKE_ON",
+   "5": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "R409",
+  "value": "100k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C25741",
+  "mpn": "0402WGF1003TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "WAKE_EN",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C408",
+  "value": "100nF/16V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1525",
+  "mpn": "CL05B104KO5NNNC",
+  "mfr": "Samsung",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "V3V3",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "D405",
+  "value": "SS16",
+  "footprint": "Diode_SMD:D_SMA",
+  "lcsc": "C2481",
+  "mpn": "SS16",
+  "mfr": "MDD",
+  "fit": "C",
+  "note": "Nova only adds 12 V to cable #28; 60 V, 1 A",
+  "sheet": "mcu",
+  "pins": {
+   "1": "TAP_A",
+   "2": "WAKE_12V"
+  }
+ },
+ {
+  "ref": "D406",
+  "value": "SMF28A",
+  "footprint": "Diode_SMD:D_SOD-123F",
+  "lcsc": "C353291",
+  "mpn": "SMF28A",
+  "mfr": "Jingdao",
+  "fit": "C",
+  "note": "TVS, unidirectional (cathode to the wire): 28 V stand-off, 45 V clamp, 200 W",
+  "sheet": "mcu",
+  "pins": {
+   "1": "TAP_A",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "C409",
+  "value": "1nF/50V",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "lcsc": "C1523",
+  "mpn": "0402B102K500NT",
+  "mfr": "FH",
+  "fit": "C",
+  "note": "Read-back filter with R406 (0.1 ms)",
+  "sheet": "mcu",
+  "pins": {
+   "1": "TAP_A_L",
+   "2": "GND"
+  }
+ },
+ {
+  "ref": "R410",
+  "value": "1k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C11702",
+  "mpn": "0402WGF1001TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "CARD_BC0",
+   "2": "DES_DGPIO3"
+  }
+ },
+ {
+  "ref": "R411",
+  "value": "1k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C11702",
+  "mpn": "0402WGF1001TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "CARD_BC1",
+   "2": "DES_GPIO1"
+  }
+ },
+ {
+  "ref": "R412",
+  "value": "1k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C11702",
+  "mpn": "0402WGF1001TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "CARD_BC2",
+   "2": "DES_GPIO2"
+  }
+ },
+ {
+  "ref": "R413",
+  "value": "1k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "lcsc": "C11702",
+  "mpn": "0402WGF1001TCE",
+  "mfr": "UNI-ROYAL",
+  "fit": "C",
+  "note": "",
+  "sheet": "mcu",
+  "pins": {
+   "1": "CARD_BC3",
+   "2": "DES_GPIO3"
+  }
+ }
+]

@@ -1,0 +1,129 @@
+ok   CAN1_P: only J5, D101, U102 pin 7 (no termination) -> [('D101', '1'), ('J5', '3'), ('U102', '7')]
+ok   CAN1_N: only J5, D101, U102 pin 6 (no termination) -> [('D101', '2'), ('J5', '4'), ('U102', '6')]
+ok   CAN2_P: only J5, D201, U202 pin 7 (no termination) -> [('D201', '1'), ('J5', '5'), ('U202', '7')]
+ok   CAN2_N: only J5, D201, U202 pin 6 (no termination) -> [('D201', '2'), ('J5', '6'), ('U202', '6')]
+ok   CAN3_P: only J5, D301, U302 pin 7 (no termination) -> [('D301', '1'), ('J5', '7'), ('U302', '7')]
+ok   CAN3_N: only J5, D301, U302 pin 6 (no termination) -> [('D301', '2'), ('J5', '8'), ('U302', '6')]
+ok   CAN4_P: only J5, D401, U402 pin 7 (no termination) -> [('D401', '1'), ('J5', '9'), ('U402', '7')]
+ok   CAN4_N: only J5, D401, U402 pin 6 (no termination) -> [('D401', '2'), ('J5', '10'), ('U402', '6')]
+ok   CAN5_P: only J7, D501, U502 pin 7 (no termination) -> [('D501', '1'), ('J7', '3'), ('U502', '7')]
+ok   CAN5_N: only J7, D501, U502 pin 6 (no termination) -> [('D501', '2'), ('J7', '4'), ('U502', '6')]
+ok   CAN6_P: only J7, D601, U602 pin 7 (no termination) -> [('D601', '1'), ('J7', '5'), ('U602', '7')]
+ok   CAN6_N: only J7, D601, U602 pin 6 (no termination) -> [('D601', '2'), ('J7', '6'), ('U602', '6')]
+ok   CAN7_P: only J7, D701, U702 pin 7 (no termination) -> [('D701', '1'), ('J7', '7'), ('U702', '7')]
+ok   CAN7_N: only J7, D701, U702 pin 6 (no termination) -> [('D701', '2'), ('J7', '8'), ('U702', '6')]
+ok   CAN8_P: only J7, D801, U802 pin 7 (no termination) -> [('D801', '1'), ('J7', '9'), ('U802', '7')]
+ok   CAN8_N: only J7, D801, U802 pin 6 (no termination) -> [('D801', '2'), ('J7', '10'), ('U802', '6')]
+ok   no resistor/capacitor touches any CANn_P/CANn_N []
+ok   CH1: transceiver S has only R107 and R108
+ok   CH1: R107 pulls S to 3V3_CAN (silent default)
+ok   CH1: R108 driven only by U101 GPIO0 (pin 9)
+ok   CH1: transceiver TXD = controller TXCAN (TX fitted)
+ok   CH1: controller and transceiver fitted
+ok   CH2: transceiver S has only R207 and R208
+ok   CH2: R207 pulls S to 3V3_CAN (silent default)
+ok   CH2: R208 driven only by U201 GPIO0 (pin 9)
+ok   CH2: transceiver TXD = controller TXCAN (TX fitted)
+ok   CH2: controller and transceiver fitted
+ok   CH3: transceiver S has only R307 and R308
+ok   CH3: R307 pulls S to 3V3_CAN (silent default)
+ok   CH3: R308 driven only by U301 GPIO0 (pin 9)
+ok   CH3: transceiver TXD = controller TXCAN (TX fitted)
+ok   CH3: controller and transceiver fitted
+ok   CH4: transceiver S has only R407 and R408
+ok   CH4: R407 pulls S to 3V3_CAN (silent default)
+ok   CH4: R408 driven only by U401 GPIO0 (pin 9)
+ok   CH4: transceiver TXD = controller TXCAN (TX fitted)
+ok   CH4: controller and transceiver fitted
+ok   CH5: transceiver S has only R507 and R508
+ok   CH5: R507 pulls S to 3V3_CAN (silent default)
+ok   CH5: R508 driven only by U501 GPIO0 (pin 9)
+ok   CH5: transceiver TXD = controller TXCAN (TX fitted)
+ok   CH5: controller and transceiver fitted
+ok   CH6: transceiver S has only R607 and R608
+ok   CH6: R607 pulls S to 3V3_CAN (silent default)
+ok   CH6: R608 driven only by U601 GPIO0 (pin 9)
+ok   CH6: transceiver TXD = controller TXCAN (TX fitted)
+ok   CH6: controller and transceiver fitted
+ok   CH7: transceiver S has only R707 and R708
+ok   CH7: R707 pulls S to 3V3_CAN (silent default)
+ok   CH7: R708 driven only by U701 GPIO0 (pin 9)
+ok   CH7: transceiver TXD = controller TXCAN (TX fitted)
+ok   CH7: controller and transceiver fitted
+ok   CH8: transceiver S has only R807 and R808
+ok   CH8: R807 pulls S to 3V3_CAN (silent default)
+ok   CH8: R808 driven only by U801 GPIO0 (pin 9)
+ok   CH8: transceiver TXD = controller TXCAN (TX fitted)
+ok   CH8: controller and transceiver fitted
+ok   VBUS parts ['C40', 'C58', 'C59', 'J6', 'R61', 'TP13', 'U32', 'U34', 'U6', 'U9'] within ['C40', 'C58', 'C59', 'J6', 'R61', 'TP13', 'U32', 'U34', 'U6', 'U9']
+ok   J6: does not bridge VBUS to a supply rail
+ok   U32: does not bridge VBUS to a supply rail
+ok   C59: does not bridge VBUS to a supply rail
+ok   C40: does not bridge VBUS to a supply rail
+ok   C58: does not bridge VBUS to a supply rail
+ok   U34: does not bridge VBUS to a supply rail
+ok   TP13: does not bridge VBUS to a supply rail
+ok   R61: does not bridge VBUS to a supply rail
+ok   U6: IN2 = VBUS, IN1 = 5V0_AO
+ok   U9: IN2 = VBUS, IN1 = 5V_AWAKE
+ok   RP2040 pin 2 (RP_GP0) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 3 (PROG_NRESET) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 4 (PROG_SWCLK) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 5 (PROG_SWDIO) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 6 (PROG_UART_TX) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 7 (PROG_UART_RX) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 8 (unconnected-(U30-GPIO6-Pad8)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 9 (unconnected-(U30-GPIO7-Pad9)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 11 (unconnected-(U30-GPIO8-Pad11)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 12 (unconnected-(U30-GPIO9-Pad12)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 13 (unconnected-(U30-GPIO10-Pad13)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 14 (unconnected-(U30-GPIO11-Pad14)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 15 (ESP_FLASH_TX) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 16 (ESP_FLASH_RX) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 17 (ESP_EN_PULL) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 18 (ESP_BOOT_PULL) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 20 (RP_XIN) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 21 (RP_XOUT) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 24 (unconnected-(U30-SWCLK-Pad24)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 25 (unconnected-(U30-SWDIO-Pad25)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 26 (RP_RUN) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 27 (RP_WIFI_REQ) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 28 (ISO_OFF) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 29 (WIFI_SENSE_P) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 30 (unconnected-(U30-GPIO19-Pad30)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 31 (unconnected-(U30-GPIO20-Pad31)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 32 (unconnected-(U30-GPIO21-Pad32)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 34 (unconnected-(U30-GPIO22-Pad34)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 35 (unconnected-(U30-GPIO23-Pad35)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 36 (unconnected-(U30-GPIO24-Pad36)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 37 (PROG_LED) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 38 (unconnected-(U30-GPIO26{slash}ADC0-Pad38)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 39 (unconnected-(U30-GPIO27{slash}ADC1-Pad39)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 40 (unconnected-(U30-GPIO28{slash}ADC2-Pad40)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 41 (unconnected-(U30-GPIO29{slash}ADC3-Pad41)) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 46 (USB_RP_N) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 47 (USB_RP_P) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 51 (QSPI_SD3) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 52 (QSPI_SCLK) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 53 (QSPI_SD0) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 54 (QSPI_SD2) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 55 (QSPI_SD1) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   RP2040 pin 56 (QSPI_SS) stays on the programmer side or crosses via U33/2N7002/D4 []
+ok   U33 VCC = 3V3_PROG (switch open without a cable)
+ok   3V3_PROG comes only from VBUS (U32)
+ok   ESP pin 3 (ESP_IO4_RTS) not wired directly to the nRF or RP2040
+ok   ESP pin 4 (ESP_IO5_CTS) not wired directly to the nRF or RP2040
+ok   ESP pin 5 (ESP_IO6_RXD) not wired directly to the nRF or RP2040
+ok   ESP pin 6 (ESP_IO7_TXD) not wired directly to the nRF or RP2040
+ok   ESP pin 11 (ESP_U0RXD) not wired directly to the nRF or RP2040
+ok   ESP pin 12 (ESP_U0TXD) not wired directly to the nRF or RP2040
+ok   CAN_PWR_EN pulled down by R16
+ok   AWAKE_EN pulled down by R45
+ok   WIFI_EN pulled down by R53
+ok   MEAS_EN pulled down by R9
+ok   GNSS_ANT_EN pulled down by R67
+ok   ESP_EN_PULL pulled down by R34
+ok   ESP_BOOT_PULL pulled down by R35
+ok   no single-node nets []
+DNP parts: C19, C20, C21, C23, C31, C33, D5, R22, U8
+RESULT: PASS (0 failures, 326 parts, 320 nets)

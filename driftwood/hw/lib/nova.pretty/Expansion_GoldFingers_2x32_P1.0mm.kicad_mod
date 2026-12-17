@@ -1,0 +1,439 @@
+(footprint "Expansion_GoldFingers_2x32_P1.0mm"
+	(version 20241229)
+	(generator "nova-gen")
+	(layer "F.Cu")
+	(descr "Ocean Live expansion gold fingers, 2 x 32, 1.0 mm pitch, PCIe x4 card-edge shape. NOT PCI Express")
+	(attr exclude_from_pos_files exclude_from_bom allow_soldermask_bridges)
+	(property "Reference" "REF**"
+		(at 0 -2 0)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "Expansion_GoldFingers_2x32_P1.0mm"
+		(at 0 2 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(pad "A1" connect rect
+		(at 0.05 -0.55)
+		(size 0.6 3.2)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A2" connect rect
+		(at 1 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A3" connect rect
+		(at 2 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A4" connect rect
+		(at 3 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A5" connect rect
+		(at 4 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A6" connect rect
+		(at 5 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A7" connect rect
+		(at 6 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A8" connect rect
+		(at 7 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A9" connect rect
+		(at 8 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A10" connect rect
+		(at 9 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A11" connect rect
+		(at 9.925 0)
+		(size 0.55 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A12" connect rect
+		(at 13.075 0)
+		(size 0.55 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A13" connect rect
+		(at 14 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A14" connect rect
+		(at 15 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A15" connect rect
+		(at 16 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A16" connect rect
+		(at 17 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A17" connect rect
+		(at 18 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A18" connect rect
+		(at 19 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A19" connect rect
+		(at 20 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A20" connect rect
+		(at 21 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A21" connect rect
+		(at 22 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A22" connect rect
+		(at 23 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A23" connect rect
+		(at 24 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A24" connect rect
+		(at 25 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A25" connect rect
+		(at 26 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A26" connect rect
+		(at 27 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A27" connect rect
+		(at 28 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A28" connect rect
+		(at 29 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A29" connect rect
+		(at 30 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A30" connect rect
+		(at 31 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A31" connect rect
+		(at 32 0)
+		(size 0.7 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(pad "A32" connect rect
+		(at 32.95 0)
+		(size 0.6 4.3)
+		(layers "B.Cu" "B.Mask")
+	)
+	(fp_rect
+		(start -0.65 -2.35)
+		(end 33.65 3.45)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill yes)
+		(layer "B.Mask")
+	)
+	(pad "B1" connect rect
+		(at 0.05 0)
+		(size 0.6 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B2" connect rect
+		(at 1 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B3" connect rect
+		(at 2 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B4" connect rect
+		(at 3 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B5" connect rect
+		(at 4 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B6" connect rect
+		(at 5 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B7" connect rect
+		(at 6 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B8" connect rect
+		(at 7 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B9" connect rect
+		(at 8 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B10" connect rect
+		(at 9 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B11" connect rect
+		(at 9.925 0)
+		(size 0.55 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B12" connect rect
+		(at 13.075 0)
+		(size 0.55 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B13" connect rect
+		(at 14 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B14" connect rect
+		(at 15 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B15" connect rect
+		(at 16 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B16" connect rect
+		(at 17 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B17" connect rect
+		(at 18 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B18" connect rect
+		(at 19 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B19" connect rect
+		(at 20 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B20" connect rect
+		(at 21 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B21" connect rect
+		(at 22 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B22" connect rect
+		(at 23 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B23" connect rect
+		(at 24 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B24" connect rect
+		(at 25 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B25" connect rect
+		(at 26 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B26" connect rect
+		(at 27 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B27" connect rect
+		(at 28 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B28" connect rect
+		(at 29 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B29" connect rect
+		(at 30 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B30" connect rect
+		(at 31 0)
+		(size 0.7 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B31" connect rect
+		(at 32 -0.55)
+		(size 0.7 3.2)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "B32" connect rect
+		(at 32.95 0)
+		(size 0.6 4.3)
+		(layers "F.Cu" "F.Mask")
+	)
+	(fp_rect
+		(start -0.65 -2.35)
+		(end 33.65 3.45)
+		(stroke
+			(width 0)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.Mask")
+	)
+	(fp_text user "OCEAN LIVE EXPANSION"
+		(at 23 -3.25 180)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.13)
+			)
+		)
+	)
+	(fp_text user "NOT PCIe"
+		(at 4.6 -3.25 180)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.13)
+			)
+		)
+	)
+	(fp_text user "OCEAN LIVE EXPANSION"
+		(at 23 -3.25 180)
+		(layer "B.SilkS")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.13)
+			)
+			(justify mirror)
+		)
+	)
+	(fp_text user "NOT PCIe"
+		(at 4.6 -3.25 180)
+		(layer "B.SilkS")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.13)
+			)
+			(justify mirror)
+		)
+	)
+	(fp_rect
+		(start -0.65 -4.95)
+		(end 33.65 3.45)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+	)
+	(fp_rect
+		(start -0.65 -2.4)
+		(end 33.65 3.45)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+	)
+	(fp_text user "bevel 30 deg, this edge"
+		(at 16.5 4.2)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.8 0.8)
+				(thickness 0.12)
+			)
+		)
+	)
+)

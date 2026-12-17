@@ -1,0 +1,12 @@
+DEVELOPMENT KEYS. No secret key is kept in this repository.
+
+For a development build, make a throwaway pair here (the bootloader build picks up dev-owner.pub and
+dev-lease.pub from this folder by default):
+  python3 fw/tools/novaboot.py keygen fw/boot/keys/dev-owner
+  python3 fw/tools/novaboot.py keygen fw/boot/keys/dev-lease
+and sign with fw/boot/keys/dev-owner.key. CI does the same with a fresh pair on every run.
+.gitignore keeps every *.key and the dev-*.pub files out of the repository.
+
+Real boxes are built with the owner key:
+  west build ... -- -DNOVA_OWNER_PUB=/path/to/owner.pub -DNOVA_LEASE_PUB=/path/to/lease.pub
+and owner.key never goes into the repository.

@@ -1,0 +1,114 @@
+package org.oceanlive.nova.nav
+
+import androidx.compose.ui.graphics.toArgb
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.ColorMatrixColorFilter
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Bundle
+import android.os.Looper
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
+
+/**
+ * The live map behind the Navigate card: OpenStreetMap through osmdroid (tiles, caching), recoloured dark to
+ * match Nova, centred on the car's GPS position. Not for navigation (that's the nav app); it shows where you are.
+ */
+object LiveMap {
+    private val _location = MutableStateFlow<Location?>(null)
+    val location: StateFlow<Location?> = _location.asStateFlow()
+    private var listening = false
+
+    /** Starts GPS updates (Nova has location permission on the ICC; turns location on through ADB if it's off). */
+    @SuppressLint("MissingPermission")
+    fun start(context: Context) {
+        if (listening) return
+        val app = context.applicationContext
+        val lm = app.getSystemService(LocationManager::class.java) ?: return
+        val listener = object : LocationListener {
+            override fun onLocationChanged(l: Location) { _location.value = l }
+            @Deprecated("") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
+            override fun onProviderEnabled(p: String) {}
+            override fun onProviderDisabled(p: String) {}
+        }
+        if (!runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) {
+            kotlin.concurrent.thread(isDaemon = true) {
+                runCatching { org.oceanlive.nova.icc.LocalAdb.exec("settings put secure location_providers_allowed +gps", 15_000) }
+            }
+        }
+        for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) runCatching {
+            lm.getLastKnownLocation(p)?.let { if (_location.value == null) _location.value = it }
+            lm.requestLocationUpdates(p, 2000L, 5f, listener, Looper.getMainLooper())
+        }
+        listening = true
+    }
+
+    /**
+     * A dark version of the OpenStreetMap colours for the current look: brightness inverted and mostly grey, so
+     * white land goes near black and dark lines light up toward the look's map tint (Ocean: its navy blue).
+     */
+    private fun dark(p: org.oceanlive.nova.ui.NovaPalette): ColorMatrixColorFilter {
+        val t = p.mapTint
+        fun row(s: Float) = floatArrayOf(-.3f * s, -.59f * s, -.11f * s, 0f, 255f * s)
+        return ColorMatrixColorFilter(row(t.red) + row(t.green) + row(t.blue) + floatArrayOf(0f, 0f, 0f, 1f, 0f))
+    }
+
+    /** A map view for the card: no gestures (a tap opens the nav app), zoom 16, the car's position marker. */
+    fun view(context: Context): MapView {
+        Configuration.getInstance().apply {
+            userAgentValue = "OceanLiveNova/${context.packageName}"
+            osmdroidBasePath = context.cacheDir
+            osmdroidTileCache = java.io.File(context.cacheDir, "tiles")
+        }
+        return MapView(context).apply {
+            setTileSource(TileSourceFactory.MAPNIK)
+            setMultiTouchControls(false)
+            zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
+            isClickable = false
+            restyle(this, org.oceanlive.nova.ui.Themes.current.palette)
+            controller.setZoom(16.0)
+            setOnTouchListener { _, _ -> false }
+        }
+    }
+
+    /** The tile colours and the marker in the look [p] (again only when the look changed). */
+    private fun restyle(map: MapView, p: org.oceanlive.nova.ui.NovaPalette) {
+        if (map.tag === p) return   // the view's tag holds the look it's drawn in
+        map.tag = p
+        // a light look (Driftwood by day) shows OpenStreetMap's own light colours; the dark looks their dark version
+        map.overlayManager.tilesOverlay.setColorFilter(if (p.light) null else dark(p))
+        (map.overlays.firstOrNull { it is Marker } as? Marker)?.icon = dot(p)
+    }
+
+    /** The car's position: an accent dot with a ring in the text colour (a different hue from the accent in every look). */
+    private fun dot(p: org.oceanlive.nova.ui.NovaPalette) = android.graphics.drawable.GradientDrawable().apply {
+        shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(p.accent.toArgb()); setStroke(6, p.ink.toArgb()); setSize(36, 36)
+    }
+
+    /**
+     * Moves the map and the marker to [l]. Reads the current look, so called from a Compose AndroidView's update,
+     * a change of look in Settings recolours the tiles and the marker straight away.
+     */
+    fun show(map: MapView, l: Location) {
+        val look = org.oceanlive.nova.ui.Themes.current.palette
+        val p = GeoPoint(l.latitude, l.longitude)
+        val marker = (map.overlays.firstOrNull { it is Marker } as? Marker) ?: Marker(map).also {
+            it.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            it.icon = dot(look)
+            it.setInfoWindow(null)
+            map.overlays.add(it)
+        }
+        restyle(map, look)
+        marker.position = p
+        map.controller.setCenter(p)
+        map.invalidate()
+    }
+}

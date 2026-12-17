@@ -1,0 +1,117 @@
+name: Nova app release
+
+# Builds the Nova launcher signed with the Ocean Live upload key and publishes it on oceanlive.org:
+#   https://oceanlive.org/downloads/nova/OceanLive-Nova.apk  (and /downloads/nova/latest.json)
+# for AI boxes and Pulse units with an OBD adapter, plus the ICC build (Android 8.1, the Ocean's own
+# screen computer) as an artifact for hardware.oceanlive.org/admin (target app-icc). Run it by hand (Actions, Nova app release,
+# Run workflow) from main.
+#
+# Needs, in this repository's Settings, Secrets and variables, Actions:
+#   secrets   ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#             (the same values as the phone app's android.yml: one official key for every Ocean Live app)
+#             CLOUDFLARE_API_TOKEN (R2 write access to the ocean-live-downloads bucket)
+#   variables CLOUDFLARE_ACCOUNT_ID; optional ANDROID_CERT_SHA256, so a wrong key fails the build
+# The upload to R2 uses site/tools/downloads.mjs from this repository (the same checkout), the same
+# tool and layout the phone app uses; the site's Worker serves the nova channel from there.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: driftwood/android
+    steps:
+      - name: Only from main
+        working-directory: .
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then echo "Releases are only built from main."; exit 1; fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Version
+        id: version
+        run: |
+          echo "BUILD_NUMBER=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          VERSION=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
+          test -n "$VERSION" || { echo "versionName not found in app/build.gradle.kts"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "SHORT=${VERSION%.0}" >> "$GITHUB_ENV"
+      - name: Unit and screenshot tests
+        run: gradle --no-daemon testDebugUnitTest verifyPaparazziDebug
+      - name: Build and sign with the upload key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          EXPECTED_CERT: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::A release needs the ANDROID_* upload key secrets in this repository."; exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          ANDROID_STORE_FILE="$RUNNER_TEMP/upload.jks" gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "OceanLive-Nova-$SHORT.apk"
+          # The build for the Ocean's own screen computer (ICC, Android 8.1): same key, update target app-icc.
+          # It has no owner key (X-Nova-Owner-Key), so once the server locks app-icc it can't take updates from there:
+          # the owner's own test car is published by a separate maintainer workflow instead.
+          ANDROID_STORE_FILE="$RUNNER_TEMP/upload.jks" gradle --no-daemon assembleRelease -PnovaMinSdk=26
+          cp app/build/outputs/apk/release/app-release.apk "OceanLive-Nova-ICC-$SHORT.apk"
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$APKSIGNER" verify --print-certs "OceanLive-Nova-$SHORT.apk" | grep -E "certificate (DN|SHA-256)"
+          GOT=$("$APKSIGNER" verify --print-certs "OceanLive-Nova-$SHORT.apk" | grep -m1 "certificate SHA-256" | awk '{print $NF}')
+          test -n "$GOT" || { echo "::error::The APK is not signed."; exit 1; }
+          if [ -n "$EXPECTED_CERT" ]; then
+            WANT=$(printf '%s' "$EXPECTED_CERT" | tr -d ': ' | tr 'A-F' 'a-f')
+            [ "$GOT" = "$WANT" ] || { echo "::error::Not signed with the expected certificate."; exit 1; }
+          fi
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OceanLive-Nova
+          path: |
+            driftwood/android/OceanLive-Nova-${{ env.SHORT }}.apk
+            driftwood/android/OceanLive-Nova-ICC-${{ env.SHORT }}.apk
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Publish to oceanlive.org
+        working-directory: .
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Publishing needs the CLOUDFLARE_API_TOKEN secret and the CLOUDFLARE_ACCOUNT_ID variable."; exit 1
+          fi
+          node site/tools/downloads.mjs publish --channel nova \
+            --nova "driftwood/android/OceanLive-Nova-$SHORT.apk" \
+            --version "$VERSION" --build "$GITHUB_RUN_NUMBER" --commit "$GITHUB_SHA"
+          {
+            echo "Published the Nova launcher $SHORT (build $GITHUB_RUN_NUMBER):"
+            echo
+            echo "* https://oceanlive.org/downloads/nova/OceanLive-Nova.apk"
+            echo "* https://oceanlive.org/downloads/nova/latest.json"
+            echo
+            echo "The ICC build (OceanLive-Nova-ICC-$SHORT.apk, versionCode $GITHUB_RUN_NUMBER) is in this run's artifact:"
+            echo "upload it in hardware.oceanlive.org/admin, Releases, target \"Nova app for the Ocean's ICC\", version $GITHUB_RUN_NUMBER,"
+            echo "only while the server's OWNER_CHANNEL_KEY_SHA256 is unset: it has no owner key, so once app-icc is locked a car"
+            echo "that installs it can't update any more. Publish the owner's car with \"Publish Nova (ICC)\" instead."
+          } >> "$GITHUB_STEP_SUMMARY"

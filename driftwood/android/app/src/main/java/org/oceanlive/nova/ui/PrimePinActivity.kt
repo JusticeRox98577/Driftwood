@@ -1,0 +1,28 @@
+package org.oceanlive.nova.ui
+
+import android.app.Activity
+import android.content.pm.LauncherApps
+import android.os.Bundle
+import android.widget.Toast
+import org.oceanlive.nova.media.PrimeVideo
+
+/**
+ * Android asks the home screen (Driftwood) to confirm "Add to Home screen" requests. Driftwood has no home-screen
+ * shortcuts of its own, so it takes exactly one kind: Firefox's Prime Video web app, which the Prime Video tile then
+ * opens (PrimeLaunch.openFirefox), standalone, without Firefox's toolbar. Every other request is declined.
+ */
+class PrimePinActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val req = runCatching { getSystemService(LauncherApps::class.java)?.getPinItemRequest(intent) }.getOrNull()
+        val info = req?.takeIf { it.isValid && it.requestType == LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT }?.shortcutInfo
+        if (info != null && PrimeVideo.isPrimeWebApp(info.`package`, info.id) && runCatching { req.accept() }.getOrDefault(false)) {
+            PrimeLaunch.keepWebApp(this, info.`package`, info.id)
+            PrimeLaunch.setEngine(this, PrimeVideo.Engine.FIREFOX)
+            Toast.makeText(this, "Prime Video's Firefox app added: the Prime Video tile opens it", Toast.LENGTH_LONG).show()
+        } else {
+            Toast.makeText(this, "Driftwood only adds Firefox's Prime Video app", Toast.LENGTH_LONG).show()
+        }
+        finish()
+    }
+}

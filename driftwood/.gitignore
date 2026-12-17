@@ -1,0 +1,13 @@
+# signing keys: no secret key is ever committed; development pairs are made locally (fw/boot/keys/README)
+*.key
+fw/boot/keys/dev-*.pub
+light/firmware/tests/build/
+fw/tests/lighttx/build/
+# the dev TX build's public key stays local (docs/light-tx-dev.md); the private key never enters the repo
+fw/nrf/light_tx_key.conf
+light-tx-dev-key.json
+hw/nova-core/.easyeda/
+
+# KiCad per-user view state (open layers, zoom)
+*.kicad_prl
+__pycache__/

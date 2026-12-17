@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Driftwood by day (docs/brand-driftwood.md): a Shell window under the white card, so nothing flashes black. -->
+    <style name="Theme.Setup" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFFBF4E6</item>
+        <item name="android:colorPrimary">#FF0B4F6C</item>
+        <item name="android:colorPrimaryDark">#FF0B4F6C</item>
+        <item name="android:colorAccent">#FF2C8FA6</item>
+        <item name="android:statusBarColor">#FF0B4F6C</item>
+        <item name="android:navigationBarColor">#FF0B4F6C</item>
+    </style>
+</resources>

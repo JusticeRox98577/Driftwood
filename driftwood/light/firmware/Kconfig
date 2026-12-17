@@ -1,0 +1,5 @@
+mainmenu "Ocean Live device"
+
+rsource "Kconfig.ol"
+
+source "Kconfig.zephyr"

@@ -1,0 +1,58 @@
+(kicad_sch
+	(version 20250114)
+	(generator "nova-gen")
+	(generator_version "10.0")
+	(uuid "89f80a96-23a2-503b-8f86-9f3db7fca7d3")
+	(paper "A3")
+	(title_block
+		(title "Ocean Live ICC Y-split adapter (stAK50h pass-through + SuperNova tap)")
+		(company "Ocean Live")
+		(rev "A")
+	)
+	(lib_symbols)
+	(sheet
+		(at 30 40)
+		(size 55 25)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0)
+		)
+		(uuid "e64a9d25-074a-5ebe-a02e-4c416027d7e7")
+		(property "Sheetname" "ICC Y-split: stAK50h pass-through with the SuperNova tap"
+			(at 30 39.3 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sheetfile" "adapter.kicad_sch"
+			(at 30 65.6 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(instances
+			(project "icc-adapter"
+				(path "/89f80a96-23a2-503b-8f86-9f3db7fca7d3"
+					(page "2")
+				)
+			)
+		)
+	)
+	(sheet_instances
+		(path "/"
+			(page "1")
+		)
+	)
+)

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Driftwood's small (notification) icon: the logo's sun and two waves in one colour (Android uses only its shape).
+     The resource keeps its old name so nothing else changes. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="96" android:viewportHeight="96">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M50,30 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="9" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M8,58 C21,49 34,67 48,58 S75,49 88,58" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="9" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M14,76 C27,67 40,85 52,76 S73,67 84,76" />
+</vector>

@@ -1,0 +1,84 @@
+package org.oceanlive.nova.cluster
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * The no-video rule (docs/nova-app.md, "Driver display"): the driver display renders only Nova's own
+ * Compose UI. The only moving picture is the reverse camera, and only in R.
+ *
+ * Checked at three levels:
+ * - here, in the source: nothing on the driver display's code path can host media, video, web content,
+ *   other apps' surfaces, presentations or casting, and only cluster/ReverseCamera.kt may touch a camera,
+ *   a Surface or a TextureView;
+ * - the gate (ReverseGateTest): the camera panel is shown only in R, hidden 1 s after;
+ * - the composition (ClusterScreensTest): every driver-display picture records whether the camera's
+ *   picture was composed, and only the reverse pictures compose it.
+ */
+class ClusterNoVideoTest {
+    private val root = File("src/main/java/org/oceanlive/nova").let { if (it.exists()) it else File("app/src/main/java/org/oceanlive/nova") }
+
+    /** Everything the driver display is built from. */
+    private val clusterFiles: List<File> by lazy {
+        val ui = File(root, "ui")
+        (File(root, "cluster").listFiles().orEmpty().toList() +
+            listOf("ClusterScreen.kt", "TelltaleIcons.kt").map { File(ui, it) } +
+            File(root, "nav").listFiles().orEmpty().toList())
+            .filter { it.isFile && it.name.endsWith(".kt") }
+    }
+
+    /** Code without comments (the rule is written out in comments, which mention the forbidden names). */
+    private fun code(f: File): String = f.readText()
+        .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
+        .replace(Regex("""//[^\n]*"""), "")
+
+    /** Media, video, web, other apps' surfaces, mirroring, casting. Never on the driver display. */
+    private val forbidden = listOf(
+        "VideoView", "MediaPlayer", "ExoPlayer", "androidx.media3", "com.google.android.exoplayer", "PlayerView",
+        "MediaCodec", "MediaController", "MediaSession", "WebView", "SurfaceView", "SurfaceControlViewHost",
+        "Presentation", "MediaProjection", "VirtualDisplay", "createVirtualDisplay", "MediaRouter", "RemoteDisplay",
+        "ActivityView", "TaskView", "ImageReader", "Bitmap", "AsyncImage", "painterResource", "Image(",
+    )
+
+    /** Camera and surface APIs: only in the reverse camera's own file. */
+    private val cameraOnly = listOf("TextureView", "SurfaceTexture", "android.view.Surface", "camera2", "CameraManager", "AndroidView")
+
+    @Test fun theFilesAreFound() {
+        assertTrue("cluster sources at ${root.absolutePath}", clusterFiles.size >= 8)
+        assertTrue(clusterFiles.any { it.name == "ReverseCamera.kt" })
+        assertTrue(clusterFiles.any { it.name == "ClusterScreen.kt" })
+    }
+
+    @Test fun nothingOnTheDriverDisplayCanShowMediaOrVideo() {
+        val hits = clusterFiles.flatMap { f -> forbidden.filter { it in code(f) }.map { "${f.name}: $it" } }
+        assertEquals("forbidden on the driver display", emptyList<String>(), hits)
+    }
+
+    @Test fun onlyTheReverseCameraTouchesACameraOrSurface() {
+        val hits = clusterFiles.filter { it.name != "ReverseCamera.kt" }
+            .flatMap { f -> cameraOnly.filter { it in code(f) }.map { "${f.name}: $it" } }
+        assertEquals("camera and surface code outside cluster/ReverseCamera.kt", emptyList<String>(), hits)
+    }
+
+    @Test fun theCameraIsComposedInOnePlaceBehindTheGate() {
+        val screen = code(File(root, "ui/ClusterScreen.kt"))
+        // one call of the camera's picture, in the camera panel...
+        assertEquals(1, Regex("""\.Feed\(""").findAll(screen).count())
+        assertEquals(1, Regex("""CameraPanel\(camera,""").findAll(screen).count())
+        // ...which is placed only when the reverse gate says so
+        assertTrue(Regex("""if \(showCamera\) \{\s*ReverseSide\([^\n]*\n\s*CameraPanel\(camera""").containsMatchIn(screen))
+        assertTrue("showCamera comes from the gate", "val showCamera = rememberReverseVisible(view.gear)" in screen)
+    }
+
+    @Test fun theDriverDisplayLaunchesOnlyItsOwnActivity() {
+        val display = code(File(root, "cluster/ClusterDisplay.kt"))
+        val intents = Regex("""Intent\(context, (\w+)::class""").findAll(display).map { it.groupValues[1] }.toList()
+        assertTrue(intents.isNotEmpty())
+        assertTrue("launches only ClusterActivity: $intents", intents.all { it == "ClusterActivity" })
+        val manifest = File(root, "../../../../AndroidManifest.xml").readText()
+        val entry = Regex("""<activity\s+android:name="\.cluster\.ClusterActivity"[^>]*>""").find(manifest)!!.value
+        assertTrue("ClusterActivity can't be started by other apps", "android:exported=\"false\"" in entry)
+    }
+}

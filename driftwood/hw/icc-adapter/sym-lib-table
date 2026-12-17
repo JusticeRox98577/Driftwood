@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "icc")(type "KiCad")(uri "${KIPRJMOD}/icc.kicad_sym")(options "")(descr "ICC adapter symbols"))
+)

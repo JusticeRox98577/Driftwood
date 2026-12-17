@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.20.0)
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+project(test_novacmd)
+target_sources(app PRIVATE src/main.c ../../lib/novacmd/novacmd.c ../../lib/novacmd/sha512.c ../../lib/monocypher/monocypher.c)
+target_include_directories(app PRIVATE ../../lib/novacmd/include ../../lib/monocypher)

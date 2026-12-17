@@ -1,0 +1,211 @@
+package org.oceanlive.nova.icc
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+
+/**
+ * The floating swap button (BackButtonService): switches the screen between Nova and CoastPlay, a separate app.
+ *
+ * In Park both are ordinary apps: the button opens one or the other.
+ *
+ * While driving, the ICC's car service covers every app that is not on Fisker's list with its lock screen, so
+ * an app can only be on screen in an overlay window. Nova already shows itself that way (DriveOverlay). For
+ * CoastPlay the button asks CoastPlay to show its own overlay window and takes Nova's away; the way back asks
+ * CoastPlay to hide its window and brings Nova's back. The floating buttons are accessibility overlays, so they
+ * stay above CoastPlay's window.
+ *
+ * The hand-off is two explicit broadcasts to CoastPlay ([SHOW], [HIDE]) with the car's state as extras. [SHOW] is
+ * ordered: CoastPlay sets the result code to Activity.RESULT_OK once its window is up, and only then does Nova take
+ * its own window away; any other result keeps Nova on screen. CoastPlay decides what it shows while driving;
+ * CarPlay limits itself when told the car is moving ([EXTRA_PARKED]). A CoastPlay without a receiver for [SHOW]
+ * only swaps in Park. To come back to Nova by itself, CoastPlay hides its window and sends [SHOW_NOVA] to Nova.
+ *
+ * CoastPlay must declare its receiver for [SHOW] and [HIDE] in its manifest (exported): Nova looks for it there
+ * ([canDrive]), and one manifest receiver gets the two in the order they were sent. Both are sent with
+ * Intent.FLAG_RECEIVER_FOREGROUND. SHOW may come again while the window is up (a check that it still is): it must
+ * not add a second window.
+ */
+object CoastPlaySwap {
+    /** CoastPlay's release and debug builds; the first one installed is used. */
+    val PACKAGES = listOf("com.coastplay", "com.coastplay.hudtest")
+
+    const val SHOW = "com.coastplay.action.SHOW_DRIVE_OVERLAY"
+    const val HIDE = "com.coastplay.action.HIDE_DRIVE_OVERLAY"
+    const val EXTRA_PARKED = "parked"
+    const val EXTRA_FROM = "from"
+    /** From CoastPlay to Nova: the owner chose Nova inside CoastPlay. */
+    const val SHOW_NOVA = "org.oceanlive.nova.action.SHOW_NOVA"
+
+    /** Which app the owner last chose to have on screen. */
+    enum class Front { NOVA, COASTPLAY, FISKER }
+
+    fun enabled(context: Context) = context.getSharedPreferences("nova", Context.MODE_PRIVATE).getBoolean("coastSwap", true)
+    fun setEnabled(context: Context, on: Boolean) =
+        context.getSharedPreferences("nova", Context.MODE_PRIVATE).edit().putBoolean("coastSwap", on).apply()
+
+    /** The installed CoastPlay package, or null. */
+    fun installed(pm: PackageManager): String? = PACKAGES.firstOrNull { p ->
+        runCatching { pm.getPackageInfo(p, 0) }.isSuccess
+    }
+
+    /** Whether this CoastPlay can show its own window while driving (it has a receiver for [SHOW]). */
+    fun canDrive(pm: PackageManager, pkg: String): Boolean =
+        runCatching { pm.queryBroadcastReceivers(Intent(SHOW).setPackage(pkg), 0).isNotEmpty() }.getOrDefault(false)
+
+    /** Pure: what a tap on the swap button opens, from what is on screen now. */
+    fun target(front: Front): Front = if (front == Front.COASTPLAY) Front.NOVA else Front.COASTPLAY
+
+    /** Pure: whether a window coming to the front belongs to CoastPlay (its activities, not its small notices). */
+    fun isCoastPlay(pkg: String?, className: String?): Boolean =
+        pkg != null && pkg in PACKAGES && className?.contains("Activity") == true
+
+    /**
+     * Pure: whether Nova should put its Drive overlay up when the car's lock screen appears. Not while CoastPlay
+     * (its own window) or Fisker's screen was chosen; Nova comes back when the owner asks for it.
+     */
+    fun novaOverlayOnLock(front: Front, coastCanDrive: Boolean): Boolean =
+        front == Front.NOVA || (front == Front.COASTPLAY && !coastCanDrive)
+
+    /**
+     * Pure: whether Nova may bring itself to the front on its own (after an update, or as the car parks) given the
+     * app last seen in front. Not over CoastPlay: Nova's activity would take the input focus under CoastPlay's window.
+     */
+    fun novaMayTakeFront(lastFront: String?): Boolean = lastFront == null || lastFront !in PACKAGES
+
+    /** Pure: whether a window coming to the front in Park is some other app, which ends the CoastPlay choice. */
+    fun otherApp(pkg: String?, nova: String, fisker: String): Boolean =
+        pkg != null && pkg != nova && pkg != fisker && pkg !in PACKAGES
+
+    /** How Nova opens an app the owner picked inside Nova (Apps, dock, voice, Store, any launcher path). */
+    enum class Route {
+        /** Not CoastPlay, or nothing better to do: an ordinary startActivity, as before. */
+        PLAIN,
+        /** CoastPlay chosen the swap button's way (BackButtonService): an app in Park, its drive window while driving. */
+        SWAP,
+        /** An ordinary startActivity, and the notice that this CoastPlay needs an update to stay up while driving. */
+        PLAIN_UPDATE,
+    }
+
+    /**
+     * Pure: how to open [pkg] from inside Nova. CoastPlay that can show its drive window goes the swap button's way
+     * in any gear (the service keeps the watchdog and the fallback to Nova); in Reverse nothing changes (the camera
+     * shows, and CoastPlay opens as before). An older CoastPlay opens as before, with the update notice while driving.
+     */
+    fun route(pkg: String, serviceRunning: Boolean, canDrive: Boolean, parked: Boolean, reverse: Boolean): Route = when {
+        pkg !in PACKAGES || reverse -> Route.PLAIN
+        canDrive && serviceRunning -> Route.SWAP
+        !canDrive && !parked -> Route.PLAIN_UPDATE
+        else -> Route.PLAIN
+    }
+
+    /**
+     * Pure: the car's driving lock just came to the front ([newLock]: not a repeat while it stays) over CoastPlay,
+     * the last real app in front ([lastFrontPkg]), and CoastPlay was not chosen yet: switch to CoastPlay's drive
+     * window, as if the swap button chose it. Never in Reverse (the camera shows).
+     */
+    fun shouldDriveWindow(newLock: Boolean, lastFrontPkg: String?, canDrive: Boolean, reverse: Boolean): Boolean =
+        newLock && lastFrontPkg != null && lastFrontPkg in PACKAGES && canDrive && !reverse
+
+    /** What Nova does when the car's driving lock comes up over CoastPlay (see [lockStep]). */
+    enum class LockStep {
+        /** Not a new lock over CoastPlay: nothing. */
+        NONE,
+        /** Still reads Park: the gear lags the lock, so look again in a moment (never a window over the camera). */
+        WAIT,
+        /** A drive gear: CoastPlay's drive window, as if the swap button chose it. */
+        DRIVE_WINDOW,
+        /** Reverse: the camera shows; CoastPlay's drive window once out of Reverse. */
+        AFTER_REVERSE,
+        /** A CoastPlay too old for a drive window: the update notice. */
+        UPDATE_NOTICE,
+    }
+
+    /**
+     * Pure: the lock just came up ([newLock]) over [lastFrontPkg]. The gear reading lags the lock, so a gear that
+     * still reads Park ([parked]) decides nothing yet: [LockStep.WAIT], and the caller asks again with the settled
+     * gear (where Park again means nothing to do).
+     */
+    fun lockStep(newLock: Boolean, lastFrontPkg: String?, canDrive: Boolean, parked: Boolean, reverse: Boolean): LockStep = when {
+        !newLock || lastFrontPkg == null || lastFrontPkg !in PACKAGES -> LockStep.NONE
+        !canDrive -> LockStep.UPDATE_NOTICE
+        reverse -> LockStep.AFTER_REVERSE
+        parked -> LockStep.WAIT
+        else -> LockStep.DRIVE_WINDOW
+    }
+
+    /** Pure: in Reverse CoastPlay's drive window ([showing], or asked for: [pending]) goes, so the camera shows. */
+    fun coastAsideInReverse(reverse: Boolean, coastChosen: Boolean, showing: Boolean, pending: Boolean): Boolean =
+        reverse && coastChosen && (showing || pending)
+
+    /** Pure: out of Reverse while driving, CoastPlay's drive window comes back if it stepped aside for the camera. */
+    fun coastBackAfterReverse(reverse: Boolean, afterReverse: Boolean, parked: Boolean, fiskerChosen: Boolean): Boolean =
+        !reverse && afterReverse && !parked && !fiskerChosen
+
+    /** How often SHOW repeats while CoastPlay's window is up, counted from its answer. */
+    const val HEARTBEAT_MS = 3_000L
+    /** How long CoastPlay has to answer a SHOW. */
+    const val SHOW_TIMEOUT_MS = 4_000L
+
+    /**
+     * Pure: the SHOW watchdog (BackButtonService's 500 ms watch). CoastPlay is chosen and the car is KNOWN to drive,
+     * not in Reverse, nothing asked yet: SHOW again when no window is confirmed, or when the heartbeat chain broke (no
+     * SHOW for longer than a heartbeat plus an answer). This is what brings SHOW back by itself after Driftwood
+     * restarts (a self-update, an ANR kill) or a main-thread stall, without waiting for a new driving lock.
+     */
+    fun showDue(coastChosen: Boolean, drivingKnown: Boolean, reverse: Boolean, pending: Boolean, afterReverse: Boolean,
+                showing: Boolean, sinceLastShowMs: Long): Boolean =
+        coastChosen && drivingKnown && !reverse && !pending && !afterReverse &&
+            sinceLastShowMs >= (if (showing) HEARTBEAT_MS + SHOW_TIMEOUT_MS + 1_000L else SHOW_TIMEOUT_MS + 1_000L)
+
+    /**
+     * Pure: after Driftwood restarted with CoastPlay chosen, what to do once the gear is read. Driving known: SHOW.
+     * HIDE only on a Park that has held for [PARK_HOLD_MS] (a gear read just after a restart can be a stale P while
+     * the car drives: HIDE then took CoastPlay's drive window away). Anything else: look again.
+     */
+    enum class Restore { SHOW, HIDE, WAIT }
+    const val PARK_HOLD_MS = 5_000L
+    fun restoreStep(vehicleKnown: Boolean, drivingKnown: Boolean, parked: Boolean, parkedForMs: Long): Restore = when {
+        !vehicleKnown -> Restore.WAIT
+        drivingKnown -> Restore.SHOW
+        parked && parkedForMs >= PARK_HOLD_MS -> Restore.HIDE
+        else -> Restore.WAIT
+    }
+
+    /** Pure: the lock covered CoastPlay that is too old for a drive window: the update notice (see [noticeDue]). */
+    fun needsUpdateNotice(newLock: Boolean, lastFrontPkg: String?, canDrive: Boolean): Boolean =
+        newLock && lastFrontPkg != null && lastFrontPkg in PACKAGES && !canDrive
+
+    /** Pure: the update notice shows once per lock event ([lockSeq]) and never twice within [NOTICE_GAP_MS]. */
+    fun noticeDue(lockSeq: Int, shownSeq: Int, nowMs: Long, shownAtMs: Long?): Boolean =
+        lockSeq != shownSeq && (shownAtMs == null || nowMs - shownAtMs >= NOTICE_GAP_MS)
+
+    const val NOTICE_GAP_MS = 30_000L
+    const val UPDATE_NOTICE = "Update CoastPlay to use it while driving (Settings, Install CoastPlay now)"
+
+    /**
+     * Opens [pkg] from inside Nova: CoastPlay goes [route]'s way, so it comes up like Nova does while driving.
+     * Returns false when [pkg] is not CoastPlay, and the caller opens it as before.
+     */
+    fun openFromNova(context: Context, pkg: String): Boolean {
+        if (pkg !in PACKAGES) return false
+        val pm = context.packageManager
+        val v = org.oceanlive.nova.Hub.state.value.vehicle
+        val r = route(pkg, BackButtonService.isRunning(), canDrive(pm, pkg),
+            org.oceanlive.nova.car.Driving.parked(v), v?.gear == org.oceanlive.nova.link.Gear.R)
+        if (r == Route.SWAP && BackButtonService.openCoastPlay(pkg)) return true
+        // on the main screen (display 0), named: this also runs from the climate display strip's page 2
+        pm.getLaunchIntentForPackage(pkg)?.let { org.oceanlive.nova.ui.startOnMainDisplay(context, it) }
+        if (r == Route.PLAIN_UPDATE && !BackButtonService.coastUpdateNotice()) {
+            runCatching { android.widget.Toast.makeText(context, UPDATE_NOTICE, android.widget.Toast.LENGTH_LONG).show() }
+        }
+        return true
+    }
+
+    /** The broadcast asking CoastPlay to show ([show]) or hide its drive window. */
+    fun intent(pkg: String, show: Boolean, parked: Boolean, from: String): Intent =
+        Intent(if (show) SHOW else HIDE).setPackage(pkg)
+            .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES or Intent.FLAG_RECEIVER_FOREGROUND)   // same queue for SHOW and HIDE
+            .putExtra(EXTRA_PARKED, parked)
+            .putExtra(EXTRA_FROM, from)
+}

@@ -1,0 +1,17 @@
+# Nova firmware workspace. From the folder that contains the Driftwood checkout:
+#   west init -l --mf driftwood/fw/west.yml Driftwood && west update
+manifest:
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      revision: v4.2.0
+      import:
+        name-allowlist:
+          - cmsis
+          - cmsis_6
+          - hal_stm32
+  self:
+    path: Driftwood

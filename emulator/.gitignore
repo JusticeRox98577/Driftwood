@@ -1,0 +1,7 @@
+# Bring-your-own-image output: files from your own ICC image. Never committed.
+/local/
+# build output
+sim-app/.gradle/
+sim-app/build/
+sim-app/local.properties
+__pycache__/

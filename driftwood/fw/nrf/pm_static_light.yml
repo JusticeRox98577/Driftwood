@@ -1,0 +1,82 @@
+# Nova Light flash (docs/nrf.md), every partition fixed:
+#   0x00000  64 KB  Nova bootloader and its pages
+#   0x10000 352 KB  the signed image: 0x200 header area, TF-M, the firmware (app)
+#   0x68000 352 KB  staging: an update downloaded over LTE, installed by the bootloader (fw/boot light overlay)
+#   0xC0000 136 KB  TF-M and SDK storage
+#   0xE2000  24 KB  the Light's NVS (counters, calibration, budget, APN, update progress)
+#   0xE8000  96 KB  the Light's 12 V reading ring (about 32 days)
+nova_boot:
+  address: 0x0
+  size: 0x10000
+  region: flash_primary
+nova_header:
+  address: 0x10000
+  size: 0x200
+  region: flash_primary
+tfm:
+  address: 0x10200
+  size: 0xfe00
+  region: flash_primary
+app:
+  address: 0x20000
+  size: 0x48000
+  region: flash_primary
+tfm_nonsecure:
+  address: 0x20000
+  size: 0x48000
+  region: flash_primary
+  span: [app]
+nova_staging:
+  address: 0x68000
+  size: 0x58000
+  region: flash_primary
+nvs_storage:
+  address: 0xc0000
+  size: 0x6000
+  region: flash_primary
+nonsecure_storage:
+  address: 0xc0000
+  size: 0x6000
+  region: flash_primary
+  span: [nvs_storage]
+EMPTY_3:
+  address: 0xc6000
+  size: 0x2000
+  region: flash_primary
+tfm_its:
+  address: 0xc8000
+  size: 0x2000
+  region: flash_primary
+EMPTY_2:
+  address: 0xca000
+  size: 0x6000
+  region: flash_primary
+tfm_otp_nv_counters:
+  address: 0xd0000
+  size: 0x2000
+  region: flash_primary
+EMPTY_1:
+  address: 0xd2000
+  size: 0x6000
+  region: flash_primary
+tfm_ps:
+  address: 0xd8000
+  size: 0x4000
+  region: flash_primary
+tfm_storage:
+  address: 0xc8000
+  size: 0x14000
+  region: flash_primary
+  span: [tfm_ps, tfm_its, tfm_otp_nv_counters]
+EMPTY_0:
+  address: 0xdc000
+  size: 0x6000
+  region: flash_primary
+ol_nvs:
+  address: 0xe2000
+  size: 0x6000
+  region: flash_primary
+ol_ring:
+  address: 0xe8000
+  size: 0x18000
+  region: flash_primary

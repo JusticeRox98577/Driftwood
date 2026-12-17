@@ -1,0 +1,19 @@
+# SuperNova nRF9151 flash (docs/nrf.md): the Nova bootloader and its pages first (64 KB), then the
+# signed image: a 0x200 header area, TF-M, the firmware; settings at the end.
+nova_boot:
+  address: 0x0
+  size: 0x10000
+  region: flash_primary
+nova_header:
+  address: 0x10000
+  size: 0x200
+  region: flash_primary
+# TF-M fills the rest of the first 128 KB, so the firmware starts on a 32 KB SPU region (0x20000).
+tfm:
+  address: 0x10200
+  size: 0xfe00
+  region: flash_primary
+settings_storage:
+  address: 0xf0000
+  size: 0x10000
+  region: flash_primary

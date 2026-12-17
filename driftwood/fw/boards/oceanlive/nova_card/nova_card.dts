@@ -1,0 +1,196 @@
+/*
+ * Ocean Live Nova video card MCU: STM32G0B1CBT6 (LQFP-48, 128 KB).
+ * Pin map from hw/tools/card_design.py (mcu sheet). SPDX-License-Identifier: Apache-2.0
+ */
+/dts-v1/;
+#include <st/g0/stm32g0b1Xb.dtsi>
+#include <st/g0/stm32g0b1c(b-c-e)tx-pinctrl.dtsi>
+#include <zephyr/dt-bindings/adc/adc.h>
+
+/ {
+	model = "Ocean Live Nova video card MCU";
+	compatible = "oceanlive,nova-card";
+
+	chosen {
+		zephyr,sram = &sram0;
+		zephyr,flash = &flash0;
+		zephyr,code-partition = &slot0_partition;
+		zephyr,canbus = &fdcan1;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+		card_led: led_card {
+			gpios = <&gpioc 13 GPIO_ACTIVE_HIGH>;
+		};
+	};
+
+	aliases {
+		led0 = &card_led;
+		watchdog0 = &iwdg;
+		host-i2c = &i2c1;    /* target on the Nova Core card bus */
+		serdes-i2c = &i2c2;  /* controller for the DS90UB948 / DS90UB941AS */
+		tap-can = &fdcan1;
+	};
+
+	card_io: card-io {
+		compatible = "oceanlive,nova-card-io";
+		des-pdb-gpios = <&gpioa 4 GPIO_ACTIVE_HIGH>;
+		des-lock-gpios = <&gpioa 5 GPIO_ACTIVE_HIGH>;
+		des-pass-gpios = <&gpioa 6 GPIO_ACTIVE_HIGH>;
+		ser-pdb-gpios = <&gpioa 7 GPIO_ACTIVE_HIGH>;
+		ser-int-gpios = <&gpioa 8 GPIO_ACTIVE_LOW>;
+		card-ready-gpios = <&gpiob 0 GPIO_ACTIVE_HIGH>;
+		/* display wake output for cable #28: ANDed with the relay signal on the board, 100k pull-down */
+		wake-en-gpios = <&gpiob 6 GPIO_ACTIVE_HIGH>;
+		vid-sel-gpios = <&gpiob 1 GPIO_ACTIVE_HIGH>;
+		vid-active-gpios = <&gpiob 2 GPIO_ACTIVE_HIGH>;
+		vid-lock-gpios = <&gpioc 6 GPIO_ACTIVE_HIGH>;
+		card-int-gpios = <&gpioc 7 (GPIO_ACTIVE_LOW | GPIO_OPEN_DRAIN)>;
+		dip1-gpios = <&gpiob 12 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+		dip2-gpios = <&gpiob 13 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+		dip3-gpios = <&gpiob 14 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+		dip4-gpios = <&gpiob 15 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+		/* the tap lines' edge-timing pins; PA3 / PA2 / PA0 read their voltage on the ADC */
+		tap-a-gpios = <&gpiob 3 GPIO_ACTIVE_HIGH>;
+		tap-b-gpios = <&gpiob 4 GPIO_ACTIVE_HIGH>;
+		tap-c-gpios = <&gpioa 0 GPIO_ACTIVE_HIGH>;
+		/* touch passthrough, each through 1k: PD1 -> 940N D_GPIO3, PD2/PD3/PB5 -> 940N GPIO1/2/3 */
+		bc-gpios = <&gpiod 1 GPIO_ACTIVE_HIGH>, <&gpiod 2 GPIO_ACTIVE_HIGH>,
+			   <&gpiod 3 GPIO_ACTIVE_HIGH>, <&gpiob 5 GPIO_ACTIVE_HIGH>;
+	};
+
+	zephyr,user {
+		/* TAP_A (PA3), TAP_B (PA2), TAP_C (PA0) resting voltage */
+		io-channels = <&adc1 3>, <&adc1 2>, <&adc1 0>;
+	};
+};
+
+&clk_lsi {
+	status = "okay";
+};
+
+&clk_hsi {
+	status = "okay";
+};
+
+/* USB FS without a crystal: HSI48 trimmed by the USB start-of-frame (CRS) */
+&clk_hsi48 {
+	status = "okay";
+	crs-usb-sof;
+};
+
+&pll {
+	div-m = <1>;
+	mul-n = <8>;
+	div-p = <2>;
+	div-q = <2>;
+	div-r = <2>;
+	clocks = <&clk_hsi>;
+	status = "okay";
+};
+
+&rcc {
+	clocks = <&pll>;
+	clock-frequency = <DT_FREQ_M(64)>;
+	ahb-prescaler = <1>;
+	apb1-prescaler = <1>;
+};
+
+/* touch to the compute module as USB HID */
+zephyr_udc0: &usb {
+	pinctrl-0 = <&usb_dm_pa11 &usb_dp_pa12>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+/* card bus (target, address 0x40) */
+&i2c1 {
+	pinctrl-0 = <&i2c1_scl_pb8 &i2c1_sda_pb9>;
+	pinctrl-names = "default";
+	clock-frequency = <I2C_BITRATE_FAST>;
+	status = "okay";
+};
+
+/* DS90UB948 (0x2E) and DS90UB941AS (0x1A) */
+&i2c2 {
+	pinctrl-0 = <&i2c2_scl_pb10 &i2c2_sda_pb11>;
+	pinctrl-names = "default";
+	clock-frequency = <I2C_BITRATE_FAST>;
+	status = "okay";
+};
+
+/* cable #28 tap: listen-only CAN receiver (TXD is tied high on the board; PD1 is not connected) */
+&fdcan1 {
+	pinctrl-0 = <&fdcan1_rx_pd0 &fdcan1_tx_pd1>;
+	pinctrl-names = "default";
+	clocks = <&rcc STM32_CLOCK(APB1, 12U)>,
+		 <&rcc STM32_SRC_PLL_Q FDCAN_SEL(1)>;
+	status = "okay";
+};
+
+/* tap voltages. The lines enter through 10k with clamps to 3.3 V, so anything above about 3.3 V reads
+ * as full scale; the long sampling time is for the 10k source. USART2 (PA2/PA3) is not used: the card
+ * decodes serial from edge timing, which leaves PA2/PA3 free for the ADC. */
+&adc1 {
+	pinctrl-0 = <&adc1_in0_pa0 &adc1_in2_pa2 &adc1_in3_pa3>;
+	pinctrl-names = "default";
+	st,adc-clock-source = "SYNC";
+	st,adc-prescaler = <4>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME(ADC_ACQ_TIME_TICKS, 161)>;
+		zephyr,resolution = <12>;
+	};
+	channel@2 {
+		reg = <2>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME(ADC_ACQ_TIME_TICKS, 161)>;
+		zephyr,resolution = <12>;
+	};
+	channel@3 {
+		reg = <3>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME(ADC_ACQ_TIME_TICKS, 161)>;
+		zephyr,resolution = <12>;
+	};
+};
+
+&iwdg {
+	status = "okay";
+};
+
+&flash0 {
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		/* Nova bootloader and its pages: the securable area (docs/updates.md), as on the supervisor */
+		boot_partition: partition@0 {
+			label = "boot";
+			reg = <0x00000000 DT_SIZE_K(36)>;
+		};
+		bootstate_partition: partition@9000 {
+			label = "bootstate";
+			reg = <0x00009000 DT_SIZE_K(8)>;
+		};
+		/* the signed card app: 0x100-byte header area, then the app (CONFIG_ROM_START_OFFSET=0x100) */
+		slot0_partition: partition@b000 {
+			label = "image-0";
+			reg = <0x0000b000 DT_SIZE_K(76)>;
+		};
+		storage_partition: partition@1e000 {
+			label = "storage";
+			reg = <0x0001e000 DT_SIZE_K(8)>;
+		};
+	};
+};

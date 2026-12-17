@@ -1,0 +1,174 @@
+<title>Driftwood Shell</title>
+<meta name="claude:search" content="Quick-start guide for Driftwood Shell (formerly the Nova Pico), a small USB key that installs the Driftwood launcher (formerly Nova) on a Fisker Ocean's centre screen. Six numbered steps (including copying the app to the car's Manual folder), each with a drawing of what the car's screen shows, plus how to put the firmware file on a key and fixes for common problems. Looks like the printed quick-start card that comes in a gadget box.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a product quick-start card
+   IDEA the folded card in a gadget box: the device drawn large, then numbered panels each showing the screen
+   PICTURE the key plugged into the car's USB port, the car screen showing Files open on it
+   COLOUR white card, ink #10202b, ocean blue #0a5c8a leading, concrete #e4e7e9 panels, yellow #ffd400 for the tap target
+   TYPE Hanken Grotesk 700 titles, 400/500 text
+   LAYOUT laptop: title + needs strip across the top, picture full width beneath, steps in 3 columns; phone: one column */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1419);--ink:light-dark(#10202b,#e8eef2);--mute:light-dark(#4d5d68,#9fb0bb);--blue:light-dark(#0a5c8a,#5fb4e6);--panel:light-dark(#e9edf0,#16222a);--edge:light-dark(#cfd6db,#2a3a45);--scr:#0f1a22;--scrink:#e8eef2;--tap:#ffd400}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;font-weight:700}
+h2{font-size:24px;line-height:1.15;letter-spacing:-.01em;margin:0 0 14px}
+h3{font-size:19px;line-height:1.25;margin:0 0 6px}
+p{margin:0 0 10px}
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:end}
+.lead{font-size:18px;color:var(--mute);max-width:36em}
+.needs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.need{background:var(--panel);border-radius:12px;padding:12px 14px}
+.need b{display:block;font-size:22px;line-height:1.1}
+.need span{font-size:14px;color:var(--mute)}
+.hero{background:var(--blue);margin-top:clamp(20px,3vw,32px)}
+.fig{position:relative;height:clamp(260px,34vw,400px)}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,2.4vw,28px)}
+.step{display:grid;grid-template-rows:auto 1fr;gap:14px;border-top:3px solid var(--ink);padding-top:14px}
+.num{font-size:44px;font-weight:700;line-height:1;color:var(--blue);float:left;margin:0 12px 0 0}
+.step p{color:var(--mute);font-size:16px}
+.step p b{color:var(--ink)}
+.screen{background:var(--scr);color:var(--scrink);border-radius:10px;padding:14px;min-height:170px;font-size:14px;display:flex;flex-direction:column;justify-content:center;gap:8px;border:6px solid #26323a}
+.dlg{background:#1e2b34;border-radius:8px;padding:12px}
+.dlg .t{font-weight:600;margin-bottom:8px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px}
+.row i{width:22px;height:22px;border-radius:5px;background:#5fb4e6;flex:none}
+.hit{outline:3px solid var(--tap);outline-offset:-1px;background:#2a3a45}
+.btns{display:flex;justify-content:flex-end;gap:16px;margin-top:8px;font-weight:600;color:#7cc4ee}
+.btns span{padding:6px 10px;border-radius:6px}
+.btns .hit{color:#fff}
+.big{font-size:22px;font-weight:700;text-align:center}
+.bar{height:8px;border-radius:4px;background:#26323a;overflow:hidden}.bar u{display:block;height:100%;width:64%;background:#5fb4e6}
+.pill{align-self:center;padding:10px 18px;border-radius:8px;background:#5fb4e6;color:#0f1a22;font-weight:700}
+.pill.hit{background:var(--tap)}
+.small{font-size:13px;color:#9fb0bb;text-align:center}
+.help{background:var(--panel)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,40px)}
+.cols p{color:var(--mute)}
+.foot{font-size:14px;color:var(--mute)}
+.prep{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:clamp(16px,3vw,40px)}
+.prep .tips{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr))}
+.flash{margin:0;padding-left:1.3em;display:grid;gap:10px}
+.flash li{padding-left:4px}
+@media(max-width:900px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.top{grid-template-columns:1fr}}
+@media(max-width:600px){.steps,.cols,.prep,.prep .tips{grid-template-columns:1fr}.needs{grid-template-columns:1fr 1fr 1fr}.need b{font-size:18px}}
+</style>
+
+<section class="band"><div class="wrap top">
+  <div>
+    <h1>Install Driftwood with Driftwood Shell</h1>
+    <p class="lead">Plug it in, tap through Android's own screens, and Driftwood is on your Ocean in about five minutes. No phone or computer needed.</p>
+  </div>
+  <div class="needs">
+    <div class="need"><b>Park</b><span>car in P the whole time</span></div>
+    <div class="need"><b>Online</b><span>Wi-Fi or the car's own connection</span></div>
+    <div class="need"><b>5 min</b><span>most of it is the download</span></div>
+  </div>
+</div></section>
+
+<section class="hero"><div class="fig" id="fig" role="img" aria-label="Driftwood Shell plugged into a USB port below the Ocean's screen, which shows the Files app open on the key with Driftwood Setup.apk highlighted"></div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Six steps</h2>
+  <div class="steps">
+    <div class="step">
+      <div><span class="num">1</span><h3>Plug in the key</h3><p>Any USB port in the car works, with the car in Park.</p></div>
+      <div class="screen"><div class="big">Any screen</div><div class="small">Nothing to do yet. Give it a few seconds.</div></div>
+    </div>
+    <div class="step">
+      <div><span class="num">2</span><h3><b>Files</b> opens by itself</h3><p>Files opens by itself on the key (no "open with" window). Give it a few seconds.</p></div>
+      <div class="screen"><div class="dlg"><div class="t">Driftwood Shell</div>
+        <div class="row hit"><i style="background:#9ad07a"></i>Driftwood Setup.apk</div></div></div>
+    </div>
+    <div class="step">
+      <div><span class="num">3</span><h3>Copy it to the <b>Manual</b> folder</h3><p>Press and hold <b>Driftwood Setup.apk</b>, open the <b>⋮</b> menu, choose <b>Copy to…</b>, pick the car's own storage, open <b>Manual</b> and tap <b>Copy</b>. Android won't install straight from the key.</p></div>
+      <div class="screen"><div class="dlg"><div class="t">Copy to…</div><div class="row"><i style="background:#7a8a94"></i>Driftwood Shell</div><div class="row hit"><i style="background:#e0b84a"></i>Manual</div>
+        <div class="btns"><span>Cancel</span><span class="hit">Copy</span></div></div></div>
+    </div>
+    <div class="step">
+      <div><span class="num">4</span><h3>Open it from <b>Manual</b> and Install</h3><p>In Files, open <b>Manual</b>, tap <b>Driftwood Setup.apk</b>, then <b>Install</b>. If Android says it isn't allowed: tap <b>Settings</b>, switch it on, go back, tap <b>Install</b>.</p></div>
+      <div class="screen"><div class="dlg"><div class="t">Manual</div><div class="row hit"><i style="background:#9ad07a"></i>Driftwood Setup.apk <span style="margin-left:auto;color:#9fb0bb">79 kB</span></div></div>
+        <div class="btns"><span>Cancel</span><span class="hit">Install</span></div></div>
+    </div>
+    <div class="step">
+      <div><span class="num">5</span><h3>Open it and tap <b>Install Driftwood</b></h3><p>Driftwood Setup downloads the newest Driftwood and checks it really comes from Ocean Live.</p></div>
+      <div class="screen"><div class="big">Driftwood Setup</div><div class="bar"><u></u></div><div class="small">Downloading Driftwood… 64%</div></div>
+    </div>
+    <div class="step">
+      <div><span class="num">6</span><h3>Install once more, then <b>Open Driftwood</b></h3><p>Android asks again, this time for Driftwood itself (allow Driftwood Setup in Settings if asked). When it says <b>Driftwood is installed</b>, tap <b>Open Driftwood</b> and follow its setup, then unplug the key.</p></div>
+      <div class="screen"><div class="dlg"><div class="t">Do you want to install this application?</div><div class="row"><i></i>Driftwood</div>
+        <div class="btns"><span>Cancel</span><span class="hit">Install</span></div></div><span class="pill hit">Open Driftwood</span></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap prep">
+  <div>
+    <h2>Putting the file on a key</h2>
+    <p>Only needed once per key, on any Mac or PC, before it goes in a car. A key flashed with the old firmware (it showed an "open with" window, or did nothing) needs this again.</p>
+    <p>You need the firmware file <b>driftwood-shell.uf2</b> from Ocean Live (about 190 kB).</p>
+  </div>
+  <ol class="flash">
+    <li><b>Hold the BOOT button</b> on the key (the one marked BOOT, not RESET) and keep holding it.</li>
+    <li><b>Plug it into the computer</b> with a USB-C cable that carries data, then let go of BOOT.</li>
+    <li>A drive called <b>RPI-RP2</b> appears. <b>Drag driftwood-shell.uf2 onto it.</b></li>
+    <li>The drive disappears by itself within a few seconds. That means it worked. On a Mac, a "Disk not ejected properly" warning is normal here.</li>
+    <li>To check: plug it into an Android phone or tablet with a USB-C adapter: Files shows <b>Driftwood Shell</b> with Driftwood Setup.apk inside. A Mac or PC may not show it, which is normal.</li>
+  </ol>
+  <div class="cols tips">
+    <div><h3>No RPI-RP2 drive</h3><p>The cable is probably charge-only: try another. Or BOOT wasn't held while plugging in: unplug and start again.</p></div>
+    <div><h3>The drive stays there</h3><p>The copy didn't finish. Drag the file again and wait; don't unplug until the drive goes away.</p></div>
+  </div>
+</div></section>
+
+<section class="band help"><div class="wrap">
+  <h2>If something doesn't happen</h2>
+  <div class="cols">
+    <div><h3>Nothing opens in step 2</h3><p>Open the <b>Files</b> app by hand and look for <b>Driftwood Shell</b> under the drives. If it isn't there, or it's listed but won't open, unplug, wait 5 seconds and plug it in again. If an "open with" window appears, or nothing at all, the key still has the old firmware: put <b>driftwood-shell.uf2</b> on it again (above).</p></div>
+    <div><h3>The download fails</h3><p>Check the car is online (open a map or the radio's online stations), then tap <b>Try again</b> in Driftwood Setup.</p></div>
+    <div><h3>"Not signed by Ocean Live"</h3><p>Driftwood Setup only installs Driftwood signed with Ocean Live's key, and stops otherwise. Try again later and tell us if it keeps happening.</p></div>
+  </div>
+  <p class="foot" style="margin-top:20px">The key only holds the small Driftwood Setup app. It can't change anything on the car by itself; every install goes through Android's own install screen.</p>
+</div></section>
+
+<script>
+{
+const fig = document.getElementById('fig');
+const draw = () => {
+  const W = fig.clientWidth, H = fig.clientHeight;
+  const sw = Math.min(W * 0.62, H * 1.35), sh = sw * 0.62;
+  const sx = W * 0.5 - sw / 2, sy = H * 0.1;
+  const dash = sy + sh + 8;
+  const px = sx + sw * 0.5 - 30, py = dash + 18;
+  const kx = px + 9, ky = py - 6;
+  fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    <rect x="0" y="${dash}" width="${W}" height="${H - dash}" fill="#08496f"/>
+    <rect x="0" y="${dash}" width="${W}" height="6" fill="#0d6aa0"/>
+    <rect x="${sx - 10}" y="${sy - 10}" width="${sw + 20}" height="${sh + 20}" rx="18" fill="#0b1117"/>
+    <rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" rx="10" fill="#15232c"/>
+    <rect x="${sx + sw * .2}" y="${sy + sh * .2}" width="${sw * .6}" height="${sh * .6}" rx="8" fill="#1e2b34"/>
+    <text x="${sx + sw * .24}" y="${sy + sh * .2 + 30}" fill="#e8eef2" font-size="${Math.max(14, sw * .032)}" font-family="Hanken Grotesk,sans-serif" font-weight="600">Driftwood Shell</text>
+    <rect x="${sx + sw * .23}" y="${sy + sh * .38}" width="${sw * .54}" height="${sh * .16}" rx="6" fill="#2a3a45" stroke="#ffd400" stroke-width="3"/>
+    <rect x="${sx + sw * .26}" y="${sy + sh * .42}" width="${sh * .08}" height="${sh * .08}" rx="3" fill="#5fb4e6"/>
+    <text x="${sx + sw * .26 + sh * .12}" y="${sy + sh * .49}" fill="#fff" font-size="${Math.max(14, sw * .032)}" font-family="Hanken Grotesk,sans-serif" font-weight="600">Driftwood Setup.apk</text>
+    <rect x="${sx + sw * .26}" y="${sy + sh * .62}" width="${sh * .08}" height="${sh * .08}" rx="3" fill="#7a8a94"/>
+    <text x="${sx + sw * .26 + sh * .12}" y="${sy + sh * .69}" fill="#9fb0bb" font-size="${Math.max(14, sw * .032)}" font-family="Hanken Grotesk,sans-serif">1 file · read-only</text>
+    <rect x="${px}" y="${py}" width="60" height="16" rx="8" fill="#062f48"/>
+    <rect x="${kx}" y="${ky - 52}" width="42" height="56" rx="4" fill="#1d3f8a"/>
+    <rect x="${kx + 13}" y="${ky}" width="16" height="10" rx="2" fill="#c9d1d6"/>
+    <rect x="${kx + 9}" y="${ky - 40}" width="24" height="18" rx="2" fill="#0e1c2e"/>
+    <rect x="${kx + 6}" y="${ky - 16}" width="8" height="6" rx="1.5" fill="#e9e2c8"/>
+    <rect x="${kx + 28}" y="${ky - 16}" width="8" height="6" rx="1.5" fill="#e9e2c8"/>
+    <text x="${kx + 56}" y="${ky - 24}" fill="#fff" font-size="15" font-family="Hanken Grotesk,sans-serif" font-weight="600">Driftwood Shell</text>
+  </svg>`;
+};
+const ro = new ResizeObserver(draw);
+ro.observe(fig);
+}
+</script>

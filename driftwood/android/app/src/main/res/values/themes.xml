@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What shows before the first frame (and between screens) until onCreate paints the window in the chosen look
+         (Themes.paint): Driftwood's ground, the default look. By day its Shell (here); after dark its night ground
+         (values-night). So a light Driftwood doesn't flash black when Driftwood starts. Only the colours change: the
+         parent stays the dark Material theme the views (the battery dashboard, dialogs) were made for. -->
+    <style name="Theme.Nova" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/nova_ground</item>
+        <item name="android:statusBarColor">@color/nova_ground</item>
+        <item name="android:navigationBarColor">@color/nova_ground</item>
+    </style>
+    <!-- The driver display (cluster/ClusterActivity.kt) is dark in every look: it keeps the neutral black. -->
+    <style name="Theme.Nova.Cluster" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF000000</item>
+        <item name="android:statusBarColor">#FF000000</item>
+        <item name="android:navigationBarColor">#FF000000</item>
+    </style>
+    <!-- Driftwood by day: Shell (docs/brand-driftwood.md). -->
+    <color name="nova_ground">#FFFBF4E6</color>
+</resources>

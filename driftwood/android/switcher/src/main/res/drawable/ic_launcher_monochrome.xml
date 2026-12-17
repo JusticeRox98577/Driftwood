@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon (Android 13+): the mark as one colour, the sun and waves cut out of the disc. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.7" android:scaleY="0.7" android:translateX="20.4" android:translateY="20.4">
+        <path android:strokeColor="#FF000000" android:strokeWidth="6" android:fillColor="#00000000"
+            android:pathData="M5,48 a43,43 0 1,0 86,0 a43,43 0 1,0 -86,0 Z" />
+        <path android:fillColor="#FF000000" android:pathData="M50,34 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0 Z" />
+        <path android:strokeColor="#FF000000" android:strokeWidth="7" android:strokeLineCap="round" android:fillColor="#00000000"
+            android:pathData="M10,58 C22,50 34,66 48,58 S74,50 86,58" />
+        <path android:strokeColor="#FF000000" android:strokeWidth="6" android:strokeLineCap="round" android:fillColor="#00000000"
+            android:pathData="M16,72 C28,65 40,79 52,72 S72,65 82,72" />
+    </group>
+</vector>

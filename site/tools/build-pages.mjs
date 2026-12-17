@@ -424,7 +424,7 @@ ${docHero("Credits", "Credits and licences", "The work this website is built wit
     </ul>
 
     <h2 id="app">Ocean Live</h2>
-    <p>The Ocean Live apps and this website are source-available under the Ocean Live <a href="${REPO}/blob/main/LICENSE" rel="noopener">LICENSE</a>, except the third-party works listed above, which stay under their own licences: the 3D model and everything drawn from it (models/ocean.glb and the blueprint drawing) under CC BY 4.0, three.js under MIT, GSAP under its Standard License, and the fonts under the SIL Open Font License. The email banner (<a href="/email/header.png">header.png</a>), the Driftwood beach scene, is Ocean Live's own drawing. Ocean Live is an independent, owner-made app, not affiliated with or endorsed by Fisker Inc.</p>
+    <p>The Ocean Live apps, Driftwood and this website are open source under the MIT <a href="https://github.com/JusticeRox98577/Driftwood/blob/main/LICENSE" rel="noopener">LICENSE</a>, except the third-party works listed above, which stay under their own licences: the 3D model and everything drawn from it (models/ocean.glb and the blueprint drawing) under CC BY 4.0, three.js under MIT, GSAP under its Standard License, and the fonts under the SIL Open Font License. The email banner (<a href="/email/header.png">header.png</a>), the Driftwood beach scene, is Ocean Live's own drawing. Ocean Live is an independent, owner-made app, not affiliated with or endorsed by Fisker Inc.</p>
     </div>
   </div>
 </article>`,

@@ -1,0 +1,330 @@
+package org.oceanlive.nova.car
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.oceanlive.nova.link.Gear
+import java.io.File
+
+class TripLogTest {
+    private val sec = 1_000L
+    private val min = 60_000L
+
+    private class Rec {
+        val trips = ArrayList<Trip>()
+        val charges = ArrayList<ChargeSession>()
+        val det = TripDetector(100.0).also { d -> d.onTrip = { trips.add(it) }; d.onCharge = { charges.add(it) } }
+    }
+
+    /** Feeds a sample every [step] ms from [from] to [to] (exclusive) built by [f]. */
+    private fun Rec.run(from: Long, to: Long, step: Long = 2 * sec, f: (Long) -> TripSample) {
+        var t = from
+        while (t < to) { det.feed(f(t)); t += step }
+    }
+
+    @Test fun energyIntegratesPowerOverTime() {
+        val e = EnergyIntegrator()
+        // 36 kW out of the pack for 10 s = 0.1 kWh, then 18 kW in for 10 s = 0.05 kWh
+        e.add(0, -36.0); e.add(10 * sec, 18.0); e.add(20 * sec, 0.0)
+        assertEquals(0.1, e.outKwh, 1e-9)
+        assertEquals(0.05, e.inKwh, 1e-9)
+    }
+
+    @Test fun energySkipsGapsAndNulls() {
+        val e = EnergyIntegrator(maxGapMs = 30 * sec)
+        e.add(0, -36.0)
+        e.add(10 * sec, -36.0)          // 0.1 kWh
+        e.add(10 * min, -36.0)          // gap: not counted
+        e.add(10 * min + 10 * sec, null) // 0.1 kWh
+        e.add(10 * min + 20 * sec, -36.0) // after an unknown reading: nothing
+        e.add(10 * min + 20 * sec, -36.0) // same time: nothing
+        e.add(10 * min + 15 * sec, -36.0) // time going back: ignored
+        assertEquals(0.2, e.outKwh, 1e-9)
+        assertEquals(0.0, e.inKwh, 1e-9)
+        e.add(Long.MAX_VALUE / 2, Double.NaN)
+        assertEquals(0.2, e.outKwh, 1e-9)
+    }
+
+    @Test fun tripFromGearAndSpeedEndsAfterParking() {
+        val r = Rec()
+        // parked a while: nothing
+        r.run(0, 1 * min) { TripSample(it, gear = Gear.P, speedKmh = 0.0, powerKw = -0.5, odometerKm = 1000.0, soc = 80.0) }
+        // drive 10 min at 60 km/h using 12 kW, odometer counts whole km
+        r.run(1 * min, 11 * min) { t ->
+            val km = 1000.0 + Math.floor((t - min) / 60_000.0)
+            TripSample(t, gear = Gear.D, speedKmh = 60.0, powerKw = -12.0, odometerKm = km, soc = 80.0 - (t - min) / 60_000.0 * 0.2, outsideC = 10.0)
+        }
+        assertTrue(r.trips.isEmpty())
+        assertNotNull(r.det.live())
+        // parked: the trip ends 3 minutes later, dated when it parked
+        r.run(11 * min, 15 * min) { TripSample(it, gear = Gear.P, speedKmh = 0.0, powerKw = -0.3, odometerKm = 1010.0, soc = 78.0) }
+        assertEquals(1, r.trips.size)
+        val t = r.trips[0]
+        assertEquals(1 * min, t.start)
+        assertEquals(11 * min, t.end)
+        assertEquals(10.0, t.distanceKm, 0.01)
+        assertTrue(t.fromOdometer)
+        assertEquals(2.0, t.usedKwh, 0.01)   // 12 kW x 10 min
+        assertEquals(80.0, t.socStart!!, 1e-9)
+        assertEquals(78.0, t.socEnd!!, 1e-9)
+        assertEquals(10.0, t.outsideC!!, 1e-9)
+        assertEquals(200.0, t.whPerKm!!, 2.0)
+        assertEquals(60.0, t.avgKmh!!, 0.5)
+        assertNull(r.det.live())
+    }
+
+    @Test fun shortStopsDontSplitATripAndRegenIsSeparate() {
+        val r = Rec()
+        r.run(0, 5 * min) { TripSample(it, speedKmh = 50.0, powerKw = -10.0, driveState = 1) }
+        // a traffic light: 2 minutes stopped, regen in the first 20 s
+        r.run(5 * min, 7 * min) { TripSample(it, speedKmh = 0.0, powerKw = if (it < 5 * min + 20 * sec) 5.0 else -0.5, driveState = 0) }
+        r.run(7 * min, 10 * min) { TripSample(it, speedKmh = 50.0, powerKw = -10.0, driveState = 1) }
+        r.run(10 * min, 14 * min) { TripSample(it, speedKmh = 0.0, powerKw = 0.0, driveState = 0) }
+        assertEquals(1, r.trips.size)
+        val t = r.trips[0]
+        assertFalse(t.fromOdometer)            // no odometer: from speed
+        assertEquals(50.0 * 8 / 60, t.distanceKm, 0.05)
+        assertEquals(10.0 * 8 / 60 + 0.5 * 100 / 3600, t.usedKwh, 0.02)
+        assertEquals(5.0 * 20 / 3600, t.regenKwh, 0.005)
+        assertEquals(10 * min, t.end)
+        assertTrue(r.charges.isEmpty())        // the regen while stopped was too short to look like charging
+    }
+
+    @Test fun shuntingInADrivewayIsNotATrip() {
+        val r = Rec()
+        r.run(0, 30 * sec) { TripSample(it, gear = Gear.R, speedKmh = 3.0) }
+        r.run(30 * sec, 5 * min) { TripSample(it, gear = Gear.P, speedKmh = 0.0) }
+        assertTrue(r.trips.isEmpty())
+    }
+
+    @Test fun silenceClosesATripAtItsLastReading() {
+        val r = Rec()
+        r.run(0, 5 * min) { TripSample(it, speedKmh = 60.0, powerKw = -12.0, odometerKm = 500.0 + it / 60_000.0) }
+        // the car (and Nova) went off; readings come back the next day
+        r.det.feed(TripSample(24 * 60 * min, gear = Gear.P, speedKmh = 0.0, odometerKm = 505.0))
+        assertEquals(1, r.trips.size)
+        assertTrue(r.trips[0].end < 5 * min)
+        assertEquals(5.0, r.trips[0].distanceKm, 0.1)
+        // empty samples (no source live) close it too, via tick
+        val r2 = Rec()
+        r2.run(0, 5 * min) { TripSample(it, speedKmh = 60.0, powerKw = -12.0) }
+        r2.run(5 * min, 20 * min, step = 30 * sec) { TripSample(it) }
+        assertEquals(1, r2.trips.size)
+    }
+
+    @Test fun odometerZeroAndJumpsAreIgnored() {
+        val r = Rec()
+        // the source reports 0 km at first, then the real odometer; a bad frame jumps 900 km mid-drive
+        r.run(0, 10 * min) { t ->
+            val odo = when {
+                t < 30 * sec -> 0.0
+                t in 5 * min until 5 * min + 10 * sec -> 2100.0
+                else -> 1200.0 + t / 60_000.0
+            }
+            TripSample(t, gear = Gear.D, speedKmh = 60.0, odometerKm = odo)
+        }
+        r.run(10 * min, 14 * min) { TripSample(it, gear = Gear.P, speedKmh = 0.0, odometerKm = 1210.0) }
+        assertEquals(1, r.trips.size)
+        assertTrue(r.trips[0].fromOdometer)
+        assertEquals(9.3, r.trips[0].distanceKm, 0.3)   // from the first real reading, the jump left out
+        assertTrue(TripDetector.odoJumped(1000.0, 1006.0, 0))
+        assertFalse(TripDetector.odoJumped(1000.0, 1006.0, 5 * min))
+    }
+
+    @Test fun pickDistancePrefersOdometerForLongTrips() {
+        assertEquals(12.0 to true, TripDetector.pickDistance(12.0, 11.6))
+        assertEquals(0.8 to false, TripDetector.pickDistance(0.0, 0.8))   // odometer counts whole km
+        assertEquals(1.0 to true, TripDetector.pickDistance(1.0, 0.0))    // no speed at all
+        assertEquals(3.2 to false, TripDetector.pickDistance(null, 3.2))
+    }
+
+    @Test fun chargingSessionFromTheCarsFlag() {
+        val r = Rec()
+        r.run(0, 1 * min) { TripSample(it, gear = Gear.P, powerKw = 0.0, soc = 40.0, charging = false) }
+        // 1 hour at 7.2 kW AC, SOC 40 -> 47
+        r.run(1 * min, 61 * min, step = 5 * sec) { t ->
+            TripSample(t, gear = Gear.P, powerKw = 7.2, soc = 40.0 + (t - min) / 60_000.0 * 7 / 60, charging = true)
+        }
+        r.run(61 * min, 65 * min) { TripSample(it, gear = Gear.P, powerKw = 0.0, soc = 47.0, charging = false) }
+        assertEquals(1, r.charges.size)
+        val c = r.charges[0]
+        assertEquals(1 * min, c.start)
+        assertEquals(7.2, c.addedKwh, 0.02)
+        assertFalse(c.estimated)
+        assertEquals(7.2, c.peakKw, 1e-9)
+        assertFalse(c.dc)
+        assertEquals(40.0, c.socStart!!, 1e-9)
+        assertEquals(47.0, c.socEnd!!, 0.01)
+        assertTrue(c.curveKw.size in 2..TripDetector.CURVE_POINTS)
+        assertTrue(c.curveKw.all { it in 7.0f..7.3f })
+        assertNull(c.cost)
+    }
+
+    @Test fun dcChargingFromPowerAloneWithCostAndLongCurve() {
+        val r = Rec()
+        r.det.pricePerKwh = 0.5
+        // no charging flag at all (supervisor path): power in while parked; 3 hours to test the curve cap
+        r.run(0, 180 * min, step = 2 * sec) { t -> TripSample(t, powerKw = if (t < 30 * min) 150.0 else 20.0, soc = 10.0 + t / 180.0 / 60_000.0 * 80) }
+        r.run(180 * min, 185 * min) { TripSample(it, powerKw = 0.0, soc = 90.0) }
+        assertEquals(1, r.charges.size)
+        val c = r.charges[0]
+        assertTrue(c.dc)
+        assertEquals(150.0, c.peakKw, 1e-9)
+        // the first 30 s only counts once it's clearly charging; the energy still mostly counts
+        assertEquals(150.0 * 0.5 + 20.0 * 2.5, c.addedKwh, 1.5)
+        assertEquals(c.addedKwh * 0.5, c.cost!!, 1e-9)
+        assertTrue(c.curveKw.size <= TripDetector.CURVE_POINTS)
+        assertTrue(c.curveKw.size >= 40)
+        assertEquals(150f, c.curveKw.first(), 1f)
+        assertEquals(20f, c.curveKw.last(), 1f)
+    }
+
+    @Test fun chargingWithoutPowerIsEstimatedFromSoc() {
+        val r = Rec()
+        r.run(0, 30 * min) { t -> TripSample(t, soc = 50.0 + t / 60_000.0 / 3, driveState = 2) }
+        r.run(30 * min, 35 * min) { TripSample(it, soc = 60.0, driveState = 0) }
+        assertEquals(1, r.charges.size)
+        assertTrue(r.charges[0].estimated)
+        assertEquals(10.0, r.charges[0].addedKwh, 0.3)   // ~10 % of 100 kWh
+    }
+
+    @Test fun drivingOffEndsChargingAndStartsATrip() {
+        val r = Rec()
+        r.run(0, 10 * min) { TripSample(it, gear = Gear.P, powerKw = 11.0, charging = true) }
+        r.run(10 * min, 20 * min) { TripSample(it, gear = Gear.D, speedKmh = 40.0, powerKw = -8.0, charging = false) }
+        assertEquals(1, r.charges.size)
+        assertNotNull(r.det.live()?.takeIf { it.trip })
+        // plugging in ends the drive at once
+        r.run(20 * min, 21 * min) { TripSample(it, gear = Gear.P, speedKmh = 0.0, powerKw = 0.0, charging = false) }
+        r.run(21 * min, 40 * min) { TripSample(it, gear = Gear.P, speedKmh = 0.0, powerKw = 7.0, charging = true) }
+        assertEquals(1, r.trips.size)
+        assertEquals(20 * min, r.trips[0].end)
+        assertEquals(false, r.det.live()?.trip)
+    }
+
+    @Test fun openRecordsSurviveARestart() {
+        val r = Rec()
+        r.run(0, 5 * min) { TripSample(it, speedKmh = 60.0, powerKw = -12.0, odometerKm = 100.0 + it / 60_000.0) }
+        val saved = TripStore.decode(TripStore.encode(TripStore.Data(open = r.det.openToJson()))).open
+        assertNotNull(saved)
+        // back within minutes: the trip carries on
+        val r2 = Rec()
+        r2.det.restoreOpen(saved, 5 * min + 30 * sec)
+        r2.run(5 * min + 30 * sec, 10 * min) { TripSample(it, speedKmh = 60.0, powerKw = -12.0, odometerKm = 100.0 + it / 60_000.0) }
+        r2.run(10 * min, 14 * min) { TripSample(it, speedKmh = 0.0, odometerKm = 110.0, driveState = 0) }
+        assertEquals(1, r2.trips.size)
+        assertEquals(0L, r2.trips[0].start)
+        assertEquals(10.0, r2.trips[0].distanceKm, 0.1)
+        assertEquals(12.0 * (9.5 / 60), r2.trips[0].usedKwh, 0.05)   // the 30 s off isn't guessed
+        // back the next day: closed at its last reading
+        val r3 = Rec()
+        r3.det.restoreOpen(saved, 24 * 60 * min)
+        assertEquals(1, r3.trips.size)
+        assertNull(r3.det.live())
+    }
+
+    @Test fun storeRoundTripKeepsRecordsAndCaps() {
+        val trips = List(TripStore.MAX_TRIPS + 20) { i ->
+            Trip(1_700_000_000_000 + i, 1_700_000_600_000 + i, 12.345, i % 2 == 0, 2.5, 0.4, 80.0, 75.5, if (i % 3 == 0) null else -3.2)
+        }
+        val charges = List(TripStore.MAX_CHARGES + 5) { i ->
+            ChargeSession(1_700_000_000_000 + i, 1_700_003_600_000, 33.333, i == 1, 20.0, null, 55.55, List(120) { it * 0.5f }, if (i == 0) 9.99 else null)
+        }
+        val text = TripStore.encode(TripStore.Data(trips, charges))
+        assertTrue("compact: ${text.length}", text.length < 400_000)
+        val back = TripStore.decode(text)
+        assertEquals(TripStore.MAX_TRIPS, back.trips.size)
+        assertEquals(TripStore.MAX_CHARGES, back.charges.size)
+        assertEquals(trips[0], back.trips[0])
+        assertEquals(trips[3], back.trips[3])
+        assertEquals(charges[0].copy(curveKw = emptyList()), back.charges[0].copy(curveKw = emptyList()))
+        assertEquals(charges[0].curveKw, back.charges[0].curveKw)
+        assertEquals(charges[1], back.charges[1])
+        assertNull(back.open)
+
+        val f = File.createTempFile("trips", ".json")
+        try {
+            TripStore.save(f, back)
+            assertEquals(back.trips, TripStore.load(f).trips)
+            assertFalse(File(f.parentFile, f.name + ".tmp").exists())
+        } finally { f.delete() }
+    }
+
+    @Test fun storeSurvivesDamage() {
+        assertTrue(TripStore.decode(null).trips.isEmpty())
+        assertTrue(TripStore.decode("{not json").trips.isEmpty())
+        val d = TripStore.decode("""{"v":1,"trips":[{"s":1,"e":2,"km":3.0},{"s":"x"}],"charges":[{"s":1}]}""")
+        assertEquals(1, d.trips.size)
+        assertEquals(3.0, d.trips[0].distanceKm, 0.0)
+        assertTrue(d.charges.isEmpty())
+        assertTrue(TripStore.load(File("/nonexistent/trips.json")).trips.isEmpty())
+    }
+
+    @Test fun curveBuilderStaysUnderCap() {
+        val b = CurveBuilder(max = 10, bucketMs = 1000)
+        for (i in 0 until 1000) b.add(i * 1000L, i.toDouble())
+        val c = b.result()
+        assertTrue(c.size in 5..10)
+        assertTrue(c.zipWithNext().all { (a, b) -> b >= a })   // still rising, in order
+    }
+
+    @Test fun wallClockJumpAtALightDoesNotSplitTheTrip() {
+        val r = Rec()
+        val jump = 60 * min   // the ICC sets its clock from GPS while the car waits at a light
+        var mono = 0L
+        fun at(t: Long) = if (t < 6 * min) t else t + jump
+        r.run(0, 5 * min) { t -> mono = t; TripSample(at(t), mono = t, speedKmh = 50.0, powerKw = -10.0) }
+        r.run(5 * min, 6 * min + 30 * sec) { t -> TripSample(at(t), mono = t, gear = Gear.D, speedKmh = 0.0) }
+        r.run(6 * min + 30 * sec, 10 * min) { t -> TripSample(at(t), mono = t, speedKmh = 50.0, powerKw = -10.0) }
+        r.run(10 * min, 14 * min) { t -> TripSample(at(t), mono = t, gear = Gear.P, speedKmh = 0.0) }
+        assertEquals(1, r.trips.size)
+    }
+
+    @Test fun latchedHeadUnitRateIsNoEnergyAndEndsWhenSocStopsRising() {
+        val r = Rec()
+        // driving with the last logged plugged rate still latched: no regen from it
+        r.run(0, 10 * min) { TripSample(it, speedKmh = 50.0, gear = Gear.D, odometerKm = 100.0 + it / 72_000.0, soc = 60.0, chargeRateKw = 11.0) }
+        r.run(10 * min, 14 * min) { TripSample(it, gear = Gear.P, speedKmh = 0.0, odometerKm = 108.3, soc = 60.0, chargeRateKw = 11.0) }
+        assertEquals(1, r.trips.size)
+        assertEquals(0.0, r.trips[0].regenKwh, 1e-9)
+        // the log said 11 kW, SOC rises for an hour, then the car is unplugged without a "0" line: flat SOC for 2 h
+        r.det.feed(TripSample(14 * min, gear = Gear.P, speedKmh = 0.0, soc = 60.0, chargeRateKw = 0.0))
+        r.run(15 * min, 75 * min, step = 10 * sec) { t -> TripSample(t, gear = Gear.P, speedKmh = 0.0, soc = 60.0 + (t - 15 * min) / 60_000.0 / 6, chargeRateKw = 11.0) }
+        r.run(75 * min, 200 * min, step = 10 * sec) { TripSample(it, gear = Gear.P, speedKmh = 0.0, soc = 70.0, chargeRateKw = 11.0) }
+        assertEquals(1, r.charges.size)
+        val c = r.charges[0]
+        assertTrue(c.estimated)                      // from the SOC, not the latched rate
+        assertEquals(10.0, c.addedKwh, 0.3)          // 10 % of 100 kWh
+        assertTrue(c.end <= 76 * min)                // ended where the SOC last rose
+        assertNull(r.det.live())                     // and the stale rate doesn't open a new session
+    }
+
+    @Test fun restoredStateFromTheFutureIsClosed() {
+        val r = Rec()
+        r.run(0, 5 * min) { TripSample(it, speedKmh = 60.0, powerKw = -12.0, odometerKm = 500.0 + it / 60_000.0) }
+        val saved = r.det.openToJson()
+        val r2 = Rec()
+        r2.det.restoreOpen(saved, now = -60 * min)   // booted with the clock an hour behind
+        assertEquals(1, r2.trips.size)
+        assertNull(r2.det.live())
+    }
+
+    @Test fun openStateAlreadyInTheHistoryIsNotReopened() {
+        val r = Rec()
+        r.run(0, 5 * min) { TripSample(it, speedKmh = 60.0, powerKw = -12.0, odometerKm = 500.0 + it / 60_000.0) }
+        val open = r.det.openToJson()
+        val done = TripStore.Data(trips = listOf(Trip(0, 5 * min, 5.0, true, 1.0, 0.0)))
+        assertNull(TripStore.withoutFinished(open, done))
+        assertNotNull(TripStore.withoutFinished(open, TripStore.Data()))
+        val f = File.createTempFile("trips_open", ".json")
+        try {
+            TripStore.saveOpen(f, open)
+            assertEquals(open.toString(), TripStore.loadOpen(f).toString())
+            TripStore.saveOpen(f, null)
+            assertFalse(f.exists())
+        } finally { f.delete() }
+    }
+}

@@ -1,0 +1,345 @@
+{
+ "C11702": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "R0402",
+  "err": 0.077,
+  "pads": 2,
+  "ref": "R401",
+  "rot": 0
+ },
+ "C12624": {
+  "dx": 0.0,
+  "dy": -0.0,
+  "easyeda": "LED0603-RD",
+  "err": 0.039,
+  "pads": 2,
+  "ref": "D401",
+  "rot": 0
+ },
+ "C141836": {
+  "dx": 0.0325,
+  "dy": -0.0,
+  "easyeda": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+  "err": 0.195,
+  "pads": 5,
+  "ref": "U101",
+  "rot": 180
+ },
+ "C15195": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "C0402",
+  "err": 0.06,
+  "pads": 2,
+  "ref": "C219",
+  "rot": 0
+ },
+ "C1523": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "C0402",
+  "err": 0.06,
+  "pads": 2,
+  "ref": "C409",
+  "rot": 0
+ },
+ "C1525": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "C0402",
+  "err": 0.06,
+  "pads": 2,
+  "ref": "C102",
+  "rot": 0
+ },
+ "C167825": {
+  "dx": -0.0,
+  "dy": 0.0,
+  "easyeda": "IND-SMD_L4.0-W4.0_FNR40XXS",
+  "err": 0.0,
+  "pads": 2,
+  "ref": "L101",
+  "rot": 0
+ },
+ "C189895": {
+  "dx": 0.0005,
+  "dy": -0.2504,
+  "easyeda": "CONN-SMD_4P-P1.25_SM04B-GHS-TB-LF-SN",
+  "err": 0.0,
+  "pads": 4,
+  "ref": "J4",
+  "rot": 0
+ },
+ "C19666": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "C0603",
+  "err": 0.075,
+  "pads": 2,
+  "ref": "C404",
+  "rot": 0
+ },
+ "C20917": {
+  "dx": 0.0208,
+  "dy": 0.0,
+  "easyeda": "SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR",
+  "err": 0.083,
+  "pads": 3,
+  "ref": "Q301",
+  "rot": 180
+ },
+ "C2481": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "SMA_L4.3-W2.6-LS5.2-RD",
+  "err": 0.2,
+  "pads": 2,
+  "ref": "D405",
+  "rot": 0
+ },
+ "C25076": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "R0402",
+  "err": 0.077,
+  "pads": 2,
+  "ref": "R201",
+  "rot": 0
+ },
+ "C25725": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "ref": "RN201",
+  "rot": 270,
+  "why": "4D02 array RN201/RN202: EasyEDA numbers the pads the mirrored way round; each resistor spans the two rows (k to 9-k), so any turn that lines the rows up is the same circuit"
+ },
+ "C25741": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "R0402",
+  "err": 0.077,
+  "pads": 2,
+  "ref": "R102",
+  "rot": 0
+ },
+ "C25744": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "R0402",
+  "err": 0.077,
+  "pads": 2,
+  "ref": "R202",
+  "rot": 0
+ },
+ "C25750": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "R0402",
+  "err": 0.077,
+  "pads": 2,
+  "ref": "R106",
+  "rot": 0
+ },
+ "C25756": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "R0402",
+  "err": 0.077,
+  "pads": 2,
+  "ref": "R207",
+  "rot": 0
+ },
+ "C25764": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "R0402",
+  "err": 0.077,
+  "pads": 2,
+  "ref": "R101",
+  "rot": 0
+ },
+ "C25765": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "R0402",
+  "err": 0.077,
+  "pads": 2,
+  "ref": "R213",
+  "rot": 0
+ },
+ "C25879": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "R0402",
+  "err": 0.077,
+  "pads": 2,
+  "ref": "R215",
+  "rot": 0
+ },
+ "C25893": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "R0402",
+  "err": 0.077,
+  "pads": 2,
+  "ref": "R211",
+  "rot": 0
+ },
+ "C25900": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "R0402",
+  "err": 0.077,
+  "pads": 2,
+  "ref": "R208",
+  "rot": 0
+ },
+ "C25904": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "R0402",
+  "err": 0.077,
+  "pads": 2,
+  "ref": "R210",
+  "rot": 0
+ },
+ "C2652188": {
+  "dx": 0.0001,
+  "dy": -0.0001,
+  "easyeda": "WQFN-64_L9.0-W9.0-P0.50-TL-EP7.2",
+  "err": 0.037,
+  "pads": 65,
+  "ref": "U201",
+  "rot": 0
+ },
+ "C26986": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "R0402",
+  "err": 0.077,
+  "pads": 2,
+  "ref": "R206",
+  "rot": 0
+ },
+ "C282348": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "SC-88-6_L2.0-W1.3-P0.65-LS2.1-BL",
+  "err": 0.082,
+  "pads": 6,
+  "ref": "U301",
+  "rot": 270
+ },
+ "C2847904": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "LQFP-48_L7.0-W7.0-P0.50-LS9.0-BL",
+  "err": 0.087,
+  "pads": 48,
+  "ref": "U401",
+  "rot": 270
+ },
+ "C2858577": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "ref": "J1",
+  "rot": 0,
+  "why": "DF40 receptacle J1: same pad grid, EasyEDA numbers from the other end"
+ },
+ "C3173738": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "ref": "J2",
+  "rot": 0,
+  "why": "HSD J2/J3: no EasyEDA footprint (Global Sourcing); check in the preview"
+ },
+ "C32710520": {
+  "dx": -0.0001,
+  "dy": -0.0001,
+  "easyeda": "VQFN-64_L9.0-W9.0-P0.50-TL-EP5.8",
+  "err": 0.088,
+  "pads": 65,
+  "ref": "U202",
+  "rot": 0
+ },
+ "C353291": {
+  "dx": -0.0,
+  "dy": 0.0,
+  "easyeda": "SOD-123FL_L2.8-W1.8-LS3.7-RD",
+  "err": 0.2,
+  "pads": 2,
+  "ref": "D406",
+  "rot": 0
+ },
+ "C397196": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "ref": "K301",
+  "rot": 270,
+  "why": "G6K-2F K301-K304: EasyEDA 1/8 (coil) = our A1/A2, 2-4/5-7 = 12,11,14/22,21,24"
+ },
+ "C40736": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "SW-SMD_8P-L6.7-W5.4-P1.27-LS8.4",
+  "err": 0.0,
+  "pads": 8,
+  "ref": "SW1",
+  "rot": 270
+ },
+ "C45783": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "C0805",
+  "err": 0.05,
+  "pads": 2,
+  "ref": "C101",
+  "rot": 0
+ },
+ "C47546": {
+  "dx": 0.0546,
+  "dy": 0.0,
+  "easyeda": "SOT-23-3_L3.0-W1.7-P0.95-LS2.9-BR",
+  "err": 0.218,
+  "pads": 3,
+  "ref": "D402",
+  "rot": 180
+ },
+ "C5121952": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL",
+  "err": 0.125,
+  "pads": 8,
+  "ref": "U402",
+  "rot": 270
+ },
+ "C52923": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "C0402",
+  "err": 0.06,
+  "pads": 2,
+  "ref": "C212",
+  "rot": 0
+ },
+ "C81598": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "SOD-123F_L2.7-W1.6-LS3.8-RD",
+  "err": 0.085,
+  "pads": 2,
+  "ref": "D301",
+  "rot": 0
+ },
+ "C96446": {
+  "dx": 0.0,
+  "dy": 0.0,
+  "easyeda": "C0603",
+  "err": 0.075,
+  "pads": 2,
+  "ref": "C105",
+  "rot": 0
+ }
+}

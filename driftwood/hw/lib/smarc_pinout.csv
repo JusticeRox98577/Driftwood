@@ -1,0 +1,315 @@
+pin,signal,type,notes
+P1,SMB_ALERT#,io,Named SMB_ALERT_1V8# in SMARC 2.0; renamed SMB_ALERT# with 1.8-5 V tolerance in 2.1; I/O level: 1.8 to 5 V
+P2,GND,gnd,Ground
+P3,CSI1_CK+,diff,
+P4,CSI1_CK-,diff,
+P5,GBE1_SDP,io,I/O level: 3.3V
+P6,GBE0_SDP,io,I/O level: 3.3V
+P7,CSI1_RX0+,diff,
+P8,CSI1_RX0-,diff,
+P9,GND,gnd,Ground
+P10,CSI1_RX1+,diff,
+P11,CSI1_RX1-,diff,
+P12,GND,gnd,Ground
+P13,CSI1_RX2+,diff,
+P14,CSI1_RX2-,diff,
+P15,GND,gnd,Ground
+P16,CSI1_RX3+,diff,
+P17,CSI1_RX3-,diff,
+P18,GND,gnd,Ground
+P19,GBE0_MDI3-,diff,
+P20,GBE0_MDI3+,diff,
+P21,GBE0_LINK100#,io,I/O level: 3.3V
+P22,GBE0_LINK1000#,io,I/O level: 3.3V
+P23,GBE0_MDI2-,diff,
+P24,GBE0_MDI2+,diff,
+P25,GBE0_LINK_ACT#,io,I/O level: 3.3V
+P26,GBE0_MDI1-,diff,
+P27,GBE0_MDI1+,diff,
+P28,GBE0_CTREF,io,I/O level: 3.3V
+P29,GBE0_MDI0-,diff,
+P30,GBE0_MDI0+,diff,
+P31,SPI0_CS1#,io,I/O level: 1.8V
+P32,GND,gnd,Ground
+P33,SDIO_WP,io,I/O level: 1.8V
+P34,SDIO_CMD,io,I/O level: 1.8V
+P35,SDIO_CD#,io,I/O level: 1.8V
+P36,SDIO_CK,io,I/O level: 1.8V
+P37,SDIO_PWR_EN,io,I/O level: 3.3V
+P38,GND,gnd,Ground
+P39,SDIO_D0,io,I/O level: 1.8V
+P40,SDIO_D1,io,I/O level: 3.3V
+P41,SDIO_D2,io,I/O level: 3.3V
+P42,SDIO_D3,io,
+P43,SPI0_CS0#,io,I/O level: 1.8V
+P44,SPI0_CK,io,I/O level: 1.8V
+P45,SPI0_DIN,io,I/O level: 1.8V
+P46,SPI0_DO,io,I/O level: 1.8V
+P47,GND,gnd,Ground
+P48,SATA_TX+,diff,
+P49,SATA_TX-,diff,
+P50,GND,gnd,Ground
+P51,SATA_RX+,diff,
+P52,SATA_RX-,diff,
+P53,GND,gnd,Ground
+P54,ESPI_CS0# / SPI1_CS0# / QSPI_CS0#,io,Pin-shared: eSPI / SPI1 / QSPI; I/O level: 1.8V
+P55,ESPI_CS1# / SPI1_CS1# / QSPI_CS1#,io,Pin-shared: eSPI / SPI1 / QSPI; I/O level: 1.8V
+P56,ESPI_CK / SPI1_CK / QSPI_CK,io,Pin-shared: eSPI / SPI1 / QSPI; I/O level: 1.8V
+P57,ESPI_IO_1 / SPI1_DIN / QSPI_IO_1,io,Pin-shared: eSPI / SPI1 / QSPI; I/O level: 1.8V
+P58,ESPI_IO_0 / SPI1_DO / QSPI_IO_0,io,Pin-shared: eSPI / SPI1 / QSPI; I/O level: 1.8V
+P59,GND,gnd,Ground
+P60,USB0+,diff,USB0 = USB 2.0 OTG-capable port
+P61,USB0-,diff,USB0 = USB 2.0 OTG-capable port
+P62,USB0_EN_OC#,io,USB0 = USB 2.0 OTG-capable port; I/O level: 3.3V
+P63,USB0_VBUS_DET,input (VBUS sense),USB0 = USB 2.0 OTG-capable port; I/O level: USB VBUS
+P64,USB0_OTG_ID,io,USB0 = USB 2.0 OTG-capable port
+P65,USB1+,diff,
+P66,USB1-,diff,
+P67,USB1_EN_OC#,io,
+P68,GND,gnd,Ground
+P69,USB2+,diff,
+P70,USB2-,diff,
+P71,USB2_EN_OC#,io,
+P72,RSVD,nc_reserved,Reserved; leave unconnected on carrier
+P73,RSVD,nc_reserved,Reserved; leave unconnected on carrier
+P74,USB3_EN_OC#,io,
+P75,PCIE_A_RST#,io,I/O level: 3.3V
+P76,USB4_EN_OC#,io,
+P77,PCIE_B_CKREQ#,io,I/O level: 3.3V
+P78,PCIE_A_CKREQ#,io,I/O level: 3.3V
+P79,GND,gnd,Ground
+P80,PCIE_C_REFCK+,diff,
+P81,PCIE_C_REFCK-,diff,
+P82,GND,gnd,Ground
+P83,PCIE_A_REFCK+,diff,
+P84,PCIE_A_REFCK-,diff,
+P85,GND,gnd,Ground
+P86,PCIE_A_RX+,diff,
+P87,PCIE_A_RX-,diff,
+P88,GND,gnd,Ground
+P89,PCIE_A_TX+,diff,
+P90,PCIE_A_TX-,diff,
+P91,GND,gnd,Ground
+P92,HDMI_D2+ / DP1_LANE0+,diff,Pin-shared: HDMI / DP1 (DP++)
+P93,HDMI_D2- / DP1_LANE0-,diff,Pin-shared: HDMI / DP1 (DP++)
+P94,GND,gnd,Ground
+P95,HDMI_D1+ / DP1_LANE1+,diff,Pin-shared: HDMI / DP1 (DP++)
+P96,HDMI_D1- / DP1_LANE1-,diff,Pin-shared: HDMI / DP1 (DP++)
+P97,GND,gnd,Ground
+P98,HDMI_D0+ / DP1_LANE2+,diff,Pin-shared: HDMI / DP1 (DP++)
+P99,HDMI_D0- / DP1_LANE2-,diff,Pin-shared: HDMI / DP1 (DP++)
+P100,GND,gnd,Ground
+P101,HDMI_CK+ / DP1_LANE3+,diff,Pin-shared: HDMI / DP1 (DP++)
+P102,HDMI_CK- / DP1_LANE3-,diff,Pin-shared: HDMI / DP1 (DP++)
+P103,GND,gnd,Ground
+P104,HDMI_HPD / DP1_HPD,io,Pin-shared: HDMI / DP1 (DP++); I/O level: 1.8V
+P105,HDMI_CTRL_CK / DP1_AUX+,diff,Pin-shared: HDMI / DP1 (DP++); I/O level: 1.8V
+P106,HDMI_CTRL_DAT / DP1_AUX-,diff,Pin-shared: HDMI / DP1 (DP++); I/O level: 1.8V
+P107,DP1_AUX_SEL,io,Pin-shared: HDMI / DP1 (DP++); I/O level: 1.8V
+P108,GPIO0 / CAM0_PWR#,io,Alternative function after slash; I/O level: 1.8V
+P109,GPIO1 / CAM1_PWR#,io,Alternative function after slash; I/O level: 1.8V
+P110,GPIO2 / CAM0_RST#,io,Alternative function after slash; I/O level: 1.8V
+P111,GPIO3 / CAM1_RST#,io,Alternative function after slash; I/O level: 1.8V
+P112,GPIO4 / HDA_RST#,io,Alternative function after slash; I/O level: 1.8V
+P113,GPIO5 / PWM_OUT,io,Alternative function after slash; I/O level: 1.8V
+P114,GPIO6 / TACHIN,io,Alternative function after slash; I/O level: 1.8V
+P115,GPIO7,io,I/O level: 1.8V
+P116,GPIO8,io,I/O level: 1.8V
+P117,GPIO9,io,I/O level: 1.8V
+P118,GPIO10,io,I/O level: 1.8V
+P119,GPIO11,io,I/O level: 1.8V
+P120,GND,gnd,Ground
+P121,I2C_PM_CK,io,I/O level: 1.8V
+P122,I2C_PM_DAT,io,I/O level: 1.8V
+P123,BOOT_SEL0#,io,I/O level: 1.8V
+P124,BOOT_SEL1#,io,
+P125,BOOT_SEL2#,io,
+P126,RESET_OUT#,io,I/O level: 1.8V
+P127,RESET_IN#,io,I/O level: 1.8 to 5 V
+P128,POWER_BTN#,io,I/O level: 1.8 to 5 V
+P129,SER0_TX,io,I/O level: 1.8V
+P130,SER0_RX,io,I/O level: 1.8V
+P131,SER0_RTS#,io,I/O level: 1.8V
+P132,SER0_CTS#,io,I/O level: 1.8V
+P133,GND,gnd,Ground
+P134,SER1_TX,io,I/O level: 1.8V
+P135,SER1_RX,io,I/O level: 1.8V
+P136,SER2_TX,io,I/O level: 1.8V
+P137,SER2_RX,io,I/O level: 1.8V
+P138,SER2_RTS#,io,I/O level: 1.8V
+P139,SER2_CTS#,io,I/O level: 1.8V
+P140,SER3_TX,io,I/O level: 1.8V
+P141,SER3_RX,io,I/O level: 1.8V
+P142,GND,gnd,Ground
+P143,CAN0_TX,io,I/O level: 1.8V
+P144,CAN0_RX,io,I/O level: 1.8V
+P145,CAN1_TX,io,I/O level: 1.8V
+P146,CAN1_RX,io,I/O level: 1.8V
+P147,VDD_IN,power_in,Module main power input; 3.0-5.25 V (all 10 VDD_IN pins must be connected)
+P148,VDD_IN,power_in,Module main power input; 3.0-5.25 V (all 10 VDD_IN pins must be connected)
+P149,VDD_IN,power_in,Module main power input; 3.0-5.25 V (all 10 VDD_IN pins must be connected)
+P150,VDD_IN,power_in,Module main power input; 3.0-5.25 V (all 10 VDD_IN pins must be connected)
+P151,VDD_IN,power_in,Module main power input; 3.0-5.25 V (all 10 VDD_IN pins must be connected)
+P152,VDD_IN,power_in,Module main power input; 3.0-5.25 V (all 10 VDD_IN pins must be connected)
+P153,VDD_IN,power_in,Module main power input; 3.0-5.25 V (all 10 VDD_IN pins must be connected)
+P154,VDD_IN,power_in,Module main power input; 3.0-5.25 V (all 10 VDD_IN pins must be connected)
+P155,VDD_IN,power_in,Module main power input; 3.0-5.25 V (all 10 VDD_IN pins must be connected)
+P156,VDD_IN,power_in,Module main power input; 3.0-5.25 V (all 10 VDD_IN pins must be connected)
+S1,CSI1_TX+ / I2C_CAM1_CK,diff,Pin-shared: CSI1/CSI0 lane vs I2C_CAM (CSI-2 mode uses I2C names); Spec footnote: place carrier GND/static shielding next to this pin
+S2,CSI1_TX- / I2C_CAM1_DAT,diff,Pin-shared: CSI1/CSI0 lane vs I2C_CAM (CSI-2 mode uses I2C names)
+S3,GND,gnd,Ground
+S4,RSVD,nc_reserved,Reserved; leave unconnected on carrier
+S5,CSI0_TX+ / I2C_CAM0_CK,diff,Pin-shared: CSI1/CSI0 lane vs I2C_CAM (CSI-2 mode uses I2C names)
+S6,CAM_MCK,io,I/O level: 1.8V
+S7,CSI0_TX- / I2C_CAM0_DAT,diff,Pin-shared: CSI1/CSI0 lane vs I2C_CAM (CSI-2 mode uses I2C names)
+S8,CSI0_CK+,diff,
+S9,CSI0_CK-,diff,
+S10,GND,gnd,Ground
+S11,CSI0_RX0+,diff,
+S12,CSI0_RX0-,diff,
+S13,GND,gnd,Ground (GND in pin-out Table 47 and comparison table 9.3; omitted from GND list in power Table 45 - spec typo)
+S14,CSI0_RX1+,diff,
+S15,CSI0_RX1-,diff,
+S16,GND,gnd,Ground
+S17,GBE1_MDI0+,diff,
+S18,GBE1_MDI0-,diff,
+S19,GBE1_LINK100#,io,I/O level: 3.3V
+S20,GBE1_MDI1+,diff,
+S21,GBE1_MDI1-,diff,
+S22,GBE1_LINK1000#,io,I/O level: 3.3V
+S23,GBE1_MDI2+,diff,
+S24,GBE1_MDI2-,diff,
+S25,GND,gnd,Ground
+S26,GBE1_MDI3+,diff,
+S27,GBE1_MDI3-,diff,
+S28,GBE1_CTREF,io,I/O level: 3.3V
+S29,PCIE_D_TX+ / SERDES_0_TX+,diff,Pin-shared: PCIe lane / SERDES (e.g. for Ethernet PHY-less SERDES)
+S30,PCIE_D_TX- / SERDES_0_TX-,diff,Pin-shared: PCIe lane / SERDES (e.g. for Ethernet PHY-less SERDES)
+S31,GBE1_LINK_ACT#,io,I/O level: 3.3V
+S32,PCIE_D_RX+ / SERDES_0_RX+,diff,Pin-shared: PCIe lane / SERDES (e.g. for Ethernet PHY-less SERDES)
+S33,PCIE_D_RX- / SERDES_0_RX-,diff,Pin-shared: PCIe lane / SERDES (e.g. for Ethernet PHY-less SERDES)
+S34,GND,gnd,Ground
+S35,USB4+,diff,
+S36,USB4-,diff,
+S37,USB3_VBUS_DET,input (VBUS sense),I/O level: USB VBUS
+S38,AUDIO_MCK,io,I/O level: 1.8V
+S39,I2S0_LRCK,io,I/O level: 1.8V
+S40,I2S0_SDOUT,io,I/O level: 1.8V
+S41,I2S0_SDIN,io,I/O level: 1.8V
+S42,I2S0_CK,io,I/O level: 1.8V
+S43,ESPI_ALERT0#,io,Pin-shared: eSPI / SPI1 / QSPI; I/O level: 1.8V
+S44,ESPI_ALERT1#,io,Pin-shared: eSPI / SPI1 / QSPI
+S45,MDIO_CLK,io,I/O level: 1.8V
+S46,MDIO_DAT,io,I/O level: 1.8V
+S47,GND,gnd,Ground
+S48,I2C_GP_CK,io,I/O level: 1.8V
+S49,I2C_GP_DAT,io,I/O level: 1.8V
+S50,HDA_SYNC / I2S2_LRCK,io,Pin-shared: HDA / I2S2; I/O level: 1.8V
+S51,HDA_SDO / I2S2_SDOUT,io,Pin-shared: HDA / I2S2; I/O level: 1.8V
+S52,HDA_SDI / I2S2_SDIN,io,Pin-shared: HDA / I2S2; I/O level: 1.8V
+S53,HDA_CK / I2S2_CK,io,Pin-shared: HDA / I2S2; I/O level: 1.8V
+S54,SATA_ACT#,io,I/O level: 3.3V
+S55,USB5_EN_OC#,io,
+S56,ESPI_IO_2 / QSPI_IO_2,io,Pin-shared: eSPI / SPI1 / QSPI; I/O level: 1.8V
+S57,ESPI_IO_3 / QSPI_IO_3,io,Pin-shared: eSPI / SPI1 / QSPI; I/O level: 1.8V
+S58,ESPI_RESET#,io,Pin-shared: eSPI / SPI1 / QSPI; I/O level: 1.8V
+S59,USB5+,diff,
+S60,USB5-,diff,
+S61,GND,gnd,Ground
+S62,USB3_SSTX+,diff,
+S63,USB3_SSTX-,diff,
+S64,GND,gnd,Ground
+S65,USB3_SSRX+,diff,
+S66,USB3_SSRX-,diff,
+S67,GND,gnd,Ground
+S68,USB3+,diff,
+S69,USB3-,diff,
+S70,GND,gnd,Ground
+S71,USB2_SSTX+,diff,
+S72,USB2_SSTX-,diff,
+S73,GND,gnd,Ground
+S74,USB2_SSRX+,diff,
+S75,USB2_SSRX-,diff,Spec footnote: place carrier GND/static shielding next to this pin
+S76,PCIE_B_RST#,io,I/O level: 3.3V
+S77,PCIE_C_RST#,io,I/O level: 3.3V
+S78,PCIE_C_RX+ / SERDES_1_RX+,diff,Pin-shared: PCIe lane / SERDES (e.g. for Ethernet PHY-less SERDES)
+S79,PCIE_C_RX- / SERDES_1_RX-,diff,Pin-shared: PCIe lane / SERDES (e.g. for Ethernet PHY-less SERDES)
+S80,GND,gnd,Ground
+S81,PCIE_C_TX+ / SERDES_1_TX+,diff,Pin-shared: PCIe lane / SERDES (e.g. for Ethernet PHY-less SERDES)
+S82,PCIE_C_TX- / SERDES_1_TX-,diff,Pin-shared: PCIe lane / SERDES (e.g. for Ethernet PHY-less SERDES)
+S83,GND,gnd,Ground
+S84,PCIE_B_REFCK+,diff,
+S85,PCIE_B_REFCK-,diff,
+S86,GND,gnd,Ground
+S87,PCIE_B_RX+,diff,
+S88,PCIE_B_RX-,diff,
+S89,GND,gnd,Ground
+S90,PCIE_B_TX+,diff,
+S91,PCIE_B_TX-,diff,
+S92,GND,gnd,Ground
+S93,DP0_LANE0+,diff,
+S94,DP0_LANE0-,diff,
+S95,DP0_AUX_SEL,io,I/O level: 1.8V
+S96,DP0_LANE1+,diff,
+S97,DP0_LANE1-,diff,
+S98,DP0_HPD,io,I/O level: 1.8V
+S99,DP0_LANE2+,diff,
+S100,DP0_LANE2-,diff,
+S101,GND,gnd,Ground
+S102,DP0_LANE3+,diff,
+S103,DP0_LANE3-,diff,
+S104,USB3_OTG_ID,io,I/O level: 3.3V
+S105,DP0_AUX+,diff,I/O level: 3.3V
+S106,DP0_AUX-,diff,I/O level: 3.3V
+S107,LCD1_BKLT_EN,io,I/O level: 1.8V
+S108,LVDS1_CK+ / eDP1_AUX+ / DSI1_CLK+,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S109,LVDS1_CK- / eDP1_AUX- / DSI1_CLK-,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S110,GND,gnd,Ground
+S111,LVDS1_0+ / eDP1_TX0+ / DSI1_D0+,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S112,LVDS1_0- / eDP1_TX0- / DSI1_D0-,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S113,eDP1_HPD / DSI1_TE,io,Pin-shared: eDP HPD / DSI tearing-effect; I/O level: 1.8V
+S114,LVDS1_1+ / eDP1_TX1+ / DSI1_D1+,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S115,LVDS1_1- / eDP1_TX1- / DSI1_D1-,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S116,LCD1_VDD_EN,io,I/O level: 1.8V
+S117,LVDS1_2+ / eDP1_TX2+ / DSI1_D2+,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S118,LVDS1_2- / eDP1_TX2- / DSI1_D2-,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S119,GND,gnd,Ground
+S120,LVDS1_3+ / eDP1_TX3+ / DSI1_D3+,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S121,LVDS1_3- / eDP1_TX3- / DSI1_D3-,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S122,LCD1_BKLT_PWM,io,I/O level: 1.8V
+S123,GPIO13,io,I/O level: 1.8V
+S124,GND,gnd,Ground
+S125,LVDS0_0+ / eDP0_TX0+ / DSI0_D0+,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S126,LVDS0_0- / eDP0_TX0- / DSI0_D0-,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S127,LCD0_BKLT_EN,io,I/O level: 1.8V
+S128,LVDS0_1+ / eDP0_TX1+ / DSI0_D1+,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S129,LVDS0_1- / eDP0_TX1- / DSI0_D1-,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S130,GND,gnd,Ground
+S131,LVDS0_2+ / eDP0_TX2+ / DSI0_D2+,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S132,LVDS0_2- / eDP0_TX2- / DSI0_D2-,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S133,LCD0_VDD_EN,io,I/O level: 1.8V
+S134,LVDS0_CK+ / eDP0_AUX+ / DSI0_CLK+,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S135,LVDS0_CK- / eDP0_AUX- / DSI0_CLK-,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S136,GND,gnd,Ground
+S137,LVDS0_3+ / eDP0_TX3+ / DSI0_D3+,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S138,LVDS0_3- / eDP0_TX3- / DSI0_D3-,diff,Pin-shared: LVDS / eDP / MIPI DSI (alternatives on same pin)
+S139,I2C_LCD_CK,io,I/O level: 1.8V
+S140,I2C_LCD_DAT,io,I/O level: 1.8V
+S141,LCD0_BKLT_PWM,io,I/O level: 1.8V
+S142,GPIO12,io,I/O level: 1.8V
+S143,GND,gnd,Ground
+S144,eDP0_HPD / DSI0_TE,io,Pin-shared: eDP HPD / DSI tearing-effect; I/O level: 1.8V
+S145,WDT_TIME_OUT#,io,I/O level: 1.8V
+S146,PCIE_WAKE#,io,I/O level: 3.3V
+S147,VDD_RTC,power_in (RTC backup),"RTC backup supply 2.0-3.25 V (3.0 V nominal), e.g. coin cell or supercap"
+S148,LID#,io,I/O level: 1.8 to 5 V
+S149,SLEEP#,io,I/O level: 1.8 to 5V
+S150,VIN_PWR_BAD#,io,I/O level: VDD_IN
+S151,CHARGING#,io,I/O level: 1.8 to 5 V
+S152,CHARGER_PRSNT#,io,I/O level: 1.8 to 5 V
+S153,CARRIER_STBY#,io,I/O level: 1.8V
+S154,CARRIER_PWR_ON,io,I/O level: 1.8V
+S155,FORCE_RECOV#,io,I/O level: 1.8V
+S156,BATLOW#,io,I/O level: 1.8 to 5 V
+S157,TEST#,io,Module test mode; leave unconnected on carrier (spec); I/O level: 1.8 to 5 V
+S158,GND,gnd,Ground

@@ -1,0 +1,85 @@
+name: Firmware
+
+on:
+  push:
+    branches: [main]
+    paths: ['driftwood/fw/**', 'driftwood/light/firmware/src/logic/**', '.github/workflows/firmware.yml']
+  pull_request:
+    paths: ['driftwood/fw/**', 'driftwood/light/firmware/src/logic/**', '.github/workflows/firmware.yml']
+
+# One run per branch at a time: a newer push cancels the older run (saves Actions minutes).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Driftwood
+
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends device-tree-compiler gcc-arm-none-eabi \
+            libnewlib-arm-none-eabi gperf ninja-build cmake
+          python3 -m venv ~/venv
+          ~/venv/bin/pip install west pymonocypher
+
+      - name: Zephyr workspace
+        run: |
+          source ~/venv/bin/activate
+          west init -l --mf driftwood/fw/west.yml Driftwood
+          west update --narrow -o=--depth=1
+          pip install -r zephyr/scripts/requirements-base.txt \
+            -r zephyr/scripts/requirements-build-test.txt -r zephyr/scripts/requirements-run-test.txt
+
+      - name: Unit tests (native_sim)
+        run: |
+          source ~/venv/bin/activate
+          export ZEPHYR_BASE=$PWD/zephyr ZEPHYR_TOOLCHAIN_VARIANT=host
+          zephyr/scripts/twister -T Driftwood/driftwood/fw/tests -p native_sim/native/64 --inline-logs
+
+      - name: Nova link monitor self-test
+        run: python3 Driftwood/driftwood/fw/tools/novamon.py --selftest
+
+      - name: Light research capture reader self-test (against the firmware's own log writer)
+        run: python3 Driftwood/driftwood/fw/tools/lightres.py selftest
+
+      - name: Throwaway development signing keys (fresh on every run; nothing secret is in the repository)
+        run: |
+          source ~/venv/bin/activate
+          python3 Driftwood/driftwood/fw/tools/novaboot.py keygen Driftwood/driftwood/fw/boot/keys/dev-owner
+          python3 Driftwood/driftwood/fw/tools/novaboot.py keygen Driftwood/driftwood/fw/boot/keys/dev-lease
+
+      - name: Build supervisor (nova_core) and card (nova_card)
+        run: |
+          source ~/venv/bin/activate
+          export ZEPHYR_BASE=$PWD/zephyr ZEPHYR_TOOLCHAIN_VARIANT=cross-compile CROSS_COMPILE=/usr/bin/arm-none-eabi-
+          west build -b nova_core -d build/supervisor Driftwood/driftwood/fw/app/supervisor
+          west build -b nova_card -d build/card Driftwood/driftwood/fw/app/card
+          west build -b nova_core -d build/boot Driftwood/driftwood/fw/boot
+          west build -b nova_card -d build/boot-card Driftwood/driftwood/fw/boot
+
+      - name: Sign the supervisor with the throwaway development key (development builds only)
+        run: |
+          source ~/venv/bin/activate
+          python3 Driftwood/driftwood/fw/tools/novaboot.py sign --key Driftwood/driftwood/fw/boot/keys/dev-owner.key \
+            --target supervisor --version 0.0.0 build/supervisor/zephyr/zephyr.bin build/supervisor-test-signed.nova
+          python3 Driftwood/driftwood/fw/tools/novaboot.py sign --key Driftwood/driftwood/fw/boot/keys/dev-owner.key \
+            --target card --version 0.0.0 build/card/zephyr/zephyr.bin build/card-test-signed.nova
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-firmware
+          path: |
+            build/supervisor/zephyr/zephyr.hex
+            build/supervisor/zephyr/zephyr.bin
+            build/card/zephyr/zephyr.hex
+            build/card/zephyr/zephyr.bin
+            build/boot/zephyr/zephyr.hex
+            build/supervisor-test-signed.nova
+            build/boot-card/zephyr/zephyr.hex
+            build/card-test-signed.nova

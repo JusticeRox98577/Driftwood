@@ -1,0 +1,274 @@
+package org.oceanlive.nova.icc
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.graphics.PixelFormat
+import android.os.Bundle
+import android.view.View
+import android.view.WindowManager
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import org.oceanlive.nova.ui.NovaApp
+import org.oceanlive.nova.ui.NovaTheme
+
+/**
+ * Nova on screen while driving, on the Ocean's ICC.
+ *
+ * The ICC's car service blocks every app that is not on Fisker's list (Fisker's own app, Settings, AutoKit)
+ * as soon as the car leaves Park, and puts a "safety lock" screen in its place. Nova is the owner's
+ * launcher, so when that lock covers Nova, Nova comes back as a full-screen overlay window of its
+ * accessibility service (BackButtonService), which the lock does not cover. Other apps still open only in
+ * Park (car/Driving.kt), and the car's own lock still applies to them.
+ *
+ * The overlay goes away when a real app window comes to the front: Nova itself again (back in Park), or
+ * Fisker's home (long press on the floating Home button).
+ */
+object DriveOverlay {
+    private var view: ComposeView? = null
+    private var owner: Owner? = null
+    /** What the last overlay had on screen (its rememberSaveable state: scroll spots, a Settings page, typed text), so
+     *  one shown again soon after a hide comes back the same, not on Home. Only for [RESTORE_MS] (see [restoreAge]). */
+    private var savedState: Bundle? = null
+    /** When [savedState] was kept (elapsedRealtime). */
+    private var savedAt = 0L
+
+    /** How long a hidden overlay's state is given to the next one. */
+    const val RESTORE_MS = 5 * 60_000L
+
+    /** Pure: whether state kept [ageMs] ago is still given to a new overlay: later (another drive, hours on) it starts fresh. */
+    fun restoreAge(ageMs: Long): Boolean = ageMs in 0..RESTORE_MS
+    val showing get() = view != null
+
+    fun enabled(context: Context) = context.getSharedPreferences("nova", Context.MODE_PRIVATE).getBoolean("driveOverlay", true)
+    fun setEnabled(context: Context, on: Boolean) =
+        context.getSharedPreferences("nova", Context.MODE_PRIVATE).edit().putBoolean("driveOverlay", on).apply()
+
+    /** Pure: whether a window coming to the front is the car's driving lock. */
+    fun isDrivingLock(className: String?) = className?.contains("BlockingActivity") == true
+
+    /** AccessibilityWindowInfo.TYPE_INPUT_METHOD. */
+    const val WINDOW_TYPE_KEYBOARD = 2
+
+    /**
+     * Pure: whether a window coming to the front is the on-screen keyboard (or one of its popups). It never says
+     * anything about which app is in front: typing in the floating Nova must not take it away. Any of: the window's
+     * type ([windowType], when Android tells it), the keyboard's own window class, or a window that isn't an app
+     * screen ("...Activity": a keyboard's settings are a real app) of a keyboard package Android lists ([imePackages]:
+     * the default and the enabled ones) or of a package named like one ("inputmethod"). The package alone isn't
+     * enough for an Activity: a car whose keyboard lives in a bigger app (Fisker's) must still see that app's screens.
+     * When Android says the window is another type (an app's), the package counts only for a popup (a key preview is
+     * listed as an app window): the Google app is a keyboard too, and its assistant panels must still count.
+     */
+    fun isKeyboard(pkg: String?, className: String?, windowType: Int?, imePackages: Set<String>): Boolean {
+        if (windowType == WINDOW_TYPE_KEYBOARD) return true
+        if (className?.let { it.contains("inputmethodservice") || it.contains("SoftInputWindow") } == true) return true
+        if (pkg == null || className?.contains("Activity") == true) return false
+        val keyboardPkg = pkg in imePackages || pkg.contains("inputmethod")
+        return keyboardPkg && (windowType == null || className?.contains("PopupWindow") == true)
+    }
+
+    /** Pure: the package of Settings.Secure.DEFAULT_INPUT_METHOD ("com.foo.kb/.Ime" -> "com.foo.kb"), or null. */
+    fun imePackageOf(setting: String?): String? = setting?.substringBefore('/')?.trim()?.takeIf { it.isNotEmpty() }
+
+    /**
+     * Pure: whether Fisker's home just came to the front by itself (the car leaving Park, or starting up), not
+     * because the owner asked for it (a long press on a floating button, which stays chosen until Nova is
+     * opened again).
+     */
+    fun fiskerHomeUnasked(pkg: String?, className: String?, fiskerChosen: Boolean): Boolean =
+        !fiskerChosen && pkg == "com.tomtom.ivi.fisker.product.fiskerapp" && isFiskerHome(className)
+
+    /**
+     * Pure: whether a window of Fisker's app is its home screen (FiskerActivity), not the climate strip
+     * (buttonbar.ButtonBarActivity), the driving lock, the framework's debugpermissions.SetupActivity (which Fisker's
+     * app starts and finishes by itself at car start), or a panel/popup that is no Activity at all.
+     */
+    fun isFiskerHome(className: String?): Boolean =
+        className?.contains("Activity") == true && !className.contains("ButtonBar") && !isDrivingLock(className) &&
+            !className.contains("debugpermissions") && !className.contains("SetupActivity")
+
+    /** What Nova does when Fisker's home comes up by itself (see [fiskerHomeReaction]). */
+    enum class HomeReaction { OVERLAY, WAIT_ROTATION, OPEN_NOVA, NONE }
+
+    /**
+     * Pure: what Nova does when Fisker's home comes up unasked ([fiskerHomeUnasked]). [drivingKnown]: driving is
+     * confirmed (car/DriveConfirm: gear D or a real speed, held). [parked]: gear P is read. An unknown gear (this ICC
+     * often can't read P) is neither: it no longer counts as driving, so it never floats Nova's window over the screen
+     * on its own (that window then stayed over whatever the owner opened next in Park).
+     *  - driving: Nova's window (the car's lock comes too; Nova stays on screen)
+     *  - floating ("Keep Nova on top"): Nova's window, as before (nothing switches)
+     *  - Nova replaces Fisker's home: the real Nova (after a Home-press rotation when Nova was in front)
+     *  - else Fisker's home stays.
+     * [reverse] (gear R read): never the real Nova over the camera; the overlay path, which stays down in Reverse and
+     * comes back after it while driving (as before this change).
+     */
+    fun fiskerHomeReaction(drivingKnown: Boolean, floating: Boolean, replacesHome: Boolean, novaWasInFront: Boolean, reverse: Boolean = false): HomeReaction = when {
+        drivingKnown || floating || reverse -> HomeReaction.OVERLAY
+        replacesHome -> if (novaWasInFront) HomeReaction.WAIT_ROTATION else HomeReaction.OPEN_NOVA
+        else -> HomeReaction.NONE
+    }
+
+    /**
+     * Pure: whether Nova appearing now should hand straight back to Fisker's screen. Once the owner chose Fisker's
+     * screen (long press), Fisker's app keeps sending the car "home" (Nova) by itself; Nova gives way every time
+     * until the owner opens Nova on purpose ([novaAsked]: the Home button). [sinceLastBounceMs] keeps it from
+     * flickering if both apps fight (at most one hand-back every 1.5 s).
+     */
+    fun novaBouncedBack(fiskerChosen: Boolean, novaAsked: Boolean, sinceLastBounceMs: Long): Boolean =
+        fiskerChosen && !novaAsked && sinceLastBounceMs >= 1_500
+
+    /**
+     * Pure: after the owner pressed the strip's Home button while Nova was on screen (Fisker's home comes up; holding
+     * it rotates the screen), whether Nova may come back now. It waits up to 5 s for a rotation to start; once the
+     * screen has turned, until it has been still for 1.5 s; never longer than 25 s.
+     */
+    fun homeWaitDone(elapsedMs: Long, rotated: Boolean, sinceChangeMs: Long): Boolean =
+        elapsedMs >= 25_000 || (!rotated && elapsedMs >= 5_000) || (rotated && sinceChangeMs >= 1_500)
+
+    /**
+     * Nova always on top: the floating Nova stays up in Park too, so a gear change (which brings Fisker's home up underneath)
+     * shows nothing changing. It still steps aside for other apps, Fisker's screen when asked, and Reverse (the camera).
+     */
+    fun alwaysOnTop(context: Context) = context.getSharedPreferences("nova", Context.MODE_PRIVATE).getBoolean("novaAlwaysOnTop", true)
+    fun setAlwaysOnTop(context: Context, on: Boolean) =
+        context.getSharedPreferences("nova", Context.MODE_PRIVATE).edit().putBoolean("novaAlwaysOnTop", on).apply()
+
+    /** Pure: whether the always-on-top Nova should be up now. Never in Reverse (the camera must show), nor while paused for a picker. */
+    fun alwaysWanted(enabled: Boolean, novaInFront: Boolean, reverse: Boolean, paused: Boolean): Boolean =
+        enabled && novaInFront && !reverse && !paused
+
+    /**
+     * Pure: for the always-on-top Nova, what a window coming to the front says about it. True: Nova's own main screen
+     * or Fisker's home ([isFiskerHome]: the floating Nova stays). False: anything else the owner opened, also apps whose screens are
+     * not named "...Activity" (Android's Settings) and the "Open with" chooser, and Nova's other screens (the
+     * Park-only video, cast, stream test): the floating Nova steps aside. Null: says nothing (the lock, keyboard,
+     * system UI, Nova's own overlay and dialogs).
+     */
+    fun alwaysFront(pkg: String?, className: String?, novaPkg: String, imePackages: Set<String> = emptySet(), windowType: Int? = null): Boolean? {
+        if (pkg.isNullOrEmpty() || className.isNullOrEmpty() || isDrivingLock(className)) return null
+        if (isKeyboard(pkg, className, windowType, imePackages)) return null
+        if (pkg == "com.android.systemui" || className.contains("Toast")) return null
+        return when (pkg) {
+            novaPkg -> if (className.contains("MainActivity")) true else if (className.contains("Activity")) false else null
+            // only Fisker's home: the climate strip, its panels and popups, SetupActivity say nothing (touching the
+            // strip while a video app played in Park floated Nova over that app within half a second)
+            "com.tomtom.ivi.fisker.product.fiskerapp" -> if (isFiskerHome(className)) true else null
+            "android" -> if (className.contains("Resolver") || className.contains("Chooser")) false else null
+            else -> false
+        }
+    }
+
+    /** Set by the service: called when something in the floating Nova needs a real activity (a picker, a permission screen). */
+    @Volatile var needsActivity: (() -> Unit)? = null
+
+    fun replacesHome(context: Context) = context.getSharedPreferences("nova", Context.MODE_PRIVATE).getBoolean("novaHome", true)
+    fun setReplacesHome(context: Context, on: Boolean) =
+        context.getSharedPreferences("nova", Context.MODE_PRIVATE).edit().putBoolean("novaHome", on).apply()
+
+    /** Pure: whether a window change should take the overlay away (a real app window, not the lock, keyboard or system UI). */
+    fun endsOverlay(pkg: String?, className: String?, imePackages: Set<String> = emptySet(), windowType: Int? = null): Boolean {
+        if (pkg.isNullOrEmpty() || className.isNullOrEmpty() || isDrivingLock(className)) return false
+        if (isKeyboard(pkg, className, windowType, imePackages)) return false
+        if (!className.contains("Activity")) return false       // dialogs, toasts, keyboards, our own overlay
+        // (a keyboard's own Activity, its settings, is a real app: the same rule as isKeyboard and alwaysFront)
+        return !(pkg == "com.android.systemui" || pkg == "android")
+    }
+
+    fun show(service: android.accessibilityservice.AccessibilityService, raise: () -> Unit) {
+        if (view != null || !enabled(service)) return
+        val wm = service.getSystemService(WindowManager::class.java) ?: return
+        // what the last one had on screen, if it was hidden only a few minutes ago (the open tab comes from OpenTab)
+        val restore = savedState?.takeIf { restoreAge(android.os.SystemClock.elapsedRealtime() - savedAt) }
+        val o = Owner(restore).also { owner = it }
+        val ctx = NewTaskContext(service)
+        org.oceanlive.nova.profile.Profiles.init(ctx)   // driver profiles, if the floating Nova started the process
+        org.oceanlive.nova.ui.Themes.load(ctx)   // the chosen look, before the first frame
+        val v = ComposeView(ctx).apply {
+            setViewTreeLifecycleOwner(o)
+            setViewTreeSavedStateRegistryOwner(o)
+            setViewTreeViewModelStoreOwner(o)
+            setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides o, LocalOnBackPressedDispatcherOwner provides o) {
+                    NovaTheme { NovaApp() }
+                }
+            }
+        }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,         // focusable: text fields work
+            PixelFormat.OPAQUE,
+        ).apply {
+            // the keyboard shrinks the window, so the field being typed in stays above it (NovaApp pads by the insets)
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        }
+        runCatching { wm.addView(v, lp) }.onSuccess {
+            view = v
+            o.resume()
+            raise()                                                  // floating buttons back on top
+        }.onFailure { owner = null; DriveLog.lastOverlayError = it.javaClass.simpleName + ": " + it.message }
+    }
+
+    /** Why the overlay is not up, for the Drive check. */
+    fun whyNot(context: Context): String = when {
+        view != null -> "it is up"
+        !enabled(context) -> "\"Use Driftwood while driving\" is off"
+        else -> DriveLog.lastOverlayError ?: "unknown"
+    }
+
+    fun hide(context: Context) {
+        val v = view ?: return
+        view = null
+        // kept before the window goes: the composition's state is only there while it's attached
+        // (a failed save keeps nothing: never an older overlay's state)
+        owner?.let { o -> savedState = runCatching { o.save() }.getOrNull(); savedAt = android.os.SystemClock.elapsedRealtime() }
+        owner?.destroy(); owner = null
+        runCatching { context.getSystemService(WindowManager::class.java)?.removeView(v) }
+    }
+
+    /** Activities started from inside the overlay need a new task (there is no activity under it). */
+    private class NewTaskContext(base: Context) : ContextWrapper(base) {
+        override fun startActivity(intent: Intent) = super.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        override fun startActivity(intent: Intent, options: Bundle?) = super.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options)
+    }
+
+    /** What Compose needs from an activity, for a window that has none. Pickers and permission prompts wait for Park. */
+    private class Owner(restore: Bundle?) : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner, ActivityResultRegistryOwner, OnBackPressedDispatcherOwner {
+        private val registry = LifecycleRegistry(this)
+        private val saved = SavedStateRegistryController.create(this).also { it.performRestore(restore) }
+        /** The state to give the next overlay (see [savedState]). */
+        fun save(): Bundle = Bundle().also { saved.performSave(it) }
+        override val lifecycle: Lifecycle get() = registry
+        override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
+        override val viewModelStore = ViewModelStore()
+        override val onBackPressedDispatcher = OnBackPressedDispatcher()
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                dispatchResult(requestCode, android.app.Activity.RESULT_CANCELED, null)   // not from a floating window
+                needsActivity?.invoke()      // in Park: the real Nova comes up for it (tap again there)
+            }
+        }
+        fun resume() { registry.currentState = Lifecycle.State.RESUMED }
+        fun destroy() { registry.currentState = Lifecycle.State.DESTROYED; viewModelStore.clear() }
+    }
+}

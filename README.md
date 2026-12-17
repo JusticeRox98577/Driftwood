@@ -1,134 +1,90 @@
-# Ocean Live
+# Driftwood
 
-Battery, 12V, trips and fault codes for the Fisker Ocean, read from the car through a
-Bluetooth OBD adapter. No tracking: your car talks to your phone. Version 3.4 has no account;
-from the next version you sign in once (Google or an email code). Data leaves your phone only
-when you sign in or manage your account, ask a question in "Any questions?", or send live data
-to A Better Route Planner if you set that up.
+This is the public source for **Driftwood** and **Ocean Live**, independent, owner-made software and hardware for
+the Fisker Ocean.
 
-| Folder | What it is |
-| --- | --- |
-| `android` | Android phone app (Kotlin, Jetpack Compose) and Wear OS app (`android/wear`) |
-| `ios` | iPhone app (Swift, SwiftUI, CoreBluetooth), widgets and Live Activity (`OceanLiveWidgets`), Apple Watch app (`OceanLiveWatch`) |
-| `ask-proxy` | The app server (Cloudflare Worker): "Any questions?", accounts, and the web account page at account.oceanlive.org. See [ask-proxy/README.md](ask-proxy/README.md) |
-| `site` | The website, [oceanlive.org](https://oceanlive.org). See [site/README.md](site/README.md) |
-| `status` | The status page at status.oceanlive.org. See [status/README.md](status/README.md) |
-| `hardware` | The Nova hardware beta tester sign-up at hardware.oceanlive.org. See [hardware/README.md](hardware/README.md) |
-| `mail` | Private webmail for the oceanlive.org mailboxes, and the news mailing list. See [mail/README.md](mail/README.md) |
+* **Driftwood** is a launcher for the Ocean's centre screen (the head unit, "ICC"). It replaces the stock home
+  screen with its own: navigation, media, live car data (battery, charging, climate, tyres), driver-display
+  directions, an app store, quick settings and a voice copilot. It runs as an ordinary Android app on the head
+  unit and updates itself over the air.
+* **Ocean Live** is the phone app (Android, Wear OS, iPhone, Apple Watch) that reads battery, 12V, trips and fault
+  codes through a Bluetooth OBD adapter. It also covers the Ocean Live hardware (Nova Light, Flare, Quasar,
+  SuperNova) and the Cloudflare Workers behind the website, accounts, maps and updates.
 
-Both phone apps have the same features and decode the car the same way; their unit tests
-share the same expected values. Download the latest Android release from
-[Releases](https://github.com/JusticeRox98577/Fisker-Ocean-Apps/releases). The iPhone app is in a public TestFlight beta: [join it here](https://testflight.apple.com/join/5CEUXxa2). For the Google Play beta, join the [testers group](https://groups.google.com/g/Ocean-Live_Testing), then [opt in on Google Play](https://play.google.com/apps/testing/com.justicemw.oceanlive). Everything is also on [oceanlive.org](https://oceanlive.org).
+Everything is in one repository so that owners can see exactly what runs on their car and on our servers. The
+Cloudflare Workers deploy from this repository's `main` branch.
 
-## What it does
+Not affiliated with or endorsed by Fisker, Harman or TomTom. None of their software is in this repository.
 
-* **Live:** state of charge, estimated range, power in and out, the current charge (energy
-  added, peak power, time to your limit) or drive (distance, energy, efficiency)
-* **Landscape and split screen:** charge ring on the left, readings and the Connect button
-  on the right, made for the Ocean's own display in split screen under ABRP
-* **Battery:** pack voltage and current, cell voltages and spread, battery and coolant
-  temperatures, insulation resistance, and usable capacity measured from your own charging.
-  Share a one-page battery health report as a PDF
-* **12V battery:** graph over 24 h to 90 days, resting voltage after the car has slept,
-  overnight drop, time since the car last charged it, low-voltage alerts, and sharing as CSV
-  or an image. Optional checks while the car sleeps (see below)
-* **Trips and charging:** drive and charge history with charging curves (kW against %),
-  regen per drive, charging cost per session and per month, parked drain, CSV export
-* **Faults:** reads stored fault codes from 39 modules with plain-language descriptions.
-  Active codes first, new and cleared codes since the last scan, scan history and module
-  software versions. Codes can be cleared and modules restarted only while parked and not
-  charging, and the app always asks first. You can import fault description lists (CSV, or
-  JSON with names, causes and repair steps); they stay on your phone
-* **Alerts:** charge level, charging stopped, low 12V battery, uneven cells, hot pack
-* **In the car:** Android Auto and CarPlay show the live charge, power, the current charge or
-  drive and the battery readings, updated every second
-* **On your wrist and home screen:** Wear OS app with tile and complication, Apple Watch app,
-  Android widget, iPhone Home and Lock Screen widgets, and a charging Live Activity (iOS 18+)
-* **ABRP:** optional live telemetry to A Better Route Planner
-* **Any questions?:** the **?** button at the top asks Claude (Anthropic's AI) about your
-  Ocean or the app. It answers from an Ocean owner guide and a fault code table, can search
-  the web and Ocean Live's GitHub when a question needs it (signed in), and by default sees
-  your latest readings and fault codes (never the VIN or location; turn it off in the chat).
-  It never talks to the car. 10 free questions a day. Questions and answers are logged for
-  research and deleted after 90 days. See
-  [ask-proxy/README.md](ask-proxy/README.md) for the server
-* **Languages:** English, German, Dutch, French and Spanish
+## What's in this repository
 
-## Letting the car sleep
-
-Diagnostic requests keep the car's modules awake and drain the 12V battery, so Ocean Live
-stops talking to the car as soon as it stops answering (asleep), and after 10 minutes parked
-with the app in the background and no CarPlay or Android Auto. It reconnects only when you
-open the app or plug in the car screen. It never sends keep-alive messages.
-
-**Watch 12V while the car sleeps** (off by default) is the one exception. Every 30 minutes
-(or 5 or 10) the app briefly connects to the adapter, asks for the adapter's own voltage
-measurement (`ATRV`, which puts nothing on the car's network) and disconnects, so the adapter
-can sleep too. A vLinker FD+ uses about 51 mA awake and about 3 mA asleep (Vgate's figures).
-If your adapter can't be woken over Bluetooth, "Keep the adapter connected" works instead, at
-about 50 mA. Android runs these checks reliably; iPhone only allows occasional background
-checks.
-
-## What you need
-
-A Bluetooth LE OBD adapter that speaks ELM327, such as a Vgate vLinker FD+ (the one most
-Ocean owners use) or an OBDLink CX. Plug it into the car's OBD port, turn the car on, open
-Ocean Live and tap **Find adapter**. The app remembers the adapter for next time.
-
-## How it reads the car
-
-Readings are UDS ReadDataByIdentifier requests (service `22`) to the battery management
-ECU, addressed with `ATSH7E1` / `ATCRA7E9`. The values were checked against the car's own
-screen.
-
-| Value | DID | Formula |
+| Folder | What it is | Docs |
 | --- | --- | --- |
-| State of charge | `2050` | `(A*256+B)/10` % |
-| Pack voltage | `2003` | `(A*256+B)/10` V |
-| Pack current | `2004` | `(raw/10 - 2000)`, negated so charging is positive, A |
-| Battery temp avg / max / min | `2038` / `2039` / `2040` | `(A*256+B)/2-50` °C |
-| Coolant in / out | `2026` / `2027` | `(A*256+B)/2-50` °C |
-| Cell voltage avg / max / min | `2136` / `2137` / `2138` | `A*256+B` mV |
-| Isolation resistance | `2069` | `A*256+B` kΩ |
-| 12V battery | `2130` | `(A*256+B)/1000` V |
-| Odometer (BCM `7C1`) | `3409` | 4 bytes `/100` km |
+| [`driftwood/android/`](driftwood/android/) | Driftwood, the car app (Kotlin, Jetpack Compose), plus the switcher app | [driftwood/README.md](driftwood/README.md), [nova-app.md](driftwood/docs/nova-app.md) |
+| [`driftwood/hw/`](driftwood/hw/) | Boards (KiCad), ICC adapter, enclosures, packaging | [hw/README.md](driftwood/hw/README.md), [nova-design.md](driftwood/docs/nova-design.md) |
+| [`driftwood/fw/`](driftwood/fw/) | Firmware (Zephyr): bootloader, supervisor, video card, nRF9151 LTE build, tools | [software.md](driftwood/docs/software.md), [nrf.md](driftwood/docs/nrf.md) |
+| [`driftwood/light/`](driftwood/light/), [`driftwood/light2/`](driftwood/light2/) | Nova Light and Nova Light 2: cellular CAN reader hardware and firmware | [light/README.md](driftwood/light/README.md), [light-bringup.md](driftwood/docs/light-bringup.md) |
+| [`driftwood/tools/`](driftwood/tools/) | Driftwood Shell (USB install key), in-car help builder, release and test tools | [nova-key](driftwood/tools/nova-key/README.md) |
+| [`driftwood/docs/`](driftwood/docs/) | Design docs for the app, updates, driver display, VHAL, hardware | [FAQ](driftwood/docs/FAQ.md) |
+| [`emulator/`](emulator/) | ICC emulator kit: an Android 8.1 emulator shaped like the head unit, with a simulated car | [emulator/README.md](emulator/README.md) |
+| [`hardware/`](hardware/) | Cloudflare Worker for hardware.oceanlive.org: beta sign-ups, updates/releases, box check-in, map gateway | [hardware/README.md](hardware/README.md) |
+| [`ask-proxy/`](ask-proxy/) | Cloudflare Worker: "Any questions?" and the copilot, accounts, account.oceanlive.org | [ask-proxy/README.md](ask-proxy/README.md) |
+| [`site/`](site/) | Cloudflare Worker and static site for [oceanlive.org](https://oceanlive.org) | [site/README.md](site/README.md) |
+| [`status/`](status/) | Cloudflare Worker for status.oceanlive.org | [status/README.md](status/README.md) |
+| [`mail/`](mail/) | Cloudflare Worker: webmail for oceanlive.org mailboxes and the news mailing list | [mail/README.md](mail/README.md) |
+| [`android/`](android/) | Ocean Live phone app for Android, and the Wear OS app | [ocean-live-apps.md](docs/ocean-live-apps.md) |
+| [`ios/`](ios/) | Ocean Live for iPhone, widgets, Live Activity and Apple Watch | [ocean-live-apps.md](docs/ocean-live-apps.md) |
+| [`brand/`](brand/), [`downloads/`](downloads/), [`legal/`](legal/), [`proofs/`](proofs/) | Brand notes, the Driftwood Shell firmware file, legal texts, proof-of-existence hashes | |
 
-If the 12V DID doesn't answer, the app falls back to `ATRV`, the adapter's own supply
-voltage from OBD pin 16. Module software versions use the standard identification DIDs
-`F189`, `F188` and `F187`.
+Many file and package names under `driftwood/` still say "Nova", Driftwood's earlier name. Note that `android/`
+at the root is the **phone** app; the **car** app is `driftwood/android/`.
 
-Fault codes use ReadDTCInformation (`19 02 FF`) on each module. Clearing sends
-ControlDTCSetting off (`85 02`), ClearDiagnosticInformation (`14 FF FF FF`), then
-ControlDTCSetting on (`85 01`); restarting sends ECUReset (`11 03`, or `11 01` for the
-telematics units). Nothing else is ever written to the car, and the app never uses
-security access.
+## Building
 
-## Feedback and contributing
+Each part builds on its own. The sub-READMEs have the details; in short:
 
-Found a bug or have an idea? [Open an issue](https://github.com/JusticeRox98577/Fisker-Ocean-Apps/issues/new/choose).
-Screenshots or photos from the car help a lot. Please report security problems privately, as
-described in [SECURITY.md](SECURITY.md), not in a public issue.
+| Part | How |
+| --- | --- |
+| Driftwood car app | `cd driftwood/android && gradle testDebugUnitTest assembleDebug` (JDK 21, Gradle 8.14). CI: [driftwood-android.yml](.github/workflows/driftwood-android.yml) |
+| Firmware (STM32 boards) | Zephyr 4.2 via west: from the folder that holds this checkout (named `Driftwood`), `west init -l --mf driftwood/fw/west.yml Driftwood && west update`, then `west build`. See [software.md](driftwood/docs/software.md). CI: [firmware.yml](.github/workflows/firmware.yml) |
+| Firmware (nRF9151, Light/SuperNova) | nRF Connect SDK 3.3. See [nrf.md](driftwood/docs/nrf.md). CI: [nrf.yml](.github/workflows/nrf.yml) |
+| Hardware | KiCad 10; open the projects under `driftwood/hw/`, `driftwood/light/hw/`, `driftwood/light2/hw/`. Fabrication outputs are generated, not committed |
+| Emulator | `emulator/scripts/create-avd.sh`, `build.sh`, `start.sh` (PowerShell versions for Windows). See [emulator/README.md](emulator/README.md) |
+| Workers (`hardware/`, `ask-proxy/`, `status/`, `mail/`) | `npm ci && npm test` in the folder; deployed with Wrangler from `main` |
+| Website (`site/`) | Node scripts in `site/tools/` build and check the pages; see [site/README.md](site/README.md). Deployed with Wrangler from `main` |
+| Phone apps | Android: `cd android && ./gradlew assembleDebug`. iPhone: `cd ios && xcodegen` (from `project.yml`), then open in Xcode. CI: [android.yml](.github/workflows/android.yml), [ios.yml](.github/workflows/ios.yml) |
 
-Changes are welcome within the terms of the [license](LICENSE). Keep the Android and iPhone apps
-in step: both decode the car the same way and their unit tests share the same expected values, so
-a change to one usually needs the same change and test in the other. Each part of the repository
-has its own tests; please add or update them with your change.
+Official releases are signed with Ocean Live's keys, which are not in this repository. Builds you make yourself
+are signed with your own key, so Android will not install them over an official Driftwood (and vice versa).
 
-## Privacy
+## FAQ
 
-See [PRIVACY.md](PRIVACY.md). Short version: no tracking, and your car data stays on your phone
-except questions you ask in "Any questions?" (with your latest readings unless you turn that
-off; logged for research for 90 days) and optional ABRP data. Version 3.4 has no account; from
-the next version you sign in once, and the account holds your email address and a display name.
+[Driftwood FAQ: online services and mobile data](driftwood/docs/FAQ.md): what works without the internet, what
+needs Ocean Live's servers (navigation and maps need a free Ocean Live sign-in in Driftwood), what happens if Ocean
+Live went away, and how much mobile data Driftwood uses.
 
-## License
+## What is not here
 
-Source-available, not open source. You may read the code and change it for your own personal,
-non-commercial use, and you may share the official app files unchanged. You may not share the
-source or modified versions, or use any of it commercially. See [LICENSE](LICENSE) for the
-full terms.
+A few research tools stay private: the tools used to study the head unit during development, and anything that
+would put software on a car without the owner going through Android's normal install screen. Signing keys,
+secrets, fabrication outputs and vendor datasheets and 3D models are not committed either.
 
-## Disclaimer
+## Licences
 
-Ocean Live is an independent, owner-made app. It is not affiliated with or endorsed by
-Fisker Inc. Use it at your own risk.
+* **Code** (apps, firmware, Workers, websites, tools and scripts): MIT, see [LICENSE](LICENSE). The emulator kit has
+  its own MIT licence file ([emulator/LICENSE](emulator/LICENSE)).
+* **Hardware designs** (KiCad schematics and boards, enclosures, packaging under `driftwood/hw/`,
+  `driftwood/light/` and `driftwood/light2/`): CERN-OHL-P-2.0, see [LICENSE-HARDWARE](LICENSE-HARDWARE).
+* The **"Driftwood" and "Ocean Live" names and logos** are not licensed: see [TRADEMARKS.md](TRADEMARKS.md). A fork
+  must use its own name and icons.
+* Third-party works (libraries, fonts, the 3D car model) keep their own licences; see the website's credits page.
+
+## Security, privacy and feedback
+
+* Security problems: report them privately as described in [SECURITY.md](SECURITY.md), not in a public issue.
+* Privacy: [PRIVACY.md](PRIVACY.md).
+* Driftwood problems: the report form at https://oceanlive.org/driftwood/report. Everything else:
+  [open an issue](https://github.com/JusticeRox98577/Driftwood/issues/new/choose).
+* Phone app history: [CHANGELOG.md](CHANGELOG.md).
+
+Copyright (c) 2026 Ocean Live LLC and contributors.

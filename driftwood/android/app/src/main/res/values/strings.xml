@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Driftwood</string>
+    <string name="channel_link">Driftwood link</string>
+    <string name="link_running">Connected to the car</string>
+    <string name="back_button_description">A floating Back button over every app. Tap: Back. Hold: Home. Drag: move it. It reads the screen only inside Fisker\'s app, to open FiPilot\'s speed warning page and set climate to AUTO when you ask (it checks other windows only for notices, and never confirms one).</string>
+    <string name="back_button_label">Driftwood back button</string>
+    <string name="link_touch_label">Driftwood Link touch</string>
+    <string name="link_touch_description">Lets taps on the car\'s screen reach this box when it shows there with Driftwood Link. It does not read the screen.</string>
+</resources>

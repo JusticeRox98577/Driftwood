@@ -1,0 +1,53 @@
+package org.oceanlive.nova.icc
+
+import android.content.Context
+import kotlin.concurrent.thread
+
+/**
+ * The bottom of the Ocean's main screen sits behind the climate strip's housing. Nova keeps clear of it itself
+ * (the dock position), and Fisker's screens are laid out for it, but other apps (maps, ABRP, Firefox) draw their
+ * controls there. While such an app is in front, Android is told to keep every app clear of the bottom strip
+ * (`wm overscan`, through the car's ADB); Nova and Fisker's own screens get the whole screen back.
+ */
+object AppMargin {
+    @Volatile private var applied: Int? = null          // the bottom margin Android has now (null: not known yet)
+
+    /**
+     * The margin in pixels: the same as the gap under Nova's dock (Settings, Dock position), so other apps end exactly
+     * where Nova's dock does.
+     */
+    fun px(c: Context): Int {
+        val dp = c.getSharedPreferences("nova", Context.MODE_PRIVATE).getInt("dockLift", org.oceanlive.nova.ui.DockLift.DEFAULT)
+        return marginPx(dp, c.resources.displayMetrics.density)
+    }
+
+    /** Pure: the dock's gap in dp as screen pixels. */
+    fun marginPx(dockLiftDp: Int, density: Float): Int = Math.round(dockLiftDp * density)
+
+    /** Pure: whether an app keeps clear of the bottom strip by itself (Nova, Fisker's, the system's). */
+    fun ownLayout(pkg: String, nova: String): Boolean =
+        pkg == nova || pkg.startsWith("com.tomtom.") || pkg.startsWith("com.harman.") || pkg.startsWith("com.fisker.") ||
+            pkg == "android" || pkg.startsWith("com.android.") || pkg == "cn.manstep.phonemirrorBox"
+
+    /** Pure: the bottom margin for [pkg]: none for apps with their own layout, and none in landscape (the strip is only
+     * in the way in portrait; in landscape the margin only left an empty bar). */
+    fun marginFor(pkg: String, nova: String, landscape: Boolean, px: Int): Int =
+        if (landscape || ownLayout(pkg, nova)) 0 else px
+
+    /** Called when an app comes to the front, and again when the screen rotates. */
+    fun onFront(c: Context, pkg: String, force: Boolean = false) {
+        val landscape = c.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val want = marginFor(pkg, c.packageName, landscape, px(c))
+        if (want == applied && !force) return
+        applied = want
+        thread(name = "app-margin", isDaemon = true) {
+            runCatching { LocalAdb.exec(if (want == 0) "wm overscan reset" else "wm overscan 0,0,0,$want", 10_000) }
+        }
+    }
+
+    /**
+     * Nova is on screen: give it the whole screen back, whatever Android was left with. Android keeps the margin
+     * through restarts and updates, and the floating-button service that normally clears it can start late.
+     */
+    fun novaInFront(c: Context) = onFront(c, c.packageName, force = true)
+}

@@ -1,0 +1,260 @@
+package org.oceanlive.nova.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.oceanlive.nova.voice.MicConfig
+import org.oceanlive.nova.voice.MicExperiment
+import org.oceanlive.nova.voice.MicReport
+import org.oceanlive.nova.voice.MicStep
+import org.oceanlive.nova.voice.VoiceCommands
+import org.oceanlive.nova.voice.VoiceEngine
+import org.oceanlive.nova.voice.VoiceModel
+import org.oceanlive.nova.voice.VoiceState
+
+/**
+ * Settings, Voice: voice commands on or off, the speech model (download with progress, cancel, delete), the
+ * microphone test, spoken replies, pausing music while listening, Nova's voice (natural voice online, or offline),
+ * "Hey Nova" (opt-in) and what you can say. Without "Hey Nova", nothing listens until the mic is tapped; recognition
+ * runs on the car.
+ */
+@Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+fun VoiceSettings() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val state by VoiceEngine.state.collectAsState()
+    LaunchedEffect(Unit) { VoiceUi.watch(context); VoiceEngine.refresh(context) }
+
+    // file checks off the main thread; again whenever the engine moves (a download ends, the model is deleted)
+    var ready by remember { mutableStateOf(false) }
+    var sizeMb by remember { mutableStateOf(0) }
+    var installedMb by remember { mutableStateOf(0) }
+    var partialMb by remember { mutableStateOf(0) }
+    val stateKind = state::class
+    LaunchedEffect(stateKind) {
+        withContext(Dispatchers.IO) {
+            val r = VoiceModel.isReady(context)
+            val size = VoiceEngine.modelSizeMb(context)
+            val inst = if (r) VoiceModel.installedMb(context) else 0
+            val part = (VoiceModel.partialBytes(context) / (1024 * 1024)).toInt()
+            withContext(Dispatchers.Main) { ready = r; sizeMb = size; installedMb = inst; partialMb = part }
+        }
+    }
+
+    Group("Voice") {
+        val on = VoicePrefs.enabled(context)
+        SwitchRow("Voice commands", "Tap the mic and say what you want. Nothing listens until you tap.", on) {
+            VoicePrefs.setEnabled(context, it)
+        }
+        val copilotStatus by org.oceanlive.nova.copilot.Copilot.status.collectAsState()
+        // Declared here so the privacy line follows the "Natural voice" switch below at once.
+        var natural by remember { mutableStateOf(org.oceanlive.nova.voice.CloudVoice.enabled(context)) }
+        val naturalOn = natural && copilotStatus.signedIn
+        Text(VoiceUiText.privacy(copilotStatus.ready, naturalOn), color = NovaColors.Good, fontSize = NovaType.Body, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+
+        // ---- the model
+        SubTitle("Voice model")
+        Text(
+            when {
+                state is VoiceState.Downloading -> "Downloading the English speech model. You can keep using Driftwood."
+                ready -> "Installed${if (installedMb > 0) " ($installedMb MB)" else ""}. English (US), recognised on the car."
+                else -> "Needed for voice commands: English (US), about $sizeMb MB, downloaded once over Wi-Fi or the hotspot."
+            },
+            color = NovaColors.Muted, fontSize = NovaType.Secondary,
+        )
+        val dl = state as? VoiceState.Downloading
+        if (dl != null) {
+            LinearProgressIndicator(
+                progress = { dl.percent / 100f }, color = NovaColors.Cyan, trackColor = NovaColors.Panel, strokeCap = StrokeCap.Round,
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(8.dp),
+            )
+        }
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            when {
+                dl != null -> OutlinedButton(onClick = { VoiceEngine.cancelDownload() }) { Text("Pause download (${dl.percent}%)") }
+                ready -> OutlinedButton(onClick = { VoiceEngine.deleteModel(context) }) { Text(VoiceUiText.modelButton(state, sizeMb, true)) }
+                else -> Button(onClick = { VoiceEngine.downloadModel(context) }) { Text(VoiceUiText.modelButton(state, sizeMb, false, partialMb)) }
+            }
+            if (ready && on) Button(onClick = { VoiceUi.open(context) }) { Text("Try a command") }
+        }
+        (state as? VoiceState.Error)?.let { Text(it.message, color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 6.dp)) }
+
+        // ---- the microphone
+        SubTitle("Microphone")
+        var granting by remember { mutableStateOf(false) }
+        var grantError by remember { mutableStateOf<String?>(null) }
+        if (on && (state is VoiceState.NeedsPermission || !VoiceEngine.hasPermission(context))) {
+            Text(
+                "Driftwood isn't allowed to use the microphone yet. \"Grant it\" does it over the car's ADB, or from the car's ADB shell:\n" +
+                    "pm grant org.oceanlive.nova android.permission.RECORD_AUDIO",
+                color = NovaColors.Warn, fontSize = NovaType.Body,
+            )
+            Button(enabled = !granting, modifier = Modifier.padding(top = 8.dp), onClick = {
+                granting = true; grantError = null
+                scope.launch {
+                    grantError = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.Grants.grantMic(context) }
+                    VoiceEngine.refresh(context)
+                    granting = false
+                }
+            }) { Text(if (granting) "Granting…" else "Grant it") }
+            grantError?.let { Text(it, color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 6.dp)) }
+        }
+        // The car's microphone mute (cleared only while Nova listens), re-read whenever the engine moves or a test ends.
+        var testing by remember { mutableStateOf(false) }
+        var mute by remember { mutableStateOf<Pair<Boolean?, String>?>(null) }
+        LaunchedEffect(stateKind, testing) { mute = withContext(Dispatchers.IO) { org.oceanlive.nova.voice.MicMute.status(context) } }
+        mute?.let { (ok, text) ->
+            Text("Microphone: $text", color = if (ok == false) NovaColors.Warn else NovaColors.Muted, fontSize = NovaType.Secondary,
+                modifier = Modifier.padding(top = 4.dp))
+        }
+        val lastExp by VoiceEngine.lastExperiment.collectAsState()
+        var exp by remember { mutableStateOf<MicExperiment?>(lastExp) }
+        var progress by remember { mutableStateOf("") }
+        var stepFrac by remember { mutableStateOf(0f) }
+        fun runTest(all: Boolean) {
+            testing = true; exp = null; progress = ""; stepFrac = 0f
+            scope.launch {
+                exp = runCatching {
+                    VoiceEngine.micExperiment(context, all) { i, n, what ->
+                        scope.launch { progress = "$i of up to $n: $what"; stepFrac = i / n.toFloat() }
+                    }
+                }.getOrNull()
+                testing = false
+            }
+        }
+        val canTest = !testing && state !is VoiceState.Listening && state !is VoiceState.Thinking
+        // Help's "Test microphone" button opens this section and starts the quick test once (ui/HelpContent.kt)
+        LaunchedEffect(Unit) { if (SettingsFocus.takeThen("Voice", "test_mic") && canTest) runTest(false) }
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(enabled = canTest, onClick = { runTest(false) }) {
+                Text(if (testing) "Testing… talk or tap the dash" else "Test microphone")
+            }
+            if (!testing) OutlinedButton(enabled = canTest, onClick = { runTest(true) }) { Text("Test all") }
+        }
+        if (!testing && exp == null) Text(VoiceUiText.MIC_TEST_HINT, color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
+        if (testing) {
+            LinearProgressIndicator(
+                progress = { stepFrac }, color = NovaColors.Cyan, trackColor = NovaColors.Panel, strokeCap = StrokeCap.Round,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(6.dp),
+            )
+            if (progress.isNotEmpty()) Text(progress, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
+        }
+        exp?.let { e ->
+            Text(e.verdict, color = if (e.chosen != null) NovaColors.Good else NovaColors.Warn, fontSize = NovaType.Body,
+                fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
+            if (!e.refused) {
+                Text(e.muteLine, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
+                val base = e.steps.filter { it.phase == 0 }
+                val cleared = e.steps.filter { it.phase == 1 }
+                if (base.isNotEmpty()) StepList("Mute left as it was", base, e.chosen)
+                if (cleared.isNotEmpty()) StepList("Mute cleared by Driftwood", cleared, e.chosen)
+            }
+        }
+
+        // ---- replies and music
+        SubTitle("While listening")
+        var speak by remember { mutableStateOf(VoicePrefs.speakReplies(context)) }
+        SwitchRow("Speak replies", "Say the answer aloud too. The answer is always on screen.", speak) {
+            speak = it; VoicePrefs.setSpeakReplies(context, it)
+        }
+        var pause by remember { mutableStateOf(VoiceEngine.pauseMedia(context)) }
+        SwitchRow("Pause music while listening", "The car's microphone hears the speakers, so music makes commands harder to catch.", pause) {
+            pause = it; VoiceEngine.setPauseMedia(context, it)
+        }
+
+        // ---- the voice Nova speaks with
+        SubTitle("Driftwood's voice")
+        SwitchRow("Natural voice (online)", VoiceUiText.naturalVoiceSub(copilotStatus.signedIn), natural) {
+            natural = it; org.oceanlive.nova.voice.CloudVoice.setEnabled(context, it)
+        }
+        if (natural) {
+            var voiceId by remember { mutableStateOf(org.oceanlive.nova.voice.CloudVoice.voice(context)) }
+            androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((id, name) in org.oceanlive.nova.voice.CloudTts.VOICES) androidx.compose.material3.FilterChip(
+                    selected = voiceId == id,
+                    onClick = {
+                        voiceId = id; org.oceanlive.nova.voice.CloudVoice.setVoice(context, id)
+                        if (speak) org.oceanlive.nova.voice.VoiceTts.say(context, VoiceUiText.VOICE_SAMPLE)
+                    },
+                    label = { Text(name) },
+                )
+            }
+            Text(VoiceUiText.NATURAL_VOICE_PRIVACY, color = NovaColors.Good, fontSize = NovaType.Label, modifier = Modifier.padding(top = 6.dp))
+        }
+
+        // ---- "Hey Nova"
+        SubTitle("Hey Nova")
+        var wake by remember { mutableStateOf(org.oceanlive.nova.voice.WakeListener.enabled(context)) }
+        val armed by org.oceanlive.nova.voice.WakeListener.armed.collectAsState()
+        SwitchRow("Listen for \"Hey Nova\"", VoiceUiText.WAKE_SUB, wake) {
+            wake = it; org.oceanlive.nova.voice.WakeListener.setEnabled(context, it)
+        }
+        if (wake) Text(VoiceUiText.wakeStatus(on, ready, armed), color = if (armed) NovaColors.Good else NovaColors.Muted,
+            fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
+
+        // ---- what can I say
+        SubTitle("What can I say")
+        for ((group, phrases) in VoiceCommands.HELP) {
+            Text(group, color = NovaColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, modifier = Modifier.padding(top = 8.dp))
+            Text(phrases.joinToString("  ·  ") { VoiceUiText.quote(it) }, color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        }
+        Text("Car controls (climate, locks, windows) aren't available by voice. Apps that are off the driving list open in Park only.",
+            color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+/** One experiment phase: a line per config, the one Nova will use marked. */
+@Composable
+private fun StepList(title: String, steps: List<MicStep>, chosen: MicConfig?) {
+    Text(title, color = NovaColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, modifier = Modifier.padding(top = 8.dp))
+    for (s in steps) {
+        val use = s.phase == 1 && s.config == chosen
+        Text((if (use) "→ " else "   ") + MicReport.line(s) + if (use) "  (Driftwood uses this)" else "",
+            color = if (s.live) NovaColors.Good else NovaColors.Muted, fontSize = NovaType.Secondary)
+    }
+}
+
+@Composable
+private fun SubTitle(text: String) {
+    Text(text, color = NovaColors.Cyan, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = NovaType.Body,
+        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+}
+
+@Composable
+private fun SwitchRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, color = NovaColors.Ink, fontSize = NovaType.Lead, fontWeight = FontWeight.Medium)
+            Text(sub, color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        }
+        NovaSwitch(checked, onChange)
+    }
+}

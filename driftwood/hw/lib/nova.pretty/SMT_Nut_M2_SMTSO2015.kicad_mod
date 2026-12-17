@@ -1,0 +1,48 @@
+(footprint "SMT_Nut_M2_SMTSO2015"
+	(version 20241229)
+	(generator "nova-gen")
+	(layer "F.Cu")
+	(descr "Sinhoo SMTSO2015CTJ M2 x 1.5 SMT nut")
+	(attr through_hole)
+	(property "Reference" "REF**"
+		(at 0 -2 0)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "SMT_Nut_M2_SMTSO2015"
+		(at 0 2 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(pad "1" thru_hole circle
+		(at 0 0)
+		(size 6 6)
+		(drill 3.75)
+		(layers "*.Cu" "*.Mask" "F.Paste")
+	)
+	(fp_circle
+		(center 0 0)
+		(end 3.3 0)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+	)
+	(model "${KIPRJMOD}/../lib/nova.3dshapes/SMT_Nut_M2_SMTSO2015.wrl"
+		(offset (xyz 0 0 0))
+		(scale (xyz 1 1 1))
+		(rotate (xyz 0 0 0))
+	)
+)

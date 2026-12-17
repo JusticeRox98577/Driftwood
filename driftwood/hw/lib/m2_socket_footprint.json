@@ -1,0 +1,562 @@
+{
+ "part": {
+  "mpn": "APCI0078-P002A",
+  "manufacturer": "LOTES",
+  "description": "M.2 Key B socket, 0.5 mm pitch, 67 contacts, H3.2 (3.00 mm housing height, 'H3.2' stack), SMT right angle",
+  "lcsc": "C841648",
+  "stock_at_check": 663,
+  "checked": "2026-11-26 via JLC selectSmtComponentList API",
+  "lcsc_url": "https://www.lcsc.com/product-detail/edgeboard-connectors_lotes-apci0078-p002a_C841648.html",
+  "second_source_same_drawing": {
+   "mpn": "APCI0078-P002A",
+   "brand_on_lcsc": "Lian Xin Technology",
+   "lcsc": "C7498136",
+   "stock_at_check": 1411,
+   "datasheet": "https://datasheet.lcsc.com/datasheet/pdf/76a1459f9eddf414c37d5a418f189973.pdf?productCode=C7498136",
+   "note": "Drawing page 3 visually identical to LOTES AP-APCI0078-P rev 1"
+  },
+  "datasheet": "https://www.lcsc.com/datasheet/lcsc_datasheet_2010251134_LOTES-APCI0078-P002A_C841648.pdf (redirects to https://datasheet.lcsc.com/datasheet/pdf/27035101baa2106828ba30a06c023ab4.pdf?productCode=C841648)",
+  "drawing_no": "AP-APCI0078-P rev 1 (LOTES, 2013/2014)",
+  "note": "All values read from a vector drawing rendered to PNG (no text layer); boxed values are basic dimensions, default layout tolerance +/-0.05 mm."
+ },
+ "coordinate_system": {
+  "origin": "midpoint between the two locating-peg holes (on the peg-hole center line); x=0 is the connector/slot center line (C of 20.15 slot, midway between pin 1 and pin 75)",
+  "axes": "drawing TOP VIEW: +x toward pin 75/74 side, +y toward the odd-pin (rear) row. The card is inserted from -y and extends toward -y. For KiCad (y down) negate y.",
+  "units": "mm"
+ },
+ "pad_pitch": {
+  "value": 0.5,
+  "source": "https://www.lcsc.com/datasheet/lcsc_datasheet_2010251134_LOTES-APCI0078-P002A_C841648.pdf (redirects to https://datasheet.lcsc.com/datasheet/pdf/27035101baa2106828ba30a06c023ab4.pdf?productCode=C841648) page 3/4 'RECOMMENDED PCB LAYOUT (TOP VIEW)' ('0.50TYP', '75-0.30')",
+  "confidence": "high",
+  "note": "same pitch in each row; rows offset by 0.25 mm in x"
+ },
+ "row_offset_x": {
+  "value": 0.25,
+  "source": "https://www.lcsc.com/datasheet/lcsc_datasheet_2010251134_LOTES-APCI0078-P002A_C841648.pdf (redirects to https://datasheet.lcsc.com/datasheet/pdf/27035101baa2106828ba30a06c023ab4.pdf?productCode=C841648) page 3/4 'RECOMMENDED PCB LAYOUT (TOP VIEW)' (dim '0.25' between pin 74 and pin 75)",
+  "confidence": "high"
+ },
+ "signal_pad_size": {
+  "value": {
+   "w": 0.3,
+   "h": 1.55
+  },
+  "source": "https://www.lcsc.com/datasheet/lcsc_datasheet_2010251134_LOTES-APCI0078-P002A_C841648.pdf (redirects to https://datasheet.lcsc.com/datasheet/pdf/27035101baa2106828ba30a06c023ab4.pdf?productCode=C841648) page 3/4 'RECOMMENDED PCB LAYOUT (TOP VIEW)' ('75-0.30+/-0.03' width, '38-1.55+/-0.03' top row length, '37-1.55+/-0.03' bottom row length)",
+  "confidence": "high",
+  "note": "38/37 are the generic odd/even counts incl. key positions; only 34 odd + 33 even pads are placed"
+ },
+ "top_row": {
+  "value": {
+   "pins": "odd 1-11 and 21-75 (13,15,17,19 absent)",
+   "pad_center_y": 5.275,
+   "pad_extent_y": [
+    4.5,
+    6.05
+   ],
+   "pin1_x": -9.25,
+   "pin75_x": 9.25,
+   "pin11_x": -6.75,
+   "pin21_x": -4.25,
+   "x_formula": "x = -9.25 + 0.25*(n-1)"
+  },
+  "source": "https://www.lcsc.com/datasheet/lcsc_datasheet_2010251134_LOTES-APCI0078-P002A_C841648.pdf (redirects to https://datasheet.lcsc.com/datasheet/pdf/27035101baa2106828ba30a06c023ab4.pdf?productCode=C841648) page 3/4 'RECOMMENDED PCB LAYOUT (TOP VIEW)' (9.25 + 9.25 from center, 2.50 pin1->pin11, 4.25 pin21->center, 6.05 pad outer edge to peg line, 4.50 pad inner edge to peg line)",
+  "confidence": "high"
+ },
+ "bottom_row": {
+  "value": {
+   "pins": "even 2-10 and 20-74 (12,14,16,18 absent)",
+   "pad_center_y": -2.275,
+   "pad_extent_y": [
+    -3.05,
+    -1.5
+   ],
+   "pin2_x": -9.0,
+   "pin74_x": 9.0,
+   "pin10_x": -7.0,
+   "pin20_x": -4.5,
+   "x_formula": "x = -9.00 + 0.25*(n-2)"
+  },
+  "source": "https://www.lcsc.com/datasheet/lcsc_datasheet_2010251134_LOTES-APCI0078-P002A_C841648.pdf (redirects to https://datasheet.lcsc.com/datasheet/pdf/27035101baa2106828ba30a06c023ab4.pdf?productCode=C841648) page 3/4 'RECOMMENDED PCB LAYOUT (TOP VIEW)' (9.00 + 9.00 from center, 2.00 pin2->pin10, 4.50 pin20->center, 3.05 peg line to pad outer edge, 1.55 pad length)",
+  "confidence": "high",
+  "note": "inner edge -1.50 derived as 3.05-1.55"
+ },
+ "row_center_spacing_y": {
+  "value": 7.55,
+  "source": "derived from top/bottom row centers",
+  "confidence": "high"
+ },
+ "total_pad_extent": {
+  "value": {
+   "x_max": 22.0,
+   "y": 9.1
+  },
+  "source": "https://www.lcsc.com/datasheet/lcsc_datasheet_2010251134_LOTES-APCI0078-P002A_C841648.pdf (redirects to https://datasheet.lcsc.com/datasheet/pdf/27035101baa2106828ba30a06c023ab4.pdf?productCode=C841648) page 3/4 'RECOMMENDED PCB LAYOUT (TOP VIEW)' '(22.00 MAX)' and '(9.10 MAX)'",
+  "confidence": "high"
+ },
+ "pin1_location": {
+  "value": {
+   "x": -9.25,
+   "y": 5.275
+  },
+  "source": "https://www.lcsc.com/datasheet/lcsc_datasheet_2010251134_LOTES-APCI0078-P002A_C841648.pdf (redirects to https://datasheet.lcsc.com/datasheet/pdf/27035101baa2106828ba30a06c023ab4.pdf?productCode=C841648) page 3/4 'RECOMMENDED PCB LAYOUT (TOP VIEW)'",
+  "confidence": "high",
+  "note": "pin 1 is the outer (rear, +y) row, on the same end as the smaller peg hole and the key"
+ },
+ "key": {
+  "value": {
+   "center_x": -5.625,
+   "width_on_connector": 1.1,
+   "absent_positions": "12-19"
+  },
+  "source": "https://www.lcsc.com/datasheet/lcsc_datasheet_2010251134_LOTES-APCI0078-P002A_C841648.pdf (redirects to https://datasheet.lcsc.com/datasheet/pdf/27035101baa2106828ba30a06c023ab4.pdf?productCode=C841648) page 1/4 ('C OF Key' 5.625 from C of 20.15; key 1.10+/-0.05)",
+  "confidence": "high",
+  "note": "consistent with gaps pin11(-6.75)->pin21(-4.25) and pin10(-7.0)->pin20(-4.5)"
+ },
+ "locating_holes": {
+  "value": [
+   {
+    "x": -10.0,
+    "y": 0.0,
+    "dia": 1.1,
+    "type": "NPTH",
+    "peg_dia": 0.95,
+    "side": "pin 1/2 side"
+   },
+   {
+    "x": 10.0,
+    "y": 0.0,
+    "dia": 1.6,
+    "type": "NPTH",
+    "peg_dia": 1.45,
+    "side": "pin 74/75 side"
+   }
+  ],
+  "source": "https://www.lcsc.com/datasheet/lcsc_datasheet_2010251134_LOTES-APCI0078-P002A_C841648.pdf (redirects to https://datasheet.lcsc.com/datasheet/pdf/27035101baa2106828ba30a06c023ab4.pdf?productCode=C841648) page 3/4 'RECOMMENDED PCB LAYOUT (TOP VIEW)' (20.00+/-0.10 hole spacing, 10.00 center->right hole, phi1.10 and phi1.60); peg sizes https://www.lcsc.com/datasheet/lcsc_datasheet_2010251134_LOTES-APCI0078-P002A_C841648.pdf (redirects to https://datasheet.lcsc.com/datasheet/pdf/27035101baa2106828ba30a06c023ab4.pdf?productCode=C841648) page 1/4 (phi0.95, phi1.45)",
+  "confidence": "high",
+  "note": "NPTH assumed (drawing does not state plating; pegs are plastic)"
+ },
+ "hold_down_tabs": {
+  "value": [
+   {
+    "x": -10.35,
+    "y": 4.5,
+    "w": 1.2,
+    "h": 2.75
+   },
+   {
+    "x": 10.35,
+    "y": 4.5,
+    "w": 1.2,
+    "h": 2.75
+   }
+  ],
+  "source": "https://www.lcsc.com/datasheet/lcsc_datasheet_2010251134_LOTES-APCI0078-P002A_C841648.pdf (redirects to https://datasheet.lcsc.com/datasheet/pdf/27035101baa2106828ba30a06c023ab4.pdf?productCode=C841648) page 3/4 'RECOMMENDED PCB LAYOUT (TOP VIEW)' ('2-1.20+/-0.03', '2-2.75+/-0.03', 20.70+/-0.10 tab-to-tab, 10.35 center->tab)",
+  "confidence": "medium",
+  "note": "x and size are dimensioned; tab center y is not explicitly dimensioned - scaled from the drawing it coincides with the 4.50 line (tab spans ~y 3.13..5.88). Verify against the EasyEDA/LCSC footprint."
+ },
+ "connector_body": {
+  "value": {
+   "length_x": 21.85,
+   "depth_y": 7.15,
+   "housing_height": 3.0
+  },
+  "source": "https://www.lcsc.com/datasheet/lcsc_datasheet_2010251134_LOTES-APCI0078-P002A_C841648.pdf (redirects to https://datasheet.lcsc.com/datasheet/pdf/27035101baa2106828ba30a06c023ab4.pdf?productCode=C841648) page 1/4 (21.85+/-0.15, 7.15+/-0.15, 3.00+/-0.20)",
+  "confidence": "high"
+ },
+ "stack_height": {
+  "value": {
+   "connector_class": "H3.2 (max conn. height 3.20)",
+   "module_bottom_above_pcb": 1.25,
+   "tolerance": 0.1,
+   "module_thickness": 0.8,
+   "max_top_of_module": "3.55/3.70/3.85 for 1.20/1.35/1.50 top components"
+  },
+  "source": "https://www.lcsc.com/datasheet/lcsc_datasheet_2010251134_LOTES-APCI0078-P002A_C841648.pdf (redirects to https://datasheet.lcsc.com/datasheet/pdf/27035101baa2106828ba30a06c023ab4.pdf?productCode=C841648) page 2/4 'Assembly stack height schematic diagram'",
+  "confidence": "high",
+  "note": "Drawn for top-mount double-sided modules; a single-sided 3042-S3 card (EM05 family) also fits, with 1.25 mm clearance below"
+ },
+ "card_insertion": {
+  "value": {
+   "direction": "card enters from -y (even-pin/front row side)",
+   "card_edge_stop_y": 1.75
+  },
+  "source": "https://www.lcsc.com/datasheet/lcsc_datasheet_2010251134_LOTES-APCI0078-P002A_C841648.pdf (redirects to https://datasheet.lcsc.com/datasheet/pdf/27035101baa2106828ba30a06c023ab4.pdf?productCode=C841648) page 1/4 Section A-A (slot depth 1.75 measured from the peg axis line)",
+  "confidence": "low",
+  "note": "Section A-A shows 1.75 from the vertical line through the peg to the slot back wall; interpretation that the fully seated card edge sits at y=+1.75 is mine. Side view: front lead tips 2.60 in front of peg, rear lead tips 5.50 behind."
+ },
+ "standoff_42mm": {
+  "value": {
+   "x": 0.0,
+   "y": -40.25,
+   "derivation": "y = card_edge_stop_y (+1.75) - 42.00 (M.2 card length L, mounting semicircle centre on the card end edge, centred 15 mm from side of a 30 mm card)"
+  },
+  "source": "card side: Quectel EM05 Hardware Design V1.2 p.60 Figure 33 'Standard Dimensions of M.2 Type 3042-S3' (42+/-0.15, (15) from side, notch at end edge) https://core-electronics.com.au/attachments/localcontent/Quectel_EM05_Hardware_Design_V1_13144785c4c.pdf ; connector side: see card_insertion",
+  "confidence": "low",
+  "note": "Derived, not given in the socket datasheet. Secondary sanity check: EEVblog thread 'Where to put support hole for M.2 3042' (42 mm from connector edge to hole middle, 15 mm from side). Verify with the connector 3D model / a sample before fab; consider leaving extra keep-out."
+ },
+ "standoff_part": {
+  "value": {
+   "mpn": "SMTSO2015CTJ",
+   "brand": "Sinhoo",
+   "lcsc": "C2916320",
+   "stock_at_check": 8572,
+   "thread": "M2x0.4",
+   "flange_dia": 5.56,
+   "height_above_pcb": 1.5,
+   "spigot_dia": 3.6,
+   "spigot_len": 1.53,
+   "datasheet": "https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2112061830_Sinhoo-SMTSO2015CTJ_C2916320.pdf"
+  },
+  "source": "Sinhoo drawing SMTSO2015CTJ rev A (phi5.56+/-0.13, 1.50+/-0.13, phi3.60 +0/-0.15 x 1.53 +0/-0.15, M2*0.4)",
+  "confidence": "high",
+  "note": "Height mismatch: connector puts module bottom at 1.25+/-0.10, standoff top at 1.50 (0.25 high, ~0.35 deg tilt over 40 mm). Alternative SMTSO2010CTJ C2916319 (1.0 high, 0.25 low, stock 5029). No 1.2-1.25 mm M2 SMT nut with stock found at JLC/LCSC."
+ },
+ "standoff_pcb_hole": {
+  "value": null,
+  "source": "Sinhoo drawing gives spigot phi3.60 +0/-0.15 only",
+  "confidence": "n/a",
+  "note": "No recommended hole/pad given by Sinhoo. Part is 'based on PEM SMTSO'; size the plated hole from PEM SMTSO-M2 guidance or the LCSC/EasyEDA footprint of C2916320 (not checked). Spigot 1.53 mm long implies >=1.6 mm board."
+ },
+ "screw": {
+  "value": null,
+  "source": "not found",
+  "confidence": "n/a",
+  "note": "Use an M2x0.4 x ~2.5-3 mm low-head screw (M.2 type). Not found stocked at JLC parts library; source separately."
+ },
+ "pads": [
+  {
+   "pin": 1,
+   "x": -9.25,
+   "y": 5.275
+  },
+  {
+   "pin": 3,
+   "x": -8.75,
+   "y": 5.275
+  },
+  {
+   "pin": 5,
+   "x": -8.25,
+   "y": 5.275
+  },
+  {
+   "pin": 7,
+   "x": -7.75,
+   "y": 5.275
+  },
+  {
+   "pin": 9,
+   "x": -7.25,
+   "y": 5.275
+  },
+  {
+   "pin": 11,
+   "x": -6.75,
+   "y": 5.275
+  },
+  {
+   "pin": 21,
+   "x": -4.25,
+   "y": 5.275
+  },
+  {
+   "pin": 23,
+   "x": -3.75,
+   "y": 5.275
+  },
+  {
+   "pin": 25,
+   "x": -3.25,
+   "y": 5.275
+  },
+  {
+   "pin": 27,
+   "x": -2.75,
+   "y": 5.275
+  },
+  {
+   "pin": 29,
+   "x": -2.25,
+   "y": 5.275
+  },
+  {
+   "pin": 31,
+   "x": -1.75,
+   "y": 5.275
+  },
+  {
+   "pin": 33,
+   "x": -1.25,
+   "y": 5.275
+  },
+  {
+   "pin": 35,
+   "x": -0.75,
+   "y": 5.275
+  },
+  {
+   "pin": 37,
+   "x": -0.25,
+   "y": 5.275
+  },
+  {
+   "pin": 39,
+   "x": 0.25,
+   "y": 5.275
+  },
+  {
+   "pin": 41,
+   "x": 0.75,
+   "y": 5.275
+  },
+  {
+   "pin": 43,
+   "x": 1.25,
+   "y": 5.275
+  },
+  {
+   "pin": 45,
+   "x": 1.75,
+   "y": 5.275
+  },
+  {
+   "pin": 47,
+   "x": 2.25,
+   "y": 5.275
+  },
+  {
+   "pin": 49,
+   "x": 2.75,
+   "y": 5.275
+  },
+  {
+   "pin": 51,
+   "x": 3.25,
+   "y": 5.275
+  },
+  {
+   "pin": 53,
+   "x": 3.75,
+   "y": 5.275
+  },
+  {
+   "pin": 55,
+   "x": 4.25,
+   "y": 5.275
+  },
+  {
+   "pin": 57,
+   "x": 4.75,
+   "y": 5.275
+  },
+  {
+   "pin": 59,
+   "x": 5.25,
+   "y": 5.275
+  },
+  {
+   "pin": 61,
+   "x": 5.75,
+   "y": 5.275
+  },
+  {
+   "pin": 63,
+   "x": 6.25,
+   "y": 5.275
+  },
+  {
+   "pin": 65,
+   "x": 6.75,
+   "y": 5.275
+  },
+  {
+   "pin": 67,
+   "x": 7.25,
+   "y": 5.275
+  },
+  {
+   "pin": 69,
+   "x": 7.75,
+   "y": 5.275
+  },
+  {
+   "pin": 71,
+   "x": 8.25,
+   "y": 5.275
+  },
+  {
+   "pin": 73,
+   "x": 8.75,
+   "y": 5.275
+  },
+  {
+   "pin": 75,
+   "x": 9.25,
+   "y": 5.275
+  },
+  {
+   "pin": 2,
+   "x": -9.0,
+   "y": -2.275
+  },
+  {
+   "pin": 4,
+   "x": -8.5,
+   "y": -2.275
+  },
+  {
+   "pin": 6,
+   "x": -8.0,
+   "y": -2.275
+  },
+  {
+   "pin": 8,
+   "x": -7.5,
+   "y": -2.275
+  },
+  {
+   "pin": 10,
+   "x": -7.0,
+   "y": -2.275
+  },
+  {
+   "pin": 20,
+   "x": -4.5,
+   "y": -2.275
+  },
+  {
+   "pin": 22,
+   "x": -4.0,
+   "y": -2.275
+  },
+  {
+   "pin": 24,
+   "x": -3.5,
+   "y": -2.275
+  },
+  {
+   "pin": 26,
+   "x": -3.0,
+   "y": -2.275
+  },
+  {
+   "pin": 28,
+   "x": -2.5,
+   "y": -2.275
+  },
+  {
+   "pin": 30,
+   "x": -2.0,
+   "y": -2.275
+  },
+  {
+   "pin": 32,
+   "x": -1.5,
+   "y": -2.275
+  },
+  {
+   "pin": 34,
+   "x": -1.0,
+   "y": -2.275
+  },
+  {
+   "pin": 36,
+   "x": -0.5,
+   "y": -2.275
+  },
+  {
+   "pin": 38,
+   "x": 0.0,
+   "y": -2.275
+  },
+  {
+   "pin": 40,
+   "x": 0.5,
+   "y": -2.275
+  },
+  {
+   "pin": 42,
+   "x": 1.0,
+   "y": -2.275
+  },
+  {
+   "pin": 44,
+   "x": 1.5,
+   "y": -2.275
+  },
+  {
+   "pin": 46,
+   "x": 2.0,
+   "y": -2.275
+  },
+  {
+   "pin": 48,
+   "x": 2.5,
+   "y": -2.275
+  },
+  {
+   "pin": 50,
+   "x": 3.0,
+   "y": -2.275
+  },
+  {
+   "pin": 52,
+   "x": 3.5,
+   "y": -2.275
+  },
+  {
+   "pin": 54,
+   "x": 4.0,
+   "y": -2.275
+  },
+  {
+   "pin": 56,
+   "x": 4.5,
+   "y": -2.275
+  },
+  {
+   "pin": 58,
+   "x": 5.0,
+   "y": -2.275
+  },
+  {
+   "pin": 60,
+   "x": 5.5,
+   "y": -2.275
+  },
+  {
+   "pin": 62,
+   "x": 6.0,
+   "y": -2.275
+  },
+  {
+   "pin": 64,
+   "x": 6.5,
+   "y": -2.275
+  },
+  {
+   "pin": 66,
+   "x": 7.0,
+   "y": -2.275
+  },
+  {
+   "pin": 68,
+   "x": 7.5,
+   "y": -2.275
+  },
+  {
+   "pin": 70,
+   "x": 8.0,
+   "y": -2.275
+  },
+  {
+   "pin": 72,
+   "x": 8.5,
+   "y": -2.275
+  },
+  {
+   "pin": 74,
+   "x": 9.0,
+   "y": -2.275
+  }
+ ]
+}

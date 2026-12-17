@@ -26,7 +26,7 @@
 [CmdletBinding()]
 param(
     [switch]$SkipApiKey,
-    [string]$DtcFile = 'C:\Users\Justice\Documents\Ocean Live Android\apk-research\Ocean-Link-Pro-1.2.6\fisker-dtc-descriptions.json',
+    [string]$DtcFile = '',
     [switch]$SkipDtc,
     [switch]$SkipSmokeTest
 )

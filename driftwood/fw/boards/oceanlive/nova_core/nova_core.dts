@@ -1,0 +1,223 @@
+/*
+ * Ocean Live Nova Core: supervisor STM32G0B1CBT6 (LQFP-48, 128 KB).
+ * Pin map from hw/tools/design.py (supervisor sheet). SPDX-License-Identifier: Apache-2.0
+ */
+/dts-v1/;
+#include <st/g0/stm32g0b1Xb.dtsi>
+#include <st/g0/stm32g0b1c(b-c-e)tx-pinctrl.dtsi>
+
+/ {
+	model = "Ocean Live Nova Core supervisor";
+	compatible = "oceanlive,nova-core";
+
+	chosen {
+		zephyr,sram = &sram0;
+		zephyr,flash = &flash0;
+		zephyr,code-partition = &slot0_partition;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+		status_led: led_status {
+			gpios = <&gpiof 1 GPIO_ACTIVE_HIGH>;
+		};
+	};
+
+	aliases {
+		led0 = &status_led;
+		watchdog0 = &iwdg;
+		novalink-uart = &usart1;
+		nrf-uart = &usart2;
+		card-i2c = &i2c2;
+		can-1 = &can1;
+		can-2 = &can2;
+		can-3 = &can3;
+		can-4 = &can4;
+	};
+
+	/* board control lines, by schematic net name */
+	nova_io: nova-io {
+		compatible = "oceanlive,nova-io";
+		sw12-det-gpios = <&gpioc 15 GPIO_ACTIVE_LOW>;
+		wake-gpios = <&gpioc 14 GPIO_ACTIVE_LOW>;
+		smarc-rst-gpios = <&gpioc 13 GPIO_ACTIVE_LOW>;
+		smarc-pwrbtn-gpios = <&gpioa 15 GPIO_ACTIVE_LOW>;
+		smarc-sleep-gpios = <&gpioa 12 GPIO_ACTIVE_LOW>;
+		rail-5v-off-gpios = <&gpioc 6 GPIO_ACTIVE_HIGH>;
+		en-3v3m-gpios = <&gpioc 7 GPIO_ACTIVE_HIGH>;
+		vid-sel-gpios = <&gpiod 0 GPIO_ACTIVE_HIGH>;
+		vid-active-gpios = <&gpiod 1 GPIO_ACTIVE_HIGH>;
+		vid-lock-gpios = <&gpiod 2 GPIO_ACTIVE_HIGH>;
+		card-rst-gpios = <&gpiod 3 GPIO_ACTIVE_LOW>;
+		card-int-gpios = <&gpioa 11 GPIO_ACTIVE_LOW>;
+		can-pwr-en-gpios = <&gpiob 4 GPIO_ACTIVE_HIGH>;
+		tx-en-gpios = <&gpiob 3 GPIO_ACTIVE_HIGH>;
+		meas-en-gpios = <&gpiob 5 GPIO_ACTIVE_HIGH>;
+		en-wwan-gpios = <&gpiob 9 GPIO_ACTIVE_HIGH>;
+		nrf-disable-gpios = <&gpiof 0 GPIO_ACTIVE_HIGH>;
+		nrf-reset-gpios = <&gpioa 9 GPIO_ACTIVE_HIGH>;
+		nrf-wake-gpios = <&gpioa 10 GPIO_ACTIVE_HIGH>;
+		nrf-gpio-en-gpios = <&gpiob 8 GPIO_ACTIVE_HIGH>;
+		io-channels = <&adc1 0>, <&adc1 1>, <&adc1 4>;
+		io-channel-names = "vbat", "sw12", "v5";
+	};
+};
+
+&clk_lsi {
+	status = "okay";
+};
+
+&clk_hsi {
+	status = "okay";
+};
+
+&pll {
+	div-m = <1>;
+	mul-n = <8>;
+	div-p = <2>;
+	div-q = <2>;
+	div-r = <2>;
+	clocks = <&clk_hsi>;
+	status = "okay";
+};
+
+&rcc {
+	clocks = <&pll>;
+	clock-frequency = <DT_FREQ_M(64)>;
+	ahb-prescaler = <1>;
+	apb1-prescaler = <1>;
+};
+
+/* Nova link to the compute module (SMARC SER0) */
+&usart1 {
+	pinctrl-0 = <&usart1_tx_pb6 &usart1_rx_pb7>;
+	pinctrl-names = "default";
+	current-speed = <921600>;
+	status = "okay";
+};
+
+/* nRF9151 (SuperNova) */
+&usart2 {
+	pinctrl-0 = <&usart2_tx_pa2 &usart2_rx_pa3>;
+	pinctrl-names = "default";
+	current-speed = <115200>;
+	status = "okay";
+};
+
+/* card bus: the video card MCU (I2C target 0x40) */
+&i2c2 {
+	pinctrl-0 = <&i2c2_scl_pb10 &i2c2_sda_pb11>;
+	pinctrl-names = "default";
+	clock-frequency = <I2C_BITRATE_FAST>;
+	status = "okay";
+};
+
+/* four MCP2518FD CAN FD controllers (the Nova Light circuit), 40 MHz crystals */
+&spi1 {
+	pinctrl-0 = <&spi1_sck_pa5 &spi1_miso_pa6 &spi1_mosi_pa7>;
+	pinctrl-names = "default";
+	cs-gpios = <&gpiob 0 GPIO_ACTIVE_LOW>, <&gpiob 1 GPIO_ACTIVE_LOW>,
+		   <&gpiob 2 GPIO_ACTIVE_LOW>, <&gpiob 12 GPIO_ACTIVE_LOW>;
+	status = "okay";
+
+	can1: can@0 {
+		compatible = "microchip,mcp251xfd";
+		reg = <0>;
+		spi-max-frequency = <10000000>;
+		int-gpios = <&gpiob 13 GPIO_ACTIVE_LOW>;
+		osc-freq = <40000000>;
+		status = "okay";
+	};
+	can2: can@1 {
+		compatible = "microchip,mcp251xfd";
+		reg = <1>;
+		spi-max-frequency = <10000000>;
+		int-gpios = <&gpiob 14 GPIO_ACTIVE_LOW>;
+		osc-freq = <40000000>;
+		status = "okay";
+	};
+	can3: can@2 {
+		compatible = "microchip,mcp251xfd";
+		reg = <2>;
+		spi-max-frequency = <10000000>;
+		int-gpios = <&gpiob 15 GPIO_ACTIVE_LOW>;
+		osc-freq = <40000000>;
+		status = "okay";
+	};
+	can4: can@3 {
+		compatible = "microchip,mcp251xfd";
+		reg = <3>;
+		spi-max-frequency = <10000000>;
+		int-gpios = <&gpioa 8 GPIO_ACTIVE_LOW>;
+		osc-freq = <40000000>;
+		status = "okay";
+	};
+};
+
+&adc1 {
+	pinctrl-0 = <&adc1_in0_pa0 &adc1_in1_pa1 &adc1_in4_pa4>;
+	pinctrl-names = "default";
+	st,adc-clock-source = "SYNC";
+	st,adc-prescaler = <4>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_MAX>;
+		zephyr,resolution = <12>;
+	};
+	channel@1 {
+		reg = <1>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_MAX>;
+		zephyr,resolution = <12>;
+	};
+	channel@4 {
+		reg = <4>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_MAX>;
+		zephyr,resolution = <12>;
+	};
+};
+
+&iwdg {
+	status = "okay";
+};
+
+&flash0 {
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		/* Nova bootloader (fw/boot): checks the signed image in slot 0, updates it over the Nova link.
+		 * Layout and image format: docs/updates.md, fw/lib/novaboot. */
+		boot_partition: partition@0 {
+			label = "boot";
+			reg = <0x00000000 DT_SIZE_K(36)>;
+		};
+		/* the bootloader's own pages: developer certificate, lease token, start counter, revoked
+		 * serials. With the boot partition, this is the STM32 securable area (44 KB) that the
+		 * bootloader locks before starting any app (docs/updates.md). */
+		bootstate_partition: partition@9000 {
+			label = "bootstate";
+			reg = <0x00009000 DT_SIZE_K(8)>;
+		};
+		/* the signed app: a 0x100-byte header area, then the app (CONFIG_ROM_START_OFFSET=0x100) */
+		slot0_partition: partition@b000 {
+			label = "image-0";
+			reg = <0x0000b000 DT_SIZE_K(76)>;
+		};
+		/* the app's own settings */
+		storage_partition: partition@1e000 {
+			label = "storage";
+			reg = <0x0001e000 DT_SIZE_K(8)>;
+		};
+	};
+};

@@ -1,0 +1,19 @@
+/* Nova Light (light/, v0.2 as ordered): the nRF9151 bootloader of SuperNova, plus a staging area for
+ * the updates the Light downloads over LTE (fw/nrf/pm_static_light.yml has the same addresses).
+ *   west build --no-sysbuild -b nrf9151dk/nrf9151 fw/boot -- -DFILE_SUFFIX=light
+ * The Nova link UART pins (P0.26 / P0.27) are free pins on the Light board: nothing is connected. */
+#include "nrf9151dk_nrf9151.overlay"
+
+/* image (header area + TF-M + firmware): 0x10000 - 0x68000; staging: 0x68000 - 0xC0000 */
+&slot0_partition {
+	reg = <0x00010000 0x58000>;
+};
+
+&flash0 {
+	partitions {
+		staging_partition: partition@68000 {
+			label = "staging";
+			reg = <0x00068000 0x58000>;
+		};
+	};
+};

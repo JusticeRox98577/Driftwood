@@ -1,0 +1,9 @@
+Comment,Designator,Footprint,LCSC Part #,MPN,Manufacturer,Quantity,Notes
+Car plug (stAK50h 56),J1,Molex_stAK50h_160013-0641_2x28_Hybrid_Horizontal,C17224360,1600130641,Molex,1,"Right-angle THT, 2.10 mm tails. Bay A key 4 (160014-0014), bay B key 1 (160014-0011). Through-hole assembly"
+Nova Core power lead,J3,Molex_Micro-Fit_3.0_43045-0610_2x03-1MP_P3.00mm_Horizontal,C7545789,430450610,Molex,1,"Micro-Fit 3.0 2x3 right angle SMD, the same part and pin-out as Nova Core J1: straight 1:1 lead, 43025-0600 plug on both ends"
+Nova Core CAN lead (GH 11),J6,JST_GH_SM11B-GHS-TB_1x11-1MP_P1.25mm_Horizontal,C595172,SM11B-GHS-TB(LF)(SN),JST,1,"GH 11, the same part and pin-out as Nova Core J2: 2/3 GND, 4 CAN1_H, 5 CAN1_L; straight 1:1 lead"
+Video card lead (GH 4),"J4,J5",JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal,C189895,SM04B-GHS-TB(LF)(SN),JST,2,"GH 4 to a video card J4: 1 wake, 2/3 spare, 4 ICC ground. J4: CID wake A28 to card 1; J5: cluster wake A27 to card 2"
+5A MINI blade,F1,Fuseholder_Blade_Mini_Littelfuse_01530008Z,C206907,01530008Z,Littelfuse,1,"Holder only: fit a 5 A MINI blade fuse (Littelfuse 0297005.WXNV, LCSC C151093) by hand"
+0.5A,"F2,F3",Fuse_1206_3216Metric,C883126,BSMD1206-050-30V,BHFUSE,2,"Hold 0.5 A, trip 1 A, 30 V: passes the card's 0.2 A wake drive with margin when hot, opens on a short"
+10k,R1,R_1206_3216Metric,C17902,1206W4F1002T5E,UNI-ROYAL,1,
+PESD2CAN,D1,SOT-23,C75176,"PESD2CAN,215",Nexperia,1,"CAN ESD on the tap, 24 V working, 25 pF per line"

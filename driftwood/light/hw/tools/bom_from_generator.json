@@ -1,0 +1,1662 @@
+[
+ {
+  "ref": "J5",
+  "value": "Harness JST GH 11P",
+  "footprint": "Connector_JST:JST_GH_SM11B-GHS-TB_1x11-1MP_P1.25mm_Horizontal",
+  "mpn": "SM11B-GHS-TB(LF)(SN)",
+  "manufacturer": "JST",
+  "lcsc": "C595172",
+  "dnp": false,
+  "notes": "Harness: 1 OBD16 +12V, 2 OBD4 chassis GND, 3 OBD5 signal GND, 4/5 CH1 H/L (OBD 6/14 or DLC1 1/2, chosen in the harness), 6/7 CH2 Thermal DLC1 3/4, 8/9 CH3 Body DLC1 9/10, 10/11 CH4 Inverter DLC1 17/18. Mating: GHR-11V-S + SSHL-002T-P0.2 crimps, 26-28 AWG. 1 A per contact. KiCad pads checked against the EasyEDA footprint for C595172 (within 0.3 mm)"
+ },
+ {
+  "ref": "R8",
+  "value": "0R",
+  "footprint": "Resistor_SMD:R_0603_1608Metric",
+  "mpn": "0603WAF0000T5E",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C21189",
+  "dnp": false,
+  "notes": "Whole-board sleep-current link at the OBD pin-16 side (ahead of F1, D1, Q1/D2 leakage): remove and put a uA meter between TP1 and TP2"
+ },
+ {
+  "ref": "F1",
+  "value": "PTC 0.5A hold 48V",
+  "footprint": "Fuse:Fuse_1206_3216Metric",
+  "mpn": "1206L050/48NR",
+  "manufacturer": "LUTE",
+  "lcsc": "C42369219",
+  "dnp": false,
+  "notes": "Resettable PTC, 48 V max (above the 45 V TVS clamp), so an ISO 7637 pulse-1 event cannot blow it open. Bench-confirm"
+ },
+ {
+  "ref": "D1",
+  "value": "SMCJ28CA",
+  "footprint": "Diode_SMD:D_SMC",
+  "mpn": "SMCJ28CA",
+  "manufacturer": "R+O",
+  "lcsc": "C19077606",
+  "dnp": false,
+  "notes": "1.5 kW bidirectional TVS (Preferred Extended, no fee on Economic). Replaces SMAJ28CA (Ipp 8.8 A was below a pulse-1 estimate of ~10 A)"
+ },
+ {
+  "ref": "Q1",
+  "value": "HL2309 60V P-FET",
+  "footprint": "Package_TO_SOT_SMD:SOT-23",
+  "mpn": "HL2309",
+  "manufacturer": "R+O",
+  "lcsc": "C28646263",
+  "dnp": false,
+  "notes": "Reverse-polarity P-FET (Preferred Extended), body diode input->load. AO3401A symbol used for SOT-23 G/S/D pinout only. Keep 60 V: TVS can clamp to -45 V"
+ },
+ {
+  "ref": "D2",
+  "value": "BZT52B15",
+  "footprint": "Diode_SMD:D_SOD-123",
+  "mpn": "BZT52B15",
+  "manufacturer": "R+O",
+  "lcsc": "C22395570",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "R3",
+  "value": "1M",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1004TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C26083",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C32",
+  "value": "10uF/50V",
+  "footprint": "Capacitor_SMD:C_1206_3216Metric",
+  "mpn": "CL31A106KBHNNNE",
+  "manufacturer": "Samsung",
+  "lcsc": "C13585",
+  "dnp": false,
+  "notes": "Pi filter, harness side"
+ },
+ {
+  "ref": "FB2",
+  "value": "100R@100MHz 0.8A",
+  "footprint": "Inductor_SMD:L_0805_2012Metric",
+  "mpn": "GZ2012D101TF",
+  "manufacturer": "Sunlord",
+  "lcsc": "C1015",
+  "dnp": false,
+  "notes": "Pi filter bead (same line item as FB1)"
+ },
+ {
+  "ref": "C31",
+  "value": "47uF 50V (DNP)",
+  "footprint": "Capacitor_SMD:CP_Elec_6.3x7.7",
+  "mpn": "RVT1H470M0607",
+  "manufacturer": "ROQANG",
+  "lcsc": "C72523",
+  "dnp": true,
+  "notes": "Damping electrolytic for the all-ceramic input; fit if hot-plug ringing shows on the prototype"
+ },
+ {
+  "ref": "U1",
+  "value": "LMR36506R5RPER",
+  "footprint": "ocean-live-device:TI_RPE_VQFN-HR-9_2x2mm_P0.5mm",
+  "mpn": "LMR36506R5RPER",
+  "manufacturer": "Texas Instruments",
+  "lcsc": "C2866484",
+  "dnp": false,
+  "notes": "RT tied to GND = 2.2 MHz (TI table 8-1), above the AM band. EN tied to VIN. PGOOD unused. R5 = PFM at light load"
+ },
+ {
+  "ref": "C1",
+  "value": "10uF/50V",
+  "footprint": "Capacitor_SMD:C_1206_3216Metric",
+  "mpn": "CL31A106KBHNNNE",
+  "manufacturer": "Samsung",
+  "lcsc": "C13585",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C2",
+  "value": "100nF/50V",
+  "footprint": "Capacitor_SMD:C_0603_1608Metric",
+  "mpn": "CC0603KRX7R9BB104",
+  "manufacturer": "YAGEO",
+  "lcsc": "C14663",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C3",
+  "value": "1uF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05A105KA5NQNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C52923",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C4",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "L1",
+  "value": "10uH",
+  "footprint": "Inductor_SMD:L_Changjiang_FNR4030S",
+  "mpn": "YNR4030-100M",
+  "manufacturer": "YJYCOIN",
+  "lcsc": "C340393",
+  "dnp": false,
+  "notes": "TI eq. 7 at 2.2 MHz, VIN 24 V, K 0.3, 0.6 A -> 10.0 uH. Rated 1.5 A / Isat 1.95 A > ISC max 1.11 A. 37k in stock. Land pattern checked: KiCad FNR4030S pads 1.1 x 3.7 mm at 3.0 mm centres = YJYCOIN YNR4030 E 3.70 / F 1.10 / G 1.90"
+ },
+ {
+  "ref": "R22",
+  "value": "10R",
+  "footprint": "Resistor_SMD:R_0603_1608Metric",
+  "mpn": "0603WAF100JT5E",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C22859",
+  "dnp": true,
+  "notes": "DNP SW-node snubber, fit only if EMI scan needs it"
+ },
+ {
+  "ref": "C33",
+  "value": "1nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "0402B102K500NT",
+  "manufacturer": "FH",
+  "lcsc": "C1523",
+  "dnp": true,
+  "notes": "DNP SW-node snubber"
+ },
+ {
+  "ref": "C5",
+  "value": "22uF",
+  "footprint": "Capacitor_SMD:C_0805_2012Metric",
+  "mpn": "CL21A226MAQNNNE",
+  "manufacturer": "Samsung",
+  "lcsc": "C45783",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C6",
+  "value": "22uF",
+  "footprint": "Capacitor_SMD:C_0805_2012Metric",
+  "mpn": "CL21A226MAQNNNE",
+  "manufacturer": "Samsung",
+  "lcsc": "C45783",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "U2",
+  "value": "XC6206P332MR-G",
+  "footprint": "Package_TO_SOT_SMD:SOT-23-3",
+  "mpn": "XC6206P332MR-G",
+  "manufacturer": "Torex",
+  "lcsc": "C5446",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C7",
+  "value": "1uF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05A105KA5NQNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C52923",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C8",
+  "value": "1uF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05A105KA5NQNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C52923",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "Q2",
+  "value": "BSS84",
+  "footprint": "Package_TO_SOT_SMD:SOT-23",
+  "mpn": "BSS84",
+  "manufacturer": "R+O",
+  "lcsc": "C7420340",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "Q3",
+  "value": "2N7002",
+  "footprint": "Package_TO_SOT_SMD:SOT-23",
+  "mpn": "2N7002",
+  "manufacturer": "JSCJ",
+  "lcsc": "C8545",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "R4",
+  "value": "100k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1003TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25741",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "R5",
+  "value": "150k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1503TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25755",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "R9",
+  "value": "100k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1003TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25741",
+  "dnp": false,
+  "notes": "Keeps divider off during reset"
+ },
+ {
+  "ref": "R1",
+  "value": "160k 0.1%",
+  "footprint": "Resistor_SMD:R_0603_1608Metric",
+  "mpn": "PTFR0603B160KP9",
+  "manufacturer": "RESI",
+  "lcsc": "C351679",
+  "dnp": false,
+  "notes": "0.1% 25ppm thin film. Alt ERA-3AEB164V C473259"
+ },
+ {
+  "ref": "R2",
+  "value": "20k 0.1%",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "PTFR0402B20K0P9",
+  "manufacturer": "RESI",
+  "lcsc": "C2692703",
+  "dnp": false,
+  "notes": "0.1% 25ppm thin film, same series as R1 for tempco tracking"
+ },
+ {
+  "ref": "C9",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": "tau = (R1||R2) x C9 = 1.8 ms: firmware waits >= 20 ms after MEAS_EN before sampling"
+ },
+ {
+  "ref": "D5",
+  "value": "1N4148WS (DNP)",
+  "footprint": "Diode_SMD:D_SOD-323",
+  "mpn": "1N4148WS",
+  "manufacturer": "JSCJ",
+  "lcsc": "C2128",
+  "dnp": true,
+  "notes": "DNP AIN6 (U3 pin 80) clamp to 3V3 for >30 V events. Fit only if needed: hot leakage adds error and sleep current. Firmware skips measuring above ~28 V"
+ },
+ {
+  "ref": "U3",
+  "value": "nRF9151-LACA-R7",
+  "footprint": "Package_LGA:Nordic_nRF9151-LAxx_LGA-80-33EP_12.1x11.1mm_P0.5mm",
+  "mpn": "NRF9151-LACA-R7",
+  "manufacturer": "Nordic Semiconductor",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "Not at LCSC: JLC Global Sourcing quote or consigned (DigiKey). LGA-80: needs X-ray"
+ },
+ {
+  "ref": "FB1",
+  "value": "100R@100MHz 0.8A",
+  "footprint": "Inductor_SMD:L_0805_2012Metric",
+  "mpn": "GZ2012D101TF",
+  "manufacturer": "Sunlord",
+  "lcsc": "C1015",
+  "dnp": false,
+  "notes": "Bring-up option: swap for 0R 0805 (0805W8F0000T5E C17477, Basic) and compare VDD_SIP ripple during an LTE TX burst"
+ },
+ {
+  "ref": "C10",
+  "value": "1uF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05A105KA5NQNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C52923",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C11",
+  "value": "1uF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05A105KA5NQNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C52923",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C12",
+  "value": "22uF",
+  "footprint": "Capacitor_SMD:C_0805_2012Metric",
+  "mpn": "CL21A226MAQNNNE",
+  "manufacturer": "Samsung",
+  "lcsc": "C45783",
+  "dnp": false,
+  "notes": "C12+C34: 2x 22 uF/25 V 0805 replace 47 uF/10 V 1206 (more effective uF at 5 V DC bias; Nordic asks 47 uF + 10 uF nominal)"
+ },
+ {
+  "ref": "C34",
+  "value": "22uF",
+  "footprint": "Capacitor_SMD:C_0805_2012Metric",
+  "mpn": "CL21A226MAQNNNE",
+  "manufacturer": "Samsung",
+  "lcsc": "C45783",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C13",
+  "value": "10uF",
+  "footprint": "Capacitor_SMD:C_0603_1608Metric",
+  "mpn": "CL10A106MA8NRNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C96446",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "R10",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1002TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25744",
+  "dnp": false,
+  "notes": "ENABLE tied to VDD through a series resistor (Nordic). Value UNVERIFIED"
+ },
+ {
+  "ref": "C14",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C15",
+  "value": "4.7uF",
+  "footprint": "Capacitor_SMD:C_0603_1608Metric",
+  "mpn": "CL10A475KO8NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C19666",
+  "dnp": false,
+  "notes": "DEC0 must be 4.7 uF (Nordic DevZone). 0603 Basic C19666 (C23733 0402 had 0 stock)"
+ },
+ {
+  "ref": "C16",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C17",
+  "value": "1uF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05A105KA5NQNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C52923",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "J3",
+  "value": "Nano-SIM push-push",
+  "footprint": "ocean-live-device:NanoSIM_BXCONN_SIM304-TZ7P",
+  "mpn": "SIM304-TZ7P",
+  "manufacturer": "BXCONN",
+  "lcsc": "C36936580",
+  "dnp": false,
+  "notes": "Push-push nano-SIM with card detect (~$0.16, 2.3k stock). Footprint from the BXCONN recommended layout + EasyEDA C36936580 pads; keep copper/vias out of the marked area. Second source XKNANO-113 C381071 (different footprint). Later: MFF2 chip SIM if 1NCE offers one"
+ },
+ {
+  "ref": "U8",
+  "value": "SRV05-4 (DNP)",
+  "footprint": "Package_TO_SOT_SMD:SOT-23-6",
+  "mpn": "SRV05-4.TCT",
+  "manufacturer": "UMW",
+  "lcsc": "C2687126",
+  "dnp": true,
+  "notes": "DNP low-capacitance ESD array on SIM lines; fit if ESD testing needs it"
+ },
+ {
+  "ref": "C18",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C19",
+  "value": "DNP_match",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "TBD after antenna tuning",
+  "manufacturer": "TBD",
+  "lcsc": "",
+  "dnp": true,
+  "notes": ""
+ },
+ {
+  "ref": "R11",
+  "value": "0R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF0000TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C17168",
+  "dnp": false,
+  "notes": "Series element of pi match"
+ },
+ {
+  "ref": "C20",
+  "value": "DNP_match",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "TBD after antenna tuning",
+  "manufacturer": "TBD",
+  "lcsc": "",
+  "dnp": true,
+  "notes": ""
+ },
+ {
+  "ref": "J1",
+  "value": "U.FL LTE",
+  "footprint": "Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical",
+  "mpn": "U.FL-R-SMT-1(80)",
+  "manufacturer": "Hirose",
+  "lcsc": "C88374",
+  "dnp": false,
+  "notes": "Antenna must be within the nRF9151 FCC grant (2ANPO00NRF9151)"
+ },
+ {
+  "ref": "J4",
+  "value": "SWD TC2030-NL",
+  "footprint": "Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical",
+  "mpn": "n/a (pads only; TC2030-IDC-NL cable)",
+  "manufacturer": "Tag-Connect",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pads only, no part"
+ },
+ {
+  "ref": "R19",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1002TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25744",
+  "dnp": false,
+  "notes": "External reset pull-up (nRF also has an internal one); draws 0 uA while reset is high"
+ },
+ {
+  "ref": "R12",
+  "value": "1k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1001TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C11702",
+  "dnp": true,
+  "notes": ""
+ },
+ {
+  "ref": "D4",
+  "value": "LED green",
+  "footprint": "LED_SMD:LED_0603_1608Metric",
+  "mpn": "19-217/GHC-YR1S2/3T",
+  "manufacturer": "Everlight",
+  "lcsc": "C72043",
+  "dnp": true,
+  "notes": "Debug only, GPIO sinks current"
+ },
+ {
+  "ref": "U4",
+  "value": "ADS1110A0IDBVR",
+  "footprint": "Package_TO_SOT_SMD:SOT-23-6",
+  "mpn": "ADS1110A0IDBVR",
+  "manufacturer": "Texas Instruments",
+  "lcsc": "C16598",
+  "dnp": true,
+  "notes": "Fit only if calibrated SAADC misses +-20 mV. Power-on default is continuous conversion (~240 uA): firmware must write single-shot at boot and after every brownout"
+ },
+ {
+  "ref": "C21",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": true,
+  "notes": ""
+ },
+ {
+  "ref": "R13",
+  "value": "4.7k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF4701TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25900",
+  "dnp": true,
+  "notes": ""
+ },
+ {
+  "ref": "R14",
+  "value": "4.7k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF4701TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25900",
+  "dnp": true,
+  "notes": ""
+ },
+ {
+  "ref": "Q4",
+  "value": "AO3401A",
+  "footprint": "Package_TO_SOT_SMD:SOT-23",
+  "mpn": "AO3401A",
+  "manufacturer": "AOS",
+  "lcsc": "C15127",
+  "dnp": false,
+  "notes": "CAN domain switch. 5V_CAN load: listen-only 64 mA typ / 97 mA max; +70 mA per TX channel held dominant; absolute worst 0.31 A (3 TX channels dominant). Rds(on) ~70 mOhm at Vgs -3.4 V (judgement from the AO3401A curves): 22 mV / 7 mW at 0.31 A. Rated 4 A"
+ },
+ {
+  "ref": "Q5",
+  "value": "2N7002",
+  "footprint": "Package_TO_SOT_SMD:SOT-23",
+  "mpn": "2N7002",
+  "manufacturer": "JSCJ",
+  "lcsc": "C8545",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "U7",
+  "value": "ME6211A33PG-N",
+  "footprint": "Package_TO_SOT_SMD:SOT-89-3",
+  "mpn": "ME6211A33PG-N",
+  "manufacturer": "MICRONE",
+  "lcsc": "C236673",
+  "dnp": false,
+  "notes": "3V3_CAN LDO, 300 mA, SOT-89 (P pinout: 1 VSS, 2 VIN, 3 VOUT, Microne datasheet), ceramic-stable. Load: 4x MCP2518FD 15 mA typ / 20 mA max + flash <= 5 mA + VIO -> ~61 mA typ, ~87 mA max; 0.15 W max in SOT-89. Replaces XC6206 (SOT-23, 200 mA)"
+ },
+ {
+  "ref": "R15",
+  "value": "100k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1003TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25741",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "R16",
+  "value": "100k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1003TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25741",
+  "dnp": false,
+  "notes": "CAN domain off by default: power only when the car is awake, or on an explicit owner remote command (firmware)"
+ },
+ {
+  "ref": "C22",
+  "value": "1uF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05A105KA5NQNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C52923",
+  "dnp": false,
+  "notes": "Switched rails hold ~8 uF in all (5V_CAN 2.4 uF, 3V3_CAN 5.6 uF); Q4 slew ~1 ms -> ~40 mA inrush"
+ },
+ {
+  "ref": "R20",
+  "value": "47k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF4702TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25792",
+  "dnp": false,
+  "notes": "Q4 gate slew: with C30, Q4 turns on over ~1 ms. Vgs on = -5 V x 100k/147k = -3.4 V"
+ },
+ {
+  "ref": "C30",
+  "value": "10nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B103KB5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C15195",
+  "dnp": false,
+  "notes": "Q4 gate-source slew cap"
+ },
+ {
+  "ref": "C25",
+  "value": "4.7uF",
+  "footprint": "Capacitor_SMD:C_0603_1608Metric",
+  "mpn": "CL10A475KO8NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C19666",
+  "dnp": false,
+  "notes": "U7 output"
+ },
+ {
+  "ref": "C36",
+  "value": "1uF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05A105KA5NQNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C52923",
+  "dnp": false,
+  "notes": "U7 input"
+ },
+ {
+  "ref": "R23",
+  "value": "330R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF3300TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25104",
+  "dnp": false,
+  "notes": "Injection limit into the unpowered CAN domain; 330R not 1k because 5 SPI loads share SCK"
+ },
+ {
+  "ref": "R24",
+  "value": "330R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF3300TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25104",
+  "dnp": false,
+  "notes": "Injection limit into the unpowered CAN domain"
+ },
+ {
+  "ref": "U15",
+  "value": "P25Q64SH-SSH-IT 64Mbit",
+  "footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+  "mpn": "P25Q64SH-SSH-IT",
+  "manufacturer": "PUYA",
+  "lcsc": "C5263845",
+  "dnp": false,
+  "notes": "8 MB raw-frame log for signal discovery on the owner's car. AT25SF081 symbol: same standard SPI-NOR SOIC-8 pinout (Puya datasheet: 1 CS#, 2 SO, 3 WP#, 4 VSS, 5 SI, 6 SCLK, 7 HOLD#, 8 VCC). WP#/HOLD# pulled high by R28 (single-SPI use). 16 MB parts were >= $0.87 @100 (PY25Q128HA-SSH-IR C49242385, same footprint)"
+ },
+ {
+  "ref": "C35",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": "3V3_CAN at the In2 GND/3V3_CAN boundary (R26-R28 group)"
+ },
+ {
+  "ref": "C37",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": "U15 VCC local decoupling, within 1.6 mm of pin 8 (review 2026-11-18)"
+ },
+ {
+  "ref": "R26",
+  "value": "1k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1001TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C11702",
+  "dnp": false,
+  "notes": "Injection limit"
+ },
+ {
+  "ref": "R27",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1002TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25744",
+  "dnp": false,
+  "notes": "CS idle high at power-up"
+ },
+ {
+  "ref": "R28",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1002TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25744",
+  "dnp": false,
+  "notes": "Flash WP# and HOLD# high"
+ },
+ {
+  "ref": "U101",
+  "value": "MCP2518FDT-H/SL",
+  "footprint": "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm",
+  "mpn": "MCP2518FDT-H/SL",
+  "manufacturer": "Microchip",
+  "lcsc": "C626759",
+  "dnp": false,
+  "notes": "MCP2517FD-xSL symbol (same SOIC-14 pinout). Listen Only, SERR2LOM=1. CLKO unused: set IOCON.SOF at once. Pin 9 GPIO0 = CANn_SCTL: keep IOCON PM0=1, XSTBYEN=0; TRIS0=0 with LAT0=0 only for one TX command"
+ },
+ {
+  "ref": "U102",
+  "value": "CA-IF1051VS",
+  "footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+  "mpn": "CA-IF1051VS",
+  "manufacturer": "Chipanalog",
+  "lcsc": "C5121952",
+  "dnp": false,
+  "notes": "TJA1051T/3 pin-compatible (1 TXD 2 GND 3 VCC 4 RXD 5 VIO 6 CANL 7 CANH 8 S). S high = transmitter off (silent). Drop-in alternate TJA1051T/3/1J C38695"
+ },
+ {
+  "ref": "Y101",
+  "value": "40MHz 8pF",
+  "footprint": "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
+  "mpn": "K3A400000810",
+  "manufacturer": "KYX",
+  "lcsc": "C18209102",
+  "dnp": false,
+  "notes": "One crystal per controller (CLKO/1 duty is not specified to meet OSC1's 45-55 %)"
+ },
+ {
+  "ref": "C101",
+  "value": "10pF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05C100JB5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C32949",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C102",
+  "value": "10pF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05C100JB5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C32949",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C103",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": "MCP2518FD VDD"
+ },
+ {
+  "ref": "C104",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": "Transceiver VCC"
+ },
+ {
+  "ref": "C105",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": "Transceiver VIO"
+ },
+ {
+  "ref": "R103",
+  "value": "1k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1001TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C11702",
+  "dnp": false,
+  "notes": "Injection limit"
+ },
+ {
+  "ref": "R104",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1002TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25744",
+  "dnp": false,
+  "notes": "CS idle high at power-up so no SDO drives the shared MISO"
+ },
+ {
+  "ref": "R109",
+  "value": "33R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF330JTCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25105",
+  "dnp": false,
+  "notes": "SDO series resistor on the shared MISO: limits contention if two CS are ever low together"
+ },
+ {
+  "ref": "R105",
+  "value": "0R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "",
+  "manufacturer": "",
+  "lcsc": "",
+  "dnp": true,
+  "notes": "HARDWARE TX GUARD: NOT FITTED, no part number on purpose. Fit only for a UDS (CH1) or remote-command (CH2/CH3) build: 0R 0402 (UNI-ROYAL 0402WGF0000TCE, LCSC C17168)"
+ },
+ {
+  "ref": "R106",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1002TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25744",
+  "dnp": false,
+  "notes": "TXD recessive while R105 is open"
+ },
+ {
+  "ref": "R107",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1002TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25744",
+  "dnp": false,
+  "notes": "Silent by default"
+ },
+ {
+  "ref": "R108",
+  "value": "1k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1001TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C11702",
+  "dnp": false,
+  "notes": "U101 GPIO0 (pin 9) drives S low only to transmit (with R105 fitted); GPIO0 input (POR default) = silent"
+ },
+ {
+  "ref": "D101",
+  "value": "PESD1CAN",
+  "footprint": "Package_TO_SOT_SMD:SOT-23",
+  "mpn": "PESD1CAN",
+  "manufacturer": "KUU",
+  "lcsc": "C2977575",
+  "dnp": false,
+  "notes": "At J5. NUP2105L symbol, same SOT-23 pinout"
+ },
+ {
+  "ref": "L101",
+  "value": "51uH CMC (DNP)",
+  "footprint": "ocean-live-device:L_CommonMode_TDK_ACT45B",
+  "mpn": "ACT45B-510-2P-TL003",
+  "manufacturer": "TDK",
+  "lcsc": "C76584",
+  "dnp": true,
+  "notes": "DNP common-mode choke; fit (and remove R101/R102) only if EMC needs it"
+ },
+ {
+  "ref": "R101",
+  "value": "0R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF0000TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C17168",
+  "dnp": false,
+  "notes": "CMC bypass, CAN-H"
+ },
+ {
+  "ref": "R102",
+  "value": "0R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF0000TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C17168",
+  "dnp": false,
+  "notes": "CMC bypass, CAN-L"
+ },
+ {
+  "ref": "TP101",
+  "value": "TP_CAN1_HC",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "TP102",
+  "value": "TP_CAN1_LC",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "U201",
+  "value": "MCP2518FDT-H/SL",
+  "footprint": "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm",
+  "mpn": "MCP2518FDT-H/SL",
+  "manufacturer": "Microchip",
+  "lcsc": "C626759",
+  "dnp": false,
+  "notes": "MCP2517FD-xSL symbol (same SOIC-14 pinout). Listen Only, SERR2LOM=1. CLKO unused: set IOCON.SOF at once. Pin 9 GPIO0 = CANn_SCTL: keep IOCON PM0=1, XSTBYEN=0; TRIS0=0 with LAT0=0 only for one TX command"
+ },
+ {
+  "ref": "U202",
+  "value": "CA-IF1051VS",
+  "footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+  "mpn": "CA-IF1051VS",
+  "manufacturer": "Chipanalog",
+  "lcsc": "C5121952",
+  "dnp": false,
+  "notes": "TJA1051T/3 pin-compatible (1 TXD 2 GND 3 VCC 4 RXD 5 VIO 6 CANL 7 CANH 8 S). S high = transmitter off (silent). Drop-in alternate TJA1051T/3/1J C38695"
+ },
+ {
+  "ref": "Y201",
+  "value": "40MHz 8pF",
+  "footprint": "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
+  "mpn": "K3A400000810",
+  "manufacturer": "KYX",
+  "lcsc": "C18209102",
+  "dnp": false,
+  "notes": "One crystal per controller (CLKO/1 duty is not specified to meet OSC1's 45-55 %)"
+ },
+ {
+  "ref": "C201",
+  "value": "10pF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05C100JB5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C32949",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C202",
+  "value": "10pF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05C100JB5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C32949",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C203",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": "MCP2518FD VDD"
+ },
+ {
+  "ref": "C204",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": "Transceiver VCC"
+ },
+ {
+  "ref": "C205",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": "Transceiver VIO"
+ },
+ {
+  "ref": "R203",
+  "value": "1k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1001TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C11702",
+  "dnp": false,
+  "notes": "Injection limit"
+ },
+ {
+  "ref": "R204",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1002TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25744",
+  "dnp": false,
+  "notes": "CS idle high at power-up so no SDO drives the shared MISO"
+ },
+ {
+  "ref": "R209",
+  "value": "33R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF330JTCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25105",
+  "dnp": false,
+  "notes": "SDO series resistor on the shared MISO: limits contention if two CS are ever low together"
+ },
+ {
+  "ref": "R205",
+  "value": "0R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "",
+  "manufacturer": "",
+  "lcsc": "",
+  "dnp": true,
+  "notes": "HARDWARE TX GUARD: NOT FITTED, no part number on purpose. Fit only for a UDS (CH1) or remote-command (CH2/CH3) build: 0R 0402 (UNI-ROYAL 0402WGF0000TCE, LCSC C17168)"
+ },
+ {
+  "ref": "R206",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1002TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25744",
+  "dnp": false,
+  "notes": "TXD recessive while R205 is open"
+ },
+ {
+  "ref": "R207",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1002TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25744",
+  "dnp": false,
+  "notes": "Silent by default"
+ },
+ {
+  "ref": "R208",
+  "value": "1k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1001TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C11702",
+  "dnp": false,
+  "notes": "U201 GPIO0 (pin 9) drives S low only to transmit (with R205 fitted); GPIO0 input (POR default) = silent"
+ },
+ {
+  "ref": "D201",
+  "value": "PESD1CAN",
+  "footprint": "Package_TO_SOT_SMD:SOT-23",
+  "mpn": "PESD1CAN",
+  "manufacturer": "KUU",
+  "lcsc": "C2977575",
+  "dnp": false,
+  "notes": "At J5. NUP2105L symbol, same SOT-23 pinout"
+ },
+ {
+  "ref": "L201",
+  "value": "51uH CMC (DNP)",
+  "footprint": "ocean-live-device:L_CommonMode_TDK_ACT45B",
+  "mpn": "ACT45B-510-2P-TL003",
+  "manufacturer": "TDK",
+  "lcsc": "C76584",
+  "dnp": true,
+  "notes": "DNP common-mode choke; fit (and remove R201/R202) only if EMC needs it"
+ },
+ {
+  "ref": "R201",
+  "value": "0R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF0000TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C17168",
+  "dnp": false,
+  "notes": "CMC bypass, CAN-H"
+ },
+ {
+  "ref": "R202",
+  "value": "0R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF0000TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C17168",
+  "dnp": false,
+  "notes": "CMC bypass, CAN-L"
+ },
+ {
+  "ref": "TP201",
+  "value": "TP_CAN2_HC",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "TP202",
+  "value": "TP_CAN2_LC",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "U301",
+  "value": "MCP2518FDT-H/SL",
+  "footprint": "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm",
+  "mpn": "MCP2518FDT-H/SL",
+  "manufacturer": "Microchip",
+  "lcsc": "C626759",
+  "dnp": false,
+  "notes": "MCP2517FD-xSL symbol (same SOIC-14 pinout). Listen Only, SERR2LOM=1. CLKO unused: set IOCON.SOF at once. Pin 9 GPIO0 = CANn_SCTL: keep IOCON PM0=1, XSTBYEN=0; TRIS0=0 with LAT0=0 only for one TX command"
+ },
+ {
+  "ref": "U302",
+  "value": "CA-IF1051VS",
+  "footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+  "mpn": "CA-IF1051VS",
+  "manufacturer": "Chipanalog",
+  "lcsc": "C5121952",
+  "dnp": false,
+  "notes": "TJA1051T/3 pin-compatible (1 TXD 2 GND 3 VCC 4 RXD 5 VIO 6 CANL 7 CANH 8 S). S high = transmitter off (silent). Drop-in alternate TJA1051T/3/1J C38695"
+ },
+ {
+  "ref": "Y301",
+  "value": "40MHz 8pF",
+  "footprint": "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
+  "mpn": "K3A400000810",
+  "manufacturer": "KYX",
+  "lcsc": "C18209102",
+  "dnp": false,
+  "notes": "One crystal per controller (CLKO/1 duty is not specified to meet OSC1's 45-55 %)"
+ },
+ {
+  "ref": "C301",
+  "value": "10pF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05C100JB5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C32949",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C302",
+  "value": "10pF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05C100JB5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C32949",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C303",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": "MCP2518FD VDD"
+ },
+ {
+  "ref": "C304",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": "Transceiver VCC"
+ },
+ {
+  "ref": "C305",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": "Transceiver VIO"
+ },
+ {
+  "ref": "R303",
+  "value": "1k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1001TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C11702",
+  "dnp": false,
+  "notes": "Injection limit"
+ },
+ {
+  "ref": "R304",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1002TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25744",
+  "dnp": false,
+  "notes": "CS idle high at power-up so no SDO drives the shared MISO"
+ },
+ {
+  "ref": "R309",
+  "value": "33R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF330JTCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25105",
+  "dnp": false,
+  "notes": "SDO series resistor on the shared MISO: limits contention if two CS are ever low together"
+ },
+ {
+  "ref": "R305",
+  "value": "0R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "",
+  "manufacturer": "",
+  "lcsc": "",
+  "dnp": true,
+  "notes": "HARDWARE TX GUARD: NOT FITTED, no part number on purpose. Fit only for a UDS (CH1) or remote-command (CH2/CH3) build: 0R 0402 (UNI-ROYAL 0402WGF0000TCE, LCSC C17168)"
+ },
+ {
+  "ref": "R306",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1002TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25744",
+  "dnp": false,
+  "notes": "TXD recessive while R305 is open"
+ },
+ {
+  "ref": "R307",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1002TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25744",
+  "dnp": false,
+  "notes": "Silent by default"
+ },
+ {
+  "ref": "R308",
+  "value": "1k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1001TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C11702",
+  "dnp": false,
+  "notes": "U301 GPIO0 (pin 9) drives S low only to transmit (with R305 fitted); GPIO0 input (POR default) = silent"
+ },
+ {
+  "ref": "D301",
+  "value": "PESD1CAN",
+  "footprint": "Package_TO_SOT_SMD:SOT-23",
+  "mpn": "PESD1CAN",
+  "manufacturer": "KUU",
+  "lcsc": "C2977575",
+  "dnp": false,
+  "notes": "At J5. NUP2105L symbol, same SOT-23 pinout"
+ },
+ {
+  "ref": "L301",
+  "value": "51uH CMC (DNP)",
+  "footprint": "ocean-live-device:L_CommonMode_TDK_ACT45B",
+  "mpn": "ACT45B-510-2P-TL003",
+  "manufacturer": "TDK",
+  "lcsc": "C76584",
+  "dnp": true,
+  "notes": "DNP common-mode choke; fit (and remove R301/R302) only if EMC needs it"
+ },
+ {
+  "ref": "R301",
+  "value": "0R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF0000TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C17168",
+  "dnp": false,
+  "notes": "CMC bypass, CAN-H"
+ },
+ {
+  "ref": "R302",
+  "value": "0R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF0000TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C17168",
+  "dnp": false,
+  "notes": "CMC bypass, CAN-L"
+ },
+ {
+  "ref": "TP301",
+  "value": "TP_CAN3_HC",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "TP302",
+  "value": "TP_CAN3_LC",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "U401",
+  "value": "MCP2518FDT-H/SL",
+  "footprint": "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm",
+  "mpn": "MCP2518FDT-H/SL",
+  "manufacturer": "Microchip",
+  "lcsc": "C626759",
+  "dnp": false,
+  "notes": "MCP2517FD-xSL symbol (same SOIC-14 pinout). Listen Only, SERR2LOM=1. CLKO unused: set IOCON.SOF at once. CH4: TXCAN and GPIO0 left open, no TX link footprint"
+ },
+ {
+  "ref": "U402",
+  "value": "CA-IF1051VS",
+  "footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+  "mpn": "CA-IF1051VS",
+  "manufacturer": "Chipanalog",
+  "lcsc": "C5121952",
+  "dnp": false,
+  "notes": "TJA1051T/3 pin-compatible (1 TXD 2 GND 3 VCC 4 RXD 5 VIO 6 CANL 7 CANH 8 S). S high = transmitter off (silent). Drop-in alternate TJA1051T/3/1J C38695. CH4: TXD and S tied to VIO -> cannot transmit"
+ },
+ {
+  "ref": "Y401",
+  "value": "40MHz 8pF",
+  "footprint": "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
+  "mpn": "K3A400000810",
+  "manufacturer": "KYX",
+  "lcsc": "C18209102",
+  "dnp": false,
+  "notes": "One crystal per controller (CLKO/1 duty is not specified to meet OSC1's 45-55 %)"
+ },
+ {
+  "ref": "C401",
+  "value": "10pF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05C100JB5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C32949",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C402",
+  "value": "10pF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05C100JB5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C32949",
+  "dnp": false,
+  "notes": ""
+ },
+ {
+  "ref": "C403",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": "MCP2518FD VDD"
+ },
+ {
+  "ref": "C404",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": "Transceiver VCC"
+ },
+ {
+  "ref": "C405",
+  "value": "100nF",
+  "footprint": "Capacitor_SMD:C_0402_1005Metric",
+  "mpn": "CL05B104KO5NNNC",
+  "manufacturer": "Samsung",
+  "lcsc": "C1525",
+  "dnp": false,
+  "notes": "Transceiver VIO"
+ },
+ {
+  "ref": "R403",
+  "value": "1k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1001TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C11702",
+  "dnp": false,
+  "notes": "Injection limit"
+ },
+ {
+  "ref": "R404",
+  "value": "10k",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF1002TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25744",
+  "dnp": false,
+  "notes": "CS idle high at power-up so no SDO drives the shared MISO"
+ },
+ {
+  "ref": "R409",
+  "value": "33R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF330JTCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C25105",
+  "dnp": false,
+  "notes": "SDO series resistor on the shared MISO: limits contention if two CS are ever low together"
+ },
+ {
+  "ref": "D401",
+  "value": "PESD1CAN",
+  "footprint": "Package_TO_SOT_SMD:SOT-23",
+  "mpn": "PESD1CAN",
+  "manufacturer": "KUU",
+  "lcsc": "C2977575",
+  "dnp": false,
+  "notes": "At J5. NUP2105L symbol, same SOT-23 pinout"
+ },
+ {
+  "ref": "L401",
+  "value": "51uH CMC (DNP)",
+  "footprint": "ocean-live-device:L_CommonMode_TDK_ACT45B",
+  "mpn": "ACT45B-510-2P-TL003",
+  "manufacturer": "TDK",
+  "lcsc": "C76584",
+  "dnp": true,
+  "notes": "DNP common-mode choke; fit (and remove R401/R402) only if EMC needs it"
+ },
+ {
+  "ref": "R401",
+  "value": "0R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF0000TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C17168",
+  "dnp": false,
+  "notes": "CMC bypass, CAN-H"
+ },
+ {
+  "ref": "R402",
+  "value": "0R",
+  "footprint": "Resistor_SMD:R_0402_1005Metric",
+  "mpn": "0402WGF0000TCE",
+  "manufacturer": "UNI-ROYAL",
+  "lcsc": "C17168",
+  "dnp": false,
+  "notes": "CMC bypass, CAN-L"
+ },
+ {
+  "ref": "TP401",
+  "value": "TP_CAN4_HC",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "TP402",
+  "value": "TP_CAN4_LC",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "TP1",
+  "value": "TP_OBD16",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "TP2",
+  "value": "TP_OBD16_B",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "TP3",
+  "value": "TP_VBAT_P",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "TP4",
+  "value": "TP_5V0",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "TP5",
+  "value": "TP_3V3",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "TP6",
+  "value": "TP_VBAT_SENSE",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "TP7",
+  "value": "TP_GND",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "TP8",
+  "value": "TP_5V_CAN",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ },
+ {
+  "ref": "TP9",
+  "value": "TP_3V3_CAN",
+  "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+  "mpn": "n/a (bare test pad)",
+  "manufacturer": "n/a",
+  "lcsc": "",
+  "dnp": false,
+  "notes": "PCB pad only, no part"
+ }
+]

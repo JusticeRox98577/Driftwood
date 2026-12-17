@@ -1,0 +1,1864 @@
+{
+ "title": "SMARC 2.1.1 carrier-side 314-pin MXM3 connector land pattern",
+ "coordinate_system": {
+  "value": "Origin = centre of the 1.6 mm locating hole next to P1/S1 (this is also the SMARC module's left edge in X). +X runs along the connector toward P156/S158. +Y points from the connector toward the module body and mounting holes (the S-pad row side). Units mm. KiCad's Y axis points down, so negate Y if you enter these values directly.",
+  "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79 Fig.12",
+  "confidence": "high"
+ },
+ "chosen_part": {
+  "manufacturer": "Foxconn (Hon Hai)",
+  "mpn": "AS0B826-S43B-7H",
+  "description": "314-pos MXM3 right-angle SMT, 0.5 mm pitch, 4.3 mm body, 1.5 mm stack height, 10u-in gold, black, tape & reel, halogen-free",
+  "lcsc": "C5743964",
+  "stock": 1091,
+  "stock_checked": "2026-11-26",
+  "source": "https://jlcpcb.com/api/overseas-pcb-order/v1/shoppingCart/smtGood/selectSmtComponentList (queried 2026-11-26) ; https://www.lcsc.com/product-detail/C5743964.html (inventoryLevel 1091) ; listed in https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.73 Table 48 as AS0B826-S43B-*H, 1.5 mm stack / 4.3 mm body",
+  "confidence": "high",
+  "datasheet": "https://datasheet.lcsc.com/datasheet/pdf/406ec84039fa600e2d590e7144210df0.pdf (Foxconn customer drawing 317-0000-1659 rev C, AS0B82*-S43*-*H; linked from https://www.lcsc.com/product-detail/C5743964.html)",
+  "alternatives_checked": [
+   {
+    "mpn": "AS0B826-S78B-7H",
+    "lcsc": "C426232",
+    "stock": 8406,
+    "note": "7.8 mm body / 5.0 mm stack (Table 48). Lets you put carrier top-side parts under the module. The S78 drawing was not downloaded, so check its land pattern before using it."
+   },
+   {
+    "mpn": "AS0B821-S55B-7H",
+    "lcsc": "C2891521",
+    "stock": 1627,
+    "note": "5.5 mm body / 2.7 mm stack, flash gold"
+   },
+   {
+    "mpn": "AS0B826-S55B-7H",
+    "lcsc": "C5184450",
+    "stock": 775,
+    "note": "5.5 mm body / 2.7 mm stack"
+   },
+   {
+    "mpn": "JAE MM70-314-310B1-1-R500",
+    "lcsc": null,
+    "stock": null,
+    "note": "Not found at LCSC/JLC. MM70-314-310B1-1-R300 (C5024311) and MM70-314-310B1-2-R300 (C2857447) both show 0 stock. The spec Table 48 lists JAE as MM70-314B2-1-R500."
+   },
+   {
+    "mpn": "JAE MM70-314B1-2-R300",
+    "lcsc": "C4818180",
+    "stock": 232,
+    "note": "LCSC lists the height as 6.7 mm. Not checked against the SMARC table."
+   },
+   {
+    "mpn": "Aces 88986/91782 series",
+    "lcsc": null,
+    "stock": null,
+    "note": "No match in the JLC API for '88986' or '91782' (the hits were unrelated Molex and Vishay parts)."
+   }
+  ]
+ },
+ "pads": {
+  "count": {
+   "value": 314,
+   "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.74 s5.2 + p.79",
+   "confidence": "high",
+   "note": "321-position connector. 7 positions are lost to the key: 4 on the P side and 3 on the S side."
+  },
+  "pitch": {
+   "value": 0.5,
+   "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79 (74X/82X/73X/81X 0.5); https://datasheet.lcsc.com/datasheet/pdf/406ec84039fa600e2d590e7144210df0.pdf (Foxconn customer drawing 317-0000-1659 rev C, AS0B82*-S43*-*H; linked from https://www.lcsc.com/product-detail/C5743964.html) sheet 2 (0.50 PITCH)",
+   "confidence": "high"
+  },
+  "pad_width": {
+   "value": 0.3,
+   "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79 ('314 * 0.3 +/-0.03')",
+   "confidence": "high",
+   "conflict": "The Foxconn recommended layout (sheet 2) gives 0.35 +/-0.03 TYP. Either width works. 0.30 is the SMARC value and leaves 0.20 mm copper gap. 0.35 is the vendor value and leaves 0.15 mm."
+  },
+  "pad_length": {
+   "value": 2.0,
+   "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79 (2.0 dims at right end); https://datasheet.lcsc.com/datasheet/pdf/406ec84039fa600e2d590e7144210df0.pdf (Foxconn customer drawing 317-0000-1659 rev C, AS0B82*-S43*-*H; linked from https://www.lcsc.com/product-detail/C5743964.html) sheet 2 (2.00 +/-0.05 TYP)",
+   "confidence": "high"
+  },
+  "pad_inner_edge_offset_from_centerline": {
+   "S_row": {
+    "value": 2.5,
+    "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79 (2.5 dim)",
+    "confidence": "medium",
+    "conflict": "The Foxconn sheet 2 drawing for this part dimensions the S-equivalent row (vendor odd pins 1..281) at 2.75 from the hole centreline, while the P-equivalent row is at 2.50. That would put the S pad centre at 3.75 instead of 3.5. Unresolved. One option, which is my own suggestion and not from any source: draw the S pads 2.25 long spanning y=2.5..4.75 so they cover both."
+   },
+   "P_row": {
+    "value": 2.5,
+    "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79; https://datasheet.lcsc.com/datasheet/pdf/406ec84039fa600e2d590e7144210df0.pdf (Foxconn customer drawing 317-0000-1659 rev C, AS0B82*-S43*-*H; linked from https://www.lcsc.com/product-detail/C5743964.html) sheet 2 (2.50)",
+    "confidence": "high"
+   }
+  },
+  "pad_center_y": {
+   "S_row": 3.5,
+   "P_row": -3.5,
+   "source": "derived from inner edge 2.5 + length 2.0 (https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79)",
+   "confidence": "medium (see the S-row conflict above)"
+  },
+  "row_spacing_center_to_center": {
+   "value": 7.0,
+   "source": "derived from https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79 (2.5+2.0 each side of the centreline)",
+   "confidence": "medium",
+   "note": "7.25 if the Foxconn 2.75 S-row value is used"
+  },
+  "row_assignment": {
+   "value": "The S pins (module secondary/bottom side) are the row on the +Y side, toward the module body and mounting holes. The P pins (module primary/top side) are the row on the -Y side. The two rows are offset 0.25 mm in X (stagger). Within each row the pins run consecutively; there is no odd/even interleave in SMARC numbering. The vendor's MXM numbering does interleave (odd numbers on one row, even on the other) and must not be used.",
+   "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79 Fig.12 (S1..S158 labelled above the centreline, P1..P156 below), p.73 note, p.74 s5.2",
+   "confidence": "high"
+  },
+  "x_positions": {
+   "value": {
+    "S1": 1.0,
+    "S75": 38.0,
+    "S76": 40.0,
+    "S158": 81.0,
+    "P1": 1.25,
+    "P74": 37.75,
+    "P75": 40.25,
+    "P156": 80.75,
+    "formula": "S1-S75: x=1.0+(n-1)*0.5; S76-S158: x=40.0+(n-76)*0.5; P1-P74: x=1.25+(n-1)*0.5; P75-P156: x=40.25+(n-75)*0.5"
+   },
+   "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79 (S1 at 1.0, P1 at 1.25, 39.0 to key, 40.0 to S76, 40.25 to P75, 1.00/1.25 key offsets); consistent with https://datasheet.lcsc.com/datasheet/pdf/406ec84039fa600e2d590e7144210df0.pdf (Foxconn customer drawing 317-0000-1659 rev C, AS0B82*-S43*-*H; linked from https://www.lcsc.com/product-detail/C5743964.html) sheet 2 (1.25 / 1.00 to the 1.6 hole, 40.25, 40.00)",
+   "confidence": "high"
+  },
+  "vendor_pin_mapping": {
+   "value": "In the Foxconn view (mirrored, with the 1.6 hole drawn on the right), vendor pin 280 = SMARC P1 position and vendor pins 279/281 = S1 position. E1-E4 are MXM ganged power pads (4.82 wide) that do not exist in the SMARC land pattern.",
+   "source": "https://datasheet.lcsc.com/datasheet/pdf/406ec84039fa600e2d590e7144210df0.pdf (Foxconn customer drawing 317-0000-1659 rev C, AS0B82*-S43*-*H; linked from https://www.lcsc.com/product-detail/C5743964.html) sheet 2; https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.73 note",
+   "confidence": "medium"
+  },
+  "pad_list": [
+   {
+    "pin": "S1",
+    "x": 1.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S2",
+    "x": 1.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S3",
+    "x": 2.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S4",
+    "x": 2.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S5",
+    "x": 3.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S6",
+    "x": 3.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S7",
+    "x": 4.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S8",
+    "x": 4.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S9",
+    "x": 5.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S10",
+    "x": 5.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S11",
+    "x": 6.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S12",
+    "x": 6.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S13",
+    "x": 7.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S14",
+    "x": 7.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S15",
+    "x": 8.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S16",
+    "x": 8.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S17",
+    "x": 9.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S18",
+    "x": 9.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S19",
+    "x": 10.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S20",
+    "x": 10.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S21",
+    "x": 11.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S22",
+    "x": 11.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S23",
+    "x": 12.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S24",
+    "x": 12.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S25",
+    "x": 13.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S26",
+    "x": 13.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S27",
+    "x": 14.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S28",
+    "x": 14.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S29",
+    "x": 15.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S30",
+    "x": 15.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S31",
+    "x": 16.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S32",
+    "x": 16.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S33",
+    "x": 17.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S34",
+    "x": 17.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S35",
+    "x": 18.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S36",
+    "x": 18.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S37",
+    "x": 19.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S38",
+    "x": 19.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S39",
+    "x": 20.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S40",
+    "x": 20.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S41",
+    "x": 21.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S42",
+    "x": 21.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S43",
+    "x": 22.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S44",
+    "x": 22.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S45",
+    "x": 23.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S46",
+    "x": 23.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S47",
+    "x": 24.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S48",
+    "x": 24.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S49",
+    "x": 25.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S50",
+    "x": 25.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S51",
+    "x": 26.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S52",
+    "x": 26.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S53",
+    "x": 27.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S54",
+    "x": 27.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S55",
+    "x": 28.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S56",
+    "x": 28.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S57",
+    "x": 29.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S58",
+    "x": 29.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S59",
+    "x": 30.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S60",
+    "x": 30.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S61",
+    "x": 31.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S62",
+    "x": 31.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S63",
+    "x": 32.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S64",
+    "x": 32.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S65",
+    "x": 33.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S66",
+    "x": 33.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S67",
+    "x": 34.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S68",
+    "x": 34.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S69",
+    "x": 35.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S70",
+    "x": 35.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S71",
+    "x": 36.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S72",
+    "x": 36.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S73",
+    "x": 37.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S74",
+    "x": 37.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S75",
+    "x": 38.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S76",
+    "x": 40.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S77",
+    "x": 40.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S78",
+    "x": 41.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S79",
+    "x": 41.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S80",
+    "x": 42.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S81",
+    "x": 42.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S82",
+    "x": 43.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S83",
+    "x": 43.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S84",
+    "x": 44.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S85",
+    "x": 44.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S86",
+    "x": 45.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S87",
+    "x": 45.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S88",
+    "x": 46.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S89",
+    "x": 46.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S90",
+    "x": 47.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S91",
+    "x": 47.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S92",
+    "x": 48.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S93",
+    "x": 48.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S94",
+    "x": 49.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S95",
+    "x": 49.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S96",
+    "x": 50.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S97",
+    "x": 50.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S98",
+    "x": 51.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S99",
+    "x": 51.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S100",
+    "x": 52.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S101",
+    "x": 52.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S102",
+    "x": 53.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S103",
+    "x": 53.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S104",
+    "x": 54.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S105",
+    "x": 54.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S106",
+    "x": 55.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S107",
+    "x": 55.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S108",
+    "x": 56.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S109",
+    "x": 56.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S110",
+    "x": 57.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S111",
+    "x": 57.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S112",
+    "x": 58.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S113",
+    "x": 58.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S114",
+    "x": 59.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S115",
+    "x": 59.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S116",
+    "x": 60.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S117",
+    "x": 60.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S118",
+    "x": 61.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S119",
+    "x": 61.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S120",
+    "x": 62.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S121",
+    "x": 62.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S122",
+    "x": 63.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S123",
+    "x": 63.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S124",
+    "x": 64.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S125",
+    "x": 64.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S126",
+    "x": 65.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S127",
+    "x": 65.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S128",
+    "x": 66.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S129",
+    "x": 66.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S130",
+    "x": 67.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S131",
+    "x": 67.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S132",
+    "x": 68.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S133",
+    "x": 68.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S134",
+    "x": 69.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S135",
+    "x": 69.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S136",
+    "x": 70.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S137",
+    "x": 70.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S138",
+    "x": 71.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S139",
+    "x": 71.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S140",
+    "x": 72.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S141",
+    "x": 72.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S142",
+    "x": 73.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S143",
+    "x": 73.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S144",
+    "x": 74.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S145",
+    "x": 74.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S146",
+    "x": 75.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S147",
+    "x": 75.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S148",
+    "x": 76.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S149",
+    "x": 76.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S150",
+    "x": 77.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S151",
+    "x": 77.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S152",
+    "x": 78.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S153",
+    "x": 78.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S154",
+    "x": 79.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S155",
+    "x": 79.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S156",
+    "x": 80.0,
+    "y": 3.5
+   },
+   {
+    "pin": "S157",
+    "x": 80.5,
+    "y": 3.5
+   },
+   {
+    "pin": "S158",
+    "x": 81.0,
+    "y": 3.5
+   },
+   {
+    "pin": "P1",
+    "x": 1.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P2",
+    "x": 1.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P3",
+    "x": 2.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P4",
+    "x": 2.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P5",
+    "x": 3.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P6",
+    "x": 3.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P7",
+    "x": 4.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P8",
+    "x": 4.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P9",
+    "x": 5.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P10",
+    "x": 5.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P11",
+    "x": 6.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P12",
+    "x": 6.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P13",
+    "x": 7.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P14",
+    "x": 7.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P15",
+    "x": 8.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P16",
+    "x": 8.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P17",
+    "x": 9.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P18",
+    "x": 9.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P19",
+    "x": 10.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P20",
+    "x": 10.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P21",
+    "x": 11.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P22",
+    "x": 11.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P23",
+    "x": 12.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P24",
+    "x": 12.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P25",
+    "x": 13.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P26",
+    "x": 13.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P27",
+    "x": 14.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P28",
+    "x": 14.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P29",
+    "x": 15.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P30",
+    "x": 15.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P31",
+    "x": 16.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P32",
+    "x": 16.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P33",
+    "x": 17.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P34",
+    "x": 17.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P35",
+    "x": 18.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P36",
+    "x": 18.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P37",
+    "x": 19.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P38",
+    "x": 19.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P39",
+    "x": 20.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P40",
+    "x": 20.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P41",
+    "x": 21.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P42",
+    "x": 21.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P43",
+    "x": 22.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P44",
+    "x": 22.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P45",
+    "x": 23.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P46",
+    "x": 23.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P47",
+    "x": 24.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P48",
+    "x": 24.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P49",
+    "x": 25.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P50",
+    "x": 25.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P51",
+    "x": 26.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P52",
+    "x": 26.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P53",
+    "x": 27.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P54",
+    "x": 27.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P55",
+    "x": 28.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P56",
+    "x": 28.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P57",
+    "x": 29.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P58",
+    "x": 29.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P59",
+    "x": 30.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P60",
+    "x": 30.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P61",
+    "x": 31.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P62",
+    "x": 31.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P63",
+    "x": 32.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P64",
+    "x": 32.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P65",
+    "x": 33.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P66",
+    "x": 33.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P67",
+    "x": 34.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P68",
+    "x": 34.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P69",
+    "x": 35.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P70",
+    "x": 35.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P71",
+    "x": 36.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P72",
+    "x": 36.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P73",
+    "x": 37.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P74",
+    "x": 37.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P75",
+    "x": 40.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P76",
+    "x": 40.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P77",
+    "x": 41.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P78",
+    "x": 41.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P79",
+    "x": 42.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P80",
+    "x": 42.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P81",
+    "x": 43.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P82",
+    "x": 43.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P83",
+    "x": 44.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P84",
+    "x": 44.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P85",
+    "x": 45.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P86",
+    "x": 45.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P87",
+    "x": 46.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P88",
+    "x": 46.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P89",
+    "x": 47.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P90",
+    "x": 47.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P91",
+    "x": 48.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P92",
+    "x": 48.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P93",
+    "x": 49.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P94",
+    "x": 49.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P95",
+    "x": 50.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P96",
+    "x": 50.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P97",
+    "x": 51.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P98",
+    "x": 51.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P99",
+    "x": 52.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P100",
+    "x": 52.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P101",
+    "x": 53.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P102",
+    "x": 53.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P103",
+    "x": 54.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P104",
+    "x": 54.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P105",
+    "x": 55.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P106",
+    "x": 55.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P107",
+    "x": 56.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P108",
+    "x": 56.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P109",
+    "x": 57.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P110",
+    "x": 57.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P111",
+    "x": 58.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P112",
+    "x": 58.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P113",
+    "x": 59.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P114",
+    "x": 59.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P115",
+    "x": 60.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P116",
+    "x": 60.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P117",
+    "x": 61.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P118",
+    "x": 61.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P119",
+    "x": 62.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P120",
+    "x": 62.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P121",
+    "x": 63.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P122",
+    "x": 63.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P123",
+    "x": 64.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P124",
+    "x": 64.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P125",
+    "x": 65.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P126",
+    "x": 65.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P127",
+    "x": 66.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P128",
+    "x": 66.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P129",
+    "x": 67.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P130",
+    "x": 67.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P131",
+    "x": 68.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P132",
+    "x": 68.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P133",
+    "x": 69.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P134",
+    "x": 69.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P135",
+    "x": 70.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P136",
+    "x": 70.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P137",
+    "x": 71.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P138",
+    "x": 71.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P139",
+    "x": 72.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P140",
+    "x": 72.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P141",
+    "x": 73.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P142",
+    "x": 73.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P143",
+    "x": 74.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P144",
+    "x": 74.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P145",
+    "x": 75.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P146",
+    "x": 75.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P147",
+    "x": 76.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P148",
+    "x": 76.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P149",
+    "x": 77.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P150",
+    "x": 77.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P151",
+    "x": 78.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P152",
+    "x": 78.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P153",
+    "x": 79.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P154",
+    "x": 79.75,
+    "y": -3.5
+   },
+   {
+    "pin": "P155",
+    "x": 80.25,
+    "y": -3.5
+   },
+   {
+    "pin": "P156",
+    "x": 80.75,
+    "y": -3.5
+   }
+  ]
+ },
+ "key": {
+  "value": {
+   "key_center_x": 39.0,
+   "omitted_P_positions_x": [
+    38.25,
+    38.75,
+    39.25,
+    39.75
+   ],
+   "omitted_S_positions_x": [
+    38.5,
+    39.0,
+    39.5
+   ],
+   "gap": "P74 (37.75) to P75 (40.25) = 2.5; S75 (38.0) to S76 (40.0) = 2.0",
+   "slot": {
+    "size_x": 1.0,
+    "size_y": 1.8,
+    "x": 39.0,
+    "y": 0.0,
+    "note": "SMARC Fig.12 shows a '1.0 * 1.80' slotted hole at the key on the centreline. The Foxconn S43 recommended layout shows no centre hole. Plating is not specified. The 1.0 (X) x 1.8 (Y) orientation was read from the drawing, so confirm it."
+   }
+  },
+  "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79; p.74 (4 P + 3 S positions lost to key)",
+  "confidence": "high (positions); medium (slot)"
+ },
+ "locating_holes": [
+  {
+   "value": {
+    "x": 0.0,
+    "y": 0.0,
+    "diameter": 1.6,
+    "tol": "+0.10/-0.00",
+    "plating": "not specified; NPTH is typical for plastic pegs"
+   },
+   "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79 (dia 1.6 +0.1/0); https://datasheet.lcsc.com/datasheet/pdf/406ec84039fa600e2d590e7144210df0.pdf (Foxconn customer drawing 317-0000-1659 rev C, AS0B82*-S43*-*H; linked from https://www.lcsc.com/product-detail/C5743964.html) sheet 2 (dia 1.60 +0.10/-0.00, datum Y)",
+   "confidence": "high"
+  },
+  {
+   "value": {
+    "x": 82.0,
+    "y": 0.0,
+    "diameter": 1.1,
+    "tol": "+0.10/-0.00",
+    "plating": "not specified"
+   },
+   "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79 (dia 1.1 +0.1/0, 82.00); https://datasheet.lcsc.com/datasheet/pdf/406ec84039fa600e2d590e7144210df0.pdf (Foxconn customer drawing 317-0000-1659 rev C, AS0B82*-S43*-*H; linked from https://www.lcsc.com/product-detail/C5743964.html) sheet 2 (dia 1.10, 82.00 between holes)",
+   "confidence": "high"
+  }
+ ],
+ "hold_down_ear_pads": {
+  "value": {
+   "size_x": 3.0,
+   "size_y": 5.15,
+   "y_top": 1.6,
+   "y_bottom": -3.55,
+   "y_center": -0.98,
+   "x_center_spec": [
+    -3.31,
+    85.31
+   ],
+   "x_center_foxconn": [
+    -3.0,
+    85.0
+   ]
+  },
+  "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79 (2X 3.0+/-0.1, 2X 5.15+/-0.1, 2X 1.6, 2X 0.98, 3.31, 85.31); https://datasheet.lcsc.com/datasheet/pdf/406ec84039fa600e2d590e7144210df0.pdf (Foxconn customer drawing 317-0000-1659 rev C, AS0B82*-S43*-*H; linked from https://www.lcsc.com/product-detail/C5743964.html) sheet 2 (3.00 (2X) wide, 5.15 (2X), 3.00+/-0.05 from 1.6 hole, 85.00 overall)",
+  "confidence": "medium",
+  "conflict": "The ear X position differs by 0.31 mm: SMARC says 3.31 outboard of the locating holes, Foxconn says 3.00. For this part, consider using Foxconn's 3.00, or widen the pad to cover both (x = -4.81 to -1.50)."
+ },
+ "connector_body": {
+  "value": {
+   "housing_length": 84.6,
+   "length_over_ears": 88.9,
+   "depth": 8.9,
+   "height": 4.3,
+   "stack_height": 1.5,
+   "peg_diameter": 1.0
+  },
+  "source": "https://datasheet.lcsc.com/datasheet/pdf/406ec84039fa600e2d590e7144210df0.pdf (Foxconn customer drawing 317-0000-1659 rev C, AS0B82*-S43*-*H; linked from https://www.lcsc.com/product-detail/C5743964.html) sheet 1 (84.6, 88.9, 8.9, 4.3, 1.5, dia 1.00+/-0.05)",
+  "confidence": "medium",
+  "note": "The Y extent of the housing relative to the pad centreline was not cleanly readable (section A-A shows 4.45 / 3.95 around the peg). Draw the courtyard from the 3D model or measure it."
+ },
+ "module_mounting_standoffs": {
+  "value": {
+   "82x50": [
+    {
+     "x": 4.0,
+     "y": 12.13
+    },
+    {
+     "x": 78.0,
+     "y": 12.13
+    },
+    {
+     "x": 4.0,
+     "y": 46.13
+    },
+    {
+     "x": 78.0,
+     "y": 46.13
+    }
+   ],
+   "82x80_additional": [
+    {
+     "x": 4.0,
+     "y": 76.13
+    },
+    {
+     "x": 41.0,
+     "y": 76.13
+    },
+    {
+     "x": 78.0,
+     "y": 76.13
+    }
+   ],
+   "ground_pad_diameter": 6.0,
+   "ground_pad_note": "6.0 mm GND pad on both sides; tie to the GND plane (spec s5.7)",
+   "hardware": "Carrier standoffs for M2.5 hardware, normally M2.5-threaded, secured by a short M2.5 screw and washer from the module top (s5.8). Standoff height must match the connector stack height (1.5 mm for the S43 part)."
+  },
+  "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79 Fig.12 (4.0, 74.0, 37.0, 12.13, 34.0, 64.0, 4X/7X 6.0MM GROUND PAD); p.75 Fig.4 (module holes at x 4/78, y 12/46); p.80 s5.7-5.8",
+  "confidence": "high"
+ },
+ "standoff_hole_diameter": {
+  "value": null,
+  "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.79 note + s5.7",
+  "confidence": "n/a",
+  "reason": "The spec says the carrier hole diameter depends on the mounting hardware chosen (it must take an M2.5-threaded standoff). Take it from the standoff datasheet, e.g. an SMT M2.5 x 1.5 mm standoff. The module's own holes are 2.7 mm through with 6 mm pads (p.75)."
+ },
+ "module_outline_on_carrier": {
+  "value": {
+   "x_min": 0.0,
+   "x_max": 82.0,
+   "y_min": 0.13,
+   "y_max_82x50": 50.13,
+   "y_max_82x80": 80.13
+  },
+  "source": "derived: carrier holes at y=12.13 (p.79) vs module holes 12.0 from the module edge (p.75); module x 0..82 with P1 at 1.25 on both (p.75, p.79)",
+  "confidence": "medium"
+ },
+ "keepouts": {
+  "value": [
+   "With a 1.5 mm stack-height connector (such as this S43 part): no components on the carrier top side in the module region (82x50 outline above).",
+   "With 1.5 mm stack: there should be no carrier top-side traces in the module shadow, because module heat-sink hardware can protrude through the module.",
+   "Carrier components under the module must go on the carrier bottom side, or use a taller connector (2.7 / 3 / 5 mm stack).",
+   "Module bottom-side components can be up to 1.3 mm tall and top-side up to 3.0 mm. The Z profile from carrier top to the module's tallest part is 5.7 mm with a 1.5 mm stack.",
+   "Place GND or static signals beside S1 and S75 (shielding for the differential pairs at the row ends).",
+   "The Foxconn sheet 2 'component keepout for card hold down' (2x dia 6.8 at 75.00 spacing, 66.00 from the centreline) is for MXM graphics cards and does not apply to SMARC. Use the SMARC standoff positions instead."
+  ],
+  "source": "https://sget.org/wp-content/uploads/2020/05/SMARC_V211.pdf p.78 s5.5 + Fig.11; p.67/69 footnotes 6-7; https://datasheet.lcsc.com/datasheet/pdf/406ec84039fa600e2d590e7144210df0.pdf (Foxconn customer drawing 317-0000-1659 rev C, AS0B82*-S43*-*H; linked from https://www.lcsc.com/product-detail/C5743964.html) sheet 2",
+  "confidence": "high"
+ },
+ "not_confirmed": [
+  "S-row pad offset: SMARC 2.5 vs Foxconn 2.75 from the centreline.",
+  "Ear pad X: SMARC 3.31 vs Foxconn 3.00.",
+  "Pad width: SMARC 0.30 vs Foxconn 0.35.",
+  "Key slot 1.0x1.8: orientation and whether it is needed for the Foxconn part.",
+  "Connector housing Y extent for the courtyard.",
+  "Standoff hole size."
+ ]
+}

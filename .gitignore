@@ -1,3 +1,36 @@
+# OS and editor
 .DS_Store
 *.iml
 .idea/
+.vscode/
+
+# Android / Gradle build output and local settings
+.gradle/
+build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing keys and secrets: never committed
+*.jks
+*.keystore
+*.p12
+*.key
+.dev.vars
+.env
+.env.*
+
+# Node / Cloudflare Workers
+node_modules/
+.wrangler/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# iOS / Xcode
+xcuserdata/
+DerivedData/
+*.xcodeproj/

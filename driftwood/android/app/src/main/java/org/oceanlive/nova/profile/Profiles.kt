@@ -1,0 +1,469 @@
+package org.oceanlive.nova.profile
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.os.SystemClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * Driver profiles in the app: who is driving, and their look, places, route settings and media choice.
+ *
+ * The features keep reading their own settings (prefs "nova", "back_button", "nav_map_theme", "nova_route"), so a
+ * profile works by putting its values there when it is chosen ([choose]) and capturing every later change back into
+ * the driver's profile (a listener on those prefs, a second after the last change). A profile linked to an Ocean Live
+ * account is then saved there too (15 s after the last change; on a conflict the copies are merged, ProfileMerge),
+ * and the account's copy is read when the profile is chosen, when the car wakes and every 10 minutes while it drives.
+ *
+ * Who's driving: a picker when Nova starts and when the car wakes from sleep (the screen off for 2 minutes or more),
+ * if there is more than one profile and "ask at start" is on; it carries on with the last driver after 15 s.
+ * The first run makes the existing settings into the first profile ("Driver 1", or the copilot account's name).
+ *
+ * All changes run on one worker thread, in order; the screens read [state].
+ */
+object Profiles {
+    data class State(
+        val profiles: List<Profile> = emptyList(),
+        val active: String? = null,
+        val last: String? = null,
+        val askAtStart: Boolean = true,
+        /** The "Who's driving?" picker is up (since [pickerSince], elapsed realtime). */
+        val picker: Boolean = false,
+        val pickerSince: Long = 0L,
+        /** The picker came up by itself (start or wake), not from the driver button: it stays away while the car drives. */
+        val pickerAuto: Boolean = false,
+        /** Counts every time a profile's settings were put in place, for screens that read those settings once. */
+        val applied: Int = 0,
+        /** Words for the driver per profile id (a failed save, a sign-in needed). */
+        val problems: Map<String, String> = emptyMap(),
+        val loaded: Boolean = false,
+    ) {
+        val current: Profile? get() = profiles.firstOrNull { it.id == active }
+    }
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    private val dispatcher = Executors.newSingleThreadExecutor { r -> Thread(r, "nova-profiles") }.asCoroutineDispatcher()
+    private val worker = CoroutineScope(SupervisorJob() + dispatcher)
+    private val syncLock = Mutex()
+    private var app: Context? = null
+    private var store: ProfileStore? = null
+    private var kv: PrefsKv? = null
+    @Volatile private var started = false
+    private var captureJob: Job? = null
+    private var pushJob: Job? = null
+    private var pullLoop: Job? = null
+    private var screenOffAt: Long? = null
+
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
+        val file = kv?.fileOf(sp) ?: return@OnSharedPreferenceChangeListener
+        if (key == null || ProfileKeys.of(file, key) != null) scheduleCapture()
+    }
+
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val now = SystemClock.elapsedRealtime()
+            when (i.action) {
+                Intent.ACTION_SCREEN_OFF -> screenOffAt = now
+                Intent.ACTION_SCREEN_ON -> {
+                    val slept = PickerPolicy.askAfterWake(screenOffAt, now)
+                    screenOffAt = null
+                    if (slept) worker.launch { woke() }
+                }
+            }
+        }
+    }
+
+    /** Once per process, before the first frame if possible (MainActivity, the floating Nova). */
+    fun init(context: Context) {
+        if (started) return
+        synchronized(this) { if (started) return; started = true }
+        val c = context.applicationContext
+        app = c
+        store = ProfileStore(File(c.filesDir, "profiles"))
+        val k = PrefsKv(c).also { kv = it }
+        // listeners are held weakly by SharedPreferences: this object keeps them
+        k.all().forEach { it.registerOnSharedPreferenceChangeListener(listener) }
+        runCatching {
+            c.registerReceiver(screen, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) })
+        }
+        worker.launch {
+            load(c)
+            val s = _state.value
+            if (PickerPolicy.shouldAsk(s.profiles.size, s.askAtStart)) showPicker(auto = true)
+            startPullLoop(c)
+        }
+    }
+
+    private fun load(c: Context) {
+        val st = store ?: return
+        var index = st.loadIndex()
+        var all = st.loadAll(index)
+        if (all.isEmpty()) {
+            // First run with profiles: today's settings are the first driver's.
+            val email = runCatching { org.oceanlive.nova.copilot.Copilot.load(c).email }.getOrNull()
+            val p = ProfileMigration.first(ProfileStore.newId(), kv!!, email, System.currentTimeMillis())
+            st.save(p)
+            all = listOf(p)
+            index = ProfileStore.Index(order = listOf(p.id), active = p.id, last = p.id, askAtStart = index.askAtStart)
+            st.saveIndex(index)
+        }
+        val active = index.active?.takeIf { id -> all.any { it.id == id } } ?: all.first().id
+        _state.update { it.copy(profiles = all, active = active, last = index.last ?: active, askAtStart = index.askAtStart, loaded = true) }
+    }
+
+    private fun saveIndex() {
+        val s = _state.value
+        runCatching { store?.saveIndex(ProfileStore.Index(s.profiles.map { it.id }, s.active, s.last, s.askAtStart)) }
+    }
+
+    private fun put(p: Profile) {
+        runCatching { store?.save(p) }
+        _state.update { s -> s.copy(profiles = s.profiles.map { if (it.id == p.id) p else it }) }
+    }
+
+    private fun problem(id: String, why: String?) {
+        _state.update { s -> s.copy(problems = if (why == null) s.problems - id else s.problems + (id to why)) }
+    }
+
+    // ---- the picker
+
+    /** [auto]: Nova asks by itself (start, wake); such a picker is not shown while the car is known to be driving. */
+    fun showPicker(auto: Boolean = false) {
+        _state.update { s -> if (s.picker) s else s.copy(picker = true, pickerSince = SystemClock.elapsedRealtime(), pickerAuto = auto) }
+    }
+
+    /** The picker went away untouched for 15 s, or was closed: the driver stays who it was. */
+    fun closePicker() { _state.update { it.copy(picker = false) } }
+
+    private suspend fun woke() {
+        val s = _state.value
+        if (PickerPolicy.shouldAsk(s.profiles.size, s.askAtStart)) showPicker(auto = true)
+        app?.let { c -> s.current?.takeIf { it.syncing }?.let { pull(c, it.id) } }
+    }
+
+    // ---- choosing
+
+    /** [id] drives now: their settings go in place (and the account's copy is read, if linked). */
+    fun choose(context: Context, id: String) {
+        val c = context.applicationContext
+        _state.update { it.copy(picker = false) }
+        worker.launch {
+            flushCapture()
+            val p = _state.value.profiles.firstOrNull { it.id == id } ?: return@launch
+            val was = _state.value.active
+            _state.update { it.copy(active = id, last = id) }
+            saveIndex()
+            if (was != id) applyToApp(c, p.data)
+            if (p.syncing) pull(c, id)
+        }
+    }
+
+    /** The profile's settings into the app's prefs, then the features that keep them in memory read them again. */
+    private suspend fun applyToApp(c: Context, data: ProfileData) {
+        val k = kv ?: return
+        val oldSource = k.get("nova", "mediaSource", KvType.STRING)
+        ProfileCodec.apply(data, k)
+        withContext(Dispatchers.Main) {
+            runCatching { org.oceanlive.nova.ui.Themes.reload(c) }
+            runCatching { org.oceanlive.nova.ui.DockTabs.reload(c) }
+            runCatching { org.oceanlive.nova.ui.DockLift.reload(c) }
+            runCatching { org.oceanlive.nova.icc.BackButtonService.floatingAnchorChanged() }
+            runCatching { org.oceanlive.nova.nav.map.MapTheme.reload(c) }
+            runCatching { org.oceanlive.nova.cluster.ClusterConfig.load(c) }
+            val newSource = k.get("nova", "mediaSource", KvType.STRING)
+            if (newSource != oldSource) runCatching {
+                val bt = org.oceanlive.nova.media.BluetoothAudio
+                if (newSource == org.oceanlive.nova.media.BluetoothAudio.Source.BLUETOOTH.name) bt.restore(c) else bt.select(c, org.oceanlive.nova.media.BluetoothAudio.Source.APPS)
+            }
+        }
+        _state.update { it.copy(applied = it.applied + 1) }
+    }
+
+    // ---- capture
+
+    /** From the prefs listener (main thread): the capture job is only touched on the worker. */
+    private fun scheduleCapture() {
+        worker.launch {
+            captureJob?.cancel()
+            captureJob = worker.launch { delay(CAPTURE_DELAY_MS); capture() }
+        }
+    }
+
+    private suspend fun flushCapture() { captureJob?.cancel(); capture() }
+
+    /** Today's settings into the driver's profile; if linked, a save to the account follows. */
+    private fun capture() {
+        val k = kv ?: return
+        val p = _state.value.current ?: return
+        val now = System.currentTimeMillis()
+        val data = ProfileCodec.capture(p.data, k, now) ?: return
+        val q = p.copy(data = data, updated = now, dirty = p.linked || p.dirty)
+        put(q)
+        if (q.syncing) schedulePush()
+    }
+
+    // ---- managing (Settings, Profiles)
+
+    /** A new driver (typed in Park): this car's look and settings, no places. Returns the new id. */
+    fun add(name: String?): String {
+        val id = ProfileStore.newId()
+        worker.launch {
+            flushCapture()
+            val s = _state.value
+            val clean = Profile.cleanName(name) ?: ProfileMigration.nextName(s.profiles.map { it.name })
+            val base = s.current?.data ?: kv?.let { ProfileCodec.read(it) } ?: ProfileData()
+            val p = ProfileMigration.newDriver(id, clean, ProfileColours.next(s.profiles.map { it.colour }), base, System.currentTimeMillis())
+            runCatching { store?.save(p) }
+            _state.update { it.copy(profiles = it.profiles + p) }
+            saveIndex()
+        }
+        return id
+    }
+
+    fun rename(id: String, name: String) {
+        val clean = Profile.cleanName(name) ?: return
+        worker.launch {
+            val p = _state.value.profiles.firstOrNull { it.id == id } ?: return@launch
+            if (p.name == clean) return@launch
+            put(p.copy(name = clean, updated = System.currentTimeMillis(), dirty = p.linked))
+            if (p.syncing) schedulePush()
+        }
+    }
+
+    /** Deletes a profile from this car (a linked one stays on the account). The driver now can't be deleted while alone. */
+    fun delete(context: Context, id: String) {
+        val c = context.applicationContext
+        worker.launch {
+            val s = _state.value
+            if (s.profiles.size <= 1) return@launch
+            val p = s.profiles.firstOrNull { it.id == id } ?: return@launch
+            val rest = s.profiles - p
+            runCatching { store?.delete(id) }
+            p.token?.let { ProfileSync.signOut(c, it) }
+            val active = if (s.active == id) rest.first().id else s.active
+            _state.update { it.copy(profiles = it.profiles.filter { q -> q.id != id }, active = active, last = if (it.last == id) active else it.last, problems = it.problems - id) }
+            saveIndex()
+            if (s.active == id) applyToApp(c, rest.first().data)
+        }
+    }
+
+    fun setAskAtStart(on: Boolean) {
+        worker.launch { _state.update { it.copy(askAtStart = on) }; saveIndex() }
+    }
+
+    // ---- the Ocean Live account
+
+    /** Links [id] to the account just signed in to: the account's copy (if any) and this one are merged. Null when done. */
+    suspend fun link(context: Context, id: String, signIn: ProfileSync.SignIn): String? {
+        val c = context.applicationContext
+        val other = _state.value.profiles.firstOrNull { it.id != id && it.email.equals(signIn.email, ignoreCase = true) }
+        if (other != null) {
+            ProfileSync.signOut(c, signIn.token)
+            return "${other.name} is already linked to ${signIn.email} on this car."
+        }
+        return withContext(dispatcher) {
+            flushCapture()
+            val p = _state.value.profiles.firstOrNull { it.id == id } ?: return@withContext "That profile is gone."
+            // version 0: this copy hasn't been saved to the account; dirty so it is (or merged with the account's)
+            put(p.copy(email = signIn.email, token = signIn.token, version = 0, dirty = true, needsSignIn = false))
+            problem(id, null)
+            pull(c, id)
+            null
+        }
+    }
+
+    /** Links [id] with the account the copilot is signed in to (no typing). Null when done. */
+    suspend fun linkWithCopilot(context: Context, id: String): String? {
+        val c = context.applicationContext
+        val st = org.oceanlive.nova.copilot.Copilot.load(c)
+        val token = org.oceanlive.nova.copilot.Copilot.token(c) ?: return "The copilot isn't signed in."
+        return link(c, id, ProfileSync.SignIn(token, st.email ?: return "The copilot isn't signed in.", null))
+    }
+
+    /**
+     * Stops saving [id] to the account; [removeFromAccount] also deletes the account's copy. The profile stays here.
+     * Null when done, else words for the driver: if the account's copy couldn't be removed the profile stays linked
+     * (signed in), so the driver can try again.
+     */
+    suspend fun unlink(context: Context, id: String, removeFromAccount: Boolean): String? {
+        val c = context.applicationContext
+        return withContext(dispatcher) {
+            // no save may run (or start) while unlinking: one in flight could put the profile back on the account
+            pushJob?.cancel()
+            val token = syncLock.withLock {
+                val p = _state.value.profiles.firstOrNull { it.id == id } ?: return@withContext null
+                val token = p.token
+                if (removeFromAccount && token != null) {
+                    ProfileSync.delete(c, token)?.let { why -> problem(id, why); return@withContext why }
+                }
+                // re-read: a capture may have run during the delete
+                val q = _state.value.profiles.firstOrNull { it.id == id } ?: return@withContext null
+                put(q.copy(email = null, token = null, version = 0, dirty = false, needsSignIn = false))
+                problem(id, null)
+                token
+            }
+            token?.let { ProfileSync.signOut(c, it) }
+            null
+        }
+    }
+
+    // ---- sync
+
+    private fun schedulePush() {
+        pushJob?.cancel()
+        pushJob = worker.launch { delay(PUSH_DELAY_MS); app?.let { c -> _state.value.current?.let { push(c, it.id) } } }
+    }
+
+    /** Saves [id] to the account if it changed; merges on a conflict. */
+    private suspend fun push(c: Context, id: String) = syncLock.withLock {
+        repeat(3) {
+            val p = _state.value.profiles.firstOrNull { it.id == id }?.takeIf { it.syncing && it.dirty } ?: return@withLock
+            when (val r = ProfileSync.put(c, p)) {
+                is ProfileSync.Put.Saved -> {
+                    val cur = _state.value.profiles.firstOrNull { it.id == id } ?: return@withLock
+                    // changed again while saving: stays dirty, the next save is based on the new version
+                    val same = cur.data.sameAs(p.data) && cur.name == p.name && cur.colour == p.colour
+                    put(cur.copy(version = r.version, dirty = !same))
+                    problem(id, null)
+                    if (!same) schedulePush()
+                    return@withLock
+                }
+                is ProfileSync.Put.Conflict -> {
+                    val cur = _state.value.profiles.firstOrNull { it.id == id } ?: return@withLock
+                    if (r.remote == null) {
+                        // saved there before, gone now: removed from the account on another car; that choice stands
+                        if (cur.version > 0) { removedElsewhere(c, id); return@withLock }
+                        put(cur.copy(version = 0, dirty = true))
+                    } else adopt(c, cur, r.remote)
+                }
+                ProfileSync.Put.SignedOut -> { signedOut(id); return@withLock }
+                is ProfileSync.Put.Failed -> { problem(id, r.why.takeIf { it != "offline" }); return@withLock }
+            }
+        }
+    }
+
+    /** Reads the account's copy of [id] and merges it in; saves back what the account doesn't have. */
+    private suspend fun pull(c: Context, id: String) {
+        syncLock.withLock {
+            val before = _state.value.profiles.firstOrNull { it.id == id }?.takeIf { it.syncing } ?: return
+            val r = ProfileSync.get(c, before.token!!, before.version)
+            // the GET can take seconds: changes the driver made meanwhile are captured, and merged from the copy as it is now
+            flushCapture()
+            val p = _state.value.profiles.firstOrNull { it.id == id }?.takeIf { it.syncing } ?: return
+            when (r) {
+                is ProfileSync.Get.Found -> if (r.remote.version != p.version || p.version == 0) adopt(c, p, r.remote)
+                ProfileSync.Get.Unchanged -> {}
+                ProfileSync.Get.None ->
+                    // saved there before, gone now: removed from the account on another car; that choice stands
+                    if (p.version > 0) { removedElsewhere(c, id); return }
+                    // never saved there (just linked): this copy is saved
+                    else put(p.copy(dirty = true))
+                ProfileSync.Get.SignedOut -> { signedOut(id); return }
+                is ProfileSync.Get.Failed -> { problem(id, r.why.takeIf { it != "offline" }); return }
+            }
+        }
+        push(c, id)
+    }
+
+    /** The account's copy was removed on another car: this car stops saving it there (the profile stays here, unlinked). */
+    private suspend fun removedElsewhere(c: Context, id: String) {
+        val p = _state.value.profiles.firstOrNull { it.id == id } ?: return
+        put(p.copy(email = null, token = null, version = 0, dirty = false, needsSignIn = false))
+        problem(id, "Removed from the Ocean Live account on another car. It stays on this car only.")
+        p.token?.let { ProfileSync.signOut(c, it) }
+    }
+
+    /** [remote] merged into [local]; if [local] is the driver now, the merged settings go in place. */
+    private suspend fun adopt(c: Context, local: Profile, remote: RemoteProfile) {
+        val merged = ProfileWire.mergeRemote(local, remote)
+        put(merged)
+        problem(local.id, null)
+        if (_state.value.active == local.id && !merged.data.sameAs(local.data)) applyToApp(c, merged.data)
+    }
+
+    private fun signedOut(id: String) {
+        val p = _state.value.profiles.firstOrNull { it.id == id } ?: return
+        put(p.copy(token = null, needsSignIn = true))
+        problem(id, "Ocean Live asked to sign in again (in Park).")
+    }
+
+    private fun startPullLoop(c: Context) {
+        pullLoop?.cancel()
+        pullLoop = worker.launch {
+            while (true) {
+                delay(PULL_EVERY_MS)
+                _state.value.current?.takeIf { it.syncing }?.let { pull(c, it.id) }
+            }
+        }
+    }
+
+    /** Settings' "Save now": the driver's profile read from and saved to the account. */
+    fun syncNow(context: Context) {
+        val c = context.applicationContext
+        worker.launch { flushCapture(); _state.value.current?.takeIf { it.syncing }?.let { pull(c, it.id) } }
+    }
+
+    const val CAPTURE_DELAY_MS = 1_000L
+    const val PUSH_DELAY_MS = 15_000L
+    const val PULL_EVERY_MS = 10 * 60_000L
+}
+
+/** The app's SharedPreferences as a [Kv]: the files ProfileKeys names, written with commit (on the worker thread). */
+internal class PrefsKv(private val c: Context) : Kv {
+    private val files: Map<String, SharedPreferences> = ProfileKeys.FILES.associateWith { c.getSharedPreferences(it, Context.MODE_PRIVATE) }
+
+    fun all(): Collection<SharedPreferences> = files.values
+    fun fileOf(sp: SharedPreferences): String? = files.entries.firstOrNull { it.value === sp }?.key
+
+    override fun get(file: String, key: String, type: KvType): Any? {
+        val sp = files[file] ?: return null
+        if (!sp.contains(key)) return null
+        return runCatching {
+            when (type) {
+                KvType.STRING, KvType.JSON_LIST -> sp.getString(key, null)
+                KvType.INT -> sp.getInt(key, 0)
+                KvType.FLOAT -> sp.getFloat(key, 0f)
+                KvType.BOOL -> sp.getBoolean(key, false)
+                KvType.STRING_SET -> sp.getStringSet(key, null)?.toSet()
+            }
+        }.getOrNull()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    override fun put(changes: List<Pair<Tracked, Any?>>) {
+        for ((file, list) in changes.groupBy { it.first.file }) {
+            val sp = files[file] ?: continue
+            val e = sp.edit()
+            for ((t, v) in list) {
+                if (v == null) { e.remove(t.key); continue }
+                when (t.type) {
+                    KvType.STRING, KvType.JSON_LIST -> e.putString(t.key, v as String)
+                    KvType.INT -> e.putInt(t.key, v as Int)
+                    KvType.FLOAT -> e.putFloat(t.key, v as Float)
+                    KvType.BOOL -> e.putBoolean(t.key, v as Boolean)
+                    KvType.STRING_SET -> e.putStringSet(t.key, HashSet(v as Set<String>))
+                }
+            }
+            e.commit()
+        }
+    }
+}

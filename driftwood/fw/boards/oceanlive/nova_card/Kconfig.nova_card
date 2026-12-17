@@ -1,0 +1,2 @@
+config BOARD_NOVA_CARD
+	select SOC_STM32G0B1XX

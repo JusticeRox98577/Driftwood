@@ -1,0 +1,129 @@
+(footprint "Cable_Tie_Slots_4x_1.6x4mm"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "Four 1.6 x 4 mm slots for two 2.5 mm cable ties (pigtail strain relief)")
+	(tags "cable tie slot strain relief")
+	(property "Reference" "REF**"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "60d5e15e-5243-467e-85ed-c186de27a842")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "Cable_Tie_Slots_4x_1.6x4mm"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "22eb97ff-6e96-4d3b-baa2-519dc214283c")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "997eeb4b-af88-43b6-9db3-9c7a7664be87")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "3ba6352a-7b32-48ba-8afc-0524ee56207f")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr board_only exclude_from_pos_files exclude_from_bom)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -20.3 -2.3)
+		(end 20.3 -2.3)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+		(uuid "6c509979-e9ac-4c7f-ab2e-c23a6170d4fd")
+	)
+	(fp_line
+		(start -20.3 2.3)
+		(end -20.3 -2.3)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+		(uuid "3a989519-1bdb-43ab-b8bb-09782649d5d5")
+	)
+	(fp_line
+		(start 20.3 -2.3)
+		(end 20.3 2.3)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+		(uuid "14daf084-993f-4672-91e3-f31a91d57fc7")
+	)
+	(fp_line
+		(start 20.3 2.3)
+		(end -20.3 2.3)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(layer "F.CrtYd")
+		(uuid "6c61bbbc-2e89-41f2-b394-5187b1da4846")
+	)
+	(pad "" np_thru_hole oval
+		(at -19 0)
+		(size 1.6 4)
+		(drill oval 1.6 4)
+		(layers "*.Cu" "*.Mask")
+		(thermal_bridge_angle 45)
+		(uuid "05670c26-f079-409e-8d33-3cc655c50751")
+	)
+	(pad "" np_thru_hole oval
+		(at -1.3 0)
+		(size 1.6 4)
+		(drill oval 1.6 4)
+		(layers "*.Cu" "*.Mask")
+		(thermal_bridge_angle 45)
+		(uuid "6272255b-0929-456a-b726-049d3c55ec24")
+	)
+	(pad "" np_thru_hole oval
+		(at 1.3 0)
+		(size 1.6 4)
+		(drill oval 1.6 4)
+		(layers "*.Cu" "*.Mask")
+		(thermal_bridge_angle 45)
+		(uuid "889bb308-d995-4f4b-8097-fc89c6fb6ba2")
+	)
+	(pad "" np_thru_hole oval
+		(at 19 0)
+		(size 1.6 4)
+		(drill oval 1.6 4)
+		(layers "*.Cu" "*.Mask")
+		(thermal_bridge_angle 45)
+		(uuid "c49cdbe1-3d59-48af-bc00-ce081c3723c0")
+	)
+	(embedded_fonts no)
+)
