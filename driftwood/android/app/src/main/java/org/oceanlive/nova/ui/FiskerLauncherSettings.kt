@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -73,7 +72,7 @@ fun FiskerLauncherSettings() {
     if (msg.isNotEmpty()) Text(msg, color = NovaColors.Warn, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
 
     confirming?.let { c ->
-        AlertDialog(onDismissRequest = { confirming = null },
+        NovaAlertDialog(onDismissRequest = { confirming = null },
             title = { Text(FiskerLauncher.confirmTitle(c)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {

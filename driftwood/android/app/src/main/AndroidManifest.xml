@@ -107,7 +107,9 @@
         <package android:name="com.tomtom.ivi.fisker.product.fiskerapp" />
     </queries>
 
+    <!-- DriftwoodApp: the crash handler and safe start (CrashGuard.kt), first thing in every process. -->
     <application
+        android:name=".DriftwoodApp"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -123,6 +125,7 @@
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
+            android:theme="@style/Theme.Nova.Start"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize"

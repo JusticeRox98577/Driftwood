@@ -73,7 +73,7 @@ class NovaService : Service() {
         // that handled them is disabled (icc/CarButtonsRunner.kt): read-only polling through the VHAL bridge, nothing
         // without the bridge; Settings, Car buttons switches it off or changes what each button does.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
-            runCatching { org.oceanlive.nova.icc.CarButtonsRunner.start(this) }
+            runCatching { org.oceanlive.nova.icc.CarButtonsRunner.start(this) }   // (also in a safe start: the car's only button handling, CrashGuard.kt)
         // None of these is needed for the first screen: they start once it is drawn and the main thread is idle
         // (perf/Perf.kt; at most 15 s after the process started when Nova's window isn't drawn).
         val svc = this
@@ -108,7 +108,7 @@ class NovaService : Service() {
             .setContentText(getString(R.string.link_running))
             .setOngoing(true)
             .build()
-        // The typed form is API 29+; the Ocean ICC (test installs) is Android 8.0.
+        // The typed form is API 29+; the Ocean ICC (test installs) is Android 8.1 (API 27).
         if (android.os.Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(1, n)
     }

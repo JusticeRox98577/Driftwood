@@ -23,6 +23,7 @@ class PrimePinActivity : Activity() {
         } else {
             Toast.makeText(this, "Driftwood only adds Firefox's Prime Video app", Toast.LENGTH_LONG).show()
         }
-        finish()
+        // after the launch completes, not inside onCreate (the Android 8.1 launch race: DogModeActivity.finishAfterLaunch)
+        window.decorView.post { if (!isFinishing && !isDestroyed) finish() }
     }
 }

@@ -429,6 +429,16 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     }
     private inner class BbDialogBuilder(themeRes: Int) : AlertDialog.Builder(this@BbDashboard, themeRes) {
         override fun create(): AlertDialog = super.create().also { fixDialog(it) }
+        override fun show(): AlertDialog = create().also { safeShow(it) }
+    }
+    /**
+     * Shows [d]; Android refusing its window (BadTokenException: no activity under it and the overlay type not allowed
+     * here) closes nothing but the dialog: a message in the log, never a crash of the whole app. Returns whether it shows.
+     */
+    private fun safeShow(d: android.app.Dialog): Boolean = try { d.show(); true } catch (e: android.view.WindowManager.BadTokenException) {
+        android.util.Log.w("DriftwoodCrash", "dashboard dialog refused: ${e.message}"); dialogs.remove(d); false
+    } catch (e: android.view.WindowManager.InvalidDisplayException) {
+        android.util.Log.w("DriftwoodCrash", "dashboard dialog refused: ${e.message}"); dialogs.remove(d); false
     }
 
     // Nova port: the data. Nova's Obd (read-only) and Hub feed the dashboard through NovaFeed; the Pulse reader only adds to it.
@@ -1233,7 +1243,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         col.addView(row)
         d.setContentView(col)
         fixDialog(d)
-        d.show()
+        if (!safeShow(d)) return
     }
 
     private fun bgThumb(n: Int): android.graphics.Bitmap? {
@@ -1292,7 +1302,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         for (w in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) d.getButton(w)?.setTextColor(Color.parseColor("#6FC3FF"))
     }
 
-    private fun AlertDialog.Builder.showDark(): AlertDialog = create().also { it.show(); styleDark(it) }
+    private fun AlertDialog.Builder.showDark(): AlertDialog = create().also { if (safeShow(it)) styleDark(it) }
 
     private fun showSettings() {
         val box = LinearLayout(this).apply {
@@ -2100,7 +2110,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         }
         dialog = darkDialog().setCustomTitle(titleBar).setView(holder).create()      // (BbDialogBuilder: works in the driving overlay too)
         applyFilter()
-        dialog.show()
+        safeShow(dialog)
         dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.62f).toInt().coerceAtLeast(dp(420)).coerceAtMost(resources.displayMetrics.widthPixels), android.view.WindowManager.LayoutParams.WRAP_CONTENT)
         // the dialog must be able to take the keyboard for the search box
         dialog.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
@@ -2871,7 +2881,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         }
         d = darkDialog().setTitle("Layout").setView(ScrollView(this).apply { addView(col) }).setNegativeButton("Close", null).create()
         if (backToSettings) d.setOnDismissListener { if (!picked && !layoutRecreating) ui.post { showSettings() } }   // closed without choosing: back to Settings
-        d.show()
+        safeShow(d)
         styleDark(d)
     }
 
@@ -2899,7 +2909,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         }
         d = darkDialog().setTitle("Skin").setView(ScrollView(this).apply { addView(col) }).setNegativeButton("Close", null).create()
         if (backToSettings) d.setOnDismissListener { if (!picked) ui.post { showSettings() } }
-        d.show()
+        safeShow(d)
         styleDark(d)
     }
 
@@ -3056,7 +3066,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
             var n = 0
             for (t in am.appTasks) {
-                val id = try { t.taskInfo.taskId } catch (e: Exception) { continue }
+                // TaskInfo.taskId is API 29; Android 8.1 (API 27, the head unit) has the same number as persistentId
+                val id = try { if (Build.VERSION.SDK_INT >= 29) t.taskInfo.taskId else @Suppress("DEPRECATION") t.taskInfo.persistentId } catch (e: Exception) { continue }
                 if (id != taskId) { try { t.finishAndRemoveTask(); n++ } catch (e: Exception) { } }
             }
             if (n > 0) EventLog.add("closed $n extra Battery Buddy card(s) in Recents")
@@ -4612,7 +4623,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val sv = ScrollView(this).apply { addView(box) }
         val d = darkDialog().setTitle("Speedometer Adjustment").setView(sv).create()
         d.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        d.show(); styleDark(d)
+        if (safeShow(d)) styleDark(d)
         bSave.setOnClickListener {
             val vals = fields.map { it.text.toString().trim().toIntOrNull() ?: 0 }
             prefs().edit().putString(if (mph) "spdAdjMph" else "spdAdjKmh", vals.joinToString(",")).apply()      // kept apart from the presets
@@ -8016,7 +8027,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val d = darkDialog().setTitle("Trip").setView(col)
             .setNeutralButton("Reset trip", null).setNegativeButton("Close", null).create()
         d.setOnDismissListener { tripDlgView = null }
-        d.show()
+        safeShow(d)
         d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
             pulse?.resetDrive(); Toast.makeText(this, "Trip reset", Toast.LENGTH_SHORT).show()
         }
@@ -8414,6 +8425,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         Thread { logLastExitsNow() }.also { it.isDaemon = true }.start()
     }
 
+    @androidx.annotation.RequiresApi(30) // only from logLastExits, which returns below API 30
     private fun logLastExitsNow() {
         try {
             val am = getSystemService(android.app.ActivityManager::class.java)

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedButton
@@ -123,7 +122,7 @@ fun CarProfilesSection(modifier: Modifier = Modifier) {
         })
     }
     deleting?.let { p ->
-        AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete \"${p.name}\"?") },
+        NovaAlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete \"${p.name}\"?") },
             confirmButton = { Button(onClick = {
                 scope.launch { withContext(Dispatchers.IO) { CarProfiles.delete(context, p.id) }; deleting = null }
             }) { Text("Delete") } },
@@ -215,7 +214,7 @@ private fun ProfileEditor(start: ProfileDraft, onDismiss: () -> Unit, onSave: (P
     val scope = rememberCoroutineScope()
     var d by remember { mutableStateOf(start) }
     var reading by remember { mutableStateOf(false) }
-    AlertDialog(
+    NovaAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (start.id == null) "New driver profile" else "Edit \"${start.name}\"") },
         text = {

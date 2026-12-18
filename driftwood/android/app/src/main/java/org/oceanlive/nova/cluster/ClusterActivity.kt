@@ -25,6 +25,7 @@ class ClusterActivity : ComponentActivity() {
             // one driver display at a time
             onCluster?.get()?.takeIf { it !== this && !it.isFinishing }?.finish()
             onCluster = WeakReference(this)
+            ClusterDisplay.launching.clear()   // arrived: a later refresh may launch again once this one closes
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -53,6 +54,7 @@ class ClusterActivity : ComponentActivity() {
         fun closeOnCluster() {
             onCluster?.get()?.finish()
             onCluster = null
+            ClusterDisplay.launching.clear()   // a launch on its way to a display that went away holds nothing back
         }
     }
 }

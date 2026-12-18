@@ -15,7 +15,7 @@ import android.content.pm.PackageManager
  *    the system partition changes and the app's data stays, so it is reversible.
  *  - [Command.BRING_BACK]: "pm unhide": shows that same app again.
  * Checked on the car: run through the bridge (system uid, not shell), an uninstall for the user answers "OK exit=0"
- * and then a NullPointerException (Android 9's PackageInstallerService gets no caller package for a non-shell uid)
+ * and then a NullPointerException (Android 8.1's (API 27) PackageInstallerService gets no caller package for a non-shell uid)
  * and changes nothing, while "pm hide" works. So "OK exit=0" alone never counts: only pm's own "new hidden state"
  * line does ([succeeded]), and an exception, "Error" or "Failure" line is shown as a failure.
  * Rules: never on the main thread, only in Park (the head unit's own gear; unknown is not Park), always after a

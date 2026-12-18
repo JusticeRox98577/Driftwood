@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -75,7 +74,7 @@ fun PairDialog(onClose: () -> Unit) {
         }
     }
 
-    AlertDialog(
+    NovaAlertDialog(
         onDismissRequest = onClose,
         confirmButton = { TextButton(onClick = onClose) { Text(if (done) "Done" else "Cancel") } },
         title = { Text("Pair a phone") },

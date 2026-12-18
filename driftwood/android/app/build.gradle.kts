@@ -36,7 +36,7 @@ android {
     defaultConfig {
         applicationId = "org.oceanlive.nova"
         // The SMARC module's Android (RK3568 BSP) is Android 11 or newer.
-        // ICC test builds pass -PnovaMinSdk=26 (the Ocean ICC runs Android 8.0).
+        // ICC test builds pass -PnovaMinSdk=26 (the Ocean ICC runs Android 8.1, API 27).
         minSdk = (project.findProperty("novaMinSdk") as String?)?.toInt() ?: 30
         targetSdk = 35
         // Version: a new versionName for each major update; BUILD_NUMBER counts the builds of that version from 1.

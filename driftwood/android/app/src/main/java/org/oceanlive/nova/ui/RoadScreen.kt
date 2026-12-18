@@ -233,7 +233,10 @@ object RoadText {
 fun rememberRoadScene(preview: RoadScene? = null): RoadScene {
     if (preview != null || LocalInspectionMode.current) return preview ?: RoadScene(Status.NO_BRIDGE)
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
+    // no polling in a safe start after repeated crashes (CrashGuard.kt) until the owner resumes
+    val paused by org.oceanlive.nova.SafeStart.pausedFlow.collectAsState()
+    DisposableEffect(lifecycle, paused) {
+        if (paused) return@DisposableEffect onDispose {}
         var handle: AutoCloseable? = null
         val watch = androidx.lifecycle.LifecycleEventObserver { _, e ->
             when (e) {

@@ -148,10 +148,11 @@ class BackButtonService : AccessibilityService() {
         refreshSwapButton()
         // Voice: the listening panel shows in this service's own window, over other apps and the driving lock
         // (ui/VoiceOverlay.kt); the mic button above Back starts a voice command. Only while voice is on (Settings, Voice).
-        org.oceanlive.nova.ui.VoiceOverlayWindow.install(this)
+        // (Both overlays wait in a safe start after repeated crashes, CrashGuard.kt: the home screen's notice resumes them.)
+        if (!org.oceanlive.nova.SafeStart.paused) org.oceanlive.nova.ui.VoiceOverlayWindow.install(this)
         refreshMicButton()
         // Quick settings over other apps: the thin strip along the top edge, pull down for the sheet (QuickStrip.kt)
-        QuickStrip.install(this)
+        if (!org.oceanlive.nova.SafeStart.paused) QuickStrip.install(this)
         // "Hey Nova" (opt-in, Settings, Voice): follows the screen, calls and other recorders; listens only when allowed.
         // (after the first frame: when it listens it loads the voice model, which the start doesn't need)
         val svc = this
@@ -358,9 +359,10 @@ class BackButtonService : AccessibilityService() {
         leaveCoastPlay()
         fiskerChosen = false
         novaAsked = true
+        // one launch per moment: a burst (Home tapped twice, the sheet's tab and the Home button) is one (NovaLaunch.kt)
         val i = packageManager.getLaunchIntentForPackage(packageName) ?: return
         i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        runCatching { startMain(i) }
+        NovaLaunch.start { startMain(i) }
     }
 
     private fun parked() = org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
@@ -906,6 +908,11 @@ class BackButtonService : AccessibilityService() {
             return
         }
         if (DriveOverlay.showing) { main.removeCallbacks(watchPark); main.postDelayed(watchPark, 1000); return }
+        if (org.oceanlive.nova.SafeStart.paused) {
+            if (overlayFailed != SAFE_START) DriveLog.add("-> Drive overlay: not up (safe start after repeated crashes)")
+            overlayFailed = SAFE_START
+            return
+        }
         DriveOverlay.show(this) { raiseButtons() }
         if (DriveOverlay.showing) { overlayFailed = null; DriveLog.add("-> Drive overlay: up") }
         else {
@@ -1177,6 +1184,19 @@ class BackButtonService : AccessibilityService() {
          */
         fun showNovaAnywhere(reason: String): Boolean = running?.get()?.let { s ->
             s.main.post { if (!s.destroyed) { if (s.drivingKnown()) s.showOverlay() else s.openNova(reason) } }; true } ?: false
+
+        /** Safe start ended (the home screen's Resume, CrashGuard.kt): the voice panel and quick settings strip come back. */
+        fun resumeAfterSafeStart() {
+            val s = running?.get() ?: return
+            s.main.post {
+                if (s.destroyed) return@post
+                runCatching { org.oceanlive.nova.ui.VoiceOverlayWindow.install(s) }
+                runCatching { QuickStrip.install(s) }
+                s.overlayFailed = null
+            }
+        }
+
+        private const val SAFE_START = "safe start"
 
         /** Whether the car's driving lock is in front (the quick settings strip stays off over it: QuickStrip.kt). */
         fun lockShowing(): Boolean = running?.get()?.let { s -> !s.destroyed && s.lockUp } ?: false

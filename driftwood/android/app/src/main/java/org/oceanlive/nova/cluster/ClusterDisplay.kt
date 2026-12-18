@@ -79,12 +79,43 @@ object ClusterDisplay {
         if (on) show(context, found!!.id) else ClusterActivity.closeOnCluster()
     }
 
+    /**
+     * Pure: the one launch on its way. [ClusterActivity.showing] only turns true in its onCreate, so a second refresh
+     * (the display listener, Driftwood's start) moments later would start another one, whose onCreate then finishes the
+     * first. Only a launch still pending (to the same display, started less than [windowMs] ago, its onCreate not yet
+     * run, the cluster not closed since) holds another back; nothing else is ever refused.
+     */
+    class PendingLaunch(private val windowMs: Long) {
+        private var at: Long? = null
+        private var display: Int = -1
+
+        @Synchronized fun pending(displayId: Int, now: Long): Boolean {
+            val t = at ?: return false
+            return displayId == display && now - t in 0 until windowMs
+        }
+
+        @Synchronized fun begin(displayId: Int, now: Long) { at = now; display = displayId }
+
+        /** The activity's onCreate ran, or the cluster was closed: nothing pending any more. */
+        @Synchronized fun clear() { at = null; display = -1 }
+    }
+
+    internal const val PENDING_MS = 3_000L
+    internal val launching = PendingLaunch(PENDING_MS)
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+
     private fun show(context: Context, displayId: Int) {
         if (ClusterActivity.showing) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (launching.pending(displayId, now)) return   // the one on its way shows it
+        launching.begin(displayId, now)
         val i = Intent(context, ClusterActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
-        runCatching { context.startActivity(i, options.toBundle()) }
+        if (runCatching { context.startActivity(i, options.toBundle()) }.isFailure) { launching.clear(); return }
+        // a launch that never arrived (the display went and came back while it was on its way): one more look after
+        val app = context.applicationContext ?: context
+        main.postDelayed({ if (!ClusterActivity.showing) runCatching { refresh(app) } }, PENDING_MS + 100)
     }
 
     /** Development: the cluster on the main screen (Settings, "Preview driver display"). */

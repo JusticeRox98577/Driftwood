@@ -86,12 +86,17 @@ class DogModeActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!DogMode.active) { finish(); return }
+        // Dog mode already over (or Android brought this screen back after Driftwood restarted): closes, but not from
+        // inside onCreate. On Android 8.1 (API 27, the head unit) finishing an activity before its launch completes can have the system drop it
+        // first, and the launch then fails in reportSizeConfigurations ("ActivityRecord not found"), ending Driftwood.
+        if (!DogMode.active) { finishAfterLaunch(); return }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // Full brightness while dog mode is on, so the message reads through the windows in daylight. This only
         // overrides this window; the screen's own brightness comes back as soon as dog mode closes.
         window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL }
-        runCatching { setShowWhenLocked(true) }
+        // setShowWhenLocked is API 27 (the head unit's 8.1); 8.0 takes the window flag
+        if (android.os.Build.VERSION.SDK_INT >= 27) runCatching { setShowWhenLocked(true) }
+        else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
@@ -119,6 +124,10 @@ class DogModeActivity : ComponentActivity() {
                 DogModeScreen(st, onExit = { DogMode.stop("held Exit") })
             }
         }
+    }
+
+    private fun finishAfterLaunch() {
+        window.decorView.post { if (!isFinishing && !isDestroyed) finish() }
     }
 
     /** The main screen closed some other way (the system, a task change): dog mode ends with it, climate untouched. */

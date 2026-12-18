@@ -118,7 +118,8 @@ object HomeRecovery {
         prefs(c).edit().putString(RAISED_BOOT, bootIdCached).apply()
         val i = c.packageManager.getLaunchIntentForPackage(c.packageName) ?: return false
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        val ok = runCatching { c.startActivity(i) }.isSuccess
+        // another launch of Driftwood a moment ago is already bringing it up (NovaLaunch.kt)
+        val ok = NovaLaunch.start(c, i)
         DriveLog.add("-> Driftwood to the front: setup not finished, $why" + if (ok) "" else " (didn't open)")
         return ok
     }

@@ -329,7 +329,7 @@ object QuickStrip {
             setViewTreeViewModelStoreOwner(o)
             setContent {
                 NovaTheme {
-                    CompositionLocalProvider(LocalHardware provides hardware) {
+                    CompositionLocalProvider(LocalHardware provides hardware, org.oceanlive.nova.ui.LocalDialogsAllowed provides false) {
                         QuickSettingsLive(c) { tab ->
                             OpenTab.flow.value = tab
                             BackButtonService.showNovaAnywhere("quick settings: ${tab.label}")

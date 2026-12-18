@@ -208,7 +208,9 @@ object DriveOverlay {
             setViewTreeSavedStateRegistryOwner(o)
             setViewTreeViewModelStoreOwner(o)
             setContent {
-                CompositionLocalProvider(LocalActivityResultRegistryOwner provides o, LocalOnBackPressedDispatcherOwner provides o) {
+                // no activity here: dialogs draw inline (ui/SafeDialogs.kt), a dialog window would be refused (BadTokenException)
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides o, LocalOnBackPressedDispatcherOwner provides o,
+                    org.oceanlive.nova.ui.LocalDialogsAllowed provides false) {
                     NovaTheme { NovaApp() }
                 }
             }

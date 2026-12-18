@@ -531,10 +531,9 @@ object VoiceActions {
     /** Brings Nova's main screen to the front on [tab] (its dock rules still apply: a hidden tab stays closed). */
     fun openTab(context: Context, tab: Tab, page: String? = null, dcFast: Boolean? = null) {
         VoiceNav.open(tab, page, dcFast)
-        runCatching {
-            context.startActivity(Intent(context, org.oceanlive.nova.ui.MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-        }
+        // (the tab request above still reaches a Driftwood already on its way to the front: NovaLaunch.kt)
+        org.oceanlive.nova.icc.NovaLaunch.start(context, Intent(context, org.oceanlive.nova.ui.MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }
 
     private fun openApp(context: Context, i: VoiceIntent.OpenApp): String {

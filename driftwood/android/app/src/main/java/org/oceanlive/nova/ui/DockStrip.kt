@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,7 +52,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -161,14 +159,6 @@ internal data class StripStates(val dnd: Boolean? = null, val driverDisplay: Boo
 internal fun readStates(c: Context) = StripStates(QuickControls.dndOn(c), QuickControls.driverDisplay(c),
     runCatching { org.oceanlive.nova.dashcam.DashcamSettings.enabled(c) }.getOrDefault(false))
 
-/**
- * Whether [c] is an activity's (Driftwood's own window), where a dialog can open. False in the floating Driftwood
- * window (icc/DriveOverlay.kt, an accessibility overlay built on the service): a dialog there has no window token
- * and Android refuses it (BadTokenException), so the strip uses Settings instead.
- */
-private fun hasActivity(c: Context): Boolean =
-    generateSequence(c) { (it as? android.content.ContextWrapper)?.baseContext }.take(20).any { it is android.app.Activity }
-
 /** An app's name for its shortcut (the end of the package name if it can't be read). */
 @Composable
 private fun appName(pkg: String?): String {
@@ -226,7 +216,8 @@ internal fun DockStrip(c: DockColours, slots: Int, across: Boolean, modifier: Mo
     val lookMode by org.oceanlive.nova.nav.map.MapTheme.mode.collectAsState()
     val look = QuickControls.lookOf(lookMode)
     var states by remember { mutableStateOf(StripStates()) }
-    val dialogs = preview || remember(context) { hasActivity(context) }
+    // a dialog only in Driftwood's own activity (ui/SafeDialogs.kt); the floating Driftwood (icc/DriveOverlay.kt) uses Settings
+    val dialogs = dialogsAllowed()
     if (!preview) LaunchedEffect(page, shortcuts) {
         if (page != 1) return@LaunchedEffect
         while (true) {
@@ -265,7 +256,7 @@ internal fun DockStrip(c: DockColours, slots: Int, across: Boolean, modifier: Mo
     fun auto() = StripActions.auto(host, parked)
     fun run(s: Shortcut) { states = StripActions.run(host, s, parked, state.vehicle, look, states) }
 
-    if (picker && dialogs) Dialog(onDismissRequest = { picker = false }) {
+    if (picker && dialogs) NovaDialog(onDismissRequest = { picker = false }) {
         val pal = LocalNovaLook.current.palette
         Column(Modifier.background(pal.deep.copy(alpha = 1f), rounded(28.dp)).padding(22.dp).heightIn(max = 620.dp)) {
             Text("Dock shortcuts", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = pal.ink)
@@ -273,7 +264,7 @@ internal fun DockStrip(c: DockColours, slots: Int, across: Boolean, modifier: Mo
             ChoiceChip("Done", on = true, Modifier.padding(top = 12.dp)) { picker = false }
         }
     }
-    if (teach && dialogs) AlertDialog(
+    if (teach && dialogs) NovaAlertDialog(
         onDismissRequest = { teach = false },
         title = { Text("Teach Driftwood AUTO first") },
         text = {
@@ -489,7 +480,7 @@ internal fun openDriftwoodAt(c: Context, tab: Tab, focus: String?) {
     OpenTab.flow.value = tab
     if (BackButtonService.showNovaAnywhere("climate display strip")) return
     val i = c.packageManager.getLaunchIntentForPackage(c.packageName) ?: return
-    startOnMainDisplay(c, i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+    org.oceanlive.nova.icc.NovaLaunch.start(c, i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT), mainDisplay = true)
 }
 
 /**

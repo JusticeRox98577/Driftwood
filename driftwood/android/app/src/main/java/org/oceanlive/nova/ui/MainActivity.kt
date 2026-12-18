@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
             org.oceanlive.nova.icc.DriveSide.init(this)
             // Nova's turn-by-turn on the car's own driver display (clears a turn left by a Nova that died mid-trip)
             org.oceanlive.nova.icc.IccClusterNav.init(this)
+            // (also in a safe start after repeated crashes: it is the car's only climate strip, CrashGuard.kt)
             org.oceanlive.nova.icc.ClimateOverlay.start(this)
             // driver profiles' auto-apply on key fob (icc/CarProfiles.kt): reads the car only while a profile has it on
             org.oceanlive.nova.icc.CarProfiles.startWatch(this)
@@ -300,6 +301,8 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                 }
             }
             ToastBar(toast, Modifier.align(Alignment.TopCenter))
+            // Safe start after repeated crashes (CrashGuard.kt): what is paused, and Resume
+            SafeStartNotice(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 72.dp))
             // The 12 V battery guard's alerts: a toast and the Home card's highlight, once per worse grade.
             V12AlertHost()
             // Downloads and installs (update/InstallCenter.kt), on every tab and in the driving overlay; below the top bar,

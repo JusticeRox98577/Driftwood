@@ -22,7 +22,7 @@ class UpdatedReceiver : BroadcastReceiver() {
         // CoastPlay in front (Nova updated while it was open): stay behind it, or Nova takes the input focus
         if (!CoastPlaySwap.novaMayTakeFront(BackButtonService.lastFront(context))) return
         context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-            runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }
+            NovaLaunch.start(context, it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
         }
     }
 }

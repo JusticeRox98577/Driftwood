@@ -15,6 +15,16 @@
         <item name="android:statusBarColor">#FF000000</item>
         <item name="android:navigationBarColor">#FF000000</item>
     </style>
+    <!-- Driftwood's own activity (ui/MainActivity.kt): its starting window, which Android shows on every launch and
+         relaunch before onCreate (after a crash, a restart, a turn of the screen), is the dark night ground in every
+         look, so a relaunch never flashes near-white Shell over the car's dark screen. onCreate then paints the window
+         in the chosen look (Themes.paint) and Compose draws the day or night content as before. -->
+    <style name="Theme.Nova.Start" parent="Theme.Nova">
+        <item name="android:windowBackground">@color/nova_start</item>
+        <item name="android:statusBarColor">@color/nova_start</item>
+        <item name="android:navigationBarColor">@color/nova_start</item>
+    </style>
+    <color name="nova_start">#FF062A3A</color>
     <!-- Driftwood by day: Shell (docs/brand-driftwood.md). -->
     <color name="nova_ground">#FFFBF4E6</color>
 </resources>

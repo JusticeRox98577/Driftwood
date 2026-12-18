@@ -704,7 +704,7 @@ object VoiceOverlayWindow {
             setViewTreeLifecycleOwner(o)
             setViewTreeSavedStateRegistryOwner(o)
             setViewTreeViewModelStoreOwner(o)
-            setContent { NovaTheme { VoicePanelContent() } }
+            setContent { NovaTheme { androidx.compose.runtime.CompositionLocalProvider(LocalDialogsAllowed provides false) { VoicePanelContent() } } }
         }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
