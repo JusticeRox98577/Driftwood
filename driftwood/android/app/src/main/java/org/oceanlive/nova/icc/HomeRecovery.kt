@@ -118,8 +118,9 @@ object HomeRecovery {
         prefs(c).edit().putString(RAISED_BOOT, bootIdCached).apply()
         val i = c.packageManager.getLaunchIntentForPackage(c.packageName) ?: return false
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        // another launch of Driftwood a moment ago is already bringing it up (NovaLaunch.kt)
-        val ok = NovaLaunch.start(c, i)
+        // an automatic raise: through the one arbiter (NovaLaunch.auto, HomeArbiter.kt), which never raises Driftwood
+        // over a default home that isn't Driftwood (Fisker's app sends the car "home" again at once: the screen strobed)
+        val ok = NovaLaunch.auto(c, i, "setup not finished, $why")
         DriveLog.add("-> Driftwood to the front: setup not finished, $why" + if (ok) "" else " (didn't open)")
         return ok
     }

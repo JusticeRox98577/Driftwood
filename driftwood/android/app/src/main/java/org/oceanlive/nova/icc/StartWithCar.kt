@@ -340,7 +340,7 @@ object StartWithCar {
                 if (!BackButtonService.showNova("start with the car done")) {
                     val i = c.packageManager.getLaunchIntentForPackage(c.packageName)
                         ?.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                    if (i != null) NovaLaunch.start(c, i, mainDisplay = true)
+                    if (i != null) NovaLaunch.auto(c, i, "start with the car done", mainDisplay = true)
                 }
                 true
             }

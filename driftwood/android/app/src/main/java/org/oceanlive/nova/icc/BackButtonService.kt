@@ -127,6 +127,7 @@ class BackButtonService : AccessibilityService() {
         DriveLog.init(this)
         DriveLog.add("Nova buttons service started")
         DriveOverlay.needsActivity = { main.post { pauseAlwaysForActivity() } }
+        NovaLaunch.refreshHome(this)   // who the default home is, read before the first window change (off the main thread)
         // Android restarted this service (a Nova update, a crash): what was in front is still in front
         alwaysFrontOk = getSharedPreferences("back_button", MODE_PRIVATE).let { p ->
             if (p.getString("alwaysFrontBootId", null) == bootId() && p.contains("alwaysFront")) p.getBoolean("alwaysFront", true) else null
@@ -331,11 +332,12 @@ class BackButtonService : AccessibilityService() {
             before == FISKER && (fiskerChosen || floating() || !DriveOverlay.replacesHome(this)) ->
                 if (openedPanel && fiskerActive) { performGlobalAction(GLOBAL_ACTION_BACK); "Back (Fisker's screen was in front)" }
                 else "Fisker's screen stays"
-            before == null || before == packageName || before == FISKER -> { openNova("climate AUTO done"); "Driftwood" }
+            before == null || before == packageName || before == FISKER ->
+                if (openNova("climate AUTO done", auto = true)) "Driftwood" else "Fisker's screen stays (Driftwood isn't the home screen)"
             else -> {
                 val i = packageManager.getLaunchIntentForPackage(before)
                 if (i != null && runCatching { startMain(i) }.isSuccess) "back to $before"
-                else { openNova("climate AUTO done, $before didn't open"); "Driftwood ($before didn't open)" }
+                else { openNova("climate AUTO done, $before didn't open", auto = true); "Driftwood ($before didn't open)" }
             }
         }
     }
@@ -353,16 +355,30 @@ class BackButtonService : AccessibilityService() {
         }, delay)
     }
 
-    private fun openNova(reason: String) {
+    /**
+     * Nova's main screen to the front. [auto]: nobody tapped anything (Fisker's home came up by itself, back in Park,
+     * after an automation, a rotation wait): it goes only if NovaLaunch's arbiter agrees (Driftwood is the default
+     * home, no home fight going on; HomeArbiter.kt), and nothing else changes when it doesn't. The owner's own taps
+     * (Home button, swap, quick settings) always go. Returns whether Nova is coming up.
+     */
+    private fun openNova(reason: String, auto: Boolean = false): Boolean {
+        val i = packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        if (auto) {
+            // one gate for every automatic raise: never fights a default home that isn't Driftwood (NovaLaunch.auto)
+            return NovaLaunch.auto(this, reason) { prepareNova(reason); startMain(i) }
+        }
+        prepareNova(reason)
+        // one launch per moment: a burst (Home tapped twice, the sheet's tab and the Home button) is one (NovaLaunch.kt)
+        return NovaLaunch.start { startMain(i) }
+    }
+
+    private fun prepareNova(reason: String) {
         android.util.Log.i("NovaFront", "Nova to the front: $reason (last in front: $lastPkg)")
         DriveLog.add("-> Nova to the front: $reason")
         leaveCoastPlay()
         fiskerChosen = false
         novaAsked = true
-        // one launch per moment: a burst (Home tapped twice, the sheet's tab and the Home button) is one (NovaLaunch.kt)
-        val i = packageManager.getLaunchIntentForPackage(packageName) ?: return
-        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-        NovaLaunch.start { startMain(i) }
     }
 
     private fun parked() = org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
@@ -745,7 +761,7 @@ class BackButtonService : AccessibilityService() {
     private val fiskerOverCoast = Runnable {
         if (!coastChosen) return@Runnable
         if (!parked()) { if (coastCanDrive()) { if (!coastShowing && showPending == 0) coastWindow() } else { leaveCoastPlay(); showOverlay() } }
-        else { leaveCoastPlay(); if (DriveOverlay.replacesHome(this)) openNova("Home over CoastPlay in Park") }
+        else { leaveCoastPlay(); if (DriveOverlay.replacesHome(this)) openNova("Home over CoastPlay in Park", auto = true) }
     }
 
     /** Keeps Nova on screen when the car's driving lock covers it (DriveOverlay.kt). */
@@ -768,6 +784,9 @@ class BackButtonService : AccessibilityService() {
         // climate AUTO is pressing through Fisker's app: no unasked-home, bounce or overlay reaction to its windows
         // (the driving lock still counts: leaving Park stops the run, and the overlay logic takes over after it)
         if (ClimateAutoOnStart.busy() && !DriveOverlay.isDrivingLock(cls)) return
+        // the home-fight detector (NovaLaunch / HomeArbiter.kt): which real screen is in front now, before any reaction
+        // below raises Driftwood again (an automatic raise that keeps losing the front pauses them all for 2 minutes)
+        if (DriveOverlay.endsOverlay(pkg, cls, imes, type)) NovaLaunch.onFront(pkg == packageName && cls?.contains("MainActivity") == true)
         val alwaysFront = DriveOverlay.alwaysFront(pkg, cls, packageName, imes, type)
         if (alwaysFront != null && alwaysFront != alwaysFrontOk) {
             alwaysFrontOk = alwaysFront
@@ -827,7 +846,7 @@ class BackButtonService : AccessibilityService() {
                 // From Nova, this is the strip's Home button: holding it rotates the screen in Fisker's app, so wait
                 // for that; at car start (nothing in front yet) Nova takes over at once
                 DriveOverlay.HomeReaction.WAIT_ROTATION -> waitForRotation()
-                DriveOverlay.HomeReaction.OPEN_NOVA -> openNova("Fisker home unasked" + if (parked) " in Park" else " (gear ${gearNow()})")
+                DriveOverlay.HomeReaction.OPEN_NOVA -> openNova("Fisker home unasked" + if (parked) " in Park" else " (gear ${gearNow()})", auto = true)
                 DriveOverlay.HomeReaction.NONE -> {}
             }
         } else if (DriveOverlay.showing && (if (floating()) alwaysFront == false else DriveOverlay.endsOverlay(pkg, cls, imes, type))) {
@@ -892,7 +911,7 @@ class BackButtonService : AccessibilityService() {
                 val now = android.os.SystemClock.elapsedRealtime()
                 val l = landscapeNow()
                 if (l != last) { rotated = true; changedAt = now; last = l }
-                if (DriveOverlay.homeWaitDone(now - start, rotated, now - changedAt)) { openNova("after Home rotation"); return }
+                if (DriveOverlay.homeWaitDone(now - start, rotated, now - changedAt)) { openNova("after Home rotation", auto = true); return }
                 main.postDelayed(this, 500)
             }
         }
@@ -949,7 +968,8 @@ class BackButtonService : AccessibilityService() {
                 DriveOverlay.hide(this@BackButtonService)
                 return
             }
-            openNova("parked after driving")
+            // Driftwood not the default home (or a home fight): the overlay goes, the home screen underneath shows
+            if (!openNova("parked after driving", auto = true)) DriveOverlay.hide(this@BackButtonService)
         }
     }
 
@@ -1176,7 +1196,7 @@ class BackButtonService : AccessibilityService() {
         }
 
         /** Nova back to the front (the phone is paired). */
-        fun showNova(reason: String): Boolean = running?.get()?.let { s -> s.main.post { s.openNova(reason) }; true } ?: false
+        fun showNova(reason: String): Boolean = running?.get()?.let { s -> s.main.post { s.openNova(reason, auto = true) }; true } ?: false
 
         /**
          * Nova to the front from the quick settings sheet over another app: the app in Park (or with the gear unknown),

@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
             // Chores wait, spread over the first minutes: the car's own software loads on the same chip when it starts.
             StartupChores.schedule(this)
         }
+        noteHomeIntent(intent)
         setContent { NovaTheme { WindowFollowsLook(window); NovaApp() } }
         org.oceanlive.nova.perf.Perf.createEnded(this)
     }
@@ -123,6 +124,21 @@ class MainActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
     private var icc: Boolean? = null
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        noteHomeIntent(intent)
+    }
+
+    /**
+     * Started by Android's HOME (Home pressed and Driftwood picked in the chooser, or Driftwood is the default home):
+     * automatic raises may go (icc/NovaLaunch.auto). Driftwood's own launches use the launcher intent, never HOME.
+     */
+    private fun noteHomeIntent(i: android.content.Intent?) {
+        if (i?.hasCategory(android.content.Intent.CATEGORY_HOME) == true)
+            runCatching { org.oceanlive.nova.icc.NovaLaunch.homeIntentArrived(this) }
+    }
 
     /** Any touch on Nova's screen (Nova's restart after a compile waits for a quiet screen, icc/Grants.kt). */
     override fun onUserInteraction() {
@@ -172,6 +188,8 @@ class MainActivity : ComponentActivity() {
             // HomeRecovery brings an existing Driftwood back to the front, where onCreate doesn't run). Nothing once
             // the tour is done or Driftwood is home (icc/HomeRecovery.kt).
             runCatching { org.oceanlive.nova.icc.HomeRecovery.claimOnOpen(this) }
+            // who the default home is now (the owner may just have picked one): read off the main thread
+            runCatching { org.oceanlive.nova.icc.NovaLaunch.refreshHome(this) }
         }
     }
 }
@@ -321,6 +339,11 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
             if (platform == org.oceanlive.nova.Platform.ICC) {
                 val tour by Tour.flow(context).collectAsState()
                 if (tour == true) Onboarding(onDone = { Tour.finish(context) })
+                // Fisker's home (or nobody yet) is the default home: once, how to make it Driftwood (HomeHint.kt). Only
+                // in the real Driftwood the owner opened, never in the floating window (no dialogs there either).
+                if (LocalDialogsAllowed.current && !LocalInspectionMode.current)
+                    HomeHint(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 110.dp), icc = true,
+                        tourShowing = tour == true)
             }
             // The owner's test build on a car that isn't his (the update server says so): the move to public Nova, in Park only.
             if (!LocalInspectionMode.current) org.oceanlive.nova.handover.SwitchCardHost()
