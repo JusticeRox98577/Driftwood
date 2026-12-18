@@ -445,6 +445,7 @@ private fun iconOf(id: QsTileId, look: QsLook): NovaIcon = when (id) {
     QsTileId.LOOK -> when (look) { QsLook.DAY -> NovaIcon.SUN; QsLook.NIGHT -> NovaIcon.MOON; QsLook.AUTO -> NovaIcon.DAY_NIGHT }
     QsTileId.CAR_DATA -> NovaIcon.PULSE
     QsTileId.DRIVER_DISPLAY -> NovaIcon.SCREEN
+    QsTileId.CLIMATE_BAR -> NovaIcon.CLIMATE
     QsTileId.SETTINGS -> NovaIcon.TUNE
     QsTileId.HOME -> NovaIcon.HOME
 }
@@ -567,6 +568,10 @@ fun rememberQuickSnapshot(): QsSnapshot {
     val look by org.oceanlive.nova.nav.map.MapTheme.mode.collectAsState()
     val f = cabinFahrenheit()
     var sys by remember { mutableStateOf<Sys?>(null) }
+    // the climate display's bar (icc/ClimateBar.kt): the choice and Fisker's launcher as last read, safe start
+    val barChoice by org.oceanlive.nova.icc.ClimateOverlay.choice(context).collectAsState()
+    val fiskerLauncher by org.oceanlive.nova.icc.ClimateOverlay.launcher.collectAsState()
+    val safeStart by org.oceanlive.nova.SafeStart.pausedFlow.collectAsState()
     LaunchedEffect(Unit) {
         org.oceanlive.nova.nav.map.MapTheme.load(context)
         org.oceanlive.nova.media.BtDevices.start(context)
@@ -586,6 +591,9 @@ fun rememberQuickSnapshot(): QsSnapshot {
                 org.oceanlive.nova.Source.NOVA -> "Driftwood hardware"
             },
             driverDisplay = sy?.driverDisplay,
+            // only where there is a climate display (the ICC's display 1)
+            climateBar = if (sy?.climateDisplay != true) null
+                else org.oceanlive.nova.icc.ClimateBar.decide(barChoice, fiskerLauncher, sy.climateStrip, safeStart),
         ),
         brightness = sy?.brightness, canBrightness = sy?.canBrightness == true, volume = sy?.volume,
         brightnessAuto = sy?.brightnessAuto == true, canAutoBrightness = sy?.canAutoBrightness == true,
@@ -597,13 +605,19 @@ fun rememberQuickSnapshot(): QsSnapshot {
 /** The system's side, read off the main thread. */
 private data class Sys(val wifiOn: Boolean?, val wifiNet: String?, val btOn: Boolean?, val dnd: Boolean?, val brightness: Float?,
                        val canBrightness: Boolean, val volume: Float?, val driverDisplay: Boolean?,
-                       val brightnessAuto: Boolean = false, val canAutoBrightness: Boolean = false) {
+                       val brightnessAuto: Boolean = false, val canAutoBrightness: Boolean = false,
+                       val climateDisplay: Boolean = false, val climateStrip: Boolean = false) {
     companion object {
-        fun read(c: android.content.Context) = Sys(
-            QuickControls.wifiOn(c), QuickControls.wifiNetwork(c), QuickControls.bluetoothOn(), QuickControls.dndOn(c),
-            QuickControls.brightness(c), QuickControls.canSetBrightness(c), QuickControls.volume(c), QuickControls.driverDisplay(c),
-            QuickControls.brightnessAuto(c) == true, QuickControls.canRestoreAutoBrightness(c),
-        )
+        fun read(c: android.content.Context): Sys {
+            val icc = runCatching { org.oceanlive.nova.Platform.isIcc(c) }.getOrDefault(false)
+            return Sys(
+                QuickControls.wifiOn(c), QuickControls.wifiNetwork(c), QuickControls.bluetoothOn(), QuickControls.dndOn(c),
+                QuickControls.brightness(c), QuickControls.canSetBrightness(c), QuickControls.volume(c), QuickControls.driverDisplay(c),
+                QuickControls.brightnessAuto(c) == true, QuickControls.canRestoreAutoBrightness(c),
+                climateDisplay = icc && org.oceanlive.nova.icc.ClimateOverlay.hasDisplay(c),
+                climateStrip = icc && org.oceanlive.nova.icc.ClimateOverlay.enabled(c),
+            )
+        }
     }
 }
 
@@ -616,11 +630,18 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var btDetail by remember { mutableStateOf(false) }
+    // the climate bar's two choices (a long press on its tile, or a tap while Fisker's bar isn't available)
+    var barDetail by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf<String?>(null) }
     // Wi-Fi and Bluetooth off take a second tap (QsConfirm)
     val confirm = remember { QsConfirm() }
     var armed by remember { mutableStateOf<QsTileId?>(null) }
-    LaunchedEffect(c.open) { if (!c.open) { btDetail = false; hint = null; confirm.reset(); armed = null } }
+    LaunchedEffect(c.open) {
+        if (!c.open) { btDetail = false; barDetail = false; hint = null; confirm.reset(); armed = null }
+        // Fisker's launcher read afresh each time the sheet opens (off the main thread; it can change in Settings, or
+        // an early read at boot may have failed), so the "Climate bar" tile never goes by a stale state
+        else if (org.oceanlive.nova.Platform.isIcc(context)) org.oceanlive.nova.icc.ClimateOverlay.refreshLauncher(context)
+    }
     LaunchedEffect(hint) { if (hint != null) { delay(QsConfirm.WINDOW_MS); hint = null } }
     LaunchedEffect(armed) {
         if (armed != null) { delay(QsConfirm.WINDOW_MS + 50); if (confirm.expire(android.os.SystemClock.uptimeMillis())) armed = null }
@@ -643,6 +664,15 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
                 if (go == QsConfirm.Do.SWITCH) when (id) {
                     QsTileId.WIFI -> s.inputs.wifiOn?.let { on -> scope.launch(Dispatchers.IO) { QuickControls.setWifi(context, !on) } }
                     QsTileId.BLUETOOTH -> s.inputs.bluetoothOn?.let { on -> if (!QuickControls.setBluetooth(!on)) hint = "Bluetooth didn't switch. Try the car's own settings." }
+                    // one tap swaps the bars; otherwise it says why (icc/ClimateBar.kt)
+                    QsTileId.CLIMATE_BAR -> s.inputs.climateBar?.let { d ->
+                        when (org.oceanlive.nova.icc.ClimateBar.tap(d)) {
+                            org.oceanlive.nova.icc.ClimateBar.Tap.SWAP -> QsTileActions.run(context, id, s.inputs) { t, focus -> go(t, focus) }
+                            org.oceanlive.nova.icc.ClimateBar.Tap.OPEN_SETTINGS -> go(Tab.SETTINGS, org.oceanlive.nova.icc.ClimateBar.SETTINGS_GROUP)
+                            org.oceanlive.nova.icc.ClimateBar.Tap.SHOW_CHOICES -> barDetail = true
+                            org.oceanlive.nova.icc.ClimateBar.Tap.PAUSED -> hint = org.oceanlive.nova.icc.ClimateBar.SAFE_START_NOTE
+                        }
+                    }
                     // the rest are shared with the dock strip's shortcuts (ui/DockStrip.kt)
                     else -> QsTileActions.run(context, id, s.inputs) { t, focus -> go(t, focus) }
                 }
@@ -655,6 +685,7 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
                         context.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                     QsTileId.BLUETOOTH -> btDetail = true
+                    QsTileId.CLIMATE_BAR -> barDetail = true
                     else -> {}
                 }
             },
@@ -667,13 +698,76 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
             },
             dismissNote = { key -> QuickNotes.dismiss(key) },
         )
-        QuickSheet(s, act, detail = if (!btDetail) null else ({
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ChoiceChip("‹  Back to quick settings", on = false) { btDetail = false }
-                // "Forget" waits for Park: one touch on the move must not unpair the driver's phone
-                BluetoothPanel(Modifier.fillMaxWidth(), forgetInPark = s.driving)
+        val bar = s.inputs.climateBar
+        QuickSheet(s, act, detail = when {
+            btDetail -> ({
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ChoiceChip("‹  Back to quick settings", on = false) { btDetail = false }
+                    // "Forget" waits for Park: one touch on the move must not unpair the driver's phone
+                    BluetoothPanel(Modifier.fillMaxWidth(), forgetInPark = s.driving)
+                }
+            })
+            barDetail && bar != null -> ({
+                ClimateBarChoices(bar, onBack = { barDetail = false }) { ch ->
+                    org.oceanlive.nova.icc.ClimateOverlay.setChoice(context, ch)
+                }
+            })
+            else -> null
+        }, hint = hint)
+    }
+}
+
+/**
+ * The climate bar's two choices, each a big row: Driftwood's own bar and Fisker's. Fisker's is dimmed and can't be
+ * picked while its launcher is hidden or not there, with [ClimateBar.FISKER_UNAVAILABLE] under it; in a safe start or
+ * with Driftwood's strip off neither can be picked (icc/ClimateBar.kt).
+ */
+@Composable
+private fun ClimateBarChoices(d: org.oceanlive.nova.icc.ClimateBar.Decision, onBack: () -> Unit,
+                              onPick: (org.oceanlive.nova.icc.ClimateBar.Choice) -> Unit) {
+    val col = qsColours()
+    val shape = rounded(LocalNovaLook.current.corner(24.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ChoiceChip("‹  Back to quick settings", on = false, onClick = onBack)
+        Text("Climate bar", fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Body, color = col.ink,
+            modifier = Modifier.semantics { heading() })
+        for (ch in org.oceanlive.nova.icc.ClimateBar.Choice.entries) {
+            val fisker = ch == org.oceanlive.nova.icc.ClimateBar.Choice.FISKER
+            val enabled = d.canChange && (!fisker || d.fiskerSelectable)
+            val lit = when (d.shown) {
+                org.oceanlive.nova.icc.ClimateBar.Shown.FISKER -> fisker
+                org.oceanlive.nova.icc.ClimateBar.Shown.DRIFTWOOD -> !fisker
+                org.oceanlive.nova.icc.ClimateBar.Shown.OFF -> false
             }
-        }), hint = hint)
+            val sub = when {
+                fisker && d.note != null -> d.note
+                fisker -> "Fisker's own climate strip"
+                else -> "Driftwood's three pages: climate, heat, air"
+            }
+            Row(Modifier.fillMaxWidth().heightIn(min = 88.dp).clip(shape).background(if (lit) col.on else col.card, shape)
+                .then(if (!lit) Modifier.edge(1.dp, col.edge, shape) else Modifier)
+                .alpha(if (enabled || lit) 1f else .5f)
+                .then(if (enabled) Modifier.clickable { onPick(ch) } else Modifier)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "${ch.label} climate bar, $sub"
+                    role = Role.RadioButton
+                    stateDescription = if (lit) "Selected" else if (enabled) "Not selected" else "Unavailable"
+                }
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                val fg = if (lit) col.onText else col.ink
+                Column(Modifier.weight(1f)) {
+                    Text("${ch.label} bar", fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Body, color = fg, maxLines = 1)
+                    Text(sub, fontFamily = Body, fontSize = NovaType.Secondary, color = if (lit) fg else col.muted, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        when {
+            d.shown == org.oceanlive.nova.icc.ClimateBar.Shown.OFF -> Text("Driftwood's climate strip is off (Settings, " +
+                "${org.oceanlive.nova.icc.ClimateBar.SETTINGS_GROUP}).", fontFamily = Body, fontSize = NovaType.Secondary, color = col.ink)
+            d.safeStart -> Text(org.oceanlive.nova.icc.ClimateBar.SAFE_START_NOTE + ".", fontFamily = Body, fontSize = NovaType.Secondary, color = col.ink)
+        }
     }
 }
 
@@ -688,6 +782,9 @@ object QsTileActions {
         QsTileId.DND -> i.dndOn?.let { QuickControls.setDnd(context, !it); true } ?: false
         QsTileId.LOOK -> { QuickControls.setLook(context, i.look.next()); true }
         QsTileId.DRIVER_DISPLAY -> i.driverDisplay?.let { QuickControls.setDriverDisplay(context, !it); true } ?: false
+        // swaps Driftwood's climate bar and Fisker's when both can show (icc/ClimateBar.kt); false otherwise
+        QsTileId.CLIMATE_BAR -> i.climateBar?.takeIf { org.oceanlive.nova.icc.ClimateBar.tap(it) == org.oceanlive.nova.icc.ClimateBar.Tap.SWAP }
+            ?.let { org.oceanlive.nova.icc.ClimateOverlay.setChoice(context, org.oceanlive.nova.icc.ClimateBar.swapped(it)); true } ?: false
         QsTileId.CAR_DATA -> { go(Tab.SETTINGS, "Car data"); true }
         QsTileId.SETTINGS -> { go(Tab.SETTINGS, null); true }
         QsTileId.HOME -> { go(Tab.HOME, null); true }
@@ -746,7 +843,9 @@ fun QuickSettingsSettings(icc: Boolean) {
         }
     }
     row("Swipe down for quick settings", "Pull down from the very top of the screen for Wi-Fi, Bluetooth, brightness, volume, " +
-        "day or night and more. Big buttons, fine while driving.", swipe) { QuickSettingsPrefs.setSwipe(context, it) }
+        "day or night and more. Big buttons, fine while driving." +
+        (if (icc) " Its Climate bar tile swaps the climate display between Driftwood's bar and Fisker's own (while Fisker's " +
+            "launcher is there; hold it for both choices)." else ""), swipe) { QuickSettingsPrefs.setSwipe(context, it) }
     if (icc) row("Over other apps", "The same swipe over maps, music and other apps, through Driftwood's buttons service " +
         "(Accessibility). Pull from the middle of the top edge. Taps there still reach the app, a moment late. " +
         "Not over CoastPlay: CarPlay and Android Auto keep every touch.", over, enabled = swipe) {

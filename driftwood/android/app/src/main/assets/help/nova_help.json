@@ -158,6 +158,7 @@
       "Pull down from the very top of the screen for quick settings, like a phone's: Wi-Fi, Bluetooth, brightness, media volume, day or night, Settings and Home, with the clock, outside temperature, charge and 12 V battery at the top.",
       "Drag it back up, tap outside it, or press Back to close it. Look for the small pill at the top middle.",
       "Turning Wi-Fi or Bluetooth off takes a second tap, so calls, phone audio and the hotspot's internet don't stop by accident. Hold Wi-Fi or Bluetooth for more.",
+      "On the car, Climate bar swaps the climate display between Driftwood's bar and Fisker's own climate strip; hold it for both choices. Fisker's is there only while Fisker's launcher isn't hidden; otherwise Driftwood's stays.",
       "Over other apps (maps, music) only the middle of the top edge works, and a tap that starts right there reaches the app a moment late. Not over CoastPlay: CarPlay and Android Auto keep every touch.",
       "Turn it off, or off over other apps, in Settings → Quick settings."
      ],
@@ -778,7 +779,7 @@
      "id": "driftwood-s-climate-strip",
      "title": "Driftwood's climate strip",
      "lines": [
-      "Driftwood's own strip sits over Fisker's on the climate display, with Link, A/C, Front, Rear, Mute and Passenger. The swap button in the middle switches between Driftwood's strip and Fisker's. Swipe Driftwood's strip left, or tap More beside the swap button, for its second page: AUTO and your shortcuts (Settings → Dock shortcuts); swipe right or tap Climate to come back. AUTO and FiPilot work in Park only. Driftwood's strip doesn't show temperature or fan; swap to Fisker's to see them. Turn it off in Settings → Driftwood while driving → Driftwood climate strip."
+      "Driftwood's own strip is on the climate display, with three pages (Climate, Heat, Air): swipe it left or right. To switch to Fisker's own climate strip, swipe down from the top for quick settings and tap Climate bar (only while Fisker's launcher isn't hidden). Turn Driftwood's strip off in Settings → Driftwood while driving → Driftwood climate strip."
      ],
      "actions": [
       {

@@ -103,7 +103,7 @@ private val STEPS = listOf(
     ), listOf(Check("Voice installed", Setup::voiceInstalled, fix = { c, p -> Setup.installVoice(c, p) }, fixLabel = "Install the voice"))),
     Step("Climate strip", listOf(
         "The thin strip at the bottom of the screen is the climate bar. Driftwood can show its own there.",
-        "Tap the swap button in the middle of the strip to switch between Driftwood's and Fisker's. The swap button stays on both.",
+        "To switch between Driftwood's and Fisker's, swipe down from the top for quick settings and tap Climate bar.",
         "Temperature, fan, volume and the Home button below the screen are physical buttons and keep working as always.",
         "The full climate controls are on Driftwood's Climate tab.",
     )),

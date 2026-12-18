@@ -211,6 +211,8 @@ Built on that:
   visible 66 px band: Link · A/C · Front · **⇄ swap** · Rear · Mute · Passenger. Each button lets touches through
   for a moment and presses Fisker's button underneath. **Swap** goes to Fisker's strip, where a **small swap button
   stays in the middle** to come back. Mode is remembered. Confirmed working on the car.
+  (Since the climate bar redesign the strip has no swap button: quick settings' **Climate bar** tile swaps Driftwood's
+  bar and Fisker's, `icc/ClimateBar.kt`; Fisker's only while its launcher is installed and shown, else Driftwood's stays.)
 - **Climate tab** in the dock (big tiles) and a **Climate card** on the Car screen.
 
 ### 4.7 Look and feel
@@ -358,7 +360,7 @@ App (`android/app/src/main/java/org/oceanlive/nova/`):
 | `icc/AppUpdates.kt`, `update/Updater.kt` | OTA |
 | `icc/AppLibrary.kt`, `icc/AppInstaller.kt`, `icc/Store.kt` | Apps |
 | `icc/BackButtonService.kt`, `icc/DriveOverlay.kt` | Floating buttons, Nova in Drive, Fisker/Nova switching |
-| `icc/ClimateStrip.kt`, `icc/ClimateOverlay.kt` | Climate strip touches, Nova's strip and swap |
+| `icc/ClimateStrip.kt`, `icc/ClimateOverlay.kt`, `icc/ClimateBar.kt` | Climate strip touches, Nova's strip, the Climate bar choice |
 | `icc/AlexaCarControl.kt`, `icc/FiskerCarControl.kt` | The closed Alexa route and its check |
 | `icc/CarProbe.kt`, `icc/ScreenTest.kt`, `icc/StreamTestActivity.kt` | Checks and tests |
 | `media/Media.kt`, `media/BluetoothAudio.kt`, `media/BtDevices.kt`, `media/ArtLookup.kt` | Media and Bluetooth |

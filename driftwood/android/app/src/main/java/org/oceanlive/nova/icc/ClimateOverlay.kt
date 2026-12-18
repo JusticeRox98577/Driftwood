@@ -30,7 +30,7 @@ import kotlin.math.abs
 
 /**
  * Driftwood's climate strip on the climate display (display 1, 1280 x 400; only its top 66 rows show and take
- * touches). Fisker's home app and its strip are disabled on the car, so this is the strip: a single rounded bar in
+ * touches). Where Fisker's home app and its strip are hidden on the car, this is the strip: a single rounded bar in
  * a deep royal-blue gradient, thin white line icons, exactly three pages (icc/ClimatePages.kt) changed by swiping the
  * bar left or right, with tiny page dots at its foot. No swap button, no page switch, nothing pressed underneath.
  *
@@ -41,6 +41,9 @@ import kotlin.math.abs
  * (ClimateActions). The values come from the car's status readings: one batched read-only request every
  * [ClimatePages.POLL_MS] while the strip is up (and the car's buttons and the screen's own reads in between).
  * The windows come from a display context (createDisplayContext) for the climate display.
+ *
+ * Quick settings' "Climate bar" swaps it for Fisker's own strip (icc/ClimateBar.kt): Driftwood then takes this window
+ * away, only while Fisker's launcher is installed and shown, so the display is never left without a bar.
  */
 object ClimateOverlay {
     const val VISIBLE = ClimatePages.Sizes.STRIP_H
@@ -56,6 +59,69 @@ object ClimateOverlay {
         prefs(c).edit().putBoolean("climateStrip", on).apply()
         if (on) start(c) else stop()
     }
+
+    // ---- which bar: Driftwood's or Fisker's (icc/ClimateBar.kt; quick settings' "Climate bar" tile) ----
+
+    private var choiceFlow: MutableStateFlow<ClimateBar.Choice>? = null
+    /** The owner's choice of bar (ClimateBar.PREF). */
+    fun choice(c: Context): StateFlow<ClimateBar.Choice> =
+        choiceFlow ?: MutableStateFlow(ClimateBar.parse(prefs(c).getString(ClimateBar.PREF, null))).also { choiceFlow = it }
+
+    private val launcherState = MutableStateFlow<FiskerLauncher.State?>(null)
+    /** Fisker's launcher as last read (null: not read yet: Driftwood's bar until it is). */
+    val launcher: StateFlow<FiskerLauncher.State?> get() = launcherState
+    private val launcherLock = Any()
+    private var readingLauncher = false   // under launcherLock
+    private var launcherPending = false   // under launcherLock: asked again while a read ran (one more read follows)
+
+    /**
+     * Reads Fisker's launcher state off the main thread (it may ask the car's ADB), then puts up the right bar. A call
+     * while a read is running is not dropped: one more read follows it (so the read after a Remove always happens).
+     */
+    fun refreshLauncher(context: Context) {
+        val app = context.applicationContext ?: context
+        synchronized(launcherLock) {
+            if (readingLauncher) { launcherPending = true; return }
+            readingLauncher = true
+        }
+        thread(name = "climate-bar-launcher", isDaemon = true) {
+            while (true) {
+                val st = runCatching { FiskerLauncher.state(app) }.getOrDefault(FiskerLauncher.State.UNKNOWN)
+                main.post { launcherState.value = st; apply(app) }
+                synchronized(launcherLock) {
+                    if (launcherPending) launcherPending = false
+                    else { readingLauncher = false; return@thread }
+                }
+            }
+        }
+    }
+
+    /** What the climate display shows now, by the rules in ClimateBar.decide. */
+    fun decision(c: Context): ClimateBar.Decision =
+        ClimateBar.decide(choice(c).value, launcherState.value, enabled(c), org.oceanlive.nova.SafeStart.paused)
+
+    /** Quick settings' "Climate bar": keeps [ch] and shows that bar at once (Driftwood's if Fisker's isn't there). */
+    fun setChoice(c: Context, ch: ClimateBar.Choice) {
+        val app = c.applicationContext ?: c
+        prefs(app).edit().putString(ClimateBar.PREF, ch.name).apply()
+        (choice(app) as MutableStateFlow).value = ch
+        DriveLog.add("Climate bar: ${ch.label} chosen")
+        main.post { apply(app) }
+    }
+
+    /** Main thread: Driftwood's strip up or taken away, as [decision] says (nothing while the strip is off). */
+    private fun apply(c: Context) {
+        appContext = appContext ?: c
+        if (!enabled(c)) return
+        when (decision(c).shown) {
+            ClimateBar.Shown.FISKER -> removeAll()
+            ClimateBar.Shown.DRIFTWOOD -> if (strip == null && Settings.canDrawOverlays(c)) show(c)
+            ClimateBar.Shown.OFF -> {}
+        }
+    }
+
+    /** Whether this screen has the climate display at all (no display, no "Climate bar" tile). */
+    fun hasDisplay(c: Context): Boolean = runCatching { display(c) != null }.getOrDefault(false)
 
     private val shownState = MutableStateFlow(false)
     /** Whether the strip is really up on the climate display now (its window added), not just switched on. */
@@ -73,6 +139,7 @@ object ClimateOverlay {
         appContext = app
         DriveSide.init(app)
         if (!enabled(app)) return
+        if (launcherState.value == null) refreshLauncher(app)
         if (!Settings.canDrawOverlays(app)) {
             thread(name = "overlay-grant", isDaemon = true) {
                 runCatching { LocalAdb.exec("appops set ${app.packageName} SYSTEM_ALERT_WINDOW allow", 15_000) }
@@ -95,6 +162,8 @@ object ClimateOverlay {
     }
 
     private fun show(c: Context) {
+        // Fisker's own bar chosen (and there): Driftwood's stays away (ClimateBar.decide)
+        if (decision(c).shown == ClimateBar.Shown.FISKER) { removeAll(); return }
         val d = display(c) ?: return
         val dc = c.createDisplayContext(d)
         wm = dc.getSystemService(WindowManager::class.java) ?: return

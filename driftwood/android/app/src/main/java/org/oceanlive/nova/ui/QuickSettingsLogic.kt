@@ -103,7 +103,7 @@ enum class QsLook(val label: String) { AUTO("Auto"), DAY("Day"), NIGHT("Night");
 }
 
 /** The tiles a sheet can show (the sliders, clock and notifications aside). */
-enum class QsTileId { WIFI, BLUETOOTH, DND, LOOK, CAR_DATA, DRIVER_DISPLAY, SETTINGS, HOME }
+enum class QsTileId { WIFI, BLUETOOTH, DND, LOOK, CAR_DATA, DRIVER_DISPLAY, CLIMATE_BAR, SETTINGS, HOME }
 
 /**
  * What the tiles are made from. A null means the thing isn't there on this screen (no Wi-Fi, no Bluetooth, no
@@ -120,6 +120,11 @@ data class QsInputs(
     val carData: String? = null,
     /** Directions on the car's driver display (the ICC's setting), or null where there's no such setting. */
     val driverDisplay: Boolean? = null,
+    /**
+     * Which bar the climate display shows, Driftwood's or Fisker's (icc/ClimateBar.kt), or null to leave the tile out
+     * (not the ICC, or no climate display).
+     */
+    val climateBar: org.oceanlive.nova.icc.ClimateBar.Decision? = null,
 )
 
 /**
@@ -149,6 +154,7 @@ object QsTiles {
         add(QsTile(QsTileId.LOOK, "Day or night", when (i.look) {
             QsLook.AUTO -> "Auto (by the sun)"; QsLook.DAY -> "Always day"; QsLook.NIGHT -> "Always night" }, null))
         i.driverDisplay?.let { on -> add(QsTile(QsTileId.DRIVER_DISPLAY, "Driver display", if (on) "Directions on" else "Directions off", on)) }
+        i.climateBar?.let { d -> add(QsTile(QsTileId.CLIMATE_BAR, "Climate bar", org.oceanlive.nova.icc.ClimateBar.tileState(d), null, more = true)) }
         i.carData?.let { add(QsTile(QsTileId.CAR_DATA, "Car data", it, null)) }
         add(QsTile(QsTileId.SETTINGS, "Settings", "All settings", null))
         add(QsTile(QsTileId.HOME, "Driftwood", "Home", null))

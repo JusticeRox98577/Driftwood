@@ -611,9 +611,8 @@ fun DriveSettings() {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("Driftwood climate strip", fontSize = NovaType.Body)
-                Text("Driftwood's own climate strip over Fisker's on the climate display, with a swap button in the middle to go " +
-                    "between them. Swipe it, or tap the page switch beside the swap button, for its other pages: Heat (seat and " +
-                    "steering wheel heat, A/C) and More (AUTO and your shortcuts, Settings, Dock shortcuts).",
+                Text("Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). " +
+                    "Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
             NovaSwitch(checked = strip, onCheckedChange = { strip = it; org.oceanlive.nova.icc.ClimateOverlay.setEnabled(context, it) })
