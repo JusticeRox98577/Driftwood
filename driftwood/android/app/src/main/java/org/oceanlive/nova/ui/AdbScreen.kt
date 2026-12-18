@@ -555,6 +555,16 @@ fun DriveSettings() {
             }
             NovaSwitch(checked = on, onCheckedChange = { on = it; org.oceanlive.nova.icc.DriveOverlay.setEnabled(context, it) })
         }
+        var updater by remember { org.oceanlive.nova.car.Driving.load(context); mutableStateOf(org.oceanlive.nova.car.Driving.updaterWhileDriving) }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Allow Fisker's updater while driving", fontSize = NovaType.Body)
+                Text("For the vehicle-data bridge, which runs inside Fisker's updater app: lets you open it from the app menu " +
+                    "outside Park. It has no video and goes to the background by itself. Don't install updates while driving.",
+                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            }
+            NovaSwitch(checked = updater, onCheckedChange = { updater = it; org.oceanlive.nova.car.Driving.setUpdaterWhileDriving(context, it) })
+        }
         var always by remember { mutableStateOf(org.oceanlive.nova.icc.DriveOverlay.alwaysOnTop(context)) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
             Column(Modifier.weight(1f)) {

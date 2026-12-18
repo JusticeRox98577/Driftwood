@@ -39,6 +39,25 @@ object Driving {
         "com.coastplay",
     )
 
-    fun mayOpen(packageName: String, v: Vehicle?): Boolean =
-        parked(v) || alwaysAllowed.any { packageName.startsWith(it) }
+    /** Fisker's updater app. Owners with the vehicle-data bridge need it running while driving; it shows no video and
+     *  goes to the background by itself. Openable while driving only when the owner turns this on (off by default). */
+    const val FISKER_UPDATER = "com.fisker.fiskerotainstaller"
+
+    /** Settings > Driftwood while driving > "Allow Fisker's updater while driving" (DriveSettings). */
+    @Volatile var updaterWhileDriving: Boolean = false
+
+    fun mayOpen(packageName: String, v: Vehicle?): Boolean = mayOpen(packageName, v, updaterWhileDriving)
+
+    /** Pure: [mayOpen] with the updater setting passed in. */
+    fun mayOpen(packageName: String, v: Vehicle?, updaterAllowed: Boolean): Boolean =
+        parked(v) || alwaysAllowed.any { packageName.startsWith(it) } || (updaterAllowed && packageName == FISKER_UPDATER)
+
+    private const val PREF = "updaterWhileDriving"
+    fun load(context: android.content.Context) {
+        updaterWhileDriving = context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE).getBoolean(PREF, false)
+    }
+    fun setUpdaterWhileDriving(context: android.content.Context, on: Boolean) {
+        context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE).edit().putBoolean(PREF, on).apply()
+        updaterWhileDriving = on
+    }
 }

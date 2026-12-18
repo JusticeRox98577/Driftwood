@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
         // start-up marks for Settings, Developer tools, Performance (perf/Perf.kt)
         org.oceanlive.nova.perf.Perf.createStarted(this)
         super.onCreate(savedInstanceState)
+        org.oceanlive.nova.car.Driving.load(this)   // the owner's "Fisker's updater while driving" setting
         enableEdgeToEdge()
         // The chosen look (Settings, Theme), read before anything draws (the climate strip, the cluster, the first frame).
         // Public Nova just moved in from a test build (docs/nova-switch.md): the carried-over settings first, so the look

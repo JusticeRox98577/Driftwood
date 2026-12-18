@@ -52,6 +52,7 @@ class NovaService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        org.oceanlive.nova.car.Driving.load(this)
         CarSource.init(this)   // the saved car data source, also when the service starts Nova before MainActivity
         startInForeground()
         Hub.sink = { events.offer(Event.Cmd(it)) }
