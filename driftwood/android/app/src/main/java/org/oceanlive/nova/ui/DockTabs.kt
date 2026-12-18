@@ -15,12 +15,14 @@ object DockTabs {
 
     /** The tabs this device offers before the owner's choice (the platform rules). */
     fun platformTabs(hardware: Boolean, platform: org.oceanlive.nova.Platform): List<Tab> = when {
-        hardware -> Tab.entries - Tab.STORE - Tab.CLIMATE - Tab.WATCH
+        // Road (beta) reads driver assist through the head unit's vehicle-data bridge: the ICC only.
+        hardware -> Tab.entries - Tab.STORE - Tab.CLIMATE - Tab.WATCH - Tab.ROAD
         // An AI box: no car log (Car), no climate strip, and its own Play Store instead of Nova's (x86) store.
         // Charge (nearby chargers), Route (the energy planner, from the car's own trip log) and Navigate (turn-by-turn)
         // are for the car's own screens: the ICC and Nova hardware.
-        platform == org.oceanlive.nova.Platform.AI_BOX -> Tab.entries - Tab.STATUS - Tab.CLIMATE - Tab.CAR - Tab.STORE - Tab.CHARGE - Tab.ROUTE - Tab.NAVIGATE
-        else -> Tab.entries - Tab.STATUS
+        platform == org.oceanlive.nova.Platform.AI_BOX -> Tab.entries - Tab.STATUS - Tab.CLIMATE - Tab.CAR - Tab.STORE - Tab.CHARGE - Tab.ROUTE - Tab.NAVIGATE - Tab.ROAD
+        platform == org.oceanlive.nova.Platform.ICC -> Tab.entries - Tab.STATUS
+        else -> Tab.entries - Tab.STATUS - Tab.ROAD
     }
 
     /** [tabs] less the [hidden] names, in the same order; Home and Settings always stay, unknown names are ignored. */

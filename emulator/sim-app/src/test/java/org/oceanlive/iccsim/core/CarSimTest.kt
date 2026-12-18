@@ -177,4 +177,62 @@ class CarSimTest {
         car.run(60_000)
         assertEquals(12.5, car.sim.outsideC, 0.01)
     }
+
+    // ---- the Road view demo ----
+
+    @Test fun roadDemoPublishesObjectsInD() {
+        assertEquals("OK", car.cmd("SIM GEAR D"))
+        assertEquals("OK", car.cmd("SIM SPEED 80"))
+        assertEquals("OK", car.cmd("SIM ROAD 1"))
+        car.run(1000)
+        assertTrue(car.value("FISKER_BUS2_ADAS_OBJNR").toDouble() >= 2)
+        val long1 = car.value("FISKER_BUS2_ADAS_OBJ1_LONGDIST").toDouble()
+        assertTrue("$long1", long1 in 5.0..120.0)
+        assertEquals("0", car.value("FISKER_BUS2_ADAS_OBJ1_LONGDISTSIGN"))
+        assertEquals("1", car.value("FISKER_BUS2_ADAS_OBJ1_CLASSIFICATION"))
+        assertEquals("2", car.value("FISKER_BUS2_ADAS_OBJ2_CLASSIFICATION"))            // the truck
+        assertEquals("1", car.value("FISKER_BUS2_ADAS_OBJ3_LATDISTSIGN"))               // the right lane: negative
+        assertEquals("3.6", car.value("FISKER_BUS2_ADAS_REALLANEWIDTH").let { "%.1f".format(java.util.Locale.ROOT, it.toDouble()) })
+        assertEquals("2", car.value("FISKER_BUS2_ADAS_TIGAPSET_ACC"))
+        // the bend is a signed 16-bit value, so a small left or right bend is near 0 or near 65536
+        val c = car.value("FISKER_BUS2_ADAS_LANECRVT").toInt()
+        assertTrue("$c", c in 0..200 || c in 65336..65535)
+        // it moves over time, and the car ahead brakes at some point
+        var braked = false
+        var moved = false
+        repeat(60) {
+            car.run(500)
+            if (car.value("FISKER_BUS2_ADAS_VVP_ICC_OBJ1BRKLGHT") == "1") braked = true
+            if (Math.abs(car.value("FISKER_BUS2_ADAS_OBJ1_LONGDIST").toDouble() - long1) > 2) moved = true
+        }
+        assertTrue(braked); assertTrue(moved)
+        // unused slots stay at 0
+        assertEquals(0.0, car.value("FISKER_BUS2_ADAS_OBJ8_LONGDIST").toDouble(), 0.0)
+        assertTrue(car.cmd("SIM STATE").contains("road=1"))
+    }
+
+    @Test fun roadDemoOffLeavesDefaults() {
+        car.cmd("SIM GEAR D"); car.cmd("SIM SPEED 80")
+        car.run(1000)
+        for (n in 1..8) {
+            assertEquals(0.0, car.value("FISKER_BUS2_ADAS_OBJ${n}_LONGDIST").toDouble(), 0.0)
+            assertEquals(0.0, car.value("FISKER_BUS2_ADAS_OBJ${n}_LATDIST").toDouble(), 0.0)
+        }
+        assertEquals("0", car.value("FISKER_BUS2_ADAS_OBJNR"))
+        // on, then off again: everything back to 0 (which Driftwood's Road view treats as "no object")
+        car.cmd("SIM ROAD 1"); car.run(1000)
+        assertEquals("OK", car.cmd("SIM ROAD 0"))
+        assertEquals("0", car.value("FISKER_BUS2_ADAS_OBJNR"))
+        assertEquals(0.0, car.value("FISKER_BUS2_ADAS_OBJ1_LONGDIST").toDouble(), 0.0)
+        assertEquals("0", car.value("FISKER_BUS2_ADAS_VVP_ICC_OBJ1BRKLGHT"))
+    }
+
+    @Test fun roadDemoWaitsForD() {
+        car.cmd("SIM ROAD 1")
+        car.run(1000)
+        assertEquals("0", car.value("FISKER_BUS2_ADAS_OBJNR"))          // in P: nothing yet
+        car.cmd("SIM GEAR D")
+        car.run(400)
+        assertEquals("4", car.value("FISKER_BUS2_ADAS_OBJNR"))
+    }
 }

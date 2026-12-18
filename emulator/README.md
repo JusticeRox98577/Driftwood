@@ -128,6 +128,7 @@ Commands only the simulator has (for test scripts; the car's bridge has none of 
 | `SIM OUTSIDE <C>` | outside temperature now (the panel's slider sets a target it drifts to instead) |
 | `SIM WINDOW <fl\|fr\|rl\|rr\|ql\|qr\|tailgate> <pct open>` | move a window |
 | `SIM LOCK 0\|1`, `SIM BODY 0\|1` | lock state; whether body requests act (below) |
+| `SIM ROAD 0\|1` | Driftwood's Road view demo (beta): four cars (one braking now and then, a truck, a lane change), lanes, a gentle bend and the cruise gap on the driver-assist properties, moving while in D. Its codes mirror Driftwood's unconfirmed `road/RoadDecode.kt` guesses. Off puts them back to 0 |
 | `SIM RESET` | every property back to its default, and the simulated car back to how it starts (P, stopped, not plugged in, locked, windows closed, body requests off) |
 
 ## What is simulated

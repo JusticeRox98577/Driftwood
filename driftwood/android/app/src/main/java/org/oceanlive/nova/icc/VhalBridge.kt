@@ -22,7 +22,10 @@ import java.net.Socket
  *
  * Rules, enforced here and unit-tested (VhalBridgeTest):
  * - Reads only for the properties in [VhalProps] (the owner's list of non-forbidden vendor properties). Nothing
- *   classified "forbidden" (driving, brakes, steering, ADAS, powertrain) is ever requested.
+ *   classified "forbidden" (driving, brakes, steering, ADAS, powertrain) is ever requested, with one narrow exception:
+ *   ADAS: read-only exception for the Road view (VhalProps.ADAS_VIEW), never written, never used to drive anything.
+ *   They are not in VhalProps.ALL/byName/byId (so not readable through [read], the Car data list or remote
+ *   diagnostics); the Road view reads them only through [readAdasView]. Those are the driver-assist status signals the Road view (beta) draws: tracked objects, lane lines, cruise gap.
  * - Writes only through [write] and [writeProp], and only what [WriteRules] allows, only with the gear known to be P:
  *   the owner-approved camera view request (ICC_VIEWREQ 0/2/3 and the
  *   ICC_SVS_CAMVWCNCLREQ pulse 1 then 0), and the head unit's own non-forbidden commands ([WriteRules.writable]:
@@ -104,6 +107,16 @@ object VhalBridge {
      */
     fun readCommand(prop: VhalProps.Prop, area: Int): String? {
         if (!readable(prop)) return null
+        return command(prop, area)
+    }
+
+    /** Pure: the read command for an entry of [VhalProps.ADAS_VIEW] (the Road view's read-only path), else null. */
+    fun adasViewCommand(prop: VhalProps.Prop): String? {
+        if (!adasViewReadable(prop)) return null
+        return command(prop, 0)
+    }
+
+    private fun command(prop: VhalProps.Prop, area: Int): String? {
         val verb = when (prop.t) { "I" -> "GETI"; "F" -> "GETF"; else -> return null }
         return if (prop.global) "$verb ${prop.id}" else "$verb ${prop.id} $area"
     }
@@ -111,6 +124,8 @@ object VhalBridge {
     /** Pure: only the exact entries of [VhalProps] are readable (never a forbidden property, never a made-up id). */
     fun readable(prop: VhalProps.Prop): Boolean = VhalProps.byId[prop.id] == prop
     fun readable(id: Int): Boolean = VhalProps.byId.containsKey(id)
+    /** Pure: the exact entries of [VhalProps.ADAS_VIEW] (the Road view only, via [readAdasView]). */
+    fun adasViewReadable(prop: VhalProps.Prop): Boolean = VhalProps.adasViewById[prop.id] == prop
 
     // ---- the allowlist for writes ----
 
@@ -317,6 +332,24 @@ object VhalBridge {
         }
         if (!available()) return Result.Err(NOT_AVAILABLE)
         val cmd = readCommand(prop, area) ?: return Result.Err("type ${prop.t} can't be read through this bridge")
+        return send(cmd)
+    }
+
+    /**
+     * The Road view's read path (road/RoadPoller.kt, nothing else): reads [prop] only when it is an exact entry of
+     * [VhalProps.ADAS_VIEW]. Read-only; same thread, availability and pacing rules as [read].
+     */
+    fun readAdasView(prop: VhalProps.Prop): Result {
+        if (!adasViewReadable(prop)) {
+            logOnce("read-adas-unknown:${prop.id}", "read refused: ${prop.name} (${prop.hex}) isn't in VhalProps.ADAS_VIEW")
+            return Result.Err("not a readable property")
+        }
+        if (onMainThread()) {
+            logOnce("main-read", "read refused on the main thread (${prop.name})")
+            return Result.Err("not on the main thread")
+        }
+        if (!available()) return Result.Err(NOT_AVAILABLE)
+        val cmd = adasViewCommand(prop) ?: return Result.Err("type ${prop.t} can't be read through this bridge")
         return send(cmd)
     }
 

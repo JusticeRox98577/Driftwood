@@ -445,6 +445,25 @@
        "label": "Open Store"
       }
      ]
+    },
+    {
+     "id": "road",
+     "title": "Road (beta)",
+     "lines": [
+      "In Car, Road shows what the car's driver assist sees: the lane lines, the cars and trucks around you with their brake lights, road works and your cruise gap, drawn calmly like a map. It only reads what driver assist reports and never changes anything. It's for information only: keep your eyes on the road.",
+      "It needs the vehicle-data bridge on the head unit; without it the page says so. The way the car encodes these values hasn't been confirmed yet, so positions may be off in this beta. Long-press the title for the raw values and to record three minutes of them (saved on the head unit only).",
+      "Settings, Road view adds a small Road card to Home (off by default)."
+     ],
+     "actions": [
+      {
+       "id": "tab:ROAD",
+       "label": "Open Road"
+      },
+      {
+       "id": "settings:Road view",
+       "label": "Road view settings"
+      }
+     ]
     }
    ]
   },

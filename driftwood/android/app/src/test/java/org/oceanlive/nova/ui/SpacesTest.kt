@@ -20,7 +20,7 @@ class SpacesTest {
         assertEquals(Space.HOME, Spaces.of(Tab.HOME))
         for (t in listOf(Tab.NAVIGATE, Tab.ROUTE, Tab.CHARGE)) assertEquals(Space.DRIVE, Spaces.of(t))
         for (t in listOf(Tab.MEDIA, Tab.WATCH)) assertEquals(Space.MEDIA, Spaces.of(t))
-        for (t in listOf(Tab.CAR, Tab.BATTERY, Tab.CLIMATE, Tab.STATUS)) assertEquals(Space.CAR, Spaces.of(t))
+        for (t in listOf(Tab.CAR, Tab.BATTERY, Tab.CLIMATE, Tab.STATUS, Tab.ROAD)) assertEquals(Space.CAR, Spaces.of(t))
         for (t in listOf(Tab.APPS, Tab.STORE, Tab.SETTINGS)) assertEquals(Space.APPS, Spaces.of(t))
     }
 
@@ -28,8 +28,12 @@ class SpacesTest {
         assertEquals(listOf("Home", "Drive", "Media", "Car", "Apps"), Spaces.visible(all).map { it.label })
 
     @Test fun segmentsKeepTheSpaceOrderAndOnlyOfferedTabs() {
-        assertEquals(listOf(Tab.CAR, Tab.BATTERY, Tab.CLIMATE, Tab.STATUS), Spaces.segments(Space.CAR, all))
-        assertEquals(listOf(Tab.CAR, Tab.STATUS), Spaces.segments(Space.CAR, all - Tab.BATTERY - Tab.CLIMATE))
+        assertEquals(listOf(Tab.CAR, Tab.BATTERY, Tab.CLIMATE, Tab.STATUS, Tab.ROAD), Spaces.segments(Space.CAR, all))
+        assertEquals(listOf(Tab.CAR, Tab.STATUS, Tab.ROAD), Spaces.segments(Space.CAR, all - Tab.BATTERY - Tab.CLIMATE))
+        // the ICC: Road (beta) after Climate, Status isn't offered there
+        val icc = DockTabs.platformTabs(false, Platform.ICC)
+        assertEquals(listOf(Tab.CAR, Tab.BATTERY, Tab.CLIMATE, Tab.ROAD), Spaces.segments(Space.CAR, icc))
+        assertEquals("Road", Spaces.segmentLabel(Tab.ROAD))
         assertEquals("Controls", Spaces.segmentLabel(Tab.CAR))
         assertEquals("Listen", Spaces.segmentLabel(Tab.MEDIA))
         assertEquals("Battery", Spaces.segmentLabel(Tab.BATTERY))

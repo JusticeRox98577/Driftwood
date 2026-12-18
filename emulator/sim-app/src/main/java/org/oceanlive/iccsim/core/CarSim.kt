@@ -54,12 +54,16 @@ class CarSim(private val store: VehicleStore, private val clock: () -> Long) {
     private val windowTarget = HashMap<Window, Double>()
     private var markerAt: Long? = null
     private var odometerKm = 0.0
+    /** The Road view demo ("SIM ROAD 1"): a few cars around ours while in D. Off by default. */
+    var roadDemo = false; private set
+    private var roadT = 0.0
 
     init { loadDefaults() }
 
     /** Everything back to how it starts: reads the store's (default) values again and publishes them. */
     fun reset() = synchronized(lock) {
         gear = Gear.P; targetSpeedKmh = 0.0; speedKmh = 0.0
+        roadDemo = false; roadT = 0.0
         soc = 60.0; plugged = false; charging = false
         outsideTargetC = 12.0; outsideC = 12.0; locked = true; odometerKm = 0.0
         bodyRequestsAct = sim.bodyRequestsAct
@@ -90,6 +94,11 @@ class CarSim(private val store: VehicleStore, private val clock: () -> Long) {
     fun setOutsideTarget(c: Double) = synchronized(lock) { outsideTargetC = c.coerceIn(-40.0, 60.0) }
     fun setOutsideNow(c: Double) = synchronized(lock) { outsideTargetC = c.coerceIn(-40.0, 60.0); outsideC = outsideTargetC; publishOutside() }
     fun setLocked(on: Boolean) = synchronized(lock) { locked = on; publishLock() }
+    /** Driftwood's Road view demo: moving cars, lanes and the cruise gap while in D; off puts every value back to 0. */
+    fun setRoadDemo(on: Boolean) = synchronized(lock) {
+        roadDemo = on
+        if (on) { roadT = 0.0; if (gear == Gear.D) publishRoad() } else clearRoad()
+    }
     /** Moves [w] toward [openPct] % open (0 closed, 100 fully open). */
     fun setWindow(w: Window, openPct: Double) = synchronized(lock) { windowTarget[w] = (openPct / 100.0).coerceIn(0.0, 1.0) }
     fun windowOpenPct(w: Window): Double = synchronized(lock) { (windowPos[w] ?: 0.0) * 100.0 }
@@ -209,6 +218,9 @@ class CarSim(private val store: VehicleStore, private val clock: () -> Long) {
         }
 
         publishDrive(); publishBattery(powerKw); publishOutside(); publishWindows(); publishClock()
+
+        // the Road view demo moves only while driving
+        if (roadDemo && gear == Gear.D) { roadT += dt; publishRoad() }
     }
 
     fun chargeLimit(): Double = (store.number(cat.roles["charge.limitPct"]) ?: 100.0).coerceIn(1.0, 100.0)
@@ -270,6 +282,71 @@ class CarSim(private val store: VehicleStore, private val clock: () -> Long) {
         setRole("clock.year", (c.get(Calendar.YEAR) % 100).toDouble())
     }
 
+    // ---- the Road view demo ----
+    //
+    // The codes below mirror Driftwood's road/RoadDecode.kt, whose encodings are NOT yet confirmed on a car (each one
+    // there is marked ASSUMPTION): distances in metres as magnitudes with a sign code (0 = +, 1 = -), lateral + = left,
+    // CLASSIFICATION 1 car / 2 truck, CONF in %, brake light 1 = on, lane types 1 solid / 2 dashed, lane widths as
+    // half-widths, LANECRVT signed 16-bit at 1e-5 1/m per step, TIGAPSET_ACC 2 = the second gap. Change both together.
+
+    private class DemoCar(val slot: Int, val id: Int, val lane: Double, val base: Double, val amp: Double,
+                          val periodS: Double, val phase: Double, val length: Double, val width: Double,
+                          val height: Double, val cls: Int, val changesLane: Boolean = false)
+
+    private val demoCars = listOf(
+        DemoCar(1, 101, 0.0, 32.0, 14.0, 26.0, 0.0, 4.6, 1.85, 1.5, 1),                      // the car ahead, braking now and then
+        DemoCar(2, 102, 3.6, 55.0, 30.0, 40.0, 1.3, 11.0, 2.5, 3.4, 2),                      // a truck in the left lane
+        DemoCar(3, 103, -3.6, 18.0, 22.0, 34.0, 2.6, 4.7, 1.9, 1.6, 1, changesLane = true),  // the right lane, moves over now and then
+        DemoCar(4, 104, -3.6, 80.0, 25.0, 50.0, 4.0, 4.4, 1.8, 1.5, 1),
+    )
+
+    private fun adas(name: String, n: Double) { store.setNumber("FISKER_BUS2_ADAS_$name", n) }
+
+    private fun publishRoad() {
+        val t = roadT
+        adas("OBJNR", demoCars.size.toDouble())
+        for (c in demoCars) {
+            val w = 2 * Math.PI / c.periodS
+            val long = (c.base + c.amp * Math.sin(w * t + c.phase)).coerceIn(5.0, 120.0)
+            val relSpeed = c.amp * w * Math.cos(w * t + c.phase)          // m/s, + = pulling away
+            // a lane change every 20 s, taking 4 s (smoothstep), to the ego lane and back
+            var lat = c.lane
+            if (c.changesLane) {
+                val k = (t % 40.0)
+                val f = when { k < 20 -> 0.0; k < 24 -> smooth((k - 20) / 4); k < 36 -> 1.0; else -> 1 - smooth((k - 36) / 4) }
+                lat = c.lane * (1 - f)
+            }
+            val n = c.slot
+            adas("OBJ${n}_LONGDIST", Math.abs(long)); adas("OBJ${n}_LONGDISTSIGN", if (long < 0) 1.0 else 0.0)
+            adas("OBJ${n}_LATDIST", Math.abs(lat)); adas("OBJ${n}_LATDISTSIGN", if (lat < 0) 1.0 else 0.0)
+            adas("OBJ${n}_WIDTH", c.width); adas("OBJ${n}_LENGTH", c.length); adas("OBJ${n}_HEIGHT", c.height)
+            adas("OBJ${n}_CLASSIFICATION", c.cls.toDouble()); adas("OBJ${n}_CONF", 90.0); adas("OBJ${n}_CLASSCONF", 90.0)
+            adas("OBJ${n}_ID", c.id.toDouble())
+            adas("VVP_ICC_OBJ${n}BRKLGHT", if (relSpeed < -1.5) 1.0 else 0.0)
+            adas("VVP_ICC_OBJ${n}HDNG", 0.0)
+        }
+        for (n in demoCars.size + 1..8) clearSlot(n)
+        adas("LEFTLANETYPE", 2.0); adas("RIGHTLANETYPE", 1.0)
+        adas("LEFTLANEWIDTH", 1.8); adas("RIGHTLANEWIDTH", 1.8); adas("REALLANEWIDTH", 3.6)
+        val crvt = Math.round(0.0008 * Math.sin(t / 20.0) / 1e-5).toInt()
+        adas("LANECRVT", (if (crvt < 0) crvt + 65536 else crvt).toDouble())
+        adas("TIGAPSET_ACC", 2.0)
+    }
+
+    private fun smooth(x: Double) = x * x * (3 - 2 * x)
+
+    private fun clearSlot(n: Int) {
+        for (p in listOf("LONGDIST", "LATDIST", "LONGDISTSIGN", "LATDISTSIGN", "WIDTH", "LENGTH", "HEIGHT", "CLASSIFICATION",
+                "CONF", "CLASSCONF", "ID")) adas("OBJ${n}_$p", 0.0)
+        adas("VVP_ICC_OBJ${n}BRKLGHT", 0.0); adas("VVP_ICC_OBJ${n}HDNG", 0.0)
+    }
+
+    private fun clearRoad() {
+        for (n in 1..8) clearSlot(n)
+        for (p in listOf("OBJNR", "LEFTLANETYPE", "RIGHTLANETYPE", "LEFTLANEWIDTH", "RIGHTLANEWIDTH", "REALLANEWIDTH",
+                "LANECRVT", "TIGAPSET_ACC")) adas(p, 0.0)
+    }
+
     // ---- helpers ----
 
     private fun scale(w: Window): Pair<Double, Double> = sim.windowScales[w.scale] ?: (0.0 to 100.0)
@@ -289,7 +366,7 @@ class CarSim(private val store: VehicleStore, private val clock: () -> Long) {
     fun summary(): String = synchronized(lock) {
         "gear=${gear.name} speed=${"%.0f".format(speedKmh)} soc=${"%.1f".format(soc)} plugged=${if (plugged) 1 else 0} " +
             "charging=${if (charging) 1 else 0} outside=${"%.1f".format(outsideC)} locked=${if (locked) 1 else 0} " +
-            "body=${if (bodyRequestsAct) 1 else 0} windows=" +
+            "body=${if (bodyRequestsAct) 1 else 0} road=${if (roadDemo) 1 else 0} windows=" +
             Window.entries.joinToString(",") { "${it.key}:${"%.0f".format((windowPos[it] ?: 0.0) * 100)}" }
     }
 }

@@ -1,0 +1,321 @@
+package org.oceanlive.nova.road
+
+import kotlin.math.abs
+
+/**
+ * How the Road view understands the raw driver-assist values: THE ONLY PLACE with encoding assumptions.
+ *
+ * None of these encodings has been checked on the car yet. Each constant marked `// ASSUMPTION (unverified on the car)`
+ * is a guess from the signal names and common ADAS conventions. The Road view's "Record 3 min" (debug panel: long-press
+ * the title) saves raw samples so a drive can confirm or fix them here, in one place. Everything is pure and
+ * unit-tested (RoadDecodeTest).
+ *
+ * Input: the latest fresh values by property name ([raw]: the bridge's value text, e.g. "12.5" or "1").
+ */
+object RoadDecode {
+    // ---- distances ----
+
+    /** FLOAT distances (LONGDIST, LATDIST, sizes, lane widths) are metres. */
+    const val DIST_SCALE = 1.0f // ASSUMPTION (unverified on the car)
+    /** INT distances (CONSTRUCTIONOBJECTDST, LANEMARKINGDISTANCE) are whole metres. */
+    const val INT_DIST_SCALE = 1.0f // ASSUMPTION (unverified on the car)
+
+    // ---- signs ----
+
+    /** LONGDIST/LATDIST are magnitudes, with the direction in LONGDISTSIGN/LATDISTSIGN. */
+    const val SIGNS_NEEDED = true // ASSUMPTION (unverified on the car)
+    /** The sign code for "negative"; [SIGN_POSITIVE_CODE] for "positive". Anything else: unknown (not drawn). */
+    const val SIGN_NEGATIVE_CODE = 1 // ASSUMPTION (unverified on the car)
+    const val SIGN_POSITIVE_CODE = 0 // ASSUMPTION (unverified on the car)
+    /** A positive longitudinal distance is ahead of the car. */
+    const val LONG_POSITIVE_AHEAD = true // ASSUMPTION (unverified on the car)
+    /** A positive lateral distance is to the LEFT (ISO 8855 vehicle frame, y to the left). Screen x = -lat. */
+    const val LAT_POSITIVE_LEFT = true // ASSUMPTION (unverified on the car)
+
+    // ---- classification ----
+
+    /** CLASSIFICATION codes. A bicycle (5) is drawn as a car-coloured small object. Anything else: by its size. */
+    val CLASS_MAP: Map<Int, ObjClass> = mapOf(1 to ObjClass.CAR, 2 to ObjClass.TRUCK, 3 to ObjClass.MOTO, 4 to ObjClass.PED,
+        5 to ObjClass.MOTO) // ASSUMPTION (unverified on the car)
+    /** Longer than this: a truck (when the class code isn't known). */
+    const val TRUCK_MIN_LENGTH_M = 6.5f // ASSUMPTION (unverified on the car)
+    /** Shorter and narrower than these: a motorbike, bicycle or person (when the class code isn't known). */
+    const val SMALL_MAX_LENGTH_M = 2.6f // ASSUMPTION (unverified on the car)
+    const val SMALL_MAX_WIDTH_M = 1.2f // ASSUMPTION (unverified on the car)
+
+    // ---- confidence ----
+
+    /** CONF is a percentage 0..[CONF_SCALE_MAX]. */
+    const val CONF_SCALE_MAX = 100 // ASSUMPTION (unverified on the car)
+    /** A raw CONF of at most this is taken as a level on 0..[CONF_SMALL_SCALE_MAX] (some ECUs send 0..3 or 0..7). */
+    const val CONF_SMALL_SCALE_MAX = 7 // ASSUMPTION (unverified on the car)
+    /** CONF 0 means "not given" (no veto), not "no confidence". */
+    const val CONF_ZERO_MEANS_UNKNOWN = true // ASSUMPTION (unverified on the car)
+    /** Objects below this confidence are not drawn. A missing confidence doesn't veto. */
+    const val MIN_CONF_PCT = 40
+
+    // ---- brake light ----
+
+    /** VVP_ICC_OBJnBRKLGHT codes that mean "brake light on" (0 off, 2/3 invalid). */
+    val BRAKE_ON_CODES: Set<Int> = setOf(1) // ASSUMPTION (unverified on the car)
+
+    // ---- heading ----
+
+    /** VVP_ICC_OBJnHDNG is in radians, relative to our heading. */
+    const val HEADING_IN_RADIANS = true // ASSUMPTION (unverified on the car)
+    /** Larger headings aren't drawn (kept straight): calm, and odd values don't spin boxes around. */
+    const val MAX_HEADING_RAD = 0.6f
+
+    // ---- lanes ----
+
+    /** LEFT/RIGHTLANETYPE codes. Anything else: UNKNOWN (a faint dashed line). */
+    val LANE_TYPE_MAP: Map<Int, LineType> = mapOf(0 to LineType.NONE, 1 to LineType.SOLID, 2 to LineType.DASHED,
+        3 to LineType.DOUBLE /* solid-solid */, 4 to LineType.DASHED /* solid-dashed */, 5 to LineType.DASHED,
+    ) // ASSUMPTION (unverified on the car)
+    /** A plausible lane width (REALLANEWIDTH). */
+    val LANE_WIDTH_RANGE = 2.4f..5.0f
+    const val DEFAULT_LANE_WIDTH_M = 3.6f
+    /**
+     * LEFT/RIGHTLANEWIDTH are the distances from the car's centre to the left and right line (half-widths, plausible
+     * 0.8..4.0). When both look like full lane widths (> 2.4 m each), the lines are drawn at +-width/2 instead.
+     */
+    const val LANE_WIDTHS_ARE_HALF_WIDTHS = true // ASSUMPTION (unverified on the car)
+    val HALF_WIDTH_RANGE = 0.8f..4.0f
+
+    // ---- curvature ----
+
+    /** LANECRVT: 1/m per LSB. */
+    const val CRVT_SCALE = 1e-5f // ASSUMPTION (unverified on the car)
+    const val CRVT_OFFSET = 0 // ASSUMPTION (unverified on the car)
+    /** LANECRVT is a signed 16-bit value sent unsigned (two's complement: above 32767 is negative). */
+    const val CRVT_SIGNED16 = true // ASSUMPTION (unverified on the car)
+    /** A positive curvature bends to the left (as the CAN-side LaneCrvt note in bb/PulseCan.kt says for the radius). */
+    const val CRVT_POSITIVE_LEFT = true // ASSUMPTION (unverified on the car)
+    /** More than this (a 100 m radius) isn't believed: drawn straight. */
+    const val MAX_CURVATURE = 0.01f
+
+    // ---- cruise gap ----
+
+    /** TIGAPSET_ACC: 1..4 the gap setting, 0 off or invalid. */
+    val GAP_LEVELS = 1..4 // ASSUMPTION (unverified on the car)
+    /** Seconds of time gap per level. */
+    val GAP_SECONDS: Map<Int, Float> = mapOf(1 to 1.0f, 2 to 1.4f, 3 to 1.8f, 4 to 2.2f) // ASSUMPTION (unverified on the car)
+    val GAP_BAND_RANGE_M = 8f..80f
+
+    // ---- road works ----
+
+    /** CONSTRUCTIONOBJECTTYPE codes; 0 none. */
+    val CONSTRUCTION_TYPES: Map<Int, String> = mapOf(1 to "cones", 2 to "barrier") // ASSUMPTION (unverified on the car)
+
+    // ---- object count ----
+
+    /** Driver assist fills slots 1..OBJNR first, so those slots are polled closely. */
+    const val A_OBJNR_FILLS_FIRST_SLOTS = true // ASSUMPTION (unverified on the car)
+    val OBJNR_RANGE = 0..RoadProps.SLOT_COUNT
+
+    // ---- validity (plausibility gates, not encodings) ----
+
+    /** Behind is allowed (cars in the next lanes beside and just behind us). */
+    val LONG_RANGE_M = -30f..200f
+    const val MAX_ABS_LAT_M = 20f
+    val WIDTH_RANGE_M = 0.4f..3.2f
+    val LENGTH_RANGE_M = 0.4f..20f
+    val HEIGHT_RANGE_M = 0.5f..5f
+    /** Nothing can be where our own car is: an object overlapping this footprint is a stale or mixed-up reading. */
+    const val EGO_HALF_LENGTH_M = 2.5f
+    const val EGO_HALF_WIDTH_M = 1.1f
+    /** LONGDIST and LATDIST read further apart than this aren't paired (the poller passes its period plus a margin). */
+    const val DEFAULT_MAX_POS_SKEW_MS = 1_500L
+    /** Below these magnitudes a sign flip is near (passing us, crossing our centre line): signs read as often as positions. */
+    const val SIGN_HOT_LONG_M = 10f
+    const val SIGN_HOT_LAT_M = 1.0f
+    /** A magnitude this small (or a minimum below the hot range) may have crossed 0: the sign is read again at once. */
+    const val SIGN_CROSS_LONG_M = 2.0f
+    const val SIGN_CROSS_LAT_M = 0.3f
+
+    /** No valid object for this long (with the bridge up): "Driver assist isn't sending objects right now". */
+    const val EMPTY_AFTER_MS = 3_000L
+
+    /** Sizes drawn while the car hasn't sent them (or sent nonsense we don't veto on). */
+    fun defaultWidth(c: ObjClass): Float = when (c) { ObjClass.TRUCK -> 2.5f; ObjClass.MOTO -> 0.8f; ObjClass.PED -> 0.6f; else -> 1.85f }
+    fun defaultLength(c: ObjClass): Float = when (c) { ObjClass.TRUCK -> 10f; ObjClass.MOTO -> 2.0f; ObjClass.PED -> 0.6f; else -> 4.6f }
+    fun defaultHeight(c: ObjClass): Float = when (c) { ObjClass.TRUCK -> 3.2f; ObjClass.MOTO -> 1.4f; ObjClass.PED -> 1.7f; else -> 1.5f }
+
+    // ---- parsing ----
+
+    fun float(s: String?): Float? = s?.trim()?.toFloatOrNull()?.takeIf { it.isFinite() }
+    fun int(s: String?): Int? = s?.trim()?.let { t -> t.toIntOrNull() ?: t.toFloatOrNull()?.takeIf { it.isFinite() }?.toInt() }
+
+    /**
+     * A distance from its magnitude [mag] and its sign code (null: not read). A negative magnitude is trusted as it is
+     * (the sign code is then ignored). Unknown sign code: null (not drawn).
+     */
+    fun signed(mag: Float, signCode: Int?): Float? {
+        if (!SIGNS_NEEDED || mag < 0f) return mag
+        return when (signCode) {
+            SIGN_POSITIVE_CODE -> mag
+            SIGN_NEGATIVE_CODE -> -mag
+            else -> if (mag == 0f) 0f else null
+        }
+    }
+
+    /** CONF as a percentage, or null when not given. */
+    fun confPct(raw: Int?): Int? {
+        raw ?: return null
+        if (raw < 0) return null
+        if (raw == 0 && CONF_ZERO_MEANS_UNKNOWN) return null
+        return if (raw <= CONF_SMALL_SCALE_MAX) raw * 100 / CONF_SMALL_SCALE_MAX else (raw * 100 / CONF_SCALE_MAX).coerceAtMost(100)
+    }
+
+    /** The class from its code, or from the size when the code isn't known. */
+    fun objClass(code: Int?, lengthM: Float?, widthM: Float?): ObjClass {
+        code?.let { CLASS_MAP[it] }?.let { return it }
+        if (lengthM != null && lengthM > TRUCK_MIN_LENGTH_M) return ObjClass.TRUCK
+        if (lengthM != null && widthM != null && lengthM < SMALL_MAX_LENGTH_M && widthM < SMALL_MAX_WIDTH_M) return ObjClass.MOTO
+        return ObjClass.UNKNOWN
+    }
+
+    /** A decoded slot: the object, or why it isn't drawn ([reason], for the debug panel). */
+    data class Decoded(val obj: RoadObject?, val reason: String?) {
+        /** A rejection that says the slot has something, but not something we draw (not just "not read yet"). */
+        val hardReject: Boolean get() = obj == null && reason != null && !reason.startsWith("no ")
+    }
+
+    /** Slot [s] from [raw] (fresh values by property name), both positions read at [posAtMs] (tests, previews). */
+    fun decodeObject(s: RoadProps.SlotProps, raw: Map<String, String>, posAtMs: Long): Decoded =
+        decodeObject(s, raw, posAtMs, posAtMs)
+
+    /**
+     * Slot [s] from [raw] (fresh values by property name). [longAtMs] and [latAtMs]: when LONGDIST and LATDIST were
+     * read (separate reads); they must be within [maxSkewMs] of each other to be paired. [holdLongM]/[holdLatM]: the
+     * last drawn value of an axis whose sign may have flipped since it was read (the magnitude just passed near 0):
+     * kept as it is until the sign is read again, so a passing car doesn't bounce to the mirrored side.
+     */
+    fun decodeObject(
+        s: RoadProps.SlotProps, raw: Map<String, String>, longAtMs: Long, latAtMs: Long,
+        maxSkewMs: Long = DEFAULT_MAX_POS_SKEW_MS, holdLongM: Float? = null, holdLatM: Float? = null,
+    ): Decoded {
+        val longMag = float(raw[s.longDist.name])?.times(DIST_SCALE) ?: return Decoded(null, "no distance")
+        val latMag = float(raw[s.latDist.name])?.times(DIST_SCALE) ?: return Decoded(null, "no lateral distance")
+        if (longMag == 0f && latMag == 0f) return Decoded(null, "all zero (empty slot)")
+        // a slot being emptied: one magnitude already reads 0 while the other is still the old object's
+        if (longMag == 0f && longAtMs > latAtMs) return Decoded(null, "slot emptied (distance 0, lateral not re-read)")
+        if (latMag == 0f && latAtMs > longAtMs) return Decoded(null, "slot emptied (lateral 0, distance not re-read)")
+        if (abs(longAtMs - latAtMs) > maxSkewMs) return Decoded(null, "no position pair read close together")
+        val longM = holdLongM ?: run {
+            val v = signed(longMag, int(raw[s.longSign.name])) ?: return Decoded(null, if (raw[s.longSign.name] == null) "no sign (long)" else "unknown sign code (long)")
+            if (LONG_POSITIVE_AHEAD) v else -v
+        }
+        val latM = holdLatM ?: run {
+            val v = signed(latMag, int(raw[s.latSign.name])) ?: return Decoded(null, if (raw[s.latSign.name] == null) "no sign (lat)" else "unknown sign code (lat)")
+            if (LAT_POSITIVE_LEFT) v else -v
+        }
+        if (longM !in LONG_RANGE_M) return Decoded(null, "distance out of range (${fmt(longM)} m)")
+        if (abs(latM) >= MAX_ABS_LAT_M) return Decoded(null, "lateral out of range (${fmt(latM)} m)")
+        if (abs(longM) < EGO_HALF_LENGTH_M && abs(latM) < EGO_HALF_WIDTH_M) return Decoded(null, "overlaps our car")
+        val w = float(raw[s.width.name])?.times(DIST_SCALE)
+        val l = float(raw[s.length.name])?.times(DIST_SCALE)
+        val h = float(raw[s.height.name])?.times(DIST_SCALE)
+        // a size of 0 is "not given" (the catalog's default), not a veto
+        if (w != null && w != 0f && w !in WIDTH_RANGE_M) return Decoded(null, "width out of range (${fmt(w)} m)")
+        if (l != null && l != 0f && l !in LENGTH_RANGE_M) return Decoded(null, "length out of range (${fmt(l)} m)")
+        if (h != null && h != 0f && h !in HEIGHT_RANGE_M) return Decoded(null, "height out of range (${fmt(h)} m)")
+        val conf = confPct(int(raw[s.conf.name]))
+        if (conf != null && conf < MIN_CONF_PCT) return Decoded(null, "low confidence ($conf%)")
+        val wOk = w?.takeIf { it != 0f }
+        val lOk = l?.takeIf { it != 0f }
+        val cls = objClass(int(raw[s.classification.name]), lOk, wOk)
+        val hdg = float(raw[s.heading.name])?.let { if (HEADING_IN_RADIANS) it else Math.toRadians(it.toDouble()).toFloat() }
+            ?.let { if (abs(it) < MAX_HEADING_RAD) it else 0f }
+        return Decoded(RoadObject(
+            slot = s.n, id = int(raw[s.id.name]), longM = longM, latM = latM,
+            widthM = wOk ?: defaultWidth(cls), lengthM = lOk ?: defaultLength(cls), heightM = h?.takeIf { it != 0f },
+            cls = cls, brake = int(raw[s.brakeLight.name]) in BRAKE_ON_CODES, headingRad = hdg, conf = conf,
+            lastSeenMs = maxOf(longAtMs, latAtMs), longAtMs = longAtMs, latAtMs = latAtMs,
+        ), null)
+    }
+
+    /** LANECRVT as 1/m, + = bending left; 0 when not given or not believable. */
+    fun curvature(raw: Int?): Float {
+        raw ?: return 0f
+        val v = if (CRVT_SIGNED16 && raw > 32767) raw - 65536 else raw
+        val c = (v + CRVT_OFFSET) * CRVT_SCALE * (if (CRVT_POSITIVE_LEFT) 1f else -1f)
+        return if (abs(c) <= MAX_CURVATURE) c else 0f
+    }
+
+    fun lineType(raw: Int?): LineType? = raw?.let { LANE_TYPE_MAP[it] ?: LineType.UNKNOWN }
+
+    fun decodeLanes(raw: Map<String, String>): Lanes {
+        val sc = RoadProps.Scene
+        val lt = lineType(int(raw[sc.LEFT_LANE_TYPE.name]))
+        val rt = lineType(int(raw[sc.RIGHT_LANE_TYPE.name]))
+        val lw = float(raw[sc.LEFT_LANE_WIDTH.name])?.times(DIST_SCALE)
+        val rw = float(raw[sc.RIGHT_LANE_WIDTH.name])?.times(DIST_SCALE)
+        val real = float(raw[sc.REAL_LANE_WIDTH.name])?.times(DIST_SCALE)?.takeIf { it in LANE_WIDTH_RANGE }
+        val halves = lw != null && rw != null && lw in HALF_WIDTH_RANGE && rw in HALF_WIDTH_RANGE
+        val looksFull = halves && lw!! > LANE_WIDTH_RANGE.start && rw!! > LANE_WIDTH_RANGE.start
+        val width = real ?: when {
+            halves && !looksFull && LANE_WIDTHS_ARE_HALF_WIDTHS && (lw!! + rw!!) in LANE_WIDTH_RANGE -> lw + rw
+            looksFull -> ((lw!! + rw!!) / 2f).takeIf { it in LANE_WIDTH_RANGE }
+            else -> null
+        } ?: DEFAULT_LANE_WIDTH_M
+        val (lo, ro) = if (halves && !looksFull && LANE_WIDTHS_ARE_HALF_WIDTHS) lw!! to rw!! else width / 2f to width / 2f
+        val lines = listOf(lt, rt).any { it != null && it != LineType.NONE }
+        return Lanes(lt ?: LineType.NONE, rt ?: LineType.NONE, lo, ro, width,
+            curvature(int(raw[sc.LANE_CURVATURE.name])), valid = lines || real != null || halves)
+    }
+
+    /** The cruise gap band, when the gap is set and our speed is known (km/h). */
+    fun decodeGap(raw: Map<String, String>, speedKmh: Double?): AccGap? {
+        val level = int(raw[RoadProps.Scene.ACC_GAP.name])?.takeIf { it in GAP_LEVELS } ?: return null
+        val sec = GAP_SECONDS[level] ?: return null
+        if (speedKmh == null || speedKmh <= 0.5) return null
+        val len = (sec * speedKmh / 3.6).toFloat().coerceIn(GAP_BAND_RANGE_M.start, GAP_BAND_RANGE_M.endInclusive)
+        return AccGap(level, len)
+    }
+
+    fun decodeConstruction(raw: Map<String, String>): Construction? {
+        val type = int(raw[RoadProps.Scene.CONSTRUCTION_TYPE.name]) ?: return null
+        val name = CONSTRUCTION_TYPES[type] ?: return null
+        val d = int(raw[RoadProps.Scene.CONSTRUCTION_DIST.name])?.let { it * INT_DIST_SCALE }?.takeIf { it > 0f && it in LONG_RANGE_M }
+        return Construction(name, d)
+    }
+
+    /** OBJNR (how many objects), or null when not given or out of range. */
+    fun objectCount(raw: Map<String, String>): Int? = int(raw[RoadProps.Scene.OBJNR.name])?.takeIf { it in OBJNR_RANGE }
+
+    /**
+     * What the screen says. [bridgeUp] false: NO_BRIDGE; [paused]: PAUSED; nothing read yet ([anyRead] false): WAITING;
+     * objects now: OK; none valid for [EMPTY_AFTER_MS] (since [lastValidAt], or since [startedAt]): NO_OBJECTS.
+     */
+    fun sceneStatus(bridgeUp: Boolean, paused: Boolean, anyRead: Boolean, objectsNow: Int, lastValidAt: Long?,
+                    startedAt: Long, now: Long): Status = when {
+        paused -> Status.PAUSED
+        !bridgeUp -> Status.NO_BRIDGE
+        !anyRead -> Status.WAITING
+        objectsNow > 0 -> Status.OK
+        now - (lastValidAt ?: startedAt) >= EMPTY_AFTER_MS -> Status.NO_OBJECTS
+        lastValidAt == null -> Status.WAITING
+        else -> Status.OK
+    }
+
+    /** One value in words for the debug panel and the recording's "decoded" column (empty when nothing to add). */
+    fun describe(propName: String, raw: String?): String {
+        raw ?: return ""
+        val sc = RoadProps.Scene
+        val n = propName
+        return when {
+            n == sc.LEFT_LANE_TYPE.name || n == sc.RIGHT_LANE_TYPE.name -> lineType(int(raw))?.name ?: ""
+            n == sc.LANE_CURVATURE.name -> int(raw)?.let { "${"%.5f".format(java.util.Locale.ROOT, curvature(it))} 1/m" } ?: ""
+            n == sc.ACC_GAP.name -> int(raw)?.let { if (it in GAP_LEVELS) "gap $it" else "off" } ?: ""
+            n == sc.CONSTRUCTION_TYPE.name -> int(raw)?.let { CONSTRUCTION_TYPES[it] ?: if (it == 0) "none" else "unknown" } ?: ""
+            n.endsWith("DISTSIGN") -> when (int(raw)) { SIGN_POSITIVE_CODE -> "+"; SIGN_NEGATIVE_CODE -> "-"; else -> "?" }
+            n.endsWith("_CLASSIFICATION") -> objClass(int(raw), null, null).name
+            n.endsWith("_CONF") -> confPct(int(raw))?.let { "$it%" } ?: "n/a"
+            n.endsWith("BRKLGHT") -> if (int(raw) in BRAKE_ON_CODES) "brake on" else "off"
+            else -> ""
+        }
+    }
+
+    private fun fmt(v: Float) = "%.1f".format(java.util.Locale.ROOT, v)
+}

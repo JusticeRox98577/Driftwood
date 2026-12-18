@@ -159,6 +159,8 @@ class HelpContentTest {
         // tab sections follow the tabs
         assertFalse(SettingsSections.shown("Route planner", hardware = false, icc = false, platformTabs = all - Tab.ROUTE))
         assertTrue(SettingsSections.shown("Map", hardware = false, icc = false, platformTabs = listOf(Tab.NAVIGATE)))
+        assertTrue(SettingsSections.shown("Road view", hardware = false, icc = true, platformTabs = DockTabs.platformTabs(false, org.oceanlive.nova.Platform.ICC)))
+        assertFalse(SettingsSections.shown("Road view", hardware = false, icc = false, platformTabs = DockTabs.platformTabs(false, org.oceanlive.nova.Platform.AI_BOX)))
         // everything else always
         assertTrue(SettingsSections.shown("Voice", hardware = true, icc = false, platformTabs = emptyList()))
         // the tour and the drive check only on the head unit

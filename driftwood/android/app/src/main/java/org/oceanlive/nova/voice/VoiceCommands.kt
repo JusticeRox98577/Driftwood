@@ -33,7 +33,7 @@ sealed interface VoiceIntent {
  */
 enum class VoiceTab(val label: String) {
     HOME("Home"), MEDIA("Media"), WATCH("Watch"), CAR("Car"), BATTERY("Battery"), CHARGE("Charge"), ROUTE("Route"), CLIMATE("Climate"),
-    APPS("Apps"), STORE("Store"), STATUS("Status"), SETTINGS("Settings"), NAVIGATE("Navigate"),
+    APPS("Apps"), STORE("Store"), STATUS("Status"), SETTINGS("Settings"), NAVIGATE("Navigate"), ROAD("Road"),
 }
 
 enum class NavAction { STOP, MUTE, UNMUTE }
@@ -69,6 +69,7 @@ object VoiceCommands {
         VoiceIntent.OpenTab(VoiceTab.APPS) to listOf("apps", "applications", "app drawer", "all apps", "app list", "programs"),
         VoiceIntent.OpenTab(VoiceTab.STORE) to listOf("store", "app store", "shop", "nova store", "play store"),
         VoiceIntent.OpenTab(VoiceTab.STATUS) to listOf("status", "system status", "diagnostics"),
+        VoiceIntent.OpenTab(VoiceTab.ROAD) to listOf("road view", "driver assist view"),
         VoiceIntent.OpenTab(VoiceTab.SETTINGS) to listOf("settings", "setting", "preferences", "setup", "configuration", "config"),
         // Settings, Help: the Nova guide inside Nova (ui/HelpScreen.kt)
         VoiceIntent.OpenTab(VoiceTab.SETTINGS, "help") to listOf("help", "guide", "user guide", "help screen", "help page", "manual",

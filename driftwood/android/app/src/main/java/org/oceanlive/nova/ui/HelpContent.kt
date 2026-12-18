@@ -229,7 +229,7 @@ object SettingsSections {
     /** Only without Nova hardware (an AI box or the head unit). */
     val NO_HARDWARE_ONLY = setOf("Driving side", "Motion effects", "Car data")
     /** Only when this Nova has the tab they set up. */
-    val WITH_TAB = mapOf("Chargers" to Tab.CHARGE, "Map" to Tab.NAVIGATE, "Route planner" to Tab.ROUTE)
+    val WITH_TAB = mapOf("Chargers" to Tab.CHARGE, "Map" to Tab.NAVIGATE, "Route planner" to Tab.ROUTE, "Road view" to Tab.ROAD)
     /** "do:" buttons that About shows only on the head unit (the tour, the drive check). */
     val ICC_ONLY_DO = setOf("tour", "drive_check")
 

@@ -205,6 +205,20 @@ fun SettingsScreen() {
             }
         }
 
+        // The Road view (beta): its small card on Home, where the Road tab is offered (the ICC)
+        if (shows("Road view")) Group("Road view") {
+            val roadCard by RoadCardPref.flow(context).collectAsState()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Road view card on Home (Beta)", fontSize = 20.sp)
+                    Text("What driver assist sees around the car: lanes, other cars and their brake lights, drawn calmly. " +
+                        "Read only, for information only. Needs the vehicle-data bridge. The full view is in Car, Road.",
+                        color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                }
+                NovaSwitch(checked = roadCard, onCheckedChange = { RoadCardPref.set(context, it) })
+            }
+        }
+
         // The swipe down from the top edge (ui/QuickSettings.kt; over other apps: icc/QuickStrip.kt)
         Group("Quick settings") {
             QuickSettingsSettings(icc)

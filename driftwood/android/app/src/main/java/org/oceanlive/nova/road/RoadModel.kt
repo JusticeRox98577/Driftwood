@@ -1,0 +1,90 @@
+package org.oceanlive.nova.road
+
+/*
+ * The Road view (beta): the driver-assist system's view of the road, drawn like a Tesla's driving visualisation.
+ * Read-only: it only ever reads the status signals in VhalProps.ADAS_VIEW through VhalBridge.readAdasView (RoadReadOnlyTest).
+ * Pure data types here; how the raw values are understood is in RoadDecode (every assumption in one place).
+ */
+
+/** One raw read as the bridge answered it: the value text ([raw]) or the error ([err]), at [atMs] (the engine's clock). */
+data class RawSample(val propName: String, val raw: String?, val err: String?, val atMs: Long)
+
+enum class ObjClass { CAR, TRUCK, MOTO, PED, UNKNOWN }
+
+enum class LineType { NONE, SOLID, DASHED, DOUBLE, UNKNOWN }
+
+/**
+ * One object driver assist tracks, in the car's own frame: [longM] metres ahead of the car (negative: behind), [latM]
+ * metres to the LEFT of the car's centre line (negative: right; ISO 8855). [lastSeenMs]: when its position was read
+ * (the later of the two). LONGDIST and LATDIST are separate reads: [longAtMs] and [latAtMs] are when each was read,
+ * so the smoother works out each axis's speed from that axis's own samples.
+ */
+data class RoadObject(
+    val slot: Int,
+    val id: Int?,
+    val longM: Float,
+    val latM: Float,
+    val widthM: Float,
+    val lengthM: Float,
+    val heightM: Float?,
+    val cls: ObjClass,
+    val brake: Boolean,
+    val headingRad: Float?,
+    val conf: Int?,
+    val lastSeenMs: Long,
+    val longAtMs: Long = lastSeenMs,
+    val latAtMs: Long = lastSeenMs,
+)
+
+/**
+ * The lane lines: the type of each, and how far each is from the car's centre ([leftOffsetM] to the left,
+ * [rightOffsetM] to the right, both positive), [laneWidthM] the lane's width, [curvature1pm] in 1/m (+ = bending left).
+ * [valid]: the camera reports lines at all (false: draw only a faint road band).
+ */
+data class Lanes(
+    val leftType: LineType,
+    val rightType: LineType,
+    val leftOffsetM: Float,
+    val rightOffsetM: Float,
+    val laneWidthM: Float,
+    val curvature1pm: Float,
+    val valid: Boolean,
+) {
+    companion object {
+        val NONE = Lanes(LineType.NONE, LineType.NONE, 1.8f, 1.8f, 3.6f, 0f, false)
+    }
+}
+
+/** Road works ahead: [type] as words ("cones"), [distM] metres ahead (null: not given). */
+data class Construction(val type: String, val distM: Float?)
+
+/** The adaptive cruise gap setting ([level] 1..4) and the length of the band drawn ahead ([lengthM]). */
+data class AccGap(val level: Int, val lengthM: Float)
+
+enum class Status {
+    /** No vehicle-data bridge on this car (or it stopped answering). */
+    NO_BRIDGE,
+    /** Started, nothing read yet. */
+    WAITING,
+    /** The bridge answers but driver assist reports no valid object (for [RoadDecode.EMPTY_AFTER_MS]). */
+    NO_OBJECTS,
+    OK,
+    /** Not polling: the car is off, or the view left the screen. */
+    PAUSED,
+}
+
+/** Everything the Road view draws at one moment. */
+data class RoadScene(
+    val status: Status,
+    val objects: List<RoadObject> = emptyList(),
+    val lanes: Lanes = Lanes.NONE,
+    val construction: Construction? = null,
+    val gap: AccGap? = null,
+    val atMs: Long = 0L,
+    /** Reads per second the engine made over the last few seconds (debug panel). */
+    val readsPerSec: Float = 0f,
+) {
+    companion object {
+        val EMPTY = RoadScene(Status.WAITING)
+    }
+}

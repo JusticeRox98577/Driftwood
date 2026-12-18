@@ -73,13 +73,79 @@ class VhalBridgeTest {
 
     @Test fun noForbiddenPropertyIsReadable() {
         assertEquals(958, forbidden.size)
+        val adasView = VhalProps.ADAS_VIEW.map { it.id }.toSet()
         for ((name, id) in forbidden) {
+            // the Road view's exception is not readable here either: only through readAdasView (adasViewIsNarrowAndReadOnly)
             assertFalse(name, VhalBridge.readable(id))
             assertNull(name, VhalProps.byName[name])
             assertTrue(VhalBridge.read(name) is Result.Err)
         }
         assertTrue(VhalProps.ALL.none { it.category == "forbidden" })
+        assertTrue(VhalProps.GENERATED.none { it.id in adasView })
+        assertTrue(VhalProps.ALL.none { it.id in adasView })
         assertTrue(sent.isEmpty())                   // refused before even the probe
+    }
+
+    @Test fun adasViewIsNarrowAndReadOnly() {
+        val view = VhalProps.ADAS_VIEW
+        // exactly the Road view's set: 8 object slots x 13 signals, plus 17 scene signals
+        assertEquals(121, view.size)
+        assertEquals(121, view.map { it.id }.toSet().size)
+        val expected = HashSet<String>()
+        for (n in 1..8) {
+            for (s in listOf("LONGDIST", "LATDIST", "LONGDISTSIGN", "LATDISTSIGN", "WIDTH", "LENGTH", "HEIGHT", "ID",
+                    "CONF", "CLASSCONF", "CLASSIFICATION")) expected += "FISKER_BUS2_ADAS_OBJ${n}_$s"
+            expected += "FISKER_BUS2_ADAS_VVP_ICC_OBJ${n}BRKLGHT"
+            expected += "FISKER_BUS2_ADAS_VVP_ICC_OBJ${n}HDNG"
+        }
+        for (s in listOf("OBJNR", "LEFTLANETYPE", "RIGHTLANETYPE", "LANEMARKINGDISTANCE", "LANEMARKINGTYPE",
+                "CONSTRUCTIONOBJECTTYPE", "CONSTRUCTIONOBJECTDST", "LEFTLANEWIDTH", "RIGHTLANEWIDTH", "REALLANEWIDTH",
+                "LANECRVT", "TIGAPSET_ACC", "TLR_EGOLANETYP", "TLR_EGOLANESTS", "TLR_EGOLANECOLOR", "EGODECELLANE",
+                "EGOCARPOOLLANE")) expected += "FISKER_BUS2_ADAS_$s"
+        assertEquals(expected, view.map { it.name }.toSet())
+        val forbiddenIds = forbidden.toMap()
+        VhalBridge.gear = { Gear.P }
+        for (p in view) {
+            assertTrue(p.name, p.name.startsWith("FISKER_BUS2_ADAS_"))
+            assertTrue(p.name, p.global)
+            assertTrue(p.name, p.t == "I" || p.t == "F")
+            assertEquals(p.name, "adas-view", p.category)
+            assertEquals(p.name, forbiddenIds[p.name], p.id)          // the same id as the classified list
+            assertTrue(p.name, VhalBridge.adasViewReadable(p))
+            // only the Road view's path reads them: not the general read, byName/byId, the Car data list or remote diag
+            assertFalse(p.name, VhalBridge.readable(p))
+            assertFalse(p.name, VhalBridge.readable(p.id))
+            assertNull(p.name, VhalProps.byName[p.name])
+            assertNull(p.name, VhalProps.byId[p.id])
+            assertNull(p.name, VhalRemote.prop(p.name))
+            assertNull(p.name, VhalBridge.readCommand(p, 0))
+            assertTrue(p.name, VhalBridge.read(p) is Result.Err)
+            assertTrue(p.name, VhalBridge.read(p.name) is Result.Err)
+            assertFalse(p.name, WriteRules.writable(p))
+            assertFalse(p.name, p in WriteRules.WRITABLE)
+            assertNotNull(p.name, WriteRules.checkProp(p, "0", Gear.P))
+            assertTrue(p.name, VhalBridge.writeProp(p, "0") is Result.Err)
+            assertTrue(p.name, VhalBridge.write(p.name, 0) is Result.Err)
+        }
+        assertTrue(sets.isEmpty())
+        // a forbidden property outside the Road view's list is still refused
+        val other = forbidden.first { (n, _) -> n.startsWith("FISKER_BUS2_ADAS_") && VhalProps.adasViewByName[n] == null }
+        assertFalse(other.first, VhalBridge.readable(other.second))
+        assertTrue(VhalBridge.read(other.first) is Result.Err)
+        assertTrue(sent.isEmpty())
+        // the Road view's path refuses anything outside ADAS_VIEW, even an ordinary readable property
+        assertTrue(VhalBridge.readAdasView(VhalProps.byName.getValue("FISKER_POWER_MODE")) is Result.Err)
+        assertTrue(VhalBridge.readAdasView(view[0].copy(id = other.second)) is Result.Err)
+        assertNull(VhalBridge.adasViewCommand(VhalProps.byName.getValue("FISKER_POWER_MODE")))
+        assertTrue(sent.isEmpty())
+        // and it reads an ADAS_VIEW entry with a plain global GET
+        assertEquals("GETF ${view[0].id}", VhalBridge.adasViewCommand(view[0]))
+    }
+
+    @Test fun remoteDiagCantReachTheRoadViewsProps() {
+        assertNull(VhalRemote.prop("BUS2_ADAS_OBJ1_LONGDIST"))
+        assertNull(VhalRemote.prop("FISKER_BUS2_ADAS_OBJ1_LONGDIST"))
+        assertNull(VhalRemote.prop("BUS2_ADAS_OBJNR"))
     }
 
     @Test fun madeUpPropIsRefused() {
@@ -321,6 +387,7 @@ class VhalBridgeTest {
 
     @Test fun catalogFilterAndSnapshot() {
         assertEquals(listOf("audio", "charging/energy", "climate", "comfort/body", "info/other"), VhalCatalog.categories)
+        assertTrue(VhalCatalog.filter("", null).none { it.name.startsWith("FISKER_BUS2_ADAS_") })   // not in the Car data list
         assertEquals(VhalProps.ALL.size, VhalCatalog.filter("", null).size)
         assertTrue(VhalCatalog.filter("soc_usable", null).any { it.name == "FISKER_BUS1_BMS_BAT_SOC_USABLE" })
         assertTrue(VhalCatalog.filter("", "climate").all { it.category == "climate" })

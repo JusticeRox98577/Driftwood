@@ -8,14 +8,14 @@ package org.oceanlive.nova.ui
  * - Home: Home
  * - Drive: Navigate, Route, Charge
  * - Media: Media, Watch (video in Park only, as before)
- * - Car: Car (Controls), Battery, Climate, Status
+ * - Car: Car (Controls), Battery, Climate, Status, Road (beta: the driver-assist view of the road, ICC only)
  * - Apps: Apps, Store, Settings
  */
 enum class Space(val label: String, val icon: NovaIcon, val tabs: List<Tab>) {
     HOME("Home", NovaIcon.HOME, listOf(Tab.HOME)),
     DRIVE("Drive", NovaIcon.NAVIGATE, listOf(Tab.NAVIGATE, Tab.ROUTE, Tab.CHARGE)),
     MEDIA("Media", NovaIcon.MUSIC, listOf(Tab.MEDIA, Tab.WATCH)),
-    CAR("Car", NovaIcon.CAR, listOf(Tab.CAR, Tab.BATTERY, Tab.CLIMATE, Tab.STATUS)),
+    CAR("Car", NovaIcon.CAR, listOf(Tab.CAR, Tab.BATTERY, Tab.CLIMATE, Tab.STATUS, Tab.ROAD)),
     APPS("Apps", NovaIcon.APPS, listOf(Tab.APPS, Tab.STORE, Tab.SETTINGS)),
 }
 

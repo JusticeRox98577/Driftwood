@@ -1,0 +1,318 @@
+package org.oceanlive.nova.road
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.oceanlive.nova.icc.VhalBridge
+import org.oceanlive.nova.icc.VhalProps
+
+class RoadEngineTest {
+    /** A fake car and clock around one engine; [step] runs the engine's loop body by hand. */
+    private class Rig(
+        var up: Boolean = true,
+        var on: Boolean? = true,
+        val speed: Double? = 90.0,
+        readOverride: ((VhalProps.Prop) -> VhalBridge.Result)? = null,
+    ) {
+        var clock = 1_000_000L
+        val car = HashMap<String, String>()
+        val reads = ArrayList<Pair<Long, String>>()
+        var launched: Runnable? = null
+        val engine = RoadData.Engine(
+            read = readOverride ?: { p -> reads += clock to p.name; VhalBridge.Result.Ok(car[p.name] ?: if (p.t == "F") "0.0" else "0") },
+            available = { up }, now = { clock }, launch = { launched = it }, sleep = { clock += it },
+            carOn = { on }, speedKmh = { speed },
+        )
+
+        fun runFor(ms: Long) {
+            val end = clock + ms
+            while (clock < end) clock += engine.step().coerceAtLeast(1)
+        }
+
+        fun carAhead(slot: Int = 1, long: String = "25.0", lat: String = "0.4") {
+            val s = RoadProps.slot(slot)
+            car[RoadProps.Scene.OBJNR.name] = "1"
+            car[s.longDist.name] = long; car[s.latDist.name] = lat
+            car[s.longSign.name] = "0"; car[s.latSign.name] = "0"
+            car[s.width.name] = "1.8"; car[s.length.name] = "4.6"; car[s.conf.name] = "90"; car[s.classification.name] = "1"
+            car[s.brakeLight.name] = "1"
+        }
+    }
+
+    @After fun tearDown() = VhalBridge.resetForTest()
+
+    @Test fun withoutTheBridgeItSaysSoAndReadsNothing() {
+        val r = Rig(up = false)
+        r.engine.subscribe()
+        r.runFor(10_000)
+        assertEquals(Status.NO_BRIDGE, r.engine.scene.value.status)
+        assertTrue(r.reads.isEmpty())
+    }
+
+    @Test fun carOffPausesWithNoReads() {
+        val r = Rig(on = false)
+        r.engine.subscribe()
+        r.runFor(10_000)
+        assertEquals(Status.PAUSED, r.engine.scene.value.status)
+        assertTrue(r.reads.isEmpty())
+        // unknown ignition counts as on
+        r.on = null
+        r.runFor(2_000)
+        assertTrue(r.reads.isNotEmpty())
+    }
+
+    @Test fun findsACarAndDrawsIt() {
+        val r = Rig()
+        r.carAhead()
+        r.engine.subscribe()
+        r.runFor(8_000)
+        val s = r.engine.scene.value
+        assertEquals(Status.OK, s.status)
+        val o = s.objects.single()
+        assertEquals(1, o.slot)
+        assertEquals(25f, o.longM, 0.01f)
+        assertTrue(o.brake)
+        assertEquals(ObjClass.CAR, o.cls)
+        assertTrue(r.engine.decoded.value.getValue(1).obj != null)
+        assertTrue(s.readsPerSec > 5f)
+    }
+
+    @Test fun findsAnObjectInALaterSlotWithoutObjnr() {
+        val r = Rig()
+        r.carAhead(slot = 6)
+        r.car.remove(RoadProps.Scene.OBJNR.name)
+        r.engine.subscribe()
+        r.runFor(20_000)
+        assertEquals(listOf(6), r.engine.scene.value.objects.map { it.slot })
+    }
+
+    @Test fun theCatalogDefaultsAreNoPhantomCar() {
+        val r = Rig()
+        r.engine.subscribe()
+        r.runFor(10_000)
+        val s = r.engine.scene.value
+        assertTrue(s.objects.isEmpty())
+        assertEquals(Status.NO_OBJECTS, s.status)
+        assertFalse(s.lanes.valid)
+    }
+
+    @Test fun neverMoreThanTheBudgetPerSecond() {
+        val r = Rig()
+        for (n in 1..8) r.carAhead(slot = n, long = "${10 + n * 8}.0")
+        r.car[RoadProps.Scene.OBJNR.name] = "8"
+        r.engine.debug = true
+        r.engine.subscribe()
+        r.runFor(30_000)
+        val t = r.reads.map { it.first }
+        for (i in t.indices) {
+            val inWindow = t.subList(i, t.size).takeWhile { it < t[i] + 1000 }.size
+            assertTrue("$inWindow reads in a second", inWindow <= RoadScheduler.DEFAULT_BUDGET)
+        }
+        assertEquals(8, r.engine.scene.value.objects.size)
+    }
+
+    @Test fun errorsDontCrashAndTheLastValueIsKeptForAWhile() {
+        var fail = false
+        lateinit var rig: Rig
+        rig = Rig(readOverride = { p ->
+            if (fail) VhalBridge.Result.Err("InvocationTargetException")
+            else VhalBridge.Result.Ok(rig.car[p.name] ?: if (p.t == "F") "0.0" else "0")
+        })
+        rig.carAhead()
+        rig.engine.subscribe()
+        rig.runFor(6_000)
+        assertEquals(1, rig.engine.scene.value.objects.size)
+        fail = true
+        rig.runFor(1_000)
+        assertEquals(1, rig.engine.scene.value.objects.size)            // the last position is still fresh
+        val raw = rig.engine.raw.value.values.filter { it.err != null }
+        assertTrue(raw.isNotEmpty())
+        assertTrue(raw.all { it.raw == null && it.err == "InvocationTargetException" })
+        rig.runFor(5_000)
+        assertTrue(rig.engine.scene.value.objects.isEmpty())             // positions went stale: not drawn any more
+    }
+
+    @Test fun aThrowingReadDoesntStopThePolling() {
+        val r = Rig(readOverride = { throw IllegalStateException("boom") })
+        r.engine.subscribe()
+        r.runFor(3_000)
+        assertTrue(r.engine.raw.value.values.all { it.err == "boom" })
+    }
+
+    @Test fun stopsAfterTheGraceAndPauses() {
+        val r = Rig(up = false)
+        val h = r.engine.subscribe()
+        assertTrue(r.engine.isRunning)
+        h.close(); h.close()
+        assertEquals(0, r.engine.subscriberCount)
+        val start = r.clock
+        r.launched!!.run()                                   // the loop, on this thread with the fake clock
+        assertFalse(r.engine.isRunning)
+        assertTrue(r.clock - start >= RoadData.GRACE_MS)
+        assertTrue(r.clock - start < RoadData.GRACE_MS + 3_000)
+        assertEquals(Status.PAUSED, r.engine.scene.value.status)
+    }
+
+    @Test fun theRecorderGetsEverySample() {
+        val r = Rig()
+        val got = ArrayList<RawSample>()
+        r.engine.sink = { got += it }
+        r.engine.subscribe()
+        r.runFor(3_000)
+        assertEquals(r.reads.size, got.size)
+        assertTrue(got.all { it.propName.startsWith("FISKER_BUS2_ADAS_") })
+    }
+
+    /** Through the real bridge client with a fake socket: only GET commands, only for the Road view's properties. */
+    @Test fun onlyGetsAreEverSent() {
+        val sent = ArrayList<String>()
+        var clock = 5_000_000L
+        VhalBridge.resetForTest()
+        VhalBridge.now = { clock }
+        VhalBridge.sleep = { clock += it }
+        VhalBridge.transport = VhalBridge.Transport { line -> sent += line; if (line.startsWith("GETF")) "OK 12.5" else "OK 1" }
+        val e = RoadData.Engine(read = { VhalBridge.readAdasView(it) }, available = { VhalBridge.available() }, now = { clock },
+            launch = { }, sleep = { clock += it }, carOn = { true }, speedKmh = { 50.0 })
+        e.debug = true
+        e.subscribe()
+        val end = clock + 20_000
+        while (clock < end) clock += e.step().coerceAtLeast(1)
+        assertTrue(sent.size > 50)
+        val ids = RoadProps.ALL.map { it.id.toString() }.toSet() + VhalProps.byName.getValue("FISKER_POWER_MODE").id.toString()
+        for (line in sent) {
+            assertTrue(line, line.startsWith("GETI ") || line.startsWith("GETF "))
+            val w = line.split(' ')
+            assertEquals(line, 2, w.size)                        // global: never an area
+            assertTrue(line, w[1] in ids)
+        }
+        assertNotNull(e.scene.value)
+    }
+
+    // ---- review fixes ----
+
+    /** A view that comes back right as the grace ends (in either moment of the exit) still gets a polling loop. */
+    @Test fun aViewComingBackJustAsTheGraceEndsStillGetsPolling() {
+        for (which in 1..2) {
+            var clock = 1_000_000L
+            val launched = ArrayList<Runnable>()
+            var again: AutoCloseable? = null
+            var closed = false
+            var nowCalls = -1                       // counting the now() calls after the grace is over
+            var sleepsWhileOpen = 0
+            var stranded = false
+            lateinit var e: RoadData.Engine
+            e = RoadData.Engine(
+                read = { VhalBridge.Result.Err("x") }, available = { false },
+                now = {
+                    if (nowCalls >= 0 && again == null && ++nowCalls == which) again = e.subscribe()
+                    clock
+                },
+                launch = { launched += it },
+                sleep = { ms ->
+                    clock += ms
+                    if (again != null && !closed) {
+                        if (!e.isRunning) stranded = true
+                        if (++sleepsWhileOpen == 3) { again!!.close(); closed = true }
+                    }
+                    if (again == null && clock - 1_000_000L >= RoadData.GRACE_MS) nowCalls = 0
+                },
+                carOn = { true }, speedKmh = { null },
+            )
+            e.subscribe().close()
+            var ran = 0
+            while (ran < launched.size) { launched[ran++].run() }
+            assertNotNull("which $which", again)
+            assertFalse("which $which: stranded", stranded)
+            assertEquals("which $which: polled while the view was open", 3, sleepsWhileOpen)
+            assertFalse(e.isRunning)
+            assertTrue("never two loops at once", launched.size <= 2)
+        }
+    }
+
+    @Test fun eightObjectsAllStayOnScreen() {
+        val r = Rig()
+        for (n in 1..8) r.carAhead(slot = n, long = "${10 + n * 9}.0", lat = if (n % 2 == 0) "3.4" else "0.6")
+        for (n in 1..8) r.car[RoadProps.slot(n).latSign.name] = if (n % 3 == 0) "1" else "0"
+        r.car[RoadProps.Scene.OBJNR.name] = "8"
+        r.engine.subscribe()
+        r.runFor(20_000)
+        val end = r.clock + 60_000
+        while (r.clock < end) {
+            r.clock += r.engine.step().coerceAtLeast(1)
+            assertEquals("at ${r.clock}", (1..8).toList(), r.engine.scene.value.objects.map { it.slot }.sorted())
+        }
+        val t = r.reads.map { it.first }
+        for (i in t.indices) assertTrue(t.subList(i, t.size).takeWhile { it < t[i] + 1000 }.size <= RoadScheduler.DEFAULT_BUDGET)
+    }
+
+    /** A car passing us in the next lane (+12 m to -12 m): it never bounces back to the mirrored side. */
+    @Test fun aPassingCarDoesntBounce() {
+        val r = Rig()
+        val s = RoadProps.slot(1)
+        r.carAhead(long = "12.0", lat = "3.5")
+        r.engine.subscribe()
+        r.runFor(8_000)
+        val t0 = r.clock
+        fun truth(t: Long) = 12f - 4f * (t - t0) / 1000f
+        var seen = 0
+        while (r.clock < t0 + 6_000) {
+            val v = truth(r.clock)
+            r.car[s.longDist.name] = "%.2f".format(java.util.Locale.ROOT, kotlin.math.abs(v))
+            r.car[s.longSign.name] = if (v >= 0f) "0" else "1"
+            r.clock += r.engine.step().coerceAtLeast(1)
+            val o = r.engine.scene.value.objects.singleOrNull() ?: continue
+            seen++
+            assertTrue("drawn ${o.longM} vs ${truth(r.clock)}", kotlin.math.abs(o.longM - truth(r.clock)) < 3.0f)
+        }
+        assertTrue("seen $seen", seen > 40)
+    }
+
+    /** The lead car leaves its slot: the distance reads 0 while its old lateral is still fresh. No box on our car. */
+    @Test fun anEmptiedSlotIsNoPhantomOnOurCar() {
+        val r = Rig()
+        val s = RoadProps.slot(1)
+        r.carAhead(long = "20.0", lat = "0.2")
+        r.engine.subscribe()
+        r.runFor(6_000)
+        assertEquals(1, r.engine.scene.value.objects.size)
+        r.car[s.longDist.name] = "0.0"; r.car[s.latDist.name] = "0.0"; r.car[RoadProps.Scene.OBJNR.name] = "0"
+        val end = r.clock + 8_000
+        while (r.clock < end) {
+            r.clock += r.engine.step().coerceAtLeast(1)
+            for (o in r.engine.scene.value.objects)
+                assertFalse("phantom at ${o.longM}/${o.latM}", kotlin.math.abs(o.longM) < 2.5f && kotlin.math.abs(o.latM) < 1.1f)
+        }
+        assertTrue(r.engine.scene.value.objects.isEmpty())
+    }
+
+    /** The slot is reused by another object (a truck): the old car's class and size never go with the new id. */
+    @Test fun aReusedSlotDropsTheOldObjectsAttributes() {
+        val r = Rig()
+        val s = RoadProps.slot(1)
+        r.carAhead(long = "20.0", lat = "0.4")
+        r.car[s.id.name] = "7"
+        r.engine.subscribe()
+        r.runFor(8_000)
+        assertEquals(ObjClass.CAR, r.engine.scene.value.objects.single().cls)
+        r.car[s.id.name] = "9"; r.car[s.longDist.name] = "40.0"; r.car[s.width.name] = "2.5"; r.car[s.length.name] = "12.0"
+        r.car[s.classification.name] = "2"
+        var firstNine: Long? = null
+        val end = r.clock + 30_000
+        while (r.clock < end) {
+            r.clock += r.engine.step().coerceAtLeast(1)
+            val o = r.engine.scene.value.objects.singleOrNull() ?: continue
+            if (o.id == 9) {
+                if (firstNine == null) firstNine = r.clock
+                assertTrue("the old car's class with the new id", o.cls != ObjClass.CAR)
+                assertTrue("the old car's width with the new id", o.widthM != 1.8f)
+            }
+        }
+        assertNotNull(firstNine)
+        val o = r.engine.scene.value.objects.single()
+        assertEquals(9, o.id)
+        assertEquals(ObjClass.TRUCK, o.cls)
+    }
+}

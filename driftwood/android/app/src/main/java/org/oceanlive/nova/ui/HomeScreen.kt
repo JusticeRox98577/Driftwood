@@ -94,6 +94,9 @@ fun HomeScreen() {
             runCatching { NavPlaces.favourites(context) to NavPlaces.recents(context) }.getOrDefault(emptyList<NavPlace>() to emptyList())
         }
     }
+    // the Road view's small card (beta; Settings, Home cards; off by default), only where the Road tab is offered
+    val roadCardOn by RoadCardPref.flow(context).collectAsState()
+    val roadCard = roadCardOn && Tab.ROAD in tabs
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
         // the tiles' row: as tall as the design's on the car (about a quarter of the page), a slim row on short screens
@@ -110,11 +113,13 @@ fun HomeScreen() {
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                     BatteryCard(Modifier.weight(1f).fillMaxWidth())
                     NowPlayingCard(Modifier.fillMaxWidth())
+                    if (roadCard) RoadCard(Modifier.fillMaxWidth().height(200.dp))
                 }
             } else {
                 HeroCard(places, Modifier.weight(1f).fillMaxWidth())
                 Battery12VCompact()
                 CopilotCard()
+                if (roadCard) RoadCard(Modifier.fillMaxWidth().height(200.dp))
                 BatteryCard(Modifier.fillMaxWidth().height(210.dp))
                 NowPlayingCard(Modifier.fillMaxWidth())
             }

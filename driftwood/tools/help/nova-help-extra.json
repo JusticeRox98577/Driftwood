@@ -121,6 +121,12 @@
     "• Choppy video? Choose a lower video quality in Prime Video's Account & Settings (Good or Data saver, where Amazon offers it): less to decode and download. Also check the car's connection: a weak hotspot stutters in any player.",
     "Driftwood doesn't change Amazon's app or its copy protection: it's Amazon's website with the car's own Widevine, as in any browser."],
     "actions": ["tab:WATCH", "tab:STORE"]}
+ ,
+   {"title": "Road (beta)", "lines": [
+    "In Car, Road shows what the car's driver assist sees: the lane lines, the cars and trucks around you with their brake lights, road works and your cruise gap, drawn calmly like a map. It only reads what driver assist reports and never changes anything. It's for information only: keep your eyes on the road.",
+    "It needs the vehicle-data bridge on the head unit; without it the page says so. The way the car encodes these values hasn't been confirmed yet, so positions may be off in this beta. Long-press the title for the raw values and to record three minutes of them (saved on the head unit only).",
+    "Settings, Road view adds a small Road card to Home (off by default)."],
+    "actions": ["tab:ROAD", "settings:Road view"]}
   ]},
   {"section": "voice", "entries": [
    {"title": "\"Hey Nova\"", "lines": [
@@ -243,6 +249,8 @@
   "tab:CLIMATE": "Open Climate",
   "tab:APPS": "Open Apps",
   "tab:STORE": "Open Store",
+  "tab:ROAD": "Open Road",
+  "settings:Road view": "Road view settings",
   "do:check_updates": "Check for updates now",
   "do:test_mic": "Test microphone",
   "do:tour": "Show the tour again",

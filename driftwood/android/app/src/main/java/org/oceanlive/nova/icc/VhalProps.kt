@@ -1,9 +1,11 @@
 package org.oceanlive.nova.icc
 // Generated from vhal-properties.csv. Non-forbidden Fisker VHAL vendor properties.
 // t = bridge type tag (I int, F float, BY bytes, IA int-array). global = no area (use GETG/SETG).
+// ADAS: read-only exception for the Road view (VhalProps.ADAS_VIEW), never written, never used to drive anything.
 object VhalProps {
     data class Prop(val name: String, val id: Int, val hex: String, val t: String, val global: Boolean, val category: String)
-    val ALL: List<Prop> = listOf(
+    /** The generated list (vhal-properties.csv): non-forbidden properties only. */
+    val GENERATED: List<Prop> = listOf(
         Prop("BJEVN60_POWER_MODE", 557883504, "0x2140a070", "I", true, "info/other"),
         Prop("BJEVN60_THERMAL_STATUS", 557883568, "0x2140a0b0", "I", true, "climate"),
         Prop("BJEVN60_VOLTAGE_STATUS", 557883552, "0x2140a0a0", "I", true, "info/other"),
@@ -979,6 +981,147 @@ object VhalProps {
         Prop("FISKER_VOLTAGE_STATUS", 557845002, "0x21400a0a", "I", true, "info/other"),
         Prop("INFO_THERMAL_DATA", 576718079, "0x226004ff", "F", false, "climate"),
     )
+
+    /**
+     * The one exception to "nothing forbidden is read": the driver-assist view of the road for the Road view (beta,
+     * org.oceanlive.nova.road). Passive status signals the ADAS module reports (the objects it tracks, the lane lines,
+     * the cruise gap), read-only: never written (they are not head-unit commands, and "ADAS" is in
+     * VhalBridge.WriteRules.DENY), never used to drive anything. Ids and types from the public catalog
+     * (emulator/sim-app/src/main/assets/catalog.json; all global, status, read). Pinned by VhalBridgeTest.
+     */
+    val ADAS_VIEW: List<Prop> = listOf(
+        Prop("FISKER_BUS2_ADAS_OBJ1_LONGDIST", 559944089, "0x21601199", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ1_LATDIST", 559944090, "0x2160119a", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ1_LONGDISTSIGN", 557847384, "0x21401358", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ1_LATDISTSIGN", 557847385, "0x21401359", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ1_WIDTH", 559944091, "0x2160119b", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ1_LENGTH", 559944094, "0x2160119e", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ1_HEIGHT", 559944097, "0x216011a1", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ1_ID", 557846936, "0x21401198", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ1_CONF", 557846941, "0x2140119d", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ1_CLASSCONF", 557846943, "0x2140119f", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ1_CLASSIFICATION", 557846947, "0x214011a3", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ1BRKLGHT", 557846935, "0x21401197", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ1HDNG", 559944053, "0x21601175", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ2_LONGDIST", 559944034, "0x21601162", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ2_LATDIST", 559944035, "0x21601163", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ2_LONGDISTSIGN", 557847390, "0x2140135e", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ2_LATDISTSIGN", 557847391, "0x2140135f", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ2_WIDTH", 559944036, "0x21601164", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ2_LENGTH", 559944039, "0x21601167", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ2_HEIGHT", 559944042, "0x2160116a", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ2_ID", 557846881, "0x21401161", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ2_CONF", 557846886, "0x21401166", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ2_CLASSCONF", 557846888, "0x21401168", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ2_CLASSIFICATION", 557846892, "0x2140116c", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ2BRKLGHT", 557846880, "0x21401160", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ2HDNG", 559944054, "0x21601176", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ3_LONGDIST", 559943885, "0x216010cd", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ3_LATDIST", 559943886, "0x216010ce", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ3_LONGDISTSIGN", 557847378, "0x21401352", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ3_LATDISTSIGN", 557847379, "0x21401353", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ3_WIDTH", 559943887, "0x216010cf", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ3_LENGTH", 559943889, "0x216010d1", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ3_HEIGHT", 559943892, "0x216010d4", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ3_ID", 557846732, "0x214010cc", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ3_CONF", 557846736, "0x214010d0", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ3_CLASSCONF", 557846738, "0x214010d2", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ3_CLASSIFICATION", 557846741, "0x214010d5", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ3BRKLGHT", 557846731, "0x214010cb", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ3HDNG", 559944055, "0x21601177", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ4_LONGDIST", 559944076, "0x2160118c", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ4_LATDIST", 559944077, "0x2160118d", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ4_LONGDISTSIGN", 557847386, "0x2140135a", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ4_LATDISTSIGN", 557847387, "0x2140135b", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ4_WIDTH", 559944078, "0x2160118e", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ4_LENGTH", 559944081, "0x21601191", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ4_HEIGHT", 559944084, "0x21601194", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ4_ID", 557846923, "0x2140118b", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ4_CONF", 557846928, "0x21401190", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ4_CLASSCONF", 557846930, "0x21401192", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ4_CLASSIFICATION", 557846934, "0x21401196", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ4BRKLGHT", 557846922, "0x2140118a", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ4HDNG", 559944056, "0x21601178", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ5_LONGDIST", 559944021, "0x21601155", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ5_LATDIST", 559944022, "0x21601156", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ5_LONGDISTSIGN", 557847392, "0x21401360", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ5_LATDISTSIGN", 557847393, "0x21401361", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ5_WIDTH", 559944023, "0x21601157", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ5_LENGTH", 559944026, "0x2160115a", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ5_HEIGHT", 559944029, "0x2160115d", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ5_ID", 557846868, "0x21401154", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ5_CONF", 557846873, "0x21401159", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ5_CLASSCONF", 557846875, "0x2140115b", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ5_CLASSIFICATION", 557846879, "0x2140115f", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ5BRKLGHT", 557846867, "0x21401153", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ5HDNG", 559944057, "0x21601179", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ6_LONGDIST", 559943874, "0x216010c2", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ6_LATDIST", 559943875, "0x216010c3", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ6_LONGDISTSIGN", 557847380, "0x21401354", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ6_LATDISTSIGN", 557847381, "0x21401355", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ6_WIDTH", 559943876, "0x216010c4", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ6_LENGTH", 559943878, "0x216010c6", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ6_HEIGHT", 559943881, "0x216010c9", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ6_ID", 557846721, "0x214010c1", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ6_CONF", 557846725, "0x214010c5", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ6_CLASSCONF", 557846727, "0x214010c7", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ6_CLASSIFICATION", 557846730, "0x214010ca", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ6BRKLGHT", 557846720, "0x214010c0", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ6HDNG", 559944058, "0x2160117a", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ7_LONGDIST", 559944063, "0x2160117f", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ7_LATDIST", 559944064, "0x21601180", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ7_LONGDISTSIGN", 557847388, "0x2140135c", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ7_LATDISTSIGN", 557847389, "0x2140135d", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ7_WIDTH", 559944065, "0x21601181", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ7_LENGTH", 559944068, "0x21601184", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ7_HEIGHT", 559944071, "0x21601187", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ7_ID", 557846910, "0x2140117e", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ7_CONF", 557846915, "0x21401183", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ7_CLASSCONF", 557846917, "0x21401185", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ7_CLASSIFICATION", 557846921, "0x21401189", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ7BRKLGHT", 557846909, "0x2140117d", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ7HDNG", 559944059, "0x2160117b", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ8_LONGDIST", 559944008, "0x21601148", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ8_LATDIST", 559944009, "0x21601149", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ8_LONGDISTSIGN", 557847394, "0x21401362", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ8_LATDISTSIGN", 557847395, "0x21401363", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ8_WIDTH", 559944010, "0x2160114a", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ8_LENGTH", 559944013, "0x2160114d", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ8_HEIGHT", 559944016, "0x21601150", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ8_ID", 557846855, "0x21401147", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ8_CONF", 557846860, "0x2140114c", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ8_CLASSCONF", 557846862, "0x2140114e", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJ8_CLASSIFICATION", 557846866, "0x21401152", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ8BRKLGHT", 557846854, "0x21401146", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_VVP_ICC_OBJ8HDNG", 559944060, "0x2160117c", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_OBJNR", 557846998, "0x214011d6", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_LEFTLANETYPE", 557846844, "0x2140113c", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_RIGHTLANETYPE", 557846845, "0x2140113d", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_LANEMARKINGDISTANCE", 557846848, "0x21401140", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_LANEMARKINGTYPE", 557846849, "0x21401141", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_CONSTRUCTIONOBJECTTYPE", 557846850, "0x21401142", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_CONSTRUCTIONOBJECTDST", 557846852, "0x21401144", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_LEFTLANEWIDTH", 559943994, "0x2160113a", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_RIGHTLANEWIDTH", 559943995, "0x2160113b", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_REALLANEWIDTH", 559944100, "0x216011a4", "F", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_LANECRVT", 557843344, "0x21400390", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_TIGAPSET_ACC", 557843513, "0x21400439", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_TLR_EGOLANETYP", 557847354, "0x2140133a", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_TLR_EGOLANESTS", 557847355, "0x2140133b", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_TLR_EGOLANECOLOR", 557843482, "0x2140041a", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_EGODECELLANE", 557846949, "0x214011a5", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_EGOCARPOOLLANE", 557846950, "0x214011a6", "I", true, "adas-view"),
+    )
+
+    /**
+     * The Road view's own lookups. ADAS_VIEW is deliberately NOT in [ALL], [byName] or [byId]: those feed every other
+     * reader (Car data list, remote diagnostics, LiveData, profiles, Dog mode), and the read exception is for the Road
+     * view only. Its only read path is VhalBridge.readAdasView.
+     */
+    val adasViewByName: Map<String, Prop> = ADAS_VIEW.associateBy { it.name }
+    val adasViewById: Map<Int, Prop> = ADAS_VIEW.associateBy { it.id }
+
+    val ALL: List<Prop> = GENERATED
     val byName: Map<String, Prop> = ALL.associateBy { it.name }
     val byId: Map<Int, Prop> = ALL.associateBy { it.id }
     fun inCategory(c: String): List<Prop> = ALL.filter { it.category == c }

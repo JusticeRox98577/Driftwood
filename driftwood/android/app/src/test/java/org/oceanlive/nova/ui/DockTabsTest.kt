@@ -29,4 +29,13 @@ class DockTabsTest {
         assertFalse(Tab.STATUS in DockTabs.filter(icc, emptySet()))
         assertTrue(DockTabs.hideable(icc).none { it in DockTabs.ALWAYS })
     }
+
+    @Test fun roadIsOnlyOnTheIcc() {
+        // the Road view (beta) reads driver assist through the head unit's vehicle-data bridge
+        assertTrue(Tab.ROAD in DockTabs.platformTabs(false, org.oceanlive.nova.Platform.ICC))
+        assertTrue(Tab.ROAD in DockTabs.hideable(DockTabs.platformTabs(false, org.oceanlive.nova.Platform.ICC)))
+        assertFalse(Tab.ROAD in DockTabs.platformTabs(false, org.oceanlive.nova.Platform.AI_BOX))
+        assertFalse(Tab.ROAD in DockTabs.platformTabs(false, org.oceanlive.nova.Platform.NOVA_HW))
+        for (p in org.oceanlive.nova.Platform.entries) assertFalse(Tab.ROAD in DockTabs.platformTabs(true, p))
+    }
 }

@@ -5,8 +5,11 @@ import app.cash.paparazzi.Paparazzi
 import com.android.resources.ScreenOrientation
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.dp
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -213,6 +216,31 @@ class ScreensTest {
                 }
             }
         } finally { Themes.setForPreview(NovaLooks.Ocean, night = false); tour.value = was }
+    }
+
+    /** The Road view (beta) in portrait, Driftwood by day and at night: a fixed scene (nothing is polled here) and the empty road. */
+    @Test fun roadView() {
+        paparazzi.unsafeUpdateConfig(DeviceConfig(screenWidth = 1080, screenHeight = 1920, xdpi = 240, ydpi = 240,
+            orientation = ScreenOrientation.PORTRAIT, density = com.android.resources.Density.HIGH))
+        try {
+            for (night in listOf(false, true)) for ((name, scene) in listOf("roadDemo" to RoadPreview.demo(), "roadEmpty" to RoadPreview.empty())) {
+                Themes.setForPreview(NovaLooks.Driftwood, hour = 20f, night = night)
+                paparazzi.snapshot("$name${if (night) "-night" else ""}") {
+                    CompositionLocalProvider(LocalMotion provides false, LocalNow provides PREVIEW_NOW) {
+                        NovaTheme {
+                            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                                Backdrop()
+                                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().padding(24.dp),
+                                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp)) {
+                                    RoadCard(androidx.compose.ui.Modifier.fillMaxWidth().height(200.dp), previewScene = scene)
+                                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { RoadScreen(previewScene = scene) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } finally { Themes.setForPreview(NovaLooks.Ocean, night = false) }
     }
 
     /** The Theme picker's miniatures. */

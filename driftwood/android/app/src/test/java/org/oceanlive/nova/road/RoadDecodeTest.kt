@@ -1,0 +1,252 @@
+package org.oceanlive.nova.road
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RoadDecodeTest {
+    private val s1 = RoadProps.slot(1)
+    private val sc = RoadProps.Scene
+
+    private fun slot(long: String? = "20.0", lat: String? = "1.5", longSign: String? = "0", latSign: String? = "0",
+                     width: String? = "1.8", length: String? = "4.5", conf: String? = "90", cls: String? = "1",
+                     brake: String? = "0", height: String? = null, id: String? = "7", heading: String? = null): Map<String, String> {
+        val m = HashMap<String, String>()
+        fun put(p: org.oceanlive.nova.icc.VhalProps.Prop, v: String?) { if (v != null) m[p.name] = v }
+        put(s1.longDist, long); put(s1.latDist, lat); put(s1.longSign, longSign); put(s1.latSign, latSign)
+        put(s1.width, width); put(s1.length, length); put(s1.conf, conf); put(s1.classification, cls)
+        put(s1.brakeLight, brake); put(s1.height, height); put(s1.id, id); put(s1.heading, heading)
+        return m
+    }
+
+    private fun decode(m: Map<String, String>) = RoadDecode.decodeObject(s1, m, 123L)
+
+    @Test fun aPlainCarAhead() {
+        val o = decode(slot()).obj!!
+        assertEquals(1, o.slot)
+        assertEquals(7, o.id)
+        assertEquals(20f, o.longM, 1e-4f)
+        assertEquals(1.5f, o.latM, 1e-4f)          // + = to the left
+        assertEquals(ObjClass.CAR, o.cls)
+        assertFalse(o.brake)
+        assertEquals(90, o.conf)
+        assertEquals(123L, o.lastSeenMs)
+    }
+
+    @Test fun signCodes() {
+        assertEquals(-20f, decode(slot(longSign = "1")).obj!!.longM, 1e-4f)
+        assertEquals(-1.5f, decode(slot(latSign = "1")).obj!!.latM, 1e-4f)
+        // an unknown sign code: not drawn
+        assertNull(decode(slot(latSign = "2")).obj)
+        assertEquals("unknown sign code (lat)", decode(slot(latSign = "2")).reason)
+        // a missing sign: not drawn yet
+        assertNull(decode(slot(longSign = null)).obj)
+        assertEquals("no sign (long)", decode(slot(longSign = null)).reason)
+        // a negative magnitude is trusted as it is, whatever the code
+        assertEquals(-2.5f, decode(slot(lat = "-2.5", latSign = "0")).obj!!.latM, 1e-4f)
+        assertEquals(-2.5f, decode(slot(lat = "-2.5", latSign = null)).obj!!.latM, 1e-4f)
+        assertEquals(3f, RoadDecode.signed(3f, 0)!!, 0f)
+        assertEquals(-3f, RoadDecode.signed(3f, 1)!!, 0f)
+        assertNull(RoadDecode.signed(3f, 7))
+        assertNull(RoadDecode.signed(3f, null))
+        assertEquals(0f, RoadDecode.signed(0f, null)!!, 0f)
+    }
+
+    @Test fun anAllZeroSlotIsNoPhantomCar() {
+        // the catalog's (and the emulator's) untouched defaults
+        val d = decode(slot(long = "0.0", lat = "0.0", width = "0.0", length = "0.0", conf = "0", cls = "0", id = "0"))
+        assertNull(d.obj)
+        assertTrue(d.hardReject)
+        assertNull(decode(slot(long = null)).obj)
+        assertFalse(decode(slot(long = null)).hardReject)          // not read yet is not a rejection
+    }
+
+    @Test fun outOfRangeIsRejected() {
+        assertNull(decode(slot(long = "250")).obj)
+        assertNull(decode(slot(long = "31", longSign = "1")).obj)       // too far behind
+        assertNotNull(decode(slot(long = "25", longSign = "1")).obj)    // beside / just behind is fine
+        assertNull(decode(slot(lat = "20")).obj)
+        assertNotNull(decode(slot(lat = "19.9")).obj)
+        assertNull(decode(slot(width = "5")).obj)
+        assertNull(decode(slot(width = "0.2")).obj)
+        assertNull(decode(slot(length = "25")).obj)
+        assertNull(decode(slot(height = "9")).obj)
+        assertNotNull(decode(slot(height = "1.5")).obj)
+        assertTrue(decode(slot(long = "250")).reason!!.startsWith("distance out of range"))
+        assertNull(decode(slot(long = "NaN")).obj)
+        assertNull(decode(slot(long = "abc")).obj)
+    }
+
+    @Test fun sizesNotGivenUseTheClassDefaults() {
+        val o = decode(slot(width = "0.0", length = null)).obj!!
+        assertEquals(RoadDecode.defaultWidth(ObjClass.CAR), o.widthM, 0f)
+        assertEquals(RoadDecode.defaultLength(ObjClass.CAR), o.lengthM, 0f)
+        assertNull(o.heightM)
+    }
+
+    @Test fun confidence() {
+        assertNull(decode(slot(conf = "20")).obj)                 // 20 %
+        assertEquals("low confidence (20%)", decode(slot(conf = "20")).reason)
+        assertNotNull(decode(slot(conf = "40")).obj)
+        assertNotNull(decode(slot(conf = null)).obj)              // not read: no veto
+        assertNotNull(decode(slot(conf = "0")).obj)               // 0: not given
+        assertEquals(100, RoadDecode.confPct(7))                  // a small scale: 0..7
+        assertEquals(42, RoadDecode.confPct(3))
+        assertNull(decode(slot(conf = "2")).obj)                  // 2 of 7: 28 %
+        assertEquals(100, RoadDecode.confPct(250))
+        assertNull(RoadDecode.confPct(-1))
+    }
+
+    @Test fun classesAndTheSizeFallback() {
+        assertEquals(ObjClass.TRUCK, decode(slot(cls = "2", length = "12")).obj!!.cls)
+        assertEquals(ObjClass.MOTO, decode(slot(cls = "3", width = "0.8", length = "2.1")).obj!!.cls)
+        assertEquals(ObjClass.PED, decode(slot(cls = "4", width = "0.6", length = "0.6")).obj!!.cls)
+        // an unknown code: by size
+        assertEquals(ObjClass.TRUCK, decode(slot(cls = "99", length = "9")).obj!!.cls)
+        assertEquals(ObjClass.MOTO, decode(slot(cls = "99", width = "0.7", length = "2.0")).obj!!.cls)
+        assertEquals(ObjClass.UNKNOWN, decode(slot(cls = "99")).obj!!.cls)
+        assertEquals(ObjClass.UNKNOWN, decode(slot(cls = null)).obj!!.cls)
+    }
+
+    @Test fun brakeLightAndHeading() {
+        assertTrue(decode(slot(brake = "1")).obj!!.brake)
+        assertFalse(decode(slot(brake = "2")).obj!!.brake)        // invalid
+        assertFalse(decode(slot(brake = null)).obj!!.brake)
+        assertEquals(0.2f, decode(slot(heading = "0.2")).obj!!.headingRad!!, 1e-5f)
+        assertEquals(0f, decode(slot(heading = "1.5")).obj!!.headingRad!!, 0f)   // too much: kept straight
+        assertNull(decode(slot(heading = null)).obj!!.headingRad)
+    }
+
+    @Test fun curvatureIsSigned16BitScaled() {
+        assertEquals(0f, RoadDecode.curvature(null), 0f)
+        assertEquals(0.001f, RoadDecode.curvature(100), 1e-7f)
+        assertEquals(-0.001f, RoadDecode.curvature(65536 - 100), 1e-7f)   // two's complement
+        assertEquals(-0.00001f, RoadDecode.curvature(65535), 1e-9f)
+        assertEquals(0f, RoadDecode.curvature(5000), 0f)                   // 0.05 1/m: not believable
+        assertEquals(0.009f, RoadDecode.curvature(900), 1e-7f)
+    }
+
+    @Test fun lanes() {
+        val none = RoadDecode.decodeLanes(emptyMap())
+        assertFalse(none.valid)
+        assertEquals(RoadDecode.DEFAULT_LANE_WIDTH_M, none.laneWidthM, 0f)
+        // the catalog defaults: nothing valid
+        assertFalse(RoadDecode.decodeLanes(mapOf(sc.LEFT_LANE_TYPE.name to "0", sc.RIGHT_LANE_TYPE.name to "0",
+            sc.LEFT_LANE_WIDTH.name to "0.0", sc.RIGHT_LANE_WIDTH.name to "0.0", sc.REAL_LANE_WIDTH.name to "0.0")).valid)
+        val l = RoadDecode.decodeLanes(mapOf(sc.LEFT_LANE_TYPE.name to "2", sc.RIGHT_LANE_TYPE.name to "1",
+            sc.LEFT_LANE_WIDTH.name to "1.6", sc.RIGHT_LANE_WIDTH.name to "2.0", sc.REAL_LANE_WIDTH.name to "3.6",
+            sc.LANE_CURVATURE.name to "50"))
+        assertTrue(l.valid)
+        assertEquals(LineType.DASHED, l.leftType)
+        assertEquals(LineType.SOLID, l.rightType)
+        assertEquals(1.6f, l.leftOffsetM, 1e-5f)                // half-widths: where the car sits in its lane
+        assertEquals(2.0f, l.rightOffsetM, 1e-5f)
+        assertEquals(3.6f, l.laneWidthM, 1e-5f)
+        assertEquals(0.0005f, l.curvature1pm, 1e-7f)
+        // both look like full widths: lines at +-width/2
+        val full = RoadDecode.decodeLanes(mapOf(sc.LEFT_LANE_WIDTH.name to "3.5", sc.RIGHT_LANE_WIDTH.name to "3.5"))
+        assertEquals(1.75f, full.leftOffsetM, 1e-5f)
+        assertEquals(3.5f, full.laneWidthM, 1e-5f)
+        // unknown type: drawn faint
+        assertEquals(LineType.UNKNOWN, RoadDecode.decodeLanes(mapOf(sc.LEFT_LANE_TYPE.name to "9")).leftType)
+        assertEquals(LineType.DOUBLE, RoadDecode.decodeLanes(mapOf(sc.LEFT_LANE_TYPE.name to "3")).leftType)
+        // a nonsense real width falls back
+        assertEquals(RoadDecode.DEFAULT_LANE_WIDTH_M, RoadDecode.decodeLanes(mapOf(sc.REAL_LANE_WIDTH.name to "12")).laneWidthM, 0f)
+    }
+
+    @Test fun cruiseGap() {
+        val gap = mapOf(sc.ACC_GAP.name to "2")
+        assertNull(RoadDecode.decodeGap(gap, null))                 // speed unknown
+        assertNull(RoadDecode.decodeGap(gap, 0.0))
+        assertNull(RoadDecode.decodeGap(mapOf(sc.ACC_GAP.name to "0"), 100.0))
+        assertNull(RoadDecode.decodeGap(mapOf(sc.ACC_GAP.name to "7"), 100.0))
+        val g = RoadDecode.decodeGap(gap, 90.0)!!                  // 25 m/s x 1.4 s
+        assertEquals(2, g.level)
+        assertEquals(35f, g.lengthM, 1e-3f)
+        assertEquals(8f, RoadDecode.decodeGap(gap, 5.0)!!.lengthM, 0f)
+        assertEquals(80f, RoadDecode.decodeGap(mapOf(sc.ACC_GAP.name to "4"), 200.0)!!.lengthM, 0f)
+    }
+
+    @Test fun construction() {
+        assertNull(RoadDecode.decodeConstruction(emptyMap()))
+        assertNull(RoadDecode.decodeConstruction(mapOf(sc.CONSTRUCTION_TYPE.name to "0")))
+        val c = RoadDecode.decodeConstruction(mapOf(sc.CONSTRUCTION_TYPE.name to "1", sc.CONSTRUCTION_DIST.name to "45"))!!
+        assertEquals("cones", c.type)
+        assertEquals(45f, c.distM!!, 0f)
+        assertNull(RoadDecode.decodeConstruction(mapOf(sc.CONSTRUCTION_TYPE.name to "2", sc.CONSTRUCTION_DIST.name to "900"))!!.distM)
+    }
+
+    @Test fun objectCount() {
+        assertEquals(3, RoadDecode.objectCount(mapOf(sc.OBJNR.name to "3")))
+        assertNull(RoadDecode.objectCount(mapOf(sc.OBJNR.name to "40")))
+        assertNull(RoadDecode.objectCount(emptyMap()))
+    }
+
+    @Test fun status() {
+        fun st(up: Boolean = true, paused: Boolean = false, read: Boolean = true, n: Int = 0, last: Long? = null, now: Long = 10_000) =
+            RoadDecode.sceneStatus(up, paused, read, n, last, 5_000, now)
+        assertEquals(Status.PAUSED, st(paused = true, up = false))
+        assertEquals(Status.NO_BRIDGE, st(up = false))
+        assertEquals(Status.WAITING, st(read = false))
+        assertEquals(Status.OK, st(n = 2))
+        assertEquals(Status.NO_OBJECTS, st(now = 8_000))                   // 3 s since the start, nothing
+        assertEquals(Status.WAITING, st(now = 6_000))                      // too soon to say
+        assertEquals(Status.OK, st(last = 9_000))                          // just lost: keep calm
+        assertEquals(Status.NO_OBJECTS, st(last = 6_000))
+    }
+
+    @Test fun describeForTheDebugPanel() {
+        assertEquals("DASHED", RoadDecode.describe(sc.LEFT_LANE_TYPE.name, "2"))
+        assertEquals("-", RoadDecode.describe(s1.latSign.name, "1"))
+        assertEquals("brake on", RoadDecode.describe(s1.brakeLight.name, "1"))
+        assertEquals("CAR", RoadDecode.describe(s1.classification.name, "1"))
+        assertEquals("gap 2", RoadDecode.describe(sc.ACC_GAP.name, "2"))
+        assertEquals("", RoadDecode.describe(s1.longDist.name, "12"))
+        assertEquals("", RoadDecode.describe(s1.longDist.name, null))
+    }
+
+    // ---- positions read at different moments ----
+
+    @Test fun distanceGoingZeroWhileTheLateralIsStaleIsAnEmptiedSlot() {
+        // a former lead car: its old lateral (0.2) is still fresh, the distance already reads 0
+        val m = slot(long = "0.0", lat = "0.2")
+        val d = RoadDecode.decodeObject(s1, m, longAtMs = 2_000, latAtMs = 1_600)
+        assertNull(d.obj)
+        assertTrue(d.reason!!.startsWith("slot emptied"))
+        // the other way round too
+        val d2 = RoadDecode.decodeObject(s1, slot(long = "25.0", lat = "0.0"), longAtMs = 1_000, latAtMs = 1_300)
+        assertNull(d2.obj)
+        assertTrue(d2.reason!!.startsWith("slot emptied"))
+        // a real lateral of 0 read before the distance is a car right ahead
+        assertNotNull(RoadDecode.decodeObject(s1, slot(long = "25.0", lat = "0.0"), longAtMs = 1_300, latAtMs = 1_000).obj)
+    }
+
+    @Test fun nothingOverlapsOurOwnCar() {
+        val d = decode(slot(long = "1.0", lat = "0.2"))
+        assertNull(d.obj)
+        assertEquals("overlaps our car", d.reason)
+        assertTrue(d.hardReject)
+        // right beside us, in the next lane: fine
+        assertNotNull(decode(slot(long = "1.0", lat = "3.4")).obj)
+    }
+
+    @Test fun positionsReadFarApartArentPaired() {
+        val d = RoadDecode.decodeObject(s1, slot(), longAtMs = 10_000, latAtMs = 4_000, maxSkewMs = 2_000)
+        assertNull(d.obj)
+        assertFalse(d.hardReject)                                  // "no …": soft, read again
+        val ok = RoadDecode.decodeObject(s1, slot(), longAtMs = 10_000, latAtMs = 9_100, maxSkewMs = 2_000).obj!!
+        assertEquals(10_000L, ok.longAtMs)
+        assertEquals(9_100L, ok.latAtMs)
+        assertEquals(10_000L, ok.lastSeenMs)
+    }
+
+    @Test fun aHeldAxisKeepsItsLastValueUntilTheSignIsReadAgain() {
+        // passing us: the distance is small again but the sign still says "ahead" from before the crossing
+        val d = RoadDecode.decodeObject(s1, slot(long = "3.0", lat = "3.5"), 1_000, 1_000, holdLongM = -1.0f).obj!!
+        assertEquals(-1.0f, d.longM, 0f)
+        assertEquals(3.5f, d.latM, 1e-4f)
+    }
+}

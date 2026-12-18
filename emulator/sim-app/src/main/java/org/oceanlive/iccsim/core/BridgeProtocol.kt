@@ -169,6 +169,7 @@ class BridgeProtocol(
             "WINDOW" -> sim.setWindow(CarSim.Window.of(word(w, 2)) ?: err("window is fl, fr, rl, rr, ql, qr or tailgate"), num(3))
             "LOCK" -> sim.setLocked(flag(2))
             "BODY" -> sim.bodyRequestsAct = flag(2)
+            "ROAD" -> sim.setRoadDemo(flag(2))
             "RESET" -> { store.reset(); sim.reset() }
             else -> err("unknown SIM command $what")
         }
