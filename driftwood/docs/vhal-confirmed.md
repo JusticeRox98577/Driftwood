@@ -43,6 +43,61 @@ why a lone temperature or volume write is overwritten within a fraction of a sec
 |---|---|
 | `FISKER_BUS1_ICC_AIRVOLSET` (557843869) | Fan speed. Set works from Driftwood (owner confirmed: 5 = faster, 2 = Fisker's normal). Fisker's own app writes it the same way. |
 
+## Confirmed 2026-12-18 (FiskerHome disabled on the owner's car)
+
+With Fisker's home app disabled nothing re-sends its own values any more, so single writes stick.
+
+### Set temperature
+
+| Write | Result |
+|---|---|
+| `SETF FISKER_BUS1_ICC_DRVRTSET` (559941015) `22.0`, no marker | `ECC_DRVRTSETSTS` and `ECC_PASSTSETSTS` both read 22.0 within 1 s and stay |
+
+- The starting reading was 32.5 (the car's HI). Driftwood shows a reading of 32.5 or more as HI and 17.5 or less as LO.
+- Only 22.0 was written. Driftwood sends 18.0 to 32.0 on the half degree only; the ends 17.5 (LO) and 32.5 (HI) are
+  not confirmed as writes and are never sent until they are tested.
+- `ICC_PASSTSET` was never written in a test (the passenger reading followed the driver write); Driftwood's passenger
+  control uses it within the same 18.0 to 32.0 bound. To confirm in the car.
+
+### Airflow (air outlet) mode
+
+| Write | Result |
+|---|---|
+| `SETI FISKER_BUS1_ICC_DRVRBLOWMODREQ` (557843899) `v`, no marker | `ECC_DRVRAIROUTLMOD` (557842716) and `ECC_PASSAIROUTLMOD` (557842717) both follow (linked) |
+
+Values: 1 = face, 2 = face and feet, 3 = feet, 4 = feet and windshield, 5 = windshield.
+`ICC_PASSBLOWMODREQ` (557843900) is untested and never sent.
+
+### Centre screen rotator
+
+| Step | Write / reading |
+|---|---|
+| To landscape | `FISKER_BUS1_ICC_CID_TARGET_POSITION` (559941074, float) = `90.0`, then `FISKER_BUS1_ICC_CID_COMMAND_VALID` (557843921) = `1` |
+| To portrait | `CID_TARGET_POSITION` = `0.0`, then `CID_COMMAND_VALID` = `1` |
+| Position | `FISKER_BUS1_ROTATOR_POS_ROTATOR` (557843081): 1 = portrait, 7 = moving, 2 = landscape |
+| Unusable | `ROTATOR_POSSTS` (float) stayed 0.0 |
+| Android | `settings put system accelerometer_rotation 0`; `user_rotation 1` in landscape (picture upright), `0` in portrait |
+
+- Driftwood writes only exactly 0.0 or 90.0 to `CID_TARGET_POSITION` and only 1 to `CID_COMMAND_VALID`, in Park only
+  (WriteRules enforces both values for every write path).
+- `FISKER_BUS1_ICC_CID_POS_LEARN` (screen calibration) and `CID_ROT_SPEED` are never written.
+
+### Hardware keys
+
+CarInputService logs "HK event" and dispatches an Android KeyEvent to the focused window:
+
+| Key code | Button |
+|---|---|
+| 287 / 288 | volume roller under the centre screen, up / down |
+| 291 / 292 | left steering scroll wheel, up / down |
+| 289 | left scroll wheel press |
+| 290 | right scroll wheel press |
+
+- The left steering pad (inner/outer) did not log as HK; it probably arrives as standard media keys (not yet seen).
+- The floating temperature/fan/home buttons send no key events (they are read as properties). `VOLCTRL` never changes;
+  volume comes as keys 287/288.
+- The right pad (cruise, drive mode) and the right scroll wheel rolling (cruise speed) are the car's own.
+
 ## Tested, no effect yet
 
 | Property | What was tried | Result |

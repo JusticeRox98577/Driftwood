@@ -1,0 +1,192 @@
+package org.oceanlive.nova.icc
+
+import android.content.Context
+import android.os.SystemClock
+import android.provider.Settings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Turning the Ocean's centre screen ("Revolve") between portrait and landscape: the pure part (ScreenRotationTest).
+ *
+ * Confirmed on the owner's car (2026-12-18, docs/vhal-confirmed.md):
+ *   FISKER_BUS1_ICC_CID_TARGET_POSITION (559941074, float) 90.0, then FISKER_BUS1_ICC_CID_COMMAND_VALID (557843921) 1:
+ *   the screen turns to landscape; 0.0 then COMMAND_VALID 1: back to portrait.
+ *   FISKER_BUS1_ROTATOR_POS_ROTATOR (557843081) reads 1 portrait, 7 moving, 2 landscape (ROTATOR_POSSTS stays 0.0).
+ *   Android then needs accelerometer_rotation 0 and user_rotation 1 (landscape, the picture upright) or 0 (portrait).
+ *
+ * Rules: only when known parked (an unknown gear is not Park, car/Driving.parked; VhalBridge.writeProp checks P
+ * again on the head unit's own gear); only exactly 0.0 or 90.0 then 1; never CID_ROT_SPEED, never CID_POS_LEARN (the
+ * screen's calibration: WriteRules.DENY keeps both off the write list). After a turn Driftwood waits for POS_ROTATOR
+ * to read the target (about 10 s at most) before it tells Android; on a timeout it says so and sets Android to what
+ * POS_ROTATOR reads.
+ */
+object ScreenRotation {
+    const val TARGET = "FISKER_BUS1_ICC_CID_TARGET_POSITION"
+    const val COMMAND = "FISKER_BUS1_ICC_CID_COMMAND_VALID"
+    const val POSITION = "FISKER_BUS1_ROTATOR_POS_ROTATOR"
+
+    const val PORTRAIT_POS = 1
+    const val LANDSCAPE_POS = 2
+    const val MOVING_POS = 7
+
+    /** How long Driftwood waits for the screen to get there. */
+    const val TIMEOUT_MS = 10_000L
+    /** How often POS_ROTATOR is read while it turns. */
+    const val POLL_MS = 300L
+
+    enum class Orientation(val target: String, val userRotation: Int, val label: String) {
+        PORTRAIT("0.0", 0, "portrait"),
+        LANDSCAPE("90.0", 1, "landscape");
+        val other: Orientation get() = if (this == PORTRAIT) LANDSCAPE else PORTRAIT
+    }
+
+    /** Pure: POS_ROTATOR's reading as an orientation (null: moving, not read, anything else). */
+    fun fromPosition(pos: Int?): Orientation? = when (pos) {
+        PORTRAIT_POS -> Orientation.PORTRAIT
+        LANDSCAPE_POS -> Orientation.LANDSCAPE
+        else -> null
+    }
+
+    /** Pure: the writes for a turn to [o], in order: the target position, then command valid 1. Nothing else ever. */
+    fun writes(o: Orientation): List<Pair<String, String>> = listOf(TARGET to o.target, COMMAND to "1")
+
+    /** Pure: whether ([prop], [value]) is one of the turn's writes (the runner sends nothing that isn't). */
+    fun allowed(prop: String, value: String): Boolean =
+        (prop == TARGET && (value == "0.0" || value == "90.0")) || (prop == COMMAND && value == "1")
+
+    sealed interface Decision {
+        data class Go(val to: Orientation) : Decision
+        data class Refuse(val why: String) : Decision
+    }
+
+    /**
+     * Pure: what a "rotate" request does: [parked] known Park (false for an unknown gear), [busy] a turn already
+     * running, [pos] POS_ROTATOR now. Toggles from the position read; refuses while driving, while moving or turning,
+     * and when the position isn't read (nothing is sent then).
+     */
+    fun request(parked: Boolean, busy: Boolean, pos: Int?): Decision {
+        if (!parked) return Decision.Refuse("Screen turns in Park only")
+        if (busy) return Decision.Refuse("The screen is already turning")
+        if (pos == MOVING_POS) return Decision.Refuse("The screen is already turning")
+        val now = fromPosition(pos) ?: return Decision.Refuse("Screen position not read: nothing sent")
+        return Decision.Go(now.other)
+    }
+
+    sealed interface Wait {
+        data object Waiting : Wait
+        /** There: set Android to [o]. */
+        data class Done(val o: Orientation) : Wait
+        /** Timed out: tell the owner, and set Android to [androidTo] (what POS_ROTATOR reads; null: leave it). */
+        data class TimedOut(val androidTo: Orientation?) : Wait
+    }
+
+    /** Pure: one poll while waiting for [target], [elapsedMs] after the command, POS_ROTATOR reading [pos]. */
+    fun poll(target: Orientation, elapsedMs: Long, pos: Int?): Wait = when {
+        fromPosition(pos) == target -> Wait.Done(target)
+        elapsedMs >= TIMEOUT_MS -> Wait.TimedOut(fromPosition(pos))
+        else -> Wait.Waiting
+    }
+
+    /** Pure: the strip's note after the screen got to [o]; [androidSet] whether Android's rotation was set. */
+    fun doneNote(o: Orientation, androidSet: Boolean): String =
+        if (androidSet) "Screen ${o.label}" else "Screen turned ${o.label}, but Android's rotation couldn't be set"
+
+    /**
+     * Pure: the strip's note after a turn to [target] timed out: [androidTo] what POS_ROTATOR read (null: not read),
+     * [androidSet] whether Android was set to it (null: not tried).
+     */
+    fun timeoutNote(target: Orientation, androidTo: Orientation?, androidSet: Boolean?): String {
+        val head = "The screen didn't report ${target.label} in time"
+        return when {
+            androidTo == null -> "$head: position not read"
+            androidSet == true -> "$head: set to ${androidTo.label}"
+            else -> "$head; Android's rotation couldn't be set to ${androidTo.label}"
+        }
+    }
+
+    /** Pure: the Android settings for [o]: accelerometer_rotation off, user_rotation 1 landscape / 0 portrait. */
+    fun androidSettings(o: Orientation): List<Pair<String, Int>> =
+        listOf("accelerometer_rotation" to 0, "user_rotation" to o.userRotation)
+
+    /** Pure: the same as one shell command (the ADB fallback). */
+    fun shellCommand(o: Orientation): String =
+        androidSettings(o).joinToString("; ") { (k, v) -> "settings put system $k $v" }
+}
+
+/** Runs a turn (Home held, the "Rotate screen" action): off the main thread, one at a time. */
+object ScreenRotator {
+    private val busy = AtomicBoolean(false)
+    private val statusState = MutableStateFlow<String?>(null)
+    val status: StateFlow<String?> get() = statusState
+
+    private fun parked(): Boolean = runCatching {
+        org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
+    }.getOrDefault(false)
+
+    private fun readPos(): Int? =
+        (runCatching { VhalBridge.read(ScreenRotation.POSITION) }.getOrNull() as? VhalBridge.Result.Ok)?.value
+            ?.let { CarButtons.rawValue(it) }?.takeIf { it != CarButtons.UNREAD }
+
+    private fun say(text: String, c: Context?) {
+        statusState.value = text
+        ClimateOverlay.flash(text, c, refresh = false)
+    }
+
+    /** Toggles the centre screen (any thread). */
+    fun toggle(context: Context) {
+        val c = context.applicationContext
+        if (!parked()) { say("Screen turns in Park only", c); return }
+        if (busy.get()) { say("The screen is already turning", c); return }
+        Thread({ run(c) }, "screen-rotate").apply { isDaemon = true }.start()
+    }
+
+    private fun run(c: Context) {
+        if (!busy.compareAndSet(false, true)) return
+        try {
+            val d = ScreenRotation.request(parked(), false, readPos())
+            if (d is ScreenRotation.Decision.Refuse) { say(d.why, c); return }
+            val to = (d as ScreenRotation.Decision.Go).to
+            for ((name, value) in ScreenRotation.writes(to)) {
+                if (!ScreenRotation.allowed(name, value)) { say("Screen turn refused", c); return }
+                val prop = VhalProps.byName[name] ?: run { say("Screen turn not available", c); return }
+                val r = VhalBridge.writeProp(prop, value)
+                if (r is VhalBridge.Result.Err) { say("Screen turn: ${r.message}", c); return }
+            }
+            say("Turning the screen to ${to.label}", c)
+            val start = SystemClock.elapsedRealtime()
+            while (true) {
+                Thread.sleep(ScreenRotation.POLL_MS)
+                when (val w = ScreenRotation.poll(to, SystemClock.elapsedRealtime() - start, readPos())) {
+                    ScreenRotation.Wait.Waiting -> continue
+                    is ScreenRotation.Wait.Done -> {
+                        say(ScreenRotation.doneNote(w.o, setAndroid(c, w.o)), c); return
+                    }
+                    is ScreenRotation.Wait.TimedOut -> {
+                        val set = w.androidTo?.let { setAndroid(c, it) }
+                        say(ScreenRotation.timeoutNote(to, w.androidTo, set), c)
+                        return
+                    }
+                }
+            }
+        } catch (_: InterruptedException) {
+        } finally {
+            busy.set(false)
+        }
+    }
+
+    /**
+     * Tells Android the screen's orientation: Settings.System with the WRITE_SECURE_SETTINGS (or WRITE_SETTINGS)
+     * permission Driftwood already holds on the car (icc/Grants.kt, as the brightness slider uses), else the same
+     * settings through the car's local ADB (icc/LocalAdb.kt). False when neither worked.
+     */
+    fun setAndroid(c: Context, o: ScreenRotation.Orientation): Boolean {
+        val direct = runCatching {
+            for ((k, v) in ScreenRotation.androidSettings(o)) Settings.System.putInt(c.contentResolver, k, v)
+            true
+        }.getOrDefault(false)
+        if (direct) return true
+        return runCatching { LocalAdb.exec(ScreenRotation.shellCommand(o), 10_000); true }.getOrDefault(false)
+    }
+}

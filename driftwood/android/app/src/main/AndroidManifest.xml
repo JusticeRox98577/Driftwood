@@ -307,6 +307,20 @@
                 android:resource="@xml/back_button_service" />
         </service>
 
+        <!-- The car's hardware keys while another app is in front (icc/CarKeysService.kt): key events only. -->
+        <service
+            android:name=".icc.CarKeysService"
+            android:exported="true"
+            android:label="@string/car_keys_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/car_keys_service" />
+        </service>
+
         <receiver
             android:name=".update.Updater$InstallResult"
             android:exported="false" />

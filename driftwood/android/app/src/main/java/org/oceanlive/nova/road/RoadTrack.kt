@@ -291,6 +291,66 @@ object RoadTrack {
     fun relSpeedKmh(vLongMps: Float, vStdMps: Float, updates: Int): Float? =
         if (updates >= REL_SPEED_MIN_UPDATES && vStdMps <= REL_SPEED_MAX_STD_MPS && vLongMps.isFinite()) vLongMps * 3.6f else null
 
+    // ---- when the road view may show an object's speed ----
+    //
+    // The owner saw a wrong speed on the car ahead: the filter's own sigma is a model figure (it settles near 1.2 m/s
+    // whatever the readings do), so a speed is shown only once the estimate has steadied over several REAL distance
+    // samples, and hidden again as soon as the real samples stop coming.
+
+    /** A speed is shown only after this many real distance samples ... */
+    const val SPEED_SHOW_MIN_SAMPLES = 5
+    /** ... with the filter's speed sigma at most this (m/s) ... */
+    const val SPEED_SHOW_MAX_STD_MPS = 1.5f
+    /** ... and the speed estimates after the last [SPEED_WINDOW] samples spread at most this (standard deviation, m/s) ... */
+    const val SPEED_SHOW_MAX_SPREAD_MPS = 1.2f
+    /** ... and the last real sample at most this old (ms): stale, the speed goes at once. */
+    const val SPEED_SHOW_MAX_AGE_MS = 1_500L
+    /** How many of the latest speed estimates the spread is taken over. */
+    const val SPEED_WINDOW = 4
+
+    /**
+     * Pure: whether an object's speed may be shown: [samples] real distance samples (at least [SPEED_SHOW_MIN_SAMPLES]),
+     * the filter's sigma [vStdMps] and the recent estimates' [spreadMps] low enough (null spread: not enough estimates
+     * yet), and the last real sample [sinceSampleMs] ago at most [SPEED_SHOW_MAX_AGE_MS] (negative: a clock oddity, not
+     * shown).
+     */
+    fun speedShown(samples: Int, vStdMps: Float, spreadMps: Float?, sinceSampleMs: Long): Boolean =
+        samples >= SPEED_SHOW_MIN_SAMPLES &&
+            vStdMps.isFinite() && vStdMps <= SPEED_SHOW_MAX_STD_MPS &&
+            spreadMps != null && spreadMps.isFinite() && spreadMps <= SPEED_SHOW_MAX_SPREAD_MPS &&
+            sinceSampleMs in 0..SPEED_SHOW_MAX_AGE_MS
+
+    /**
+     * The filter's speed after each real distance sample (the latest [SPEED_WINDOW], the first sample's own 0 left out),
+     * for [speedShown]'s spread. [note] is called every frame; only a new sample (a higher count) adds an estimate, and a
+     * lower count (the filter started over) forgets them all. No allocation per frame.
+     */
+    class SpeedSpread {
+        private val v = FloatArray(SPEED_WINDOW)
+        private var n = 0
+        private var next = 0
+        private var lastCount = 0
+
+        fun note(updates: Int, vMps: Float) {
+            if (updates < lastCount) { n = 0; next = 0 }
+            if (updates > lastCount && updates >= 2 && vMps.isFinite()) {
+                v[next] = vMps; next = (next + 1) % SPEED_WINDOW; if (n < SPEED_WINDOW) n++
+            }
+            lastCount = updates
+        }
+
+        /** The estimates' standard deviation over a full window, or null while there are fewer than [SPEED_WINDOW]. */
+        fun spreadMps(): Float? {
+            if (n < SPEED_WINDOW) return null
+            var mean = 0f
+            for (i in 0 until n) mean += v[i]
+            mean /= n
+            var ss = 0f
+            for (i in 0 until n) { val d = v[i] - mean; ss += d * d }
+            return kotlin.math.sqrt(ss / (n - 1))
+        }
+    }
+
     /** Time to reach: only when closing at least this fast (m/s) ... */
     const val TTR_MIN_CLOSING_MPS = 1.0f
     /** ... at most this many seconds away ... */

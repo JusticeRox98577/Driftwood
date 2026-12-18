@@ -21,11 +21,12 @@ import java.util.concurrent.atomic.AtomicInteger
  * What a press does:
  *  - fan: VhalBridge.writeClimate (ClimateControl's recipe and limits, the same path as the climate strip's buttons),
  *    off the poller thread, one at a time; the result shows on the climate display strip ("Fan 3 of 7").
- *  - temperature: ClimateControl.setTemp, the existing Park-only head-unit path (VhalBridge.writeProp,
- *    WriteRules.checkProp): it does nothing while driving ("Park only") until the owner approves an any-gear write.
+ *  - temperature: ClimateControl.setTemp (VhalBridge.writeTemp): confirmed in the car, any gear like the fan.
  *  - volume: AudioManager.adjustStreamVolume(STREAM_MUSIC) with Android's volume UI, and the level on the strip.
  *  - tracks: Driftwood's own player while it is playing, else a media key to the active media session.
- *  - home: Driftwood's home screen to the front.
+ *  - home: Driftwood's home screen to the front; held: the centre screen turns (ScreenRotator, Park only).
+ * The car's key events (volume roller, left scroll wheel, wheel presses: icc/CarKeys.kt) come through [onKey], from
+ * Driftwood's activities and the car keys accessibility service, and do the same actions.
  * Nothing here writes anything else, and the reads are only CarButtons.PROPS.
  */
 object CarButtonsRunner {
@@ -46,6 +47,9 @@ object CarButtonsRunner {
     val last: StateFlow<String?> get() = lastState
     private val statusState = MutableStateFlow("Not started")
     val status: StateFlow<String> get() = statusState
+    /** Learn mode: the last button property or key Driftwood saw pressed (whatever it does, Nothing included). */
+    private val seenState = MutableStateFlow<CarKeys.Seen?>(null)
+    val seen: StateFlow<CarKeys.Seen?> get() = seenState
 
     private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
 
@@ -66,6 +70,50 @@ object CarButtonsRunner {
         e.apply()
         config = cfg
     }
+
+    // ---- key events (icc/CarKeys.kt) ----
+
+    @Volatile private var keys: CarKeys.Config? = null
+
+    fun loadKeys(c: Context): CarKeys.Config {
+        val saved = HashMap<String, String?>()
+        for ((k, v) in prefs(c).all) if (k.startsWith(CarKeys.PREFIX)) saved[k] = v?.toString()
+        return CarKeys.fromSaved(saved).also { keys = it }
+    }
+
+    fun saveKeys(c: Context, cfg: CarKeys.Config) {
+        val e = prefs(c).edit()
+        for (k in prefs(c).all.keys) if (k.startsWith(CarKeys.PREFIX)) e.remove(k)
+        for ((k, v) in CarKeys.toSaved(cfg)) e.putString(k, v)
+        e.apply()
+        keys = cfg
+    }
+
+    /**
+     * One key event from an activity's dispatchKeyEvent or the car keys service (main thread). Returns whether
+     * Driftwood took it: only codes mapped to an action (CarKeys.decide); everything else goes on untouched, and with
+     * the car buttons switched off nothing is taken.
+     */
+    fun onKey(context: Context, code: Int, down: Boolean, repeatCount: Int): Boolean {
+        val c = context.applicationContext
+        if (app == null) app = c
+        if (down && repeatCount == 0) seenState.value = CarKeys.Seen.Key(code)
+        val pick = keyLatch.on(code, down, repeatCount) {
+            if (!enabled(c)) return@on CarKeys.Pick.PASS
+            val cfg = keys ?: loadKeys(c)
+            val inApp = org.oceanlive.nova.bb.InApp
+            val toInApp = runCatching { CarButtons.mediaToInApp(inApp.mode != org.oceanlive.nova.bb.InApp.EXTERNAL, inApp.playing) }.getOrDefault(false)
+            val d = CarKeys.decide(code, cfg, toInApp)
+            if (d == CarKeys.Decision.PASS) CarKeys.Pick.PASS else CarKeys.Pick(d, cfg.action(code))
+        }
+        val a = pick.action ?: return false
+        if (!pick.taken) return false
+        if (CarKeys.acts(down, repeatCount, a)) fireAction(c, CarKeys.label(code), a, repeatCount > 0)
+        return true
+    }
+
+    /** Each held key's choice from its first down to its up (CarKeys.Latch). */
+    private val keyLatch = CarKeys.Latch()
 
     /** Starts the poller (once; NovaService on the ICC). */
     @Synchronized fun start(context: Context) {
@@ -124,6 +172,9 @@ object CarButtonsRunner {
                     if (raw[i] != 0 && raw[i] != CarButtons.UNREAD) lastActiveAt = t0
                     if (engine.held(i) != CarButtons.NONE) bits = bits or (1 shl i)
                 }
+                // learn mode: a button newly held (Nothing included)
+                val fresh = bits and heldState.value.inv()
+                if (fresh != 0) seenState.value = CarKeys.Seen.Prop(CarButtons.BUTTONS[Integer.numberOfTrailingZeros(fresh)])
                 publishHeld(bits)
                 val spent = SystemClock.elapsedRealtime() - t0
                 val tick = CarButtons.tickMs(t0, lastActiveAt)
@@ -138,8 +189,11 @@ object CarButtonsRunner {
 
     private fun publishHeld(bits: Int) { if (heldState.value != bits) heldState.value = bits }
 
-    private fun fire(c: Context, b: CarButtons.Button, dir: Int, a: CarButtons.Action, repeat: Boolean) {
-        if (!repeat) lastState.value = "${b.label}: ${a.label}"
+    private fun fire(c: Context, b: CarButtons.Button, dir: Int, a: CarButtons.Action, repeat: Boolean) =
+        fireAction(c, b.label, a, repeat)
+
+    private fun fireAction(c: Context, what: String, a: CarButtons.Action, repeat: Boolean) {
+        if (!repeat) lastState.value = "$what: ${a.label}"
         when (a) {
             CarButtons.Action.NOTHING -> {}
             CarButtons.Action.VOLUME_UP -> volume(c, AudioManager.ADJUST_RAISE)
@@ -156,6 +210,7 @@ object CarButtonsRunner {
             CarButtons.Action.PASSENGER_COOLER -> temp(false, -1, repeat)
             CarButtons.Action.FAN_UP -> fan(+1, repeat)
             CarButtons.Action.FAN_DOWN -> fan(-1, repeat)
+            CarButtons.Action.ROTATE_SCREEN -> ScreenRotator.toggle(c)
         }
     }
 
@@ -195,7 +250,7 @@ object CarButtonsRunner {
         }
     }
 
-    // ---- climate (fan: VhalBridge.writeClimate; temperature: ClimateControl.setTemp, Park only) ----
+    // ---- climate (fan: VhalBridge.writeClimate; temperature: ClimateControl.setTemp / VhalBridge.writeTemp) ----
 
     @Volatile private var pendingTemp: Double? = null
     @Volatile private var pendingTempAt = 0L
@@ -218,13 +273,11 @@ object CarButtonsRunner {
     private fun readDouble(prop: String): Double? =
         (runCatching { VhalBridge.read(prop) }.getOrNull() as? VhalBridge.Result.Ok)?.value?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() }
 
-    private fun parkOnly(message: String) = "only in Park" in message
-
     /**
      * One temperature step for [driverSide] ([dir] +1 warmer, -1 cooler), shared by the rockers and the climate
-     * strip's Air page: from the last value sent here (fresh, and only after it was accepted) or the car's reading;
-     * both sides when linked. Sent through ClimateControl.setTemp (Park only): while driving nothing is sent and the
-     * strip says so. [repeat]: a held rocker's repeat (the linked state isn't reread, the strip isn't reread).
+     * strip's temperatures: from the last value sent here (fresh, and only after it was accepted) or the car's reading;
+     * both sides when linked. Sent through ClimateControl.setTemp (VhalBridge.writeTemp, any gear, LO..HI).
+     * [repeat]: a held rocker's repeat (the linked state isn't reread, the strip isn't reread).
      */
     fun temp(driverSide: Boolean, dir: Int, repeat: Boolean = false) = climateTask {
         val now = SystemClock.elapsedRealtime()
@@ -239,7 +292,10 @@ object CarButtonsRunner {
         val current = if (fresh) null else readDouble(first.status)?.takeIf { it in 15.0..35.0 }
         val base = CarButtons.base(current, pending, now - pendingTempAt)
         if (base == null) { ClimateOverlay.flash("${first.label} temperature not read: nothing sent", app, refresh = !repeat); return@climateTask }
-        val target = ClimateControl.stepTemp(base, dir) ?: run {
+        val fahrenheit = runCatching {
+            org.oceanlive.nova.cluster.ClusterConfig.settings.value.units == org.oceanlive.nova.cluster.Units.MI
+        }.getOrDefault(false)
+        val target = ClimateControl.stepTempShown(base, dir, fahrenheit) ?: run {
             ClimateOverlay.flash("${first.label} temperature: already the ${if (dir > 0) "warmest" else "coolest"}", app, refresh = !repeat)
             return@climateTask
         }
@@ -255,7 +311,6 @@ object CarButtonsRunner {
         }
         val text = when {
             err == null -> CarButtons.tempNote(targets, target)
-            parkOnly(err) -> "${first.label} temperature: Park only for now"
             else -> "${first.label} temperature: $err"
         }
         ClimateOverlay.flash(text, app, refresh = !repeat)

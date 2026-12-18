@@ -74,11 +74,11 @@ class CarButtonsTest {
         assertEquals(Action.FAN_DOWN, d.action(Button.FAN, DOWN))
         assertEquals(Action.VOLUME_UP, d.action(Button.VOLUME, UP))
         assertEquals(Action.HOME, d.action(Button.HOME, UP))
-        for (pad in listOf("RIGHT", "LEFT")) {
-            assertEquals(Action.VOLUME_UP, d.action(Button.valueOf("${pad}_UP"), UP))
-            assertEquals(Action.VOLUME_DOWN, d.action(Button.valueOf("${pad}_DOWN"), UP))
-            assertEquals(Action.NEXT_TRACK, d.action(Button.valueOf("${pad}_RIGHT"), UP))
-            assertEquals(Action.PREVIOUS_TRACK, d.action(Button.valueOf("${pad}_LEFT"), UP))
+        assertEquals(Action.ROTATE_SCREEN, d.long(Button.HOME))            // Home held: turn the screen
+        // both pads do nothing by default: the right pad's top is cruise control, its innermost the drive mode
+        for (pad in listOf("RIGHT", "LEFT")) for (dir in listOf("UP", "DOWN", "LEFT", "RIGHT")) {
+            assertEquals(Action.NOTHING, d.action(Button.valueOf("${pad}_$dir"), UP))
+            assertNull(d.long(Button.valueOf("${pad}_$dir")))
         }
         assertEquals(Action.NOTHING, d.action(Button.HOME, NONE))
         // what repeats: temperature, fan, volume; never tracks or home
@@ -107,8 +107,12 @@ class CarButtonsTest {
 
     private fun raw(vararg set: Pair<Button, Int>) = IntArray(13).also { a -> for ((b, v) in set) a[b.ordinal] = v }
 
+    /** The pads do nothing by default: these tests give them actions. */
+    private val pads = CarButtons.DEFAULTS.copy(pushes = CarButtons.DEFAULTS.pushes + (Button.RIGHT_RIGHT to Action.NEXT_TRACK) +
+        (Button.RIGHT_UP to Action.VOLUME_UP) + (Button.RIGHT_LEFT to Action.PREVIOUS_TRACK))
+
     @Test fun firesOnceOnAPressNotWhileHeldOrOnRelease() {
-        val e = CarButtons.Engine(); val r = Rec(); val c = CarButtons.DEFAULTS
+        val e = CarButtons.Engine(); val r = Rec(); val c = pads
         e.tick(raw(), 0, c, r)
         e.tick(raw(Button.RIGHT_RIGHT to 1), 80, c, r)
         e.tick(raw(Button.RIGHT_RIGHT to 1), 160, c, r)
@@ -148,11 +152,13 @@ class CarButtonsTest {
         e.tick(raw(Button.HOME to 1), 80, c, r)
         assertTrue(r.fired.isEmpty())
         e.tick(raw(), 160, c, r); e.tick(raw(Button.HOME to 1), 400, c, r)
+        assertTrue(r.fired.isEmpty())                                     // Home has a hold action: decided on release
+        e.tick(raw(), 480, c, r)
         assertEquals(listOf(Triple(Button.HOME, Action.HOME, false)), r.fired)
     }
 
     @Test fun aFailedReadIsNeitherReleaseNorPress() {
-        val e = CarButtons.Engine(); val r = Rec(); val c = CarButtons.DEFAULTS
+        val e = CarButtons.Engine(); val r = Rec(); val c = pads
         e.tick(raw(), 0, c, r)
         e.tick(raw(Button.RIGHT_UP to 1), 80, c, r)
         e.tick(raw(Button.RIGHT_UP to UNREAD), 160, c, r)
@@ -161,7 +167,7 @@ class CarButtonsTest {
     }
 
     @Test fun bouncesAreIgnored() {
-        val e = CarButtons.Engine(); val r = Rec(); val c = CarButtons.DEFAULTS
+        val e = CarButtons.Engine(); val r = Rec(); val c = pads
         e.tick(raw(), 0, c, r)
         e.tick(raw(Button.RIGHT_LEFT to 1), 80, c, r)
         e.tick(raw(), 120, c, r)
@@ -180,9 +186,53 @@ class CarButtonsTest {
         assertEquals(listOf(Action.PASSENGER_WARMER, Action.PASSENGER_COOLER), r.fired.map { it.second })
     }
 
+    @Test fun padsDoNothingByDefault() {
+        val e = CarButtons.Engine(); val r = Rec(); val c = CarButtons.DEFAULTS
+        e.tick(raw(), 0, c, r)
+        for (b in listOf(Button.RIGHT_UP, Button.RIGHT_DOWN, Button.RIGHT_LEFT, Button.RIGHT_RIGHT, Button.LEFT_UP)) {
+            e.tick(raw(b to 1), 80, c, r); e.tick(raw(b to 1), 1500, c, r); e.tick(raw(), 1600, c, r)
+        }
+        assertTrue(r.fired.isEmpty())
+    }
+
+    @Test fun homeShortPressFiresHomeOnRelease() {
+        val e = CarButtons.Engine(); val r = Rec(); val c = CarButtons.DEFAULTS
+        e.tick(raw(), 0, c, r)
+        e.tick(raw(Button.HOME to 1), 100, c, r)
+        e.tick(raw(Button.HOME to 1), 500, c, r)
+        assertTrue(r.fired.isEmpty())                                     // still pending: could become a hold
+        e.tick(raw(), 700, c, r)
+        assertEquals(listOf(Triple(Button.HOME, Action.HOME, false)), r.fired)
+    }
+
+    @Test fun homeHeldRotatesTheScreenAndNothingOnRelease() {
+        val e = CarButtons.Engine(); val r = Rec(); val c = CarButtons.DEFAULTS
+        e.tick(raw(), 0, c, r)
+        e.tick(raw(Button.HOME to 1), 100, c, r)
+        e.tick(raw(Button.HOME to 1), 100 + CarButtons.LONG_PRESS_MS - 1, c, r)
+        assertTrue(r.fired.isEmpty())
+        e.tick(raw(Button.HOME to 1), 100 + CarButtons.LONG_PRESS_MS, c, r)
+        assertEquals(listOf(Triple(Button.HOME, Action.ROTATE_SCREEN, false)), r.fired)
+        e.tick(raw(Button.HOME to 1), 3000, c, r)                         // held on: once only
+        e.tick(raw(), 3100, c, r)                                         // the release does nothing
+        assertEquals(1, r.fired.size)
+    }
+
+    @Test fun aBounceAfterAHomePressIsIgnored() {
+        val e = CarButtons.Engine(); val r = Rec(); val c = CarButtons.DEFAULTS
+        e.tick(raw(), 0, c, r)
+        e.tick(raw(Button.HOME to 1), 100, c, r)
+        e.tick(raw(), 150, c, r)                                          // short press: Home
+        e.tick(raw(Button.HOME to 1), 180, c, r)                          // a bounce within the debounce time
+        e.tick(raw(Button.HOME to 1), 180 + CarButtons.LONG_PRESS_MS + 100, c, r)   // even held: no rotate
+        e.tick(raw(), 1500, c, r)
+        assertEquals(listOf(Triple(Button.HOME, Action.HOME, false)), r.fired)
+    }
+
     @Test fun nothingFiresNothing() {
         val c = CarButtons.DEFAULTS.copy(pushes = CarButtons.DEFAULTS.pushes + (Button.HOME to Action.NOTHING),
-            rockers = CarButtons.DEFAULTS.rockers + (Button.FAN to Rocker.NOTHING))
+            rockers = CarButtons.DEFAULTS.rockers + (Button.FAN to Rocker.NOTHING),
+            longs = CarButtons.DEFAULTS.longs + (Button.HOME to Action.NOTHING))
         val e = CarButtons.Engine(); val r = Rec()
         e.tick(raw(), 0, c, r)
         e.tick(raw(Button.HOME to 1, Button.FAN to 2), 80, c, r)
@@ -224,11 +274,18 @@ class CarButtonsTest {
         val c = CarButtons.DEFAULTS.copy(
             rockers = CarButtons.DEFAULTS.rockers + (Button.VOLUME to Rocker.TRACKS) + (Button.FAN to Rocker.NOTHING),
             pushes = CarButtons.DEFAULTS.pushes + (Button.LEFT_UP to Action.PLAY_PAUSE) + (Button.HOME to Action.NOTHING),
-            flipped = setOf(Button.DRIVER_TEMP, Button.FAN))
+            flipped = setOf(Button.DRIVER_TEMP, Button.FAN),
+            longs = CarButtons.DEFAULTS.longs + (Button.HOME to Action.HOME) + (Button.RIGHT_UP to Action.ROTATE_SCREEN))
         val saved = CarButtons.toSaved(c)
         assertEquals(c, CarButtons.fromSaved(saved))
         assertEquals("TRACKS", saved["carButtons.VOLUME"]); assertEquals("1", saved["carButtons.DRIVER_TEMP.flip"])
         assertEquals("0", saved["carButtons.PASSENGER_TEMP.flip"])
+        assertEquals("HOME", saved["carButtons.HOME.long"]); assertEquals("ROTATE_SCREEN", saved["carButtons.RIGHT_UP.long"])
+        assertEquals("NOTHING", saved["carButtons.LEFT_UP.long"])
+        assertFalse(saved.containsKey("carButtons.FAN.long"))                // rockers have no hold action
+        // a saved hold action survives; junk falls back to the default (Home: rotate)
+        assertEquals(Action.ROTATE_SCREEN, CarButtons.fromSaved(mapOf("carButtons.HOME.long" to "JUNK")).long(Button.HOME))
+        assertNull(CarButtons.fromSaved(mapOf("carButtons.HOME.long" to "NOTHING")).long(Button.HOME))
         // nothing saved, or junk: the defaults
         assertEquals(CarButtons.DEFAULTS, CarButtons.fromSaved(emptyMap()))
         assertEquals(CarButtons.DEFAULTS, CarButtons.fromSaved(mapOf("carButtons.HOME" to "LAUNCH_MISSILES", "carButtons.FAN" to null)))
@@ -385,5 +442,76 @@ class CarButtonsTest {
         assertTrue(CarButtons.mediaToInApp(inAppSource = true, playing = true))
         assertFalse(CarButtons.mediaToInApp(inAppSource = true, playing = false))   // paused / focus lost: the active session
         assertFalse(CarButtons.mediaToInApp(inAppSource = false, playing = false))
+    }
+
+    // ---- press and hold (Home: short = Driftwood home, held 800 ms = rotate the screen) ----
+
+    @Test fun homeShortPressIsHomeAndAHoldRotatesOnce() {
+        val c = CarButtons.DEFAULTS
+        // short: released after 300 ms
+        run {
+            val e = CarButtons.Engine(); val r = Rec()
+            e.tick(raw(), 0, c, r)
+            e.tick(raw(Button.HOME to 1), 100, c, r)
+            e.tick(raw(Button.HOME to 1), 400, c, r)
+            assertTrue(r.fired.isEmpty())
+            e.tick(raw(), 480, c, r)
+            assertEquals(listOf(Triple(Button.HOME, Action.HOME, false)), r.fired)
+        }
+        // held: the rotation fires once at 800 ms, nothing on release, nothing repeats
+        run {
+            val e = CarButtons.Engine(); val r = Rec()
+            e.tick(raw(), 0, c, r)
+            var t = 100L
+            while (t <= 3_000) { e.tick(raw(Button.HOME to 1), t, c, r); t += 80 }
+            e.tick(raw(), t, c, r)
+            assertEquals(listOf(Triple(Button.HOME, Action.ROTATE_SCREEN, false)), r.fired)
+        }
+        // exactly at the hold time counts as held
+        run {
+            val e = CarButtons.Engine(); val r = Rec()
+            e.tick(raw(), 0, c, r)
+            e.tick(raw(Button.HOME to 1), 100, c, r)
+            e.tick(raw(Button.HOME to 1), 100 + CarButtons.LONG_PRESS_MS, c, r)
+            assertEquals(Action.ROTATE_SCREEN, r.fired.single().second)
+        }
+        // a flaky read while held is neither a release nor a short press
+        run {
+            val e = CarButtons.Engine(); val r = Rec()
+            e.tick(raw(), 0, c, r)
+            e.tick(raw(Button.HOME to 1), 100, c, r)
+            e.tick(raw(Button.HOME to UNREAD), 200, c, r)
+            assertTrue(r.fired.isEmpty())
+        }
+    }
+
+    @Test fun withoutAHoldActionHomeFiresAtOnce() {
+        val c = CarButtons.DEFAULTS.copy(longs = emptyMap())
+        val e = CarButtons.Engine(); val r = Rec()
+        e.tick(raw(), 0, c, r)
+        e.tick(raw(Button.HOME to 1), 100, c, r)
+        assertEquals(listOf(Triple(Button.HOME, Action.HOME, false)), r.fired)
+        assertNull(c.long(Button.HOME))
+        // rockers never have a hold action
+        assertNull(c.copy(longs = mapOf(Button.FAN to Action.ROTATE_SCREEN)).long(Button.FAN))
+    }
+
+    @Test fun holdDecision() {
+        assertEquals(CarButtons.Hold.SHORT, CarButtons.hold(300, released = true))
+        assertEquals(CarButtons.Hold.PENDING, CarButtons.hold(300, released = false))
+        assertEquals(CarButtons.Hold.LONG, CarButtons.hold(800, released = false))
+        assertEquals(CarButtons.Hold.LONG, CarButtons.hold(1200, released = true))
+        assertEquals(800L, CarButtons.LONG_PRESS_MS)
+        assertFalse(Action.ROTATE_SCREEN.repeats)
+        assertTrue(Action.ROTATE_SCREEN in CarButtons.PUSH_CHOICES)
+    }
+
+    @Test fun holdActionsAreSavedAndJunkFallsBack() {
+        val saved = CarButtons.toSaved(CarButtons.DEFAULTS)
+        assertEquals("ROTATE_SCREEN", saved["carButtons.HOME.long"])
+        assertEquals("NOTHING", saved["carButtons.RIGHT_UP.long"])
+        assertEquals(Action.ROTATE_SCREEN, CarButtons.fromSaved(mapOf("carButtons.HOME.long" to "BOGUS")).longs[Button.HOME])
+        assertNull(CarButtons.fromSaved(mapOf("carButtons.HOME.long" to "NOTHING")).long(Button.HOME))   // no hold action
+        assertFalse(saved.keys.any { it.startsWith("carButtons.DRIVER_TEMP.long") })
     }
 }

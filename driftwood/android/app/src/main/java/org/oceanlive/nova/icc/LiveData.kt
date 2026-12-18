@@ -242,6 +242,8 @@ object LiveCatalog {
         ClimateControl.Control.DRIVER_SEAT_HEAT to "FISKER_BUS1_DSMC_DRVRSEATHEATGSTS",
         ClimateControl.Control.PASSENGER_SEAT_HEAT to "FISKER_BUS1_PSM_PASSSEATHEATGSTS",
         ClimateControl.Control.FAN to FAN,
+        // airflow mode: the climate module's reading follows ICC_DRVRBLOWMODREQ 1..5 (docs/vhal-confirmed.md)
+        ClimateControl.Control.AIRFLOW to ClimateControl.AIRFLOW_DRIVER_STATUS,
     )
 
     // ---- pure conversion ----

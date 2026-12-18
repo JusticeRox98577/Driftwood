@@ -45,12 +45,15 @@ class RoadSmoother {
      * drawn in (0 ours, + left). [relSpeedKmh]: + pulling away, - closing in (null: not known well enough).
      * [timeToReachS]: seconds until we reach it, only while closing and plausible. [cutIn]: moving from the next lane
      * toward ours. [lead]: the car we follow. [frozen]: no real sample lately (held, gone, or late): it stands still.
+     * [speedConfident]: the road view shows [relSpeedKmh] only then.
      */
     data class Shown(
         val slot: Int, val id: Int?, val longM: Float, val latM: Float, val widthM: Float, val lengthM: Float,
         val heightM: Float, val cls: ObjClass, val headingRad: Float, val brake: Float, val alpha: Float,
         val lane: Int? = null, val relSpeedKmh: Float? = null, val timeToReachS: Float? = null,
         val cutIn: Boolean = false, val lead: Boolean = false, val frozen: Boolean = false,
+        /** The speed may be shown (RoadTrack.speedShown: enough real samples, steady, not stale). */
+        val speedConfident: Boolean = false,
     )
 
     /** One track's filter state, for the debug panel. */
@@ -78,6 +81,8 @@ class RoadSmoother {
             lat.reset(road.toStraight(o.latM, o.longM), o.latAtMs)
         }
         val cutIn = RoadTrack.CutIn()
+        /** The recent speed estimates, for whether the speed may be shown (RoadTrack.speedShown). */
+        val speedSpread = RoadTrack.SpeedSpread()
         /** Standing still on the ground (with our speed), and whether it is hidden as roadside clutter right now. */
         val still = RoadTrack.Still()
         var hidden = false
@@ -384,11 +389,13 @@ class RoadSmoother {
             // speeds only while fresh: a frozen object says nothing about now
             val kl = t.kf.long
             val rel = if (frozen) null else RoadTrack.relSpeedKmh(kl.v, kl.vStd, kl.updates)
+            t.speedSpread.note(kl.updates, kl.v)
+            val speedOk = rel != null && RoadTrack.speedShown(kl.updates, kl.vStd, t.speedSpread.spreadMps(), nowMs - kl.atMs)
             val ttr = if (frozen) null else RoadTrack.timeToReach(kl.at(nowMs, EXTRAPOLATE_MS), kl.v, kl.vStd, kl.updates)
             val cls = RoadTrack.drawnClass(t.cls, t.classVote.codeSeen, egoMps != null && t.still.on,
                 RoadTrack.roadside(latRoad(t), road))
             out += Shown(slot, t.id, t.long, t.drawLat, t.width, t.length, t.height, cls, t.heading, t.brake, t.alpha,
-                lane, rel, ttr, t.cutIn.on && !frozen, frozen = frozen)
+                lane, rel, ttr, t.cutIn.on && !frozen, frozen = frozen, speedConfident = speedOk)
         }
         gone.forEach { tracks.remove(it) }
         refreshHidden(nowMs)

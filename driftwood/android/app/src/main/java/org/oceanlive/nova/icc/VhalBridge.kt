@@ -129,6 +129,12 @@ object VhalBridge {
 
     // ---- the allowlist for writes ----
 
+    /**
+     * Three lists: [ALL] (the camera view request, Park only, [write]); the head unit's own commands ([writable], Park
+     * only, [writeProp]); and the climate list, any gear: ClimateControl.Control (VhalBridge.writeClimate; airflow mode
+     * ICC_DRVRBLOWMODREQ 1..5 added after the in-car test of 2026-12-18) and ClimateControl.Temp ([writeTemp], set
+     * temperatures, confirmed in the car the same day). docs/vhal-confirmed.md has the tests.
+     */
     object WriteRules {
         data class Rule(val name: String, val id: Int, val values: Set<Int>)
         val VIEW_REQ = Rule("ICC_VIEWREQ", 0x21400794, setOf(0, 2, 3))              // 0 none, 2 left flank, 3 right flank
@@ -163,7 +169,10 @@ object VhalBridge {
          * warning sound, and anything about gear, torque, brakes, crash or driver assistance.
          */
         val DENY = listOf("RESERVED", "_0X", "VEHFLAMEOUT", "CALIFMOD", "REMREQ", "POWER", "PWR", "WAKE", "GEAR",
-            "TORQ", "BRAKE", "BRK", "CRASH", "AIRBAG", "ADAS", "DRVMOD", "DRIVEMODE", "VSPCTRL")
+            "TORQ", "BRAKE", "BRK", "CRASH", "AIRBAG", "ADAS", "DRVMOD", "DRIVEMODE", "VSPCTRL",
+            // the centre screen's rotator: its position calibration (CID_POS_LEARN) and speed are never written;
+            // only the exact turn recipe of icc/ScreenRotation.kt (target 0.0 / 90.0, then command valid 1)
+            "POS_LEARN", "ROT_SPEED")
 
         /** Pure: whether [p] (an exact [VhalProps] entry) is a head-unit command Driftwood may set. */
         fun writable(p: VhalProps.Prop): Boolean =
@@ -172,20 +181,36 @@ object VhalBridge {
 
         val WRITABLE: List<VhalProps.Prop> by lazy { VhalProps.ALL.filter(::writable) }
 
-        /** Pure: [raw] as the value to send for [p] (an INT 0..65535, a FLOAT -100..1000), or null when it isn't one. */
+        /**
+         * Head-unit commands that take only exact values, on every write path (the generic VHAL screen and remote
+         * included): the centre screen's rotator turns only to 0.0 (portrait) or 90.0 (landscape), confirmed by
+         * command valid 1, exactly as tested in the car (docs/vhal-confirmed.md, icc/ScreenRotation.kt).
+         */
+        val EXACT: Map<String, Set<String>> = mapOf(
+            "FISKER_BUS1_ICC_CID_TARGET_POSITION" to setOf("0.0", "90.0"),
+            "FISKER_BUS1_ICC_CID_COMMAND_VALID" to setOf("1"),
+        )
+
+        /**
+         * Pure: [raw] as the value to send for [p] (an INT 0..65535, a FLOAT -100..1000, or one of [EXACT]'s values for
+         * those properties), or null when it isn't one.
+         */
         fun value(p: VhalProps.Prop, raw: String): String? {
             val t = raw.trim()
-            return when (p.t) {
+            val v = when (p.t) {
                 "I" -> t.toIntOrNull()?.takeIf { it in 0..0xFFFF }?.toString()
                 "F" -> t.toFloatOrNull()?.takeIf { it.isFinite() && it in -100f..1000f }?.toString()
                 else -> null
-            }
+            } ?: return null
+            val exact = EXACT[p.name] ?: return v
+            return v.takeIf { it in exact }
         }
 
         /** Pure: null when setting [p] to [raw] is allowed now, otherwise why not. */
         fun checkProp(p: VhalProps.Prop, raw: String, gear: Gear?): String? {
             if (!writable(p)) return "not a head-unit command Driftwood may set"
-            value(p, raw) ?: return if (p.t == "F") "needs a number from -100 to 1000" else "needs a whole number from 0 to 65535"
+            value(p, raw) ?: return EXACT[p.name]?.let { "only ${it.joinToString(" or ")} allowed for ${p.name}" }
+                ?: if (p.t == "F") "needs a number from -100 to 1000" else "needs a whole number from 0 to 65535"
             if (gear != Gear.P) return "only in Park (gear ${gear?.letter ?: "unknown"})"
             return null
         }
@@ -607,6 +632,29 @@ object VhalBridge {
             if (r is Result.Err) break
         }
         log("climate ${c.label}=$value -> ${r.text()}")
+        r
+    }
+
+    /**
+     * One set temperature (icc/ClimateControl.kt, Temp): a single SETF of the head unit's own request, exactly as
+     * confirmed in the owner's car (docs/vhal-confirmed.md). Any gear, like the other climate controls; never in Demo,
+     * never on the main thread, only 18..32 on the half degree (ClimateControl.checkTemp: the car's LO / HI ends are
+     * read, never sent). Each one is logged.
+     */
+    fun writeTemp(t: ClimateControl.Temp, celsius: Double): Result = synchronized(writeLock) {
+        val why = ClimateControl.checkTemp(t, celsius, demo())
+        if (why != null) {
+            logOnce("temp:${t.name}:$why", "climate refused: ${t.label} temperature=$celsius: $why")
+            return Result.Err("refused: $why")
+        }
+        if (onMainThread()) {
+            logOnce("main-write", "write refused on the main thread (${t.label} temperature)")
+            return Result.Err("not on the main thread")
+        }
+        if (!available()) return Result.Err(NOT_AVAILABLE)
+        val p = VhalProps.byName.getValue(t.prop)
+        val r = send(WriteRules.propCommand(p, ClimateControl.tempText(celsius)))
+        log("climate ${t.label} temperature=${ClimateControl.tempText(celsius)} -> ${r.text()}")
         r
     }
 

@@ -162,9 +162,17 @@ object RoadText {
         private var changedAt = Long.MIN_VALUE
         private var knownAt = Long.MIN_VALUE
 
-        /** The lead in [leadSlot] has relative speed [relKmh] (+ pulling away; null: unknown) at [nowMs]. */
-        fun update(leadSlot: Int?, relKmh: Float?, nowMs: Long): Int {
+        /**
+         * The lead in [leadSlot] has relative speed [relKmh] (+ pulling away; null: unknown) at [nowMs]. Not
+         * [confident] (RoadTrack.speedShown: too few real samples, unsteady, or stale): nothing is shown, at once.
+         */
+        fun update(leadSlot: Int?, relKmh: Float?, nowMs: Long, confident: Boolean = true): Int {
             if (leadSlot != slot) { slot = leadSlot; shown = 0; changedAt = Long.MIN_VALUE; knownAt = Long.MIN_VALUE }
+            if (!confident) {
+                if (shown != 0) changedAt = nowMs
+                shown = 0; knownAt = Long.MIN_VALUE
+                return 0
+            }
             val want = if (relKmh == null || !relKmh.isFinite()) {
                 if (knownAt != Long.MIN_VALUE && nowMs - knownAt <= SPEED_UNKNOWN_HOLD_MS) shown else 0
             } else {
@@ -444,7 +452,8 @@ fun RoadCanvas(scene: RoadScene, modifier: Modifier = Modifier, compact: Boolean
         // the lead car's label (distance, closing speed) over it, drawn last so nothing covers it
         val lead = shown.firstOrNull { it.lead && !(compact && it.longM > 60f) }
         // the speed part steadied (hysteresis, steps, at most one change a second): no flickering, resizing label
-        val heldKmh = leadSpeed.update(lead?.slot, lead?.relSpeedKmh, now)
+        // and only while the estimate is confident (RoadTrack.speedShown): stale or unsteady, it goes at once
+        val heldKmh = leadSpeed.update(lead?.slot, lead?.relSpeedKmh, now, confident = lead?.speedConfident == true)
         lead?.let { leadLabel(proj, it, heldKmh, measurer, labelStyle, panel, cyan) }
         // 6. our car
         ownCar(proj, ink, cyan, light)

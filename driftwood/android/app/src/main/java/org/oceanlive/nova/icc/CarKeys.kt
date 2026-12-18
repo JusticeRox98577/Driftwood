@@ -1,0 +1,169 @@
+package org.oceanlive.nova.icc
+
+/**
+ * The car's hardware keys that reach Android as key events (seen on the owner's car: CarInputService logs "HK event",
+ * then dispatches a KeyEvent to the focused window). The pure part, tested without Android (CarKeysTest): the codes,
+ * the owner's choices, and which events Driftwood takes.
+ *
+ * Seen on the car (2026-12-18):
+ *   287 / 288  the volume roller under the centre screen, up / down
+ *   291 / 292  the left steering-wheel scroll wheel, up / down
+ *   289        the left scroll wheel pressed
+ *   290        the right scroll wheel pressed (the right wheel's rolling is the cruise speed: the car's own)
+ * The left steering pad (inner / outer) did not log as "HK": it most likely comes as the standard media keys
+ * (KEYCODE_MEDIA_NEXT / PREVIOUS), which pass to the active media session as usual unless Driftwood's own player
+ * is the source (CarButtons.mediaToInApp). Any other code the owner can give an action in Settings, Car buttons
+ * (learn mode); a code nobody mapped is never taken.
+ *
+ * Where they are handled: Driftwood's activities (dispatchKeyEvent) and, while another app is in front, the "Driftwood
+ * car keys" accessibility service (icc/CarKeysService.kt), off until the owner turns it on. Both use [decide].
+ */
+object CarKeys {
+    const val VOLUME_UP = 287
+    const val VOLUME_DOWN = 288
+    const val LEFT_WHEEL_PRESS = 289
+    const val RIGHT_WHEEL_PRESS = 290
+    const val LEFT_WHEEL_UP = 291
+    const val LEFT_WHEEL_DOWN = 292
+
+    /** Android's media key codes (android.view.KeyEvent, kept here so the pure part needs no Android). */
+    const val MEDIA_PLAY_PAUSE = 85
+    const val MEDIA_NEXT = 87
+    const val MEDIA_PREVIOUS = 88
+    const val MEDIA_PLAY = 126
+    const val MEDIA_PAUSE = 127
+
+    /** What each media key does on its own (the media session's meaning). */
+    val MEDIA_KEYS: Map<Int, CarButtons.Action> = mapOf(
+        MEDIA_NEXT to CarButtons.Action.NEXT_TRACK,
+        MEDIA_PREVIOUS to CarButtons.Action.PREVIOUS_TRACK,
+        MEDIA_PLAY_PAUSE to CarButtons.Action.PLAY_PAUSE,
+        MEDIA_PLAY to CarButtons.Action.PLAY_PAUSE,
+        MEDIA_PAUSE to CarButtons.Action.PLAY_PAUSE,
+    )
+
+    /** The car's own keys and the defaults (the right wheel press: nothing, the car's cruise control is near it). */
+    val DEFAULTS: Map<Int, CarButtons.Action> = mapOf(
+        VOLUME_UP to CarButtons.Action.VOLUME_UP,
+        VOLUME_DOWN to CarButtons.Action.VOLUME_DOWN,
+        LEFT_WHEEL_UP to CarButtons.Action.VOLUME_UP,
+        LEFT_WHEEL_DOWN to CarButtons.Action.VOLUME_DOWN,
+        LEFT_WHEEL_PRESS to CarButtons.Action.PLAY_PAUSE,
+        RIGHT_WHEEL_PRESS to CarButtons.Action.NOTHING,
+    ) + MEDIA_KEYS
+
+    /** Pure: a key's name for Settings ("Left scroll wheel up", "Media next", "Key 301"). */
+    fun label(code: Int): String = when (code) {
+        VOLUME_UP -> "Volume roller up"
+        VOLUME_DOWN -> "Volume roller down"
+        LEFT_WHEEL_PRESS -> "Left scroll wheel press"
+        RIGHT_WHEEL_PRESS -> "Right scroll wheel press"
+        LEFT_WHEEL_UP -> "Left scroll wheel up"
+        LEFT_WHEEL_DOWN -> "Left scroll wheel down"
+        MEDIA_NEXT -> "Media next (left pad inner?)"
+        MEDIA_PREVIOUS -> "Media previous (left pad outer?)"
+        MEDIA_PLAY_PAUSE -> "Media play / pause"
+        MEDIA_PLAY -> "Media play"
+        MEDIA_PAUSE -> "Media pause"
+        else -> "Key $code"
+    }
+
+    /** The keys Settings lists before anything is learned (the car's keys, then the left pad's likely media keys). */
+    val LISTED: List<Int> = listOf(VOLUME_UP, VOLUME_DOWN, LEFT_WHEEL_UP, LEFT_WHEEL_DOWN, LEFT_WHEEL_PRESS,
+        RIGHT_WHEEL_PRESS, MEDIA_NEXT, MEDIA_PREVIOUS)
+
+    // ---- the owner's choices ----
+
+    /** The saved keys ("nova" prefs): carKeys.<code> = the action's name. */
+    const val PREFIX = "carKeys."
+    fun key(code: Int) = PREFIX + code
+
+    /** The owner's map: only what the owner chose; everything else falls back to [DEFAULTS] ([action]). */
+    data class Config(val chosen: Map<Int, CarButtons.Action> = emptyMap()) {
+        /** Pure: the action for [code], or null when nobody mapped it (then it is never taken). */
+        fun action(code: Int): CarButtons.Action? = chosen[code] ?: DEFAULTS[code]
+        fun with(code: Int, a: CarButtons.Action) = copy(chosen = chosen + (code to a))
+        /** Pure: every code with an action, listed first, then learned ones in code order. */
+        fun codes(): List<Int> = (LISTED + chosen.keys.sorted()).distinct()
+    }
+
+    /** Pure: the config from saved strings (junk ignored: that code falls back to its default). */
+    fun fromSaved(saved: Map<String, String?>): Config {
+        val m = HashMap<Int, CarButtons.Action>()
+        for ((k, v) in saved) {
+            if (!k.startsWith(PREFIX)) continue
+            val code = k.removePrefix(PREFIX).toIntOrNull()?.takeIf { it in 1..0xFFFF } ?: continue
+            val a = CarButtons.Action.entries.firstOrNull { it.name == v } ?: continue
+            m[code] = a
+        }
+        return Config(m)
+    }
+
+    fun toSaved(c: Config): Map<String, String> = c.chosen.entries.associate { (code, a) -> key(code) to a.name }
+
+    // ---- what happens to one event ----
+
+    enum class Decision {
+        /** Not Driftwood's: it goes on to the app in front / the media session, untouched. */
+        PASS,
+        /** Driftwood does [CarButtons.Action] and takes the event (down and up both). */
+        CONSUME,
+        /** A media key while Driftwood's own player is the source: to it, and taken. */
+        IN_APP,
+    }
+
+    /**
+     * Pure: what happens to key [code]. Unmapped: passes. Mapped to Nothing: passes (Driftwood does nothing, so it never
+     * hides a key from the car or another app). A media key doing its own thing (next, previous, play/pause) passes to
+     * the media session, except while Driftwood's own player is the source ([mediaToInApp]: CarButtons.mediaToInApp),
+     * when it goes there. Anything else the owner or the defaults mapped: Driftwood takes it.
+     */
+    fun decide(code: Int, config: Config, mediaToInApp: Boolean): Decision {
+        val a = config.action(code) ?: return Decision.PASS
+        if (a == CarButtons.Action.NOTHING) return Decision.PASS
+        val natural = MEDIA_KEYS[code]
+        if (natural != null && natural == a) return if (mediaToInApp) Decision.IN_APP else Decision.PASS
+        return Decision.CONSUME
+    }
+
+    /**
+     * Pure: whether one event of a taken key acts: the first down, and a held key's repeats only for actions that
+     * repeat (volume, temperature, fan). Ups never act (they are only taken, so the app in front never sees half a key).
+     */
+    fun acts(down: Boolean, repeatCount: Int, action: CarButtons.Action): Boolean =
+        down && (repeatCount == 0 || action.repeats)
+
+    /** One key press's choice, made on its first down and kept for its repeats and its up. */
+    data class Pick(val decision: Decision, val action: CarButtons.Action?) {
+        val taken: Boolean get() = decision != Decision.PASS
+        companion object { val PASS = Pick(Decision.PASS, null) }
+    }
+
+    /**
+     * Keeps each held key's [Pick] from its first down (repeatCount 0) to its up, so a key is taken or passed as a
+     * whole: a play/pause that flips "playing" on its own down, or a remap in learn mode while the key is held, never
+     * splits a press (a down taken and its up passed leaves an orphan up; a down passed and its up taken leaves the
+     * app in front with a stuck key). A repeat or an up whose first down wasn't seen here passes.
+     */
+    class Latch {
+        private val held = HashMap<Int, Pick>()
+
+        /** Pure (but for the held map): the pick for this event; [fresh] is asked only on a first down. */
+        @Synchronized fun on(code: Int, down: Boolean, repeatCount: Int, fresh: () -> Pick): Pick = when {
+            down && repeatCount == 0 -> fresh().also { held[code] = it }
+            down -> held[code] ?: Pick.PASS
+            else -> held.remove(code) ?: Pick.PASS
+        }
+
+        @Synchronized fun clear() = held.clear()
+    }
+
+    // ---- learn mode ----
+
+    /** The last thing the owner pressed that Driftwood saw: a key code or a button property. */
+    sealed interface Seen {
+        val label: String
+        data class Key(val code: Int) : Seen { override val label: String get() = "${CarKeys.label(code)} (key $code)" }
+        data class Prop(val button: CarButtons.Button) : Seen { override val label: String get() = "${button.label} (${button.prop})" }
+    }
+}
