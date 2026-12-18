@@ -95,6 +95,43 @@ class RoadDecodeTest {
         assertNotNull(decode(slot(long = "51.0", lat = "5.0", conf = "1", cls = "0", width = "1.0")).obj)
     }
 
+    /** On the car the position drops to 0 between updates while the size and level stay: the slot is still occupied. */
+    @Test fun slotStillOccupiedWhileThePositionReadsZero() {
+        assertTrue(RoadDecode.slotOccupied(s1, slot(long = "0.0", lat = "0.0", width = "1.0", length = "4.4", conf = "1")))
+        assertFalse(RoadDecode.slotOccupied(s1, slot(long = "0.0", lat = "0.0", width = "0.0", length = "0.0", conf = "0", cls = "9")))
+    }
+
+    /**
+     * On the car one axis can read 0 between updates while the other still holds the object's value: that's no
+     * position (the object would jump to 0 m beside us, or into our lane). A real 0 comes only after a value near 0.
+     */
+    @Test fun aZeroBetweenUpdatesIsNoPosition() {
+        // the distance reads 0, the lateral (3.0) is read later: before, this drew a car right beside us
+        val d = RoadDecode.decodeObject(s1, slot(long = "0.0", lat = "3.0", width = "1.0", length = "4.4", conf = "1"),
+            longAtMs = 1_000, latAtMs = 1_200, prevLongM = 26f, prevLatM = 3.1f)
+        assertNull(d.obj)
+        assertEquals(RoadDecode.POSITION_BETWEEN_UPDATES, d.reason)
+        assertFalse(d.hardReject)                                  // the slot still holds it: keep polling it closely
+        // the lateral reads 0 while the object was 4 m to the side: not a jump into our lane
+        val d2 = RoadDecode.decodeObject(s1, slot(long = "46.0", lat = "0.0", width = "1.0", length = "4.4", conf = "1"),
+            longAtMs = 1_300, latAtMs = 1_000, prevLongM = 45f, prevLatM = 4f)
+        assertEquals(RoadDecode.POSITION_BETWEEN_UPDATES, d2.reason)
+        // both 0 in an occupied slot: between updates too; in an emptied one (size 0, conf 0): an empty slot
+        assertEquals(RoadDecode.POSITION_BETWEEN_UPDATES, decode(slot(long = "0.0", lat = "0.0", width = "1.0", length = "4.4", conf = "1")).reason)
+        assertEquals("all zero (empty slot)", decode(slot(long = "0.0", lat = "0.0", width = "0.0", length = "0.0", conf = "0", cls = "9")).reason)
+        // a real 0: the lateral of a car that was already near our centre line, the distance of one passing beside us
+        assertNotNull(RoadDecode.decodeObject(s1, slot(long = "46.0", lat = "0.0"), 1_300, 1_000, prevLongM = 45f, prevLatM = 0.3f).obj)
+        assertNotNull(RoadDecode.decodeObject(s1, slot(long = "0.0", lat = "3.4"), 1_000, 1_300, prevLongM = 1.2f, prevLatM = 3.4f).obj)
+    }
+
+    @Test fun zeroIsDropoutRule() {
+        assertTrue(RoadDecode.zeroIsDropout(0f, 26f, RoadDecode.ZERO_REAL_LONG_M))
+        assertTrue(RoadDecode.zeroIsDropout(0f, -4f, RoadDecode.ZERO_REAL_LAT_M))
+        assertFalse(RoadDecode.zeroIsDropout(0f, 0.4f, RoadDecode.ZERO_REAL_LAT_M))
+        assertFalse(RoadDecode.zeroIsDropout(0f, null, RoadDecode.ZERO_REAL_LAT_M))   // nothing before: taken as read
+        assertFalse(RoadDecode.zeroIsDropout(0.1f, 26f, RoadDecode.ZERO_REAL_LONG_M))
+    }
+
     @Test fun confidence() {
         assertNull(decode(slot(conf = "20")).obj)                 // 20 %
         assertEquals("low confidence (20%)", decode(slot(conf = "20")).reason)

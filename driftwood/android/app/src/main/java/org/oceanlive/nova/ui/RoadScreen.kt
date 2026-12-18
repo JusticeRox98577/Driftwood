@@ -232,10 +232,12 @@ fun RoadCanvas(scene: RoadScene, modifier: Modifier = Modifier, compact: Boolean
     }.sortedByDescending { it.longM } else null
     if (!still) {
         val objects = rememberUpdatedState(scene.objects)
+        // the road to snap to: lane width, curve and our offset in the lane, as the lane lines are drawn
+        val road = rememberUpdatedState(org.oceanlive.nova.road.RoadTrack.roadFrame(scene.lanes))
         LaunchedEffect(smoother) {
             // new samples go to the smoother off the composition, once per change of the objects
             snapshotFlow { objects.value }.collect { list ->
-                smoother.update(list, RoadData.now())
+                smoother.update(list, RoadData.now(), road.value)
                 frameAt.longValue = RoadData.now()
             }
         }

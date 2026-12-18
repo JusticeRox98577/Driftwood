@@ -184,8 +184,34 @@ object RoadDecode {
     /** A decoded slot: the object, or why it isn't drawn ([reason], for the debug panel). */
     data class Decoded(val obj: RoadObject?, val reason: String?) {
         /** A rejection that says the slot has something, but not something we draw (not just "not read yet"). */
-        val hardReject: Boolean get() = obj == null && reason != null && !reason.startsWith("no ")
+        val hardReject: Boolean get() = obj == null && reason != null && !reason.startsWith("no ") && reason != POSITION_BETWEEN_UPDATES
     }
+
+    /**
+     * Pure: whether slot [s] still holds an object even if its position reads 0 right now: a size or a detection
+     * level is still set. Seen on the car 2026-12-18: an object's LONGDIST/LATDIST drop to 0 between updates while
+     * its LENGTH (4.4) and CONF (1) stay set; an emptied slot reads size 0, CONF 0 (and class 9).
+     */
+    fun slotOccupied(s: RoadProps.SlotProps, raw: Map<String, String>): Boolean {
+        val l = float(raw[s.length.name]) ?: 0f
+        val w = float(raw[s.width.name]) ?: 0f
+        val c = int(raw[s.conf.name]) ?: 0
+        return l > 0f || w > 0f || c in 1..CONF_SMALL_SCALE_MAX
+    }
+
+    /** Why an occupied slot whose position reads 0 isn't drawn from that reading (the poller holds the last one). */
+    const val POSITION_BETWEEN_UPDATES = "position between updates (reads 0)"
+    /** A magnitude of exactly 0 is believed only when the slot's last position on that axis was this close to 0. */
+    const val ZERO_REAL_LONG_M = SIGN_HOT_LONG_M
+    const val ZERO_REAL_LAT_M = SIGN_HOT_LAT_M
+
+    /**
+     * Pure: whether a magnitude [mag] of 0 in an occupied slot is the position dropping out between updates rather than
+     * a real 0: it is, when the last drawn value on that axis ([prevM], signed) was at least [realWithinM] from 0 (a real
+     * position passes near 0 first). With no last value (null) a 0 is taken as read.
+     */
+    fun zeroIsDropout(mag: Float, prevM: Float?, realWithinM: Float): Boolean =
+        mag == 0f && prevM != null && abs(prevM) >= realWithinM
 
     /** Slot [s] from [raw] (fresh values by property name), both positions read at [posAtMs] (tests, previews). */
     fun decodeObject(s: RoadProps.SlotProps, raw: Map<String, String>, posAtMs: Long): Decoded =
@@ -196,14 +222,21 @@ object RoadDecode {
      * read (separate reads); they must be within [maxSkewMs] of each other to be paired. [holdLongM]/[holdLatM]: the
      * last drawn value of an axis whose sign may have flipped since it was read (the magnitude just passed near 0):
      * kept as it is until the sign is read again, so a passing car doesn't bounce to the mirrored side.
+     * [prevLongM]/[prevLatM]: the slot's last drawn position (null: none), to tell a 0 between updates from a real 0
+     * ([zeroIsDropout]).
      */
     fun decodeObject(
         s: RoadProps.SlotProps, raw: Map<String, String>, longAtMs: Long, latAtMs: Long,
         maxSkewMs: Long = DEFAULT_MAX_POS_SKEW_MS, holdLongM: Float? = null, holdLatM: Float? = null,
+        prevLongM: Float? = null, prevLatM: Float? = null,
     ): Decoded {
         val longMag = float(raw[s.longDist.name])?.times(DIST_SCALE) ?: return Decoded(null, "no distance")
         val latMag = float(raw[s.latDist.name])?.times(DIST_SCALE) ?: return Decoded(null, "no lateral distance")
-        if (longMag == 0f && latMag == 0f) return Decoded(null, "all zero (empty slot)")
+        val occupied = slotOccupied(s, raw)
+        if (longMag == 0f && latMag == 0f) return Decoded(null, if (occupied) POSITION_BETWEEN_UPDATES else "all zero (empty slot)")
+        // seen on the car: one axis reads 0 between updates while the slot still holds the object (not a real position)
+        if (occupied && (zeroIsDropout(longMag, prevLongM, ZERO_REAL_LONG_M) || zeroIsDropout(latMag, prevLatM, ZERO_REAL_LAT_M)))
+            return Decoded(null, POSITION_BETWEEN_UPDATES)
         // a slot being emptied: one magnitude already reads 0 while the other is still the old object's
         if (longMag == 0f && longAtMs > latAtMs) return Decoded(null, "slot emptied (distance 0, lateral not re-read)")
         if (latMag == 0f && latAtMs > longAtMs) return Decoded(null, "slot emptied (lateral 0, distance not re-read)")

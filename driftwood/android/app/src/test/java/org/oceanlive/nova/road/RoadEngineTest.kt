@@ -132,7 +132,9 @@ class RoadEngineTest {
         assertTrue(raw.isNotEmpty())
         assertTrue(raw.all { it.raw == null && it.err == "InvocationTargetException" })
         rig.runFor(5_000)
-        assertTrue(rig.engine.scene.value.objects.isEmpty())             // positions went stale: not drawn any more
+        // positions went stale: not drawn any more. The slot still reads as occupied (its size is kept), but the hold
+        // of the last position lasts only POSITION_TTL_MS after that position was really read, not after it was decoded
+        assertTrue(rig.engine.scene.value.objects.isEmpty())
     }
 
     @Test fun aThrowingReadDoesntStopThePolling() {
@@ -314,5 +316,132 @@ class RoadEngineTest {
         val o = r.engine.scene.value.objects.single()
         assertEquals(9, o.id)
         assertEquals(ObjClass.TRUCK, o.cls)
+    }
+
+    // ---- what the car showed 2026-12-18: positions drop to 0 between updates ----
+
+    /** The car's own pattern: size 4.4 x 1.0, CONF 1, class 0, OBJNR 0, positions with 0 between real updates. */
+    private fun Rig.realCar(slot: Int = 1, long: String = "26.0", lat: String = "3.4") {
+        val s = RoadProps.slot(slot)
+        car[RoadProps.Scene.OBJNR.name] = "0"
+        car[s.longDist.name] = long; car[s.latDist.name] = lat
+        car[s.longSign.name] = "0"; car[s.latSign.name] = "0"
+        car[s.width.name] = "1.0"; car[s.length.name] = "4.4"; car[s.conf.name] = "1"; car[s.classification.name] = "0"
+    }
+
+    /**
+     * A still-occupied slot whose position reads 0 holds its last REAL position (marked held, never moved, never at 0 m),
+     * for at most POSITION_TTL_MS after that position was read. (Before the hold, the object vanished at once.)
+     */
+    @Test fun anOccupiedSlotWhosePositionReadsZeroHoldsItsLastPosition() {
+        val r = Rig()
+        val s = RoadProps.slot(1)
+        r.realCar()
+        r.engine.subscribe()
+        r.runFor(6_000)
+        val real = r.engine.scene.value.objects.single()
+        assertFalse(real.held)
+        assertEquals(26f, real.longM, 0.01f)
+        // the position drops to 0 (size and CONF stay set)
+        r.car[s.longDist.name] = "0.0"; r.car[s.latDist.name] = "0.0"
+        val dropAt = r.clock
+        var heldSeen = false
+        while (r.clock < dropAt + RoadData.POSITION_TTL_MS - 500) {
+            r.clock += r.engine.step().coerceAtLeast(1)
+            val o = r.engine.scene.value.objects.singleOrNull() ?: continue
+            assertEquals("held where it was", 26f, o.longM, 0.01f)
+            assertEquals(3.4f, o.latM, 0.01f)
+            if (o.held) heldSeen = true
+        }
+        assertTrue(heldSeen)
+        assertEquals(RoadDecode.POSITION_BETWEEN_UPDATES, r.engine.decoded.value.getValue(1).reason)
+        // a real position again: drawn from it, not held
+        r.car[s.longDist.name] = "46.0"; r.car[s.latDist.name] = "3.6"
+        r.runFor(3_000)
+        val back = r.engine.scene.value.objects.single()
+        assertFalse(back.held)
+        assertEquals(46f, back.longM, 0.01f)
+        // the position stays 0: the hold ends POSITION_TTL_MS after the last real read
+        r.car[s.longDist.name] = "0.0"; r.car[s.latDist.name] = "0.0"
+        r.runFor(RoadData.POSITION_TTL_MS + 1_500)
+        assertTrue(r.engine.scene.value.objects.isEmpty())
+    }
+
+    /** An emptied slot (size 0, CONF 0, class 9) is removed as soon as that is read, not held. */
+    @Test fun anEmptiedSlotIsRemovedNotHeld() {
+        val r = Rig()
+        val s = RoadProps.slot(1)
+        r.realCar()
+        r.engine.subscribe()
+        r.runFor(6_000)
+        assertEquals(1, r.engine.scene.value.objects.size)
+        r.car[s.longDist.name] = "0.0"; r.car[s.latDist.name] = "0.0"
+        r.car[s.width.name] = "0.0"; r.car[s.length.name] = "0.0"; r.car[s.conf.name] = "0"; r.car[s.classification.name] = "9"
+        // never a phantom at 0, and gone once its size and level read 0 (or its last real position is too old)
+        val end = r.clock + RoadData.POSITION_TTL_MS + 1_000
+        var emptySeenAt: Long? = null
+        while (r.clock < end) {
+            r.clock += r.engine.step().coerceAtLeast(1)
+            for (o in r.engine.scene.value.objects) assertEquals(26f, o.longM, 0.01f)
+            if (r.engine.decoded.value[1]?.reason == "all zero (empty slot)") emptySeenAt = emptySeenAt ?: r.clock
+            if (emptySeenAt != null) assertTrue("held after the slot read empty", r.engine.scene.value.objects.isEmpty())
+        }
+        assertTrue(r.engine.scene.value.objects.isEmpty())
+    }
+
+    /** Only one axis reads 0 between updates: the object never jumps to 0 m beside us or into our lane. */
+    @Test fun aPartialZeroNeverMovesTheObject() {
+        val r = Rig()
+        val s = RoadProps.slot(1)
+        r.realCar(long = "26.0", lat = "3.4")
+        r.engine.subscribe()
+        r.runFor(6_000)
+        val end = r.clock + 20_000
+        var k = 0
+        while (r.clock < end) {
+            // every other second one axis reads 0, the other its real value
+            val phase = (r.clock / 1_000) % 4
+            r.car[s.longDist.name] = if (phase == 1L) "0.0" else "26.0"
+            r.car[s.latDist.name] = if (phase == 3L) "0.0" else "3.4"
+            r.clock += r.engine.step().coerceAtLeast(1)
+            for (o in r.engine.scene.value.objects) {
+                k++
+                assertEquals("long at ${r.clock}", 26f, o.longM, 0.01f)
+                assertEquals("lat at ${r.clock}", 3.4f, o.latM, 0.01f)
+            }
+        }
+        assertTrue(k > 100)
+    }
+
+    /** Only a position reading 0 between updates is held: any other rejection (here: out of range) clears the slot. */
+    @Test fun anotherRejectionIsNotHeld() {
+        val r = Rig()
+        val s = RoadProps.slot(1)
+        r.realCar()
+        r.engine.subscribe()
+        r.runFor(6_000)
+        assertEquals(1, r.engine.scene.value.objects.size)
+        r.car[s.latDist.name] = "40.0"                      // the slot still occupied (size, CONF set)
+        val end = r.clock + 3_000
+        var rejectedAt: Long? = null
+        while (r.clock < end) {
+            r.clock += r.engine.step().coerceAtLeast(1)
+            for (o in r.engine.scene.value.objects) assertFalse("a rejection is not held", o.held)
+            val reason = r.engine.decoded.value[1]?.reason
+            if (reason != null && reason.startsWith("lateral out of range")) rejectedAt = rejectedAt ?: r.clock
+            if (rejectedAt != null) assertTrue("still drawn after the rejection", r.engine.scene.value.objects.isEmpty())
+        }
+        assertNotNull(rejectedAt)
+    }
+
+    /** The objects carry the slot's position read period (the smoother waits that long for a second sample). */
+    @Test fun objectsCarryTheirReadPeriod() {
+        val r = Rig()
+        r.carAhead()
+        r.engine.subscribe()
+        r.runFor(8_000)
+        val p = r.engine.scene.value.objects.single().posPeriodMs
+        assertNotNull(p)
+        assertTrue("period $p", p!! in 100L..10_000L)
     }
 }

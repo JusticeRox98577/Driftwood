@@ -58,6 +58,9 @@ object RoadData {
         private val lastAbsLong = HashMap<Int, Float>()
         private val probeHitAt = HashMap<Int, Long>()
         private val hardRejectAt = HashMap<Int, Long>()
+        /** The last object drawn per slot: kept while the slot still holds something but its position reads 0 (seen on
+         *  the car: the position drops to 0 between updates while size and confidence stay set). */
+        private val lastObj = HashMap<Int, RoadObject>()
         private var lastValidAt: Long? = null
         private var startedAt = 0L
         private var anyRead = false
@@ -108,7 +111,7 @@ object RoadData {
 
         private fun clearLocked() {
             values.clear(); valueAt.clear(); samples.clear(); validAt.clear(); lastAbsLong.clear(); probeHitAt.clear()
-            hardRejectAt.clear(); lastValidAt = null; readTimes.clear()
+            hardRejectAt.clear(); lastObj.clear(); lastValidAt = null; readTimes.clear()
             lastLong.clear(); lastLat.clear(); suspectAt.clear(); prevMag.clear(); prevPrevMag.clear()
             _raw.value = emptyMap(); _decoded.value = emptyMap(); _scene.value = RoadScene.EMPTY
         }
@@ -220,7 +223,9 @@ object RoadData {
             val sign = when (prop) { s.longDist -> s.longSign; s.latDist -> s.latSign; else -> null }
             if (sign != null && RoadDecode.SIGNS_NEEDED) {
                 val mag = RoadDecode.float(raw)?.let { abs(it) }
-                if (mag != null) {
+                // a 0 between updates (the slot still holds the object) is no reading of where it is: it neither
+                // counts as a crossing nor as a minimum next to the real readings around it
+                if (mag != null && !(mag == 0f && RoadDecode.slotOccupied(s, values))) {
                     val cross = if (prop == s.longDist) RoadDecode.SIGN_CROSS_LONG_M else RoadDecode.SIGN_CROSS_LAT_M
                     val hot = if (prop == s.longDist) RoadDecode.SIGN_HOT_LONG_M else RoadDecode.SIGN_HOT_LAT_M
                     val p1 = prevMag[prop.name]
@@ -312,13 +317,27 @@ object RoadData {
                     return if ((valueAt[sign.name] ?: Long.MIN_VALUE) <= at) last else null
                 }
                 val d = RoadDecode.decodeObject(s, f, longAt, latAt, skew,
-                    held(s.longSign, lastLong[s.n]), held(s.latSign, lastLat[s.n]))
+                    held(s.longSign, lastLong[s.n]), held(s.latSign, lastLat[s.n]), lastLong[s.n], lastLat[s.n])
                 dec[s.n] = d
-                val o = d.obj
+                val period = posPeriod[s.n]
+                val o = d.obj?.copy(posPeriodMs = period)
+                // the slot still holds the object but its position reads 0 between updates: the last REAL position is
+                // re-sent, marked held (the smoother keeps it still and fades it out if no real one follows), for at
+                // most POSITION_TTL_MS after it was read
+                // (only for that: any other rejection, e.g. a sign hold, out of range or an unpaired axis, clears it)
+                val kept = if (o == null && d.reason == RoadDecode.POSITION_BETWEEN_UPDATES) lastObj[s.n]?.takeIf {
+                    RoadDecode.slotOccupied(s, f) && n - it.lastSeenMs < POSITION_TTL_MS
+                } else null
                 if (o != null) {
                     objects += o; validAt[s.n] = n; lastValidAt = n; lastAbsLong[s.n] = abs(o.longM)
-                    lastLong[s.n] = o.longM; lastLat[s.n] = o.latM
+                    lastLong[s.n] = o.longM; lastLat[s.n] = o.latM; lastObj[s.n] = o
+                } else if (kept != null) {
+                    val h = if (kept.held && kept.posPeriodMs == period) kept else kept.copy(held = true, posPeriodMs = period)
+                    lastObj[s.n] = h
+                    objects += h
+                    validAt[s.n] = n; lastValidAt = n   // still polled closely: the next real position comes soon
                 } else {
+                    lastObj.remove(s.n)
                     lastLong.remove(s.n); lastLat.remove(s.n)
                     if (d.hardReject) hardRejectAt[s.n] = n
                 }

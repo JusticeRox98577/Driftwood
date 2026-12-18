@@ -17,7 +17,11 @@ enum class LineType { NONE, SOLID, DASHED, DOUBLE, UNKNOWN }
  * One object driver assist tracks, in the car's own frame: [longM] metres ahead of the car (negative: behind), [latM]
  * metres to the LEFT of the car's centre line (negative: right; ISO 8855). [lastSeenMs]: when its position was read
  * (the later of the two). LONGDIST and LATDIST are separate reads: [longAtMs] and [latAtMs] are when each was read,
- * so the smoother works out each axis's speed from that axis's own samples.
+ * so the smoother works out each axis's speed from that axis's own samples. [held]: no new position right now (the
+ * car's position reads 0 between updates while the slot is still occupied): this is the last real one, re-sent so the
+ * object stays on screen; the smoother keeps it still and fades it out if no real position follows. [posPeriodMs]:
+ * how often the poller currently reads this slot's position (null: unknown), so the smoother knows how long a second
+ * sample can take to come.
  */
 data class RoadObject(
     val slot: Int,
@@ -34,6 +38,8 @@ data class RoadObject(
     val lastSeenMs: Long,
     val longAtMs: Long = lastSeenMs,
     val latAtMs: Long = lastSeenMs,
+    val held: Boolean = false,
+    val posPeriodMs: Long? = null,
 )
 
 /**
