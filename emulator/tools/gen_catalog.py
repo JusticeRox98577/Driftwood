@@ -39,6 +39,9 @@ COMMAND_WORDS = re.compile(r"(CTRL|CMD|REQ|BTN|_REQ\d*|PULSE|TRIG)$")
 
 ECU_NAME = re.compile(r"^(FISKER_BUS[12])_([A-Z0-9]+?)_(.+)$")
 
+# Names in the head unit's property list with nothing behind them on the Ocean: left out of the catalog.
+NOT_ON_THE_CAR = {"FISKER_BUS1_BCM_FRNTHOODLIDSTS"}
+
 # ---- hand-made pairings: request -> status ---------------------------------------------
 # Where the names do not make the pairing clear. These are the simulator's own model of the car.
 MANUAL_FEEDBACK = {
@@ -138,7 +141,6 @@ ROLES = {
     "door.fr": "FISKER_BUS1_BCM_PASFRNTDOORSTS",
     "door.rl": "FISKER_BUS1_BCM_LEREDOORSTS",
     "door.rr": "FISKER_BUS1_BCM_RIREDOORSTS",
-    "door.frunk": "FISKER_BUS1_BCM_FRNTHOODLIDSTS",
     "california.mode": "FISKER_BUS1_TBOX_CALIFORNIA_MODE",
     "california.req": "FISKER_BUS1_ICC_REQCALIFMODHMIBTN",
     "clock.hour": "FISKER_BUS1_TBOX_CRTTI_HR",
@@ -278,7 +280,7 @@ def main():
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
-    rows = list(csv.DictReader(open(a.csv, encoding="utf-8")))
+    rows = [r for r in csv.DictReader(open(a.csv, encoding="utf-8")) if r["name"] not in NOT_ON_THE_CAR]
     vp = parse_vhal_props(a.vhal_props)
     live = parse_live_data(a.live_data)
     names = {r["name"] for r in rows}

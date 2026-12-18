@@ -75,7 +75,6 @@ object VhalProps {
         Prop("FISKER_BUS1_BCM_FOLWMESETSTSFB", 557842945, "0x21400201", "I", true, "comfort/body"),
         Prop("FISKER_BUS1_BCM_FRNTDRDOORLOCKSTS", 557846578, "0x21401032", "I", true, "comfort/body"),
         Prop("FISKER_BUS1_BCM_FRNTFOGLAMPOUTPCMD", 557842901, "0x214001d5", "I", true, "comfort/body"),
-        Prop("FISKER_BUS1_BCM_FRNTHOODLIDSTS", 557842929, "0x214001f1", "I", true, "comfort/body"),
         Prop("FISKER_BUS1_BCM_FRNTWIPRSPD", 557842926, "0x214001ee", "I", true, "comfort/body"),
         Prop("FISKER_BUS1_BCM_FRNTWSHROUTPCMD", 557842912, "0x214001e0", "I", true, "comfort/body"),
         Prop("FISKER_BUS1_BCM_HEATEDSTEERWHLOCF", 557843087, "0x2140028f", "I", true, "climate"),

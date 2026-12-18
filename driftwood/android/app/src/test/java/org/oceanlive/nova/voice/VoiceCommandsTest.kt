@@ -109,7 +109,7 @@ class VoiceCommandsTest {
 
     @Test fun carControlsAreDeclined() {
         for (t in listOf("turn on the ac", "turn on the air conditioning", "set the temperature to 70", "make it warmer", "i'm cold",
-                "turn up the heat", "turn the fan down", "lock the car", "unlock the doors", "open the trunk", "open the frunk",
+                "turn up the heat", "turn the fan down", "lock the car", "unlock the doors", "open the trunk",
                 "turn on heated seats", "defrost the windshield", "roll down the windows", "set climate to 21 degrees", "turn on climate",
                 "switch to hyper mode", "honk the horn", "temperature up", "climate off", "precondition the cabin", "turn the heat on"))
             assertTrue("\"$t\" -> ${p(t)}", p(t) is VoiceIntent.CarControl)
