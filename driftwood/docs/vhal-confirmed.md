@@ -155,3 +155,19 @@ Rear "dog" windows (the small rear quarter glass, California mode), confirmed by
 | `FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO` (0x21600365, float) | same scale |
 
 `FISKER_BUS2_BCM_AP_RW_WINPOSNINFO` (0x21600366) is then probably the rear (tailgate) glass; not yet checked.
+
+## Candidates, untested (charging and tires)
+
+From the public catalog, NOT yet tried in the car: encoding and units unknown. Driftwood's Settings, Charging and
+Tires (icc/ChargeTire.kt) write them only in Park, with exact values (VhalBridge.WriteRules), and check each change
+against the status: a change the status doesn't follow is written back and shown as "not confirmed on this car yet".
+Move a row up to a confirmed section once it has been seen working.
+
+| Request (ICC, read_write) | Values Driftwood sends | Status read back | Notes |
+|---|---|---|---|
+| `FISKER_BUS1_ICC_SETACCHRGLMTCRT` (557843916) | 6..48 (A), one step from the status | `FISKER_BUS2_VCU_ACCHRGCRTUPPRLMT` (557843206; INT or FLOAT) | status is forbidden-classified (VCU): not read, so the buttons stay off ("not read") |
+| `FISKER_BUS1_ICC_SETCHRGENDSOC` (557843918) | 50..100 in 5 % steps | `FISKER_BUS2_VCU_VEHCRTCHRGENDSOC` (557847180) | readable; `FISKER_BUS2_VCU_CHRGPWRLIM` (557847438) shown as information |
+| `FISKER_BUS1_ICC_ITPMSRESETSIG` (557843829) | 1 held 1 s, then 0 (once per confirmed press) | `FISKER_BUS1_ESP_TPMS_CALSTS` (557843118), `FISKER_BUS1_ESP_TPMS_CALPREVNSTS` (557843123) | statuses and the warning lamps `ESP_TPMS_WARNLAMPFL/FR/RL/RR` (557843119..557843122) are forbidden-classified (ESP): not read, so the reset always reports "not confirmed" |
+
+To test (owner, in Park): read the status in Car data (VHAL), press + once, check the status follows within 3 s.
+Reading the VCU/ESP statuses would need a read-only exception like `VhalProps.ADAS_VIEW` (owner's decision).

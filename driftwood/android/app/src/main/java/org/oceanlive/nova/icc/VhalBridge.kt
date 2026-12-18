@@ -223,12 +223,25 @@ object VhalBridge {
         /** Pure: the set command for an allowed volume (a global INT: no area). */
         fun volumeCommand(value: Int): String = "SETI ${VhalProps.byName.getValue(VOLUME_SET).id} $value"
 
+        // ---- charging and the tire pressure reset (icc/ChargeTire.kt; candidates, not yet tested in the car) ----
+
+        /** AC charge current limit request, in whole amps (encoding not confirmed on the car). Park only. */
+        const val CHARGE_RATE_SET = "FISKER_BUS1_ICC_SETACCHRGLMTCRT"
+        val CHARGE_RATE_RANGE = 6..48
+        /** Charge limit request, % in 5 % steps 50..100 (encoding not confirmed on the car). Park only. */
+        const val CHARGE_LIMIT_SET = "FISKER_BUS1_ICC_SETCHRGENDSOC"
+        val CHARGE_LIMIT_VALUES: Set<String> = (50..100 step 5).map { it.toString() }.toSet()
+        /** Indirect TPMS calibration request: a momentary 1, then 0 (ChargeTire.pulsePlan). Park only. */
+        const val TPMS_RESET = "FISKER_BUS1_ICC_ITPMSRESETSIG"
+
         /** Head-unit commands whose whole-number values are bounded tighter than 0..65535, on every write path. */
-        val RANGES: Map<String, IntRange> = mapOf(VOLUME_SET to VOLUME_RANGE)
+        val RANGES: Map<String, IntRange> = mapOf(VOLUME_SET to VOLUME_RANGE, CHARGE_RATE_SET to CHARGE_RATE_RANGE)
 
         val EXACT: Map<String, Set<String>> = mapOf(
             "FISKER_BUS1_ICC_CID_TARGET_POSITION" to setOf("0.0", "90.0"),
             "FISKER_BUS1_ICC_CID_COMMAND_VALID" to setOf("1"),
+            CHARGE_LIMIT_SET to CHARGE_LIMIT_VALUES,
+            TPMS_RESET to setOf("0", "1"),
         )
 
         /**
@@ -247,13 +260,25 @@ object VhalBridge {
             return v.takeIf { it in exact }
         }
 
-        /** Pure: null when setting [p] to [raw] is allowed now, otherwise why not. */
-        fun checkProp(p: VhalProps.Prop, raw: String, gear: Gear?): String? {
+        /** The charge requests whose write-back (the value the car reported before a change) is allowed in any gear. */
+        val RESTORABLE = setOf(CHARGE_RATE_SET, CHARGE_LIMIT_SET)
+
+        /**
+         * Pure: null when setting [p] to [raw] is allowed now, otherwise why not. Outside Park only two writes are let
+         * through, both of which can only end something Driftwood started in Park: [TPMS_RESET] = 0 (the idle value, the
+         * release of the momentary request) and, for [RESTORABLE], exactly [restore] (the value the car reported before a
+         * change that is being checked; null: none pending).
+         */
+        fun checkProp(p: VhalProps.Prop, raw: String, gear: Gear?, restore: String? = null): String? {
             if (!writable(p)) return "not a head-unit command Driftwood may set"
-            value(p, raw) ?: return EXACT[p.name]?.let { "only ${it.joinToString(" or ")} allowed for ${p.name}" }
+            val v = value(p, raw) ?: return EXACT[p.name]?.let { "only ${it.joinToString(" or ")} allowed for ${p.name}" }
                 ?: RANGES[p.name]?.let { "needs a whole number from ${it.first} to ${it.last}" }
                 ?: if (p.t == "F") "needs a number from -100 to 1000" else "needs a whole number from 0 to 65535"
-            if (gear != Gear.P) return "only in Park (gear ${gear?.letter ?: "unknown"})"
+            if (gear != Gear.P) {
+                if (p.name == TPMS_RESET && v == "0") return null
+                if (p.name in RESTORABLE && restore != null && v == restore) return null
+                return "only in Park (gear ${gear?.letter ?: "unknown"})"
+            }
             return null
         }
 
@@ -686,7 +711,8 @@ object VhalBridge {
      */
     fun writeProp(p: VhalProps.Prop, raw: String): Result = synchronized(writeLock) {
         val g = gear()
-        val why = WriteRules.checkProp(p, raw, g)
+        val why = WriteRules.checkProp(p, raw, g, pendingRestore[p.name])
+            ?: if (g != Gear.P && demo()) "not in Demo" else null   // the any-gear releases/write-backs: never in Demo
         if (why != null) {
             logOnce("writep:${p.name}:$why", "write refused: ${p.name}=$raw: $why")
             return Result.Err("refused: $why")
@@ -700,6 +726,21 @@ object VhalBridge {
         val r = send(WriteRules.propCommand(p, v))
         log("write ${p.name}=$v gear=${g?.letter} -> ${r.text()}")
         r
+    }
+
+    /** The write-back each [WriteRules.RESTORABLE] request may get in any gear while its change is checked ([armRestore]). */
+    private val pendingRestore = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * Before a charge change (Park only, ChargeTireEngine.step): lets [writeProp] write [raw], the value the car reported,
+     * back to [name] even if the gear leaves Park while the change is checked. null clears it (done after the check).
+     * Only [WriteRules.RESTORABLE] properties and values [WriteRules.value] accepts are kept.
+     */
+    fun armRestore(name: String, raw: String?) {
+        if (name !in WriteRules.RESTORABLE) return
+        val p = VhalProps.byName[name] ?: return
+        val v = raw?.let { WriteRules.value(p, it) }
+        if (v == null) pendingRestore.remove(name) else pendingRestore[name] = v
     }
 
     /** Whether Demo is on (climate writes are refused then: there's no real car). */
@@ -727,8 +768,16 @@ object VhalBridge {
             if (r is Result.Err) break
         }
         log("climate ${c.label}=$value -> ${r.text()}")
+        if (r is Result.Ok) climateSent?.let { l -> runCatching { l(c, value) } }
         r
     }
+
+    /**
+     * Told after every climate press that went through ([writeClimate]: the control and the value), on the sending
+     * thread, inside the write lock (so it must be quick). Automatic heated seats (icc/AutoSeatHeatRunner.kt) use it
+     * to notice the owner's own seat and wheel heat presses, whichever screen or button sent them.
+     */
+    @Volatile var climateSent: ((ClimateControl.Control, Int) -> Unit)? = null
 
     /**
      * One set temperature (icc/ClimateControl.kt, Temp): a single SETF of the head unit's own request, exactly as

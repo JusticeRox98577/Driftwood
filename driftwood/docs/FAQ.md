@@ -26,6 +26,7 @@ The answers come from reading Driftwood's source code. The data figures are **es
 | Vehicle data (speed, battery, temperatures, etc.) | Yes | Read straight from the car. |
 | OBD data via a Bluetooth LE adapter | Yes | Bluetooth LE adapters only (no classic Bluetooth). |
 | Climate controls and Dog mode | Yes | |
+| Automatic heated seats | Yes | Uses the car's own outside temperature. Off until you switch it on (Settings → Automatic heated seats). |
 | Driver display / cluster turn arrows | Yes | The arrows still need a route, and calculating a route needs the internet (see below). |
 | Media "now playing" and controls | Yes | Album art (automatic) and lyrics (Karaoke mode) need the internet. |
 | Quick settings, trip log, dashcam | Yes | |

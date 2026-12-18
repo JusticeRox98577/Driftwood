@@ -823,6 +823,27 @@
        "label": "Driftwood while driving"
       }
      ]
+    },
+    {
+     "id": "automatic-heated-seats",
+     "title": "Automatic heated seats",
+     "lines": [
+      "Settings → Automatic heated seats (off until you switch it on): once per car start, when it's colder outside than your setting (10 °C / 50 °F to begin with), Driftwood turns the seat heating on and shows \"Seats warming\" on the climate strip.",
+      "• Choose the driver's level, the passenger seat (Off, Same as driver, or only when the seat belt reminder sees someone), the steering wheel, and the step-down: your level for 10 minutes, then 2, then 1, off after 30.",
+      "• Change a seat's heating yourself (on the strip, the Climate tab, a driver profile or in the car) and Driftwood leaves that seat alone for the rest of the drive.",
+      "• A driver profile linked to a key fob can switch it on or off and set the level for that driver.",
+      "• It needs the car's climate bridge and a valid outside temperature in the first two minutes; otherwise it does nothing."
+     ],
+     "actions": [
+      {
+       "id": "settings:Automatic heated seats",
+       "label": "Automatic heated seats"
+      },
+      {
+       "id": "settings:Driftwood while driving",
+       "label": "Driftwood while driving"
+      }
+     ]
     }
    ]
   },
@@ -1104,6 +1125,34 @@
       "Developer tools: the Developer options switch in About shows extra diagnostic tools. They are for testing, not everyday use."
      ],
      "actions": []
+    },
+    {
+     "id": "charging",
+     "title": "Charging",
+     "lines": [
+      "On the head unit, in Park: − and + change the AC charge rate (1 A steps, 6 to 48 A) and the charge limit (5 % steps, 50 to 100 %), one step from what the car reports.",
+      "These car signals aren't confirmed yet: after each change Driftwood checks that the car followed it, and puts the old value back if it didn't (\"not confirmed on this car yet\"). \"not read\" means the car's value can't be read, so the buttons stay off."
+     ],
+     "actions": [
+      {
+       "id": "settings:Charging",
+       "label": "Charging settings"
+      }
+     ]
+    },
+    {
+     "id": "tires",
+     "title": "Tires",
+     "lines": [
+      "Reset tire pressures starts the car's tire pressure calibration (Park only). Set all four tires to the pressure on the door sticker first; the car relearns while you drive.",
+      "Driftwood sends the reset once and says whether the car confirmed it. Not confirmed on this car yet."
+     ],
+     "actions": [
+      {
+       "id": "settings:Tires",
+       "label": "Tire settings"
+      }
+     ]
     }
    ]
   },
@@ -1432,6 +1481,19 @@
       {
        "id": "settings:Fisker's launcher",
        "label": "Fisker's launcher settings"
+      }
+     ]
+    },
+    {
+     "id": "can-driftwood-turn-the-heated-seats-on-by-itself",
+     "title": "Can Driftwood turn the heated seats on by itself?",
+     "lines": [
+      "Yes, on the car's screen: Settings → Automatic heated seats. It's off until you switch it on, runs once per car start when it's cold outside, steps the heat down over 30 minutes, and stops for any seat you change yourself."
+     ],
+     "actions": [
+      {
+       "id": "settings:Automatic heated seats",
+       "label": "Automatic heated seats"
       }
      ]
     }

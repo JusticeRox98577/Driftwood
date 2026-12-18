@@ -39,6 +39,8 @@ object CarProfileModel {
     const val NAME_MAX = 24
     val FAN_RANGE = 1..7
     val SEAT_HEAT_RANGE = 0..3
+    /** A profile's automatic heated seats level (AutoSeatHeat.LEVELS). */
+    val AUTO_SEATS_LEVELS = 1..3
 
     /** Climate targets; null means "leave alone". The three statuses are raw values captured from the car. */
     data class Climate(
@@ -66,6 +68,12 @@ object CarProfileModel {
         val autoApply: Boolean = false,
         val climate: Climate = Climate(),
         val seat: Seat = Seat(),
+        /**
+         * Automatic heated seats (icc/AutoSeatHeat.kt) when this driver's key fob is reported at the car start:
+         * true / false replaces Settings' on/off, [autoSeatsLevel] (1..3) the driver level; null: as in Settings.
+         */
+        val autoSeatsOn: Boolean? = null,
+        val autoSeatsLevel: Int? = null,
     )
 
     /** Pure: [name] tidied (trimmed, one line, at most [NAME_MAX]); "Driver" when empty. */
@@ -76,6 +84,7 @@ object CarProfileModel {
     fun sanitize(p: Profile): Profile = p.copy(
         name = cleanName(p.name),
         autoApply = p.autoApply && p.fobSlot != null,
+        autoSeatsLevel = p.autoSeatsLevel?.takeIf { it in AUTO_SEATS_LEVELS },
         climate = p.climate.copy(
             fanLevel = p.climate.fanLevel?.takeIf { it in FAN_RANGE },
             driverSeatHeat = p.climate.driverSeatHeat?.takeIf { it in SEAT_HEAT_RANGE },
@@ -117,6 +126,8 @@ object CarProfileModel {
             putOpt("fan", p.climate.fanLevel); putOpt("dSeat", p.climate.driverSeatHeat); putOpt("pSeat", p.climate.passengerSeatHeat)
         })
         put("seat", JSONObject().apply { putOpt("track", p.seat.track); putOpt("height", p.seat.height); putOpt("back", p.seat.back) })
+        p.autoSeatsOn?.let { put("aSeats", it) }
+        putOpt("aSeatsLvl", p.autoSeatsLevel)
     }
 
     /** Pure: one profile from JSON; null when it has no id. */
@@ -129,6 +140,8 @@ object CarProfileModel {
             climate = Climate(c.intOrNull("ac"), c.intOrNull("autoSts"), c.intOrNull("recirc"), c.intOrNull("fan"),
                 c.intOrNull("dSeat"), c.intOrNull("pSeat")),
             seat = Seat(s.intOrNull("track"), s.intOrNull("height"), s.intOrNull("back")),
+            autoSeatsOn = if (o.has("aSeats") && !o.isNull("aSeats")) o.opt("aSeats") as? Boolean else null,
+            autoSeatsLevel = o.intOrNull("aSeatsLvl"),
         ))
     }
 

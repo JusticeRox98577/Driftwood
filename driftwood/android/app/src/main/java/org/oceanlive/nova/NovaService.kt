@@ -74,6 +74,10 @@ class NovaService : Service() {
         // without the bridge; Settings, Car buttons switches it off or changes what each button does.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.CarButtonsRunner.start(this) }   // (also in a safe start: the car's only button handling, CrashGuard.kt)
+        // Settings, "Automatic heated seats": once per car start, seat heat on when it's cold outside (icc/AutoSeatHeat.kt).
+        // Off by default (nothing read or sent then); ICC only; only through VhalBridge.writeClimate.
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.AutoSeatHeatRunner.atServiceStart(this) }
         // None of these is needed for the first screen: they start once it is drawn and the main thread is idle
         // (perf/Perf.kt; at most 15 s after the process started when Nova's window isn't drawn).
         val svc = this

@@ -140,6 +140,11 @@ internal fun profileSummary(p: Profile): String {
         c.fanLevel?.let { add("Fan $it") }
         c.driverSeatHeat?.let { add("Driver seat heat ${if (it == 0) "off" else it}") }
         c.passengerSeatHeat?.let { add("Passenger seat heat ${if (it == 0) "off" else it}") }
+        when (p.autoSeatsOn) {
+            false -> add("Automatic heated seats off")
+            true -> add("Automatic heated seats on" + (p.autoSeatsLevel?.let { " ($it)" } ?: ""))
+            null -> p.autoSeatsLevel?.let { add("Automatic heated seats level $it") }
+        }
     }
     val fob = p.fobSlot?.let { " · key fob $it" + if (p.autoApply) " (auto in Park)" else "" } ?: ""
     return (parts.joinToString(" · ").ifEmpty { "Climate left alone" }) + fob
@@ -187,6 +192,7 @@ internal data class ProfileDraft(
     val fan: Int?, val driverHeat: Int?, val passengerHeat: Int?,
     val seat: CarProfileModel.Seat, val useSeat: Boolean,
     val fobNow: Int?, val fob: Int?, val autoApply: Boolean,
+    val autoSeatsOn: Boolean? = null, val autoSeatsLevel: Int? = null,
 ) {
     fun toProfile(): Profile = Profile(
         id = id ?: CarProfiles.newId(), name = name,
@@ -196,6 +202,7 @@ internal data class ProfileDraft(
             recircStatus = captured.recircStatus.takeIf { useRecirc }, fanLevel = fan, driverSeatHeat = driverHeat,
             passengerSeatHeat = passengerHeat),
         seat = if (useSeat) seat else CarProfileModel.Seat(),
+        autoSeatsOn = autoSeatsOn, autoSeatsLevel = autoSeatsLevel,
     )
 
     companion object {
@@ -205,7 +212,7 @@ internal data class ProfileDraft(
 
         fun from(p: Profile) = ProfileDraft(p.id, p.name, p.climate, p.climate.acStatus != null, p.climate.autoStatus != null,
             p.climate.recircStatus != null, p.climate.fanLevel, p.climate.driverSeatHeat, p.climate.passengerSeatHeat,
-            p.seat, !p.seat.isEmpty, null, p.fobSlot, p.autoApply)
+            p.seat, !p.seat.isEmpty, null, p.fobSlot, p.autoApply, p.autoSeatsOn, p.autoSeatsLevel)
     }
 }
 
@@ -246,6 +253,15 @@ private fun ProfileEditor(start: ProfileDraft, onDismiss: () -> Unit, onSave: (P
                 }
                 LevelPick("Driver seat heat", listOf(0 to "Off", 1 to "1", 2 to "2", 3 to "3"), d.driverHeat) { d = d.copy(driverHeat = it) }
                 LevelPick("Passenger seat heat", listOf(0 to "Off", 1 to "1", 2 to "2", 3 to "3"), d.passengerHeat) { d = d.copy(passengerHeat = it) }
+                // Automatic heated seats (Settings) for this driver: used at the car start when this profile's key fob is reported
+                ChoicePick("Automatic heated seats", listOf<Pair<Boolean?, String>>(null to "As in Settings", true to "On", false to "Off"),
+                    d.autoSeatsOn) { d = d.copy(autoSeatsOn = it) }
+                if (d.autoSeatsOn != false) ChoicePick("Heated seats level", listOf<Pair<Int?, String>>(null to "As in Settings") +
+                    CarProfileModel.AUTO_SEATS_LEVELS.map { it to "$it" }, d.autoSeatsLevel) { d = d.copy(autoSeatsLevel = it) }
+                if ((d.autoSeatsOn != null || d.autoSeatsLevel != null) && d.fob == null) {
+                    Text("Used only when this profile is linked to a key fob (below): the car start's fob picks the profile.",
+                        fontSize = NovaType.Label, color = NovaColors.Warn)
+                }
                 Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(d.useSeat && !d.seat.isEmpty, { d = d.copy(useSeat = it) }, enabled = !d.seat.isEmpty)
                     Text("Seat position: track ${d.seat.track ?: "—"}, height ${d.seat.height ?: "—"}, back ${d.seat.back ?: "—"} " +
@@ -278,6 +294,19 @@ private fun CapturedRow(label: String, raw: Int?, on: Boolean, set: (Boolean) ->
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(on && raw != null, set, enabled = raw != null)
         Text("$label: " + (raw?.let { "keep as now (reads $it)" } ?: "no reading, left alone"), fontSize = NovaType.Label)
+    }
+}
+
+/** One of [options] (null among them: "as in Settings"). */
+@Composable
+private fun <T> ChoicePick(label: String, options: List<Pair<T, String>>, current: T, set: (T) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(170.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((v, text) in options) {
+                if (current == v) Button(onClick = { set(v) }) { Text(text) } else OutlinedButton(onClick = { set(v) }) { Text(text) }
+            }
+        }
     }
 }
 

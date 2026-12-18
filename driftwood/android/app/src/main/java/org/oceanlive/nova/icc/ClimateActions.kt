@@ -23,6 +23,9 @@ object ClimateActions {
     private val seatsState = MutableStateFlow<Map<Boolean, Int>>(emptyMap())
     val seats: StateFlow<Map<Boolean, Int>> get() = seatsState
 
+    /** A seat level sent elsewhere (automatic heated seats, icc/AutoSeatHeatRunner.kt), so the strip shows it too. */
+    fun noteSeat(driver: Boolean, level: Int) { seatsState.value = seatsState.value + (driver to level) }
+
     fun run(job: () -> Unit) { worker.execute { runCatching(job) } }
 
     /** One climate press (toggle, seat level, fan level, airflow mode), then [done] with the result (worker thread). */

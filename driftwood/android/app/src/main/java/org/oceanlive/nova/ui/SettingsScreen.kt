@@ -162,6 +162,11 @@ fun SettingsScreen() {
             StartWithCarSettings()
         }
 
+        // On the Ocean's ICC: seat heating on by itself on cold starts (icc/AutoSeatHeat.kt); off by default.
+        if (shows("Automatic heated seats")) Group("Automatic heated seats") {
+            AutoSeatHeatSettings()
+        }
+
         // On the Ocean's ICC: the car's hardware buttons, now that Fisker's home app is disabled (icc/CarButtons.kt).
         if (shows("Car buttons")) Group("Car buttons") {
             CarButtonsSettings()
@@ -170,6 +175,15 @@ fun SettingsScreen() {
         // On the Ocean's ICC: take Fisker's home app off the screen, or bring it back (icc/FiskerLauncher.kt).
         if (shows("Fisker's launcher")) Group("Fisker's launcher") {
             FiskerLauncherSettings()
+        }
+
+        // On the Ocean's ICC: charge rate and limit, and the tire pressure reset (icc/ChargeTire.kt); untested signals,
+        // every change checks itself. Park only.
+        if (shows("Charging")) Group("Charging") {
+            ChargingSettings()
+        }
+        if (shows("Tires")) Group("Tires") {
+            TiresSettings()
         }
 
         if (shows("ABRP live data")) Group("ABRP live data") {

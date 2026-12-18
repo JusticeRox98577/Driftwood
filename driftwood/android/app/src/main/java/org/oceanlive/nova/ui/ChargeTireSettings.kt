@@ -1,0 +1,154 @@
+package org.oceanlive.nova.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.oceanlive.nova.icc.ChargeTire
+import org.oceanlive.nova.icc.ChargeTireEngine
+import org.oceanlive.nova.icc.ChargeTireRunner
+
+/** Reads the Charging / Tires statuses every 2 s while the section is on screen (off the main thread). */
+@Composable
+private fun rememberChargeTireSnapshot(pause: Boolean): ChargeTireRunner.Snapshot? {
+    var snap by remember { mutableStateOf<ChargeTireRunner.Snapshot?>(null) }
+    LaunchedEffect(pause) {
+        if (pause) return@LaunchedEffect
+        while (true) {
+            snap = withContext(Dispatchers.IO) { runCatching { ChargeTireRunner.snapshot() }.getOrNull() }
+            delay(2_000)
+        }
+    }
+    return snap
+}
+
+/**
+ * Settings, "Charging" (ICC only; icc/ChargeTire.kt): the AC charge rate and the charge limit, one step per press,
+ * each change checked against the car's status and undone if the car doesn't follow. Park only, never in Demo.
+ */
+@Composable
+fun ChargingSettings() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var working by remember { mutableStateOf(false) }
+    val snap = rememberChargeTireSnapshot(pause = working)
+    var message by remember { mutableStateOf<Pair<ChargeTire.Target, String>?>(null) }
+
+    Text("Not yet tested in the car: every change is checked against what the car reports, and put back if the car " +
+        "doesn't follow. Park only.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    for (t in ChargeTire.Target.entries) {
+        val current = when (t) { ChargeTire.Target.RATE -> snap?.rate; ChargeTire.Target.LIMIT -> snap?.limit }
+        val why = if (snap == null) "…" else ChargeTire.disabledWhy(current, snap.parked, snap.demo)
+        val confirmed = remember(t, message) { ChargeTireRunner.confirmed(context, t) }
+        fun press(dir: Int) {
+            working = true
+            message = t to "Checking with the car…"
+            scope.launch {
+                val o = withContext(Dispatchers.IO) { ChargeTireRunner.engine(context).step(t, dir) }
+                message = t to ChargeTire.outcomeText(t, o)
+                working = false
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(t.label, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
+            OutlinedButton(onClick = { press(-1) }, enabled = why == null && !working) { Text("−") }
+            Text(if (snap == null) "…" else ChargeTire.statusText(t, current), fontSize = 18.sp,
+                modifier = Modifier.padding(horizontal = 14.dp))
+            OutlinedButton(onClick = { press(1) }, enabled = why == null && !working) { Text("+") }
+        }
+        val note = when {
+            message?.first == t -> message!!.second
+            why != null && why != "…" -> why
+            !confirmed -> "Not confirmed on this car yet"
+            else -> null
+        }
+        note?.let { Text(it, color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp)) }
+    }
+    Text("Charging power limit (information): " + (snap?.powerLimit?.toString() ?: if (snap == null) "…" else "not read"),
+        color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp))
+}
+
+/**
+ * Settings, "Tires" (ICC only; icc/ChargeTire.kt): the TPMS warning lamps and calibration status, and the tire
+ * pressure reset (indirect TPMS calibration), Park only, after a confirmation, sent once.
+ */
+@Composable
+fun TiresSettings() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var working by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val snap = rememberChargeTireSnapshot(pause = working)
+
+    Column {
+        for ((i, lamp) in ChargeTire.TPMS_LAMPS.withIndex()) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Text(lamp.first, modifier = Modifier.width(150.dp))
+                Text(if (snap == null) "…" else ChargeTire.lampText(snap.lamps.getOrNull(i)), color = NovaColors.Muted)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            Text("Calibration", modifier = Modifier.width(150.dp))
+            Text(if (snap == null) "…" else ChargeTire.calText(snap.cal) + " (before: " + ChargeTire.calText(snap.calPrev) + ")",
+                color = NovaColors.Muted)
+        }
+    }
+    val why = when {
+        snap == null -> "…"
+        snap.demo -> "Not in Demo"
+        !snap.parked -> "Park to reset"
+        else -> null
+    }
+    Button(onClick = { asking = true }, enabled = why == null && !working, modifier = Modifier.padding(top = 12.dp)) {
+        Text("Reset tire pressures")
+    }
+    (message ?: why?.takeIf { it != "…" })?.let {
+        Text(it, color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp))
+    }
+    if (asking) NovaAlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text("Reset tire pressures?") },
+        text = { Text(ChargeTire.TPMS_CONFIRM_TEXT) },
+        dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancel") } },
+        confirmButton = {
+            Button(onClick = {
+                asking = false
+                working = true
+                message = "Sending the reset…"
+                scope.launch {
+                    val o = withContext(Dispatchers.IO) { ChargeTireRunner.engine(context).resetTpms() }
+                    message = when (o) {
+                        is ChargeTireEngine.TpmsOutcome.Refused -> o.why
+                        is ChargeTireEngine.TpmsOutcome.WriteFailed -> "Couldn't send: ${o.why}"
+                        is ChargeTireEngine.TpmsOutcome.Sent -> ChargeTire.tpmsText(o.started) +
+                            (if (o.released) "" else ". The request couldn't be ended: check the car")
+                    }
+                    working = false
+                }
+            }) { Text("Reset") }
+        },
+    )
+}

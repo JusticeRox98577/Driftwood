@@ -343,6 +343,28 @@ class VhalBridgeTest {
         assertTrue(VhalBridge.writeProp(i, "1") is Result.Err)
     }
 
+    @Test fun outOfParkOnlyTheTireReleaseAndAnArmedChargeWriteBackGoOut() {
+        val tpms = prop(WriteRules.TPMS_RESET); val limit = prop(WriteRules.CHARGE_LIMIT_SET)
+        reply = { "OK" }
+        VhalBridge.gear = { Gear.D }
+        assertTrue(VhalBridge.writeProp(tpms, "1") is Result.Err)
+        assertTrue(VhalBridge.writeProp(tpms, "0").isOk)
+        assertTrue(VhalBridge.writeProp(limit, "80") is Result.Err)        // not armed
+        VhalBridge.armRestore(WriteRules.CHARGE_LIMIT_SET, "80")
+        assertTrue(VhalBridge.writeProp(limit, "85") is Result.Err)        // only the armed value
+        assertTrue(VhalBridge.writeProp(limit, "80").isOk)
+        VhalBridge.armRestore(WriteRules.CHARGE_LIMIT_SET, null)
+        assertTrue(VhalBridge.writeProp(limit, "80") is Result.Err)        // cleared after the check
+        // arming anything else is ignored
+        VhalBridge.armRestore("FISKER_BUS1_ICC_DRVRSEATHEATGREQ", "1")
+        assertTrue(VhalBridge.writeProp(prop("FISKER_BUS1_ICC_DRVRSEATHEATGREQ"), "1") is Result.Err)
+        assertEquals(listOf("SETI ${tpms.id} 0", "SETI ${limit.id} 80"), sets)
+        // never in Demo
+        VhalBridge.gear = { null }; VhalBridge.demo = { true }
+        assertTrue(VhalBridge.writeProp(tpms, "0") is Result.Err)
+        assertEquals(2, sets.size)
+    }
+
     @Test fun nothingElseIsEverWritten() {
         VhalBridge.gear = { Gear.P }
         for (p in VhalProps.ALL) if (!WriteRules.writable(p)) assertTrue(VhalBridge.writeProp(p, "0") is Result.Err)
