@@ -12,7 +12,12 @@ package org.oceanlive.nova.icc
  * Measured on the owner's car (polling ~3x a second while the owner pressed each button): values are press states,
  * back to 0 on release. Rockers give 1 and 2 (most likely 1 = up, 2 = down; each rocker can be flipped in Settings,
  * Car buttons, because the driver rocker's order was ambiguous). The pads and Home give 1 while pressed. Volume and
- * the left pad never reported (the amplifier and the driver display probably take them); they are handled anyway.
+ * the left pad never reported here: volume reaches Android as key events (287/288, icc/CarKeys.kt), and so do the
+ * left scroll wheel and both wheel presses. The right pad's top (cruise control) and innermost (drive mode) buttons
+ * are the car's own: by default Driftwood does nothing on any pad property.
+ *
+ * Home held (800 ms or more, [LONG_PRESS_MS]) turns the centre screen (icc/ScreenRotation.kt, Park only); a short
+ * press stays "Driftwood home".
  */
 object CarButtons {
     enum class Kind { ROCKER, PUSH }
@@ -54,6 +59,8 @@ object CarButtons {
         PASSENGER_COOLER("Passenger cooler", true),
         FAN_UP("Fan faster", true),
         FAN_DOWN("Fan slower", true),
+        /** Turns the centre screen between portrait and landscape (icc/ScreenRotation.kt): known Park only. */
+        ROTATE_SCREEN("Rotate screen", false),
     }
 
     /** What a rocker does: its up and down halves. */
@@ -106,6 +113,8 @@ object CarButtons {
         val rockers: Map<Button, Rocker>,
         val pushes: Map<Button, Action>,
         val flipped: Set<Button>,
+        /** What a push button does when held [LONG_PRESS_MS] (NOTHING or missing: no hold action, presses fire at once). */
+        val longs: Map<Button, Action> = emptyMap(),
     ) {
         /** Pure: what [b] does in direction [dir] (UP or DOWN). */
         fun action(b: Button, dir: Int): Action = when (b.kind) {
@@ -113,18 +122,29 @@ object CarButtons {
             Kind.PUSH -> if (dir == UP) pushes[b] ?: Action.NOTHING else Action.NOTHING
         }
         fun isFlipped(b: Button) = b in flipped
+        /** Pure: [b]'s hold action, or null when it has none (then a press fires at once). */
+        fun long(b: Button): Action? = if (b.kind == Kind.PUSH) longs[b]?.takeIf { it != Action.NOTHING } else null
     }
 
-    /** The defaults: the rockers do what they're printed for; both pads: up/down volume, right/left tracks. */
+    /** Held this long, a push button with a hold action does that instead of its press (Home: rotate the screen). */
+    const val LONG_PRESS_MS = 800L
+
+    /**
+     * The defaults: the rockers do what they're printed for (the volume rocker property never changes on the car: the
+     * volume comes as keys, CarKeys); Home: Driftwood's home, held: rotate the screen. Both pads: nothing. The right
+     * pad's top is cruise control and its innermost button the drive mode: the car handles them, Driftwood must not
+     * act on them; the left pad's properties never reported. Each can be given an action in Settings, Car buttons.
+     */
     val DEFAULTS = Config(
         rockers = mapOf(Button.DRIVER_TEMP to Rocker.DRIVER_TEMP, Button.PASSENGER_TEMP to Rocker.PASSENGER_TEMP,
             Button.FAN to Rocker.FAN, Button.VOLUME to Rocker.VOLUME),
         pushes = mapOf(Button.HOME to Action.HOME,
-            Button.RIGHT_UP to Action.VOLUME_UP, Button.RIGHT_DOWN to Action.VOLUME_DOWN,
-            Button.RIGHT_RIGHT to Action.NEXT_TRACK, Button.RIGHT_LEFT to Action.PREVIOUS_TRACK,
-            Button.LEFT_UP to Action.VOLUME_UP, Button.LEFT_DOWN to Action.VOLUME_DOWN,
-            Button.LEFT_RIGHT to Action.NEXT_TRACK, Button.LEFT_LEFT to Action.PREVIOUS_TRACK),
+            Button.RIGHT_UP to Action.NOTHING, Button.RIGHT_DOWN to Action.NOTHING,
+            Button.RIGHT_RIGHT to Action.NOTHING, Button.RIGHT_LEFT to Action.NOTHING,
+            Button.LEFT_UP to Action.NOTHING, Button.LEFT_DOWN to Action.NOTHING,
+            Button.LEFT_RIGHT to Action.NOTHING, Button.LEFT_LEFT to Action.NOTHING),
         flipped = emptySet(),
+        longs = mapOf(Button.HOME to Action.ROTATE_SCREEN),
     )
 
     /** The saved keys ("nova" prefs): carButtons.<BUTTON> = the action's name, carButtons.<BUTTON>.flip = "1". */
@@ -132,19 +152,25 @@ object CarButtons {
     const val ENABLED_KEY = "carButtonsOn"
     fun actionKey(b: Button) = PREFIX + b.name
     fun flipKey(b: Button) = PREFIX + b.name + ".flip"
+    fun longKey(b: Button) = PREFIX + b.name + ".long"
 
     /** Pure: the config from saved strings (anything missing or unknown: the default for that button). */
     fun fromSaved(saved: Map<String, String?>): Config {
         val rockers = HashMap<Button, Rocker>(); val pushes = HashMap<Button, Action>(); val flipped = HashSet<Button>()
+        val longs = HashMap<Button, Action>()
         for (b in BUTTONS) {
             val v = saved[actionKey(b)]
             when (b.kind) {
                 Kind.ROCKER -> rockers[b] = Rocker.entries.firstOrNull { it.name == v } ?: DEFAULTS.rockers[b] ?: Rocker.NOTHING
-                Kind.PUSH -> pushes[b] = Action.entries.firstOrNull { it.name == v } ?: DEFAULTS.pushes[b] ?: Action.NOTHING
+                Kind.PUSH -> {
+                    pushes[b] = Action.entries.firstOrNull { it.name == v } ?: DEFAULTS.pushes[b] ?: Action.NOTHING
+                    val l = saved[longKey(b)]
+                    longs[b] = Action.entries.firstOrNull { it.name == l } ?: DEFAULTS.longs[b] ?: Action.NOTHING
+                }
             }
             if (b.kind == Kind.ROCKER && saved[flipKey(b)] == "1") flipped += b
         }
-        return Config(rockers, pushes, flipped)
+        return Config(rockers, pushes, flipped, longs)
     }
 
     /** Pure: [c] as the strings saved (every button, so a later default change doesn't move the owner's choice). */
@@ -152,7 +178,10 @@ object CarButtons {
         for (b in BUTTONS) {
             when (b.kind) {
                 Kind.ROCKER -> put(actionKey(b), (c.rockers[b] ?: Rocker.NOTHING).name)
-                Kind.PUSH -> put(actionKey(b), (c.pushes[b] ?: Action.NOTHING).name)
+                Kind.PUSH -> {
+                    put(actionKey(b), (c.pushes[b] ?: Action.NOTHING).name)
+                    put(longKey(b), (c.longs[b] ?: Action.NOTHING).name)
+                }
             }
             if (b.kind == Kind.ROCKER) put(flipKey(b), if (b in c.flipped) "1" else "0")
         }
@@ -208,12 +237,14 @@ object CarButtons {
         private val nextRepeat = LongArray(n)
         private val lastFireAt = LongArray(n) { Long.MIN_VALUE / 2 }
         private val lastFireDir = IntArray(n)
+        /** A press of a button with a hold action, not yet decided (short on release, long at LONG_PRESS_MS). */
+        private val pendingHold = BooleanArray(n)
         private var primed = false
 
         /** The direction each button is held now (NONE, UP, DOWN), in [Button] order. */
         fun held(i: Int): Int = dirs[i]
 
-        fun reset() { dirs.fill(NONE); primed = false; lastFireAt.fill(Long.MIN_VALUE / 2); lastFireDir.fill(NONE) }
+        fun reset() { dirs.fill(NONE); primed = false; lastFireAt.fill(Long.MIN_VALUE / 2); lastFireDir.fill(NONE); pendingHold.fill(false) }
 
         fun tick(raw: IntArray, now: Long, config: Config, sink: Sink) {
             for (i in 0 until n) {
@@ -222,13 +253,28 @@ object CarButtons {
                 if (d == UNREAD) continue
                 val was = dirs[i]
                 if (!primed) { dirs[i] = d; pressedAt[i] = now; nextRepeat[i] = Long.MAX_VALUE; continue }
-                if (d == NONE) { dirs[i] = NONE; continue }
+                val hold = config.long(b)
+                if (d == NONE) {
+                    // released before the hold time: the short press
+                    if (pendingHold[i]) {
+                        pendingHold[i] = false
+                        val a = config.action(b, UP)
+                        if (a != Action.NOTHING) sink.fire(b, UP, a, false)
+                    }
+                    dirs[i] = NONE; continue
+                }
                 if (d != was) {
                     dirs[i] = d; pressedAt[i] = now; nextRepeat[i] = now + REPEAT_DELAY_MS
                     if (lastFireDir[i] == d && now - lastFireAt[i] < DEBOUNCE_MS) continue
-                    val a = config.action(b, d)
                     lastFireAt[i] = now; lastFireDir[i] = d
+                    if (hold != null) { pendingHold[i] = true; continue }      // decided on release or at the hold time
+                    val a = config.action(b, d)
                     if (a != Action.NOTHING) sink.fire(b, d, a, false)
+                    continue
+                }
+                if (pendingHold[i]) {
+                    if (hold == null) { pendingHold[i] = false; continue }
+                    if (now - pressedAt[i] >= LONG_PRESS_MS) { pendingHold[i] = false; sink.fire(b, d, hold, false) }
                     continue
                 }
                 // held the same way
@@ -249,6 +295,18 @@ object CarButtons {
      * its tracks (or restart its stream) instead of reaching the app that plays now.
      */
     fun mediaToInApp(inAppSource: Boolean, playing: Boolean): Boolean = inAppSource && playing
+
+    /**
+     * Pure: a press-and-hold decision for one button outside the poll (tests, Settings' live view): [heldMs] how long it
+     * was held when released (or so far, [released] false). SHORT on a release before [LONG_PRESS_MS], LONG once held
+     * that long, PENDING while still held and shorter.
+     */
+    enum class Hold { PENDING, SHORT, LONG }
+    fun hold(heldMs: Long, released: Boolean): Hold = when {
+        heldMs >= LONG_PRESS_MS -> Hold.LONG
+        released -> Hold.SHORT
+        else -> Hold.PENDING
+    }
 
     // ---- poll back-off ----
 

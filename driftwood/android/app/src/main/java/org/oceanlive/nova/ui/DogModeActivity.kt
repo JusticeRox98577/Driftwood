@@ -76,6 +76,14 @@ import kotlin.math.roundToInt
  * slowly so nothing burns in.
  */
 class DogModeActivity : ComponentActivity() {
+    /** The car's keys (icc/CarKeys.kt) work here too: only mapped keys are taken (CarButtonsRunner.onKey). */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val down = event.action == android.view.KeyEvent.ACTION_DOWN
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC && (down || event.action == android.view.KeyEvent.ACTION_UP) &&
+            runCatching { org.oceanlive.nova.icc.CarButtonsRunner.onKey(this, event.keyCode, down, event.repeatCount) }.getOrDefault(false)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!DogMode.active) { finish(); return }

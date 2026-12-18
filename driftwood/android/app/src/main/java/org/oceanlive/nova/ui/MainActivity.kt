@@ -109,6 +109,20 @@ class MainActivity : ComponentActivity() {
         org.oceanlive.nova.perf.Perf.createEnded(this)
     }
 
+    /**
+     * The car's hardware keys (icc/CarKeys.kt: the volume roller, the left scroll wheel, the wheel presses) while
+     * Driftwood is in front, on the Ocean's ICC: only keys the owner's map gives an action are taken
+     * (CarButtonsRunner.onKey); every other key goes on as usual. Another app in front: the car keys service.
+     */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (icc == null) icc = runCatching { org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC }.getOrDefault(false)
+        val down = event.action == android.view.KeyEvent.ACTION_DOWN
+        if (icc == true && (down || event.action == android.view.KeyEvent.ACTION_UP) &&
+            runCatching { org.oceanlive.nova.icc.CarButtonsRunner.onKey(this, event.keyCode, down, event.repeatCount) }.getOrDefault(false)) return true
+        return super.dispatchKeyEvent(event)
+    }
+    private var icc: Boolean? = null
+
     /** Any touch on Nova's screen (Nova's restart after a compile waits for a quiet screen, icc/Grants.kt). */
     override fun onUserInteraction() {
         super.onUserInteraction()

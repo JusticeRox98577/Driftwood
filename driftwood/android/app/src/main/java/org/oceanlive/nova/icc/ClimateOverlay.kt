@@ -1,102 +1,53 @@
 package org.oceanlive.nova.icc
 
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.content.Context
-import androidx.compose.ui.graphics.toArgb
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
-import android.util.TypedValue
 import android.view.Display
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.oceanlive.nova.ui.DockShortcuts
-import org.oceanlive.nova.ui.DockShortcutsStore
-import org.oceanlive.nova.ui.ShortcutId
-import org.oceanlive.nova.ui.ShortcutPlace
-import org.oceanlive.nova.ui.StripActions
-import org.oceanlive.nova.ui.StripHost
-import org.oceanlive.nova.ui.StripStates
 import org.oceanlive.nova.ui.Tab
 import kotlin.concurrent.thread
+import kotlin.math.abs
 
 /**
- * Nova's own climate strip, drawn over Fisker's on the climate display (display 1, 1280 x 400) with a swap
- * button in the middle:
- *  - Nova mode: Nova's strip covers Fisker's. Its buttons press Fisker's buttons underneath: for each press the
- *    overlay lets touches through for a moment, a tap is written to the strip's touch device (ClimateStrip),
- *    then it takes touches again.
- *  - Fisker mode: only the small swap button stays, in the middle; every other touch goes to Fisker's strip.
- * The Air page shows and steps the set temperatures and the fan through the owner's VHAL bridge (the same steps as
- * the car's rockers, icc/CarButtonsRunner.kt); without the bridge it shows them as not known.
+ * Driftwood's climate strip on the climate display (display 1, 1280 x 400; only its top 66 rows show and take
+ * touches). Fisker's home app and its strip are disabled on the car, so this is the strip: a single rounded bar in
+ * a deep royal-blue gradient, thin white line icons, exactly three pages (icc/ClimatePages.kt) changed by swiping the
+ * bar left or right, with tiny page dots at its foot. No swap button, no page switch, nothing pressed underneath.
  *
- * Nova mode has three pages (icc/ClimatePages.kt), swiped left or right or switched with the page switch beside the
- * swap button (a tap: easier while driving, it goes round the pages):
- *  1. Climate: Fisker's buttons, pressed underneath, and Recirculation through the VHAL bridge (writeClimate).
- *  2. Heat: seat heat, steering-wheel heat (writeClimate) and A/C (Fisker's A/C toggle, pressed underneath). Their
- *     state is read once when the page shows and after each tap (VhalBridge.read of VhalProps entries only), or taken
- *     from the live readings while Driftwood's own screens poll them; not read, a button is drawn neutral.
- *  3. Air: driver and passenger temperature, cooler and warmer (ClimateControl.setTemp: Park only, WriteRules.checkProp),
- *     and the fan, slower and faster (writeClimate FAN), with the readings (ECC_DRVRTSETSTS, ECC_PASSTSETSTS, ECC_WINDSPDSTS) on the buttons.
- *  4. Shortcuts: Climate AUTO and the owner's shortcuts, the same list and rules as Settings, Dock shortcuts and the
- *     dock's strip (ui/DockStripLogic.kt; their actions are ui/DockStrip.kt StripActions). What taps through Fisker's
- *     screens runs in Park only (an unknown gear is not Park), FiPilot only opens its page, and anything that opens an
- *     activity opens it on the main screen (display 0), never here. Messages show on the strip for a few seconds.
- * The windows here come from a display context (createDisplayContext) for the climate display.
+ * Every press goes through Driftwood's own confirmed paths: VhalBridge.writeClimate (ClimateControl's list, any gear,
+ * never Demo), the set temperatures through ClimateControl.setTemp (VhalBridge.writeTemp) via CarButtonsRunner.temp,
+ * the fan via CarButtonsRunner.fan, the media volume through AudioManager, MAX A/C as a macro of those
+ * (ClimateActions). The values come from the car's status readings: one batched read-only request every
+ * [ClimatePages.POLL_MS] while the strip is up (and the car's buttons and the screen's own reads in between).
+ * The windows come from a display context (createDisplayContext) for the climate display.
  */
 object ClimateOverlay {
-    enum class Mode { NOVA, FISKER }
-
-    /** Only the top of the climate display shows (and only it takes touches): about 66 of its 400 rows. */
     const val VISIBLE = ClimatePages.Sizes.STRIP_H
 
     private val main = Handler(Looper.getMainLooper())
     private var wm: WindowManager? = null
-    private var strip: View? = null
-    private var stripLp: WindowManager.LayoutParams? = null
-    private var swap: View? = null
+    private var strip: StripView? = null
     private var appContext: Context? = null
-    /** The strip's frame: its page is drawn inside, so a page change or a refresh doesn't touch the window. */
-    private var frame: FrameLayout? = null
-    /** The page shown in Nova mode (ClimatePages.CLIMATE or SHORTCUTS); the Climate page after a restart. */
-    private var page = ClimatePages.CLIMATE
-    /** The switches the Shortcuts page shows (Do not disturb, driver display, dashcam), polled while it shows. */
-    private var states = StripStates()
-    /** What the Shortcuts page was drawn from, to redraw it only when something changed. */
-    private var drawnFrom: Any? = null
-    private var note: TextView? = null
-    /** The climate states the Climate and Heat pages show (null: not read); seat levels are the last sent from here. */
-    @Volatile private var recircOn: Boolean? = null
-    @Volatile private var wheelOn: Boolean? = null
-    /** The Air page's readings (null: not read): set temperatures (°C) and the fan level (0..7). */
-    @Volatile private var driverT: Double? = null
-    @Volatile private var passengerT: Double? = null
-    @Volatile private var fanLevel: Int? = null
-    private val seatLevel = HashMap<Boolean, Int>()
-    @Volatile private var sending = false
-    private val hideNote = Runnable { note?.visibility = View.GONE }
-    private val poll = object : Runnable {
-        override fun run() {
-            val c = appContext ?: return
-            if (frame == null || page != ClimatePages.SHORTCUTS) return
-            thread(name = "climate-strip-states", isDaemon = true) {
-                val st = runCatching { org.oceanlive.nova.ui.readStates(c) }.getOrNull()
-                main.post { if (st != null) states = st; refresh() }
-            }
-            main.postDelayed(this, 2000)
-        }
-    }
 
     private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
     fun enabled(c: Context) = prefs(c).getBoolean("climateStrip", true)
@@ -106,21 +57,16 @@ object ClimateOverlay {
     }
 
     private val shownState = MutableStateFlow(false)
-    /**
-     * Whether the strip is really up on the climate display now (its window added), not just switched on: no display 1,
-     * no overlay permission or a failed addView leave it false. The dock's own strip is off by default only while this
-     * is true (ClimatePages.dockStripOn), so the shortcuts are never on no screen at all.
-     */
+    /** Whether the strip is really up on the climate display now (its window added), not just switched on. */
     val shown: StateFlow<Boolean> get() = shownState
-    fun mode(c: Context) = runCatching { Mode.valueOf(prefs(c).getString("climateStripMode", "NOVA")!!) }.getOrDefault(Mode.NOVA)
 
-    /** The climate display: where Fisker's strip is (display 1), else the first 1280 x 400 secondary display. */
+    /** The climate display: display 1, else the first 1280 x 400 secondary display. */
     private fun display(c: Context): Display? {
         val dm = c.getSystemService(DisplayManager::class.java) ?: return null
         return dm.getDisplay(1) ?: dm.displays.firstOrNull { it.displayId != Display.DEFAULT_DISPLAY && it.mode.physicalWidth == 1280 && it.mode.physicalHeight == 400 }
     }
 
-    /** Call when Nova starts (ICC only). Asks for the overlay permission through ADB the first time. */
+    /** Call when Driftwood starts (ICC only). Asks for the overlay permission through ADB the first time. */
     fun start(context: Context) {
         val app = context.applicationContext
         appContext = app
@@ -129,465 +75,368 @@ object ClimateOverlay {
         if (!Settings.canDrawOverlays(app)) {
             thread(name = "overlay-grant", isDaemon = true) {
                 runCatching { LocalAdb.exec("appops set ${app.packageName} SYSTEM_ALERT_WINDOW allow", 15_000) }
-                main.postDelayed({ if (Settings.canDrawOverlays(app)) show(app, mode(app)) }, 800)
+                main.postDelayed({ if (Settings.canDrawOverlays(app)) show(app) }, 800)
             }
             return
         }
-        main.post { show(app, mode(app)) }
+        main.post { show(app) }
     }
 
     fun stop() = main.post { removeAll() }
 
-    /** Redraws the strip in the current look's colours (Settings, Theme), if it is up. */
-    fun restyle() = main.post {
-        val c = appContext ?: return@post
-        if (strip != null || swap != null) show(c, mode(c))
-    }
-
-    /** The current look's colours, as Android colour ints. */
-    private val look get() = org.oceanlive.nova.ui.Themes.current.palette
-    private fun androidx.compose.ui.graphics.Color.argb() = toArgb()
+    /** Redraws the strip (Settings, Theme changes: the strip keeps its own blue look, so only a redraw). */
+    fun restyle() = main.post { strip?.invalidate() }
 
     private fun removeAll() {
-        main.removeCallbacks(poll); main.removeCallbacks(hideNote)
-        strip?.let { runCatching { wm?.removeView(it) } }; strip = null; frame = null; note = null; drawnFrom = null
-        swap?.let { runCatching { wm?.removeView(it) } }; swap = null
+        main.removeCallbacks(poll)
+        strip?.let { runCatching { wm?.removeView(it) } }; strip = null
         shownState.value = false
     }
 
-    fun toggle() {
-        val c = appContext ?: return
-        val next = if (mode(c) == Mode.NOVA) Mode.FISKER else Mode.NOVA
-        prefs(c).edit().putString("climateStripMode", next.name).apply()
-        show(c, next)
-    }
-
-    private fun show(c: Context, m: Mode) {
+    private fun show(c: Context) {
         val d = display(c) ?: return
         val dc = c.createDisplayContext(d)
         wm = dc.getSystemService(WindowManager::class.java) ?: return
         removeAll()
-        if (m == Mode.NOVA) {
-            val lp = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT, VISIBLE,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                PixelFormat.OPAQUE).apply { gravity = Gravity.TOP or Gravity.START }
-            val v = stripView(dc)
-            if (runCatching { wm!!.addView(v, lp) }.isSuccess) { strip = v; stripLp = lp; showPage(dc); shownState.value = true }
-        } else {
-            val size = VISIBLE - 8
-            val lp = WindowManager.LayoutParams(size, size,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = 4 }
-            val v = swapButton(dc, size)
-            if (runCatching { wm!!.addView(v, lp) }.isSuccess) { swap = v; shownState.value = true }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, VISIBLE,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.OPAQUE).apply { gravity = Gravity.TOP or Gravity.START }
+        val v = StripView(dc)
+        if (runCatching { wm!!.addView(v, lp) }.isSuccess) {
+            strip = v; shownState.value = true
+            main.post(poll)
         }
-    }
-
-    /** Presses a Fisker button underneath Nova's strip: touches pass through for a moment while the tap is written. */
-    private fun press(b: ClimateStrip.Button) {
-        val v = strip ?: return; val lp = stripLp ?: return
-        lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        runCatching { wm?.updateViewLayout(v, lp) }
-        main.postDelayed({
-            ClimateStrip.press(b) {
-                main.postDelayed({
-                    lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-                    if (strip === v) runCatching { wm?.updateViewLayout(v, lp) }
-                }, 150)
-            }
-        }, 60)
-    }
-
-    // ---- views (plain Android views: this runs without an activity, on a 1280 x 400 screen) ----
-
-    private fun px(c: Context, v: Float) = v                     // the strip is drawn in its own pixels
-
-    /** The look's shape (Graphite nearly square, Arcade stepped): its corners, written for Ocean's [radius]. */
-    private val shapeLook get() = org.oceanlive.nova.ui.Themes.current
-
-    private fun round(fill: Int, stroke: Int, radius: Float) = LookDrawables.box(shapeLook, fill, stroke, 2, radius)
-
-    private fun swapButton(c: Context, size: Int): View = TextView(c).apply {
-        text = "⇄"; gravity = Gravity.CENTER; setTextColor(look.onAccent.argb())
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, size * .5f)
-        // the ring in the text colour, which ThemeTest keeps apart from the accent in every look
-        background = LookDrawables.button(shapeLook, look.accent.argb(), look.ink.argb(), 3, size)
-        setOnClickListener { toggle() }
-    }
-
-    /** The strip's frame (it takes the swipes) and the note over it; the page goes in with [showPage]. */
-    private fun stripView(c: Context): View {
-        val root = SwipeFrame(c) { dx -> setPage(ClimatePages.afterSwipe(page, dx)) }.apply {
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(look.deep.argb(), look.navy.argb(), look.deep.argb()))
-        }
-        frame = root
-        return root
-    }
-
-    private fun setPage(p: Int) {
-        if (p == page) return
-        page = p
-        frame?.let { showPage(it.context) }
-    }
-
-    /** Draws [page] into the strip's frame (and starts or stops the Shortcuts page's poll; [read]: the states too). */
-    private fun showPage(c: Context, read: Boolean = true) {
-        val root = frame ?: return
-        main.removeCallbacks(poll); main.removeCallbacks(hideNote)
-        root.removeAllViews()
-        drawnFrom = null
-        val row = when (page) {
-            ClimatePages.SHORTCUTS -> shortcutsRow(c)
-            ClimatePages.HEAT -> heatRow(c)
-            ClimatePages.AIR -> ctlRow(c, ClimatePages.airPage())
-            else -> climateRow(c)
-        }
-        root.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        note = TextView(c).apply {
-            gravity = Gravity.CENTER; visibility = View.GONE; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-            setTextColor(look.ink.argb()); setTextSize(TypedValue.COMPLEX_UNIT_PX, 24f); setPadding(24, 0, 24, 0)
-            background = round(look.deep.argb(), look.accent.argb(), 28f)
-            setOnClickListener { visibility = View.GONE }
-        }
-        root.addView(note, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(8, 5, 8, 5) })
-        if (page == ClimatePages.SHORTCUTS) main.post(poll) else if (read) readClimateStates(0)
     }
 
     /**
-     * Feedback for the car's buttons (icc/CarButtonsRunner.kt: "Driver 21.5°", "Fan 3 of 7", "Volume 12 of 30"): on
-     * the strip when Driftwood's strip is up (Nova mode), else a short toast on the main screen. Any thread. [refresh]:
-     * reread the Air/Climate page's states afterwards (false for a held rocker's repeats and for volume).
+     * Feedback (the car's buttons, the strip's presses, the screen turn): on the strip when it is up, else a short toast
+     * on the main screen. Any thread. [refresh]: reread the car soon after (false for a held rocker's repeats).
      */
     fun flash(text: String, fallback: Context? = null, refresh: Boolean = true) = main.post {
-        if (note != null && frame != null) { note(text); if (refresh && page != ClimatePages.SHORTCUTS) readClimateStates(1200, bridgeOnly = true) }
+        val s = strip
+        if (s != null) { s.note(text); if (refresh) { main.removeCallbacks(poll); main.postDelayed(poll, 1200) } }
         else (appContext ?: fallback)?.let { c -> runCatching { android.widget.Toast.makeText(c, text, android.widget.Toast.LENGTH_SHORT).show() } }
     }
 
-    /** A message on the strip for a few seconds (a tap hides it): the climate display has no toast of Driftwood's. */
-    private fun note(text: String) = main.post {
-        val n = note ?: return@post
-        n.text = text; n.visibility = View.VISIBLE
-        main.removeCallbacks(hideNote); main.postDelayed(hideNote, 3500)
-    }
+    // ---- the readings ----
 
-    /**
-     * A strip button: a glyph and a word ([label] ends in "…" when long), lit when [lit]; [dim]: Park only now;
-     * [neutral]: its state isn't known (a plain outline, the glyph in the text colour). Sizes: ClimatePages.Sizes.
-     */
-    private fun cell(c: Context, glyph: String, label: String, lit: Boolean = false, dim: Boolean = false,
-                     neutral: Boolean = false, description: String? = null, onClick: () -> Unit) =
-        LinearLayout(c).apply {
-            val z = ClimatePages.Sizes
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(z.CELL_PAD, 0, z.CELL_PAD, 0)
-            background = when {
-                lit -> round(look.accent.argb(), look.ink.argb(), z.RADIUS)
-                neutral -> round(look.ink.copy(alpha = 24 / 255f).argb(), look.ink.copy(alpha = 70 / 255f).argb(), z.RADIUS)
-                else -> round(look.ink.copy(alpha = 40 / 255f).argb(), look.accent.copy(alpha = 80 / 255f).argb(), z.RADIUS)
-            }
-            val fg = if (lit) look.onAccent.argb() else look.ink.argb()
-            addView(TextView(c).apply {
-                text = glyph; setTextColor(if (lit || neutral) fg else look.accent.argb()); setTextSize(TypedValue.COMPLEX_UNIT_PX, z.GLYPH_PX)
-                includeFontPadding = false
-                alpha = if (dim) .5f else if (neutral) .75f else 1f
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(TextView(c).apply {
-                text = label; setTextColor(fg); setTextSize(TypedValue.COMPLEX_UNIT_PX, z.LABEL_PX)
-                includeFontPadding = false
-                maxLines = 1; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; setPadding(z.GLYPH_GAP, 0, 0, 0)
-                alpha = if (dim) .6f else 1f
-            // the word takes at most what the glyph leaves (then "…"), centred with it when short
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            contentDescription = description ?: if (dim) "$label, Park only" else label
-            setOnClickListener {
-                alpha = .5f; animate().alpha(1f).setDuration(400).start()
-                onClick()
-            }
-        }
+    @Volatile private var readings = ClimatePages.Readings()
+    @Volatile private var reading = false
 
-    /** The middle: the swap button and the page switch (two dots and where a tap goes). */
-    private fun middle(c: Context): Pair<View, LinearLayout.LayoutParams> {
-        val sw = ClimatePages.Sizes.SWAP
-        val box = LinearLayout(c).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            val swapV = FrameLayout(c).apply { addView(swapButton(c, sw), FrameLayout.LayoutParams(sw, sw, Gravity.CENTER)) }
-            val sv = pageSwitch(c)
-            val parts = listOf(swapV to LinearLayout.LayoutParams(sw + 12, LinearLayout.LayoutParams.MATCH_PARENT),
-                sv to LinearLayout.LayoutParams(ClimatePages.Sizes.SWITCH_W, LinearLayout.LayoutParams.MATCH_PARENT).apply { setMargins(4, 0, 4, 0) })
-            (if (DriveSide.rhd) parts.reversed() else parts).forEach { (v, p) -> addView(v, p) }
-        }
-        return box to LinearLayout.LayoutParams(ClimatePages.Sizes.MIDDLE_W, LinearLayout.LayoutParams.MATCH_PARENT)
-    }
-
-    private fun pageSwitch(c: Context): View = LinearLayout(c).apply {
-        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-        background = round(look.ink.copy(alpha = 24 / 255f).argb(), look.accent.copy(alpha = 120 / 255f).argb(), ClimatePages.Sizes.RADIUS)
-        addView(LinearLayout(c).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            for (i in 0 until ClimatePages.PAGES) addView(View(c).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(if (i == page) look.accent.argb() else look.ink.copy(alpha = .3f).argb())
+    private val poll = object : Runnable {
+        override fun run() {
+            val c = appContext ?: return
+            if (strip == null) return
+            if (!reading) {
+                reading = true
+                thread(name = "climate-strip-read", isDaemon = true) {
+                    try {
+                        val props = ClimatePages.STATUS_PROPS.mapNotNull { VhalProps.byName[it] }
+                        val raw = if (VhalBridge.available()) runCatching { VhalBridge.readBatch(props) }.getOrDefault(emptyList())
+                            .map { (it as? VhalBridge.Result.Ok)?.value } else emptyList()
+                        val (vol, max) = ClimateActions.volumeNow(c)
+                        var r = ClimatePages.readings(raw, readings).copy(volume = vol, volumeMax = max,
+                            seats = ClimateActions.seats.value)
+                        if (raw.isNotEmpty()) ClimateActions.observe(r)
+                        r = r.copy(maxAc = ClimateActions.maxAc.value.engaged)
+                        main.post { if (r != readings) { readings = r; strip?.invalidate() } }
+                    } finally { reading = false }
                 }
-            }, LinearLayout.LayoutParams(9, 9).apply { setMargins(3, 0, 3, 0) })
-        })
-        addView(TextView(c).apply {
-            text = ClimatePages.switchLabel(page); gravity = Gravity.CENTER; setTextColor(look.ink.argb())
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, 17f); maxLines = 1; setPadding(0, 3, 0, 0)
-        })
-        contentDescription = "Page ${page + 1} of ${ClimatePages.PAGES}, ${ClimatePages.title(page)}. Tap for ${ClimatePages.switchLabel(page).lowercase()}"
-        setOnClickListener { setPage(ClimatePages.flip(page)) }
-    }
-
-    /** Lays out [left], the middle and [right] in a row, mirrored for right-hand drive (the driver's side first). */
-    private fun row(c: Context, left: List<View?>, right: List<View?>): View {
-        val z = ClimatePages.Sizes
-        val row = LinearLayout(c).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(z.ROW_PAD_H, z.ROW_PAD_V, z.ROW_PAD_H, z.ROW_PAD_V)
-        }
-        val lp = { LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(z.CELL_MARGIN, 0, z.CELL_MARGIN, 0) } }
-        val cells: List<Pair<View, LinearLayout.LayoutParams>> =
-            left.map { (it ?: View(c)) to lp() } + middle(c) + right.map { (it ?: View(c)) to lp() }
-        (if (DriveSide.rhd) cells.reversed() else cells).forEach { (v, p) -> row.addView(v, p) }
-        return row
-    }
-
-    /** One Climate or Heat page button, as ClimatePages decides it (null: a free place). */
-    private fun ctlView(c: Context, ctl: ClimatePages.Ctl): View {
-        fun look(l: ClimatePages.Look, onClick: () -> Unit) =
-            cell(c, l.glyph, l.label, lit = l.lit, neutral = !l.known, description = l.description, onClick = onClick)
-        return when (ctl) {
-            is ClimatePages.Ctl.Fisker -> when (ctl.b) {
-                ClimateStrip.Button.LINK -> cell(c, "⇄", "Link") { press(ctl.b) }
-                ClimateStrip.Button.AC -> cell(c, "❄", "A/C") { pressOrSend(ctl) }
-                ClimateStrip.Button.FRONT_DEFROST -> cell(c, "⛆", "Front", description = "Front defrost") { pressOrSend(ctl) }
-                ClimateStrip.Button.REAR_DEFROST -> cell(c, "▦", "Rear", description = "Rear defrost") { pressOrSend(ctl) }
-                ClimateStrip.Button.MUTE -> cell(c, "🔇", "Mute") { press(ctl.b) }
-                ClimateStrip.Button.PASSENGER_UNLINK -> cell(c, "⇉", "Passenger", description = "Passenger unlink") { press(ctl.b) }
             }
-            // Fisker's A/C button underneath (ClimatePages.Ctl.Ac): a plain A/C toggle
-            ClimatePages.Ctl.Ac -> look(ClimatePages.acLook()) { pressOrSend(ctl) }
-            is ClimatePages.Ctl.Temp -> look(ClimatePages.tempLook(ctl.driver, ctl.dir, if (ctl.driver) driverT else passengerT)) {
-                CarButtonsRunner.temp(ctl.driver, ctl.dir)
-            }
-            is ClimatePages.Ctl.Fan -> look(ClimatePages.fanLook(ctl.dir, fanLevel)) { CarButtonsRunner.fan(ctl.dir) }
-            ClimatePages.Ctl.Recirc -> look(ClimatePages.recircLook(recircOn)) { send(ctl) }
-            ClimatePages.Ctl.Wheel -> look(ClimatePages.wheelLook(wheelOn)) { send(ctl) }
-            is ClimatePages.Ctl.Seat -> look(ClimatePages.seatLook(ctl.driver, seatLevel[ctl.driver])) { send(ctl) }
+            main.removeCallbacks(this)
+            main.postDelayed(this, ClimatePages.POLL_MS)
         }
     }
 
-    private fun ctlRow(c: Context, sides: Pair<List<ClimatePages.Ctl?>, List<ClimatePages.Ctl?>>): View =
-        row(c, sides.first.map { it?.let { x -> ctlView(c, x) } }, sides.second.map { it?.let { x -> ctlView(c, x) } })
+    private fun fahrenheit(): Boolean = runCatching {
+        org.oceanlive.nova.cluster.ClusterConfig.settings.value.units == org.oceanlive.nova.cluster.Units.MI
+    }.getOrDefault(false)
 
-    /** Page 1: Fisker's buttons, pressed underneath, and Recirculation (mirrored for right-hand drive in [row]). */
-    private fun climateRow(c: Context): View = ctlRow(c, ClimatePages.climatePage())
+    // ---- what a tap does ----
 
-    /** Page 2: seat heat, wheel heat and A/C. */
-    private fun heatRow(c: Context): View = ctlRow(c, ClimatePages.heatPage())
+    private fun note(text: String) = main.post { strip?.note(text) }
+    private fun reread() { main.removeCallbacks(poll); main.postDelayed(poll, 1200) }
 
-    /** Redraws the Climate or Heat page (after a state read or a tap), keeping a note that shows. */
-    private fun redrawControls() {
-        val root = frame ?: return
-        if (page == ClimatePages.SHORTCUTS) return
-        val n = note?.takeIf { it.visibility == View.VISIBLE }?.text
-        showPage(root.context, read = false)
-        if (n != null) note(n.toString())
-    }
-
-    /**
-     * One press through the owner's VHAL bridge (VhalBridge.writeClimate: ClimateControl's recipe and values only,
-     * any gear, never Demo), off the main thread; a refusal or error shows as a note. Then the states are read again.
-     */
-    /**
-     * A button that used to press Fisker's strip underneath: through the bridge (writeClimate) when it answers and
-     * the button has a ClimateControl entry (A/C, front and rear defrost: Fisker's strip app went with its home app),
-     * else pressed underneath as before.
-     */
-    private fun pressOrSend(ctl: ClimatePages.Ctl) {
-        val viaBridge = ClimatePages.bridgeFallback(ctl)
-        if (viaBridge != null && VhalBridge.availableCached() == true) send(ctl, viaBridge)
-        else ClimatePages.fiskerButton(ctl)?.let { press(it) }
-    }
-
-    private fun send(ctl: ClimatePages.Ctl, override: ClimateControl.Control? = null) {
-        val control = override ?: ClimatePages.control(ctl) ?: return
-        if (sending) return
-        sending = true
-        val value = ClimatePages.valueFor(ctl, (ctl as? ClimatePages.Ctl.Seat)?.let { seatLevel[it.driver] })
-        thread(name = "climate-strip-write", isDaemon = true) {
-            val r = runCatching { VhalBridge.writeClimate(control, value) }.getOrElse { VhalBridge.Result.Err(it.message ?: "failed") }
-            main.post {
-                sending = false
-                if (r is VhalBridge.Result.Err) note("${control.label}: ${r.message}")
-                else if (ctl is ClimatePages.Ctl.Seat) { seatLevel[ctl.driver] = value; redrawControls() }
-                readClimateStates(1200, bridgeOnly = true)
-            }
-        }
-    }
-
-    /**
-     * Reads the on/off states the Climate and Heat pages show, after [delayMs]: the live readings when Driftwood's
-     * screens are polling them and they are recent ([ClimatePages.liveOnOff]), else one read each through the bridge
-     * (VhalProps entries; nothing is written). After a tap ([bridgeOnly]) always through the bridge. Not read (no
-     * bridge, an error), a button stays neutral. Seat heat isn't read: its status reading is unconfirmed.
-     */
-    private fun readClimateStates(delayMs: Long, bridgeOnly: Boolean = false) = main.postDelayed({
-        if (frame == null || page == ClimatePages.SHORTCUTS) return@postDelayed
-        thread(name = "climate-strip-read", isDaemon = true) {
-            val polling = !bridgeOnly && runCatching { LiveCarData.isRunning }.getOrDefault(false)
-            val live = if (polling) runCatching { LiveCarData.values.value }.getOrDefault(emptyMap()) else emptyMap()
-            fun fromLive(prop: String): Boolean? = live[prop]?.let { v ->
-                ClimatePages.liveOnOff(v.raw, polling, runCatching { LiveCarData.ageMs(v) }.getOrNull())
-            }
-            fun state(prop: String): Boolean? = fromLive(prop)
-                ?: runCatching { (VhalBridge.read(prop) as? VhalBridge.Result.Ok)?.value }.getOrNull()?.let(ClimatePages::onOff)
-            fun raw(prop: String): String? = live[prop]?.takeIf { v ->
-                polling && runCatching { LiveCarData.ageMs(v) }.getOrNull()?.let { it in 0..ClimatePages.LIVE_MAX_AGE_MS } == true
-            }?.raw ?: runCatching { (VhalBridge.read(prop) as? VhalBridge.Result.Ok)?.value }.getOrNull()
-            if (page == ClimatePages.AIR) {
-                val dt = ClimatePages.tempOf(raw(ClimateControl.Temp.DRIVER.status))
-                val pt = ClimatePages.tempOf(raw(ClimateControl.Temp.PASSENGER.status))
-                val fl = raw(LiveCatalog.FAN)?.trim()?.toDoubleOrNull()?.toInt()?.takeIf { it in 0..7 }
-                main.post {
-                    if (dt != driverT || pt != passengerT || fl != fanLevel) { driverT = dt; passengerT = pt; fanLevel = fl; redrawControls() }
-                }
-                return@thread
-            }
-            val rc = state(RECIRC_STATUS)
-            val wh = state(WHEEL_STATUS)
-            main.post {
-                if (rc != recircOn || wh != wheelOn) { recircOn = rc; wheelOn = wh; redrawControls() }
-            }
-        }
-    }, delayMs)
-
-    private val RECIRC_STATUS = LiveCatalog.CLIMATE_STATUS.getValue(ClimateControl.Control.RECIRC)       // ECC_CIRCSTS
-    private val WHEEL_STATUS = LiveCatalog.CLIMATE_STATUS.getValue(ClimateControl.Control.WHEEL_HEAT)
-
-    // ---- page 3: the owner's shortcuts ----
-
-    private fun parked() = org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
-    private fun lookNow() = org.oceanlive.nova.ui.QuickControls.lookOf(org.oceanlive.nova.nav.map.MapTheme.mode.value)
-
-    /** What this screen offers: Fisker's app (the ICC without Nova hardware), the dashcam with Developer options on. */
-    private fun place(c: Context) = ShortcutPlace(
-        fisker = runCatching { !org.oceanlive.nova.Demo.hardwarePresent(c) }.getOrDefault(true),
-        devMode = runCatching { prefs(c).getBoolean("devMode", false) }.getOrDefault(false))
-
-    /** The Shortcuts page's buttons now: the same saved choice the dock reads (DockShortcutsStore). */
-    private fun items(c: Context): List<ClimatePages.Item> {
-        val p = place(c)
-        return ClimatePages.shortcutsPage(DockShortcuts.parse(DockShortcutsStore.raw(c).value, p), p)
-    }
-
-    private fun learned(c: Context) = runCatching { ClimateAutoOnStart.learned(c) }.getOrDefault(false)
-
-    /** Redraws the Shortcuts page when what it shows changed (gear, switches, the owner's choice, the look). */
-    private fun refresh() {
-        val root = frame ?: return
-        if (page != ClimatePages.SHORTCUTS) return
+    private fun tap(s: ClimatePages.Slot) {
         val app = appContext ?: return
-        val now = listOf(items(app), parked(), learned(app), states, lookNow(), org.oceanlive.nova.ui.Themes.current)
-        if (now == drawnFrom) return
-        val n = note?.takeIf { it.visibility == View.VISIBLE }?.text
-        showPage(root.context)
-        drawnFrom = now
-        if (n != null) note(n.toString())
-    }
-
-    private fun host(app: Context) = StripHost(app, toast = { note(it) },
-        go = { t, f -> org.oceanlive.nova.ui.openDriftwoodAt(app, t, f) },
-        teachAuto = {
-            note("Teach Driftwood AUTO first: Settings is open on the main screen")
-            org.oceanlive.nova.ui.openDriftwoodAt(app, Tab.SETTINGS, "Driftwood while driving")
-        })
-
-    private fun glyph(id: ShortcutId): String = when (id) {
-        ShortcutId.CLIMATE_AUTO -> "Ⓐ"
-        ShortcutId.FIPILOT -> "◔"
-        ShortcutId.DRIVER_DISPLAY -> "▭"
-        ShortcutId.LOOK -> when (lookNow()) {
-            org.oceanlive.nova.ui.QsLook.DAY -> "☀"; org.oceanlive.nova.ui.QsLook.NIGHT -> "☾"; org.oceanlive.nova.ui.QsLook.AUTO -> "◐"
-        }
-        ShortcutId.DND -> "⊘"
-        ShortcutId.DASHCAM -> "●"
-        ShortcutId.FISKER -> "⌂"
-        ShortcutId.SURROUND_VIEW -> "◫"
-        ShortcutId.VIEW_3D -> "⟲"
-        ShortcutId.LEFT_CAMERA -> "◧"
-        ShortcutId.RIGHT_CAMERA -> "◨"
-        ShortcutId.SETTINGS -> "⚙"
-        ShortcutId.APP -> "⊞"
-    }
-
-    /** Page 3: AUTO, the owner's shortcuts and Choose, 3 each side of the middle. */
-    private fun shortcutsRow(c: Context): View {
-        val app = appContext ?: c.applicationContext
-        val parked = parked()
-        val learned = learned(app)
-        val list = items(app)
-        drawnFrom = listOf(list, parked, learned, states, lookNow(), org.oceanlive.nova.ui.Themes.current)
-        fun view(item: ClimatePages.Item): View {
-            val dim = ClimatePages.gate(item, parked, learned) == ClimatePages.Gate.PARK_ONLY
-            return when (item) {
-                ClimatePages.Item.Auto -> cell(c, "Ⓐ", if (dim) "Park only" else "AUTO", dim = dim) { StripActions.auto(host(app), parked()) }
-                ClimatePages.Item.Choose -> cell(c, "+", "Choose") {
-                    note("Choose them in Settings, Dock shortcuts, on the main screen")
-                    org.oceanlive.nova.ui.openDriftwoodAt(app, Tab.SETTINGS, "Dock shortcuts")
+        when (s) {
+            is ClimatePages.Slot.Chevron -> runCatching { org.oceanlive.nova.ui.openDriftwoodAt(app, Tab.CLIMATE, null) }
+            is ClimatePages.Slot.SeatCool -> note(ClimatePages.UNAVAILABLE_NOTE)
+            ClimatePages.Slot.MaxAc -> ClimateActions.pressMaxAc { note(it); main.post { readings = readings.copy(maxAc = ClimateActions.maxAc.value.engaged); strip?.invalidate() }; reread() }
+            is ClimatePages.Slot.Toggle, is ClimatePages.Slot.Seat, is ClimatePages.Slot.Airflow -> {
+                val control = ClimatePages.control(s) ?: return
+                val level = when (s) {
+                    is ClimatePages.Slot.Seat -> readings.seats[s.driver]
+                    is ClimatePages.Slot.Airflow -> readings.airflow
+                    else -> null
                 }
-                is ClimatePages.Item.Short -> {
-                    val s = item.s
-                    val on = when (s.id) {
-                        ShortcutId.DND -> states.dnd
-                        ShortcutId.DRIVER_DISPLAY -> states.driverDisplay
-                        ShortcutId.DASHCAM -> states.dashcam
-                        else -> null
+                val value = ClimatePages.valueFor(s, level)
+                ClimateActions.send(control, value) { r ->
+                    if (r is VhalBridge.Result.Err) note("${control.label}: ${r.message}")
+                    else main.post {
+                        readings = when (s) {
+                            is ClimatePages.Slot.Seat -> readings.copy(seats = readings.seats + (s.driver to value))
+                            is ClimatePages.Slot.Airflow -> readings.copy(airflow = value)
+                            else -> readings
+                        }
+                        strip?.invalidate()
                     }
-                    val label = if (s.id == ShortcutId.APP) org.oceanlive.nova.ui.appName(app, s.pkg.orEmpty()) else s.id.short
-                    cell(c, glyph(s.id), if (dim) "Park only" else label, lit = on == true, dim = dim) {
-                        val v = org.oceanlive.nova.Hub.state.value.vehicle
-                        states = StripActions.run(host(app), s, org.oceanlive.nova.car.Driving.parked(v), v, lookNow(), states)
-                        refresh()
-                    }
+                    reread()
                 }
             }
+            else -> {}                                  // adjustable places: a tap selects (StripView)
         }
-        val (left, right) = ClimatePages.sides(list)
-        return row(c, left.map { it?.let(::view) }, right.map { it?.let(::view) })
     }
 
+    private fun step(s: ClimatePages.Slot, dir: Int) {
+        val app = appContext ?: return
+        when (s) {
+            is ClimatePages.Slot.Temp -> CarButtonsRunner.temp(s.driver, dir)
+            ClimatePages.Slot.Fan -> CarButtonsRunner.fan(dir)
+            ClimatePages.Slot.Volume -> ClimateActions.volume(app, dir) { v, m ->
+                main.post { readings = readings.copy(volume = v, volumeMax = m); strip?.invalidate() }
+            }
+            else -> {}
+        }
+    }
+
+    // ---- the view ----
+
     /**
-     * The strip's frame: a horizontal swipe anywhere on it (over a button too) changes the page; taps still reach the
-     * buttons. It takes the gesture from a button only once the finger has gone a whole page-change distance sideways
-     * (ClimatePages.intercepts, 80 px), never at touch slop: a press that wobbles in a moving car stays a press of the
-     * button under it, as before the pages. [onSwipe] gets how far the finger went (ClimatePages.afterSwipe decides).
+     * The whole strip, drawn in its own pixels: the black strip, the rounded blue bar, eight places, the page dots and
+     * a note. It handles its touches itself: a tap on a place, a horizontal swipe (the page follows the finger, then
+     * slides into place), a vertical drag on the selected temperature, fan or volume (one step per STEP_PX).
      */
-    private class SwipeFrame(c: Context, val onSwipe: (Float) -> Unit) : FrameLayout(c) {
+    @SuppressLint("ViewConstructor")
+    private class StripView(c: Context) : View(c) {
+        private val z = ClimatePages.Sizes
+        private val bar = RectF()
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = 2.6f; style = Paint.Style.STROKE }
+        private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textSize = z.TEXT_PX; textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        private val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 15f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var page = ClimatePages.CLIMATE
+        /** The page's offset while it follows a finger or slides in (px, 0 at rest). */
+        private var offset = 0f
+        private var from: Int? = null
+        private var anim: ValueAnimator? = null
+        private var selected: ClimatePages.Slot? = null
+        private var selectedAt = 0L
+        private var noteText: String? = null
+        private var noteUntil = 0L
+        private val endNote = Runnable { noteText = null; invalidate() }
+        private val endSelect = Runnable { selected = null; invalidate() }
+
+        fun note(t: String) {
+            noteText = t; noteUntil = SystemClock.uptimeMillis() + 3_500
+            removeCallbacks(endNote); postDelayed(endNote, 3_500); invalidate()
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+            bar.set(z.INSET.toFloat(), z.INSET.toFloat(), w - z.INSET.toFloat(), minOf(h, z.STRIP_H) - z.INSET.toFloat())
+            fill.shader = LinearGradient(bar.left, 0f, bar.right, 0f,
+                intArrayOf(ClimatePages.BAR_END, ClimatePages.BAR_MID, ClimatePages.BAR_END), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+            glow.shader = LinearGradient(0f, bar.top, 0f, bar.bottom,
+                intArrayOf(Color.argb(46, 255, 255, 255), Color.argb(0, 255, 255, 255), Color.argb(22, 0, 0, 0)),
+                floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+        }
+
+        override fun onDraw(cv: Canvas) {
+            cv.drawColor(Color.BLACK)
+            val r = ClimatePages.Sizes.RADIUS
+            cv.drawRoundRect(bar, r, r, fill)
+            cv.drawRoundRect(bar, r, r, glow)                       // the slight vertical sheen
+            cv.save()
+            cv.clipRect(bar)
+            drawPage(cv, page, offset)
+            from?.let { drawPage(cv, it, offset + (if (offset > 0) -bar.width() else bar.width())) }
+            cv.restore()
+            // the page dots, tiny, at the bar's foot
+            for (i in 0 until ClimatePages.PAGES) {
+                small.alpha = if (i == page) 255 else 90
+                cv.drawCircle(bar.centerX() + (i - 1) * 12f, bar.bottom - 5f, 2.6f, small)
+            }
+            small.alpha = 255
+            noteText?.let { t ->
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(235, 14, 20, 80) }
+                cv.drawRoundRect(bar, r, r, p)
+                text.alpha = 255
+                cv.drawText(t, bar.centerX(), bar.centerY() + text.textSize * .35f, text)
+            }
+        }
+
+        private fun drawPage(cv: Canvas, p: Int, dx: Float) {
+            val slots = ClimatePages.laidOut(p, DriveSide.rhd)
+            val w = bar.width() / slots.size
+            val rd = readings; val f = fahrenheit()
+            for ((i, s) in slots.withIndex()) {
+                val cx = bar.left + w * (i + .5f) + dx
+                if (cx < bar.left - w || cx > bar.right + w) continue
+                draw(cv, s, ClimatePages.look(s, rd, f, s == selected && p == page), cx, bar.centerY() - 2f, rd)
+            }
+        }
+
+        private fun draw(cv: Canvas, s: ClimatePages.Slot, l: ClimatePages.Look, cx: Float, cy: Float, rd: ClimatePages.Readings) {
+            val a = (l.tone.alpha * 255).toInt()
+            val grey = l.tone == ClimatePages.Tone.UNAVAILABLE
+            stroke.color = if (grey) Color.rgb(170, 175, 190) else Color.WHITE
+            stroke.alpha = a; text.alpha = a; text.color = stroke.color; text.alpha = a
+            stroke.strokeWidth = if (l.tone == ClimatePages.Tone.ACTIVE) 3.2f else 2.6f
+            val sz = ClimatePages.Sizes.ICON_PX
+            if (l.tone == ClimatePages.Tone.ACTIVE) {
+                glowPaint.shader = RadialGradient(cx, cy, sz * 1.1f, Color.argb(90, 170, 200, 255), Color.argb(0, 170, 200, 255), Shader.TileMode.CLAMP)
+                cv.drawCircle(cx, cy, sz * 1.1f, glowPaint)
+            }
+            val mirror = DriveSide.rhd
+            when (s) {
+                is ClimatePages.Slot.Temp -> {
+                    text.textSize = 32f
+                    cv.drawText(l.text ?: "", cx, cy + 11f, text)
+                    text.textSize = z.TEXT_PX
+                    if (l.tone == ClimatePages.Tone.ACTIVE) {
+                        StripIcons.chevron(cv, stroke, cx + 52f, cy - 10f, 22f, up = true)
+                        StripIcons.chevron(cv, stroke, cx + 52f, cy + 10f, 22f, up = false)
+                    }
+                }
+                is ClimatePages.Slot.Chevron -> StripIcons.chevron(cv, stroke, cx, cy, sz, s.up)
+                ClimatePages.Slot.Fan -> { StripIcons.fan(cv, stroke, cx - 18f, cy, sz); cv.drawText(l.text ?: "", cx + 24f, cy + 9f, text); selMarks(cv, cx + 50f, cy, l) }
+                ClimatePages.Slot.Volume -> { StripIcons.speaker(cv, stroke, cx - 18f, cy, sz); cv.drawText(l.text ?: "", cx + 26f, cy + 9f, text); selMarks(cv, cx + 52f, cy, l) }
+                is ClimatePages.Slot.Toggle -> when (s.control) {
+                    ClimateControl.Control.FRONT_DEFROST -> StripIcons.frontDefrost(cv, stroke, cx, cy, sz)
+                    ClimateControl.Control.REAR_DEFROST -> StripIcons.rearDefrost(cv, stroke, cx, cy, sz)
+                    ClimateControl.Control.WHEEL_HEAT -> StripIcons.wheelHeat(cv, stroke, cx, cy, sz)
+                    ClimateControl.Control.RECIRC -> StripIcons.recirc(cv, stroke, cx, cy, sz)
+                    ClimateControl.Control.AC -> { StripIcons.snowflake(cv, stroke, cx - 26f, cy, sz * .8f); cv.drawText("A/C", cx + 16f, cy + 9f, text) }
+                    else -> cv.drawText(l.text ?: s.control.label, cx, cy + 9f, text)
+                }
+                is ClimatePages.Slot.Seat -> StripIcons.seatHeat(cv, stroke, cx, cy - 3f, sz, l.dots ?: 0, mirror = !s.driver xor mirror)
+                is ClimatePages.Slot.SeatCool -> StripIcons.seatCool(cv, stroke, cx, cy, sz, mirror = !s.driver xor mirror)
+                ClimatePages.Slot.MaxAc -> { StripIcons.snowflake(cv, stroke, cx - 30f, cy, sz * .8f); cv.drawText("MAX", cx + 16f, cy + 9f, text) }
+                is ClimatePages.Slot.Airflow -> StripIcons.airflow(cv, stroke, cx, cy, sz, rd.airflow, mirror = !s.driver xor mirror)
+            }
+        }
+
+        private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        private fun selMarks(cv: Canvas, x: Float, cy: Float, l: ClimatePages.Look) {
+            if (l.tone != ClimatePages.Tone.ACTIVE) return
+            StripIcons.chevron(cv, stroke, x, cy - 10f, 20f, up = true)
+            StripIcons.chevron(cv, stroke, x, cy + 10f, 20f, up = false)
+        }
+
+        // ---- touches ----
+
         private var downX = 0f
         private var downY = 0f
-        private var swiping = false
+        private var downSlot: ClimatePages.Slot? = null
+        private var horizontal = false
+        private var stepsDone = 0
 
-        override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; swiping = false }
-                MotionEvent.ACTION_MOVE -> if (!swiping && ClimatePages.intercepts(e.rawX - downX, e.rawY - downY)) swiping = true
-            }
-            return swiping
+        private fun slotAt(x: Float): ClimatePages.Slot? {
+            val i = ClimatePages.slotAt(x, bar.left, bar.right)
+            return if (i < 0) null else ClimatePages.laidOut(page, DriveSide.rhd)[i]
         }
 
+        private fun selectedNow(): ClimatePages.Slot? =
+            selected?.takeIf { SystemClock.uptimeMillis() - selectedAt <= ClimatePages.SELECT_MS }
+
+        @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(e: MotionEvent): Boolean {
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY }
-                MotionEvent.ACTION_UP -> { onSwipe(e.rawX - downX); swiping = false }
-                MotionEvent.ACTION_CANCEL -> swiping = false
+                MotionEvent.ACTION_DOWN -> {
+                    anim?.cancel(); from = null; offset = 0f
+                    downX = e.x; downY = e.y; downSlot = slotAt(e.x); horizontal = false; stepsDone = 0
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.x - downX; val dy = e.y - downY
+                    val sel = selectedNow()
+                    if (!horizontal && sel != null && sel == downSlot && abs(dy) > abs(dx)) {
+                        val n = ClimatePages.dragSteps(dy, stepsDone)
+                        if (n != 0) {
+                            val dir = Integer.signum(n)
+                            repeat(abs(n)) { step(sel, dir) }
+                            stepsDone += n; selectedAt = SystemClock.uptimeMillis(); keepSelection()
+                        }
+                    } else if (horizontal || (abs(dx) > ClimatePages.TAP_SLOP_PX * 2 && abs(dx) > abs(dy))) {
+                        horizontal = true
+                        // the page follows the finger, a little stiffly at the ends
+                        val atEnd = (dx > 0 && page == 0) || (dx < 0 && page == ClimatePages.PAGES - 1)
+                        offset = if (atEnd) dx / 4f else dx
+                        invalidate()
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    val dx = e.x - downX; val dy = e.y - downY
+                    val sel = selectedNow()
+                    when (ClimatePages.gesture(dx, dy, sel != null && sel == downSlot)) {
+                        ClimatePages.Gesture.NEXT_PAGE, ClimatePages.Gesture.PREVIOUS_PAGE -> {
+                            val next = ClimatePages.afterSwipe(page, dx)
+                            if (next != page) slideTo(next, dx) else settle()
+                        }
+                        ClimatePages.Gesture.TAP -> { settle(); downSlot?.let { tapped(it) } }
+                        ClimatePages.Gesture.STEP_UP, ClimatePages.Gesture.STEP_DOWN -> {
+                            // a drag shorter than one step per move event: step once on release
+                            if (stepsDone == 0 && sel != null) step(sel, if (dy < 0) 1 else -1)
+                            settle()
+                        }
+                        ClimatePages.Gesture.NONE -> settle()
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> settle()
             }
             return true
+        }
+
+        private fun keepSelection() { removeCallbacks(endSelect); postDelayed(endSelect, ClimatePages.SELECT_MS) }
+
+        private fun tapped(s: ClimatePages.Slot) {
+            if (ClimatePages.adjustable(s)) {
+                selected = if (selected == s && selectedNow() != null) null else s
+                selectedAt = SystemClock.uptimeMillis(); keepSelection(); invalidate()
+                return
+            }
+            selected = null
+            performClick()
+            alpha = .85f; animate().alpha(1f).setDuration(250).start()
+            tap(s)
+        }
+
+        override fun performClick(): Boolean { super.performClick(); return true }
+
+        private fun settle() {
+            if (offset == 0f) { invalidate(); return }
+            val start = offset
+            anim = ValueAnimator.ofFloat(start, 0f).apply {
+                duration = 160
+                addUpdateListener { offset = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+
+        /** Slides to page [next]: the old page leaves the way the finger went, the new one comes in from the other side. */
+        private fun slideTo(next: Int, dx: Float) {
+            val w = bar.width()
+            from = page
+            page = next; selected = null
+            // the new page starts a whole bar away on the far side, minus how far the finger already went
+            val start = if (dx < 0) w + dx else -w + dx
+            offset = start
+            anim = ValueAnimator.ofFloat(start, 0f).apply {
+                duration = 220
+                addUpdateListener { offset = it.animatedValue as Float; invalidate() }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) { from = null; invalidate() }
+                })
+                start()
+            }
+            contentDescription = "Climate strip, page ${page + 1} of ${ClimatePages.PAGES}: ${ClimatePages.title(page)}"
         }
     }
 }

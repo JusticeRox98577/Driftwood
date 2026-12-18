@@ -2,6 +2,7 @@ package org.oceanlive.nova.icc
 
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -70,37 +71,78 @@ class ClimateControlTest {
             assertEquals("F", p.t)
             assertNotNull(t.status, VhalProps.byName[t.status])
         }
-        // never one of the any-gear climate controls
+        // a float, sent alone with SETF: never one of the marker-and-int climate controls
         for (t in ClimateControl.Temp.entries) assertNull(t.prop, ClimateControl.of(t.prop))
     }
 
-    @Test fun temperatureStepsAndLimits() {
+    @Test fun temperatureStepsReachTheCarsLoAndHi() {
         fun step(b: Double, d: Int) = ClimateControl.stepTemp(b, d)
         assertEquals(22.0, step(21.5, 1)!!, 0.0)
         assertEquals(21.0, step(21.5, -1)!!, 0.0)
         assertEquals(21.5, step(21.3, 1)!!, 0.0)       // between half degrees: the next one that way
         assertEquals(21.0, step(21.3, -1)!!, 0.0)
-        assertNull(step(32.0, 1))                     // never past the ends: nothing to send
-        assertNull(step(18.0, -1))
-        assertEquals(18.0, step(10.0, 1)!!, 0.0)
-        // a reading outside 18..32 (LO / HI) never makes a press go the wrong way
-        assertNull(step(16.0, -1))
-        assertNull(step(17.5, -1))
-        assertNull(step(33.0, 1))
-        assertNull(step(35.0, 1))
+        // the ends: from 32 warmer is HI (32.5, read on the car), from 18 cooler is LO (17.5)
+        assertEquals(ClimateControl.TEMP_HI, step(32.0, 1)!!, 0.0)
+        assertEquals(ClimateControl.TEMP_LO, step(18.0, -1)!!, 0.0)
+        // never past them: nothing to send
+        assertNull(step(32.5, 1)); assertNull(step(33.0, 1)); assertNull(step(35.0, 1))
+        assertNull(step(17.5, -1)); assertNull(step(16.0, -1))
+        // from LO or HI back into the range
         assertEquals(18.0, step(16.0, 1)!!, 0.0)
+        assertEquals(18.0, step(17.5, 1)!!, 0.0)
+        assertEquals(18.0, step(10.0, 1)!!, 0.0)
+        assertEquals(32.0, step(32.5, -1)!!, 0.0)
         assertEquals(32.0, step(33.0, -1)!!, 0.0)
-        assertNull(step(Double.NaN, 1))
-        for (b in listOf(15.0, 16.0, 17.5, 18.0, 18.5, 21.3, 31.5, 32.0, 33.0, 35.0)) {
-            step(b, -1)?.let { assertTrue("cooler from $b gave $it", it < b) }
-            step(b, 1)?.let { assertTrue("warmer from $b gave $it", it > b) }
+        assertNull(step(Double.NaN, 1)); assertNull(step(21.0, 0))
+        // direction safety: a press never goes the wrong way, and every step is a value the car accepts
+        for (b in listOf(10.0, 15.0, 16.0, 17.5, 18.0, 18.5, 21.3, 31.5, 32.0, 32.5, 33.0, 35.0)) {
+            step(b, -1)?.let { assertTrue("cooler from $b gave $it", it < b); assertNull(ClimateControl.checkTemp(ClimateControl.Temp.DRIVER, it, false)) }
+            step(b, 1)?.let { assertTrue("warmer from $b gave $it", it > b); assertNull(ClimateControl.checkTemp(ClimateControl.Temp.DRIVER, it, false)) }
         }
         val d = ClimateControl.Temp.DRIVER
         assertNull(ClimateControl.checkTemp(d, 21.5, demo = false))
+        assertNull(ClimateControl.checkTemp(d, 17.5, demo = false))           // LO
+        assertNull(ClimateControl.checkTemp(d, 32.5, demo = false))           // HI
         assertNotNull(ClimateControl.checkTemp(d, 21.5, demo = true))
         assertNotNull(ClimateControl.checkTemp(d, 21.3, demo = false))
         assertNotNull(ClimateControl.checkTemp(d, 33.0, demo = false))
+        assertNotNull(ClimateControl.checkTemp(d, 16.0, demo = false))        // read as LO, never sent
         assertNotNull(ClimateControl.checkTemp(d, Double.NaN, demo = false))
+    }
+
+    @Test fun loHiReadings() {
+        assertTrue(ClimateControl.isHi(32.5)); assertTrue(ClimateControl.isHi(33.0)); assertFalse(ClimateControl.isHi(32.0))
+        assertTrue(ClimateControl.isLo(16.0)); assertTrue(ClimateControl.isLo(17.5)); assertFalse(ClimateControl.isLo(18.0))
+    }
+
+    @Test fun temperatureShowsInTheCarsUnit() {
+        assertEquals("72°", ClimateControl.tempDisplay(22.0, fahrenheit = true))
+        assertEquals("68°", ClimateControl.tempDisplay(20.0, fahrenheit = true))
+        assertEquals("71°", ClimateControl.tempDisplay(21.5, fahrenheit = true))  // 70.7
+        assertEquals("22°", ClimateControl.tempDisplay(22.0, fahrenheit = false))
+        assertEquals("21.5°", ClimateControl.tempDisplay(21.5, fahrenheit = false))
+        assertEquals("HI", ClimateControl.tempDisplay(32.5, fahrenheit = true))
+        assertEquals("HI", ClimateControl.tempDisplay(33.0, fahrenheit = false))
+        assertEquals("LO", ClimateControl.tempDisplay(16.0, fahrenheit = false))
+        assertEquals("LO", ClimateControl.tempDisplay(17.5, fahrenheit = true))
+        assertEquals("--°", ClimateControl.tempDisplay(null, fahrenheit = true))
+        // a step always changes what the owner sees in Fahrenheit (half a degree C is about 1 F)
+        for (dir in listOf(1, -1)) {
+            var c = if (dir > 0) 17.5 else 32.5
+            var n = 0
+            while (true) {
+                val next = ClimateControl.stepTempShown(c, dir, fahrenheit = true) ?: break
+                assertTrue("$c -> $next", ClimateControl.tempDisplay(next, true) != ClimateControl.tempDisplay(c, true))
+                assertTrue(if (dir > 0) next > c else next < c)
+                assertNull(ClimateControl.checkTemp(ClimateControl.Temp.DRIVER, next, false))
+                c = next; n++
+            }
+            assertEquals(if (dir > 0) 32.5 else 17.5, c, 0.0)                 // all the way to HI / LO
+            assertTrue(n > 20)
+        }
+        // in Celsius it is the plain half-degree step
+        assertEquals(23.0, ClimateControl.stepTempShown(22.5, 1, fahrenheit = false)!!, 0.0)
+        assertEquals(23.5, ClimateControl.stepTempShown(22.5, 1, fahrenheit = true)!!, 0.0)   // 73° -> 74°
     }
 
     @Test fun fanSteps() {
@@ -113,28 +155,72 @@ class ClimateControlTest {
         assertNull(ClimateControl.stepFan(null, 1))       // not read: nothing sent
     }
 
-    @Test fun temperatureIsParkOnlyThroughTheHeadUnitPath() {
+    @Test fun temperatureWorksInAnyGearButNotInDemoOrOnTheMainThread() {
         bridge()
-        // driving (or gear unknown): refused, nothing sent
-        for (g in listOf(Gear.D, Gear.R, Gear.N, null)) {
+        for (g in listOf(Gear.D, Gear.R, Gear.N, Gear.P, null)) {
             VhalBridge.gear = { g }
-            val r = ClimateControl.setTemp(ClimateControl.Temp.DRIVER, 21.5)
-            assertTrue("$g", r is VhalBridge.Result.Err && "only in Park" in r.message)
+            assertTrue("$g", ClimateControl.setTemp(ClimateControl.Temp.DRIVER, 22.0).isOk)
         }
-        assertTrue(sent.none { it.startsWith("SET") })
-        // Park: one SETF, no climate marker (WriteRules.propCommand)
-        VhalBridge.gear = { Gear.P }
-        assertTrue(ClimateControl.setTemp(ClimateControl.Temp.DRIVER, 21.5).isOk)
-        assertTrue(ClimateControl.setTemp(ClimateControl.Temp.PASSENGER, 22.0).isOk)
-        assertEquals(listOf("SETF 559941015 21.5", "SETF 559941016 22.0"), sent.filter { it.startsWith("SET") })
+        // one SETF each, no climate marker, exactly as tested in the car
+        assertEquals(List(5) { "SETF 559941015 22.0" }, sent.filter { it.startsWith("SET") })
+        sent.clear()
+        assertTrue(ClimateControl.setTemp(ClimateControl.Temp.PASSENGER, 32.5).isOk)
+        assertTrue(ClimateControl.setTemp(ClimateControl.Temp.DRIVER, 17.5).isOk)
+        assertEquals(listOf("SETF 559941016 32.5", "SETF 559941015 17.5"), sent.filter { it.startsWith("SET") })
         sent.clear()
         assertTrue(ClimateControl.setTemp(ClimateControl.Temp.DRIVER, 40.0) is VhalBridge.Result.Err)
         assertTrue(ClimateControl.setTemp(ClimateControl.Temp.DRIVER, 21.3) is VhalBridge.Result.Err)
+        assertTrue(ClimateControl.setTemp(ClimateControl.Temp.DRIVER, 16.0) is VhalBridge.Result.Err)
         VhalBridge.demo = { true }
         assertTrue(ClimateControl.setTemp(ClimateControl.Temp.DRIVER, 21.5) is VhalBridge.Result.Err)
         VhalBridge.demo = { false }
         VhalBridge.onMainThread = { true }
         assertTrue(ClimateControl.setTemp(ClimateControl.Temp.DRIVER, 21.5) is VhalBridge.Result.Err)
         assertTrue(sent.none { it.startsWith("SET") })
+    }
+
+    // ---- airflow mode ----
+
+    @Test fun airflowIsTheConfirmedPropertyAloneWithFiveModes() {
+        val a = Control.AIRFLOW
+        assertEquals("FISKER_BUS1_ICC_DRVRBLOWMODREQ", a.prop)
+        assertEquals(557843899, VhalProps.byName.getValue(a.prop).id)
+        assertEquals(1..5, a.values)
+        assertFalse(a.toggle)
+        assertFalse(a in ClimateControl.TOGGLES)
+        // as tested in the car: SETI alone, no marker
+        assertEquals(listOf("SETI 557843899 3"), ClimateControl.commands(a, 3))
+        assertNull(ClimateControl.check(a, 1, demo = false)); assertNull(ClimateControl.check(a, 5, demo = false))
+        assertNotNull(ClimateControl.check(a, 0, demo = false)); assertNotNull(ClimateControl.check(a, 6, demo = false))
+        // the untested passenger request is never one of Driftwood's controls
+        assertNull(ClimateControl.of("FISKER_BUS1_ICC_PASSBLOWMODREQ"))
+        assertTrue(Control.entries.none { it.prop.contains("PASSBLOWMOD") })
+        // its readings exist
+        assertNotNull(VhalProps.byName[ClimateControl.AIRFLOW_DRIVER_STATUS])
+        assertNotNull(VhalProps.byName[ClimateControl.AIRFLOW_PASSENGER_STATUS])
+        assertEquals(557842716, VhalProps.byName.getValue(ClimateControl.AIRFLOW_DRIVER_STATUS).id)
+        assertEquals(557842717, VhalProps.byName.getValue(ClimateControl.AIRFLOW_PASSENGER_STATUS).id)
+    }
+
+    @Test fun airflowCyclesOneToFive() {
+        assertEquals(2, ClimateControl.airflowNext(1))
+        assertEquals(3, ClimateControl.airflowNext(2))
+        assertEquals(4, ClimateControl.airflowNext(3))
+        assertEquals(5, ClimateControl.airflowNext(4))
+        assertEquals(1, ClimateControl.airflowNext(5))
+        assertEquals(1, ClimateControl.airflowNext(null))
+        assertEquals(1, ClimateControl.airflowNext(0))
+        assertEquals(1, ClimateControl.airflowNext(9))
+        assertEquals((1..5).toSet(), generateSequence(1) { ClimateControl.airflowNext(it) }.take(5).toSet())
+        assertEquals("Face", ClimateControl.airflowLabel(1))
+        assertEquals("Windshield", ClimateControl.airflowLabel(5))
+        assertNull(ClimateControl.airflowLabel(7))
+    }
+
+    @Test fun airflowWorksInAnyGear() {
+        bridge()
+        VhalBridge.gear = { Gear.D }
+        assertTrue(VhalBridge.writeClimate(Control.AIRFLOW, 4).isOk)
+        assertEquals(listOf("SETI 557843899 4"), sent.filter { it.startsWith("SET") })
     }
 }

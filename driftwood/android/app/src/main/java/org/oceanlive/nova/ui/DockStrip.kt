@@ -519,13 +519,10 @@ fun DockShortcutsPicker(slots: Int? = null) {
     val chosen = rememberShortcuts()
     var apps by remember { mutableStateOf(false) }
     fun save(l: List<Shortcut>) = DockShortcutsStore.save(context, l, place)
-    val climate = LocalPlatform.current == org.oceanlive.nova.Platform.ICC &&
-        org.oceanlive.nova.icc.ClimateOverlay.shown.collectAsState().value
     Text("Up to ${DockShortcuts.MAX}, " +
-        (if (climate) "on the last page of the climate display strip (swipe it, or tap the page switch beside the swap button) " +
-            "and on the dock's strip, if it is on. " else "on the dock's second page (swipe the strip or tap its dots). ") +
+        "on the dock's second page (swipe the strip or tap its dots). " +
         (if (slots != null) "This screen shows the first $slots. "
-            else if (climate) "The climate display shows all of them after AUTO; the dock, the first 3. " else "The car's screen shows the first 3. ") +
+            else "The car's screen shows the first 3. ") +
         "AUTO and FiPilot work in Park only. Driftwood only opens FiPilot's page; you turn the speed warning off yourself.",
         fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted, modifier = Modifier.padding(top = 6.dp))
     if (apps) {
@@ -615,10 +612,8 @@ fun DockShortcutsSettings() {
     val icc = LocalPlatform.current == org.oceanlive.nova.Platform.ICC
     val climate by org.oceanlive.nova.icc.ClimateOverlay.shown.collectAsState()
     val dockOn = rememberDockStripOn()
-    Text(if (icc && climate) "The climate display (the screen under this one) has Driftwood's strip with three pages: swipe it, or tap " +
-            "the page switch beside the swap button. Climate: Fisker's climate buttons and recirculation. Heat: seat heat, " +
-            "steering wheel heat and A/C. More: AUTO and the shortcuts you choose here. " +
-            "The dock can show the same shortcuts in a strip at its foot."
+    Text(if (icc && climate) "The climate display (the screen under this one) has Driftwood's climate strip with three pages " +
+            "(swipe it): Climate, Heat and Air. The shortcuts you choose here are in the dock's strip, at its foot."
         else "The strip at the foot of the dock has two pages. Climate: Fisker's climate screen, AUTO and defrost. " +
             "Shortcuts: the ones you choose here. Long press the strip in Park to change them there.",
         color = NovaColors.Muted, fontSize = NovaType.Secondary)

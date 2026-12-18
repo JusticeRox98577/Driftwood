@@ -2,126 +2,207 @@ package org.oceanlive.nova.icc
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.oceanlive.nova.icc.ClimatePages.Ctl
-import org.oceanlive.nova.icc.ClimatePages.Gate
-import org.oceanlive.nova.icc.ClimatePages.Item
+import org.oceanlive.nova.icc.ClimateControl.Control
+import org.oceanlive.nova.icc.ClimatePages.Gesture
+import org.oceanlive.nova.icc.ClimatePages.Slot
+import org.oceanlive.nova.icc.ClimatePages.Tone
 import org.oceanlive.nova.ui.BarSizes
-import org.oceanlive.nova.ui.DockShortcuts
 import org.oceanlive.nova.ui.RailSizes
-import org.oceanlive.nova.ui.Shortcut
-import org.oceanlive.nova.ui.ShortcutId
-import org.oceanlive.nova.ui.ShortcutPlace
 
-/** The climate display strip's pages: swipes, the Climate and Heat pages, the Shortcuts page's buttons, Park rules, sizes. */
+/** The climate display strip: exactly three pages, swipes only, the places on each page, looks, gestures, sizes. */
 class ClimatePagesTest {
-    private val car = ShortcutPlace(fisker = true)
-    private val box = ShortcutPlace(fisker = false)
 
-    @Test fun aLongSwipeChangesThePageAShortOneDoesNot() {
-        val t = ClimatePages.SWIPE_PX
-        assertEquals(ClimatePages.HEAT, ClimatePages.afterSwipe(ClimatePages.CLIMATE, -t - 1))         // left: the next page
-        assertEquals(ClimatePages.AIR, ClimatePages.afterSwipe(ClimatePages.HEAT, -t - 1))
-        assertEquals(ClimatePages.SHORTCUTS, ClimatePages.afterSwipe(ClimatePages.AIR, -t - 1))
-        assertEquals(ClimatePages.AIR, ClimatePages.afterSwipe(ClimatePages.SHORTCUTS, t + 1))          // right: the one before
-        assertEquals(ClimatePages.HEAT, ClimatePages.afterSwipe(ClimatePages.AIR, t + 1))
-        assertEquals(ClimatePages.CLIMATE, ClimatePages.afterSwipe(ClimatePages.HEAT, t + 1))
-        assertEquals(ClimatePages.CLIMATE, ClimatePages.afterSwipe(ClimatePages.CLIMATE, -t + 1))      // too short
-        assertEquals(ClimatePages.SHORTCUTS, ClimatePages.afterSwipe(ClimatePages.SHORTCUTS, -t + 1))
-        assertEquals(ClimatePages.CLIMATE, ClimatePages.afterSwipe(ClimatePages.CLIMATE, 0f))          // a tap
-        // never past either end
-        assertEquals(ClimatePages.CLIMATE, ClimatePages.afterSwipe(ClimatePages.CLIMATE, 500f))
-        assertEquals(ClimatePages.SHORTCUTS, ClimatePages.afterSwipe(ClimatePages.SHORTCUTS, -500f))
-        // the page switch goes round
-        assertEquals(ClimatePages.HEAT, ClimatePages.flip(ClimatePages.CLIMATE))
-        assertEquals(ClimatePages.AIR, ClimatePages.flip(ClimatePages.HEAT))
-        assertEquals(ClimatePages.SHORTCUTS, ClimatePages.flip(ClimatePages.AIR))
-        assertEquals(ClimatePages.CLIMATE, ClimatePages.flip(ClimatePages.SHORTCUTS))
-        assertEquals("Heat", ClimatePages.switchLabel(ClimatePages.CLIMATE))
-        assertEquals("Air", ClimatePages.switchLabel(ClimatePages.HEAT))
-        assertEquals("More", ClimatePages.switchLabel(ClimatePages.AIR))
-        assertEquals("Climate", ClimatePages.switchLabel(ClimatePages.SHORTCUTS))
-        // every page is reached by the switch, and every switch word fits its narrow button (76 px at 17 px)
-        assertEquals((0 until ClimatePages.PAGES).toSet(), generateSequence(0) { ClimatePages.flip(it) }.take(ClimatePages.PAGES).toSet())
-        for (p in 0 until ClimatePages.PAGES) assertTrue(ClimatePages.switchLabel(p).length * 17 * 0.56f <= ClimatePages.Sizes.SWITCH_W - 8)
-    }
-
-    @Test fun onlyAWholeSidewaysSwipeTakesTheGestureFromAButton() {
-        val t = ClimatePages.SWIPE_PX
-        assertTrue(ClimatePages.intercepts(-t, 4f))
-        assertTrue(ClimatePages.intercepts(t + 20, 10f))
-        assertFalse(ClimatePages.intercepts(t + 20, t + 40))            // more down than across
-    }
-
-    @Test fun aWobblingPressStillPressesTheButton() {
-        // a finger that drifts in a moving car: well past touch slop (about 6 px here) but short of a swipe
-        for (dx in listOf(0f, 7f, -7f, 20f, -40f, 60f, -79f, 79f)) {
-            assertFalse("dx=$dx", ClimatePages.intercepts(dx, 3f))
-            assertEquals(ClimatePages.CLIMATE, ClimatePages.afterSwipe(ClimatePages.CLIMATE, dx))
-            assertEquals(ClimatePages.HEAT, ClimatePages.afterSwipe(ClimatePages.HEAT, dx))
+    @Test fun exactlyThreePagesAndNoSwapOrPageSwitch() {
+        assertEquals(3, ClimatePages.PAGES)
+        assertEquals(listOf("Climate", "Heat", "Air"), (0 until ClimatePages.PAGES).map { ClimatePages.title(it) })
+        // nothing on any page swaps to Fisker's strip, switches the page, or presses anything underneath
+        for (p in 0 until ClimatePages.PAGES) {
+            val names = ClimatePages.page(p).map { it.toString().lowercase() }
+            assertTrue(names.none { "swap" in it || "switch" in it || "fisker" in it || "shortcut" in it || "more" in it })
+            assertEquals(ClimatePages.SLOTS, ClimatePages.page(p).size)
         }
     }
 
-    @Test fun theShortcutsPageIsAutoThenTheOwnersChoiceThenChoose() {
-        // the same saved text the dock reads (Settings, Dock shortcuts), not a list of its own
-        val mine = DockShortcuts.parse("fipilot,look,app:com.example.music", car)
-        val page = ClimatePages.shortcutsPage(mine, car)
-        assertEquals(listOf(Item.Auto, Item.Short(Shortcut(ShortcutId.FIPILOT)), Item.Short(Shortcut(ShortcutId.LOOK)),
-            Item.Short(Shortcut(ShortcutId.APP, "com.example.music")), Item.Choose), page)
-        // never chosen: the dock's defaults
-        val usual = ClimatePages.shortcutsPage(DockShortcuts.parse(null, car), car)
-        assertEquals(listOf(Item.Auto) + DockShortcuts.defaults(car).map { Item.Short(it) } + Item.Choose, usual)
-        // AUTO chosen as a shortcut too: shown once
-        val twice = ClimatePages.shortcutsPage(DockShortcuts.parse("auto,dnd", car), car)
-        assertEquals(1, twice.count { it == Item.Auto || (it is Item.Short && it.s.id == ShortcutId.CLIMATE_AUTO) })
-        // an empty choice: AUTO and Choose
-        assertEquals(listOf(Item.Auto, Item.Choose), ClimatePages.shortcutsPage(DockShortcuts.parse("", car), car))
+    @Test fun swipesChangeThePageWithinTheThree() {
+        val t = ClimatePages.SWIPE_PX
+        assertEquals(ClimatePages.HEAT, ClimatePages.afterSwipe(ClimatePages.CLIMATE, -t - 1))
+        assertEquals(ClimatePages.AIR, ClimatePages.afterSwipe(ClimatePages.HEAT, -t - 1))
+        assertEquals(ClimatePages.AIR, ClimatePages.afterSwipe(ClimatePages.AIR, -t - 1))            // never past the end
+        assertEquals(ClimatePages.HEAT, ClimatePages.afterSwipe(ClimatePages.AIR, t + 1))
+        assertEquals(ClimatePages.CLIMATE, ClimatePages.afterSwipe(ClimatePages.CLIMATE, 500f))
+        assertEquals(ClimatePages.CLIMATE, ClimatePages.afterSwipe(ClimatePages.CLIMATE, -t + 1))   // too short
+        for (dx in listOf(0f, 7f, -7f, 40f, -79f, 79f)) assertEquals(ClimatePages.HEAT, ClimatePages.afterSwipe(ClimatePages.HEAT, dx))
     }
 
-    @Test fun theShortcutsPageFitsItsSlots() {
-        val full = DockShortcuts.parse("fipilot,look,dnd,settings", car)
-        val page = ClimatePages.shortcutsPage(full, car)
-        assertEquals(ClimatePages.SLOTS, page.size)                    // AUTO, 4 shortcuts and Choose: 6
-        assertTrue(DockShortcuts.MAX + 1 <= ClimatePages.SLOTS)        // the owner's whole choice always fits
-        val small = ClimatePages.shortcutsPage(full, car, slots = 3)
-        assertEquals(3, small.size)
-        assertFalse(Item.Choose in small)
-        // away from Fisker's app there is no AUTO
-        assertFalse(Item.Auto in ClimatePages.shortcutsPage(DockShortcuts.parse(null, box), box))
+    @Test fun gestures() {
+        val t = ClimatePages.SWIPE_PX
+        assertEquals(Gesture.NEXT_PAGE, ClimatePages.gesture(-t, 4f, selected = false))
+        assertEquals(Gesture.PREVIOUS_PAGE, ClimatePages.gesture(t + 20, 10f, selected = true))
+        assertEquals(Gesture.TAP, ClimatePages.gesture(3f, -2f, selected = false))
+        assertEquals(Gesture.TAP, ClimatePages.gesture(3f, -2f, selected = true))
+        // up and down only step a selected place
+        assertEquals(Gesture.STEP_UP, ClimatePages.gesture(2f, -ClimatePages.STEP_PX, selected = true))
+        assertEquals(Gesture.STEP_DOWN, ClimatePages.gesture(-5f, 40f, selected = true))
+        assertEquals(Gesture.NONE, ClimatePages.gesture(2f, -40f, selected = false))
+        // a wobbling press in a moving car is neither a page change nor a step
+        assertEquals(Gesture.NONE, ClimatePages.gesture(40f, 10f, selected = true))
+        assertEquals(Gesture.NONE, ClimatePages.gesture(-60f, 15f, selected = false))
+        // a sideways swipe wins over a step when it goes further across
+        assertEquals(Gesture.NEXT_PAGE, ClimatePages.gesture(-100f, 60f, selected = true))
+        // a long drag steps once per STEP_PX
+        assertEquals(1, ClimatePages.dragSteps(-ClimatePages.STEP_PX, 0))
+        assertEquals(0, ClimatePages.dragSteps(-ClimatePages.STEP_PX, 1))
+        assertEquals(2, ClimatePages.dragSteps(-3 * ClimatePages.STEP_PX - 1, 1))
+        assertEquals(-1, ClimatePages.dragSteps(ClimatePages.STEP_PX, 0))
+        assertEquals(0, ClimatePages.dragSteps(ClimatePages.STEP_PX / 2, 0))
     }
 
-    @Test fun pagesSplitEitherSideOfTheMiddle() {
-        val (l, r) = ClimatePages.sides(listOf(Item.Auto, Item.Choose))
-        assertEquals(3, l.size); assertEquals(3, r.size)
-        assertEquals(listOf(Item.Auto, Item.Choose, null), l)
-        assertTrue(r.all { it == null })
+    @Test fun theClimatePage() {
+        assertEquals(listOf(Slot.Temp(true), Slot.Chevron(false), Slot.Fan, Slot.Toggle(Control.FRONT_DEFROST),
+            Slot.Toggle(Control.REAR_DEFROST), Slot.Volume, Slot.Chevron(false), Slot.Temp(false)), ClimatePages.page(ClimatePages.CLIMATE))
     }
 
-    @Test fun parkRulesAreTheDocksAndAnUnknownGearIsNotPark() {
-        val fipilot = Item.Short(Shortcut(ShortcutId.FIPILOT))
-        val look = Item.Short(Shortcut(ShortcutId.LOOK))
-        // Fisker UI automation: Park only (parked = false also for an unknown gear: car/Driving.parked)
-        assertEquals(Gate.PARK_ONLY, ClimatePages.gate(fipilot, parked = false, autoLearned = true))
-        assertEquals(Gate.RUN, ClimatePages.gate(fipilot, parked = true, autoLearned = false))
-        assertEquals(Gate.PARK_ONLY, ClimatePages.gate(Item.Auto, parked = false, autoLearned = true))
-        assertEquals(Gate.TEACH, ClimatePages.gate(Item.Auto, parked = true, autoLearned = false))
-        assertEquals(Gate.RUN, ClimatePages.gate(Item.Auto, parked = true, autoLearned = true))
-        // the rest work any time
-        assertEquals(Gate.RUN, ClimatePages.gate(look, parked = false, autoLearned = false))
-        assertEquals(Gate.RUN, ClimatePages.gate(Item.Choose, parked = false, autoLearned = false))
-        assertEquals(Gate.PARK_ONLY, ClimatePages.gate(Item.Short(Shortcut(ShortcutId.CLIMATE_AUTO)), parked = false, autoLearned = true))
-        assertTrue(org.oceanlive.nova.car.Driving.parked(null).not())
+    @Test fun theHeatPage() {
+        assertEquals(listOf(Slot.Seat(true), Slot.Chevron(true), Slot.SeatCool(true), Slot.Toggle(Control.WHEEL_HEAT),
+            Slot.MaxAc, Slot.SeatCool(false), Slot.Chevron(false), Slot.Seat(false)), ClimatePages.page(ClimatePages.HEAT))
+        // seat cooling: greyed, and a tap only says so
+        val cool = ClimatePages.look(Slot.SeatCool(true), ClimatePages.Readings(), false)
+        assertEquals(Tone.UNAVAILABLE, cool.tone)
+        assertEquals("Seat cooling isn't available yet", cool.description)
+        assertFalse(ClimatePages.available(Slot.SeatCool(false)))
+        assertNull(ClimatePages.control(Slot.SeatCool(true)))
     }
 
-    @Test fun theDocksStripIsOffByDefaultWhileTheClimateDisplayHasTheShortcuts() {
-        assertFalse(ClimatePages.dockStripOn(saved = null, climateDisplay = true))
-        assertTrue(ClimatePages.dockStripOn(saved = null, climateDisplay = false))    // an AI box, a phone, or turned off
-        // climateDisplay is whether the strip is really up on display 1 (ClimateOverlay.shown), not its switch: a car
-        // where display 1 or the overlay permission is missing keeps the dock's strip, so the shortcuts are somewhere
+    @Test fun theAirPage() {
+        assertEquals(listOf(Slot.Airflow(true), Slot.Chevron(false), Slot.Toggle(Control.AC), Slot.Toggle(Control.RECIRC),
+            Slot.Toggle(Control.AUTO), Slot.Fan, Slot.Chevron(true), Slot.Airflow(false)), ClimatePages.page(ClimatePages.AIR))
+        // both airflow places send the driver's (confirmed) request: the sides are linked on this car
+        assertEquals(Control.AIRFLOW, ClimatePages.control(Slot.Airflow(true)))
+        assertEquals(Control.AIRFLOW, ClimatePages.control(Slot.Airflow(false)))
+        assertEquals(3, ClimatePages.valueFor(Slot.Airflow(false), 2))
+        assertEquals(1, ClimatePages.valueFor(Slot.Airflow(true), 5))
+        assertEquals(1, ClimatePages.valueFor(Slot.Airflow(true), null))
+        // both show the same reading
+        val r = ClimatePages.Readings(airflow = 4)
+        assertEquals(ClimatePages.look(Slot.Airflow(true), r, false).description, ClimatePages.look(Slot.Airflow(false), r, false).description)
+    }
+
+    @Test fun rightHandDriveMirrorsThePlaces() {
+        for (p in 0 until ClimatePages.PAGES) {
+            assertEquals(ClimatePages.page(p), ClimatePages.laidOut(p, rhd = false))
+            assertEquals(ClimatePages.page(p).reversed(), ClimatePages.laidOut(p, rhd = true))
+        }
+    }
+
+    @Test fun everyValueSentIsOneClimateControlAllows() {
+        for (p in 0 until ClimatePages.PAGES) for (s in ClimatePages.page(p)) {
+            val c = ClimatePages.control(s) ?: continue
+            if (s == Slot.Fan) continue                                       // the fan steps (ClimateControl.stepFan)
+            for (level in listOf(null, 0, 1, 2, 3, 4, 5))
+                assertNull("$s $level", ClimateControl.check(c, ClimatePages.valueFor(s, level), demo = false))
+        }
+        // chevrons, temperatures, volume and MAX send no control of their own
+        for (s in listOf(Slot.Chevron(true), Slot.Temp(true), Slot.Volume, Slot.MaxAc)) assertNull(ClimatePages.control(s))
+    }
+
+    @Test fun adjustablePlacesAreTemperatureFanAndVolume() {
+        assertTrue(ClimatePages.adjustable(Slot.Temp(true)))
+        assertTrue(ClimatePages.adjustable(Slot.Fan))
+        assertTrue(ClimatePages.adjustable(Slot.Volume))
+        assertFalse(ClimatePages.adjustable(Slot.Toggle(Control.AC)))
+        assertFalse(ClimatePages.adjustable(Slot.Chevron(false)))
+    }
+
+    @Test fun seatHeatGoesRoundItsLevels() {
+        assertEquals(1, ClimatePages.seatNext(null))
+        assertEquals(1, ClimatePages.seatNext(0))
+        assertEquals(2, ClimatePages.seatNext(1))
+        assertEquals(3, ClimatePages.seatNext(2))
+        assertEquals(0, ClimatePages.seatNext(3))
+        assertEquals(0, ClimatePages.seatNext(9))
+        assertEquals(2, ClimatePages.valueFor(Slot.Seat(true), 1))
+        assertEquals(1, ClimatePages.valueFor(Slot.Toggle(Control.RECIRC), 2))
+        val r = ClimatePages.Readings(seats = mapOf(true to 2))
+        assertEquals(2, ClimatePages.look(Slot.Seat(true), r, false).dots)
+        assertEquals(Tone.ACTIVE, ClimatePages.look(Slot.Seat(true), r, false).tone)
+        assertEquals(Tone.PLAIN, ClimatePages.look(Slot.Seat(false), r, false).tone)
+        assertEquals(0, ClimatePages.look(Slot.Seat(false), r, false).dots)
+    }
+
+    @Test fun looksFollowTheReadings() {
+        val r = ClimatePages.Readings(driverT = 20.0, passengerT = 32.5, fan = 3, volume = 12, volumeMax = 30,
+            toggles = mapOf(Control.AC to true, Control.RECIRC to false))
+        assertEquals("68°", ClimatePages.look(Slot.Temp(true), r, fahrenheit = true).text)
+        assertEquals("20°", ClimatePages.look(Slot.Temp(true), r, fahrenheit = false).text)
+        assertEquals("HI", ClimatePages.look(Slot.Temp(false), r, fahrenheit = true).text)
+        assertEquals("3", ClimatePages.look(Slot.Fan, r, false).text)
+        assertEquals("12", ClimatePages.look(Slot.Volume, r, false).text)
+        assertTrue("12 of 30" in ClimatePages.look(Slot.Volume, r, false).description)
+        assertEquals(Tone.ACTIVE, ClimatePages.look(Slot.Toggle(Control.AC), r, false).tone)
+        assertEquals(Tone.PLAIN, ClimatePages.look(Slot.Toggle(Control.RECIRC), r, false).tone)
+        assertEquals(Tone.PLAIN, ClimatePages.look(Slot.Toggle(Control.AUTO), r, false).tone)     // not read: plain
+        assertEquals(Tone.ACTIVE, ClimatePages.look(Slot.Temp(true), r, false, selected = true).tone)
+        assertEquals(Tone.PLAIN, ClimatePages.look(Slot.MaxAc, r, false).tone)
+        assertEquals(Tone.ACTIVE, ClimatePages.look(Slot.MaxAc, r.copy(maxAc = true), false).tone)
+        assertEquals("--°", ClimatePages.look(Slot.Temp(true), ClimatePages.Readings(), false).text)
+        assertTrue(Tone.ACTIVE.alpha > Tone.PLAIN.alpha && Tone.PLAIN.alpha > Tone.UNAVAILABLE.alpha)
+        assertEquals(.7f, Tone.PLAIN.alpha, .01f); assertEquals(.3f, Tone.UNAVAILABLE.alpha, .01f)
+    }
+
+    @Test fun readingsFromABatch() {
+        assertEquals(ClimatePages.STATUS_PROPS.size, ClimatePages.STATUS_PROPS.distinct().size)
+        // every reading is an exact, global VhalProps entry, few enough for one batched request
+        for (p in ClimatePages.STATUS_PROPS) assertTrue(p, VhalProps.byName[p]?.global == true)
+        assertTrue(ClimatePages.STATUS_PROPS.size <= VhalBridge.MAX_BATCH)
+        assertNotNull(VhalBridge.batchCommands(ClimatePages.STATUS_PROPS.map { VhalProps.byName.getValue(it) }))
+        val raw = listOf("22.0", "32.5", "3", "4", "1", "0", "1", "0", "1", "ERR x")
+        val old = ClimatePages.Readings(volume = 9, seats = mapOf(false to 1), maxAc = true)
+        val r = ClimatePages.readings(raw, old)
+        assertEquals(22.0, r.driverT!!, 0.0); assertEquals(32.5, r.passengerT!!, 0.0)
+        assertEquals(3, r.fan); assertEquals(4, r.airflow)
+        assertEquals(true, r.toggles[Control.AC]); assertEquals(false, r.toggles[Control.AUTO])
+        assertEquals(true, r.toggles[Control.RECIRC]); assertEquals(null, r.toggles[Control.WHEEL_HEAT])
+        assertEquals(9, r.volume); assertEquals(mapOf(false to 1), r.seats); assertTrue(r.maxAc)
+        assertNull(ClimatePages.readings(listOf("x", null, "9", "7"), old).fan)
+        assertNull(ClimatePages.readings(listOf("x", null, "9", "7"), old).airflow)
+    }
+
+    @Test fun statusParsing() {
+        assertEquals(true, ClimatePages.onOff("1")); assertEquals(false, ClimatePages.onOff(" 0 "))
+        assertEquals(true, ClimatePages.onOff("1.0")); assertNull(ClimatePages.onOff(null)); assertNull(ClimatePages.onOff("2"))
+        assertEquals(21.5, ClimatePages.tempOf(" 21.5 ")!!, 0.0)
+        assertNull(ClimatePages.tempOf("327.67")); assertNull(ClimatePages.tempOf(null)); assertNull(ClimatePages.tempOf("x"))
+        assertEquals(3, ClimatePages.intOf("3.0", 0..7)); assertNull(ClimatePages.intOf("3.5", 0..7)); assertNull(ClimatePages.intOf("8", 0..7))
+    }
+
+    @Test fun placesAreAtLeast48dpAndFindable() {
+        val z = ClimatePages.Sizes
+        val min = z.minTouchPx()
+        assertEquals(39, min)
+        assertTrue(z.slotW() >= min)
+        assertTrue(z.barH() >= min)
+        assertTrue(z.barH() <= z.STRIP_H)
+        assertTrue(z.mm(z.TEXT_PX) >= 4.5f)
+        assertEquals(0, ClimatePages.slotAt(z.INSET + 1f, z.INSET.toFloat(), (z.WIDTH - z.INSET).toFloat()))
+        assertEquals(7, ClimatePages.slotAt(z.WIDTH - z.INSET - 1f, z.INSET.toFloat(), (z.WIDTH - z.INSET).toFloat()))
+        assertEquals(4, ClimatePages.slotAt(z.WIDTH / 2f + 1, z.INSET.toFloat(), (z.WIDTH - z.INSET).toFloat()))
+        assertEquals(-1, ClimatePages.slotAt(1f, z.INSET.toFloat(), (z.WIDTH - z.INSET).toFloat()))
+    }
+
+    @Test fun theBarIsTheOwnersBlue() {
+        assertEquals(0xFF1A2390.toInt(), ClimatePages.BAR_END)
+        assertEquals(0xFF2B3BC4.toInt(), ClimatePages.BAR_MID)
+    }
+
+    @Test fun theDocksStripIsOnByDefaultNowThatTheStripHasNoShortcuts() {
+        assertTrue(ClimatePages.dockStripOn(saved = null, climateDisplay = true))
         assertTrue(ClimatePages.dockStripOn(saved = null, climateDisplay = false))
-        assertTrue(ClimatePages.dockStripOn(saved = true, climateDisplay = true))     // the owner's choice wins
+        assertTrue(ClimatePages.dockStripOn(saved = true, climateDisplay = true))
+        assertFalse(ClimatePages.dockStripOn(saved = false, climateDisplay = true))      // the owner's choice wins
         assertFalse(ClimatePages.dockStripOn(saved = false, climateDisplay = false))
     }
 
@@ -134,167 +215,5 @@ class ClimatePagesTest {
         val bar = BarSizes.of(652f, 5, strip = false)
         assertEquals(0, bar.slots)
         assertEquals(0f, bar.strip)
-    }
-
-    // ---- the Climate and Heat pages ----
-
-    private fun all(p: Pair<List<Ctl?>, List<Ctl?>>) = (p.first + p.second).filterNotNull()
-
-    @Test fun theClimatePageHasFiskersButtonsAndRecirculation() {
-        val (l, r) = ClimatePages.climatePage()
-        assertEquals(3, l.size); assertEquals(3, r.size)
-        val page = all(ClimatePages.climatePage())
-        assertTrue(Ctl.Recirc in page)
-        // Link on the driver's side, Passenger on the far side, as on Fisker's strip
-        assertEquals(Ctl.Fisker(ClimateStrip.Button.LINK), l.first())
-        assertEquals(Ctl.Fisker(ClimateStrip.Button.PASSENGER_UNLINK), r.last())
-        for (b in listOf(ClimateStrip.Button.FRONT_DEFROST, ClimateStrip.Button.REAR_DEFROST, ClimateStrip.Button.MUTE))
-            assertTrue(b.name, Ctl.Fisker(b) in page)
-        // A/C moved to the Heat page: not twice on the strip
-        assertFalse(Ctl.Fisker(ClimateStrip.Button.AC) in page)
-        assertFalse(Ctl.Ac in page)
-    }
-
-    @Test fun acIsOnTheHeatPageWithTheHeatedFunctions() {
-        val (l, r) = ClimatePages.heatPage()
-        assertEquals(3, l.size); assertEquals(3, r.size)
-        val page = all(ClimatePages.heatPage())
-        assertEquals(listOf(Ctl.Seat(driver = true), Ctl.Wheel, Ctl.Ac, Ctl.Seat(driver = false)), page)
-        // each seat in front of its own person: the driver's at the driver's edge, the passenger's at the far edge
-        assertEquals(Ctl.Seat(driver = true), l.first())
-        assertEquals(Ctl.Seat(driver = false), r.last())
-        // no heated-mirrors button anywhere on the strip (not a confirmed function), and no vents yet
-        val labels = (all(ClimatePages.climatePage()) + page).map { it.toString().lowercase() }
-        assertTrue(labels.none { "mirr" in it || "vent" in it || "outl" in it })
-    }
-
-    @Test fun theBridgeButtonsUseClimateControlOnlyAndAcIsFiskersButton() {
-        assertEquals(ClimateControl.Control.RECIRC, ClimatePages.control(Ctl.Recirc))
-        assertEquals(ClimateControl.Control.WHEEL_HEAT, ClimatePages.control(Ctl.Wheel))
-        assertEquals(ClimateControl.Control.DRIVER_SEAT_HEAT, ClimatePages.control(Ctl.Seat(true)))
-        assertEquals(ClimateControl.Control.PASSENGER_SEAT_HEAT, ClimatePages.control(Ctl.Seat(false)))
-        // A/C: Fisker's own A/C button underneath, as the strip always pressed, and labelled just that
-        assertEquals(null, ClimatePages.control(Ctl.Ac))
-        assertEquals(ClimateStrip.Button.AC, ClimatePages.fiskerButton(Ctl.Ac))
-        assertEquals(ClimateStrip.Button.MUTE, ClimatePages.fiskerButton(Ctl.Fisker(ClimateStrip.Button.MUTE)))
-        assertEquals(null, ClimatePages.fiskerButton(Ctl.Recirc))
-        // every button is one or the other, and every value sent is one ClimateControl allows
-        for (c in all(ClimatePages.climatePage()) + all(ClimatePages.heatPage())) {
-            assertTrue(c.toString(), (ClimatePages.control(c) == null) != (ClimatePages.fiskerButton(c) == null))
-            val ctl = ClimatePages.control(c) ?: continue
-            for (level in listOf(null, 0, 1, 2, 3))
-                assertEquals(null, ClimateControl.check(ctl, ClimatePages.valueFor(c, level), demo = false))
-        }
-    }
-
-    @Test fun seatHeatGoesRoundItsLevelsAndTogglesSendOne() {
-        assertEquals(1, ClimatePages.seatNext(null))       // not known: taken as off
-        assertEquals(1, ClimatePages.seatNext(0))
-        assertEquals(2, ClimatePages.seatNext(1))
-        assertEquals(3, ClimatePages.seatNext(2))
-        assertEquals(0, ClimatePages.seatNext(3))
-        assertEquals(0, ClimatePages.seatNext(9))          // out of range: 3, then off
-        assertEquals(2, ClimatePages.valueFor(Ctl.Seat(true), 1))
-        assertEquals(1, ClimatePages.valueFor(Ctl.Recirc, 2))
-        assertEquals(1, ClimatePages.valueFor(Ctl.Wheel))
-    }
-
-    @Test fun recirculationShowsTheCarsStateOrANeutralIcon() {
-        assertEquals(true, ClimatePages.onOff("1"))
-        assertEquals(false, ClimatePages.onOff(" 0 "))
-        assertEquals(true, ClimatePages.onOff("1.0"))
-        assertEquals(null, ClimatePages.onOff(null))
-        assertEquals(null, ClimatePages.onOff("ERR not available"))
-        assertEquals(null, ClimatePages.onOff("2"))
-        val on = ClimatePages.recircLook(true)
-        val off = ClimatePages.recircLook(false)
-        val unknown = ClimatePages.recircLook(null)
-        assertTrue(on.lit && on.known)
-        assertTrue(!off.lit && off.known)
-        assertTrue(!unknown.lit && !unknown.known)           // neutral: neither lit nor drawn as off
-        assertEquals(ClimatePages.RECIRC_GLYPH, unknown.glyph)
-        assertTrue("not known" in unknown.description)
-        assertTrue(listOf(on, off, unknown).map { it.description }.distinct().size == 3)
-    }
-
-    @Test fun heatButtonsSayTheirLevel() {
-        assertEquals("Seat", ClimatePages.seatLook(true, null).label)
-        assertFalse(ClimatePages.seatLook(true, null).known)
-        assertEquals("Seat", ClimatePages.seatLook(true, 0).label)
-        assertFalse(ClimatePages.seatLook(true, 0).lit)
-        assertEquals("Seat 2", ClimatePages.seatLook(false, 2).label)
-        assertTrue(ClimatePages.seatLook(false, 2).lit)
-        assertEquals("Passenger seat heat level 2 of 3. Tap for level 3", ClimatePages.seatLook(false, 2).description)
-        assertEquals("Driver seat heat level 3 of 3. Tap to turn off", ClimatePages.seatLook(true, 3).description)
-        assertTrue(ClimatePages.wheelLook(true).lit)
-        assertFalse(ClimatePages.wheelLook(null).known)
-        assertEquals("A/C", ClimatePages.acLook().label)
-        assertFalse("max" in ClimatePages.acLook().description.lowercase())
-    }
-
-    @Test fun liveReadingsOnlyWhilePollingAndRecent() {
-        assertEquals(true, ClimatePages.liveOnOff("1", polling = true, ageMs = 500))
-        assertEquals(false, ClimatePages.liveOnOff("0", polling = true, ageMs = ClimatePages.LIVE_MAX_AGE_MS))
-        // the polling stopped: its last map is kept, but not used (the strip reads the bridge)
-        assertNull(ClimatePages.liveOnOff("1", polling = false, ageMs = 500))
-        // too old, or no age
-        assertNull(ClimatePages.liveOnOff("1", polling = true, ageMs = ClimatePages.LIVE_MAX_AGE_MS + 1))
-        assertNull(ClimatePages.liveOnOff("1", polling = true, ageMs = null))
-        assertNull(ClimatePages.liveOnOff(null, polling = true, ageMs = 0))
-    }
-
-    @Test fun theStripIsReadableAndItsButtonsAreAtLeast48dp() {
-        val z = ClimatePages.Sizes
-        val min = z.minTouchPx()                              // 48 dp at 128 dpi: 39 px
-        assertEquals(39, min)
-        assertTrue(z.cellH() >= min)
-        assertTrue(z.cellW() >= min)
-        assertTrue(z.SWAP >= min)
-        assertTrue(z.SWITCH_W >= min)
-        assertTrue(z.cellH() <= z.STRIP_H)
-        // the whole row fits the display
-        assertTrue(ClimatePages.SLOTS * (z.cellW() + 2 * z.CELL_MARGIN) + z.MIDDLE_W + 2 * z.ROW_PAD_H <= z.WIDTH + 0.01f)
-        // the glyph and the word fit the button's height
-        assertTrue(z.GLYPH_PX <= z.cellH() && z.LABEL_PX <= z.cellH())
-        // words at least 4.5 mm tall on the display (about 13 pt): readable at a glance
-        assertTrue(z.mm(z.LABEL_PX) >= 4.5f)
-        // every fixed word on the Climate and Heat pages fits without "…"
-        val words = listOf("Link", "Recirc", "Front", "Rear", "Mute", "Passenger", "Seat 3", "Wheel", "A/C")
-        for (w in words) assertTrue("$w: ${z.needed(w)} > ${z.cellW()}", z.needed(w) <= z.cellW())
-    }
-
-    @Test fun theAirPageStepsTemperaturesAndFanAtTheRightEdges() {
-        val (l, r) = ClimatePages.airPage()
-        assertEquals(3, l.size); assertEquals(3, r.size)
-        assertEquals(listOf(Ctl.Temp(true, -1), Ctl.Temp(true, 1), Ctl.Fan(-1)), l)
-        assertEquals(listOf(Ctl.Fan(1), Ctl.Temp(false, -1), Ctl.Temp(false, 1)), r)
-        // they go through the shared steps (CarButtonsRunner), never a Fisker button or a lone control
-        for (c in all(ClimatePages.airPage())) {
-            assertNull(ClimatePages.control(c)); assertNull(ClimatePages.fiskerButton(c)); assertNull(ClimatePages.bridgeFallback(c))
-        }
-        assertEquals("Air", ClimatePages.title(ClimatePages.AIR))
-    }
-
-    @Test fun airLooksShowTheReadingsOrNeutral() {
-        assertEquals("21.5°", ClimatePages.tempLook(true, 1, 21.5).label)
-        assertEquals("Cooler", ClimatePages.tempLook(true, -1, 21.5).label)
-        assertFalse(ClimatePages.tempLook(false, 1, null).known)
-        assertEquals("Passenger", ClimatePages.tempLook(false, 1, null).label)
-        assertEquals("Fan 3", ClimatePages.fanLook(1, 3).label)
-        assertFalse(ClimatePages.fanLook(-1, null).known)
-        assertEquals(21.5, ClimatePages.tempOf(" 21.5 ")!!, 0.0)
-        assertNull(ClimatePages.tempOf("327.67")); assertNull(ClimatePages.tempOf(null)); assertNull(ClimatePages.tempOf("x"))
-        for (l in listOf(ClimatePages.tempLook(true, -1, 21.5), ClimatePages.tempLook(false, 1, 32.0), ClimatePages.fanLook(1, 7)))
-            assertTrue(l.label, ClimatePages.Sizes.needed(l.label) <= ClimatePages.Sizes.cellW())
-    }
-
-    @Test fun fiskerButtonsWithAClimateControlGoThroughTheBridgeWhenItAnswers() {
-        assertEquals(ClimateControl.Control.AC, ClimatePages.bridgeFallback(Ctl.Ac))
-        assertEquals(ClimateControl.Control.FRONT_DEFROST, ClimatePages.bridgeFallback(Ctl.Fisker(ClimateStrip.Button.FRONT_DEFROST)))
-        assertEquals(ClimateControl.Control.REAR_DEFROST, ClimatePages.bridgeFallback(Ctl.Fisker(ClimateStrip.Button.REAR_DEFROST)))
-        assertNull(ClimatePages.bridgeFallback(Ctl.Fisker(ClimateStrip.Button.LINK)))
-        assertNull(ClimatePages.bridgeFallback(Ctl.Fisker(ClimateStrip.Button.MUTE)))
-        assertNull(ClimatePages.bridgeFallback(Ctl.Fisker(ClimateStrip.Button.PASSENGER_UNLINK)))
-        assertNull(ClimatePages.bridgeFallback(Ctl.Recirc))
     }
 }

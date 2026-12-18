@@ -1,0 +1,192 @@
+package org.oceanlive.nova.ui
+
+import android.graphics.Paint
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import org.oceanlive.nova.icc.CarButtonsRunner
+import org.oceanlive.nova.icc.ClimateActions
+import org.oceanlive.nova.icc.ClimateControl
+import org.oceanlive.nova.icc.ClimateControl.Control
+import org.oceanlive.nova.icc.ClimatePages
+import org.oceanlive.nova.icc.LiveCatalog
+import org.oceanlive.nova.icc.LiveCarData
+import org.oceanlive.nova.icc.StripIcons
+import org.oceanlive.nova.icc.VhalBridge
+
+/** The strip's blues (icc/ClimatePages.kt), for the full climate screen. */
+private val Navy = Color(0xFF1A2390)
+private val Royal = Color(0xFF2B3BC4)
+private val Panel = Brush.horizontalGradient(listOf(Navy, Royal, Navy))
+private val Sheen = Brush.verticalGradient(listOf(Color.White.copy(alpha = .14f), Color.Transparent, Color.Black.copy(alpha = .08f)))
+
+/**
+ * The full climate screen's controls (ui/ClimateScreen.kt, opened from the climate display strip's chevrons): the
+ * same deep-blue look as the strip and every control in one place: both temperatures with − and +, fan, A/C, AUTO,
+ * recirculation, front and rear defrost, both seat heats, wheel heat, the five airflow modes and MAX A/C. Everything
+ * goes through the confirmed paths only (VhalBridge.writeClimate, ClimateControl.setTemp through CarButtonsRunner.temp,
+ * ClimateActions), any gear, never in Demo. The states shown are the car's readings ([live]).
+ */
+@Composable
+fun ClimateFullPanel(live: Map<String, LiveCarData.Value>, fahrenheit: Boolean, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var msg by remember { mutableStateOf("") }
+    LaunchedEffect(msg) { if (msg.isNotEmpty()) { delay(4000); msg = "" } }
+    val seats by ClimateActions.seats.collectAsState()
+    val max by ClimateActions.maxAc.collectAsState()
+    fun raw(prop: String) = live[prop]?.raw
+    val driverT = ClimatePages.tempOf(raw(ClimateControl.Temp.DRIVER.status))
+    val passengerT = ClimatePages.tempOf(raw(ClimateControl.Temp.PASSENGER.status))
+    val fan = ClimatePages.intOf(raw(LiveCatalog.FAN), 0..7)
+    val airflow = ClimatePages.intOf(raw(ClimateControl.AIRFLOW_DRIVER_STATUS), 1..5)
+    fun on(c: Control): Boolean? = LiveCatalog.CLIMATE_STATUS[c]?.let { ClimatePages.onOff(raw(it)) }
+    LaunchedEffect(live) {
+        ClimateActions.observe(ClimatePages.Readings(driverT = driverT, passengerT = passengerT, fan = fan,
+            toggles = mapOf(Control.AC to on(Control.AC), Control.RECIRC to on(Control.RECIRC))))
+    }
+    fun result(label: String): (VhalBridge.Result) -> Unit = { r -> if (r is VhalBridge.Result.Err) msg = "$label: ${r.message}" }
+
+    Column(modifier.background(Panel, RoundedCornerShape(28.dp)).background(Sheen, RoundedCornerShape(28.dp)).padding(22.dp)) {
+        // temperatures and fan
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            TempBlock("Driver", driverT, fahrenheit) { CarButtonsRunner.temp(true, it) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Fan", color = Color.White.copy(alpha = .7f), fontSize = 16.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RoundKey("−", "Fan slower") { ClimateControl.stepFan(fan, -1)?.let { ClimateActions.send(Control.FAN, it, result("Fan")) } }
+                    Icon(Modifier.size(40.dp), on = (fan ?: 0) > 0) { c, p, x, y, s -> StripIcons.fan(c, p, x, y, s) }
+                    Text(fan?.let { if (it == 0) "Off" else "$it" } ?: "-", color = Color.White, fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.widthIn(min = 44.dp), textAlign = TextAlign.Center)
+                    RoundKey("+", "Fan faster") { ClimateControl.stepFan(fan, 1)?.let { ClimateActions.send(Control.FAN, it, result("Fan")) } }
+                }
+            }
+            TempBlock("Passenger", passengerT, fahrenheit) { CarButtonsRunner.temp(false, it) }
+        }
+        // toggles
+        Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Tile("A/C", on(Control.AC), Modifier.weight(1f), { c, p, x, y, s -> StripIcons.snowflake(c, p, x, y, s) }) { ClimateActions.send(Control.AC, 1, result("A/C")) }
+            Tile("AUTO", on(Control.AUTO), Modifier.weight(1f), null) { ClimateActions.send(Control.AUTO, 1, result("AUTO")) }
+            Tile("Recirculate", on(Control.RECIRC), Modifier.weight(1f), { c, p, x, y, s -> StripIcons.recirc(c, p, x, y, s) }) { ClimateActions.send(Control.RECIRC, 1, result("Recirculate")) }
+            Tile("MAX A/C", max.engaged, Modifier.weight(1f), { c, p, x, y, s -> StripIcons.snowflake(c, p, x, y, s) }) { ClimateActions.pressMaxAc { msg = it } }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Tile("Front defrost", on(Control.FRONT_DEFROST), Modifier.weight(1f), { c, p, x, y, s -> StripIcons.frontDefrost(c, p, x, y, s) }) { ClimateActions.send(Control.FRONT_DEFROST, 1, result("Front defrost")) }
+            Tile("Rear defrost", on(Control.REAR_DEFROST), Modifier.weight(1f), { c, p, x, y, s -> StripIcons.rearDefrost(c, p, x, y, s) }) { ClimateActions.send(Control.REAR_DEFROST, 1, result("Rear defrost")) }
+            Tile("Wheel heat", on(Control.WHEEL_HEAT), Modifier.weight(1f), { c, p, x, y, s -> StripIcons.wheelHeat(c, p, x, y, s) }) { ClimateActions.send(Control.WHEEL_HEAT, 1, result("Wheel heat")) }
+        }
+        // seats
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (driver in listOf(true, false)) {
+                val level = seats[driver] ?: 0
+                val c = if (driver) Control.DRIVER_SEAT_HEAT else Control.PASSENGER_SEAT_HEAT
+                Tile((if (driver) "Driver" else "Passenger") + " seat " + if (level == 0) "off" else "$level", level > 0, Modifier.weight(1f),
+                    { cv, p, x, y, s -> StripIcons.seatHeat(cv, p, x, y, s, level, mirror = !driver) }) {
+                    ClimateActions.send(c, ClimatePages.seatNext(level), result(c.label))
+                }
+            }
+        }
+        // airflow
+        Text("Airflow" + (ClimateControl.airflowLabel(airflow)?.let { ": $it" } ?: ""), color = Color.White.copy(alpha = .8f),
+            fontSize = 16.sp, modifier = Modifier.padding(top = 18.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (m in 1..5) {
+                Tile(ClimateControl.airflowLabel(m) ?: "$m", airflow == m, Modifier.weight(1f),
+                    { c, p, x, y, s -> StripIcons.airflow(c, p, x, y, s, m, mirror = false) }, small = true) {
+                    ClimateActions.send(Control.AIRFLOW, m, result("Airflow"))
+                }
+            }
+        }
+        if (msg.isNotEmpty()) Text(msg, color = Color(0xFFFFD27A), fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+
+private typealias IconDraw = (android.graphics.Canvas, Paint, Float, Float, Float) -> Unit
+
+@Composable
+private fun Icon(modifier: Modifier, on: Boolean?, draw: IconDraw) {
+    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; style = Paint.Style.STROKE } }
+    Canvas(modifier) {
+        paint.alpha = if (on == true) 255 else 180
+        paint.strokeWidth = size.minDimension / 14f
+        drawIcon(paint, draw)
+    }
+}
+
+private fun DrawScope.drawIcon(paint: Paint, draw: IconDraw) {
+    drawIntoCanvas { draw(it.nativeCanvas, paint, center.x, center.y, size.minDimension * .9f) }
+}
+
+@Composable
+private fun RoundKey(text: String, description: String, onClick: () -> Unit) {
+    Box(Modifier.size(56.dp).border(1.5.dp, Color.White.copy(alpha = .6f), CircleShape).press(onClick = onClick)
+        .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+        Text(text, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun TempBlock(who: String, celsius: Double?, fahrenheit: Boolean, step: (Int) -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(who, color = Color.White.copy(alpha = .7f), fontSize = 16.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            RoundKey("−", "$who cooler") { step(-1) }
+            Text(ClimateControl.tempDisplay(celsius, fahrenheit), color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.widthIn(min = 96.dp).semantics { contentDescription = "$who temperature ${ClimateControl.tempDisplay(celsius, fahrenheit)}" },
+                textAlign = TextAlign.Center)
+            RoundKey("+", "$who warmer") { step(1) }
+        }
+    }
+}
+
+@Composable
+private fun Tile(label: String, on: Boolean?, modifier: Modifier, icon: IconDraw?, small: Boolean = false, onClick: () -> Unit) {
+    val h: Dp = if (small) 96.dp else 84.dp
+    val shape = RoundedCornerShape(20.dp)
+    Column(modifier.heightIn(min = h)
+        .background(if (on == true) Color.White.copy(alpha = .22f) else Color.White.copy(alpha = .06f), shape)
+        .border(1.dp, Color.White.copy(alpha = if (on == true) .8f else .25f), shape)
+        .press(onClick = onClick)
+        .semantics { contentDescription = "$label, ${when (on) { true -> "on"; false -> "off"; null -> "state not known" }}" }
+        .padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        if (icon != null) Icon(Modifier.size(if (small) 40.dp else 34.dp), on, icon)
+        Text(label, color = Color.White.copy(alpha = if (on == true) 1f else .8f), fontSize = if (small) 13.sp else 16.sp,
+            fontWeight = if (on == true) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = if (icon != null) 6.dp else 0.dp))
+    }
+}

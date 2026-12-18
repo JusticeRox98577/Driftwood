@@ -6,13 +6,19 @@ package org.oceanlive.nova.icc
  * marker ICC_ECCSYSSWTCMD = 1, then the control's property, once. Toggles (A/C, AUTO, recirculation, defrost, wheel
  * heat) take 1 and a second press turns them off again; seat heat and fan take a level.
  *
- * These are ordinary climate controls Fisker allows while driving, so they work in any gear; never in Demo (no real
+ * These are ordinary climate controls Fisker allows while driving, so they work in any gear (set temperatures too:
+ * VhalBridge.writeTemp); never in Demo (no real
  * car), never on the main thread, and only these properties and values (VhalBridge.writeClimate).
  */
 object ClimateControl {
     const val MARKER = "FISKER_BUS1_ICC_ECCSYSSWTCMD"
 
-    enum class Control(val prop: String, val label: String, val values: IntRange) {
+    /**
+     * The any-gear climate list (WriteRules' climate list: VhalBridge.writeClimate sends only these). [marker]: sent
+     * after the climate-request marker (the recipe of Fisker's own climate service); false: the property alone, exactly
+     * as tested in the car.
+     */
+    enum class Control(val prop: String, val label: String, val values: IntRange, val marker: Boolean = true) {
         AC("FISKER_BUS1_ICC_ACSWTREQ", "A/C", 1..1),
         AUTO("FISKER_BUS1_ICC_ECCAUTOREQ", "AUTO", 1..1),
         RECIRC("FISKER_BUS1_ICC_ECCINTEXTCIRCREQ", "Recirculate", 1..1),
@@ -21,7 +27,14 @@ object ClimateControl {
         WHEEL_HEAT("FISKER_BUS1_ICC_SWH_REQ", "Wheel heat", 1..1),
         DRIVER_SEAT_HEAT("FISKER_BUS1_ICC_DRVRSEATHEATGREQ", "Driver seat heat", 0..3),
         PASSENGER_SEAT_HEAT("FISKER_BUS1_ICC_PASSSEATHEATGREQ", "Passenger seat heat", 0..3),
-        FAN("FISKER_BUS1_ICC_AIRVOLSET", "Fan", 1..7);
+        FAN("FISKER_BUS1_ICC_AIRVOLSET", "Fan", 1..7),
+        /**
+         * Airflow (air outlet) mode, confirmed in the owner's car 2026-12-18 (docs/vhal-confirmed.md): SETI
+         * ICC_DRVRBLOWMODREQ (557843899) v alone, and the climate module's ECC_DRVRAIROUTLMOD and ECC_PASSAIROUTLMOD
+         * both follow (the two sides are linked on this car). 1 face, 2 face + feet, 3 feet, 4 feet + windshield,
+         * 5 windshield. ICC_PASSBLOWMODREQ (557843900) is untested and never sent.
+         */
+        AIRFLOW("FISKER_BUS1_ICC_DRVRBLOWMODREQ", "Airflow", 1..5, marker = false);
 
         val toggle: Boolean get() = values == 1..1
     }
@@ -40,60 +53,95 @@ object ClimateControl {
 
     /** Pure: the bridge commands for one press, in order (global properties: no area). */
     fun commands(c: Control, value: Int): List<String> {
-        val marker = VhalProps.byName.getValue(MARKER).id
         val id = VhalProps.byName.getValue(c.prop).id
+        if (!c.marker) return listOf("SETI $id $value")
+        val marker = VhalProps.byName.getValue(MARKER).id
         return listOf("SETI $marker 1", "SETI $id $value")
     }
 
-    // ---- set temperatures (the car's temperature rockers, icc/CarButtons.kt) ----
+    // ---- airflow mode ----
+
+    /** The climate module's airflow readings (they follow ICC_DRVRBLOWMODREQ; both sides linked). */
+    const val AIRFLOW_DRIVER_STATUS = "FISKER_BUS1_ECC_DRVRAIROUTLMOD"
+    const val AIRFLOW_PASSENGER_STATUS = "FISKER_BUS1_ECC_PASSAIROUTLMOD"
+
+    /** Pure: an airflow mode's name (1..5), or null for anything else. */
+    fun airflowLabel(mode: Int?): String? = when (mode) {
+        1 -> "Face"; 2 -> "Face and feet"; 3 -> "Feet"; 4 -> "Feet and windshield"; 5 -> "Windshield"; else -> null
+    }
+
+    /** Pure: the next airflow mode for a tap: 1, 2, 3, 4, 5, 1 (not read or out of range: 1). */
+    fun airflowNext(mode: Int?): Int = if (mode == null || mode !in 1..5) 1 else mode % 5 + 1
+
+    // ---- set temperatures ----
 
     /**
-     * A set temperature: the head unit's own request ([prop], a FLOAT in °C, on WriteRules' head-unit list) and the
-     * climate module's reading of it ([status]). NOT one of the any-gear [Control]s above: a set temperature is only
-     * ever sent through VhalBridge.writeProp (WriteRules.checkProp: Park only, never while driving), one SETF, no
-     * marker. Driving use needs the owner's approval of a new any-gear writable ID (not granted), and the recipe is
-     * not yet confirmed on the car (docs/vhal-confirmed.md: a lone DRVRTSET used to be overwritten by Fisker's home
-     * app within ~0.25 s; that app is now disabled).
+     * A set temperature: the head unit's own request ([prop], a FLOAT in °C) and the climate module's reading of it
+     * ([status]). Confirmed in the owner's car 2026-12-18 with Fisker's home app disabled (docs/vhal-confirmed.md):
+     * SETF ICC_DRVRTSET 22.0 alone, and ECC_DRVRTSETSTS and ECC_PASSTSETSTS both read 22.0 within a second and stay.
+     * So it is an ordinary any-gear climate control (VhalBridge.writeTemp: never Demo, never the main thread, only
+     * the values [checkTemp] allows, each logged). One SETF, no marker, as tested.
      */
     enum class Temp(val prop: String, val status: String, val label: String) {
         DRIVER("FISKER_BUS1_ICC_DRVRTSET", "FISKER_BUS1_ECC_DRVRTSETSTS", "Driver"),
         PASSENGER("FISKER_BUS1_ICC_PASSTSET", "FISKER_BUS1_ECC_PASSTSETSTS", "Passenger"),
     }
 
+    /** The ordinary range, in half degrees. */
     const val TEMP_MIN = 18.0
     const val TEMP_MAX = 32.0
     const val TEMP_STEP = 0.5
+    /** The car's HI: the reading at the warm end (32.5 read on the owner's car). Sent as HI. */
+    const val TEMP_HI = 32.5
+    /** The car's LO: the cool end (the climate module's reading range is 17.5..32.5). Sent as LO. */
+    const val TEMP_LO = 17.5
+
+    /** Pure: whether a reading is the car's HI (32.5 and above). */
+    fun isHi(c: Double): Boolean = c >= TEMP_HI
+    /** Pure: whether a reading is the car's LO (17.5 and below: 16 and 17.5 both read as LO). */
+    fun isLo(c: Double): Boolean = c <= TEMP_LO
 
     /** Pure: [c] on the half degree (the only values sent). */
     fun halfDegree(c: Double): Double = Math.round(c * 2) / 2.0
 
     /**
-     * Pure: one step from [base] ([dir] +1 warmer, -1 cooler), on the half degree, in TEMP_MIN..TEMP_MAX; null when
-     * there is nothing to send that way. A press never goes the wrong way: cooler from a reading at or below 18 (LO,
-     * 16, 17.5) and warmer from one at or above 32 (HI, 33) give null; warmer from below 18 gives 18, cooler from
-     * above 32 gives 32. A base between half degrees goes to the next half degree that way (21.3 warmer: 21.5;
-     * cooler: 21.0).
+     * Pure: one step from [base] ([dir] +1 warmer, -1 cooler), on the half degree, in TEMP_LO..TEMP_HI; null when
+     * there is nothing to send that way. A press never goes the wrong way: cooler from LO (17.5 and below, 16
+     * included) and warmer from HI (32.5 and above) give null; warmer from LO gives 18, cooler from HI gives 32. A
+     * base between half degrees goes to the next half degree that way (21.3 warmer: 21.5; cooler: 21.0); from 18
+     * cooler is LO, from 32 warmer is HI.
      */
     fun stepTemp(base: Double, dir: Int): Double? {
         val d = Integer.signum(dir)
         if (!base.isFinite() || d == 0) return null
-        if (d < 0 && base <= TEMP_MIN) return null
-        if (d > 0 && base >= TEMP_MAX) return null
-        if (base < TEMP_MIN) return TEMP_MIN
-        if (base > TEMP_MAX) return TEMP_MAX
+        if (d < 0 && isLo(base)) return null
+        if (d > 0 && isHi(base)) return null
+        if (isLo(base)) return TEMP_MIN
+        if (isHi(base)) return TEMP_MAX
         val h = base * 2
         val next = when {
             h == Math.rint(h) -> (h + d) / 2.0
             d > 0 -> Math.ceil(h) / 2.0
             else -> Math.floor(h) / 2.0
         }
-        return next.coerceIn(TEMP_MIN, TEMP_MAX)
+        return next.coerceIn(TEMP_LO, TEMP_HI)
     }
 
-    /** Pure: null when [celsius] may be sent for [t] (gear aside: WriteRules.checkProp decides that), otherwise why not. */
+    /**
+     * Pure: one step as the owner sees it: [stepTemp], and in Fahrenheit ([fahrenheit]) on until the whole degree
+     * shown changes (half a degree Celsius is 0.9 °F, so 22.5 and 23.0 both show 73°): a press always moves the number.
+     */
+    fun stepTempShown(base: Double, dir: Int, fahrenheit: Boolean): Double? {
+        var n = stepTemp(base, dir) ?: return null
+        if (!fahrenheit) return n
+        while (tempDisplay(n, true) == tempDisplay(base, true)) n = stepTemp(n, dir) ?: break
+        return n
+    }
+
+    /** Pure: null when [celsius] may be sent for [t], otherwise why not (LO, 18..32 in half degrees, HI). */
     fun checkTemp(t: Temp, celsius: Double, demo: Boolean): String? = when {
         demo -> "not in Demo"
-        !celsius.isFinite() || celsius !in TEMP_MIN..TEMP_MAX -> "${t.label} temperature $celsius out of range"
+        !celsius.isFinite() || celsius !in TEMP_LO..TEMP_HI -> "${t.label} temperature $celsius out of range"
         halfDegree(celsius) != celsius -> "${t.label} temperature $celsius not on the half degree"
         !VhalBridge.WriteRules.writable(VhalProps.byName.getValue(t.prop)) -> "not a head-unit command"
         else -> null
@@ -103,13 +151,19 @@ object ClimateControl {
     fun tempText(celsius: Double): String = String.format(java.util.Locale.ROOT, "%.1f", celsius)
 
     /**
-     * Sets [t] to [celsius] through the existing Park-only head-unit path (VhalBridge.writeProp: WriteRules.checkProp,
-     * propCommand). Refused without sending anything outside Park (gear unknown included), in Demo, out of range.
+     * Pure: a set temperature as the strip and the climate screen show it: "HI" / "LO" at the car's ends, else in the
+     * car's unit: "68°" (Fahrenheit, whole degrees) or "21.5°" / "22°" (Celsius). The car's value is always Celsius.
      */
-    fun setTemp(t: Temp, celsius: Double): VhalBridge.Result {
-        checkTemp(t, celsius, VhalBridge.demo())?.let { return VhalBridge.Result.Err("refused: $it") }
-        return VhalBridge.writeProp(VhalProps.byName.getValue(t.prop), tempText(celsius))
+    fun tempDisplay(celsius: Double?, fahrenheit: Boolean): String = when {
+        celsius == null || !celsius.isFinite() -> "--°"
+        isHi(celsius) -> "HI"
+        isLo(celsius) -> "LO"
+        fahrenheit -> "${Math.round(celsius * 9 / 5 + 32)}°"
+        else -> halfDegree(celsius).let { if (it % 1.0 == 0.0) "${it.toInt()}°" else "$it°" }
     }
+
+    /** Sets [t] to [celsius] (VhalBridge.writeTemp: any gear, never Demo or the main thread, [checkTemp]'s values only). */
+    fun setTemp(t: Temp, celsius: Double): VhalBridge.Result = VhalBridge.writeTemp(t, celsius)
 
     /** Pure: the next fan level from [level] (the car's reading 0..7, null unknown) for [dir]; null: nothing to send. */
     fun stepFan(level: Int?, dir: Int): Int? {
