@@ -164,7 +164,6 @@ object LiveCatalog {
         Reading("FISKER_BUS1_BCM_PASFRNTDOORSTS", Group.BODY, "Passenger door", "", G, Mapped(doorNames), NORMAL),
         Reading("FISKER_BUS1_BCM_LEREDOORSTS", Group.BODY, "Rear left door", "", G, Mapped(doorNames), NORMAL),
         Reading("FISKER_BUS1_BCM_RIREDOORSTS", Group.BODY, "Rear right door", "", G, Mapped(doorNames), NORMAL),
-        Reading("FISKER_BUS1_BCM_FRNTHOODLIDSTS", Group.BODY, "Front trunk", "", G, Mapped(doorNames), NORMAL),
         Reading("FISKER_BUS1_BCM_CENLOCKSWTSTS", Group.BODY, "Central locking", "", F, Mapped(emptyMap()), NORMAL),
 
         // ---- connection and clock ----
@@ -229,7 +228,7 @@ object LiveCatalog {
         "FISKER_BUS2_BCM_AP_FL_LEREWINPOSNINFO", "FISKER_BUS2_BCM_AP_FL_RIREWINPOSNINFO",
         "FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO")
     val DOORS = listOf("FISKER_BUS1_BCM_DRFRNTDOORSTS", "FISKER_BUS1_BCM_PASFRNTDOORSTS", "FISKER_BUS1_BCM_LEREDOORSTS",
-        "FISKER_BUS1_BCM_RIREDOORSTS", "FISKER_BUS1_BCM_FRNTHOODLIDSTS")
+        "FISKER_BUS1_BCM_RIREDOORSTS")
 
     /** The status reading that shows each climate control's state (ui/ClimateControls.kt). */
     val CLIMATE_STATUS: Map<ClimateControl.Control, String> = mapOf(

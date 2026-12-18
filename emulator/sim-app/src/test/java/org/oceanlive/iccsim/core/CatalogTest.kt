@@ -12,7 +12,7 @@ class CatalogTest {
     private val cat = TestCar.bundled
 
     @Test fun bundledCatalogHasTheWholeList() {
-        assertEquals(1932, cat.props.size)
+        assertEquals(1931, cat.props.size)
         assertEquals(cat.props.size, cat.byId.size)          // no duplicate ids
         assertEquals(cat.props.size, cat.byName.size)        // no duplicate names
     }
