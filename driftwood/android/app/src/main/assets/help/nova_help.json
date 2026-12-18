@@ -1422,9 +1422,9 @@
      "id": "can-i-remove-fisker-s-launcher",
      "title": "Can I remove Fisker's launcher?",
      "lines": [
-      "Yes, on the car's screen, in Settings, Fisker's launcher. Remove takes Fisker's own home app off the screen for the car's user, so only Driftwood is left; Bring back puts it back.",
+      "Yes, on the car's screen, in Settings, Fisker's launcher. Remove hides Fisker's own home app for this profile, so only Driftwood is left; Bring back shows it again.",
       "• You lose what lives in Fisker's app: TomTom navigation and maps, Alexa, and Fisker's phone, contacts and settings screens.",
-      "• It's reversible: the app stays on the screen's system. Bring back (or a factory reset) restores it, and a Fisker system update may too.",
+      "• It's reversible: nothing on the screen's system partition changes and the app's data stays. Bring back (or a factory reset) restores it, and a Fisker system update may too.",
       "• Needs Park, Driftwood as the home screen, and the vehicle data bridge with SH. Restart the screen afterwards to finish."
      ],
      "actions": [

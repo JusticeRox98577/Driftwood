@@ -11,9 +11,13 @@ import android.content.pm.PackageManager
  * and then the command's output lines (an older bridge: "ERR unknown sub SH"). Driftwood only ever sends the two
  * fixed lines of [Command], word for word: nothing is built from input, there is no other way to send "SH", and
  * FiskerLauncherTest checks that no other SH line can be produced anywhere in the app.
- *  - [Command.REMOVE]: "pm uninstall -k --user 0": removed for the car's user only; the app and its data stay on the
- *    screen's system image, so it is reversible.
- *  - [Command.BRING_BACK]: "pm install-existing": puts that same app back.
+ *  - [Command.REMOVE]: "pm hide": hides the app for this profile (Android no longer lists or starts it). Nothing on
+ *    the system partition changes and the app's data stays, so it is reversible.
+ *  - [Command.BRING_BACK]: "pm unhide": shows that same app again.
+ * Checked on the car: run through the bridge (system uid, not shell), an uninstall for the user answers "OK exit=0"
+ * and then a NullPointerException (Android 9's PackageInstallerService gets no caller package for a non-shell uid)
+ * and changes nothing, while "pm hide" works. So "OK exit=0" alone never counts: only pm's own "new hidden state"
+ * line does ([succeeded]), and an exception, "Error" or "Failure" line is shown as a failure.
  * Rules: never on the main thread, only in Park (the head unit's own gear; unknown is not Park), always after a
  * confirmation, and Remove only while Driftwood is the home screen.
  */
@@ -26,11 +30,15 @@ object FiskerLauncher {
 
     /** The only two SH lines Driftwood can send: whole, fixed strings. */
     enum class Command(val line: String) {
-        REMOVE("SH pm uninstall -k --user 0 com.tomtom.ivi.fisker.product.fiskerapp"),
-        BRING_BACK("SH pm install-existing com.tomtom.ivi.fisker.product.fiskerapp"),
+        REMOVE("SH pm hide com.tomtom.ivi.fisker.product.fiskerapp"),
+        BRING_BACK("SH pm unhide com.tomtom.ivi.fisker.product.fiskerapp"),
     }
 
-    enum class State { INSTALLED, REMOVED, UNKNOWN }
+    /**
+     * [REMOVED]: still on the system but hidden for this profile (what Remove does). [UNINSTALLED]: on the system but
+     * uninstalled for this profile, not hidden; "pm unhide" can't bring that back, so it gets no button.
+     */
+    enum class State { INSTALLED, REMOVED, UNINSTALLED, UNKNOWN }
 
     sealed class Outcome {
         data class Done(val command: Command) : Outcome()
@@ -49,13 +57,14 @@ object FiskerLauncher {
     fun commandFor(state: State): Command? = when (state) {
         State.INSTALLED -> Command.REMOVE
         State.REMOVED -> Command.BRING_BACK
-        State.UNKNOWN -> null
+        State.UNINSTALLED, State.UNKNOWN -> null
     }
 
     /** Pure: the status line. */
     fun stateText(state: State): String = when (state) {
         State.INSTALLED -> "Fisker's launcher: installed"
-        State.REMOVED -> "Fisker's launcher: removed"
+        State.REMOVED -> "Fisker's launcher: hidden (removed)"
+        State.UNINSTALLED -> "Fisker's launcher: uninstalled for this profile, not hidden"
         State.UNKNOWN -> "Fisker's launcher: not found on this screen"
     }
 
@@ -94,14 +103,15 @@ object FiskerLauncher {
     /** Pure: what the confirmation says. */
     fun confirmText(c: Command): String = when (c) {
         Command.REMOVE ->
-            "Fisker's home app is removed for the car's user. Driftwood stays the home screen and handles the car's buttons.\n\n" +
+            "Fisker's home app is hidden for this profile: Android stops listing and starting it. Driftwood stays the home " +
+                "screen and handles the car's buttons.\n\n" +
                 "You lose what lives in Fisker's app: TomTom navigation and maps, Alexa, and Fisker's phone, contacts and " +
                 "settings screens.\n\n" +
-                "It's reversible: the app stays on the screen's system, and \"Bring back Fisker's launcher\" (or a factory " +
-                "reset) puts it back. A Fisker system update may bring it back too.\n\n" +
+                "It's reversible: nothing on the screen's system changes and the app's data stays. \"Bring back Fisker's " +
+                "launcher\" (or a factory reset) shows it again, and a Fisker system update may too.\n\n" +
                 "Restart the screen afterwards to finish."
         Command.BRING_BACK ->
-            "Fisker's home app comes back as it was (TomTom navigation and maps, Alexa, Fisker's phone, contacts and settings " +
+            "Fisker's home app is shown again and comes back as it was (TomTom navigation and maps, Alexa, Fisker's phone, contacts and settings " +
                 "screens). Driftwood stays installed.\n\nRestart the screen afterwards to finish."
     }
 
@@ -110,32 +120,53 @@ object FiskerLauncher {
         if (reply == null) return Outcome.BridgeDown
         val lines = reply.map { it.trim() }.filter { it.isNotEmpty() }
         val first = lines.firstOrNull() ?: return Outcome.Other("no response")
-        if (first == "OK exit=0" && lines.drop(1).any { succeeded(c, it) }) return Outcome.Done(c)
         if (noSh(first)) return Outcome.NoSh
+        val out = lines.drop(1)
+        // a failure line wins, whatever the exit code ("OK exit=0" then an exception is a failure)
+        val bad = out.indexOfFirst { failed(it) }
+        if (bad >= 0) {
+            val l = out[bad]
+            // "Exception occurred while executing:" is followed by the exception itself
+            val shown = if (l.startsWith(EXCEPTION_LINE) && bad + 1 < out.size) "$l ${out[bad + 1]}" else l
+            return Outcome.Other("$first · $shown".take(160))
+        }
+        if (first == "OK exit=0" && out.any { succeeded(c, it) }) return Outcome.Done(c)
         val shown = if (lines.size > 1) "$first · ${lines[1]}" else first
         return Outcome.Other(shown.take(160))
     }
 
-    /** What "pm install-existing" prints when it worked (it never prints "Success"). */
-    const val INSTALLED_LINE = "Package $PACKAGE installed for user: 0"
+    /** What "pm hide" / "pm unhide" print when they worked. */
+    const val HIDDEN_LINE = "Package $PACKAGE new hidden state: true"
+    const val SHOWN_LINE = "Package $PACKAGE new hidden state: false"
 
-    /**
-     * Pure: whether output line [line] says [c] worked. "pm uninstall" prints "Success"; "pm install-existing" prints
-     * [INSTALLED_LINE] instead.
-     */
+    /** What pm prints before the exception when a command threw (its exit code can still be 0). */
+    const val EXCEPTION_LINE = "Exception occurred while executing"
+
+    /** Pure: whether output line [line] says [c] worked: pm's own "new hidden state" line, for that command only. */
     fun succeeded(c: Command, line: String): Boolean = when (c) {
-        Command.REMOVE -> line.trim() == "Success"
-        Command.BRING_BACK -> line.trim() == INSTALLED_LINE
+        Command.REMOVE -> line.trim() == HIDDEN_LINE
+        Command.BRING_BACK -> line.trim() == SHOWN_LINE
     }
+
+    /** Pure: whether output line [line] says the command failed ("Exception occurred while executing", "Error", "Failure"). */
+    fun failed(line: String): Boolean {
+        val t = line.trim()
+        return t.startsWith(EXCEPTION_LINE) || t.startsWith("Error") || t.startsWith("Failure")
+    }
+
+    /** An exception's own line, the one after [EXCEPTION_LINE] ("java.lang.NullPointerException: ..."). */
+    private val exceptionClass = Regex("""^(?:java|javax|android|com\.android)\.[\w.$]*(?:Exception|Error)\b""")
 
     /**
      * Pure: whether the reply is complete once [line] (an output line after "OK exit=<n>") has arrived: pm's last
-     * line for either command ("Success", "Failure ...", "Error: ...", [INSTALLED_LINE]). The bridge keeps the
-     * connection open, so the reader stops here instead of waiting for it to close.
+     * line ([HIDDEN_LINE], [SHOWN_LINE], "Failure ...", "Error: ...") or, after [EXCEPTION_LINE], the exception's
+     * own line (so it can be shown; the stack trace after it isn't needed). The bridge keeps the connection open, so
+     * the reader stops here instead of waiting for it to close.
      */
     fun replyEnds(line: String): Boolean {
         val t = line.trim()
-        return t == "Success" || t.startsWith("Failure") || t.startsWith("Error") || t == INSTALLED_LINE
+        return t == HIDDEN_LINE || t == SHOWN_LINE || t.startsWith("Failure") || t.startsWith("Error") ||
+            exceptionClass.containsMatchIn(t)
     }
 
     /** Pure: the older bridge's answer to SH ("ERR unknown sub SH"). */
@@ -149,7 +180,7 @@ object FiskerLauncher {
     /** Pure: what the owner sees after a try. */
     fun message(o: Outcome): String = when (o) {
         is Outcome.Done -> when (o.command) {
-            Command.REMOVE -> "Removed - restart the screen to finish"
+            Command.REMOVE -> "Hidden (removed) - restart the screen to finish"
             Command.BRING_BACK -> "Brought back - restart the screen"
         }
         Outcome.NoSh -> "Your bridge doesn't support this yet (needs a bridge with SH)"
@@ -159,16 +190,28 @@ object FiskerLauncher {
         is Outcome.Other -> o.text
     }
 
-    /** Pure: [ApplicationInfo] flags (null: Android doesn't know the package) as a [State]. */
-    fun stateFromFlags(flags: Int?): State = when {
-        flags == null -> State.UNKNOWN
-        flags and ApplicationInfo.FLAG_INSTALLED != 0 -> State.INSTALLED
-        else -> State.REMOVED
+    /**
+     * Pure: [ApplicationInfo] flags from a normal query ([visible]: null when Android doesn't show the package, as for
+     * a hidden one) and from one that includes uninstalled and hidden packages ([present]) as a [State]: visible and
+     * installed is INSTALLED. A hidden package keeps FLAG_INSTALLED (only the private hidden flag is added), so one
+     * that is invisible to the normal query but still FLAG_INSTALLED is REMOVED (hidden); one whose FLAG_INSTALLED is
+     * clear was uninstalled for this profile (UNINSTALLED: "pm unhide" would print "new hidden state: false" without
+     * bringing it back, so no button); unknown to both, UNKNOWN.
+     */
+    fun stateFromFlags(visible: Int?, present: Int?): State {
+        fun inst(f: Int?) = f != null && f and ApplicationInfo.FLAG_INSTALLED != 0
+        return when {
+            inst(visible) -> State.INSTALLED
+            visible == null && inst(present) -> State.REMOVED
+            visible != null || present != null -> State.UNINSTALLED
+            else -> State.UNKNOWN
+        }
     }
 
     /**
-     * Pure: "pm list packages" output (installed only, [installed]) and the same with -u ([all], removed-but-kept
-     * included) as a [State]; null outputs (ADB didn't answer) give UNKNOWN.
+     * Pure: "pm list packages" output (installed and visible only, [installed]) and the same with -u ([all], hidden
+     * and removed-but-kept included) as a [State]; null outputs (ADB didn't answer) give UNKNOWN. This can't tell
+     * hidden from uninstalled-for-the-user; it only runs when Android's own package list knows nothing.
      */
     fun stateFromPmList(installed: String?, all: String?): State {
         fun has(out: String?) = out?.lines()?.any { it.trim() == "package:$PACKAGE" } == true
@@ -180,16 +223,22 @@ object FiskerLauncher {
     }
 
     /**
-     * Read-only: whether Fisker's app is installed for this user. Android's own package list first (a removed-but-kept
-     * app is still listed with FLAG_INSTALLED off); the car's ADB ("pm list packages") only if Android can't tell.
-     * Off the main thread (the ADB fallback may take seconds).
+     * Read-only: whether Fisker's app is installed and visible for this user. Android's own package list first: a
+     * hidden app is invisible to a normal query but still found with MATCH_UNINSTALLED_PACKAGES (which also finds one
+     * that was uninstalled for the user but kept; FLAG_INSTALLED tells the two apart); the car's ADB ("pm list packages" against "-u") only if Android
+     * can't tell. Off the main thread (the ADB fallback may take seconds).
      */
     fun state(context: Context): State {
-        val flags = runCatching {
-            @Suppress("DEPRECATION")
-            context.packageManager.getApplicationInfo(PACKAGE, PackageManager.MATCH_UNINSTALLED_PACKAGES).flags
+        val pm = context.packageManager
+        val visible = runCatching {
+            pm.getApplicationInfo(PACKAGE, PackageManager.MATCH_DISABLED_COMPONENTS).flags
         }.getOrNull()
-        if (flags != null) return stateFromFlags(flags)
+        val present = runCatching {
+            pm.getApplicationInfo(PACKAGE,
+                PackageManager.MATCH_UNINSTALLED_PACKAGES or PackageManager.MATCH_DISABLED_COMPONENTS).flags
+        }.getOrNull()
+        val s = stateFromFlags(visible, present)
+        if (s != State.UNKNOWN) return s
         val installed = runCatching { LocalAdb.exec("pm list packages --user 0 $PACKAGE", 10_000, waitMs = 5_000) }.getOrNull()
         val all = installed?.let { runCatching { LocalAdb.exec("pm list packages -u --user 0 $PACKAGE", 10_000, waitMs = 5_000) }.getOrNull() }
         return stateFromPmList(installed, all)

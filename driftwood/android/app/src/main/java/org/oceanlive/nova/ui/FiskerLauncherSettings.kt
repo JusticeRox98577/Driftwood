@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 import org.oceanlive.nova.icc.FiskerLauncher
 
 /**
- * Settings, Fisker's launcher (the ICC only): whether Fisker's home app is installed, and one button for the other
+ * Settings, Fisker's launcher (the ICC only): whether Fisker's home app is installed or hidden, and one button for the other
  * state (Remove / Bring back), each behind a confirmation. The work is in icc/FiskerLauncher.kt; the state is read
  * off the main thread, the command is sent off it, and both buttons need the car known to be in Park.
  */
@@ -52,8 +52,8 @@ fun FiskerLauncherSettings() {
     }
     LaunchedEffect(Unit) { refresh() }
 
-    Text("Takes Fisker's own home app off the screen, so only Driftwood is left, or brings it back. Reversible: the app " +
-        "stays on the screen's system. Needs the vehicle data bridge with SH, Park, and Driftwood as the home screen.",
+    Text("Hides Fisker's own home app for this profile, so only Driftwood is left, or brings it back. Reversible: " +
+        "nothing on the screen's system changes. Needs the vehicle data bridge with SH, Park, and Driftwood as the home screen.",
         color = NovaColors.Muted, fontSize = NovaType.Secondary)
     Text(state?.let { FiskerLauncher.stateText(it) } ?: "Fisker's launcher: checking…", fontSize = NovaType.Body,
         modifier = Modifier.padding(top = 8.dp))

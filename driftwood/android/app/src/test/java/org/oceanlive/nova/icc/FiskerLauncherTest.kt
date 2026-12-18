@@ -16,13 +16,14 @@ import java.io.File
 import java.net.ConnectException
 
 class FiskerLauncherTest {
-    private val remove = "SH pm uninstall -k --user 0 com.tomtom.ivi.fisker.product.fiskerapp"
-    private val bringBack = "SH pm install-existing com.tomtom.ivi.fisker.product.fiskerapp"
+    private val remove = "SH pm hide com.tomtom.ivi.fisker.product.fiskerapp"
+    private val bringBack = "SH pm unhide com.tomtom.ivi.fisker.product.fiskerapp"
+    private val hidden = "Package com.tomtom.ivi.fisker.product.fiskerapp new hidden state: true"
+    private val shown = "Package com.tomtom.ivi.fisker.product.fiskerapp new hidden state: false"
     private val sent = mutableListOf<String>()
-    /** What pm really prints: "Success" for uninstall; install-existing prints only the "installed for user" line. */
+    /** What pm really prints (seen on the car): its "new hidden state" line. */
     private var reply: (String) -> List<String> = { line ->
-        if (line == bringBack) listOf("OK exit=0", "Package com.tomtom.ivi.fisker.product.fiskerapp installed for user: 0")
-        else listOf("OK exit=0", "Success")
+        if (line == bringBack) listOf("OK exit=0", shown) else listOf("OK exit=0", hidden)
     }
     private var up = true
     private var gear: Gear? = Gear.P
@@ -79,8 +80,13 @@ class FiskerLauncherTest {
         assertEquals(2, found.size)
         // and the commands themselves, comments included, are written nowhere else
         val anywhere = File("src/main/java").walkTopDown().filter { it.isFile }
-            .filter { f -> f.readText().let { "install-existing" in it || "uninstall -k" in it } }.map { it.name }.toSet()
+            .filter { f -> f.readText().let { "pm hide" in it || "pm unhide" in it } }.map { it.name }.toSet()
         assertEquals(setOf("FiskerLauncher.kt"), anywhere)
+        // the old commands (they did nothing through the bridge on the car) are gone: not in code, not even in comments
+        val old = File("src/main").walkTopDown().filter { it.isFile }
+            .filter { f -> f.readText().let { "install-existing" in it || "uninstall -k" in it } }
+            .map { it.name }.toList()
+        assertEquals(emptyList<String>(), old)
         val bridge = File("src/main/java/org/oceanlive/nova/icc/VhalBridge.kt").readText()
         assertTrue(Regex("""fun fiskerLauncher\(c: FiskerLauncher\.Command\)""").containsMatchIn(bridge))
         assertFalse(Regex("""fun (?:\w*[Ss]hell\w*|sh|SH|sendSh\w*)\(""").containsMatchIn(bridge))
@@ -140,7 +146,7 @@ class FiskerLauncherTest {
     @Test fun slowShDoesNotBlockWrites() {
         val inSh = java.util.concurrent.CountDownLatch(1)
         val release = java.util.concurrent.CountDownLatch(1)
-        reply = { inSh.countDown(); release.await(10, java.util.concurrent.TimeUnit.SECONDS); listOf("OK exit=0", "Success") }
+        reply = { inSh.countDown(); release.await(10, java.util.concurrent.TimeUnit.SECONDS); listOf("OK exit=0", hidden) }
         val t = Thread { VhalBridge.fiskerLauncher(Command.REMOVE) }
         t.start()
         try {
@@ -172,13 +178,19 @@ class FiskerLauncherTest {
     }
 
     @Test fun readsReplyUntilItEndsNotUntilClose() {
-        val installed = FiskerLauncher.INSTALLED_LINE
         // stops at pm's last line without waiting for more (the bridge keeps the connection open)
-        assertEquals(listOf("OK exit=0", "Success") to listOf(VhalBridge.REPLY_TIMEOUT_MS, VhalBridge.REPLY_IDLE_MS),
-            readFrom("OK exit=0", "Success", "never read"))
-        assertEquals(listOf("OK exit=0", installed), readFrom("OK exit=0", installed, "never read").first)
+        assertEquals(listOf("OK exit=0", hidden) to listOf(VhalBridge.REPLY_TIMEOUT_MS, VhalBridge.REPLY_IDLE_MS),
+            readFrom("OK exit=0", hidden, "never read"))
+        assertEquals(listOf("OK exit=0", shown), readFrom("OK exit=0", shown, "never read").first)
         assertEquals(listOf("OK exit=1", "Failure [DELETE_FAILED_INTERNAL_ERROR]"),
             readFrom("OK exit=1", "Failure [DELETE_FAILED_INTERNAL_ERROR]", "never read").first)
+        // pm threw: keeps "Exception occurred..." and the exception's own line, not the stack trace
+        assertEquals(listOf("OK exit=0", "Exception occurred while executing:", npe),
+            readFrom("OK exit=0", "Exception occurred while executing:", npe, "\tat com.android.server.AppOpsService.checkPackage", "never read").first)
+        // "Success" is no longer pm's last line here: read on to the idle end
+        assertFalse(FiskerLauncher.replyEnds("Success"))
+        assertFalse(FiskerLauncher.replyEnds("Exception occurred while executing:"))
+        assertFalse(FiskerLauncher.replyEnds("\tat com.android.server.pm.PackageInstallerService.uninstall(PackageInstallerService.java:1)"))
         // an ERR is one line
         assertEquals(listOf("ERR unknown sub SH"), readFrom("ERR unknown sub SH", "never read").first)
         // a short idle after the first line ends it; so does the close
@@ -200,21 +212,40 @@ class FiskerLauncherTest {
 
     // ---- reply parsing ----
 
+    private val npe = "java.lang.NullPointerException: Attempt to invoke virtual method 'int java.lang.String.hashCode()' on a null object reference"
+
     @Test fun parsesReplies() {
-        assertEquals(Outcome.Done(Command.REMOVE), FiskerLauncher.outcome(Command.REMOVE, listOf("OK exit=0", "Success")))
-        // pm install-existing's real output: no "Success" line
-        val installed = "Package com.tomtom.ivi.fisker.product.fiskerapp installed for user: 0"
-        assertEquals(installed, FiskerLauncher.INSTALLED_LINE)
-        assertEquals(Outcome.Done(Command.BRING_BACK), FiskerLauncher.outcome(Command.BRING_BACK, listOf("OK exit=0\r", "$installed\r")))
+        assertEquals(hidden, FiskerLauncher.HIDDEN_LINE)
+        assertEquals(shown, FiskerLauncher.SHOWN_LINE)
+        assertEquals(Outcome.Done(Command.REMOVE), FiskerLauncher.outcome(Command.REMOVE, listOf("OK exit=0", hidden)))
+        assertEquals(Outcome.Done(Command.BRING_BACK), FiskerLauncher.outcome(Command.BRING_BACK, listOf("OK exit=0\r", "$shown\r")))
         // each command's own success line only
-        assertEquals(Outcome.Other("OK exit=0 · Success"), FiskerLauncher.outcome(Command.BRING_BACK, listOf("OK exit=0", "Success")))
-        assertEquals(Outcome.Other("OK exit=0 · $installed"), FiskerLauncher.outcome(Command.REMOVE, listOf("OK exit=0", installed)))
-        assertTrue(FiskerLauncher.outcome(Command.BRING_BACK, listOf("OK exit=0", "Package com.x installed for user: 0")) is Outcome.Other)
-        assertTrue(FiskerLauncher.outcome(Command.BRING_BACK, listOf("OK exit=1", installed)) is Outcome.Other)
+        assertEquals(Outcome.Other("OK exit=0 · $hidden"), FiskerLauncher.outcome(Command.BRING_BACK, listOf("OK exit=0", hidden)))
+        assertEquals(Outcome.Other("OK exit=0 · $shown"), FiskerLauncher.outcome(Command.REMOVE, listOf("OK exit=0", shown)))
+        assertTrue(FiskerLauncher.outcome(Command.REMOVE, listOf("OK exit=0", "Package com.x new hidden state: true")) is Outcome.Other)
+        assertTrue(FiskerLauncher.outcome(Command.REMOVE, listOf("OK exit=1", hidden)) is Outcome.Other)
+        // "Success" is not a success any more (and an exit code of 0 alone never was)
+        assertTrue(FiskerLauncher.outcome(Command.REMOVE, listOf("OK exit=0", "Success")) is Outcome.Other)
+        // what the car really answered to the uninstall: exit 0, then an exception, and nothing changed
+        val car = listOf("OK exit=0", "Exception occurred while executing:", npe,
+            "\tat com.android.server.AppOpsService.checkPackage(AppOpsService.java:1)",
+            "\tat com.android.server.pm.PackageInstallerService.uninstall(PackageInstallerService.java:1)")
+        val o = FiskerLauncher.outcome(Command.REMOVE, car)
+        assertTrue(o is Outcome.Other)
+        assertTrue((o as Outcome.Other).text, o.text.startsWith("OK exit=0 · Exception occurred while executing: java.lang.NullPointerException"))
+        assertTrue(o.text.length <= 160)
+        // a failure line wins even next to a success line
+        assertTrue(FiskerLauncher.outcome(Command.REMOVE, listOf("OK exit=0", hidden, "Error: something")) is Outcome.Other)
+        assertEquals(Outcome.Other("OK exit=0 · Error: java.lang.SecurityException: denied"),
+            FiskerLauncher.outcome(Command.BRING_BACK, listOf("OK exit=0", "Error: java.lang.SecurityException: denied")))
+        assertEquals(Outcome.Other("OK exit=0 · Exception occurred while executing:"),
+            FiskerLauncher.outcome(Command.REMOVE, listOf("OK exit=0", "Exception occurred while executing:")))
+        assertTrue(FiskerLauncher.failed("Failure [x]"))
+        assertFalse(FiskerLauncher.failed(hidden))
         assertEquals(Outcome.BridgeDown, FiskerLauncher.outcome(Command.REMOVE, null))
         assertEquals(Outcome.NoSh, FiskerLauncher.outcome(Command.REMOVE, listOf("ERR unknown sub SH")))
         assertEquals(Outcome.NoSh, FiskerLauncher.outcome(Command.REMOVE, listOf("ERR: unknown sub sh")))
-        // exit 0 without "Success" isn't done
+        // exit 0 without the hidden-state line isn't done
         assertEquals(Outcome.Other("OK exit=0"), FiskerLauncher.outcome(Command.REMOVE, listOf("OK exit=0")))
         assertEquals(Outcome.Other("OK exit=1 · Failure [DELETE_FAILED_INTERNAL_ERROR]"),
             FiskerLauncher.outcome(Command.REMOVE, listOf("OK exit=1", "Failure [DELETE_FAILED_INTERNAL_ERROR]")))
@@ -226,7 +257,7 @@ class FiskerLauncherTest {
     }
 
     @Test fun messages() {
-        assertEquals("Removed - restart the screen to finish", FiskerLauncher.message(Outcome.Done(Command.REMOVE)))
+        assertEquals("Hidden (removed) - restart the screen to finish", FiskerLauncher.message(Outcome.Done(Command.REMOVE)))
         assertEquals("Brought back - restart the screen", FiskerLauncher.message(Outcome.Done(Command.BRING_BACK)))
         assertEquals("Your bridge doesn't support this yet (needs a bridge with SH)", FiskerLauncher.message(Outcome.NoSh))
         assertEquals("Vehicle data bridge not connected", FiskerLauncher.message(Outcome.BridgeDown))
@@ -258,8 +289,10 @@ class FiskerLauncherTest {
 
     @Test fun confirmationSaysWhatHappens() {
         val t = FiskerLauncher.confirmText(Command.REMOVE)
-        for (w in listOf("TomTom", "Alexa", "phone", "contacts", "settings", "reversible", "Bring back", "factory reset",
-                "system update", "Restart the screen")) assertTrue(w, w in t)
+        for (w in listOf("hidden for this profile", "nothing on the screen's system changes", "TomTom", "Alexa", "phone",
+                "contacts", "settings", "reversible", "Bring back", "factory reset", "system update", "Restart the screen"))
+            assertTrue(w, w in t)
+        assertFalse("uninstall" in t.lowercase())
         assertTrue("Restart the screen" in FiskerLauncher.confirmText(Command.BRING_BACK))
     }
 
@@ -267,7 +300,7 @@ class FiskerLauncherTest {
 
     @Test fun stateTextAndButton() {
         assertEquals("Fisker's launcher: installed", FiskerLauncher.stateText(State.INSTALLED))
-        assertEquals("Fisker's launcher: removed", FiskerLauncher.stateText(State.REMOVED))
+        assertEquals("Fisker's launcher: hidden (removed)", FiskerLauncher.stateText(State.REMOVED))
         assertEquals(Command.REMOVE, FiskerLauncher.commandFor(State.INSTALLED))
         assertEquals(Command.BRING_BACK, FiskerLauncher.commandFor(State.REMOVED))
         assertNull(FiskerLauncher.commandFor(State.UNKNOWN))
@@ -277,9 +310,17 @@ class FiskerLauncherTest {
 
     @Test fun stateFromPackageManagerAndPm() {
         val installed = android.content.pm.ApplicationInfo.FLAG_INSTALLED
-        assertEquals(State.INSTALLED, FiskerLauncher.stateFromFlags(installed or 1))
-        assertEquals(State.REMOVED, FiskerLauncher.stateFromFlags(1))
-        assertEquals(State.UNKNOWN, FiskerLauncher.stateFromFlags(null))
+        assertEquals(State.INSTALLED, FiskerLauncher.stateFromFlags(installed or 1, installed or 1))
+        // hidden: invisible to the normal query, but on the system (a hidden app keeps FLAG_INSTALLED)
+        assertEquals(State.REMOVED, FiskerLauncher.stateFromFlags(null, installed or 1))
+        // uninstalled for the user but kept (FLAG_INSTALLED clear): not hidden, and no button ("pm unhide" can't help)
+        assertEquals(State.UNINSTALLED, FiskerLauncher.stateFromFlags(null, 1))
+        assertEquals(State.UNINSTALLED, FiskerLauncher.stateFromFlags(1, 1))
+        assertEquals(State.UNINSTALLED, FiskerLauncher.stateFromFlags(null, 0))
+        assertNull(FiskerLauncher.commandFor(State.UNINSTALLED))
+        assertEquals("Fisker's launcher: uninstalled for this profile, not hidden",
+            FiskerLauncher.stateText(State.UNINSTALLED))
+        assertEquals(State.UNKNOWN, FiskerLauncher.stateFromFlags(null, null))
         val line = "package:${FiskerLauncher.PACKAGE}"
         assertEquals(State.INSTALLED, FiskerLauncher.stateFromPmList("$line\n", "$line\n"))
         assertEquals(State.REMOVED, FiskerLauncher.stateFromPmList("", "$line\r\n"))
