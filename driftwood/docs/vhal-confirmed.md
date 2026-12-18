@@ -82,6 +82,26 @@ Values: 1 = face, 2 = face and feet, 3 = feet, 4 = feet and windshield, 5 = wind
   (WriteRules enforces both values for every write path).
 - `FISKER_BUS1_ICC_CID_POS_LEARN` (screen calibration) and `CID_ROT_SPEED` are never written.
 
+### Media volume (amplifier)
+
+Fisker's launcher hidden on the owner's car, so nothing overrides the write any more.
+
+| Write | Result |
+|---|---|
+| `SETI FISKER_BUS1_ICC_MAIVOLSET` (557843777, INT) `11`, no marker | `FISKER_BUS1_AMP_MAIVOLSETSTS` (557842824) read 11 within 1 s and stayed (from 10); `10` put it back |
+
+- This is what is heard. Android's `STREAM_MUSIC` (reads 49) does not change the car's volume.
+- The car doesn't report a range. Driftwood sends 0 to 40 only (`WriteRules.VOLUME_RANGE`, every write path), one
+  step per press or repeat from the last `AMP_MAIVOLSETSTS` reading (or the value it just sent, for 2.5 s), any gear,
+  never in Demo (`VhalBridge.writeVolume`, `icc/AmpVolume.kt`). Without the bridge it falls back to Android's volume.
+- Mute (`ICC_MUTECTRL`, above) is unchanged.
+
+### Floating buttons backlight
+
+TODO: the floating buttons' lights (under the climate display) stay off since Fisker's launcher is hidden. The signal
+that lights them is not known; Driftwood sends nothing for it. Next step: watch what Fisker's launcher sends when it
+starts (bridge `WATCH`, or its log) and record it here before anything is written.
+
 ### Hardware keys
 
 CarInputService logs "HK event" and dispatches an Android KeyEvent to the focused window:
@@ -110,6 +130,9 @@ CarInputService logs "HK event" and dispatches an Android KeyEvent to the focuse
 Pattern: climate requests act (fan speed sticks; volume/temperature act then Fisker's app restores its value); body-module
 requests (windows, mirrors, trunk, California mode) are accepted by the VHAL but ignored by the car.
 | `FISKER_BUS1_ICC_MAIVOLSET`, `ICC_DRVRTSET` | volume / temperature | applies for ~0.25 s, then Fisker's app sends its own value back |
+
+2026-12-18: with Fisker's launcher hidden nothing sends its own value back any more, and both writes stick
+(`ICC_DRVRTSET`: "Set temperature" above; `ICC_MAIVOLSET`: "Media volume (amplifier)" above).
 
 ## Windows
 

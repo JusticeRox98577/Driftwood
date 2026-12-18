@@ -14,20 +14,25 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Runs the car's buttons (icc/CarButtons.kt) while Driftwood's service runs on the ICC and the car is on (screens
  * interactive, the head unit's ignition not off): a small poller thread reads the 13 button properties in ONE
- * batched, read-only bridge request per tick (VhalBridge.readBatchInto, prepared once; ~4-5 a second when idle,
+ * batched, read-only bridge request per tick (VhalBridge.readBatchInto, prepared once; ~6-7 a second when idle,
  * ~12 a second for 2 s after any press), and the press logic decides what fires. Without the bridge (every car but
- * the owner's, the car asleep) it backs off to one check every few seconds and does nothing else.
+ * the owner's, the car asleep) it checks again every 0.5-2 s (CarButtons.backoffMs), and at once when any other
+ * bridge call gets an answer, and does nothing else. It starts asking as soon as the service starts.
  *
  * What a press does:
  *  - fan: VhalBridge.writeClimate (ClimateControl's recipe and limits, the same path as the climate strip's buttons),
  *    off the poller thread, one at a time; the result shows on the climate display strip ("Fan 3 of 7").
  *  - temperature: ClimateControl.setTemp (VhalBridge.writeTemp): confirmed in the car, any gear like the fan.
- *  - volume: AudioManager.adjustStreamVolume(STREAM_MUSIC) with Android's volume UI, and the level on the strip.
+ *  - volume: the amplifier's volume (VhalBridge.writeVolume, ICC_MAIVOLSET 0..40, any gear: icc/AmpVolume.kt), one
+ *    step from its last reading (AMP_MAIVOLSETSTS) or the value just sent; "Volume 11" on the strip. Without the
+ *    bridge: Android's media volume (AudioManager, STREAM_MUSIC) as before.
  *  - tracks: Driftwood's own player while it is playing, else a media key to the active media session.
  *  - home: Driftwood's home screen to the front; held: the centre screen turns (ScreenRotator, Park only).
  * The car's key events (volume roller, left scroll wheel, wheel presses: icc/CarKeys.kt) come through [onKey], from
  * Driftwood's activities and the car keys accessibility service, and do the same actions.
- * Nothing here writes anything else, and the reads are only CarButtons.PROPS.
+ * Presses are acted on at once: a held button's repeat is dropped while a write is still in flight, and a repeat that
+ * waited is dropped as stale (CarButtons.admit / stale), so nothing old is ever sent after the owner lets go.
+ * Nothing here writes anything else, and the poller's reads are only CarButtons.PROPS.
  */
 object CarButtonsRunner {
     private const val TAG = "CarButtons"
@@ -38,6 +43,7 @@ object CarButtonsRunner {
     private val engine = CarButtons.Engine()
     /** Climate writes, one at a time and never on the poller (a write takes ~100-200 ms). */
     private val climate = Executors.newSingleThreadExecutor { r -> Thread(r, "car-buttons-climate").apply { isDaemon = true } }
+    /** Presses waiting or running on [climate] (CarButtons.admit). */
     private val queued = AtomicInteger(0)
 
     /** What Settings, Car buttons shows live: the buttons held now (bit i = CarButtons.BUTTONS[i]), the last press. */
@@ -121,6 +127,9 @@ object CarButtonsRunner {
         val c = context.applicationContext
         app = c
         config = load(c)
+        // a "not answering" cached earlier in this process (the bridge was down, then re-started) is not trusted:
+        // the poller's first tick asks the bridge itself
+        runCatching { VhalBridge.recheck() }
         thread = Thread({ loop(c) }, "car-buttons").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1; start() }
     }
 
@@ -156,13 +165,13 @@ object CarButtonsRunner {
                 if (!VhalBridge.available()) {
                     failures++; engine.reset(); publishHeld(0)
                     statusState.value = "Waiting for the vehicle-data bridge"
-                    Thread.sleep(CarButtons.backoffMs(failures)); continue
+                    backOff(failures); continue
                 }
                 val ok = VhalBridge.readBatchInto(batch, replies, raw)
                 if (ok <= 0) {
                     failures++
                     statusState.value = "Bridge not answering"
-                    Thread.sleep(CarButtons.backoffMs(failures)); continue
+                    backOff(failures); continue
                 }
                 if (failures != 0) { failures = 0 }
                 if (statusState.value != "Listening") statusState.value = "Listening"
@@ -187,6 +196,23 @@ object CarButtonsRunner {
         }
     }
 
+    /**
+     * Waits CarButtons.backoffMs([failures]), but stops as soon as another bridge call (the strip, a screen, Check
+     * again) got an answer while the bridge was down: the bridge is back, so the buttons work again at once. If the
+     * bridge was already up (it answers, but every button reads as an error) the full wait runs
+     * (CarButtons.backoffEndsEarly).
+     */
+    private fun backOff(failures: Int) {
+        val until = SystemClock.elapsedRealtime() + CarButtons.backoffMs(failures)
+        val wasUp = VhalBridge.availableCached() == true
+        while (true) {
+            val left = until - SystemClock.elapsedRealtime()
+            if (left <= 0) return
+            Thread.sleep(minOf(left, CarButtons.BACKOFF_SLICE_MS))
+            if (CarButtons.backoffEndsEarly(wasUp, VhalBridge.availableCached())) return
+        }
+    }
+
     private fun publishHeld(bits: Int) { if (heldState.value != bits) heldState.value = bits }
 
     private fun fire(c: Context, b: CarButtons.Button, dir: Int, a: CarButtons.Action, repeat: Boolean) =
@@ -196,8 +222,8 @@ object CarButtonsRunner {
         if (!repeat) lastState.value = "$what: ${a.label}"
         when (a) {
             CarButtons.Action.NOTHING -> {}
-            CarButtons.Action.VOLUME_UP -> volume(c, AudioManager.ADJUST_RAISE)
-            CarButtons.Action.VOLUME_DOWN -> volume(c, AudioManager.ADJUST_LOWER)
+            CarButtons.Action.VOLUME_UP -> volume(+1, repeat)
+            CarButtons.Action.VOLUME_DOWN -> volume(-1, repeat)
             CarButtons.Action.NEXT_TRACK -> media(c, KeyEvent.KEYCODE_MEDIA_NEXT)
             CarButtons.Action.PREVIOUS_TRACK -> media(c, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
             CarButtons.Action.PLAY_PAUSE -> media(c, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
@@ -218,12 +244,56 @@ object CarButtonsRunner {
 
     private fun audio(c: Context) = c.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
-    private fun volume(c: Context, direction: Int) {
-        val am = audio(c) ?: return
-        runCatching { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI) }
-        runCatching {
-            val v = am.getStreamVolume(AudioManager.STREAM_MUSIC); val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            ClimateOverlay.flash("Volume $v of $max", app, refresh = false)
+    @Volatile private var pendingVol: Int? = null
+    @Volatile private var pendingVolAt = 0L
+
+    /**
+     * One volume step ([dir] +1 louder, -1 quieter), shared by every volume action (the volume roller, the left scroll
+     * wheel, the floating buttons' VOLUME actions, the climate strip's speaker): the amplifier's volume through
+     * VhalBridge.writeVolume (any gear, 0..40, one step from the last reading or the value just sent: AmpVolume.plan),
+     * "Volume 11" on the strip. Without the bridge: Android's media volume, as before. [done] gets the new level and
+     * the maximum (worker thread; nulls when nothing is known). [repeat]: a held key's repeat.
+     */
+    fun volume(dir: Int, repeat: Boolean = false, done: (Int?, Int?) -> Unit = { _, _ -> }) = climateTask(repeat) {
+        val c = app
+        if (AmpVolume.fallback(VhalBridge.available())) { androidVolume(c, dir, done); return@climateTask }
+        val now = SystemClock.elapsedRealtime()
+        val pending = pendingVol
+        val fresh = pending != null && now - pendingVolAt in 0..CarButtons.PENDING_MS
+        var current: Int? = null
+        if (!fresh) {
+            val r = runCatching { VhalBridge.read(AmpVolume.STATUS) }.getOrNull()
+            if (r is VhalBridge.Result.Err && r.message == VhalBridge.NOT_AVAILABLE) { androidVolume(c, dir, done); return@climateTask }
+            current = AmpVolume.reading((r as? VhalBridge.Result.Ok)?.value)
+        }
+        val plan = AmpVolume.plan(current, pending, now - pendingVolAt, dir)
+        if (plan !is AmpVolume.Plan.Send) {
+            ClimateOverlay.flash(AmpVolume.note(plan), c, refresh = !repeat)
+            done((plan as? AmpVolume.Plan.AtEnd)?.level ?: (plan as? AmpVolume.Plan.OutOfRange)?.level, AmpVolume.MAX)
+            return@climateTask
+        }
+        val r = VhalBridge.writeVolume(plan.value)
+        when {
+            r is VhalBridge.Result.Err && r.message == VhalBridge.NOT_AVAILABLE -> { pendingVol = null; androidVolume(c, dir, done) }
+            r is VhalBridge.Result.Err -> {
+                pendingVol = null                      // the next step rereads the car
+                ClimateOverlay.flash("Volume: ${r.message}", c, refresh = !repeat)
+                done(null, AmpVolume.MAX)
+            }
+            else -> {
+                pendingVol = plan.value; pendingVolAt = now
+                ClimateOverlay.flash(AmpVolume.note(plan), c, refresh = !repeat)
+                done(plan.value, AmpVolume.MAX)
+            }
+        }
+    }
+
+    /** Android's media volume (no bridge: every car but the owner's), with Android's volume UI and the level shown. */
+    private fun androidVolume(c: Context?, dir: Int, done: (Int?, Int?) -> Unit) {
+        if (c == null) { done(null, null); return }
+        ClimateActions.volume(c, dir) { v, m ->
+            if (v != null) ClimateOverlay.flash(if (m != null) "Volume $v of $m" else "Volume $v", c, refresh = false)
+            done(v, m)
         }
     }
 
@@ -261,10 +331,25 @@ object CarButtonsRunner {
     @Volatile private var syncRead: Boolean? = null
     @Volatile private var syncReadAt = Long.MIN_VALUE / 2
 
-    /** At most two climate changes waiting (a held rocker never piles up writes behind a slow bridge). */
-    private fun climateTask(job: () -> Unit) {
-        if (queued.incrementAndGet() > 2) { queued.decrementAndGet(); return }
-        climate.execute { try { job() } finally { queued.decrementAndGet() } }
+    /**
+     * One climate or volume change, off the caller's thread, one at a time (CarButtons.admit): a held button's repeat
+     * is dropped while another change is in flight, and when its turn comes too late (CarButtons.stale); a first
+     * press may wait behind one. A held rocker never piles up writes behind a slow bridge.
+     */
+    private fun climateTask(repeat: Boolean = false, job: () -> Unit) {
+        while (true) {
+            val n = queued.get()
+            if (!CarButtons.admit(n, repeat)) return
+            if (queued.compareAndSet(n, n + 1)) break
+        }
+        val at = SystemClock.elapsedRealtime()
+        try {
+            climate.execute {
+                try { if (!CarButtons.stale(at, SystemClock.elapsedRealtime(), repeat)) job() }
+                catch (_: Throwable) {}
+                finally { queued.decrementAndGet() }
+            }
+        } catch (e: Throwable) { queued.decrementAndGet() }
     }
 
     /** The climate module's "temperatures linked" reading (LiveCatalog: Temperatures linked). */
@@ -279,7 +364,7 @@ object CarButtonsRunner {
      * both sides when linked. Sent through ClimateControl.setTemp (VhalBridge.writeTemp, any gear, LO..HI).
      * [repeat]: a held rocker's repeat (the linked state isn't reread, the strip isn't reread).
      */
-    fun temp(driverSide: Boolean, dir: Int, repeat: Boolean = false) = climateTask {
+    fun temp(driverSide: Boolean, dir: Int, repeat: Boolean = false) = climateTask(repeat) {
         val now = SystemClock.elapsedRealtime()
         val synced = if (repeat && now - syncReadAt in 0..CarButtons.PENDING_MS) syncRead
             else readDouble(SYNC_STATUS)?.let { it == 1.0 }.also { syncRead = it; syncReadAt = now }
@@ -317,7 +402,7 @@ object CarButtonsRunner {
     }
 
     /** One fan step ([dir] +1 faster, -1 slower), shared by the fan rocker and the climate strip's Air page. */
-    fun fan(dir: Int, repeat: Boolean = false) = climateTask {
+    fun fan(dir: Int, repeat: Boolean = false) = climateTask(repeat) {
         val now = SystemClock.elapsedRealtime()
         val pending = pendingFan
         val fresh = pending != null && now - pendingFanAt in 0..CarButtons.PENDING_MS

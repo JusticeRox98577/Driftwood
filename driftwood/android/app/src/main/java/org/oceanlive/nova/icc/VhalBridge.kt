@@ -50,6 +50,12 @@ object VhalBridge {
     const val PORT = 8899
     const val TIMEOUT_MS = 1500
     const val PROBE_TTL_MS = 30_000L
+    /**
+     * How long a "not answering" is believed: short, so the bridge (re)started (re-injected, the head unit just woke)
+     * is found within ~2 s, not after [PROBE_TTL_MS] (the car's buttons took ~30 s to start working). Asking a bridge
+     * that isn't there is a refused local connection: cheap.
+     */
+    const val PROBE_DOWN_TTL_MS = 2_000L
     /** At most ~20 requests a second, whoever asks. */
     const val MIN_GAP_MS = 50L
     const val NOT_AVAILABLE = "bridge not available"
@@ -140,7 +146,8 @@ object VhalBridge {
      * Three lists: [ALL] (the camera view request, Park only, [write]); the head unit's own commands ([writable], Park
      * only, [writeProp]); and the climate list, any gear: ClimateControl.Control (VhalBridge.writeClimate; airflow mode
      * ICC_DRVRBLOWMODREQ 1..5 added after the in-car test of 2026-12-18) and ClimateControl.Temp ([writeTemp], set
-     * temperatures, confirmed in the car the same day). docs/vhal-confirmed.md has the tests.
+     * temperatures, confirmed in the car the same day), plus the amplifier's media volume ([VOLUME_SET] 0..40,
+     * [writeVolume], confirmed the same day). docs/vhal-confirmed.md has the tests.
      */
     object WriteRules {
         data class Rule(val name: String, val id: Int, val values: Set<Int>)
@@ -193,6 +200,32 @@ object VhalBridge {
          * included): the centre screen's rotator turns only to 0.0 (portrait) or 90.0 (landscape), confirmed by
          * command valid 1, exactly as tested in the car (docs/vhal-confirmed.md, icc/ScreenRotation.kt).
          */
+        // ---- the amplifier's media volume (any gear, like the climate controls) ----
+
+        /**
+         * The car's media volume is the amplifier's: ICC_MAIVOLSET (557843777, INT), read back as AMP_MAIVOLSETSTS
+         * (557842824). Confirmed in the owner's car 2026-12-18 with Fisker's launcher hidden: SETI 10 -> 11 -> 10, the
+         * status followed within 1 s and stayed (docs/vhal-confirmed.md). Android's STREAM_MUSIC doesn't change what
+         * is heard. The car doesn't report a range: Driftwood sends only [VOLUME_RANGE], on every write path.
+         */
+        const val VOLUME_SET = "FISKER_BUS1_ICC_MAIVOLSET"
+        const val VOLUME_STATUS = "FISKER_BUS1_AMP_MAIVOLSETSTS"
+        val VOLUME_RANGE = 0..40
+
+        /** Pure: null when the amplifier volume may be set to [value] now (any gear), otherwise why not. */
+        fun checkVolume(value: Int, demo: Boolean): String? = when {
+            demo -> "not in Demo"
+            value !in VOLUME_RANGE -> "volume $value out of range (${VOLUME_RANGE.first}..${VOLUME_RANGE.last})"
+            !writable(VhalProps.byName.getValue(VOLUME_SET)) -> "not a head-unit command"
+            else -> null
+        }
+
+        /** Pure: the set command for an allowed volume (a global INT: no area). */
+        fun volumeCommand(value: Int): String = "SETI ${VhalProps.byName.getValue(VOLUME_SET).id} $value"
+
+        /** Head-unit commands whose whole-number values are bounded tighter than 0..65535, on every write path. */
+        val RANGES: Map<String, IntRange> = mapOf(VOLUME_SET to VOLUME_RANGE)
+
         val EXACT: Map<String, Set<String>> = mapOf(
             "FISKER_BUS1_ICC_CID_TARGET_POSITION" to setOf("0.0", "90.0"),
             "FISKER_BUS1_ICC_CID_COMMAND_VALID" to setOf("1"),
@@ -209,6 +242,7 @@ object VhalBridge {
                 "F" -> t.toFloatOrNull()?.takeIf { it.isFinite() && it in -100f..1000f }?.toString()
                 else -> null
             } ?: return null
+            RANGES[p.name]?.let { r -> if (v.toIntOrNull()?.let { it in r } != true) return null }
             val exact = EXACT[p.name] ?: return v
             return v.takeIf { it in exact }
         }
@@ -217,6 +251,7 @@ object VhalBridge {
         fun checkProp(p: VhalProps.Prop, raw: String, gear: Gear?): String? {
             if (!writable(p)) return "not a head-unit command Driftwood may set"
             value(p, raw) ?: return EXACT[p.name]?.let { "only ${it.joinToString(" or ")} allowed for ${p.name}" }
+                ?: RANGES[p.name]?.let { "needs a whole number from ${it.first} to ${it.last}" }
                 ?: if (p.t == "F") "needs a number from -100 to 1000" else "needs a whole number from 0 to 65535"
             if (gear != Gear.P) return "only in Park (gear ${gear?.letter ?: "unknown"})"
             return null
@@ -231,8 +266,12 @@ object VhalBridge {
 
     // ---- availability ----
 
-    /** Answers whether the bridge is there, asking it at most once per [ttlMs]. */
-    class Probe(private val ttlMs: Long, private val now: () -> Long, private val check: () -> Boolean) {
+    /**
+     * Answers whether the bridge is there, asking it at most once per [ttlMs] while it answers and once per [downTtlMs]
+     * while it doesn't (so a bridge that comes back is found quickly).
+     */
+    class Probe(private val ttlMs: Long, private val now: () -> Long, private val downTtlMs: Long = ttlMs,
+                private val check: () -> Boolean) {
         /** The last answer and when (null: not asked yet, or forgotten). Read without a lock: [cached] never waits. */
         private class Answer(val value: Boolean, val at: Long)
         @Volatile private var answer: Answer? = null
@@ -249,11 +288,16 @@ object VhalBridge {
                 return v
             }
         }
-        private fun fresh(): Boolean? = answer?.takeIf { now() - it.at < ttlMs }?.value
+        private fun fresh(): Boolean? = answer?.takeIf { now() - it.at < (if (it.value) ttlMs else downTtlMs) }?.value
         /** The last answer without asking (null: not asked yet). Never blocks (safe on the main thread). */
         fun cached(): Boolean? = answer?.value
         /** A request just failed to connect: count the bridge as gone until the next probe. */
         fun down() { answer = Answer(false, now()) }
+        /**
+         * A request just got a reply: the bridge is there. A "down" (or no answer yet) turns "up" at once; an "up" keeps
+         * its time (the bridge is still asked every [ttlMs]).
+         */
+        fun up() { if (answer?.value != true) answer = Answer(true, now()) }
         fun forget() { answer = null }
     }
 
@@ -429,7 +473,7 @@ object VhalBridge {
     /** One SH command at a time; separate from [writeLock] so a slow pm never holds up climate or the car's buttons. */
     private val shLock = Any()
 
-    private fun newProbe() = Probe(PROBE_TTL_MS, { now() }) {
+    private fun newProbe() = Probe(PROBE_TTL_MS, { now() }, PROBE_DOWN_TTL_MS) {
         val wait = pacer.reserve()                  // the probe counts toward the ~20 a second too
         if (wait > 0) sleep(wait)
         val r = runCatching { transport.exchange(probeCommand) }.getOrNull()?.trim()
@@ -457,7 +501,7 @@ object VhalBridge {
         val wait = pacer.reserve()
         if (wait > 0) sleep(wait)
         return try {
-            parse(transport.exchange(line))
+            parse(transport.exchange(line)).also { probe.up() }
         } catch (e: Exception) {
             probe.down()
             Result.Err(NOT_AVAILABLE)
@@ -523,7 +567,7 @@ object VhalBridge {
         val wait = pacer.reserve()                    // one connection: one request toward the ~20 a second
         if (wait > 0) sleep(wait)
         val replies = try {
-            transport.exchangeAll(cmds)
+            transport.exchangeAll(cmds).also { probe.up() }
         } catch (e: Exception) {
             probe.down()
             return props.map { Result.Err(NOT_AVAILABLE) }
@@ -579,6 +623,7 @@ object VhalBridge {
         if (wait > 0) sleep(wait)
         try {
             transport.exchangeInto(batch, replies)
+            probe.up()
         } catch (e: Exception) {
             probe.down()
             return BATCH_NOT_READ
@@ -705,6 +750,27 @@ object VhalBridge {
         val p = VhalProps.byName.getValue(t.prop)
         val r = send(WriteRules.propCommand(p, ClimateControl.tempText(celsius)))
         log("climate ${t.label} temperature=${ClimateControl.tempText(celsius)} -> ${r.text()}")
+        r
+    }
+
+    /**
+     * Sets the car's media volume (the amplifier's, [WriteRules.VOLUME_SET]) to [value]: a single SETI, exactly as
+     * confirmed in the owner's car. Any gear, like the climate controls; never in Demo, never on the main thread, only
+     * [WriteRules.VOLUME_RANGE] ([WriteRules.checkVolume]). Each one is logged.
+     */
+    fun writeVolume(value: Int): Result = synchronized(writeLock) {
+        val why = WriteRules.checkVolume(value, demo())
+        if (why != null) {
+            logOnce("volume:$why", "volume refused: $value: $why")
+            return Result.Err("refused: $why")
+        }
+        if (onMainThread()) {
+            logOnce("main-write", "write refused on the main thread (volume)")
+            return Result.Err("not on the main thread")
+        }
+        if (!available()) return Result.Err(NOT_AVAILABLE)
+        val r = send(WriteRules.volumeCommand(value))
+        log("volume=$value -> ${r.text()}")
         r
     }
 

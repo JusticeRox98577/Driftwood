@@ -241,11 +241,51 @@ class CarButtonsTest {
         assertEquals(DOWN, e.held(Button.FAN.ordinal))                     // still shown as held in Settings
     }
 
+    @Test fun backoffEndsEarlyOnlyWhenTheBridgeCameUp() {
+        // bridge down at the start of the wait, someone else got an answer: stop waiting
+        assertTrue(CarButtons.backoffEndsEarly(wasUp = false, upNow = true))
+        // still down / unknown: keep waiting
+        assertFalse(CarButtons.backoffEndsEarly(wasUp = false, upNow = false))
+        assertFalse(CarButtons.backoffEndsEarly(wasUp = false, upNow = null))
+        // bridge already up (it replied, but every button read ERR): the full back-off runs, no 100 ms busy loop
+        assertFalse(CarButtons.backoffEndsEarly(wasUp = true, upNow = true))
+        assertFalse(CarButtons.backoffEndsEarly(wasUp = true, upNow = false))
+        assertFalse(CarButtons.backoffEndsEarly(wasUp = true, upNow = null))
+        // so with the bridge up and answering errors, re-asks are spaced by backoffMs, never faster than the idle tick
+        for (f in 1..10) assertTrue(CarButtons.backoffMs(f) >= CarButtons.IDLE_TICK_MS)
+    }
+
     @Test fun backoff() {
         assertEquals(CarButtons.TICK_MS, CarButtons.backoffMs(0))
-        assertEquals(1_000L, CarButtons.backoffMs(1))
-        assertEquals(2_000L, CarButtons.backoffMs(2))
-        assertEquals(15_000L, CarButtons.backoffMs(50))
+        assertEquals(500L, CarButtons.backoffMs(1))
+        assertEquals(1_000L, CarButtons.backoffMs(2))
+        assertEquals(2_000L, CarButtons.backoffMs(3))
+        assertEquals(2_000L, CarButtons.backoffMs(4))
+        assertEquals(2_000L, CarButtons.backoffMs(50))
+        assertEquals(2_000L, CarButtons.backoffMs(Int.MAX_VALUE))
+        // a bridge that comes back is used within ~2 s, whatever happened before (was: up to 15 s, plus the 30 s probe)
+        for (f in 0..1000) assertTrue(CarButtons.backoffMs(f) <= CarButtons.BACKOFF_MAX_MS)
+        assertTrue(CarButtons.BACKOFF_MAX_MS <= 2_000)
+        assertTrue(CarButtons.BACKOFF_SLICE_MS <= 150)
+        // worst case from a down bridge to the first tick: the down answer's life plus one back-off
+        assertTrue(VhalBridge.PROBE_DOWN_TTL_MS + CarButtons.BACKOFF_MAX_MS <= 4_000)
+    }
+
+    @Test fun repeatsNeverPileUpBehindAWrite() {
+        assertTrue(CarButtons.admit(0, repeat = true))
+        assertFalse(CarButtons.admit(1, repeat = true))                 // a write in flight: the repeat is dropped
+        assertTrue(CarButtons.admit(0, repeat = false))
+        assertTrue(CarButtons.admit(1, repeat = false))                 // a quick second press still counts
+        assertFalse(CarButtons.admit(CarButtons.MAX_IN_FLIGHT, repeat = false))
+        assertTrue(CarButtons.MAX_IN_FLIGHT <= 2)
+    }
+
+    @Test fun staleRepeatsAreDropped() {
+        assertFalse(CarButtons.stale(1_000, 1_000 + CarButtons.STALE_MS, repeat = true))
+        assertTrue(CarButtons.stale(1_000, 1_001 + CarButtons.STALE_MS, repeat = true))
+        assertFalse(CarButtons.stale(1_000, 60_000, repeat = false))   // a press is never dropped
+        // a press reaches its action within ~150 ms of the poll that saw it: the idle poll is at most that
+        assertTrue(CarButtons.IDLE_TICK_MS in 150..220)
     }
 
     // ---- climate steps ----
@@ -427,7 +467,7 @@ class CarButtonsTest {
         assertEquals(CarButtons.TICK_MS, CarButtons.tickMs(10_000, 10_000))
         assertEquals(CarButtons.TICK_MS, CarButtons.tickMs(11_900, 10_000))
         assertEquals(CarButtons.IDLE_TICK_MS, CarButtons.tickMs(12_100, 10_000))
-        assertTrue(1000.0 / CarButtons.IDLE_TICK_MS in 4.0..5.0)
+        assertTrue(1000.0 / CarButtons.IDLE_TICK_MS in 4.5..7.0)       // ~6-7 a second idle, well under the bridge's 20
     }
 
     @Test fun pollOnlyWhileTheCarIsOn() {

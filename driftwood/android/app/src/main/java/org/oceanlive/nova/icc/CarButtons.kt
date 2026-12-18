@@ -193,8 +193,11 @@ object CarButtons {
 
     /** The poll while a button is (or was just) in use: about 12 a second. */
     const val TICK_MS = 80L
-    /** The poll while nothing is pressed: about 4-5 a second (the bridge's ~20 a second are shared by every screen). */
-    const val IDLE_TICK_MS = 220L
+    /**
+     * The poll while nothing is pressed: about 6-7 a second (the bridge's ~20 a second are shared by every screen), so
+     * a first press is seen within ~150 ms.
+     */
+    const val IDLE_TICK_MS = 150L
     /** After a non-zero reading, the poll stays fast this long. */
     const val ACTIVE_MS = 2_000L
     /** The check while the car is off or its screens are dark (nothing is polled then). */
@@ -312,8 +315,43 @@ object CarButtons {
 
     // ---- poll back-off ----
 
-    /** Pure: how long to wait before asking again after [failures] failed ticks in a row (bridge down): 1 s .. 15 s. */
-    fun backoffMs(failures: Int): Long = if (failures <= 0) TICK_MS else minOf(15_000L, 1_000L shl minOf(failures - 1, 4))
+    /** The longest wait between checks while the bridge is down: a bridge that comes back is used within ~2 s. */
+    const val BACKOFF_MAX_MS = 2_000L
+
+    /**
+     * Pure: how long to wait before asking again after [failures] failed ticks in a row (bridge down): 0.5 s, 1 s,
+     * then [BACKOFF_MAX_MS]. (It was 1 s up to 15 s, and the bridge's "not answering" was believed for 30 s: the
+     * buttons took ~30 s to work after the bridge came up.) The wait ends early once another bridge call gets an
+     * answer (CarButtonsRunner, [BACKOFF_SLICE_MS]).
+     */
+    fun backoffMs(failures: Int): Long = if (failures <= 0) TICK_MS else minOf(BACKOFF_MAX_MS, 500L shl minOf(failures - 1, 3))
+
+    /** While backing off, how often the poller looks whether the bridge answered someone else meanwhile. */
+    const val BACKOFF_SLICE_MS = 100L
+
+    /**
+     * Pure: whether a back-off wait may end early. Only when the bridge was not up as the wait began ([wasUp])
+     * and another bridge call has since got an answer ([upNow]). When the bridge was already up (it replied, but
+     * every button read as an error, e.g. the VHAL still starting), the full wait runs: no 100 ms re-asking loop.
+     */
+    fun backoffEndsEarly(wasUp: Boolean, upNow: Boolean?): Boolean = !wasUp && upNow == true
+
+    // ---- the work a press starts (climate and volume writes, one at a time) ----
+
+    /** At most this many presses waiting or running (a first press waits behind the one running). */
+    const val MAX_IN_FLIGHT = 2
+    /** A repeat that waited longer than this is stale (the owner may have let go): dropped. */
+    const val STALE_MS = 300L
+
+    /**
+     * Pure: whether a press is taken on ([inFlight]: presses waiting or running now). A held button's repeat only while
+     * nothing is in flight (repeats never pile up behind a slow write); a first press while fewer than
+     * [MAX_IN_FLIGHT] are (so a quick second press still counts).
+     */
+    fun admit(inFlight: Int, repeat: Boolean): Boolean = if (repeat) inFlight <= 0 else inFlight < MAX_IN_FLIGHT
+
+    /** Pure: whether a press taken at [queuedAt] is stale when its turn comes at [now] (repeats only: a press is kept). */
+    fun stale(queuedAt: Long, now: Long, repeat: Boolean): Boolean = repeat && now - queuedAt > STALE_MS
 
     // ---- climate targets while a rocker repeats ----
 

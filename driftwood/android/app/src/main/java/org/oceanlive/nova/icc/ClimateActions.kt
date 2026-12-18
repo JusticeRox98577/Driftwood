@@ -41,7 +41,10 @@ object ClimateActions {
         done(runCatching { ClimateControl.setTemp(t, celsius) }.getOrElse { VhalBridge.Result.Err(it.message ?: "failed") })
     }
 
-    /** One media volume step with Android's volume UI; [done] gets the new level and the maximum. */
+    /**
+     * One Android media volume step with Android's volume UI; [done] gets the new level and the maximum. Only the
+     * fallback without the bridge: on the owner's car what is heard is the amplifier's volume (CarButtonsRunner.volume).
+     */
     fun volume(c: Context, dir: Int, done: (Int?, Int?) -> Unit = { _, _ -> }) {
         val am = c.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return done(null, null)
         runCatching {

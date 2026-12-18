@@ -171,6 +171,19 @@ class ClimatePagesTest {
         assertNull(ClimatePages.readings(listOf("x", null, "9", "7"), old).airflow)
     }
 
+    @Test fun volumeIsTheAmplifiers() {
+        assertEquals(VhalBridge.WriteRules.VOLUME_STATUS, ClimatePages.STATUS_PROPS[ClimatePages.VOLUME_INDEX])
+        val raw = listOf("22.0", "32.5", "3", "4", "1", "0", "1", "0", "1", "0", "11")
+        val old = ClimatePages.Readings(volume = 49, volumeMax = 160)
+        val r = ClimatePages.readings(raw, old)
+        assertEquals(11, r.volume); assertEquals(40, r.volumeMax)
+        assertEquals("11", ClimatePages.look(Slot.Volume, r, false).text)
+        assertTrue(ClimatePages.look(Slot.Volume, r, false).description.startsWith("Volume 11 of 40"))
+        // not read: the old value (Android's, without the bridge) stays
+        val r2 = ClimatePages.readings(raw.dropLast(1) + "ERR x", old)
+        assertEquals(49, r2.volume); assertEquals(160, r2.volumeMax)
+    }
+
     @Test fun statusParsing() {
         assertEquals(true, ClimatePages.onOff("1")); assertEquals(false, ClimatePages.onOff(" 0 "))
         assertEquals(true, ClimatePages.onOff("1.0")); assertNull(ClimatePages.onOff(null)); assertNull(ClimatePages.onOff("2"))

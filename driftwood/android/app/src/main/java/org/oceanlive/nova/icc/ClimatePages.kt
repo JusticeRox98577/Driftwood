@@ -164,7 +164,7 @@ object ClimatePages {
             "Fan ${r.fan?.let { if (it == 0) "off" else "$it of 7" } ?: "not known"}. " +
                 if (selected) "Swipe up for faster, down for slower" else "Tap, then swipe up or down")
         Slot.Volume -> Look(r.volume?.toString() ?: "-", if (selected) Tone.ACTIVE else Tone.PLAIN, null,
-            "Media volume ${r.volume?.let { v -> r.volumeMax?.let { "$v of $it" } ?: "$v" } ?: "not known"}. " +
+            "Volume ${r.volume?.let { v -> r.volumeMax?.let { "$v of $it" } ?: "$v" } ?: "not known"}. " +
                 if (selected) "Swipe up for louder, down for quieter" else "Tap, then swipe up or down")
         is Slot.Toggle -> {
             val on = r.toggles[s.control]
@@ -217,19 +217,27 @@ object ClimatePages {
         ClimateControl.AIRFLOW_DRIVER_STATUS,
     ) + listOf(ClimateControl.Control.AC, ClimateControl.Control.AUTO, ClimateControl.Control.RECIRC,
         ClimateControl.Control.FRONT_DEFROST, ClimateControl.Control.REAR_DEFROST, ClimateControl.Control.WHEEL_HEAT)
-        .map { LiveCatalog.CLIMATE_STATUS.getValue(it) }
+        .map { LiveCatalog.CLIMATE_STATUS.getValue(it) } + listOf(VhalBridge.WriteRules.VOLUME_STATUS)
+
+    /** Where the amplifier's volume reading (AMP_MAIVOLSETSTS: what is heard) is in [STATUS_PROPS]. */
+    const val VOLUME_INDEX = 10
 
     /** How often the strip rereads the car while it shows. */
     const val POLL_MS = 2_000L
 
-    /** Pure: the readings from a batch's raw texts (in [STATUS_PROPS] order), keeping [old]'s volume, seats and MAX. */
+    /**
+     * Pure: the readings from a batch's raw texts (in [STATUS_PROPS] order), keeping [old]'s seats and MAX. The volume
+     * is the amplifier's reading (of AmpVolume.MAX) when it was read, else [old]'s (Android's, without the bridge).
+     */
     fun readings(raw: List<String?>, old: Readings): Readings {
         fun at(i: Int) = raw.getOrNull(i)
         val toggles = listOf(ClimateControl.Control.AC, ClimateControl.Control.AUTO, ClimateControl.Control.RECIRC,
             ClimateControl.Control.FRONT_DEFROST, ClimateControl.Control.REAR_DEFROST, ClimateControl.Control.WHEEL_HEAT)
             .mapIndexed { k, c -> c to onOff(at(4 + k)) }.toMap()
+        val amp = AmpVolume.reading(at(VOLUME_INDEX))
         return old.copy(driverT = tempOf(at(0)), passengerT = tempOf(at(1)), fan = intOf(at(2), 0..7),
-            airflow = intOf(at(3), 1..5), toggles = toggles)
+            airflow = intOf(at(3), 1..5), toggles = toggles,
+            volume = amp ?: old.volume, volumeMax = if (amp != null) AmpVolume.MAX else old.volumeMax)
     }
 
     /**

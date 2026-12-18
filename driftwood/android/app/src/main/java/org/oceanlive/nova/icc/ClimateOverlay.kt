@@ -36,7 +36,8 @@ import kotlin.math.abs
  *
  * Every press goes through Driftwood's own confirmed paths: VhalBridge.writeClimate (ClimateControl's list, any gear,
  * never Demo), the set temperatures through ClimateControl.setTemp (VhalBridge.writeTemp) via CarButtonsRunner.temp,
- * the fan via CarButtonsRunner.fan, the media volume through AudioManager, MAX A/C as a macro of those
+ * the fan via CarButtonsRunner.fan, the amplifier's volume via CarButtonsRunner.volume (VhalBridge.writeVolume;
+ * Android's media volume without the bridge), MAX A/C as a macro of those
  * (ClimateActions). The values come from the car's status readings: one batched read-only request every
  * [ClimatePages.POLL_MS] while the strip is up (and the car's buttons and the screen's own reads in between).
  * The windows come from a display context (createDisplayContext) for the climate display.
@@ -137,9 +138,12 @@ object ClimateOverlay {
                         val props = ClimatePages.STATUS_PROPS.mapNotNull { VhalProps.byName[it] }
                         val raw = if (VhalBridge.available()) runCatching { VhalBridge.readBatch(props) }.getOrDefault(emptyList())
                             .map { (it as? VhalBridge.Result.Ok)?.value } else emptyList()
-                        val (vol, max) = ClimateActions.volumeNow(c)
-                        var r = ClimatePages.readings(raw, readings).copy(volume = vol, volumeMax = max,
-                            seats = ClimateActions.seats.value)
+                        var r = ClimatePages.readings(raw, readings).copy(seats = ClimateActions.seats.value)
+                        // what is heard is the amplifier's volume (read above); Android's only without it
+                        if (AmpVolume.reading(raw.getOrNull(ClimatePages.VOLUME_INDEX)) == null) {
+                            val (vol, max) = ClimateActions.volumeNow(c)
+                            r = r.copy(volume = vol, volumeMax = max)
+                        }
                         if (raw.isNotEmpty()) ClimateActions.observe(r)
                         r = r.copy(maxAc = ClimateActions.maxAc.value.engaged)
                         main.post { if (r != readings) { readings = r; strip?.invalidate() } }
@@ -192,12 +196,12 @@ object ClimateOverlay {
     }
 
     private fun step(s: ClimatePages.Slot, dir: Int) {
-        val app = appContext ?: return
+        appContext ?: return
         when (s) {
             is ClimatePages.Slot.Temp -> CarButtonsRunner.temp(s.driver, dir)
             ClimatePages.Slot.Fan -> CarButtonsRunner.fan(dir)
-            ClimatePages.Slot.Volume -> ClimateActions.volume(app, dir) { v, m ->
-                main.post { readings = readings.copy(volume = v, volumeMax = m); strip?.invalidate() }
+            ClimatePages.Slot.Volume -> CarButtonsRunner.volume(dir) { v, m ->
+                if (v != null) main.post { readings = readings.copy(volume = v, volumeMax = m); strip?.invalidate() }
             }
             else -> {}
         }
