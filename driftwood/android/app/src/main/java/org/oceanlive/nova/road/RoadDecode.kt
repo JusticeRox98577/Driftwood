@@ -156,7 +156,7 @@ object RoadDecode {
     const val SIGN_CROSS_LONG_M = 2.0f
     const val SIGN_CROSS_LAT_M = 0.3f
 
-    /** No valid object for this long (with the bridge up): "No vehicles detected". */
+    /** No valid object for this long (with the bridge up): "Driver assist isn't reporting any vehicles". */
     const val EMPTY_AFTER_MS = 3_000L
     /** Reads count as failing after this many errors in a row and this long without any good read. */
     const val FAIL_AFTER_ERRORS = 5
@@ -386,6 +386,19 @@ object RoadDecode {
         lastValidAt == null -> Status.WAITING
         else -> Status.OK
     }
+
+    /** Our speed in m/s from the head unit's km/h (null: unknown or not believable). */
+    fun egoSpeedMps(kmh: Double?): Float? =
+        kmh?.takeIf { it.isFinite() && it >= 0.0 && it < 300.0 }?.let { (it / 3.6).toFloat() }
+
+    /**
+     * Pure: the status the screen shows. The poller's [status] counts every object driver assist reports; when all the
+     * ones there are hidden as roadside clutter (since [onlyClutterSince], [RoadSmoother.onlyClutterSince]) for
+     * [EMPTY_AFTER_MS], nothing is drawn, so it says what it says with no vehicle reported.
+     */
+    fun shownStatus(status: Status, onlyClutterSince: Long?, now: Long): Status =
+        if (status == Status.OK && onlyClutterSince != null && now - onlyClutterSince >= EMPTY_AFTER_MS) Status.NO_OBJECTS
+        else status
 
     /**
      * Pure: whether the Road view's reads are failing (the bridge is up but driver assist's values don't come):

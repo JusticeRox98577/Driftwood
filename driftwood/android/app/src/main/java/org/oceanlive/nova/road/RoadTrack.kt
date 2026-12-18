@@ -64,6 +64,11 @@ object RoadTrack {
         val laneWidthM: Float = RoadDecode.DEFAULT_LANE_WIDTH_M,
         val curvature1pm: Float = 0f,
         val laneCentreM: Float = 0f,
+        /**
+         * The road's right edge in road coordinates (negative: to the right of our lane's centre), when the camera
+         * reports a solid right line (null: not known). Used only to tell roadside clutter ([roadside]).
+         */
+        val rightEdgeM: Float? = null,
     ) {
         fun toRoad(latM: Float, longM: Float): Float = latM - laneCentreM - RoadProjection.bend(curvature1pm, longM)
         /**
@@ -76,12 +81,24 @@ object RoadTrack {
     }
 
     /** The road frame of [lanes] (the lane width as [laneWidth]; our offset only when the camera sees lines). */
-    fun roadFrame(lanes: Lanes?): RoadFrame {
+    fun roadFrame(lanes: Lanes?, rightSolidIsEdge: Boolean = RIGHT_SOLID_IS_EDGE): RoadFrame {
         if (lanes == null) return RoadFrame()
         val centre = if (lanes.valid) (lanes.leftOffsetM - lanes.rightOffsetM) / 2f else 0f
         val c = lanes.curvature1pm.takeIf { it.isFinite() } ?: 0f
-        return RoadFrame(laneWidth(lanes), c, centre.takeIf { it.isFinite() } ?: 0f)
+        // a solid right line is the road's edge (right-hand traffic); in road coordinates it is half our lane's width
+        // to the right of our lane's centre
+        val edge = if (rightSolidIsEdge && lanes.valid && lanes.rightType == LineType.SOLID)
+            (-(lanes.leftOffsetM + lanes.rightOffsetM) / 2f).takeIf { it.isFinite() && it < 0f } else null
+        return RoadFrame(laneWidth(lanes), c, centre.takeIf { it.isFinite() } ?: 0f, edge)
     }
+
+    /**
+     * Whether a solid right lane line is taken as the road's edge (right-hand traffic: beyond it the kerb or shoulder).
+     * Off: in town a solid line often separates driving lanes (a turn lane, a lane by a solid divider, before a stop
+     * line), and a queue of stopped cars in the lane to our right would then be hidden as roadside clutter. Without
+     * it, roadside is only beyond [ROADSIDE_LANES] lane widths. Turn on only once checked on the car.
+     */
+    const val RIGHT_SOLID_IS_EDGE = false
 
     /** The lane width to snap to: the camera's when it sees lanes, else [RoadDecode.DEFAULT_LANE_WIDTH_M]. */
     fun laneWidth(lanes: Lanes?): Float =
@@ -143,6 +160,125 @@ object RoadTrack {
         /** The drawn lateral position: the lane's centre (null before any sample). */
         fun centre(widthM: Float): Float? = lane?.let { laneCentre(it, widthM) }
     }
+
+    // ---- roadside clutter (stationary objects off the road) ----
+    //
+    // Seen on the car 2026-12-18 (in town, at night, cruise off): driver assist forwarded a fire hydrant at the roadside
+    // and it was drawn as a car, while oncoming traffic is not forwarded at all. An object standing still on the ground
+    // (our speed plus its filtered relative speed is about 0) while we drive, and off the road (beyond the next lanes,
+    // or beyond a solid right edge line), is roadside clutter: it is not drawn. A stopped car in a lane still is.
+
+    /** We must be moving at least this fast (m/s) to tell a standing object from one driving along with us. */
+    const val EGO_MOVING_MPS = 3f
+    /** Standing: ground speed under this (m/s) ... */
+    const val STILL_ON_MPS = 2f
+    /** ... and no longer standing once over this (hysteresis). */
+    const val STILL_OFF_MPS = 3.5f
+    /** Only once the filter knows the relative speed this well (sigma, m/s) from at least this many distance samples. */
+    const val STILL_MAX_V_STD_MPS = 2f
+    const val STILL_MIN_UPDATES = 3
+    /** Distance samples in a row that must say "standing" (while we move) before it counts. */
+    const val STILL_CONFIRM = 2
+    /** Off the road: further sideways than this many lane widths from our lane's centre (beyond the next lanes) ... */
+    const val ROADSIDE_LANES = 1.5f
+    /** ... or this far beyond the road's right edge ([RoadFrame.rightEdgeM]). */
+    const val EDGE_MARGIN_M = 0.8f
+
+    /** An object's ground speed along the road: our speed [egoMps] plus its relative speed [vRelMps] (null: ours unknown). */
+    fun groundSpeedMps(egoMps: Float?, vRelMps: Float): Float? =
+        if (egoMps == null || !egoMps.isFinite() || !vRelMps.isFinite()) null else egoMps + vRelMps
+
+    /** Whether lateral [latRoadM] (road coordinates, + = left) is off the road: beyond the next lanes or the right edge. */
+    fun roadside(latRoadM: Float, frame: RoadFrame): Boolean {
+        if (!latRoadM.isFinite()) return false
+        if (abs(latRoadM) > ROADSIDE_LANES * frame.laneWidthM) return true
+        val edge = frame.rightEdgeM ?: return false
+        return latRoadM < edge - EDGE_MARGIN_M
+    }
+
+    /**
+     * Whether one object stands still on the ground (pure, no allocation): fed each distance sample's filter state with
+     * our speed. [on] after [STILL_CONFIRM] well-known samples in a row with ground speed under [STILL_ON_MPS] while we
+     * move at least [EGO_MOVING_MPS]; off again over [STILL_OFF_MPS]. [decided]: it has had [STILL_CONFIRM] well-known
+     * samples while we moved, so it can say either way. Our speed unknown: it forgets everything (the view falls back
+     * to drawing every object).
+     */
+    class Still {
+        var on = false; private set
+        var decided = false; private set
+        private var count = 0
+        private var known = 0
+
+        fun update(egoMps: Float?, vRelMps: Float, vStdMps: Float, updates: Int): Boolean {
+            val g = groundSpeedMps(egoMps, vRelMps)
+            if (g == null) { reset(); return on }
+            if (updates < STILL_MIN_UPDATES || !(vStdMps <= STILL_MAX_V_STD_MPS)) return on
+            val moving = egoMps!! >= EGO_MOVING_MPS
+            if (moving && known < STILL_CONFIRM) { known++; if (known >= STILL_CONFIRM) decided = true }
+            if (on) {
+                if (abs(g) > STILL_OFF_MPS) { on = false; count = 0 }
+            } else if (moving && abs(g) < STILL_ON_MPS) {
+                if (++count >= STILL_CONFIRM) on = true
+            } else if (moving || abs(g) >= STILL_ON_MPS) count = 0
+            return on
+        }
+
+        fun reset() { on = false; decided = false; count = 0; known = 0 }
+    }
+
+    /**
+     * Whether an object is drawn as roadside clutter and so hidden: our speed known, off the road ([roadside]), and
+     * standing ([Still.on]), or not yet [Still.decided] while we drive (so it doesn't flash up as a car first).
+     */
+    fun hideAsClutter(egoMps: Float?, isRoadside: Boolean, still: Still): Boolean {
+        if (egoMps == null || !egoMps.isFinite() || !isRoadside) return false
+        return still.on || (egoMps >= EGO_MOVING_MPS && !still.decided)
+    }
+
+    /**
+     * The class drawn: a standing object off the road ([roadside]) whose class code never said what it is
+     * ([ClassVote.codeSeen] false) stays UNKNOWN, so the length fallback ([RoadDecode.sizeClass]) never turns a
+     * kerbside post into a car (it is normally hidden anyway; this covers it while shown, e.g. debug). In a driving
+     * lane (ours or the next ones: a stopped car ahead or a queue beside us) the class stays as voted.
+     * Trade-off: a standing roadside object inside the next lane's range (a hydrant read 4 m to the side with no
+     * known edge) is drawn by its length, as a car; it can't be told from a stopped car there.
+     */
+    fun drawnClass(voted: ObjClass, codeSeen: Boolean, standing: Boolean, isRoadside: Boolean): ObjClass =
+        if (standing && !codeSeen && isRoadside) ObjClass.UNKNOWN else voted
+
+    // ---- object ids that are not unique ----
+
+    /**
+     * Seen on the car 2026-12-18: slots 1 and 2 both held ID 8 at the same time (different positions), so OBJn_ID is
+     * not always a unique per-object identity. The known ids ([RoadDecode.knownId]) that two of [objects] carry in one
+     * scene while being clearly two objects: both [fresh] (by default: not held, [RoadObject.held]) and further apart
+     * than one object's read scatter ([DUP_SAME_LONG_M], [DUP_SAME_LAT_M]). Empty: none (allocates only when there is
+     * one). Not counted: a slot whose object just moved to another slot re-sends its last id for a while (the id is
+     * read rarely) with its old, held or not newer position, and that move is what the id is for.
+     */
+    fun duplicateIds(objects: List<RoadObject>, fresh: (RoadObject) -> Boolean = { !it.held }): Set<Int> {
+        var out: HashSet<Int>? = null
+        for (i in objects.indices) {
+            val a = objects[i]
+            val id = a.id
+            if (!RoadDecode.knownId(id) || out?.contains(id) == true || !fresh(a)) continue
+            for (j in i + 1 until objects.size) {
+                val b = objects[j]
+                if (b.id != id || !fresh(b)) continue
+                if (abs(a.longM - b.longM) <= DUP_SAME_LONG_M && abs(a.latM - b.latM) <= DUP_SAME_LAT_M) continue
+                (out ?: HashSet<Int>().also { out = it }) += id!!
+                break
+            }
+        }
+        return out ?: emptySet()
+    }
+
+    /** Two objects with one id this close may be one object seen in two slots (a move): not a duplicate. */
+    const val DUP_SAME_LONG_M = 2f
+    const val DUP_SAME_LAT_M = 1.5f
+
+    /** An id seen duplicated is not used for identity for this long afterwards (ms). */
+    const val NON_UNIQUE_ID_MS = 30_000L
 
     // ---- what the filter says about each object ----
 
@@ -283,6 +419,8 @@ object RoadTrack {
         /** The average real length and width (null: none sent yet). */
         var lengthM: Float? = null; private set
         var widthM: Float? = null; private set
+        /** A real class code (not UNKNOWN) has come at least once: the class isn't only guessed from the size. */
+        var codeSeen = false; private set
         private var first = true
 
         /** One real sample: the class [code] decoded and the size, [sizeKnown] when the car sent the length. */
@@ -291,6 +429,7 @@ object RoadTrack {
                 this.lengthM = this.lengthM?.let { it + (lengthM - it) * SIZE_EMA } ?: lengthM
                 if (widthM > 0f && widthM.isFinite()) this.widthM = this.widthM?.let { it + (widthM - it) * SIZE_EMA } ?: widthM
             }
+            if (code != ObjClass.UNKNOWN) codeSeen = true
             val c = if (code != ObjClass.UNKNOWN) code else RoadDecode.sizeClass(this.lengthM, this.widthM)
             for (i in score.indices) score[i] *= CLASS_DECAY
             score[c.ordinal] += if (c == ObjClass.UNKNOWN) UNKNOWN_VOTE else 1f

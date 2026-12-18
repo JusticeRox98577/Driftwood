@@ -350,14 +350,18 @@ object RoadData {
             val status = RoadDecode.sceneStatus(true, false, anyRead, objects.size, lastValidAt, startedAt, n, failing)
             val rate = if (readTimes.size < 2) 0f else readTimes.size * 1000f / RATE_WINDOW_MS
             if (_decoded.value != dec) _decoded.value = dec
+            // our speed: the value Driftwood already holds (no read here)
+            val kmh = runCatching { speedKmh() }.getOrNull()
             val next = RoadScene(status, objects, RoadDecode.decodeLanes(f), RoadDecode.decodeConstruction(f),
-                RoadDecode.decodeGap(f, runCatching { speedKmh() }.getOrNull()), n, rate,
+                RoadDecode.decodeGap(f, kmh), n, rate,
                 accPrimaryId = RoadDecode.accTargetId(f, RoadProps.Scene.ACC_PRIMARY_TARGET),
                 accSecondaryId = RoadDecode.accTargetId(f, RoadProps.Scene.ACC_SECOND_TARGET),
-                accState = RoadDecode.accState(f))
+                accState = RoadDecode.accState(f), egoSpeedMps = RoadDecode.egoSpeedMps(kmh))
             // only a real change is published (the screen recomposes on each), plus about once a second for the rate
+            // and our speed (a speed change alone doesn't publish: at most ~1 Hz, spares the CPU)
             val old = _scene.value
-            if (next.copy(atMs = 0L, readsPerSec = 0f) != old.copy(atMs = 0L, readsPerSec = 0f) || n - lastPublishAt >= REPUBLISH_MS) {
+            if (next.copy(atMs = 0L, readsPerSec = 0f, egoSpeedMps = null) != old.copy(atMs = 0L, readsPerSec = 0f, egoSpeedMps = null) ||
+                n - lastPublishAt >= REPUBLISH_MS) {
                 _scene.value = next
                 lastPublishAt = n
             }
@@ -394,7 +398,9 @@ object RoadData {
         launch = { r -> Thread(r, "RoadData").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start() },
         sleep = { Thread.sleep(it) },
         carOn = { runCatching { org.oceanlive.nova.Hub.state.value.vehicle?.ignition }.getOrNull() },
-        speedKmh = { runCatching { org.oceanlive.nova.Hub.state.value.vehicle?.speedKmh }.getOrNull() },
+        // our speed only while the link is up: on a timeout the last vehicle state is kept, and a stale speed would
+        // hide objects (unknown speed falls back to drawing everything)
+        speedKmh = { runCatching { org.oceanlive.nova.Hub.state.value.takeIf { it.linkUp }?.vehicle?.speedKmh }.getOrNull() },
     )
 
     val scene: StateFlow<RoadScene> get() = engine.scene

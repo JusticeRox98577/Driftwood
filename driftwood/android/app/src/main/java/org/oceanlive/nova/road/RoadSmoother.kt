@@ -24,7 +24,11 @@ import kotlin.math.exp
  *   jumped samples in a row that agree with each other, the slot holds a new object: the track starts again there
  *   (without blinking: it keeps its opacity).
  * - Identity: a known object id ([RoadDecode.knownId]) that changes in a slot starts a new track; the same id
- *   appearing in another slot continues its track there (moved, [movedTracks]).
+ *   appearing in another slot continues its track there (moved, [movedTracks]). An id two slots carry in the same
+ *   scene ([RoadTrack.duplicateIds]; seen on the car) is not an identity: for [RoadTrack.NON_UNIQUE_ID_MS] it neither
+ *   moves a track nor starts a new one, and those slots are tracked by slot and position alone.
+ * - Roadside clutter: with our speed known, an object standing on the ground ([RoadTrack.Still]) off the road
+ *   ([RoadTrack.roadside]) is not drawn ([RoadTrack.hideAsClutter]); a standing object in a lane still is.
  * - Sideways, an object is drawn at its lane's centre ([RoadTrack.LaneSnap], with hysteresis, in road coordinates:
  *   [RoadTrack.RoadFrame], so it follows the curve and our offset as the lane lines do), eased slowly ([TAU_LAT_MS], at
  *   most [MAX_V_LAT] m/s); along the road it follows the filter's estimate more closely ([TAU_LONG_MS]),
@@ -54,6 +58,8 @@ class RoadSmoother {
         val slot: Int, val id: Int?, val confirmed: Boolean, val longM: Float, val vLongMps: Float, val longStdM: Float,
         val latRoadM: Float, val vLatMps: Float, val latStdM: Float, val lane: Int?, val cls: ObjClass, val cutIn: Boolean,
         val longUpdates: Int, val latUpdates: Int,
+        /** Its ground speed along the road (our speed + its relative speed; null: ours unknown), and hidden as roadside clutter. */
+        val groundMps: Float? = null, val clutter: Boolean = false,
     )
 
     private class Track(o: RoadObject, now: Long, road: RoadTrack.RoadFrame, var confirmed: Boolean) {
@@ -72,6 +78,9 @@ class RoadSmoother {
             lat.reset(road.toStraight(o.latM, o.longM), o.latAtMs)
         }
         val cutIn = RoadTrack.CutIn()
+        /** Standing still on the ground (with our speed), and whether it is hidden as roadside clutter right now. */
+        val still = RoadTrack.Still()
+        var hidden = false
         var long = o.longM
         /** The read gap between lateral samples (null: one so far), and how often the poller reads the slot. */
         var latGapMs: Float? = null
@@ -107,6 +116,10 @@ class RoadSmoother {
     private var accTargetId: Int? = null
     private var lastFrame: Long? = null
     private var road = RoadTrack.RoadFrame()
+    /** Our speed (m/s; null: unknown) as of the last [update]. */
+    private var egoMps: Float? = null
+    /** Ids seen duplicated in one scene, and when last (not used for identity for [RoadTrack.NON_UNIQUE_ID_MS]). */
+    private val nonUniqueAt = HashMap<Int, Long>()
 
     /** Samples ignored as impossible jumps so far (debug, tests), and those of them only the filter's gate caught. */
     var rejectedJumps = 0; private set
@@ -117,6 +130,11 @@ class RoadSmoother {
     var laneJumps = 0; private set
     /** The lead car's slot in the last frame (null: none), for the debug panel. */
     var leadSlot: Int? = null; private set
+    /**
+     * Since when every confirmed object is hidden as roadside clutter (at least one, none drawn); null otherwise. The
+     * screen then says what it says with nothing reported ([RoadDecode.shownStatus]).
+     */
+    var onlyClutterSince: Long? = null; private set
 
     /** [update] on a straight road, centred in our lane, with lanes [laneWidthM] wide. */
     fun update(objects: List<RoadObject>, nowMs: Long, laneWidthM: Float = RoadDecode.DEFAULT_LANE_WIDTH_M) =
@@ -126,17 +144,24 @@ class RoadSmoother {
      * The latest objects (a scene's), at [nowMs], with the road to snap to ([RoadTrack.roadFrame] of the scene's lanes).
      * Slots not in [objects] fade out.
      */
-    fun update(objects: List<RoadObject>, nowMs: Long, frame: RoadTrack.RoadFrame, accTargetId: Int? = null) {
+    fun update(objects: List<RoadObject>, nowMs: Long, frame: RoadTrack.RoadFrame, accTargetId: Int? = null,
+               egoSpeedMps: Float? = null) {
         reframe(road, frame)
         road = frame
         this.accTargetId = accTargetId
+        egoMps = egoSpeedMps?.takeIf { it.isFinite() }
+        // an id two slots carry at once (both live: not held, with a recent real sample; and apart): not an identity
+        // for a while. "Recent", not "newer than its track": the poller reads one property at a time, so one update
+        // brings a new sample for one slot at most, while the other slot's is a little older but just as live.
+        for (id in RoadTrack.duplicateIds(objects) { o -> live(o, nowMs) }) nonUniqueAt[id] = nowMs
+        if (nonUniqueAt.isNotEmpty()) nonUniqueAt.values.removeAll { nowMs - it >= RoadTrack.NON_UNIQUE_ID_MS }
         val laneW = frame.laneWidthM
         moveByIdentity(objects)
         val seen = HashSet<Int>()
         for (o in objects) {
             seen += o.slot
             val t = tracks[o.slot]
-            if (t == null || (RoadDecode.knownId(o.id) && RoadDecode.knownId(t.id) && o.id != t.id)) {
+            if (t == null || (identity(o.id) && identity(t.id) && o.id != t.id)) {
                 // a new object: a candidate until a second real sample agrees (a held one is never a new object, nor
                 // a sample already too old to be confirmed)
                 if (!o.held && nowMs - maxOf(o.longAtMs, o.latAtMs) <= candidateAfterMs(o.posPeriodMs))
@@ -185,6 +210,8 @@ class RoadSmoother {
             if (newLong) {
                 t.kf.long.update(o.longM, o.longAtMs)
                 t.sampleLong = o.longM; t.longAt = o.longAtMs
+                val kl = t.kf.long
+                t.still.update(egoMps, kl.v, kl.vStd, kl.updates)
             }
             if (newLat) {
                 val g = (o.latAtMs - t.latAt).toFloat()
@@ -204,7 +231,8 @@ class RoadSmoother {
             if (gap > 0f) t.gapMs = t.gapMs?.let { it + (gap - it) * GAP_EMA } ?: gap
             t.lastRealAt = at
             t.samples++
-            t.id = o.id ?: t.id
+            // a duplicated id says nothing about which object this is: the track keeps the one it had
+            if (o.id == null || identity(o.id)) t.id = o.id ?: t.id
             if (!t.confirmed && t.samples >= CONFIRM_SAMPLES) {
                 // shown from now on: in place at its latest sample, fading in
                 t.confirmed = true
@@ -214,7 +242,32 @@ class RoadSmoother {
             }
         }
         for ((slot, t) in tracks) if (slot !in seen) t.present = false
+        if (egoMps == null) for (t in tracks.values) t.still.reset()
+        refreshHidden(nowMs)
     }
+
+    /** Whether [o] is a live object in this scene: not held, and its latest real sample recent for its slot's reads. */
+    private fun live(o: RoadObject, nowMs: Long): Boolean =
+        !o.held && nowMs - maxOf(o.longAtMs, o.latAtMs) <= candidateAfterMs(o.posPeriodMs)
+
+    /** Whether [id] identifies one object: known, and not seen on two slots at once lately. */
+    private fun identity(id: Int?): Boolean = RoadDecode.knownId(id) && id !in nonUniqueAt
+
+    /** Each track's [Track.hidden] as roadside clutter, and [onlyClutterSince]. */
+    private fun refreshHidden(nowMs: Long) {
+        var anyShown = false
+        var anyHidden = false
+        for (t in tracks.values) {
+            t.hidden = RoadTrack.hideAsClutter(egoMps, RoadTrack.roadside(latRoad(t), road), t.still)
+            if (!t.confirmed || !t.present) continue
+            if (t.hidden) anyHidden = true else anyShown = true
+        }
+        onlyClutterSince = if (anyHidden && !anyShown) onlyClutterSince ?: nowMs else null
+    }
+
+    /** The track's filtered lateral in road coordinates (its latest sample before the filter has one). */
+    private fun latRoad(t: Track): Float =
+        if (t.kf.lat.ready) t.kf.lat.x - road.laneCentreM else road.toRoad(t.sampleLat, t.sampleLong)
 
     /**
      * Our offset in the lane changed from [old] to [new] (a new lane reading): the lateral filters don't see it (they run
@@ -247,7 +300,7 @@ class RoadSmoother {
         var moves: ArrayList<Pair<Int, Int>>? = null
         for (o in objects) {
             val id = o.id
-            if (!RoadDecode.knownId(id)) continue
+            if (!identity(id)) continue
             val here = tracks[o.slot]
             if (here != null && here.id == id && here.confirmed) continue
             var from = -1
@@ -299,6 +352,13 @@ class RoadSmoother {
                 if (!t.present || sinceReal > candidateAfterMs(t.posPeriod)) gone += slot
                 continue
             }
+            if (t.hidden) {
+                // roadside clutter: not drawn (and faded in afresh should it turn out to be a road user after all);
+                // forgotten as any other once nothing real comes
+                t.alpha = 0f
+                if (!t.present || sinceReal > staleAfter(t)) gone += slot
+                continue
+            }
             val frozen = frozen(t, nowMs)
             if (!frozen) {
                 t.lane.tick(nowMs)
@@ -325,10 +385,13 @@ class RoadSmoother {
             val kl = t.kf.long
             val rel = if (frozen) null else RoadTrack.relSpeedKmh(kl.v, kl.vStd, kl.updates)
             val ttr = if (frozen) null else RoadTrack.timeToReach(kl.at(nowMs, EXTRAPOLATE_MS), kl.v, kl.vStd, kl.updates)
-            out += Shown(slot, t.id, t.long, t.drawLat, t.width, t.length, t.height, t.cls, t.heading, t.brake, t.alpha,
+            val cls = RoadTrack.drawnClass(t.cls, t.classVote.codeSeen, egoMps != null && t.still.on,
+                RoadTrack.roadside(latRoad(t), road))
+            out += Shown(slot, t.id, t.long, t.drawLat, t.width, t.length, t.height, cls, t.heading, t.brake, t.alpha,
                 lane, rel, ttr, t.cutIn.on && !frozen, frozen = frozen)
         }
         gone.forEach { tracks.remove(it) }
+        refreshHidden(nowMs)
         out.sortWith(FAR_TO_NEAR)
         val lead = leadHold.update(out, accTargetId, nowMs)
         leadSlot = lead?.let { out[it].slot }
@@ -340,7 +403,7 @@ class RoadSmoother {
     fun debugTracks(): List<TrackDebug> = tracks.entries.sortedBy { it.key }.map { (slot, t) ->
         val kl = t.kf.long; val ka = t.kf.lat
         TrackDebug(slot, t.id, t.confirmed, kl.x, kl.v, kl.xStd, ka.x - road.laneCentreM, ka.v, ka.xStd, t.lane.lane, t.cls, t.cutIn.on,
-            kl.updates, ka.updates)
+            kl.updates, ka.updates, RoadTrack.groundSpeedMps(egoMps, kl.v), t.hidden)
     }
 
     /** Held by the poller, gone from the scene, or nothing new for longer than its reads usually take: stays still. */
@@ -360,10 +423,15 @@ class RoadSmoother {
     fun candidateAfterMs(posPeriodMs: Long?): Long =
         posPeriodMs?.let { (it * CANDIDATE_GAPS).toLong().coerceIn(STALE_MS, CANDIDATE_MAX_MS) } ?: STALE_MAX_MS
 
-    /** Whether anything is still moving or fading (the screen keeps drawing frames while it is). */
-    fun busy(): Boolean = tracks.isNotEmpty()
+    /**
+     * Whether anything is still moving or fading (the screen keeps drawing frames while it is). Hidden roadside clutter
+     * alone isn't: nothing of it is drawn, and new data redraws anyway (spares the head unit's CPU).
+     */
+    fun busy(): Boolean = tracks.values.any { !(it.confirmed && it.hidden) }
 
-    fun clear() { tracks.clear(); lastFrame = null; leadSlot = null; leadHold.clear() }
+    fun clear() {
+        tracks.clear(); lastFrame = null; leadSlot = null; leadHold.clear(); nonUniqueAt.clear(); onlyClutterSince = null
+    }
 
     companion object {
         const val TAU_LONG_MS = 200f

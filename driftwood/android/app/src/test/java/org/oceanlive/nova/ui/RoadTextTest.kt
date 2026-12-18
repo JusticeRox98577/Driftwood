@@ -33,9 +33,23 @@ class RoadTextTest {
         assertEquals("Driver assist data unavailable", RoadText.status(Status.READS_FAILING))
         assertNull(RoadText.status(Status.OK))
         val none = RoadText.statusLine(Status.NO_OBJECTS, AccState.ON)!!
-        assertEquals("No vehicles detected", none.text)
+        // nothing reported is not an empty road: the car shares only a few vehicles (seen on the car)
+        assertEquals("Driver assist isn't reporting any vehicles", none.text)
+        assertEquals("The car only shares a few vehicles, mostly ahead of you in your direction", none.note)
+        assertEquals("No vehicles reported", none.short)
         assertTrue(none.quiet)
         assertNull(none.hint)
+        assertEquals(RoadText.SHARES_FEW, RoadText.statusLine(Status.NO_OBJECTS, AccState.OFF)!!.note)
+        for (st in Status.entries) {
+            val l = RoadText.statusLine(st) ?: continue
+            // no line says or implies the road is empty
+            for (t in listOfNotNull(l.text, l.short, l.note, l.hint)) {
+                assertFalse(t, t.contains("No vehicles detected"))
+                assertFalse(t, t.contains("detected", ignoreCase = true))
+            }
+        }
+        assertNull(RoadText.statusLine(Status.NO_BRIDGE)!!.note)
+        assertEquals("Vehicle data bridge not connected", RoadText.statusLine(Status.NO_BRIDGE)!!.short)
         assertEquals(RoadText.ACC_HINT, RoadText.statusLine(Status.NO_OBJECTS, AccState.OFF)!!.hint)
         assertEquals("Vehicles show best with adaptive cruise on", RoadText.ACC_HINT)
         assertNull(RoadText.statusLine(Status.NO_OBJECTS)!!.hint)                // state unknown: no hint
@@ -95,5 +109,9 @@ class RoadTextTest {
         val line = RoadText.trackLine(org.oceanlive.nova.road.RoadSmoother.TrackDebug(2, 17, true, 24.1f, -2f, .4f, .2f, 0f,
             .7f, 0, org.oceanlive.nova.road.ObjClass.CAR, false, 6, 6))
         assertTrue(line, line.startsWith("slot 2 id 17: long 24.1 m") && line.contains("lane 0"))
+        assertFalse(line, line.contains("ground") || line.contains("roadside"))
+        val clutter = RoadText.trackLine(org.oceanlive.nova.road.RoadSmoother.TrackDebug(3, 8, true, 51f, -13.9f, .4f, -6f, 0f,
+            .7f, -2, org.oceanlive.nova.road.ObjClass.UNKNOWN, false, 6, 6, groundMps = 0.1f, clutter = true))
+        assertTrue(clutter, clutter.contains("ground 0.1 m/s") && clutter.contains("roadside, hidden"))
     }
 }

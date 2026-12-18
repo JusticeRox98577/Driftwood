@@ -100,6 +100,11 @@ data class RoadScene(
     val accPrimaryId: Int? = null,
     val accSecondaryId: Int? = null,
     val accState: AccState = AccState.UNKNOWN,
+    /**
+     * Our own speed (m/s; null: unknown), from the value Driftwood already has (the head unit's vehicle speed: no
+     * extra read). Refreshed with the scene, about once a second; it tells standing roadside objects from road users.
+     */
+    val egoSpeedMps: Float? = null,
 ) {
     companion object {
         val EMPTY = RoadScene(Status.WAITING)

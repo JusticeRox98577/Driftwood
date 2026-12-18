@@ -91,20 +91,33 @@ object RoadText {
     const val TITLE = "Road view"
     const val SUBTITLE = "What driver assist sees. For information only."
 
-    /** The line over the road: [quiet] ones are drawn small and muted; [hint] a second, smaller line. */
-    data class StatusLine(val text: String, val quiet: Boolean = false, val hint: String? = null)
+    /**
+     * The line over the road: [quiet] ones are drawn small and muted; [note] and [hint] smaller lines under it (the
+     * note first). [short]: the text for the small Home card.
+     */
+    data class StatusLine(val text: String, val quiet: Boolean = false, val hint: String? = null, val note: String? = null,
+                          val short: String = text)
 
     const val ACC_HINT = "Vehicles show best with adaptive cruise on"
+    /**
+     * Nothing reported is not an empty road: seen on the car 2026-12-18, driver assist forwards only a few objects
+     * (mostly ahead, going our way; oncoming traffic never), the more so with the cruise off.
+     */
+    const val NONE_REPORTED = "Driver assist isn't reporting any vehicles"
+    const val NONE_REPORTED_SHORT = "No vehicles reported"
+    const val SHARES_FEW = "The car only shares a few vehicles, mostly ahead of you in your direction"
 
     /**
      * The honest line over the road for [s] (null: nothing to say): the bridge missing, the reads failing, or quietly
-     * "No vehicles detected" (with the cruise hint when [acc] reads off, [RoadDecode.accHint]).
+     * that driver assist reports no vehicle ([NONE_REPORTED], never that the road is empty), with what the car shares
+     * ([SHARES_FEW]) and the cruise hint when [acc] reads off ([RoadDecode.accHint]).
      */
     fun statusLine(s: Status, acc: AccState = AccState.UNKNOWN): StatusLine? = when (s) {
         Status.NO_BRIDGE -> StatusLine("Vehicle data bridge not connected")
         Status.READS_FAILING -> StatusLine("Driver assist data unavailable")
         Status.WAITING -> StatusLine("Connecting to driver assist\u2026", quiet = true)
-        Status.NO_OBJECTS -> StatusLine("No vehicles detected", quiet = true, hint = if (RoadDecode.accHint(s, acc)) ACC_HINT else null)
+        Status.NO_OBJECTS -> StatusLine(NONE_REPORTED, quiet = true, hint = if (RoadDecode.accHint(s, acc)) ACC_HINT else null,
+            note = SHARES_FEW, short = NONE_REPORTED_SHORT)
         Status.PAUSED -> StatusLine("Road view resumes when the car is on")
         Status.OK -> null
     }
@@ -183,7 +196,8 @@ object RoadText {
         fun f(v: Float, n: Int = 1) = "%.${n}f".format(java.util.Locale.ROOT, v)
         return "slot ${d.slot} id ${d.id ?: "-"}${if (d.confirmed) "" else " (candidate)"}: long ${f(d.longM)} m \u00b1${f(d.longStdM)}" +
             " v ${f(d.vLongMps)} m/s (${d.longUpdates}) \u00b7 lat ${f(d.latRoadM)} m \u00b1${f(d.latStdM)} v ${f(d.vLatMps, 2)} m/s" +
-            " (${d.latUpdates}) \u00b7 lane ${d.lane ?: "-"} \u00b7 ${d.cls}${if (d.cutIn) " \u00b7 cutting in" else ""}"
+            " (${d.latUpdates}) \u00b7 lane ${d.lane ?: "-"} \u00b7 ${d.cls}${if (d.cutIn) " \u00b7 cutting in" else ""}" +
+            (d.groundMps?.let { " \u00b7 ground ${f(it)} m/s" } ?: "") + (if (d.clutter) " \u00b7 roadside, hidden" else "")
     }
 
     /**
@@ -258,6 +272,7 @@ fun RoadScreen(previewScene: RoadScene? = null) {
     }
     if (rec != null) DisposableEffect(Unit) { onDispose { rec.stop() } }
     val smoother = remember { RoadSmoother() }
+    val status = rememberShownStatus(scene, smoother, live)
     Column(Modifier.fillMaxSize().glass().padding(horizontal = 24.dp, vertical = 18.dp)) {
         Row(
             Modifier.combinedClickable(onClick = {}, onLongClick = {
@@ -273,11 +288,13 @@ fun RoadScreen(previewScene: RoadScene? = null) {
             modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             RoadCanvas(scene, Modifier.fillMaxSize(), compact = false, preview = previewScene != null, smoother = smoother)
-            RoadText.statusLine(scene.status, scene.accState)?.let { line ->
+            RoadText.statusLine(status, scene.accState)?.let { line ->
                 Column(Modifier.align(Alignment.TopCenter).padding(top = 48.dp, start = 24.dp, end = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(line.text, fontFamily = Body, fontSize = if (line.quiet) NovaType.Caption else NovaType.Body,
                         color = if (line.quiet) NovaColors.Muted.copy(alpha = .75f) else NovaColors.Muted, textAlign = TextAlign.Center)
+                    line.note?.let { Text(it, fontFamily = Body, fontSize = NovaType.Caption, color = NovaColors.Muted.copy(alpha = .55f),
+                        textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
                     line.hint?.let { Text(it, fontFamily = Body, fontSize = NovaType.Caption, color = NovaColors.Muted.copy(alpha = .6f),
                         textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
                 }
@@ -301,20 +318,40 @@ private fun BetaPill() {
 fun RoadCard(modifier: Modifier = Modifier, previewScene: RoadScene? = null) {
     val scene = rememberRoadScene(previewScene)
     val open = LocalOpenTab.current
+    val smoother = remember { RoadSmoother() }
+    val status = rememberShownStatus(scene, smoother, previewScene == null && !LocalInspectionMode.current)
     Box(modifier.glass().clickable { open(Tab.ROAD) }.semantics { contentDescription = "Road view, beta. Opens the Road page" }) {
-        RoadCanvas(scene, Modifier.fillMaxSize().padding(8.dp), compact = true, preview = previewScene != null)
+        RoadCanvas(scene, Modifier.fillMaxSize().padding(8.dp), compact = true, preview = previewScene != null, smoother = smoother)
         Row(Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(RoadText.TITLE, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Label, color = NovaColors.Ink)
             BetaPill()
         }
-        RoadText.statusLine(scene.status, scene.accState)?.let { line ->
-            Text(line.text, fontFamily = Body, fontSize = NovaType.Caption,
+        RoadText.statusLine(status, scene.accState)?.let { line ->
+            Text(line.short, fontFamily = Body, fontSize = NovaType.Caption,
                 color = if (line.quiet) NovaColors.Muted.copy(alpha = .75f) else NovaColors.Muted,
                 modifier = Modifier.align(Alignment.TopEnd).padding(end = 18.dp, top = 14.dp))
         }
     }
 }
+
+/**
+ * The status the screen shows ([RoadDecode.shownStatus]): the scene's, or "none reported" while every object driver
+ * assist reports is hidden as roadside clutter. Checked twice a second; recomposes only when that changes.
+ */
+@Composable
+private fun rememberShownStatus(scene: RoadScene, smoother: RoadSmoother, live: Boolean): Status {
+    var onlyClutter by remember { mutableStateOf(false) }
+    if (live) LaunchedEffect(smoother) {
+        while (true) {
+            onlyClutter = RoadDecode.shownStatus(Status.OK, smoother.onlyClutterSince, RoadData.now()) == Status.NO_OBJECTS
+            delay(STATUS_CHECK_MS)
+        }
+    }
+    return if (onlyClutter && scene.status == Status.OK) Status.NO_OBJECTS else scene.status
+}
+
+private const val STATUS_CHECK_MS = 500L
 
 /**
  * The road itself. Positions are smoothed between samples ([RoadSmoother]); frames are drawn (at most ~30 a second)
@@ -330,12 +367,13 @@ fun RoadCanvas(scene: RoadScene, modifier: Modifier = Modifier, compact: Boolean
     if (!still) {
         val objects = rememberUpdatedState(scene.objects)
         val target = rememberUpdatedState(scene.accPrimaryId)
+        val ego = rememberUpdatedState(scene.egoSpeedMps)
         // the road to snap to: lane width, curve and our offset in the lane, as the lane lines are drawn
         val road = rememberUpdatedState(org.oceanlive.nova.road.RoadTrack.roadFrame(scene.lanes))
         LaunchedEffect(smoother) {
             // new samples go to the smoother off the composition, once per change of the objects
             snapshotFlow { objects.value }.collect { list ->
-                smoother.update(list, RoadData.now(), road.value, target.value)
+                smoother.update(list, RoadData.now(), road.value, target.value, ego.value)
                 frameAt.longValue = RoadData.now()
             }
         }
@@ -463,7 +501,7 @@ private const val FRAME_MS = 33L
 private const val IDLE_CHECK_MS = 100L
 
 private fun roadDescription(s: RoadScene): String =
-    RoadText.statusLine(s.status, s.accState)?.let { l -> l.text + (l.hint?.let { ". $it" } ?: "") }
+    RoadText.statusLine(s.status, s.accState)?.let { l -> l.text + (l.note?.let { ". $it" } ?: "") + (l.hint?.let { ". $it" } ?: "") }
         ?: "${s.objects.size} road users around the car"
 
 /** A path around the road between [leftM] (to the left) and [rightM] (to the right), bending with [c]. */
