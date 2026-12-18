@@ -87,6 +87,14 @@ class RoadDecodeTest {
         assertNull(o.heightM)
     }
 
+    /** Values read from the car (2026-12-18): a real object, CONF level 1, class 0, width 1.0, sign 1. */
+    @Test fun aRealObjectFromTheCarIsDrawn() {
+        val o = decode(slot(long = "26.0", lat = "2.0", longSign = "1", latSign = "1", width = "1.0", length = null,
+            conf = "1", cls = "0")).obj
+        assertNotNull(o)
+        assertNotNull(decode(slot(long = "51.0", lat = "5.0", conf = "1", cls = "0", width = "1.0")).obj)
+    }
+
     @Test fun confidence() {
         assertNull(decode(slot(conf = "20")).obj)                 // 20 %
         assertEquals("low confidence (20%)", decode(slot(conf = "20")).reason)
@@ -95,7 +103,7 @@ class RoadDecodeTest {
         assertNotNull(decode(slot(conf = "0")).obj)               // 0: not given
         assertEquals(100, RoadDecode.confPct(7))                  // a small scale: 0..7
         assertEquals(42, RoadDecode.confPct(3))
-        assertNull(decode(slot(conf = "2")).obj)                  // 2 of 7: 28 %
+        assertNotNull(decode(slot(conf = "2")).obj)               // a small level counts as detected (seen on the car)
         assertEquals(100, RoadDecode.confPct(250))
         assertNull(RoadDecode.confPct(-1))
     }

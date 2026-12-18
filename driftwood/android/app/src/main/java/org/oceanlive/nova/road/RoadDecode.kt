@@ -53,6 +53,11 @@ object RoadDecode {
     const val CONF_ZERO_MEANS_UNKNOWN = true // ASSUMPTION (unverified on the car)
     /** Objects below this confidence are not drawn. A missing confidence doesn't veto. */
     const val MIN_CONF_PCT = 40
+    /**
+     * A small-scale CONF (1..[CONF_SMALL_SCALE_MAX]) is a level, not a fraction: any level of at least this counts as
+     * detected. Seen on the car 2026-12-18: CONF 1 on real moving objects (7 -> 26 -> 46 m ahead).
+     */
+    const val MIN_CONF_LEVEL = 1
 
     // ---- brake light ----
 
@@ -110,7 +115,8 @@ object RoadDecode {
     // ---- object count ----
 
     /** Driver assist fills slots 1..OBJNR first, so those slots are polled closely. */
-    const val A_OBJNR_FILLS_FIRST_SLOTS = true // ASSUMPTION (unverified on the car)
+    // Seen on the car 2026-12-18: OBJNR read 0 while slots 1 and 2 held moving objects, so OBJNR is not trusted.
+    const val A_OBJNR_FILLS_FIRST_SLOTS = false
     val OBJNR_RANGE = 0..RoadProps.SLOT_COUNT
 
     // ---- validity (plausibility gates, not encodings) ----
@@ -221,7 +227,9 @@ object RoadDecode {
         if (l != null && l != 0f && l !in LENGTH_RANGE_M) return Decoded(null, "length out of range (${fmt(l)} m)")
         if (h != null && h != 0f && h !in HEIGHT_RANGE_M) return Decoded(null, "height out of range (${fmt(h)} m)")
         val conf = confPct(int(raw[s.conf.name]))
-        if (conf != null && conf < MIN_CONF_PCT) return Decoded(null, "low confidence ($conf%)")
+        val confRaw = int(raw[s.conf.name])
+        val smallLevel = confRaw != null && confRaw in 1..CONF_SMALL_SCALE_MAX
+        if (conf != null && !(smallLevel && confRaw!! >= MIN_CONF_LEVEL) && conf < MIN_CONF_PCT) return Decoded(null, "low confidence ($conf%)")
         val wOk = w?.takeIf { it != 0f }
         val lOk = l?.takeIf { it != 0f }
         val cls = objClass(int(raw[s.classification.name]), lOk, wOk)
