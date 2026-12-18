@@ -1,0 +1,292 @@
+package org.oceanlive.nova.icc
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.oceanlive.nova.icc.FiskerLauncher.Command
+import org.oceanlive.nova.icc.FiskerLauncher.Outcome
+import org.oceanlive.nova.icc.FiskerLauncher.State
+import org.oceanlive.nova.link.Gear
+import java.io.File
+import java.net.ConnectException
+
+class FiskerLauncherTest {
+    private val remove = "SH pm uninstall -k --user 0 com.tomtom.ivi.fisker.product.fiskerapp"
+    private val bringBack = "SH pm install-existing com.tomtom.ivi.fisker.product.fiskerapp"
+    private val sent = mutableListOf<String>()
+    /** What pm really prints: "Success" for uninstall; install-existing prints only the "installed for user" line. */
+    private var reply: (String) -> List<String> = { line ->
+        if (line == bringBack) listOf("OK exit=0", "Package com.tomtom.ivi.fisker.product.fiskerapp installed for user: 0")
+        else listOf("OK exit=0", "Success")
+    }
+    private var up = true
+    private var gear: Gear? = Gear.P
+    private var clock = 1_000_000L
+
+    @Before fun setUp() {
+        VhalBridge.resetForTest()
+        VhalBridge.now = { clock }
+        VhalBridge.sleep = { clock += it }
+        VhalBridge.gear = { gear }
+        VhalBridge.transport = object : VhalBridge.Transport {
+            override fun exchange(line: String): String? {
+                if (!up) throw ConnectException("refused")
+                sent += line; return "OK 1"
+            }
+            override fun exchangeReply(line: String): List<String> {
+                if (!up) throw ConnectException("refused")
+                sent += line; return reply(line)
+            }
+        }
+    }
+
+    @After fun tearDown() = VhalBridge.resetForTest()
+
+    private val shSent get() = sent.filter { it.startsWith("SH") }
+
+    // ---- the closed set of commands ----
+
+    @Test fun exactlyTwoFixedCommands() {
+        assertEquals(2, Command.entries.size)
+        assertEquals(remove, Command.REMOVE.line)
+        assertEquals(bringBack, Command.BRING_BACK.line)
+        assertEquals(setOf(remove, bringBack), Command.entries.map { it.line }.toSet())
+    }
+
+    /** Every way the bridge can be asked to run something: only these two lines ever go out. */
+    @Test fun onlyTheTwoShLinesCanEverBeSent() {
+        for (g in listOf(Gear.P, Gear.D, Gear.R, Gear.N, null)) for (c in Command.entries) {
+            gear = g; VhalBridge.fiskerLauncher(c)
+        }
+        assertTrue(shSent.isNotEmpty())
+        assertTrue(shSent.toString(), shSent.all { it == remove || it == bringBack })
+    }
+
+    /**
+     * The source: the only string literals starting with "SH" are the two fixed lines, in FiskerLauncher.kt, and no
+     * public function takes a String and sends SH (VhalBridge.fiskerLauncher takes only the enum).
+     */
+    @Test fun noOtherShLineExistsInTheApp() {
+        val literal = Regex("\"SH(?:[ \"\\\\$]|\\b)[^\"\\n]*\"?")
+        val found = File("src/main/java").walkTopDown().filter { it.extension == "kt" || it.extension == "java" }
+            .flatMap { f -> literal.findAll(code(f.readText())).map { f.name to it.value } }.toList()
+        assertEquals(setOf("FiskerLauncher.kt" to "\"$remove\"", "FiskerLauncher.kt" to "\"$bringBack\""), found.toSet())
+        assertEquals(2, found.size)
+        // and the commands themselves, comments included, are written nowhere else
+        val anywhere = File("src/main/java").walkTopDown().filter { it.isFile }
+            .filter { f -> f.readText().let { "install-existing" in it || "uninstall -k" in it } }.map { it.name }.toSet()
+        assertEquals(setOf("FiskerLauncher.kt"), anywhere)
+        val bridge = File("src/main/java/org/oceanlive/nova/icc/VhalBridge.kt").readText()
+        assertTrue(Regex("""fun fiskerLauncher\(c: FiskerLauncher\.Command\)""").containsMatchIn(bridge))
+        assertFalse(Regex("""fun (?:\w*[Ss]hell\w*|sh|SH|sendSh\w*)\(""").containsMatchIn(bridge))
+        // the multi-line exchange is only ever called with the enum's fixed line
+        val calls = File("src/main/java").walkTopDown().filter { it.extension == "kt" }
+            .flatMap { f -> Regex("""\.exchangeReply\(([^)]*)\)""").findAll(code(f.readText())).map { it.groupValues[1] } }.toList()
+        assertEquals(listOf("c.line"), calls)
+        // the command strings are never built: no template or concatenation next to "SH"
+        assertFalse(File("src/main/java").walkTopDown().filter { it.extension == "kt" }
+            .any { Regex("\"SH \\$|\"SH \" *\\+").containsMatchIn(code(it.readText())) })
+    }
+
+    /** [src] without its comments (KDoc may quote the protocol; only code counts). */
+    private fun code(src: String): String =
+        src.replace(Regex("/\\*[\\s\\S]*?\\*/"), "").lines().joinToString("\n") { l ->
+            val t = l.trimStart(); if (t.startsWith("//")) "" else l.replace(Regex(" // .*$"), "")
+        }
+
+    // ---- sending ----
+
+    @Test fun sendsInParkAndParsesSuccess() {
+        assertEquals(Outcome.Done(Command.REMOVE), VhalBridge.fiskerLauncher(Command.REMOVE))
+        assertEquals(listOf(remove), shSent)
+        assertEquals(Outcome.Done(Command.BRING_BACK), VhalBridge.fiskerLauncher(Command.BRING_BACK))
+        assertEquals(listOf(remove, bringBack), shSent)
+    }
+
+    @Test fun refusedOutsideParkWithoutSending() {
+        for (g in listOf(Gear.D, Gear.R, Gear.N, Gear.UNKNOWN, null)) {
+            gear = g
+            assertEquals(Outcome.Refused("Only in Park"), VhalBridge.fiskerLauncher(Command.REMOVE))
+        }
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun refusedOnTheMainThread() {
+        VhalBridge.onMainThread = { true }
+        assertTrue(VhalBridge.fiskerLauncher(Command.BRING_BACK) is Outcome.Refused)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun bridgeDown() {
+        up = false
+        assertEquals(Outcome.BridgeDown, VhalBridge.fiskerLauncher(Command.REMOVE))
+        assertTrue(shSent.isEmpty())
+    }
+
+    /** Sent but nothing came back in time: its own message, and the bridge isn't marked down. */
+    @Test fun sentWithoutAnswer() {
+        reply = { throw VhalBridge.NoReplyException() }
+        assertEquals(Outcome.NoAnswer, VhalBridge.fiskerLauncher(Command.REMOVE))
+        assertEquals(listOf(remove), shSent)
+        assertEquals(true, VhalBridge.availableCached())
+    }
+
+    /** A slow pm doesn't hold up the other writes (climate, the car's buttons): SH has its own lock. */
+    @Test fun slowShDoesNotBlockWrites() {
+        val inSh = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        reply = { inSh.countDown(); release.await(10, java.util.concurrent.TimeUnit.SECONDS); listOf("OK exit=0", "Success") }
+        val t = Thread { VhalBridge.fiskerLauncher(Command.REMOVE) }
+        t.start()
+        try {
+            assertTrue(inSh.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val done = java.util.concurrent.CountDownLatch(1)
+            val w = Thread { VhalBridge.writeTemp(ClimateControl.Temp.DRIVER, 22.0); done.countDown() }
+            w.start()
+            assertTrue("a write waited for the SH command", done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue(sent.any { it.startsWith("SETF") })
+        } finally {
+            release.countDown(); t.join(5_000)
+        }
+    }
+
+    // ---- reading the reply off the socket ----
+
+    /** Feeds [lines] (a null: closed; "TIMEOUT": no line in time) and records each wait. */
+    private fun readFrom(vararg lines: String?): Pair<List<String>, List<Int>> {
+        val waits = mutableListOf<Int>()
+        var i = 0
+        val r = VhalBridge.readReply { ms ->
+            waits += ms
+            if (i >= lines.size) throw java.net.SocketTimeoutException()
+            val l = lines[i++]
+            if (l == "TIMEOUT") throw java.net.SocketTimeoutException()
+            l
+        }
+        return r to waits
+    }
+
+    @Test fun readsReplyUntilItEndsNotUntilClose() {
+        val installed = FiskerLauncher.INSTALLED_LINE
+        // stops at pm's last line without waiting for more (the bridge keeps the connection open)
+        assertEquals(listOf("OK exit=0", "Success") to listOf(VhalBridge.REPLY_TIMEOUT_MS, VhalBridge.REPLY_IDLE_MS),
+            readFrom("OK exit=0", "Success", "never read"))
+        assertEquals(listOf("OK exit=0", installed), readFrom("OK exit=0", installed, "never read").first)
+        assertEquals(listOf("OK exit=1", "Failure [DELETE_FAILED_INTERNAL_ERROR]"),
+            readFrom("OK exit=1", "Failure [DELETE_FAILED_INTERNAL_ERROR]", "never read").first)
+        // an ERR is one line
+        assertEquals(listOf("ERR unknown sub SH"), readFrom("ERR unknown sub SH", "never read").first)
+        // a short idle after the first line ends it; so does the close
+        assertEquals(listOf("OK exit=0", "something"), readFrom("OK exit=0", "something", "TIMEOUT").first)
+        assertEquals(listOf("OK exit=0"), readFrom("OK exit=0", null).first)
+        assertEquals(emptyList<String>(), readFrom(null).first)
+        // at most MAX_REPLY_LINES
+        assertEquals(VhalBridge.MAX_REPLY_LINES, readFrom("OK exit=0", *Array(80) { "x$it" }).first.size)
+        // nothing before the long timeout: sent, no answer (not a connection failure)
+        try { readFrom("TIMEOUT"); throw AssertionError("expected NoReplyException") } catch (e: VhalBridge.NoReplyException) { }
+        assertTrue(FiskerLauncher.replyEnds("Error: java.lang.SecurityException"))
+        assertFalse(FiskerLauncher.replyEnds("OK exit=0"))
+    }
+
+    @Test fun olderBridgeWithoutSh() {
+        reply = { listOf("ERR unknown sub SH") }
+        assertEquals(Outcome.NoSh, VhalBridge.fiskerLauncher(Command.REMOVE))
+    }
+
+    // ---- reply parsing ----
+
+    @Test fun parsesReplies() {
+        assertEquals(Outcome.Done(Command.REMOVE), FiskerLauncher.outcome(Command.REMOVE, listOf("OK exit=0", "Success")))
+        // pm install-existing's real output: no "Success" line
+        val installed = "Package com.tomtom.ivi.fisker.product.fiskerapp installed for user: 0"
+        assertEquals(installed, FiskerLauncher.INSTALLED_LINE)
+        assertEquals(Outcome.Done(Command.BRING_BACK), FiskerLauncher.outcome(Command.BRING_BACK, listOf("OK exit=0\r", "$installed\r")))
+        // each command's own success line only
+        assertEquals(Outcome.Other("OK exit=0 · Success"), FiskerLauncher.outcome(Command.BRING_BACK, listOf("OK exit=0", "Success")))
+        assertEquals(Outcome.Other("OK exit=0 · $installed"), FiskerLauncher.outcome(Command.REMOVE, listOf("OK exit=0", installed)))
+        assertTrue(FiskerLauncher.outcome(Command.BRING_BACK, listOf("OK exit=0", "Package com.x installed for user: 0")) is Outcome.Other)
+        assertTrue(FiskerLauncher.outcome(Command.BRING_BACK, listOf("OK exit=1", installed)) is Outcome.Other)
+        assertEquals(Outcome.BridgeDown, FiskerLauncher.outcome(Command.REMOVE, null))
+        assertEquals(Outcome.NoSh, FiskerLauncher.outcome(Command.REMOVE, listOf("ERR unknown sub SH")))
+        assertEquals(Outcome.NoSh, FiskerLauncher.outcome(Command.REMOVE, listOf("ERR: unknown sub sh")))
+        // exit 0 without "Success" isn't done
+        assertEquals(Outcome.Other("OK exit=0"), FiskerLauncher.outcome(Command.REMOVE, listOf("OK exit=0")))
+        assertEquals(Outcome.Other("OK exit=1 · Failure [DELETE_FAILED_INTERNAL_ERROR]"),
+            FiskerLauncher.outcome(Command.REMOVE, listOf("OK exit=1", "Failure [DELETE_FAILED_INTERNAL_ERROR]")))
+        assertEquals(Outcome.Other("ERR denied"), FiskerLauncher.outcome(Command.REMOVE, listOf("ERR denied")))
+        assertEquals(Outcome.Other("no response"), FiskerLauncher.outcome(Command.REMOVE, emptyList()))
+        assertFalse(FiskerLauncher.noSh("ERR unknown sub SHX"))
+        assertFalse(FiskerLauncher.noSh("OK unknown sub SH"))
+        assertTrue((FiskerLauncher.outcome(Command.REMOVE, listOf("X".repeat(500))) as Outcome.Other).text.length <= 160)
+    }
+
+    @Test fun messages() {
+        assertEquals("Removed - restart the screen to finish", FiskerLauncher.message(Outcome.Done(Command.REMOVE)))
+        assertEquals("Brought back - restart the screen", FiskerLauncher.message(Outcome.Done(Command.BRING_BACK)))
+        assertEquals("Your bridge doesn't support this yet (needs a bridge with SH)", FiskerLauncher.message(Outcome.NoSh))
+        assertEquals("Vehicle data bridge not connected", FiskerLauncher.message(Outcome.BridgeDown))
+        assertEquals("No answer from the bridge - check the status above", FiskerLauncher.message(Outcome.NoAnswer))
+        assertEquals("ERR denied", FiskerLauncher.message(Outcome.Other("ERR denied")))
+    }
+
+    // ---- gating ----
+
+    @Test fun gating() {
+        assertNull(FiskerLauncher.gate(Command.REMOVE, icc = true, parked = true, driftwoodIsHome = true))
+        assertNull(FiskerLauncher.gate(Command.BRING_BACK, icc = true, parked = true, driftwoodIsHome = false))
+        assertNotNull(FiskerLauncher.gate(Command.REMOVE, icc = true, parked = true, driftwoodIsHome = false))
+        assertNotNull(FiskerLauncher.gate(Command.REMOVE, icc = true, parked = false, driftwoodIsHome = true))
+        assertNotNull(FiskerLauncher.gate(Command.BRING_BACK, icc = true, parked = false, driftwoodIsHome = true))
+        assertNotNull(FiskerLauncher.gate(Command.REMOVE, icc = false, parked = true, driftwoodIsHome = true))
+        assertNotNull(FiskerLauncher.gate(Command.BRING_BACK, icc = false, parked = true, driftwoodIsHome = true))
+        assertNotNull(FiskerLauncher.gate(Command.REMOVE, icc = true, parked = true, driftwoodIsHome = true, carButtonsInBuild = false))
+        assertTrue(FiskerLauncher.CAR_BUTTONS_IN_BUILD)
+        assertTrue(FiskerLauncher.warnings(driftwoodIsHome = true, carButtonsOn = true).isEmpty())
+        assertEquals(1, FiskerLauncher.warnings(driftwoodIsHome = false, carButtonsOn = true).size)
+        assertEquals(2, FiskerLauncher.warnings(driftwoodIsHome = false, carButtonsOn = false).size)
+        assertEquals(1, FiskerLauncher.warnings(driftwoodIsHome = true, carButtonsOn = true, carButtonsInBuild = false).size)
+        // the section is on the head unit only (SettingsSections.ICC_ONLY; read from the source, as SettingsSections
+        // pulls in the dock's icons, which need Android's graphics)
+        val iccOnly = Regex("""val ICC_ONLY = setOf\(([^)]*)\)""").find(File("src/main/java/org/oceanlive/nova/ui/HelpContent.kt").readText())!!
+        assertTrue("\"Fisker's launcher\"" in iccOnly.groupValues[1])
+    }
+
+    @Test fun confirmationSaysWhatHappens() {
+        val t = FiskerLauncher.confirmText(Command.REMOVE)
+        for (w in listOf("TomTom", "Alexa", "phone", "contacts", "settings", "reversible", "Bring back", "factory reset",
+                "system update", "Restart the screen")) assertTrue(w, w in t)
+        assertTrue("Restart the screen" in FiskerLauncher.confirmText(Command.BRING_BACK))
+    }
+
+    // ---- state ----
+
+    @Test fun stateTextAndButton() {
+        assertEquals("Fisker's launcher: installed", FiskerLauncher.stateText(State.INSTALLED))
+        assertEquals("Fisker's launcher: removed", FiskerLauncher.stateText(State.REMOVED))
+        assertEquals(Command.REMOVE, FiskerLauncher.commandFor(State.INSTALLED))
+        assertEquals(Command.BRING_BACK, FiskerLauncher.commandFor(State.REMOVED))
+        assertNull(FiskerLauncher.commandFor(State.UNKNOWN))
+        assertEquals("Remove Fisker's launcher", FiskerLauncher.buttonText(Command.REMOVE))
+        assertEquals("Bring back Fisker's launcher", FiskerLauncher.buttonText(Command.BRING_BACK))
+    }
+
+    @Test fun stateFromPackageManagerAndPm() {
+        val installed = android.content.pm.ApplicationInfo.FLAG_INSTALLED
+        assertEquals(State.INSTALLED, FiskerLauncher.stateFromFlags(installed or 1))
+        assertEquals(State.REMOVED, FiskerLauncher.stateFromFlags(1))
+        assertEquals(State.UNKNOWN, FiskerLauncher.stateFromFlags(null))
+        val line = "package:${FiskerLauncher.PACKAGE}"
+        assertEquals(State.INSTALLED, FiskerLauncher.stateFromPmList("$line\n", "$line\n"))
+        assertEquals(State.REMOVED, FiskerLauncher.stateFromPmList("", "$line\r\n"))
+        assertEquals(State.UNKNOWN, FiskerLauncher.stateFromPmList("", ""))
+        assertEquals(State.UNKNOWN, FiskerLauncher.stateFromPmList(null, null))
+        // a longer package name with the same start doesn't count
+        assertEquals(State.UNKNOWN, FiskerLauncher.stateFromPmList("${line}2\n", "${line}2\n"))
+        assertEquals(FiskerLauncher.PACKAGE, BackButtonService.FISKER)
+    }
+}

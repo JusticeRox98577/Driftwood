@@ -31,6 +31,8 @@ import java.net.Socket
  *   ICC_SVS_CAMVWCNCLREQ pulse 1 then 0), and the head unit's own non-forbidden commands ([WriteRules.writable]:
  *   climate, seats, lights, windows, audio, charge schedule…, minus [WriteRules.DENY]). Never another module's
  *   signals, never a forbidden property. Everything else is refused before anything is sent.
+ * - "SH" (a newer bridge runs a shell command as the system user): only the two fixed lines of
+ *   FiskerLauncher.Command, through [fiskerLauncher] (Park only, after a confirmation). No other SH line exists.
  * - Never on the main thread (refused), connect and read time out after [TIMEOUT_MS], at most ~20 requests a second.
  *
  * The regular screens read the car through icc/LiveData.kt (LiveCarData: a curated, read-only list polled every 2 s
@@ -51,6 +53,11 @@ object VhalBridge {
     /** At most ~20 requests a second, whoever asks. */
     const val MIN_GAP_MS = 50L
     const val NOT_AVAILABLE = "bridge not available"
+    /** How long [FiskerLauncher]'s command may take to answer, and how many reply lines are kept. */
+    const val REPLY_TIMEOUT_MS = 20_000
+    /** Once the first reply line is in: how long to wait for each next one before taking the reply as complete. */
+    const val REPLY_IDLE_MS = 1500
+    const val MAX_REPLY_LINES = 50
 
     sealed class Result {
         data class Ok(val value: String?) : Result()
@@ -272,6 +279,12 @@ object VhalBridge {
         fun exchange(line: String): String?
         fun exchangeAll(lines: List<String>): List<String?> = lines.map { exchange(it) }
         /**
+         * One command whose reply may be several lines (the bridge's "OK exit=<n>" then the output), read until the
+         * reply is complete ([readReply]). Only [fiskerLauncher] uses it. The default: the single reply line. Throws
+         * [NoReplyException] when the line was sent but nothing came back in time.
+         */
+        fun exchangeReply(line: String): List<String> = listOfNotNull(exchange(line))
+        /**
          * [batch]'s lines on ONE connection, the reply lines into [replies] (index i: line i; null: no reply). The
          * default goes through [exchangeAll]; the socket transport sends the prepared bytes and reads with a small
          * fixed buffer (the car's buttons call this ~5-12 times a second: no per-tick readers, decoders or strings
@@ -319,6 +332,17 @@ object VhalBridge {
             replies
         }
 
+        override fun exchangeReply(line: String): List<String> = Socket().use { s ->
+            s.connect(InetSocketAddress(HOST, PORT), TIMEOUT_MS)
+            s.soTimeout = REPLY_TIMEOUT_MS                  // pm can take a few seconds before it answers
+            s.tcpNoDelay = true
+            val out = s.getOutputStream()
+            out.write((line + "\n").toByteArray(Charsets.US_ASCII))
+            out.flush()
+            val r = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
+            readReply { timeoutMs -> s.soTimeout = timeoutMs; r.readLine() }
+        }
+
         override fun exchangeInto(batch: Batch, replies: Array<String?>) = Socket().use { s ->
             replies.fill(null)
             s.connect(InetSocketAddress(HOST, PORT), TIMEOUT_MS)
@@ -329,6 +353,30 @@ object VhalBridge {
             out.flush()
             readLinesInto(s.getInputStream(), replies)
         }
+    }
+
+    /** The SH line was sent but no reply line came within [REPLY_TIMEOUT_MS]: it may have run (not a bridge failure). */
+    class NoReplyException : java.io.IOException("sent, no reply in time")
+
+    /**
+     * Reads [fiskerLauncher]'s reply with [next] (one line, waiting at most the given ms; null: closed; throws
+     * SocketTimeoutException). The first line may take up to [REPLY_TIMEOUT_MS] (pm can take seconds; none: a
+     * [NoReplyException]); an "ERR ..." first line is the whole reply. After "OK exit=<n>" it stops at pm's last line
+     * (FiskerLauncher.replyEnds), when the bridge closes, after [REPLY_IDLE_MS] without a line, or at
+     * [MAX_REPLY_LINES]: the bridge keeps the connection open, so it never waits for the close. Internal for tests.
+     */
+    internal fun readReply(next: (timeoutMs: Int) -> String?): List<String> {
+        val replies = ArrayList<String>()
+        val first = try { next(REPLY_TIMEOUT_MS) } catch (e: java.net.SocketTimeoutException) { throw NoReplyException() }
+            ?: return replies
+        replies.add(first)
+        if (!first.trim().startsWith("OK")) return replies
+        while (replies.size < MAX_REPLY_LINES) {
+            val l = try { next(REPLY_IDLE_MS) } catch (e: java.net.SocketTimeoutException) { break } ?: break
+            replies.add(l)
+            if (FiskerLauncher.replyEnds(l)) break
+        }
+        return replies
     }
 
     /**
@@ -378,6 +426,8 @@ object VhalBridge {
     @Volatile private var cancelPending = false
     private val logged = java.util.Collections.synchronizedSet(HashSet<String>())
     private val writeLock = Any()
+    /** One SH command at a time; separate from [writeLock] so a slow pm never holds up climate or the car's buttons. */
+    private val shLock = Any()
 
     private fun newProbe() = Probe(PROBE_TTL_MS, { now() }) {
         val wait = pacer.reserve()                  // the probe counts toward the ~20 a second too
@@ -656,6 +706,40 @@ object VhalBridge {
         val r = send(WriteRules.propCommand(p, ClimateControl.tempText(celsius)))
         log("climate ${t.label} temperature=${ClimateControl.tempText(celsius)} -> ${r.text()}")
         r
+    }
+
+    /**
+     * Sends one of [FiskerLauncher.Command]'s two fixed lines (Settings, Fisker's launcher), after the owner confirmed
+     * it. Takes only that enum: there is no way to send any other "SH" line. Park only (the head unit's own gear, at
+     * speed 0, never Demo; unknown is not Park), never on the main thread; refused without sending anything otherwise.
+     * Each one sent is logged with the first line of its answer. Holds its own lock (one at a time), not the write
+     * lock: the other writes go on while pm runs. Sent but unanswered is [FiskerLauncher.Outcome.NoAnswer], not a
+     * bridge failure (the bridge stays marked up).
+     */
+    fun fiskerLauncher(c: FiskerLauncher.Command): FiskerLauncher.Outcome = synchronized(shLock) {
+        if (onMainThread()) {
+            logOnce("main-sh", "fisker launcher refused on the main thread")
+            return FiskerLauncher.Outcome.Refused("Not on the main thread")
+        }
+        val g = gear()
+        if (g != Gear.P) {
+            logOnce("sh-gear:${g?.letter}", "fisker launcher refused: gear ${g?.letter ?: "unknown"}")
+            return FiskerLauncher.Outcome.Refused("Only in Park")
+        }
+        if (!available()) return FiskerLauncher.Outcome.BridgeDown
+        val wait = pacer.reserve()
+        if (wait > 0) sleep(wait)
+        val reply = try {
+            transport.exchangeReply(c.line)
+        } catch (e: NoReplyException) {
+            log("fisker launcher ${c.name} -> no answer in time")
+            return FiskerLauncher.Outcome.NoAnswer
+        } catch (e: Exception) {
+            probe.down()
+            null
+        }
+        log("fisker launcher ${c.name} -> ${reply?.firstOrNull() ?: "no connection"}")
+        FiskerLauncher.outcome(c, reply)
     }
 
     /** Back to a fresh state, with the real socket and clock (tests). */

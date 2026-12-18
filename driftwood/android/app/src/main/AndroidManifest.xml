@@ -103,6 +103,8 @@
         <!-- Firefox, Prime Video's second engine (ui/PrimeLaunch.kt): its web-app launcher. -->
         <package android:name="org.mozilla.firefox" />
         <package android:name="org.mozilla.fennec_fdroid" />
+        <!-- Fisker's home app: Settings, Fisker's launcher reads whether it is installed (icc/FiskerLauncher.kt). -->
+        <package android:name="com.tomtom.ivi.fisker.product.fiskerapp" />
     </queries>
 
     <application

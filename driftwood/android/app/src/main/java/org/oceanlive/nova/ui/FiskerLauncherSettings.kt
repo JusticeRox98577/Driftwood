@@ -1,0 +1,95 @@
+package org.oceanlive.nova.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.oceanlive.nova.icc.FiskerLauncher
+
+/**
+ * Settings, Fisker's launcher (the ICC only): whether Fisker's home app is installed, and one button for the other
+ * state (Remove / Bring back), each behind a confirmation. The work is in icc/FiskerLauncher.kt; the state is read
+ * off the main thread, the command is sent off it, and both buttons need the car known to be in Park.
+ */
+@Composable
+fun FiskerLauncherSettings() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf<FiskerLauncher.State?>(null) }
+    var isHome by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf("") }
+    var confirming by remember { mutableStateOf<FiskerLauncher.Command?>(null) }
+    val hub by org.oceanlive.nova.Hub.state.collectAsState()
+    val demo by org.oceanlive.nova.Demo.on.collectAsState()
+    // known Park only (car/Driving: an unknown gear is not Park), never Demo's sample P
+    val parked = !demo && org.oceanlive.nova.car.Driving.parked(hub.vehicle)
+
+    suspend fun refresh() {
+        val (s, h) = withContext(Dispatchers.IO) {
+            FiskerLauncher.state(context) to org.oceanlive.nova.icc.Setup.novaIsHome(context)
+        }
+        state = s; isHome = h
+    }
+    LaunchedEffect(Unit) { refresh() }
+
+    Text("Takes Fisker's own home app off the screen, so only Driftwood is left, or brings it back. Reversible: the app " +
+        "stays on the screen's system. Needs the vehicle data bridge with SH, Park, and Driftwood as the home screen.",
+        color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    Text(state?.let { FiskerLauncher.stateText(it) } ?: "Fisker's launcher: checking…", fontSize = NovaType.Body,
+        modifier = Modifier.padding(top = 8.dp))
+    val cmd = state?.let { FiskerLauncher.commandFor(it) }
+    if (cmd != null) {
+        val why = FiskerLauncher.gate(cmd, icc = true, parked = parked, driftwoodIsHome = isHome)
+        if (cmd == FiskerLauncher.Command.REMOVE) {
+            for (w in FiskerLauncher.warnings(isHome, org.oceanlive.nova.icc.CarButtonsRunner.enabled(context)))
+                Text(w, color = NovaColors.Warn, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
+        }
+        OutlinedButton(enabled = why == null && !busy, onClick = { confirming = cmd }, modifier = Modifier.padding(top = 6.dp)) {
+            Text(FiskerLauncher.buttonText(cmd))
+        }
+        if (why != null) Text(why, color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    }
+    if (busy) Text("Working…", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    if (msg.isNotEmpty()) Text(msg, color = NovaColors.Warn, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
+
+    confirming?.let { c ->
+        AlertDialog(onDismissRequest = { confirming = null },
+            title = { Text(FiskerLauncher.confirmTitle(c)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(FiskerLauncher.confirmText(c), fontSize = NovaType.Secondary)
+                }
+            },
+            confirmButton = { Button(onClick = {
+                confirming = null
+                busy = true; msg = ""
+                scope.launch {
+                    val o = withContext(Dispatchers.IO) { FiskerLauncher.run(c) }
+                    msg = FiskerLauncher.message(o)
+                    refresh()
+                    busy = false
+                }
+            }) { Text(if (c == FiskerLauncher.Command.REMOVE) "Remove" else "Bring back") } },
+            dismissButton = { TextButton(onClick = { confirming = null }) { Text("Cancel") } })
+    }
+}
