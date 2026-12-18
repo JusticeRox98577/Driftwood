@@ -38,7 +38,8 @@ import kotlin.concurrent.thread
  *    overlay lets touches through for a moment, a tap is written to the strip's touch device (ClimateStrip),
  *    then it takes touches again.
  *  - Fisker mode: only the small swap button stays, in the middle; every other touch goes to Fisker's strip.
- * Nova can't read the temperature or fan on the ICC, so its strip doesn't show them; swap to Fisker's to see.
+ * The Air page shows and steps the set temperatures and the fan through the owner's VHAL bridge (the same steps as
+ * the car's rockers, icc/CarButtonsRunner.kt); without the bridge it shows them as not known.
  *
  * Nova mode has three pages (icc/ClimatePages.kt), swiped left or right or switched with the page switch beside the
  * swap button (a tap: easier while driving, it goes round the pages):
@@ -46,7 +47,9 @@ import kotlin.concurrent.thread
  *  2. Heat: seat heat, steering-wheel heat (writeClimate) and A/C (Fisker's A/C toggle, pressed underneath). Their
  *     state is read once when the page shows and after each tap (VhalBridge.read of VhalProps entries only), or taken
  *     from the live readings while Driftwood's own screens poll them; not read, a button is drawn neutral.
- *  3. Shortcuts: Climate AUTO and the owner's shortcuts, the same list and rules as Settings, Dock shortcuts and the
+ *  3. Air: driver and passenger temperature, cooler and warmer (ClimateControl.setTemp: Park only, WriteRules.checkProp),
+ *     and the fan, slower and faster (writeClimate FAN), with the readings (ECC_DRVRTSETSTS, ECC_PASSTSETSTS, ECC_WINDSPDSTS) on the buttons.
+ *  4. Shortcuts: Climate AUTO and the owner's shortcuts, the same list and rules as Settings, Dock shortcuts and the
  *     dock's strip (ui/DockStripLogic.kt; their actions are ui/DockStrip.kt StripActions). What taps through Fisker's
  *     screens runs in Park only (an unknown gear is not Park), FiPilot only opens its page, and anything that opens an
  *     activity opens it on the main screen (display 0), never here. Messages show on the strip for a few seconds.
@@ -76,6 +79,10 @@ object ClimateOverlay {
     /** The climate states the Climate and Heat pages show (null: not read); seat levels are the last sent from here. */
     @Volatile private var recircOn: Boolean? = null
     @Volatile private var wheelOn: Boolean? = null
+    /** The Air page's readings (null: not read): set temperatures (°C) and the fan level (0..7). */
+    @Volatile private var driverT: Double? = null
+    @Volatile private var passengerT: Double? = null
+    @Volatile private var fanLevel: Int? = null
     private val seatLevel = HashMap<Boolean, Int>()
     @Volatile private var sending = false
     private val hideNote = Runnable { note?.visibility = View.GONE }
@@ -237,6 +244,7 @@ object ClimateOverlay {
         val row = when (page) {
             ClimatePages.SHORTCUTS -> shortcutsRow(c)
             ClimatePages.HEAT -> heatRow(c)
+            ClimatePages.AIR -> ctlRow(c, ClimatePages.airPage())
             else -> climateRow(c)
         }
         root.addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -248,6 +256,16 @@ object ClimateOverlay {
         }
         root.addView(note, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(8, 5, 8, 5) })
         if (page == ClimatePages.SHORTCUTS) main.post(poll) else if (read) readClimateStates(0)
+    }
+
+    /**
+     * Feedback for the car's buttons (icc/CarButtonsRunner.kt: "Driver 21.5°", "Fan 3 of 7", "Volume 12 of 30"): on
+     * the strip when Driftwood's strip is up (Nova mode), else a short toast on the main screen. Any thread. [refresh]:
+     * reread the Air/Climate page's states afterwards (false for a held rocker's repeats and for volume).
+     */
+    fun flash(text: String, fallback: Context? = null, refresh: Boolean = true) = main.post {
+        if (note != null && frame != null) { note(text); if (refresh && page != ClimatePages.SHORTCUTS) readClimateStates(1200, bridgeOnly = true) }
+        else (appContext ?: fallback)?.let { c -> runCatching { android.widget.Toast.makeText(c, text, android.widget.Toast.LENGTH_SHORT).show() } }
     }
 
     /** A message on the strip for a few seconds (a tap hides it): the climate display has no toast of Driftwood's. */
@@ -346,14 +364,18 @@ object ClimateOverlay {
         return when (ctl) {
             is ClimatePages.Ctl.Fisker -> when (ctl.b) {
                 ClimateStrip.Button.LINK -> cell(c, "⇄", "Link") { press(ctl.b) }
-                ClimateStrip.Button.AC -> cell(c, "❄", "A/C") { press(ctl.b) }
-                ClimateStrip.Button.FRONT_DEFROST -> cell(c, "⛆", "Front", description = "Front defrost") { press(ctl.b) }
-                ClimateStrip.Button.REAR_DEFROST -> cell(c, "▦", "Rear", description = "Rear defrost") { press(ctl.b) }
+                ClimateStrip.Button.AC -> cell(c, "❄", "A/C") { pressOrSend(ctl) }
+                ClimateStrip.Button.FRONT_DEFROST -> cell(c, "⛆", "Front", description = "Front defrost") { pressOrSend(ctl) }
+                ClimateStrip.Button.REAR_DEFROST -> cell(c, "▦", "Rear", description = "Rear defrost") { pressOrSend(ctl) }
                 ClimateStrip.Button.MUTE -> cell(c, "🔇", "Mute") { press(ctl.b) }
                 ClimateStrip.Button.PASSENGER_UNLINK -> cell(c, "⇉", "Passenger", description = "Passenger unlink") { press(ctl.b) }
             }
             // Fisker's A/C button underneath (ClimatePages.Ctl.Ac): a plain A/C toggle
-            ClimatePages.Ctl.Ac -> look(ClimatePages.acLook()) { press(ClimatePages.fiskerButton(ctl)!!) }
+            ClimatePages.Ctl.Ac -> look(ClimatePages.acLook()) { pressOrSend(ctl) }
+            is ClimatePages.Ctl.Temp -> look(ClimatePages.tempLook(ctl.driver, ctl.dir, if (ctl.driver) driverT else passengerT)) {
+                CarButtonsRunner.temp(ctl.driver, ctl.dir)
+            }
+            is ClimatePages.Ctl.Fan -> look(ClimatePages.fanLook(ctl.dir, fanLevel)) { CarButtonsRunner.fan(ctl.dir) }
             ClimatePages.Ctl.Recirc -> look(ClimatePages.recircLook(recircOn)) { send(ctl) }
             ClimatePages.Ctl.Wheel -> look(ClimatePages.wheelLook(wheelOn)) { send(ctl) }
             is ClimatePages.Ctl.Seat -> look(ClimatePages.seatLook(ctl.driver, seatLevel[ctl.driver])) { send(ctl) }
@@ -382,8 +404,19 @@ object ClimateOverlay {
      * One press through the owner's VHAL bridge (VhalBridge.writeClimate: ClimateControl's recipe and values only,
      * any gear, never Demo), off the main thread; a refusal or error shows as a note. Then the states are read again.
      */
-    private fun send(ctl: ClimatePages.Ctl) {
-        val control = ClimatePages.control(ctl) ?: return
+    /**
+     * A button that used to press Fisker's strip underneath: through the bridge (writeClimate) when it answers and
+     * the button has a ClimateControl entry (A/C, front and rear defrost: Fisker's strip app went with its home app),
+     * else pressed underneath as before.
+     */
+    private fun pressOrSend(ctl: ClimatePages.Ctl) {
+        val viaBridge = ClimatePages.bridgeFallback(ctl)
+        if (viaBridge != null && VhalBridge.availableCached() == true) send(ctl, viaBridge)
+        else ClimatePages.fiskerButton(ctl)?.let { press(it) }
+    }
+
+    private fun send(ctl: ClimatePages.Ctl, override: ClimateControl.Control? = null) {
+        val control = override ?: ClimatePages.control(ctl) ?: return
         if (sending) return
         sending = true
         val value = ClimatePages.valueFor(ctl, (ctl as? ClimatePages.Ctl.Seat)?.let { seatLevel[it.driver] })
@@ -414,6 +447,18 @@ object ClimateOverlay {
             }
             fun state(prop: String): Boolean? = fromLive(prop)
                 ?: runCatching { (VhalBridge.read(prop) as? VhalBridge.Result.Ok)?.value }.getOrNull()?.let(ClimatePages::onOff)
+            fun raw(prop: String): String? = live[prop]?.takeIf { v ->
+                polling && runCatching { LiveCarData.ageMs(v) }.getOrNull()?.let { it in 0..ClimatePages.LIVE_MAX_AGE_MS } == true
+            }?.raw ?: runCatching { (VhalBridge.read(prop) as? VhalBridge.Result.Ok)?.value }.getOrNull()
+            if (page == ClimatePages.AIR) {
+                val dt = ClimatePages.tempOf(raw(ClimateControl.Temp.DRIVER.status))
+                val pt = ClimatePages.tempOf(raw(ClimateControl.Temp.PASSENGER.status))
+                val fl = raw(LiveCatalog.FAN)?.trim()?.toDoubleOrNull()?.toInt()?.takeIf { it in 0..7 }
+                main.post {
+                    if (dt != driverT || pt != passengerT || fl != fanLevel) { driverT = dt; passengerT = pt; fanLevel = fl; redrawControls() }
+                }
+                return@thread
+            }
             val rc = state(RECIRC_STATUS)
             val wh = state(WHEEL_STATUS)
             main.post {

@@ -69,6 +69,11 @@ class NovaService : Service() {
         // after this process was restarted (an update, a crash or ANR kill); nothing when it runs or is switched off
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.ButtonsGuard.check(this, "Driftwood started") }
+        // The car's hardware buttons (temperature, fan, volume, home, steering-wheel pads), now that Fisker's home app
+        // that handled them is disabled (icc/CarButtonsRunner.kt): read-only polling through the VHAL bridge, nothing
+        // without the bridge; Settings, Car buttons switches it off or changes what each button does.
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.CarButtonsRunner.start(this) }
         // None of these is needed for the first screen: they start once it is drawn and the main thread is idle
         // (perf/Perf.kt; at most 15 s after the process started when Nova's window isn't drawn).
         val svc = this
@@ -88,6 +93,7 @@ class NovaService : Service() {
         running = false
         org.oceanlive.nova.icc.CoastPlayUsb.stop(this)
         org.oceanlive.nova.icc.ReverseAuto.stop(this)
+        runCatching { org.oceanlive.nova.icc.CarButtonsRunner.stop() }
         loop?.interrupt()
         Hub.sink = null
         super.onDestroy()

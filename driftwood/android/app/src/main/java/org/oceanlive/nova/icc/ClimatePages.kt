@@ -38,8 +38,10 @@ import kotlin.math.abs
 object ClimatePages {
     const val CLIMATE = 0
     const val HEAT = 1
-    const val SHORTCUTS = 2
-    const val PAGES = 3
+    /** Temperatures and fan (Fisker's own bar showed them; with Fisker's home app disabled, Driftwood's does). */
+    const val AIR = 2
+    const val SHORTCUTS = 3
+    const val PAGES = 4
 
     /**
      * Buttons a page shows: 3 each side of the swap button and the page switch, as Fisker's strip has. On the
@@ -54,6 +56,7 @@ object ClimatePages {
     /** The page's name, as the page switch shows it. */
     fun title(page: Int): String = when (page) {
         HEAT -> "Heat"
+        AIR -> "Air"
         SHORTCUTS -> "More"
         else -> "Climate"
     }
@@ -76,6 +79,14 @@ object ClimatePages {
         data class Seat(val driver: Boolean) : Ctl
         /** Steering-wheel heat on or off. */
         data object Wheel : Ctl
+        /**
+         * One set-temperature step ([dir] +1 warmer, -1 cooler) for the driver's or passenger's side: the same step as
+         * the car's temperature rockers (CarButtonsRunner.temp: ClimateControl.setTemp, the Park-only
+         * VhalBridge.writeProp path; refused while driving).
+         */
+        data class Temp(val driver: Boolean, val dir: Int) : Ctl
+        /** One fan step ([dir] +1 faster, -1 slower): ClimateControl.Control.FAN, as the fan rocker (CarButtonsRunner.fan). */
+        data class Fan(val dir: Int) : Ctl
     }
 
     /** Pure: the Climate page, left and right of the middle (driver's side first; ClimateOverlay mirrors it for RHD). */
@@ -91,12 +102,52 @@ object ClimatePages {
     fun heatPage(): Pair<List<Ctl?>, List<Ctl?>> =
         listOf<Ctl?>(Ctl.Seat(driver = true), Ctl.Wheel, Ctl.Ac) to listOf<Ctl?>(null, null, Ctl.Seat(driver = false))
 
+    /**
+     * Pure: the Air page: the driver's cooler and warmer at the driver's edge, the fan's slower and faster by the
+     * middle, the passenger's cooler and warmer at the passenger's edge.
+     */
+    fun airPage(): Pair<List<Ctl?>, List<Ctl?>> =
+        listOf<Ctl?>(Ctl.Temp(driver = true, dir = -1), Ctl.Temp(driver = true, dir = 1), Ctl.Fan(-1)) to
+            listOf<Ctl?>(Ctl.Fan(1), Ctl.Temp(driver = false, dir = -1), Ctl.Temp(driver = false, dir = 1))
+
+    /**
+     * Pure: the bridge control for a button that is pressed underneath on Fisker's strip ([fiskerButton]) when the
+     * bridge answers: A/C, front and rear defrost have a ClimateControl entry, so they no longer depend on Fisker's
+     * strip app (gone with Fisker's home app disabled). Link, Mute and Passenger unlink have none: null.
+     */
+    fun bridgeFallback(ctl: Ctl): ClimateControl.Control? = when (fiskerButton(ctl)) {
+        ClimateStrip.Button.AC -> ClimateControl.Control.AC
+        ClimateStrip.Button.FRONT_DEFROST -> ClimateControl.Control.FRONT_DEFROST
+        ClimateStrip.Button.REAR_DEFROST -> ClimateControl.Control.REAR_DEFROST
+        else -> null
+    }
+
+    /** Pure: a set temperature from its reading's raw text (°C), or null when not read or out of the car's range. */
+    fun tempOf(raw: String?): Double? = raw?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() && it in 15.0..35.0 }
+
+    /** Pure: a temperature step button: "−"/"+" and the side's set temperature ([celsius], null: not read). */
+    fun tempLook(driver: Boolean, dir: Int, celsius: Double?): Look {
+        val who = if (driver) "Driver" else "Passenger"
+        val now = celsius?.let { ClimateControl.tempText(it) + "°" }
+        val label = if (dir < 0) "Cooler" else now ?: who
+        return Look(if (dir < 0) "−" else "+", label, lit = false, known = celsius != null,
+            description = "$who temperature ${now ?: "not known"}. Tap for ${if (dir < 0) "cooler" else "warmer"}")
+    }
+
+    /** Pure: a fan step button ([level] 0..7 from its reading; null: not read). */
+    fun fanLook(dir: Int, level: Int?): Look {
+        val now = when (level) { null -> "not known"; 0 -> "off"; else -> "$level of 7" }
+        val label = if (dir < 0) "Fan" else if (level == null || level == 0) "Fan" else "Fan $level"
+        return Look(if (dir < 0) "−" else "+", label, lit = false, known = level != null,
+            description = "Fan $now. Tap for ${if (dir < 0) "slower" else "faster"}")
+    }
+
     /** Pure: the bridge control a button sends (VhalBridge.writeClimate), or null for one pressed underneath. */
     fun control(ctl: Ctl): ClimateControl.Control? = when (ctl) {
         Ctl.Recirc -> ClimateControl.Control.RECIRC
         Ctl.Wheel -> ClimateControl.Control.WHEEL_HEAT
         is Ctl.Seat -> if (ctl.driver) ClimateControl.Control.DRIVER_SEAT_HEAT else ClimateControl.Control.PASSENGER_SEAT_HEAT
-        Ctl.Ac, is Ctl.Fisker -> null
+        Ctl.Ac, is Ctl.Fisker, is Ctl.Temp, is Ctl.Fan -> null
     }
 
     /** Pure: the Fisker button pressed underneath for [ctl], or null for one sent through the bridge. */

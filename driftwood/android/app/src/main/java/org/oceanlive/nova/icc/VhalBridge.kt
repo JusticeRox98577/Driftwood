@@ -238,11 +238,34 @@ object VhalBridge {
 
     // ---- plumbing (replaceable in tests) ----
 
-    /** Sends one command line and returns the reply line (null: closed without one). Throws when unreachable. */
-    fun interface Transport { fun exchange(line: String): String? }
+    /**
+     * Sends one command line and returns the reply line (null: closed without one). Throws when unreachable.
+     * [exchangeAll]: several command lines on ONE connection, one reply line each, in order (the bridge answers each
+     * line it reads); the default sends them one by one (tests, a transport without batching).
+     */
+    fun interface Transport {
+        fun exchange(line: String): String?
+        fun exchangeAll(lines: List<String>): List<String?> = lines.map { exchange(it) }
+        /**
+         * [batch]'s lines on ONE connection, the reply lines into [replies] (index i: line i; null: no reply). The
+         * default goes through [exchangeAll]; the socket transport sends the prepared bytes and reads with a small
+         * fixed buffer (the car's buttons call this ~5-12 times a second: no per-tick readers, decoders or strings
+         * beyond the replies themselves).
+         */
+        fun exchangeInto(batch: Batch, replies: Array<String?>) {
+            val r = exchangeAll(batch.lines)
+            for (i in replies.indices) replies[i] = r.getOrNull(i)
+        }
+    }
 
-    private val socketTransport = Transport { line ->
-        Socket().use { s ->
+    /** A checked batch of read commands, worked out once ([prepareBatch]) and reused every tick. */
+    class Batch internal constructor(val lines: List<String>) {
+        internal val bytes: ByteArray = buildString { for (l in lines) append(l).append('\n') }.toByteArray(Charsets.US_ASCII)
+        val size: Int get() = lines.size
+    }
+
+    private val socketTransport = object : Transport {
+        override fun exchange(line: String): String? = Socket().use { s ->
             s.connect(InetSocketAddress(HOST, PORT), TIMEOUT_MS)
             s.soTimeout = TIMEOUT_MS
             s.tcpNoDelay = true
@@ -250,6 +273,63 @@ object VhalBridge {
             out.write((line + "\n").toByteArray(Charsets.US_ASCII))
             out.flush()
             BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8)).readLine()
+        }
+
+        override fun exchangeAll(lines: List<String>): List<String?> = Socket().use { s ->
+            s.connect(InetSocketAddress(HOST, PORT), TIMEOUT_MS)
+            s.soTimeout = TIMEOUT_MS
+            s.tcpNoDelay = true
+            val out = s.getOutputStream()
+            val sb = StringBuilder(lines.size * 16)
+            for (l in lines) sb.append(l).append('\n')
+            out.write(sb.toString().toByteArray(Charsets.US_ASCII))
+            out.flush()
+            val r = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8), 256)
+            val replies = ArrayList<String?>(lines.size)
+            for (i in lines.indices) {
+                val l = r.readLine()
+                replies.add(l)
+                if (l == null) break                       // closed early: the rest count as "no response"
+            }
+            replies
+        }
+
+        override fun exchangeInto(batch: Batch, replies: Array<String?>) = Socket().use { s ->
+            replies.fill(null)
+            s.connect(InetSocketAddress(HOST, PORT), TIMEOUT_MS)
+            s.soTimeout = TIMEOUT_MS
+            s.tcpNoDelay = true
+            val out = s.getOutputStream()
+            out.write(batch.bytes)
+            out.flush()
+            readLinesInto(s.getInputStream(), replies)
+        }
+    }
+
+    /**
+     * Reads up to replies.size ASCII lines from [inp] into [replies] with one small buffer ("\r\n" or "\n"); stops at
+     * the end of the stream or a line longer than the buffer (the rest stay null). Internal for tests.
+     */
+    internal fun readLinesInto(inp: java.io.InputStream, replies: Array<String?>) {
+        val buf = ByteArray(512)
+        var filled = 0
+        var start = 0
+        var got = 0
+        while (got < replies.size) {
+            var nl = -1
+            for (k in start until filled) if (buf[k] == '\n'.code.toByte()) { nl = k; break }
+            if (nl >= 0) {
+                var end = nl
+                if (end > start && buf[end - 1] == '\r'.code.toByte()) end--
+                replies[got++] = String(buf, start, end - start, Charsets.US_ASCII)
+                start = nl + 1
+                continue
+            }
+            if (start > 0) { System.arraycopy(buf, start, buf, 0, filled - start); filled -= start; start = 0 }
+            if (filled == buf.size) break
+            val n = inp.read(buf, filled, buf.size - filled)
+            if (n < 0) break
+            filled += n
         }
     }
 
@@ -333,6 +413,108 @@ object VhalBridge {
         if (!available()) return Result.Err(NOT_AVAILABLE)
         val cmd = readCommand(prop, area) ?: return Result.Err("type ${prop.t} can't be read through this bridge")
         return send(cmd)
+    }
+
+    /** The most reads one [readBatch] sends (the car's buttons: 13). */
+    const val MAX_BATCH = 16
+
+    /**
+     * Pure: the read commands for a batch: null (the whole batch refused) when [props] is empty, longer than
+     * [MAX_BATCH], or holds anything that isn't an exact global INT/FLOAT entry of [VhalProps].
+     */
+    fun batchCommands(props: List<VhalProps.Prop>): List<String>? {
+        if (props.isEmpty() || props.size > MAX_BATCH) return null
+        if (props.any { !readable(it) || !it.global }) return null
+        return props.map { readCommand(it, 0) ?: return null }
+    }
+
+    /**
+     * Reads several [VhalProps] entries on ONE connection (one paced request, one reply line each), for the car's
+     * buttons (icc/CarButtons.kt), polled many times a second. Read-only, same rules as [read]: exact VhalProps
+     * entries only (else the whole batch is refused and nothing is sent), never on the main thread, only while the
+     * bridge answers. Returns one result per prop, in order; a failed connection marks the bridge gone and gives
+     * [NOT_AVAILABLE] for every entry.
+     */
+    fun readBatch(props: List<VhalProps.Prop>): List<Result> {
+        val cmds = batchCommands(props) ?: run {
+            logOnce("batch-refused", "batch read refused: not all exact VhalProps entries (or too many)")
+            return props.map { Result.Err("not a readable property") }
+        }
+        if (onMainThread()) {
+            logOnce("main-read", "read refused on the main thread (batch)")
+            return props.map { Result.Err("not on the main thread") }
+        }
+        if (!available()) return props.map { Result.Err(NOT_AVAILABLE) }
+        val wait = pacer.reserve()                    // one connection: one request toward the ~20 a second
+        if (wait > 0) sleep(wait)
+        val replies = try {
+            transport.exchangeAll(cmds)
+        } catch (e: Exception) {
+            probe.down()
+            return props.map { Result.Err(NOT_AVAILABLE) }
+        }
+        return props.indices.map { parse(replies.getOrNull(it)) }
+    }
+
+    /** The [batchCommands] of [props], checked once and kept for [readBatchInto]; null when the batch is refused. */
+    fun prepareBatch(props: List<VhalProps.Prop>): Batch? = batchCommands(props)?.let { Batch(it) }
+
+    /** What [readBatchInto] returns when nothing was asked (refused, main thread, bridge not there or gone). */
+    const val BATCH_NOT_READ = -1
+
+    /**
+     * Pure: an "OK <int>" reply (also "OK 2.0") as its whole number, else [Int.MIN_VALUE] (an error, no reply, a bare
+     * OK, a fraction). No allocation.
+     */
+    fun okInt(line: String?): Int {
+        val l = line ?: return Int.MIN_VALUE
+        var i = 0
+        val n = l.length
+        while (i < n && l[i] == ' ') i++
+        if (n - i < 4 || l[i] != 'O' || l[i + 1] != 'K' || l[i + 2] != ' ') return Int.MIN_VALUE
+        i += 3
+        while (i < n && l[i] == ' ') i++
+        var neg = false
+        if (i < n && (l[i] == '-' || l[i] == '+')) { neg = l[i] == '-'; i++ }
+        var v = 0L
+        var digits = 0
+        while (i < n && l[i] in '0'..'9') { v = v * 10 + (l[i] - '0'); digits++; i++; if (v > 1_000_000) return Int.MIN_VALUE }
+        if (digits == 0) return Int.MIN_VALUE
+        if (i < n && l[i] == '.') { i++; while (i < n && l[i] == '0') i++ }
+        while (i < n && (l[i] == ' ' || l[i] == '\r')) i++
+        if (i != n) return Int.MIN_VALUE
+        return (if (neg) -v else v).toInt()
+    }
+
+    /**
+     * The allocation-light form of [readBatch] for the car's buttons: one paced request on ONE connection for a
+     * [prepareBatch]ed batch, each reply as a whole number into [out] (index i: line i; [Int.MIN_VALUE] where it
+     * wasn't a number), [replies] a caller-owned scratch array of [Batch.size]. Same rules as [readBatch]: read-only,
+     * never on the main thread, only while the bridge answers. Returns how many replies were numbers, or
+     * [BATCH_NOT_READ] (nothing sent, or the connection failed: the bridge then counts as gone).
+     */
+    fun readBatchInto(batch: Batch, replies: Array<String?>, out: IntArray): Int {
+        if (replies.size < batch.size || out.size < batch.size) return BATCH_NOT_READ
+        if (onMainThread()) {
+            logOnce("main-read", "read refused on the main thread (batch)")
+            return BATCH_NOT_READ
+        }
+        if (!available()) return BATCH_NOT_READ
+        val wait = pacer.reserve()
+        if (wait > 0) sleep(wait)
+        try {
+            transport.exchangeInto(batch, replies)
+        } catch (e: Exception) {
+            probe.down()
+            return BATCH_NOT_READ
+        }
+        var ok = 0
+        for (i in 0 until batch.size) {
+            val v = okInt(replies[i])
+            out[i] = v
+            if (v != Int.MIN_VALUE) ok++
+        }
+        return ok
     }
 
     /**

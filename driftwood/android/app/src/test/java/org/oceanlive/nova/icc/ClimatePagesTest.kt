@@ -23,8 +23,10 @@ class ClimatePagesTest {
     @Test fun aLongSwipeChangesThePageAShortOneDoesNot() {
         val t = ClimatePages.SWIPE_PX
         assertEquals(ClimatePages.HEAT, ClimatePages.afterSwipe(ClimatePages.CLIMATE, -t - 1))         // left: the next page
-        assertEquals(ClimatePages.SHORTCUTS, ClimatePages.afterSwipe(ClimatePages.HEAT, -t - 1))
-        assertEquals(ClimatePages.HEAT, ClimatePages.afterSwipe(ClimatePages.SHORTCUTS, t + 1))        // right: the one before
+        assertEquals(ClimatePages.AIR, ClimatePages.afterSwipe(ClimatePages.HEAT, -t - 1))
+        assertEquals(ClimatePages.SHORTCUTS, ClimatePages.afterSwipe(ClimatePages.AIR, -t - 1))
+        assertEquals(ClimatePages.AIR, ClimatePages.afterSwipe(ClimatePages.SHORTCUTS, t + 1))          // right: the one before
+        assertEquals(ClimatePages.HEAT, ClimatePages.afterSwipe(ClimatePages.AIR, t + 1))
         assertEquals(ClimatePages.CLIMATE, ClimatePages.afterSwipe(ClimatePages.HEAT, t + 1))
         assertEquals(ClimatePages.CLIMATE, ClimatePages.afterSwipe(ClimatePages.CLIMATE, -t + 1))      // too short
         assertEquals(ClimatePages.SHORTCUTS, ClimatePages.afterSwipe(ClimatePages.SHORTCUTS, -t + 1))
@@ -34,10 +36,12 @@ class ClimatePagesTest {
         assertEquals(ClimatePages.SHORTCUTS, ClimatePages.afterSwipe(ClimatePages.SHORTCUTS, -500f))
         // the page switch goes round
         assertEquals(ClimatePages.HEAT, ClimatePages.flip(ClimatePages.CLIMATE))
-        assertEquals(ClimatePages.SHORTCUTS, ClimatePages.flip(ClimatePages.HEAT))
+        assertEquals(ClimatePages.AIR, ClimatePages.flip(ClimatePages.HEAT))
+        assertEquals(ClimatePages.SHORTCUTS, ClimatePages.flip(ClimatePages.AIR))
         assertEquals(ClimatePages.CLIMATE, ClimatePages.flip(ClimatePages.SHORTCUTS))
         assertEquals("Heat", ClimatePages.switchLabel(ClimatePages.CLIMATE))
-        assertEquals("More", ClimatePages.switchLabel(ClimatePages.HEAT))
+        assertEquals("Air", ClimatePages.switchLabel(ClimatePages.HEAT))
+        assertEquals("More", ClimatePages.switchLabel(ClimatePages.AIR))
         assertEquals("Climate", ClimatePages.switchLabel(ClimatePages.SHORTCUTS))
         // every page is reached by the switch, and every switch word fits its narrow button (76 px at 17 px)
         assertEquals((0 until ClimatePages.PAGES).toSet(), generateSequence(0) { ClimatePages.flip(it) }.take(ClimatePages.PAGES).toSet())
@@ -257,5 +261,40 @@ class ClimatePagesTest {
         // every fixed word on the Climate and Heat pages fits without "…"
         val words = listOf("Link", "Recirc", "Front", "Rear", "Mute", "Passenger", "Seat 3", "Wheel", "A/C")
         for (w in words) assertTrue("$w: ${z.needed(w)} > ${z.cellW()}", z.needed(w) <= z.cellW())
+    }
+
+    @Test fun theAirPageStepsTemperaturesAndFanAtTheRightEdges() {
+        val (l, r) = ClimatePages.airPage()
+        assertEquals(3, l.size); assertEquals(3, r.size)
+        assertEquals(listOf(Ctl.Temp(true, -1), Ctl.Temp(true, 1), Ctl.Fan(-1)), l)
+        assertEquals(listOf(Ctl.Fan(1), Ctl.Temp(false, -1), Ctl.Temp(false, 1)), r)
+        // they go through the shared steps (CarButtonsRunner), never a Fisker button or a lone control
+        for (c in all(ClimatePages.airPage())) {
+            assertNull(ClimatePages.control(c)); assertNull(ClimatePages.fiskerButton(c)); assertNull(ClimatePages.bridgeFallback(c))
+        }
+        assertEquals("Air", ClimatePages.title(ClimatePages.AIR))
+    }
+
+    @Test fun airLooksShowTheReadingsOrNeutral() {
+        assertEquals("21.5°", ClimatePages.tempLook(true, 1, 21.5).label)
+        assertEquals("Cooler", ClimatePages.tempLook(true, -1, 21.5).label)
+        assertFalse(ClimatePages.tempLook(false, 1, null).known)
+        assertEquals("Passenger", ClimatePages.tempLook(false, 1, null).label)
+        assertEquals("Fan 3", ClimatePages.fanLook(1, 3).label)
+        assertFalse(ClimatePages.fanLook(-1, null).known)
+        assertEquals(21.5, ClimatePages.tempOf(" 21.5 ")!!, 0.0)
+        assertNull(ClimatePages.tempOf("327.67")); assertNull(ClimatePages.tempOf(null)); assertNull(ClimatePages.tempOf("x"))
+        for (l in listOf(ClimatePages.tempLook(true, -1, 21.5), ClimatePages.tempLook(false, 1, 32.0), ClimatePages.fanLook(1, 7)))
+            assertTrue(l.label, ClimatePages.Sizes.needed(l.label) <= ClimatePages.Sizes.cellW())
+    }
+
+    @Test fun fiskerButtonsWithAClimateControlGoThroughTheBridgeWhenItAnswers() {
+        assertEquals(ClimateControl.Control.AC, ClimatePages.bridgeFallback(Ctl.Ac))
+        assertEquals(ClimateControl.Control.FRONT_DEFROST, ClimatePages.bridgeFallback(Ctl.Fisker(ClimateStrip.Button.FRONT_DEFROST)))
+        assertEquals(ClimateControl.Control.REAR_DEFROST, ClimatePages.bridgeFallback(Ctl.Fisker(ClimateStrip.Button.REAR_DEFROST)))
+        assertNull(ClimatePages.bridgeFallback(Ctl.Fisker(ClimateStrip.Button.LINK)))
+        assertNull(ClimatePages.bridgeFallback(Ctl.Fisker(ClimateStrip.Button.MUTE)))
+        assertNull(ClimatePages.bridgeFallback(Ctl.Fisker(ClimateStrip.Button.PASSENGER_UNLINK)))
+        assertNull(ClimatePages.bridgeFallback(Ctl.Recirc))
     }
 }

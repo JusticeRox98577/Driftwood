@@ -1,0 +1,286 @@
+package org.oceanlive.nova.icc
+
+/**
+ * The car's hardware buttons, now that Fisker's home app (FiskerHome, whose FiskerInputService handled them) is
+ * disabled: the "floating buttons" under the climate display (driver and passenger temperature rockers, fan rocker,
+ * volume, home) and the two 4-way pads on the steering wheel. Driftwood reads their press states through the owner's
+ * VHAL bridge (read-only, one batched request per tick: icc/CarButtonsRunner.kt) and acts on them.
+ *
+ * This file is the pure part, tested without Android (CarButtonsTest): which properties, how a value decodes, edges,
+ * auto-repeat, debounce, the owner's choices and how they are saved.
+ *
+ * Measured on the owner's car (polling ~3x a second while the owner pressed each button): values are press states,
+ * back to 0 on release. Rockers give 1 and 2 (most likely 1 = up, 2 = down; each rocker can be flipped in Settings,
+ * Car buttons, because the driver rocker's order was ambiguous). The pads and Home give 1 while pressed. Volume and
+ * the left pad never reported (the amplifier and the driver display probably take them); they are handled anyway.
+ */
+object CarButtons {
+    enum class Kind { ROCKER, PUSH }
+
+    /** One physical button: its [VhalProps] entry ([prop], [id]) and how it reports. */
+    enum class Button(val prop: String, val id: Int, val kind: Kind, val label: String) {
+        DRIVER_TEMP("FISKER_BUS1_FLOATINGBUTTONS_LET", 557843070, Kind.ROCKER, "Driver temperature rocker"),
+        PASSENGER_TEMP("FISKER_BUS1_FLOATINGBUTTONS_RIT", 557843072, Kind.ROCKER, "Passenger temperature rocker"),
+        FAN("FISKER_BUS1_FLOATINGBUTTONS_FANCTRL", 557843073, Kind.ROCKER, "Fan rocker"),
+        VOLUME("FISKER_BUS1_FLOATINGBUTTONS_VOLCTRL", 557843076, Kind.ROCKER, "Volume rocker"),
+        HOME("FISKER_BUS1_FLOATINGBUTTONS_HOMECTRL", 557843077, Kind.PUSH, "Home button"),
+        RIGHT_UP("FISKER_BUS1_MFS_RIBTNNORTH", 557842800, Kind.PUSH, "Wheel, right pad up"),
+        RIGHT_DOWN("FISKER_BUS1_MFS_RIBTNSOUTH", 557842801, Kind.PUSH, "Wheel, right pad down"),
+        RIGHT_LEFT("FISKER_BUS1_MFS_RIBTNWEST", 557842802, Kind.PUSH, "Wheel, right pad left"),
+        RIGHT_RIGHT("FISKER_BUS1_MFS_RIBTNEAST", 557842803, Kind.PUSH, "Wheel, right pad right"),
+        LEFT_UP("FISKER_BUS1_MFS_LEBTNNORTH", 557842793, Kind.PUSH, "Wheel, left pad up"),
+        LEFT_DOWN("FISKER_BUS1_MFS_LEBTNSOUTH", 557842794, Kind.PUSH, "Wheel, left pad down"),
+        LEFT_LEFT("FISKER_BUS1_MFS_LEBTNWEST", 557842795, Kind.PUSH, "Wheel, left pad left"),
+        LEFT_RIGHT("FISKER_BUS1_MFS_LEBTNEAST", 557842796, Kind.PUSH, "Wheel, left pad right"),
+    }
+
+    val BUTTONS: List<Button> = Button.entries.toList()
+
+    /** The [VhalProps] entries read each tick, in [Button] order (exact entries: VhalBridge.readBatch checks). */
+    val PROPS: List<VhalProps.Prop> by lazy { BUTTONS.map { VhalProps.byName.getValue(it.prop) } }
+
+    /** What one press does. [repeats]: it repeats while the button is held (temperature, fan, volume). */
+    enum class Action(val label: String, val repeats: Boolean) {
+        NOTHING("Nothing", false),
+        VOLUME_UP("Volume up", true),
+        VOLUME_DOWN("Volume down", true),
+        NEXT_TRACK("Next track", false),
+        PREVIOUS_TRACK("Previous track", false),
+        PLAY_PAUSE("Play / pause", false),
+        HOME("Driftwood home screen", false),
+        DRIVER_WARMER("Driver warmer", true),
+        DRIVER_COOLER("Driver cooler", true),
+        PASSENGER_WARMER("Passenger warmer", true),
+        PASSENGER_COOLER("Passenger cooler", true),
+        FAN_UP("Fan faster", true),
+        FAN_DOWN("Fan slower", true),
+    }
+
+    /** What a rocker does: its up and down halves. */
+    enum class Rocker(val label: String, val up: Action, val down: Action) {
+        NOTHING("Nothing", Action.NOTHING, Action.NOTHING),
+        DRIVER_TEMP("Driver temperature", Action.DRIVER_WARMER, Action.DRIVER_COOLER),
+        PASSENGER_TEMP("Passenger temperature", Action.PASSENGER_WARMER, Action.PASSENGER_COOLER),
+        FAN("Fan speed", Action.FAN_UP, Action.FAN_DOWN),
+        VOLUME("Volume", Action.VOLUME_UP, Action.VOLUME_DOWN),
+        TRACKS("Tracks (up: next)", Action.NEXT_TRACK, Action.PREVIOUS_TRACK),
+    }
+
+    /** The choices Settings offers for a push button (a short list). */
+    val PUSH_CHOICES: List<Action> = Action.entries.toList()
+    val ROCKER_CHOICES: List<Rocker> = Rocker.entries.toList()
+
+    // ---- decoding ----
+
+    const val UP = 1
+    const val DOWN = -1
+    const val NONE = 0
+    /** A tick's value that wasn't read (an error, no reply): the button keeps its state. */
+    const val UNREAD = Int.MIN_VALUE
+
+    /**
+     * Pure: a reading as a direction: [NONE] for 0; a rocker's 1 is [UP] and 2 is [DOWN] (swapped when [flipped]),
+     * anything else on a rocker is [NONE] (an unknown code never acts); a push button is pressed ([UP]) on any
+     * non-zero value. [UNREAD] stays [UNREAD].
+     */
+    fun decode(kind: Kind, raw: Int, flipped: Boolean): Int = when {
+        raw == UNREAD -> UNREAD
+        raw == 0 -> NONE
+        kind == Kind.PUSH -> UP
+        raw == 1 -> if (flipped) DOWN else UP
+        raw == 2 -> if (flipped) UP else DOWN
+        else -> NONE
+    }
+
+    /** Pure: a bridge reply's value text as an int ("1", "2.0"), or [UNREAD]. */
+    fun rawValue(text: String?): Int {
+        val t = text?.trim() ?: return UNREAD
+        t.toIntOrNull()?.let { return it }
+        val d = t.toDoubleOrNull() ?: return UNREAD
+        return if (d.isFinite() && d == Math.floor(d) && kotlin.math.abs(d) < 1e6) d.toInt() else UNREAD
+    }
+
+    // ---- the owner's choices ----
+
+    data class Config(
+        val rockers: Map<Button, Rocker>,
+        val pushes: Map<Button, Action>,
+        val flipped: Set<Button>,
+    ) {
+        /** Pure: what [b] does in direction [dir] (UP or DOWN). */
+        fun action(b: Button, dir: Int): Action = when (b.kind) {
+            Kind.ROCKER -> (rockers[b] ?: Rocker.NOTHING).let { if (dir == UP) it.up else if (dir == DOWN) it.down else Action.NOTHING }
+            Kind.PUSH -> if (dir == UP) pushes[b] ?: Action.NOTHING else Action.NOTHING
+        }
+        fun isFlipped(b: Button) = b in flipped
+    }
+
+    /** The defaults: the rockers do what they're printed for; both pads: up/down volume, right/left tracks. */
+    val DEFAULTS = Config(
+        rockers = mapOf(Button.DRIVER_TEMP to Rocker.DRIVER_TEMP, Button.PASSENGER_TEMP to Rocker.PASSENGER_TEMP,
+            Button.FAN to Rocker.FAN, Button.VOLUME to Rocker.VOLUME),
+        pushes = mapOf(Button.HOME to Action.HOME,
+            Button.RIGHT_UP to Action.VOLUME_UP, Button.RIGHT_DOWN to Action.VOLUME_DOWN,
+            Button.RIGHT_RIGHT to Action.NEXT_TRACK, Button.RIGHT_LEFT to Action.PREVIOUS_TRACK,
+            Button.LEFT_UP to Action.VOLUME_UP, Button.LEFT_DOWN to Action.VOLUME_DOWN,
+            Button.LEFT_RIGHT to Action.NEXT_TRACK, Button.LEFT_LEFT to Action.PREVIOUS_TRACK),
+        flipped = emptySet(),
+    )
+
+    /** The saved keys ("nova" prefs): carButtons.<BUTTON> = the action's name, carButtons.<BUTTON>.flip = "1". */
+    const val PREFIX = "carButtons."
+    const val ENABLED_KEY = "carButtonsOn"
+    fun actionKey(b: Button) = PREFIX + b.name
+    fun flipKey(b: Button) = PREFIX + b.name + ".flip"
+
+    /** Pure: the config from saved strings (anything missing or unknown: the default for that button). */
+    fun fromSaved(saved: Map<String, String?>): Config {
+        val rockers = HashMap<Button, Rocker>(); val pushes = HashMap<Button, Action>(); val flipped = HashSet<Button>()
+        for (b in BUTTONS) {
+            val v = saved[actionKey(b)]
+            when (b.kind) {
+                Kind.ROCKER -> rockers[b] = Rocker.entries.firstOrNull { it.name == v } ?: DEFAULTS.rockers[b] ?: Rocker.NOTHING
+                Kind.PUSH -> pushes[b] = Action.entries.firstOrNull { it.name == v } ?: DEFAULTS.pushes[b] ?: Action.NOTHING
+            }
+            if (b.kind == Kind.ROCKER && saved[flipKey(b)] == "1") flipped += b
+        }
+        return Config(rockers, pushes, flipped)
+    }
+
+    /** Pure: [c] as the strings saved (every button, so a later default change doesn't move the owner's choice). */
+    fun toSaved(c: Config): Map<String, String> = buildMap {
+        for (b in BUTTONS) {
+            when (b.kind) {
+                Kind.ROCKER -> put(actionKey(b), (c.rockers[b] ?: Rocker.NOTHING).name)
+                Kind.PUSH -> put(actionKey(b), (c.pushes[b] ?: Action.NOTHING).name)
+            }
+            if (b.kind == Kind.ROCKER) put(flipKey(b), if (b in c.flipped) "1" else "0")
+        }
+    }
+
+    // ---- edges, repeat, debounce ----
+
+    /** The poll while a button is (or was just) in use: about 12 a second. */
+    const val TICK_MS = 80L
+    /** The poll while nothing is pressed: about 4-5 a second (the bridge's ~20 a second are shared by every screen). */
+    const val IDLE_TICK_MS = 220L
+    /** After a non-zero reading, the poll stays fast this long. */
+    const val ACTIVE_MS = 2_000L
+    /** The check while the car is off or its screens are dark (nothing is polled then). */
+    const val CAR_OFF_MS = 3_000L
+
+    /**
+     * Pure: how long until the next poll: fast ([TICK_MS]) for [ACTIVE_MS] after the last non-zero reading
+     * ([lastActiveAt], null: none yet), else [IDLE_TICK_MS].
+     */
+    fun tickMs(now: Long, lastActiveAt: Long?): Long =
+        if (lastActiveAt != null && now - lastActiveAt in 0..ACTIVE_MS) TICK_MS else IDLE_TICK_MS
+
+    /**
+     * Pure: whether to poll the buttons at all: the head unit's screens are on ([interactive]) and the head unit's
+     * own ignition reading ([ignition], null: none) doesn't say off. Unknown counts as on (the Ocean's ICC only runs
+     * while the car is awake), a known "off" or a dark screen stops the poll.
+     */
+    fun carOn(interactive: Boolean?, ignition: Boolean?): Boolean = interactive != false && ignition != false
+    /** A held rocker starts repeating after this… */
+    const val REPEAT_DELAY_MS = 500L
+    /** …and then repeats this often. */
+    const val REPEAT_EVERY_MS = 300L
+    /** A press of the same button the same way this soon after the last is a bounce and ignored. */
+    const val DEBOUNCE_MS = 120L
+    /** Held longer than this (a stuck reading), a button stops repeating until it is released. */
+    const val MAX_HOLD_MS = 8_000L
+
+    /** Receives what the engine decided (no allocation per tick). */
+    fun interface Sink { fun fire(b: Button, dir: Int, action: Action, repeat: Boolean) }
+
+    /**
+     * Pure: the press logic for all buttons. [tick] takes one reading per button ([raw], in [Button] order; [UNREAD]
+     * where not read) and the time, and fires: once on a press (0 -> non-zero, or a rocker flipped straight from one
+     * half to the other), then, for an action that repeats, every [REPEAT_EVERY_MS] after [REPEAT_DELAY_MS] while held
+     * (never past [MAX_HOLD_MS]). The first reading only primes (a button already held at start doesn't fire). A
+     * reading that failed keeps the button as it was (a flaky read is never a release and press).
+     */
+    class Engine {
+        private val n = BUTTONS.size
+        private val dirs = IntArray(n)
+        private val pressedAt = LongArray(n)
+        private val nextRepeat = LongArray(n)
+        private val lastFireAt = LongArray(n) { Long.MIN_VALUE / 2 }
+        private val lastFireDir = IntArray(n)
+        private var primed = false
+
+        /** The direction each button is held now (NONE, UP, DOWN), in [Button] order. */
+        fun held(i: Int): Int = dirs[i]
+
+        fun reset() { dirs.fill(NONE); primed = false; lastFireAt.fill(Long.MIN_VALUE / 2); lastFireDir.fill(NONE) }
+
+        fun tick(raw: IntArray, now: Long, config: Config, sink: Sink) {
+            for (i in 0 until n) {
+                val b = BUTTONS[i]
+                val d = decode(b.kind, if (i < raw.size) raw[i] else UNREAD, config.isFlipped(b))
+                if (d == UNREAD) continue
+                val was = dirs[i]
+                if (!primed) { dirs[i] = d; pressedAt[i] = now; nextRepeat[i] = Long.MAX_VALUE; continue }
+                if (d == NONE) { dirs[i] = NONE; continue }
+                if (d != was) {
+                    dirs[i] = d; pressedAt[i] = now; nextRepeat[i] = now + REPEAT_DELAY_MS
+                    if (lastFireDir[i] == d && now - lastFireAt[i] < DEBOUNCE_MS) continue
+                    val a = config.action(b, d)
+                    lastFireAt[i] = now; lastFireDir[i] = d
+                    if (a != Action.NOTHING) sink.fire(b, d, a, false)
+                    continue
+                }
+                // held the same way
+                if (now - pressedAt[i] > MAX_HOLD_MS) continue
+                if (now >= nextRepeat[i]) {
+                    val a = config.action(b, d)
+                    nextRepeat[i] = now + REPEAT_EVERY_MS
+                    if (a.repeats) { lastFireAt[i] = now; sink.fire(b, d, a, true) }
+                }
+            }
+            primed = true
+        }
+    }
+
+    /**
+     * Pure: whether a media key goes to Driftwood's own player: only while its source is selected ([inAppSource]) AND
+     * it is playing. A paused or focus-lost in-app source keeps its mode, so without [playing] the keys would skip
+     * its tracks (or restart its stream) instead of reaching the app that plays now.
+     */
+    fun mediaToInApp(inAppSource: Boolean, playing: Boolean): Boolean = inAppSource && playing
+
+    // ---- poll back-off ----
+
+    /** Pure: how long to wait before asking again after [failures] failed ticks in a row (bridge down): 1 s .. 15 s. */
+    fun backoffMs(failures: Int): Long = if (failures <= 0) TICK_MS else minOf(15_000L, 1_000L shl minOf(failures - 1, 4))
+
+    // ---- climate targets while a rocker repeats ----
+
+    /** How long a value sent from here stands in for the car's reading (which follows a moment later). */
+    const val PENDING_MS = 2_500L
+
+    /**
+     * Pure: the base for the next step: the value last sent from here while it's fresh ([pendingAgeMs] up to
+     * [PENDING_MS]), else the car's reading [current] (null: not read).
+     */
+    fun <T> base(current: T?, pending: T?, pendingAgeMs: Long?): T? =
+        if (pending != null && pendingAgeMs != null && pendingAgeMs in 0..PENDING_MS) pending else current
+
+    /**
+     * Pure: which set temperatures change for a step of [driverSide]'s rocker: the climate strip's rule (bb
+     * ClimateScreen, BbDashboard.onTemp): with the temperatures linked ([synced]), both sides follow; else only that
+     * side. Linked state unknown (null) counts as separate.
+     */
+    fun tempTargets(driverSide: Boolean, synced: Boolean?): List<ClimateControl.Temp> = when {
+        synced == true -> listOf(ClimateControl.Temp.DRIVER, ClimateControl.Temp.PASSENGER)
+        driverSide -> listOf(ClimateControl.Temp.DRIVER)
+        else -> listOf(ClimateControl.Temp.PASSENGER)
+    }
+
+    /** Pure: the words shown after a temperature change ("Driver 21.5°", "Both 22.0°" when linked). */
+    fun tempNote(targets: List<ClimateControl.Temp>, celsius: Double): String {
+        val who = if (targets.size > 1) "Both" else targets.firstOrNull()?.label ?: "Temperature"
+        return "$who ${ClimateControl.tempText(celsius)}°"
+    }
+}
