@@ -88,9 +88,9 @@ class VhalBridgeTest {
 
     @Test fun adasViewIsNarrowAndReadOnly() {
         val view = VhalProps.ADAS_VIEW
-        // exactly the Road view's set: 8 object slots x 13 signals, plus 17 scene signals
-        assertEquals(121, view.size)
-        assertEquals(121, view.map { it.id }.toSet().size)
+        // exactly the Road view's set: 8 object slots x 13 signals, plus 20 scene signals
+        assertEquals(124, view.size)
+        assertEquals(124, view.map { it.id }.toSet().size)
         val expected = HashSet<String>()
         for (n in 1..8) {
             for (s in listOf("LONGDIST", "LATDIST", "LONGDISTSIGN", "LATDISTSIGN", "WIDTH", "LENGTH", "HEIGHT", "ID",
@@ -101,7 +101,7 @@ class VhalBridgeTest {
         for (s in listOf("OBJNR", "LEFTLANETYPE", "RIGHTLANETYPE", "LANEMARKINGDISTANCE", "LANEMARKINGTYPE",
                 "CONSTRUCTIONOBJECTTYPE", "CONSTRUCTIONOBJECTDST", "LEFTLANEWIDTH", "RIGHTLANEWIDTH", "REALLANEWIDTH",
                 "LANECRVT", "TIGAPSET_ACC", "TLR_EGOLANETYP", "TLR_EGOLANESTS", "TLR_EGOLANECOLOR", "EGODECELLANE",
-                "EGOCARPOOLLANE")) expected += "FISKER_BUS2_ADAS_$s"
+                "EGOCARPOOLLANE", "ACCPRIMTGTID", "ACCSCNDTGTID", "STS_ACC_ICC")) expected += "FISKER_BUS2_ADAS_$s"
         assertEquals(expected, view.map { it.name }.toSet())
         val forbiddenIds = forbidden.toMap()
         VhalBridge.gear = { Gear.P }

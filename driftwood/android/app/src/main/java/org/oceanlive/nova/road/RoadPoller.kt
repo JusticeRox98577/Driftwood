@@ -64,6 +64,9 @@ object RoadData {
         private var lastValidAt: Long? = null
         private var startedAt = 0L
         private var anyRead = false
+        /** Errors since the last good read, and when the last good one came (the "reads failing" status). */
+        private var errorsInRow = 0
+        private var lastOkAt: Long? = null
         private var lastBuild = Long.MIN_VALUE / 2
         private var planKey: Triple<Map<Int, RoadScheduler.Tier>, Set<VhalProps.Prop>, Boolean>? = null
         /** The current plan's period per property, and each active slot's position period (freshness windows). */
@@ -93,7 +96,7 @@ object RoadData {
                     val n = now()
                     if (stoppedAt?.let { n - it > KEEP_AFTER_STOP_MS } == true) clearLocked()
                     stoppedAt = null
-                    startedAt = n; anyRead = false
+                    startedAt = n; anyRead = false; errorsInRow = 0; lastOkAt = null
                     scheduler.reset(); planKey = null
                 }
             }
@@ -198,8 +201,9 @@ object RoadData {
                 readTimes.addLast(t)
                 while (readTimes.isNotEmpty() && t - readTimes.first() > RATE_WINDOW_MS) readTimes.removeFirst()
                 samples[prop.name] = sample
+                if (sample.raw == null) errorsInRow++
                 if (sample.raw != null) {
-                    anyRead = true
+                    anyRead = true; errorsInRow = 0; lastOkAt = t
                     val before = values[prop.name]
                     values[prop.name] = sample.raw; valueAt[prop.name] = t
                     val slot = RoadProps.slotOf[prop.name]
@@ -342,11 +346,15 @@ object RoadData {
                     if (d.hardReject) hardRejectAt[s.n] = n
                 }
             }
-            val status = RoadDecode.sceneStatus(true, false, anyRead, objects.size, lastValidAt, startedAt, n)
+            val failing = RoadDecode.readsFailing(errorsInRow, lastOkAt, startedAt, n)
+            val status = RoadDecode.sceneStatus(true, false, anyRead, objects.size, lastValidAt, startedAt, n, failing)
             val rate = if (readTimes.size < 2) 0f else readTimes.size * 1000f / RATE_WINDOW_MS
             if (_decoded.value != dec) _decoded.value = dec
             val next = RoadScene(status, objects, RoadDecode.decodeLanes(f), RoadDecode.decodeConstruction(f),
-                RoadDecode.decodeGap(f, runCatching { speedKmh() }.getOrNull()), n, rate)
+                RoadDecode.decodeGap(f, runCatching { speedKmh() }.getOrNull()), n, rate,
+                accPrimaryId = RoadDecode.accTargetId(f, RoadProps.Scene.ACC_PRIMARY_TARGET),
+                accSecondaryId = RoadDecode.accTargetId(f, RoadProps.Scene.ACC_SECOND_TARGET),
+                accState = RoadDecode.accState(f))
             // only a real change is published (the screen recomposes on each), plus about once a second for the rate
             val old = _scene.value
             if (next.copy(atMs = 0L, readsPerSec = 0f) != old.copy(atMs = 0L, readsPerSec = 0f) || n - lastPublishAt >= REPUBLISH_MS) {

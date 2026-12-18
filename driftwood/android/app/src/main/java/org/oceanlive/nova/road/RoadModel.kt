@@ -40,6 +40,8 @@ data class RoadObject(
     val latAtMs: Long = lastSeenMs,
     val held: Boolean = false,
     val posPeriodMs: Long? = null,
+    /** The car sent a length (not 0): [lengthM] is real, not a default (the smoother's class from size uses only these). */
+    val sizeKnown: Boolean = true,
 )
 
 /**
@@ -72,12 +74,17 @@ enum class Status {
     NO_BRIDGE,
     /** Started, nothing read yet. */
     WAITING,
+    /** The bridge is there but the Road view's reads keep failing ([RoadDecode.readsFailing]). */
+    READS_FAILING,
     /** The bridge answers but driver assist reports no valid object (for [RoadDecode.EMPTY_AFTER_MS]). */
     NO_OBJECTS,
     OK,
     /** Not polling: the car is off, or the view left the screen. */
     PAUSED,
 }
+
+/** The adaptive cruise's state as read ([RoadDecode.accState]): [UNKNOWN] not read (or not understood). */
+enum class AccState { UNKNOWN, OFF, ON }
 
 /** Everything the Road view draws at one moment. */
 data class RoadScene(
@@ -89,6 +96,10 @@ data class RoadScene(
     val atMs: Long = 0L,
     /** Reads per second the engine made over the last few seconds (debug panel). */
     val readsPerSec: Float = 0f,
+    /** The adaptive cruise's primary target (the object id of the car it follows) and the next one (null: none). */
+    val accPrimaryId: Int? = null,
+    val accSecondaryId: Int? = null,
+    val accState: AccState = AccState.UNKNOWN,
 ) {
     companion object {
         val EMPTY = RoadScene(Status.WAITING)

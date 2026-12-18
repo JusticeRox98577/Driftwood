@@ -16,31 +16,62 @@ import kotlin.math.exp
  * - A new object (or another id in the slot) is shown only after [CONFIRM_SAMPLES] real samples that agree
  *   ([RoadTrack.consistent]); it then appears in place and fades in. A candidate waits for its second sample as long
  *   as the slot's reads take ([candidateAfterMs], from [RoadObject.posPeriodMs]), so rarely read objects appear too.
- * - A sample that implies impossible motion (a jump, [RoadTrack]) is ignored ([rejectedJumps] counts them); the same
- *   jumped sample re-sent (the poller re-sends its cached objects) counts once. After [JUMP_ACCEPT_SAMPLES] distinct
+ * - Each object has a constant-velocity Kalman filter ([RoadKalman]; long and lat, each axis updated when its own
+ *   sample arrives): the drawn distance and the speeds (relative speed, time to reach, cutting in) come from it.
+ * - A sample that implies impossible motion (a jump, [RoadTrack]) or fails the filter's innovation gate
+ *   ([RoadKalman.GATE_D2], a Mahalanobis distance) is ignored ([rejectedJumps] counts them; [gatedSamples] those only
+ *   the gate caught); the same jumped sample re-sent (the poller re-sends its cached objects) counts once. After [JUMP_ACCEPT_SAMPLES] distinct
  *   jumped samples in a row that agree with each other, the slot holds a new object: the track starts again there
  *   (without blinking: it keeps its opacity).
+ * - Identity: a known object id ([RoadDecode.knownId]) that changes in a slot starts a new track; the same id
+ *   appearing in another slot continues its track there (moved, [movedTracks]).
  * - Sideways, an object is drawn at its lane's centre ([RoadTrack.LaneSnap], with hysteresis, in road coordinates:
  *   [RoadTrack.RoadFrame], so it follows the curve and our offset as the lane lines do), eased slowly ([TAU_LAT_MS], at
- *   most [MAX_V_LAT] m/s); along the road it follows its samples more closely ([TAU_LONG_MS]), extrapolated at most
- *   [EXTRAPOLATE_MS] from its last sample while fresh.
+ *   most [MAX_V_LAT] m/s); along the road it follows the filter's estimate more closely ([TAU_LONG_MS]),
+ *   extrapolated at most [EXTRAPOLATE_MS] from its last sample while fresh.
+ * - The lead car ([Shown.lead]): the cruise's primary target by id, else the nearest object ahead in our lane
+ *   ([RoadTrack.pickLead]). The class is steadied over the object's history ([RoadTrack.ClassVote]).
  *
  * Brake lights cross-fade and stay on at least [BRAKE_HOLD_MS]: calm, never flashing.
  */
 class RoadSmoother {
     /** One object as drawn now. [alpha] 0..1 (fades), [brake] 0..1 (the brake lights' glow). */
+    /**
+     * One object as drawn now. [alpha] 0..1 (fades), [brake] 0..1 (the brake lights' glow). [lane]: the lane it is
+     * drawn in (0 ours, + left). [relSpeedKmh]: + pulling away, - closing in (null: not known well enough).
+     * [timeToReachS]: seconds until we reach it, only while closing and plausible. [cutIn]: moving from the next lane
+     * toward ours. [lead]: the car we follow. [frozen]: no real sample lately (held, gone, or late): it stands still.
+     */
     data class Shown(
         val slot: Int, val id: Int?, val longM: Float, val latM: Float, val widthM: Float, val lengthM: Float,
         val heightM: Float, val cls: ObjClass, val headingRad: Float, val brake: Float, val alpha: Float,
+        val lane: Int? = null, val relSpeedKmh: Float? = null, val timeToReachS: Float? = null,
+        val cutIn: Boolean = false, val lead: Boolean = false, val frozen: Boolean = false,
+    )
+
+    /** One track's filter state, for the debug panel. */
+    data class TrackDebug(
+        val slot: Int, val id: Int?, val confirmed: Boolean, val longM: Float, val vLongMps: Float, val longStdM: Float,
+        val latRoadM: Float, val vLatMps: Float, val latStdM: Float, val lane: Int?, val cls: ObjClass, val cutIn: Boolean,
+        val longUpdates: Int, val latUpdates: Int,
     )
 
     private class Track(o: RoadObject, now: Long, road: RoadTrack.RoadFrame, var confirmed: Boolean) {
         var id = o.id
-        var cls = o.cls
+        val classVote = RoadTrack.ClassVote().apply { add(o.cls, o.lengthM, o.widthM, o.sizeKnown) }
+        var cls = classVote.cls
         /** The last accepted real sample per axis, and when it was read. */
         var sampleLong = o.longM; var sampleLat = o.latM
         var longAt = o.longAtMs; var latAt = o.latAtMs
-        var vLong = 0f
+        /**
+         * The filter: long (car frame) and lat (the straightened car frame, [RoadTrack.RoadFrame.toStraight]: our offset
+         * in the lane jumps by a lane width when we cross a line, so it is subtracted only when the lane is needed).
+         */
+        val kf = RoadKalman.Filter().apply {
+            long.reset(o.longM, o.longAtMs)
+            lat.reset(road.toStraight(o.latM, o.longM), o.latAtMs)
+        }
+        val cutIn = RoadTrack.CutIn()
         var long = o.longM
         /** The read gap between lateral samples (null: one so far), and how often the poller reads the slot. */
         var latGapMs: Float? = null
@@ -72,11 +103,20 @@ class RoadSmoother {
     }
 
     private val tracks = HashMap<Int, Track>()
+    private val leadHold = RoadTrack.LeadHold()
+    private var accTargetId: Int? = null
     private var lastFrame: Long? = null
     private var road = RoadTrack.RoadFrame()
 
-    /** Samples ignored as impossible jumps so far (debug, tests). */
+    /** Samples ignored as impossible jumps so far (debug, tests), and those of them only the filter's gate caught. */
     var rejectedJumps = 0; private set
+    var gatedSamples = 0; private set
+    /** Tracks moved to another slot (their id came back there) so far. */
+    var movedTracks = 0; private set
+    /** Times our offset in the lane jumped by about a lane width (we crossed a line) so far. */
+    var laneJumps = 0; private set
+    /** The lead car's slot in the last frame (null: none), for the debug panel. */
+    var leadSlot: Int? = null; private set
 
     /** [update] on a straight road, centred in our lane, with lanes [laneWidthM] wide. */
     fun update(objects: List<RoadObject>, nowMs: Long, laneWidthM: Float = RoadDecode.DEFAULT_LANE_WIDTH_M) =
@@ -86,14 +126,17 @@ class RoadSmoother {
      * The latest objects (a scene's), at [nowMs], with the road to snap to ([RoadTrack.roadFrame] of the scene's lanes).
      * Slots not in [objects] fade out.
      */
-    fun update(objects: List<RoadObject>, nowMs: Long, frame: RoadTrack.RoadFrame) {
+    fun update(objects: List<RoadObject>, nowMs: Long, frame: RoadTrack.RoadFrame, accTargetId: Int? = null) {
+        reframe(road, frame)
         road = frame
+        this.accTargetId = accTargetId
         val laneW = frame.laneWidthM
+        moveByIdentity(objects)
         val seen = HashSet<Int>()
         for (o in objects) {
             seen += o.slot
             val t = tracks[o.slot]
-            if (t == null || (o.id != null && t.id != null && o.id != t.id)) {
+            if (t == null || (RoadDecode.knownId(o.id) && RoadDecode.knownId(t.id) && o.id != t.id)) {
                 // a new object: a candidate until a second real sample agrees (a held one is never a new object, nor
                 // a sample already too old to be confirmed)
                 if (!o.held && nowMs - maxOf(o.longAtMs, o.latAtMs) <= candidateAfterMs(o.posPeriodMs))
@@ -103,7 +146,7 @@ class RoadSmoother {
             t.present = true
             if (o.posPeriodMs != null) t.posPeriod = o.posPeriodMs
             t.held = o.held
-            t.cls = o.cls
+            t.cls = t.classVote.cls
             t.targetWidth = o.widthM; t.targetLength = o.lengthM; t.targetHeight = o.heightM ?: RoadDecode.defaultHeight(o.cls)
             t.heading = o.headingRad ?: 0f
             if (o.brake && !t.brakeWanted) t.brakeOnSince = nowMs
@@ -116,9 +159,14 @@ class RoadSmoother {
             if (!newLong && !newLat) continue                       // the same sample again: nothing moves
             val s = RoadTrack.Sample(if (newLong) o.longM else null, o.longAtMs, if (newLat) o.latM else null, o.latAtMs)
             val last = RoadTrack.Sample(t.sampleLong, t.longAt, t.sampleLat, t.latAt)
-            if (!RoadTrack.consistent(last, s)) {
+            val plausible = RoadTrack.consistent(last, s)
+            // the filter's innovation gate, per new axis (lat in the road's frame, at the sample's distance)
+            val gateOk = plausible && (!newLong || t.kf.long.accepts(o.longM, o.longAtMs)) &&
+                (!newLat || t.kf.lat.accepts(frame.toStraight(o.latM, if (newLong) o.longM else t.sampleLong), o.latAtMs))
+            if (!gateOk) {
                 if (!t.confirmed) { tracks[o.slot] = Track(o, nowMs, frame, confirmed = false); continue }
                 rejectedJumps++
+                if (plausible) gatedSamples++
                 if (newLong) t.jumpLongAt = o.longAtMs
                 if (newLat) t.jumpLatAt = o.latAtMs
                 val prev = t.jump
@@ -135,8 +183,7 @@ class RoadSmoother {
             }
             t.jump = null; t.jumpCount = 0
             if (newLong) {
-                val dt = (o.longAtMs - t.longAt) / 1000f
-                t.vLong = if (dt < 3f) ((o.longM - t.sampleLong) / dt).coerceIn(-MAX_V_LONG, MAX_V_LONG) else 0f
+                t.kf.long.update(o.longM, o.longAtMs)
                 t.sampleLong = o.longM; t.longAt = o.longAtMs
             }
             if (newLat) {
@@ -144,8 +191,14 @@ class RoadSmoother {
                 if (g > 0f) t.latGapMs = t.latGapMs?.let { it + (g - it) * GAP_EMA } ?: g
                 t.sampleLat = o.latM; t.latAt = o.latAtMs
                 val gap = maxOf(t.latGapMs ?: 0f, t.posPeriod?.toFloat() ?: 0f)
-                t.lane.sample(frame.toRoad(o.latM, t.sampleLong), laneW, o.latAtMs, gap)
+                val straight = frame.toStraight(o.latM, t.sampleLong)
+                t.kf.lat.update(straight, o.latAtMs)
+                t.lane.sample(straight - frame.laneCentreM, laneW, o.latAtMs, gap)
+                val ka = t.kf.lat
+                t.cutIn.update(t.lane.lane, t.kf.long.x, ka.x - frame.laneCentreM, ka.v, ka.p00, ka.p01, ka.p11, ka.updates, laneW)
             }
+            t.classVote.add(o.cls, o.lengthM, o.widthM, o.sizeKnown)
+            t.cls = t.classVote.cls
             val at = maxOf(t.longAt, t.latAt)
             val gap = (at - t.lastRealAt).toFloat()
             if (gap > 0f) t.gapMs = t.gapMs?.let { it + (gap - it) * GAP_EMA } ?: gap
@@ -162,6 +215,71 @@ class RoadSmoother {
         }
         for ((slot, t) in tracks) if (slot !in seen) t.present = false
     }
+
+    /**
+     * Our offset in the lane changed from [old] to [new] (a new lane reading): the lateral filters don't see it (they run
+     * in the straightened car frame), the eased drawn lateral is moved so nothing jumps on screen, and when the change is
+     * about a whole lane width (we crossed a line: the reference lane is another one now) every track's lane moves with
+     * it and its cutting-in state starts over (what was "the next lane" no longer is).
+     */
+    private fun reframe(old: RoadTrack.RoadFrame, new: RoadTrack.RoadFrame) {
+        val delta = new.laneCentreM - old.laneCentreM
+        if (delta == 0f || !delta.isFinite() || tracks.isEmpty()) return
+        val w = new.laneWidthM
+        val k = if (abs(delta) >= LANE_JUMP_FRACTION * w) kotlin.math.round(delta / w).toInt() else 0
+        for (t in tracks.values) {
+            t.lat -= delta
+            if (k != 0) { t.lane.shift(k); t.cutIn.reset() }
+        }
+        if (k != 0) laneJumps++
+    }
+
+    /**
+     * Identity: an object whose known id ([RoadDecode.knownId]) belongs to a track in another slot is that object,
+     * moved: its track moves to the new slot (keeping its filter, lane and opacity; replacing a candidate there).
+     *
+     * Each slot's id is read only every few seconds and the poller re-sends the last one, so the old slot often still
+     * reports the id after the car has moved. That occurrence is taken as stale when it says nothing new about the
+     * track (held, no sample newer than the track's, or a sample the track can't have moved to) while the new slot's
+     * does fit the track; otherwise it is ambiguous and nothing moves. Allocates only when something moves (rare).
+     */
+    private fun moveByIdentity(objects: List<RoadObject>) {
+        var moves: ArrayList<Pair<Int, Int>>? = null
+        for (o in objects) {
+            val id = o.id
+            if (!RoadDecode.knownId(id)) continue
+            val here = tracks[o.slot]
+            if (here != null && here.id == id && here.confirmed) continue
+            var from = -1
+            for ((slot, t) in tracks) if (slot != o.slot && t.id == id && t.confirmed) { from = slot; break }
+            if (from < 0) continue
+            val t = tracks.getValue(from)
+            var old: RoadObject? = null
+            for (x in objects) if (x.slot == from) { old = x; break }
+            if (old != null && old.id == id && !(staleFor(t, old) && fits(t, o))) continue
+            if (here != null && here.id == id && !fits(t, o)) continue
+            if (moves?.any { it.first == from || it.second == o.slot } == true) continue
+            (moves ?: ArrayList<Pair<Int, Int>>().also { moves = it }) += from to o.slot
+        }
+        val m = moves ?: return
+        val moving = m.map { (from, to) -> to to tracks.remove(from)!! }
+        for ((to, t) in moving) { tracks[to] = t; movedTracks++ }
+    }
+
+    /** [o] (in the track's own slot) says nothing new about [t]: held, nothing newer, or a jump from it. */
+    private fun staleFor(t: Track, o: RoadObject): Boolean {
+        if (o.held) return true
+        val newLong = o.longAtMs > t.longAt
+        val newLat = o.latAtMs > t.latAt
+        if (!newLong && !newLat) return true
+        return !RoadTrack.consistent(RoadTrack.Sample(t.sampleLong, t.longAt, t.sampleLat, t.latAt),
+            RoadTrack.Sample(if (newLong) o.longM else null, o.longAtMs, if (newLat) o.latM else null, o.latAtMs))
+    }
+
+    /** [o] (in another slot) is a real sample [t] can have moved to. */
+    private fun fits(t: Track, o: RoadObject): Boolean =
+        !o.held && RoadTrack.consistent(RoadTrack.Sample(t.sampleLong, t.longAt, t.sampleLat, t.latAt),
+            RoadTrack.Sample(o.longM, o.longAtMs, o.latM, o.latAtMs))
 
     /** Advances to [nowMs] and returns what to draw, far to near. */
     fun frame(nowMs: Long): List<Shown> {
@@ -181,10 +299,10 @@ class RoadSmoother {
                 if (!t.present || sinceReal > candidateAfterMs(t.posPeriod)) gone += slot
                 continue
             }
-            if (!frozen(t, nowMs)) {
+            val frozen = frozen(t, nowMs)
+            if (!frozen) {
                 t.lane.tick(nowMs)
-                val ahead = (nowMs - t.longAt).coerceIn(0L, EXTRAPOLATE_MS) / 1000f
-                val wantLong = t.sampleLong + t.vLong * ahead
+                val wantLong = t.kf.long.at(nowMs, EXTRAPOLATE_MS)
                 t.long += (wantLong - t.long) * kLong
                 val wantLat = t.lane.centre(laneW) ?: road.toRoad(t.sampleLat, t.sampleLong)
                 val maxStep = MAX_V_LAT * dtMs / 1000f
@@ -201,10 +319,28 @@ class RoadSmoother {
             val step = dtMs / BRAKE_FADE_MS
             t.brake = if (brakeTarget >= t.brake) (t.brake + step).coerceAtMost(brakeTarget) else (t.brake - step).coerceAtLeast(brakeTarget)
             if (stale && t.alpha <= 0f) { gone += slot; continue }
-            out += Shown(slot, t.id, t.long, t.drawLat, t.width, t.length, t.height, t.cls, t.heading, t.brake, t.alpha)
+            val lane = t.lane.lane
+            t.cutIn.check(t.long)
+            // speeds only while fresh: a frozen object says nothing about now
+            val kl = t.kf.long
+            val rel = if (frozen) null else RoadTrack.relSpeedKmh(kl.v, kl.vStd, kl.updates)
+            val ttr = if (frozen) null else RoadTrack.timeToReach(kl.at(nowMs, EXTRAPOLATE_MS), kl.v, kl.vStd, kl.updates)
+            out += Shown(slot, t.id, t.long, t.drawLat, t.width, t.length, t.height, t.cls, t.heading, t.brake, t.alpha,
+                lane, rel, ttr, t.cutIn.on && !frozen, frozen = frozen)
         }
         gone.forEach { tracks.remove(it) }
-        return out.sortedByDescending { it.longM }
+        out.sortWith(FAR_TO_NEAR)
+        val lead = leadHold.update(out, accTargetId, nowMs)
+        leadSlot = lead?.let { out[it].slot }
+        if (lead != null) out[lead] = out[lead].copy(lead = true)
+        return out
+    }
+
+    /** Each track's filter state (debug panel; called about once a second). */
+    fun debugTracks(): List<TrackDebug> = tracks.entries.sortedBy { it.key }.map { (slot, t) ->
+        val kl = t.kf.long; val ka = t.kf.lat
+        TrackDebug(slot, t.id, t.confirmed, kl.x, kl.v, kl.xStd, ka.x - road.laneCentreM, ka.v, ka.xStd, t.lane.lane, t.cls, t.cutIn.on,
+            kl.updates, ka.updates)
     }
 
     /** Held by the poller, gone from the scene, or nothing new for longer than its reads usually take: stays still. */
@@ -227,7 +363,7 @@ class RoadSmoother {
     /** Whether anything is still moving or fading (the screen keeps drawing frames while it is). */
     fun busy(): Boolean = tracks.isNotEmpty()
 
-    fun clear() { tracks.clear(); lastFrame = null }
+    fun clear() { tracks.clear(); lastFrame = null; leadSlot = null; leadHold.clear() }
 
     companion object {
         const val TAU_LONG_MS = 200f
@@ -235,7 +371,6 @@ class RoadSmoother {
         const val TAU_LAT_MS = 600f
         const val TAU_SIZE_MS = 500f
         const val EXTRAPOLATE_MS = 300L
-        const val MAX_V_LONG = RoadTrack.MAX_LONG_SPEED_MPS
         /** The drawn lateral position never moves faster than this (m/s). */
         const val MAX_V_LAT = 2f
         const val FADE_IN_MS = 300f
@@ -260,6 +395,10 @@ class RoadSmoother {
         const val BRAKE_FADE_MS = 250f
         const val BRAKE_HOLD_MS = 600L
         const val MAX_FRAME_STEP_MS = 200L
+        /** Our offset in the lane changing by at least this share of a lane width at once: we crossed a line. */
+        const val LANE_JUMP_FRACTION = 0.75f
+
+        private val FAR_TO_NEAR = Comparator<Shown> { a, b -> b.longM.compareTo(a.longM) }
 
         /** Pure: whether [a] and [b] are close enough to count as the same place (tests). */
         fun near(a: Float, b: Float, eps: Float = 0.01f) = abs(a - b) <= eps

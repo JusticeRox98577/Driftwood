@@ -12,8 +12,8 @@ import java.io.File
 class RoadPropsTest {
     @Test fun everyHandleResolvesToTheReadOnlyList() {
         assertEquals(8, RoadProps.SLOTS.size)
-        assertEquals(121, RoadProps.ALL.size)
-        assertEquals(121, RoadProps.ALL.map { it.id }.toSet().size)
+        assertEquals(124, RoadProps.ALL.size)
+        assertEquals(124, RoadProps.ALL.map { it.id }.toSet().size)
         assertEquals(VhalProps.ADAS_VIEW.toSet(), RoadProps.ALL.toSet())
         for (p in RoadProps.ALL) {
             assertTrue(p.name, VhalBridge.adasViewReadable(p)); assertFalse(p.name, VhalBridge.readable(p))
@@ -31,6 +31,18 @@ class RoadPropsTest {
         assertEquals("I", RoadProps.Scene.LANE_MARKING_DISTANCE.t)
         assertEquals("I", RoadProps.Scene.CONSTRUCTION_DIST.t)
         assertEquals("F", RoadProps.Scene.REAL_LANE_WIDTH.t)
+        // the cruise's target ids and state (read-only display signals, read slowly)
+        assertEquals(557843453, RoadProps.Scene.ACC_PRIMARY_TARGET.id)
+        assertEquals(557843454, RoadProps.Scene.ACC_SECOND_TARGET.id)
+        assertEquals(557843426, RoadProps.Scene.ACC_STATE.id)
+        for (p in listOf(RoadProps.Scene.ACC_PRIMARY_TARGET, RoadProps.Scene.ACC_SECOND_TARGET, RoadProps.Scene.ACC_STATE)) {
+            assertEquals(p.name, "I", p.t)
+            assertTrue(p.name, p.global)
+            assertTrue(p.name, VhalBridge.adasViewReadable(p))
+            assertFalse(p.name, VhalBridge.readable(p))
+            assertFalse(p.name, VhalBridge.WriteRules.writable(p))
+            assertFalse(p.name, p in VhalBridge.WriteRules.WRITABLE)
+        }
     }
 
     /** The same names, ids and types as the public catalog the emulator uses (skipped when it isn't checked out). */

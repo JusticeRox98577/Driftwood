@@ -46,7 +46,7 @@ object RoadProps {
 
     fun slot(n: Int): SlotProps = SLOTS[n - 1]
 
-    /** The scene signals (lanes, the object count, cruise gap, road works, the ego lane's extras). */
+    /** The scene signals (lanes, the object count, cruise gap and targets, road works, the ego lane's extras). */
     object Scene {
         val OBJNR = p("OBJNR")
         val LEFT_LANE_TYPE = p("LEFTLANETYPE")
@@ -65,10 +65,15 @@ object RoadProps {
         val EGO_LANE_COLOR = p("TLR_EGOLANECOLOR")
         val EGO_DECEL_LANE = p("EGODECELLANE")
         val EGO_CARPOOL_LANE = p("EGOCARPOOLLANE")
+        /** The adaptive cruise's primary target (the object id of the car it follows), the next one, and its state. */
+        val ACC_PRIMARY_TARGET = p("ACCPRIMTGTID")
+        val ACC_SECOND_TARGET = p("ACCSCNDTGTID")
+        val ACC_STATE = p("STS_ACC_ICC")
 
         val ALL: List<VhalProps.Prop> = listOf(OBJNR, LEFT_LANE_TYPE, RIGHT_LANE_TYPE, LANE_MARKING_DISTANCE,
             LANE_MARKING_TYPE, CONSTRUCTION_TYPE, CONSTRUCTION_DIST, LEFT_LANE_WIDTH, RIGHT_LANE_WIDTH, REAL_LANE_WIDTH,
-            LANE_CURVATURE, ACC_GAP, EGO_LANE_TYPE, EGO_LANE_STATUS, EGO_LANE_COLOR, EGO_DECEL_LANE, EGO_CARPOOL_LANE)
+            LANE_CURVATURE, ACC_GAP, EGO_LANE_TYPE, EGO_LANE_STATUS, EGO_LANE_COLOR, EGO_DECEL_LANE, EGO_CARPOOL_LANE,
+            ACC_PRIMARY_TARGET, ACC_SECOND_TARGET, ACC_STATE)
     }
 
     /** Every property the Road view may read. */

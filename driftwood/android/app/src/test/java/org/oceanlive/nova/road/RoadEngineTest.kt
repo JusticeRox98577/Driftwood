@@ -444,4 +444,37 @@ class RoadEngineTest {
         assertNotNull(p)
         assertTrue("period $p", p!! in 100L..10_000L)
     }
+
+    @Test fun theCruisesTargetAndStateReachTheScene() {
+        val r = Rig()
+        r.carAhead()
+        r.car[RoadProps.slot(1).id.name] = "17"
+        r.car[RoadProps.Scene.ACC_PRIMARY_TARGET.name] = "17"
+        r.car[RoadProps.Scene.ACC_STATE.name] = "2"
+        r.engine.subscribe()
+        r.runFor(8_000)
+        val s = r.engine.scene.value
+        assertEquals(17, s.accPrimaryId)
+        assertEquals(null, s.accSecondaryId)                                 // 0: none
+        assertEquals(AccState.ON, s.accState)
+        assertEquals(17, s.objects.single().id)
+        // the cruise's reads are only ever GETs of its three display signals
+        assertTrue(r.reads.any { it.second == RoadProps.Scene.ACC_PRIMARY_TARGET.name })
+    }
+
+    @Test fun readsThatKeepFailingSaySoAndRecover() {
+        var fail = true
+        lateinit var rig: Rig
+        rig = Rig(readOverride = { p ->
+            if (fail) VhalBridge.Result.Err("InvocationTargetException")
+            else VhalBridge.Result.Ok(rig.car[p.name] ?: if (p.t == "F") "0.0" else "0")
+        })
+        rig.engine.subscribe()
+        rig.runFor(5_000)
+        assertEquals(Status.READS_FAILING, rig.engine.scene.value.status)
+        fail = false
+        rig.runFor(5_000)
+        assertEquals(Status.NO_OBJECTS, rig.engine.scene.value.status)
+        assertEquals(AccState.OFF, rig.engine.scene.value.accState)          // the catalog default 0: off
+    }
 }

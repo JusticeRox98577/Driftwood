@@ -294,4 +294,58 @@ class RoadDecodeTest {
         assertEquals(-1.0f, d.longM, 0f)
         assertEquals(3.5f, d.latM, 1e-4f)
     }
+
+    // ---- the honest status, the cruise's targets and state ----
+
+    @Test fun readsFailingIsItsOwnStatus() {
+        // bridge up, every read failing for 3 s: "Driver assist data unavailable", not "no vehicles"
+        assertTrue(RoadDecode.readsFailing(errorsInRow = 12, lastOkAt = null, startedAt = 0, now = 3_000))
+        assertTrue(RoadDecode.readsFailing(5, lastOkAt = 1_000, startedAt = 0, now = 4_000))
+        assertFalse(RoadDecode.readsFailing(4, lastOkAt = null, startedAt = 0, now = 9_000))        // a few errors: no
+        assertFalse(RoadDecode.readsFailing(20, lastOkAt = 2_000, startedAt = 0, now = 4_000))      // good read just now
+        assertFalse(RoadDecode.readsFailing(0, lastOkAt = null, startedAt = 0, now = 9_000))
+        fun st(failing: Boolean, up: Boolean = true, paused: Boolean = false, n: Int = 0) =
+            RoadDecode.sceneStatus(up, paused, true, n, null, 0, 10_000, failing)
+        assertEquals(Status.READS_FAILING, st(true))
+        assertEquals(Status.READS_FAILING, st(true, n = 1))
+        assertEquals(Status.NO_BRIDGE, st(true, up = false))                  // the bridge missing says that
+        assertEquals(Status.PAUSED, st(true, paused = true))
+        assertEquals(Status.NO_OBJECTS, st(false))
+        // never read anything and failing: failing, not "connecting"
+        assertEquals(Status.READS_FAILING, RoadDecode.sceneStatus(true, false, false, 0, null, 0, 10_000, true))
+    }
+
+    @Test fun theCruiseHintOnlyWithNothingShownAndTheCruiseOff() {
+        assertTrue(RoadDecode.accHint(Status.NO_OBJECTS, AccState.OFF))
+        assertFalse(RoadDecode.accHint(Status.NO_OBJECTS, AccState.ON))
+        assertFalse(RoadDecode.accHint(Status.NO_OBJECTS, AccState.UNKNOWN))
+        assertFalse(RoadDecode.accHint(Status.OK, AccState.OFF))
+        assertFalse(RoadDecode.accHint(Status.READS_FAILING, AccState.OFF))
+    }
+
+    @Test fun theCruisesTargetsAndState() {
+        val m = mapOf(sc.ACC_PRIMARY_TARGET.name to "17", sc.ACC_SECOND_TARGET.name to "0", sc.ACC_STATE.name to "0")
+        assertEquals(17, RoadDecode.accTargetId(m, sc.ACC_PRIMARY_TARGET))
+        assertNull(RoadDecode.accTargetId(m, sc.ACC_SECOND_TARGET))              // 0: no target
+        assertNull(RoadDecode.accTargetId(emptyMap(), sc.ACC_PRIMARY_TARGET))
+        assertEquals(AccState.OFF, RoadDecode.accState(m))
+        assertEquals(AccState.ON, RoadDecode.accState(mapOf(sc.ACC_STATE.name to "3")))
+        assertEquals(AccState.UNKNOWN, RoadDecode.accState(emptyMap()))
+        assertEquals(AccState.UNKNOWN, RoadDecode.accState(mapOf(sc.ACC_STATE.name to "x")))
+        assertTrue(RoadDecode.knownId(4)); assertFalse(RoadDecode.knownId(0)); assertFalse(RoadDecode.knownId(null))
+        assertEquals("acc off", RoadDecode.describe(sc.ACC_STATE.name, "0"))
+        assertEquals("acc on", RoadDecode.describe(sc.ACC_STATE.name, "2"))
+        assertEquals("target id 17", RoadDecode.describe(sc.ACC_PRIMARY_TARGET.name, "17"))
+        assertEquals("none", RoadDecode.describe(sc.ACC_SECOND_TARGET.name, "0"))
+    }
+
+    @Test fun theDecodedObjectSaysWhetherItsLengthWasSent() {
+        val sent = RoadDecode.decodeObject(s1, mapOf(s1.longDist.name to "20", s1.latDist.name to "0.5",
+            s1.longSign.name to "0", s1.latSign.name to "0", s1.length.name to "4.4", s1.conf.name to "1"), 0).obj!!
+        assertTrue(sent.sizeKnown)
+        assertEquals(4.4f, sent.lengthM, 1e-5f)
+        val notSent = RoadDecode.decodeObject(s1, mapOf(s1.longDist.name to "20", s1.latDist.name to "0.5",
+            s1.longSign.name to "0", s1.latSign.name to "0", s1.length.name to "0", s1.conf.name to "1"), 0).obj!!
+        assertFalse(notSent.sizeKnown)
+    }
 }

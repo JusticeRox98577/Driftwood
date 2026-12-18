@@ -49,7 +49,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import kotlinx.coroutines.delay
+import org.oceanlive.nova.road.AccState
 import org.oceanlive.nova.road.LineType
 import org.oceanlive.nova.road.ObjClass
 import org.oceanlive.nova.road.RawSample
@@ -59,6 +64,7 @@ import org.oceanlive.nova.road.RoadProjection
 import org.oceanlive.nova.road.RoadProps
 import org.oceanlive.nova.road.RoadScene
 import org.oceanlive.nova.road.RoadSmoother
+import org.oceanlive.nova.road.RoadTrack
 import org.oceanlive.nova.road.Status
 
 /*
@@ -85,13 +91,99 @@ object RoadText {
     const val TITLE = "Road view"
     const val SUBTITLE = "What driver assist sees. For information only."
 
-    /** The calm line over the road for [s] (null: nothing to say). */
-    fun status(s: Status): String? = when (s) {
-        Status.NO_BRIDGE -> "Road view needs the vehicle-data bridge"
-        Status.WAITING -> "Connecting to driver assist\u2026"
-        Status.NO_OBJECTS -> "Driver assist isn't sending objects right now"
-        Status.PAUSED -> "Road view resumes when the car is on"
+    /** The line over the road: [quiet] ones are drawn small and muted; [hint] a second, smaller line. */
+    data class StatusLine(val text: String, val quiet: Boolean = false, val hint: String? = null)
+
+    const val ACC_HINT = "Vehicles show best with adaptive cruise on"
+
+    /**
+     * The honest line over the road for [s] (null: nothing to say): the bridge missing, the reads failing, or quietly
+     * "No vehicles detected" (with the cruise hint when [acc] reads off, [RoadDecode.accHint]).
+     */
+    fun statusLine(s: Status, acc: AccState = AccState.UNKNOWN): StatusLine? = when (s) {
+        Status.NO_BRIDGE -> StatusLine("Vehicle data bridge not connected")
+        Status.READS_FAILING -> StatusLine("Driver assist data unavailable")
+        Status.WAITING -> StatusLine("Connecting to driver assist\u2026", quiet = true)
+        Status.NO_OBJECTS -> StatusLine("No vehicles detected", quiet = true, hint = if (RoadDecode.accHint(s, acc)) ACC_HINT else null)
+        Status.PAUSED -> StatusLine("Road view resumes when the car is on")
         Status.OK -> null
+    }
+
+    /** The line's text alone for [s] (null: nothing to say). */
+    fun status(s: Status): String? = statusLine(s)?.text
+
+    /**
+     * The lead car's small label: its distance in whole metres and, when [heldKmh] isn't 0 ([LeadSpeed]: steadied), whether
+     * we close in on it (-) or it pulls away (+).
+     */
+    fun leadLabel(longM: Float, heldKmh: Int): String {
+        val d = "${kotlin.math.round(longM).toInt()} m"
+        val k = kotlin.math.abs(heldKmh)
+        return when {
+            heldKmh == 0 -> d
+            heldKmh < 0 -> "$d \u00b7 closing $k km/h"
+            else -> "$d \u00b7 pulling away $k km/h"
+        }
+    }
+
+    /** The speed part appears from this relative speed (km/h) ... */
+    const val SPEED_SHOW_KMH = 3f
+    /** ... and goes again only under this (hysteresis: following a car at about its speed, the label stays put). */
+    const val SPEED_HIDE_KMH = 1.5f
+    /** The speed is shown in steps of this many km/h (at least one step) ... */
+    const val SPEED_STEP_KMH = 5
+    /** ... and changes at most once in this long (ms). */
+    const val SPEED_MIN_CHANGE_MS = 1_000L
+    /** An unknown speed (the filter briefly unsure) keeps the last text this long before the speed part goes (ms). */
+    const val SPEED_UNKNOWN_HOLD_MS = 1_500L
+
+    /**
+     * The lead car's relative speed as the label shows it (pure, unit-tested; no allocation): signed km/h in
+     * [SPEED_STEP_KMH] steps, 0 for none. It appears at [SPEED_SHOW_KMH], goes under [SPEED_HIDE_KMH] (closing or
+     * pulling away is kept until then), changes at most once per [SPEED_MIN_CHANGE_MS], and outlasts a brief unknown
+     * by [SPEED_UNKNOWN_HOLD_MS]. A new lead starts afresh.
+     */
+    class LeadSpeed {
+        var shown = 0; private set
+        private var slot: Int? = null
+        private var changedAt = Long.MIN_VALUE
+        private var knownAt = Long.MIN_VALUE
+
+        /** The lead in [leadSlot] has relative speed [relKmh] (+ pulling away; null: unknown) at [nowMs]. */
+        fun update(leadSlot: Int?, relKmh: Float?, nowMs: Long): Int {
+            if (leadSlot != slot) { slot = leadSlot; shown = 0; changedAt = Long.MIN_VALUE; knownAt = Long.MIN_VALUE }
+            val want = if (relKmh == null || !relKmh.isFinite()) {
+                if (knownAt != Long.MIN_VALUE && nowMs - knownAt <= SPEED_UNKNOWN_HOLD_MS) shown else 0
+            } else {
+                knownAt = nowMs
+                val dir = if (shown > 0) 1 else if (shown < 0) -1 else 0
+                when {
+                    dir != 0 && dir * relKmh >= SPEED_HIDE_KMH -> dir * step(kotlin.math.abs(relKmh))
+                    kotlin.math.abs(relKmh) >= SPEED_SHOW_KMH -> (if (relKmh < 0f) -1 else 1) * step(kotlin.math.abs(relKmh))
+                    else -> 0
+                }
+            }
+            if (want != shown && (changedAt == Long.MIN_VALUE || nowMs - changedAt >= SPEED_MIN_CHANGE_MS)) {
+                shown = want; changedAt = nowMs
+            }
+            return shown
+        }
+
+        private fun step(kmh: Float): Int =
+            (kotlin.math.round(kmh / SPEED_STEP_KMH).toInt() * SPEED_STEP_KMH).coerceAtLeast(SPEED_STEP_KMH)
+    }
+
+    /** The debug panel's tracking line: the cruise's targets and state, the lead car, the filter's rejections. */
+    fun trackingSummary(scene: RoadScene, leadSlot: Int?, rejected: Int, gated: Int, moved: Int): String =
+        "acc ${scene.accState.name.lowercase()} \u00b7 target id ${scene.accPrimaryId ?: "-"}, next ${scene.accSecondaryId ?: "-"}" +
+            " \u00b7 lead slot ${leadSlot ?: "-"} \u00b7 rejected $rejected (gate $gated) \u00b7 moved $moved"
+
+    /** One track's filter state for the debug panel. */
+    fun trackLine(d: RoadSmoother.TrackDebug): String {
+        fun f(v: Float, n: Int = 1) = "%.${n}f".format(java.util.Locale.ROOT, v)
+        return "slot ${d.slot} id ${d.id ?: "-"}${if (d.confirmed) "" else " (candidate)"}: long ${f(d.longM)} m \u00b1${f(d.longStdM)}" +
+            " v ${f(d.vLongMps)} m/s (${d.longUpdates}) \u00b7 lat ${f(d.latRoadM)} m \u00b1${f(d.latStdM)} v ${f(d.vLatMps, 2)} m/s" +
+            " (${d.latUpdates}) \u00b7 lane ${d.lane ?: "-"} \u00b7 ${d.cls}${if (d.cutIn) " \u00b7 cutting in" else ""}"
     }
 
     /**
@@ -165,6 +257,7 @@ fun RoadScreen(previewScene: RoadScene? = null) {
         onDispose { RoadData.debug = false }
     }
     if (rec != null) DisposableEffect(Unit) { onDispose { rec.stop() } }
+    val smoother = remember { RoadSmoother() }
     Column(Modifier.fillMaxSize().glass().padding(horizontal = 24.dp, vertical = 18.dp)) {
         Row(
             Modifier.combinedClickable(onClick = {}, onLongClick = {
@@ -179,12 +272,18 @@ fun RoadScreen(previewScene: RoadScene? = null) {
         Text(RoadText.SUBTITLE, fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted,
             modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            RoadCanvas(scene, Modifier.fillMaxSize(), compact = false, preview = previewScene != null)
-            RoadText.status(scene.status)?.let { msg ->
-                Text(msg, fontFamily = Body, fontSize = NovaType.Body, color = NovaColors.Muted, textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 48.dp, start = 24.dp, end = 24.dp))
+            RoadCanvas(scene, Modifier.fillMaxSize(), compact = false, preview = previewScene != null, smoother = smoother)
+            RoadText.statusLine(scene.status, scene.accState)?.let { line ->
+                Column(Modifier.align(Alignment.TopCenter).padding(top = 48.dp, start = 24.dp, end = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(line.text, fontFamily = Body, fontSize = if (line.quiet) NovaType.Caption else NovaType.Body,
+                        color = if (line.quiet) NovaColors.Muted.copy(alpha = .75f) else NovaColors.Muted, textAlign = TextAlign.Center)
+                    line.hint?.let { Text(it, fontFamily = Body, fontSize = NovaType.Caption, color = NovaColors.Muted.copy(alpha = .6f),
+                        textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
+                }
             }
-            if (debug && stopped) RoadDebugPanel(if (live) null else scene, Modifier.fillMaxSize(), recordAllowed = parked) { debug = false; rec?.stop() }
+            if (debug && stopped) RoadDebugPanel(if (live) null else scene, Modifier.fillMaxSize(), recordAllowed = parked,
+                smoother = smoother) { debug = false; rec?.stop() }
             else if (debug) Text(RoadText.recordingLine(recRows), fontFamily = Body, fontSize = NovaType.Caption, color = NovaColors.Muted,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
         }
@@ -209,8 +308,9 @@ fun RoadCard(modifier: Modifier = Modifier, previewScene: RoadScene? = null) {
             Text(RoadText.TITLE, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Label, color = NovaColors.Ink)
             BetaPill()
         }
-        RoadText.status(scene.status)?.let { msg ->
-            Text(msg, fontFamily = Body, fontSize = NovaType.Caption, color = NovaColors.Muted,
+        RoadText.statusLine(scene.status, scene.accState)?.let { line ->
+            Text(line.text, fontFamily = Body, fontSize = NovaType.Caption,
+                color = if (line.quiet) NovaColors.Muted.copy(alpha = .75f) else NovaColors.Muted,
                 modifier = Modifier.align(Alignment.TopEnd).padding(end = 18.dp, top = 14.dp))
         }
     }
@@ -221,23 +321,21 @@ fun RoadCard(modifier: Modifier = Modifier, previewScene: RoadScene? = null) {
  * only while something is shown or fading, otherwise only when new data comes, to spare the head unit's CPU.
  */
 @Composable
-fun RoadCanvas(scene: RoadScene, modifier: Modifier = Modifier, compact: Boolean = false, preview: Boolean = false) {
+fun RoadCanvas(scene: RoadScene, modifier: Modifier = Modifier, compact: Boolean = false, preview: Boolean = false,
+               smoother: RoadSmoother = remember { RoadSmoother() }) {
     val still = preview || LocalInspectionMode.current
-    val smoother = remember { RoadSmoother() }
     // the frame clock is read only inside the draw lambda below: a new frame redraws, it doesn't recompose
     val frameAt = remember { mutableLongStateOf(0L) }
-    val staticShown = if (still) scene.objects.map { o ->
-        RoadSmoother.Shown(o.slot, o.id, o.longM, o.latM, o.widthM, o.lengthM, o.heightM ?: RoadDecode.defaultHeight(o.cls),
-            o.cls, o.headingRad ?: 0f, if (o.brake) 1f else 0f, 1f)
-    }.sortedByDescending { it.longM } else null
+    val staticShown = if (still) staticShown(scene) else null
     if (!still) {
         val objects = rememberUpdatedState(scene.objects)
+        val target = rememberUpdatedState(scene.accPrimaryId)
         // the road to snap to: lane width, curve and our offset in the lane, as the lane lines are drawn
         val road = rememberUpdatedState(org.oceanlive.nova.road.RoadTrack.roadFrame(scene.lanes))
         LaunchedEffect(smoother) {
             // new samples go to the smoother off the composition, once per change of the objects
             snapshotFlow { objects.value }.collect { list ->
-                smoother.update(list, RoadData.now(), road.value)
+                smoother.update(list, RoadData.now(), road.value, target.value)
                 frameAt.longValue = RoadData.now()
             }
         }
@@ -260,8 +358,13 @@ fun RoadCanvas(scene: RoadScene, modifier: Modifier = Modifier, compact: Boolean
     val bad = NovaColors.Bad
     val edge = NovaColors.Edge
     val haze = { a: Int -> NovaColors.haze(a) }
+    val panel = NovaColors.Panel
+    val measurer = rememberTextMeasurer(cacheSize = 8)
+    val leadSpeed = remember { RoadText.LeadSpeed() }
+    val labelStyle = TextStyle(fontFamily = Body, fontSize = NovaType.Caption, color = ink)
     Canvas(modifier.semantics { contentDescription = roadDescription(scene) }) {
-        val shown = staticShown ?: smoother.frame(maxOf(frameAt.longValue, RoadData.now()))
+        val now = maxOf(frameAt.longValue, RoadData.now())
+        val shown = staticShown ?: smoother.frame(now)
         val proj = if (compact) RoadProjection.compact(size.width, size.height) else RoadProjection.page(size.width, size.height)
         val lanes = scene.lanes
         val c = lanes.curvature1pm
@@ -297,18 +400,71 @@ fun RoadCanvas(scene: RoadScene, modifier: Modifier = Modifier, compact: Boolean
         // 5. the other road users, far to near
         for (o in shown) {
             if (compact && o.longM > 60f) continue
-            vehicle(proj, o, ink, muted, edge, bad, haze, light)
+            vehicle(proj, o, ink, muted, edge, bad, haze, light, cyan)
+            if (o.cutIn) cutInMarker(proj, o, warn)
         }
+        // the lead car's label (distance, closing speed) over it, drawn last so nothing covers it
+        val lead = shown.firstOrNull { it.lead && !(compact && it.longM > 60f) }
+        // the speed part steadied (hysteresis, steps, at most one change a second): no flickering, resizing label
+        val heldKmh = leadSpeed.update(lead?.slot, lead?.relSpeedKmh, now)
+        lead?.let { leadLabel(proj, it, heldKmh, measurer, labelStyle, panel, cyan) }
         // 6. our car
         ownCar(proj, ink, cyan, light)
     }
+}
+
+/** The static (preview) objects, with lanes and the lead car worked out as the live view does. */
+private fun staticShown(scene: RoadScene): List<RoadSmoother.Shown> {
+    val frame = RoadTrack.roadFrame(scene.lanes)
+    val list = scene.objects.map { o ->
+        RoadSmoother.Shown(o.slot, o.id, o.longM, o.latM, o.widthM, o.lengthM, o.heightM ?: RoadDecode.defaultHeight(o.cls),
+            o.cls, o.headingRad ?: 0f, if (o.brake) 1f else 0f, 1f,
+            lane = RoadTrack.laneIndex(frame.toRoad(o.latM, o.longM), frame.laneWidthM))
+    }.sortedByDescending { it.longM }.toMutableList()
+    RoadTrack.pickLead(list, scene.accPrimaryId)?.let { list[it] = list[it].copy(lead = true) }
+    return list
+}
+
+/** The lead car's small label over its roof: a soft pill, no motion of its own (calm). */
+private fun DrawScope.leadLabel(proj: RoadProjection, o: RoadSmoother.Shown, heldKmh: Int, measurer: TextMeasurer, style: TextStyle,
+                                panel: Color, accent: Color) {
+    val alpha = o.alpha.coerceIn(0f, 1f)
+    if (alpha <= 0.05f) return
+    val at = proj.toScreenUp(o.latM, o.longM - o.lengthM / 2f, o.heightM + .5f) ?: return
+    val layout = measurer.measure(RoadText.leadLabel(o.longM, heldKmh), style)
+    val padX = 8.dp.toPx(); val padY = 3.dp.toPx()
+    val w = layout.size.width + 2 * padX
+    val h = layout.size.height + 2 * padY
+    val left = (at.first - w / 2f).coerceIn(0f, (size.width - w).coerceAtLeast(0f))
+    val top = (at.second - h - 4.dp.toPx()).coerceAtLeast(0f)
+    drawRoundRect(panel.copy(alpha = .82f * alpha), topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2f))
+    drawRoundRect(accent.copy(alpha = .6f * alpha), topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2f), style = Stroke(width = 1.dp.toPx()))
+    drawText(layout, topLeft = Offset(left + padX, top + padY), alpha = alpha)
+}
+
+/** A subtle, steady chevron on the road beside an object cutting in, pointing toward our lane. */
+private fun DrawScope.cutInMarker(proj: RoadProjection, o: RoadSmoother.Shown, col: Color) {
+    val lane = o.lane ?: return
+    val alpha = o.alpha.coerceIn(0f, 1f)
+    if (alpha <= 0.05f) return
+    // toward our lane: right for a car on the left (already drawn in our lane: by the side it is still on)
+    val dir = when { lane > 0 -> -1f; lane < 0 -> 1f; o.latM > .2f -> -1f; o.latM < -.2f -> 1f; else -> return }
+    val inner = o.latM + dir * (o.widthM / 2f + .35f)
+    val tip = proj.toScreen(inner + dir * .5f, o.longM) ?: return
+    val a = proj.toScreen(inner, o.longM + .7f) ?: return
+    val b = proj.toScreen(inner, o.longM - .7f) ?: return
+    drawPath(Path().apply { moveTo(a.first, a.second); lineTo(tip.first, tip.second); lineTo(b.first, b.second) },
+        col.copy(alpha = .7f * alpha), style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
 }
 
 private const val FRAME_MS = 33L
 private const val IDLE_CHECK_MS = 100L
 
 private fun roadDescription(s: RoadScene): String =
-    RoadText.status(s.status) ?: "${s.objects.size} road users around the car"
+    RoadText.statusLine(s.status, s.accState)?.let { l -> l.text + (l.hint?.let { ". $it" } ?: "") }
+        ?: "${s.objects.size} road users around the car"
 
 /** A path around the road between [leftM] (to the left) and [rightM] (to the right), bending with [c]. */
 private fun bandPath(proj: RoadProjection, c: Float, fromLong: Float, toLong: Float, leftM: Float, rightM: Float): Path? {
@@ -379,7 +535,7 @@ private fun quad(a: Pair<Float, Float>, b: Pair<Float, Float>, c: Pair<Float, Fl
 /** Another road user: a soft shadow, the visible side, the top and the rear, brake lights glowing steadily. */
 private fun DrawScope.vehicle(
     proj: RoadProjection, o: RoadSmoother.Shown, ink: Color, muted: Color, edge: Color, bad: Color,
-    haze: (Int) -> Color, light: Boolean,
+    haze: (Int) -> Color, light: Boolean, accent: Color,
 ) {
     val small = o.cls == ObjClass.MOTO || o.cls == ObjClass.PED
     val w = if (small) o.widthM.coerceAtMost(.9f) else o.widthM
@@ -406,8 +562,9 @@ private fun DrawScope.vehicle(
     val ftr = pt(r, front, h)
     val fbl = pt(l, front, 0f)
     val fbr = pt(r, front, 0f)
-    // shadow on the road
-    if (fbl != null && fbr != null) drawPath(quad(rbl, rbr, fbr, fbl), Color.Black.copy(alpha = (if (light) .10f else .22f) * alpha))
+    // shadow on the road (the lead car: a soft accent glow under it instead)
+    if (fbl != null && fbr != null) drawPath(quad(rbl, rbr, fbr, fbl),
+        if (o.lead) accent.copy(alpha = .22f * alpha) else Color.Black.copy(alpha = (if (light) .10f else .22f) * alpha))
     // the side we can see (the one facing the centre line)
     val sideCol = lerp(base, Color.Black, .18f).copy(alpha = base.alpha * alpha)
     if (o.latM > .3f && fbr != null && ftr != null) drawPath(quad(rbr, fbr, ftr, rtr), sideCol)
@@ -420,6 +577,8 @@ private fun DrawScope.vehicle(
     if (o.cls == ObjClass.UNKNOWN)
         drawPath(rearPath, edge.copy(alpha = alpha), style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
     else drawPath(rearPath, edge.copy(alpha = edge.alpha * alpha), style = Stroke(width = 1.dp.toPx()))
+    // the lead car: outlined in the accent, steady
+    if (o.lead) drawPath(rearPath, accent.copy(alpha = .85f * alpha), style = Stroke(width = 2.dp.toPx()))
     // brake lights: two small lamps and a soft, steady glow
     if (!small && o.brake > 0.01f) {
         val s = proj.scaleAt(rear)
@@ -476,7 +635,8 @@ private fun DrawScope.ownCar(proj: RoadProjection, ink: Color, cyan: Color, ligh
  * scene signals, the read rate, and "Record 3 min" for working out the encodings. For the owner, in Park.
  */
 @Composable
-fun RoadDebugPanel(previewScene: RoadScene?, modifier: Modifier = Modifier, recordAllowed: Boolean = true, onClose: () -> Unit) {
+fun RoadDebugPanel(previewScene: RoadScene?, modifier: Modifier = Modifier, recordAllowed: Boolean = true,
+                   smoother: RoadSmoother? = null, onClose: () -> Unit) {
     val still = LocalInspectionMode.current
     val context = LocalContext.current
     var tick by remember { mutableLongStateOf(0L) }
@@ -486,6 +646,7 @@ fun RoadDebugPanel(previewScene: RoadScene?, modifier: Modifier = Modifier, reco
     val decoded = remember(tick) { if (still) emptyMap<Int, RoadDecode.Decoded>() else RoadData.decoded.value }
     val scene = remember(tick) { previewScene ?: if (still) RoadScene(Status.NO_BRIDGE) else RoadData.scene.value }
     val rec = if (still) null else remember { RoadData.recorder(context) }
+    val tracks = remember(tick) { smoother?.debugTracks().orEmpty() }
     val now = if (still) 0L else RoadData.now().also { tick.hashCode() }
     val mono = FontFamily.Monospace
     Column(modifier.glass(fill = NovaColors.Panel).verticalScroll(rememberScrollState()).padding(18.dp)) {
@@ -523,6 +684,11 @@ fun RoadDebugPanel(previewScene: RoadScene?, modifier: Modifier = Modifier, reco
             "right ${l.rightType} ${"%.2f".format(java.util.Locale.ROOT, l.rightOffsetM)} m, width ${"%.2f".format(java.util.Locale.ROOT, l.laneWidthM)} m, " +
             "curvature ${"%.5f".format(java.util.Locale.ROOT, l.curvature1pm)} 1/m; gap ${scene.gap?.level ?: "-"}; works ${scene.construction?.type ?: "-"}",
             fontFamily = mono, fontSize = NovaType.Caption, color = NovaColors.Ink)
+        SectionTitle("Tracking")
+        Text(RoadText.trackingSummary(scene, smoother?.leadSlot, smoother?.rejectedJumps ?: 0, smoother?.gatedSamples ?: 0,
+            smoother?.movedTracks ?: 0), fontFamily = mono, fontSize = NovaType.Caption, color = NovaColors.Ink)
+        for (d in tracks) Text(RoadText.trackLine(d), fontFamily = mono, fontSize = NovaType.Caption,
+            color = if (d.confirmed) NovaColors.Ink else NovaColors.Muted)
         for (p in RoadProps.Scene.ALL) Text("${p.name.removePrefix("FISKER_BUS2_ADAS_")}  ${line(p.name)}", fontFamily = mono, fontSize = NovaType.Caption,
             color = NovaColors.Ink)
         for (s in RoadProps.SLOTS) {
@@ -552,8 +718,10 @@ object RoadPreview {
         ),
         lanes = org.oceanlive.nova.road.Lanes(LineType.DASHED, LineType.SOLID, 1.8f, 1.8f, 3.6f, 0.0015f, true),
         gap = org.oceanlive.nova.road.AccGap(2, 34f),
+        accPrimaryId = 11, accState = AccState.ON,
     )
 
     fun empty(): RoadScene = RoadScene(Status.NO_OBJECTS,
-        lanes = org.oceanlive.nova.road.Lanes(LineType.DASHED, LineType.DASHED, 1.8f, 1.8f, 3.6f, 0f, true))
+        lanes = org.oceanlive.nova.road.Lanes(LineType.DASHED, LineType.DASHED, 1.8f, 1.8f, 3.6f, 0f, true),
+        accState = AccState.OFF)
 }

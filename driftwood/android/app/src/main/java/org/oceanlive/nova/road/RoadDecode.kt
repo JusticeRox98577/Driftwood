@@ -37,6 +37,11 @@ object RoadDecode {
     /** CLASSIFICATION codes. A bicycle (5) is drawn as a car-coloured small object. Anything else: by its size. */
     val CLASS_MAP: Map<Int, ObjClass> = mapOf(1 to ObjClass.CAR, 2 to ObjClass.TRUCK, 3 to ObjClass.MOTO, 4 to ObjClass.PED,
         5 to ObjClass.MOTO) // ASSUMPTION (unverified on the car)
+    /**
+     * A length in this range (from the smoother's length history, [sizeClass]) is a car when the class code isn't
+     * known. Seen on the car 2026-12-18: LENGTH ~4.4 m for a car; WIDTH reads 1.0 (scale unknown, so not used for cars).
+     */
+    val CAR_LENGTH_RANGE_M = 3.0f..6.5f // ASSUMPTION (unverified on the car)
     /** Longer than this: a truck (when the class code isn't known). */
     const val TRUCK_MIN_LENGTH_M = 6.5f // ASSUMPTION (unverified on the car)
     /** Shorter and narrower than these: a motorbike, bicycle or person (when the class code isn't known). */
@@ -107,6 +112,18 @@ object RoadDecode {
     val GAP_SECONDS: Map<Int, Float> = mapOf(1 to 1.0f, 2 to 1.4f, 3 to 1.8f, 4 to 2.2f) // ASSUMPTION (unverified on the car)
     val GAP_BAND_RANGE_M = 8f..80f
 
+    // ---- adaptive cruise: targets and state (display only) ----
+
+    /**
+     * OBJn_ID / ACCPRIMTGTID / ACCSCNDTGTID 0 means "no id" (no target): never used to match objects to each other or
+     * to the cruise's target.
+     */
+    const val ID_ZERO_MEANS_NONE = true // ASSUMPTION (unverified on the car)
+    /** STS_ACC_ICC codes that mean the adaptive cruise is off; anything else read: on (standby or active). */
+    val ACC_OFF_CODES: Set<Int> = setOf(0) // ASSUMPTION (unverified on the car)
+    /** ACCPRIMTGTID holds the same id as an object slot's OBJn_ID (so the lead car is found by id). */
+    const val ACC_TARGET_IS_OBJECT_ID = true // ASSUMPTION (unverified on the car)
+
     // ---- road works ----
 
     /** CONSTRUCTIONOBJECTTYPE codes; 0 none. */
@@ -139,8 +156,11 @@ object RoadDecode {
     const val SIGN_CROSS_LONG_M = 2.0f
     const val SIGN_CROSS_LAT_M = 0.3f
 
-    /** No valid object for this long (with the bridge up): "Driver assist isn't sending objects right now". */
+    /** No valid object for this long (with the bridge up): "No vehicles detected". */
     const val EMPTY_AFTER_MS = 3_000L
+    /** Reads count as failing after this many errors in a row and this long without any good read. */
+    const val FAIL_AFTER_ERRORS = 5
+    const val FAIL_AFTER_MS = 3_000L
 
     /** Sizes drawn while the car hasn't sent them (or sent nonsense we don't veto on). */
     fun defaultWidth(c: ObjClass): Float = when (c) { ObjClass.TRUCK -> 2.5f; ObjClass.MOTO -> 0.8f; ObjClass.PED -> 0.6f; else -> 1.85f }
@@ -171,6 +191,31 @@ object RoadDecode {
         if (raw < 0) return null
         if (raw == 0 && CONF_ZERO_MEANS_UNKNOWN) return null
         return if (raw <= CONF_SMALL_SCALE_MAX) raw * 100 / CONF_SMALL_SCALE_MAX else (raw * 100 / CONF_SCALE_MAX).coerceAtMost(100)
+    }
+
+    /**
+     * The class from a length history (the smoother's average of real lengths, [lengthM]) and width: a truck, a small
+     * one (motorbike, bicycle, person), a car ([CAR_LENGTH_RANGE_M]), else UNKNOWN. Null length: UNKNOWN.
+     */
+    fun sizeClass(lengthM: Float?, widthM: Float?): ObjClass {
+        lengthM ?: return ObjClass.UNKNOWN
+        if (lengthM > TRUCK_MIN_LENGTH_M) return ObjClass.TRUCK
+        if (lengthM < SMALL_MAX_LENGTH_M && (widthM == null || widthM < SMALL_MAX_WIDTH_M)) return ObjClass.MOTO
+        if (lengthM in CAR_LENGTH_RANGE_M) return ObjClass.CAR
+        return ObjClass.UNKNOWN
+    }
+
+    /** Whether [id] is an object id to match by (not missing, and not 0 when 0 means none). */
+    fun knownId(id: Int?): Boolean = id != null && !(ID_ZERO_MEANS_NONE && id == 0)
+
+    /** The cruise's target id from [prop] (ACCPRIMTGTID / ACCSCNDTGTID), or null: not read, or none. */
+    fun accTargetId(raw: Map<String, String>, prop: org.oceanlive.nova.icc.VhalProps.Prop): Int? =
+        int(raw[prop.name])?.takeIf { knownId(it) }
+
+    /** The cruise's state from STS_ACC_ICC (UNKNOWN: not read). */
+    fun accState(raw: Map<String, String>): AccState {
+        val v = int(raw[RoadProps.Scene.ACC_STATE.name]) ?: return AccState.UNKNOWN
+        return if (v in ACC_OFF_CODES) AccState.OFF else AccState.ON
     }
 
     /** The class from its code, or from the size when the code isn't known. */
@@ -272,7 +317,7 @@ object RoadDecode {
             slot = s.n, id = int(raw[s.id.name]), longM = longM, latM = latM,
             widthM = wOk ?: defaultWidth(cls), lengthM = lOk ?: defaultLength(cls), heightM = h?.takeIf { it != 0f },
             cls = cls, brake = int(raw[s.brakeLight.name]) in BRAKE_ON_CODES, headingRad = hdg, conf = conf,
-            lastSeenMs = maxOf(longAtMs, latAtMs), longAtMs = longAtMs, latAtMs = latAtMs,
+            lastSeenMs = maxOf(longAtMs, latAtMs), longAtMs = longAtMs, latAtMs = latAtMs, sizeKnown = lOk != null,
         ), null)
     }
 
@@ -326,19 +371,32 @@ object RoadDecode {
     fun objectCount(raw: Map<String, String>): Int? = int(raw[RoadProps.Scene.OBJNR.name])?.takeIf { it in OBJNR_RANGE }
 
     /**
-     * What the screen says. [bridgeUp] false: NO_BRIDGE; [paused]: PAUSED; nothing read yet ([anyRead] false): WAITING;
-     * objects now: OK; none valid for [EMPTY_AFTER_MS] (since [lastValidAt], or since [startedAt]): NO_OBJECTS.
+     * What the screen says. [bridgeUp] false: NO_BRIDGE; [paused]: PAUSED; the reads keep failing ([readsFailing]):
+     * READS_FAILING; nothing read yet ([anyRead] false): WAITING; objects now: OK; none valid for [EMPTY_AFTER_MS]
+     * (since [lastValidAt], or since [startedAt]): NO_OBJECTS.
      */
     fun sceneStatus(bridgeUp: Boolean, paused: Boolean, anyRead: Boolean, objectsNow: Int, lastValidAt: Long?,
-                    startedAt: Long, now: Long): Status = when {
+                    startedAt: Long, now: Long, readsFailing: Boolean = false): Status = when {
         paused -> Status.PAUSED
         !bridgeUp -> Status.NO_BRIDGE
+        readsFailing -> Status.READS_FAILING
         !anyRead -> Status.WAITING
         objectsNow > 0 -> Status.OK
         now - (lastValidAt ?: startedAt) >= EMPTY_AFTER_MS -> Status.NO_OBJECTS
         lastValidAt == null -> Status.WAITING
         else -> Status.OK
     }
+
+    /**
+     * Pure: whether the Road view's reads are failing (the bridge is up but driver assist's values don't come):
+     * [errorsInRow] errors since the last good read (at least [FAIL_AFTER_ERRORS]) and nothing good for
+     * [FAIL_AFTER_MS] (since [lastOkAt], or since [startedAt] when nothing was ever read).
+     */
+    fun readsFailing(errorsInRow: Int, lastOkAt: Long?, startedAt: Long, now: Long): Boolean =
+        errorsInRow >= FAIL_AFTER_ERRORS && now - (lastOkAt ?: startedAt) >= FAIL_AFTER_MS
+
+    /** Pure: whether "Vehicles show best with adaptive cruise on" goes with [status] ([accState] reads off, nothing shown). */
+    fun accHint(status: Status, accState: AccState): Boolean = status == Status.NO_OBJECTS && accState == AccState.OFF
 
     /** One value in words for the debug panel and the recording's "decoded" column (empty when nothing to add). */
     fun describe(propName: String, raw: String?): String {
@@ -349,6 +407,9 @@ object RoadDecode {
             n == sc.LEFT_LANE_TYPE.name || n == sc.RIGHT_LANE_TYPE.name -> lineType(int(raw))?.name ?: ""
             n == sc.LANE_CURVATURE.name -> int(raw)?.let { "${"%.5f".format(java.util.Locale.ROOT, curvature(it))} 1/m" } ?: ""
             n == sc.ACC_GAP.name -> int(raw)?.let { if (it in GAP_LEVELS) "gap $it" else "off" } ?: ""
+            n == sc.ACC_STATE.name -> int(raw)?.let { if (it in ACC_OFF_CODES) "acc off" else "acc on" } ?: ""
+            n == sc.ACC_PRIMARY_TARGET.name || n == sc.ACC_SECOND_TARGET.name ->
+                int(raw)?.let { if (knownId(it)) "target id $it" else "none" } ?: ""
             n == sc.CONSTRUCTION_TYPE.name -> int(raw)?.let { CONSTRUCTION_TYPES[it] ?: if (it == 0) "none" else "unknown" } ?: ""
             n.endsWith("DISTSIGN") -> when (int(raw)) { SIGN_POSITIVE_CODE -> "+"; SIGN_NEGATIVE_CODE -> "-"; else -> "?" }
             n.endsWith("_CLASSIFICATION") -> objClass(int(raw), null, null).name

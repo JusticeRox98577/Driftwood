@@ -72,7 +72,8 @@ class RoadSmootherTest {
         assertTrue(s.frame(1_600).isEmpty())
         // a second real one that agrees: shown
         s.update(listOf(obj(21f, at = 1_700)), 1_700)
-        assertEquals(21f, s.frame(1_700).single().longM, 1e-4f)
+        // drawn from the filter's estimate: within a centimetre of the sample
+        assertEquals(21f, s.frame(1_700).single().longM, 0.01f)
     }
 
     @Test fun twoSamplesThatDisagreeAreNotShown() {
@@ -84,7 +85,7 @@ class RoadSmootherTest {
         assertTrue(s.frame(1_000).isEmpty())
         s.update(listOf(obj(69f, -3.6f, at = 1_500)), 1_500)          // agrees with the last: shown there
         val o = s.frame(1_500).single()
-        assertEquals(69f, o.longM, 1e-4f)
+        assertEquals(69f, o.longM, 0.01f)                              // the filter's estimate, within a centimetre
         assertEquals(-3.6f, o.latM, 1e-4f)
     }
 

@@ -25,7 +25,7 @@ class RoadScheduler(budgetPerSec: Int = DEFAULT_BUDGET) {
         val kind: Kind = Kind.SCENE, val slot: Int = 0, val tier: Tier? = null,
     )
 
-    /** What an item is for: [CORE] the object count; [POS] an object's position (and a sign about to flip). */
+    /** What an item is for: [CORE] the object count (and the cruise's target while objects are tracked); [POS] an object's position (and a sign about to flip). */
     enum class Kind { CORE, SCENE, POS, SIGN, ATTR, SLOW, DEBUG, DISCOVERY }
 
     /** Polling tier of an active slot: [FAST] the nearest object, [NEAR] the next few, [FAR] the rest. */
@@ -94,6 +94,8 @@ class RoadScheduler(budgetPerSec: Int = DEFAULT_BUDGET) {
 
         // periods (ms)
         const val OBJNR_MS = 1_000L
+        const val ACC_TARGET_MS = 1_000L
+        const val ACC_STATE_MS = 2_000L
         const val CURVATURE_MS = 2_000L
         const val LANE_WIDTH_MS = 4_000L
         const val LANE_SLOW_MS = 6_000L
@@ -117,13 +119,22 @@ class RoadScheduler(budgetPerSec: Int = DEFAULT_BUDGET) {
                  budgetPerSec: Int = DEFAULT_BUDGET): List<Item> {
             val sc = RoadProps.Scene
             val out = ArrayList<Item>()
-            out += Item(sc.OBJNR, OBJNR_MS, 3, Kind.CORE)
+            // the object count only earns its fast rate if it is trusted (seen on the car 2026-12-18: it stays 0 while
+            // slots hold objects, RoadDecode.A_OBJNR_FILLS_FIRST_SLOTS); otherwise it is read slowly, for the recordings
+            out += if (RoadDecode.A_OBJNR_FILLS_FIRST_SLOTS) Item(sc.OBJNR, OBJNR_MS, 3, Kind.CORE) else Item(sc.OBJNR, EXTRAS_MS, 0)
             out += Item(sc.LANE_CURVATURE, CURVATURE_MS, 1)
             out += Item(sc.LEFT_LANE_WIDTH, LANE_WIDTH_MS, 1)
             out += Item(sc.RIGHT_LANE_WIDTH, LANE_WIDTH_MS, 1)
             for (p in listOf(sc.LEFT_LANE_TYPE, sc.RIGHT_LANE_TYPE, sc.REAL_LANE_WIDTH, sc.LANE_MARKING_TYPE, sc.LANE_MARKING_DISTANCE))
                 out += Item(p, LANE_SLOW_MS, 0)
             for (p in listOf(sc.ACC_GAP, sc.CONSTRUCTION_TYPE, sc.CONSTRUCTION_DIST)) out += Item(p, EXTRAS_MS, 0)
+            // the cruise's view, slowly: its primary target (the lead car) about once a second while objects are
+            // tracked (otherwise rarely), its state every 2 s (the status line's hint; slowed first under load), the
+            // next target rarely. They take the untrusted object count's place in the budget.
+            // (with objects it is CORE like the object count: never slowed, the lead car depends on it)
+            out += if (active.isNotEmpty()) Item(sc.ACC_PRIMARY_TARGET, ACC_TARGET_MS, 3, Kind.CORE) else Item(sc.ACC_PRIMARY_TARGET, EXTRAS_MS, 0)
+            out += Item(sc.ACC_STATE, ACC_STATE_MS, 0)
+            out += Item(sc.ACC_SECOND_TARGET, EXTRAS_MS, 0)
             if (debug) for (p in listOf(sc.EGO_LANE_TYPE, sc.EGO_LANE_STATUS, sc.EGO_LANE_COLOR, sc.EGO_DECEL_LANE, sc.EGO_CARPOOL_LANE))
                 out += Item(p, DEBUG_MS, 0, Kind.DEBUG)
             for (s in RoadProps.SLOTS) {

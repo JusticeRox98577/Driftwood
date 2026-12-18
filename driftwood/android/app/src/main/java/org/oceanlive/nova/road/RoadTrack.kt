@@ -66,6 +66,12 @@ object RoadTrack {
         val laneCentreM: Float = 0f,
     ) {
         fun toRoad(latM: Float, longM: Float): Float = latM - laneCentreM - RoadProjection.bend(curvature1pm, longM)
+        /**
+         * The car's frame with the road's bend taken out but not our offset in the lane ([laneCentreM]): the lateral
+         * filter runs in this frame, because our offset jumps by a whole lane width when we cross a line (the reference
+         * lane changes) while objects don't move. Road = straight - [laneCentreM].
+         */
+        fun toStraight(latM: Float, longM: Float): Float = latM - RoadProjection.bend(curvature1pm, longM)
         fun fromRoad(roadLatM: Float, longM: Float): Float = roadLatM + laneCentreM + RoadProjection.bend(curvature1pm, longM)
     }
 
@@ -123,7 +129,257 @@ object RoadTrack {
 
         private fun switch() { lane = candidate; candidate = null; candidateCount = 0 }
 
+        /**
+         * Our own lane changed by [k] lanes (+ = we moved left): every lane index is [k] lower now. The hysteresis state
+         * moves with it, so the object stays in the lane it really is in, without waiting for new samples.
+         */
+        fun shift(k: Int) {
+            if (k == 0) return
+            lane = lane?.let { (it - k).coerceIn(-MAX_LANE_INDEX, MAX_LANE_INDEX) }
+            candidate = candidate?.let { (it - k).coerceIn(-MAX_LANE_INDEX, MAX_LANE_INDEX) }
+            if (candidate == lane) { candidate = null; candidateCount = 0 }
+        }
+
         /** The drawn lateral position: the lane's centre (null before any sample). */
         fun centre(widthM: Float): Float? = lane?.let { laneCentre(it, widthM) }
+    }
+
+    // ---- what the filter says about each object ----
+
+    /** A relative speed is shown once the filter's speed sigma is at most this (m/s, ~9 km/h) ... */
+    const val REL_SPEED_MAX_STD_MPS = 2.5f
+    /** ... and it has had this many distance samples. */
+    const val REL_SPEED_MIN_UPDATES = 2
+
+    /** The relative speed in km/h (+ pulling away, - closing in), or null while the filter doesn't know it well enough. */
+    fun relSpeedKmh(vLongMps: Float, vStdMps: Float, updates: Int): Float? =
+        if (updates >= REL_SPEED_MIN_UPDATES && vStdMps <= REL_SPEED_MAX_STD_MPS && vLongMps.isFinite()) vLongMps * 3.6f else null
+
+    /** Time to reach: only when closing at least this fast (m/s) ... */
+    const val TTR_MIN_CLOSING_MPS = 1.0f
+    /** ... at most this many seconds away ... */
+    const val TTR_MAX_S = 15f
+    /** ... with the speed known this well (sigma, m/s) from at least this many distance samples. */
+    const val TTR_MAX_V_STD_MPS = 1.5f
+    const val TTR_MIN_UPDATES = 3
+
+    /**
+     * Seconds until we reach an object [gapM] ahead closing at -[vLongMps], or null when that isn't plausible: not
+     * ahead, not closing (or barely), too far off in time, or the speed not known well enough.
+     */
+    fun timeToReach(gapM: Float, vLongMps: Float, vStdMps: Float, updates: Int): Float? {
+        val closing = -vLongMps
+        if (gapM <= 0f || !gapM.isFinite() || closing < TTR_MIN_CLOSING_MPS) return null
+        if (updates < TTR_MIN_UPDATES || vStdMps > TTR_MAX_V_STD_MPS) return null
+        val t = gapM / closing
+        return if (t <= TTR_MAX_S) t else null
+    }
+
+    /** Cutting in: an object in the next lane within this range along the road (m) ... */
+    val CUT_IN_LONG_RANGE_M = -3f..40f
+    /**
+     * ... moving toward our lane's centre (filtered, at least [CUT_IN_ON_MPS]) and already moved off its own lane's
+     * centre toward ours (at least [CUT_IN_MOVED_M]), both together significant against the filter's own uncertainty
+     * ([cutInD2] at least [CUT_IN_D2]), for [CUT_IN_CONFIRM] lateral samples in a row ...
+     *
+     * Why the joint test: the lateral readings scatter ~1 m (R_LAT), so a filtered lateral speed alone is under one
+     * sigma at 0.5 m/s and two filtered speeds in a row are strongly correlated (a steady car in the next lane tripped a
+     * speed-only rule tens of times an hour). The squared Mahalanobis distance of (moved, speed) from "steady at its
+     * lane's centre" under the filter's covariance: with 1 m noise a steady car stays far below 16 (RoadTrackInfoTest
+     * feeds thousands of noisy samples), a real cut-in passes it once it has moved about a metre toward us.
+     */
+    const val CUT_IN_ON_MPS = 0.4f
+    const val CUT_IN_MOVED_M = 0.5f
+    const val CUT_IN_D2 = 16f
+    const val CUT_IN_CONFIRM = 2
+    /** ... and no longer once slower than this (hysteresis) or within this of our lane's centre (it is in). */
+    const val CUT_IN_OFF_MPS = 0.25f
+    const val CUT_IN_CENTRED_M = 0.6f
+    /** At least this many lateral samples first. */
+    const val CUT_IN_MIN_UPDATES = 3
+    /** An object the lane snap has just moved into our lane still counts as coming from its lane for this many samples. */
+    const val CUT_IN_LATE_SAMPLES = 4
+
+    /**
+     * The joint significance (squared Mahalanobis distance from 0) of having moved [movedM] toward our lane and moving
+     * toward it at [towardMps], for the filter's lateral covariance ([xVar], [xvCov], [vVar]; the signs of moved and
+     * toward flip together, so the covariance is the filter's as it is). 0 when the covariance is degenerate.
+     */
+    fun cutInD2(movedM: Float, towardMps: Float, xVar: Float, xvCov: Float, vVar: Float): Float {
+        val det = xVar * vVar - xvCov * xvCov
+        if (!(det > 0f)) return 0f
+        return (movedM * movedM * vVar - 2f * movedM * towardMps * xvCov + towardMps * towardMps * xVar) / det
+    }
+
+    /**
+     * Whether an object is cutting into our lane, with hysteresis: in an adjacent lane ([lane] +-1, the drawn one; or
+     * just drawn into ours from one, [CUT_IN_LATE_SAMPLES]), within [CUT_IN_LONG_RANGE_M], moving toward our lane and
+     * already off its lane's centre toward ours, significantly ([cutInD2]), for [CUT_IN_CONFIRM] lateral samples in a
+     * row. Once on it stays on (also after its drawn lane becomes ours: the lane snap lags on purpose) while it keeps
+     * moving toward the centre at least [CUT_IN_OFF_MPS], is in range and not yet within [CUT_IN_CENTRED_M] of our
+     * lane's centre. No allocation.
+     */
+    class CutIn {
+        var on = false; private set
+        private var count = 0
+        /** The side it comes from (+1 left, -1 right) while on or counting. */
+        private var side = 0
+        /** The adjacent lane it was last drawn in (0: none), and lateral samples since it was drawn in ours. */
+        private var from = 0
+        private var inOurs = 0
+
+        /**
+         * One lateral sample's filter state, road frame (+ = left): [latRoadM], [vLatMps] and their covariance
+         * ([xVar], [xvCov], [vVar]); lanes [widthM] wide.
+         */
+        fun update(lane: Int?, longM: Float, latRoadM: Float, vLatMps: Float, xVar: Float, xvCov: Float, vVar: Float,
+                   latUpdates: Int, widthM: Float = RoadDecode.DEFAULT_LANE_WIDTH_M): Boolean {
+            when (lane) {
+                1, -1 -> { from = lane; inOurs = 0 }
+                0 -> if (from != 0) inOurs++
+                else -> from = 0
+            }
+            val known = latUpdates >= CUT_IN_MIN_UPDATES && longM in CUT_IN_LONG_RANGE_M
+            if (on) {
+                val toward = -side * vLatMps
+                val stillOutside = side * latRoadM > CUT_IN_CENTRED_M
+                if (!known || toward < CUT_IN_OFF_MPS || !stillOutside || (lane != null && lane * side < 0)) off()
+                return on
+            }
+            val s = when {
+                lane == 1 || lane == -1 -> lane
+                lane == 0 && from != 0 && inOurs <= CUT_IN_LATE_SAMPLES -> from
+                else -> 0
+            }
+            if (!known || s == 0) { off(); return on }
+            if (s != side) { side = s; count = 0 }
+            val toward = -s * vLatMps
+            val moved = widthM - s * latRoadM
+            val ok = toward >= CUT_IN_ON_MPS && moved >= CUT_IN_MOVED_M && s * latRoadM > CUT_IN_CENTRED_M &&
+                cutInD2(moved, toward, xVar, xvCov, vVar) >= CUT_IN_D2
+            count = if (ok) count + 1 else 0
+            if (count >= CUT_IN_CONFIRM) on = true
+            return on
+        }
+
+        /** Between lateral samples: out of range along the road is off at once. */
+        fun check(longM: Float) { if (longM !in CUT_IN_LONG_RANGE_M) off() }
+
+        /** Forget everything (our own lane changed under it: what was "the next lane" is no longer). */
+        fun reset() { off(); side = 0; from = 0; inOurs = 0 }
+
+        private fun off() { on = false; count = 0 }
+    }
+
+    /**
+     * A steadier class from an object's history: each real sample votes (its class code's class, or when that is
+     * UNKNOWN the class its average length and width say, [RoadDecode.sizeClass]); votes fade (x[CLASS_DECAY] per
+     * sample). Another known class takes over only once its votes lead by [CLASS_MARGIN]; a known class replaces
+     * UNKNOWN as soon as it leads. No allocation per sample.
+     */
+    class ClassVote {
+        private val score = FloatArray(CLASS_COUNT)
+        var cls: ObjClass = ObjClass.UNKNOWN; private set
+        /** The average real length and width (null: none sent yet). */
+        var lengthM: Float? = null; private set
+        var widthM: Float? = null; private set
+        private var first = true
+
+        /** One real sample: the class [code] decoded and the size, [sizeKnown] when the car sent the length. */
+        fun add(code: ObjClass, lengthM: Float, widthM: Float, sizeKnown: Boolean) {
+            if (sizeKnown && lengthM > 0f && lengthM.isFinite()) {
+                this.lengthM = this.lengthM?.let { it + (lengthM - it) * SIZE_EMA } ?: lengthM
+                if (widthM > 0f && widthM.isFinite()) this.widthM = this.widthM?.let { it + (widthM - it) * SIZE_EMA } ?: widthM
+            }
+            val c = if (code != ObjClass.UNKNOWN) code else RoadDecode.sizeClass(this.lengthM, this.widthM)
+            for (i in score.indices) score[i] *= CLASS_DECAY
+            score[c.ordinal] += if (c == ObjClass.UNKNOWN) UNKNOWN_VOTE else 1f
+            if (first) { cls = c; first = false; return }
+            var best = 0
+            for (i in 1 until CLASS_COUNT) if (score[i] > score[best]) best = i
+            val b = ObjClass.entries[best]
+            if (b == cls) return
+            val cur = score[cls.ordinal]
+            if (cls == ObjClass.UNKNOWN || score[best] >= cur + CLASS_MARGIN) cls = b
+        }
+    }
+
+    private val CLASS_COUNT = ObjClass.entries.size
+    const val CLASS_DECAY = 0.85f
+    const val CLASS_MARGIN = 1.0f
+    const val UNKNOWN_VOTE = 0.5f
+    const val SIZE_EMA = 0.25f
+
+    /**
+     * The lead car among [shown] (drawn objects): the one whose id is the cruise's primary target [accTargetId]
+     * ([RoadDecode.knownId]) and ahead; else the nearest one ahead in our lane (lane 0). Null: none. Its index.
+     *
+     * Several drawn objects can carry the target's id for a while (each slot's id is read only every few seconds and
+     * the poller re-sends the last one, so a car that moved to another slot can leave a frozen ghost with its id in the
+     * old one): a fresh match beats a frozen one ([RoadSmoother.Shown.frozen]), then the one in [prevSlot] (the lead
+     * so far), then the nearest.
+     */
+    fun pickLead(shown: List<RoadSmoother.Shown>, accTargetId: Int?, prevSlot: Int? = null): Int? {
+        if (RoadDecode.ACC_TARGET_IS_OBJECT_ID && RoadDecode.knownId(accTargetId)) {
+            var best = -1
+            for (i in shown.indices) {
+                val o = shown[i]
+                if (o.id != accTargetId || o.longM <= 0f || o.alpha <= 0f) continue
+                if (best < 0 || better(o, shown[best], prevSlot)) best = i
+            }
+            if (best >= 0) return best
+        }
+        var best = -1
+        for (i in shown.indices) {
+            val o = shown[i]
+            if (o.lane == 0 && o.longM > 0f && o.alpha > 0f && (best < 0 || o.longM < shown[best].longM)) best = i
+        }
+        return best.takeIf { it >= 0 }
+    }
+
+    /** Of two objects matching the cruise's target id: fresh over frozen, then the lead so far, then the nearer. */
+    private fun better(a: RoadSmoother.Shown, b: RoadSmoother.Shown, prevSlot: Int?): Boolean {
+        if (a.frozen != b.frozen) return !a.frozen
+        if ((a.slot == prevSlot) != (b.slot == prevSlot)) return a.slot == prevSlot
+        return a.longM < b.longM
+    }
+
+    /** Another lead (not the cruise's target by id) takes over only after being the pick this long (ms) ... */
+    const val LEAD_SWITCH_MS = 2_000L
+
+    /**
+     * The lead car with hysteresis, so the highlight doesn't hop: the cruise's target read at ~1 Hz can toggle between
+     * its id and 0 (none), and two cars in our lane can be about equally near. The lead so far stays while it is still
+     * drawn ahead, until another pick has stood for [LEAD_SWITCH_MS]; the cruise's target by id takes over at once, and
+     * so does any pick when the lead so far is gone. Allocates nothing.
+     */
+    class LeadHold {
+        /** The lead's slot (null: none). */
+        var slot: Int? = null; private set
+        private var pending: Int? = null
+        private var pendingSet = false
+        private var pendingSince = 0L
+
+        /** The lead's index in [shown] at [nowMs] (null: none). */
+        fun update(shown: List<RoadSmoother.Shown>, accTargetId: Int?, nowMs: Long): Int? {
+            val pick = pickLead(shown, accTargetId, slot)
+            val pickSlot = pick?.let { shown[it].slot }
+            if (pickSlot == slot) { pendingSet = false; return pick }
+            var cur = -1
+            val s = slot
+            if (s != null) for (i in shown.indices) {
+                val o = shown[i]
+                if (o.slot == s && o.longM > 0f && o.alpha > 0f) { cur = i; break }
+            }
+            val byId = pick != null && RoadDecode.ACC_TARGET_IS_OBJECT_ID && RoadDecode.knownId(accTargetId) &&
+                shown[pick].id == accTargetId
+            if (cur < 0 || byId) return take(pickSlot, pick)
+            if (!pendingSet || pending != pickSlot) { pending = pickSlot; pendingSet = true; pendingSince = nowMs }
+            return if (nowMs - pendingSince >= LEAD_SWITCH_MS) take(pickSlot, pick) else cur
+        }
+
+        private fun take(s: Int?, idx: Int?): Int? { slot = s; pendingSet = false; return idx }
+
+        fun clear() { slot = null; pendingSet = false }
     }
 }

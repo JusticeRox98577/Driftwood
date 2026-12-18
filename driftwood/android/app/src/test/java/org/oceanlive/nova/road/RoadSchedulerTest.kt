@@ -61,8 +61,9 @@ class RoadSchedulerTest {
             assertTrue("${item.prop.name} read ${times.size} times", times.size >= 2)
             assertTrue("${item.prop.name}: ${maxGap(times)} ms > 4 x ${item.periodMs}", maxGap(times) <= 4 * item.periodMs)
         }
-        // the object count stays near its rate
-        assertTrue(meanGap(reads[RoadProps.Scene.OBJNR.name]) <= 1_600.0)
+        // the object count (when trusted; otherwise the cruise's target in its place) stays near its rate
+        val core = if (RoadDecode.A_OBJNR_FILLS_FIRST_SLOTS) RoadProps.Scene.OBJNR else RoadProps.Scene.ACC_PRIMARY_TARGET
+        assertTrue(meanGap(reads[core.name]) <= 1_600.0)
         // the nearest object's position (slot 3: FAST) is read far more often than its slow attributes
         val near = RoadProps.slot(3)
         assertEquals(Tier.FAST, threeObjects[3])
@@ -151,8 +152,9 @@ class RoadSchedulerTest {
             val plan = RoadScheduler.plan(tiers, debug)
             assertTrue("$n objects: ${RoadScheduler.demand(plan)}/s",
                 RoadScheduler.demand(plan) <= RoadScheduler.DEFAULT_BUDGET * RoadScheduler.FILL + 0.05)
-            // the object count is never slowed, and positions are slowed last
-            assertEquals(RoadScheduler.OBJNR_MS, plan.first { it.prop == RoadProps.Scene.OBJNR }.periodMs)
+            // the object count (when trusted) and the cruise's target are never slowed, and positions are slowed last
+            if (RoadDecode.A_OBJNR_FILLS_FIRST_SLOTS) assertEquals(RoadScheduler.OBJNR_MS, plan.first { it.prop == RoadProps.Scene.OBJNR }.periodMs)
+            assertEquals(RoadScheduler.ACC_TARGET_MS, plan.first { it.prop == RoadProps.Scene.ACC_PRIMARY_TARGET }.periodMs)
             val pos = RoadScheduler.positionPeriods(plan)
             assertEquals((1..n).toSet(), pos.keys)
             val s = RoadScheduler()
@@ -188,5 +190,24 @@ class RoadSchedulerTest {
         assertNull(s.next(200))
         s.forget(listOf(b))
         assertEquals(b, s.next(200))
+    }
+
+    @Test fun theCruisesTargetIsReadAboutOnceASecondWithObjectsAndRarelyWithout() {
+        val sc = RoadProps.Scene
+        val with = RoadScheduler().apply { setItems(RoadScheduler.plan(threeObjects, debug = false)) }
+        val r = run(with, 60_000)
+        assertTrue(meanGap(r[sc.ACC_PRIMARY_TARGET.name]) <= 1_600.0)
+        assertTrue(meanGap(r[sc.ACC_STATE.name]) <= 8_500.0)               // slowed first under load (it is for the hint)
+        assertTrue(r[sc.ACC_SECOND_TARGET.name].orEmpty().size >= 2)
+        val without = RoadScheduler().apply { setItems(RoadScheduler.plan(emptyMap(), debug = false)) }
+        val r0 = run(without, 60_000)
+        assertTrue(meanGap(r0[sc.ACC_PRIMARY_TARGET.name]) >= 5_000.0)
+        assertTrue(meanGap(r0[sc.ACC_STATE.name]) <= 3_000.0)             // the status line's hint needs it
+        // all three are in every plan, inside the budget
+        for (plan in listOf(RoadScheduler.plan(threeObjects, false), RoadScheduler.plan(RoadScheduler.tiers((1..8).toSet(), emptyMap()), true))) {
+            val props = plan.map { it.prop }
+            assertTrue(sc.ACC_PRIMARY_TARGET in props && sc.ACC_SECOND_TARGET in props && sc.ACC_STATE in props)
+            assertTrue(RoadScheduler.demand(plan) <= RoadScheduler.DEFAULT_BUDGET * RoadScheduler.FILL + 1e-6)
+        }
     }
 }

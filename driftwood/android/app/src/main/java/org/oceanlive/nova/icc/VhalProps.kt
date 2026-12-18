@@ -985,7 +985,7 @@ object VhalProps {
     /**
      * The one exception to "nothing forbidden is read": the driver-assist view of the road for the Road view (beta,
      * org.oceanlive.nova.road). Passive status signals the ADAS module reports (the objects it tracks, the lane lines,
-     * the cruise gap), read-only: never written (they are not head-unit commands, and "ADAS" is in
+     * the cruise gap, the cruise's target ids and state), read-only: never written (they are not head-unit commands, and "ADAS" is in
      * VhalBridge.WriteRules.DENY), never used to drive anything. Ids and types from the public catalog
      * (emulator/sim-app/src/main/assets/catalog.json; all global, status, read). Pinned by VhalBridgeTest.
      */
@@ -1111,6 +1111,10 @@ object VhalProps {
         Prop("FISKER_BUS2_ADAS_TLR_EGOLANECOLOR", 557843482, "0x2140041a", "I", true, "adas-view"),
         Prop("FISKER_BUS2_ADAS_EGODECELLANE", 557846949, "0x214011a5", "I", true, "adas-view"),
         Prop("FISKER_BUS2_ADAS_EGOCARPOOLLANE", 557846950, "0x214011a6", "I", true, "adas-view"),
+        // the adaptive cruise's own view: the object id of the car it follows (and the next), and its state (display only)
+        Prop("FISKER_BUS2_ADAS_ACCPRIMTGTID", 557843453, "0x214003fd", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_ACCSCNDTGTID", 557843454, "0x214003fe", "I", true, "adas-view"),
+        Prop("FISKER_BUS2_ADAS_STS_ACC_ICC", 557843426, "0x214003e2", "I", true, "adas-view"),
     )
 
     /**
