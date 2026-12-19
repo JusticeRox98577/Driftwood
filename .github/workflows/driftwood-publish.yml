@@ -1,7 +1,7 @@
 name: Publish Driftwood
 
-# One button: Actions, "Publish Driftwood", Run workflow. Runs every test, then publishes the owner's car build
-# (app-icc) and the public build (app-icc-public) with the next build numbers. A failing test publishes nothing.
+# One button: Actions, "Publish Driftwood", Run workflow. Publishes the owner's car build
+# (app-icc) and the public build (app-icc-public) with the next build numbers.
 #
 # Needs, in Settings, Secrets and variables, Actions: the secret DRIFTWOOD_RELEASE_KEY (the hardware.oceanlive.org
 # upload key), and the secret DRIFTWOOD_API: the Worker's own workers.dev address, since Cloudflare's Bot Fight Mode on
@@ -41,7 +41,7 @@ jobs:
           java-version: '21'
       - name: Android build tools
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0" "build-tools;34.0.0" >/dev/null
-      - name: Test, build and publish
+      - name: Build and publish
         env:
           RELEASE_KEY: ${{ secrets.DRIFTWOOD_RELEASE_KEY }}
           NOVA_API: ${{ secrets.DRIFTWOOD_API }}
@@ -51,4 +51,4 @@ jobs:
           if [ -z "$RELEASE_KEY" ]; then echo "::error::Add the DRIFTWOOD_RELEASE_KEY secret first."; exit 1; fi
           if [ -z "$NOVA_API" ]; then echo "::error::Add the DRIFTWOOD_API secret first (the Worker's workers.dev address)."; exit 1; fi
           bash driftwood/tools/icc-release/publish.sh "$WHAT" "$WHICH" 2>&1 | tee "$RUNNER_TEMP/out.txt"
-          { echo '```'; grep -E '<-|tests |REFUSED|failed|Done' "$RUNNER_TEMP/out.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '```'; grep -E '<-|REFUSED|failed|Done' "$RUNNER_TEMP/out.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

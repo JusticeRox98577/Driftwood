@@ -49,6 +49,7 @@ object DriveConfirm {
 
     /** Video players (Nova's Watch tab) and the browser it opens streaming sites in: never on screen while driving. */
     private val videoApps = setOf(
+        "org.schabi.newpipe",
         "com.github.libretube",
         "com.github.andreyasadchy.xtra",
         "org.jellyfin.mobile",

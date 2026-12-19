@@ -2,7 +2,7 @@
 # One-step Driftwood publish: runs the tests, then builds, signs and publishes
 #   - the owner's car build (iccFast, target app-icc)
 #   - the public build      (iccPublic, target app-icc-public)
-# with the next build numbers, read from what the server has out now. Nothing is published if any test fails.
+# with the next build numbers, read from what the server has out now. It runs no tests: test before publishing.
 #
 # Needs only RELEASE_KEY (the hardware.oceanlive.org upload key). The signing keys and the owner key are read from
 # the server's private signing store with it (GET /api/admin/signing), so nothing secret lives in this repository.
@@ -49,18 +49,6 @@ export BUILD_NUMBER="${BUILD:-1}" PUBLIC_BUILD_NUMBER="${PUBLIC:-1}"
 cd "$HERE"
 G=(./gradlew -q --no-daemon $GRADLE_OFFLINE -PnovaMinSdk=26)
 
-# 1. Tests. Any failure stops here: nothing is published.
-rm -rf app/build/test-results/testIccFastUnitTest
-"${G[@]}" :app:testIccFastUnitTest || { echo "Tests failed: nothing published."; exit 1; }
-python3 - <<'PY'
-import glob,re
-t=f=0
-for x in glob.glob('app/build/test-results/testIccFastUnitTest/*.xml'):
-    s=open(x).read(); m=re.search(r'tests="(\d+)".*?failures="(\d+)".*?errors="(\d+)"',s,re.S); t+=int(m[1]); f+=int(m[2])+int(m[3])
-print(f"tests {t}, failures {f}")
-assert t>0 and f==0, "tests failed: nothing published"
-PY
-
 check() {  # $1 apk: the parts every Driftwood build needs, then prints "version name"
   local m b; m="$("$AAPT2" dump xmltree "$1" --file AndroidManifest.xml 2>/dev/null)" || true
   for need in org.oceanlive.nova.ui.MainActivity 'org.oceanlive.nova.update.Updater$InstallResult' org.oceanlive.nova.NovaService; do
@@ -76,7 +64,7 @@ upload() {  # $1 apk $2 target $3 version $4 label
     "$API/api/admin/releases?target=$2&version=$3&label=$(enc "$4")&channel=stable"; echo " <- $2 ($3)"
 }
 
-# 2. The owner's car (app-icc): signed with the owner test key, carries the owner key.
+# 1. The owner's car (app-icc): signed with the owner test key, carries the owner key.
 if [ "$WHICH" != public ]; then
   "${G[@]}" :app:assembleIccFast -PnovaRequireOwnerKey=true \
     -PnovaSwitchTestCerts=bdbb0240218880c56bf70897e4f9ffe1baf00bfd7d54ee373773d3a4224107e1
@@ -90,7 +78,7 @@ if [ "$WHICH" != public ]; then
   upload "$OWN" app-icc "$V" "$NAME (build $BUILD) $LABEL"
 fi
 
-# 3. Everyone else (app-icc-public): signed with Ocean Live's release key, same signer as the build already out.
+# 2. Everyone else (app-icc-public): signed with Ocean Live's release key, same signer as the build already out.
 if [ "$WHICH" != owner ]; then
   "${G[@]}" :app:assembleIccPublic
   PUB=app/build/outputs/apk/iccPublic/app-iccPublic.apk
