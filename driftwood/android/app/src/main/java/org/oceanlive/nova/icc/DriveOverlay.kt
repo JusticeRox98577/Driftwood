@@ -231,9 +231,19 @@ object DriveOverlay {
             PixelFormat.OPAQUE,
         ).apply {
             // the keyboard shrinks the window, so the field being typed in stays above it (NovaApp pads by the insets)
-            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            // ALWAYS_HIDDEN: the keyboard doesn't pop up by itself when the window gets focus (a field taking focus on
+            // its own); a tap on a field still opens it.
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
         }
-        val f = CarKeyFrame(ctx, "drive overlay").apply { addView(v) }
+        // Compose looks the owners up on the window's ROOT view (the frame), not on the ComposeView: without them here
+        // it throws "ViewTreeLifecycleOwner not found from CarKeyFrame" and the whole service crashes (build 127).
+        val f = CarKeyFrame(ctx, "drive overlay").apply {
+            setViewTreeLifecycleOwner(o)
+            setViewTreeSavedStateRegistryOwner(o)
+            setViewTreeViewModelStoreOwner(o)
+            addView(v)
+        }
         runCatching { wm.addView(f, lp) }.onSuccess {
             view = v
             frame = f

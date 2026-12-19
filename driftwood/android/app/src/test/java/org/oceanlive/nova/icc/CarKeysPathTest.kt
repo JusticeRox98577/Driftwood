@@ -168,6 +168,24 @@ class CarKeysPathTest {
         assertTrue(f.contains("override fun dispatchKeyEvent") && f.contains("CarButtonsRunner.onKey"))
     }
 
+    @Test fun leftPadInnerAndOuterAreNextAndPrevious() {
+        // seen on the car: the left steering pad's inner / outer buttons arrive as 286 / 284
+        assertEquals(CarButtons.Action.NEXT_TRACK, CarKeys.DEFAULTS[286])
+        assertEquals(CarButtons.Action.PREVIOUS_TRACK, CarKeys.DEFAULTS[284])
+    }
+
+    @Test fun overlayRootFrameCarriesTheComposeOwners() {
+        // Compose looks the lifecycle owners up on the window's ROOT view; build 127 set them only on the ComposeView
+        // inside the frame and the service crashed ("ViewTreeLifecycleOwner not found from CarKeyFrame").
+        val o = src("java/org/oceanlive/nova/icc/DriveOverlay.kt")
+        val frame = o.substring(o.indexOf("CarKeyFrame(ctx"), o.indexOf("wm.addView(f, lp)"))
+        assertTrue(frame.contains("setViewTreeLifecycleOwner(o)"))
+        assertTrue(frame.contains("setViewTreeSavedStateRegistryOwner(o)"))
+        assertTrue(frame.contains("setViewTreeViewModelStoreOwner(o)"))
+        // and the keyboard doesn't pop up by itself when the overlay gets focus
+        assertTrue(o.contains("SOFT_INPUT_STATE_ALWAYS_HIDDEN"))
+    }
+
     /** A key through a window's dispatch (CarKeyFrame / a routed dialog): carKeyTaken, then CarKeys.Path. */
     private fun dispatch(action: Int, code: Int, where: String) =
         carKeyTaken(action, code, 0) { c, down, repeat -> path.on(where, c, down, repeat) }

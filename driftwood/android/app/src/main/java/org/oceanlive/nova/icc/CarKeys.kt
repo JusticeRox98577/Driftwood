@@ -10,10 +10,10 @@ package org.oceanlive.nova.icc
  *   291 / 292  the left steering-wheel scroll wheel, up / down
  *   289        the left scroll wheel pressed
  *   290        the right scroll wheel pressed (the right wheel's rolling is the cruise speed: the car's own)
- * The left steering pad (inner / outer) did not log as "HK": it most likely comes as the standard media keys
- * (KEYCODE_MEDIA_NEXT / PREVIOUS), which pass to the active media session as usual unless Driftwood's own player
- * is the source (CarButtons.mediaToInApp). Any other code the owner can give an action in Settings, Car buttons
- * (learn mode); a code nobody mapped is never taken.
+ *   286 / 284  the left steering pad's inner / outer buttons (seen 2026-12-18 in the CarKeys log; the order is the
+ *              owner's press order, so inner = 286 = next track, outer = 284 = previous track; swappable in learn mode)
+ * Any other code the owner can give an action in Settings, Car buttons (learn mode); a code nobody mapped is never
+ * taken.
  *
  * Where they are handled: Driftwood's activities (dispatchKeyEvent) and, while another app is in front, the "Driftwood
  * car keys" accessibility service (icc/CarKeysService.kt), off until the owner turns it on. Both use [decide].
@@ -25,6 +25,8 @@ object CarKeys {
     const val RIGHT_WHEEL_PRESS = 290
     const val LEFT_WHEEL_UP = 291
     const val LEFT_WHEEL_DOWN = 292
+    const val LEFT_PAD_INNER = 286
+    const val LEFT_PAD_OUTER = 284
 
     /** Android's media key codes (android.view.KeyEvent, kept here so the pure part needs no Android). */
     const val MEDIA_PLAY_PAUSE = 85
@@ -50,12 +52,16 @@ object CarKeys {
         LEFT_WHEEL_DOWN to CarButtons.Action.VOLUME_DOWN,
         LEFT_WHEEL_PRESS to CarButtons.Action.PLAY_PAUSE,
         RIGHT_WHEEL_PRESS to CarButtons.Action.NOTHING,
+        LEFT_PAD_INNER to CarButtons.Action.NEXT_TRACK,
+        LEFT_PAD_OUTER to CarButtons.Action.PREVIOUS_TRACK,
     ) + MEDIA_KEYS
 
     /** Pure: a key's name for Settings ("Left scroll wheel up", "Media next", "Key 301"). */
     fun label(code: Int): String = when (code) {
         VOLUME_UP -> "Volume roller up"
         VOLUME_DOWN -> "Volume roller down"
+        LEFT_PAD_INNER -> "Left pad inner"
+        LEFT_PAD_OUTER -> "Left pad outer"
         LEFT_WHEEL_PRESS -> "Left scroll wheel press"
         RIGHT_WHEEL_PRESS -> "Right scroll wheel press"
         LEFT_WHEEL_UP -> "Left scroll wheel up"
