@@ -465,6 +465,22 @@
        "label": "Road view settings"
       }
      ]
+    },
+    {
+     "id": "send-to-car",
+     "title": "Send to car",
+     "lines": [
+      "Send to car (Apps, or the Send to car tile in quick settings) gets a file from your phone into the car's Downloads folder: scan the QR code with your phone, pick files, tap Send.",
+      "• Same Wi-Fi: while the screen is open the car takes uploads straight from a phone on the same Wi-Fi or hotspot. The file never leaves the car. Up to 10 files of 500 MB; the code works for 15 minutes and is new each time.",
+      "• Through the internet: Get a link makes a one-file link (200 MB, 30 minutes) on Ocean Live's server for a phone that isn't on the car's Wi-Fi. The file stays there only until the car has it (at most a day). Only cars approved for it.",
+      "• Nothing opens by itself. Received files are listed with Open, Install and Delete. Install (apps) works only in Park and always shows Android's own install screen."
+     ],
+     "actions": [
+      {
+       "id": "tab:APPS",
+       "label": "Open Apps"
+      }
+     ]
     }
    ]
   },
@@ -1494,6 +1510,22 @@
       {
        "id": "settings:Automatic heated seats",
        "label": "Automatic heated seats"
+      }
+     ]
+    },
+    {
+     "id": "can-driftwood-close-apps-i-leave-in-the-background",
+     "title": "Can Driftwood close apps I leave in the background?",
+     "lines": [
+      "Yes, on the car's screen: Settings → Close apps in the background (off until you switch it on). An app you leave is closed once it has stayed in the background for 10 s, 30 s or 2 min; come back sooner and it stays open.",
+      "• Never closed: Driftwood, Fisker's OTA updater (it hosts the bridge), the home screen, the keyboard, accessibility apps, the car's own and system apps, apps set to start with the car, and the apps you add as exceptions.",
+      "• With Keep apps that are playing or navigating on (the default), an app playing music or video, navigating or showing an ongoing notification stays open, and nothing is closed during a phone call.",
+      "• Each close is noted in the Drive check log."
+     ],
+     "actions": [
+      {
+       "id": "settings:Close apps in the background",
+       "label": "Close apps settings"
       }
      ]
     }

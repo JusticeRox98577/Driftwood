@@ -180,6 +180,7 @@ fun CarButtonsSettings() {
     }
     ButtonLightsSettings()   // the floating buttons' backlight (icc/ButtonLights.kt)
     AmbientLightSettings()   // the cabin's ambient lighting (icc/AmbientLight.kt)
+    ScreenAtStartSettings()  // the centre screen's orientation after every start (icc/ScreenAtStart.kt)
 }
 
 /** A button showing [current]; a tap opens the [options] list. */

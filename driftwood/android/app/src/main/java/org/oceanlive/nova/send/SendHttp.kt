@@ -73,7 +73,7 @@ object SendHttp {
     /** Writes a small complete response and flushes it. */
     fun respond(out: OutputStream, status: Int, contentType: String, body: ByteArray, extra: Map<String, String> = emptyMap(), head: Boolean = false) {
         val reason = when (status) {
-            200 -> "OK"; 400 -> "Bad Request"; 404 -> "Not Found"; 410 -> "Gone"; 411 -> "Length Required"; 413 -> "Payload Too Large"
+            200 -> "OK"; 400 -> "Bad Request"; 404 -> "Not Found"; 408 -> "Request Timeout"; 410 -> "Gone"; 411 -> "Length Required"; 413 -> "Payload Too Large"
             415 -> "Unsupported Media Type"; 429 -> "Too Many Requests"; 431 -> "Request Header Fields Too Large"; 507 -> "Insufficient Storage"
             else -> "Error"
         }
@@ -102,6 +102,36 @@ class BoundedInput(private val inner: InputStream, private var limit: Long) : In
         if (n > 0) limit -= n
         return n
     }
+}
+
+/**
+ * An InputStream with an overall deadline (the per-read socket timeout restarts on every byte, so a client dripping
+ * one byte at a time could hold a connection forever). Before each read [beforeRead] gets the ms left (the server sets
+ * the socket timeout to it); past [deadline] (on [now]'s clock) reads throw 408.
+ */
+class DeadlineInput(
+    private val inner: InputStream,
+    private val deadline: Long,
+    private val now: () -> Long,
+    private val beforeRead: (left: Int) -> Unit = {},
+) : InputStream() {
+    private fun check() {
+        val left = deadline - now()
+        if (left <= 0) throw SendHttpException(408, "Too slow")
+        beforeRead(minOf(left, Int.MAX_VALUE.toLong()).toInt())
+    }
+    override fun read(): Int { check(); return inner.read() }
+    override fun read(b: ByteArray, off: Int, len: Int): Int { check(); return inner.read(b, off, len) }
+}
+
+/**
+ * An InputStream that stops the moment [live] says no (the server stopped: the screen closed or the time ran out), and
+ * calls [onRead] on every read (the server marks the session in use, so a long upload isn't cut by the idle stop).
+ */
+class LiveInput(private val inner: InputStream, private val live: () -> Boolean, private val onRead: () -> Unit = {}) : InputStream() {
+    private fun check() { if (!live()) throw SendHttpException(404, "Not found"); onRead() }
+    override fun read(): Int { check(); return inner.read() }
+    override fun read(b: ByteArray, off: Int, len: Int): Int { check(); return inner.read(b, off, len) }
 }
 
 /**

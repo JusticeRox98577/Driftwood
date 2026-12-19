@@ -24,6 +24,8 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Settings, Close apps in the background (icc/BackgroundCloser.kt): ActivityManager.killBackgroundProcesses -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
@@ -223,6 +225,23 @@
         </activity>
         <!-- Dog mode: full-screen calm message while a pet waits in the car, Park only (ui/DogModeActivity.kt,
              icc/DogMode.kt). Not marked safe while driving: it closes itself when the car leaves Park. -->
+        <!-- Send to car (ui/SendToCarActivity.kt, docs/send-to-car.md): a file from the owner's phone into Downloads. Its
+             little web server runs only while this screen is open. Not marked safe while driving. -->
+        <activity
+            android:name=".ui.SendToCarActivity"
+            android:exported="false"
+            android:label="Send to car"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode" />
+        <provider
+            android:name=".send.SendFileProvider"
+            android:authorities="org.oceanlive.nova.sendfiles"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/send_paths" />
+        </provider>
         <activity
             android:name=".ui.DogModeActivity"
             android:exported="false"

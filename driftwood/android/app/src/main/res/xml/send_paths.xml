@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Send to car (send/ReceivedFiles.kt, SendFileProvider): only the Downloads folders it saves received files to, so
+     Open can hand one file to the app the owner picks. Nothing else on the car is reachable through it. -->
+<paths>
+    <external-path name="downloads" path="Download/" />
+    <external-files-path name="driftwood-downloads" path="Download/" />
+</paths>

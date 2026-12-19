@@ -103,7 +103,7 @@ enum class QsLook(val label: String) { AUTO("Auto"), DAY("Day"), NIGHT("Night");
 }
 
 /** The tiles a sheet can show (the sliders, clock and notifications aside). */
-enum class QsTileId { WIFI, BLUETOOTH, DND, LOOK, CAR_DATA, DRIVER_DISPLAY, CLIMATE_BAR, SETTINGS, HOME }
+enum class QsTileId { WIFI, BLUETOOTH, DND, LOOK, CAR_DATA, DRIVER_DISPLAY, CLIMATE_BAR, SETTINGS, HOME, SEND_TO_CAR }
 
 /**
  * What the tiles are made from. A null means the thing isn't there on this screen (no Wi-Fi, no Bluetooth, no
@@ -125,6 +125,8 @@ data class QsInputs(
      * (not the ICC, or no climate display).
      */
     val climateBar: org.oceanlive.nova.icc.ClimateBar.Decision? = null,
+    /** Show the "Send to car" tile (ui/SendToCarActivity.kt): the sheet sets it; off by default. */
+    val sendToCar: Boolean = false,
 )
 
 /**
@@ -156,6 +158,7 @@ object QsTiles {
         i.driverDisplay?.let { on -> add(QsTile(QsTileId.DRIVER_DISPLAY, "Driver display", if (on) "Directions on" else "Directions off", on)) }
         i.climateBar?.let { d -> add(QsTile(QsTileId.CLIMATE_BAR, "Climate bar", org.oceanlive.nova.icc.ClimateBar.tileState(d), null, more = true)) }
         i.carData?.let { add(QsTile(QsTileId.CAR_DATA, "Car data", it, null)) }
+        if (i.sendToCar) add(QsTile(QsTileId.SEND_TO_CAR, "Send to car", "From your phone", null))
         add(QsTile(QsTileId.SETTINGS, "Settings", "All settings", null))
         add(QsTile(QsTileId.HOME, "Driftwood", "Home", null))
     }

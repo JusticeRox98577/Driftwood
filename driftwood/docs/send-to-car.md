@@ -1,0 +1,70 @@
+# Send to car
+
+Get a file from your phone into the car: an APK, a photo, a PDF, a map file. Open **Apps → Send to car** (or the
+**Send to car** tile in quick settings), scan the QR code with your phone, pick files, and they land in the car's
+**Downloads** folder. Nothing opens or installs by itself.
+
+Code: `android/app/src/main/java/org/oceanlive/nova/send/` (rules, HTTP/multipart, local server, received files,
+server mode) and `ui/SendToCarActivity.kt` (the screen). Server side: `hardware/src/carsend.ts`.
+
+## Two ways
+
+### Same Wi-Fi (preferred, no server)
+
+While the Send to car screen is open, Driftwood runs a tiny web server on the car:
+
+- It listens only on the car's **Wi-Fi or hotspot address** (a private 10.x, 172.16-31.x, 192.168.x or link-local
+  address on a Wi-Fi, hotspot, Ethernet or USB-tethering interface), never on all addresses and never on mobile data
+  or a VPN tunnel. The port is random (20000-60999).
+- The QR code holds `http://<car address>:<port>/s/<token>`. The token is 128 random bits, made fresh each time the
+  screen opens, compared in constant time, and valid for **15 minutes**.
+- Only two requests exist: `GET /s/<token>` (a small upload page) and `POST /s/<token>` (the upload). Any other path
+  or token gets a bare 404; there is no listing of anything.
+- Limits, enforced on the bytes as they stream in: **500 MB per file, 10 files** per screen session. A cut-short or
+  too-big upload leaves nothing behind (files are written under a temporary name and renamed only when whole).
+- The server stops when the screen closes (or goes to the background) and after 15 minutes without a request. Stopping
+  also closes every connection already open, and an upload still streaming at that moment is dropped (nothing saved).
+  The one exception: after you tap **Open** or **Install** on this screen, the server waits up to 3 minutes for you to
+  come back, so the page on your phone keeps working.
+- A request's headers must arrive within 15 seconds of connecting (slow drip-fed connections are cut).
+- An upload is refused ("not enough free space", HTTP 507) unless at least **1 GB** stays free on the car afterwards;
+  the same check applies to files fetched through the internet (they wait on the server until there is room).
+- The QR code shows the Wi-Fi address first, then the car's own hotspot, then Ethernet, then USB (a USB LTE dongle never
+  comes first). When the car is on more than one network, **Other address** shows the code for the next one.
+
+Your phone must be on the same network: the car on your phone's hotspot (the usual setup in the Ocean), both on the
+same Wi-Fi, or the phone on the car's hotspot.
+
+### Through the internet (when the phone isn't on the car's network)
+
+Tap **Get a link**. The car asks `hardware.oceanlive.org` for a one-file upload slot and shows its link
+(`https://hardware.oceanlive.org/send-to-car/<token>`) as a QR code. The phone uploads one file (up to **200 MB**)
+within **30 minutes**. While the screen is open the car looks for it every 5 seconds (and once a minute for 30 minutes
+after the screen closes), downloads it into Downloads, and deletes it from the server. If that delete fails, the car
+remembers the file and only retries the delete (it is never saved twice); a file over 200 MB is deleted without being
+downloaded. The link disappears from the screen once its file has arrived or its 30 minutes are up.
+
+Only cars approved for remote diagnostics (the same approval as `remote.ts`) can ask for slots; a car can only list,
+download and delete files under its own ID; slot creation is limited to 12 per car per hour.
+
+## Saving, opening, installing
+
+- Files go to `/sdcard/Download` (Android 8.1 asks once for the storage permission; without it they go to
+  Driftwood's own `Android/data/org.oceanlive.nova/files/Download`).
+- Names are cleaned: no folders, no leading dots (no hidden files), only letters, digits, space and `. _ - ( ) +`,
+  at most 120 characters; a name already taken becomes `name (2).ext`.
+- Each received file is added to Android's media index, so photos, videos, music and PDFs also show in the car's
+  gallery, players and Files app (and drop out again when deleted here).
+- What the phone says a file is (its Content-Type) is ignored.
+- The screen lists what Send to car received (name, size, time) with **Open**, **Install** (APKs) and **Delete**.
+  A short "Received <name>" message shows when a file arrives.
+- **Install** works only in **Park** (an unknown gear counts as not parked) and always goes through Android's own
+  install screen, where you tap Install. Nothing is ever installed silently.
+
+## Privacy
+
+- **Same Wi-Fi:** the file goes from your phone to the car directly. It never leaves the car and nothing is sent to
+  Ocean Live.
+- **Through the internet:** the file is stored briefly in Ocean Live's Cloudflare R2 bucket
+  (`car-send/<car id>/<token>/<name>`), only until the car has downloaded it, and deleted at the latest after
+  24 hours. Nobody but your car can list or download it, and the upload link works for one file only.

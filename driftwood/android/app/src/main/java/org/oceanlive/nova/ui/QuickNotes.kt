@@ -44,6 +44,9 @@ object QuickNotes {
         runCatching { s.activeNotifications?.forEach { posted(s, it) } }
     }
 
+    /** The notification listener now connected, or null (icc/BackgroundCloser.kt reads ongoing notifications with it). */
+    fun activeListener(): NotificationListenerService? = listener?.get()
+
     fun disconnected(s: NotificationListenerService) {
         if (listener?.get() === s) listener = null
     }

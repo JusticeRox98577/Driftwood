@@ -32,6 +32,7 @@
  * The parts shop (shop.ts, public/parts.html): /api/shop*; /api/admin/shop*.
  * Hand updates (handupdate.ts, public/hand-update.html): /api/hand-update*; /api/admin/hand-updates*.
  * Files sent to the owner (send.ts, public/send.html): /api/send/*; /api/admin/inbox*.
+ * "Send to car" via the server (carsend.ts): /api/car/send/* for approved cars and the phone; the page /send-to-car/<token>.
  * The map gateway for Nova's navigation (maps.ts): /api/maps/route, geocode, reverse, chargers-along, weather, tiles.
  *   Cars sign in with their Ocean Live session (Authorization: Bearer, the same as the copilot on api.oceanlive.org).
  *
@@ -56,6 +57,7 @@ import * as backup from "./backup";
 import * as signing from "./signing";
 import * as preorders from "./preorders";
 import * as send from "./send";
+import * as carsend from "./carsend";
 import * as shop from "./shop";
 import * as handupdate from "./handupdate";
 import * as maps from "./maps";
@@ -338,6 +340,11 @@ async function admin(req: Request, env: Env, ctx: ExecutionContext, path: string
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
+    // "Send to car": the phone's upload page for one slot (carsend.ts)
+    if (url.pathname.startsWith("/send-to-car/")) {
+      try { return await carsend.page(env, req, url, Date.now()); }
+      catch { return json({ error: "Something went wrong. Try again." }, 500); }
+    }
     if (!url.pathname.startsWith("/api/")) {
       // preorder.oceanlive.org: its home page is the pre-order page (wrangler.jsonc sends "/" here first).
       if (url.pathname === "/" && url.hostname.startsWith("preorder.")) {
@@ -349,6 +356,7 @@ export default {
     try {
       if (url.pathname.startsWith("/api/admin/")) return await admin(req, env, ctx, url.pathname, now);
       if (url.pathname.startsWith("/api/maps/")) return await maps.handle(req, env, ctx, url.pathname, now);
+      if (url.pathname.startsWith("/api/car/send/")) return await carsend.handle(env, req, url, now);
       const fileId = /^\/api\/updates\/file\/(\d+)$/.exec(url.pathname);
       if (fileId) {
         if (req.method !== "GET" && req.method !== "HEAD") return wrongMethod("GET, HEAD");

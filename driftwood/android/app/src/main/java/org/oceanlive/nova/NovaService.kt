@@ -86,6 +86,10 @@ class NovaService : Service() {
         // at brightness 4 (0..15); sent and read back like the button lights. ICC only; never Demo.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.AmbientLightRunner.start(this) }
+        // Settings, Car buttons, "Screen at start": the centre screen turned to the owner's orientation after every start
+        // and wake (icc/ScreenAtStart.kt), Park only. "Leave as is" by default (nothing sent then); ICC only; never Demo.
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.ScreenAtStartRunner.start(this) }
         // None of these is needed for the first screen: they start once it is drawn and the main thread is idle
         // (perf/Perf.kt; at most 15 s after the process started when Nova's window isn't drawn).
         val svc = this
@@ -108,6 +112,7 @@ class NovaService : Service() {
         runCatching { org.oceanlive.nova.icc.CarButtonsRunner.stop() }
         runCatching { org.oceanlive.nova.icc.ButtonLightsRunner.stop() }
         runCatching { org.oceanlive.nova.icc.AmbientLightRunner.stop() }
+        runCatching { org.oceanlive.nova.icc.ScreenAtStartRunner.stop() }
         loop?.interrupt()
         Hub.sink = null
         super.onDestroy()

@@ -162,6 +162,11 @@ fun SettingsScreen() {
             StartWithCarSettings()
         }
 
+        // On the Ocean's ICC: apps left in the background closed after a while (icc/BackgroundCloser.kt); off by default.
+        if (shows("Close apps in the background")) Group("Close apps in the background") {
+            BackgroundCloseSettings()
+        }
+
         // On the Ocean's ICC: seat heating on by itself on cold starts (icc/AutoSeatHeat.kt); off by default.
         if (shows("Automatic heated seats")) Group("Automatic heated seats") {
             AutoSeatHeatSettings()

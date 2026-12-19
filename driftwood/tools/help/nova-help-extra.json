@@ -133,7 +133,8 @@
     "In Car, Road shows what the car's driver assist sees: the lane lines, the cars and trucks around you with their brake lights, road works and your cruise gap, drawn calmly like a map. It only reads what driver assist reports and never changes anything. It's for information only: keep your eyes on the road.",
     "It needs the vehicle-data bridge on the head unit; without it the page says so. The way the car encodes these values hasn't been confirmed yet, so positions may be off in this beta. Long-press the title for the raw values and to record three minutes of them (saved on the head unit only).",
     "Settings, Road view adds a small Road card to Home (off by default)."],
-    "actions": ["tab:ROAD", "settings:Road view"]}
+    "actions": ["tab:ROAD", "settings:Road view"]},
+   {"title": "Send to car", "lines": ["Send to car (Apps, or the Send to car tile in quick settings) gets a file from your phone into the car's Downloads folder: scan the QR code with your phone, pick files, tap Send.", "• Same Wi-Fi: while the screen is open the car takes uploads straight from a phone on the same Wi-Fi or hotspot. The file never leaves the car. Up to 10 files of 500 MB; the code works for 15 minutes and is new each time.", "• Through the internet: Get a link makes a one-file link (200 MB, 30 minutes) on Ocean Live's server for a phone that isn't on the car's Wi-Fi. The file stays there only until the car has it (at most a day). Only cars approved for it.", "• Nothing opens by itself. Received files are listed with Open, Install and Delete. Install (apps) works only in Park and always shows Android's own install screen."], "actions": ["tab:APPS"]}
   ]},
   {"section": "voice", "entries": [
    {"title": "\"Hey Nova\"", "lines": [
@@ -197,7 +198,13 @@
     "actions": ["settings:Fisker's launcher"]},
    {"title": "Can Driftwood turn the heated seats on by itself?", "lines": [
     "Yes, on the car's screen: Settings → Automatic heated seats. It's off until you switch it on, runs once per car start when it's cold outside, steps the heat down over 30 minutes, and stops for any seat you change yourself."],
-    "actions": ["settings:Automatic heated seats"]}
+    "actions": ["settings:Automatic heated seats"]},
+   {"title": "Can Driftwood close apps I leave in the background?", "lines": [
+    "Yes, on the car's screen: Settings → Close apps in the background (off until you switch it on). An app you leave is closed once it has stayed in the background for 10 s, 30 s or 2 min; come back sooner and it stays open.",
+    "• Never closed: Driftwood, Fisker's OTA updater (it hosts the bridge), the home screen, the keyboard, accessibility apps, the car's own and system apps, apps set to start with the car, and the apps you add as exceptions.",
+    "• With Keep apps that are playing or navigating on (the default), an app playing music or video, navigating or showing an ongoing notification stays open, and nothing is closed during a phone call.",
+    "• Each close is noted in the Drive check log."],
+    "actions": ["settings:Close apps in the background"]}
   ]},
   {"section": "climate", "entries": [
    {"title": "Automatic heated seats", "lines": [
@@ -249,6 +256,7 @@
   "settings:Tires": "Tire settings",
   "settings:Quick settings": "Quick settings",
   "settings:Automatic heated seats": "Automatic heated seats",
+  "settings:Close apps in the background": "Close apps settings",
   "settings:Voice": "Voice settings",
   "settings:Profiles": "Profiles",
   "settings:Map": "Map settings",

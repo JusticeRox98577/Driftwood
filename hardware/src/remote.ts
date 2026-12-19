@@ -18,7 +18,7 @@ const N = /^\d{13}$/;
 const MAX_CMD = 16 * 1024;
 const MAX_OUT = 4 * 1024 * 1024;
 
-async function allowed(env: Env, id: string | null): Promise<boolean> {
+export async function allowed(env: Env, id: string | null): Promise<boolean> {
   return !!id && ID.test(id) && !!env.RELEASES && (await env.RELEASES.head(`remote-allow/${id}`)) !== null;
 }
 

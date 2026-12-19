@@ -448,6 +448,7 @@ private fun iconOf(id: QsTileId, look: QsLook): NovaIcon = when (id) {
     QsTileId.CLIMATE_BAR -> NovaIcon.CLIMATE
     QsTileId.SETTINGS -> NovaIcon.TUNE
     QsTileId.HOME -> NovaIcon.HOME
+    QsTileId.SEND_TO_CAR -> NovaIcon.APPS
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -591,6 +592,7 @@ fun rememberQuickSnapshot(): QsSnapshot {
                 org.oceanlive.nova.Source.NOVA -> "Driftwood hardware"
             },
             driverDisplay = sy?.driverDisplay,
+            sendToCar = true,
             // only where there is a climate display (the ICC's display 1)
             climateBar = if (sy?.climateDisplay != true) null
                 else org.oceanlive.nova.icc.ClimateBar.decide(barChoice, fiskerLauncher, sy.climateStrip, safeStart),
@@ -673,6 +675,8 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
                             org.oceanlive.nova.icc.ClimateBar.Tap.PAUSED -> hint = org.oceanlive.nova.icc.ClimateBar.SAFE_START_NOTE
                         }
                     }
+                    // its own screen: the sheet closes first
+                    QsTileId.SEND_TO_CAR -> { c.close(); SendToCarActivity.open(context) }
                     // the rest are shared with the dock strip's shortcuts (ui/DockStrip.kt)
                     else -> QsTileActions.run(context, id, s.inputs) { t, focus -> go(t, focus) }
                 }
@@ -788,6 +792,7 @@ object QsTileActions {
         QsTileId.CAR_DATA -> { go(Tab.SETTINGS, "Car data"); true }
         QsTileId.SETTINGS -> { go(Tab.SETTINGS, null); true }
         QsTileId.HOME -> { go(Tab.HOME, null); true }
+        QsTileId.SEND_TO_CAR -> { SendToCarActivity.open(context); true }
         QsTileId.WIFI, QsTileId.BLUETOOTH -> false
     }
 }

@@ -29,6 +29,10 @@ object SendLimits {
     const val MAX_CONNECTIONS = 4
     /** A connection that sends nothing for this long is closed. */
     const val READ_TIMEOUT_MS = 30_000
+    /** From accepting a connection to the end of its headers, at most (a phone sends them at once; drip-feeders are cut). */
+    const val HEAD_DEADLINE_MS = 15_000L
+    /** Never fill the car's storage: an upload is refused (507) unless this much stays free after it. */
+    const val KEEP_FREE = 1024L * 1024 * 1024
     /** The port range the server picks from at random (high, unprivileged). */
     val PORTS = 20000..60999
 }
@@ -74,6 +78,12 @@ class SendSession(val token: String, val startedAt: Long) {
     /** The file reserved with [reserve] arrived ([ok]) or didn't. */
     @Synchronized fun release(ok: Boolean) { reserved = (reserved - 1).coerceAtLeast(0); if (ok) received++ }
     @get:Synchronized val count: Int get() = received
+}
+
+/** Pure: whether a file of [incoming] bytes fits in [usable] bytes and still leaves [keepFree] free (SendLimits.KEEP_FREE). */
+object SendSpace {
+    fun fits(usable: Long, incoming: Long, keepFree: Long = SendLimits.KEEP_FREE): Boolean =
+        usable >= 0 && incoming >= 0 && keepFree >= 0 && usable - keepFree >= incoming
 }
 
 /** What the server does with one request. */
@@ -157,16 +167,31 @@ object SendInterfaces {
     }
 
     /**
-     * Pure: the addresses to listen on, best first: up, not loopback, a Wi-Fi/hotspot/Ethernet name (never mobile data
-     * or a tunnel), private IPv4 only. Hotspot-style names (ap, swlan, softap) are listed after Wi-Fi client ones
-     * (wlan), so the QR code shows the address a phone on the car's Wi-Fi reaches. Never 0.0.0.0.
+     * Pure: how likely a phone reaches this interface, lower first: Wi-Fi client (wlan, wifi), then the car's own hotspot
+     * (ap, swlan, softap, p2p), then Ethernet (eth), then USB / bridges (usb, rndis, br, bt-pan). A USB LTE dongle in
+     * HiLink/RNDIS mode shows up as eth0/usb0 with a private 192.168.8.x address: it never comes before Wi-Fi.
+     */
+    fun rank(name: String): Int {
+        val n = name.lowercase()
+        return when {
+            n.startsWith("wlan") || n.startsWith("wifi") -> 0
+            n.startsWith("ap") || n.startsWith("swlan") || n.startsWith("softap") || n.startsWith("p2p") -> 1
+            n.startsWith("eth") -> 2
+            else -> 3
+        }
+    }
+
+    /**
+     * Pure: the addresses to listen on, best first ([rank]): up, not loopback, a Wi-Fi/hotspot/Ethernet name (never
+     * mobile data or a tunnel), private IPv4 only. The QR code shows the first; the screen offers the others. Never
+     * 0.0.0.0.
      */
     fun pick(ifaces: List<Iface>): List<ByteArray> {
         val ok = ifaces.filter { i ->
             val n = i.name.lowercase()
             i.up && !i.loopback && CELLULAR.none { n.startsWith(it) } && LOCAL.any { n.startsWith(it) }
         }
-        val ordered = ok.sortedBy { i -> val n = i.name.lowercase(); if (n.startsWith("wlan") || n.startsWith("eth")) 0 else 1 }
+        val ordered = ok.sortedBy { rank(it.name) }   // stable: same rank keeps the system's order
         return ordered.flatMap { i -> i.ipv4.filter { privateV4(it) && !(it.all { b -> b.toInt() == 0 }) } }
     }
 
@@ -230,7 +255,7 @@ go.disabled=true;f.disabled=true;(function next(i){if(i>=list.length){go.disable
 var x=list[i];if(x.size>MAX){item(x.name+': over the size limit, not sent');return next(i+1);}
 var d=new FormData();d.append('file',x,x.name);var r=new XMLHttpRequest();r.open('POST',location.pathname);
 r.upload.onprogress=function(e){if(e.lengthComputable){var p=Math.round(100*e.loaded/e.total);bar.style.width=p+'%';say('Sending '+x.name+'… '+p+' %');}};
-r.onload=function(){item(x.name+(r.status==200?': sent':': not sent ('+(r.responseText||r.status)+')'));if(r.status==200||r.status==413)next(i+1);else{go.disabled=false;f.disabled=false;say('Stopped.');}};
+r.onload=function(){item(x.name+(r.status==200?': sent':r.status==404?': not sent. The car closed Send to car or made a new code: scan the code on the car again.':': not sent ('+(r.responseText||r.status)+')'));if(r.status==200||r.status==413)next(i+1);else{go.disabled=false;f.disabled=false;say('Stopped.');}};
 r.onerror=function(){item(x.name+': connection lost');go.disabled=false;f.disabled=false;};r.send(d);})(0);};
 })();
 </script></body></html>"""

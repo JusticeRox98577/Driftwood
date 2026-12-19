@@ -226,7 +226,8 @@ object SettingsFocus {
 object SettingsSections {
     /** Only on the Ocean's own head unit. */
     val ICC_ONLY = setOf("Wi-Fi", "Dock position", "ABRP live data", "Driftwood while driving", "Start with the car",
-        "Car buttons", "Fisker's launcher", "Automatic heated seats", "Charging", "Tires")
+        "Car buttons", "Fisker's launcher", "Automatic heated seats", "Charging", "Tires",
+        "Close apps in the background")
     /** Only without Nova hardware (an AI box or the head unit). */
     val NO_HARDWARE_ONLY = setOf("Driving side", "Motion effects", "Car data")
     /** Only when this Nova has the tab they set up. */

@@ -34,6 +34,7 @@ The answers come from reading Driftwood's source code. The data figures are **es
 | Offline (robot) voice for spoken replies | Yes, once the free eSpeak voice is installed | Driftwood installs it during setup (this needs the internet once). Without it, replies are shown on screen only. |
 | Fault-code descriptions (when available) | Yes, after a one-time download | You type in a code you've seen; Driftwood doesn't read codes from the car. The list is downloaded when you press the button, then kept on the car. |
 | First-run tour and setup | Yes | No account or sign-in needed (navigation and the copilot ask for a free Ocean Live sign-in later). Every step can be skipped. Installing the free voice during setup needs an internet connection; everything else works offline. |
+| Send to car, same Wi-Fi | Yes | Your phone uploads straight to the car over its Wi-Fi or hotspot; the file never leaves the car. See [send-to-car.md](send-to-car.md). |
 
 ### What needs Ocean Live's servers
 
@@ -48,6 +49,7 @@ The answers come from reading Driftwood's source code. The data figures are **es
 | **Profile sync** (only if you linked a profile) | Sync pauses quietly. | Your profile keeps working on the car. Profile sync uses your Ocean Live sign-in (the same one as the copilot). |
 | **App Store list** | The last downloaded list is used. | Installing apps also needs F-Droid (a third party). |
 | **Fault-code download, diagnostic uploads, phone pairing** | The button shows an error. | Already downloaded fault codes keep working. |
+| **Send to car through the internet** (only cars approved for it) | "Can't reach the server." | Use Send to car on the same Wi-Fi instead: it needs no server. The file stays on our server only until the car has fetched it (at most a day). |
 
 ### What needs third-party services (not run by Ocean Live)
 

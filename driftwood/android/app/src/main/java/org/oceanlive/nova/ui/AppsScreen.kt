@@ -172,14 +172,17 @@ private fun SettingsColumn(modifier: Modifier) {
             SettingsRow("Profiles", "Who's driving", "Profiles"),
             SettingsRow("Voice", "Talk to Driftwood", "Voice"),
             SettingsRow("Updates", "Version $version", "Updates"),
+            SettingsRow("Send to car", "A file from your phone", "send"),
             SettingsRow("All settings", "", null),
-        ).filter { it.group == null || it.group == "help" || SettingsSections.shown(it.group, hardware, icc, platformTabs) }
+        ).filter { it.group == null || it.group == "help" || it.group == "send" || SettingsSections.shown(it.group, hardware, icc, platformTabs) }
         for (r in rows) Row(
             Modifier.fillMaxWidth().heightIn(min = 72.dp).press {
                 when (r.group) {
                     null -> openTab(Tab.SETTINGS)
                     // Settings opens on its Help page (the same request as saying "help")
                     "help" -> { org.oceanlive.nova.voice.VoiceNav.open(Tab.SETTINGS, "help"); openTab(Tab.SETTINGS) }
+                    // its own screen (ui/SendToCarActivity.kt): the local server runs only while it is open
+                    "send" -> SendToCarActivity.open(context)
                     else -> { SettingsFocus.request(r.group); openTab(Tab.SETTINGS) }
                 }
             }.glass(rounded(22.dp)).padding(horizontal = 22.dp),

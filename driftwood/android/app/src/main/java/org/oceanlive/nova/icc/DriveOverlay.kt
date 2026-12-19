@@ -227,7 +227,7 @@ object DriveOverlay {
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,         // focusable: text fields work
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,         // focusable: text fields work
             PixelFormat.OPAQUE,
         ).apply {
             // the keyboard shrinks the window, so the field being typed in stays above it (NovaApp pads by the insets)

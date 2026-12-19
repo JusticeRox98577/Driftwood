@@ -17,7 +17,8 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/"]
+    // /send-to-car/<token>: the "Send to car" upload page (src/carsend.ts), made by the Worker for each link.
+    "run_worker_first": ["/api/*", "/", "/send-to-car/*"]
   },
 
   // The answers. The id stays a placeholder here: the Cloudflare build fills it in from the build

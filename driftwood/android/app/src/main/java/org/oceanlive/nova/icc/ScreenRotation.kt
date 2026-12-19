@@ -125,6 +125,32 @@ object ScreenRotator {
         org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
     }.getOrDefault(false)
 
+    @Volatile private var manual = 0
+    /** Turns the owner started (Home held); icc/ScreenAtStart.kt stops when this changes. */
+    val manualTurns: Int get() = manual
+
+    /** One turn at a time, shared with icc/ScreenAtStart.kt: true when the caller now holds it (then [release]). */
+    internal fun hold(): Boolean = busy.compareAndSet(false, true)
+    internal fun release() = busy.set(false)
+
+    /** POS_ROTATOR now (null: not read). Off the main thread. */
+    internal fun position(): Int? = readPos()
+
+    /**
+     * The turn's writes to [to], exactly ScreenRotation.writes (target 0.0 / 90.0, then command valid 1), through
+     * VhalBridge.writeProp (which checks P again): null when both were sent, otherwise why not. Shared with
+     * icc/ScreenAtStart.kt.
+     */
+    internal fun send(to: ScreenRotation.Orientation): String? {
+        for ((name, value) in ScreenRotation.writes(to)) {
+            if (!ScreenRotation.allowed(name, value)) return "Screen turn refused"
+            val prop = VhalProps.byName[name] ?: return "Screen turn not available"
+            val r = VhalBridge.writeProp(prop, value)
+            if (r is VhalBridge.Result.Err) return "Screen turn: ${r.message}"
+        }
+        return null
+    }
+
     private fun readPos(): Int? =
         (runCatching { VhalBridge.read(ScreenRotation.POSITION) }.getOrNull() as? VhalBridge.Result.Ok)?.value
             ?.let { CarButtons.rawValue(it) }?.takeIf { it != CarButtons.UNREAD }
@@ -148,12 +174,9 @@ object ScreenRotator {
             val d = ScreenRotation.request(parked(), false, readPos())
             if (d is ScreenRotation.Decision.Refuse) { say(d.why, c); return }
             val to = (d as ScreenRotation.Decision.Go).to
-            for ((name, value) in ScreenRotation.writes(to)) {
-                if (!ScreenRotation.allowed(name, value)) { say("Screen turn refused", c); return }
-                val prop = VhalProps.byName[name] ?: run { say("Screen turn not available", c); return }
-                val r = VhalBridge.writeProp(prop, value)
-                if (r is VhalBridge.Result.Err) { say("Screen turn: ${r.message}", c); return }
-            }
+            manual++
+            send(to)?.let { say(it, c); return }
+            ScreenAtStartRunner.remember(c, to)       // "Screen at start", Same as last time
             say("Turning the screen to ${to.label}", c)
             val start = SystemClock.elapsedRealtime()
             while (true) {

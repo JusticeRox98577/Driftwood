@@ -607,7 +607,7 @@ class BackButtonService : AccessibilityService() {
         val lp = WindowManager.LayoutParams(
             size, size,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -751,7 +751,7 @@ class BackButtonService : AccessibilityService() {
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT,
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = dp(48) }
         if (runCatching { wm.addView(v, lp) }.isFailure) return false
         noticeView = v
@@ -859,6 +859,9 @@ class BackButtonService : AccessibilityService() {
             lockUp = false; coastAfterReverse = false
             if (pkg != lastPkg) getSharedPreferences("back_button", MODE_PRIVATE).edit().putString(LAST_FRONT, pkg).apply()
             lastPkg = pkg; frontPackage = pkg; AppMargin.onFront(this, pkg!!)
+            // Settings, Close apps in the background (icc/BackgroundCloser.kt): only windows that change the main screen
+            // (never the climate strip on the other display, which fires while the owner's app stays in front)
+            if (BackgroundClose.countsAsFront(pkg, cls)) BackgroundCloser.onFront(this, pkg)
             // another app opened in Park: the CoastPlay choice ends there
             if (coastChosen && parked && CoastPlaySwap.otherApp(pkg, packageName, FISKER)) leaveCoastPlay()
         }
