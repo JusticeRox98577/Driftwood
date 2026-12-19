@@ -309,6 +309,8 @@ object CarButtonsRunner {
                 }
                 return@post
             }
+            // The playing app's own controls first: this car's Bluetooth player ignores the system-wide media key.
+            if (sessionControl(c, code)) return@post
             val am = audio(c) ?: return@post
             runCatching {
                 am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
@@ -316,6 +318,23 @@ object CarButtonsRunner {
             }
         }
     }
+
+    /** Sends [code] to the best media session's transport controls (needs Driftwood's notification access); false when
+     *  there is no session to send to, so the caller falls back to the system media key. */
+    private fun sessionControl(c: Context, code: Int): Boolean = runCatching {
+        val msm = c.getSystemService(android.media.session.MediaSessionManager::class.java) ?: return false
+        val list = msm.getActiveSessions(org.oceanlive.nova.media.Media.component(c))
+        val pick = list.maxByOrNull { CarButtons.sessionScore(it.playbackState?.state, it.packageName) } ?: return false
+        if (CarButtons.sessionScore(pick.playbackState?.state, pick.packageName) <= 0) return false
+        val t = pick.transportControls
+        when (code) {
+            KeyEvent.KEYCODE_MEDIA_NEXT -> t.skipToNext()
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> t.skipToPrevious()
+            else -> if (pick.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING) t.pause() else t.play()
+        }
+        android.util.Log.d("CarKeys", "media $code -> ${pick.packageName}")
+        true
+    }.getOrDefault(false)
 
     // ---- climate (fan: VhalBridge.writeClimate; temperature: ClimateControl.setTemp / VhalBridge.writeTemp) ----
 

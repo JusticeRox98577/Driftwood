@@ -301,6 +301,13 @@ object CarButtons {
      */
     fun mediaToInApp(inAppSource: Boolean, playing: Boolean): Boolean = inAppSource && playing
 
+    /** Pure: how good a media session is to send the car's track buttons to: playing first (3 = PLAYING), then paused
+     *  (2) or buffering (6); Bluetooth breaks ties. 0 or less: not worth sending to (stopped, error, nothing). */
+    fun sessionScore(state: Int?, pkg: String?): Int {
+        val base = when (state) { 3 -> 100; 2, 6 -> 20; else -> 0 }
+        return if (base > 0 && pkg?.contains("bluetooth", true) == true) base + 5 else base
+    }
+
     /**
      * Pure: a press-and-hold decision for one button outside the poll (tests, Settings' live view): [heldMs] how long it
      * was held when released (or so far, [released] false). SHORT on a release before [LONG_PRESS_MS], LONG once held

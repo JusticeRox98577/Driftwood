@@ -172,6 +172,12 @@ class CarKeysPathTest {
         // seen on the car: the left steering pad's inner / outer buttons arrive as 286 / 284
         assertEquals(CarButtons.Action.NEXT_TRACK, CarKeys.DEFAULTS[286])
         assertEquals(CarButtons.Action.PREVIOUS_TRACK, CarKeys.DEFAULTS[284])
+        assertEquals(CarButtons.Action.PREVIOUS_TRACK, CarKeys.DEFAULTS[285])   // seen 2026-12-19
+        // the track buttons go to the playing session first, Bluetooth breaking ties; a stopped one gets nothing
+        assertTrue(CarButtons.sessionScore(3, "com.android.bluetooth") > CarButtons.sessionScore(3, "org.videolan.vlc"))
+        assertTrue(CarButtons.sessionScore(3, "x") > CarButtons.sessionScore(2, "com.android.bluetooth"))
+        assertEquals(0, CarButtons.sessionScore(1, "com.android.bluetooth"))
+        assertEquals(0, CarButtons.sessionScore(null, null))
     }
 
     @Test fun overlayRootFrameCarriesTheComposeOwners() {

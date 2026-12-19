@@ -12,6 +12,7 @@ package org.oceanlive.nova.icc
  *   290        the right scroll wheel pressed (the right wheel's rolling is the cruise speed: the car's own)
  *   286 / 284  the left steering pad's inner / outer buttons (seen 2026-12-18 in the CarKeys log; the order is the
  *              owner's press order, so inner = 286 = next track, outer = 284 = previous track; swappable in learn mode)
+ *   285        the left pad's other button, seen 2026-12-19 next to 286 in the owner's presses: previous track too
  * Any other code the owner can give an action in Settings, Car buttons (learn mode); a code nobody mapped is never
  * taken.
  *
@@ -27,6 +28,7 @@ object CarKeys {
     const val LEFT_WHEEL_DOWN = 292
     const val LEFT_PAD_INNER = 286
     const val LEFT_PAD_OUTER = 284
+    const val LEFT_PAD_OTHER = 285
 
     /** Android's media key codes (android.view.KeyEvent, kept here so the pure part needs no Android). */
     const val MEDIA_PLAY_PAUSE = 85
@@ -54,6 +56,7 @@ object CarKeys {
         RIGHT_WHEEL_PRESS to CarButtons.Action.NOTHING,
         LEFT_PAD_INNER to CarButtons.Action.NEXT_TRACK,
         LEFT_PAD_OUTER to CarButtons.Action.PREVIOUS_TRACK,
+        LEFT_PAD_OTHER to CarButtons.Action.PREVIOUS_TRACK,
     ) + MEDIA_KEYS
 
     /** Pure: a key's name for Settings ("Left scroll wheel up", "Media next", "Key 301"). */
@@ -62,6 +65,7 @@ object CarKeys {
         VOLUME_DOWN -> "Volume roller down"
         LEFT_PAD_INNER -> "Left pad inner"
         LEFT_PAD_OUTER -> "Left pad outer"
+        LEFT_PAD_OTHER -> "Left pad (285)"
         LEFT_WHEEL_PRESS -> "Left scroll wheel press"
         RIGHT_WHEEL_PRESS -> "Right scroll wheel press"
         LEFT_WHEEL_UP -> "Left scroll wheel up"
