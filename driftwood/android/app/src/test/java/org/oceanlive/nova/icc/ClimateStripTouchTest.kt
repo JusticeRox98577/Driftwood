@@ -34,6 +34,24 @@ class ClimateStripTouchTest {
         assertEquals("Off", l.text)
     }
 
+    @Test fun fanTurnedOffFromTheStripShowsOffAndPlusTurnsItBackOn() {
+        // turned off from the strip, A/C reads off: Off, and plus presses A/C back on
+        assertEquals("Off", ClimatePages.look(Slot.Fan, ClimatePages.Readings(fan = 1, fanOff = true), false).text)
+        assertEquals(FanPlan.AcOn, ClimateControl.fanPlan(1, +1, false, offByStrip = true))
+        // the A/C reading not settled yet, or minus again: nothing pressed
+        assertEquals(FanPlan.Shown("Fan off"), ClimateControl.fanPlan(1, +1, null, offByStrip = true))
+        assertEquals(FanPlan.Shown("Fan off"), ClimateControl.fanPlan(1, -1, false, offByStrip = true))
+        // shown Off only while the A/C doesn't read on; the A/C simply off (heating in winter) is NOT Off
+        assertTrue(fanOffShown(true, false)); assertTrue(fanOffShown(true, null))
+        assertTrue(!fanOffShown(true, true)); assertTrue(!fanOffShown(false, false))
+        assertEquals("1", ClimatePages.look(Slot.Fan, ClimatePages.Readings(fan = 1,
+            toggles = mapOf(ClimateControl.Control.AC to false)), false).text)
+        // the optimistic step: minus at 1 with the A/C on shows Off at once, plus from Off clears it
+        val on = ClimatePages.Readings(fan = 1, toggles = mapOf(ClimateControl.Control.AC to true))
+        assertTrue(ClimatePages.stepped(on, Slot.Fan, -1, true).fanOff)
+        assertTrue(!ClimatePages.stepped(on.copy(fanOff = true), Slot.Fan, +1, true).fanOff)
+    }
+
     @Test fun mutedVolumeLooksOff() {
         val l = ClimatePages.look(Slot.Volume, ClimatePages.Readings(volume = 0, muted = true), false)
         assertEquals("Off", l.text)

@@ -251,6 +251,8 @@ object ClimateOverlay {
                         r = r.copy(maxAc = ClimateActions.maxAc.value.engaged)
                         CarButtonsRunner.observeVolume(c, r.volume)
                         r = r.copy(muted = CarButtonsRunner.mutedShown(c, r.volume))
+                        if (CarButtonsRunner.fanOffByStrip && r.toggles[ClimateControl.Control.AC] == true) CarButtonsRunner.fanOffByStrip = false
+                        r = r.copy(fanOff = fanOffShown(CarButtonsRunner.fanOffByStrip, r.toggles[ClimateControl.Control.AC]))
                         main.post {
                             // values just stepped from here stay as shown until the car's reading catches up
                             val shown = ClimatePages.held(r, readings, heldNow())

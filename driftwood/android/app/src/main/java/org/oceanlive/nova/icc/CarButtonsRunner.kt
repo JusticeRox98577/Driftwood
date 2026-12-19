@@ -552,17 +552,29 @@ object CarButtonsRunner {
         val base = CarButtons.base(current, pending, now - pendingFanAt)
         // lowering past 1 turns the A/C off (ClimateControl.fanPlan): only on a first press, only when the A/C reads
         // on, and not again right after (its reading can lag, and a second press would turn it back on)
-        val acOn = if (base == 1 && dir < 0) {
-            if (repeat || now - acOffAt in 0..AC_OFF_HOLD_MS) false
-            else ClimatePages.onOff((runCatching { VhalBridge.read(AC_STATUS) }.getOrNull() as? VhalBridge.Result.Ok)?.value)
-        } else null
-        when (val plan = ClimateControl.fanPlan(base, dir, acOn)) {
+        val offByStrip = fanOffByStrip
+        val acOn = when {
+            offByStrip -> when {
+                // the A/C was just pressed (off or on): its reading can lag, so no second press yet
+                repeat || now - acOffAt in 0..AC_OFF_HOLD_MS || now - acOnAt in 0..AC_OFF_HOLD_MS -> null
+                else -> acReading()
+            }
+            base == 1 && dir < 0 -> if (repeat || now - acOffAt in 0..AC_OFF_HOLD_MS) false else acReading()
+            else -> null
+        }
+        if (offByStrip && acOn == true) fanOffByStrip = false          // turned back on some other way
+        when (val plan = ClimateControl.fanPlan(base, dir, acOn, fanOffByStrip)) {
+            ClimateControl.FanPlan.AcOn -> {
+                val r = VhalBridge.writeClimate(ClimateControl.Control.AC, 1)
+                if (r !is VhalBridge.Result.Err) { acOnAt = now; fanOffByStrip = false }
+                ClimateOverlay.flash(if (r is VhalBridge.Result.Err) "A/C: ${r.message}" else "Fan on", app, refresh = !repeat)
+            }
             is ClimateControl.FanPlan.Shown -> ClimateOverlay.flash(
-                if (base == 1 && dir < 0 && now - acOffAt in 0..AC_OFF_HOLD_MS) "A/C off" else plan.note, app, refresh = !repeat)
+                if (base == 1 && dir < 0 && now - acOffAt in 0..AC_OFF_HOLD_MS) "Fan off" else plan.note, app, refresh = !repeat)
             ClimateControl.FanPlan.AcOff -> {
                 val r = VhalBridge.writeClimate(ClimateControl.Control.AC, 1)
-                if (r !is VhalBridge.Result.Err) acOffAt = now
-                ClimateOverlay.flash(if (r is VhalBridge.Result.Err) "A/C: ${r.message}" else "A/C off", app, refresh = !repeat)
+                if (r !is VhalBridge.Result.Err) { acOffAt = now; fanOffByStrip = true }
+                ClimateOverlay.flash(if (r is VhalBridge.Result.Err) "A/C: ${r.message}" else "Fan off", app, refresh = !repeat)
             }
             is ClimateControl.FanPlan.Send -> {
                 val next = plan.level
@@ -578,4 +590,9 @@ object CarButtonsRunner {
     /** After the A/C was turned off from a fan step, no A/C press for this long (no toggling it back on). */
     private const val AC_OFF_HOLD_MS = 4_000L
     @Volatile private var acOffAt = Long.MIN_VALUE / 2
+    @Volatile private var acOnAt = Long.MIN_VALUE / 2
+    /** The fan was turned off from the strip (lowering past 1 pressed the A/C off): the strip shows Off until it's on. */
+    @Volatile var fanOffByStrip = false
+    private fun acReading(): Boolean? =
+        ClimatePages.onOff((runCatching { VhalBridge.read(AC_STATUS) }.getOrNull() as? VhalBridge.Result.Ok)?.value)
 }

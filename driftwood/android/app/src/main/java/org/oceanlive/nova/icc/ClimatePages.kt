@@ -212,6 +212,8 @@ object ClimatePages {
         val maxAc: Boolean = false,
         /** The speakers turned off (AmpMute.isMuted): the speaker is drawn with a slash. */
         val muted: Boolean = false,
+        /** Turned off from the strip by lowering the fan past 1 (the A/C press), while the A/C still reads off. */
+        val fanOff: Boolean = false,
     )
 
     /** What a place shows: its [text] (null: icon only), [tone], [dots] (seat heat level 0..3, null: none) and words for a screen reader. */
@@ -226,8 +228,9 @@ object ClimatePages {
                 "$who temperature ${ClimateControl.tempDisplay(t, fahrenheit)}. Tap minus for cooler, plus for warmer")
         }
         Slot.OpenClimate -> Look("Climate", Tone.PLAIN, null, "Open the climate screen")
-        Slot.Fan -> Look(r.fan?.let { if (it == 0) "Off" else "$it" } ?: "-", Tone.PLAIN, null,
-            "Fan ${r.fan?.let { if (it == 0) "off" else "$it of 7" } ?: "not known"}. Tap minus for slower, plus for faster")
+        Slot.Fan -> if (r.fanOff || r.fan == 0) Look("Off", Tone.PLAIN, null, "Fan off. Tap plus to turn it on")
+            else Look(r.fan?.toString() ?: "-", Tone.PLAIN, null,
+            "Fan ${r.fan?.let { "$it of 7" } ?: "not known"}. Tap minus for slower, plus for faster")
         Slot.Volume -> if (r.muted) Look("Off", Tone.PLAIN, null,
             "Speakers off. Tap the speaker or plus to turn them on")
         else Look(r.volume?.toString() ?: "-", Tone.PLAIN, null,
@@ -266,7 +269,11 @@ object ClimatePages {
             val n = t?.let { ClimateControl.stepTempShown(it, dir, fahrenheit) } ?: t
             if (s.driver) r.copy(driverT = n) else r.copy(passengerT = n)
         }
-        Slot.Fan -> r.copy(fan = ClimateControl.stepFan(r.fan, dir) ?: r.fan)
+        Slot.Fan -> when {
+            r.fanOff -> if (dir > 0) r.copy(fanOff = false) else r
+            dir < 0 && r.fan == 1 && r.toggles[ClimateControl.Control.AC] == true -> r.copy(fanOff = true)
+            else -> r.copy(fan = ClimateControl.stepFan(r.fan, dir) ?: r.fan)
+        }
         Slot.Volume -> if (r.muted || r.volume == null) r
             else r.copy(volume = (r.volume + Integer.signum(dir)).coerceIn(0, r.volumeMax ?: AmpVolume.MAX))
         else -> r
@@ -390,3 +397,6 @@ object ClimatePages {
     @Suppress("UNUSED_PARAMETER")
     fun dockStripOn(saved: Boolean?, climateDisplay: Boolean): Boolean = saved ?: true
 }
+
+/** Pure: whether the strip shows the fan as Off: it was turned off from the strip and the A/C still doesn't read on. */
+fun fanOffShown(offByStrip: Boolean, acOn: Boolean?): Boolean = offByStrip && acOn != true

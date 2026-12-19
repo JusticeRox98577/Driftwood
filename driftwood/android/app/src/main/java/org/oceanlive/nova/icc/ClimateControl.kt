@@ -191,14 +191,18 @@ object ClimateControl {
         data class Send(val level: Int) : FanPlan
         /** At 1 going lower with the A/C on: press A/C (turns it off). */
         data object AcOff : FanPlan
+        /** Up from the strip's Off (the A/C turned off by [AcOff] and still off): press A/C again (turns it back on). */
+        data object AcOn : FanPlan
         /** Nothing sent; [note] says why. */
         data class Shown(val note: String) : FanPlan
     }
 
     /** Pure: the plan for a fan step from [level] (0..7, null not read) for [dir]; [acOn] the A/C reading (null unknown). */
-    fun fanPlan(level: Int?, dir: Int, acOn: Boolean?): FanPlan {
-        val l = level ?: return FanPlan.Shown("Fan speed not read: nothing sent")
+    fun fanPlan(level: Int?, dir: Int, acOn: Boolean?, offByStrip: Boolean = false): FanPlan {
         val d = Integer.signum(dir)
+        // the strip's Off: up presses A/C back on only when it reads off (never a press that could turn it off)
+        if (offByStrip && acOn != true) return if (d > 0 && acOn == false) FanPlan.AcOn else FanPlan.Shown("Fan off")
+        val l = level ?: return FanPlan.Shown("Fan speed not read: nothing sent")
         if (d < 0 && l == 1) return if (acOn == true) FanPlan.AcOff else FanPlan.Shown("Fan 1 (the lowest)")
         if (d < 0 && l <= 0) return FanPlan.Shown("Fan off")
         return stepFan(l, d)?.let { FanPlan.Send(it) } ?: FanPlan.Shown(if (l >= 7) "Fan 7 (the highest)" else "Fan $l of 7")
