@@ -137,7 +137,12 @@ internal fun rememberDockStripOn(): Boolean {
 @Composable
 internal fun shortcutPlace(): ShortcutPlace {
     val context = LocalContext.current
-    val fisker = LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !LocalHardware.current
+    val icc = LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !LocalHardware.current
+    // Fisker's launcher hidden by the owner: no Fisker-only shortcuts, and Climate opens Driftwood's own page
+    val launcher by org.oceanlive.nova.icc.ClimateOverlay.launcher.collectAsState()
+    val openable = if (!icc || LocalInspectionMode.current) null
+        else remember(launcher) { org.oceanlive.nova.icc.BackButtonService.fiskerOpenable(context) }
+    val fisker = FiskerPlace.here(icc, false, launcher, openable)
     val dev = if (LocalInspectionMode.current) false
         else remember { runCatching { context.getSharedPreferences("nova", Context.MODE_PRIVATE).getBoolean("devMode", false) }.getOrDefault(false) }
     return ShortcutPlace(fisker = fisker, devMode = dev)
@@ -420,6 +425,7 @@ internal object StripActions {
         when (s.id) {
             ShortcutId.CLIMATE_AUTO -> auto(h, parked)
             ShortcutId.FIPILOT -> if (BackButtonService.openFiPilot()) toast("FiPilot's speed warning page. You turn it off; Driftwood never does")
+                else if (!BackButtonService.fiskerOpenable(context)) toast(BackButtonService.FISKER_MISSING)
                 else toast("Turn on the Driftwood back button first")
             ShortcutId.FISKER -> if (!BackButtonService.showFisker() && !openFiskerApp(context)) toast("Fisker's app didn't open")
             // Park only (the gate above): Fisker's home screen, and Driftwood taps that camera button there once

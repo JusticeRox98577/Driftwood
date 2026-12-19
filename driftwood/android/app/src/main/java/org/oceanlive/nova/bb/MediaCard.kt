@@ -124,6 +124,7 @@ class MediaWatcher(private val ctx: Context, private val ui: Handler, private va
         try {
             msm.addOnActiveSessionsChangedListener(listener, comp, ui)
             started = true
+            lastSig = ""                                  // a (re)start always tells the cards once
             refresh()
             ui.removeCallbacks(ticker); ui.postDelayed(ticker, 3000)
         } catch (e: SecurityException) {
@@ -181,6 +182,10 @@ class MediaWatcher(private val ctx: Context, private val ui: Handler, private va
         playing = c?.playbackState?.state == PlaybackState.STATE_PLAYING
         if (playing && !was) ui.post { onExternalPlay?.invoke() }
         readMeta(c?.metadata)
+        // the 3 s look usually finds nothing new: the cards are only told (and redrawn) when something changed
+        val sig = listOf(c?.sessionToken, playing, hasSession, title, artist, art?.let { System.identityHashCode(it) }, artUri).toString()
+        if (sig == lastSig) return
+        lastSig = sig
         push()
     }
 
@@ -191,6 +196,7 @@ class MediaWatcher(private val ctx: Context, private val ui: Handler, private va
                 try { msm.removeOnActiveSessionsChangedListener(listener) } catch (e: Exception) { }
                 try { msm.addOnActiveSessionsChangedListener(listener, comp, ui) } catch (e: Exception) { }
             }
+            lastSig = ""
             refresh()
         }
     }

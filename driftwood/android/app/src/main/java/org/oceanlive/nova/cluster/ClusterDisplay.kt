@@ -58,12 +58,14 @@ object ClusterDisplay {
         if (!listening) {
             listening = true
             dm.registerDisplayListener(object : DisplayManager.DisplayListener {
-                override fun onDisplayAdded(id: Int) = refresh(context)
-                override fun onDisplayRemoved(id: Int) = refresh(context)
+                // the application context: the listener lives for the process, and must not keep the first
+                // MainActivity (and its whole view tree) alive or start the cluster through a destroyed activity
+                override fun onDisplayAdded(id: Int) = refresh(app)
+                override fun onDisplayRemoved(id: Int) = refresh(app)
                 override fun onDisplayChanged(id: Int) = Unit
             }, Handler(Looper.getMainLooper()))
         }
-        refresh(context)
+        refresh(app)
     }
 
     /** Re-reads the displays and the setting, and shows or closes the cluster to match. */

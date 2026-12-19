@@ -373,7 +373,7 @@ object TripKeep {
         try {
             ctx.getSharedPreferences("bb_tripkeep", Context.MODE_PRIVATE).edit()
                 .putString("regenWh", d.regenWh.toString()).putString("tripKm", d.tripKm.toString()).putString("tripWh", d.tripWh.toString())
-                .putString("moveSecs", d.moveSecs.toString()).putLong("startMs", d.startMs).putLong("savedAt", d.savedAt).commit()
+                .putString("moveSecs", d.moveSecs.toString()).putLong("startMs", d.startMs).putLong("savedAt", d.savedAt).apply()   // best effort, off the UI thread (no fsync wait)
         } catch (e: Throwable) {}
     }
     fun take(ctx: Context): Data? {

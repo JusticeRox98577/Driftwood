@@ -29,6 +29,9 @@ import org.oceanlive.nova.icc.AppInstaller
 import org.oceanlive.nova.icc.Store
 import org.oceanlive.nova.media.PrimeVideo
 
+/** The installed packages Watch read last, kept for the process so a later visit has them at once. */
+internal object WatchInstalled { @Volatile var last: Set<String>? = null }
+
 /** One way to watch: an app (installed from Nova's store when missing) or a website opened in Firefox. */
 private sealed interface Source { val name: String; val line: String; val color: Color }
 private data class AppSource(override val name: String, override val line: String, override val color: Color, val pkg: String) : Source
@@ -74,7 +77,15 @@ fun WatchScreen() {
     var tick by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("") }
-    val installed = remember(tick) { context.packageManager.getInstalledPackages(0).map { it.packageName }.toSet() }
+    // What's installed, read off the main thread (the whole package list over binder is slow on the head unit); the
+    // last list read is shown at once on a later visit. Null until the first read: taps wait for it.
+    var installedOrNull by remember { mutableStateOf(WatchInstalled.last) }
+    LaunchedEffect(tick) {
+        installedOrNull = withContext(Dispatchers.IO) {
+            runCatching { context.packageManager.getInstalledPackages(0).mapTo(HashSet()) { it.packageName } as Set<String> }.getOrNull()
+        }?.also { WatchInstalled.last = it } ?: installedOrNull ?: emptySet()
+    }
+    val installed = installedOrNull ?: emptySet()
     // Re-read what's installed when coming back from Android's installer.
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(4000); if (busy == null) tick++ } }
 
@@ -97,6 +108,7 @@ fun WatchScreen() {
     OnResume { primeEngine = PrimeLaunch.engine(context) }
 
     fun open(s: Source) {
+        if (installedOrNull == null) return                 // what's installed isn't read yet (a moment after opening)
         // On an AI box: its own Play Store for missing apps, its own browser for the websites.
         if (box) {
             when (s) {

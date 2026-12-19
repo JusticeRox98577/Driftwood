@@ -43,6 +43,7 @@ object AmbientLightRunner {
 
     private val lock = Any()
     private var exec: ScheduledExecutorService? = null
+    @Volatile private var app: Context? = null
     @Volatile private var settings: AmbientLight.Settings? = null
     private var state = AmbientLight.State()
 
@@ -59,6 +60,7 @@ object AmbientLightRunner {
         synchronized(lock) {
             if (exec != null) return
             settings = load(c)
+            app = c
             state = AmbientLight.State()
             exec = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "ambient-light").apply { isDaemon = true } }
                 .also { it.scheduleWithFixedDelay({ runCatching { tick() } }, 2_500, AmbientLight.TICK_MS, TimeUnit.MILLISECONDS) }
@@ -89,7 +91,10 @@ object AmbientLightRunner {
         val cfg = settings ?: return
         val now = SystemClock.elapsedRealtime()                 // counts sleep: a long gap means the car slept
         val d = demo()
-        val bridge = cfg.on && !d && VhalBridge.available()
+        // Fisker's launcher shown: its own setting is left alone unless the owner chose one here (FiskerLauncher.defaultMayAct)
+        val saved = app?.let { prefs(it).contains(K_ON) || prefs(it).contains(K_BRIGHTNESS) } ?: false
+        val mayAct = FiskerLauncher.defaultMayAct(saved, ClimateOverlay.launcher.value)
+        val bridge = cfg.on && mayAct && !d && VhalBridge.available()
         val step = synchronized(lock) {
             AmbientLight.decide(state, AmbientLight.Obs(now, bridge, cfg, d)).also { state = it.state }
         }

@@ -51,8 +51,8 @@ object ClimateActions {
     fun volume(c: Context, dir: Int, done: (Int?, Int?) -> Unit = { _, _ -> }) {
         val am = c.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return done(null, null)
         runCatching {
-            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (dir > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
-                AudioManager.FLAG_SHOW_UI)
+            // no FLAG_SHOW_UI: Android's panel would show a level that isn't what is heard on this car (AmpVolume)
+            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (dir > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0)
         }
         val v = runCatching { am.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrNull()
         val m = runCatching { am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrNull()

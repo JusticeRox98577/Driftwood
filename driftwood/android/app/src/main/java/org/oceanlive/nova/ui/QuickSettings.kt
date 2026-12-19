@@ -600,7 +600,9 @@ fun rememberQuickSnapshot(): QsSnapshot {
             stopCharging = charge?.takeIf { it.stopTile }?.let { org.oceanlive.nova.icc.ChargeStartStop.stateText(it.state) },
             // only where there is a climate display (the ICC's display 1)
             climateBar = if (sy?.climateDisplay != true) null
-                else org.oceanlive.nova.icc.ClimateBar.decide(barChoice, fiskerLauncher, sy.climateStrip, safeStart),
+                else org.oceanlive.nova.icc.ClimateBar.decide(org.oceanlive.nova.icc.ClimateBar.effective(
+                    barChoice.takeIf { context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE).contains(org.oceanlive.nova.icc.ClimateBar.PREF) },
+                    fiskerLauncher, org.oceanlive.nova.icc.VhalBridge.availableCached()), fiskerLauncher, sy.climateStrip, safeStart),
         ),
         brightness = sy?.brightness, canBrightness = sy?.canBrightness == true, volume = sy?.volume,
         brightnessAuto = sy?.brightnessAuto == true, canAutoBrightness = sy?.canAutoBrightness == true,

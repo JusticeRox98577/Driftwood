@@ -133,12 +133,16 @@ fun StoreScreen() {
     }
     LaunchedEffect(Unit) { load(false) }
 
-    val installed: Map<String, Long> = remember(installedTick) {
-        @Suppress("DEPRECATION")
-        context.packageManager.getInstalledPackages(0).associate { it.packageName to it.versionCode.toLong() }
+    // read off the main thread (the whole package list over binder is slow on the head unit)
+    var installed: Map<String, Long> by remember { mutableStateOf(emptyMap()) }
+    LaunchedEffect(installedTick) {
+        installed = withContext(Dispatchers.IO) {
+            @Suppress("DEPRECATION")
+            runCatching { context.packageManager.getInstalledPackages(0).associate { it.packageName to it.versionCode.toLong() } }.getOrNull()
+        } ?: installed
     }
 
-    val rows: List<Row> = remember(view, catalog, library, query, category, installedTick) {
+    val rows: List<Row> = remember(view, catalog, library, query, category, installed) {
         val cat = catalog?.apps.orEmpty()
         when (view) {
             StoreView.LIBRARY -> library.map { Row(it.pkg, it.label, "${it.size / 1_000_000} MB", it.version, it.url) }

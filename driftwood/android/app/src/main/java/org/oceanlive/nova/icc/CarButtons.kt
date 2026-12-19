@@ -337,6 +337,22 @@ object CarButtons {
     const val BACKOFF_SLICE_MS = 100L
 
     /**
+     * With no bridge at all (most public cars: no bridge in Fisker's OTA updater), after this many refused checks in a
+     * row (about a minute at [BACKOFF_MAX_MS]) the poller settles to [IDLE_BACKOFF_MS] instead of re-probing every 2 s
+     * for the whole drive. Another bridge call getting an answer (the strip, Check again) still ends the wait at once.
+     */
+    const val IDLE_AFTER_FAILURES = 30
+    const val IDLE_BACKOFF_MS = 30_000L
+    /** How often a long (idle) wait looks whether someone else saw the bridge answer. */
+    const val IDLE_SLICE_MS = 1_000L
+
+    /** Pure: the wait after [failures] checks in a row that found no bridge at all: [backoffMs], then [IDLE_BACKOFF_MS]. */
+    fun absentBackoffMs(failures: Int): Long = if (failures > IDLE_AFTER_FAILURES) IDLE_BACKOFF_MS else backoffMs(failures)
+
+    /** Pure: the slice a wait of [totalMs] sleeps in: [BACKOFF_SLICE_MS] for the short waits, [IDLE_SLICE_MS] for idle ones. */
+    fun backoffSliceMs(totalMs: Long): Long = if (totalMs > BACKOFF_MAX_MS) IDLE_SLICE_MS else BACKOFF_SLICE_MS
+
+    /**
      * Pure: whether a back-off wait may end early. Only when the bridge was not up as the wait began ([wasUp])
      * and another bridge call has since got an answer ([upNow]). When the bridge was already up (it replied, but
      * every button read as an error, e.g. the VHAL still starting), the full wait runs: no 100 ms re-asking loop.

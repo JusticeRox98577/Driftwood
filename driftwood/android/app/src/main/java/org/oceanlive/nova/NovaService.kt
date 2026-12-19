@@ -274,7 +274,11 @@ class NovaService : Service() {
             for (p in ports) if (p.out == null && now >= p.retryAt) p.open(now)
             for (p in ports) p.settle(now)
             Hub.setLinkError(sup.error)
-            when (val e = try { events.poll(20, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { null }) {
+            // 20 ms only while a port is open (its session needs ticking); with none open (the ICC, the AI box: no UART)
+            // wait for the next retry, at most 1 s, instead of waking 50 times a second for nothing. Bytes and commands
+            // still wake the loop at once.
+            val waitMs = UartRetry.pollWaitMs(ports.any { it.out != null }, now, ports.minOf { it.retryAt })
+            when (val e = try { events.poll(waitMs, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { null }) {
                 is Event.Bytes -> sessions[e.port].receive(e.data, e.len, now)
                 is Event.Cmd -> when (val c = e.c) {
                     is Command.WantsNova -> session.wantsNova = c.on

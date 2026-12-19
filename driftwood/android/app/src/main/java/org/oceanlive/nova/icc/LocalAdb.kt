@@ -102,6 +102,7 @@ object LocalAdb {
                 if (hello.cmd != CNXN) { s.close(); throw IllegalStateException("unexpected reply 0x" + Integer.toHexString(hello.cmd)) }
                 maxData = hello.arg1.coerceIn(4096, 256 * 1024)
                 sock = s; inp = i; out = o
+                absentUntil = 0L
                 return
             } catch (e: java.io.IOException) {
                 last = e
@@ -111,14 +112,40 @@ object LocalAdb {
         }
     }
 
+    // A car with no local adbd at all refuses every connect. Once a long wait (more than adbd's own restart) has ended
+    // refused, that is remembered for ABSENT_TTL_MS, so the checks below answer at once instead of each spending ~24 s
+    // on refused connects while holding exec's lock (and every other ADB user waiting behind it).
+    @Volatile private var absentUntil = 0L
+    const val ABSENT_TTL_MS = 60_000L
+    /** A refused connect only proves "no adbd" after retrying for at least this long (adbd restarts take a few s). */
+    const val ABSENT_PROOF_MS = 10_000L
+
+    private fun nowMs() = System.nanoTime() / 1_000_000
+
+    /** Pure: whether a failed exec that waited [waitMs] for adbd shows there is no adbd (refused for the whole wait). */
+    fun showsAbsent(e: Throwable, waitMs: Long): Boolean =
+        waitMs >= ABSENT_PROOF_MS && generateSequence(e) { it.cause }.take(5).any { it is java.net.ConnectException }
+
+    /** Whether adbd is known to be missing right now (a recent long wait was refused throughout). */
+    fun knownAbsent(): Boolean = nowMs() < absentUntil
+
+    /** Forgets a remembered "no adbd" (the ADB screen's check, asked by the owner). */
+    fun forgetAbsent() { absentUntil = 0L }
+
     /** Whether adbd answers without a key (waits up to 12 s while it restarts). */
-    fun available(): Boolean = runCatching { exec("echo ok", 5000, waitMs = 12_000).trim() == "ok" }.getOrDefault(false)
+    fun available(): Boolean {
+        if (knownAbsent()) return false
+        return runCatching { exec("echo ok", 5000, waitMs = 12_000).trim() == "ok" }.getOrDefault(false)
+    }
 
     /**
      * Whether adbd answers right now: one short try (about 1.5 s on a car with no local adbd, instead of
      * [available]'s 12 s twice), for a button the driver is waiting on.
      */
-    fun answersNow(): Boolean = runCatching { exec("echo ok", 3000, waitMs = 1500, retry = false).trim() == "ok" }.getOrDefault(false)
+    fun answersNow(): Boolean {
+        if (knownAbsent()) return false
+        return runCatching { exec("echo ok", 3000, waitMs = 1500, retry = false).trim() == "ok" }.getOrDefault(false)
+    }
 
     /**
      * Runs [command] with sh as the shell user and returns its output (stdout and stderr). A broken connection is
@@ -134,6 +161,7 @@ object LocalAdb {
                 throw e                                          // the connection is fine: kept, and the command not run twice
             } catch (e: java.io.IOException) {
                 close()
+                if (showsAbsent(e, waitMs)) { absentUntil = nowMs() + ABSENT_TTL_MS; throw e }   // no point retrying
                 if (attempt == 1 || !retry) throw e
             } catch (e: Throwable) {
                 close()                                          // never keep a connection stopped mid-packet
@@ -288,7 +316,7 @@ object LocalAdb {
 
     /** For tests that share the one connection: drops it, so the next command connects again. */
     @Synchronized
-    internal fun resetForTest() = close()
+    internal fun resetForTest() { close(); absentUntil = 0L }
 
     // ---------------------------------------------------------------- the reverse bridge
 

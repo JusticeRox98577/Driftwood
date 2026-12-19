@@ -44,6 +44,8 @@ object FiskerClimateOpen {
         if (!parked()) return false
         val menu = FiPilotShortcut.labels(svc, ClimateAutoOnStart.MENU_LABEL)
         val panel = FiPilotShortcut.labels(svc, ClimateAutoOnStart.AUTO_LABEL + ClimateAutoOnStart.SYNC_LABEL + ClimateAutoOnStart.AC_LABEL)
+        // no Climate or panel label read from Fisker's app (not on this car, or hidden): nothing to look for, so no 6 s wait
+        if (menu.isEmpty() && panel.isEmpty()) return false
         val forbidden = FiPilotShortcut.labels(svc, ClimateAutoOnStart.FORBIDDEN_LABEL)
         running = true
         DriveLog.add("dock Climate: open Fisker's climate screen")

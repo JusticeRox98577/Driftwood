@@ -122,6 +122,7 @@ object CarButtonsRunner {
             },
             log = ::keyLog,
             fire = { code, a, repeat -> fireAction(c, CarKeys.label(code), a, repeat) },
+            bridgeUp = { VhalBridge.availableCached() },
         ).also { path = it }
     }
 
@@ -161,6 +162,13 @@ object CarButtonsRunner {
         try {
             while (!Thread.currentThread().isInterrupted) {
                 if (!enabled(c)) { statusState.value = "Off"; engine.reset(); publishHeld(0); Thread.sleep(2_000); continue }
+                // Fisker's launcher (and its input service) shown: it acts on these same buttons, so by default
+                // Driftwood leaves them to it (both acting would double each step and turn the screen twice). The owner
+                // switching "Use the car's buttons" in Settings saves the choice, and then Driftwood acts as well.
+                if (!FiskerLauncher.defaultMayAct(prefs(c).contains(CarButtons.ENABLED_KEY), ClimateOverlay.launcher.value)) {
+                    statusState.value = "Left to Fisker's launcher while it is shown (switch Use the car's buttons off and on to use them anyway)"
+                    engine.reset(); publishHeld(0); Thread.sleep(2_000); continue
+                }
                 if (!carOn(c)) {
                     statusState.value = "Car off: paused"; engine.reset(); publishHeld(0); lastActiveAt = null
                     Thread.sleep(CarButtons.CAR_OFF_MS); continue
@@ -169,13 +177,13 @@ object CarButtonsRunner {
                 if (!VhalBridge.available()) {
                     failures++; engine.reset(); publishHeld(0)
                     statusState.value = "Waiting for the vehicle-data bridge"
-                    backOff(failures); continue
+                    backOff(CarButtons.absentBackoffMs(failures)); continue
                 }
                 val ok = VhalBridge.readBatchInto(batch, replies, raw)
                 if (ok <= 0) {
                     failures++
                     statusState.value = "Bridge not answering"
-                    backOff(failures); continue
+                    backOff(CarButtons.backoffMs(failures)); continue
                 }
                 if (failures != 0) { failures = 0 }
                 if (statusState.value != "Listening") statusState.value = "Listening"
@@ -201,18 +209,19 @@ object CarButtonsRunner {
     }
 
     /**
-     * Waits CarButtons.backoffMs([failures]), but stops as soon as another bridge call (the strip, a screen, Check
+     * Waits [waitMs] (CarButtons.backoffMs, or absentBackoffMs with no bridge at all), but stops as soon as another bridge call (the strip, a screen, Check
      * again) got an answer while the bridge was down: the bridge is back, so the buttons work again at once. If the
      * bridge was already up (it answers, but every button reads as an error) the full wait runs
      * (CarButtons.backoffEndsEarly).
      */
-    private fun backOff(failures: Int) {
-        val until = SystemClock.elapsedRealtime() + CarButtons.backoffMs(failures)
+    private fun backOff(waitMs: Long) {
+        val until = SystemClock.elapsedRealtime() + waitMs
+        val slice = CarButtons.backoffSliceMs(waitMs)
         val wasUp = VhalBridge.availableCached() == true
         while (true) {
             val left = until - SystemClock.elapsedRealtime()
             if (left <= 0) return
-            Thread.sleep(minOf(left, CarButtons.BACKOFF_SLICE_MS))
+            Thread.sleep(minOf(left, slice))
             if (CarButtons.backoffEndsEarly(wasUp, VhalBridge.availableCached())) return
         }
     }
@@ -285,13 +294,14 @@ object CarButtonsRunner {
         }
     }
 
-    /** Android's media volume (no bridge: every car but the owner's), with Android's volume UI and the level shown. */
+    /**
+     * Android's media volume (no bridge: every car but the owner's). No level is flashed and no volume panel shown:
+     * on this car Android's media volume isn't what is heard (AmpVolume), so a level there would claim a change that
+     * didn't happen.
+     */
     private fun androidVolume(c: Context?, dir: Int, done: (Int?, Int?) -> Unit) {
         if (c == null) { done(null, null); return }
-        ClimateActions.volume(c, dir) { v, m ->
-            if (v != null) ClimateOverlay.flash(if (m != null) "Volume $v of $m" else "Volume $v", c, refresh = false)
-            done(v, m)
-        }
+        ClimateActions.volume(c, dir) { v, m -> done(v, m) }
     }
 
     /**

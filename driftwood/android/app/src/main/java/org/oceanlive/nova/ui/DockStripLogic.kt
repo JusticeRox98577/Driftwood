@@ -51,6 +51,18 @@ data class ShortcutPlace(
     val devMode: Boolean = false,
 )
 
+/** Pure: whether Fisker's app is on this screen for the dock's Fisker-only shortcuts and climate routing. */
+object FiskerPlace {
+    /**
+     * The Ocean's own screen ([icc], not Driftwood hardware) with Fisker's app there: not when its launcher is known
+     * hidden or uninstalled ([launcher]), nor when it has no launch entry ([openable] false). Unknown or not read yet
+     * counts as there, as before.
+     */
+    fun here(icc: Boolean, hardware: Boolean, launcher: org.oceanlive.nova.icc.FiskerLauncher.State?, openable: Boolean?): Boolean =
+        icc && !hardware && openable != false &&
+            launcher != org.oceanlive.nova.icc.FiskerLauncher.State.REMOVED && launcher != org.oceanlive.nova.icc.FiskerLauncher.State.UNINSTALLED
+}
+
 object DockShortcuts {
     /** The preference ("nova" preferences) that holds the owner's choice, in order. */
     const val KEY = "dockShortcuts"

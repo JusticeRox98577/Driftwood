@@ -19,6 +19,9 @@ import kotlin.concurrent.thread
 object AbrpLink {
     private const val API = "https://api.iternio.com/1/tlm/send"
     @Volatile private var running = false
+    /** Each start and save-off moves this on: a sender from before (asleep or waiting on the network) then stops. */
+    private val generation = java.util.concurrent.atomic.AtomicInteger()
+    @Volatile private var worker: Thread? = null
     @Volatile var status = "Off"; private set
 
     private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
@@ -27,7 +30,7 @@ object AbrpLink {
     fun apiKey(c: Context) = prefs(c).getString("abrpKey", "").orEmpty()
     fun save(c: Context, on: Boolean, token: String, key: String) {
         prefs(c).edit().putBoolean("abrpOn", on).putString("abrpToken", token.trim()).putString("abrpKey", key.trim()).apply()
-        if (on) start(c) else { running = false; status = "Off" }
+        if (on) start(c) else { running = false; generation.incrementAndGet(); worker?.interrupt(); worker = null; status = "Off" }
     }
 
     /**
@@ -64,8 +67,10 @@ object AbrpLink {
         val app = context.applicationContext
         if (!enabled(app) || running) return
         running = true
-        thread(name = "abrp", isDaemon = true) {
-            while (running && enabled(app)) {
+        val mine = generation.incrementAndGet()
+        fun live() = running && generation.get() == mine
+        worker = thread(name = "abrp", isDaemon = true) {
+            while (live() && enabled(app)) {
                 val token = token(app); val key = apiKey(app)
                 val driving = (Hub.state.value.vehicle?.speedCentiKmh ?: 0) > 100
                 if (token.isEmpty() || key.isEmpty()) status = "Needs your ABRP token and Driftwood's Iternio API key"
@@ -76,14 +81,19 @@ object AbrpLink {
                     val url = "$API?api_key=${enc(key)}&token=${enc(token)}&tlm=${enc(rec.toString())}"
                     val c = URL(url).openConnection() as HttpURLConnection
                     c.connectTimeout = 10_000; c.readTimeout = 15_000
-                    val code = c.responseCode
-                    val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
+                    val code: Int; val body: String
+                    try {
+                        code = c.responseCode
+                        body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    } finally { c.disconnect() }
+                    if (!live()) return@runCatching
                     status = if (code == 200 && body.contains("ok", true)) "Sending: ${rec.optDouble("soc").toInt()}% at ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())}"
                         else "ABRP answered $code ${body.take(80)}"
                 }.onFailure { status = "Can't reach ABRP: ${it.message}" }
-                Thread.sleep(if (driving) 10_000 else 60_000)
+                try { Thread.sleep(if (driving) 10_000 else 60_000) } catch (_: InterruptedException) { break }
             }
-            running = false
+            // only the current sender clears the flag (an old one ending must not let a third one start)
+            if (generation.get() == mine) running = false
         }
     }
 

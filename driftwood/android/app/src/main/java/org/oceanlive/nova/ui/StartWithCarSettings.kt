@@ -27,10 +27,17 @@ import org.oceanlive.nova.icc.StartWithCar
 fun StartWithCarSettings() {
     val context = LocalContext.current
     val pm = context.packageManager
-    val apps = remember {
-        StartWithCar.launchable(pm).filter { it.activityInfo.packageName != context.packageName }
-            .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
-            .sortedBy { it.second.lowercase() }
+    // read off the main thread: each label comes from another app's APK (slow on the head unit)
+    val loaded by androidx.compose.runtime.produceState<List<Pair<String, String>>?>(null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            StartWithCar.launchable(pm).filter { it.activityInfo.packageName != context.packageName }
+                .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+                .sortedBy { it.second.lowercase() }
+        }
+    }
+    val apps = loaded ?: run {
+        Text("Finding apps…", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        return
     }
     val labels = remember(apps) { apps.toMap() }
     var config by remember { mutableStateOf(StartWithCar.load(context)) }

@@ -11,6 +11,7 @@ import kotlin.concurrent.thread
  */
 object AppMargin {
     @Volatile private var applied: Int? = null          // the bottom margin Android has now (null: not known yet)
+    @Volatile private var forcedOnce = false             // novaInFront has reset Android's margin once this process
 
     /**
      * The margin in pixels: the same as the gap under Nova's dock (Settings, Dock position), so other apps end exactly
@@ -39,9 +40,11 @@ object AppMargin {
         val landscape = c.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val want = marginFor(pkg, c.packageName, landscape, px(c))
         if (want == applied && !force) return
+        if (LocalAdb.knownAbsent()) return                   // no local adbd: nothing can be changed, don't queue on it
         applied = want
         thread(name = "app-margin", isDaemon = true) {
-            runCatching { LocalAdb.exec(if (want == 0) "wm overscan reset" else "wm overscan 0,0,0,$want", 10_000) }
+            // fire and forget: one short try, so a car without adbd doesn't hold the ADB lock for ~30 s per call
+            runCatching { LocalAdb.exec(if (want == 0) "wm overscan reset" else "wm overscan 0,0,0,$want", 10_000, waitMs = 1_500, retry = false) }
         }
     }
 
@@ -49,5 +52,11 @@ object AppMargin {
      * Nova is on screen: give it the whole screen back, whatever Android was left with. Android keeps the margin
      * through restarts and updates, and the floating-button service that normally clears it can start late.
      */
-    fun novaInFront(c: Context) = onFront(c, c.packageName, force = true)
+    fun novaInFront(c: Context) {
+        // forced once per process (Android keeps an old margin across restarts); after that a resume with the margin
+        // already 0 changes nothing, so no `wm` run and no relayout of every window on each return to Home
+        val force = !forcedOnce
+        forcedOnce = true
+        onFront(c, c.packageName, force = force)
+    }
 }

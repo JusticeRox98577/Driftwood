@@ -168,6 +168,10 @@ object CarKeys {
         @Synchronized fun clear() = held.clear()
     }
 
+    /** Pure: whether a key mapped to [action] must be left alone: a volume step while the bridge isn't known up. */
+    fun volumeNeedsBridge(action: CarButtons.Action?, bridgeUp: Boolean?): Boolean =
+        (action == CarButtons.Action.VOLUME_UP || action == CarButtons.Action.VOLUME_DOWN) && bridgeUp != true
+
     /** The log tag of the key path (adb logcat -s CarKeys): received, decision, action, write result. */
     const val TAG = "CarKeys"
 
@@ -184,6 +188,11 @@ object CarKeys {
         private val mediaToInApp: () -> Boolean,
         private val log: (String) -> Unit,
         private val fire: (code: Int, action: CarButtons.Action, repeat: Boolean) -> Unit,
+        /**
+         * Whether the vehicle-data bridge is known to answer (null: not asked yet). Without it a volume key is not
+         * taken: Driftwood can't change what is heard (only the amplifier's volume does, through the bridge).
+         */
+        private val bridgeUp: () -> Boolean? = { true },
     ) {
         private val latch = Latch()
 
@@ -198,6 +207,10 @@ object CarKeys {
                 }
                 val cfg = config()
                 val d = decide(code, cfg, runCatching(mediaToInApp).getOrDefault(false))
+                if (d != Decision.PASS && volumeNeedsBridge(cfg.action(code), runCatching(bridgeUp).getOrNull())) {
+                    log("decision key $code: passed (volume, and the vehicle-data bridge isn't answering)")
+                    return@on Pick.PASS
+                }
                 val p = if (d == Decision.PASS) Pick.PASS else Pick(d, cfg.action(code))
                 log("decision key $code: $d" + (p.action?.let { " -> ${it.name}" } ?: " (action ${cfg.action(code)?.name ?: "none"})"))
                 p

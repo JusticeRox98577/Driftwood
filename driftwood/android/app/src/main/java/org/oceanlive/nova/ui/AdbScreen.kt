@@ -47,8 +47,8 @@ fun AdbSettings() {
     var reverseStatus by remember { mutableStateOf(LocalAdb.reverseStatus) }
     var reverseAuto by remember { mutableStateOf(org.oceanlive.nova.icc.ReverseAuto.enabled(revCtx)) }
     var reverseSaved by remember { mutableStateOf(org.oceanlive.nova.icc.ReverseAuto.savedAll(revCtx)) }
-    fun recheck() { ok = null; scope.launch { ok = withContext(Dispatchers.IO) { LocalAdb.available() } } }
-    LaunchedEffect(Unit) { ok = withContext(Dispatchers.IO) { LocalAdb.available() } }
+    fun recheck() { ok = null; LocalAdb.forgetAbsent(); scope.launch { ok = withContext(Dispatchers.IO) { LocalAdb.available() } } }
+    LaunchedEffect(Unit) { LocalAdb.forgetAbsent(); ok = withContext(Dispatchers.IO) { LocalAdb.available() } }
     LaunchedEffect(Unit) {
         while (true) {
             reverseStatus = LocalAdb.reverseStatus; reverse = LocalAdb.reverseRunning

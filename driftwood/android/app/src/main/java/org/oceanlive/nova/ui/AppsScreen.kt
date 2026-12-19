@@ -73,16 +73,17 @@ fun AppsScreen() {
     val context = LocalContext.current
     val s by Hub.state.collectAsState()
     val pm = context.packageManager
-    val apps: List<ResolveInfo> = remember {
-        pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-            .filter { it.activityInfo.packageName != context.packageName }
-            .sortedBy { it.loadLabel(pm).toString().lowercase() }
+    // the list (with each label resolved once) is read off the main thread; the last list is shown at once on a later
+    // visit while a fresh one loads (an app installed or removed since then appears when it is ready)
+    val loaded: List<AppsList.Entry>? by androidx.compose.runtime.produceState(AppsList.last) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppsList.load(pm, context.packageName) }
     }
+    val apps = loaded ?: emptyList()
     val parked = Driving.parked(s.vehicle)
     var query by rememberSaveable { mutableStateOf("") }
     // no typing while moving: the search empties and hides when the car leaves Park
     LaunchedEffect(parked) { if (!parked) query = "" }
-    val shown = remember(apps, query) { apps.filter { AppSearch.matches(it.loadLabel(pm).toString(), query) } }
+    val shown = remember(apps, query) { apps.filter { AppSearch.matches(it.label, query) } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
         val grid: @Composable (Modifier) -> Unit = { m ->
@@ -95,15 +96,16 @@ fun AppsScreen() {
                         singleLine = true, placeholder = { Text("Search apps") }, shape = PillShape)
                     else Text("Some apps open only in Park.", fontFamily = Body, color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
-                if (shown.isEmpty()) Text(if (apps.isEmpty()) "No apps installed yet." else "No app called \"$query\".", fontFamily = Body,
+                if (shown.isEmpty()) Text(if (loaded == null) "Finding apps…" else if (apps.isEmpty()) "No apps installed yet." else "No app called \"$query\".", fontFamily = Body,
                     color = NovaColors.Muted, fontSize = NovaType.Body, modifier = Modifier.padding(top = 24.dp))
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(132.dp), contentPadding = PaddingValues(top = 22.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    itemsIndexed(shown, key = { _, it -> it.activityInfo.packageName + "/" + it.activityInfo.name }) { i, app ->
+                    itemsIndexed(shown, key = { _, it -> it.info.activityInfo.packageName + "/" + it.info.activityInfo.name }) { i, entry ->
+                        val app = entry.info
                         val pkg = app.activityInfo.packageName
-                        AppTile(app.loadLabel(pm).toString(), remember(pkg) { app.loadIcon(pm).toBitmap(144, 144).asImageBitmap() },
+                        AppTile(entry.label, AppsList.icon(pm, app),
                             NovaColors.Tiles.let { it[i % it.size] }, Driving.mayOpen(pkg, s.vehicle), i) {
                             // CoastPlay comes up like Nova does while driving (its drive window, CoastPlaySwap.openFromNova)
                             if (!org.oceanlive.nova.icc.CoastPlaySwap.openFromNova(context, pkg))
@@ -121,6 +123,42 @@ fun AppsScreen() {
             grid(Modifier.weight(1f).fillMaxWidth())
             SettingsColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()))
         }
+    }
+}
+
+/**
+ * The launcher apps for Apps, each label resolved once (labels and icons come from other apps' APKs, slow on the head
+ * unit), kept for the process so a later visit shows the last list at once.
+ */
+object AppsList {
+    class Entry(val info: ResolveInfo, val label: String)
+
+    /** The last list read (null: not read yet this process). */
+    @Volatile var last: List<Entry>? = null
+        private set
+
+    /** Blocking: call off the main thread. */
+    fun load(pm: android.content.pm.PackageManager, self: String): List<Entry> = runCatching {
+        pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .filter { it.activityInfo.packageName != self }
+            .map { Entry(it, it.loadLabel(pm).toString()) }
+            .sortedBy { it.label.lowercase() }
+    }.getOrElse { last ?: emptyList() }.also { last = it }
+
+    private val icons = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(96)
+
+    /** A tile's icon: loaded off the main thread once per app and kept; null (an empty tile) until it is ready. */
+    @Composable
+    fun icon(pm: android.content.pm.PackageManager, app: ResolveInfo): androidx.compose.ui.graphics.ImageBitmap? {
+        val key = app.activityInfo.packageName + "/" + app.activityInfo.name
+        val cached = icons.get(key)
+        if (cached != null) return cached
+        val loaded by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, key) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { app.loadIcon(pm).toBitmap(144, 144).asImageBitmap() }.getOrNull()?.also { icons.put(key, it) }
+            }
+        }
+        return loaded
     }
 }
 

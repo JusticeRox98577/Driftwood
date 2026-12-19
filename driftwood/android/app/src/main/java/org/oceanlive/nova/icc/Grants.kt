@@ -206,6 +206,9 @@ object Grants {
         }
         thread(name = "compile", isDaemon = true, priority = Thread.MIN_PRIORITY) {
             try {
+                // no local ADB: it can never compile, so don't wait through the drive for nothing (nothing is recorded,
+                // so a car that gains ADB later still compiles at a later start)
+                if (!runCatching { LocalAdb.answersNow() }.getOrDefault(false)) return@thread
                 // the car must stand for CompilePolicy.QUIET_MS without a break (checked every 15 s), not just read P once
                 var stillSince = 0L
                 while (true) {

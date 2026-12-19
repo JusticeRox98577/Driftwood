@@ -33,6 +33,18 @@ object ClimateBar {
     /** Pure: the stored value as a [Choice]; anything unknown or missing is Driftwood's bar. */
     fun parse(stored: String?): Choice = if (stored?.trim()?.uppercase() == "FISKER") Choice.FISKER else Choice.DRIFTWOOD
 
+    /** Pure: the stored value as a [Choice], or null when the owner never chose (nothing saved). */
+    fun parseSaved(stored: String?): Choice? = stored?.let { parse(it) }
+
+    /**
+     * Pure: the bar to use for the owner's [saved] choice (null: never chose). An explicit choice always wins. With no
+     * choice, Driftwood's bar is the default, except while Fisker's launcher is installed and shown and the vehicle-data
+     * bridge isn't known to answer ([bridgeUp] not true): Driftwood's strip couldn't read or set the climate there
+     * (every control needs the bridge), so Fisker's working bar is left in place.
+     */
+    fun effective(saved: Choice?, launcher: FiskerLauncher.State?, bridgeUp: Boolean?): Choice =
+        saved ?: if (launcher == FiskerLauncher.State.INSTALLED && bridgeUp != true) Choice.FISKER else Choice.DRIFTWOOD
+
     /** Pure: whether Fisker's own bar is there to show: its launcher installed and visible for this profile. */
     fun fiskerAvailable(launcher: FiskerLauncher.State?): Boolean = launcher == FiskerLauncher.State.INSTALLED
 

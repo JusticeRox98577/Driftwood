@@ -18,30 +18,58 @@ object RemoteDiag {
     @Volatile private var lastJobAt = Long.MIN_VALUE / 2
 
     @Volatile private var running = false
+    /** Each start and stop moves this on: a poller from before (still asleep or waiting on the network) then stops. */
+    private val generation = java.util.concurrent.atomic.AtomicInteger()
+    @Volatile private var worker: Thread? = null
     @Volatile var status = "Off"; private set
     @Volatile var last = ""; private set
 
     fun enabled(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE).getBoolean("remoteDiag", false)
     fun setEnabled(c: Context, on: Boolean) {
         c.getSharedPreferences("nova", Context.MODE_PRIVATE).edit().putBoolean("remoteDiag", on).apply()
-        if (on) start(c) else { running = false; status = "Off" }
+        if (on) start(c) else stop()
+    }
+
+    private fun stop() {
+        running = false
+        generation.incrementAndGet()
+        worker?.interrupt()                                  // wake it from its sleep: it sees the new generation and ends
+        worker = null
+        status = "Off"
+    }
+
+    /**
+     * Pure: the wait before the next ask after [fails] failed asks in a row (not approved yet, or no server): 20 s, then
+     * 60 s, then 5 min, instead of every 20 s for good. 0 fails: the normal [burst] or 20 s wait.
+     */
+    fun waitMs(fails: Int, burst: Boolean): Long = when {
+        fails <= 0 -> if (burst) 2_000L else 20_000L
+        fails == 1 -> 20_000L
+        fails == 2 -> 60_000L
+        else -> 300_000L
     }
 
     fun start(context: Context) {
         val app = context.applicationContext
         if (!enabled(app) || running) return
         running = true
+        val mine = generation.incrementAndGet()
+        fun live() = running && generation.get() == mine
         val id = AppLibrary.id(app)
         val base = org.oceanlive.nova.BoxApi.BASE
-        thread(name = "remote-diag", isDaemon = true) {
+        worker = thread(name = "remote-diag", isDaemon = true) {
             status = "Waiting for commands (car ID $id)"
-            while (running) {
+            var fails = 0
+            while (live()) {
+                var failed = false
                 runCatching {
                     val c = URL("$base/api/remote/next?id=$id").openConnection() as HttpURLConnection
+                    try {
                     c.connectTimeout = 15_000; c.readTimeout = 20_000
                     when (c.responseCode) {
                         200 -> {
-                            val job = JSONObject(c.inputStream.bufferedReader().readText())
+                            val job = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                            if (!live()) return@runCatching             // switched off while asking: don't run it
                             val n = job.getString("n"); val cmd = job.getString("command")
                             last = cmd; status = "Running: ${cmd.take(60)}"
                             lastJobAt = android.os.SystemClock.elapsedRealtime()
@@ -54,23 +82,29 @@ object RemoteDiag {
                                 runCatching { VhalRemote.run(cmd, log = { LocalAdb.exec(it, 30_000) }) }.getOrElse { "(failed: ${it.message})" }
                             } else runCatching { LocalAdb.exec(cmd, 120_000) }.getOrElse { "(failed: ${it.message})" }
                             val p = URL("$base/api/remote/result?id=$id&n=$n").openConnection() as HttpURLConnection
-                            p.requestMethod = "POST"; p.doOutput = true; p.connectTimeout = 15_000; p.readTimeout = 30_000
-                            val body = out.toByteArray(Charsets.UTF_8).let { if (it.size > 4_000_000) it.copyOf(4_000_000) else it }
-                            p.setFixedLengthStreamingMode(body.size)
-                            p.outputStream.use { it.write(body) }
-                            p.responseCode
-                            status = "Waiting for commands (car ID $id)"
+                            try {
+                                p.requestMethod = "POST"; p.doOutput = true; p.connectTimeout = 15_000; p.readTimeout = 30_000
+                                val body = out.toByteArray(Charsets.UTF_8).let { if (it.size > 4_000_000) it.copyOf(4_000_000) else it }
+                                p.setFixedLengthStreamingMode(body.size)
+                                p.outputStream.use { it.write(body) }
+                                if (p.responseCode != 200) runCatching { p.errorStream?.close() }
+                            } finally { p.disconnect() }
+                            if (live()) status = "Waiting for commands (car ID $id)"
                         }
                         204 -> Unit
-                        403 -> status = "This car isn't approved for remote diagnostics yet (car ID $id)"
-                        else -> status = "Server answered ${c.responseCode}"
+                        403 -> { failed = true; runCatching { c.errorStream?.close() }
+                            if (live()) status = "This car isn't approved for remote diagnostics yet (car ID $id)" }
+                        else -> { failed = true; runCatching { c.errorStream?.close() }; if (live()) status = "Server answered ${c.responseCode}" }
                     }
-                }.onFailure { status = "Can't reach the server: ${it.message}" }
+                    } finally { c.disconnect() }
+                }.onFailure { failed = true; if (live()) status = "Can't reach the server: ${it.message}" }
+                fails = if (failed) fails + 1 else 0
                 // Burst: right after a command, look for the next one every 2 s for 3 minutes (testing goes fast),
-                // otherwise every 20 s.
-                Thread.sleep(if (android.os.SystemClock.elapsedRealtime() - lastJobAt < BURST_MS) 2_000 else 20_000)
+                // otherwise every 20 s; after failures (not approved, no network) 20 s, 60 s, then every 5 min.
+                val burst = android.os.SystemClock.elapsedRealtime() - lastJobAt < BURST_MS
+                try { Thread.sleep(waitMs(fails, burst)) } catch (_: InterruptedException) { break }
             }
-            status = "Off"
+            if (generation.get() == mine) status = "Off"
         }
     }
 }

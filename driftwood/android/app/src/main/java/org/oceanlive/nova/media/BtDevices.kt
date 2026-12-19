@@ -152,6 +152,15 @@ object BtDevices {
      * once it is paired Nova comes back and connects it.
      */
     fun openPairing(context: Context) {
+        // Fisker's launcher hidden (or not on this car): no Fisker screen to send the owner to, and its pairing
+        // receiver isn't active either, so the phone is paired from here (the car made visible, then the list)
+        if (!org.oceanlive.nova.icc.BackButtonService.fiskerOpenable(context)) {
+            pairingSince = 0L
+            makeVisible(context)
+            scan()
+            if (_scanning.value) _status.value = "Make the car visible, then pick your phone in the list and confirm the code on both screens."
+            return
+        }
         pairingSince = System.currentTimeMillis()
         val shown = org.oceanlive.nova.icc.BackButtonService.showFisker() ||
             context.packageManager.getLaunchIntentForPackage("com.tomtom.ivi.fisker.product.fiskerapp")?.let {

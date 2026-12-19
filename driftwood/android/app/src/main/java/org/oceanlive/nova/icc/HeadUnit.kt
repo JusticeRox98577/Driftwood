@@ -267,14 +267,18 @@ object HeadUnit {
         }
     }
 
-    private var car: Any? = null
-    private var sensors: Any? = null
-    private var poll: Runnable? = null
+    @Volatile private var car: Any? = null
+    @Volatile private var sensors: Any? = null
+    @Volatile private var poll: Runnable? = null
     /** The last raw gear logged; starts at a sentinel no reading has, so the first reading after each start logs. */
-    private var lastRawGear: Int? = Int.MIN_VALUE
+    @Volatile private var lastRawGear: Int? = Int.MIN_VALUE
     /** Whether the first reading after this process start (raw gear, speed, ignition) was logged. */
-    private var firstLogged = false
-    private val main by lazy { Handler(Looper.getMainLooper()) }
+    @Volatile private var firstLogged = false
+    /**
+     * The sensor poll's own thread: its binder calls (four or more every 500 ms) stay off the main thread, which the
+     * screens and the floating overlays share. CarFeed and Hub take updates from any thread.
+     */
+    private val pollHandler by lazy { Handler(android.os.HandlerThread("headunit-poll").apply { isDaemon = true; start() }.looper) }
 
     /** Whether this Android has the Car API at all. */
     fun available(): Boolean = runCatching { Class.forName("android.car.Car") }.isSuccess
@@ -425,7 +429,7 @@ object HeadUnit {
     }
 
     fun deactivate() {
-        poll?.let { main.removeCallbacks(it) }
+        poll?.let { pollHandler.removeCallbacks(it) }
         poll = null
         runCatching { car?.javaClass?.getMethod("disconnect")?.invoke(car) }
         car = null
@@ -436,8 +440,11 @@ object HeadUnit {
     }
 
     private fun startPolling() {
+        // a reconnect of the car service calls this again: the loop already running is replaced, never doubled
+        poll?.let { pollHandler.removeCallbacks(it) }
         val r = object : Runnable {
             override fun run() {
+                if (poll !== this) return                   // replaced (a reconnect) or stopped (deactivate)
                 val s = sensors
                 if (s != null) {
                     val speed = float(s, SPEED)
@@ -467,15 +474,15 @@ object HeadUnit {
                         publishRange(toSignals(speed, odo, gear, fromLogGear, newer) + fromLog, carRange, kmPerKwh, now),
                         stale = logStaleKeys(fromLog.keys, logAliveAtMs, sinceBoot))
                 }
-                main.postDelayed(this, 500)
+                if (poll === this) pollHandler.postDelayed(this, 500)
             }
         }
         poll = r
-        main.post(r)
+        pollHandler.post(r)
     }
 
     /** The sensor manager's getLatestSensorEvent and the event's value fields, looked up once per class: the poll
-     *  (twice a second, on the main thread) used to list every method of the manager eight times per tick. */
+     *  (twice a second, on its own thread since) used to list every method of the manager eight times per tick. */
     private var latestMethod: Pair<Class<*>, java.lang.reflect.Method>? = null
     private var floatField: Pair<Class<*>, java.lang.reflect.Field>? = null
     private var intField: Pair<Class<*>, java.lang.reflect.Field>? = null

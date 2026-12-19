@@ -348,6 +348,16 @@ private var startSplitDone = false
 private var cautionAgreedThisRun = false
 
 @SuppressLint("MissingPermission")
+/** The decoded background picture, kept for the process (one at a time) so a rebuilt dashboard reuses it. */
+internal object BgPicCache {
+    @Volatile var key: String? = null
+        private set
+    @Volatile private var bmp: android.graphics.Bitmap? = null
+    @Synchronized fun get(k: String): android.graphics.Bitmap? = if (key == k) bmp?.takeUnless { it.isRecycled } else null
+    @Synchronized fun put(k: String, b: android.graphics.Bitmap) { key = k; bmp = b }
+    @Synchronized fun clear() { key = null; bmp = null }
+}
+
 class BbDashboard(base: Context, private val host: BbHostView) : android.view.ContextThemeWrapper(base, android.R.style.Theme_Material_Light_NoActionBar) {
 
     // Nova port: the dashboard's size. BatteryBuddy was laid out for the Pulse's screen; the ICC's density makes Layout 5's
@@ -1085,8 +1095,13 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     private fun bgDrawable(scrim: Int, owner: View? = null): android.graphics.drawable.Drawable? {
         val n = prefs().getInt("bgPic", 0)
         if (n != CUSTOM_BG && n !in 1..bgCount) return null
-        if (bgBitmapIdx != n || bgBitmap == null) {
-            if (n == CUSTOM_BG) {
+        // a new dashboard is built on every Battery tab visit: the decoded picture (about 8 MB) is kept for the process,
+        // keyed by the choice (and the custom file's time and size), instead of being decoded again on the main thread
+        val key = if (n == CUSTOM_BG) customBgFile().let { "c:${it.lastModified()}:${it.length()}" } else "r:$n"
+        if (bgBitmapIdx != n || bgBitmap == null || BgPicCache.key != key) {
+            val kept = BgPicCache.get(key)
+            if (kept != null) bgBitmap = kept
+            else if (n == CUSTOM_BG) {
                 bgBitmap = try { android.graphics.BitmapFactory.decodeFile(customBgFile().path) } catch (e: Throwable) { null }
                 if (bgBitmap == null) return null
             } else {
@@ -1094,6 +1109,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                 if (id == 0) return null
                 bgBitmap = try { android.graphics.BitmapFactory.decodeResource(resources, id) } catch (e: Throwable) { null }
             }
+            bgBitmap?.let { BgPicCache.put(key, it) }
             bgBitmapIdx = n
         }
         val bmp = bgBitmap ?: return null
@@ -1217,7 +1233,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     private fun saveCustomBg(out: Bitmap) {
         try {
             customBgFile().outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 92, it) }
-            bgBitmap = null
+            bgBitmap = null; BgPicCache.clear()
             prefs().edit().putInt("bgPic", CUSTOM_BG).apply()
             applyTheme(themeIndex)
             EventLog.add("custom background picture saved")
@@ -1424,7 +1440,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (customBgFile().exists()) box.add(Button(this).apply {
             text = "Remove my picture"; isAllCaps = false
             setOnClickListener {
-                customBgFile().delete(); bgBitmap = null
+                customBgFile().delete(); bgBitmap = null; BgPicCache.clear()
                 if (prefs().getInt("bgPic", 0) == CUSTOM_BG) prefs().edit().putInt("bgPic", 0).apply()
                 applyTheme(themeIndex); dialog.dismiss()
             }
@@ -2309,7 +2325,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val h = data.optJSONObject("_bg")?.optString("v") ?: return
         val b = bgBytesFor(h)
         if (b == null) { EventLog.add("preset: its custom background picture is missing"); return }
-        try { customBgFile().writeBytes(b); bgBitmap = null; bgBitmapIdx = 0 } catch (e: Exception) { EventLog.add("preset: could not put its background back: ${e.message}") }
+        try { customBgFile().writeBytes(b); bgBitmap = null; BgPicCache.clear(); bgBitmapIdx = 0 } catch (e: Exception) { EventLog.add("preset: could not put its background back: ${e.message}") }
     }
     private fun presetEntryJson(name: String, data: org.json.JSONObject): org.json.JSONObject {
         val e = org.json.JSONObject().put("name", name).put("data", data)

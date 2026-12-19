@@ -43,10 +43,13 @@ fun FiskerLauncherSettings() {
     // known Park only (car/Driving: an unknown gear is not Park), never Demo's sample P
     val parked = !demo && org.oceanlive.nova.car.Driving.parked(hub.vehicle)
 
+    // whether the vehicle-data bridge answers: without it neither button can work, so they say so before the dialog
+    var bridge by remember { mutableStateOf(org.oceanlive.nova.icc.VhalBridge.availableCached() != false) }
     suspend fun refresh() {
         val (s, h) = withContext(Dispatchers.IO) {
             FiskerLauncher.state(context) to org.oceanlive.nova.icc.Setup.novaIsHome(context)
         }
+        bridge = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.VhalBridge.available() }
         state = s; isHome = h
     }
     LaunchedEffect(Unit) { refresh() }
@@ -58,7 +61,7 @@ fun FiskerLauncherSettings() {
         modifier = Modifier.padding(top = 8.dp))
     val cmd = state?.let { FiskerLauncher.commandFor(it) }
     if (cmd != null) {
-        val why = FiskerLauncher.gate(cmd, icc = true, parked = parked, driftwoodIsHome = isHome)
+        val why = FiskerLauncher.gate(cmd, icc = true, parked = parked, driftwoodIsHome = isHome, bridge = bridge)
         if (cmd == FiskerLauncher.Command.REMOVE) {
             for (w in FiskerLauncher.warnings(isHome, org.oceanlive.nova.icc.CarButtonsRunner.enabled(context)))
                 Text(w, color = NovaColors.Warn, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))

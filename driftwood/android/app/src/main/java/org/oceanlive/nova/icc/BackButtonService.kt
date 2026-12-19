@@ -299,13 +299,20 @@ class BackButtonService : AccessibilityService() {
     }
 
     private fun openFisker() {
+        // Fisker's launcher hidden (or gone): there is no Fisker screen to hand over to. Nothing changes (not
+        // "Fisker chosen", which would switch off Driftwood's drive overlay and keep-on-top for the rest of the boot)
+        val i = runCatching { packageManager.getLaunchIntentForPackage(FISKER) }.getOrNull()
+        if (i == null) {
+            DriveLog.add("Fisker's screen asked for, but Fisker's launcher isn't on this car: nothing changed")
+            runCatching { android.widget.Toast.makeText(this, FISKER_MISSING, android.widget.Toast.LENGTH_SHORT).show() }
+            return
+        }
         leaveCoastPlay()
         fiskerChosen = true
         novaAsked = false
         DriveOverlay.hide(this)
         keepBluetoothPlaying()
-        val i = packageManager.getLaunchIntentForPackage(FISKER)
-        if (i == null || runCatching { startMain(i) }.isFailure) {
+        if (runCatching { startMain(i) }.isFailure) {
             performGlobalAction(GLOBAL_ACTION_HOME)
         }
     }
@@ -805,10 +812,13 @@ class BackButtonService : AccessibilityService() {
             val now = android.os.SystemClock.elapsedRealtime()
             if (DriveOverlay.novaBouncedBack(fiskerChosen, novaAsked, now - lastBounce)) {
                 lastBounce = now
-                packageManager.getLaunchIntentForPackage(FISKER)?.let {
-                    runCatching { startMain(it) }
+                val fi = runCatching { packageManager.getLaunchIntentForPackage(FISKER) }.getOrNull()
+                if (fi != null) {
+                    runCatching { startMain(fi) }
+                    return
                 }
-                return
+                // no Fisker screen to give way to (its launcher hidden): the owner is on Driftwood, not Fisker's
+                fiskerChosen = false
             }
             if (coastChosen && !novaAsked && (coastShowing || showPending != 0 || !parked)) {
                 // Nova came up by itself while CoastPlay's drive window is up (the car's lock went as it parked, or
@@ -1110,6 +1120,11 @@ class BackButtonService : AccessibilityService() {
 
     companion object {
         const val FISKER = "com.tomtom.ivi.fisker.product.fiskerapp"
+        const val FISKER_MISSING = "Fisker's screen isn't on this car"
+
+        /** Whether Fisker's own app can be opened (its launcher not hidden or removed). */
+        fun fiskerOpenable(c: android.content.Context): Boolean =
+            runCatching { c.packageManager.getLaunchIntentForPackage(FISKER) != null }.getOrDefault(false)
         /** Whether CoastPlay is chosen with the swap button or showing its drive window (false without the service). */
         fun isRunning(): Boolean = running?.get() != null
         fun coastActive(): Boolean = running?.get()?.let { it.coastChosen || it.coastShowing } ?: false
@@ -1149,7 +1164,7 @@ class BackButtonService : AccessibilityService() {
          * Fisker's screen to the front on purpose (pairing a phone: only Fisker's app can confirm the code), so Nova
          * doesn't take over again when Fisker's home appears. False when the service isn't running.
          */
-        fun showFisker(): Boolean = running?.get()?.let { s -> s.main.post { s.openFisker() }; true } ?: false
+        fun showFisker(): Boolean = running?.get()?.takeIf { fiskerOpenable(it) }?.let { s -> s.main.post { s.openFisker() }; true } ?: false
 
         /**
          * CoastPlay ([pkg]) opened from inside Nova: the swap button's way (an app in Park, its drive window while
@@ -1166,14 +1181,14 @@ class BackButtonService : AccessibilityService() {
          * in Park Driftwood then taps Fisker's Climate button once (FiskerClimateOpen.kt). Not in Park it taps nothing
          * and the driver taps Climate. False when the service isn't running.
          */
-        fun openFiskerClimate(): Boolean = running?.get()?.let { s ->
+        fun openFiskerClimate(): Boolean = running?.get()?.takeIf { fiskerOpenable(it) }?.let { s ->
             s.main.post { if (!s.destroyed) { if (!s.parked() || !FiskerClimateOpen.run(s) { s.openFisker() }) s.openFisker() } }; true } ?: false
 
         /**
          * The dock strip's FiPilot shortcut: Fisker's FiPilot page at Speed Limit Assistance (FiPilotShortcut.kt), in Park
          * only. Driftwood never taps the switch. False when the service isn't running or the car isn't in Park.
          */
-        fun openFiPilot(): Boolean = running?.get()?.let { s ->
+        fun openFiPilot(): Boolean = running?.get()?.takeIf { fiskerOpenable(it) }?.let { s ->
             if (!s.parked()) false else { s.main.post { if (!s.destroyed && s.parked()) FiPilotShortcut.run(s) { s.openFisker() } }; true }
         } ?: false
 
@@ -1185,6 +1200,7 @@ class BackButtonService : AccessibilityService() {
         fun openFiskerCamera(t: FiskerCameraTap.Target): String? {
             val s = running?.get()?.takeIf { !it.destroyed } ?: return "Turn on the Driftwood back button first"
             if (!s.parked()) return "Park only"
+            if (!fiskerOpenable(s)) return FISKER_MISSING
             val (w, h) = s.mainSize() ?: return "Fisker's ${t.what} button isn't known on this screen"
             FiskerCameraTap.refusal(w, h, t)?.let { return it }
             fun start() = !s.destroyed && s.parked() && FiskerCameraTap.run(s, t, w, h, open = { s.openFisker() },

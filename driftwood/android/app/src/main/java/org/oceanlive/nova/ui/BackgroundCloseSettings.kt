@@ -38,10 +38,14 @@ fun BackgroundCloseSettings() {
     var config by remember { mutableStateOf(BackgroundCloser.load(context)) }
     var picking by remember { mutableStateOf(false) }
     // the apps a timer could close at all (installed, with a screen; not Driftwood, the OTA updater or the car's own)
-    val apps = remember {
-        StartWithCar.launchable(pm).map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
-            .filter { !BackgroundClose.neverByName(it.first, context.packageName) }
-            .sortedBy { it.second.lowercase() }
+    // read off the main thread: each label comes from another app's APK (slow on the head unit); until then the
+    // exceptions show their package names
+    val apps by androidx.compose.runtime.produceState(emptyList<Pair<String, String>>()) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            StartWithCar.launchable(pm).map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+                .filter { !BackgroundClose.neverByName(it.first, context.packageName) }
+                .sortedBy { it.second.lowercase() }
+        }
     }
     val labels = remember(apps) { apps.toMap() }
     fun save(c: BackgroundClose.Config) { config = c; BackgroundCloser.save(context, c) }

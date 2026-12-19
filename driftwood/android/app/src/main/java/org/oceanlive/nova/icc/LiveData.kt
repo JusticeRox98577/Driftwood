@@ -388,6 +388,11 @@ object LiveCarData {
         private val tickMs: Long = TICK_MS,
         private val graceMs: Long = GRACE_MS,
         private val absentMs: Long = ABSENT_MS,
+        /** Reads several properties on one connection (VhalBridge.readBatch); null: one [read] each. */
+        private val readBatch: ((List<VhalProps.Prop>) -> List<VhalBridge.Result>)? = null,
+        /** Whether a property may go in a [readBatch] (exact global entries; the rest are read one by one). */
+        private val batchable: (VhalProps.Prop) -> Boolean = { false },
+        private val maxBatch: Int = VhalBridge.MAX_BATCH,
     ) {
         private val _values = MutableStateFlow<Map<String, Value>>(emptyMap())
         val values: StateFlow<Map<String, Value>> = _values.asStateFlow()
@@ -482,14 +487,28 @@ object LiveCarData {
                 readings.withIndex().filter { (i, r) -> back || (t + i) % r.every == 0L || (r.prop !in raw && r.prop !in tried) }.map { it.value }
             }
             val fresh = HashMap<String, Value>()
-            for (r in due) {
-                val prop = VhalProps.byName[r.prop] ?: continue
+            fun keep(r: LiveCatalog.Reading, res: VhalBridge.Result?) {
+                val text = (res as? VhalBridge.Result.Ok)?.value ?: return       // a failed read keeps the last value
+                val c = LiveCatalog.convert(r, text)
+                fresh[r.prop] = Value(text, c.number, c.text, now())
+            }
+            val items = due.mapNotNull { r -> VhalProps.byName[r.prop]?.let { r to it } }
+            val rb = readBatch
+            val (batched, single) = if (rb == null) emptyList<Pair<LiveCatalog.Reading, VhalProps.Prop>>() to items
+                else items.partition { batchable(it.second) }
+            var gone = false
+            // the batchable ones on one connection per chunk (one pacer slot each), not one socket per property
+            for (chunk in batched.chunked(maxBatch.coerceAtLeast(1))) {
+                synchronized(lock) { chunk.forEach { tried += it.first.prop } }
+                val res = rb!!(chunk.map { it.second })
+                if (res.none { it is VhalBridge.Result.Ok } && !available()) { gone = true; break }   // the bridge just went
+                for ((k, item) in chunk.withIndex()) keep(item.first, res.getOrNull(k))
+            }
+            if (!gone) for ((r, prop) in single) {
                 synchronized(lock) { tried += r.prop }
                 val res = read(prop)
                 if (res !is VhalBridge.Result.Ok && !available()) break         // the bridge just went: the rest waits
-                val text = (res as? VhalBridge.Result.Ok)?.value ?: continue     // a failed read keeps the last value
-                val c = LiveCatalog.convert(r, text)
-                fresh[r.prop] = Value(text, c.number, c.text, now())
+                keep(r, res)
             }
             synchronized(lock) {
                 val n = now()
@@ -511,6 +530,7 @@ object LiveCarData {
         LiveCatalog.ALL, read = { VhalBridge.read(it) }, available = { VhalBridge.available() }, now = clock,
         launch = { r -> Thread(r, "LiveCarData").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start() },
         sleep = { Thread.sleep(it) },
+        readBatch = { VhalBridge.readBatch(it) }, batchable = { VhalBridge.batchCommands(listOf(it)) != null },
     )
 
     /** The live values by property name (empty without the bridge or before the first read). */

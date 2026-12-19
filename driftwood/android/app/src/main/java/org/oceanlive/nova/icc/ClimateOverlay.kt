@@ -97,8 +97,26 @@ object ClimateOverlay {
     }
 
     /** What the climate display shows now, by the rules in ClimateBar.decide. */
-    fun decision(c: Context): ClimateBar.Decision =
-        ClimateBar.decide(choice(c).value, launcherState.value, enabled(c), org.oceanlive.nova.SafeStart.paused)
+    fun decision(c: Context): ClimateBar.Decision {
+        // no choice saved: Fisker's working bar stays while Fisker is there and the bridge isn't (ClimateBar.effective)
+        val saved = if (prefs(c).contains(ClimateBar.PREF)) choice(c).value else null
+        val ch = ClimateBar.effective(saved, launcherState.value, VhalBridge.availableCached())
+        return ClimateBar.decide(ch, launcherState.value, enabled(c), org.oceanlive.nova.SafeStart.paused)
+    }
+
+    /** How often, while Fisker's bar is up only because the bridge hasn't answered, it is looked whether it has. */
+    private const val BRIDGE_WATCH_MS = 15_000L
+    private val bridgeWatch = Runnable { appContext?.let { apply(it) } }
+
+    /**
+     * Fisker's bar up only by default (no choice saved, the bridge not known up): Driftwood's comes up once the bridge
+     * answers (a cheap look at the last answer; the car's buttons and Check again do the asking). Main thread.
+     */
+    private fun armBridgeWatch(c: Context) {
+        main.removeCallbacks(bridgeWatch)
+        if (decision(c).shown == ClimateBar.Shown.FISKER && !prefs(c).contains(ClimateBar.PREF) && VhalBridge.availableCached() != true)
+            main.postDelayed(bridgeWatch, BRIDGE_WATCH_MS)
+    }
 
     /** Quick settings' "Climate bar": keeps [ch] and shows that bar at once (Driftwood's if Fisker's isn't there). */
     fun setChoice(c: Context, ch: ClimateBar.Choice) {
@@ -113,8 +131,9 @@ object ClimateOverlay {
     private fun apply(c: Context) {
         appContext = appContext ?: c
         if (!enabled(c)) return
+        main.removeCallbacks(bridgeWatch)
         when (decision(c).shown) {
-            ClimateBar.Shown.FISKER -> removeAll()
+            ClimateBar.Shown.FISKER -> { removeAll(); armBridgeWatch(c) }
             ClimateBar.Shown.DRIFTWOOD -> if (strip == null && Settings.canDrawOverlays(c)) show(c)
             ClimateBar.Shown.OFF -> {}
         }
@@ -150,7 +169,7 @@ object ClimateOverlay {
         main.post { show(app) }
     }
 
-    fun stop() = main.post { removeAll() }
+    fun stop() = main.post { main.removeCallbacks(bridgeWatch); removeAll() }
 
     /** Redraws the strip (Settings, Theme changes: the strip keeps its own blue look, so only a redraw). */
     fun restyle() = main.post { strip?.invalidate() }
@@ -163,6 +182,7 @@ object ClimateOverlay {
 
     private fun show(c: Context) {
         // Fisker's own bar chosen (and there): Driftwood's stays away (ClimateBar.decide)
+        armBridgeWatch(c)
         if (decision(c).shown == ClimateBar.Shown.FISKER) { removeAll(); return }
         val d = display(c) ?: return
         val dc = c.createDisplayContext(d)
@@ -196,13 +216,28 @@ object ClimateOverlay {
     @Volatile private var readings = ClimatePages.Readings()
     @Volatile private var reading = false
 
+    /** One reused reader thread (not a new thread every [ClimatePages.POLL_MS], which is costly on the head unit). */
+    private val reader by lazy {
+        java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "climate-strip-read").apply { isDaemon = true } }
+    }
+    /** While the screens are dark nothing is read: the strip is looked at again this often, and at once on a tap. */
+    private const val DARK_POLL_MS = 10_000L
+
+    private fun interactive(c: Context): Boolean =
+        runCatching { (c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive }.getOrDefault(true)
+
     private val poll = object : Runnable {
         override fun run() {
             val c = appContext ?: return
             if (strip == null) return
+            if (!interactive(c)) {
+                main.removeCallbacks(this)
+                main.postDelayed(this, DARK_POLL_MS)
+                return
+            }
             if (!reading) {
                 reading = true
-                thread(name = "climate-strip-read", isDaemon = true) {
+                val submitted = runCatching { reader.execute {
                     try {
                         val props = ClimatePages.STATUS_PROPS.mapNotNull { VhalProps.byName[it] }
                         val raw = if (VhalBridge.available()) runCatching { VhalBridge.readBatch(props) }.getOrDefault(emptyList())
@@ -217,7 +252,8 @@ object ClimateOverlay {
                         r = r.copy(maxAc = ClimateActions.maxAc.value.engaged)
                         main.post { if (r != readings) { readings = r; strip?.invalidate() } }
                     } finally { reading = false }
-                }
+                } }.isSuccess
+                if (!submitted) reading = false
             }
             main.removeCallbacks(this)
             main.postDelayed(this, ClimatePages.POLL_MS)

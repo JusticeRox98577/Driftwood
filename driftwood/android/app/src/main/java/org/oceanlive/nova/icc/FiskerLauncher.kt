@@ -77,9 +77,21 @@ object FiskerLauncher {
      * Pure: null when [c] may be sent now, otherwise why not. ICC only, known Park only; Remove also needs Driftwood
      * to be the default home screen and a build that handles the car's buttons.
      */
+    /**
+     * Pure: whether a Driftwood default that stands in for Fisker's launcher (the button lights, the ambient light, the
+     * car's buttons) may act: always once the owner saved a choice in Driftwood ([ownerSaved]); by default only while
+     * Fisker's launcher isn't installed and shown ([launcher]; not read yet counts as not shown, as before), so the two
+     * apps don't fight over the same setting or press.
+     */
+    fun defaultMayAct(ownerSaved: Boolean, launcher: State?): Boolean = ownerSaved || launcher != State.INSTALLED
+
+    /** Why the button is off on a car without the vehicle-data bridge (said before the confirmation, not after). */
+    const val NEEDS_BRIDGE = "Needs the vehicle-data bridge"
+
     fun gate(c: Command, icc: Boolean, parked: Boolean, driftwoodIsHome: Boolean,
-             carButtonsInBuild: Boolean = CAR_BUTTONS_IN_BUILD): String? = when {
+             carButtonsInBuild: Boolean = CAR_BUTTONS_IN_BUILD, bridge: Boolean = true): String? = when {
         !icc -> "Only on the car's own screen"
+        !bridge -> NEEDS_BRIDGE
         !parked -> "Only in Park"
         c == Command.REMOVE && !carButtonsInBuild -> "Update Driftwood first: this version doesn't handle the car's buttons"
         c == Command.REMOVE && !driftwoodIsHome -> "Make Driftwood the home screen first, so the screen has a home without Fisker's launcher"

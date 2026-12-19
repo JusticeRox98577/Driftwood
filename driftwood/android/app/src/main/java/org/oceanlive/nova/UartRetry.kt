@@ -7,6 +7,14 @@ package org.oceanlive.nova
  * changes (a stack trace only the first time), and one line when the port opens after failures.
  */
 object UartRetry {
+    /**
+     * Pure: how long the link loop may wait for an event: 20 ms while a port is open (its session needs ticking), else
+     * until the next retry [nextRetryAt], 20 ms to 1 s (the updater's and dev check-in's ticks still run). Bytes and
+     * commands wake the loop at once either way.
+     */
+    fun pollWaitMs(anyOpen: Boolean, now: Long, nextRetryAt: Long): Long =
+        if (anyOpen) 20L else (nextRetryAt - now).coerceIn(20L, 1_000L)
+
     const val FIRST_MS = 2_000L
     /** Anywhere but a confirmed ICC: a UART that comes and goes or appears late (a USB serial adapter plugged in
      *  later, the supervisor restarting) reconnects quickly. Not keyed on NOVA_HW: that platform is cached at the
