@@ -37,6 +37,8 @@ object Driving {
         "com.iternio.abrpapp",
         // CarPlay / Android Auto: made for driving. CoastPlay itself keeps video to Park.
         "com.coastplay",
+        // NewPipe: opens any time for its audio-only player. Its video is still covered while driving (DriveConfirm.coverVideo).
+        "org.schabi.newpipe",
     )
 
     /** Fisker's updater app. Owners with the vehicle-data bridge need it running while driving; it shows no video and
@@ -50,7 +52,7 @@ object Driving {
 
     /** Pure: [mayOpen] with the updater setting passed in. */
     fun mayOpen(packageName: String, v: Vehicle?, updaterAllowed: Boolean): Boolean =
-        parked(v) || alwaysAllowed.any { packageName.startsWith(it) } || (updaterAllowed && packageName == FISKER_UPDATER)
+        parked(v) || /* DriveConfirm.testBypass(packageName) || */ DriveConfirm.isProjectionApp(packageName) || alwaysAllowed.any { packageName.startsWith(it) } || (updaterAllowed && packageName == FISKER_UPDATER)
 
     private const val PREF = "updaterWhileDriving"
     fun load(context: android.content.Context) {

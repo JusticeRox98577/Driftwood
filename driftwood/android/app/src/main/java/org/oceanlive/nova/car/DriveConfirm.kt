@@ -64,7 +64,17 @@ object DriveConfirm {
         "com.disney.disneyplus",
     )
 
-    fun isVideoApp(pkg: String?): Boolean = pkg != null && (pkg in videoApps || videoApps.any { pkg.startsWith("$it.") })
+    /** Screen projection apps (an addon board's companion that mirrors the board's Home screen onto the ICC, like
+     *  CarPlay). Made for driving, so never treated as video even if they declare themselves as a video app.
+     *  Add the companion's exact package name here. */
+    val projectionApps = setOf<String>(
+        // "com.example.addonboard",
+    )
+
+    fun isProjectionApp(pkg: String?): Boolean = pkg != null && (pkg in projectionApps || projectionApps.any { pkg.startsWith("$it.") })
+
+    fun isVideoApp(pkg: String?): Boolean = pkg != null && !isProjectionApp(pkg) &&
+        (pkg in videoApps || videoApps.any { pkg.startsWith("$it.") })
 
     /**
      * Pure: whether Nova should cover the app in front with its window now: only a video app, only when driving is
@@ -72,4 +82,12 @@ object DriveConfirm {
      */
     fun coverVideo(driving: Boolean, frontPkg: String?, overlayShowing: Boolean, reverse: Boolean): Boolean =
         driving && !overlayShowing && !reverse && isVideoApp(frontPkg)
+
+    /** TEST ONLY. Lets any app that isn't a video app ([isVideoApp]) past Nova's Park-only opening rule in
+     *  Driving.mayOpen, at any speed. Video apps are never let through: they stay Park-only and covered while driving.
+     *  Set false before shipping. */
+    // const val TEST_ALLOW_NON_VIDEO = true
+
+    /** Pure: whether the test bypass lets [pkg] through. Never a video app. */
+    // fun testBypass(pkg: String?): Boolean = TEST_ALLOW_NON_VIDEO && pkg != null && !isVideoApp(pkg)
 }
