@@ -286,6 +286,14 @@ object VhalBridge {
         val CHARGE_LIMIT_VALUES: Set<String> = (50..100 step 5).map { it.toString() }.toSet()
         /** Indirect TPMS calibration request: a momentary 1, then 0 (ChargeTire.pulsePlan). Park only. */
         const val TPMS_RESET = "FISKER_BUS1_ICC_ITPMSRESETSIG"
+        /**
+         * The stock charging screen's Stop and Start buttons (icc/ChargeStartStop.kt): a momentary 1, then 0. Park only,
+         * the release 0 in any gear.
+         */
+        const val CHARGE_STOP_BTN = "FISKER_BUS1_ICC_STOPCHRGBTN"
+        const val CHARGE_START_BTN = "FISKER_BUS1_ICC_STARTCHRGBTN"
+        /** Momentary requests whose release (0, the idle value) may go out in any gear: it can only end a press. */
+        val PULSE_RELEASE = setOf(TPMS_RESET, CHARGE_STOP_BTN, CHARGE_START_BTN)
 
         /** Head-unit commands whose whole-number values are bounded tighter than 0..65535, on every write path. */
         val RANGES: Map<String, IntRange> = mapOf(VOLUME_SET to VOLUME_RANGE, CHARGE_RATE_SET to CHARGE_RATE_RANGE, BACKLIGHT_SET to BACKLIGHT_RANGE,
@@ -296,6 +304,8 @@ object VhalBridge {
             "FISKER_BUS1_ICC_CID_COMMAND_VALID" to setOf("1"),
             CHARGE_LIMIT_SET to CHARGE_LIMIT_VALUES,
             TPMS_RESET to setOf("0", "1"),
+            CHARGE_STOP_BTN to setOf("0", "1"),
+            CHARGE_START_BTN to setOf("0", "1"),
             AMBIENT_OPEN_CMD to AMBIENT_OPEN_VALUES.map { it.toString() }.toSet(),
         )
 
@@ -320,8 +330,8 @@ object VhalBridge {
 
         /**
          * Pure: null when setting [p] to [raw] is allowed now, otherwise why not. Outside Park only two writes are let
-         * through, both of which can only end something Driftwood started in Park: [TPMS_RESET] = 0 (the idle value, the
-         * release of the momentary request) and, for [RESTORABLE], exactly [restore] (the value the car reported before a
+         * through, both of which can only end something Driftwood started in Park: 0 for [PULSE_RELEASE] (the idle
+         * value, the release of a momentary request: the tire reset, the charging Stop / Start buttons) and, for [RESTORABLE], exactly [restore] (the value the car reported before a
          * change that is being checked; null: none pending).
          */
         fun checkProp(p: VhalProps.Prop, raw: String, gear: Gear?, restore: String? = null): String? {
@@ -330,7 +340,7 @@ object VhalBridge {
                 ?: RANGES[p.name]?.let { "needs a whole number from ${it.first} to ${it.last}" }
                 ?: if (p.t == "F") "needs a number from -100 to 1000" else "needs a whole number from 0 to 65535"
             if (gear != Gear.P) {
-                if (p.name == TPMS_RESET && v == "0") return null
+                if (p.name in PULSE_RELEASE && v == "0") return null
                 if (p.name in RESTORABLE && restore != null && v == restore) return null
                 return "only in Park (gear ${gear?.letter ?: "unknown"})"
             }

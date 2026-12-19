@@ -197,7 +197,13 @@ Move a row up to a confirmed section once it has been seen working.
 |---|---|---|---|
 | `FISKER_BUS1_ICC_SETACCHRGLMTCRT` (557843916) | 6..48 (A), one step from the status | `FISKER_BUS2_VCU_ACCHRGCRTUPPRLMT` (557843206; INT or FLOAT) | status is forbidden-classified (VCU): not read, so the buttons stay off ("not read") |
 | `FISKER_BUS1_ICC_SETCHRGENDSOC` (557843918) | 50..100 in 5 % steps | `FISKER_BUS2_VCU_VEHCRTCHRGENDSOC` (557847180) | readable; `FISKER_BUS2_VCU_CHRGPWRLIM` (557847438) shown as information |
+| `FISKER_BUS1_ICC_STOPCHRGBTN` (557843913, write-only) | 1 held 1 s, then 0 (once per press; the 0 always) | `FISKER_BUS1_VCU_HVBATTACTPWR` (559944444, FLOAT kW) should fall to about 0; `FISKER_BUS2_VCU_CHRGSTS` (557847179) code should change | the stock screen's Stop button; Charging section and the "Stop charging" quick settings tile (icc/ChargeStartStop.kt). Park only, no confirmation. Watched 15 s; the state codes before/after and `FISKER_BUS2_VCU_CHRGINDCRLAMP` (557843253) go to the Drive log (Settings, Drive check) so the codes can be mapped |
+| `FISKER_BUS1_ICC_STARTCHRGBTN` (557843919, write-only) | 1 held 1 s, then 0 (once per confirmed press; the 0 always) | `FISKER_BUS1_VCU_HVBATTACTPWR` should rise to 1 kW or more | the stock screen's Start button; asks "Start charging now?". Shown only with the cable (`FISKER_BUS2_VCU_CHRGGUNSTRT`) reading plugged in and no charging power |
 | `FISKER_BUS1_ICC_ITPMSRESETSIG` (557843829) | 1 held 1 s, then 0 (once per confirmed press) | `FISKER_BUS1_ESP_TPMS_CALSTS` (557843118), `FISKER_BUS1_ESP_TPMS_CALPREVNSTS` (557843123) | statuses and the warning lamps `ESP_TPMS_WARNLAMPFL/FR/RL/RR` (557843119..557843122) are forbidden-classified (ESP): not read, so the reset always reports "not confirmed" |
 
 To test (owner, in Park): read the status in Car data (VHAL), press + once, check the status follows within 3 s.
+Stop / Start charging (owner, in Park, plugged in): press Stop charging once and watch the charging power for 15 s; then
+Settings, Drive check shows the "Charging:" lines with the state codes seen before and after. The 1 s hold is a guess
+(the button is write-only, so the stock screen's own press can't be read back): if the car ignores it, try a longer
+hold (ChargeStartStop.PRESS_HOLD_MS) before deciding the signal does nothing.
 Reading the VCU/ESP statuses would need a read-only exception like `VhalProps.ADAS_VIEW` (owner's decision).

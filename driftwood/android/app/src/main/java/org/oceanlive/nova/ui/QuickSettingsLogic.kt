@@ -103,7 +103,7 @@ enum class QsLook(val label: String) { AUTO("Auto"), DAY("Day"), NIGHT("Night");
 }
 
 /** The tiles a sheet can show (the sliders, clock and notifications aside). */
-enum class QsTileId { WIFI, BLUETOOTH, DND, LOOK, CAR_DATA, DRIVER_DISPLAY, CLIMATE_BAR, SETTINGS, HOME, SEND_TO_CAR }
+enum class QsTileId { WIFI, BLUETOOTH, DND, LOOK, CAR_DATA, DRIVER_DISPLAY, CLIMATE_BAR, SETTINGS, HOME, SEND_TO_CAR, STOP_CHARGING }
 
 /**
  * What the tiles are made from. A null means the thing isn't there on this screen (no Wi-Fi, no Bluetooth, no
@@ -127,6 +127,11 @@ data class QsInputs(
     val climateBar: org.oceanlive.nova.icc.ClimateBar.Decision? = null,
     /** Show the "Send to car" tile (ui/SendToCarActivity.kt): the sheet sets it; off by default. */
     val sendToCar: Boolean = false,
+    /**
+     * "Stop charging" (icc/ChargeStartStop.kt): what the car's charging reads ("Charging, 7.2 kW"), only while it
+     * charges in Park and not in Demo (ChargeStartStop.showStopTile); null leaves the tile out.
+     */
+    val stopCharging: String? = null,
 )
 
 /**
@@ -144,6 +149,8 @@ object QsTiles {
      * which says so in place of its state.
      */
     fun build(i: QsInputs, armed: QsTileId? = null): List<QsTile> = buildList {
+        // first while it shows: it is there to be found quickly, and only while the car charges
+        i.stopCharging?.let { add(QsTile(QsTileId.STOP_CHARGING, "Stop charging", it, null)) }
         i.wifiOn?.let { on ->
             add(QsTile(QsTileId.WIFI, "Wi-Fi", when { !on -> "Off"; armed == QsTileId.WIFI -> QsConfirm.AGAIN
                 i.wifiNetwork != null -> i.wifiNetwork; else -> "On, not connected" }, on, more = true))

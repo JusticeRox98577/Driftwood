@@ -87,7 +87,7 @@
   {
    "section": "settings",
    "entries": [
-    {"title": "Charging", "lines": ["On the head unit, in Park: − and + change the AC charge rate (1 A steps, 6 to 48 A) and the charge limit (5 % steps, 50 to 100 %), one step from what the car reports.", "These car signals aren't confirmed yet: after each change Driftwood checks that the car followed it, and puts the old value back if it didn't (\"not confirmed on this car yet\"). \"not read\" means the car's value can't be read, so the buttons stay off."], "actions": ["settings:Charging"]},
+    {"title": "Charging", "lines": ["On the head unit, in Park: − and + change the AC charge rate (1 A steps, 6 to 48 A) and the charge limit (5 % steps, 50 to 100 %), one step from what the car reports.", "These car signals aren't confirmed yet: after each change Driftwood checks that the car followed it, and puts the old value back if it didn't (\"not confirmed on this car yet\"). \"not read\" means the car's value can't be read, so the buttons stay off.", "Stop charging / Start charging (head unit, Park only, not yet tested in the car): Stop shows while the car charges (also as a quick settings tile), Start while it's plugged in and not charging and asks first. Driftwood presses the car's own button once, watches the charging power for up to 15 s and says whether the car followed; it never presses again by itself."], "actions": ["settings:Charging"]},
     {"title": "Tires", "lines": ["Reset tire pressures starts the car's tire pressure calibration (Park only). Set all four tires to the pressure on the door sticker first; the car relearns while you drive.", "Driftwood sends the reset once and says whether the car confirmed it. Not confirmed on this car yet."], "actions": ["settings:Tires"]}
    ]
   },

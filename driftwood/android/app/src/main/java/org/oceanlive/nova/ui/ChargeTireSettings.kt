@@ -29,6 +29,8 @@ import kotlinx.coroutines.withContext
 import org.oceanlive.nova.icc.ChargeTire
 import org.oceanlive.nova.icc.ChargeTireEngine
 import org.oceanlive.nova.icc.ChargeTireRunner
+import org.oceanlive.nova.icc.ChargeStartStop
+import org.oceanlive.nova.icc.ChargeStartStopRunner
 
 /** Reads the Charging / Tires statuses every 2 s while the section is on screen (off the main thread). */
 @Composable
@@ -86,8 +88,66 @@ fun ChargingSettings() {
         }
         note?.let { Text(it, color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp)) }
     }
+    ChargeStartStopRow()
     Text("Charging power limit (information): " + (snap?.powerLimit?.toString() ?: if (snap == null) "…" else "not read"),
         color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp))
+}
+
+/** Reads the charging state every 2 s while [pause] is off (off the main thread); null until the first read. */
+@Composable
+fun rememberChargeStartStop(pause: Boolean): ChargeStartStopRunner.Snapshot? {
+    var snap by remember { mutableStateOf<ChargeStartStopRunner.Snapshot?>(null) }
+    LaunchedEffect(pause) {
+        if (pause) return@LaunchedEffect
+        while (true) {
+            snap = withContext(Dispatchers.IO) { runCatching { ChargeStartStopRunner.snapshot() }.getOrNull() }
+            delay(2_000)
+        }
+    }
+    return snap
+}
+
+/**
+ * Settings, "Charging": Stop charging (while the car charges) or Start charging (plugged in, not charging), the stock
+ * screen's buttons (icc/ChargeStartStop.kt). Park only, never in Demo; Start asks first; each press is sent once and
+ * checked against the charging power for up to 15 s.
+ */
+@Composable
+private fun ChargeStartStopRow() {
+    val scope = rememberCoroutineScope()
+    var working by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val snap = rememberChargeStartStop(pause = working)
+    fun press(a: ChargeStartStop.Action) {
+        working = true
+        message = if (a == ChargeStartStop.Action.STOP) ChargeStartStop.STOPPING_NOTE else ChargeStartStop.STARTING_NOTE
+        scope.launch {
+            val o = withContext(Dispatchers.IO) { ChargeStartStopRunner.engine.press(a) }
+            message = ChargeStartStop.outcomeText(a, o)
+            working = false
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Charging now", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
+        Text(ChargeStartStop.stateText(snap?.state), color = NovaColors.Muted)
+    }
+    val button = snap?.button
+    if (button != null) {
+        Button(onClick = { if (button == ChargeStartStop.Action.START) asking = true else press(button) },
+            enabled = snap.why == null && !working, modifier = Modifier.padding(top = 8.dp)) { Text(button.label) }
+    }
+    (message ?: snap?.why?.takeIf { button != null })?.let {
+        Text(it, color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp))
+    }
+    if (asking) NovaAlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text(ChargeStartStop.START_QUESTION) },
+        text = { Text("Not yet tested in the car: Driftwood presses the car's own Start button once and checks that " +
+            "charging power comes in.") },
+        dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancel") } },
+        confirmButton = { Button(onClick = { asking = false; press(ChargeStartStop.Action.START) }) { Text("Start") } },
+    )
 }
 
 /**
