@@ -67,7 +67,7 @@ object ServerSendRules {
  * Send to car via the server (hardware.oceanlive.org, src/carsend.ts), for a phone that isn't on the car's Wi-Fi. The
  * car asks for a slot (its link goes in the QR code), then looks for the file every 5 s while the screen is open and
  * once a minute for 30 minutes after; each file is downloaded into the same Downloads folder and deleted from the
- * server. Only cars approved for remote diagnostics can use it (the server answers 403 otherwise). Uses the car's
+ * server. Any Driftwood car can use it (the server limits links per car and overall). Uses the car's
  * library ID, like RemoteDiag.
  */
 object ServerSend {

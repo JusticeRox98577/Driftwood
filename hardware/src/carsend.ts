@@ -3,8 +3,9 @@
  * Wi-Fi (Driftwood's local mode needs no server at all: docs/send-to-car.md). The car asks for an upload slot, shows its
  * link as a QR code, the phone uploads one file to it, the car fetches the file and deletes it here.
  *
- * Only cars approved for remote diagnostics (remote.ts allowed(): an object remote-allow/<id>) can ask for slots, and a
- * car only ever sees files under its own prefix car-send/<id>/. The slot token (128 random bits, in the link) is the
+ * Any Driftwood car can ask for slots: its id is 128 random bits made on the car (AppLibrary.id), so it can't be guessed,
+ * and a car only ever sees files under its own prefix car-send/<id>/. Slots are limited per car (SLOTS_PER_HOUR) and
+ * for all cars together (ALL_SLOTS_PER_HOUR). The slot token (128 random bits, in the link) is the
  * phone's only key: it opens one upload of one file, for SLOT_MS. Stored in the release bucket:
  *
  *   car-send-slot/<token>                  the slot: { car, exp, state, uploadId?, key?, size? } (JSON)
@@ -24,7 +25,6 @@
  * Files and slots older than KEEP_MS are deleted lazily (when the car lists its files or asks for a slot).
  */
 import type { Env } from "./env";
-import { allowed } from "./remote";
 import { safeName } from "./send";
 import { bump, json, plainHeaders, readJson } from "./util";
 
@@ -35,6 +35,7 @@ export const PART = 50 * 1024 * 1024;                // parts for files over SIN
 export const SINGLE_MAX = 90 * 1024 * 1024;          // one-request uploads up to this
 export const KEEP_MS = 24 * 60 * 60 * 1000;          // nothing stays longer than a day
 export const SLOTS_PER_HOUR = 12;                    // per car
+export const ALL_SLOTS_PER_HOUR = 300;               // every car together
 const HOUR = 60 * 60 * 1000;
 
 const ID = /^[0-9a-f]{32}$/;
@@ -133,13 +134,16 @@ export async function handle(env: Env, req: Request, url: URL, now: number): Pro
   if (up) return upload(env, R, req, url, up[1], up[2] ?? "", now);
 
   const id = url.searchParams.get("id");
-  if (!(await allowed(env, id))) return json({ error: "This car isn't approved." }, 403);
-  const car = id!;
+  if (!id || !ID.test(id)) return json({ error: "A car ID, please." }, 400);
+  const car = id;
   switch (path) {
     case "/api/car/send/slot": {
       if (req.method !== "POST") return json({ error: "POST" }, 405);
       if ((await bump(env.DB, `carsend:${car}`, HOUR, now)) > SLOTS_PER_HOUR) {
         return json({ error: "Too many send links this hour. Try again later." }, 429);
+      }
+      if ((await bump(env.DB, "carsend:all", HOUR, now)) > ALL_SLOTS_PER_HOUR) {
+        return json({ error: "Sending through the internet is busy right now. Try again later, or use the same Wi-Fi." }, 429);
       }
       await sweep(R, car, now);
       const token = newToken();

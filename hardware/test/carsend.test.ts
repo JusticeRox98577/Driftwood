@@ -73,11 +73,12 @@ describe("car send: pure rules", () => {
 });
 
 describe("car send: endpoints", () => {
-  it("refuses cars that aren't approved", async () => {
-    expect((await call(`/api/car/send/slot?id=${OTHER}`, { method: "POST" })).status).toBe(403);
-    expect((await call(`/api/car/send/pending?id=${OTHER}`)).status).toBe(403);
-    expect((await call(`/api/car/send/slot`, { method: "POST" })).status).toBe(403);
-    expect((await call(`/api/car/send/slot?id=../../x`, { method: "POST" })).status).toBe(403);
+  it("takes any car with a well-formed id, no approval needed, and refuses anything else", async () => {
+    expect((await call(`/api/car/send/slot?id=${OTHER}`, { method: "POST" })).status).toBe(200);
+    expect((await call(`/api/car/send/pending?id=${OTHER}`)).status).toBe(200);
+    expect((await call(`/api/car/send/slot`, { method: "POST" })).status).toBe(400);
+    expect((await call(`/api/car/send/slot?id=../../x`, { method: "POST" })).status).toBe(400);
+    expect((await call(`/api/car/send/pending?id=${OTHER.toUpperCase()}`)).status).toBe(400);
   });
 
   it("takes one file per slot and hands it to that car only", async () => {

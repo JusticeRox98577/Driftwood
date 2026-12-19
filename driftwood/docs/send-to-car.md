@@ -44,7 +44,7 @@ after the screen closes), downloads it into Downloads, and deletes it from the s
 remembers the file and only retries the delete (it is never saved twice); a file over 200 MB is deleted without being
 downloaded. The link disappears from the screen once its file has arrived or its 30 minutes are up.
 
-Only cars approved for remote diagnostics (the same approval as `remote.ts`) can ask for slots; a car can only list,
+Any Driftwood car can ask for slots (its id is 128 random bits made on the car; slots are limited per car and for all cars together); a car can only list,
 download and delete files under its own ID; slot creation is limited to 12 per car per hour.
 
 ## Saving, opening, installing
