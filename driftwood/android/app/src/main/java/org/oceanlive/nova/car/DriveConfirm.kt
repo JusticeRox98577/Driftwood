@@ -68,7 +68,7 @@ object DriveConfirm {
      *  CarPlay). Made for driving, so never treated as video even if they declare themselves as a video app.
      *  Add the companion's exact package name here. */
     val projectionApps = setOf<String>(
-        // "com.example.addonboard",
+        // "org.schabi.newpipe",
     )
 
     fun isProjectionApp(pkg: String?): Boolean = pkg != null && (pkg in projectionApps || projectionApps.any { pkg.startsWith("$it.") })
