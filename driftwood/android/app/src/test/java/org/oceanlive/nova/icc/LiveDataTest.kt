@@ -474,4 +474,27 @@ class LiveDataTest {
         val v = LiveCarData.Value("1", 1.0, "On", 1_000)
         assertEquals(500, v.ageMs(1_500))
     }
+
+    @Test fun aTickThatOnlyRereadsTheSameValuesPublishesNothingNew() {
+        val f = Fake()
+        f.engine.pollOnce()
+        val first = f.engine.values.value
+        // the same answers again (only the read times move on): the screens keep the same map, nothing recomposes
+        repeat(3) { f.engine.pollOnce() }
+        assertTrue(first === f.engine.values.value)
+        // a real change is published at once
+        f.reply = { p -> if (p.name == LiveCatalog.SOC_USABLE) VhalBridge.Result.Ok("30") else VhalBridge.Result.Ok(if (p.name == LiveCatalog.RANGE) "120.4" else "1") }
+        repeat(LiveCatalog.SLOW.toInt() + 1) { f.engine.pollOnce() }
+        assertEquals("30%", f.engine.values.value.getValue(LiveCatalog.SOC_USABLE).text)
+    }
+
+    @Test fun sameReadingsIgnoresOnlyTheReadTime() {
+        val a = mapOf("x" to LiveCarData.Value("1", 1.0, "1 km", at = 10))
+        assertTrue(LiveCarData.sameReadings(a, mapOf("x" to LiveCarData.Value("1", 1.0, "1 km", at = 99))))
+        assertFalse(LiveCarData.sameReadings(a, mapOf("x" to LiveCarData.Value("2", 2.0, "2 km", at = 10))))
+        assertFalse(LiveCarData.sameReadings(a, mapOf("x" to LiveCarData.Value("1", 1.0, "1.0 km", at = 10))))
+        assertFalse(LiveCarData.sameReadings(a, mapOf("y" to LiveCarData.Value("1", 1.0, "1 km", at = 10))))
+        assertFalse(LiveCarData.sameReadings(a, emptyMap()))
+        assertTrue(LiveCarData.sameReadings(emptyMap(), emptyMap()))
+    }
 }

@@ -433,7 +433,15 @@ object LiveCarData {
         /** How long a reading is kept without a new read: three of its rounds and 10 s more. */
         private fun staleMs(name: String): Long = (LiveCatalog.byProp[name]?.every ?: LiveCatalog.SLOW) * tickMs * 3 + 10_000
 
-        private fun publish() { _values.value = LiveCatalog.resolve(raw) }
+        /**
+         * The resolved values to the screens, only when one of them really changed: a new read time alone ([Value.at],
+         * which no screen shows) used to make a new map every tick, and every screen showing live data recomposed
+         * every 2 s. Unchanged, the screens keep the earlier map (its read times a little older).
+         */
+        private fun publish() {
+            val next = LiveCatalog.resolve(raw)
+            if (!sameReadings(_values.value, next)) _values.value = next
+        }
 
         /** The loop the background thread runs: a poll each tick while wanted, then it stops. */
         internal fun loop() {
@@ -490,6 +498,10 @@ object LiveCarData {
             }
         }
     }
+
+    /** Pure: whether [a] and [b] show the same: the same readings with the same raw value, number and words (read times aside). */
+    fun sameReadings(a: Map<String, Value>, b: Map<String, Value>): Boolean =
+        a.size == b.size && a.all { (k, v) -> b[k]?.let { w -> w.raw == v.raw && w.number == v.number && w.text == v.text } == true }
 
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 }
 

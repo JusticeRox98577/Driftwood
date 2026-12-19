@@ -55,8 +55,13 @@ data class Release(
  * Checks every 6 hours. Firmware and the app install only in Park; a developer's firmware is never
  * replaced automatically.
  */
-class Updater(private val context: Context, private val flash: (target: Int, image: ByteArray) -> Unit) {
-    private val io = Executors.newSingleThreadExecutor()
+/**
+ * [role]: which Updater of the process this is, for what it keeps across a restart ([nextCheckKey]): the ICC runs two,
+ * AppUpdates' ("app": the Nova app and CoastPlay, see [tickApp]) and NovaService's ("box": the box firmware, see [tick]).
+ */
+class Updater(private val context: Context, private val role: String = "box", private val flash: (target: Int, image: ByteArray) -> Unit) {
+    /** Checks, downloads, APK parsing and installs: below the UI's priority (the head unit's CPU is weak). */
+    private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "Updater").apply { priority = Thread.NORM_PRIORITY - 2 } }
     private val prefs = Prefs(context)
     /** This car's id for the owner's channel ([deviceHash]); "" in every build but the owner's test build. Never logged. */
     private val device: String by lazy { ownDeviceHash(context) }
@@ -70,7 +75,16 @@ class Updater(private val context: Context, private val flash: (target: Int, ima
     @Volatile private var checkAsked = false
     /** The download running now, so a Cancel can stop it at once (not after the next read times out). */
     @Volatile private var activeConn: HttpURLConnection? = null
-    @Volatile private var ready: Map<String, Pair<Release, File>> = emptyMap()
+    /** Downloads that wait to install, by target. Every Updater of the process records its files in [heldFiles], so
+     *  the start-up clean-up of orphaned followed downloads never takes one another Updater still has. */
+    @Volatile private var readyMap: Map<String, Pair<Release, File>> = emptyMap()
+    private var ready: Map<String, Pair<Release, File>>
+        get() = readyMap
+        set(v) {
+            readyMap.values.forEach { heldFiles.remove(it.second.path) }
+            readyMap = v
+            v.values.forEach { heldFiles.add(it.second.path) }
+        }
     @Volatile private var busy: String? = null
     @Volatile private var androidStarted = false
     @Volatile private var lastError: String? = null
@@ -107,6 +121,15 @@ class Updater(private val context: Context, private val flash: (target: Int, ima
         // (only old ones: the other Updater on the ICC, AppUpdates or NovaService's, may be writing one right now)
         val wall = System.currentTimeMillis()
         dir.listFiles()?.filter { stalePart(it.name, wall - it.lastModified()) }?.forEach { it.delete() }
+        // followed downloads (CoastPlay's newest build, up to 300 MB each) only live in memory: one from before a
+        // restart is never installed and was never deleted (a new name each time, so they piled up)
+        // (but not the one saved as waiting for Park: the next check installs it, see CoastPlayInstall.fetchFollowed)
+        val kept = org.oceanlive.nova.icc.CoastPlayInstall.keptFollowFiles(context)
+        dir.listFiles()?.filter { orphanFollowed(it.name, wall - it.lastModified(), it.path in heldFiles || it.name in kept) }?.forEach { it.delete() }
+        // the next check as this Updater's last one set it, across a restart (each restart used to check, and download, again)
+        val np = context.getSharedPreferences("nova", Context.MODE_PRIVATE)
+        restoredCheckAt(np.getLong(nextCheckKey(role), 0), wall, SystemClock.elapsedRealtime())?.let { nextCheckAt = it }
+        np.edit().remove(LEGACY_NEXT_CHECK_WALL).apply()     // one key for both Updaters: each took on the other's schedule
         // settings of the removed quiet (ADB) install route: every update now opens Android's Install screen in Park
         context.getSharedPreferences("nova", Context.MODE_PRIVATE).edit()
             .remove("updateWhileDriving").remove("novaSilentFails").remove("novaSilentFailsFor").remove("novaSilentWhy").apply()
@@ -384,6 +407,12 @@ class Updater(private val context: Context, private val flash: (target: Int, ima
         checkFailures = if (results.values.any { it is CheckResult.Failed }) checkFailures + 1 else 0
         val delay = nextCheckDelay(results.values, checkFailures)
         nextCheckAt = SystemClock.elapsedRealtime() + delay
+        // kept for a restart (this Updater's own key), but only with nothing waiting to install in any Updater of the
+        // process: after a restart a waiting download must be picked up again soon, not hours later
+        runCatching {
+            context.getSharedPreferences("nova", Context.MODE_PRIVATE).edit()
+                .putLong(nextCheckKey(role), keptNextCheck(ready.isNotEmpty() || heldFiles.isNotEmpty(), System.currentTimeMillis(), delay)).apply()
+        }
         return delay
     }
 
@@ -525,7 +554,7 @@ class Updater(private val context: Context, private val flash: (target: Int, ima
                     status("Downloading ${name(target)}…")
                     begin(target, rel, cancel = cancelFor(target))
                 },
-                cancelled = { cancelDownload == target }, conn = { activeConn = it })
+                cancelled = { cancelDownload == target }, conn = { activeConn = it }, force = checkAsked || coastNow)
             if (fetched == null) { got.remove(target)?.second?.delete(); return CheckResult.UpToDate }
             if (waiting != null && waiting.second != fetched.second) waiting.second.delete()
             got[target] = fetched
@@ -790,6 +819,10 @@ class Updater(private val context: Context, private val flash: (target: Int, ima
     }
 
     companion object Installer {
+        /** The files every Updater of this process has waiting to install (see [ready]). */
+        private val heldFiles: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+        private const val LEGACY_NEXT_CHECK_WALL = "updNextCheckWall"
+
         /** Opens Android's install screen for [f] (a PackageInstaller session; InstallResult shows the prompt). */
         /** [jobId]: the progress card (InstallCenter) Android's answer goes to ("Tap Install", then Done or Failed);
          *  without it, the card of [installJobId] for the package, when there is one. */
@@ -1051,6 +1084,31 @@ fun targetOfJob(id: String): String = when {
 
 /** Pure: whether a file in the updates folder is a download part no one writes any more ([ageMs] since its last write). */
 fun stalePart(name: String, ageMs: Long): Boolean = name.endsWith(".part") && ageMs > 10 * 60_000L
+
+/**
+ * Pure: whether a file in the updates folder is a followed download (coastplay...-follow-<key>.apk, or its part) that no
+ * Updater of this process holds ([held]) and that isn't being written now (2 min since its last write).
+ */
+fun orphanFollowed(name: String, ageMs: Long, held: Boolean): Boolean =
+    !held && name.contains("-follow-") && (name.endsWith(".apk") || name.endsWith(".apk.part")) && ageMs > 2 * 60_000L
+
+/**
+ * Pure: when the next update check is due (elapsedRealtime) after a restart, from the wall-clock time the last check set
+ * ([storedWall], 0 = none): null (check as usual) when none was kept, it is already due, or the wall clock is off (more
+ * than 12 h ahead, a clock changed by GPS).
+ */
+fun restoredCheckAt(storedWall: Long, nowWall: Long, nowElapsed: Long): Long? {
+    if (storedWall <= 0) return null
+    val wait = storedWall - nowWall
+    if (wait <= 0 || wait > 12 * 3_600_000L) return null
+    return nowElapsed + wait
+}
+
+/** Pure: the pref key that keeps [role]'s next check across a restart (one per Updater of the process). */
+fun nextCheckKey(role: String): String = "updNextCheckWall:$role"
+
+/** Pure: the next check's wall-clock time to keep for a restart: 0 (check soon) while anything waits to install. */
+fun keptNextCheck(anyWaiting: Boolean, nowWall: Long, delay: Long): Long = if (anyWaiting) 0L else nowWall + delay
 
 /** Pure: "15 min", "about 6 h": a wait in words. */
 fun waitText(ms: Long): String =

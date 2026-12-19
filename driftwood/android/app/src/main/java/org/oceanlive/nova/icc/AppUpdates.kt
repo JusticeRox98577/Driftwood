@@ -25,7 +25,7 @@ object AppUpdates {
 
     fun start(context: Context) {
         if (updater != null) return
-        val u = Updater(context.applicationContext) { _, _ -> }
+        val u = Updater(context.applicationContext, role = "app") { _, _ -> }
         updater = u
         // Retry on the progress card: check (and install) right away, not at the next minute's tick
         // (asked: whatever the gear reads, the owner's tap opens Android's Install screen instead of waiting)

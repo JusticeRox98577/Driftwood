@@ -178,6 +178,8 @@ fun CarButtonsSettings() {
     OutlinedButton(onClick = { save(CarButtons.DEFAULTS); saveKeys(CarKeys.Config()) }, modifier = Modifier.padding(top = 6.dp)) {
         Text("Back to the defaults")
     }
+    ButtonLightsSettings()   // the floating buttons' backlight (icc/ButtonLights.kt)
+    AmbientLightSettings()   // the cabin's ambient lighting (icc/AmbientLight.kt)
 }
 
 /** A button showing [current]; a tap opens the [options] list. */

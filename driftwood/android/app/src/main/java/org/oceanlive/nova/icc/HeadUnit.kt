@@ -388,9 +388,13 @@ object HeadUnit {
     /** The 12 V system as the audio amplifier measures it (a property Harman's audio service keeps up to
      *  date; 14.4 V while the car charges its 12 V battery). Readable by any app. */
     fun amplifierVolts(): Double? = runCatching {
-        val sp = Class.forName("android.os.SystemProperties")
-        (sp.getMethod("get", String::class.java).invoke(null, "sys.external.amplifier.volt") as String).trim().toDoubleOrNull()
+        (propGet?.invoke(null, "sys.external.amplifier.volt") as String).trim().toDoubleOrNull()
     }.getOrNull()?.takeIf { it in 5.0..20.0 }
+
+    /** SystemProperties.get, looked up once (it was found again twice a second). */
+    private val propGet: java.lang.reflect.Method? by lazy {
+        runCatching { Class.forName("android.os.SystemProperties").getMethod("get", String::class.java) }.getOrNull()
+    }
 
     fun toSignals(speedMs: Float?, odometerKm: Float?, gear: Int?, logGear: Gear? = null, sensorNewer: Boolean = false): Map<String, Double> = buildMap {
         odometerKm?.let { put(CarKeys.ODOMETER_KM, it.toDouble()) }
@@ -470,12 +474,29 @@ object HeadUnit {
         main.post(r)
     }
 
-    private fun event(s: Any, type: Int): Any? =
-        runCatching { s.javaClass.methods.first { it.name == "getLatestSensorEvent" }.invoke(s, type) }.getOrNull()
+    /** The sensor manager's getLatestSensorEvent and the event's value fields, looked up once per class: the poll
+     *  (twice a second, on the main thread) used to list every method of the manager eight times per tick. */
+    private var latestMethod: Pair<Class<*>, java.lang.reflect.Method>? = null
+    private var floatField: Pair<Class<*>, java.lang.reflect.Field>? = null
+    private var intField: Pair<Class<*>, java.lang.reflect.Field>? = null
 
-    private fun float(s: Any, type: Int): Float? =
-        runCatching { (event(s, type)!!.javaClass.getField("floatValues").get(event(s, type)) as FloatArray).firstOrNull() }.getOrNull()
+    private fun event(s: Any, type: Int): Any? = runCatching {
+        val m = latestMethod?.takeIf { it.first === s.javaClass }?.second
+            ?: s.javaClass.methods.first { it.name == "getLatestSensorEvent" }.also { latestMethod = s.javaClass to it }
+        m.invoke(s, type)
+    }.getOrNull()
 
-    private fun int(s: Any, type: Int): Int? =
-        runCatching { (event(s, type)!!.javaClass.getField("intValues").get(event(s, type)) as IntArray).firstOrNull() }.getOrNull()
+    private fun field(e: Any, name: String, cached: Pair<Class<*>, java.lang.reflect.Field>?, keep: (Pair<Class<*>, java.lang.reflect.Field>) -> Unit) =
+        cached?.takeIf { it.first === e.javaClass }?.second ?: e.javaClass.getField(name).also { keep(e.javaClass to it) }
+
+    /** One read of the sensor (one binder call), not two. */
+    private fun float(s: Any, type: Int): Float? = runCatching {
+        val e = event(s, type)!!
+        (field(e, "floatValues", floatField) { floatField = it }.get(e) as FloatArray).firstOrNull()
+    }.getOrNull()
+
+    private fun int(s: Any, type: Int): Int? = runCatching {
+        val e = event(s, type)!!
+        (field(e, "intValues", intField) { intField = it }.get(e) as IntArray).firstOrNull()
+    }.getOrNull()
 }

@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
         // start-up marks for Settings, Developer tools, Performance (perf/Perf.kt)
         org.oceanlive.nova.perf.Perf.createStarted(this)
         super.onCreate(savedInstanceState)
+        org.oceanlive.nova.LaunchRaceGuard.ensure()   // the Android 8.1 launch race net still in place (CrashGuard.kt)
         org.oceanlive.nova.car.Driving.load(this)   // the owner's "Fisker's updater while driving" setting
         enableEdgeToEdge()
         // The chosen look (Settings, Theme), read before anything draws (the climate strip, the cluster, the first frame).
@@ -107,7 +108,7 @@ class MainActivity : ComponentActivity() {
             StartupChores.schedule(this)
         }
         noteHomeIntent(intent)
-        setContent { NovaTheme { WindowFollowsLook(window); NovaApp() } }
+        setContent { NovaTheme { WindowFollowsLook(window); UnlessCovered { NovaApp() } } }
         org.oceanlive.nova.perf.Perf.createEnded(this)
     }
 
@@ -429,3 +430,17 @@ private fun ToastBar(msg: String?, modifier: Modifier) {
         modifier = modifier.offset { IntOffset(0, y.value.roundToPx()) }.glass(PillShape, NovaColors.Toast).padding(horizontal = 22.dp, vertical = 12.dp),
     )
 }
+
+/**
+ * [content], unless the floating Nova (icc/DriveOverlay.kt, "always on top") is up: that window is opaque and covers
+ * the whole screen but doesn't pause the activity, so the activity's own copy of every screen kept composing and drawing
+ * underneath, unseen (twice the main thread and RenderThread work, measured on the car). While it is up the activity
+ * shows nothing; when it goes, the activity's screens start again on the tab the floating Nova had open (OpenTab), the
+ * way a new floating Nova opens on the activity's.
+ */
+@Composable
+private fun UnlessCovered(content: @Composable () -> Unit) {
+    val covered by org.oceanlive.nova.icc.DriveOverlay.showingFlow.collectAsState()
+    if (!covered) content() else Box(Modifier.fillMaxSize())
+}
+

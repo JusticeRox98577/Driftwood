@@ -158,6 +158,56 @@ object CarKeys {
         @Synchronized fun clear() = held.clear()
     }
 
+    /** The log tag of the key path (adb logcat -s CarKeys): received, decision, action, write result. */
+    const val TAG = "CarKeys"
+
+    /**
+     * One key event's whole path, without Android (CarButtonsRunner.onKey on the car, CarKeysTest here): the
+     * [Latch], the switch ([enabled]: CarButtons.ENABLED_KEY), the owner's map ([config]), [decide], [acts], then
+     * [fire]. Every source (Driftwood's activities, the driving overlay's window, the car keys service) calls [on]
+     * with its name ([where]), and each stage is logged ([log], tag [TAG]) so the car's log shows where a key went.
+     * Returns whether Driftwood took the event (the caller then consumes it: nobody else acts on it).
+     */
+    class Path(
+        private val enabled: () -> Boolean,
+        private val config: () -> Config,
+        private val mediaToInApp: () -> Boolean,
+        private val log: (String) -> Unit,
+        private val fire: (code: Int, action: CarButtons.Action, repeat: Boolean) -> Unit,
+    ) {
+        private val latch = Latch()
+
+        fun on(where: String, code: Int, down: Boolean, repeatCount: Int): Boolean {
+            val first = down && repeatCount == 0
+            val what = if (!down) "up" else if (repeatCount == 0) "down" else "repeat $repeatCount"
+            if (first || !down) log("received key $code ($what) from $where")
+            val pick = latch.on(code, down, repeatCount) {
+                if (!runCatching(enabled).getOrDefault(true)) {
+                    log("decision key $code: passed (\"Use the car's buttons\" is off)")
+                    return@on Pick.PASS
+                }
+                val cfg = config()
+                val d = decide(code, cfg, runCatching(mediaToInApp).getOrDefault(false))
+                val p = if (d == Decision.PASS) Pick.PASS else Pick(d, cfg.action(code))
+                log("decision key $code: $d" + (p.action?.let { " -> ${it.name}" } ?: " (action ${cfg.action(code)?.name ?: "none"})"))
+                p
+            }
+            val a = pick.action
+            if (a == null || !pick.taken) {
+                if (!first && down) return false
+                if (!down) log("key $code up: passed")
+                return false
+            }
+            if (acts(down, repeatCount, a)) {
+                log("action key $code: ${a.name}" + if (repeatCount > 0) " (repeat $repeatCount)" else "")
+                fire(code, a, repeatCount > 0)
+            } else if (!down) log("key $code up: taken")
+            return true
+        }
+
+        fun clear() = latch.clear()
+    }
+
     // ---- learn mode ----
 
     /** The last thing the owner pressed that Driftwood saw: a key code or a button property. */

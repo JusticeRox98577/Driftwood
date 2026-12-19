@@ -204,4 +204,81 @@ class CoastPlayInstallTest {
         assertEquals("waiting to see which app is on screen (open Driftwood once)", why(G.UNKNOWN, 0, front = null))
         assertNull(why(G.UNKNOWN, 0, front = coast, installed = false))      // a first install ends nothing
     }
+
+    @Test fun aFollowedLinkIsDownloadedAtMostEverySixHoursUnlessAsked() {
+        val h = 3_600_000L
+        assertTrue(CoastPlayInstall.followFetchDue(100 * h, 0, force = false))              // never downloaded
+        assertTrue(!CoastPlayInstall.followFetchDue(100 * h, 99 * h, force = false))        // an hour ago
+        assertTrue(CoastPlayInstall.followFetchDue(100 * h, 99 * h, force = true))          // the owner asked
+        assertTrue(CoastPlayInstall.followFetchDue(100 * h, 94 * h, force = false))         // six hours on
+        assertTrue(CoastPlayInstall.followFetchDue(100 * h, 101 * h, force = false))        // a clock that went back
+    }
+
+    @Test fun theSixHourGateNeverDropsTheDownloadThatWaitsForPark() {
+        fun step(key: String, waitingKey: String?, there: Boolean, skip: Boolean = false, quiet: Boolean = false, due: Boolean) =
+            CoastPlayInstall.followStep(key, waitingKey, there, skip, quiet, due)
+        // headers that change on every request: the key no longer matches the waiting one, and the gate is closed
+        assertEquals(CoastPlayInstall.FollowStep.KEEP_WAITING, step("e2|d2|10", "e1|d1|10", there = true, due = false))
+        // the same after a "not newer" answer less than a day ago
+        assertEquals(CoastPlayInstall.FollowStep.KEEP_WAITING, step("e2|d2|10", "e1|d1|10", there = true, quiet = true, due = true))
+        // the same build at the link: kept, whatever the gate says
+        assertEquals(CoastPlayInstall.FollowStep.KEEP_WAITING, step("e1|d1|10", "e1|d1|10", there = true, due = true))
+        // gate closed and nothing waits (or its file is gone): nothing to do
+        assertEquals(CoastPlayInstall.FollowStep.NOTHING, step("e2|d2|10", null, there = false, due = false))
+        assertEquals(CoastPlayInstall.FollowStep.NOTHING, step("e2|d2|10", "e1|d1|10", there = false, due = false))
+        // the build at the link is the one installed (or refused): what waited is obsolete
+        assertEquals(CoastPlayInstall.FollowStep.NOTHING, step("e2|d2|10", "e1|d1|10", there = true, skip = true, due = true))
+        // gate open and a new build: downloaded
+        assertEquals(CoastPlayInstall.FollowStep.DOWNLOAD, step("e2|d2|10", "e1|d1|10", there = true, due = true))
+        assertEquals(CoastPlayInstall.FollowStep.DOWNLOAD, step("e2|d2|10", null, there = false, due = true))
+    }
+
+    @Test fun aWaitingDownloadSurvivesARestartInsideSixHours() {
+        val name = "coastplay-icc-follow-1a2b.apk"
+        val key = "\"tag|x\"|Sat, 19 Dec 2026 10:00:00 GMT|1000"
+        val rec = CoastPlayInstall.waitingRecord(name, 1000, 555, version = 130, key = key, label = "1.3|b")
+        // after the restart: the file is there as saved and newer than the installed CoastPlay: used again, key intact
+        val w = CoastPlayInstall.restoredWaiting(rec, length = 1000, modified = 555, installed = 120)!!
+        assertEquals(name, w.name); assertEquals(key, w.key); assertEquals(130L, w.version); assertEquals("1.3/b", w.label)
+        // the orphan clean-up keeps it
+        assertEquals(name, CoastPlayInstall.waitingName(rec))
+        assertTrue(!org.oceanlive.nova.update.orphanFollowed(name, 3_600_000L, held = CoastPlayInstall.waitingName(rec) == name))
+        // the link's headers changed and the 6 h gate is closed: the restored download is still installed
+        assertEquals(CoastPlayInstall.FollowStep.KEEP_WAITING,
+            CoastPlayInstall.followStep("other|key|1000", w.key, waitingThere = true, skip = false, quiet = false, fetchDue = false))
+        // not used: file gone, file changed, or not newer any more (installed meanwhile)
+        assertNull(CoastPlayInstall.restoredWaiting(rec, length = -1, modified = 0, installed = 120))
+        assertNull(CoastPlayInstall.restoredWaiting(rec, length = 999, modified = 555, installed = 120))
+        assertNull(CoastPlayInstall.restoredWaiting(rec, length = 1000, modified = 556, installed = 120))
+        assertNull(CoastPlayInstall.restoredWaiting(rec, length = 1000, modified = 555, installed = 130))
+        assertNull(CoastPlayInstall.restoredWaiting(null, length = 1000, modified = 555, installed = 0))
+        assertNull(CoastPlayInstall.restoredWaiting("junk", length = 1000, modified = 555, installed = 0))
+    }
+
+    @Test fun theSameBuildAgainIsKnownByItsContent() {
+        val sha = "ab".repeat(32)
+        // offered before (an install screen for version 120), and CoastPlay has it now: nothing new
+        assertTrue(CoastPlayInstall.knownBuild(sha, "$sha|120", installed = 120, refused = null, carState = "com.coastplay:120"))
+        assertTrue(CoastPlayInstall.knownBuild(sha, "$sha|120", installed = 121, refused = null, carState = "com.coastplay:121"))
+        // offered but not installed (declined): offered again
+        assertTrue(!CoastPlayInstall.knownBuild(sha, "$sha|120", installed = 110, refused = null, carState = "com.coastplay:110"))
+        assertTrue(!CoastPlayInstall.knownBuild(sha, "$sha|120", installed = 0, refused = null, carState = ":0"))
+        // another file
+        assertTrue(!CoastPlayInstall.knownBuild("cd".repeat(32), "$sha|120", installed = 120, refused = null, carState = "com.coastplay:120"))
+        // refused before: while the car is the same, and for good when the refusal belongs to the file
+        assertTrue(CoastPlayInstall.knownBuild(sha, null, 110, refused = "$sha#com.coastplay:110", carState = "com.coastplay:110"))
+        assertTrue(!CoastPlayInstall.knownBuild(sha, null, 111, refused = "$sha#com.coastplay:110", carState = "com.coastplay:111"))
+        assertTrue(CoastPlayInstall.knownBuild(sha, null, 111, refused = sha, carState = "com.coastplay:111"))
+        // nothing stored, or junk
+        assertTrue(!CoastPlayInstall.knownBuild(sha, null, 120, null, "com.coastplay:120"))
+        assertTrue(!CoastPlayInstall.knownBuild(sha, "junk", 120, null, "com.coastplay:120"))
+    }
+
+    @Test fun fileShaIsTheContentsSha256() {
+        val f = java.io.File.createTempFile("coast", ".apk")
+        try {
+            f.writeText("abc")
+            assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", CoastPlayInstall.fileSha256(f))
+        } finally { f.delete() }
+    }
 }

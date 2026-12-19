@@ -63,7 +63,6 @@ import org.oceanlive.nova.link.Gear
 import org.oceanlive.nova.link.NovaState
 import org.oceanlive.nova.link.Why
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.semantics.heading
 import org.oceanlive.nova.media.Media
 import org.oceanlive.nova.nav.NavPhase
@@ -190,7 +189,7 @@ private fun HeroCard(places: Pair<List<NavPlace>, List<NavPlace>>, modifier: Mod
     val night = !look.palette.light
     val shape = rounded(32.dp)
     BoxWithConstraints(modifier.clip(shape)
-        .then(if (look.scenery) Modifier.drawWithCache { onDrawBehind { drawBeachScene(night) } } else Modifier.glass(shape))) {
+        .then(if (look.scenery) Modifier.beachScene(night) else Modifier.glass(shape))) {
         val small = maxWidth < 460.dp || maxHeight < 300.dp
         val hour = java.util.Calendar.getInstance().apply { time = now }.get(java.util.Calendar.HOUR_OF_DAY)
         val canNav = Tab.NAVIGATE in tabs

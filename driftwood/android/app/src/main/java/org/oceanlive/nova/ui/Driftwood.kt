@@ -73,32 +73,46 @@ private class SceneColours(val night: Boolean) {
  * The beach scene (docs/brand-driftwood.md, Shapes and scenery) in the [size]: a sky gradient, a sun with a 25 % halo high
  * on the right, three smooth wave bands and a sand strip along the bottom. Text never goes straight on it: see [GreetingCard].
  */
-fun DrawScope.drawBeachScene(night: Boolean) {
-    val c = SceneColours(night)
-    val w = size.width; val h = size.height
-    drawRect(Brush.verticalGradient(0f to c.sky[0], .6f to c.sky[1], 1f to c.sky[2]))
-    val r = minOf(w, h) * .11f
-    val sun = Offset(w * .8f, h * .24f)
-    drawCircle(c.sun.copy(alpha = .25f), radius = r * 1.6f, center = sun)
-    drawCircle(c.sun, radius = r, center = sun)
+fun DrawScope.drawBeachScene(night: Boolean) = BeachShapes(size, night).draw(this)
+
+/**
+ * The beach scene's colours, gradient and wave paths for one size, made once: [beachScene] keeps them in a
+ * drawWithCache, so a redraw (the card's clock, its texts) doesn't make new paths and tessellate them again.
+ */
+private class BeachShapes(size: Size, night: Boolean) {
+    private val c = SceneColours(night)
+    private val w = size.width
+    private val h = size.height
+    private val sky = Brush.verticalGradient(0f to c.sky[0], .6f to c.sky[1], 1f to c.sky[2])
+    private val r = minOf(w, h) * .11f
+    private val sun = Offset(w * .8f, h * .24f)
+    private val halo = c.sun.copy(alpha = .25f)
     // three wave bands, each filled down to the bottom, then the sand over the last one
-    val bands = listOf(.64f to .045f, .73f to .04f, .82f to .03f)
-    for ((i, band) in bands.withIndex()) {
-        val (top, amp) = band
-        val p = smoothWave(0f, w, h * top, h * amp, 1.6f + .4f * i, .15f * i)
-        p.lineTo(w * 2, h); p.lineTo(-w, h); p.close()
-        drawPath(p, c.waves[i])
+    private val bands = listOf(.64f to .045f, .73f to .04f, .82f to .03f).mapIndexed { i, (top, amp) ->
+        smoothWave(0f, w, h * top, h * amp, 1.6f + .4f * i, .15f * i).apply { lineTo(w * 2, h); lineTo(-w, h); close() }
     }
-    val s = smoothWave(0f, w, h * .91f, h * .018f, 1.2f, .3f)
-    s.lineTo(w * 2, h); s.lineTo(-w, h); s.close()
-    drawPath(s, c.sand)
-    drawRect(c.sandEdge, topLeft = Offset(0f, h * .975f), size = Size(w, h * .025f + 1f))
+    private val sand = smoothWave(0f, w, h * .91f, h * .018f, 1.2f, .3f).apply { lineTo(w * 2, h); lineTo(-w, h); close() }
+
+    fun draw(d: DrawScope) = with(d) {
+        drawRect(sky)
+        drawCircle(halo, radius = r * 1.6f, center = sun)
+        drawCircle(c.sun, radius = r, center = sun)
+        bands.forEachIndexed { i, p -> drawPath(p, c.waves[i]) }
+        drawPath(sand, c.sand)
+        drawRect(c.sandEdge, topLeft = Offset(0f, h * .975f), size = Size(w, h * .025f + 1f))
+    }
+}
+
+/** The beach scene as a background, its shapes made once per size (and day or night). */
+fun Modifier.beachScene(night: Boolean): Modifier = drawWithCache {
+    val shapes = BeachShapes(size, night)
+    onDrawBehind { shapes.draw(this) }
 }
 
 /** The beach scene as a picture of its own (drawn once per size), for a card's background. */
 @Composable
 fun BeachScene(modifier: Modifier = Modifier, night: Boolean = !LocalNovaLook.current.palette.light) {
-    Canvas(modifier) { drawBeachScene(night) }
+    androidx.compose.foundation.layout.Spacer(modifier.beachScene(night))
 }
 
 /**
@@ -111,7 +125,7 @@ fun GreetingCard(modifier: Modifier = Modifier, waves: Dp = 44.dp, content: @Com
     // the scene by the colours actually on screen (Driftwood's night palette is the dark one)
     val night = !LocalNovaLook.current.palette.light
     val shape = rounded(28.dp)
-    Box(modifier.clip(shape).drawWithCache { onDrawBehind { drawBeachScene(night) } }
+    Box(modifier.clip(shape).beachScene(night)
         .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = waves)) {
         Column(Modifier.background(NovaColors.GlassDark, rounded(20.dp)).padding(horizontal = 18.dp, vertical = 12.dp), content = content)
     }

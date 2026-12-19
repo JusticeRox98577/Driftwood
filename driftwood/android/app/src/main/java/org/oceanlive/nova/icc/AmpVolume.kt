@@ -58,4 +58,40 @@ object AmpVolume {
      * sends nothing instead (STREAM_MUSIC doesn't change what is heard on this car).
      */
     fun fallback(bridgeUp: Boolean): Boolean = !bridgeUp
+
+    /** What one volume step did (CarButtonsRunner.volume, logged under CarKeys.TAG). */
+    sealed interface Step {
+        /** The bridge isn't there (every car but the owner's): Android's media volume instead. */
+        data object Android : Step
+        /** Nothing sent ([plan]: not read, at the end, out of range). */
+        data class Shown(val plan: Plan) : Step
+        /** [value] sent and accepted. */
+        data class Sent(val value: Int) : Step
+        /** Sent (or read) but refused or unanswered ([message]): nothing changed, the next step rereads the car. */
+        data class Failed(val message: String) : Step
+    }
+
+    /**
+     * One volume step ([dir]) through [read] (AMP_MAIVOLSETSTS) and [write] (VhalBridge.writeVolume): from [pending]
+     * (the value last sent here, [pendingAgeMs] ago) while fresh, else the car's reading. Android's media volume only
+     * when the bridge isn't there at all ([bridgeUp] false). A bridge that answered the probe but drops this read or
+     * write is a failure shown on the strip, not a silent switch to STREAM_MUSIC (which changes nothing heard here).
+     */
+    fun step(dir: Int, pending: Int?, pendingAgeMs: Long, bridgeUp: Boolean,
+             read: () -> VhalBridge.Result?, write: (Int) -> VhalBridge.Result): Step {
+        if (fallback(bridgeUp)) return Step.Android
+        val fresh = pending != null && pendingAgeMs in 0..CarButtons.PENDING_MS
+        var current: Int? = null
+        if (!fresh) {
+            val r = runCatching(read).getOrNull()
+            if (r is VhalBridge.Result.Err && r.message == VhalBridge.NOT_AVAILABLE) return Step.Failed("bridge not answering")
+            current = reading((r as? VhalBridge.Result.Ok)?.value)
+        }
+        val plan = plan(current, pending, pendingAgeMs, dir)
+        if (plan !is Plan.Send) return Step.Shown(plan)
+        return when (val w = write(plan.value)) {
+            is VhalBridge.Result.Err -> Step.Failed(if (w.message == VhalBridge.NOT_AVAILABLE) "bridge not answering" else w.message)
+            else -> Step.Sent(plan.value)
+        }
+    }
 }

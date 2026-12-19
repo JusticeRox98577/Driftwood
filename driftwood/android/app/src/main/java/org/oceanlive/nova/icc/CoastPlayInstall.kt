@@ -285,15 +285,18 @@ object CoastPlayInstall {
      */
     fun install(context: Context, file: File, rel: org.oceanlive.nova.update.Release, auto: Boolean = false, whyNot: () -> String? = { null }): Outcome {
         val pm = context.packageManager
-        @Suppress("DEPRECATION")
-        val info = pm.getPackageArchiveInfo(file.path, PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNATURES)
+        val info = archiveInfo(pm, file)       // parsed once: a followed download was already read when it came in
         @Suppress("DEPRECATION")
         val certs = info?.signatures?.map { certSha256(it.toByteArray()) }.orEmpty()
         val why = refusal(info?.packageName, CoastPlaySwap.installed(pm))
             ?: buildRefusal(certs, info?.let { versionOf(it) } ?: 0, rel.version, installedVersion(pm), rel.follow)
         if (why != null) {
             rememberRefused(context, rel, why)
-            if (rel.follow) prefs(context).edit().putString(followRefusedPref(rel.target), refusedKey(rel.followKey, why, carState(pm))).apply()
+            if (rel.follow) {
+                val e = prefs(context).edit().putString(followRefusedPref(rel.target), refusedKey(rel.followKey, why, carState(pm)))
+                downloadedSha(context, rel.target, file)?.let { e.putString(followRefusedShaPref(rel.target), refusedKey(it, why, carState(pm))) }
+                e.apply()
+            }
             return Outcome.Refused(why)
         }
         whyNot()?.let { return Outcome.Later(it) }
@@ -302,7 +305,12 @@ object CoastPlayInstall {
         // CoastPlayUsb gives CoastPlay its permissions when Android reports it installed.
         runCatching { org.oceanlive.nova.update.Updater.installWithAndroid(context, file, pkg, auto = auto) }
             .getOrElse { return Outcome.Later("the installer didn't open: ${it.message}") }
-        if (rel.follow) prefs(context).edit().putString(followPref(rel.target), rel.followKey).apply()
+        if (rel.follow) {
+            val e = prefs(context).edit().putString(followPref(rel.target), rel.followKey)
+            // the same file again at the link (a host whose date or tag changes every time) is known by its content
+            downloadedSha(context, rel.target, file)?.let { e.putString(followAskedShaPref(rel.target), "$it|${versionOf(info)}") }
+            e.apply()
+        }
         return Outcome.Asked(pkg)
     }
 
@@ -314,6 +322,109 @@ object CoastPlayInstall {
     private fun followRefusedPref(target: String) = "coastFollowRefused:$target"
     private fun notNewerPref(target: String) = "coastFollowNotNewer:$target"
     private const val FOLLOW_QUIET_MS = 24L * 3600 * 1000
+    /** The download that came in last ("file name|sha256"), the build an install screen was opened for ("sha256|version"),
+     *  a refused one by content ([refusedKey] of its sha256), and when the link was last downloaded (wall clock). */
+    private fun followShaPref(target: String) = "coastFollowSha:$target"
+    private fun followAskedShaPref(target: String) = "coastFollowAskedSha:$target"
+    private fun followRefusedShaPref(target: String) = "coastFollowRefusedSha:$target"
+    private fun followFetchedPref(target: String) = "coastFollowFetchedAt:$target"
+    /** At most one download of a followed link per this long (a link whose headers change on every request looked
+     *  like a new build at every check: a full download and parse each time), unless the owner asked. */
+    const val FOLLOW_MIN_MS = 6L * 3600 * 1000
+
+    /** The download waiting to install, kept across a restart ([waitingRecord]): a followed download lived in memory
+     *  only, so after a restart it was deleted as an orphan and the 6 h gate kept a new one from coming for hours. */
+    private const val WAITING_PREFIX = "coastFollowWaiting:"
+    private fun followWaitingPref(target: String) = WAITING_PREFIX + target
+
+    /** Pure: the saved form of a waiting followed download ("name|length|modified|version|label|followKey"; the key,
+     *  which has '|' in it, last and whole). */
+    fun waitingRecord(name: String, length: Long, modified: Long, version: Long, key: String, label: String): String =
+        "$name|$length|$modified|$version|${label.replace('|', '/')}|$key"
+
+    /** A waiting download as saved: its file name, the link's key for it, its version and label. */
+    data class Waiting(val name: String, val key: String, val version: Long, val label: String)
+
+    /**
+     * Pure: the waiting download saved in [stored] ([waitingRecord]) if it may still be installed: its file is there as
+     * it was saved ([length], [modified] of the file now; length -1 = no file) and it is newer than the installed
+     * CoastPlay ([installed], 0 = none). Otherwise null.
+     */
+    fun restoredWaiting(stored: String?, length: Long, modified: Long, installed: Long): Waiting? {
+        val f = stored?.split('|', limit = 6)?.takeIf { it.size == 6 } ?: return null
+        val len = f[1].toLongOrNull() ?: return null
+        val mod = f[2].toLongOrNull() ?: return null
+        val version = f[3].toLongOrNull() ?: return null
+        if (length < 0 || len != length || mod != modified || version <= installed) return null
+        return Waiting(f[0], f[5], version, f[4])
+    }
+
+    /** Pure: the file name a saved record ([waitingRecord]) keeps from the start-up clean-up of orphaned downloads. */
+    fun waitingName(stored: String?): String? = stored?.substringBefore('|', "")?.takeIf { it.isNotEmpty() }
+
+    /** The followed downloads saved as waiting to install (file names), kept by the Updater's orphan clean-up. */
+    fun keptFollowFiles(context: Context): Set<String> = runCatching {
+        prefs(context).all.filterKeys { it.startsWith(WAITING_PREFIX) }.values.mapNotNull { waitingName(it as? String) }.toSet()
+    }.getOrDefault(emptySet())
+
+    /** What a check of the followed link does: keep the download that waits, nothing (up to date), or download. */
+    enum class FollowStep { KEEP_WAITING, NOTHING, DOWNLOAD }
+
+    /**
+     * Pure: what a check of the followed link does, from the link's [key] now, the download waiting for Park
+     * ([waitingKey], [waitingThere]: its file is there), whether the build at the link needs nothing ([skip]: the one
+     * installed, or refused), a "not newer" answer less than a day ago ([quiet]), and whether a download is due
+     * ([fetchDue], see [followFetchDue]). A gate that holds a new download back never drops the one that waits: a link
+     * whose headers change on every request no longer matches the waiting one's key.
+     */
+    fun followStep(key: String, waitingKey: String?, waitingThere: Boolean, skip: Boolean, quiet: Boolean, fetchDue: Boolean): FollowStep = when {
+        waitingThere && waitingKey == key -> FollowStep.KEEP_WAITING
+        skip -> FollowStep.NOTHING
+        quiet || !fetchDue -> if (waitingThere) FollowStep.KEEP_WAITING else FollowStep.NOTHING
+        else -> FollowStep.DOWNLOAD
+    }
+
+    /** Pure: whether the followed link may be downloaded now: the owner asked ([force]), or [FOLLOW_MIN_MS] since the last download. */
+    fun followFetchDue(nowWall: Long, lastFetchWall: Long, force: Boolean): Boolean =
+        force || lastFetchWall <= 0 || nowWall - lastFetchWall !in 0 until FOLLOW_MIN_MS
+
+    /**
+     * Pure: whether a download with content [sha] is a build already dealt with, so it isn't parsed or offered again:
+     * the one an install screen was opened for ([asked], "sha|version") and CoastPlay has at least that version now
+     * ([installed]), or one refused before with the car as it is now ([refused], see [isRefused]).
+     */
+    fun knownBuild(sha: String, asked: String?, installed: Long, refused: String?, carState: String): Boolean {
+        if (isRefused(sha, refused, carState)) return true
+        val (s, v) = asked?.split('|')?.takeIf { it.size == 2 } ?: return false
+        val version = v.toLongOrNull() ?: return false
+        return s == sha && installed > 0 && installed >= version
+    }
+
+    /** SHA-256 (lower-case hex) of a file, read in 64 KB steps. */
+    fun fileSha256(file: File): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { inp -> val buf = ByteArray(64 * 1024); while (true) { val n = inp.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** The sha256 of [file] if it is the download that came in last for [target] (recorded by [fetchFollowed]). */
+    private fun downloadedSha(context: Context, target: String, file: File): String? =
+        prefs(context).getString(followShaPref(target), null)?.split('|')?.takeIf { it.size == 2 && it[0] == file.name }?.get(1)
+
+    /** The last archive parsed ("path|length|modified" and what Android read from it): an install reads it from here. */
+    @Volatile private var parsed: Pair<String, PackageInfo?>? = null
+    private fun fileId(f: File) = "${f.path}|${f.length()}|${f.lastModified()}"
+
+    /** Android's reading of an APK (packageName, version, signatures, permissions): heavy on the head unit (the whole
+     *  archive is read and verified), so a file is parsed once and the result kept for its install. */
+    @Suppress("DEPRECATION")
+    private fun archiveInfo(pm: PackageManager, file: File): PackageInfo? {
+        val id = fileId(file)
+        parsed?.takeIf { it.first == id }?.let { return it.second }
+        val info = pm.getPackageArchiveInfo(file.path, PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNATURES)
+        parsed = id to info
+        return info
+    }
 
     /** Pure: SHA-256 (lower-case hex, no colons) of a certificate's encoded bytes. */
     fun certSha256(encoded: ByteArray): String =
@@ -365,17 +476,28 @@ object CoastPlayInstall {
         job: (() -> org.oceanlive.nova.update.InstallBoard.Handle)? = null,
         cancelled: () -> Boolean = { false },
         conn: (java.net.HttpURLConnection?) -> Unit = {},
+        force: Boolean = false,
     ): Pair<org.oceanlive.nova.update.Release, File>? {
         val head = open(rel.url, "HEAD")
         val key = followKey(head.getHeaderField("Last-Modified"), head.contentLengthLong, head.getHeaderField("ETag"))
         head.disconnect()
-        // already downloaded and waiting for Park: keep that one
-        if (waiting != null && waiting.first.followKey == key && waiting.second.exists()) return waiting
         val p = prefs(context)
-        if (skipFollowed(key, p.getString(followPref(rel.target), null), p.getString(followRefusedPref(rel.target), null),
-                installedVersion(context.packageManager), carState(context.packageManager))) return null
-        // a host whose date or tag changes for the same file: after a "not newer" answer, look again a day later at most
-        if (System.currentTimeMillis() - p.getLong(notNewerPref(rel.target), 0) in 0 until FOLLOW_QUIET_MS) return null
+        val installedNow = installedVersion(context.packageManager)
+        // the download waiting for Park: in memory, or (after a restart) the one saved for it
+        val held = waiting?.takeIf { it.second.exists() } ?: restoreWaiting(context, rel, dir, installedNow)
+        val now = System.currentTimeMillis()
+        val step = followStep(key, held?.first?.followKey, held != null,
+            skip = skipFollowed(key, p.getString(followPref(rel.target), null), p.getString(followRefusedPref(rel.target), null),
+                installedNow, carState(context.packageManager)),
+            // a host whose date or tag changes for the same file: after a "not newer" answer, look again a day later at most
+            quiet = now - p.getLong(notNewerPref(rel.target), 0) in 0 until FOLLOW_QUIET_MS,
+            // a "new" build at every look (headers that change on every request): one download per FOLLOW_MIN_MS at most
+            fetchDue = followFetchDue(now, p.getLong(followFetchedPref(rel.target), 0), force))
+        when (step) {
+            FollowStep.KEEP_WAITING -> return held
+            FollowStep.NOTHING -> { forgetWaiting(context, rel.target); return null }   // the caller deletes what waited
+            FollowStep.DOWNLOAD -> {}
+        }
         // one file per build at the link, so a newer download never replaces one an install is reading
         val file = File(dir, "${rel.target}-follow-${Integer.toHexString(key.hashCode())}.apk")
         val c = open(rel.url, "GET")
@@ -397,10 +519,20 @@ object CoastPlayInstall {
             } }
         } catch (e: Exception) { tmp.delete(); throw e } finally { conn(null) }
         if (!tmp.renameTo(file)) error("can't keep the download")
+        p.edit().putLong(followFetchedPref(rel.target), System.currentTimeMillis()).apply()
         card?.verifying()
         val pm = context.packageManager
-        @Suppress("DEPRECATION")
-        val info = pm.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNATURES)
+        // the same content as a build already dealt with (offered, refused): not parsed or offered again
+        val sha = fileSha256(file)
+        p.edit().putString(followShaPref(rel.target), "${file.name}|$sha").apply()
+        if (knownBuild(sha, p.getString(followAskedShaPref(rel.target), null), installedVersion(pm),
+                p.getString(followRefusedShaPref(rel.target), null), carState(pm))) {
+            file.delete()
+            android.util.Log.i("CoastPlayInstall", "followed link: the same build as before, nothing new")
+            card?.done("Up to date ✓")
+            return null
+        }
+        val info = archiveInfo(pm, file)
         val why = refusal(info?.packageName, CoastPlaySwap.installed(pm))
             ?: followRefusal(info!!, rel.signer, installedVersion(pm))
         if (why != null) {
@@ -408,14 +540,33 @@ object CoastPlayInstall {
             if (why.contains("isn't newer")) prefs(context).edit().putLong(notNewerPref(rel.target), System.currentTimeMillis()).apply()
             // the same file again later is the same answer while the car has the same CoastPlay: remember it, so it
             // isn't downloaded every check
-            prefs(context).edit().putString(followRefusedPref(rel.target), refusedKey(key, why, carState(pm))).apply()
+            prefs(context).edit().putString(followRefusedPref(rel.target), refusedKey(key, why, carState(pm)))
+                .putString(followRefusedShaPref(rel.target), refusedKey(sha, why, carState(pm))).apply()
             android.util.Log.i("CoastPlayInstall", "followed link: $why")
             // not newer: nothing to do, not a failure; anything else won't change on a Retry (no Retry button)
             if (why.contains("isn't newer")) card?.done("Up to date ✓") else card?.fail(why)
             return null
         }
         val v = versionOf(info!!)
-        return rel.copy(version = v, label = info.versionName ?: v.toString(), size = file.length(), followKey = key) to file
+        val label = info.versionName ?: v.toString()
+        // kept across a restart: the next check uses it again instead of the clean-up deleting it
+        p.edit().putString(followWaitingPref(rel.target), waitingRecord(file.name, file.length(), file.lastModified(), v, key, label)).apply()
+        return rel.copy(version = v, label = label, size = file.length(), followKey = key) to file
+    }
+
+    /** The waiting download saved before a restart ([waitingRecord]), if its file is there and still newer than
+     *  [installed]; a saved one that may not be installed any more is deleted. */
+    private fun restoreWaiting(context: Context, rel: org.oceanlive.nova.update.Release, dir: File, installed: Long): Pair<org.oceanlive.nova.update.Release, File>? {
+        val stored = prefs(context).getString(followWaitingPref(rel.target), null) ?: return null
+        val file = waitingName(stored)?.let { File(dir, it) }
+        val w = restoredWaiting(stored, if (file?.exists() == true) file.length() else -1, file?.lastModified() ?: 0, installed)
+        if (w == null || file == null) { file?.delete(); forgetWaiting(context, rel.target); return null }
+        return rel.copy(version = w.version, label = w.label, size = file.length(), followKey = w.key) to file
+    }
+
+    /** Nothing waits for [target] any more (installed, dropped, up to date). */
+    fun forgetWaiting(context: Context, target: String) {
+        prefs(context).edit().remove(followWaitingPref(target)).apply()
     }
 
     /** An https connection that follows redirects only to https. */

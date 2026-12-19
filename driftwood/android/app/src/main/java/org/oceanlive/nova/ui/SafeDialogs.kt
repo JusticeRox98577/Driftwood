@@ -20,14 +20,17 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogWindowProvider
 
 /**
  * Dialogs that can never crash Driftwood.
@@ -80,7 +83,7 @@ fun NovaAlertDialog(
     text: (@Composable () -> Unit)? = null,
 ) {
     if (dialogsAllowed()) {
-        AlertDialog(onDismissRequest = onDismissRequest, confirmButton = confirmButton, modifier = modifier,
+        AlertDialog(onDismissRequest = onDismissRequest, confirmButton = { CarKeysInDialog(); confirmButton() }, modifier = modifier,
             dismissButton = dismissButton, title = title, text = text)
     } else {
         InlineCard(modifier) {
@@ -99,8 +102,23 @@ fun NovaAlertDialog(
 /** Compose's Dialog in an activity; its content inline in an overlay window. */
 @Composable
 fun NovaDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
-    if (dialogsAllowed()) Dialog(onDismissRequest = onDismissRequest, content = content)
+    if (dialogsAllowed()) Dialog(onDismissRequest = onDismissRequest) { CarKeysInDialog(); content() }
     else Box(Modifier.padding(vertical = 8.dp).heightIn(max = 620.dp)) { content() }
+}
+
+/**
+ * Called inside a dialog window's content: that window holds focus while open, so the car's keys (287/288, the volume
+ * roller) reach it and not MainActivity.dispatchKeyEvent. Routes them through CarButtonsRunner first (icc/CarKeyFrame.kt).
+ */
+@Composable
+private fun CarKeysInDialog() {
+    if (LocalInspectionMode.current) return
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val w = (view as? DialogWindowProvider)?.window ?: (view.parent as? DialogWindowProvider)?.window
+        org.oceanlive.nova.icc.CarKeyFrame.routeDialog(w, view.context, "dialog")
+        onDispose { }
+    }
 }
 
 /** Material's DropdownMenu (a popup window) in an activity; the items as an inline list in an overlay window. */

@@ -51,4 +51,31 @@ class UpdaterJobsTest {
         assertFalse(isUpdaterJob("store:org.fdroid.fdroid"))
         assertFalse(isUpdaterJob("file:picking"))
     }
+
+    @Test fun orphanedFollowedDownloadsAreCleanedUp() {
+        val old = 10 * 60_000L
+        assertTrue(orphanFollowed("coastplay-icc-follow-1a2b3c.apk", old, held = false))
+        assertTrue(orphanFollowed("coastplay-icc-follow-1a2b3c.apk.part", old, held = false))
+        assertFalse(orphanFollowed("coastplay-icc-follow-1a2b3c.apk", old, held = true))     // another Updater has it ready
+        assertFalse(orphanFollowed("coastplay-icc-follow-1a2b3c.apk", 30_000, held = false)) // being written now
+        assertFalse(orphanFollowed("coastplay-icc-120", old, held = false))                  // a release download: kept as before
+        assertFalse(orphanFollowed("app-icc-126", old, held = false))
+    }
+
+    @Test fun theNextCheckSurvivesARestart() {
+        val h = 3_600_000L
+        assertEquals(5_000L + 2 * h, restoredCheckAt(storedWall = 100 * h, nowWall = 98 * h, nowElapsed = 5_000L))
+        assertNull(restoredCheckAt(0, 98 * h, 5_000))            // nothing kept (or something was waiting to install)
+        assertNull(restoredCheckAt(97 * h, 98 * h, 5_000))       // already due
+        assertNull(restoredCheckAt(120 * h, 98 * h, 5_000))      // a wall clock that's off: check as usual
+    }
+
+    @Test fun eachUpdaterKeepsItsOwnNextCheck() {
+        // AppUpdates' Updater (app, CoastPlay) and NovaService's (box firmware) don't share one key any more
+        assertTrue(nextCheckKey("app") != nextCheckKey("box"))
+        // nothing waiting anywhere in the process: the next check is kept; anything waiting: 0 (check soon after a restart)
+        assertEquals(1_000L + 6 * 3_600_000L, keptNextCheck(anyWaiting = false, nowWall = 1_000L, delay = 6 * 3_600_000L))
+        assertEquals(0L, keptNextCheck(anyWaiting = true, nowWall = 1_000L, delay = 6 * 3_600_000L))
+        assertNull(restoredCheckAt(keptNextCheck(true, 1_000L, 6 * 3_600_000L), 2_000L, 5_000L))
+    }
 }

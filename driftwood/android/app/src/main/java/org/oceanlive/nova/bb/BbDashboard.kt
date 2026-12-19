@@ -416,6 +416,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     /** Dialogs: in the driving overlay (no activity) they become overlay windows of Nova's accessibility service. */
     private fun fixDialog(d: android.app.Dialog) {
         dialogs.add(d)
+        // an open dialog holds focus (in MainActivity too): the car's keys reach it, not MainActivity (icc/CarKeyFrame.kt)
+        org.oceanlive.nova.icc.CarKeyFrame.routeDialog(d.window, this, "dashboard dialog")
         if (activity != null) return
         val svc = generateSequence(baseContext) { (it as? android.content.ContextWrapper)?.baseContext }.firstOrNull { it is android.accessibilityservice.AccessibilityService }
         d.window?.setType(if (svc != null) android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)

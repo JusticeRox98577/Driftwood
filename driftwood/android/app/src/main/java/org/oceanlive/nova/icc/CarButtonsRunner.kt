@@ -100,26 +100,30 @@ object CarButtonsRunner {
      * Driftwood took it: only codes mapped to an action (CarKeys.decide); everything else goes on untouched, and with
      * the car buttons switched off nothing is taken.
      */
-    fun onKey(context: Context, code: Int, down: Boolean, repeatCount: Int): Boolean {
+    fun onKey(context: Context, code: Int, down: Boolean, repeatCount: Int, where: String = context.javaClass.simpleName): Boolean {
         val c = context.applicationContext
         if (app == null) app = c
         if (down && repeatCount == 0) seenState.value = CarKeys.Seen.Key(code)
-        val pick = keyLatch.on(code, down, repeatCount) {
-            if (!enabled(c)) return@on CarKeys.Pick.PASS
-            val cfg = keys ?: loadKeys(c)
-            val inApp = org.oceanlive.nova.bb.InApp
-            val toInApp = runCatching { CarButtons.mediaToInApp(inApp.mode != org.oceanlive.nova.bb.InApp.EXTERNAL, inApp.playing) }.getOrDefault(false)
-            val d = CarKeys.decide(code, cfg, toInApp)
-            if (d == CarKeys.Decision.PASS) CarKeys.Pick.PASS else CarKeys.Pick(d, cfg.action(code))
-        }
-        val a = pick.action ?: return false
-        if (!pick.taken) return false
-        if (CarKeys.acts(down, repeatCount, a)) fireAction(c, CarKeys.label(code), a, repeatCount > 0)
-        return true
+        return keyPath(c).on(where, code, down, repeatCount)
     }
 
-    /** Each held key's choice from its first down to its up (CarKeys.Latch). */
-    private val keyLatch = CarKeys.Latch()
+    /** Debug lines of the key path and the volume steps (adb logcat -s CarKeys). */
+    internal fun keyLog(m: String) { runCatching { android.util.Log.d(CarKeys.TAG, m) } }
+
+    /** Each held key's choice from its first down to its up, and the stages after it (CarKeys.Path). */
+    @Volatile private var path: CarKeys.Path? = null
+    private fun keyPath(c: Context): CarKeys.Path = path ?: synchronized(this) {
+        path ?: CarKeys.Path(
+            enabled = { enabled(c) },
+            config = { keys ?: loadKeys(c) },
+            mediaToInApp = {
+                val inApp = org.oceanlive.nova.bb.InApp
+                CarButtons.mediaToInApp(inApp.mode != org.oceanlive.nova.bb.InApp.EXTERNAL, inApp.playing)
+            },
+            log = ::keyLog,
+            fire = { code, a, repeat -> fireAction(c, CarKeys.label(code), a, repeat) },
+        ).also { path = it }
+    }
 
     /** Starts the poller (once; NovaService on the ICC). */
     @Synchronized fun start(context: Context) {
@@ -256,34 +260,27 @@ object CarButtonsRunner {
      */
     fun volume(dir: Int, repeat: Boolean = false, done: (Int?, Int?) -> Unit = { _, _ -> }) = climateTask(repeat) {
         val c = app
-        if (AmpVolume.fallback(VhalBridge.available())) { androidVolume(c, dir, done); return@climateTask }
         val now = SystemClock.elapsedRealtime()
-        val pending = pendingVol
-        val fresh = pending != null && now - pendingVolAt in 0..CarButtons.PENDING_MS
-        var current: Int? = null
-        if (!fresh) {
-            val r = runCatching { VhalBridge.read(AmpVolume.STATUS) }.getOrNull()
-            if (r is VhalBridge.Result.Err && r.message == VhalBridge.NOT_AVAILABLE) { androidVolume(c, dir, done); return@climateTask }
-            current = AmpVolume.reading((r as? VhalBridge.Result.Ok)?.value)
-        }
-        val plan = AmpVolume.plan(current, pending, now - pendingVolAt, dir)
-        if (plan !is AmpVolume.Plan.Send) {
-            ClimateOverlay.flash(AmpVolume.note(plan), c, refresh = !repeat)
-            done((plan as? AmpVolume.Plan.AtEnd)?.level ?: (plan as? AmpVolume.Plan.OutOfRange)?.level, AmpVolume.MAX)
-            return@climateTask
-        }
-        val r = VhalBridge.writeVolume(plan.value)
-        when {
-            r is VhalBridge.Result.Err && r.message == VhalBridge.NOT_AVAILABLE -> { pendingVol = null; androidVolume(c, dir, done) }
-            r is VhalBridge.Result.Err -> {
+        val up = VhalBridge.available()
+        val step = AmpVolume.step(dir, pendingVol, now - pendingVolAt, up,
+            read = { VhalBridge.read(AmpVolume.STATUS) }, write = { VhalBridge.writeVolume(it) })
+        keyLog("volume ${if (dir > 0) "+1" else "-1"}${if (repeat) " (repeat)" else ""}: bridge ${if (up) "up" else "not answering"} -> $step")
+        when (step) {
+            AmpVolume.Step.Android -> { pendingVol = null; androidVolume(c, dir, done) }
+            is AmpVolume.Step.Shown -> {
+                val plan = step.plan
+                ClimateOverlay.flash(AmpVolume.note(plan), c, refresh = !repeat)
+                done((plan as? AmpVolume.Plan.AtEnd)?.level ?: (plan as? AmpVolume.Plan.OutOfRange)?.level, AmpVolume.MAX)
+            }
+            is AmpVolume.Step.Failed -> {
                 pendingVol = null                      // the next step rereads the car
-                ClimateOverlay.flash("Volume: ${r.message}", c, refresh = !repeat)
+                ClimateOverlay.flash("Volume: ${step.message}", c, refresh = !repeat)
                 done(null, AmpVolume.MAX)
             }
-            else -> {
-                pendingVol = plan.value; pendingVolAt = now
-                ClimateOverlay.flash(AmpVolume.note(plan), c, refresh = !repeat)
-                done(plan.value, AmpVolume.MAX)
+            is AmpVolume.Step.Sent -> {
+                pendingVol = step.value; pendingVolAt = now
+                ClimateOverlay.flash(AmpVolume.note(AmpVolume.Plan.Send(step.value)), c, refresh = !repeat)
+                done(step.value, AmpVolume.MAX)
             }
         }
     }
@@ -339,14 +336,14 @@ object CarButtonsRunner {
     private fun climateTask(repeat: Boolean = false, job: () -> Unit) {
         while (true) {
             val n = queued.get()
-            if (!CarButtons.admit(n, repeat)) return
+            if (!CarButtons.admit(n, repeat)) { keyLog("dropped: ${if (repeat) "a repeat" else "a press"} while $n change(s) in flight"); return }
             if (queued.compareAndSet(n, n + 1)) break
         }
         val at = SystemClock.elapsedRealtime()
         try {
             climate.execute {
-                try { if (!CarButtons.stale(at, SystemClock.elapsedRealtime(), repeat)) job() }
-                catch (_: Throwable) {}
+                try { if (!CarButtons.stale(at, SystemClock.elapsedRealtime(), repeat)) job() else keyLog("dropped: a stale repeat") }
+                catch (e: Throwable) { keyLog("change failed: $e") }
                 finally { queued.decrementAndGet() }
             }
         } catch (e: Throwable) { queued.decrementAndGet() }

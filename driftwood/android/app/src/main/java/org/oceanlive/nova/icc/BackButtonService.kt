@@ -125,6 +125,8 @@ class BackButtonService : AccessibilityService() {
         org.oceanlive.nova.CarSource.init(this)   // the floating Nova can start the process before MainActivity
         running = java.lang.ref.WeakReference(this)
         DriveLog.init(this)
+        org.oceanlive.nova.LaunchRaceGuard.ensure()
+        DriveLog.add("Launch race net: ${org.oceanlive.nova.LaunchRaceGuard.status}")
         DriveLog.add("Nova buttons service started")
         DriveOverlay.needsActivity = { main.post { pauseAlwaysForActivity() } }
         NovaLaunch.refreshHome(this)   // who the default home is, read before the first window change (off the main thread)

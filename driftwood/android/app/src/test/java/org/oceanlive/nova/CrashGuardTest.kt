@@ -118,4 +118,63 @@ class CrashGuardTest {
         assertFalse(LaunchRace.wanted(25, robolectric = false))
         assertFalse(LaunchRace.wanted(28, robolectric = true))
     }
+
+    /** A stand-in for the main thread's handler: its handleMessage, counted, throwing what it's given. */
+    private class FakeHandler(val fail: RuntimeException? = null) {
+        var handled = 0
+        fun handleMessage(msg: Int) { handled++; fail?.let { throw it } }
+    }
+
+    private val race = IllegalArgumentException("reportSizeConfigurations: ActivityRecord not found for: Token{2b1 ActivityRecord{x u0 org.oceanlive.nova/.ui.MainActivity}}").apply {
+        stackTrace = arrayOf(
+            StackTraceElement("android.os.Parcel", "readException", "Parcel.java", 1946),
+            StackTraceElement("android.app.IActivityManager\$Stub\$Proxy", "reportSizeConfigurations", "IActivityManager.java", 9000),
+            StackTraceElement("android.app.ActivityThread", "reportSizeConfigurations", "ActivityThread.java", 2950),
+            StackTraceElement("android.app.ActivityThread", "handleLaunchActivity", "ActivityThread.java", 2860))
+    }
+
+    @Test fun netRunsTheHandlerInsideTheTryAndSwallowsTheRace() {
+        val h = FakeHandler(race)
+        val skipped = ArrayList<Throwable>()
+        // handled (true): the handler's own handleMessage never runs again outside the try
+        assertTrue(LaunchRace.dispatch(100, null, h::handleMessage) { skipped += it })
+        assertEquals(1, h.handled)
+        assertEquals(listOf<Throwable>(race), skipped)
+    }
+
+    @Test fun netPassesOrdinaryMessagesAndOtherCrashesThrough() {
+        val ok = FakeHandler()
+        assertTrue(LaunchRace.dispatch(1, null, ok::handleMessage) { throw AssertionError("nothing to skip") })
+        assertEquals(1, ok.handled)
+        val other = IllegalArgumentException("something else")
+        val bad = FakeHandler(other)
+        val thrown = runCatching { LaunchRace.dispatch(1, null, bad::handleMessage) {} }.exceptionOrNull()
+        assertTrue(thrown === other)
+        val npe = FakeHandler(NullPointerException("x"))
+        assertTrue(runCatching { LaunchRace.dispatch(1, null, npe::handleMessage) {} }.exceptionOrNull() is NullPointerException)
+    }
+
+    @Test fun netAsksTheEarlierCallbackFirst() {
+        val h = FakeHandler()
+        // it took the message: the handler isn't asked
+        assertTrue(LaunchRace.dispatch(7, { true }, h::handleMessage) {})
+        assertEquals(0, h.handled)
+        // it didn't: the handler runs (inside the try)
+        val raced = FakeHandler(race)
+        assertTrue(LaunchRace.dispatch(7, { false }, raced::handleMessage) {})
+        assertEquals(1, raced.handled)
+    }
+
+    @Test fun aBrokenSkipLogNeverEndsTheApp() {
+        assertTrue(LaunchRace.dispatch(1, null, FakeHandler(race)::handleMessage) { throw IllegalStateException("log failed") })
+    }
+
+    @Test fun crashHandlerResumesTheMainLoopOnlyForTheRace() {
+        assertTrue(LaunchRace.mayResume(mainThread = true, e = race, resumed = 0, sdk = 27))
+        assertTrue(LaunchRace.mayResume(true, RuntimeException("wrapped", race), 0, 27))
+        assertFalse(LaunchRace.mayResume(false, race, 0, 27))                     // another thread: crashes as before
+        assertFalse(LaunchRace.mayResume(true, IllegalArgumentException("x"), 0, 27))
+        assertFalse(LaunchRace.mayResume(true, race, 0, 29))                      // fixed in Android 10
+        assertFalse(LaunchRace.mayResume(true, race, LaunchRace.MAX_RESUMES, 27)) // never an endless loop
+    }
 }

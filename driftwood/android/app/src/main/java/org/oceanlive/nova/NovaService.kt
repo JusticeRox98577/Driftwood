@@ -78,6 +78,14 @@ class NovaService : Service() {
         // Off by default (nothing read or sent then); ICC only; only through VhalBridge.writeClimate.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.AutoSeatHeatRunner.atServiceStart(this) }
+        // Settings, Car buttons, "Button lights": the floating buttons' backlight level (icc/ButtonLightsRunner.kt), on
+        // by default at 255; once the bridge answers, on change, after sleep and every 5 min. ICC only; never Demo.
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.ButtonLightsRunner.start(this) }
+        // Settings, Car buttons, "Ambient lighting": the cabin's ambient lamps (icc/AmbientLightRunner.kt), on by default
+        // at brightness 4 (0..15); sent and read back like the button lights. ICC only; never Demo.
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.AmbientLightRunner.start(this) }
         // None of these is needed for the first screen: they start once it is drawn and the main thread is idle
         // (perf/Perf.kt; at most 15 s after the process started when Nova's window isn't drawn).
         val svc = this
@@ -98,6 +106,8 @@ class NovaService : Service() {
         org.oceanlive.nova.icc.CoastPlayUsb.stop(this)
         org.oceanlive.nova.icc.ReverseAuto.stop(this)
         runCatching { org.oceanlive.nova.icc.CarButtonsRunner.stop() }
+        runCatching { org.oceanlive.nova.icc.ButtonLightsRunner.stop() }
+        runCatching { org.oceanlive.nova.icc.AmbientLightRunner.stop() }
         loop?.interrupt()
         Hub.sink = null
         super.onDestroy()
@@ -218,7 +228,7 @@ class NovaService : Service() {
         val dev = DevAccess(this) { tokens -> events.offer(Event.Cmd(Command.Tokens(tokens))) }
         var lastDevTick = 0L
         var lastUpdateTick = 0L
-        val updater = org.oceanlive.nova.update.Updater(this) { target, image ->
+        val updater = org.oceanlive.nova.update.Updater(this, role = "box") { target, image ->
             events.offer(Event.Cmd(Command.Flash(target, image)))
         }
         lateinit var session: Session

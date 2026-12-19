@@ -223,6 +223,59 @@ object VhalBridge {
         /** Pure: the set command for an allowed volume (a global INT: no area). */
         fun volumeCommand(value: Int): String = "SETI ${VhalProps.byName.getValue(VOLUME_SET).id} $value"
 
+        // ---- the floating buttons' backlight (any gear: interior illumination; icc/ButtonLights.kt) ----
+
+        /**
+         * The floating buttons' backlight level: ICC_BACKGNDBRILVL (557843853, INT). Fisker's launcher used to send it;
+         * with that launcher hidden the buttons stayed dark. Confirmed in the owner's car: SETI 255 lit them (the owner
+         * wants 255 kept). The BCM's confirmation (BCM_BACKGNDBRILVL_CFM) read 0 whatever was sent: no readback.
+         */
+        const val BACKLIGHT_SET = "FISKER_BUS1_ICC_BACKGNDBRILVL"
+        val BACKLIGHT_RANGE = 0..255
+
+        /** Pure: null when the backlight level may be set to [value] now (any gear), otherwise why not. */
+        fun checkBacklight(value: Int, demo: Boolean): String? = when {
+            demo -> "not in Demo"
+            value !in BACKLIGHT_RANGE -> "backlight $value out of range (${BACKLIGHT_RANGE.first}..${BACKLIGHT_RANGE.last})"
+            !writable(VhalProps.byName.getValue(BACKLIGHT_SET)) -> "not a head-unit command"
+            else -> null
+        }
+
+        /** Pure: the set command for an allowed backlight level (a global INT: no area). */
+        fun backlightCommand(value: Int): String = "SETI ${VhalProps.byName.getValue(BACKLIGHT_SET).id} $value"
+
+        // ---- the cabin's ambient lighting (any gear: interior illumination; icc/AmbientLight.kt) ----
+
+        /**
+         * Ambient lighting: ICC_SETATMLAMPBRI (557843819, INT) then ICC_ATMLAMPOPENCMD (557843822, INT) = 1 turns it on,
+         * confirmed in the owner's car with Fisker's launcher hidden; the overhead console reports OHC_FCTCRTSTS
+         * (557842827) 1 when on and OHC_CRTBRI (557842835) the applied brightness. The brightness field is 4 bits (0..15
+         * read back exactly; 31 -> 15, 50 -> 2, 100 -> 4): only [AMBIENT_BRI_RANGE] is sent, and the open command only
+         * [AMBIENT_OPEN_VALUES] (never 0: untested), on every write path.
+         */
+        const val AMBIENT_BRI_SET = "FISKER_BUS1_ICC_SETATMLAMPBRI"
+        const val AMBIENT_OPEN_CMD = "FISKER_BUS1_ICC_ATMLAMPOPENCMD"
+        const val AMBIENT_STATUS = "FISKER_BUS1_OHC_FCTCRTSTS"
+        const val AMBIENT_BRI_STATUS = "FISKER_BUS1_OHC_CRTBRI"
+        val AMBIENT_BRI_RANGE = 0..15
+        val AMBIENT_OPEN_VALUES = setOf(1)
+
+        /** Pure: null when ambient lighting may be switched on at [brightness] now (any gear), otherwise why not. */
+        fun checkAmbient(brightness: Int, demo: Boolean): String? = when {
+            demo -> "not in Demo"
+            brightness !in AMBIENT_BRI_RANGE ->
+                "ambient brightness $brightness out of range (${AMBIENT_BRI_RANGE.first}..${AMBIENT_BRI_RANGE.last})"
+            !writable(VhalProps.byName.getValue(AMBIENT_BRI_SET)) || !writable(VhalProps.byName.getValue(AMBIENT_OPEN_CMD)) ->
+                "not a head-unit command"
+            else -> null
+        }
+
+        /** Pure: the two set commands for an allowed brightness, in order: the brightness first, then open = 1. */
+        fun ambientCommands(brightness: Int): List<String> = listOf(
+            "SETI ${VhalProps.byName.getValue(AMBIENT_BRI_SET).id} $brightness",
+            "SETI ${VhalProps.byName.getValue(AMBIENT_OPEN_CMD).id} ${AMBIENT_OPEN_VALUES.single()}",
+        )
+
         // ---- charging and the tire pressure reset (icc/ChargeTire.kt; candidates, not yet tested in the car) ----
 
         /** AC charge current limit request, in whole amps (encoding not confirmed on the car). Park only. */
@@ -235,13 +288,15 @@ object VhalBridge {
         const val TPMS_RESET = "FISKER_BUS1_ICC_ITPMSRESETSIG"
 
         /** Head-unit commands whose whole-number values are bounded tighter than 0..65535, on every write path. */
-        val RANGES: Map<String, IntRange> = mapOf(VOLUME_SET to VOLUME_RANGE, CHARGE_RATE_SET to CHARGE_RATE_RANGE)
+        val RANGES: Map<String, IntRange> = mapOf(VOLUME_SET to VOLUME_RANGE, CHARGE_RATE_SET to CHARGE_RATE_RANGE, BACKLIGHT_SET to BACKLIGHT_RANGE,
+            AMBIENT_BRI_SET to AMBIENT_BRI_RANGE)
 
         val EXACT: Map<String, Set<String>> = mapOf(
             "FISKER_BUS1_ICC_CID_TARGET_POSITION" to setOf("0.0", "90.0"),
             "FISKER_BUS1_ICC_CID_COMMAND_VALID" to setOf("1"),
             CHARGE_LIMIT_SET to CHARGE_LIMIT_VALUES,
             TPMS_RESET to setOf("0", "1"),
+            AMBIENT_OPEN_CMD to AMBIENT_OPEN_VALUES.map { it.toString() }.toSet(),
         )
 
         /**
@@ -820,6 +875,53 @@ object VhalBridge {
         if (!available()) return Result.Err(NOT_AVAILABLE)
         val r = send(WriteRules.volumeCommand(value))
         log("volume=$value -> ${r.text()}")
+        r
+    }
+
+    /**
+     * Sets the floating buttons' backlight ([WriteRules.BACKLIGHT_SET]) to [value]: a single SETI, as confirmed in the
+     * owner's car. Any gear (interior illumination); never in Demo, never on the main thread, only
+     * [WriteRules.BACKLIGHT_RANGE] ([WriteRules.checkBacklight]). Each one is logged. Sent by icc/ButtonLightsRunner.kt.
+     */
+    fun writeBacklight(value: Int): Result = synchronized(writeLock) {
+        val why = WriteRules.checkBacklight(value, demo())
+        if (why != null) {
+            logOnce("backlight:$why", "backlight refused: $value: $why")
+            return Result.Err("refused: $why")
+        }
+        if (onMainThread()) {
+            logOnce("main-write", "write refused on the main thread (backlight)")
+            return Result.Err("not on the main thread")
+        }
+        if (!available()) return Result.Err(NOT_AVAILABLE)
+        val r = send(WriteRules.backlightCommand(value))
+        log("backlight=$value -> ${r.text()}")
+        r
+    }
+
+    /**
+     * Switches the cabin's ambient lighting on at [brightness]: SETI [WriteRules.AMBIENT_BRI_SET] then SETI
+     * [WriteRules.AMBIENT_OPEN_CMD] 1, as confirmed in the owner's car (the open command only if the brightness went
+     * through). Any gear (interior illumination); never in Demo, never on the main thread, only
+     * [WriteRules.AMBIENT_BRI_RANGE] ([WriteRules.checkAmbient]). Each one is logged. Sent by icc/AmbientLightRunner.kt.
+     */
+    fun writeAmbient(brightness: Int): Result = synchronized(writeLock) {
+        val why = WriteRules.checkAmbient(brightness, demo())
+        if (why != null) {
+            logOnce("ambient:$why", "ambient refused: $brightness: $why")
+            return Result.Err("refused: $why")
+        }
+        if (onMainThread()) {
+            logOnce("main-write", "write refused on the main thread (ambient)")
+            return Result.Err("not on the main thread")
+        }
+        if (!available()) return Result.Err(NOT_AVAILABLE)
+        var r: Result = Result.Ok(null)
+        for (cmd in WriteRules.ambientCommands(brightness)) {
+            r = send(cmd)
+            if (r is Result.Err) break
+        }
+        log("ambient brightness=$brightness open=1 -> ${r.text()}")
         r
     }
 

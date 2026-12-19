@@ -45,6 +45,8 @@ import org.oceanlive.nova.ui.NovaTheme
  */
 object DriveOverlay {
     private var view: ComposeView? = null
+    /** The window's root around [view]: the car's keys go through it (CarKeyFrame: this window has no activity). */
+    private var frame: CarKeyFrame? = null
     private var owner: Owner? = null
     /** What the last overlay had on screen (its rememberSaveable state: scroll spots, a Settings page, typed text), so
      *  one shown again soon after a hide comes back the same, not on Home. Only for [RESTORE_MS] (see [restoreAge]). */
@@ -58,6 +60,13 @@ object DriveOverlay {
     /** Pure: whether state kept [ageMs] ago is still given to a new overlay: later (another drive, hours on) it starts fresh. */
     fun restoreAge(ageMs: Long): Boolean = ageMs in 0..RESTORE_MS
     val showing get() = view != null
+    private val showingState = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /**
+     * Whether the floating Nova is up, for MainActivity: the overlay is opaque and full screen, so while it is up over
+     * the activity (always on top), the activity shows nothing of its own instead of running a second, hidden copy of
+     * every screen (twice the main thread and drawing work on the head unit's slow CPU).
+     */
+    val showingFlow: kotlinx.coroutines.flow.StateFlow<Boolean> get() = showingState
 
     fun enabled(context: Context) = context.getSharedPreferences("nova", Context.MODE_PRIVATE).getBoolean("driveOverlay", true)
     fun setEnabled(context: Context, on: Boolean) =
@@ -224,8 +233,11 @@ object DriveOverlay {
             // the keyboard shrinks the window, so the field being typed in stays above it (NovaApp pads by the insets)
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
-        runCatching { wm.addView(v, lp) }.onSuccess {
+        val f = CarKeyFrame(ctx, "drive overlay").apply { addView(v) }
+        runCatching { wm.addView(f, lp) }.onSuccess {
             view = v
+            frame = f
+            showingState.value = true
             o.resume()
             raise()                                                  // floating buttons back on top
         }.onFailure { owner = null; DriveLog.lastOverlayError = it.javaClass.simpleName + ": " + it.message }
@@ -240,12 +252,15 @@ object DriveOverlay {
 
     fun hide(context: Context) {
         val v = view ?: return
+        val root: View = frame ?: v
         view = null
+        frame = null
+        showingState.value = false
         // kept before the window goes: the composition's state is only there while it's attached
         // (a failed save keeps nothing: never an older overlay's state)
         owner?.let { o -> savedState = runCatching { o.save() }.getOrNull(); savedAt = android.os.SystemClock.elapsedRealtime() }
         owner?.destroy(); owner = null
-        runCatching { context.getSystemService(WindowManager::class.java)?.removeView(v) }
+        runCatching { context.getSystemService(WindowManager::class.java)?.removeView(root) }
     }
 
     /** Activities started from inside the overlay need a new task (there is no activity under it). */

@@ -98,9 +98,39 @@ Fisker's launcher hidden on the owner's car, so nothing overrides the write any 
 
 ### Floating buttons backlight
 
-TODO: the floating buttons' lights (under the climate display) stay off since Fisker's launcher is hidden. The signal
-that lights them is not known; Driftwood sends nothing for it. Next step: watch what Fisker's launcher sends when it
-starts (bridge `WATCH`, or its log) and record it here before anything is written.
+Confirmed in the owner's car (Fisker's launcher hidden): the floating buttons' backlight was off because nothing sent
+the level any more (Fisker's launcher used to).
+
+| Write | Result |
+|---|---|
+| `SETI FISKER_BUS1_ICC_BACKGNDBRILVL` (557843853, INT) `255` | the floating buttons lit up; the owner wants 255 kept |
+
+- The confirmation `FISKER_BUS2_BCM_BACKGNDBRILVL_CFM` (557847396) read 0 whatever was sent: no usable readback.
+- Unknown whether the level survives the car's sleep: Driftwood assumes not.
+- Driftwood sends it (Settings, Car buttons, "Button lights", on by default at 255; Low/Medium/High/Max = 40/120/200/255):
+  once the bridge answers after the service starts, after the bridge was down or the car slept, on every change, and
+  every 5 min while awake. Any gear, never in Demo, 0..255 only on every write path (`WriteRules.BACKLIGHT_RANGE`,
+  `VhalBridge.writeBacklight`, `icc/ButtonLights.kt`). Off sends nothing (not 0).
+
+### Ambient lighting
+
+Confirmed in the owner's car (Fisker's launcher hidden): the ambient lighting was off because nothing sent it any more
+(Fisker's launcher used to).
+
+| Write | Result |
+|---|---|
+| `SETI FISKER_BUS1_ICC_SETATMLAMPBRI` (557843819, INT) `<b>`, then `SETI FISKER_BUS1_ICC_ATMLAMPOPENCMD` (557843822, INT) `1` | ambient lighting on; `FISKER_BUS1_OHC_FCTCRTSTS` (557842827) reads 1 (0 before), `FISKER_BUS1_OHC_CRTBRI` (557842835) reads the applied brightness |
+
+- The brightness field is 4 bits: 0..15 read back exactly; larger values keep only their low 4 bits (31 -> 15,
+  50 -> 2, 100 -> 4). Valid range 0..15; the owner likes 4.
+- `GETI` of `ICC_SETATMLAMPBRI` errors (a command): the console's `FCTCRTSTS` / `CRTBRI` are the readback.
+- Untested: whether `ATMLAMPOPENCMD` 0 turns it off (likely), and whether it survives the car's sleep (assumed not).
+- Driftwood sends it (Settings, Car buttons, "Ambient lighting", on by default at 4, slider 0..15): brightness first,
+  then open = 1, once the bridge answers after the service starts, after the bridge was down or the car slept, on
+  every change, and every 5 min while awake; each send is confirmed by reading `FCTCRTSTS` = 1 and `CRTBRI` = the
+  brightness, and an unconfirmed one is retried after 30 s (4 in a row, then every 5 min). Any gear, never in Demo,
+  0..15 only and open = 1 only on every write path (`WriteRules.AMBIENT_BRI_RANGE` / `AMBIENT_OPEN_VALUES`,
+  `VhalBridge.writeAmbient`, `icc/AmbientLight.kt`). Off sends nothing (never open 0).
 
 ### Hardware keys
 

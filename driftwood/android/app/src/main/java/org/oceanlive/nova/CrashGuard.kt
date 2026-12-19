@@ -186,7 +186,10 @@ object CrashGuard {
     private class Guard(private val app: Context, private val previous: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
         @Volatile private var handling = false
 
-        override fun uncaughtException(t: Thread, e: Throwable) {
+        override fun uncaughtException(t: Thread, crash: Throwable) {
+            // the Android 8.1 activity launch race escaped LaunchRaceGuard (its hook missing or reset): the failed
+            // launch is already consumed, so the main thread's loop carries on instead of ending Driftwood
+            val e = LaunchRaceGuard.resumeMainLoop(t, crash) ?: return
             if (!handling) {
                 handling = true
                 val line = try { CrashWindow.describe(t.name, e) } catch (_: Throwable) { "crash" }
@@ -210,6 +213,9 @@ object CrashGuard {
  * reportSizeConfigurations and gets "ActivityRecord not found" (fixed in Android 10). Nothing of ours is in that stack.
  */
 object LaunchRace {
+    /** The most launch races the main loop is resumed after in one process (CrashGuard's fallback); more ends it as before. */
+    const val MAX_RESUMES = 5
+
     fun isRace(e: Throwable): Boolean = generateSequence(e) { it.cause?.takeIf { c -> c !== it } }.take(10).any { t ->
         t is IllegalArgumentException && (
             t.message?.contains("reportSizeConfigurations") == true ||
@@ -218,6 +224,27 @@ object LaunchRace {
 
     /** Whether the safety net is wanted on this Android (API 26 to 28, i.e. 8.0, 8.1 (the head unit, API 27) and 9: the race was fixed in 10). */
     fun wanted(sdk: Int, robolectric: Boolean): Boolean = sdk in 26..28 && !robolectric
+
+    /**
+     * Pure: one message of the main thread's handler, as the safety net runs it: [before] (the callback that was there,
+     * if any) first; then [handle] (the handler's own handleMessage) inside the try. A launch race is given to [skipped]
+     * and swallowed; anything else is thrown on unchanged. Always true (handled): the handler's own handleMessage must
+     * never run a second time, outside the try.
+     */
+    fun <M> dispatch(msg: M, before: ((M) -> Boolean)?, handle: (M) -> Unit, skipped: (Throwable) -> Unit): Boolean {
+        if (before?.invoke(msg) == true) return true
+        try {
+            handle(msg)
+        } catch (e: RuntimeException) {
+            if (!isRace(e)) throw e
+            try { skipped(e) } catch (_: Throwable) {}
+        }
+        return true
+    }
+
+    /** Pure: whether the crash handler resumes the main loop after [e] on the main thread ([mainThread]), [resumed] times so far. */
+    fun mayResume(mainThread: Boolean, e: Throwable, resumed: Int, sdk: Int): Boolean =
+        mainThread && sdk in 26..28 && resumed < MAX_RESUMES && isRace(e)
 }
 
 /**
@@ -227,34 +254,86 @@ object LaunchRace {
  */
 object LaunchRaceGuard {
     @Volatile private var installed = false
+    /** What the last install said (Settings' Performance panel, the Drive log): "on", "off on API n", or why it failed. */
+    @Volatile var status: String = "not installed yet"
+        private set
+    /** Launch races caught (by the hook, or by the crash handler's fallback) in this process. */
+    @Volatile var caught = 0
+        private set
+    @Volatile private var resumed = 0
 
+    private fun mainHandler(): Handler? {
+        val at = Class.forName("android.app.ActivityThread")
+        val thread = at.getMethod("currentActivityThread").invoke(null) ?: return null.also { status = "no ActivityThread yet" }
+        val hField = at.getDeclaredField("mH").apply { isAccessible = true }
+        return hField.get(thread) as? Handler ?: null.also { status = "ActivityThread.mH isn't a Handler" }
+    }
+
+    private val callbackField by lazy { Handler::class.java.getDeclaredField("mCallback").apply { isAccessible = true } }
+
+    /**
+     * Puts the safety net in place. Called as early as the process allows (DriftwoodApp.attachBaseContext, before the
+     * first activity launch message), then again from MainActivity.onCreate and the buttons service ([ensure]).
+     * Every outcome is logged (tag DriftwoodCrash), never thrown.
+     */
     fun install() {
-        if (installed) return
         try {
-            if (!LaunchRace.wanted(android.os.Build.VERSION.SDK_INT, android.os.Build.FINGERPRINT == "robolectric")) return
-            val at = Class.forName("android.app.ActivityThread")
-            val thread = at.getMethod("currentActivityThread").invoke(null) ?: return
-            val hField = at.getDeclaredField("mH").apply { isAccessible = true }
-            val h = hField.get(thread) as? Handler ?: return
-            val cbField = Handler::class.java.getDeclaredField("mCallback").apply { isAccessible = true }
-            val before = cbField.get(h) as? Handler.Callback
-            if (before is Net) return
-            cbField.set(h, Net(h, before))
+            if (!LaunchRace.wanted(android.os.Build.VERSION.SDK_INT, android.os.Build.FINGERPRINT == "robolectric")) {
+                status = "off on API ${android.os.Build.VERSION.SDK_INT}"; return
+            }
+            val h = mainHandler() ?: run { Log.w(CrashGuard.TAG, "launch race net not installed: $status"); return }
+            val before = callbackField.get(h) as? Handler.Callback
+            if (before is Net) { installed = true; status = "on"; return }
+            callbackField.set(h, Net(h, before))
+            if (callbackField.get(h) !is Net) { status = "the handler's callback can't be replaced"; Log.w(CrashGuard.TAG, "launch race net: $status"); return }
             installed = true
-        } catch (_: Throwable) {
+            status = "on" + (before?.let { " (after ${it.javaClass.name})" } ?: "")
+            Log.i(CrashGuard.TAG, "launch race net installed on API ${android.os.Build.VERSION.SDK_INT}: $status")
+        } catch (e: Throwable) {
+            status = "failed: ${e.javaClass.simpleName}: ${e.message}"
+            try { Log.w(CrashGuard.TAG, "launch race net not installed", e) } catch (_: Throwable) {}
         }
     }
 
-    private class Net(private val h: Handler, private val before: Handler.Callback?) : Handler.Callback {
-        override fun handleMessage(msg: Message): Boolean {
-            if (before?.handleMessage(msg) == true) return true
+    /** Whether the net is still in place; puts it back if something replaced the handler's callback. Main thread or any. */
+    fun ensure() {
+        if (!LaunchRace.wanted(android.os.Build.VERSION.SDK_INT, android.os.Build.FINGERPRINT == "robolectric")) return
+        val ok = try { mainHandler()?.let { callbackField.get(it) is Net } == true } catch (_: Throwable) { false }
+        if (ok) return
+        if (installed) try { Log.w(CrashGuard.TAG, "launch race net was gone: installing it again") } catch (_: Throwable) {}
+        installed = false
+        install()
+    }
+
+    /**
+     * The crash handler's fallback (CrashGuard.Guard): a launch race that reached the main thread's top anyway. The launch
+     * message is already consumed, so the loop is started again (and again for each later race, up to
+     * [LaunchRace.MAX_RESUMES]). Returns what the ordinary crash path reports: [e] when this isn't the case, or what
+     * ended a resumed loop; null (the loop carries on) never returns in practice.
+     */
+    fun resumeMainLoop(t: Thread, e: Throwable): Throwable? {
+        val main = try { android.os.Looper.getMainLooper()?.thread } catch (_: Throwable) { null } ?: return e
+        if (!LaunchRace.mayResume(t === main, e, resumed, android.os.Build.VERSION.SDK_INT)) return e
+        var err: Throwable = e
+        while (LaunchRace.mayResume(true, err, resumed, android.os.Build.VERSION.SDK_INT)) {
+            resumed++; caught++
+            try { Log.w(CrashGuard.TAG, "activity launch race reached the main loop ($status): carrying on", err) } catch (_: Throwable) {}
             try {
-                h.handleMessage(msg)
-            } catch (e: RuntimeException) {
-                if (!LaunchRace.isRace(e)) throw e
-                try { Log.w(CrashGuard.TAG, "activity launch skipped: the system already removed it (Android 8.1 launch race)", e) } catch (_: Throwable) {}
+                android.os.Looper.loop()
+                return null                          // the main loop never quits
+            } catch (next: Throwable) {
+                err = next
             }
-            return true
         }
+        // something else (or too many): the ordinary crash path, with what ended the resumed loop
+        return err
+    }
+
+    private class Net(private val h: Handler, private val before: Handler.Callback?) : Handler.Callback {
+        override fun handleMessage(msg: Message): Boolean =
+            LaunchRace.dispatch(msg, before?.let { b -> { m: Message -> b.handleMessage(m) } }, { h.handleMessage(it) }) { e ->
+                caught++
+                Log.w(CrashGuard.TAG, "activity launch skipped: the system already removed it (Android 8.1 launch race)", e)
+            }
     }
 }
