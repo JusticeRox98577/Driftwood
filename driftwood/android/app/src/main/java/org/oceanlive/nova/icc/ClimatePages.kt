@@ -7,16 +7,18 @@ import kotlin.math.abs
  *
  * Fisker's home app (and its strip) is disabled on the car, so nothing is pressed underneath any more: every button
  * goes through Driftwood's own paths (VhalBridge.writeClimate, writeTemp, the media volume). Exactly three pages,
- * changed only by swiping the bar left or right (no swap button, no page switch), each eight places from the
+ * changed only by swiping the bar left or right (no swap button, no page switch), each seven places from the
  * driver's side (mirrored for right-hand drive):
- *  1. Climate: driver temperature, chevron, fan + level, front defrost, rear defrost, volume + level, chevron,
- *     passenger temperature.
- *  2. Heat: driver seat heat, chevron, driver seat cooling (not available yet), wheel heat, MAX A/C, passenger seat
- *     cooling (not available), chevron, passenger seat heat.
- *  3. Air: driver airflow, chevron, A/C, recirculation, AUTO, fan + level, chevron, passenger airflow.
- * A chevron opens the full climate screen on the main display. Temperature, fan and volume are "adjustable": a tap
- * selects one, then a swipe up or down on it steps it. The owner's dock shortcuts are no longer on this strip: the
- * dock's own strip shows them, on by default ([dockStripOn]).
+ *  1. Climate: driver temperature, fan + level, front defrost, Climate, rear defrost, volume + level, passenger
+ *     temperature.
+ *  2. Heat: driver seat heat, driver seat cooling (not available yet), wheel heat, Climate, MAX A/C, passenger seat
+ *     cooling (not available), passenger seat heat.
+ *  3. Air: driver airflow, A/C, recirculation, Climate, AUTO, fan + level, passenger airflow.
+ * "Climate" (a labelled icon, in the middle of every page) opens the full climate screen on the main display.
+ * Temperature, fan and volume are "adjustable": each draws a "−" on its left and a "+" on its right, and one tap
+ * there is one step ([zoneAt], [tapAction]); the middle of the volume place turns the speakers off or on. No
+ * selecting, no dragging up or down (that never worked on the car: see [zoneAt]). The owner's dock shortcuts are no
+ * longer on this strip: the dock's own strip shows them, on by default ([dockStripOn]).
  *
  * No vent (air outlet) motor control: those need an in-car test first. Airflow MODE is confirmed (ClimateControl.AIRFLOW).
  */
@@ -27,16 +29,17 @@ object ClimatePages {
     const val PAGES = 3
 
     /** Places on every page. */
-    const val SLOTS = 8
+    const val SLOTS = 7
 
     /** How far a swipe must go to change the page, in the climate display's pixels (118-128 dpi: about 16-17 mm). */
     const val SWIPE_PX = 80f
-    /** How far up or down a swipe on a selected temperature, fan or volume must go to step it once. */
-    const val STEP_PX = 22f
-    /** A finger that moved less than this is a tap. */
-    const val TAP_SLOP_PX = 14f
-    /** A selection (temperature, fan, volume) ends this long after the last touch. */
-    const val SELECT_MS = 6_000L
+    /**
+     * A finger that moved less than this (either way) is a tap; past it sideways the page starts to follow the finger.
+     * About 4 mm: a tap in a moving car wobbles, and must not be taken for the start of a swipe.
+     */
+    const val TAP_SLOP_PX = 20f
+    /** The width of the "−" and "+" hit areas at each end of an adjustable place (about 11 mm at 128 dpi). */
+    const val STEP_HIT_PX = 56f
 
     fun title(page: Int): String = when (page) {
         HEAT -> "Heat"
@@ -47,8 +50,8 @@ object ClimatePages {
     /** One place on the bar. */
     sealed interface Slot {
         data class Temp(val driver: Boolean) : Slot
-        /** Opens the full climate screen on the main display ([up]: drawn pointing up). */
-        data class Chevron(val up: Boolean) : Slot
+        /** Opens the full climate screen on the main display (drawn as a small thermometer and "Climate"). */
+        data object OpenClimate : Slot
         data object Fan : Slot
         /** An on/off climate control (front / rear defrost, A/C, recirculation, AUTO, wheel heat). */
         data class Toggle(val control: ClimateControl.Control) : Slot
@@ -62,27 +65,87 @@ object ClimatePages {
 
     /** Pure: page [page]'s places, from the driver's side. */
     fun page(page: Int): List<Slot> = when (page) {
-        HEAT -> listOf(Slot.Seat(true), Slot.Chevron(up = true), Slot.SeatCool(true), Slot.Toggle(ClimateControl.Control.WHEEL_HEAT),
-            Slot.MaxAc, Slot.SeatCool(false), Slot.Chevron(up = false), Slot.Seat(false))
-        AIR -> listOf(Slot.Airflow(true), Slot.Chevron(up = false), Slot.Toggle(ClimateControl.Control.AC),
-            Slot.Toggle(ClimateControl.Control.RECIRC), Slot.Toggle(ClimateControl.Control.AUTO), Slot.Fan,
-            Slot.Chevron(up = true), Slot.Airflow(false))
-        else -> listOf(Slot.Temp(true), Slot.Chevron(up = false), Slot.Fan, Slot.Toggle(ClimateControl.Control.FRONT_DEFROST),
-            Slot.Toggle(ClimateControl.Control.REAR_DEFROST), Slot.Volume, Slot.Chevron(up = false), Slot.Temp(false))
+        HEAT -> listOf(Slot.Seat(true), Slot.SeatCool(true), Slot.Toggle(ClimateControl.Control.WHEEL_HEAT), Slot.OpenClimate,
+            Slot.MaxAc, Slot.SeatCool(false), Slot.Seat(false))
+        AIR -> listOf(Slot.Airflow(true), Slot.Toggle(ClimateControl.Control.AC), Slot.Toggle(ClimateControl.Control.RECIRC),
+            Slot.OpenClimate, Slot.Toggle(ClimateControl.Control.AUTO), Slot.Fan, Slot.Airflow(false))
+        else -> listOf(Slot.Temp(true), Slot.Fan, Slot.Toggle(ClimateControl.Control.FRONT_DEFROST), Slot.OpenClimate,
+            Slot.Toggle(ClimateControl.Control.REAR_DEFROST), Slot.Volume, Slot.Temp(false))
     }
 
     /** Pure: the places left to right on the display ([rhd]: right-hand drive, the driver's side on the right). */
     fun laidOut(page: Int, rhd: Boolean): List<Slot> = page(page).let { if (rhd) it.reversed() else it }
 
-    /** Pure: a place that a tap selects and a vertical swipe steps. */
+    /** Pure: a place with a "−" and a "+" (temperature, fan, volume). */
     fun adjustable(s: Slot): Boolean = s is Slot.Temp || s == Slot.Fan || s == Slot.Volume
+
+    /** Where in a place a tap lands: its "−" end (left), its middle, or its "+" end (right). */
+    enum class Zone { MINUS, MIDDLE, PLUS }
+
+    /**
+     * Pure: the zone of [x] in a place from [left] to [right]: the first [hit] pixels are its "−", the last its "+"
+     * (never more than a third of the place each). "−" is always on the left and "+" on the right, on both drive sides.
+     *
+     * Why this replaced select-then-drag: the old strip drew two tiny arrows beside a selected value that looked like
+     * buttons but were only decoration. A tap on them was a tap on the selected place, which ended the selection
+     * (temperature, fan) or turned the speakers off (volume): nothing ever stepped. The only real input was a vertical
+     * drag of 22 px begun on an already-selected place, on a bar 58 px (11 mm) tall, after a first tap that had to stay
+     * within 14 px: in a moving car that hardly ever happened.
+     */
+    fun zoneAt(x: Float, left: Float, right: Float, hit: Float = STEP_HIT_PX): Zone {
+        val h = minOf(hit, (right - left) / 3f)
+        return when {
+            x < left + h -> Zone.MINUS
+            x >= right - h -> Zone.PLUS
+            else -> Zone.MIDDLE
+        }
+    }
+
+    /** What a tap does: one step down or up, speakers off or on, press the place, or nothing. */
+    enum class TapAction { STEP_DOWN, STEP_UP, MUTE, PRESS, NONE }
+
+    /**
+     * Pure: a tap on [s] in [zone]. On temperature, fan and volume the "−" steps down and the "+" up; the middle of
+     * the volume place turns the speakers off or on; the middle of a temperature or the fan does nothing. Every other
+     * place is pressed wherever it is tapped.
+     */
+    fun tapAction(s: Slot, zone: Zone): TapAction = when {
+        !adjustable(s) -> TapAction.PRESS
+        zone == Zone.MINUS -> TapAction.STEP_DOWN
+        zone == Zone.PLUS -> TapAction.STEP_UP
+        s == Slot.Volume -> TapAction.MUTE
+        else -> TapAction.NONE
+    }
+
+    /** Pure: a step's direction (-1, +1) for [a], 0 for anything else. */
+    fun stepDir(a: TapAction): Int = when (a) {
+        TapAction.STEP_DOWN -> -1
+        TapAction.STEP_UP -> 1
+        else -> 0
+    }
+
+    /** One tap's target: the place's index on the bar, the place, and where in it. */
+    data class Hit(val index: Int, val slot: Slot, val zone: Zone)
+
+    /**
+     * Pure: what is under [x] on page [page] of a bar from [left] to [right] ([rhd]: right-hand drive). A finger just
+     * outside the bar's ends (its inset) counts as the end place; null only for an empty bar.
+     */
+    fun hitAt(x: Float, left: Float, right: Float, page: Int, rhd: Boolean): Hit? {
+        if (right <= left) return null
+        val slots = laidOut(page, rhd)
+        val i = slotAt(x.coerceIn(left, right - .01f), left, right, slots.size)
+        if (i < 0) return null
+        val w = (right - left) / slots.size
+        return Hit(i, slots[i], zoneAt(x, left + w * i, left + w * (i + 1)))
+    }
 
     /** Pure: whether the place does anything yet (seat cooling doesn't). */
     fun available(s: Slot): Boolean = s !is Slot.SeatCool
 
     const val UNAVAILABLE_NOTE = "Seat cooling isn't available yet"
 
-    /** Pure: the climate control a place sends (VhalBridge.writeClimate), or null (temperature, volume, chevrons, MAX). */
+    /** Pure: the climate control a place sends (VhalBridge.writeClimate), or null (temperature, volume, Climate, MAX). */
     fun control(s: Slot): ClimateControl.Control? = when (s) {
         is Slot.Toggle -> s.control
         is Slot.Seat -> if (s.driver) ClimateControl.Control.DRIVER_SEAT_HEAT else ClimateControl.Control.PASSENGER_SEAT_HEAT
@@ -93,25 +156,27 @@ object ClimatePages {
 
     // ---- gestures ----
 
-    enum class Gesture { TAP, NEXT_PAGE, PREVIOUS_PAGE, STEP_UP, STEP_DOWN, NONE }
+    enum class Gesture { TAP, NEXT_PAGE, PREVIOUS_PAGE, NONE }
 
     /**
      * Pure: a finished touch that moved [dx], [dy]: a whole [SWIPE_PX] sideways (more across than down) changes the
-     * page (left: the next); on a [selected] adjustable place, [STEP_PX] up or down (more down than across) steps it;
-     * a finger that hardly moved is a tap; anything else does nothing.
+     * page (left: the next); a finger that moved less than [TAP_SLOP_PX] both ways is a tap; anything else (a short
+     * slide, an up or down drag) does nothing.
      */
-    fun gesture(dx: Float, dy: Float, selected: Boolean): Gesture = when {
+    fun gesture(dx: Float, dy: Float): Gesture = when {
         abs(dx) >= SWIPE_PX && abs(dx) > abs(dy) -> if (dx < 0) Gesture.NEXT_PAGE else Gesture.PREVIOUS_PAGE
-        selected && abs(dy) >= STEP_PX && abs(dy) > abs(dx) -> if (dy < 0) Gesture.STEP_UP else Gesture.STEP_DOWN
         abs(dx) < TAP_SLOP_PX && abs(dy) < TAP_SLOP_PX -> Gesture.TAP
         else -> Gesture.NONE
     }
 
     /**
-     * Pure: how many steps a vertical drag of [dy] so far gives on a selected place, [done] already taken during this
-     * drag (so a long drag steps several times, one per [STEP_PX]). Positive: up (warmer, faster, louder).
+     * Pure: whether a touch that ended as a [Gesture.TAP] really taps: not when the page followed the finger on the
+     * way ([swiped]: it went past the tap slop sideways and came back), which was visibly a swipe.
      */
-    fun dragSteps(dy: Float, done: Int): Int = ((-dy) / STEP_PX).toInt() - done
+    fun tapAfter(swiped: Boolean): Boolean = !swiped
+
+    /** Pure: whether a touch that has moved [dx], [dy] so far is a swipe (the page follows the finger from then on). */
+    fun swiping(dx: Float, dy: Float): Boolean = abs(dx) >= TAP_SLOP_PX && abs(dx) > abs(dy)
 
     /** Pure: the page after a swipe of [dx] on [page]: left to the next, right to the one before, never past the ends. */
     fun afterSwipe(page: Int, dx: Float, threshold: Float = SWIPE_PX): Int = when {
@@ -145,27 +210,29 @@ object ClimatePages {
         val seats: Map<Boolean, Int> = emptyMap(),
         val airflow: Int? = null,
         val maxAc: Boolean = false,
+        /** The speakers turned off (AmpMute.isMuted): the speaker is drawn with a slash. */
+        val muted: Boolean = false,
     )
 
     /** What a place shows: its [text] (null: icon only), [tone], [dots] (seat heat level 0..3, null: none) and words for a screen reader. */
     data class Look(val text: String?, val tone: Tone, val dots: Int?, val description: String)
 
-    /** Pure: [s]'s look from [r], temperatures in °F when [fahrenheit]; [selected]: the place a swipe steps now. */
-    fun look(s: Slot, r: Readings, fahrenheit: Boolean, selected: Boolean = false): Look = when (s) {
+    /** Pure: [s]'s look from [r], temperatures in °F when [fahrenheit]. */
+    fun look(s: Slot, r: Readings, fahrenheit: Boolean): Look = when (s) {
         is Slot.Temp -> {
             val t = if (s.driver) r.driverT else r.passengerT
             val who = if (s.driver) "Driver" else "Passenger"
-            Look(ClimateControl.tempDisplay(t, fahrenheit), if (selected) Tone.ACTIVE else Tone.PLAIN, null,
-                "$who temperature ${ClimateControl.tempDisplay(t, fahrenheit)}. " +
-                    if (selected) "Swipe up for warmer, down for cooler" else "Tap, then swipe up or down")
+            Look(ClimateControl.tempDisplay(t, fahrenheit), Tone.PLAIN, null,
+                "$who temperature ${ClimateControl.tempDisplay(t, fahrenheit)}. Tap minus for cooler, plus for warmer")
         }
-        is Slot.Chevron -> Look(null, Tone.PLAIN, null, "Open the climate screen")
-        Slot.Fan -> Look(r.fan?.let { if (it == 0) "Off" else "$it" } ?: "-", if (selected) Tone.ACTIVE else Tone.PLAIN, null,
-            "Fan ${r.fan?.let { if (it == 0) "off" else "$it of 7" } ?: "not known"}. " +
-                if (selected) "Swipe up for faster, down for slower" else "Tap, then swipe up or down")
-        Slot.Volume -> Look(r.volume?.toString() ?: "-", if (selected) Tone.ACTIVE else Tone.PLAIN, null,
+        Slot.OpenClimate -> Look("Climate", Tone.PLAIN, null, "Open the climate screen")
+        Slot.Fan -> Look(r.fan?.let { if (it == 0) "Off" else "$it" } ?: "-", Tone.PLAIN, null,
+            "Fan ${r.fan?.let { if (it == 0) "off" else "$it of 7" } ?: "not known"}. Tap minus for slower, plus for faster")
+        Slot.Volume -> if (r.muted) Look("Off", Tone.PLAIN, null,
+            "Speakers off. Tap the speaker or plus to turn them on")
+        else Look(r.volume?.toString() ?: "-", Tone.PLAIN, null,
             "Volume ${r.volume?.let { v -> r.volumeMax?.let { "$v of $it" } ?: "$v" } ?: "not known"}. " +
-                if (selected) "Swipe up for louder, down for quieter" else "Tap, then swipe up or down")
+                "Tap minus for quieter, plus for louder, the speaker to turn the speakers off")
         is Slot.Toggle -> {
             val on = r.toggles[s.control]
             Look(if (s.control == ClimateControl.Control.AUTO) "AUTO" else if (s.control == ClimateControl.Control.AC) "A/C" else null,
@@ -186,6 +253,49 @@ object ClimatePages {
             "Airflow ${ClimateControl.airflowLabel(r.airflow)?.lowercase() ?: "not known"}. Tap for " +
                 (ClimateControl.airflowLabel(ClimateControl.airflowNext(r.airflow))?.lowercase() ?: "the next"))
     }
+
+    /**
+     * Pure: what the strip shows at once after one step [dir] on [s] (before the car is reread): the temperature one
+     * shown step on (as CarButtonsRunner.temp sends it), the fan one level on (lowering from 1 is left as it is: that
+     * may turn the A/C off or do nothing, ClimateControl.fanPlan), the volume one on (left as it is while the speakers
+     * are off: "+" then puts back the remembered level, which the runner reports). Unknown values stay unknown.
+     */
+    fun stepped(r: Readings, s: Slot, dir: Int, fahrenheit: Boolean): Readings = when (s) {
+        is Slot.Temp -> {
+            val t = if (s.driver) r.driverT else r.passengerT
+            val n = t?.let { ClimateControl.stepTempShown(it, dir, fahrenheit) } ?: t
+            if (s.driver) r.copy(driverT = n) else r.copy(passengerT = n)
+        }
+        Slot.Fan -> r.copy(fan = ClimateControl.stepFan(r.fan, dir) ?: r.fan)
+        Slot.Volume -> if (r.muted || r.volume == null) r
+            else r.copy(volume = (r.volume + Integer.signum(dir)).coerceIn(0, r.volumeMax ?: AmpVolume.MAX))
+        else -> r
+    }
+
+    /** A value shown from a tap, kept over the car's (lagging) reading for a moment ([held]). */
+    enum class Held { DRIVER_T, PASSENGER_T, FAN, VOLUME }
+
+    /** Pure: which value a step on [s] changes (null: none). */
+    fun heldFor(s: Slot): Held? = when (s) {
+        is Slot.Temp -> if (s.driver) Held.DRIVER_T else Held.PASSENGER_T
+        Slot.Fan -> Held.FAN
+        Slot.Volume -> Held.VOLUME
+        else -> null
+    }
+
+    /**
+     * Pure: the car's fresh reading [read], but with the values in [held] (stepped from here less than
+     * CarButtons.PENDING_MS ago) kept as [shown] has them: the car's reading follows a moment after a write, and an
+     * old reading in between would make the number jump back.
+     */
+    fun held(read: Readings, shown: Readings, held: Set<Held>): Readings = read.copy(
+        driverT = if (Held.DRIVER_T in held) shown.driverT else read.driverT,
+        passengerT = if (Held.PASSENGER_T in held) shown.passengerT else read.passengerT,
+        fan = if (Held.FAN in held) shown.fan else read.fan,
+        volume = if (Held.VOLUME in held) shown.volume else read.volume,
+        volumeMax = if (Held.VOLUME in held) shown.volumeMax else read.volumeMax,
+        muted = if (Held.VOLUME in held) shown.muted else read.muted,
+    )
 
     /** Pure: a seat's next level for a tap, from its [level] now (null: not known, taken as off): 0, 1, 2, 3, 0. */
     fun seatNext(level: Int?): Int = ((level ?: 0).coerceIn(0, 3) + 1) % 4
@@ -244,6 +354,9 @@ object ClimatePages {
      * The strip's sizes, in the climate display's own pixels (1280 x 400, only the top [STRIP_H] rows shown). Kept here
      * so the tests can check them: each place at least 48 dp both ways at the display's [DPI].
      */
+    /** How many places wide a note's pill may be at most (the middle ones: the ends' "−" and "+" stay in sight). */
+    const val NOTE_PLACES = 3
+
     object Sizes {
         const val WIDTH = 1280
         const val STRIP_H = 66
@@ -253,6 +366,8 @@ object ClimatePages {
         const val RADIUS = 28f
         const val ICON_PX = 34f
         const val TEXT_PX = 26f
+        /** A note's text when it doesn't fit at [TEXT_PX] in the pill. */
+        const val NOTE_SMALL_PX = 20f
 
         /** Pure: 48 dp in this display's pixels (rounded up). */
         fun minTouchPx(dpi: Int = DPI): Int = Math.ceil(48.0 * dpi / 160.0).toInt()

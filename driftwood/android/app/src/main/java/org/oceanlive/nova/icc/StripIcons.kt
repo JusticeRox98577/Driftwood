@@ -39,10 +39,28 @@ object StripIcons {
         arrowHead(c, p, x1, y1, Math.atan2((y1 - y0).toDouble(), (x1 - x0).toDouble()), head)
     }
 
-    fun chevron(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, up: Boolean) {
-        val w = s * .32f; val h = s * .16f * (if (up) -1 else 1)
-        path.reset(); path.moveTo(cx - w, cy - h); path.lineTo(cx, cy + h); path.lineTo(cx + w, cy - h)
+    /** A "−" (a step down on the strip's temperature, fan and volume), [s] wide. */
+    fun minus(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) {
+        c.drawLine(cx - s / 2f, cy, cx + s / 2f, cy, p.stroke())
+    }
+
+    /** A "+" (a step up), [s] wide. */
+    fun plus(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) {
+        c.drawLine(cx - s / 2f, cy, cx + s / 2f, cy, p.stroke())
+        c.drawLine(cx, cy - s / 2f, cx, cy + s / 2f, p)
+    }
+
+    /** A thermometer (the strip's "Climate" place: opens the climate screen). */
+    fun thermometer(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) {
+        val r = s * .14f; val bulbY = cy + s * .28f; val w = s * .07f; val top = cy - s * .42f
+        path.reset()
+        path.moveTo(cx - w, bulbY - r * .8f); path.lineTo(cx - w, top + w)
+        path.quadTo(cx - w, top, cx, top); path.quadTo(cx + w, top, cx + w, top + w)
+        path.lineTo(cx + w, bulbY - r * .8f)
         c.drawPath(path, p.stroke())
+        rect.set(cx - r, bulbY - r, cx + r, bulbY + r)
+        c.drawArc(rect, -60f, 300f, false, p)
+        for (k in 0..2) c.drawLine(cx + w + s * .06f, top + s * .14f + k * s * .12f, cx + w + s * .14f, top + s * .14f + k * s * .12f, p)
     }
 
     /** Front (windshield) defrost: a curved screen with three rising waves. */
@@ -78,12 +96,17 @@ object StripIcons {
     }
 
     /** A speaker with two sound arcs. */
-    fun speaker(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float) {
+    fun speaker(c: Canvas, p: Paint, cx: Float, cy: Float, s: Float, muted: Boolean = false) {
         val x = cx - s * .3f
         path.reset()
         path.moveTo(x - s * .12f, cy - s * .12f); path.lineTo(x + s * .02f, cy - s * .12f); path.lineTo(x + s * .2f, cy - s * .3f)
         path.lineTo(x + s * .2f, cy + s * .3f); path.lineTo(x + s * .02f, cy + s * .12f); path.lineTo(x - s * .12f, cy + s * .12f); path.close()
         c.drawPath(path, p.stroke())
+        if (muted) {
+            // speakers off: no sound waves, a slash across the speaker
+            c.drawLine(x - s * .24f, cy - s * .36f, x + s * .5f, cy + s * .36f, p.stroke())
+            return
+        }
         for (k in 1..2) {
             val r = s * .14f * k
             rect.set(x + s * .2f - r, cy - r, x + s * .2f + r, cy + r)

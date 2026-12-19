@@ -292,8 +292,13 @@ object VhalBridge {
          */
         const val CHARGE_STOP_BTN = "FISKER_BUS1_ICC_STOPCHRGBTN"
         const val CHARGE_START_BTN = "FISKER_BUS1_ICC_STARTCHRGBTN"
+        /**
+         * The head unit's "electric steering column adjust" switch (icc/SteeringAdjust.kt; candidate, not yet tested in
+         * the car): 1 = adjust mode on (Park only), 0 = off (any gear: it can only end adjust mode).
+         */
+        const val STEER_ADJUST = "FISKER_BUS1_ICC_STEERWHLELECADJSWTSTS"
         /** Momentary requests whose release (0, the idle value) may go out in any gear: it can only end a press. */
-        val PULSE_RELEASE = setOf(TPMS_RESET, CHARGE_STOP_BTN, CHARGE_START_BTN)
+        val PULSE_RELEASE = setOf(TPMS_RESET, CHARGE_STOP_BTN, CHARGE_START_BTN, STEER_ADJUST)
 
         /** Head-unit commands whose whole-number values are bounded tighter than 0..65535, on every write path. */
         val RANGES: Map<String, IntRange> = mapOf(VOLUME_SET to VOLUME_RANGE, CHARGE_RATE_SET to CHARGE_RATE_RANGE, BACKLIGHT_SET to BACKLIGHT_RANGE,
@@ -306,6 +311,7 @@ object VhalBridge {
             TPMS_RESET to setOf("0", "1"),
             CHARGE_STOP_BTN to setOf("0", "1"),
             CHARGE_START_BTN to setOf("0", "1"),
+            STEER_ADJUST to setOf("0", "1"),
             AMBIENT_OPEN_CMD to AMBIENT_OPEN_VALUES.map { it.toString() }.toSet(),
         )
 
@@ -331,7 +337,7 @@ object VhalBridge {
         /**
          * Pure: null when setting [p] to [raw] is allowed now, otherwise why not. Outside Park only two writes are let
          * through, both of which can only end something Driftwood started in Park: 0 for [PULSE_RELEASE] (the idle
-         * value, the release of a momentary request: the tire reset, the charging Stop / Start buttons) and, for [RESTORABLE], exactly [restore] (the value the car reported before a
+         * value, the release of a momentary request: the tire reset, the charging Stop / Start buttons, the end of steering adjust mode) and, for [RESTORABLE], exactly [restore] (the value the car reported before a
          * change that is being checked; null: none pending).
          */
         fun checkProp(p: VhalProps.Prop, raw: String, gear: Gear?, restore: String? = null): String? {
@@ -777,7 +783,7 @@ object VhalBridge {
     fun writeProp(p: VhalProps.Prop, raw: String): Result = synchronized(writeLock) {
         val g = gear()
         val why = WriteRules.checkProp(p, raw, g, pendingRestore[p.name])
-            ?: if (g != Gear.P && demo()) "not in Demo" else null   // the any-gear releases/write-backs: never in Demo
+            ?: if (g != Gear.P && demo() && !steerAdjustOff(p, raw)) "not in Demo" else null   // the any-gear releases/write-backs: never in Demo (except steering adjust's 0, which only ends the mode)
         if (why != null) {
             logOnce("writep:${p.name}:$why", "write refused: ${p.name}=$raw: $why")
             return Result.Err("refused: $why")
@@ -792,6 +798,10 @@ object VhalBridge {
         log("write ${p.name}=$v gear=${g?.letter} -> ${r.text()}")
         r
     }
+
+    /** Steering adjust's 0: it only ends adjust mode, so it may go out in Demo too (Demo turned on mid-session). */
+    private fun steerAdjustOff(p: VhalProps.Prop, raw: String): Boolean =
+        p.name == WriteRules.STEER_ADJUST && WriteRules.value(p, raw) == "0"
 
     /** The write-back each [WriteRules.RESTORABLE] request may get in any gear while its change is checked ([armRestore]). */
     private val pendingRestore = java.util.concurrent.ConcurrentHashMap<String, String>()

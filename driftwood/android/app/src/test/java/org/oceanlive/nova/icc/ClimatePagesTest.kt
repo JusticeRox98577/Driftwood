@@ -40,35 +40,25 @@ class ClimatePagesTest {
 
     @Test fun gestures() {
         val t = ClimatePages.SWIPE_PX
-        assertEquals(Gesture.NEXT_PAGE, ClimatePages.gesture(-t, 4f, selected = false))
-        assertEquals(Gesture.PREVIOUS_PAGE, ClimatePages.gesture(t + 20, 10f, selected = true))
-        assertEquals(Gesture.TAP, ClimatePages.gesture(3f, -2f, selected = false))
-        assertEquals(Gesture.TAP, ClimatePages.gesture(3f, -2f, selected = true))
-        // up and down only step a selected place
-        assertEquals(Gesture.STEP_UP, ClimatePages.gesture(2f, -ClimatePages.STEP_PX, selected = true))
-        assertEquals(Gesture.STEP_DOWN, ClimatePages.gesture(-5f, 40f, selected = true))
-        assertEquals(Gesture.NONE, ClimatePages.gesture(2f, -40f, selected = false))
-        // a wobbling press in a moving car is neither a page change nor a step
-        assertEquals(Gesture.NONE, ClimatePages.gesture(40f, 10f, selected = true))
-        assertEquals(Gesture.NONE, ClimatePages.gesture(-60f, 15f, selected = false))
-        // a sideways swipe wins over a step when it goes further across
-        assertEquals(Gesture.NEXT_PAGE, ClimatePages.gesture(-100f, 60f, selected = true))
-        // a long drag steps once per STEP_PX
-        assertEquals(1, ClimatePages.dragSteps(-ClimatePages.STEP_PX, 0))
-        assertEquals(0, ClimatePages.dragSteps(-ClimatePages.STEP_PX, 1))
-        assertEquals(2, ClimatePages.dragSteps(-3 * ClimatePages.STEP_PX - 1, 1))
-        assertEquals(-1, ClimatePages.dragSteps(ClimatePages.STEP_PX, 0))
-        assertEquals(0, ClimatePages.dragSteps(ClimatePages.STEP_PX / 2, 0))
+        assertEquals(Gesture.NEXT_PAGE, ClimatePages.gesture(-t, 4f))
+        assertEquals(Gesture.PREVIOUS_PAGE, ClimatePages.gesture(t + 20, 10f))
+        assertEquals(Gesture.TAP, ClimatePages.gesture(3f, -2f))
+        // up and down drags step nothing any more (the "−" and "+" do)
+        assertEquals(Gesture.NONE, ClimatePages.gesture(2f, -40f))
+        // a wobbling press in a moving car that went too far is neither a page change nor a tap
+        assertEquals(Gesture.NONE, ClimatePages.gesture(40f, 10f))
+        assertEquals(Gesture.NONE, ClimatePages.gesture(-60f, 15f))
+        assertEquals(Gesture.NEXT_PAGE, ClimatePages.gesture(-100f, 60f))
     }
 
     @Test fun theClimatePage() {
-        assertEquals(listOf(Slot.Temp(true), Slot.Chevron(false), Slot.Fan, Slot.Toggle(Control.FRONT_DEFROST),
-            Slot.Toggle(Control.REAR_DEFROST), Slot.Volume, Slot.Chevron(false), Slot.Temp(false)), ClimatePages.page(ClimatePages.CLIMATE))
+        assertEquals(listOf(Slot.Temp(true), Slot.Fan, Slot.Toggle(Control.FRONT_DEFROST), Slot.OpenClimate,
+            Slot.Toggle(Control.REAR_DEFROST), Slot.Volume, Slot.Temp(false)), ClimatePages.page(ClimatePages.CLIMATE))
     }
 
     @Test fun theHeatPage() {
-        assertEquals(listOf(Slot.Seat(true), Slot.Chevron(true), Slot.SeatCool(true), Slot.Toggle(Control.WHEEL_HEAT),
-            Slot.MaxAc, Slot.SeatCool(false), Slot.Chevron(false), Slot.Seat(false)), ClimatePages.page(ClimatePages.HEAT))
+        assertEquals(listOf(Slot.Seat(true), Slot.SeatCool(true), Slot.Toggle(Control.WHEEL_HEAT), Slot.OpenClimate,
+            Slot.MaxAc, Slot.SeatCool(false), Slot.Seat(false)), ClimatePages.page(ClimatePages.HEAT))
         // seat cooling: greyed, and a tap only says so
         val cool = ClimatePages.look(Slot.SeatCool(true), ClimatePages.Readings(), false)
         assertEquals(Tone.UNAVAILABLE, cool.tone)
@@ -78,8 +68,8 @@ class ClimatePagesTest {
     }
 
     @Test fun theAirPage() {
-        assertEquals(listOf(Slot.Airflow(true), Slot.Chevron(false), Slot.Toggle(Control.AC), Slot.Toggle(Control.RECIRC),
-            Slot.Toggle(Control.AUTO), Slot.Fan, Slot.Chevron(true), Slot.Airflow(false)), ClimatePages.page(ClimatePages.AIR))
+        assertEquals(listOf(Slot.Airflow(true), Slot.Toggle(Control.AC), Slot.Toggle(Control.RECIRC), Slot.OpenClimate,
+            Slot.Toggle(Control.AUTO), Slot.Fan, Slot.Airflow(false)), ClimatePages.page(ClimatePages.AIR))
         // both airflow places send the driver's (confirmed) request: the sides are linked on this car
         assertEquals(Control.AIRFLOW, ClimatePages.control(Slot.Airflow(true)))
         assertEquals(Control.AIRFLOW, ClimatePages.control(Slot.Airflow(false)))
@@ -105,8 +95,8 @@ class ClimatePagesTest {
             for (level in listOf(null, 0, 1, 2, 3, 4, 5))
                 assertNull("$s $level", ClimateControl.check(c, ClimatePages.valueFor(s, level), demo = false))
         }
-        // chevrons, temperatures, volume and MAX send no control of their own
-        for (s in listOf(Slot.Chevron(true), Slot.Temp(true), Slot.Volume, Slot.MaxAc)) assertNull(ClimatePages.control(s))
+        // Climate, temperatures, volume and MAX send no control of their own
+        for (s in listOf(Slot.OpenClimate, Slot.Temp(true), Slot.Volume, Slot.MaxAc)) assertNull(ClimatePages.control(s))
     }
 
     @Test fun adjustablePlacesAreTemperatureFanAndVolume() {
@@ -114,7 +104,7 @@ class ClimatePagesTest {
         assertTrue(ClimatePages.adjustable(Slot.Fan))
         assertTrue(ClimatePages.adjustable(Slot.Volume))
         assertFalse(ClimatePages.adjustable(Slot.Toggle(Control.AC)))
-        assertFalse(ClimatePages.adjustable(Slot.Chevron(false)))
+        assertFalse(ClimatePages.adjustable(Slot.OpenClimate))
     }
 
     @Test fun seatHeatGoesRoundItsLevels() {
@@ -145,7 +135,7 @@ class ClimatePagesTest {
         assertEquals(Tone.ACTIVE, ClimatePages.look(Slot.Toggle(Control.AC), r, false).tone)
         assertEquals(Tone.PLAIN, ClimatePages.look(Slot.Toggle(Control.RECIRC), r, false).tone)
         assertEquals(Tone.PLAIN, ClimatePages.look(Slot.Toggle(Control.AUTO), r, false).tone)     // not read: plain
-        assertEquals(Tone.ACTIVE, ClimatePages.look(Slot.Temp(true), r, false, selected = true).tone)
+        assertEquals(Tone.PLAIN, ClimatePages.look(Slot.Temp(true), r, false).tone)
         assertEquals(Tone.PLAIN, ClimatePages.look(Slot.MaxAc, r, false).tone)
         assertEquals(Tone.ACTIVE, ClimatePages.look(Slot.MaxAc, r.copy(maxAc = true), false).tone)
         assertEquals("--°", ClimatePages.look(Slot.Temp(true), ClimatePages.Readings(), false).text)
@@ -201,8 +191,8 @@ class ClimatePagesTest {
         assertTrue(z.barH() <= z.STRIP_H)
         assertTrue(z.mm(z.TEXT_PX) >= 4.5f)
         assertEquals(0, ClimatePages.slotAt(z.INSET + 1f, z.INSET.toFloat(), (z.WIDTH - z.INSET).toFloat()))
-        assertEquals(7, ClimatePages.slotAt(z.WIDTH - z.INSET - 1f, z.INSET.toFloat(), (z.WIDTH - z.INSET).toFloat()))
-        assertEquals(4, ClimatePages.slotAt(z.WIDTH / 2f + 1, z.INSET.toFloat(), (z.WIDTH - z.INSET).toFloat()))
+        assertEquals(ClimatePages.SLOTS - 1, ClimatePages.slotAt(z.WIDTH - z.INSET - 1f, z.INSET.toFloat(), (z.WIDTH - z.INSET).toFloat()))
+        assertEquals(ClimatePages.SLOTS / 2, ClimatePages.slotAt(z.WIDTH / 2f + 1, z.INSET.toFloat(), (z.WIDTH - z.INSET).toFloat()))
         assertEquals(-1, ClimatePages.slotAt(1f, z.INSET.toFloat(), (z.WIDTH - z.INSET).toFloat()))
     }
 

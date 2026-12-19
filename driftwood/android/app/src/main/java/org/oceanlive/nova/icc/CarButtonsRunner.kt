@@ -123,6 +123,7 @@ object CarButtonsRunner {
             log = ::keyLog,
             fire = { code, a, repeat -> fireAction(c, CarKeys.label(code), a, repeat) },
             bridgeUp = { VhalBridge.availableCached() },
+            passThrough = { code -> SteeringAdjust.passesKey(code, SteeringAdjustRunner.adjusting) },
         ).also { path = it }
     }
 
@@ -228,8 +229,10 @@ object CarButtonsRunner {
 
     private fun publishHeld(bits: Int) { if (heldState.value != bits) heldState.value = bits }
 
-    private fun fire(c: Context, b: CarButtons.Button, dir: Int, a: CarButtons.Action, repeat: Boolean) =
+    private fun fire(c: Context, b: CarButtons.Button, dir: Int, a: CarButtons.Action, repeat: Boolean) {
+        if (SteeringAdjust.passesButton(b, SteeringAdjustRunner.adjusting)) return   // the left pad moves the column
         fireAction(c, b.label, a, repeat)
+    }
 
     private fun fireAction(c: Context, what: String, a: CarButtons.Action, repeat: Boolean) {
         if (!repeat) lastState.value = "$what: ${a.label}"
@@ -271,6 +274,8 @@ object CarButtonsRunner {
         val c = app
         val now = SystemClock.elapsedRealtime()
         val up = VhalBridge.available()
+        // louder while the speakers were turned off from here: the remembered level comes back (AmpMute.upUnmutes)
+        if (dir > 0 && c != null && muteState(c).muted && unmuteForUp(c, up, now, done)) return@climateTask
         val step = AmpVolume.step(dir, pendingVol, now - pendingVolAt, up,
             read = { VhalBridge.read(AmpVolume.STATUS) }, write = { VhalBridge.writeVolume(it) })
         keyLog("volume ${if (dir > 0) "+1" else "-1"}${if (repeat) " (repeat)" else ""}: bridge ${if (up) "up" else "not answering"} -> $step")
@@ -288,10 +293,119 @@ object CarButtonsRunner {
             }
             is AmpVolume.Step.Sent -> {
                 pendingVol = step.value; pendingVolAt = now
+                if (c != null) observeVolume(c, step.value)
                 ClimateOverlay.flash(AmpVolume.note(AmpVolume.Plan.Send(step.value)), c, refresh = !repeat)
                 done(step.value, AmpVolume.MAX)
             }
         }
+    }
+
+    // ---- speakers on/off (AmpMute: the middle of the strip's volume place, tapped) ----
+
+    @Volatile private var mute: AmpMute.State? = null
+
+    /** The speakers' on/off state, read from prefs once (it survives a restart). */
+    private fun muteState(c: Context): AmpMute.State = mute ?: prefs(c).let { p ->
+        AmpMute.State(p.getBoolean(AmpMute.PREF_MUTED, false), p.getInt(AmpMute.PREF_SAVED, -1).takeIf { it >= 0 })
+    }.also { mute = it }
+
+    private fun saveMute(c: Context, s: AmpMute.State) {
+        if (s == mute) return
+        mute = s
+        prefs(c).edit().putBoolean(AmpMute.PREF_MUTED, s.muted).putInt(AmpMute.PREF_SAVED, s.saved ?: -1).apply()
+    }
+
+    /** When speakers off/on was last sent: readings just after it may still show the old level ([observeVolume]). */
+    @Volatile private var muteAt = Long.MIN_VALUE / 2
+
+    /**
+     * A volume [current]ly read (the strip's poll, a step sent): turned up elsewhere clears "off from here". Ignored for
+     * CarButtons.PENDING_MS after speakers off/on was sent, so a late reading of the old level doesn't undo it.
+     */
+    fun observeVolume(c: Context, current: Int?) {
+        if (SystemClock.elapsedRealtime() - muteAt in 0..CarButtons.PENDING_MS) return
+        val s = muteState(c)
+        val next = AmpMute.observe(s, current)
+        if (next != s) saveMute(c, next)
+    }
+
+    /**
+     * Pure-ish: whether the strip draws the speaker with a slash for a volume [current]ly read (null: not read). Never
+     * without the bridge: Android's media volume isn't what is heard on this car (see [androidVolume]).
+     */
+    fun mutedShown(c: Context, current: Int?): Boolean =
+        VhalBridge.availableCached() == true && AmpMute.isMuted(muteState(c), current)
+
+    /** The volume now: the value just sent while fresh, else the amplifier's reading (null: not read). */
+    private fun ampNow(now: Long): Int? {
+        val p = pendingVol
+        if (p != null && now - pendingVolAt in 0..CarButtons.PENDING_MS) return p
+        return AmpVolume.reading((runCatching { VhalBridge.read(AmpVolume.STATUS) }.getOrNull() as? VhalBridge.Result.Ok)?.value)
+    }
+
+    /** Sends [level] (amplifier with the bridge [up], else Android's media volume); the level and maximum, or null. */
+    private fun setLevel(c: Context, up: Boolean, now: Long, level: Int): Pair<Int, Int?>? {
+        if (up) {
+            return when (val r = runCatching { VhalBridge.writeVolume(level) }.getOrElse { VhalBridge.Result.Err(it.message ?: "failed") }) {
+                is VhalBridge.Result.Err -> {
+                    pendingVol = null
+                    ClimateOverlay.flash("Volume: ${if (r.message == VhalBridge.NOT_AVAILABLE) "bridge not answering" else r.message}", c)
+                    null
+                }
+                else -> { pendingVol = level; pendingVolAt = now; level to AmpVolume.MAX }
+            }
+        }
+        val am = audio(c) ?: return null
+        return runCatching {
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0)
+            am.getStreamVolume(AudioManager.STREAM_MUSIC) to am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        }.getOrNull()
+    }
+
+    /** The volume range and the level now: the amplifier's (0..40) with the bridge [up], else Android's media volume. */
+    private fun levelNow(c: Context, up: Boolean, now: Long): Pair<IntRange, Int?> {
+        if (up) return AmpVolume.RANGE to ampNow(now)
+        val am = audio(c) ?: return (0..0) to null
+        val max = runCatching { am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrNull() ?: return (0..0) to null
+        return (0..max) to runCatching { am.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrNull()
+    }
+
+    /** Volume up while turned off from here: puts the remembered level back; false when it was an ordinary step. */
+    private fun unmuteForUp(c: Context, up: Boolean, now: Long, done: (Int?, Int?) -> Unit): Boolean {
+        if (!up) return false   // no bridge: the ordinary step (Android's media volume, nothing flashed)
+        val (range, current) = levelNow(c, up, now)
+        if (range.last <= 0) return false
+        val s = muteState(c)
+        val level = AmpMute.upUnmutes(s, current, +1, range) ?: run { observeVolume(c, current); return false }
+        val set = setLevel(c, up, now, level) ?: run { done(null, if (up) AmpVolume.MAX else null); return true }
+        muteAt = SystemClock.elapsedRealtime()
+        saveMute(c, AmpMute.State(false, s.saved))
+        ClimateOverlay.flash("Speakers on: volume ${set.first}", c)
+        done(set.first, set.second)
+        return true
+    }
+
+    /**
+     * The middle of the strip's volume place tapped: speakers off (volume 0, the level remembered in prefs) or back
+     * on (the remembered level, 10 when it was 0 or not known). The amplifier's volume with the bridge, Android's
+     * media volume without it. [done] gets the new level and the maximum (worker thread; nulls when it failed).
+     */
+    fun toggleMute(context: Context, done: (Int?, Int?) -> Unit = { _, _ -> }) = climateTask {
+        val c = context.applicationContext ?: context
+        val now = SystemClock.elapsedRealtime()
+        val up = VhalBridge.available()
+        // no bridge: nothing sent, nothing flashed (Android's media volume isn't what is heard on this car)
+        if (!up) { keyLog("speakers on/off: bridge not answering, nothing sent"); done(null, null); return@climateTask }
+        val (range, current) = levelNow(c, up, now)
+        if (range.last <= 0) { ClimateOverlay.flash("Volume not read: nothing sent", c); done(null, null); return@climateTask }
+        val t = AmpMute.toggle(muteState(c), current, range)
+        val set = setLevel(c, up, now, t.level)
+        keyLog("speakers ${if (t.mute) "off" else "on"}: bridge ${if (up) "up" else "not answering"}, ${current ?: "not read"} -> ${t.level}${if (set == null) " (failed)" else ""}")
+        if (set == null) { if (!up) ClimateOverlay.flash("Volume: not changed", c); done(null, null); return@climateTask }
+        muteAt = SystemClock.elapsedRealtime()
+        saveMute(c, t.state)
+        ClimateOverlay.flash(if (t.mute) "Speakers off" else "Speakers on: volume ${set.first}", c)
+        done(set.first, set.second)
     }
 
     /**
@@ -360,12 +474,13 @@ object CarButtonsRunner {
     /**
      * One climate or volume change, off the caller's thread, one at a time (CarButtons.admit): a held button's repeat
      * is dropped while another change is in flight, and when its turn comes too late (CarButtons.stale); a first
-     * press may wait behind one. A held rocker never piles up writes behind a slow bridge.
+     * press may wait behind one. A held rocker never piles up writes behind a slow bridge. True when the change was
+     * taken (queued), false when it was dropped (temp / fan / volume / toggleMute return this).
      */
-    private fun climateTask(repeat: Boolean = false, job: () -> Unit) {
+    private fun climateTask(repeat: Boolean = false, job: () -> Unit): Boolean {
         while (true) {
             val n = queued.get()
-            if (!CarButtons.admit(n, repeat)) { keyLog("dropped: ${if (repeat) "a repeat" else "a press"} while $n change(s) in flight"); return }
+            if (!CarButtons.admit(n, repeat)) { keyLog("dropped: ${if (repeat) "a repeat" else "a press"} while $n change(s) in flight"); return false }
             if (queued.compareAndSet(n, n + 1)) break
         }
         val at = SystemClock.elapsedRealtime()
@@ -375,7 +490,8 @@ object CarButtonsRunner {
                 catch (e: Throwable) { keyLog("change failed: $e") }
                 finally { queued.decrementAndGet() }
             }
-        } catch (e: Throwable) { queued.decrementAndGet() }
+        } catch (e: Throwable) { queued.decrementAndGet(); return false }
+        return true
     }
 
     /** The climate module's "temperatures linked" reading (LiveCatalog: Temperatures linked). */
@@ -434,10 +550,32 @@ object CarButtonsRunner {
         val fresh = pending != null && now - pendingFanAt in 0..CarButtons.PENDING_MS
         val current = if (fresh) null else readDouble(LiveCatalog.FAN)?.toInt()
         val base = CarButtons.base(current, pending, now - pendingFanAt)
-        val next = ClimateControl.stepFan(base, dir)
-        if (next == null) { ClimateOverlay.flash(if (base == null) "Fan speed not read: nothing sent" else "Fan $base of 7", app, refresh = !repeat); return@climateTask }
-        val r = VhalBridge.writeClimate(ClimateControl.Control.FAN, next)
-        if (r is VhalBridge.Result.Err) pendingFan = null else { pendingFan = next; pendingFanAt = now }
-        ClimateOverlay.flash(if (r is VhalBridge.Result.Err) "Fan: ${r.message}" else "Fan $next of 7", app, refresh = !repeat)
+        // lowering past 1 turns the A/C off (ClimateControl.fanPlan): only on a first press, only when the A/C reads
+        // on, and not again right after (its reading can lag, and a second press would turn it back on)
+        val acOn = if (base == 1 && dir < 0) {
+            if (repeat || now - acOffAt in 0..AC_OFF_HOLD_MS) false
+            else ClimatePages.onOff((runCatching { VhalBridge.read(AC_STATUS) }.getOrNull() as? VhalBridge.Result.Ok)?.value)
+        } else null
+        when (val plan = ClimateControl.fanPlan(base, dir, acOn)) {
+            is ClimateControl.FanPlan.Shown -> ClimateOverlay.flash(
+                if (base == 1 && dir < 0 && now - acOffAt in 0..AC_OFF_HOLD_MS) "A/C off" else plan.note, app, refresh = !repeat)
+            ClimateControl.FanPlan.AcOff -> {
+                val r = VhalBridge.writeClimate(ClimateControl.Control.AC, 1)
+                if (r !is VhalBridge.Result.Err) acOffAt = now
+                ClimateOverlay.flash(if (r is VhalBridge.Result.Err) "A/C: ${r.message}" else "A/C off", app, refresh = !repeat)
+            }
+            is ClimateControl.FanPlan.Send -> {
+                val next = plan.level
+                val r = VhalBridge.writeClimate(ClimateControl.Control.FAN, next)
+                if (r is VhalBridge.Result.Err) pendingFan = null else { pendingFan = next; pendingFanAt = now }
+                ClimateOverlay.flash(if (r is VhalBridge.Result.Err) "Fan: ${r.message}" else "Fan $next of 7", app, refresh = !repeat)
+            }
+        }
     }
+
+    /** The A/C reading, read only for a step down from fan 1. */
+    private val AC_STATUS = LiveCatalog.CLIMATE_STATUS.getValue(ClimateControl.Control.AC)
+    /** After the A/C was turned off from a fan step, no A/C press for this long (no toggling it back on). */
+    private const val AC_OFF_HOLD_MS = 4_000L
+    @Volatile private var acOffAt = Long.MIN_VALUE / 2
 }

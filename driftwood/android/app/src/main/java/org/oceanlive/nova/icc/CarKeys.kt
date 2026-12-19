@@ -193,6 +193,11 @@ object CarKeys {
          * taken: Driftwood can't change what is heard (only the amplifier's volume does, through the bridge).
          */
         private val bridgeUp: () -> Boolean? = { true },
+        /**
+         * Keys left to the car for now, whatever the map says (SteeringAdjust.passesKey: the left scroll wheel and
+         * pad while steering adjust mode is on, so the car can move the column with them).
+         */
+        private val passThrough: (Int) -> Boolean = { false },
     ) {
         private val latch = Latch()
 
@@ -201,6 +206,10 @@ object CarKeys {
             val what = if (!down) "up" else if (repeatCount == 0) "down" else "repeat $repeatCount"
             if (first || !down) log("received key $code ($what) from $where")
             val pick = latch.on(code, down, repeatCount) {
+                if (runCatching { passThrough(code) }.getOrDefault(false)) {
+                    log("decision key $code: passed (steering wheel adjust is on: the car's)")
+                    return@on Pick.PASS
+                }
                 if (!runCatching(enabled).getOrDefault(true)) {
                     log("decision key $code: passed (\"Use the car's buttons\" is off)")
                     return@on Pick.PASS

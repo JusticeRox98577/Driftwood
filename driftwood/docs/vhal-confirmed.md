@@ -207,3 +207,26 @@ Settings, Drive check shows the "Charging:" lines with the state codes seen befo
 (the button is write-only, so the stock screen's own press can't be read back): if the car ignores it, try a longer
 hold (ChargeStartStop.PRESS_HOLD_MS) before deciding the signal does nothing.
 Reading the VCU/ESP statuses would need a read-only exception like `VhalProps.ADAS_VIEW` (owner's decision).
+
+### Steering wheel adjust (Car, Controls; untested)
+
+From the catalog, NOT yet tried in the car. Driftwood's Car tab, Controls, "Steering wheel" card (icc/SteeringAdjust.kt)
+shows only when the bridge answers. Adjust is Park only, never in Demo. The assumption: with the head unit's adjust
+switch on, the car lets the left steering-wheel scroll wheel / pad move the column, like Fisker's own screen.
+
+| Signal | Values Driftwood sends / reads | Notes |
+|---|---|---|
+| `FISKER_BUS1_ICC_STEERWHLELECADJSWTSTS` (557843749) | 1 once per tap of Adjust (Park only); 0 at the end, in any gear, tried up to 6 times | assumed 1 = adjust mode on, 0 = off. Ends on Done, after 60 s, when the gear leaves Park or can't be read, when the card or Driftwood's screen is left, and after an error. While on, Driftwood doesn't take keys 291/292/289 (left scroll wheel) or 284/285/286 (left pad) |
+| `FISKER_BUS1_DSMC_STEERWHLYDIRPOSN` (557842972), `FISKER_BUS1_DSMC_STEERWHLZDIRPOSN` (557842973) | read every 0.5 s while on | reach (Y, in/out) and tilt (Z, up/down) positions; shown live and logged before/after |
+| `FISKER_BUS1_DSMC_STEERWHLYSTS` (557842970), `FISKER_BUS1_DSMC_STEERWHLZSTS` (557842971) | read every 0.5 s while on | column statuses; codes not mapped yet |
+| `FISKER_BUS1_ICC_STEERWHLYDIRDATASYNCNCMD` (557843747), `..._ZDIR...` (557843748) | never sent by this feature | memory sync: moves the column to stored positions |
+
+To test (owner, in Park, Fisker's own steering screen closed):
+1. Car data (VHAL): note the four DSMC values above.
+2. Car tab, Controls, Steering wheel: tap Adjust. The card says "Adjusting: use the left scroll wheel to move the wheel".
+3. Roll the left scroll wheel up and down, then press the left pad buttons. Watch the wheel and the reach/tilt numbers.
+4. Tap Done. Settings, Drive check: the "Steering:" lines show the positions before and after, every write and its answer.
+5. If nothing moved, the card says "(not confirmed on this car yet)". Also try: does the switch need to stay at 1 (it is
+   held until Done now), or does the right scroll wheel move it instead? Note what Fisker's own screen does.
+6. Check the volume roller still works while adjusting and the left scroll wheel is volume again after Done.
+Move the rows up to a confirmed section once seen working, with the value meanings.

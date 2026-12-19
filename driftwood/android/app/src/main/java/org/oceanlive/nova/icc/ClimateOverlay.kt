@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.oceanlive.nova.ui.Tab
 import kotlin.concurrent.thread
-import kotlin.math.abs
 
 /**
  * Driftwood's climate strip on the climate display (display 1, 1280 x 400; only its top 66 rows show and take
@@ -250,7 +249,13 @@ object ClimateOverlay {
                         }
                         if (raw.isNotEmpty()) ClimateActions.observe(r)
                         r = r.copy(maxAc = ClimateActions.maxAc.value.engaged)
-                        main.post { if (r != readings) { readings = r; strip?.invalidate() } }
+                        CarButtonsRunner.observeVolume(c, r.volume)
+                        r = r.copy(muted = CarButtonsRunner.mutedShown(c, r.volume))
+                        main.post {
+                            // values just stepped from here stay as shown until the car's reading catches up
+                            val shown = ClimatePages.held(r, readings, heldNow())
+                            if (shown != readings) { readings = shown; strip?.invalidate() }
+                        }
                     } finally { reading = false }
                 } }.isSuccess
                 if (!submitted) reading = false
@@ -272,7 +277,7 @@ object ClimateOverlay {
     private fun tap(s: ClimatePages.Slot) {
         val app = appContext ?: return
         when (s) {
-            is ClimatePages.Slot.Chevron -> runCatching { org.oceanlive.nova.ui.openDriftwoodAt(app, Tab.CLIMATE, null) }
+            ClimatePages.Slot.OpenClimate -> runCatching { org.oceanlive.nova.ui.openDriftwoodAt(app, Tab.CLIMATE, null) }
             is ClimatePages.Slot.SeatCool -> note(ClimatePages.UNAVAILABLE_NOTE)
             ClimatePages.Slot.MaxAc -> ClimateActions.pressMaxAc { note(it); main.post { readings = readings.copy(maxAc = ClimateActions.maxAc.value.engaged); strip?.invalidate() }; reread() }
             is ClimatePages.Slot.Toggle, is ClimatePages.Slot.Seat, is ClimatePages.Slot.Airflow -> {
@@ -296,28 +301,65 @@ object ClimateOverlay {
                     reread()
                 }
             }
-            else -> {}                                  // adjustable places: a tap selects (StripView)
+            else -> {}                                  // adjustable places: their "−" / "+" step (StripView)
         }
     }
 
+    /** When each value stepped from here stops standing in for the car's reading (uptime ms). Main thread. */
+    private val heldUntil = HashMap<ClimatePages.Held, Long>()
+
+    private fun heldNow(): Set<ClimatePages.Held> {
+        val now = SystemClock.uptimeMillis()
+        return heldUntil.filterValues { it > now }.keys
+    }
+
+    private fun hold(s: ClimatePages.Slot) {
+        ClimatePages.heldFor(s)?.let { heldUntil[it] = SystemClock.uptimeMillis() + CarButtons.PENDING_MS }
+    }
+
+    /**
+     * One step [dir] on a temperature, the fan or the volume (its "−" or "+" tapped), through the same paths as the car's
+     * own buttons: CarButtonsRunner.temp / fan / volume (fan "−" at 1: ClimateControl.fanPlan; volume "+" while the
+     * speakers are off puts them back on). The new value shows at once, but only when the runner took the step (it
+     * drops a press while two changes are in flight: then a note, and the shown value stays), then the car is reread.
+     * Main thread.
+     */
     private fun step(s: ClimatePages.Slot, dir: Int) {
         appContext ?: return
-        when (s) {
+        val taken = when (s) {
             is ClimatePages.Slot.Temp -> CarButtonsRunner.temp(s.driver, dir)
             ClimatePages.Slot.Fan -> CarButtonsRunner.fan(dir)
-            ClimatePages.Slot.Volume -> CarButtonsRunner.volume(dir) { v, m ->
-                if (v != null) main.post { readings = readings.copy(volume = v, volumeMax = m); strip?.invalidate() }
-            }
-            else -> {}
+            ClimatePages.Slot.Volume -> CarButtonsRunner.volume(dir) { v, m -> volumeShown(v, m) }
+            else -> return
         }
+        if (taken) { readings = ClimatePages.stepped(readings, s, dir, fahrenheit()); hold(s); strip?.invalidate() }
+        else note("Busy, tap again")
+        reread()
+    }
+
+    /** A volume just set from here, shown at once (and the speaker's slash with it). */
+    private fun volumeShown(v: Int?, m: Int?) {
+        if (v == null) return
+        val muted = appContext?.let { CarButtonsRunner.mutedShown(it, v) } ?: false
+        main.post { readings = readings.copy(volume = v, volumeMax = m, muted = muted); hold(ClimatePages.Slot.Volume); strip?.invalidate() }
+    }
+
+    /** The middle of the volume place tapped: speakers off, or back on (CarButtonsRunner.toggleMute). Main thread. */
+    private fun toggleMute() {
+        val app = appContext ?: return
+        // speakers on/off is the amplifier's volume: it needs the bridge (CarButtonsRunner.toggleMute sends nothing without)
+        if (VhalBridge.availableCached() != true) { note("Speakers on/off: bridge not answering"); return }
+        CarButtonsRunner.toggleMute(app) { v, m -> volumeShown(v, m) }
+        reread()
     }
 
     // ---- the view ----
 
     /**
-     * The whole strip, drawn in its own pixels: the black strip, the rounded blue bar, eight places, the page dots and
-     * a note. It handles its touches itself: a tap on a place, a horizontal swipe (the page follows the finger, then
-     * slides into place), a vertical drag on the selected temperature, fan or volume (one step per STEP_PX).
+     * The whole strip, drawn in its own pixels: the black strip, the rounded blue bar, seven places, the page dots and
+     * a note. It handles its touches itself: a tap on a place (on a temperature, the fan or the volume: its "−", its
+     * "+" or, for the volume, the speaker in the middle), and a horizontal swipe (the page follows the finger once it
+     * is past the tap slop, then slides into place).
      */
     @SuppressLint("ViewConstructor")
     private class StripView(c: Context) : View(c) {
@@ -336,16 +378,13 @@ object ClimateOverlay {
         private var offset = 0f
         private var from: Int? = null
         private var anim: ValueAnimator? = null
-        private var selected: ClimatePages.Slot? = null
-        private var selectedAt = 0L
         private var noteText: String? = null
         private var noteUntil = 0L
         private val endNote = Runnable { noteText = null; invalidate() }
-        private val endSelect = Runnable { selected = null; invalidate() }
 
-        fun note(t: String) {
-            noteText = t; noteUntil = SystemClock.uptimeMillis() + 3_500
-            removeCallbacks(endNote); postDelayed(endNote, 3_500); invalidate()
+        fun note(t: String, ms: Long = 3_500) {
+            noteText = t; noteUntil = SystemClock.uptimeMillis() + ms
+            removeCallbacks(endNote); postDelayed(endNote, ms); invalidate()
         }
 
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -374,10 +413,20 @@ object ClimateOverlay {
             }
             small.alpha = 255
             noteText?.let { t ->
-                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(235, 14, 20, 80) }
-                cv.drawRoundRect(bar, r, r, p)
-                text.alpha = 255
-                cv.drawText(t, bar.centerX(), bar.centerY() + text.textSize * .35f, text)
+                // a pill just wide enough for the words, in the middle, never wider than the three middle places: the
+                // ends (temperatures, the fan and the volume with their "−" and "+") stay in sight. Long notes get
+                // smaller words, then an ellipsis.
+                text.alpha = 255; text.color = Color.WHITE
+                val maxW = bar.width() * ClimatePages.NOTE_PLACES / ClimatePages.laidOut(page, DriveSide.rhd).size
+                val room = maxW - 48f
+                if (text.measureText(t) > room) text.textSize = z.NOTE_SMALL_PX
+                var shown = t
+                while (shown.length > 1 && text.measureText(shown) > room) shown = shown.dropLast(2) + "…"
+                val half = minOf(maxW, text.measureText(shown) + 48f) / 2f
+                notePill.set(bar.centerX() - half, bar.top, bar.centerX() + half, bar.bottom)
+                cv.drawRoundRect(notePill, r, r, notePaint)
+                cv.drawText(shown, bar.centerX(), bar.centerY() + text.textSize * .35f, text)
+                text.textSize = z.TEXT_PX
             }
         }
 
@@ -388,11 +437,11 @@ object ClimateOverlay {
             for ((i, s) in slots.withIndex()) {
                 val cx = bar.left + w * (i + .5f) + dx
                 if (cx < bar.left - w || cx > bar.right + w) continue
-                draw(cv, s, ClimatePages.look(s, rd, f, s == selected && p == page), cx, bar.centerY() - 2f, rd)
+                draw(cv, s, ClimatePages.look(s, rd, f), cx, bar.centerY() - 2f, rd, w)
             }
         }
 
-        private fun draw(cv: Canvas, s: ClimatePages.Slot, l: ClimatePages.Look, cx: Float, cy: Float, rd: ClimatePages.Readings) {
+        private fun draw(cv: Canvas, s: ClimatePages.Slot, l: ClimatePages.Look, cx: Float, cy: Float, rd: ClimatePages.Readings, w: Float) {
             val a = (l.tone.alpha * 255).toInt()
             val grey = l.tone == ClimatePages.Tone.UNAVAILABLE
             stroke.color = if (grey) Color.rgb(170, 175, 190) else Color.WHITE
@@ -406,17 +455,25 @@ object ClimateOverlay {
             val mirror = DriveSide.rhd
             when (s) {
                 is ClimatePages.Slot.Temp -> {
-                    text.textSize = 32f
-                    cv.drawText(l.text ?: "", cx, cy + 11f, text)
+                    text.textSize = 30f
+                    cv.drawText(l.text ?: "", cx, cy + 10f, text)
                     text.textSize = z.TEXT_PX
-                    if (l.tone == ClimatePages.Tone.ACTIVE) {
-                        StripIcons.chevron(cv, stroke, cx + 52f, cy - 10f, 22f, up = true)
-                        StripIcons.chevron(cv, stroke, cx + 52f, cy + 10f, 22f, up = false)
-                    }
+                    steps(cv, cx, cy, w)
                 }
-                is ClimatePages.Slot.Chevron -> StripIcons.chevron(cv, stroke, cx, cy, sz, s.up)
-                ClimatePages.Slot.Fan -> { StripIcons.fan(cv, stroke, cx - 18f, cy, sz); cv.drawText(l.text ?: "", cx + 24f, cy + 9f, text); selMarks(cv, cx + 50f, cy, l) }
-                ClimatePages.Slot.Volume -> { StripIcons.speaker(cv, stroke, cx - 18f, cy, sz); cv.drawText(l.text ?: "", cx + 26f, cy + 9f, text); selMarks(cv, cx + 52f, cy, l) }
+                ClimatePages.Slot.OpenClimate -> {
+                    StripIcons.thermometer(cv, stroke, cx - 40f, cy, sz * .9f)
+                    text.textSize = 21f
+                    cv.drawText(l.text ?: "Climate", cx + 10f, cy + 8f, text)
+                    text.textSize = z.TEXT_PX
+                }
+                ClimatePages.Slot.Fan -> { StripIcons.fan(cv, stroke, cx - 14f, cy, sz * .8f); cv.drawText(l.text ?: "", cx + 18f, cy + 9f, text); steps(cv, cx, cy, w) }
+                ClimatePages.Slot.Volume -> {
+                    StripIcons.speaker(cv, stroke, cx - 10f, cy, sz * .8f, muted = rd.muted)
+                    text.textSize = if ((l.text?.length ?: 0) > 2) 22f else z.TEXT_PX
+                    cv.drawText(l.text ?: "", cx + 20f, cy + 9f, text)
+                    text.textSize = z.TEXT_PX
+                    steps(cv, cx, cy, w)
+                }
                 is ClimatePages.Slot.Toggle -> when (s.control) {
                     ClimateControl.Control.FRONT_DEFROST -> StripIcons.frontDefrost(cv, stroke, cx, cy, sz)
                     ClimateControl.Control.REAR_DEFROST -> StripIcons.rearDefrost(cv, stroke, cx, cy, sz)
@@ -433,88 +490,74 @@ object ClimateOverlay {
         }
 
         private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(240, 14, 20, 80) }
+        private val notePill = RectF()
 
-        private fun selMarks(cv: Canvas, x: Float, cy: Float, l: ClimatePages.Look) {
-            if (l.tone != ClimatePages.Tone.ACTIVE) return
-            StripIcons.chevron(cv, stroke, x, cy - 10f, 20f, up = true)
-            StripIcons.chevron(cv, stroke, x, cy + 10f, 20f, up = false)
+        /** The "−" and "+" of a place [w] wide centred on [cx]: each in the middle of its STEP_HIT_PX hit area. */
+        private fun steps(cv: Canvas, cx: Float, cy: Float, w: Float) {
+            val hit = minOf(ClimatePages.STEP_HIT_PX, w / 3f)
+            val sw = stroke.strokeWidth
+            stroke.strokeWidth = 3.2f; stroke.alpha = 255
+            StripIcons.minus(cv, stroke, cx - w / 2f + hit / 2f, cy, 18f)
+            StripIcons.plus(cv, stroke, cx + w / 2f - hit / 2f, cy, 18f)
+            stroke.strokeWidth = sw
         }
 
         // ---- touches ----
 
         private var downX = 0f
         private var downY = 0f
-        private var downSlot: ClimatePages.Slot? = null
+        /** What the finger came down on (the page as it was then, the place, and where in it). */
+        private var downHit: ClimatePages.Hit? = null
         private var horizontal = false
-        private var stepsDone = 0
-
-        private fun slotAt(x: Float): ClimatePages.Slot? {
-            val i = ClimatePages.slotAt(x, bar.left, bar.right)
-            return if (i < 0) null else ClimatePages.laidOut(page, DriveSide.rhd)[i]
-        }
-
-        private fun selectedNow(): ClimatePages.Slot? =
-            selected?.takeIf { SystemClock.uptimeMillis() - selectedAt <= ClimatePages.SELECT_MS }
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(e: MotionEvent): Boolean {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     anim?.cancel(); from = null; offset = 0f
-                    downX = e.x; downY = e.y; downSlot = slotAt(e.x); horizontal = false; stepsDone = 0
+                    downX = e.x; downY = e.y; horizontal = false
+                    downHit = ClimatePages.hitAt(e.x, bar.left, bar.right, page, DriveSide.rhd)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.x - downX; val dy = e.y - downY
-                    val sel = selectedNow()
-                    if (!horizontal && sel != null && sel == downSlot && abs(dy) > abs(dx)) {
-                        val n = ClimatePages.dragSteps(dy, stepsDone)
-                        if (n != 0) {
-                            val dir = Integer.signum(n)
-                            repeat(abs(n)) { step(sel, dir) }
-                            stepsDone += n; selectedAt = SystemClock.uptimeMillis(); keepSelection()
-                        }
-                    } else if (horizontal || (abs(dx) > ClimatePages.TAP_SLOP_PX * 2 && abs(dx) > abs(dy))) {
+                    if (horizontal || ClimatePages.swiping(dx, dy)) {
                         horizontal = true
-                        // the page follows the finger, a little stiffly at the ends
+                        // the page follows the finger (from where it passed the tap slop), a little stiffly at the ends
+                        val follow = dx - Math.signum(dx) * ClimatePages.TAP_SLOP_PX
                         val atEnd = (dx > 0 && page == 0) || (dx < 0 && page == ClimatePages.PAGES - 1)
-                        offset = if (atEnd) dx / 4f else dx
+                        offset = if (atEnd) follow / 4f else follow
                         invalidate()
                     }
                 }
                 MotionEvent.ACTION_UP -> {
                     val dx = e.x - downX; val dy = e.y - downY
-                    val sel = selectedNow()
-                    when (ClimatePages.gesture(dx, dy, sel != null && sel == downSlot)) {
+                    when (ClimatePages.gesture(dx, dy)) {
                         ClimatePages.Gesture.NEXT_PAGE, ClimatePages.Gesture.PREVIOUS_PAGE -> {
                             val next = ClimatePages.afterSwipe(page, dx)
-                            if (next != page) slideTo(next, dx) else settle()
+                            if (next != page) slideTo(next, dx, offset) else settle()
                         }
-                        ClimatePages.Gesture.TAP -> { settle(); downSlot?.let { tapped(it) } }
-                        ClimatePages.Gesture.STEP_UP, ClimatePages.Gesture.STEP_DOWN -> {
-                            // a drag shorter than one step per move event: step once on release
-                            if (stepsDone == 0 && sel != null) step(sel, if (dy < 0) 1 else -1)
-                            settle()
-                        }
+                        ClimatePages.Gesture.TAP -> { settle(); if (ClimatePages.tapAfter(horizontal)) downHit?.let { tapped(it) } }
                         ClimatePages.Gesture.NONE -> settle()
                     }
+                    downHit = null
                 }
-                MotionEvent.ACTION_CANCEL -> settle()
+                MotionEvent.ACTION_CANCEL -> { downHit = null; settle() }
             }
             return true
         }
 
-        private fun keepSelection() { removeCallbacks(endSelect); postDelayed(endSelect, ClimatePages.SELECT_MS) }
-
-        private fun tapped(s: ClimatePages.Slot) {
-            if (ClimatePages.adjustable(s)) {
-                selected = if (selected == s && selectedNow() != null) null else s
-                selectedAt = SystemClock.uptimeMillis(); keepSelection(); invalidate()
-                return
-            }
-            selected = null
+        private fun tapped(h: ClimatePages.Hit) {
+            val action = ClimatePages.tapAction(h.slot, h.zone)
+            if (action == ClimatePages.TapAction.NONE) return
             performClick()
             alpha = .85f; animate().alpha(1f).setDuration(250).start()
-            tap(s)
+            when (action) {
+                ClimatePages.TapAction.STEP_DOWN, ClimatePages.TapAction.STEP_UP -> step(h.slot, ClimatePages.stepDir(action))
+                ClimatePages.TapAction.MUTE -> toggleMute()
+                ClimatePages.TapAction.PRESS -> tap(h.slot)
+                ClimatePages.TapAction.NONE -> {}
+            }
         }
 
         override fun performClick(): Boolean { super.performClick(); return true }
@@ -530,12 +573,12 @@ object ClimateOverlay {
         }
 
         /** Slides to page [next]: the old page leaves the way the finger went, the new one comes in from the other side. */
-        private fun slideTo(next: Int, dx: Float) {
+        private fun slideTo(next: Int, dx: Float, followed: Float) {
             val w = bar.width()
             from = page
-            page = next; selected = null
+            page = next
             // the new page starts a whole bar away on the far side, minus how far the finger already went
-            val start = if (dx < 0) w + dx else -w + dx
+            val start = if (dx < 0) w + minOf(followed, 0f) else -w + maxOf(followed, 0f)
             offset = start
             anim = ValueAnimator.ofFloat(start, 0f).apply {
                 duration = 220

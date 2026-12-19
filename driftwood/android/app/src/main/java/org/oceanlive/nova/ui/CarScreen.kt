@@ -148,6 +148,8 @@ fun CarScreen() {
                 BatteryBox(sig, s.status?.v12mV)
                 // the car's own windows (% open) and doors, then every live reading (only with the VHAL bridge)
                 WindowsDoorsCard(live)
+                // the steering column's electric adjust (ICC with the VHAL bridge only; hidden elsewhere)
+                if (LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !hardware) SteeringWheelCard()
                 HealthBox(headline(s, sig), lines)
                 LiveCarDataCard(live)
             }
@@ -166,7 +168,7 @@ fun CarScreen() {
 
 /** A card on the right of Car: white on Driftwood by day, the look's card elsewhere. */
 @Composable
-private fun SideCard(title: String, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+internal fun SideCard(title: String, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().glass(rounded(28.dp)).padding(horizontal = 22.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Secondary, color = NovaColors.Muted,
             modifier = Modifier.semantics { heading() })

@@ -57,7 +57,7 @@ private val Panel = Brush.horizontalGradient(listOf(Navy, Royal, Navy))
 private val Sheen = Brush.verticalGradient(listOf(Color.White.copy(alpha = .14f), Color.Transparent, Color.Black.copy(alpha = .08f)))
 
 /**
- * The full climate screen's controls (ui/ClimateScreen.kt, opened from the climate display strip's chevrons): the
+ * The full climate screen's controls (ui/ClimateScreen.kt, opened from the climate display strip's Climate place): the
  * same deep-blue look as the strip and every control in one place: both temperatures with − and +, fan, A/C, AUTO,
  * recirculation, front and rear defrost, both seat heats, wheel heat, the five airflow modes and MAX A/C. Everything
  * goes through the confirmed paths only (VhalBridge.writeClimate, ClimateControl.setTemp through CarButtonsRunner.temp,
@@ -89,11 +89,12 @@ fun ClimateFullPanel(live: Map<String, LiveCarData.Value>, fahrenheit: Boolean, 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Fan", color = Color.White.copy(alpha = .7f), fontSize = NovaType.Body)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RoundKey("−", "Fan slower") { ClimateControl.stepFan(fan, -1)?.let { ClimateActions.send(Control.FAN, it, result("Fan")) } }
+                    // through the fan step the strip and the rocker use: lower than 1 turns the A/C off (ClimateControl.fanPlan)
+                    RoundKey("−", "Fan slower") { CarButtonsRunner.fan(-1) }
                     Icon(Modifier.size(40.dp), on = (fan ?: 0) > 0) { c, p, x, y, s -> StripIcons.fan(c, p, x, y, s) }
                     Text(fan?.let { if (it == 0) "Off" else "$it" } ?: "-", color = Color.White, fontSize = 30.sp,
                         fontWeight = FontWeight.Bold, modifier = Modifier.widthIn(min = 44.dp), textAlign = TextAlign.Center)
-                    RoundKey("+", "Fan faster") { ClimateControl.stepFan(fan, 1)?.let { ClimateActions.send(Control.FAN, it, result("Fan")) } }
+                    RoundKey("+", "Fan faster") { CarButtonsRunner.fan(1) }
                 }
             }
             TempBlock("Passenger", passengerT, fahrenheit) { CarButtonsRunner.temp(false, it) }

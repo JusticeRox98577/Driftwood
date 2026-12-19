@@ -179,4 +179,28 @@ object ClimateControl {
         val next = if (l <= 0) (if (dir > 0) 1 else return null) else (l + Integer.signum(dir)).coerceIn(1, 7)
         return if (next == l) null else next
     }
+
+    /**
+     * What one fan step does (the strip's fan "−" / "+", the scroll wheel, the fan rocker, the climate screen's − and +).
+     * Lowering past 1: there is no confirmed fan-off write on this car (ICC_AIRVOLSET takes 1..7 only, and the climate
+     * screen has no power-off), so it turns the A/C off instead (ICC_ACSWTREQ, the climate screen's own A/C press),
+     * and only when the A/C reads on, so the press can never turn it on. Up from Off (a reading of 0) goes to 1.
+     */
+    sealed interface FanPlan {
+        /** Send fan level [level]. */
+        data class Send(val level: Int) : FanPlan
+        /** At 1 going lower with the A/C on: press A/C (turns it off). */
+        data object AcOff : FanPlan
+        /** Nothing sent; [note] says why. */
+        data class Shown(val note: String) : FanPlan
+    }
+
+    /** Pure: the plan for a fan step from [level] (0..7, null not read) for [dir]; [acOn] the A/C reading (null unknown). */
+    fun fanPlan(level: Int?, dir: Int, acOn: Boolean?): FanPlan {
+        val l = level ?: return FanPlan.Shown("Fan speed not read: nothing sent")
+        val d = Integer.signum(dir)
+        if (d < 0 && l == 1) return if (acOn == true) FanPlan.AcOff else FanPlan.Shown("Fan 1 (the lowest)")
+        if (d < 0 && l <= 0) return FanPlan.Shown("Fan off")
+        return stepFan(l, d)?.let { FanPlan.Send(it) } ?: FanPlan.Shown(if (l >= 7) "Fan 7 (the highest)" else "Fan $l of 7")
+    }
 }
