@@ -77,12 +77,24 @@ class TripEnergyTest {
     }
 
     @Test fun ecoOnSlowerRoadsBeatsFastestByTheModel() {
-        val fast = RouteTestData.profile(200, 130f); val eco = RouteTestData.profile(200, 100f)
+        val fast = RouteTestData.profile(200, 130f); val eco = RouteTestData.profile(200, 115f)
         val a = TripEnergy.energyKwh(fast, cond); val b = TripEnergy.energyKwh(eco, cond)
         val d = EcoRule.decide(listOf(ScoredRoute(0, fast.totalS / 60, 200.0, a), ScoredRoute(1, eco.totalS / 60, 200.0, b)), cond.usableKwh)!!
         assertEquals(1, d.eco)
         assertTrue(d.savedPct > 3)
-        assertTrue(EcoRule.deltaText(d, true).startsWith("+28 min"))
+        assertTrue(EcoRule.deltaText(d, true).startsWith("+12 min"))
+    }
+
+    @Test fun ecoIsNeverAMuchSlowerDetour() {
+        // Pullman to Othello, WA (Valhalla): fastest 144 min; its 192 km alternate 188 min uses 7 kWh less only
+        // because it is slower: not an Eco route. The eco costing's own route (144.1 min, 2 kWh less) is.
+        val d = EcoRule.decide(listOf(s(0, 144.0, 46.7), s(1, 182.8, 53.6), s(2, 187.9, 39.3), s(3, 144.1, 44.8)), 106.5)!!
+        assertEquals(0, d.fastest); assertEquals(3, d.eco)
+        assertNull(EcoRule.decide(listOf(s(0, 144.0, 46.7), s(1, 187.9, 39.3)), 106.5)!!.eco)
+        // the allowance: a fifth of the drive, at least 10 min
+        assertEquals(28.8, EcoRule.extraAllowanceMin(144.0), 1e-9)
+        assertEquals(10.0, EcoRule.extraAllowanceMin(30.0), 1e-9)
+        assertEquals(1, EcoRule.decide(listOf(s(0, 144.0, 46.7), s(1, 172.0, 40.0)), 106.5)!!.eco)
     }
 
     // ── warning thresholds ──

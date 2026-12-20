@@ -572,7 +572,9 @@ private fun OptionCard(o: org.oceanlive.nova.nav.RouteOption, picked: Boolean, i
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         // Eco's saving assumes driving at most the eco costing's top speed: the title says so
         val eco = o.kind == org.oceanlive.nova.nav.OptionKind.ECO
-        Text(if (eco) "Eco · max ${ecoTopSpeed(imperial)}" else "Fastest", color = if (picked) NovaColors.Ink else NovaColors.Muted,
+        // only the eco costing's own route is capped at its top speed; an alternate of the fastest answer isn't
+        val capped = o.apiProfile == NavApi.PROFILE_ECO
+        Text(if (eco && capped) "Eco · max ${ecoTopSpeed(imperial)}" else if (eco) "Eco" else "Fastest", color = if (picked) NovaColors.Ink else NovaColors.Muted,
             fontFamily = Body, fontSize = NovaType.Lead, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
             Stat(NavFormat.duration(o.minutes * 60), if (o.chargeMinutes > 0) "with charging" else NavFormat.distance(o.route.totalKm * 1000, imperial))

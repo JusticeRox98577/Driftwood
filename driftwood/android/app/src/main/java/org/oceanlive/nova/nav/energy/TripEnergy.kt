@@ -131,15 +131,29 @@ object EcoRule {
     const val MIN_SAVED_KWH = 1.0
 
     /**
+     * Eco may take at most this share of Fastest's time longer ([MIN_EXTRA_ALLOWANCE_MIN] on short trips). Valhalla's
+     * alternates can be long detours: Pullman to Othello, WA, its second alternate is 192 km and 188 min against the
+     * fastest 177 km and 144 min, and it uses less energy only because it is slower. Offered as Eco, it showed "3 h 08"
+     * for a 2 h 24 drive.
+     */
+    const val MAX_EXTRA_FRACTION = 0.2
+    const val MIN_EXTRA_ALLOWANCE_MIN = 10.0
+
+    /** The most minutes Eco may add to a Fastest route of [fastestMin]. */
+    fun extraAllowanceMin(fastestMin: Double): Double = maxOf(MIN_EXTRA_ALLOWANCE_MIN, fastestMin * MAX_EXTRA_FRACTION)
+
+    /**
      * Fastest = the quickest candidate (the first on a tie: the gateway's "fastest" answer comes first). Eco = the
-     * lowest-energy other candidate, only if it saves at least [MIN_SAVED_PCT] % of the pack or [MIN_SAVED_KWH];
-     * otherwise just one route is shown.
+     * lowest-energy other candidate within [extraAllowanceMin] of Fastest's time, only if it saves at least
+     * [MIN_SAVED_PCT] % of the pack or [MIN_SAVED_KWH]; otherwise just one route is shown.
      */
     fun decide(cands: List<ScoredRoute>, usableKwh: Double): EcoDecision? {
         val ok = cands.filter { it.kwh.isFinite() && it.minutes.isFinite() }
         if (ok.isEmpty()) return null
         val fastest = ok.minWith(compareBy<ScoredRoute> { it.minutes }.thenBy { cands.indexOf(it) })
-        val eco = ok.filter { it !== fastest }.minByOrNull { it.kwh } ?: return EcoDecision(fastest.index, null)
+        val allowed = extraAllowanceMin(fastest.minutes)
+        val eco = ok.filter { it !== fastest && it.minutes - fastest.minutes <= allowed }.minByOrNull { it.kwh }
+            ?: return EcoDecision(fastest.index, null)
         val saved = fastest.kwh - eco.kwh
         val savedPct = TripEnergy.pct(saved, usableKwh)
         if (saved < MIN_SAVED_KWH && savedPct < MIN_SAVED_PCT) return EcoDecision(fastest.index, null)

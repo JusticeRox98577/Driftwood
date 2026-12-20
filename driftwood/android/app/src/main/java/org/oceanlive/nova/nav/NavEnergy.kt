@@ -184,8 +184,11 @@ object NavEnergy {
         val kwh = est.map { it?.kwh }
         val usable = inp.cond.usableKwh
         val scored = cands.indices.filter { kwh[it] != null }.map { ScoredRoute(it, cands[it].route.totalMin, cands[it].route.totalKm, kwh[it]!!) }
-        val d = EcoRule.decide(scored, usable)
-        val fastestIdx = d?.fastest ?: cands.indices.minByOrNull { cands[it].route.totalMin } ?: 0
+        // Fastest is the quickest route by the router's time, scored or not: a route whose energy couldn't be scored
+        // (no profile) must not hand the Fastest card to a slower alternate; then there is no Eco to compare
+        val quickest = cands.indices.minWith(compareBy<Int> { cands[it].route.totalMin.takeIf { m -> m.isFinite() } ?: Double.MAX_VALUE }.thenBy { it })
+        val d = EcoRule.decide(scored, usable)?.takeIf { it.fastest == quickest }
+        val fastestIdx = d?.fastest ?: quickest
         fun option(i: Int, kind: OptionKind, delta: String?): RouteOption {
             val c = cands[i]
             val soc = inp.socPct
