@@ -56,6 +56,8 @@ const DAY = 86_400_000;
 const SESSION_DAYS = 365;
 /** Web sessions are shorter: the page is used now and then, sometimes on a shared computer. */
 const WEB_SESSION_DAYS = 30;
+/** Sent by the map gateway's trip planner sign-in: web rules (never create an account, web-length session). */
+export const NO_CREATE_HEADER = "X-Ocean-No-Create";
 const CODE_MINUTES = 10;
 const CODE_ATTEMPTS = 5;
 /**
@@ -117,8 +119,11 @@ export async function handleAuth(request: Request, env: AuthEnv, path: string, w
     // so nobody signs in to a new empty account and deletes that one thinking it was theirs.
     const done = (s: { token: string; account: unknown } | null) =>
       !s ? json({ error: "no_account" }, 404) : web ? setCookie(json({ account: s.account }), s.token) : json(s);
-    const days = web ? WEB_SESSION_DAYS : SESSION_DAYS;
-    const create = !web;
+    // Another Ocean Live page signing in through this server (the trip planner, via the map gateway) asks for the web
+    // rules with this header: no new accounts and web-length sessions. It only ever takes rights away, so anyone may send it.
+    const webRules = web || request.headers.get(NO_CREATE_HEADER) === "1";
+    const days = webRules ? WEB_SESSION_DAYS : SESSION_DAYS;
+    const create = !webRules;
     switch (path) {
       case "/auth/apple": {
         // Apple on the web needs a Services ID this server doesn't have.

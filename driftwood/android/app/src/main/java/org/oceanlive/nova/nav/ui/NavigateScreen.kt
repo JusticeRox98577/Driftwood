@@ -109,6 +109,7 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
     // GPS once a second while this screen is open (the trip keeps its own hold)
     if (!inspect) DisposableEffect(Unit) {
         NavLocation.acquire(context, "screen")
+        org.oceanlive.nova.nav.phone.PhoneTripPoll.wake()     // a trip just sent from the phone shows quickly
         onDispose { NavLocation.release(context, "screen") }
     }
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { org.oceanlive.nova.cluster.ClusterConfig.load(context) } }
@@ -189,6 +190,24 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
         // on the passenger side, clear of the floating buttons on the driver's edge
         val rhd = org.oceanlive.nova.icc.DriveSide.flow(context).collectAsState().value == true
         limit?.let { SpeedBadge(it, Modifier.align(if (rhd) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 12.dp)) }
+        // a trip from the phone started by itself: a short note with Undo, over the screen (never blocking it)
+        ui.phoneNote?.let { PhoneTripNote(it, Modifier.align(Alignment.TopCenter).padding(top = if (guiding) 150.dp else 16.dp)) }
+    }
+}
+
+/** "New trip from your phone" with one big Undo button, while [PhoneNote.untilMs] lasts (about 15 s). */
+@Composable
+private fun PhoneTripNote(note: org.oceanlive.nova.nav.PhoneNote, modifier: Modifier) {
+    val context = LocalContext.current
+    var left by remember(note) { mutableLongStateOf(note.untilMs - android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(note) {
+        while (left > 0) { delay(250); left = note.untilMs - android.os.SystemClock.elapsedRealtime() }
+    }
+    if (left <= 0 && !LocalInspectionMode.current) return
+    Row(modifier.glass(PillShape).padding(start = 22.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(note.text, color = NovaColors.Ink, fontFamily = Body, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        NavButton("Undo", true) { NavSession.undoPhoneTrip(context) }
     }
 }
 

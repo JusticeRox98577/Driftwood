@@ -116,6 +116,46 @@ object MapGateway {
         } finally { cn.disconnect() } }
     }
 
+    /** A conditional call's answer: the status, the body (200 and error replies), and the reply's ETag (quotes removed). */
+    class Reply(val status: Int, val body: String?, val etag: String?)
+
+    /**
+     * A trip call (nav/phone): [method] on [path] with an optional JSON [body], [ifNoneMatch] / [ifMatch] ETags (sent
+     * quoted). Unlike [call], every status comes back as a [Reply] (200, 201, 204 and 304 are normal answers here) and
+     * nothing is paused: the trip poller keeps its own back-off, so a trip reply never stops routes or search. Throws
+     * only IOException (network trouble) or a 401 Failure when not signed in.
+     */
+    suspend fun callConditional(c: Context, method: String, path: String, body: String? = null, ifNoneMatch: String? = null,
+                                ifMatch: String? = null, timeoutMs: Long = 20_000): Reply = withContext(Dispatchers.IO) {
+        val token = token(c) ?: throw GatewayParse.Failure(401, "signin_required", null, "not signed in", null)
+        val conn = URL(baseUrl(c) + path).openConnection() as HttpURLConnection
+        blockingConnection(conn) { cn -> try {
+            cn.connectTimeout = minOf(CONNECT_MS.toLong(), timeoutMs).toInt()
+            cn.readTimeout = timeoutMs.toInt()
+            cn.instanceFollowRedirects = false
+            cn.useCaches = false
+            cn.requestMethod = method
+            cn.setRequestProperty("User-Agent", PoliteHttp.userAgent(c))
+            cn.setRequestProperty("Accept", "application/json")
+            cn.setRequestProperty("Authorization", "Bearer $token")
+            ifNoneMatch?.let { cn.setRequestProperty("If-None-Match", "\"$it\"") }
+            ifMatch?.let { cn.setRequestProperty("If-Match", "\"$it\"") }
+            if (body != null) {
+                cn.doOutput = true
+                cn.setRequestProperty("Content-Type", "application/json")
+                cn.outputStream.use { it.write(body.toByteArray()) }
+            }
+            val code = cn.responseCode
+            val tag = cn.getHeaderField("ETag")?.trim()?.removePrefix("W/")?.trim('"')
+            val text = when (code) {
+                204, 304 -> null
+                in 200..299 -> cn.inputStream.use { readAtMost(it, 64 shl 10) }
+                else -> runCatching { cn.errorStream?.use { readAtMost(it, 16 shl 10) } }.getOrNull()
+            }
+            Reply(code, text, tag)
+        } finally { cn.disconnect() } }
+    }
+
     /** At most [max] bytes of [s] as UTF-8 text (an error body: only its start is read). */
     private fun readAtMost(s: java.io.InputStream, max: Int): String {
         val buf = ByteArray(max)

@@ -35,6 +35,9 @@
  * "Send to car" via the server (carsend.ts): /api/car/send/* for approved cars and the phone; the page /send-to-car/<token>.
  * The map gateway for Nova's navigation (maps.ts): /api/maps/route, geocode, reverse, chargers-along, weather, tiles.
  *   Cars sign in with their Ocean Live session (Authorization: Bearer, the same as the copilot on api.oceanlive.org).
+ * Trips from the phone (trip.ts): /api/maps/trip*, the stop suggester /api/maps/trip/suggest, and the trip planner
+ *   page's sign-in /api/maps/signin/*, /signout, /me (a host-only session cookie, read only from that page itself).
+ *   The trip planner page itself is /plan (plan.ts; its code is public/plan/).
  *
  * Everything else is the static pages in public/. No cookies for visitors; the only thing kept about
  * someone who doesn't sign up is a hashed network address in a counter that expires after an hour.
@@ -61,6 +64,8 @@ import * as carsend from "./carsend";
 import * as shop from "./shop";
 import * as handupdate from "./handupdate";
 import * as maps from "./maps";
+import * as trip from "./trip";
+import * as plan from "./plan";
 import { inviteAnswer, inviteInfo, pick, unpick } from "./testers";
 import { bump, cleanup, json, plainHeaders, readJson, sameOrigin, sha256, tokenFrom } from "./util";
 
@@ -345,6 +350,8 @@ export default {
       try { return await carsend.page(env, req, url, Date.now()); }
       catch { return json({ error: "Something went wrong. Try again." }, 500); }
     }
+    // the trip planner page (plan.ts): made here for its script nonces
+    if (url.pathname === "/plan" || url.pathname === "/plan/") return plan.page(env, req);
     if (!url.pathname.startsWith("/api/")) {
       // preorder.oceanlive.org: its home page is the pre-order page (wrangler.jsonc sends "/" here first).
       if (url.pathname === "/" && url.hostname.startsWith("preorder.")) {
@@ -355,6 +362,8 @@ export default {
     const now = Date.now();
     try {
       if (url.pathname.startsWith("/api/admin/")) return await admin(req, env, ctx, url.pathname, now);
+      // trips from the phone (trip.ts) first: they share the /api/maps/ prefix, sign-in and limits
+      if (trip.isTripPath(url.pathname)) return await trip.handle(req, env, ctx, url.pathname, now);
       if (url.pathname.startsWith("/api/maps/")) return await maps.handle(req, env, ctx, url.pathname, now);
       if (url.pathname.startsWith("/api/car/send/")) return await carsend.handle(env, req, url, now);
       const fileId = /^\/api\/updates\/file\/(\d+)$/.exec(url.pathname);
@@ -551,6 +560,7 @@ export default {
       ["preorders", () => preorders.cleanup(env, Date.now())],
       ["shop", () => shop.cleanup(env, Date.now())],
       ["releases", () => releases.cleanup(env, Date.now())],
+      ["trips", () => trip.cleanup(env, Date.now())],
     ];
     for (const [name, job] of jobs) {
       try { await job(); } catch (e) { console.error(`scheduled cleanup ${name} failed: ${e instanceof Error ? e.message : String(e)}`); }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import org.oceanlive.nova.cluster.ClusterConfig
 import org.oceanlive.nova.cluster.Units
 import org.oceanlive.nova.nav.guide.Fix
@@ -90,7 +91,16 @@ data class NavUi(
     val gpsWaitMs: Long? = null,
     /** The route starts at the last-known position, not a fix of just now. */
     val approxStart: Boolean = false,
+    /** The trip came from the phone (its id on the server): its charging stops are the owner's, never swapped. */
+    val phoneTripId: String? = null,
+    /** The charging stops are fixed (a trip from the phone): the car's own charger search doesn't run. */
+    val fixedStops: Boolean = false,
+    /** "New trip from your phone", with Undo until [PhoneNote.untilMs]. */
+    val phoneNote: PhoneNote? = null,
 )
+
+/** The short note when a trip from the phone started by itself: Undo puts back what ran before, until [untilMs] (elapsedRealtime). */
+data class PhoneNote(val text: String, val untilMs: Long)
 
 /** Where planning starts: the position (null: none, [state] says why) and whether it's only the last-known one. */
 internal data class StartFix(val loc: android.location.Location?, val approximate: Boolean, val state: GpsState)
@@ -155,6 +165,34 @@ object NavSession {
     /** The notice the reroute code put up (the next good fix clears only that one, not a planning error). */
     @Volatile private var rerouteNotice: String? = null
 
+    /** A trip from the phone as the server knows it: its id and the ETag of its current version. */
+    private class PhoneRef(val id: String, @Volatile var etag: String)
+    /** What ran before a phone trip took over, for Undo: a guided trip (destination, profile, stops ahead) or nothing. */
+    private data class Previous(val dest: NavPlace, val apiProfile: String, val stops: List<NavEnergy.FixedVia>, val phone: PhoneRef?)
+    private class Undo(val newRef: PhoneRef, val previous: Previous?)
+    /** The phone trip planned or guiding now (status goes back to the server), and the Undo on offer. */
+    @Volatile private var phoneRef: PhoneRef? = null
+    @Volatile private var undo: Undo? = null
+    @Volatile private var undoJob: Job? = null
+    /**
+     * Held while a phone trip changes hands (a plan's hand-over, a new phone trip, Undo, the driver's own plan): Undo on
+     * the main thread and a plan finishing on a worker thread can't interleave, so Undo either sees the new trip landed
+     * or stops it before it lands.
+     */
+    private val phoneLock = Any()
+    /** The phone trip being planned now, until its route lands (a trip superseded before that is told to the server). */
+    @Volatile private var planningRef: PhoneRef? = null
+    /** Undo puts back a phone trip that already started: superseded before it lands, it is "done", not "dismissed". */
+    @Volatile private var planningRestores = false
+
+    /** The phone trip still being planned is dropped (another trip takes its place): the server is told. */
+    private fun dropPlanning(c: Context, exceptId: String? = null) {
+        val p = planningRef ?: return
+        planningRef = null
+        if (p === phoneRef || p.id == exceptId) return
+        org.oceanlive.nova.nav.phone.PhoneTripPoll.report(c, p.id, p.etag, if (planningRestores) "done" else "dismissed")
+    }
+
     fun imperial(): Boolean = ClusterConfig.settings.value.units == Units.MI
 
     /**
@@ -165,7 +203,14 @@ object NavSession {
     fun plan(context: Context, place: NavPlace?, query: String? = null, external: Pair<String, String>? = null, autoStart: Boolean = false) {
         val c = context.applicationContext; app = c
         lastPlan = Triple(place, query, external)
-        planJob?.cancel(); cancelAutoStart()
+        synchronized(phoneLock) {
+            planJob?.cancel(); cancelAutoStart()
+            // the driver's own trip: an Undo still on offer for a phone trip is over (it must not wipe this one)
+            dropPlanning(c)
+            settleUndo(c)
+            undoJob?.cancel(); undoJob = null
+            _ui.update { if (it.phoneNote != null) it.copy(phoneNote = null) else it }
+        }
         if (!NavApi.signedIn(c)) {
             if (_ui.value.phase == NavPhase.GUIDING) { _ui.update { it.copy(notice = NavApi.SIGN_IN) }; return }
             _ui.update { NavUi(error = NavApi.SIGN_IN, signInNeeded = true, muted = it.muted, external = external) }
@@ -201,6 +246,7 @@ object NavSession {
                 // preview and no gap in guidance while the car is moving)
                 val handOver = replacing && _ui.value.phase == NavPhase.GUIDING
                 if (handOver) end(c, quiet = true, handOver = true)
+                finishPhone(c, "done")                  // a trip from the phone made way for this one
                 val at = if (autoStart && !handOver) SystemClock.elapsedRealtime() + AUTO_START_MS else null
                 _ui.update { NavUi(phase = NavPhase.PREVIEW, route = r, destination = dest, routeRev = it.routeRev + 1,
                     muted = it.muted, external = external, autoStartAt = at, options = opts, findingStops = finding,
@@ -528,7 +574,178 @@ object NavSession {
         stopsJob?.cancel()
         scope.launch(engineThread) { guidance = null; prompts = null; live = null; stops = emptyList(); NavNotifications.setNova(null) }
         rerouteNotice = null
-        _ui.update { if (quiet) it.copy(phase = NavPhase.IDLE, rerouting = false, notice = null) else NavUi(muted = it.muted, routeRev = it.routeRev) }
+        if (!handOver) finishPhone(c, "done")
+        _ui.update { if (quiet) it.copy(phase = NavPhase.IDLE, rerouting = false, notice = null, phoneTripId = null, fixedStops = false)
+            else NavUi(muted = it.muted, routeRev = it.routeRev, phoneNote = it.phoneNote) }
+    }
+
+    // ── Trips from the phone (nav/phone) ─────────────────────────────────────────────────────
+
+    /** The ETag of the phone trip planned or guiding now, if any (the poller skips that version). */
+    fun runningPhoneEtag(): String? = phoneRef?.etag
+
+    /** The phone trip ends ([state] "done" or "dismissed"): the server is told, once. */
+    private fun finishPhone(c: Context, state: String) {
+        val ref = phoneRef ?: return
+        phoneRef = null
+        org.oceanlive.nova.nav.phone.PhoneTripPoll.report(c, ref.id, ref.etag, state)
+    }
+
+    /**
+     * A trip from the phone ([etag]: its version after the car claimed it) starts by itself, the owner's choice: no tap,
+     * nothing to type. A running trip is replaced (it keeps guiding until the new route is there). The note "New trip
+     * from your phone" offers Undo for [org.oceanlive.nova.nav.phone.PhoneTripRules.UNDO_MS]. The trip's charging stops are
+     * the owner's: the car works out how far to charge at each, and never searches for others.
+     */
+    fun startPhoneTrip(context: Context, trip: org.oceanlive.nova.nav.phone.PhoneTrip, etag: String) {
+        val c = context.applicationContext; app = c
+        synchronized(phoneLock) { startPhoneTripLocked(c, trip, etag) }
+    }
+
+    private fun startPhoneTripLocked(c: Context, trip: org.oceanlive.nova.nav.phone.PhoneTrip, etag: String) {
+        val u = _ui.value
+        // an earlier phone trip whose route never landed (this one cancels its plan): told to the server
+        dropPlanning(c, exceptId = trip.id)
+        val previous = if (u.phase == NavPhase.GUIDING) u.destination?.takeIf { !it.lat.isNaN() }?.let { d ->
+            val along = u.guidance?.alongM ?: 0.0
+            val ahead = ChargeStops.ahead(u.stops, along, emptySet()).map { NavEnergy.FixedVia(it.name, it.lat, it.lon, it.kw) }
+            Previous(d, apiProfile, ahead, phoneRef)
+        } else null
+        // an Undo still on offer from an earlier phone trip: its own previous trip is now final
+        settleUndo(c)
+        val ref = PhoneRef(trip.id, etag)
+        undo = Undo(ref, previous)
+        val until = SystemClock.elapsedRealtime() + org.oceanlive.nova.nav.phone.PhoneTripRules.UNDO_MS
+        val note = PhoneNote("New trip from your phone", until)
+        _ui.update { it.copy(phoneNote = note) }
+        undoJob?.cancel()
+        undoJob = scope.launch {
+            delay(org.oceanlive.nova.nav.phone.PhoneTripRules.UNDO_MS)
+            _ui.update { if (it.phoneNote === note) it.copy(phoneNote = null) else it }
+            settleUndo(c)
+        }
+        say(c, "New trip from your phone, to ${trip.destination.name}.")
+        val dest = NavPlace(trip.destination.name, "", trip.destination.lat, trip.destination.lon)
+        val via = trip.stops.map { NavEnergy.FixedVia(it.name, it.lat, it.lon, it.kw) }
+        planFixed(c, dest, if (trip.eco) NavApi.PROFILE_ECO else NavApi.PROFILE_FASTEST, via, ref, trip.origin)
+        org.oceanlive.nova.voice.VoiceActions.openTab(c, org.oceanlive.nova.ui.Tab.NAVIGATE)
+    }
+
+    /** The Undo window is over (or another phone trip came): a phone trip it replaced is done on the server. */
+    private fun settleUndo(c: Context) {
+        val u = undo ?: return
+        undo = null
+        val prevPhone = u.previous?.phone
+        if (prevPhone != null && prevPhone !== phoneRef && prevPhone.id != u.newRef.id && prevPhone.id != phoneRef?.id) org.oceanlive.nova.nav.phone.PhoneTripPoll.report(c, prevPhone.id, prevPhone.etag, "done")
+    }
+
+    /**
+     * Undo on the "New trip from your phone" note: the phone trip is dismissed on the server, and what ran before comes
+     * back: the trip that was guiding (from where the car is now, through its stops still ahead), or nothing.
+     */
+    fun undoPhoneTrip(context: Context) {
+        val c = context.applicationContext; app = c
+        synchronized(phoneLock) { undoPhoneTripLocked(c) }
+    }
+
+    private fun undoPhoneTripLocked(c: Context) {
+        val u = undo ?: run { _ui.update { it.copy(phoneNote = null) }; return }
+        undo = null
+        undoJob?.cancel(); undoJob = null
+        _ui.update { it.copy(phoneNote = null) }
+        val landed = phoneRef === u.newRef
+        org.oceanlive.nova.nav.phone.PhoneTripPoll.report(c, u.newRef.id, u.newRef.etag, "dismissed")
+        if (landed) phoneRef = null
+        if (!landed) {
+            if (planningRef === u.newRef) planningRef = null
+            // the new route wasn't there yet: stop planning it; a trip that was guiding simply goes on
+            planJob?.cancel()
+            when (_ui.value.phase) {
+                NavPhase.GUIDING -> _ui.update { it.copy(replanning = false) }
+                NavPhase.PLANNING, NavPhase.PREVIEW -> clear()
+                else -> Unit
+            }
+            return
+        }
+        val p = u.previous
+        if (p == null) { if (_ui.value.phase == NavPhase.PLANNING || _ui.value.phase == NavPhase.PREVIEW) clear() else end(c); return }
+        say(c, "Going back to your trip to ${p.dest.name.ifBlank { "your destination" }}.")
+        planFixed(c, p.dest, p.apiProfile, p.stops, p.phone, null, tellStarted = false)
+    }
+
+    /**
+     * Plans the route to [dest] through the fixed stops [via] (a trip from the phone, or the trip Undo puts back) and
+     * starts guiding at once: no preview countdown, no charger search. While a trip is guiding it keeps guiding until
+     * the new route is there (a failed plan leaves it running). [ref]: the phone trip this is, told "started" (unless
+     * Undo is putting it back: [tellStarted] false).
+     */
+    private fun planFixed(c: Context, dest: NavPlace, profile: String, via: List<NavEnergy.FixedVia>, ref: PhoneRef?,
+                          origin: org.oceanlive.nova.nav.phone.PhonePlace?, tellStarted: Boolean = true) {
+        planJob?.cancel(); cancelAutoStart()
+        lastPlan = Triple(dest, null, null)
+        if (!NavApi.signedIn(c)) {
+            if (_ui.value.phase == NavPhase.GUIDING) { _ui.update { it.copy(notice = NavApi.SIGN_IN) }; return }
+            _ui.update { NavUi(error = NavApi.SIGN_IN, signInNeeded = true, muted = it.muted, phoneNote = it.phoneNote) }
+            return
+        }
+        if (_ui.value.phase == NavPhase.ARRIVED) end(c, quiet = true)
+        if (ref != null) { planningRef = ref; planningRestores = !tellStarted }
+        val replacing = _ui.value.phase == NavPhase.GUIDING
+        if (replacing) _ui.update { it.copy(replanning = true) }
+        else _ui.update { NavUi(phase = NavPhase.PLANNING, destination = dest, muted = it.muted, routeRev = it.routeRev, phoneNote = it.phoneNote) }
+        NavLocation.acquire(c, "plan")
+        planJob = scope.launch {
+            try {
+                runCatching { ClusterConfig.load(c) }
+                val start = waitForPosition(c, showWait = !replacing)
+                val here = start.loc
+                if (here == null) {
+                    fail(c, replacing, GpsStatus.message(start.state) ?: "Waiting for GPS. Try again in a moment.")
+                    if (!(replacing && _ui.value.phase == NavPhase.GUIDING)) _ui.update { it.copy(gps = start.state, gpsWaitMs = null) }
+                    return@launch
+                }
+                val heading = if (here.hasBearing() && here.hasSpeed() && here.speed > 2f) here.bearing.toDouble() else null
+                planSeq.incrementAndGet()
+                stopsJob?.cancel()
+                val inp0 = withContext(Dispatchers.IO) { NavEnergy.inputs(c) }
+                val target = org.oceanlive.nova.nav.phone.PhonePlace(dest.name, dest.lat, dest.lon)
+                val ahead = org.oceanlive.nova.nav.phone.PhoneTripRules.dropPassedStops(here.latitude, here.longitude, via, target) { it.lat to it.lon }
+                val (opt, inp) = NavEnergy.fixedRoute(c, here.latitude, here.longitude, heading, dest, ahead, profile, imperial(), inp0)
+                planInputs = inp
+                val skipped = via.size - ahead.size
+                val notes = listOfNotNull(
+                    origin?.takeIf { org.oceanlive.nova.nav.phone.PhoneTripRules.farFromStart(here.latitude, here.longitude, it) }
+                        ?.let { org.oceanlive.nova.nav.phone.PhoneTripRules.farNote(it) },
+                    if (skipped > 0) "Skipping $skipped charging ${if (skipped == 1) "stop" else "stops"} already behind you." else null)
+                // the hand-over runs under phoneLock, after a last check: an Undo (or a newer plan) that came while the
+                // route was planned has cancelled this job, and then nothing changes hands
+                val landed = synchronized(phoneLock) {
+                    if (!kotlin.coroutines.coroutineContext.isActive) return@synchronized false
+                    val handOver = replacing && _ui.value.phase == NavPhase.GUIDING
+                    if (handOver) end(c, quiet = true, handOver = true)
+                    // a phone trip running before this one (not the one Undo restores) is done
+                    if (phoneRef != null && phoneRef !== ref && undo?.previous?.phone !== phoneRef) finishPhone(c, "done")
+                    phoneRef = ref
+                    if (planningRef === ref) planningRef = null
+                    _ui.update { NavUi(phase = NavPhase.PREVIEW, route = opt.route, destination = dest, routeRev = it.routeRev + 1,
+                        muted = it.muted, options = listOf(opt), reservePct = inp.reservePct, approxStart = start.approximate,
+                        phoneTripId = ref?.id, fixedStops = true, phoneNote = it.phoneNote) }
+                    start(c)
+                    if (ref != null && tellStarted) org.oceanlive.nova.nav.phone.PhoneTripPoll.report(c, ref.id, ref.etag, "started") { ref.etag = it }
+                    true
+                }
+                if (!landed) return@launch
+                val line = (notes + listOfNotNull(opt.warning)).joinToString(" ").ifBlank { null }
+                if (line != null) { _ui.update { it.copy(notice = line) }; clearNoticeLater(line) }
+            } catch (e: NavApi.NavError) {
+                fail(c, replacing, e.message ?: "Couldn't plan the route.", e.signIn)
+            } catch (e: java.io.IOException) {
+                fail(c, replacing, "No connection to the map service.")
+            } finally {
+                NavLocation.release(c, "plan")
+                if (replacing && planJob === kotlin.coroutines.coroutineContext[Job]) _ui.update { it.copy(replanning = false) }
+            }
+        }
     }
 
     /** Back from the preview to the search. */

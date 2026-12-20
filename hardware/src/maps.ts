@@ -30,6 +30,12 @@
  * Any email can make an Ocean Live account, so a session alone is not enough: the account id must also be in the
  * secret MAPS_ACCOUNTS (comma-separated ids of the cars' accounts, or "*" for every signed-in account). Unset, nobody
  * gets maps: 403 { code: "not_enabled" }.
+ * The trip planner web page (trip.ts) signs in with an email code or Google and keeps the same kind of session in a
+ * host-only cookie (PLAN_COOKIE); sessionToken() reads it only when there is no Authorization header and the request
+ * comes from that page itself (Sec-Fetch-Site: same-origin, and SITE_URL's Origin on anything but GET/HEAD).
+ *
+ * Trips from the phone (trip.ts: /api/maps/trip*, the stop suggester, the page's sign-in) share admit() with kinds
+ * "trip_read", "trip_write" (their own caps, never the route/search ones) and "suggest".
  *
  * Limits (D1 counters that stop counting at their cap; 429 { error, code: "rate_limited", reason } with Retry-After).
  * Defaults sized for ~20 cars; all are vars:
@@ -130,7 +136,7 @@
  * Privacy: nothing is logged or stored. Positions only go to the upstreams above; the counters hold hashes.
  * Map data © OpenStreetMap contributors (ODbL); every answer carries the attribution for Nova to show.
  */
-import { bump, bumpCapped, json, sha256 } from "./util";
+import { bump, bumpCapped, getCookie, json, sha256 } from "./util";
 import { ARCHIVE_PATH, ArchiveError, TILE_CLIENT_TTL, archiveHeader, parseTilePath, readTile, tileJson, type ArchiveDeps } from "./maptiles";
 import { STYLE_NAMES, TILES_ATTRIBUTION, oceanLiveStyle, styleVersion, type StyleName } from "./mapstyle";
 
@@ -205,6 +211,25 @@ export interface MapsEnv {
   PLACES_CACHE_SECONDS?: string;
   CHARGERS_CACHE_SECONDS?: string;
   WEATHER_CACHE_SECONDS?: string;
+  /** "true" turns on trips from the phone (trip.ts: /api/maps/trip*, the stop suggester and the web sign-in). Else 404. */
+  TRIPS?: string;
+  /** Trip checks (the car's poll, the phone's status) per account per day. Default 6000. */
+  MAPS_TRIP_READ_DAILY?: string;
+  /** Trip changes (send, edit, state, delete) per account per day. Default 60. */
+  MAPS_TRIP_WRITE_DAILY?: string;
+  /** Trip requests per account per minute. Default 30. */
+  MAPS_TRIP_PER_MINUTE?: string;
+  /** Charging stop suggestions per account per day (each is a route and a charger search). Default 60. */
+  MAPS_SUGGEST_DAILY?: string;
+  /** One suggestion's time budget, ms. Default 45 000. */
+  MAPS_SUGGEST_DEADLINE_MS?: string;
+  /**
+   * "true" shows "Sign in with Google" on the trip planner page. Turn it on only once the Google Cloud OAuth "Web
+   * application" client (the account server's GOOGLE_WEB_CLIENT_ID) lists SITE_URL as an Authorized JavaScript origin.
+   */
+  PLAN_GOOGLE?: string;
+  /** Web sign-in attempts (code requests, code checks, Google) per network per hour. Default 20. */
+  PLAN_SIGNIN_PER_HOUR?: string;
 }
 
 /** What maps.ts needs from the Worker's Env. */
@@ -247,23 +272,23 @@ const DEGRADED_TTL = 60;
 
 // ── Small helpers ────────────────────────────────────────────────
 
-function n(v: string | undefined, fallback: number): number {
+export function n(v: string | undefined, fallback: number): number {
   const x = Number(v);
   return v !== undefined && v !== "" && Number.isFinite(x) && x >= 0 ? x : fallback;
 }
-const base = (v: string | undefined, d: string) => (v && v.trim() ? v.trim() : d).replace(/\/+$/, "");
+export const base = (v: string | undefined, d: string) => (v && v.trim() ? v.trim() : d).replace(/\/+$/, "");
 const round = (x: number, d: number) => Math.round(x * 10 ** d) / 10 ** d;
 /** Fixed decimals for cache keys, never "-0.0000". */
 const fix = (x: number, d: number) => (Object.is(round(x, d), -0) ? 0 : round(x, d)).toFixed(d);
 /** A point rounded the way its cache key is, so the upstream answers exactly what the key says. */
 const roundPoint = (p: LatLon, d = 4): LatLon => ({ lat: Number(fix(p.lat, d)), lon: Number(fix(p.lon, d)) });
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(readonly status: number, message: string, readonly extra: Record<string, unknown> = {}, readonly headers: Record<string, string> = {}) {
     super(message);
   }
 }
-const bad = (message: string): never => {
+export const bad = (message: string): never => {
   throw new HttpError(400, message, { code: "bad_request" });
 };
 const unavailable = (): never => {
@@ -289,7 +314,7 @@ export interface LatLon {
   lon: number;
 }
 
-function latLon(v: unknown, what: string): LatLon {
+export function latLon(v: unknown, what: string): LatLon {
   const o = v as Record<string, unknown> | null;
   const lat = Number(o?.lat);
   const lon = Number(o?.lon ?? o?.lng);
@@ -449,7 +474,7 @@ export async function gate(env: Env, name: string, intervalMs: number, deadline?
   }
 }
 
-function hostOf(u: string): string {
+export function hostOf(u: string): string {
   try {
     return new URL(u).hostname.toLowerCase();
   } catch {
@@ -537,7 +562,7 @@ function dayInfo(now: number) {
 }
 
 /** Counts the checks (each only while under its cap) and throws 429 for the first one over. */
-async function enforce(env: Env, checks: Check[], now: number): Promise<void> {
+export async function enforce(env: Env, checks: Check[], now: number): Promise<void> {
   const over = await bumpCapped(env.DB, checks, now);
   if (over >= 0) {
     const c = checks[over];
@@ -560,12 +585,13 @@ export function network(ip: string): string {
   return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
 }
 
-const netHash = async (req: Request) =>
+export const netHash = async (req: Request) =>
   (await sha256(`hardware:maps:net:${network(req.headers.get("CF-Connecting-IP") ?? "unknown")}`)).slice(0, 32);
 
-type Kind = "route" | "geocode" | "reverse" | "chargers" | "weather" | "tiles";
+export type Kind = "route" | "geocode" | "reverse" | "chargers" | "weather" | "tiles" | "trip_read" | "trip_write" | "suggest";
 const KIND_WORDS: Record<Kind, string> = {
   route: "route", geocode: "place search", reverse: "address lookup", chargers: "charger search", weather: "weather", tiles: "map tile",
+  trip_read: "trip check", trip_write: "trip change", suggest: "charging stop suggestion",
 };
 
 /** Before sign-in: requests per network per minute (tiles have their own, larger window). */
@@ -589,6 +615,9 @@ function kindCheck(env: Env, a: string, kind: Kind, now: number): Check {
     chargers: n(env.MAPS_CHARGERS_DAILY, 200),
     weather: n(env.MAPS_WEATHER_DAILY, 500),
     tiles: n(env.MAPS_TILES_DAILY, 20_000),
+    trip_read: n(env.MAPS_TRIP_READ_DAILY, 6000),
+    trip_write: n(env.MAPS_TRIP_WRITE_DAILY, 60),
+    suggest: n(env.MAPS_SUGGEST_DAILY, 60),
   }[kind];
   return { key: `maps:d:a:${a}:${kind}:${day}`, windowMs: toMidnight, cap, reason: `daily_${kind}`, retry,
     msg: `This car has used today's ${KIND_WORDS[kind]} requests. They reset at midnight UTC.` };
@@ -600,6 +629,16 @@ async function checkAccount(env: Env, account: string, net: string, kind: Kind, 
   const a = await accountHash(account);
   if (kind === "tiles") {
     await enforce(env, [kindCheck(env, a, kind, now)], now);
+    return;
+  }
+  // Trips (trip.ts): the car polls for a phone trip every 10 to 30 s while awake, so trip checks and changes have
+  // their own caps and never use up the map requests (per minute, daily, network, all cars) routes and searches need.
+  if (kind === "trip_read" || kind === "trip_write") {
+    await enforce(env, [
+      { key: `maps:m:tr:${a}`, windowMs: MINUTE, cap: n(env.MAPS_TRIP_PER_MINUTE, 30), reason: "per_minute", retry: "60",
+        msg: "Too many trip requests from this account. Wait a minute and try again." },
+      kindCheck(env, a, kind, now),
+    ], now);
     return;
   }
   await enforce(env, [
@@ -617,7 +656,7 @@ async function checkAccount(env: Env, account: string, net: string, kind: Kind, 
   ], now);
 }
 
-const accountHash = async (account: string) => (await sha256(`hardware:maps:account:${account}`)).slice(0, 32);
+export const accountHash = async (account: string) => (await sha256(`hardware:maps:account:${account}`)).slice(0, 32);
 
 /** One more Open-Meteo call for all cars today, or false when MAPS_METEO_DAILY is used up. */
 async function meteoBudget(env: Env, calls = 1): Promise<boolean> {
@@ -637,12 +676,48 @@ function bearer(req: Request): string | null {
   return m ? m[1] : null;
 }
 
+/** The trip planner page's session cookie (trip.ts web sign-in): a host-only cookie on SITE_URL's host. */
+export const PLAN_COOKIE = "__Host-olplan";
+
+/**
+ * The session token: the Authorization header when there is one (cars and phone apps), else the trip planner page's
+ * cookie, but only from that page itself: the browser says Sec-Fetch-Site: same-origin and, for anything but GET/HEAD,
+ * the Origin is SITE_URL's (the CSRF guard; the cookie is SameSite=Strict as well). A request with an Authorization
+ * header never falls back to the cookie, even when the header is malformed.
+ */
+export function sessionToken(req: Request, env: Env): string | null {
+  if (req.headers.has("Authorization")) return bearer(req);
+  const raw = getCookie(req, PLAN_COOKIE);
+  if (!/^[A-Za-z0-9_-]{20,200}$/.test(raw)) return null;
+  if (!cookieRequestOk(req, env)) return null;
+  return raw;
+}
+
+/**
+ * A browser request from the planner page itself (see sessionToken). Browsers without Sec-Fetch-Site (Safari before
+ * 16.4) pass with the page's own Origin, or with the header X-Plan-Page that the page adds to every call (a custom
+ * header another site can't send without a CORS preflight, which this gateway never allows).
+ */
+export function cookieRequestOk(req: Request, env: Env): boolean {
+  const site = new URL(base(env.SITE_URL, "https://hardware.oceanlive.org")).origin;
+  const fetchSite = req.headers.get("Sec-Fetch-Site");
+  if (fetchSite !== null) {
+    if (fetchSite !== "same-origin") return false;
+  } else if (req.headers.get("Origin") !== site && req.headers.get("X-Plan-Page") !== "1") {
+    return false;
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    if (req.headers.get("Origin") !== site) return false;
+  }
+  return true;
+}
+
 /**
  * The car's Ocean Live account id, or a 401/429/503 to send back. Failed sign-ins are counted per network, and once
  * a network has MAPS_AUTH_FAIL_PER_MINUTE of them the account server isn't asked again until the minute is over.
  */
 async function carAccount(req: Request, env: Env, ctx: ExecutionContext, net: string, now: number): Promise<string> {
-  const token = bearer(req);
+  const token = sessionToken(req, env);
   const signIn = () => new HttpError(401, "Sign in to Ocean Live in Driftwood to use maps.", { code: "signin_required" });
   if (!token) throw signIn();
   const hash = await sha256(token);
@@ -688,7 +763,7 @@ async function carAccount(req: Request, env: Env, ctx: ExecutionContext, net: st
 }
 
 /** Only the cars' accounts (MAPS_ACCOUNTS) may use maps; any Ocean Live account can be made with an email. */
-function allowed(env: Env, account: string): boolean {
+export function allowed(env: Env, account: string): boolean {
   const list = (env.MAPS_ACCOUNTS ?? "").split(/[\s,]+/).filter(Boolean);
   return list.includes("*") || list.includes(account);
 }
@@ -1188,7 +1263,7 @@ async function resolvePlaces(
   area: { city?: string; region?: string; country?: string } | null,
   deadline: Deadline,
 ): Promise<{ candidates: PlaceCandidate[]; note: string } | { unavailable: string }> {
-  const token = bearer(req);
+  const token = sessionToken(req, env);
   if (!token) return { unavailable: "signin_required" };
   if (!env.PLACES_API) return { unavailable: "not_configured" };
   const timeout = Math.min(PLACES_TIMEOUT_MS, deadline.left() - SMART_GEOCODE_RESERVE_MS);
@@ -1717,7 +1792,7 @@ async function elevation(env: Env, points: LatLon[], deadline: Deadline): Promis
 /** Valhalla's "there is no route" errors (others, like limits exceeded, are a bad request, not a missing road). */
 const NO_ROUTE_CODES = new Set([170, 171, 442, 443]);
 
-async function route(env: Env, ctx: ExecutionContext, body: Record<string, unknown>, deadline: Deadline, countSearch: () => Promise<void>) {
+export async function route(env: Env, ctx: ExecutionContext, body: Record<string, unknown>, deadline: Deadline, countSearch: () => Promise<void>) {
   const from = roundPoint(latLon(body.from, "from"));
   const toRaw = body.to as Record<string, unknown> | undefined;
   const units: "km" | "mi" = body.units === "mi" ? "mi" : body.units === undefined || body.units === "km" ? "km" : bad('units is "km" or "mi".');
@@ -2077,7 +2152,7 @@ async function ocmAlong(env: Env, ctx: ExecutionContext, points: LatLon[], km: n
   }
 }
 
-async function chargersAlong(env: Env, ctx: ExecutionContext, body: Record<string, unknown>, deadline: Deadline) {
+export async function chargersAlong(env: Env, ctx: ExecutionContext, body: Record<string, unknown>, deadline: Deadline) {
   if (typeof body.polyline !== "string" || body.polyline.length < 4 || body.polyline.length > 200_000) bad("Give the route as polyline (precision 6).");
   let points: LatLon[];
   try {
@@ -2425,7 +2500,7 @@ async function tilesProxy(env: Env, ctx: ExecutionContext, rest: string): Promis
 
 // ── Router ───────────────────────────────────────────────────────
 
-async function readBody(req: Request, max: number): Promise<Record<string, unknown>> {
+export async function readBody(req: Request, max: number): Promise<Record<string, unknown>> {
   if (!(req.headers.get("Content-Type") ?? "").toLowerCase().startsWith("application/json")) {
     throw new HttpError(415, "Send JSON.", { code: "bad_request" });
   }
@@ -2452,7 +2527,7 @@ const answer = (data: unknown, hit: boolean, ttl: number) =>
   json(data, 200, { "Cache-Control": ttl > 0 ? `private, max-age=${Math.floor(ttl)}` : "no-store", "X-Cache": hit ? "hit" : "miss" });
 
 /** Sign-in, the MAPS_ACCOUNTS list and the limits for one request; returns the account id. */
-async function admit(req: Request, env: Env, ctx: ExecutionContext, kind: Kind, now: number): Promise<{ account: string; accountKey: string }> {
+export async function admit(req: Request, env: Env, ctx: ExecutionContext, kind: Kind, now: number): Promise<{ account: string; accountKey: string }> {
   const net = await netHash(req);
   await checkNetwork(env, net, kind, now);
   const account = await carAccount(req, env, ctx, net, now);

@@ -14,8 +14,8 @@ import java.util.Locale
  * which failures fall back to the public services. Unit-tested on the JVM, as RouteParse.
  */
 object GatewayParse {
-    /** The gateway's request kinds; each has its own daily cap on the server. */
-    enum class Kind { ROUTE, GEOCODE, REVERSE, CHARGERS, WEATHER }
+    /** The gateway's request kinds; each has its own daily cap on the server. TRIP: trips from the phone (nav/phone). */
+    enum class Kind { ROUTE, GEOCODE, REVERSE, CHARGERS, WEATHER, TRIP }
 
     /** A non-200 gateway reply: [code] / [reason] from its `{error, code, reason}` body, [retryAfterS] from the header. */
     class Failure(val status: Int, val code: String?, val reason: String?, message: String?, val retryAfterS: Long?) :

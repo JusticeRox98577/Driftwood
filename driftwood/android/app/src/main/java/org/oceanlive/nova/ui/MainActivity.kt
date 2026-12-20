@@ -382,6 +382,7 @@ object StartupChores {
             org.oceanlive.nova.icc.RemoteDiag.start(app)
             org.oceanlive.nova.icc.AdbBridge.start(app)
             org.oceanlive.nova.icc.AbrpLink.start(app)
+            org.oceanlive.nova.nav.phone.PhoneTripPoll.start(app)   // trips planned on the phone start here by themselves
             org.oceanlive.nova.icc.AppUpdates.start(app)
             org.oceanlive.nova.icc.Grants.freeMemoryOnStart(app)
             org.oceanlive.nova.icc.Grants.compileOncePerVersion(app)

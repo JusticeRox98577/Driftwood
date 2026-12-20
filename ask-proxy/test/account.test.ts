@@ -166,6 +166,24 @@ describe("web sign-in with an email code", () => {
     expect((await env.LOG_DB!.prepare("SELECT COUNT(*) AS n FROM identities WHERE subject = ?").bind(email).first<{ n: number }>())!.n).toBe(0);
   });
 
+  it("app path with the no-create header: no new account, and a 30-day session for an existing one", async () => {
+    const s = server();
+    const email = "nobody-plan@example.com";
+    await s.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": ip() }));
+    const res = await s.call(`${API}/auth/email/verify`, post({ email, code: s.codes.get(email) }, { "X-Ocean-No-Create": "1" }));
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "no_account" });
+    expect((await env.LOG_DB!.prepare("SELECT COUNT(*) AS n FROM accounts WHERE email = ?").bind(email).first<{ n: number }>())!.n).toBe(0);
+    const known = "plan-known@example.com";
+    await appAccount(known);
+    await s.call(`${API}/auth/email/start`, post({ email: known }, { "CF-Connecting-IP": ip() }));
+    const ok = await s.call(`${API}/auth/email/verify`, post({ email: known, code: s.codes.get(known) }, { "X-Ocean-No-Create": "1" }));
+    expect(ok.status).toBe(200);
+    const row = await env.LOG_DB!.prepare("SELECT s.created, s.expires FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE a.email = ?")
+      .bind(known).first<{ created: string; expires: string }>();
+    expect(Math.round((Date.parse(row!.expires) - Date.parse(row!.created)) / 86_400_000)).toBe(30);
+  });
+
   it("sends the cookie again on each use, so it lasts 30 days from last use", async () => {
     const s = server();
     const { cookie } = await webSignIn(s, "rolling@example.com");

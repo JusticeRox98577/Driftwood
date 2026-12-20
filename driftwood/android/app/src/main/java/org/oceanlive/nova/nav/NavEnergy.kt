@@ -246,7 +246,7 @@ object NavEnergy {
     }
 
     /** [inp] with the forecast along [p] (8 s at most; cached); [inp] as it is when none came. */
-    private suspend fun forecast(c: Context, p: RouteProfile, inp: EnergyInputs): EnergyInputs = runCatching {
+    internal suspend fun forecast(c: Context, p: RouteProfile, inp: EnergyInputs): EnergyInputs = runCatching {
         val prefs = RoutePrefs(c)
         WeatherAlong.along(c, p, RoutePlanner.cache(c), prefs, inp.tempC, org.oceanlive.nova.route.Deadline.inMs(8_000))
             ?.let { inp.copy(weather = it) }
@@ -306,6 +306,102 @@ object NavEnergy {
             warning = ReserveRule.text(level, arrival, inp.reservePct), arrivalLowPct = null, arrivalHighPct = null, cautiousPct = null,
             chargeMinutes = picked.sumOf { it.chargeMinutes } + picked.size * StopPlanner.STOP_OVERHEAD_MIN,
             needsCharging = false, stopsNote = notes.joinToString(" ").ifBlank { null })
+    }
+
+    /** A charging stop the owner picked on the phone: where it is, and its power when listed. */
+    data class FixedVia(val name: String, val lat: Double, val lon: Double, val kw: Double?)
+
+    /**
+     * The route to [dest] through the owner's own charging stops [via] (a trip from the phone: the car never swaps
+     * them), on [apiProfile]. For Eco, the fastest route through the same stops is asked too, and when Eco would take
+     * much longer (EcoRule's allowance, the route-time fix) the fastest is used with a note. The car works out how
+     * far to charge at each stop ([fixedOption]). Throws [NavApi.NavError] when the route fails.
+     */
+    suspend fun fixedRoute(c: Context, fromLat: Double, fromLon: Double, heading: Double?, dest: NavPlace, via: List<FixedVia>,
+                           apiProfile: String, imperial: Boolean, inp0: EnergyInputs): Pair<RouteOption, EnergyInputs> = coroutineScope {
+        val places = via.take(NavApi.MAX_VIA).map { NavPlace(it.name, "", it.lat, it.lon) }
+        val fastAsync = if (apiProfile == NavApi.PROFILE_ECO) async {
+            runCatching { NavApi.routeReply(c, fromLat, fromLon, heading, dest, null, imperial, via = places) }.getOrNull()
+        } else null
+        val first = NavApi.routeReply(c, fromLat, fromLon, heading, dest, null, imperial, via = places, profile = apiProfile)
+        var reply = first
+        var profile = apiProfile
+        var note: String? = null
+        val fast = fastAsync?.await()
+        if (fast != null) {
+            val ecoMin = runCatching { NavApi.parseRoute(first).totalMin }.getOrNull()
+            val fastMin = runCatching { NavApi.parseRoute(fast).totalMin }.getOrNull()
+            if (ecoMin != null && fastMin != null && !org.oceanlive.nova.nav.phone.PhoneTripRules.useEco(ecoMin, fastMin)) {
+                reply = fast; profile = NavApi.PROFILE_FASTEST
+                note = "Eco was much slower on this trip, so Driftwood uses the fastest route."
+            }
+        }
+        val route = NavApi.parseRoute(reply)
+        val vp = profileOf(reply, inp0.cruiseCapKmh, inp0.speedFactor, topSpeedOf(profile))
+        val inp = vp?.let { forecast(c, it, inp0) } ?: inp0
+        val kind = if (profile == NavApi.PROFILE_ECO) OptionKind.ECO else OptionKind.FASTEST
+        val o = fixedOption(kind, profile, route, vp, via.take(NavApi.MAX_VIA), inp, RoutePlanner.currentCurve())
+        val notes = listOfNotNull(note, o.stopsNote).joinToString(" ").ifBlank { null }
+        o.copy(stopsNote = notes) to inp
+    }
+
+    /**
+     * Pure: a route through the owner's fixed stops [via], scored: each stop's charge-to % worked out by the car
+     * ([org.oceanlive.nova.nav.phone.PhoneTripRules.chargeTargets], at cautious consumption as the planner judges), the
+     * minutes from the charge curve, and the arrival % after the stops. Without a battery % or a usable profile, each
+     * stop charges to [org.oceanlive.nova.nav.phone.PhoneTripRules.FALLBACK_CHARGE_TO_PCT] and a note says so. The
+     * car's own charger search never runs on this option ([RouteOption.needsCharging] is false).
+     */
+    fun fixedOption(kind: OptionKind, apiProfile: String, route: NavRoute, vp: RouteProfile?, via: List<FixedVia>, inp: EnergyInputs,
+                    curve: org.oceanlive.nova.route.ChargeCurve): RouteOption {
+        val rules = org.oceanlive.nova.nav.phone.PhoneTripRules
+        val legsOk = route.legEndM.size >= via.size && (via.indices).all { route.legEndM[it].isFinite() }
+        val soc = inp.socPct
+        val usable = inp.cond.usableKwh
+        fun kwOf(v: FixedVia) = v.kw ?: org.oceanlive.nova.route.CorridorChargers.MAYBE_DC_KW
+        val base = RouteOption(kind, route, vp, apiProfile)
+        if (vp == null || !legsOk || soc == null) {
+            val stops = via.mapIndexed { k, v ->
+                ChargeStop(v.name.ifBlank { "Charger" }, v.lat, v.lon, route.legEndM.getOrElse(k) { Double.NaN }, null,
+                    rules.FALLBACK_CHARGE_TO_PCT, curve.minutesToCharge(20.0, rules.FALLBACK_CHARGE_TO_PCT, kwOf(v), inp.tempC, usable), v.kw)
+            }
+            return base.copy(stops = stops,
+                chargeMinutes = stops.sumOf { it.minutes } + stops.size * StopPlanner.STOP_OVERHEAD_MIN,
+                stopsNote = if (stops.isEmpty()) null
+                    else "Driftwood couldn't estimate the battery for this route: charge to ${rules.FALLBACK_CHARGE_TO_PCT.toInt()}% at each stop.")
+        }
+        val cond = inp.condFor(vp)
+        val est = TripEnergy.estimate(vp, cond, inp.fit)
+        val sd = est.sdKwh * (if (inp.seasonalTemp && inp.weather == null) 1.25 else 1.0)
+        val factor = if (est.kwh > 0) maxOf(1.0, (est.kwh + inp.cautiousZ * sd) / est.kwh) else 1.0
+        val energy = { a: Double, b: Double -> TripEnergy.energyKwh(vp, cond, a, b) }
+        val kms = via.indices.map { TripEnergy.kmOnProfile(route.legEndM[it], route.totalM, vp) }
+        val targets = rules.chargeTargets(soc, kms, vp.totalKm, usable, factor, inp.stopMinPct, inp.reservePct, energy)
+        val stops = via.mapIndexed { k, v ->
+            val t = targets[k]
+            val temp = cond.tempC
+            ChargeStop(v.name.ifBlank { "Charger" }, v.lat, v.lon, route.legEndM[k], t.arrivePct, t.chargeToPct,
+                if (t.chargeToPct > t.arrivePct) curve.minutesToCharge(maxOf(0.0, t.arrivePct), t.chargeToPct, kwOf(v), temp, usable) else 0.0, v.kw)
+        }
+        val (_, end) = ChargeStops.arrivals(soc, stops, kms, vp.totalKm, usable, energy)
+        // the first stop the car may not reach, or where even a full charge isn't enough for the next leg
+        val lowAt = stops.indexOfFirst { (it.arrivePct ?: 100.0) < inp.stopMinPct }
+        val shortAt = targets.indexOfFirst { it.short }
+        val arrival = end.takeIf { it.isFinite() }
+        val level = when {
+            lowAt >= 0 && (stops[lowAt].arrivePct ?: 0.0) <= 0.0 -> ReserveLevel.CANNOT_REACH
+            lowAt >= 0 || shortAt >= 0 -> ReserveLevel.BELOW_RESERVE
+            arrival != null -> ReserveRule.level(arrival, inp.reservePct)
+            else -> ReserveLevel.OK
+        }
+        val warning = when {
+            lowAt >= 0 -> "You may reach ${stops[lowAt].name} with ${Math.round(stops[lowAt].arrivePct ?: 0.0).coerceAtLeast(0)}%"
+            shortAt >= 0 -> "Even a full charge at ${stops[shortAt].name} may not be enough for the next part of the trip"
+            arrival != null -> ReserveRule.text(level, arrival, inp.reservePct)
+            else -> null
+        }
+        return base.copy(kwh = est.kwh, stops = stops, arrivalPct = arrival, reserve = level, warning = warning,
+            chargeMinutes = stops.sumOf { it.minutes } + stops.size * StopPlanner.STOP_OVERHEAD_MIN, needsCharging = false)
     }
 
     /**

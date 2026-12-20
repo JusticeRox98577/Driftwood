@@ -233,6 +233,34 @@ For our own Valhalla (`valhalla/`) set the var `ROUTING_URL` to it (in `wrangler
 secret `ROUTING_KEY` (`wrangler secret put ROUTING_KEY`); it is sent as `X-Routing-Key`, never to the public FOSSGIS
 server, and with the optional secret `ROUTING_KEY_HOST` only to that host.
 
+### Trips from the phone (/api/maps/trip)
+
+Plan a trip in the Ocean Live app or on the web page, and Driftwood picks it up and starts it (`src/trip.ts`; its
+header comment has every endpoint and the trip JSON). Same sign-in and `MAPS_ACCOUNTS` list as maps.
+
+- `POST /api/maps/trip/suggest` - charging stops for a route, picked by a port of the car's own stop planner
+  (`src/stopplan.ts`, which lists what differs from the car), plus the chargers along the route to swap them for.
+  With `stops` it estimates the owner's own picks instead. The car always works out the charge-to % itself.
+- `POST /api/maps/trip` sends a trip; `GET /api/maps/trip/latest` is the car's poll (ETag, 304, 204 when nothing is
+  waiting); `POST /api/maps/trip/{id}/state` is "picked_up", "started", "done" or "dismissed"; `GET /api/maps/trips`,
+  `GET`/`PUT`/`DELETE /api/maps/trip/{id}` for the phone. The newest 5 trips per account are kept, at most 30 days.
+- The web page signs in with `POST /api/maps/signin/start` and `/verify` (an emailed code from the account server)
+  or `/signin/google`, and gets a host-only cookie. `GET /api/maps/me`, `POST /api/maps/signout`.
+- The page itself is `https://hardware.oceanlive.org/plan` (`src/plan.ts` makes it with a fresh script nonce and a
+  strict Content-Security-Policy; its code is `public/plan/`, the pure logic in `public/plan/lib/`, tested by
+  `test/plan.test.ts`). Sign in, pick a start (your location or a search) and a destination, Fastest or Eco, then
+  swap, add or remove charging stops (up to 5) and press "Send to car". It shows the car's progress and your recent
+  trips (open to change, or delete). The map is MapLibre GL JS 4.7.1 from cdnjs, pinned with Subresource Integrity;
+  without it the page still works as lists.
+
+Owner steps: apply migration `0020_trips.sql` (the deploy command does it). `TRIPS` is `"true"` in `wrangler.jsonc`.
+Google sign-in on the page stays hidden until you add `https://hardware.oceanlive.org` under "Authorized JavaScript
+origins" of the Google Cloud OAuth client the account server uses (its `GOOGLE_WEB_CLIENT_ID`, the "Web application"
+client) and then set `PLAN_GOOGLE` to `"true"` in `wrangler.jsonc`. No new secrets. Deploy the account server
+(`ask-proxy/`) before or with this Worker: the page's sign-in asks it for its web rules (header `X-Ocean-No-Create`:
+no new accounts, 30-day sessions), and an older account server ignores that header. An email with no Ocean Live
+account gets "Make your account in the Ocean Live app first."
+
 ## First deploy
 
 1. Create the database: `npx wrangler d1 create ocean-live-hardware`. Put its id in the Cloudflare
