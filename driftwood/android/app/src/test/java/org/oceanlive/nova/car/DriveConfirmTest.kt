@@ -89,4 +89,10 @@ class DriveConfirmTest {
             assertFalse(DriveConfirm.coverVideo(s.driving, "org.schabi.newpipe", overlayShowing = false, reverse = false))
         }
     }
+
+    @Test fun autoKitIsAProjectionAppAndOpensWhileDriving() {
+        assertTrue(DriveConfirm.isProjectionApp("cn.manstep.phonemirrorBox"))
+        assertFalse(DriveConfirm.coverVideo(true, "cn.manstep.phonemirrorBox", overlayShowing = false, reverse = false))
+        assertTrue(Driving.mayOpen("cn.manstep.phonemirrorBox", null, false))
+    }
 }

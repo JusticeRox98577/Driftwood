@@ -74,6 +74,7 @@ object DriveConfirm {
      *  CarPlay). Made for driving, so never treated as video even if they declare themselves as a video app.
      *  Add the companion's exact package name here. */
     val projectionApps = setOf<String>(
+        "cn.manstep.phonemirrorBox",   // AutoKit: the AI box's CarPlay / Android Auto screen (it also opens web links, so the browser rule caught it)
         // "org.schabi.newpipe",
     )
 
