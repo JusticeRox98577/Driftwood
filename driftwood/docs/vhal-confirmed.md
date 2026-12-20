@@ -201,6 +201,7 @@ What another owner's CAN captures show (on the CAN bus, not through the VHAL; co
 - Plug (VCU 0x236): AC fully connected = 2, DC fully connected = 2. Our `FISKER_BUS2_VCU_CHRGGUNSTRT` reads 2 for
   plugged in; 1 and 0 are not plugged in.
 - ICC_StopChrgBtn = 1 stops charging within about 1 s; ICC_StartChrgBtn = 1 resumes it about 3 to 4 s later.
+- **Confirmed on the owner's car (2026-12-20), on a DC fast charger (~60 kW):** Driftwood's Stop and Start charging buttons both work. On DC, `VCU_CHRGGUNSTRT` reads 0 (it reports the AC gun only); the charge-connection lamp `VCU_CHRGDCHAGUNCNCTNINDCRLAMP` (557843255) reads 1, and that is what Driftwood uses to see the car is plugged in.
 - AC current ICC_SetACChrgLmtCrt is a 2-bit code, not amps: 1 = 8 A, 2 = 16 A, 3 = 32 A, 0 = no request; the car
   keeps it.
 - Charge limit ICC_SetChrgEndSOC is 0..100 %; the limit the car actually uses reads back on VCU_VehCrtChrgEndSOC. In
