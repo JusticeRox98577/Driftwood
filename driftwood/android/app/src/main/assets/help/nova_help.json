@@ -399,7 +399,7 @@
      "id": "apps",
      "title": "Apps",
      "lines": [
-      "Every installed app as a tile, sorted by name. When you're not in Park, apps that aren't on Driftwood's driving list are dimmed. The driving list: Ocean Live apps, Google Maps, Waze, OsmAnd, Spotify, YouTube Music, Pandora, Pocket Casts, ABRP and CoastPlay. Driftwood doesn't block these while driving, but the car's own driving lock may still hide them once you leave Park."
+      "Every installed app as a tile, sorted by name. When you're not in Park, video apps, games, photo viewers and web browsers are dimmed: they open in Park only, like CarPlay. Every other app opens at any speed, and Ocean Live apps, maps, music apps, NewPipe's audio player and CoastPlay always do. The car's own driving lock may still hide apps once you leave Park."
      ],
      "actions": [
       {
@@ -632,7 +632,7 @@
      "id": "say-apps",
      "title": "Say: apps",
      "lines": [
-      "Say \"Open Spotify\", \"Open YouTube\", \"Launch Waze\", or just an app's name: Opens any installed app. Apps off the driving list open in Park only, and the car may still hide the others while driving. \"Route planner\" opens ABRP."
+      "Say \"Open Spotify\", \"Open YouTube\", \"Launch Waze\", or just an app's name: Opens any installed app. Video apps, games and browsers open in Park only, and the car may still hide others while driving. \"Route planner\" opens ABRP."
      ],
      "actions": []
     },
@@ -1468,7 +1468,7 @@
      "id": "does-driftwood-have-its-own-navigation",
      "title": "Does Driftwood have its own navigation?",
      "lines": [
-      "Yes: the Navigate tab has Driftwood's own turn-by-turn, with arrival battery and charging stops. Driftwood can also open another maps app, such as Organic Maps (in the Store; it opens in Park only), OsmAnd, Google Maps, Waze or ABRP."
+      "Yes: the Navigate tab has Driftwood's own turn-by-turn, with arrival battery and charging stops. Driftwood can also open another maps app, such as Organic Maps (in the Store), OsmAnd, Google Maps, Waze or ABRP."
      ],
      "actions": [
       {

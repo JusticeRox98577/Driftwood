@@ -440,7 +440,7 @@ internal object StripActions {
             ShortcutId.DASHCAM -> return now.copy(dashcam = toggleDashcam(context, now.dashcam, toast) { h.go(Tab.SETTINGS, "Dashcam (test)") })
             ShortcutId.APP -> {
                 val pkg = s.pkg ?: return now
-                if (!Driving.mayOpen(pkg, vehicle)) toast("${appName(context, pkg)} opens in Park")
+                if (!Driving.mayOpen(pkg, vehicle)) toast("${appName(context, pkg)}: ${Driving.PARK_ONLY.replaceFirstChar { it.lowercase() }}")
                 else if (!openApp(context, pkg)) toast("That app isn't installed any more")
             }
             else -> {}

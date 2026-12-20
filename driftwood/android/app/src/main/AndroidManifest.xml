@@ -107,6 +107,12 @@
         <package android:name="org.mozilla.fennec_fdroid" />
         <!-- Fisker's home app: Settings, Fisker's launcher reads whether it is installed (icc/FiskerLauncher.kt). -->
         <package android:name="com.tomtom.ivi.fisker.product.fiskerapp" />
+        <!-- Web browsers: the driving rule keeps them to Park (car/AppKindsLoader.kt). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
     </queries>
 
     <!-- DriftwoodApp: the crash handler and safe start (CrashGuard.kt), first thing in every process. -->

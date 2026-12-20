@@ -57,7 +57,7 @@ class VoiceRepliesTest {
         assertEquals("Opening Settings.", VoiceReplies.openTab(VoiceIntent.OpenTab(VoiceTab.SETTINGS)))
         assertEquals("Here's your trip history.", VoiceReplies.openTab(VoiceIntent.OpenTab(VoiceTab.BATTERY, "trips")))
         assertEquals("I couldn't find an app called plex.", VoiceReplies.noApp("plex"))
-        assertEquals("That app opens in Park.", VoiceReplies.IN_PARK)
+        assertEquals("Video, games and browsers open in Park.", VoiceReplies.IN_PARK)
         assertEquals("Car controls aren't available by voice yet.", VoiceReplies.CAR_CONTROLS)
     }
 

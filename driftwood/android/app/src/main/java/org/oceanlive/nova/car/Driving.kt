@@ -4,10 +4,12 @@ import org.oceanlive.nova.link.Gear
 import org.oceanlive.nova.link.Vehicle
 
 /**
- * What may be on screen while the car moves. Video and other apps that need the driver's eyes run only when
- * the car is known to be parked: gear P from the supervisor. Unknown gear (link down, gear frame not set up
- * yet, see docs/software.md open question 1) counts as moving, so the safe answer is the default.
- * The dashboard, navigation-style apps and settings are always allowed.
+ * What may be on screen while the car moves, CarPlay-style: every app opens at any speed except video apps, games,
+ * photo viewers and web browsers (AppKinds), which open only when the car is known to be parked: gear P from the
+ * supervisor. Unknown gear (link down, gear frame not set up yet, see docs/software.md open question 1) counts as
+ * moving, so the safe answer is the default. The dashboard, navigation, music, CoastPlay and settings are always
+ * allowed. Until the installed apps' kinds are read (AppKinds.cache null) only those always-allowed apps open outside
+ * Park, as before.
  */
 object Driving {
     fun parked(v: Vehicle?): Boolean = v != null && v.gear == Gear.P
@@ -24,7 +26,9 @@ object Driving {
     /** [knownDriving] for the car's latest data (null: no car data yet, which isn't driving). */
     fun knownDriving(v: Vehicle?): Boolean = knownDriving(v?.gear, v?.speedCentiKmh)
 
-    /** Apps that are always fine while driving, by package name prefix. Everything else waits for Park. */
+    /** Apps that are always fine while driving, even if they are of a kind that waits for Park: the exact package or
+     *  its dot-separated children ("com.waze" matches "com.waze.beta", not "com.wazeX"); an entry ending in "." is a
+     *  plain prefix. */
     private val alwaysAllowed = listOf(
         "org.oceanlive.",
         "com.google.android.apps.maps",
@@ -48,11 +52,25 @@ object Driving {
     /** Settings > Driftwood while driving > "Allow Fisker's updater while driving" (DriveSettings). */
     @Volatile var updaterWhileDriving: Boolean = false
 
+    /** What the Park-only message says, wherever an app is refused outside Park. */
+    const val PARK_ONLY = "Video, games and browsers open in Park"
+
     fun mayOpen(packageName: String, v: Vehicle?): Boolean = mayOpen(packageName, v, updaterWhileDriving)
 
-    /** Pure: [mayOpen] with the updater setting passed in. */
-    fun mayOpen(packageName: String, v: Vehicle?, updaterAllowed: Boolean): Boolean =
-        parked(v) || /* DriveConfirm.testBypass(packageName) || */ DriveConfirm.isProjectionApp(packageName) || alwaysAllowed.any { packageName.startsWith(it) } || (updaterAllowed && packageName == FISKER_UPDATER)
+    /** Pure: an exception that opens at any speed whatever its kind: projection, always-allowed, the updater if allowed. */
+    fun excepted(packageName: String, updaterAllowed: Boolean): Boolean =
+        DriveConfirm.isProjectionApp(packageName) || alwaysAllowed.any { if (it.endsWith(".")) packageName.startsWith(it) else packageName == it || packageName.startsWith("$it.") } ||
+            (updaterAllowed && packageName == FISKER_UPDATER)
+
+    /**
+     * Pure: [mayOpen] with the updater setting and the installed apps' [kinds] passed in. In Park: anything. Outside
+     * Park (unknown gear included): the exceptions, and any installed app that isn't video, a game, a photo viewer or a
+     * browser. [kinds] null (not read yet): only the exceptions, the old rule. A package missing from [kinds] isn't
+     * installed and isn't opened.
+     */
+    fun mayOpen(packageName: String, v: Vehicle?, updaterAllowed: Boolean, kinds: Map<String, AppKinds.Kind>? = AppKinds.cache): Boolean =
+        parked(v) || excepted(packageName, updaterAllowed) ||
+            (kinds != null && !DriveConfirm.isVideoApp(packageName) && kinds[packageName]?.blockedWhileDriving == false)
 
     private const val PREF = "updaterWhileDriving"
     fun load(context: android.content.Context) {

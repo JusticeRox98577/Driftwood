@@ -20,5 +20,7 @@ class DriftwoodApp : Application() {
         CrashGuard.install(this)
         SafeStart.load(this)
         LaunchRaceGuard.ensure()
+        // the installed apps' kinds for the driving rule (car/Driving.kt), read off the main thread
+        try { org.oceanlive.nova.car.AppKindsLoader.start(this) } catch (_: Throwable) {}
     }
 }

@@ -50,6 +50,7 @@ object DriveConfirm {
     /** Video players (Nova's Watch tab) and the browser it opens streaming sites in: never on screen while driving. */
     private val videoApps = setOf(
         "org.schabi.newpipe",
+        "org.schabi.newpipelegacy",           // NewPipe Legacy: not NewPipe, so not excepted
         "com.github.libretube",
         "com.teamsmart.videomanager.tv",      // SmartTube
         "com.liskovsoft.smarttubetv",         // SmartTube beta (com.liskovsoft.smarttubetv.beta)
@@ -82,17 +83,22 @@ object DriveConfirm {
         (pkg in videoApps || videoApps.any { pkg.startsWith("$it.") })
 
     /**
-     * Pure: whether Nova should cover the app in front with its window now: only a video app, only when driving is
-     * confirmed ([driving], see [step]), never in Reverse (the camera), never twice (already [overlayShowing]).
+     * Pure: whether [pkg] is of a kind kept off the screen while driving: a video-list app always; with the installed
+     * apps' [kinds] read, also video, games, photo viewers and browsers (AppKinds), unless it is one of Driving's
+     * exceptions (always-allowed, projection, the updater if allowed). [kinds] null: the video list only. A package
+     * missing from read [kinds] (just installed or updated, the reread not finished) is covered unless excepted, as
+     * mayOpen refuses it.
      */
-    fun coverVideo(driving: Boolean, frontPkg: String?, overlayShowing: Boolean, reverse: Boolean): Boolean =
-        driving && !overlayShowing && !reverse && isVideoApp(frontPkg)
+    fun blockedWhileDriving(pkg: String?, kinds: Map<String, AppKinds.Kind>?, updaterAllowed: Boolean): Boolean =
+        pkg != null && (isVideoApp(pkg) ||
+            (kinds != null && kinds[pkg]?.blockedWhileDriving != false && !Driving.excepted(pkg, updaterAllowed)))
 
-    /** TEST ONLY. Lets any app that isn't a video app ([isVideoApp]) past Nova's Park-only opening rule in
-     *  Driving.mayOpen, at any speed. Video apps are never let through: they stay Park-only and covered while driving.
-     *  Set false before shipping. */
-    // const val TEST_ALLOW_NON_VIDEO = true
-
-    /** Pure: whether the test bypass lets [pkg] through. Never a video app. */
-    // fun testBypass(pkg: String?): Boolean = TEST_ALLOW_NON_VIDEO && pkg != null && !isVideoApp(pkg)
+    /**
+     * Pure: whether Nova should cover the app in front with its window now: only a video app, game, photo viewer or
+     * browser ([blockedWhileDriving]), only when driving is confirmed ([driving], see [step]), never in Reverse (the
+     * camera), never twice (already [overlayShowing]).
+     */
+    fun coverVideo(driving: Boolean, frontPkg: String?, overlayShowing: Boolean, reverse: Boolean,
+                   kinds: Map<String, AppKinds.Kind>? = AppKinds.cache, updaterAllowed: Boolean = Driving.updaterWhileDriving): Boolean =
+        driving && !overlayShowing && !reverse && blockedWhileDriving(frontPkg, kinds, updaterAllowed)
 }

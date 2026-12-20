@@ -94,7 +94,7 @@ fun AppsScreen() {
                     Spacer(Modifier.weight(1f))
                     if (parked) OutlinedTextField(query, { query = it.take(40) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = false),
                         singleLine = true, placeholder = { Text("Search apps") }, shape = PillShape)
-                    else Text("Some apps open only in Park.", fontFamily = Body, color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                    else Text("${Driving.PARK_ONLY}.", fontFamily = Body, color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
                 if (shown.isEmpty()) Text(if (loaded == null) "Finding apps…" else if (apps.isEmpty()) "No apps installed yet." else "No app called \"$query\".", fontFamily = Body,
                     color = NovaColors.Muted, fontSize = NovaType.Body, modifier = Modifier.padding(top = 24.dp))

@@ -192,8 +192,8 @@ that restarts at 1** for each; Android's `versionCode` is made from both (0.1.1 
 - **Make Nova the home screen** / back to Fisker's (`cmd package set-home-activity`).
 - **Nova in Drive** (`icc/DriveOverlay.kt`): when the driving lock covers Nova, or Fisker's home comes up by itself
   (leaving Park, or at start), Nova comes back as a full-screen overlay of its accessibility service, which the lock
-  doesn't cover. Back in Park the real Nova returns. Other apps still open only in Park (Nova's own rule) and the
-  car's lock still applies to them.
+  doesn't cover. Back in Park the real Nova returns. Video apps, games, photo viewers and browsers still open only in Park (Nova's own rule,
+  `car/Driving.kt`); other apps open at any speed, and the car's lock still applies to them.
 - **Open Nova instead of Fisker's home** at start, with a switch.
 
 ### 4.6 Climate

@@ -29,7 +29,7 @@ import kotlin.math.roundToInt
 object VoiceReplies {
     const val NOT_CAUGHT = "Sorry, I didn't catch that. Say \"what can I say\" for ideas."
     const val CAR_CONTROLS = "Car controls aren't available by voice yet."
-    const val IN_PARK = "That app opens in Park."
+    const val IN_PARK = "Video, games and browsers open in Park."
     const val CANCEL = "Okay."
     const val NOTHING_PLAYING = "Nothing is playing. Open a music app first."
     const val NO_MEDIA_ACCESS = "Driftwood can't see the music apps yet. Allow it in Settings, Media."

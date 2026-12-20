@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import org.oceanlive.nova.car.AppKinds
 import org.oceanlive.nova.car.DriveConfirm
 import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.link.Gear
@@ -26,7 +27,7 @@ import org.oceanlive.nova.link.Gear
  *
  * Safety, enforced by [plan] and checked again by [allowed] right before every step:
  * - Video apps (car/DriveConfirm.isVideoApp) are never started outside Park (gear P known; unknown is not Park).
- * - Outside Park no app screen opens unless it is one of the always-allowed driving apps (car/Driving.mayOpen);
+ * - Outside Park no app screen opens unless car/Driving.mayOpen allows it (no video, games or browsers);
  *   Driftwood isn't brought to the front either (the driving logic owns the screen then).
  * - No screen opens while CoastPlay's drive window is chosen or showing, nor while one of Driftwood's own start
  *   automations (climate AUTO, the FiPilot page, Fisker's climate or camera) is using Fisker's screen.
@@ -47,6 +48,8 @@ object StartWithCar {
     const val AUTOMATION_DELAY_MS = 20_000L
     /** The longest wait for the car's gear (it often comes a few seconds after boot); then it counts as not parked. */
     const val GEAR_WAIT_MS = 90_000L
+    /** Longest wait for the installed apps' kinds (AppKinds.cache) at car start; without them only the old rule opens apps outside Park. */
+    const val KINDS_WAIT_MS = 30_000L
     /** The longest wait for a start automation that is using the screen; the run is given up after that. */
     const val BUSY_WAIT_MS = 60_000L
 
@@ -235,7 +238,8 @@ object StartWithCar {
     /**
      * NovaService started (boot, car start): once per car start, when the owner switched any app on. Waits
      * [START_DELAY_MS] (more when a start automation goes first), then for the gear (up to [GEAR_WAIT_MS]; never read
-     * counts as not parked), and while a start automation uses the screen.
+     * counts as not parked), outside Park for the installed apps' kinds (up to [KINDS_WAIT_MS]), and while a start
+     * automation uses the screen.
      */
     fun atServiceStart(context: Context, alive: () -> Boolean) {
         val c = context.applicationContext
@@ -252,6 +256,8 @@ object StartWithCar {
                 val v = vehicle()
                 val gearKnown = v != null && v.gear != Gear.UNKNOWN
                 if (!gearKnown && waited < wait + GEAR_WAIT_MS) { main.postDelayed(this, 1_000); return }
+                // outside Park the plan asks Driving.mayOpen, which needs the installed apps' kinds read first
+                if (!Driving.parked(v) && AppKinds.cache == null && waited < wait + KINDS_WAIT_MS) { main.postDelayed(this, 1_000); return }
                 if (automationBusy()) {
                     if (waited < wait + GEAR_WAIT_MS + BUSY_WAIT_MS) { main.postDelayed(this, 1_000); return }
                     DriveLog.add("start with the car: skipped, a start automation is still using the screen"); return
