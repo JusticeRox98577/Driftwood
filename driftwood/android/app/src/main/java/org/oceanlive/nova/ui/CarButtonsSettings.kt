@@ -96,6 +96,20 @@ fun CarButtonsSettings() {
     }
     if (serviceMsg.isNotEmpty()) Text(serviceMsg, color = NovaColors.Warn, fontSize = NovaType.Secondary)
 
+    // ---- keys over AutoKit (icc/ProjectionKeys.kt) ----
+    var overProjection by remember { mutableStateOf(org.oceanlive.nova.icc.ProjectionKeys.enabled(context)) }
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Keys over AutoKit", fontSize = NovaType.Body)
+            Text("The car sends its keys to the app in front, so over AutoKit they never reached Driftwood. With this on, " +
+                "Driftwood holds the keys while AutoKit is in front: volume and the keys you gave an action work, media " +
+                "next and previous still go to CarPlay, and every touch still goes to AutoKit. Turn it off if AutoKit " +
+                "needs the car's keys itself.",
+                color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        }
+        NovaSwitch(checked = overProjection, onCheckedChange = { overProjection = it; org.oceanlive.nova.icc.ProjectionKeys.setEnabled(context, it) })
+    }
+
     // ---- learn mode ----
     Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {

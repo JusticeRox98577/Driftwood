@@ -140,9 +140,13 @@ class BackButtonService : AccessibilityService() {
         // Switching the driving side moves the buttons to the other edge.
         DriveSide.onChange = { main.post { mirrorButtons() } }
         // Back: tap Back, long press Android's home (the car's own home screen).
+        ProjectionKeys.onOwnerBack = { ownerTapped("a Back key") }
         addButton("back", "‹", 34f, "Back",
             // with the quick settings sheet up over an app, Back closes the sheet first (QuickStrip.kt)
-            tap = { if (!QuickStrip.close()) performGlobalAction(GLOBAL_ACTION_BACK) },
+            // over AutoKit Driftwood's key window has the focus (ProjectionKeys.kt): it steps aside so Back reaches the app
+            tap = { ownerTapped("Back")
+                if (!QuickStrip.close() && !ProjectionKeys.backPast(this) { performGlobalAction(GLOBAL_ACTION_BACK) })
+                performGlobalAction(GLOBAL_ACTION_BACK) },
             long = { openFisker() })
         // Home: tap opens Nova, long press the car's own home screen.
         addButton("home", "⌂", 28f, "Home",
@@ -374,6 +378,7 @@ class BackButtonService : AccessibilityService() {
      * (Home button, swap, quick settings) always go. Returns whether Nova is coming up.
      */
     private fun openNova(reason: String, auto: Boolean = false): Boolean {
+        if (!auto) ownerTapped(reason)                   // the owner's own tap: AutoKit no longer waits to come back
         val i = packageManager.getLaunchIntentForPackage(packageName) ?: return false
         i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         if (auto) {
@@ -693,6 +698,82 @@ class BackButtonService : AccessibilityService() {
     /** The lock came up over CoastPlay in Reverse: its drive window once out of Reverse, never over the camera. */
     private var coastAfterReverse = false
 
+    // ---- a projection app (AutoKit) in front, like CoastPlay: back to it after the car took it away (ProjectionFront.kt) ----
+
+    /** When P was last read (elapsedRealtime; MIN_VALUE / 2: not this start). */
+    private var lastParkedAt = Long.MIN_VALUE / 2
+    /** The projection app waiting to come back, and when the window that covered it came up. */
+    private var projCovered: String? = null
+    private var projCoveredAt = 0L
+    /** When a projection app was last brought back (MIN_VALUE / 2: never). */
+    private var projReturnedAt = Long.MIN_VALUE / 2
+    /** When the owner last tapped Back or opened Driftwood on purpose (MIN_VALUE / 2: not this start). */
+    private var ownerTapAt = Long.MIN_VALUE / 2
+
+    /**
+     * The owner's own Back or Home (floating buttons, quick settings): a return waiting for AutoKit ends, and Driftwood
+     * coming up just after it ([ProjectionFront.OWNER_TAP_MS]: Back out of AutoKit) is the owner's, not the car's.
+     */
+    private fun ownerTapped(what: String) {
+        ownerTapAt = android.os.SystemClock.elapsedRealtime()
+        val pkg = projCovered ?: return
+        projCovered = null; main.removeCallbacks(projWatch)
+        DriveLog.add("-> $pkg stays behind (the owner tapped $what)")
+    }
+
+    /**
+     * A window came up by itself over [covered] (Driftwood's home, Fisker's home, the driving lock; [asked]: something
+     * was opened on purpose): if that is the car leaving Park over AutoKit, AutoKit comes back once out of Park
+     * ([projWatch]). Driftwood's own window still comes up meanwhile, as before, and goes when AutoKit is in front.
+     */
+    private fun projectionCovered(covered: String?, asked: Boolean, parkedNow: Boolean, why: String) {
+        if (covered == null || coastChosen || fiskerChosen || projCovered != null) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - ownerTapAt in 0 until ProjectionFront.OWNER_TAP_MS) return   // the owner's Back / Home, not the car
+        val sinceParked = (now - lastParkedAt).takeIf { lastParkedAt != Long.MIN_VALUE / 2 }
+        val sinceReturn = (now - projReturnedAt).takeIf { projReturnedAt != Long.MIN_VALUE / 2 }
+        if (!ProjectionFront.coveredByCar(covered, asked, parkedNow, sinceParked, sinceReturn)) {
+            if (ProjectionFront.isProjection(covered) && !asked && sinceReturn != null && sinceReturn < ProjectionFront.MIN_GAP_MS)
+                DriveLog.add("-> $why over $covered again right after it came back: left as it is (the car may refuse it)")
+            return
+        }
+        DriveLog.add("-> $why over $covered (gear ${gearNow()}): it comes back once the car is out of Park")
+        projCovered = covered; projCoveredAt = now
+        main.removeCallbacks(projWatch); main.postDelayed(projWatch, ProjectionFront.REOPEN_AFTER_MS)
+    }
+
+    private val projWatch: Runnable = object : Runnable {
+        override fun run() {
+            val pkg = projCovered ?: return
+            if (destroyed) return
+            val now = android.os.SystemClock.elapsedRealtime()
+            val moved = ProjectionFront.ownerMoved(lastPkg, pkg, packageName, novaAsked || coastChosen || fiskerChosen)
+            when (ProjectionFront.step(now - projCoveredAt, parked(), reversing(), moved)) {
+                ProjectionFront.Step.WAIT -> main.postDelayed(this, 500)
+                ProjectionFront.Step.DROP -> {
+                    projCovered = null
+                    DriveLog.add("-> $pkg stays behind (" + if (moved) "the owner opened something else)" else "still in Park)")
+                }
+                ProjectionFront.Step.REOPEN -> {
+                    projCovered = null; projReturnedAt = now
+                    val i = runCatching { packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
+                    if (i == null || runCatching { startMain(i) }.isFailure) DriveLog.add("-> $pkg didn't open again")
+                    else DriveLog.add("-> out of Park (gear ${gearNow()}): $pkg back in front")
+                }
+            }
+        }
+    }
+
+    /** Driftwood's key window over a projection app (ProjectionKeys.kt): up while one is in front, ICC only. */
+    private fun projectionKeys() {
+        val want = runCatching {
+            org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC &&
+                ProjectionFront.keysWanted(ProjectionKeys.enabled(this), CarButtonsRunner.enabled(this), frontPackage,
+                    DriveOverlay.showing, reversing(), ProjectionKeys.aside())
+        }.getOrDefault(false)
+        runCatching { ProjectionKeys.update(this, want) }
+    }
+
     /**
      * The lock just came up over CoastPlay, the last real app in front, opened some other way than the swap button
      * (Fisker's launcher, or with the swap button off): CoastPlay's drive window, as if the swap button chose it.
@@ -782,6 +863,7 @@ class BackButtonService : AccessibilityService() {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString(); val cls = event.className?.toString()
         val parked = org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
+        if (parked) lastParkedAt = android.os.SystemClock.elapsedRealtime()
         val imes = imePackages()
         val type = windowTypeOf(event)
         val keyboard = DriveOverlay.isKeyboard(pkg, cls, type, imes)
@@ -830,13 +912,15 @@ class BackButtonService : AccessibilityService() {
                 if (parked) main.post(watchParkCoast)
                 return
             }
+            // Driftwood came up by itself over AutoKit (the car sends "home" as it leaves Park): AutoKit comes back
+            projectionCovered(lastPkg, novaAsked, parked, "Driftwood came up by itself")
             // Nova in Park otherwise (Back from CoastPlay, CoastPlay closed): the owner is on Nova now
             if (coastChosen) leaveCoastPlay()
             fiskerChosen = false; novaAsked = false
         }
         if (DriveOverlay.isDrivingLock(cls)) {
             // a new lock (not a repeat while it stays) over CoastPlay, the last real app in front: CoastPlay's window
-            if (!lockUp) { lockUp = true; lockSeq++; lockOverCoast(lastPkg) }
+            if (!lockUp) { lockUp = true; lockSeq++; lockOverCoast(lastPkg); projectionCovered(lastPkg, novaAsked, parked, "the driving lock") }
             if (coastChosen && !coastCanDrive()) leaveCoastPlay()     // can't show while driving: Nova, and the label says so
             if (CoastPlaySwap.novaOverlayOnLock(front, coastChosen)) showOverlay()
             else if (coastChosen && !coastShowing && showPending == 0) coastWindow()   // the lock covered CoastPlay: its window
@@ -850,6 +934,7 @@ class BackButtonService : AccessibilityService() {
         } else if (DriveOverlay.fiskerHomeUnasked(pkg, cls, fiskerChosen) && !FiskerCameraTap.running) {
             // (never while Driftwood is opening Fisker's camera view on purpose: FiskerCameraTap.kt)
             if (coastChosen) leaveCoastPlay()
+            projectionCovered(lastPkg, novaAsked, parked, "Fisker's home came up by itself")   // AutoKit back once out of Park
             // Setup tour not finished and Driftwood isn't the home screen (the owner picked Fisker in Android's chooser):
             // the real Driftwood once per car start, in Park only (icc/HomeRecovery.kt), so the tour can make it home
             if (parked && !drivingKnown() && HomeRecovery.onFiskerHome(this)) novaAsked = true
@@ -873,6 +958,7 @@ class BackButtonService : AccessibilityService() {
             lockUp = false; coastAfterReverse = false
             if (pkg != lastPkg) getSharedPreferences("back_button", MODE_PRIVATE).edit().putString(LAST_FRONT, pkg).apply()
             lastPkg = pkg; frontPackage = pkg; AppMargin.onFront(this, pkg!!)
+            projectionKeys()                                     // the car's keys over AutoKit: at once, not at the next tick
             // Settings, Close apps in the background (icc/BackgroundCloser.kt): only windows that change the main screen
             // (never the climate strip on the other display, which fires while the owner's app stays in front)
             if (BackgroundClose.countsAsFront(pkg, cls)) BackgroundCloser.onFront(this, pkg)
@@ -1020,6 +1106,7 @@ class BackButtonService : AccessibilityService() {
             val v = org.oceanlive.nova.Hub.state.value.vehicle
             val reverse = v?.gear == org.oceanlive.nova.link.Gear.R
             val parkedNow = org.oceanlive.nova.car.Driving.parked(v)
+            if (parkedNow) lastParkedAt = android.os.SystemClock.elapsedRealtime()
             if (alwaysPaused && pausedParked && !parkedNow && v != null) { alwaysPaused = false; pausedParked = false }   // left Park: floating again
             val novaInFront = alwaysFrontOk != false || DriveOverlay.showing
             val drivingNow = drivingKnown()
@@ -1048,8 +1135,8 @@ class BackButtonService : AccessibilityService() {
                 // is KNOWN to move (never on an unknown or flickering reading) goes under Nova's window; its audio goes on
                 DriveLog.add("-> driving with $lastPkg in front: Nova covers it")
                 showOverlay()
-            } else if (reversedAway && !reverse && !DriveOverlay.showing && !parkedNow && !coastChosen && !fiskerChosen) {
-                showOverlay()                              // out of Reverse while driving: back as before
+            } else if (reversedAway && !reverse && !DriveOverlay.showing && !parkedNow && !coastChosen && !fiskerChosen && projCovered == null) {
+                showOverlay()                              // out of Reverse while driving: back as before (AutoKit waiting: it comes back instead)
             }
             // SHOW watchdog: CoastPlay chosen, driving known, no window confirmed or the heartbeat chain broke (a restart,
             // a main-thread stall, a late answer): ask again by itself, without waiting for a new driving lock
@@ -1060,6 +1147,7 @@ class BackButtonService : AccessibilityService() {
             }
             // out of Reverse (into Park, or the branch above ran): a stale "after Reverse" must never open CoastPlay later
             if (!reverse) { reversedAway = false; coastAfterReverse = false }
+            projectionKeys()
             main.postDelayed(this, 500)
         }
     }
@@ -1277,6 +1365,8 @@ class BackButtonService : AccessibilityService() {
         main.removeCallbacks(alwaysWatch)
         main.removeCallbacks(lockSettled)
         DriveOverlay.needsActivity = null
+        ProjectionKeys.onOwnerBack = null
+        runCatching { ProjectionKeys.stop(this) }
         destroyed = true
         main.removeCallbacksAndMessages(null)                     // this service's own timers only (its own Handler)
         runCatching { unregisterReceiver(packages) }; runCatching { unregisterReceiver(fromCoastPlay) }

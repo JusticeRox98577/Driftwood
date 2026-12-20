@@ -55,8 +55,8 @@ import org.oceanlive.nova.ui.Themes
  *
  * Not while Driftwood itself is in front or floating (its own swipe band does it there), not in Reverse (the camera must
  * show, as for the drive overlay: the gear is watched, so the sheet goes the moment R is engaged), not over the car's
- * driving lock (Driftwood's drive overlay is what shows through the lock, with its own band), not over CoastPlay
- * (CarPlay and Android Auto need every touch live, at once), and only while Settings,
+ * driving lock (Driftwood's drive overlay is what shows through the lock, with its own band), not over CoastPlay or
+ * another projection app such as AutoKit (CarPlay and Android Auto need every touch live, at once), and only while Settings,
  * Quick settings, "Swipe down" and "Over other apps" are on.
  *
  * It must never swallow an app's taps: without the gesture capability (Android 8.1 can keep the service's old info
@@ -175,7 +175,9 @@ object QuickStrip {
                 novaInFront = BackButtonService.frontPackage == s.packageName, overlayShowing = DriveOverlay.showing,
                 reverse = reverse, sheetOpen = sheet != null,
                 lock = BackButtonService.lockShowing(), gestures = gestures && !broken,
-                coast = BackButtonService.frontPackage in CoastPlaySwap.PACKAGES || BackButtonService.coastActive(),
+                // AutoKit (a projection app, ProjectionFront.kt) the same as CoastPlay: CarPlay needs every touch live
+                coast = BackButtonService.frontPackage in CoastPlaySwap.PACKAGES || BackButtonService.coastActive() ||
+                    ProjectionFront.isProjection(BackButtonService.frontPackage),
             )
             // a finger pulling the sheet keeps the strip, except in Reverse
             if (want && strip == null) addStrip(s) else if (!want && strip != null && (!dragging || reverse)) removeStrip()
