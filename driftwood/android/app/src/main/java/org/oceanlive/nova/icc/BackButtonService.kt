@@ -221,8 +221,10 @@ class BackButtonService : AccessibilityService() {
             return p.getBoolean("coastChosen", false) && p.getString("coastChosenBootId", null) == bootId()
         }
         set(v) { getSharedPreferences("back_button", MODE_PRIVATE).edit().putBoolean("coastChosen", v).putString("coastChosenBootId", bootId()).apply() }
+    /** CoastPlay's drive window by its last answer to SHOW, and since when it has declined (CoastPlaySwap.DriveWindow). */
+    private val driveWindow = CoastPlaySwap.DriveWindow()
     /** CoastPlay confirmed its drive window is up. */
-    private var coastShowing = false
+    private var coastShowing by driveWindow::showing
     /** Fisker's screen was the choice before CoastPlay, to go back to if CoastPlay can't show. */
     private var coastFromFisker = false
     /** A SHOW is waiting for CoastPlay's answer (a newer one replaces it). */
@@ -471,6 +473,7 @@ class BackButtonService : AccessibilityService() {
         coastFromFisker = fiskerChosen && !parked() && lastPkg == FISKER
         fiskerChosen = false; novaAsked = false
         coastChosen = true
+        driveWindow.settled(); main.removeCallbacks(askAgain)   // a new choice: its own time to wait for CoastPlay
         swapLabel()
     }
 
@@ -512,8 +515,9 @@ class BackButtonService : AccessibilityService() {
                     return
                 }
                 showPending = 0
-                if (!ok) { coastFailed(); return }
-                coastShowing = true
+                driveWindow.answered(ok, android.os.SystemClock.elapsedRealtime())
+                if (!ok) { coastDeclined(); return }
+                main.removeCallbacks(askAgain)
                 if (parked()) { main.post(watchParkCoast); return }   // Park came first: app instead
                 DriveOverlay.hide(this@BackButtonService)
                 main.removeCallbacks(heartbeat); main.postDelayed(heartbeat, CoastPlaySwap.HEARTBEAT_MS)   // counted from the answer
@@ -535,6 +539,32 @@ class BackButtonService : AccessibilityService() {
     }
 
     /**
+     * CoastPlay answered SHOW with something other than OK: it has nothing to show (no phone session yet, or it ended
+     * while its window was up, which the heartbeat's SHOW finds out). While
+     * driving the choice stays for a while (CoastPlaySwap.declinedStep): Nova's window covers the lock, no HIDE, and
+     * SHOW goes again every heartbeat until CoastPlay answers OK. Otherwise as before ([coastFailed]).
+     */
+    private fun coastDeclined() {
+        main.removeCallbacks(heartbeat)                              // [askAgain] asks from here on
+        val since = driveWindow.declinedForMs(android.os.SystemClock.elapsedRealtime())
+        if (CoastPlaySwap.declinedStep(parked(), reversing(), since) != CoastPlaySwap.Declined.ASK_AGAIN) { coastFailed(); return }
+        DriveLog.add("-> CoastPlay has no drive window yet: asking again in ${CoastPlaySwap.HEARTBEAT_MS / 1000} s")
+        if (!coastFromFisker) showOverlay()                          // Fisker's own screen, allowed while driving, stays instead
+        main.removeCallbacks(askAgain); main.postDelayed(askAgain, CoastPlaySwap.HEARTBEAT_MS)
+    }
+
+    /** See [coastDeclined]. */
+    private val askAgain: Runnable = Runnable {
+        if (destroyed || !coastChosen || showPending != 0 || !driveWindow.declined || coastAfterReverse) return@Runnable
+        when (CoastPlaySwap.declinedStep(parked(), reversing(), driveWindow.declinedForMs(android.os.SystemClock.elapsedRealtime()))) {
+            CoastPlaySwap.Declined.ASK_AGAIN -> coastWindow()
+            // Nova's window up: its Park watch opens CoastPlay as an app, as chosen; else as before
+            CoastPlaySwap.Declined.PARK -> { driveWindow.settled(); if (!DriveOverlay.showing) coastFailed() }
+            CoastPlaySwap.Declined.GIVE_UP -> coastFailed()
+        }
+    }
+
+    /**
      * CoastPlay did not show its window: back to what was there before (Fisker's screen, or Nova), so the owner
      * never sees just the lock screen.
      */
@@ -542,6 +572,7 @@ class BackButtonService : AccessibilityService() {
         DriveLog.add("-> CoastPlay didn't show its drive window")
         if (coastShowing || showSent) sendHide()                     // also a window that might still come up late
         coastChosen = false; coastShowing = false
+        driveWindow.settled(); main.removeCallbacks(askAgain)
         main.removeCallbacks(heartbeat)
         swapLabel()
         if (coastFromFisker && !parked()) { coastFromFisker = false; openFisker(); return }   // Fisker's app is allowed while driving
@@ -569,6 +600,7 @@ class BackButtonService : AccessibilityService() {
     private fun leaveCoastPlay() {
         if (!coastChosen && !coastShowing && !showSent) return
         coastChosen = false; coastShowing = false; showPending = 0; coastFromFisker = false
+        driveWindow.settled(); main.removeCallbacks(askAgain)
         main.removeCallbacks(heartbeat)
         swapLabel()
         sendHide()

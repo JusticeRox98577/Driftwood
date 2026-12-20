@@ -174,4 +174,38 @@ class CoastPlaySwapTest {
         assertEquals(CoastPlaySwap.Restore.HIDE, CoastPlaySwap.restoreStep(true, false, true, CoastPlaySwap.PARK_HOLD_MS))
         assertEquals(CoastPlaySwap.Restore.WAIT, CoastPlaySwap.restoreStep(true, false, false, 0))         // unknown gear, still
     }
+
+    @Test fun aDeclinedDriveWindowIsAskedForAgainForAWhile() {
+        // CoastPlay had no phone session yet when chosen while driving: keep the choice and ask again
+        assertEquals(CoastPlaySwap.Declined.ASK_AGAIN, CoastPlaySwap.declinedStep(parked = false, reverse = false, declinedForMs = 0))
+        assertEquals(CoastPlaySwap.Declined.ASK_AGAIN, CoastPlaySwap.declinedStep(false, false, CoastPlaySwap.DECLINED_RETRY_MS - 1))
+        // too long: the choice ends, as before
+        assertEquals(CoastPlaySwap.Declined.GIVE_UP, CoastPlaySwap.declinedStep(false, false, CoastPlaySwap.DECLINED_RETRY_MS))
+        // Reverse: the camera shows, the choice ends as before; Park: the Park path decides
+        assertEquals(CoastPlaySwap.Declined.GIVE_UP, CoastPlaySwap.declinedStep(parked = false, reverse = true, declinedForMs = 0))
+        assertEquals(CoastPlaySwap.Declined.PARK, CoastPlaySwap.declinedStep(parked = true, reverse = false, declinedForMs = 0))
+        assertEquals(CoastPlaySwap.Declined.PARK, CoastPlaySwap.declinedStep(true, false, CoastPlaySwap.DECLINED_RETRY_MS))
+        // asked again at the heartbeat's pace, well within the time kept
+        assertTrue(CoastPlaySwap.DECLINED_RETRY_MS / CoastPlaySwap.HEARTBEAT_MS >= 10)
+    }
+
+    /** The phone session ends while CoastPlay's window is up: the heartbeat's SHOW is declined, and the retry must start. */
+    @Test fun aDeclineWhileTheWindowIsUpStartsTheRetry() {
+        val w = CoastPlaySwap.DriveWindow()
+        w.answered(ok = true, now = 1_000)
+        assertTrue(w.showing); assertFalse(w.declined)
+        w.answered(ok = false, now = 4_000)
+        assertFalse("not up any more", w.showing)
+        assertTrue("the retry is due", w.declined)
+        // asked every 3 s, the time counts from the first decline
+        w.answered(ok = false, now = 7_000)
+        assertEquals(6_000L, w.declinedForMs(10_000))
+        w.answered(ok = true, now = 13_000)
+        assertTrue(w.showing); assertFalse(w.declined)
+        // a later decline has its own time
+        w.answered(ok = false, now = 60_000)
+        assertEquals(0L, w.declinedForMs(60_000))
+        w.settled()
+        assertFalse(w.declined)
+    }
 }

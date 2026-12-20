@@ -17,7 +17,8 @@ import android.content.pm.PackageManager
  *
  * The hand-off is two explicit broadcasts to CoastPlay ([SHOW], [HIDE]) with the car's state as extras. [SHOW] is
  * ordered: CoastPlay sets the result code to Activity.RESULT_OK once its window is up, and only then does Nova take
- * its own window away; any other result keeps Nova on screen. CoastPlay decides what it shows while driving;
+ * its own window away; any other result keeps Nova on screen, and while driving SHOW is asked again for a while
+ * ([declinedStep]): CoastPlay may not have a phone session yet. CoastPlay decides what it shows while driving;
  * CarPlay limits itself when told the car is moving ([EXTRA_PARKED]). A CoastPlay without a receiver for [SHOW]
  * only swaps in Park. To come back to Nova by itself, CoastPlay hides its window and sends [SHOW_NOVA] to Nova.
  *
@@ -185,6 +186,53 @@ object CoastPlaySwap {
                 showing: Boolean, sinceLastShowMs: Long): Boolean =
         coastChosen && drivingKnown && !reverse && !pending && !afterReverse &&
             sinceLastShowMs >= (if (showing) HEARTBEAT_MS + SHOW_TIMEOUT_MS + 1_000L else SHOW_TIMEOUT_MS + 1_000L)
+
+    /**
+     * How long a drive window CoastPlay declined stays chosen. CoastPlay answers SHOW with something other than
+     * RESULT_OK when it has nothing to show yet (the phone's CarPlay or Android Auto session is still coming up, often
+     * right after the car leaves Park): the choice is kept and SHOW asked again every [HEARTBEAT_MS] until it answers
+     * OK, with Nova's window on screen meanwhile.
+     */
+    const val DECLINED_RETRY_MS = 120_000L
+
+    /** What Nova does next after CoastPlay declined its drive window (see [declinedStep]). */
+    enum class Declined {
+        /** Still driving, within [DECLINED_RETRY_MS]: Nova's window stays, SHOW again in [HEARTBEAT_MS]. */
+        ASK_AGAIN,
+        /** Back in Park: the Park path decides (CoastPlay opens as an app, as chosen). */
+        PARK,
+        /** Reverse, or too long: the choice ends, as before. */
+        GIVE_UP,
+    }
+
+    /** CoastPlay's drive window by what CoastPlay last answered. Pure: up or declined, never both, so a decline always gets its retry. */
+    class DriveWindow {
+        /** CoastPlay answered OK: its window is up. */
+        var showing = false
+            set(v) { field = v; if (v) declinedAt = null }
+        private var declinedAt: Long? = null
+        /** The last answer was a decline that still waits for an OK. */
+        val declined: Boolean get() = declinedAt != null
+
+        /** An answer to SHOW at [now]. Declined with the window up (the phone session ended): it isn't up any more. */
+        fun answered(ok: Boolean, now: Long) {
+            showing = ok
+            if (!ok && declinedAt == null) declinedAt = now
+        }
+
+        /** How long ago the first decline since the last OK (or the last choice) was. */
+        fun declinedForMs(now: Long): Long = declinedAt?.let { now - it } ?: 0L
+
+        /** The choice ended or is a new one: no retry is due. */
+        fun settled() { declinedAt = null }
+    }
+
+    /** Pure: CoastPlay first declined [declinedForMs] ago. */
+    fun declinedStep(parked: Boolean, reverse: Boolean, declinedForMs: Long): Declined = when {
+        parked -> Declined.PARK
+        reverse || declinedForMs >= DECLINED_RETRY_MS -> Declined.GIVE_UP
+        else -> Declined.ASK_AGAIN
+    }
 
     /**
      * Pure: after Driftwood restarted with CoastPlay chosen, what to do once the gear is read. Driving known: SHOW.
