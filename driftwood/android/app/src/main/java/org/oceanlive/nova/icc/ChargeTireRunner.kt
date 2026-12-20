@@ -4,15 +4,18 @@ import android.content.Context
 import android.os.Looper
 import android.util.Log
 import org.oceanlive.nova.icc.ChargeTire.Outcome
+import org.oceanlive.nova.icc.ChargeTire.Rate
+import org.oceanlive.nova.icc.ChargeTire.RateOutcome
 import org.oceanlive.nova.icc.ChargeTire.Step
 import org.oceanlive.nova.icc.ChargeTire.Target
 import org.oceanlive.nova.link.Gear
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * The charge rate / charge limit self-check and the tire reset pulse (icc/ChargeTire.kt), with the car behind plain
- * functions so the whole sequence is unit-tested (ChargeTireEngineTest). [read]: a status as a whole number (null: not
- * read); [write]: one head-unit command through VhalBridge.writeProp (true: the bridge said OK). One operation at a time;
+ * The charge rate choice, the charge limit self-check and the tire reset pulse (icc/ChargeTire.kt), with the car behind
+ * plain functions so the whole sequence is unit-tested (ChargeTireEngineTest). [read]: a status as a whole number (null:
+ * not read); [readPower]: the charging power, kW, signed (+ = into the battery; null: not read); [write]: one head-unit
+ * command through VhalBridge.writeProp (true: the bridge said OK). One operation at a time;
  * refused on the main thread, outside Park and in Demo. Nothing is ever repeated by itself.
  */
 class ChargeTireEngine(
@@ -27,6 +30,10 @@ class ChargeTireEngine(
     private val markConfirmed: (Target) -> Unit,
     /** Lets the bridge accept writing [Int] back to the set property in any gear while a change is being checked (null: clear). */
     private val armRestore: (String, Int?) -> Unit = { _, _ -> },
+    /** The charging power, kW, signed (ChargeStartStop.POWER); null: not read. */
+    private val readPower: () -> Double? = { null },
+    /** Remembers the rate code last sent (the car's own status isn't read). */
+    private val markRate: (Rate) -> Unit = {},
 ) {
     private val busy = AtomicBoolean(false)
 
@@ -35,6 +42,42 @@ class ChargeTireEngine(
         demo() -> "Not in Demo"
         !parked() -> "Only in Park"
         else -> null
+    }
+
+    /**
+     * One rate choice: the code ([Rate.code], 1..3) sent once. The rate's status isn't read, so nothing is checked or
+     * written back; when the car was charging (power at least ChargeStartStop.CHARGING_KW), the power is watched for up
+     * to [ChargeTire.RATE_WATCH_MS] and the change logged as a hint.
+     */
+    fun setRate(r: Rate): RateOutcome {
+        gate()?.let { log("Charge rate refused: $it"); return RateOutcome.Refused(it) }
+        if (!busy.compareAndSet(false, true)) return RateOutcome.Refused("Busy, try again")
+        try {
+            val prop = VhalBridge.WriteRules.CHARGE_RATE_SET
+            val before = runCatching { readPower() }.getOrNull()
+            log("Charge rate: write $prop=${r.code} (${r.label}); charging power before: ${before?.let { "%.1f kW".format(java.util.Locale.US, it) } ?: "not read"}")
+            if (!write(prop, r.code)) {
+                log("Charge rate: write $prop=${r.code} failed")
+                return RateOutcome.WriteFailed("the car's bridge refused ${r.label}")
+            }
+            markRate(r)
+            if (before == null || before < ChargeStartStop.CHARGING_KW) {
+                log("Charge rate: ${r.label} sent; not charging, so nothing to compare (not confirmed on this car yet)")
+                return RateOutcome.Set(r, before, null)
+            }
+            var after: Double? = null
+            val until = now() + ChargeTire.RATE_WATCH_MS
+            while (now() < until) {
+                sleep(ChargeTire.POLL_MS)
+                val v = readPower() ?: continue
+                after = v
+                if (kotlin.math.abs(v - before) >= ChargeTire.RATE_CHANGE_KW) break
+            }
+            ChargeTire.rateHint(r, before, after)?.let(log)
+            return RateOutcome.Set(r, before, after)
+        } finally {
+            busy.set(false)
+        }
     }
 
     /** One press of − ([dir] < 0) or + ([dir] > 0) for [t]: one step from what the car reports, checked and undone if not followed. */
@@ -170,6 +213,23 @@ object ChargeTireRunner {
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /**
+     * The rate last sent from Driftwood (the car's own status isn't read), or null. The old "confirmed" flag
+     * ([ChargeTire.OLD_RATE_PREF]) is removed, and a saved value that isn't a code 1..3 is fixed or dropped
+     * ([ChargeTire.migrateRatePref]).
+     */
+    fun savedRate(c: Context): Rate? = runCatching {
+        val p = prefs(c)
+        val raw = if (p.contains(ChargeTire.RATE_PREF)) p.getInt(ChargeTire.RATE_PREF, 0) else null
+        val code = ChargeTire.migrateRatePref(raw)
+        if (code != raw || p.contains(ChargeTire.OLD_RATE_PREF)) {
+            val e = p.edit().remove(ChargeTire.OLD_RATE_PREF)
+            if (code == null) e.remove(ChargeTire.RATE_PREF) else e.putInt(ChargeTire.RATE_PREF, code)
+            e.apply()
+        }
+        Rate.ofCode(code)
+    }.getOrNull()
+
     /** Whether this car's status has followed a change of [t] before (then the "not confirmed yet" note is left out). */
     fun confirmed(c: Context, t: Target): Boolean = runCatching { prefs(c).getBoolean(t.prefKey, false) }.getOrDefault(false)
 
@@ -198,18 +258,19 @@ object ChargeTireRunner {
             mainThread = { runCatching { Looper.getMainLooper()?.thread === Thread.currentThread() }.getOrDefault(false) },
             now = { android.os.SystemClock.elapsedRealtime() },
             sleep = { Thread.sleep(it) },
-            log = { m -> runCatching { Log.i(TAG, m) } },
+            log = { m -> runCatching { Log.i(TAG, m) }; runCatching { DriveLog.add(if (m.startsWith("tire reset")) "Tires: $m" else "Charging: $m") } },
             markConfirmed = { t -> runCatching { prefs(c).edit().putBoolean(t.prefKey, true).apply() } },
             armRestore = { name, v -> VhalBridge.armRestore(name, v?.toString()) },
+            readPower = { VhalProps.byName[ChargeStartStop.POWER]?.let { ChargeStartStop.parseNumber(VhalBridge.read(it)) } },
+            markRate = { r -> runCatching { prefs(c).edit().putInt(ChargeTire.RATE_PREF, r.code).remove(ChargeTire.OLD_RATE_PREF).apply() } },
         ).also { engine = it }
     }
 
     /** What the Charging and Tires sections show, read once (off the main thread). */
-    data class Snapshot(val rate: Int?, val limit: Int?, val powerLimit: Int?, val lamps: List<Int?>,
+    data class Snapshot(val limit: Int?, val powerLimit: Int?, val lamps: List<Int?>,
                         val cal: Int?, val calPrev: Int?, val parked: Boolean, val demo: Boolean)
 
     fun snapshot(): Snapshot = Snapshot(
-        rate = readStatus(ChargeTire.RATE_STATUS),
         limit = readStatus(ChargeTire.LIMIT_STATUS),
         powerLimit = readStatus(ChargeTire.POWER_LIMIT),
         lamps = ChargeTire.TPMS_LAMPS.map { readStatus(it.second) },

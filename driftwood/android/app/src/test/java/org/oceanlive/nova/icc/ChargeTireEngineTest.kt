@@ -6,6 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.oceanlive.nova.icc.ChargeTire.Outcome
+import org.oceanlive.nova.icc.ChargeTire.Rate
+import org.oceanlive.nova.icc.ChargeTire.RateOutcome
 import org.oceanlive.nova.icc.ChargeTire.Target
 import org.oceanlive.nova.icc.ChargeTireEngine.TpmsOutcome
 import org.oceanlive.nova.icc.VhalBridge.WriteRules
@@ -25,6 +27,9 @@ class ChargeTireEngineTest {
     private var writeOk: (String, Int) -> Boolean = { _, _ -> true }
     /** Called on every read (with the clock), for a car that changes its calibration status over time. */
     private var onRead: (String) -> Unit = {}
+    /** The charging power, kW (signed). */
+    private var power: () -> Double? = { null }
+    private val rates = mutableListOf<Rate>()
 
     private val engine = ChargeTireEngine(
         read = { n -> onRead(n); status[n] },
@@ -38,6 +43,8 @@ class ChargeTireEngineTest {
         now = { clock }, sleep = { clock += it }, log = { logs += it },
         markConfirmed = { confirmed += it },
         armRestore = { n, v -> armed += n to v },
+        readPower = { power() },
+        markRate = { rates += it },
     )
 
     @Test fun aFollowedChangeIsKeptAndRemembered() {
@@ -99,18 +106,51 @@ class ChargeTireEngineTest {
         assertEquals(listOf(WriteRules.CHARGE_LIMIT_SET to 80, WriteRules.CHARGE_LIMIT_SET to null), armed)
     }
 
-    @Test fun neverReadMeansNothingIsSent() {
-        // the charge rate's status is forbidden-classified: the real reader gives null for it
-        val o = engine.step(Target.RATE, 1)
-        assertEquals(Outcome.Refused("not read"), o)
-        assertTrue(writes.isEmpty())
+    // ---- the charge rate: a code sent once, the power change logged as a hint ----
+
+    @Test fun aRateWhileNotChargingIsSentOnceAndRemembered() {
+        power = { -1.5 }                         // plugged in but stopped: power flows out
+        val o = engine.setRate(Rate.A16)
+        assertEquals(RateOutcome.Set(Rate.A16, -1.5, null), o)
+        assertEquals(listOf(WriteRules.CHARGE_RATE_SET to 2), writes.map { it.second to it.third })
+        assertEquals(listOf(Rate.A16), rates)
+        assertEquals(0L, clock)                  // nothing to watch
+        assertTrue(armed.isEmpty())              // never written back
     }
 
-    @Test fun rateUsesTheStatusWhenItCanBeRead() {
-        status[ChargeTire.RATE_STATUS] = 48
-        assertEquals(Outcome.Refused("Charge rate is already at 48 A"), engine.step(Target.RATE, 1))
-        assertEquals(Outcome.Confirmed(47), engine.step(Target.RATE, -1))
-        assertEquals(listOf(WriteRules.CHARGE_RATE_SET to 47), writes.map { it.second to it.third })
+    @Test fun aRateWhileChargingLogsThePowerChange() {
+        var now = 5.6
+        power = { now }
+        writeOk = { _, v -> now = if (v == 1) 1.6 else now; true }
+        val o = engine.setRate(Rate.A8)
+        assertEquals(RateOutcome.Set(Rate.A8, 5.6, 1.6), o)
+        assertEquals(listOf(WriteRules.CHARGE_RATE_SET to 1), writes.map { it.second to it.third })
+        assertTrue(clock <= ChargeTire.POLL_MS)  // stopped watching once the power moved
+        assertTrue(logs.any { "charging power 5.6 kW before, 1.6 kW after" in it })
+    }
+
+    @Test fun aRateWhilePowerStaysIsWatchedForItsWholeTime() {
+        power = { 5.6 }
+        assertEquals(RateOutcome.Set(Rate.A32, 5.6, 5.6), engine.setRate(Rate.A32))
+        assertTrue(clock >= ChargeTire.RATE_WATCH_MS)
+        assertEquals(listOf(3), writes.map { it.third })
+    }
+
+    @Test fun aRefusedRateIsReportedAndNotRemembered() {
+        writeOk = { _, _ -> false }
+        assertTrue(engine.setRate(Rate.A16) is RateOutcome.WriteFailed)
+        assertTrue(rates.isEmpty())
+        assertEquals(1, writes.size)
+    }
+
+    @Test fun rateIsRefusedOutsideParkInDemoAndOnTheMainThread() {
+        parked = false
+        assertEquals(RateOutcome.Refused("Only in Park"), engine.setRate(Rate.A16))
+        parked = true; demo = true
+        assertEquals(RateOutcome.Refused("Not in Demo"), engine.setRate(Rate.A16))
+        demo = false; main = true
+        assertEquals(RateOutcome.Refused("Not on the main thread"), engine.setRate(Rate.A16))
+        assertTrue(writes.isEmpty())
     }
 
     @Test fun parkDemoAndMainThreadAreRefusedBeforeAnything() {

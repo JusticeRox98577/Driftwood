@@ -4,22 +4,26 @@ import org.oceanlive.nova.icc.VhalBridge.WriteRules
 
 /**
  * Settings, "Charging" and the quick settings tile "Stop charging" (ICC only): the stock charging screen's Stop and
- * Start buttons, sent as head-unit commands. NOT yet tested in the car (docs/vhal-confirmed.md, "Candidates, untested"):
+ * Start buttons, sent as head-unit commands (docs/vhal-confirmed.md). Another owner's CAN captures show
+ * ICC_StopChrgBtn = 1 stops charging within about 1 s and ICC_StartChrgBtn = 1 resumes it about 3-4 s later, on AC;
+ * not yet tested in this car:
  *
  * - [WriteRules.CHARGE_STOP_BTN] (ICC_STOPCHRGBTN, 557843913) and [WriteRules.CHARGE_START_BTN] (ICC_STARTCHRGBTN,
  *   557843919), INT, write-only. Taken as a momentary button press ([pulsePlan]: 1, held [PRESS_HOLD_MS], then 0); the
  *   release 0 is always sent, even after an error (like the tire reset). Exact values 0 and 1 only (WriteRules.EXACT),
  *   Park only except the release 0, never in Demo, never on the main thread, never repeated by itself.
- * - What the buttons go by, all readable (VhalProps, not forbidden): the charging power [POWER]
- *   (VCU_HVBATTACTPWR, kW, FLOAT; its sign isn't known, so its size is used), the charge cable [CABLE]
- *   (VCU_CHRGGUNSTRT, non-zero = plugged in, as LiveData shows it), and, recorded in the log only so they can be mapped
- *   later, the charging state code [STATUS] (VCU_CHRGSTS) and the charge indicator lamp [LAMP] (VCU_CHRGINDCRLAMP).
- * - "Stop charging" shows while power flows (at least [CHARGING_KW]) and the cable doesn't read unplugged; "Start
- *   charging" while the cable reads plugged in and the power is read and below [CHARGING_KW]. Neither shows when the
- *   power isn't read. Both act only in Park (unknown gear is not Park).
- * - After the press the car is watched for up to [WATCH_MS]: Stop is confirmed when the power falls to about 0 (under
- *   [STOPPED_KW]) or, with the power under [CHARGING_KW], the state code moves away from the one before; Start when the
- *   power rises to [CHARGING_KW] or more.
+ * - What the buttons go by, all readable (VhalProps, not forbidden): the HV battery power [POWER]
+ *   (VCU_HVBATTACTPWR, kW, FLOAT, SIGNED: + = into the battery, about +5-6 kW at 32 A AC and +2-3 kW at 16 A;
+ *   - = out, about -1 to -2 kW when plugged in but stopped), the charge cable [CABLE] (VCU_CHRGGUNSTRT: 2 = fully
+ *   connected = plugged in; 1 and 0 = not plugged in; [PLUGGED_IN]), and, recorded in the log only so they can be
+ *   mapped later, the charging state code [STATUS] (VCU_CHRGSTS) and the charge indicator lamp [LAMP] (VCU_CHRGINDCRLAMP).
+ * - "Stop charging" shows while the power is +[CHARGING_KW] or more and the cable doesn't read unplugged (a cable not
+ *   read still allows Stop); "Start charging" while the cable reads plugged in and the power is read and below
+ *   +[CHARGING_KW] (negatives count as not charging). Neither shows when the power isn't read. Both act only in Park
+ *   (unknown gear is not Park).
+ * - After the press the car is watched for up to [WATCH_MS]: Stop is confirmed when the power drops below
+ *   [STOPPED_KW] (negatives included) or, with the power below [CHARGING_KW], the state code moves away from the one
+ *   before; Start when the power reaches +[CHARGING_KW].
  *
  * Everything in this object is pure (ChargeStartStopTest); the sequence is ChargeStartStopEngine.
  */
@@ -35,10 +39,12 @@ object ChargeStartStop {
     const val WATCH_MS = 15_000L
     /** How often it is read while watched. */
     const val POLL_MS = 500L
-    /** Power this big (either sign) is charging: the smallest AC charge (6 A at 230 V) is about 1.4 kW. */
+    /** Power into the battery this big (positive) is charging: 8 A AC is about +1.5 kW or more. */
     const val CHARGING_KW = 1.0
-    /** Power this small is "about 0": charging has stopped. */
+    /** Power below this (negatives included: about -1 to -2 kW plugged in but stopped) is not charging: stopped. */
     const val STOPPED_KW = 0.5
+    /** The cable value for "fully connected" (AC or DC); 1 and 0 are not plugged in. */
+    const val PLUGGED_IN = 2
 
     const val PRESS = 1
     const val RELEASE = 0
@@ -57,14 +63,17 @@ object ChargeStartStop {
         return v.toDoubleOrNull()?.takeIf { it.isFinite() && kotlin.math.abs(it) < 1_000_000 }
     }
 
-    /** Pure: power flows (charging), whatever its sign. */
-    fun powerFlows(kw: Double?): Boolean = kw != null && kotlin.math.abs(kw) >= CHARGING_KW
+    /** Pure: power flows into the battery (charging): +[CHARGING_KW] or more. Negative power is never charging. */
+    fun powerFlows(kw: Double?): Boolean = kw != null && kw >= CHARGING_KW
 
-    /** Pure: the cable reads plugged in (non-zero). Not read: false. */
-    fun pluggedIn(s: State): Boolean = s.cable != null && s.cable != 0
+    /** Pure: the cable reads plugged in ([PLUGGED_IN] only). 1, 0 or not read: false. */
+    fun pluggedIn(s: State): Boolean = s.cable == PLUGGED_IN
 
-    /** Pure: charging now: power flows and the cable doesn't read unplugged (not read is let through: Stop is the safe way). */
-    fun charging(s: State): Boolean = powerFlows(s.powerKw) && s.cable != 0
+    /** Pure: the cable reads not plugged in (any read value but [PLUGGED_IN]). Not read: false. */
+    fun unplugged(s: State): Boolean = s.cable != null && s.cable != PLUGGED_IN
+
+    /** Pure: charging now: power flows in and the cable doesn't read unplugged (not read is let through: Stop is the safe way). */
+    fun charging(s: State): Boolean = powerFlows(s.powerKw) && !unplugged(s)
 
     /** Pure: which button the state calls for (null: neither). */
     fun button(s: State): Action? = when {
@@ -89,6 +98,7 @@ object ChargeStartStop {
         s.powerKw == null -> "Charging power not read"
         button(s) == a -> null
         a == Action.STOP -> "The car isn't charging"
+        s.cable == null -> "Charge cable not read"
         !pluggedIn(s) -> "The car isn't plugged in"
         else -> "The car is already charging"
     }
@@ -104,7 +114,7 @@ object ChargeStartStop {
             val p = sample.powerKw
             when {
                 p == null -> false
-                kotlin.math.abs(p) < STOPPED_KW -> true
+                p < STOPPED_KW -> true
                 // the state code moved away from charging, and the power isn't charging any more
                 !powerFlows(p) && before.status != null && sample.status != null && sample.status != before.status -> true
                 else -> false
@@ -162,7 +172,7 @@ object ChargeStartStop {
     fun stateText(s: State?): String = when {
         s == null -> "…"
         s.powerKw == null -> "Charging power not read"
-        charging(s) -> "Charging, %.1f kW".format(java.util.Locale.US, kotlin.math.abs(s.powerKw))
+        charging(s) -> "Charging, %.1f kW".format(java.util.Locale.US, s.powerKw)
         pluggedIn(s) -> "Plugged in, not charging"
         s.cable == null -> "Not charging (cable not read)"
         else -> "Not plugged in"

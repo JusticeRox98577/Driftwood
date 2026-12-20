@@ -142,8 +142,13 @@ class LiveDataTest {
         assertEquals("Recirculating", fmt("FISKER_BUS1_ECC_CIRCSTS", "1"))
         assertEquals("Fresh air", fmt("FISKER_BUS1_ECC_CIRCSTS", "0"))
         // non-zero flags
-        assertEquals("Plugged in", fmt(LiveCatalog.CABLE, "3"))
+        // 2 = fully connected; 1 and 0 = not plugged in (another owner's CAN captures)
+        assertEquals("Plugged in", fmt(LiveCatalog.CABLE, "2"))
+        assertEquals("Not plugged in", fmt(LiveCatalog.CABLE, "1"))
         assertEquals("Not plugged in", fmt(LiveCatalog.CABLE, "0"))
+        assertEquals("V2V adapter", fmt(LiveCatalog.CABLE, "3"))     // adapters: not a charging cable
+        assertEquals("V2L adapter", fmt(LiveCatalog.CABLE, "4"))
+        assertEquals("code 5", fmt(LiveCatalog.CABLE, "5"))
         assertEquals(1.0, num(LiveCatalog.OUTSIDE_VALID, "2")!!, 0.0)
     }
 
@@ -284,7 +289,11 @@ class LiveDataTest {
         assertNull(LiveText.windowsSummary(emptyMap()))
         assertFalse(LiveText.hasCharging(live))
         assertTrue(LiveText.hasCharging(map(LiveCatalog.CHARGE_KW to "7.2")))
-        assertTrue(LiveText.hasCharging(map(LiveCatalog.CABLE to "1")))
+        assertTrue(LiveText.hasCharging(map(LiveCatalog.CABLE to "2")))
+        assertFalse(LiveText.hasCharging(map(LiveCatalog.CABLE to "1")))          // 1 is not plugged in
+        // the power is signed: out of the battery (driving, or plugged in but stopped) isn't charging
+        assertFalse(LiveText.hasCharging(map(LiveCatalog.CHARGE_KW to "-1.5")))
+        assertFalse(LiveText.hasCharging(map(LiveCatalog.CHARGE_KW to "-30")))
         // parked and unplugged: the cable, state and limit all have values, but nothing to show
         assertFalse(LiveText.hasCharging(map(LiveCatalog.CABLE to "0", LiveCatalog.CHARGE_STATE to "0", LiveCatalog.CHARGE_LIMIT to "80",
             LiveCatalog.CHARGE_KW to "0")))

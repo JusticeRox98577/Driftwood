@@ -188,20 +188,35 @@ Rear "dog" windows (the small rear quarter glass, California mode), confirmed by
 
 ## Candidates, untested (charging and tires)
 
-From the public catalog, NOT yet tried in the car: encoding and units unknown. Driftwood's Settings, Charging and
-Tires (icc/ChargeTire.kt) write them only in Park, with exact values (VhalBridge.WriteRules), and check each change
-against the status: a change the status doesn't follow is written back and shown as "not confirmed on this car yet".
-Move a row up to a confirmed section once it has been seen working.
+From the public catalog, NOT yet tried in this car. Driftwood's Settings, Charging and Tires (icc/ChargeTire.kt,
+icc/ChargeStartStop.kt) write them only in Park, with exact values (VhalBridge.WriteRules), and check each change
+against a status where one is readable: a change the status doesn't follow is written back and shown as "not
+confirmed on this car yet". Move a row up to a confirmed section once it has been seen working.
+
+What another owner's CAN captures show (on the CAN bus, not through the VHAL; confirmed on AC while plugged in):
+
+- HV battery power (VCU HVBattActPwr, our `FISKER_BUS1_VCU_HVBATTACTPWR`, kW) is SIGNED: + = into the battery (about
+  +5 to +6 kW at 32 A AC, +2 to +3 kW at 16 A); - = out (about -1 to -2 kW when plugged in but stopped). Driftwood
+  counts charging as +1.0 kW or more and stopped as below 0.5 kW (negatives included).
+- Plug (VCU 0x236): AC fully connected = 2, DC fully connected = 2. Our `FISKER_BUS2_VCU_CHRGGUNSTRT` reads 2 for
+  plugged in; 1 and 0 are not plugged in.
+- ICC_StopChrgBtn = 1 stops charging within about 1 s; ICC_StartChrgBtn = 1 resumes it about 3 to 4 s later.
+- AC current ICC_SetACChrgLmtCrt is a 2-bit code, not amps: 1 = 8 A, 2 = 16 A, 3 = 32 A, 0 = no request; the car
+  keeps it.
+- Charge limit ICC_SetChrgEndSOC is 0..100 %; the limit the car actually uses reads back on VCU_VehCrtChrgEndSOC. In
+  their first test the head unit re-sent its own value every second and the car went back to it within 0.5 s.
 
 | Request (ICC, read_write) | Values Driftwood sends | Status read back | Notes |
 |---|---|---|---|
-| `FISKER_BUS1_ICC_SETACCHRGLMTCRT` (557843916) | 6..48 (A), one step from the status | `FISKER_BUS2_VCU_ACCHRGCRTUPPRLMT` (557843206; INT or FLOAT) | status is forbidden-classified (VCU): not read, so the buttons stay off ("not read") |
-| `FISKER_BUS1_ICC_SETCHRGENDSOC` (557843918) | 50..100 in 5 % steps | `FISKER_BUS2_VCU_VEHCRTCHRGENDSOC` (557847180) | readable; `FISKER_BUS2_VCU_CHRGPWRLIM` (557847438) shown as information |
-| `FISKER_BUS1_ICC_STOPCHRGBTN` (557843913, write-only) | 1 held 1 s, then 0 (once per press; the 0 always) | `FISKER_BUS1_VCU_HVBATTACTPWR` (559944444, FLOAT kW) should fall to about 0; `FISKER_BUS2_VCU_CHRGSTS` (557847179) code should change | the stock screen's Stop button; Charging section and the "Stop charging" quick settings tile (icc/ChargeStartStop.kt). Park only, no confirmation. Watched 15 s; the state codes before/after and `FISKER_BUS2_VCU_CHRGINDCRLAMP` (557843253) go to the Drive log (Settings, Drive check) so the codes can be mapped |
-| `FISKER_BUS1_ICC_STARTCHRGBTN` (557843919, write-only) | 1 held 1 s, then 0 (once per confirmed press; the 0 always) | `FISKER_BUS1_VCU_HVBATTACTPWR` should rise to 1 kW or more | the stock screen's Start button; asks "Start charging now?". Shown only with the cable (`FISKER_BUS2_VCU_CHRGGUNSTRT`) reading plugged in and no charging power |
+| `FISKER_BUS1_ICC_SETACCHRGLMTCRT` (557843916) | code 1 = 8 A, 2 = 16 A, 3 = 32 A (WriteRules: 1..3 only, never 0), sent once per press | none: `FISKER_BUS2_VCU_ACCHRGCRTUPPRLMT` (557843206) is forbidden-classified (VCU), not read | three buttons, 8 A / 16 A / 32 A. Nothing is written back. While charging, the HV power before and after goes to the Drive log as a hint; otherwise "set (not confirmed on this car yet)". The last choice sent is remembered; an old saved amps value is moved to the nearest code |
+| `FISKER_BUS1_ICC_SETCHRGENDSOC` (557843918) | 50..100 in 5 % steps (the signal takes 0..100 %) | `FISKER_BUS2_VCU_VEHCRTCHRGENDSOC` (557847180), the limit the car actually uses | readable; `FISKER_BUS2_VCU_CHRGPWRLIM` (557847438) shown as information. The head unit may put its own value back (see above), so expect "not confirmed" |
+| `FISKER_BUS1_ICC_STOPCHRGBTN` (557843913, write-only) | 1 held 1 s, then 0 (once per press; the 0 always) | `FISKER_BUS1_VCU_HVBATTACTPWR` (559944444, FLOAT kW, signed) should drop below 0.5 kW (negative counts); `FISKER_BUS2_VCU_CHRGSTS` (557847179) code should change | the stock screen's Stop button; Charging section and the "Stop charging" quick settings tile (icc/ChargeStartStop.kt). Park only, no confirmation. Watched 15 s; the state codes before/after and `FISKER_BUS2_VCU_CHRGINDCRLAMP` (557843253) go to the Drive log (Settings, Drive check) so the codes can be mapped |
+| `FISKER_BUS1_ICC_STARTCHRGBTN` (557843919, write-only) | 1 held 1 s, then 0 (once per confirmed press; the 0 always) | `FISKER_BUS1_VCU_HVBATTACTPWR` should reach +1 kW (about 3 to 4 s after the press) | the stock screen's Start button; asks "Start charging now?". Shown only with the cable (`FISKER_BUS2_VCU_CHRGGUNSTRT`) reading 2 (plugged in) and the power below +1 kW |
 | `FISKER_BUS1_ICC_ITPMSRESETSIG` (557843829) | 1 held 1 s, then 0 (once per confirmed press) | `FISKER_BUS1_ESP_TPMS_CALSTS` (557843118), `FISKER_BUS1_ESP_TPMS_CALPREVNSTS` (557843123) | statuses and the warning lamps `ESP_TPMS_WARNLAMPFL/FR/RL/RR` (557843119..557843122) are forbidden-classified (ESP): not read, so the reset always reports "not confirmed" |
 
-To test (owner, in Park): read the status in Car data (VHAL), press + once, check the status follows within 3 s.
+To test the charge limit (owner, in Park): read the status in Car data (VHAL), press + once, check the status follows
+within 3 s. Charge rate (plugged in on AC, charging): press 16 A, then 32 A, and check the "Charging:" lines in the
+Drive log (about +2 to +3 kW at 16 A, +5 to +6 kW at 32 A).
 Stop / Start charging (owner, in Park, plugged in): press Stop charging once and watch the charging power for 15 s; then
 Settings, Drive check shows the "Charging:" lines with the state codes seen before and after. The 1 s hold is a guess
 (the button is write-only, so the stock screen's own press can't be read back): if the car ignores it, try a longer

@@ -16,7 +16,7 @@ import org.oceanlive.nova.ui.QsTileId
 import org.oceanlive.nova.ui.QsTiles
 
 class ChargeStartStopTest {
-    private fun st(kw: Double?, cable: Int? = 1, status: Int? = 2, lamp: Int? = 3) = State(kw, cable, status, lamp)
+    private fun st(kw: Double?, cable: Int? = 2, status: Int? = 2, lamp: Int? = 3) = State(kw, cable, status, lamp)
     private fun prop(n: String) = VhalProps.byName.getValue(n)
 
     @Test fun theSignalsAreTheCatalogOnesAndReadable() {
@@ -44,18 +44,23 @@ class ChargeStartStopTest {
 
     // ---- which button shows ----
 
-    @Test fun stopShowsWhileChargingEitherSign() {
+    @Test fun stopShowsOnlyWhilePowerFlowsIntoTheBattery() {
         assertEquals(Action.STOP, ChargeStartStop.button(st(7.2)))
-        assertEquals(Action.STOP, ChargeStartStop.button(st(-7.2)))               // the sign isn't known
+        assertEquals(Action.START, ChargeStartStop.button(st(-7.2)))              // signed: out of the battery isn't charging
+        assertEquals(Action.START, ChargeStartStop.button(st(-1.5)))              // plugged in but stopped
         assertEquals(Action.STOP, ChargeStartStop.button(st(1.0)))
         assertEquals(Action.STOP, ChargeStartStop.button(st(7.2, cable = null)))  // cable not read: Stop is the safe way
-        assertNull(ChargeStartStop.button(st(7.2, cable = 0)))                    // power flows unplugged: driving/other load
+        assertNull(ChargeStartStop.button(st(7.2, cable = 0)))                    // power flows unplugged: regen/other
+        assertNull(ChargeStartStop.button(st(7.2, cable = 1)))                    // 1 is not plugged in either
+        assertNull(ChargeStartStop.button(st(-7.2, cable = 0)))                   // driving
     }
 
     @Test fun startShowsPluggedInAndNotCharging() {
         assertEquals(Action.START, ChargeStartStop.button(st(0.0)))
         assertEquals(Action.START, ChargeStartStop.button(st(0.9, cable = 2)))
         assertNull(ChargeStartStop.button(st(0.0, cable = 0)))      // not plugged in
+        assertNull(ChargeStartStop.button(st(0.0, cable = 1)))      // 1: not fully connected
+        assertNull(ChargeStartStop.button(st(0.0, cable = 3)))      // only 2 is plugged in
         assertNull(ChargeStartStop.button(st(0.0, cable = null)))   // cable not read
         assertNull(ChargeStartStop.button(st(null)))                // power not read: neither
         assertNull(ChargeStartStop.button(st(null, cable = null)))
@@ -91,6 +96,10 @@ class ChargeStartStopTest {
         assertEquals("The car isn't charging", ChargeStartStop.notApplicable(Action.STOP, st(0.0)))
         assertEquals("The car is already charging", ChargeStartStop.notApplicable(Action.START, st(7.0)))
         assertEquals("The car isn't plugged in", ChargeStartStop.notApplicable(Action.START, st(0.0, cable = 0)))
+        assertEquals("The car isn't plugged in", ChargeStartStop.notApplicable(Action.START, st(0.0, cable = 1)))
+        assertEquals("Charge cable not read", ChargeStartStop.notApplicable(Action.START, st(0.0, cable = null)))
+        assertNull(ChargeStartStop.notApplicable(Action.STOP, st(7.0, cable = null)))    // Stop still allowed
+        assertEquals("The car isn't charging", ChargeStartStop.notApplicable(Action.STOP, st(-1.5)))
         assertEquals("Charging power not read", ChargeStartStop.notApplicable(Action.STOP, st(null)))
     }
 
@@ -109,6 +118,8 @@ class ChargeStartStopTest {
         val before = st(7.0, status = 2)
         assertTrue(ChargeStartStop.followed(Action.STOP, before, st(0.0, status = 2)))
         assertTrue(ChargeStartStop.followed(Action.STOP, before, st(-0.3, status = 2)))
+        assertTrue(ChargeStartStop.followed(Action.STOP, before, st(-1.5, status = 2)))        // negatives count as stopped
+        assertTrue(ChargeStartStop.followed(Action.STOP, before, st(0.4, status = 2)))
         assertFalse(ChargeStartStop.followed(Action.STOP, before, st(6.8, status = 2)))
         assertFalse(ChargeStartStop.followed(Action.STOP, before, st(0.8, status = 2)))        // low, state unchanged
         assertFalse(ChargeStartStop.followed(Action.STOP, before, st(null, status = 1)))       // power not read
@@ -125,7 +136,9 @@ class ChargeStartStopTest {
     @Test fun startIsConfirmedWhenPowerRises() {
         val before = st(0.0, status = 1)
         assertTrue(ChargeStartStop.followed(Action.START, before, st(3.5)))
-        assertTrue(ChargeStartStop.followed(Action.START, before, st(-3.5)))
+        assertFalse(ChargeStartStop.followed(Action.START, before, st(-3.5)))                  // out of the battery
+        assertTrue(ChargeStartStop.followed(Action.START, before, st(1.0)))
+        assertFalse(ChargeStartStop.followed(Action.START, before, st(0.9)))
         assertFalse(ChargeStartStop.followed(Action.START, before, st(0.4, status = 2)))       // a state change isn't enough
         assertFalse(ChargeStartStop.followed(Action.START, before, st(null)))
         assertTrue(ChargeStartStop.confirmed(Action.START, before, listOf(st(0.0), st(null), st(7.0))))
@@ -149,7 +162,9 @@ class ChargeStartStopTest {
         assertTrue(ChargeStartStop.outcomeText(Action.STOP, Outcome.Sent(true, false, 2, listOf(1))).endsWith("check the car"))
         assertEquals("Only in Park", ChargeStartStop.outcomeText(Action.STOP, Outcome.Refused("Only in Park")))
         assertTrue(ChargeStartStop.outcomeText(Action.START, Outcome.WriteFailed("x", released = false)).endsWith("check the car"))
-        assertEquals("Charging, 7.2 kW", ChargeStartStop.stateText(st(-7.2)))
+        assertEquals("Charging, 7.2 kW", ChargeStartStop.stateText(st(7.2)))
+        assertEquals("Plugged in, not charging", ChargeStartStop.stateText(st(-1.5)))
+        assertEquals("Not plugged in", ChargeStartStop.stateText(st(0.0, cable = 1)))
         assertEquals("Plugged in, not charging", ChargeStartStop.stateText(st(0.0)))
         assertEquals("Not plugged in", ChargeStartStop.stateText(st(0.0, cable = 0)))
         assertEquals("Charging power not read", ChargeStartStop.stateText(st(null)))

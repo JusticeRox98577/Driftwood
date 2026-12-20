@@ -105,6 +105,7 @@ object LiveCatalog {
         Reading("FISKER_BUS2_VCU_CHRGSTS", Group.CHARGING, "Charging state", "", F, Mapped(emptyMap()), FAST),
         Reading("FISKER_BUS2_VCU_VEHCHRGDCHGMOD", Group.CHARGING, "Charge / discharge mode", "", F,
             Num(0, { it in 0.0..6.0 }, text = { "mode ${it.toInt()}" }), NORMAL),
+        // signed: + = into the battery (charging), - = out (another owner's CAN captures)
         Reading("FISKER_BUS1_VCU_HVBATTACTPWR", Group.CHARGING, "Charging power", "kW", F, Num(1), FAST),
         Reading("FISKER_BUS2_VCU_VEHCRTCHRGENDSOC", Group.CHARGING, "Charge limit", "%", F, Num(0, ::pct), NORMAL),
         Reading("FISKER_BUS2_BMS_RMCHRGTI_TRGTSOC", Group.CHARGING, "Time to charge limit", "min", G, Minutes(setOf(65535, 1023)), NORMAL),
@@ -113,7 +114,11 @@ object LiveCatalog {
         Reading("FISKER_BUS2_VCU_MILGCHRGRATE_ADD", Group.CHARGING, "Range added per hour", "km/h", G, Num(0, { it >= 0 && it < 6553.5 }), NORMAL),
         Reading("FISKER_BUS2_VCU_MILGCHRG_ADD", Group.CHARGING, "Range added", "km", G, Num(0, { it >= 0 && it !in dead16 }), NORMAL),
         Reading("FISKER_BUS2_VCU_CHRGPWRLIM", Group.CHARGING, "Charging power limit", "", G, Num(0), SLOW),
-        Reading("FISKER_BUS2_VCU_CHRGGUNSTRT", Group.CHARGING, "Charge cable", "", G, OnOff("Plugged in", "Not plugged in", nonZero = true), NORMAL),
+        // 2 = fully connected (AC or DC); 1 and 0 = not plugged in (another owner's CAN captures); 3 / 4 = the V2V / V2L
+        // adapter (not a charging cable). 1.0 = plugged in.
+        Reading("FISKER_BUS2_VCU_CHRGGUNSTRT", Group.CHARGING, "Charge cable", "", G,
+            Mapped(mapOf(0 to "Not plugged in", 1 to "Not plugged in", 2 to "Plugged in", 3 to "V2V adapter", 4 to "V2L adapter"),
+                mapOf(0 to 0.0, 1 to 0.0, 2 to 1.0, 3 to 0.0, 4 to 0.0)), NORMAL),
 
         // ---- range and trip ----
         Reading("FISKER_BUS2_VCU_DRVGMILG", Group.ENERGY, "Range", "km", F, Num(0, { it >= 0 && it < 6553.5 }), NORMAL),

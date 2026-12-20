@@ -278,9 +278,12 @@ object VhalBridge {
 
         // ---- charging and the tire pressure reset (icc/ChargeTire.kt; candidates, not yet tested in the car) ----
 
-        /** AC charge current limit request, in whole amps (encoding not confirmed on the car). Park only. */
+        /**
+         * AC charge current request (ICC_SetACChrgLmtCrt), a 2-bit code, not amps (another owner's CAN captures):
+         * 1 = 8 A, 2 = 16 A, 3 = 32 A; 0 = no request, never sent. Only 1..3 pass, so an old amps value can't go out. Park only.
+         */
         const val CHARGE_RATE_SET = "FISKER_BUS1_ICC_SETACCHRGLMTCRT"
-        val CHARGE_RATE_RANGE = 6..48
+        val CHARGE_RATE_RANGE = 1..3
         /** Charge limit request, % in 5 % steps 50..100 (encoding not confirmed on the car). Park only. */
         const val CHARGE_LIMIT_SET = "FISKER_BUS1_ICC_SETCHRGENDSOC"
         val CHARGE_LIMIT_VALUES: Set<String> = (50..100 step 5).map { it.toString() }.toSet()
@@ -331,8 +334,11 @@ object VhalBridge {
             return v.takeIf { it in exact }
         }
 
-        /** The charge requests whose write-back (the value the car reported before a change) is allowed in any gear. */
-        val RESTORABLE = setOf(CHARGE_RATE_SET, CHARGE_LIMIT_SET)
+        /**
+         * The charge requests whose write-back (the value the car reported before a change) is allowed in any gear. The
+         * charge rate isn't one: its status isn't read, so nothing is ever written back for it.
+         */
+        val RESTORABLE = setOf(CHARGE_LIMIT_SET)
 
         /**
          * Pure: null when setting [p] to [raw] is allowed now, otherwise why not. Outside Park only two writes are let

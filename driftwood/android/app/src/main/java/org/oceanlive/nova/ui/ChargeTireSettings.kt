@@ -47,8 +47,9 @@ private fun rememberChargeTireSnapshot(pause: Boolean): ChargeTireRunner.Snapsho
 }
 
 /**
- * Settings, "Charging" (ICC only; icc/ChargeTire.kt): the AC charge rate and the charge limit, one step per press,
- * each change checked against the car's status and undone if the car doesn't follow. Park only, never in Demo.
+ * Settings, "Charging" (ICC only; icc/ChargeTire.kt): the AC charge rate (8 / 16 / 32 A, sent once: its status isn't
+ * read) and the charge limit (one step per press, checked against the car's status and undone if the car doesn't
+ * follow). Park only, never in Demo.
  */
 @Composable
 fun ChargingSettings() {
@@ -58,10 +59,10 @@ fun ChargingSettings() {
     val snap = rememberChargeTireSnapshot(pause = working)
     var message by remember { mutableStateOf<Pair<ChargeTire.Target, String>?>(null) }
 
-    Text("Not yet tested in the car: every change is checked against what the car reports, and put back if the car " +
-        "doesn't follow. Park only.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    Text("Not yet tested in this car. Park only.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    ChargeRateRow(snap)
     for (t in ChargeTire.Target.entries) {
-        val current = when (t) { ChargeTire.Target.RATE -> snap?.rate; ChargeTire.Target.LIMIT -> snap?.limit }
+        val current = when (t) { ChargeTire.Target.LIMIT -> snap?.limit }
         val why = if (snap == null) "…" else ChargeTire.disabledWhy(current, snap.parked, snap.demo)
         val confirmed = remember(t, message) { ChargeTireRunner.confirmed(context, t) }
         fun press(dir: Int) {
@@ -91,6 +92,43 @@ fun ChargingSettings() {
     ChargeStartStopRow()
     Text("Charging power limit (information): " + (snap?.powerLimit?.toString() ?: if (snap == null) "…" else "not read"),
         color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp))
+}
+
+/**
+ * Settings, "Charging": the AC charge rate as three choices, 8 A, 16 A and 32 A (codes 1, 2, 3). The car's rate status
+ * isn't read, so the choice last sent from Driftwood is the one marked; while charging, the power change goes in the
+ * Drive log as a hint.
+ */
+@Composable
+private fun ChargeRateRow(snap: ChargeTireRunner.Snapshot?) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var working by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var chosen by remember { mutableStateOf<ChargeTire.Rate?>(null) }
+    LaunchedEffect(Unit) { chosen = withContext(Dispatchers.IO) { ChargeTireRunner.savedRate(context) } }
+    val why = if (snap == null) "…" else ChargeTire.rateDisabledWhy(snap.parked, snap.demo)
+    fun press(r: ChargeTire.Rate) {
+        working = true
+        message = "Sending ${r.label}…"
+        scope.launch {
+            val o = withContext(Dispatchers.IO) { ChargeTireRunner.engine(context).setRate(r) }
+            if (o is ChargeTire.RateOutcome.Set) chosen = r
+            message = ChargeTire.rateOutcomeText(o)
+            working = false
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Charge rate", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
+        for (r in ChargeTire.Rate.entries) {
+            val enabled = why == null && !working
+            if (r == chosen) Button(onClick = { press(r) }, enabled = enabled, modifier = Modifier.padding(end = 8.dp)) { Text(r.label) }
+            else OutlinedButton(onClick = { press(r) }, enabled = enabled, modifier = Modifier.padding(end = 8.dp)) { Text(r.label) }
+        }
+    }
+    (message ?: why?.takeIf { it != "…" } ?: if (chosen != null) "Last sent from Driftwood: ${chosen!!.label}" else null)?.let {
+        Text(it, color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp))
+    }
 }
 
 /** Reads the charging state every 2 s while [pause] is off (off the main thread); null until the first read. */

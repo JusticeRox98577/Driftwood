@@ -98,11 +98,13 @@ object LiveText {
     }
 
     /**
-     * Whether the car is plugged in or charging (the charging card shows then): the cable reads plugged in, or power
-     * flows. The charging state's codes aren't matched yet, so they don't count.
+     * Whether the car is plugged in or charging (the charging card shows then): the cable reads plugged in (raw 2,
+     * shown as 1.0; 1 and 0 are not plugged in), or power flows into the battery (+1 kW or more; the power is signed,
+     * negative = out). The charging state's codes aren't matched yet, so they don't count.
      */
     fun hasCharging(live: Map<String, LiveCarData.Value>): Boolean =
-        live[LiveCatalog.CABLE]?.number == 1.0 || (live[LiveCatalog.CHARGE_KW]?.number?.let { kotlin.math.abs(it) >= 0.1 } ?: false)
+        live[LiveCatalog.CABLE]?.number == 1.0 ||
+            (live[LiveCatalog.CHARGE_KW]?.number?.let { it >= org.oceanlive.nova.icc.ChargeStartStop.CHARGING_KW } ?: false)
 
     /** Windows: "All windows closed" or "2 windows open". Null when no window is known. */
     fun windowsSummary(live: Map<String, LiveCarData.Value>): String? {

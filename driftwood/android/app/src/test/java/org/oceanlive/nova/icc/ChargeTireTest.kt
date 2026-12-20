@@ -28,18 +28,47 @@ class ChargeTireTest {
         assertNull(ChargeTire.parseStatus(null))
     }
 
-    @Test fun rateMovesOneAmpWithin6To48() {
-        assertEquals(Step.Go(16, 17), ChargeTire.plan(Target.RATE, 16, 1))
-        assertEquals(Step.Go(16, 15), ChargeTire.plan(Target.RATE, 16, -1))
-        assertEquals(Step.Go(16, 17), ChargeTire.plan(Target.RATE, 16, 5))      // one step, whatever the size
-        assertEquals(Step.AtEnd(48), ChargeTire.plan(Target.RATE, 48, 1))
-        assertEquals(Step.AtEnd(6), ChargeTire.plan(Target.RATE, 6, -1))
-        assertEquals(Step.Go(48, 47), ChargeTire.plan(Target.RATE, 48, -1))
-        assertEquals(Step.AtEnd(20), ChargeTire.plan(Target.RATE, 20, 0))
-        // a reported value outside the range: nothing is changed (it couldn't be written back)
-        assertEquals(Step.Unsupported(64), ChargeTire.plan(Target.RATE, 64, -1))
-        assertEquals(Step.Unsupported(0), ChargeTire.plan(Target.RATE, 0, 1))
-        assertEquals(Step.NotRead, ChargeTire.plan(Target.RATE, null, 1))
+    @Test fun rateIsThreeCodesForEightSixteenAndThirtyTwoAmps() {
+        assertEquals(listOf(1, 2, 3), ChargeTire.Rate.entries.map { it.code })
+        assertEquals(listOf("8 A", "16 A", "32 A"), ChargeTire.Rate.entries.map { it.label })
+        assertEquals(ChargeTire.Rate.A16, ChargeTire.Rate.ofCode(2))
+        assertNull(ChargeTire.Rate.ofCode(0))
+        assertNull(ChargeTire.Rate.ofCode(16))
+        // every code the screen sends is one WriteRules allows in Park
+        for (r in ChargeTire.Rate.entries) assertNull(WriteRules.checkProp(prop(WriteRules.CHARGE_RATE_SET), "${r.code}", Gear.P))
+    }
+
+    @Test fun anOldSavedAmpsValueBecomesTheNearestCode() {
+        assertEquals(1, ChargeTire.migrateRatePref(1))
+        assertEquals(2, ChargeTire.migrateRatePref(2))
+        assertEquals(3, ChargeTire.migrateRatePref(3))
+        assertEquals(1, ChargeTire.migrateRatePref(6))
+        assertEquals(1, ChargeTire.migrateRatePref(8))
+        assertEquals(1, ChargeTire.migrateRatePref(12))      // a tie goes to the lower rate
+        assertEquals(2, ChargeTire.migrateRatePref(16))
+        assertEquals(2, ChargeTire.migrateRatePref(24))
+        assertEquals(3, ChargeTire.migrateRatePref(25))
+        assertEquals(3, ChargeTire.migrateRatePref(32))
+        assertEquals(3, ChargeTire.migrateRatePref(48))
+        assertNull(ChargeTire.migrateRatePref(0))
+        assertNull(ChargeTire.migrateRatePref(-5))
+        assertNull(ChargeTire.migrateRatePref(null))
+        for (v in -10..200) ChargeTire.migrateRatePref(v)?.let { assertTrue("$v", it in WriteRules.CHARGE_RATE_RANGE) }
+    }
+
+    @Test fun rateTexts() {
+        assertEquals("Not in Demo", ChargeTire.rateDisabledWhy(parked = true, demo = true))
+        assertEquals("Park to change", ChargeTire.rateDisabledWhy(parked = false, demo = false))
+        assertNull(ChargeTire.rateDisabledWhy(parked = true, demo = false))
+        assertEquals("Charge rate set to 16 A (not confirmed on this car yet)",
+            ChargeTire.rateOutcomeText(ChargeTire.RateOutcome.Set(ChargeTire.Rate.A16, null, null)))
+        assertEquals("Charge rate set to 16 A (not confirmed on this car yet). Charging power 5.6 kW → 2.7 kW",
+            ChargeTire.rateOutcomeText(ChargeTire.RateOutcome.Set(ChargeTire.Rate.A16, 5.6, 2.7)))
+        assertEquals("Only in Park", ChargeTire.rateOutcomeText(ChargeTire.RateOutcome.Refused("Only in Park")))
+        assertNull(ChargeTire.rateHint(ChargeTire.Rate.A16, null, 2.0))
+        assertNull(ChargeTire.rateHint(ChargeTire.Rate.A16, -1.5, 2.0))       // plugged in but stopped: not charging
+        assertEquals("Charge rate 16 A: charging power 5.6 kW before, 2.7 kW after (a hint; the rate status isn't read)",
+            ChargeTire.rateHint(ChargeTire.Rate.A16, 5.6, 2.7))
     }
 
     @Test fun limitMovesFivePercentWithin50To100() {
@@ -55,11 +84,6 @@ class ChargeTireTest {
             val s = ChargeTire.plan(Target.LIMIT, c, d) as? Step.Go ?: continue
             assertNull(WriteRules.checkProp(prop(Target.LIMIT.setProp), s.to.toString(), Gear.P))
             assertNull(WriteRules.checkProp(prop(Target.LIMIT.setProp), s.from.toString(), Gear.P))   // and the restore
-        }
-        for (c in 0..110) for (d in listOf(-1, 1)) {
-            val s = ChargeTire.plan(Target.RATE, c, d) as? Step.Go ?: continue
-            assertNull(WriteRules.checkProp(prop(Target.RATE.setProp), s.to.toString(), Gear.P))
-            assertNull(WriteRules.checkProp(prop(Target.RATE.setProp), s.from.toString(), Gear.P))
         }
     }
 
@@ -77,14 +101,14 @@ class ChargeTireTest {
     }
 
     @Test fun texts() {
-        assertEquals("Charge rate not confirmed on this car yet", ChargeTire.outcomeText(Target.RATE, Outcome.NotConfirmed(16, 17, true)))
-        assertTrue(ChargeTire.outcomeText(Target.RATE, Outcome.NotConfirmed(16, 17, false)).contains("Couldn't put back 16 A"))
+        assertEquals("Charge limit not confirmed on this car yet", ChargeTire.outcomeText(Target.LIMIT, Outcome.NotConfirmed(80, 85, true)))
+        assertTrue(ChargeTire.outcomeText(Target.LIMIT, Outcome.NotConfirmed(80, 85, false)).contains("Couldn't put back 80 %"))
         assertEquals("Charge limit set to 85 %", ChargeTire.outcomeText(Target.LIMIT, Outcome.Confirmed(85)))
         assertEquals("Only in Park", ChargeTire.outcomeText(Target.LIMIT, Outcome.Refused("Only in Park")))
-        assertEquals("not read", ChargeTire.statusText(Target.RATE, null))
-        assertEquals("16 A", ChargeTire.statusText(Target.RATE, 16))
-        assertEquals("not read", ChargeTire.stepText(Target.RATE, Step.NotRead))
-        assertNull(ChargeTire.stepText(Target.RATE, Step.Go(1, 2)))
+        assertEquals("not read", ChargeTire.statusText(Target.LIMIT, null))
+        assertEquals("80 %", ChargeTire.statusText(Target.LIMIT, 80))
+        assertEquals("not read", ChargeTire.stepText(Target.LIMIT, Step.NotRead))
+        assertNull(ChargeTire.stepText(Target.LIMIT, Step.Go(80, 85)))
         assertTrue(ChargeTire.stepText(Target.LIMIT, Step.Unsupported(82))!!.contains("5 % steps"))
         assertEquals("Calibration started", ChargeTire.tpmsText(true))
         assertEquals("The car didn't confirm the reset (not confirmed on this car yet)", ChargeTire.tpmsText(false))
@@ -122,13 +146,13 @@ class ChargeTireTest {
         assertEquals(557843829, tpms.id)
         for (p in listOf(rate, limit, tpms)) assertTrue(p.name, WriteRules.writable(p))
         for (v in 0..200) {
-            assertEquals("rate $v", v in 6..48, WriteRules.checkProp(rate, "$v", Gear.P) == null)
+            assertEquals("rate $v", v in 1..3, WriteRules.checkProp(rate, "$v", Gear.P) == null)   // codes only, never 0
             assertEquals("limit $v", v in 50..100 && v % 5 == 0, WriteRules.checkProp(limit, "$v", Gear.P) == null)
             assertEquals("tpms $v", v == 0 || v == 1, WriteRules.checkProp(tpms, "$v", Gear.P) == null)
         }
         // Park only (unknown is not Park), except the release 0 and a pending charge write-back
         for (g in listOf(null, Gear.UNKNOWN, Gear.D, Gear.R, Gear.N)) {
-            assertNotNull(WriteRules.checkProp(rate, "16", g))
+            assertNotNull(WriteRules.checkProp(rate, "2", g))
             assertNotNull(WriteRules.checkProp(limit, "80", g))
             assertNotNull(WriteRules.checkProp(tpms, "1", g))
             assertNull("$g", WriteRules.checkProp(tpms, "0", g))
@@ -143,10 +167,11 @@ class ChargeTireTest {
         val limit = prop(WriteRules.CHARGE_LIMIT_SET)
         for (g in listOf(null, Gear.UNKNOWN, Gear.D, Gear.R, Gear.N)) {
             assertNull("$g", WriteRules.checkProp(limit, "80", g, restore = "80"))
-            assertNull("$g", WriteRules.checkProp(rate, "16", g, restore = "16"))
+            // the rate is never written back (its status isn't read), so it gets no write-back outside Park
+            assertNotNull("$g", WriteRules.checkProp(rate, "2", g, restore = "2"))
+            assertNotNull("$g", WriteRules.checkProp(rate, "16", g, restore = "16"))
             // only that exact value
             assertNotNull(WriteRules.checkProp(limit, "85", g, restore = "80"))
-            assertNotNull(WriteRules.checkProp(rate, "17", g, restore = "16"))
             // and still only allowed values (a pending value outside the rule doesn't widen it)
             assertNotNull(WriteRules.checkProp(limit, "81", g, restore = "81"))
             assertNotNull(WriteRules.checkProp(rate, "60", g, restore = "60"))
