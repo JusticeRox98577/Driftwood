@@ -50,7 +50,9 @@ object NovaLaunch {
     }
 
     /** [intent] (one of Driftwood's own activities) started from [context], as a new task, on the main display if [mainDisplay]. */
-    fun start(context: android.content.Context, intent: android.content.Intent, mainDisplay: Boolean = false): Boolean = start {
+    fun start(context: android.content.Context, intent: android.content.Intent, mainDisplay: Boolean = false): Boolean = start launch@{
+        // the main screen already there: brought to the front, not started again (a second task: MainTasks.kt)
+        if (MainTasks.frontExisting(context, intent)) return@launch
         intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         if (mainDisplay) check(org.oceanlive.nova.ui.startOnMainDisplay(context, intent)) else context.startActivity(intent)
     }
@@ -180,7 +182,8 @@ object NovaLaunch {
     }
 
     /** [auto] for [intent] (one of Driftwood's own activities), as a new task, on the main display if [mainDisplay]. */
-    fun auto(context: android.content.Context, intent: android.content.Intent, why: String, mainDisplay: Boolean = false): Boolean = auto(context, why) {
+    fun auto(context: android.content.Context, intent: android.content.Intent, why: String, mainDisplay: Boolean = false): Boolean = auto(context, why) launch@{
+        if (MainTasks.frontExisting(context, intent)) return@launch
         intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         if (mainDisplay) check(org.oceanlive.nova.ui.startOnMainDisplay(context, intent)) else context.startActivity(intent)
     }

@@ -251,6 +251,19 @@ fun SettingsScreen() {
                 }
                 NovaSwitch(checked = roadCard, onCheckedChange = { RoadCardPref.set(context, it) })
             }
+            // The owner's build only (BuildConfig.OWNER_PREVIEW_FEATURES): the redesigned view's floating mini radar
+            if (org.oceanlive.nova.OwnerPreview.enabled) {
+                val mini by MiniRadarPref.flow(context).collectAsState()
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Floating mini radar (owner preview)", fontSize = 20.sp)
+                        Text("A small Road view over other apps, on the edge opposite the floating buttons, never over the climate bar. " +
+                            "Hidden while Driftwood or its drive screen is in front and in Reverse. Display only.",
+                            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                    }
+                    NovaSwitch(checked = mini, onCheckedChange = { MiniRadarPref.set(context, it) })
+                }
+            }
         }
 
         // The swipe down from the top edge (ui/QuickSettings.kt; over other apps: icc/QuickStrip.kt)

@@ -71,6 +71,8 @@ class MainActivity : ComponentActivity() {
         // start-up marks for Settings, Developer tools, Performance (perf/Perf.kt)
         org.oceanlive.nova.perf.Perf.createStarted(this)
         super.onCreate(savedInstanceState)
+        // one main screen only: a HOME that made a new task closes the old ones (the driving lock's pile-up, icc/MainTasks.kt)
+        runCatching { org.oceanlive.nova.icc.MainTasks.onCreate(this) }
         org.oceanlive.nova.LaunchRaceGuard.ensure()   // the Android 8.1 launch race net still in place (CrashGuard.kt)
         org.oceanlive.nova.car.Driving.load(this)   // the owner's "Fisker's updater while driving" setting
         enableEdgeToEdge()
@@ -99,6 +101,8 @@ class MainActivity : ComponentActivity() {
             org.oceanlive.nova.icc.IccClusterNav.init(this)
             // (also in a safe start after repeated crashes: it is the car's only climate strip, CrashGuard.kt)
             org.oceanlive.nova.icc.ClimateOverlay.start(this)
+            // the owner build's floating mini radar, when switched on (off by default; never in the public build)
+            runCatching { org.oceanlive.nova.icc.MiniRadarOverlay.start(this) }
             // driver profiles' auto-apply on key fob (icc/CarProfiles.kt): reads the car only while a profile has it on
             org.oceanlive.nova.icc.CarProfiles.startWatch(this)
             // GPS only once the first frame is up (the Navigate card asks for it itself when it shows)
@@ -154,6 +158,11 @@ class MainActivity : ComponentActivity() {
         started = true
         // after the first frame: connecting to an adapter is no reason to hold up the start (and is quick later)
         org.oceanlive.nova.perf.Perf.afterFirstFrame { if (started) org.oceanlive.nova.obd.Obd.setForeground(true) }
+    }
+
+    override fun onDestroy() {
+        org.oceanlive.nova.icc.MainTasks.onDestroy(this)
+        super.onDestroy()
     }
 
     override fun onPause() {

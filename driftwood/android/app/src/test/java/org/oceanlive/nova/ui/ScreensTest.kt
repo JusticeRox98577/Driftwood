@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
@@ -218,6 +220,53 @@ class ScreensTest {
         } finally { Themes.setForPreview(NovaLooks.Ocean, night = false); tour.value = was }
     }
 
+    /**
+     * The owner's redesigned Road view (owner build only; RadarScreen.kt): a highway with four vehicles (one closing in
+     * fast), a city street with a pedestrian and a cyclist, at night, a camera fault, in landscape, and the floating
+     * mini radar. Portrait 1080 x 1920 unless named landscape (1920 x 1080).
+     */
+    @Test fun radarOwner() {
+        val portrait = DeviceConfig(screenWidth = 1080, screenHeight = 1920, xdpi = 240, ydpi = 240,
+            orientation = ScreenOrientation.PORTRAIT, density = com.android.resources.Density.HIGH)
+        val landscape = DeviceConfig(screenWidth = 1920, screenHeight = 1080, xdpi = 240, ydpi = 240,
+            orientation = ScreenOrientation.LANDSCAPE, density = com.android.resources.Density.HIGH)
+        data class Shot(val name: String, val config: DeviceConfig, val night: Boolean, val scene: RadarPreview.Scene, val mini: Boolean = false)
+        val shots = listOf(
+            Shot("radarHighway", portrait, false, RadarPreview.highway()),
+            Shot("radarCity", portrait, false, RadarPreview.city()),
+            Shot("radarHighway-night", portrait, true, RadarPreview.highway()),
+            Shot("radarCameraFault-night", portrait, true, RadarPreview.cameraFault()),
+            Shot("radarLandscape", landscape, false, RadarPreview.highway()),
+            Shot("radarLandscapeCity-night", landscape, true, RadarPreview.city()),
+            Shot("miniRadar-night", landscape, true, RadarPreview.highway(), mini = true),
+        )
+        try {
+            for (s in shots) {
+                paparazzi.unsafeUpdateConfig(s.config)
+                Themes.setForPreview(NovaLooks.Driftwood, hour = 20f, night = s.night)
+                paparazzi.snapshot(s.name) {
+                    CompositionLocalProvider(LocalMotion provides false, LocalNow provides PREVIEW_NOW) {
+                        NovaTheme {
+                            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                                Backdrop()
+                                if (s.mini) {
+                                    // the mini radar's window (340 x 230 dp) in its corner, over a plain page
+                                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.TopEnd)
+                                        .padding(top = 48.dp, end = 12.dp).size(340.dp, 230.dp)
+                                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))) {
+                                        RadarCanvas(s.scene.scene, androidx.compose.ui.Modifier.fillMaxSize(), compact = true, previewShown = s.scene.shown)
+                                    }
+                                } else androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().padding(24.dp)) {
+                                    RoadScreen(ownerDesign = true, ownerPreview = s.scene)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } finally { Themes.setForPreview(NovaLooks.Ocean, night = false) }
+    }
+
     /** The Road view (beta) in portrait, Driftwood by day and at night: a fixed scene (nothing is polled here) and the empty road. */
     @Test fun roadView() {
         paparazzi.unsafeUpdateConfig(DeviceConfig(screenWidth = 1080, screenHeight = 1920, xdpi = 240, ydpi = 240,
@@ -232,8 +281,8 @@ class ScreensTest {
                                 Backdrop()
                                 androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().padding(24.dp),
                                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp)) {
-                                    RoadCard(androidx.compose.ui.Modifier.fillMaxWidth().height(200.dp), previewScene = scene)
-                                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { RoadScreen(previewScene = scene) }
+                                    RoadCard(androidx.compose.ui.Modifier.fillMaxWidth().height(200.dp), previewScene = scene, ownerDesign = false)
+                                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { RoadScreen(previewScene = scene, ownerDesign = false) }
                                 }
                             }
                         }

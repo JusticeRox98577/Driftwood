@@ -99,6 +99,7 @@ class BackButtonService : AccessibilityService() {
         val area = area()
         val a = FloatingGroup.nearestAnchor(groupX, groupY, area, g.size, g.gh)
         getSharedPreferences("back_button", MODE_PRIVATE).edit().putString(ANCHOR, a.encode()).apply()
+        MiniRadarOverlay.replace(this)   // the owner's mini radar keeps to the other edge (no-op when it isn't up)
         val (tx, ty) = FloatingGroup.anchorSpot(a, area, g.size, g.gh)
         val fx = groupX; val fy = groupY
         snapAnim?.cancel()
@@ -292,6 +293,8 @@ class BackButtonService : AccessibilityService() {
      * come from the climate display strip (page 2, icc/ClimateOverlay.kt), and the climate display must never get one.
      */
     private fun startMain(i: android.content.Intent) {
+        // the main screen already there: to the front as it is, not a second task beside it (icc/MainTasks.kt)
+        if (MainTasks.frontExisting(this, i)) return
         i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         if (android.os.Build.VERSION.SDK_INT >= 26)
             startActivity(i, android.app.ActivityOptions.makeBasic().setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY).toBundle())
@@ -676,6 +679,7 @@ class BackButtonService : AccessibilityService() {
         val prefs = getSharedPreferences("back_button", MODE_PRIVATE)
         FloatingGroup.decode(prefs.getString(ANCHOR, null))?.let { prefs.edit().putString(ANCHOR, FloatingGroup.mirror(it).encode()).apply() }
         placeGroup()                                  // with nothing saved yet the default follows the new side
+        MiniRadarOverlay.replace(this)                // the owner's mini radar to the other edge too
     }
 
     private var lastPkg: String? = null

@@ -1,0 +1,36 @@
+package org.oceanlive.nova.road.radar
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The floating mini radar never covers the floating buttons, the status bar or the bottom band (MiniRadarPlace). */
+class MiniRadarPlaceTest {
+    private fun check(w: Int, h: Int, d: Float, top: Int, bottom: Int, left: Boolean, column: Int) {
+        val s = MiniRadarPlace.spot(w, h, d, top, bottom, left, column)
+        assertTrue("on screen: $s", s.x >= 0 && s.y >= 0 && s.x + s.w <= w && s.y + s.h <= h)
+        assertTrue("a usable size: $s", s.w > 100 && s.h > 60)
+        assertTrue("under the status bar: $s", s.y >= top)
+        assertTrue("above the bottom band: $s", s.y + s.h <= h - bottom)
+        val colX = if (left) 0 else w - column
+        assertFalse("clear of the floating buttons' column: $s", s.overlaps(colX, 0, column, h))
+        assertTrue("near the top", s.y < h / 3)
+    }
+
+    @Test fun landscapeAndPortraitBothSides() {
+        for (left in listOf(true, false)) {
+            check(1920, 1080, 1.5f, 36, 0, left, 144)
+            check(1080, 1920, 1.5f, 36, 150, left, 144)
+        }
+    }
+
+    @Test fun aSmallScreenShrinksIt() {
+        check(800, 480, 1.5f, 24, 0, true, 144)
+        check(480, 800, 1.5f, 24, 120, false, 144)
+    }
+
+    @Test fun theOppositeEdge() {
+        assertTrue(MiniRadarPlace.spot(1920, 1080, 1.5f, 36, 0, true, 144).x > 960)
+        assertTrue(MiniRadarPlace.spot(1920, 1080, 1.5f, 36, 0, false, 144).x < 960)
+    }
+}

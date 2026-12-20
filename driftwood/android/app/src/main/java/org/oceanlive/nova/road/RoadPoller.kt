@@ -85,6 +85,8 @@ object RoadData {
 
         val isRunning: Boolean get() = synchronized(lock) { running }
         val subscriberCount: Int get() = synchronized(lock) { subscribers }
+        /** The current (fitted) plan's period per property name, ms (the sensor health strip's thresholds). */
+        val periods: Map<String, Long> get() = synchronized(lock) { periodOf }
 
         /** One more view watching; close the handle to let go (closing twice counts once). */
         fun subscribe(): AutoCloseable {
@@ -406,6 +408,8 @@ object RoadData {
     val scene: StateFlow<RoadScene> get() = engine.scene
     val raw: StateFlow<Map<String, RawSample>> get() = engine.raw
     val decoded: StateFlow<Map<Int, RoadDecode.Decoded>> get() = engine.decoded
+    /** The current plan's period per property name (ms). */
+    val periods: Map<String, Long> get() = engine.periods
 
     /** Starts the polling while the handle is open (ui/RoadScreen.kt does this). */
     fun subscribe(): AutoCloseable = engine.subscribe()

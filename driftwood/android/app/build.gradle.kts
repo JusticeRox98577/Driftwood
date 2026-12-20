@@ -52,6 +52,9 @@ android {
         // Only the owner's test build (iccFast): sends this car's id (X-Nova-Device) with app-icc requests and offers the
         // move to public Nova when the server says this isn't the owner's car (handover/SwitchOut.kt, docs/nova-switch.md).
         buildConfigField("boolean", "NOVA_ICC_TEST", "false")
+        // Only the owner's test build (iccFast): features the owner tries first (the redesigned Road view and its floating
+        // mini radar, ui/RadarScreen.kt). Every other build, the public one included, keeps the current screens.
+        buildConfigField("boolean", "OWNER_PREVIEW_FEATURES", "false")
         buildConfigField("String", "NOVA_DEV_PASSWORD_SHA256", "\"$devPasswordSha256\"")
         // Only the ABIs Nova runs on: the ICC (x86_64 Atom) and the SMARC / AI boxes (arm64). Vosk's libvosk.so is ~10 MB
         // per ABI (stored uncompressed), so the other ABIs would add ~20 MB more to every APK update for nothing.
@@ -95,6 +98,7 @@ android {
             matchingFallbacks += listOf("release")
             buildConfigField("String", "NOVA_OWNER_KEY", "\"$ownerKey\"")
             buildConfigField("boolean", "NOVA_ICC_TEST", "true")
+            buildConfigField("boolean", "OWNER_PREVIEW_FEATURES", "true")
         }
         // The public ICC build: the same app for everyone else's car, signed with Ocean Live's release key and updated
         // from its own channel (app-icc-public), so it never mixes with the owner's test-key builds.
@@ -104,6 +108,7 @@ android {
             resValue("string", "update_app_target", "app-icc-public")
             buildConfigField("String", "NOVA_OWNER_KEY", "\"\"")   // initWith copied iccFast's: everyone else's car has none
             buildConfigField("boolean", "NOVA_ICC_TEST", "false")       // nor the device id, nor the move to public Nova
+            buildConfigField("boolean", "OWNER_PREVIEW_FEATURES", "false")  // nor the owner's preview features (initWith copied "true")
         }
     }
     compileOptions {
@@ -115,7 +120,7 @@ android {
     }
     buildFeatures {
         compose = true
-        buildConfig = true      // BuildConfig.NOVA_OWNER_KEY and NOVA_ICC_TEST only
+        buildConfig = true      // BuildConfig.NOVA_OWNER_KEY, NOVA_ICC_TEST and OWNER_PREVIEW_FEATURES only
     }
 }
 

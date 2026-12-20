@@ -252,10 +252,17 @@ fun rememberRoadScene(preview: RoadScene? = null): RoadScene {
     return s
 }
 
-/** The Road page: title (long-press: the raw values), the road, and a calm status line when there's nothing to draw. */
+/**
+ * The Road page: title (long-press: the raw values), the road, and a calm status line when there's nothing to draw.
+ * [ownerDesign]: the owner's redesigned drawing (ui/RadarScreen.kt), only in the owner's build
+ * (BuildConfig.OWNER_PREVIEW_FEATURES); every other build keeps this page as it is. [ownerPreview]: a fixed scene for
+ * the owner design's screenshots.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun RoadScreen(previewScene: RoadScene? = null) {
+fun RoadScreen(previewScene: RoadScene? = null, ownerDesign: Boolean = org.oceanlive.nova.OwnerPreview.enabled,
+               ownerPreview: RadarPreview.Scene? = null) {
+    @Suppress("NAME_SHADOWING") val previewScene = ownerPreview?.scene ?: previewScene
     val scene = rememberRoadScene(previewScene)
     val live = previewScene == null && !LocalInspectionMode.current
     var debug by remember { mutableStateOf(false) }
@@ -284,6 +291,19 @@ fun RoadScreen(previewScene: RoadScene? = null) {
     if (rec != null) DisposableEffect(Unit) { onDispose { rec.stop() } }
     val smoother = remember { RoadSmoother() }
     val status = rememberShownStatus(scene, smoother, live)
+    if (ownerDesign) {
+        OwnerRoadPage(scene, status, smoother, preview = previewScene != null, previewShown = ownerPreview?.shown,
+            previewHealth = ownerPreview?.health ?: if (previewScene != null) org.oceanlive.nova.road.radar.SensorHealth.Health.OFF else null,
+            onTitleLongPress = { if (debug) { debug = false; rec?.stop() } else if (stopped) debug = true }) {
+            if (debug && stopped) RoadDebugPanel(if (live) null else scene, Modifier.fillMaxSize(), recordAllowed = parked,
+                smoother = smoother) { debug = false; rec?.stop() }
+            else if (debug) Box(Modifier.fillMaxSize()) {
+                Text(RoadText.recordingLine(recRows), fontFamily = Body, fontSize = NovaType.Caption, color = NovaColors.Muted,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().glass().padding(horizontal = 24.dp, vertical = 18.dp)) {
         Row(
             Modifier.combinedClickable(onClick = {}, onLongClick = {
@@ -324,13 +344,15 @@ private fun BetaPill() {
         modifier = Modifier.background(NovaColors.CyanSoft, PillShape).padding(horizontal = 12.dp, vertical = 4.dp))
 }
 
-/** The small card on Home (off by default): the road within 60 m; a tap opens the Road page. */
+/** The small card on Home (off by default): the road within 60 m; a tap opens the Road page. [ownerDesign]: as RoadScreen. */
 @Composable
-fun RoadCard(modifier: Modifier = Modifier, previewScene: RoadScene? = null) {
+fun RoadCard(modifier: Modifier = Modifier, previewScene: RoadScene? = null,
+             ownerDesign: Boolean = org.oceanlive.nova.OwnerPreview.enabled) {
     val scene = rememberRoadScene(previewScene)
     val open = LocalOpenTab.current
     val smoother = remember { RoadSmoother() }
     val status = rememberShownStatus(scene, smoother, previewScene == null && !LocalInspectionMode.current)
+    if (ownerDesign) { OwnerRoadCard(scene, status, smoother, preview = previewScene != null, modifier = modifier); return }
     Box(modifier.glass().clickable { open(Tab.ROAD) }.semantics { contentDescription = "Road view, beta. Opens the Road page" }) {
         RoadCanvas(scene, Modifier.fillMaxSize().padding(8.dp), compact = true, preview = previewScene != null, smoother = smoother)
         Row(Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -374,7 +396,7 @@ fun RoadCanvas(scene: RoadScene, modifier: Modifier = Modifier, compact: Boolean
     val still = preview || LocalInspectionMode.current
     // the frame clock is read only inside the draw lambda below: a new frame redraws, it doesn't recompose
     val frameAt = remember { mutableLongStateOf(0L) }
-    val staticShown = if (still) staticShown(scene) else null
+    val staticShown = if (still) roadStaticShown(scene) else null
     if (!still) {
         val objects = rememberUpdatedState(scene.objects)
         val target = rememberUpdatedState(scene.accPrimaryId)
@@ -464,7 +486,7 @@ fun RoadCanvas(scene: RoadScene, modifier: Modifier = Modifier, compact: Boolean
 }
 
 /** The static (preview) objects, with lanes and the lead car worked out as the live view does. */
-private fun staticShown(scene: RoadScene): List<RoadSmoother.Shown> {
+internal fun roadStaticShown(scene: RoadScene): List<RoadSmoother.Shown> {
     val frame = RoadTrack.roadFrame(scene.lanes)
     val list = scene.objects.map { o ->
         RoadSmoother.Shown(o.slot, o.id, o.longM, o.latM, o.widthM, o.lengthM, o.heightM ?: RoadDecode.defaultHeight(o.cls),
