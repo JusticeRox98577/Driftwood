@@ -122,6 +122,7 @@ object ChargeStartStopRunner {
         cable = int(ChargeStartStop.CABLE),
         status = int(ChargeStartStop.STATUS),
         lamp = int(ChargeStartStop.LAMP),
+        connectLamp = int(ChargeStartStop.CONNECT_LAMP),
     )
 
     /** Whether the head unit reads Park now (its own gear, speed 0, never Demo; unknown is not Park). */

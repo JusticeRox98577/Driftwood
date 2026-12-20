@@ -50,7 +50,7 @@ class ChargeStartStopTest {
         assertEquals(Action.START, ChargeStartStop.button(st(-1.5)))              // plugged in but stopped
         assertEquals(Action.STOP, ChargeStartStop.button(st(1.0)))
         assertEquals(Action.STOP, ChargeStartStop.button(st(7.2, cable = null)))  // cable not read: Stop is the safe way
-        assertNull(ChargeStartStop.button(st(7.2, cable = 0)))                    // power flows unplugged: regen/other
+        assertEquals(Action.STOP, ChargeStartStop.button(st(7.2, cable = 0)))     // 0 is the AC gun on a DC charger (seen 2026-12-20); Park-only, so never regen
         assertNull(ChargeStartStop.button(st(7.2, cable = 1)))                    // 1 is not plugged in either
         assertNull(ChargeStartStop.button(st(-7.2, cable = 0)))                   // driving
     }
@@ -187,5 +187,19 @@ class ChargeStartStopTest {
             }
             assertEquals("SETI ${p.id} 1", WriteRules.propCommand(p, WriteRules.value(p, "1")!!))
         }
+    }
+
+    @Test fun dcFastChargingWithTheAcGunReadingZero() {
+        // seen 2026-12-20: DC fast charging at 35 kW, VCU_CHRGGUNSTRT 0, the connection lamp 1, VCU_CHRGSTS 3
+        val dc = ChargeStartStop.State(35.0, 0, 3, 0, connectLamp = 1)
+        assertTrue(ChargeStartStop.charging(dc))
+        assertEquals(ChargeStartStop.Action.STOP, ChargeStartStop.button(dc))
+        assertTrue(ChargeStartStop.pluggedIn(dc))
+        // stopped on the DC charger: Start
+        assertEquals(ChargeStartStop.Action.START, ChargeStartStop.button(dc.copy(powerKw = -1.5)))
+        // the AC gun 0 alone isn't "unplugged": power flowing still shows Stop
+        assertTrue(ChargeStartStop.charging(ChargeStartStop.State(35.0, 0, null, null)))
+        // the AC gun 1 and no lamp: unplugged
+        assertTrue(ChargeStartStop.unplugged(ChargeStartStop.State(0.0, 1, null, null, connectLamp = 0)))
     }
 }

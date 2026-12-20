@@ -32,6 +32,9 @@ object ChargeStartStop {
     const val CABLE = "FISKER_BUS2_VCU_CHRGGUNSTRT"
     const val STATUS = "FISKER_BUS2_VCU_CHRGSTS"
     const val LAMP = "FISKER_BUS2_VCU_CHRGINDCRLAMP"
+    /** The charge-connection lamp (VCU_CHRGDCHAGUNCNCTNINDCRLAMP): non-zero while a charger (AC or DC) is connected.
+     *  Seen 2026-12-20 on a DC fast charger: 1 while VCU_CHRGGUNSTRT read 0 (that one only reports the AC gun). */
+    const val CONNECT_LAMP = "FISKER_BUS2_VCU_CHRGDCHAGUNCNCTNINDCRLAMP"
 
     /** How long the button is held at 1 before it goes back to 0 (unknown on the car: a guess at a finger's press). */
     const val PRESS_HOLD_MS = 1_000L
@@ -55,7 +58,7 @@ object ChargeStartStop {
     }
 
     /** What the car reports; null: not read. */
-    data class State(val powerKw: Double?, val cable: Int?, val status: Int?, val lamp: Int?)
+    data class State(val powerKw: Double?, val cable: Int?, val status: Int?, val lamp: Int?, val connectLamp: Int? = null)
 
     /** Pure: a reply as a number ("OK 7.25" -> 7.25); an error, a bare OK, a non-number or a non-finite value: null. */
     fun parseNumber(r: VhalBridge.Result?): Double? {
@@ -66,11 +69,13 @@ object ChargeStartStop {
     /** Pure: power flows into the battery (charging): +[CHARGING_KW] or more. Negative power is never charging. */
     fun powerFlows(kw: Double?): Boolean = kw != null && kw >= CHARGING_KW
 
-    /** Pure: the cable reads plugged in ([PLUGGED_IN] only). 1, 0 or not read: false. */
-    fun pluggedIn(s: State): Boolean = s.cable == PLUGGED_IN
+    /** Pure: plugged in: the AC gun reads [PLUGGED_IN], or the charge-connection lamp is lit (DC fast chargers, where
+     *  VCU_CHRGGUNSTRT reads 0). Not read: false. */
+    fun pluggedIn(s: State): Boolean = s.cable == PLUGGED_IN || (s.connectLamp ?: 0) > 0
 
-    /** Pure: the cable reads not plugged in (any read value but [PLUGGED_IN]). Not read: false. */
-    fun unplugged(s: State): Boolean = s.cable != null && s.cable != PLUGGED_IN
+    /** Pure: known to be unplugged: the AC gun reads 1 ("not connected") and the connection lamp isn't lit. A 0 from the
+     *  AC gun alone isn't proof: it reads 0 on a DC fast charger. Not read: false. */
+    fun unplugged(s: State): Boolean = s.cable == 1 && (s.connectLamp ?: 0) == 0
 
     /** Pure: charging now: power flows in and the cable doesn't read unplugged (not read is let through: Stop is the safe way). */
     fun charging(s: State): Boolean = powerFlows(s.powerKw) && !unplugged(s)
