@@ -151,6 +151,12 @@
             <meta-data android:name="distractionOptimized" android:value="true" />
         </activity>
 
+        <!-- A destination from CoastPlay to the Navigate tab, only from its maintainer-signed builds (nav/NavigateProvider.kt). -->
+        <provider
+            android:name=".nav.NavigateProvider"
+            android:authorities="org.oceanlive.nova.navigate"
+            android:exported="true" />
+
         <!-- The driver display (instrument cluster) on the secondary display. Only Nova's own UI: no video,
              no other apps (docs/nova-app.md, "Driver display"). -->
         <!-- Nova updates carried by CoastPilot/CoastPlay; only CoastPlay signed by its maintainer (icc/UpdateBridge.kt). -->

@@ -560,6 +560,7 @@ private fun Preview(ui: NavUi, parked: Boolean) {
     Column(Modifier.fillMaxWidth().glass().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(ui.destination?.name?.ifBlank { null } ?: "Destination", color = NovaColors.Ink, fontFamily = Display,
             fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        ui.notice?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = 18.sp) }
         val r = ui.route
         val opt = ui.options.getOrNull(ui.selected)
         if (r == null && ui.gpsWaitMs != null) {
