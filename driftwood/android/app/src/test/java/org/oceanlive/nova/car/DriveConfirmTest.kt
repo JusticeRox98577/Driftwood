@@ -75,6 +75,10 @@ class DriveConfirmTest {
         assertFalse(DriveConfirm.coverVideo(true, "org.oceanlive.nova", overlayShowing = false, reverse = false))
         assertFalse(DriveConfirm.coverVideo(true, null, overlayShowing = false, reverse = false))
         assertFalse(DriveConfirm.isVideoApp("org.schabi.newpipeX"))
+        // the other YouTube players owners use are covered too
+        for (p in listOf("com.teamsmart.videomanager.tv", "com.liskovsoft.smarttubetv.beta", "org.polymorphicshade.tubular",
+                "InfinityLoop1309.NewPipeEnhanced", "com.futo.platformplayer"))
+            assertTrue(p, DriveConfirm.coverVideo(true, p, overlayShowing = false, reverse = false))
     }
 
     @Test fun parkedVideoWithAnUnknownGearStaysOpen() {

@@ -51,6 +51,11 @@ object DriveConfirm {
     private val videoApps = setOf(
         "org.schabi.newpipe",
         "com.github.libretube",
+        "com.teamsmart.videomanager.tv",      // SmartTube
+        "com.liskovsoft.smarttubetv",         // SmartTube beta (com.liskovsoft.smarttubetv.beta)
+        "org.polymorphicshade.tubular",       // Tubular
+        "InfinityLoop1309.NewPipeEnhanced",   // PipePipe
+        "com.futo.platformplayer",            // Grayjay
         "com.github.andreyasadchy.xtra",
         "org.jellyfin.mobile",
         "org.videolan.vlc",
