@@ -170,8 +170,19 @@ private fun appName(pkg: String?): String {
     val context = LocalContext.current
     if (pkg == null) return "App"
     if (LocalInspectionMode.current) return pkg.substringAfterLast('.')
-    return remember(pkg) {
-        runCatching { context.packageManager.let { pm -> pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } }
+    // PackageManager reads the other app's resources: off the main thread, and once per app for the whole process
+    val name by androidx.compose.runtime.produceState(AppNames.cached(pkg) ?: pkg.substringAfterLast('.'), pkg) {
+        if (AppNames.cached(pkg) == null) value = withContext(Dispatchers.IO) { AppNames.load(context, pkg) }
+    }
+    return name
+}
+
+/** Apps' names for the dock shortcuts, read once per app (off the main thread) and kept for the process. */
+private object AppNames {
+    private val names = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun cached(pkg: String): String? = names[pkg]
+    fun load(c: Context, pkg: String): String = names.getOrPut(pkg) {
+        runCatching { c.packageManager.let { pm -> pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } }
             .getOrNull()?.takeIf { it.isNotBlank() } ?: pkg.substringAfterLast('.')
     }
 }

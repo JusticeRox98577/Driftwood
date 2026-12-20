@@ -170,11 +170,7 @@ private fun StepPage(step: Step) {
         step.checks.forEach { CheckRow(it) }
         if (step.side) DriveSidePicker()
         if (step.dock) {
-            val lift by DockLift.flow(context).collectAsState()
-            Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Slider(lift.toFloat(), { DockLift.set(context, it.toInt()) }, Modifier.weight(1f), valueRange = 0f..240f)
-                Text("$lift", color = NovaColors.Muted, fontSize = 18.sp, modifier = Modifier.padding(start = 14.dp))
-            }
+            DockLiftSlider(Modifier.padding(top = 16.dp), numberSize = 18.sp, numberStart = 14.dp)
         }
     }
 }

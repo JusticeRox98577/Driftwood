@@ -46,7 +46,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -235,8 +234,11 @@ private val STILL_RING: androidx.compose.runtime.State<Float> = androidx.compose
 fun Modifier.press(enabled: Boolean = true, role: Role = Role.Button, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed) .94f else 1f, spring(dampingRatio = .45f, stiffness = Spring.StiffnessMedium), label = "press")
-    return this.scale(s).clickable(source, indication = null, enabled = enabled, role = role, onClick = onClick)
+    val s = animateFloatAsState(if (pressed) .94f else 1f, spring(dampingRatio = .45f, stiffness = Spring.StiffnessMedium), label = "press")
+    // The spring is read in the layer block (draw phase), not in composition: a press redraws this control only,
+    // instead of recomposing the caller (a whole settings section) on every frame of the spring.
+    return this.graphicsLayer { val v = s.value; scaleX = v; scaleY = v }
+        .clickable(source, indication = null, enabled = enabled, role = role, onClick = onClick)
 }
 
 /** The height of a chip or toggle the driver taps: 56 dp on the car (Android's floor is 48 dp). */
@@ -680,7 +682,11 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
             androidx.compose.material3.Text("⌄", fontSize = 22.sp, color = NovaColors.Cyan,
                 modifier = Modifier.graphicsLayer { rotationZ = turn })
         }
-        androidx.compose.animation.AnimatedVisibility(expanded) {
+        // Fades in at its full height instead of growing: a growing section re-measured the whole Settings column,
+        // every other open section included, on every frame of the animation (dropped taps on the car's Atom).
+        // A fade is drawn in the layer only, with one layout when it opens.
+        androidx.compose.animation.AnimatedVisibility(expanded,
+            enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))) {
             androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) { content() }
         }
     }

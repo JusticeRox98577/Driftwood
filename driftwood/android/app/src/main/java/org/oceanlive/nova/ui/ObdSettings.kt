@@ -33,6 +33,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.oceanlive.nova.CarSource
 import org.oceanlive.nova.Prefs
 import org.oceanlive.nova.Source
@@ -56,7 +59,9 @@ fun CarDataSettings(source: Source) {
     val context = LocalContext.current
     Group("Car data") {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (choice in CarSource.choices(hardware = false, headUnit = org.oceanlive.nova.icc.HeadUnit.available())) {
+            // HeadUnit.available() looks a class up by name: once per opening, not on every recomposition
+            val headUnit = remember { org.oceanlive.nova.icc.HeadUnit.available() }
+            for (choice in CarSource.choices(hardware = false, headUnit = headUnit)) {
                 FilterChip(selected = source == choice, onClick = { CarSource.choose(context, choice) }, label = { Text(CarSource.choiceName(choice)) })
             }
         }
@@ -66,8 +71,14 @@ fun CarDataSettings(source: Source) {
         )
         if (source.readsObd) AdapterPicker()
         if (source.readsHeadUnit) {
-            var status by remember { mutableStateOf(org.oceanlive.nova.icc.HeadUnit.logStatus()) }
-            LaunchedEffect(Unit) { while (true) { status = org.oceanlive.nova.icc.HeadUnit.logStatus(); kotlinx.coroutines.delay(2000) } }
+            var status by remember { mutableStateOf("") }
+            // built off the main thread; the state only changes when the line does
+            LaunchedEffect(Unit) {
+                while (true) {
+                    status = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { org.oceanlive.nova.icc.HeadUnit.logStatus() }
+                    kotlinx.coroutines.delay(2000)
+                }
+            }
             Text(status, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
         }
     }
@@ -96,14 +107,18 @@ private fun AdapterPicker() {
     val state by Obd.state.collectAsState()
     val found by Obd.found.collectAsState()
     var denied by remember { mutableStateOf(false) }
-    var paired by remember { mutableStateOf(Obd.paired()) }
+    var paired by remember { mutableStateOf(emptyList<FoundAdapter>()) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Bonded devices and the permission/Bluetooth checks go through system services: read them off the main thread.
+    fun recheck(then: () -> Unit = {}) = scope.launch {
+        paired = withContext(Dispatchers.IO) { Obd.refreshChecks(); Obd.paired() }
+        then()
+    }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         denied = !result.values.all { it }
-        Obd.refreshChecks()
-        paired = Obd.paired()
-        if (!denied) Obd.autoConnect()
+        recheck { if (!denied) Obd.autoConnect() }
     }
-    LaunchedEffect(Unit) { Obd.refreshChecks() }
+    LaunchedEffect(Unit) { recheck() }
     // Leaving Settings ends a search, so nothing keeps listening in the background.
     DisposableEffect(Unit) { onDispose { Obd.cancelScan() } }
 
@@ -135,7 +150,7 @@ private fun AdapterPicker() {
                     OutlinedButton(onClick = {
                         runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     }) { Text("Bluetooth settings") }
-                    OutlinedButton(onClick = { Obd.refreshChecks(); paired = Obd.paired() }) { Text("Check again") }
+                    OutlinedButton(onClick = { recheck() }) { Text("Check again") }
                 }
                 return@Group
             }
@@ -199,7 +214,7 @@ private fun AdapterPicker() {
         val scanning = state.status == ObdStatus.Scanning
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (scanning) OutlinedButton(onClick = { Obd.cancelScan() }) { Text("Stop looking") }
-            else OutlinedButton(onClick = { paired = Obd.paired(); Obd.scan() }) { Text("Find adapters") }
+            else OutlinedButton(onClick = { scope.launch { paired = withContext(Dispatchers.IO) { Obd.paired() }; Obd.scan() } }) { Text("Find adapters") }
         }
         if (scanning) {
             Text("Looking for adapters… ${AdapterHelp.SCAN_HINT} ${AdapterHelp.SCAN_HINT_ASLEEP}", color = NovaColors.Muted, fontSize = NovaType.Secondary,
@@ -262,7 +277,10 @@ private fun SurveyPanel(findRunning: Boolean) {
                 }, label = { Text("${m.request} ${m.name}".trim()) })
             }
         }
-        OutlinedTextField(ranges, { ranges = it.uppercase() }, label = { Text("DID ranges") }, singleLine = true,
+        // Kept exactly as typed (changing it here would reset the keyboard's word); the keyboard offers capitals and
+        // the ranges are upper-cased when the survey starts (DidSurvey reads either case).
+        OutlinedTextField(ranges, { ranges = it }, label = { Text("DID ranges") }, singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Characters),
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = parked, onCheckedChange = { parked = it })
@@ -272,7 +290,7 @@ private fun SurveyPanel(findRunning: Boolean) {
     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (sv.running) OutlinedButton(onClick = { Obd.stopSurvey() }) { Text("Stop") }
         else OutlinedButton(enabled = !findRunning, onClick = {
-            Obd.startSurvey(candidates.filter { it.request in selected }, ranges, parked,
+            Obd.startSurvey(candidates.filter { it.request in selected }, ranges.uppercase(), parked,
                 header = listOf("app: " + org.oceanlive.nova.BuildConfigInfo.version(context)))
         }) { Text("Survey values (read-only, parked)") }
         if (!sv.running && sv.report != null) {

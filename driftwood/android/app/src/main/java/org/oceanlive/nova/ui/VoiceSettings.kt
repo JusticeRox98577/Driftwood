@@ -50,13 +50,16 @@ fun VoiceSettings() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by VoiceEngine.state.collectAsState()
-    LaunchedEffect(Unit) { VoiceUi.watch(context); VoiceEngine.refresh(context) }
+    // refresh checks the permission, the model's files and prefs: off the main thread
+    LaunchedEffect(Unit) { VoiceUi.watch(context); withContext(Dispatchers.IO) { VoiceEngine.refresh(context) } }
 
     // file checks off the main thread; again whenever the engine moves (a download ends, the model is deleted)
     var ready by remember { mutableStateOf(false) }
     var sizeMb by remember { mutableStateOf(0) }
     var installedMb by remember { mutableStateOf(0) }
     var partialMb by remember { mutableStateOf(0) }
+    // the microphone permission (a call into the system): read with the files, not on every recomposition
+    var micAllowed by remember { mutableStateOf(true) }
     val stateKind = state::class
     LaunchedEffect(stateKind) {
         withContext(Dispatchers.IO) {
@@ -64,7 +67,8 @@ fun VoiceSettings() {
             val size = VoiceEngine.modelSizeMb(context)
             val inst = if (r) VoiceModel.installedMb(context) else 0
             val part = (VoiceModel.partialBytes(context) / (1024 * 1024)).toInt()
-            withContext(Dispatchers.Main) { ready = r; sizeMb = size; installedMb = inst; partialMb = part }
+            val mic = VoiceEngine.hasPermission(context)
+            withContext(Dispatchers.Main) { ready = r; sizeMb = size; installedMb = inst; partialMb = part; micAllowed = mic }
         }
     }
 
@@ -110,7 +114,7 @@ fun VoiceSettings() {
         SubTitle("Microphone")
         var granting by remember { mutableStateOf(false) }
         var grantError by remember { mutableStateOf<String?>(null) }
-        if (on && (state is VoiceState.NeedsPermission || !VoiceEngine.hasPermission(context))) {
+        if (on && (state is VoiceState.NeedsPermission || !micAllowed)) {
             Text(
                 "Driftwood isn't allowed to use the microphone yet. \"Grant it\" does it over the car's ADB, or from the car's ADB shell:\n" +
                     "pm grant org.oceanlive.nova android.permission.RECORD_AUDIO",
@@ -120,7 +124,7 @@ fun VoiceSettings() {
                 granting = true; grantError = null
                 scope.launch {
                     grantError = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.Grants.grantMic(context) }
-                    VoiceEngine.refresh(context)
+                    micAllowed = withContext(Dispatchers.IO) { VoiceEngine.refresh(context); VoiceEngine.hasPermission(context) }
                     granting = false
                 }
             }) { Text(if (granting) "Granting…" else "Grant it") }

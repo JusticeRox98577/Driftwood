@@ -42,17 +42,22 @@ fun CarButtonsSettings() {
     var on by remember { mutableStateOf(CarButtonsRunner.enabled(context)) }
     var cfg by remember { mutableStateOf(CarButtonsRunner.load(context)) }
     var keys by remember { mutableStateOf(CarButtonsRunner.loadKeys(context)) }
-    val held by CarButtonsRunner.held.collectAsState()
-    val last by CarButtonsRunner.last.collectAsState()
-    val status by CarButtonsRunner.status.collectAsState()
-    val seen by CarButtonsRunner.seen.collectAsState()
+    // held, last, status and seen change with every press the car reports: each is read only in the small
+    // composable that shows it (CarButtonsStatus, LearnRow, LiveDot), so a press doesn't recompose this whole section.
     var learning by remember { mutableStateOf(false) }
-    var service by remember { mutableStateOf(org.oceanlive.nova.icc.CarKeysService.switchedOn(context)) }
+    // a Settings.Secure read (ContentResolver): off the main thread
+    var serviceRead by remember { mutableStateOf<Boolean?>(null) }   // null until read
+    val service = serviceRead == true
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        serviceRead = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { org.oceanlive.nova.icc.CarKeysService.switchedOn(context) }
+    }
     var serviceMsg by remember { mutableStateOf("") }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun save(c: CarButtons.Config) { cfg = c; CarButtonsRunner.save(context, c) }
     fun saveKeys(k: CarKeys.Config) { keys = k; CarButtonsRunner.saveKeys(context, k) }
     val actions = CarButtons.PUSH_CHOICES
+    val actionLabels = remember { actions.map { it.label } }
+    val rockerLabels = remember { CarButtons.ROCKER_CHOICES.map { it.label } }
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -64,8 +69,7 @@ fun CarButtonsSettings() {
         }
         NovaSwitch(checked = on, onCheckedChange = { on = it; CarButtonsRunner.setEnabled(context, it) })
     }
-    Text(status + (last?.let { " · last: $it" } ?: ""), color = NovaColors.Muted, fontSize = NovaType.Secondary,
-        modifier = Modifier.padding(top = 6.dp))
+    CarButtonsStatus()
 
     // ---- the car keys service ----
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically,
@@ -79,12 +83,12 @@ fun CarButtonsSettings() {
                 color = NovaColors.Muted, fontSize = NovaType.Secondary)
         }
     }
-    if (!service) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    if (serviceRead == false) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedButton(onClick = {
             serviceMsg = "Switching it on…"
             scope.launch {
                 val why = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { org.oceanlive.nova.icc.CarKeysService.turnOn(context) }
-                service = org.oceanlive.nova.icc.CarKeysService.switchedOn(context)
+                serviceRead = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { org.oceanlive.nova.icc.CarKeysService.switchedOn(context) }
                 serviceMsg = why ?: ""
             }
         }) { Text("Turn on") }
@@ -101,28 +105,7 @@ fun CarButtonsSettings() {
         }
         NovaSwitch(checked = learning, onCheckedChange = { learning = it })
     }
-    if (learning) {
-        val s = seen
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(s?.label ?: "Waiting for a press…", fontSize = NovaType.Body, modifier = Modifier.weight(1f))
-            when (s) {
-                is CarKeys.Seen.Key -> {
-                    val now = keys.action(s.code)
-                    Choice(now?.label ?: "Not taken", actions.map { it.label }) { k -> saveKeys(keys.with(s.code, actions[k])) }
-                }
-                is CarKeys.Seen.Prop -> when (s.button.kind) {
-                    CarButtons.Kind.PUSH -> Choice((cfg.pushes[s.button] ?: CarButtons.Action.NOTHING).label, actions.map { it.label }) { k ->
-                        save(cfg.copy(pushes = cfg.pushes + (s.button to actions[k])))
-                    }
-                    CarButtons.Kind.ROCKER -> Choice((cfg.rockers[s.button] ?: CarButtons.Rocker.NOTHING).label, CarButtons.ROCKER_CHOICES.map { it.label }) { k ->
-                        save(cfg.copy(rockers = cfg.rockers + (s.button to CarButtons.ROCKER_CHOICES[k])))
-                    }
-                }
-                null -> {}
-            }
-        }
-    }
+    if (learning) LearnRow(cfg, keys, actionLabels, rockerLabels, ::save, ::saveKeys)
 
     // ---- keys ----
     Text("Keys", fontSize = NovaType.Body, modifier = Modifier.padding(top = 16.dp))
@@ -131,7 +114,7 @@ fun CarButtonsSettings() {
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(CarKeys.label(code), fontSize = NovaType.Body, modifier = Modifier.weight(1f))
             val now = keys.action(code)
-            Choice(now?.label ?: "Not taken", actions.map { it.label }) { k -> saveKeys(keys.with(code, actions[k])) }
+            Choice(now?.label ?: "Not taken", actionLabels) { k -> saveKeys(keys.with(code, actions[k])) }
         }
     }
     Text("Media next and previous (likely the left pad) go to the app that plays, or to Driftwood's own player while it plays.",
@@ -140,16 +123,15 @@ fun CarButtonsSettings() {
     // ---- buttons read as properties ----
     Text("Buttons", fontSize = NovaType.Body, modifier = Modifier.padding(top = 16.dp))
     CarButtons.BUTTONS.forEachIndexed { i, b ->
-        val pressed = held and (1 shl i) != 0
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // the live dot: lit while the car reports the button pressed
-            Box(Modifier.size(14.dp).background(if (pressed) NovaColors.Cyan else NovaColors.Muted.copy(alpha = .25f), CircleShape))
+            LiveDot(i)
             Text(b.label, fontSize = NovaType.Body, modifier = Modifier.weight(1f))
             when (b.kind) {
                 CarButtons.Kind.ROCKER -> {
                     val now = cfg.rockers[b] ?: CarButtons.Rocker.NOTHING
-                    Choice(now.label, CarButtons.ROCKER_CHOICES.map { it.label }) { k ->
+                    Choice(now.label, rockerLabels) { k ->
                         save(cfg.copy(rockers = cfg.rockers + (b to CarButtons.ROCKER_CHOICES[k])))
                     }
                     val flipped = cfg.isFlipped(b)
@@ -159,12 +141,12 @@ fun CarButtonsSettings() {
                 }
                 CarButtons.Kind.PUSH -> {
                     val now = cfg.pushes[b] ?: CarButtons.Action.NOTHING
-                    Choice(now.label, actions.map { it.label }) { k ->
+                    Choice(now.label, actionLabels) { k ->
                         save(cfg.copy(pushes = cfg.pushes + (b to actions[k])))
                     }
                     if (b == CarButtons.Button.HOME) {
                         val hold = cfg.longs[b] ?: CarButtons.Action.NOTHING
-                        Choice("Held: " + hold.label, actions.map { it.label }) { k ->
+                        Choice("Held: " + hold.label, actionLabels) { k ->
                             save(cfg.copy(longs = cfg.longs + (b to actions[k])))
                         }
                     }
@@ -181,6 +163,53 @@ fun CarButtonsSettings() {
     ButtonLightsSettings()   // the floating buttons' backlight (icc/ButtonLights.kt)
     AmbientLightSettings()   // the cabin's ambient lighting (icc/AmbientLight.kt)
     ScreenAtStartSettings()  // the centre screen's orientation after every start (icc/ScreenAtStart.kt)
+}
+
+/** The status line with the last button seen: changes with every press, so only this recomposes. */
+@Composable
+private fun CarButtonsStatus() {
+    val last by CarButtonsRunner.last.collectAsState()
+    val status by CarButtonsRunner.status.collectAsState()
+    Text(status + (last?.let { " · last: $it" } ?: ""), color = NovaColors.Muted, fontSize = NovaType.Secondary,
+        modifier = Modifier.padding(top = 6.dp))
+}
+
+/** Button [i]'s live dot: lit while the car reports it pressed. Only this redraws on a press. */
+@Composable
+private fun LiveDot(i: Int) {
+    val held by CarButtonsRunner.held.collectAsState()
+    val pressed = held and (1 shl i) != 0
+    Box(Modifier.size(14.dp).background(if (pressed) NovaColors.Cyan else NovaColors.Muted.copy(alpha = .25f), CircleShape))
+}
+
+/** Learn mode: the last key or button seen and its action. */
+@Composable
+private fun LearnRow(cfg: CarButtons.Config, keys: CarKeys.Config, actionLabels: List<String>, rockerLabels: List<String>,
+                     save: (CarButtons.Config) -> Unit, saveKeys: (CarKeys.Config) -> Unit) {
+    val s by CarButtonsRunner.seen.collectAsState()
+    val actions = CarButtons.PUSH_CHOICES
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        when (val seen = s) {
+            is CarKeys.Seen.Key -> {
+                Text(seen.label, fontSize = NovaType.Body, modifier = Modifier.weight(1f))
+                val now = keys.action(seen.code)
+                Choice(now?.label ?: "Not taken", actionLabels) { k -> saveKeys(keys.with(seen.code, actions[k])) }
+            }
+            is CarKeys.Seen.Prop -> {
+                Text(seen.label, fontSize = NovaType.Body, modifier = Modifier.weight(1f))
+                when (seen.button.kind) {
+                    CarButtons.Kind.PUSH -> Choice((cfg.pushes[seen.button] ?: CarButtons.Action.NOTHING).label, actionLabels) { k ->
+                        save(cfg.copy(pushes = cfg.pushes + (seen.button to actions[k])))
+                    }
+                    CarButtons.Kind.ROCKER -> Choice((cfg.rockers[seen.button] ?: CarButtons.Rocker.NOTHING).label, rockerLabels) { k ->
+                        save(cfg.copy(rockers = cfg.rockers + (seen.button to CarButtons.ROCKER_CHOICES[k])))
+                    }
+                }
+            }
+            null -> Text("Waiting for a press…", fontSize = NovaType.Body, modifier = Modifier.weight(1f))
+        }
+    }
 }
 
 /** A button showing [current]; a tap opens the [options] list. */

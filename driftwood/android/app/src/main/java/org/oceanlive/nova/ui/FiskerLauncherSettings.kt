@@ -38,10 +38,10 @@ fun FiskerLauncherSettings() {
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
     var confirming by remember { mutableStateOf<FiskerLauncher.Command?>(null) }
-    val hub by org.oceanlive.nova.Hub.state.collectAsState()
+    val carParked by rememberParked()
     val demo by org.oceanlive.nova.Demo.on.collectAsState()
     // known Park only (car/Driving: an unknown gear is not Park), never Demo's sample P
-    val parked = !demo && org.oceanlive.nova.car.Driving.parked(hub.vehicle)
+    val parked = !demo && carParked
 
     // whether the vehicle-data bridge answers: without it neither button can work, so they say so before the dialog
     var bridge by remember { mutableStateOf(org.oceanlive.nova.icc.VhalBridge.availableCached() != false) }

@@ -39,6 +39,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +64,9 @@ fun SettingsScreen() {
     fun shows(title: String) = SettingsSections.shown(title, hardware, icc, platformTabs)
     val source by CarSource.current.collectAsState()
     val devPrefs = remember { context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE) }
+    // Opening a section reads its settings file; the first read of a file not loaded yet waits on the main thread
+    // until its XML is parsed. Load every prefs file off the main thread as Settings opens (sections start closed).
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { SettingsWarmUp.prefs(context) } }
     var dev by remember { mutableStateOf(devPrefs.getBoolean("devMode", false)) }
 
     // saveable: the floating Nova, made again after a hide, comes back on the same page
@@ -246,6 +251,19 @@ fun SettingsScreen() {
                 }
                 NovaSwitch(checked = roadCard, onCheckedChange = { RoadCardPref.set(context, it) })
             }
+            // The owner's build only (BuildConfig.OWNER_PREVIEW_FEATURES): the redesigned view's floating mini radar
+            if (org.oceanlive.nova.OwnerPreview.enabled) {
+                val mini by MiniRadarPref.flow(context).collectAsState()
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Floating mini radar (owner preview)", fontSize = 20.sp)
+                        Text("A small Road view over other apps, beside the floating buttons, never over the climate bar. " +
+                            "Hidden while Driftwood is in front and in Reverse. Display only.",
+                            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                    }
+                    NovaSwitch(checked = mini, onCheckedChange = { MiniRadarPref.set(context, it) })
+                }
+            }
         }
 
         // The swipe down from the top edge (ui/QuickSettings.kt; over other apps: icc/QuickStrip.kt)
@@ -272,14 +290,9 @@ fun SettingsScreen() {
         }
 
         if (shows("Dock position")) Group("Dock position") {
-            val lift by DockLift.flow(context).collectAsState()
             Text("Move the menu bar up or down until it sits just above the climate buttons. It moves as you slide.",
                 color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.Slider(value = lift.toFloat(), onValueChange = { DockLift.set(context, it.toInt()) },
-                    valueRange = 0f..240f, modifier = Modifier.weight(1f))
-                Text("${lift}", color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(start = 12.dp))
-            }
+            DockLiftSlider()   // saved when the drag ends, not on every move
             Text("Other apps (maps, ABRP, Firefox) end at the bottom of this dock too, so nothing hides behind the climate strip.",
                 color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
         }
@@ -396,7 +409,9 @@ fun SettingsScreen() {
         }
 
         Group("About") {
-        Fact("Driftwood app", "${BuildConfigInfo.version(context)} (build ${BuildConfigInfo.versionCode(context) % 1000})")
+        // two getPackageInfo calls into the system: once, not on every recomposition of About
+        val appVersion = remember { "${BuildConfigInfo.version(context)} (build ${BuildConfigInfo.versionCode(context) % 1000})" }
+        Fact("Driftwood app", appVersion)
         Text("Driftwood is the new name of Nova, the car-screen launcher from Ocean Live. Your settings, profiles and updates carry on as before.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
         Text(

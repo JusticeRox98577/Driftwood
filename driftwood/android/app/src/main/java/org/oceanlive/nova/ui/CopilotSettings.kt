@@ -60,8 +60,7 @@ fun CopilotSettings() {
     val scope = rememberCoroutineScope()
     androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Copilot.load(context) } }
     val status by Copilot.status.collectAsState()
-    val hub by org.oceanlive.nova.Hub.state.collectAsState()
-    val parked = org.oceanlive.nova.car.Driving.parked(hub.vehicle)
+    val parked by rememberParked()   // only Park, so a speed update doesn't recompose the email and code fields
 
     Column(Modifier.fillMaxWidth()) {
         Text(CopilotText.WHAT, color = NovaColors.Muted, fontSize = NovaType.Secondary)
@@ -103,13 +102,14 @@ fun CopilotSettings() {
         var sent by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf(false) }
         var problem by remember { mutableStateOf<String?>(null) }
-        OutlinedTextField(value = email, onValueChange = { email = it.trim(); sent = false }, label = { Text("Email") },
+        OutlinedTextField(value = email, onValueChange = { email = it; sent = false }, label = { Text("Email") },
             singleLine = true, enabled = !busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         if (!sent) {
-            Button(enabled = !busy && email.contains('@'), modifier = Modifier.padding(top = 8.dp), onClick = {
+            Button(enabled = !busy && email.trim().contains('@'), modifier = Modifier.padding(top = 8.dp), onClick = {
                 busy = true; problem = null
                 scope.launch {
+                    email = email.trim()   // trimmed when sent, not while typing (changing the text resets the keyboard's word)
                     problem = CopilotClient.startEmail(context, email)
                     sent = problem == null
                     busy = false

@@ -42,17 +42,27 @@ fun AdbSettings() {
     var cmd by remember { mutableStateOf("id") }
     var bridge by remember { mutableStateOf(LocalAdb.bridgeOn) }
     val revCtx = androidx.compose.ui.platform.LocalContext.current
-    var host by remember { mutableStateOf(org.oceanlive.nova.icc.ReverseAuto.saved(revCtx, org.oceanlive.nova.icc.Wifi.current(revCtx)) ?: "192.0.2.10:443") }
+    // the address saved for the Wi-Fi it's on: Wifi.current is a WifiManager call, so it's read off the main thread
+    // (and only fills the box while nobody has typed in it)
+    var host by remember { mutableStateOf("192.0.2.10:443") }
+    LaunchedEffect(Unit) {
+        val saved = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.ReverseAuto.saved(revCtx, org.oceanlive.nova.icc.Wifi.current(revCtx)) }
+        if (saved != null && host == "192.0.2.10:443") host = saved
+    }
     var reverse by remember { mutableStateOf(LocalAdb.reverseRunning) }
     var reverseStatus by remember { mutableStateOf(LocalAdb.reverseStatus) }
-    var reverseAuto by remember { mutableStateOf(org.oceanlive.nova.icc.ReverseAuto.enabled(revCtx)) }
-    var reverseSaved by remember { mutableStateOf(org.oceanlive.nova.icc.ReverseAuto.savedAll(revCtx)) }
+    var reverseAuto by remember { mutableStateOf(false) }
+    var reverseSaved by remember { mutableStateOf(emptyMap<String, String>()) }
     fun recheck() { ok = null; LocalAdb.forgetAbsent(); scope.launch { ok = withContext(Dispatchers.IO) { LocalAdb.available() } } }
     LaunchedEffect(Unit) { LocalAdb.forgetAbsent(); ok = withContext(Dispatchers.IO) { LocalAdb.available() } }
     LaunchedEffect(Unit) {
         while (true) {
             reverseStatus = LocalAdb.reverseStatus; reverse = LocalAdb.reverseRunning
-            reverseAuto = org.oceanlive.nova.icc.ReverseAuto.enabled(revCtx); reverseSaved = org.oceanlive.nova.icc.ReverseAuto.savedAll(revCtx)
+            val (auto, saved) = withContext(Dispatchers.IO) {
+                org.oceanlive.nova.icc.ReverseAuto.enabled(revCtx) to org.oceanlive.nova.icc.ReverseAuto.savedAll(revCtx)
+            }
+            if (reverseAuto != auto) reverseAuto = auto
+            if (reverseSaved != saved) reverseSaved = saved
             kotlinx.coroutines.delay(1000)
         }
     }
@@ -629,17 +639,27 @@ fun DriveSettings() {
 fun BtNetworkPanel(onUse: (String) -> Unit) {
     val context = LocalContext.current
     val bt = org.oceanlive.nova.icc.BtNetwork
-    var on by remember { mutableStateOf(bt.isOn()) }
-    var paired by remember { mutableStateOf(bt.paired()) }
-    var joined by remember { mutableStateOf(bt.joined()) }
-    var link by remember { mutableStateOf(bt.link()) }
+    val scope = rememberCoroutineScope()
+    // Bluetooth adapter calls are binder calls: all read off the main thread, every 2 s
+    var on by remember { mutableStateOf(false) }
+    var paired by remember { mutableStateOf(emptyList<org.oceanlive.nova.icc.BtNetwork.Paired>()) }
+    var joined by remember { mutableStateOf(emptySet<String>()) }
+    var link by remember { mutableStateOf<org.oceanlive.nova.icc.BtNetwork.Link?>(null) }
     var ready by remember { mutableStateOf(bt.panSupported()) }
     var msg by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         while (true) {
-            bt.start(context)
-            on = bt.isOn(); paired = bt.paired(); joined = bt.joined(); ready = bt.panSupported()
-            link = withContext(Dispatchers.IO) { bt.link() }
+            withContext(Dispatchers.IO) {
+                bt.start(context)
+                val o = bt.isOn(); val p = bt.paired(); val j = bt.joined(); val r = bt.panSupported(); val l = bt.link()
+                withContext(Dispatchers.Main) {
+                    if (on != o) on = o
+                    if (paired != p) paired = p
+                    if (joined != j) joined = j
+                    if (ready != r) ready = r
+                    if (link != l) link = l
+                }
+            }
             kotlinx.coroutines.delay(2000)
         }
     }
@@ -663,7 +683,7 @@ fun BtNetworkPanel(onUse: (String) -> Unit) {
             else -> "Bluetooth: on, not on a Bluetooth network"
         }, fontSize = NovaType.Body, modifier = Modifier.padding(top = 6.dp))
         Row(Modifier.padding(top = 6.dp)) {
-            if (!on) Button(onClick = { msg = bt.turnOn() ?: "Switching Bluetooth on…" }) { Text("Turn on Bluetooth") }
+            if (!on) Button(onClick = { scope.launch { msg = withContext(Dispatchers.IO) { bt.turnOn() } ?: "Switching Bluetooth on…" } }) { Text("Turn on Bluetooth") }
             OutlinedButton(onClick = { bt.openSettings(context) }, modifier = Modifier.padding(start = if (on) 0.dp else 8.dp)) { Text("Bluetooth settings") }
             link?.let { l ->
                 Button(onClick = { onUse("${l.gateway}:443"); msg = "Reverse bridge address set to ${l.gateway}:443" },
@@ -678,7 +698,7 @@ fun BtNetworkPanel(onUse: (String) -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(d.name + if (isJoined) "  (joined)" else "", fontSize = NovaType.Body, modifier = Modifier.weight(1f))
                     if (isJoined) OutlinedButton(onClick = { bt.leave(d.address); msg = "Leaving ${d.name}'s network" }) { Text("Leave") }
-                    else OutlinedButton(onClick = { msg = bt.join(d.address) ?: "Joining ${d.name}'s network…" }) { Text("Join network") }
+                    else OutlinedButton(onClick = { scope.launch { msg = withContext(Dispatchers.IO) { bt.join(d.address) } ?: "Joining ${d.name}'s network…" } }) { Text("Join network") }
                 }
             }
         }

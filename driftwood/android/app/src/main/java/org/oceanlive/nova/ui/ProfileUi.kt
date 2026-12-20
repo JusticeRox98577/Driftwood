@@ -154,8 +154,7 @@ private fun PickerTile(p: Profile, current: Boolean, onPick: () -> Unit) {
 fun ProfileSettings() {
     val context = LocalContext.current
     val s by Profiles.state.collectAsState()
-    val hub by org.oceanlive.nova.Hub.state.collectAsState()
-    val parked = org.oceanlive.nova.car.Driving.parked(hub.vehicle)
+    val parked by rememberParked()   // only Park, so a speed update doesn't recompose the rows and the name field
     Column(Modifier.fillMaxWidth()) {
         Text("Each driver's look and dock, floating buttons, map day/night, units, places, route planner settings and media " +
             "source. Voice and copilot settings stay with the car. A profile linked to an Ocean Live account is saved there " +
