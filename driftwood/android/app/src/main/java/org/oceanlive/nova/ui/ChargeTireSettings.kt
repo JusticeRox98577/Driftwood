@@ -53,25 +53,45 @@ private fun rememberChargeTireSnapshot(pause: Boolean): ChargeTireRunner.Snapsho
  */
 @Composable
 fun ChargingSettings() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
     val snap = rememberChargeTireSnapshot(pause = working)
-    var message by remember { mutableStateOf<Pair<ChargeTire.Target, String>?>(null) }
 
     Text("Not yet tested in this car. Park only.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
     ChargeRateRow(snap)
+    ChargeLimitRow(snap, onBusy = { working = it })
+    ChargeStartStopRow()
+    Text("Charging power limit (information): " + (snap?.powerLimit?.toString() ?: if (snap == null) "…" else "not read"),
+        color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp))
+}
+
+/**
+ * The charge limit control (Settings, "Charging", and the Battery page's charging card): one step per press, checked
+ * against the car's status and undone if the car doesn't follow (ChargeTireEngine.step). [snap]: the latest statuses
+ * (null until the first read); [onBusy]: true while a press runs, so the caller can pause its reads.
+ */
+@Composable
+internal fun ChargeLimitRow(snap: ChargeTireRunner.Snapshot?, onBusy: (Boolean) -> Unit = {}) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var working by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<Pair<ChargeTire.Target, String>?>(null) }
     for (t in ChargeTire.Target.entries) {
         val current = when (t) { ChargeTire.Target.LIMIT -> snap?.limit }
         val why = if (snap == null) "…" else ChargeTire.disabledWhy(current, snap.parked, snap.demo)
         val confirmed = remember(t, message) { ChargeTireRunner.confirmed(context, t) }
         fun press(dir: Int) {
             working = true
+            onBusy(true)
             message = t to "Checking with the car…"
             scope.launch {
-                val o = withContext(Dispatchers.IO) { ChargeTireRunner.engine(context).step(t, dir) }
-                message = t to ChargeTire.outcomeText(t, o)
-                working = false
+                try {
+                    val o = withContext(Dispatchers.IO) { ChargeTireRunner.engine(context).step(t, dir) }
+                    message = t to ChargeTire.outcomeText(t, o)
+                } finally {
+                    // also when the row leaves the screen mid-check, so the caller's reads resume
+                    working = false
+                    onBusy(false)
+                }
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -89,18 +109,15 @@ fun ChargingSettings() {
         }
         note?.let { Text(it, color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp)) }
     }
-    ChargeStartStopRow()
-    Text("Charging power limit (information): " + (snap?.powerLimit?.toString() ?: if (snap == null) "…" else "not read"),
-        color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp))
 }
 
 /**
- * Settings, "Charging": the AC charge rate as three choices, 8 A, 16 A and 32 A (codes 1, 2, 3). The car's rate status
+ * Settings, "Charging" (and the Battery page's charging card): the AC charge rate as three choices, 8 A, 16 A and 32 A (codes 1, 2, 3). The car's rate status
  * isn't read, so the choice last sent from Driftwood is the one marked; while charging, the power change goes in the
  * Drive log as a hint.
  */
 @Composable
-private fun ChargeRateRow(snap: ChargeTireRunner.Snapshot?) {
+internal fun ChargeRateRow(snap: ChargeTireRunner.Snapshot?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
@@ -147,26 +164,43 @@ fun rememberChargeStartStop(pause: Boolean): ChargeStartStopRunner.Snapshot? {
 
 /**
  * Settings, "Charging": Stop charging (while the car charges) or Start charging (plugged in, not charging), the stock
- * screen's buttons (icc/ChargeStartStop.kt). Park only, never in Demo; Start asks first; each press is sent once and
- * checked against the charging power for up to 15 s.
+ * screen's buttons (icc/ChargeStartStop.kt), with its own reads of the charging state (paused while a press runs).
  */
 @Composable
 private fun ChargeStartStopRow() {
+    var working by remember { mutableStateOf(false) }
+    val snap = rememberChargeStartStop(pause = working)
+    ChargeStartStopControl(snap, onBusy = { working = it })
+}
+
+/**
+ * Stop charging / Start charging (Settings, "Charging", and the Battery page's charging card), icc/ChargeStartStop.kt.
+ * Park only, never in Demo; Start asks first; each press is sent once and checked against the charging power for up to
+ * 15 s. [snap]: the latest charging state (null until the first read); [onBusy]: true while a press runs, so the
+ * caller can pause its reads; [showState]: the "Charging now" line (off where the caller shows the state itself).
+ */
+@Composable
+internal fun ChargeStartStopControl(snap: ChargeStartStopRunner.Snapshot?, onBusy: (Boolean) -> Unit = {}, showState: Boolean = true) {
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    val snap = rememberChargeStartStop(pause = working)
     fun press(a: ChargeStartStop.Action) {
         working = true
+        onBusy(true)
         message = if (a == ChargeStartStop.Action.STOP) ChargeStartStop.STOPPING_NOTE else ChargeStartStop.STARTING_NOTE
         scope.launch {
-            val o = withContext(Dispatchers.IO) { ChargeStartStopRunner.engine.press(a) }
-            message = ChargeStartStop.outcomeText(a, o)
-            working = false
+            try {
+                val o = withContext(Dispatchers.IO) { ChargeStartStopRunner.engine.press(a) }
+                message = ChargeStartStop.outcomeText(a, o)
+            } finally {
+                // also when the control leaves the screen mid-check, so the caller's reads resume
+                working = false
+                onBusy(false)
+            }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (showState) Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Charging now", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
         Text(ChargeStartStop.stateText(snap?.state), color = NovaColors.Muted)
     }

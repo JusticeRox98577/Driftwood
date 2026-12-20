@@ -89,6 +89,9 @@ fun BatteryScreen() {
                 }
             }
         }
+        // Charging (ui/BatteryCharging.kt): on every view of the page, full while plugged in or charging, one line
+        // otherwise. Not in previews and screenshot tests (nothing to read there).
+        if (!preview) BatteryChargingCard(Modifier.padding(bottom = 12.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 view == "trips" -> TripsPanel(Modifier.fillMaxSize().glass().verticalScroll(rememberScrollState())
