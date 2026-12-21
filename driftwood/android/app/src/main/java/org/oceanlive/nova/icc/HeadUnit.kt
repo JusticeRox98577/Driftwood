@@ -27,6 +27,7 @@ object HeadUnit {
     private const val SPEED = 2          // float m/s
     private const val ODOMETER = 4       // float km
     private const val GEAR = 7           // int (CarSensorEvent): 0 neutral, 1..9 gears, 100 drive, 101 park, 102 reverse
+    private const val PARKING_BRAKE = 6  // boolean (PARKING_BRAKE_ON): logged only (an applied brake is not Park), never used
     private const val CURRENT_GEAR = 13  // int, passed through unconverted: logged only (see gearOf), never used
     private const val IGNITION = 22      // int: 0 undefined, 1 lock, 2 off, 3 acc, 4 on, 5 start
 
@@ -204,7 +205,7 @@ object HeadUnit {
     }
 
     /** The log words of the lines that carry the car's gear signal ([gearFromLog]), for the on-car grep. */
-    private const val GEAR_GREP = "onGearSignalChanged|vhal gear position"
+    private const val GEAR_GREP = "onGearSignalChanged|vhal gear position|init: gearSignal: |carState.gearPosition = "
 
     private fun startLogReader() {
         if (logThread != null) return
@@ -272,6 +273,10 @@ object HeadUnit {
     @Volatile private var poll: Runnable? = null
     /** The last raw gear logged; starts at a sentinel no reading has, so the first reading after each start logs. */
     @Volatile private var lastRawGear: Int? = Int.MIN_VALUE
+    /** False once the Car API read P while the car moved ([sensorPContradicted]): its P is then not believed. */
+    @Volatile private var sensorPTrusted = true
+    /** The last [gearReport] line put in the Drive log (null: none since start). */
+    @Volatile private var lastGearReport: String? = null
     /** Whether the first reading after this process start (raw gear, speed, ignition) was logged. */
     @Volatile private var firstLogged = false
     /**
@@ -297,6 +302,9 @@ object HeadUnit {
      * The car service never passes the HAL's raw bits through (every value is converted or dropped, as in AOSP),
      * so a 2, 4 or 8 can't be a raw R, P or D: they stay UNKNOWN, which never makes the car count as parked. 1, 3, 5,
      * 6, 7 and 9 (converted GEAR_n, can't happen on an EV) read as D: never Park, which is what matters.
+     *
+     * This is only the car service's table (AOSP SensorHalService.mMgrGearToHalMap, the same on this ICC): 0 is the
+     * HAL's NEUTRAL. Whether a 0 means N or a Park the HAL doesn't send as 0x4 is decided in [sensorGear].
      */
     fun gearOf(v: Int?): Gear = when (v) {
         null -> Gear.UNKNOWN
@@ -314,10 +322,48 @@ object HeadUnit {
      * the gear its own update logic trusts. The signal's values: 0 not known yet, 1 P, 2 N, 3 R, 4 D, 6 E and 7 S (the
      * eco and sport drive positions), 5 and 8 reserved.
      */
-    fun gearFromLog(line: String): Gear? = LOG_GEAR.find(line)?.groupValues?.get(1)?.let { signalGear(it) }
+    fun gearFromLog(line: String): Gear? =
+        LOG_GEAR.find(line)?.groupValues?.get(1)?.let { signalGear(it) }
+            ?: (LOG_GEAR_ROTATION.find(line)?.groupValues?.get(1)?.let { signalGear(it) }
+                ?: LOG_GEAR_POSITION.find(line)?.groupValues?.get(1)?.let { positionGear(it) })
+                ?.takeIf { it != Gear.P }      // RotationMediator: never Park evidence, see LOG_GEAR_ROTATION
+    /**
+     * The lines that carry the VCU's gear signal (vendor property FISKER_BUS1_VCU_GEARSIG, 0x2140019a, decoded by
+     * FiskerVehicleVHALServiceImpl to GearSignalState), by the app that logs them; which ones a car writes depends on
+     * its software version, so each is read:
+     * - "event=onGearSignalChanged(gear_P)": the vehicle service itself, on each change;
+     * - "vhal gear position: gear_P, in park?: true": the system UI's update check (FiskerSystemUiHost);
+     * - "RotationMediator: init: gearSignal: gear_P": FiskerHome's screen rotation ([LOG_GEAR_ROTATION]).
+     */
     private val LOG_GEAR = Regex("""(?:onGearSignalChanged\(|vhal gear position: )(\w+)""")
+    /**
+     * FiskerHome's RotationMediator line. Its observer is bound to FiskerActivity's lifecycle (LiveData.observe with
+     * the activity), so it logs nothing while FiskerHome is in the background, e.g. while Driftwood is on screen: its
+     * last line can be a P from before the car was shifted to D. So its N, R and D are read (a stale one only ever
+     * means less Park) but its P is ignored ([gearFromLog]): it is never evidence of Park.
+     */
+    private val LOG_GEAR_ROTATION = Regex("""RotationMediator[^:]*: init: gearSignal: (?!carState)(\w+)""")
+    /** FiskerHome's own decode of the same signal, logged right after it: "carState.gearPosition = PARK". */
+    private val LOG_GEAR_POSITION = Regex("""RotationMediator[^:]*: init: gearSignal: carState\.gearPosition = (\w+)""")
 
-    /** Pure: one of the gear signal's names, as the car's log writes them, as Nova's gear. */
+    /**
+     * Pure: FiskerHome's GearPosition (its RotationMediator maps GearSignalState gear_P -> PARK, gear_N -> NEUTRAL,
+     * R_gear -> REVERSE, D_gear -> DRIVE, gear_E -> ECHO, gear_S -> SPORT, everything else -> NONE) as Nova's gear.
+     */
+    fun positionGear(name: String): Gear = when (name) {
+        "PARK" -> Gear.P
+        "NEUTRAL" -> Gear.N
+        "REVERSE" -> Gear.R
+        "DRIVE", "ECHO", "SPORT" -> Gear.D
+        else -> Gear.UNKNOWN            // "NONE"
+    }
+
+    /**
+     * Pure: one of the gear signal's names, as the car's log writes them, as Nova's gear. Fisker's GearSignalState
+     * (fisker.serviceapi.vhal, raw value -> name): 0 Undefined_initial_value, 1 gear_P, 2 gear_N, 3 R_gear, 4 D_gear,
+     * 5 Reserved, 6 gear_E, 7 gear_S, 8 ReservedFuture; anything outside 0..8 is Undefined_initial_value. Fisker's own
+     * apps call the car parked only on gear_P (FiskerSystemUiHost "in park?", RotationMediator, the settings pages).
+     */
     fun signalGear(name: String): Gear = when (name) {
         "gear_P" -> Gear.P
         "gear_N" -> Gear.N
@@ -367,11 +413,44 @@ object HeadUnit {
      * moving faster than [MOVING_CENTI_KMH] is a stale reading and counts as UNKNOWN, so nothing meant for Park ever
      * shows while driving.
      */
-    fun bestGear(sensor: Gear, fromLog: Gear?, speedCentiKmh: Int, sensorNewer: Boolean = false): Gear {
+    fun bestGear(sensor: Gear, fromLog: Gear?, speedCentiKmh: Int, sensorNewer: Boolean = false, sensorPTrusted: Boolean = true): Gear {
         val useLog = fromLog != null && fromLog != Gear.UNKNOWN && !(sensorNewer && (sensor == Gear.D || sensor == Gear.R))
-        val g = if (useLog) fromLog!! else sensor
+        val g = if (useLog) fromLog!! else sensorGear(sensor, speedCentiKmh, sensorPTrusted)
         return if (g == Gear.P && speedCentiKmh > MOVING_CENTI_KMH) Gear.UNKNOWN else g
     }
+
+    /**
+     * Pure: the Car API's gear ([gearOf]) as far as it can be believed on its own. Its 0 (the HAL's NEUTRAL) is what
+     * this car's car service answers while it stands in PARK on the software versions whose HAL doesn't send PARK as
+     * 0x4 (seen in the owner's car, and reported by owners as "Driftwood thinks I'm in neutral when I'm in park"): so
+     * standing still, a 0 can't tell P from N and is UNKNOWN ("Gear unknown", never Park). Rolling faster than
+     * [MOVING_CENTI_KMH] it can't be Park, so it stays N. A P from a Car API that once read P while the car moved
+     * (not [pTrusted], see [sensorPContradicted]) is UNKNOWN: that car's HAL encodes the gear some other way.
+     */
+    fun sensorGear(sensor: Gear, speedCentiKmh: Int, pTrusted: Boolean = true): Gear = when {
+        sensor == Gear.N && speedCentiKmh <= MOVING_CENTI_KMH -> Gear.UNKNOWN
+        sensor == Gear.P && !pTrusted -> Gear.UNKNOWN
+        else -> sensor
+    }
+
+    /**
+     * Pure: whether this reading proves the Car API's P wrong: it reads P ([sensor]) while the car moves faster than
+     * [MOVING_CENTI_KMH]. Once seen, its P is never believed again until Driftwood restarts (only ever less Park).
+     */
+    fun sensorPContradicted(sensor: Gear, speedCentiKmh: Int): Boolean = sensor == Gear.P && speedCentiKmh > MOVING_CENTI_KMH
+
+    /**
+     * Pure: one line for the Drive log with every gear source's raw value and what Driftwood shows, so an owner can
+     * send it: the Car API's sensor 7 (raw and decoded), its CURRENT_GEAR and parking brake (logged only), the car's
+     * own gear signal from its log (null: none, or not read lately), and the gear used. Speed is left out: the line
+     * is added only when it changes (standing/moving is in it).
+     */
+    fun gearReport(raw: Int?, currentRaw: Int?, parkingBrake: Boolean?, fromLog: Gear?, logReading: Boolean,
+                   speedCentiKmh: Int, sensorPTrusted: Boolean, shown: Gear): String =
+        "gear sources: car api raw=${raw ?: "none"} (${gearOf(raw).name}) current_gear raw=${currentRaw ?: "none"} " +
+            "parking brake=${parkingBrake ?: "none"} | car log=${fromLog?.name ?: if (logReading) "no gear line" else "not read"} | " +
+            "${if (speedCentiKmh > MOVING_CENTI_KMH) "moving" else "standing"}${if (sensorPTrusted) "" else " | car api P not trusted"} " +
+            "-> shown ${if (shown == Gear.UNKNOWN) "Gear unknown" else shown.name}"
 
     /** Pure: the speed in m/s as the link's 0.01 km/h. */
     private fun centiKmh(speedMs: Float?): Int = ((speedMs ?: 0f) * 3.6f * 100).roundToInt().coerceAtLeast(0)
@@ -383,9 +462,10 @@ object HeadUnit {
      */
     fun ignitionOn(ignition: Int?): Boolean = ignition == null || ignition == 0 || ignition >= 3
 
-    fun toState(speedMs: Float?, gear: Int?, ignition: Int?, volts12: Double? = null, logGear: Gear? = null, sensorNewer: Boolean = false): NovaState = NovaState(
+    fun toState(speedMs: Float?, gear: Int?, ignition: Int?, volts12: Double? = null, logGear: Gear? = null, sensorNewer: Boolean = false,
+                sensorPTrusted: Boolean = true): NovaState = NovaState(
         linkUp = speedMs != null || gear != null || logGear != null,
-        vehicle = Vehicle(bestGear(gearOf(gear), logGear, centiKmh(speedMs), sensorNewer), centiKmh(speedMs), ignitionOn(ignition)),
+        vehicle = Vehicle(bestGear(gearOf(gear), logGear, centiKmh(speedMs), sensorNewer, sensorPTrusted), centiKmh(speedMs), ignitionOn(ignition)),
         status = volts12?.let { org.oceanlive.nova.link.Status(org.oceanlive.nova.link.PowerState.RUN, false, org.oceanlive.nova.link.Why.NONE, (it * 1000).roundToInt(), 0) },
     )
 
@@ -400,10 +480,11 @@ object HeadUnit {
         runCatching { Class.forName("android.os.SystemProperties").getMethod("get", String::class.java) }.getOrNull()
     }
 
-    fun toSignals(speedMs: Float?, odometerKm: Float?, gear: Int?, logGear: Gear? = null, sensorNewer: Boolean = false): Map<String, Double> = buildMap {
+    fun toSignals(speedMs: Float?, odometerKm: Float?, gear: Int?, logGear: Gear? = null, sensorNewer: Boolean = false,
+                  sensorPTrusted: Boolean = true): Map<String, Double> = buildMap {
         odometerKm?.let { put(CarKeys.ODOMETER_KM, it.toDouble()) }
         val moving = (speedMs ?: 0f) > 0.5f
-        val g = bestGear(gearOf(gear), logGear, centiKmh(speedMs), sensorNewer)
+        val g = bestGear(gearOf(gear), logGear, centiKmh(speedMs), sensorNewer, sensorPTrusted)
         if (gear != null || speedMs != null || logGear != null) put(CarKeys.DRIVE_STATE, if (moving || g == Gear.D || g == Gear.R) 1.0 else 0.0)
     }
 
@@ -437,6 +518,7 @@ object HeadUnit {
         sensors = null
         lastRawGear = Int.MIN_VALUE           // the next first reading is again not a "change"
         sensorChangedAtMs = 0L
+        lastGearReport = null
     }
 
     private fun startPolling() {
@@ -469,9 +551,23 @@ object HeadUnit {
                         android.util.Log.i("HeadUnit", "gear raw=$gear -> ${gearOf(gear)} current_gear raw=${int(s, CURRENT_GEAR)} log gear=${fromLogGear?.letter}")
                     }
                     val newer = sensorNewer(sensorChangedAtMs, logGearAtMs)
+                    val centi = centiKmh(speed)
+                    if (sensorPTrusted && sensorPContradicted(gearOf(gear), centi)) {
+                        sensorPTrusted = false
+                        android.util.Log.w("HeadUnit", "the Car API read P while moving: its P is not trusted until restart")
+                    }
+                    val state = toState(speed, gear, ign, amplifierVolts(), fromLogGear, newer, sensorPTrusted)
+                    // Every gear source's raw value in the Drive log, once per change (owners can send it from Drive check)
+                    val report = gearReport(gear, int(s, CURRENT_GEAR), bool(s, PARKING_BRAKE), fromLogGear,
+                        logAliveAtMs > 0, centi, sensorPTrusted, state.vehicle!!.gear)
+                    if (report != lastGearReport) {
+                        lastGearReport = report
+                        runCatching { DriveLog.add(report) }
+                        android.util.Log.i("HeadUnit", report)
+                    }
                     // Through CarFeed: straight to Hub, or merged with the OBD adapter's in the "Both" mode.
-                    org.oceanlive.nova.CarFeed.headUnit(toState(speed, gear, ign, amplifierVolts(), fromLogGear, newer),
-                        publishRange(toSignals(speed, odo, gear, fromLogGear, newer) + fromLog, carRange, kmPerKwh, now),
+                    org.oceanlive.nova.CarFeed.headUnit(state,
+                        publishRange(toSignals(speed, odo, gear, fromLogGear, newer, sensorPTrusted) + fromLog, carRange, kmPerKwh, now),
                         stale = logStaleKeys(fromLog.keys, logAliveAtMs, sinceBoot))
                 }
                 if (poll === this) pollHandler.postDelayed(this, 500)
@@ -500,6 +596,11 @@ object HeadUnit {
     private fun float(s: Any, type: Int): Float? = runCatching {
         val e = event(s, type)!!
         (field(e, "floatValues", floatField) { floatField = it }.get(e) as FloatArray).firstOrNull()
+    }.getOrNull()
+
+    private fun bool(s: Any, type: Int): Boolean? = runCatching {
+        val e = event(s, type)!!
+        (field(e, "intValues", intField) { intField = it }.get(e) as IntArray).firstOrNull()?.let { it != 0 }
     }.getOrNull()
 
     private fun int(s: Any, type: Int): Int? = runCatching {

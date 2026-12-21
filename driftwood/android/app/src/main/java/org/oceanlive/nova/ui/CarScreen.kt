@@ -76,7 +76,9 @@ private fun health(s: NovaState, sig: Map<String, Double>, appVersion: String, h
     return listOfNotNull(
         Line("12 V battery", volts(v12), when { v12 == null -> NovaColors.Dim; v12 < 11500 -> NovaColors.Bad; v12 < 11900 -> NovaColors.Warn; else -> NovaColors.Good },
             via(CarMerger.V12)),
-        if (obd) null else Line("Gear", s.vehicle?.gear?.letter ?: "–", if (s.vehicle?.gear == Gear.R) NovaColors.Warn else if (s.vehicle == null) NovaColors.Dim else NovaColors.Good),
+        // An unknown gear (no proof of Park, e.g. the Car API's ambiguous 0 while standing) says so, never "N" or "P"
+        if (obd) null else Line("Gear", s.vehicle?.gear?.let { if (it == Gear.UNKNOWN) "Unknown" else it.letter } ?: "–",
+            if (s.vehicle?.gear == Gear.R) NovaColors.Warn else if (s.vehicle == null || s.vehicle?.gear == Gear.UNKNOWN) NovaColors.Dim else NovaColors.Good),
         if (obd) Line("Car", when (sig[CarKeys.DRIVE_STATE]) { 0.0 -> "Parked"; 1.0 -> "Driving"; 2.0 -> "Charging"; else -> "–" },
             if (sig[CarKeys.DRIVE_STATE] == null) NovaColors.Dim else NovaColors.Good)
         else Line("Car", when (s.vehicle?.ignition) { true -> "On"; false -> "Off"; null -> "–" }, if (s.vehicle == null) NovaColors.Dim else NovaColors.Good),
