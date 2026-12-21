@@ -120,7 +120,7 @@ class ThemeTest {
     }
 
     /** Every look, and Night Sky at every quarter hour of the day (its accent follows the sky). */
-    private val looks: List<NovaLook> get() = NovaLooks.all + NovaLooks.Driftwood.after(true).copy(name = "Driftwood night") + (0 until 96).map { NovaLooks.NightSky.at(it / 4f).let { l -> l.copy(name = "Night Sky ${it / 4f} h") } }
+    private val looks: List<NovaLook> get() = NovaLooks.all + NovaLooks.Galaxy + NovaLooks.Driftwood.after(true).copy(name = "Driftwood night") + (0 until 96).map { NovaLooks.NightSky.at(it / 4f).let { l -> l.copy(name = "Night Sky ${it / 4f} h") } }
 
     private val funLooks get() = looks.filter { it.group == LookGroup.FUN }
 

@@ -88,6 +88,8 @@ enum class BackgroundStyle {
     SHORE,
     // the fun looks
     NEON_GRID, SCANLINES, PIXEL_STARS, STARFIELD, BLOSSOM, CARBON, DEEP_SEA,
+    /** Galaxy (ui/Galaxy.kt): a nebula and a ringed planet drawn once, a few drifting star layers over it. */
+    GALAXY,
 }
 
 /** How cards are drawn: frosted glass (a translucent gradient), solid (opaque panel) or outlined (a line, no fill). */
@@ -97,7 +99,10 @@ enum class SurfaceStyle { FROSTED, SOLID, OUTLINED }
 data class Surfaces(val style: SurfaceStyle, val border: Dp = 1.dp, val glow: Float = 0f)
 
 /** The accent light under the Home clock and on the driver display. */
-enum class LightBarStyle { BAR, UNDERLINE, NONE, NEON, DASHED, PIXEL, CHECKER, WAVE }
+enum class LightBarStyle { BAR, UNDERLINE, NONE, NEON, DASHED, PIXEL, CHECKER, WAVE,
+    /** Galaxy: a glowing energy stroke (a white-hot core in the accent's glow) with its two sister colours either side. */
+    BLADE,
+}
 
 /** Corners: rounded, or stepped like 8-bit pixels (Arcade). */
 enum class CornerStyle { ROUND, PIXEL }
@@ -179,6 +184,13 @@ data class NovaLook(
     val scenery: Boolean = false,
     /** Running text and label sizes ([NovaType]). */
     val type: TypeScale = TypeScale.Classic,
+    /**
+     * Decorative glow colours beyond the accent (Galaxy's blue, green and red energy strokes): the light bar, the tab
+     * change streak and the May 4 card. Never used for text or status. Empty: just the accent.
+     */
+    val accents: List<Color> = emptyList(),
+    /** The ICC's climate strip (icc/ClimateOverlay.kt) gets a thin rim and glow in this colour; null keeps its own blue look. */
+    val stripAccent: Color? = null,
 ) {
     fun corner(dp: Dp): Dp = dp * cornerScale
 
@@ -665,6 +677,39 @@ object NovaLooks {
         description = "Light rays, bubbles and a glowing teal", group = LookGroup.FUN,
     )
 
+    /**
+     * Galaxy: an original space-opera look (ui/Galaxy.kt). Deep space in near-black blues and purples, ice-white text,
+     * glassy cards with a cold rim light, and three glowing energy colours: blue (the accent: focus, sliders, the lit
+     * tab, the climate strip's rim), green and red (Good and Bad, which also glow in the light bar and the streak).
+     * Not in the picker ([all]): Settings, Theme, Galaxy theme turns it on, or May 4 does (GalaxySchedule), over the
+     * owner's own look, which stays saved and comes back by itself.
+     */
+    val Galaxy = NovaLook(
+        "Galaxy",
+        NovaPalette(
+            deep = Color(0xFF05060F), navy = Color(0xFF0A0C1E), panel = Color(0xFF121530),
+            glass = Color(0xD90D1027), glassDark = Color(0xE605060F), edge = Color(0x2EDDEBFF),
+            accent = Color(0xFF4DA3FF), accentSoft = Color(0x244DA3FF), onAccent = Color(0xFF021630),
+            ink = Color(0xFFF2F7FF), muted = Color(0xFFC4D2EA), dim = Color(0xFF94A3C2),
+            // Bad as text is a shade lighter than the red energy stroke (#FF4D5E) so it reads at 4.5:1 on every card
+            good = Color(0xFF5CFF8A), warn = Color(0xFFFFC65A), bad = Color(0xFFFF6472),
+            // the rim light: a cold white along each card's top edge
+            edgeHi = Color(0x99CFE4FF), dock = Color(0xE60A0C1E),
+            glowA = Color(0x244DA3FF), glowB = Color(0x248A4DFF), line = Color(0xFFDDEBFF),
+            mapTop = Color(0xFF0C0F24), mapBottom = Color(0xFF06081A), coastA = Color(0xFF181C3C), coastB = Color(0xFF11142E),
+            mapTint = Color(0xFF6F86C8),
+            tiles = listOf(
+                0xFF143A7A to 0xFF4DA3FF, 0xFF14603A to 0xFF5CFF8A, 0xFF7A1A2A to 0xFFFF4D5E, 0xFF3A2A7A to 0xFFA88BFF,
+                0xFF7A5A14 to 0xFFFFC65A, 0xFF0F5A6A to 0xFF6FE3F5, 0xFF5A2A6A to 0xFFE08BFF, 0xFF2A3350 to 0xFFC4D2EA,
+            ).map { (a, b) -> Color(a) to Color(b) },
+        ),
+        BackgroundStyle.GALAXY, Surfaces(SurfaceStyle.FROSTED, glow = .16f), cornerScale = 1.15f, roundPills = true,
+        lightBar = LightBarStyle.BLADE, dock = DockStyle.FLOATING, heading = SpaceGrotesk,
+        description = "Deep space, drifting stars and glowing energy accents", group = LookGroup.FUN,
+        accents = listOf(Color(0xFF4DA3FF), Color(0xFF5CFF8A), Color(0xFFFF4D5E)),
+        stripAccent = Color(0xFF4DA3FF),
+    )
+
     /** Night Sky's colours at [hour] (0..24 local time): everything fixed but the accent, which follows the sky. */
     fun starfieldPalette(hour: Float): NovaPalette {
         val a = starfieldAccent(hour)
@@ -736,6 +781,9 @@ object Themes {
     private var chosen: NovaLook = NovaLooks.Driftwood
     private var loaded = false
 
+    /** The owner's own look's name (Settings, Theme marks it), also while Galaxy shows over it. */
+    val chosenName: String get() = chosen.name
+
     /** Whether it is night for the looks that follow day and night (the sun, as the Navigate map decides: [followSun]). */
     var night: Boolean by mutableStateOf(false)
         private set
@@ -772,7 +820,23 @@ object Themes {
         if (h != hour) { hour = h; if (chosen.timeOfDay) show(resolved()) }
     }
 
-    private fun resolved(): NovaLook = chosen.at(hour).after(night)
+    /**
+     * Galaxy (ui/Galaxy.kt) is showing over the chosen look: May 4, or turned on in Settings, Theme. The chosen look
+     * stays saved under [KEY], so when Galaxy ends (May 5, or the owner turns it off) the owner's own look comes back.
+     */
+    var galaxy: Boolean = false
+        private set
+    /** Set by the previews: the date no longer decides (the screenshot tests run on any day). */
+    private var galaxyPinned = false
+
+    private fun resolved(): NovaLook = if (galaxy) NovaLooks.Galaxy else chosen.at(hour).after(night)
+
+    /** Galaxy started or ended (GalaxyTheme decides: the date and the owner's setting). */
+    fun galaxyChanged(on: Boolean) {
+        if (galaxyPinned || on == galaxy) return
+        galaxy = on
+        show(resolved())
+    }
 
     /** Day or night changed (Driftwood redraws in its night colours, every other look stays as it is). */
     fun nightChanged(n: Boolean) {
@@ -797,6 +861,7 @@ object Themes {
         loaded = true
         if (!pinned) hour = clockHour()
         chosen = NovaLooks.byName(prefs(context).getString(KEY, null))
+        if (!galaxyPinned) galaxy = runCatching { GalaxyTheme.activeNow(context) }.getOrDefault(false)
         // the first frame already in the right colours (Driftwood at night): the sun is checked once here, then each minute
         if (chosen.nightPalette != null && !nightPinned) nightNow(context)?.let { night = it }
         show(resolved())
@@ -810,6 +875,8 @@ object Themes {
 
     fun set(context: android.content.Context, look: NovaLook) {
         prefs(context).edit().putString(KEY, look.name).apply()
+        // picking a look while Galaxy shows means "my look now": Galaxy steps aside (for today, or for good if it was On)
+        if (galaxy) { GalaxyTheme.ownerPickedLook(context); galaxy = false }
         loaded = true
         // the hour is only kept fresh while a time-of-day look is up: read the clock now, not an hour from hours ago
         if (!pinned) hour = clockHour()
@@ -825,6 +892,15 @@ object Themes {
         if (hour != null) { this.hour = hour; pinned = true }
         if (night != null) { this.night = night; nightPinned = true }
         chosen = look
+        galaxy = false
+        galaxyPinned = true
+        current = resolved()
+    }
+
+    /** For tests and previews: Galaxy over the chosen look, or not (no overlays). */
+    internal fun setGalaxyForPreview(on: Boolean) {
+        galaxy = on
+        galaxyPinned = true
         current = resolved()
     }
 
@@ -950,6 +1026,13 @@ fun NovaTheme(content: @Composable () -> Unit) {
     if (look.timeOfDay) androidx.compose.runtime.LaunchedEffect(look.name) {
         // the accent follows the sky: look at the clock once a minute (not an animation: a redraw every quarter hour)
         while (true) { Themes.tick(); kotlinx.coroutines.delay(60_000) }
+    }
+    if (!androidx.compose.ui.platform.LocalInspectionMode.current) {
+        // Galaxy on May 4 and off again on May 5 (and a Settings change): one date check a minute, no drawing
+        val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            while (true) { Themes.galaxyChanged(GalaxyTheme.activeNow(context)); kotlinx.coroutines.delay(60_000) }
+        }
     }
     if (look.nightPalette != null && !androidx.compose.ui.platform.LocalInspectionMode.current) {
         // Driftwood by day or at night: the sun at the car, checked once a minute and at once when Settings, Map changes

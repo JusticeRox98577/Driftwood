@@ -225,6 +225,8 @@ fun SettingsScreen() {
 
         Group("Theme") {
             ThemePicker()
+            // the seasonal space look over the owner's own (ui/Galaxy.kt)
+            GalaxySettings()
         }
 
         if (shows("Motion effects")) Group("Motion effects") {
@@ -563,7 +565,8 @@ fun NovaLinkPanel() {
 @Composable
 fun ThemePicker() {
     val context = LocalContext.current
-    val current = Themes.current
+    // read so the picker redraws on a change (chosenName is plain, and changes only together with Themes.current)
+    Themes.current
     Text("The whole look: background, cards, corners, dock, fonts and colours. Driftwood is light by day and turns to the " +
         "deep sea at night, with the map (Settings, Map: Auto, Day or Night); the others are dark at every hour. " +
         "Midnight is the calmest for night driving.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
@@ -576,7 +579,8 @@ fun ThemePicker() {
                 if (base.group != group) continue
                 // Themes.hour is Compose state: Night Sky's miniature follows the clock with the app
                 val look = base.at(Themes.hour)
-                val on = look.name == current.name
+                // the owner's own look stays marked while Galaxy shows over it (it is what comes back)
+                val on = base.name == Themes.chosenName
                 Column(Modifier.width(196.dp).press(role = androidx.compose.ui.semantics.Role.RadioButton) { Themes.set(context, base) }
                     .semantics { contentDescription = "Theme ${look.name}"; selected = on }) {
                     // the ring in the miniature's own frame, so ring and picture agree (Arcade's steps, Terminal's square)
@@ -625,6 +629,14 @@ fun ThemeMiniature(look: NovaLook, modifier: Modifier = Modifier) {
                 LightBarStyle.PIXEL -> {
                     var x = x0
                     while (x < x1) { drawRect(p.accent, Offset(x, y - 1.dp.toPx()), androidx.compose.ui.geometry.Size(2.dp.toPx(), 2.dp.toPx())); x += 3.dp.toPx() }
+                }
+                LightBarStyle.BLADE -> {
+                    drawLine(p.accent.copy(alpha = .3f), Offset(x0, y), Offset(x1, y), 4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(Color.White, Offset(x0, y), Offset(x1, y), 1.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    for ((i, c) in look.accents.drop(1).withIndex()) {
+                        val a = x0 + (x1 - x0) * (if (i == 0) .05f else .55f)
+                        drawLine(c, Offset(a, y + 3.dp.toPx()), Offset(a + (x1 - x0) * .4f, y + 3.dp.toPx()), 1.dp.toPx())
+                    }
                 }
                 LightBarStyle.WAVE -> drawPath(wavePath(x0, x1, y, 2.dp.toPx(), 3f), p.accent,
                     style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))

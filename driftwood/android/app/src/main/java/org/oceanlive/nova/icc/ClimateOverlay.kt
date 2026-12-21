@@ -170,8 +170,14 @@ object ClimateOverlay {
 
     fun stop() = main.post { main.removeCallbacks(bridgeWatch); removeAll() }
 
-    /** Redraws the strip (Settings, Theme changes: the strip keeps its own blue look, so only a redraw). */
+    /**
+     * Redraws the strip (Settings, Theme changes): it keeps its own blue look, but a look with a strip accent (Galaxy)
+     * adds a thin glowing rim in that colour, read at each draw.
+     */
     fun restyle() = main.post { strip?.invalidate() }
+
+    /** For the screenshot tests: the strip view itself, not added to any window. */
+    internal fun previewStrip(c: Context): View = StripView(c)
 
     private fun removeAll() {
         main.removeCallbacks(poll)
@@ -225,6 +231,21 @@ object ClimateOverlay {
     private fun interactive(c: Context): Boolean =
         runCatching { (c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive }.getOrDefault(true)
 
+    /**
+     * Galaxy on May 4 and off on May 5 also while only the strip runs (Driftwood's screen closed: NovaTheme's minute
+     * check is gone with it), so the strip's rim follows the date. A prefs read once a minute, main thread.
+     */
+    private var galaxyCheckedAt = 0L
+    private fun galaxyCheck(c: Context) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (galaxyCheckedAt != 0L && now - galaxyCheckedAt < 60_000L) return
+        galaxyCheckedAt = now
+        runCatching {
+            org.oceanlive.nova.ui.Themes.load(c)   // once per process: the owner's look before Galaxy can end over it
+            org.oceanlive.nova.ui.Themes.galaxyChanged(org.oceanlive.nova.ui.GalaxyTheme.activeNow(c))
+        }
+    }
+
     private val poll = object : Runnable {
         override fun run() {
             val c = appContext ?: return
@@ -234,6 +255,7 @@ object ClimateOverlay {
                 main.postDelayed(this, DARK_POLL_MS)
                 return
             }
+            galaxyCheck(c)
             if (!reading) {
                 reading = true
                 val submitted = runCatching { reader.execute {
@@ -375,6 +397,7 @@ object ClimateOverlay {
         private val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 15f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private var page = ClimatePages.CLIMATE
         /** The page's offset while it follows a finger or slides in (px, 0 at rest). */
         private var offset = 0f
@@ -403,6 +426,12 @@ object ClimateOverlay {
             val r = ClimatePages.Sizes.RADIUS
             cv.drawRoundRect(bar, r, r, fill)
             cv.drawRoundRect(bar, r, r, glow)                       // the slight vertical sheen
+            org.oceanlive.nova.ui.Themes.current.stripAccent?.let { a ->
+                // the look's accent (Galaxy): a soft glow and a thin bright rim round the bar, two strokes, no allocation
+                rim.color = android.graphics.Color.argb(255, (a.red * 255).toInt(), (a.green * 255).toInt(), (a.blue * 255).toInt())
+                rim.alpha = 70; rim.strokeWidth = 7f; cv.drawRoundRect(bar, r, r, rim)
+                rim.alpha = 235; rim.strokeWidth = 2f; cv.drawRoundRect(bar, r, r, rim)
+            }
             cv.save()
             cv.clipRect(bar)
             drawPage(cv, page, offset)

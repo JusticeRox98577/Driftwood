@@ -119,6 +119,7 @@ internal fun DrawScope.drawFunStill(look: NovaLook, unit: Float) {
                 x += col; i++
             }
         }
+        BackgroundStyle.GALAXY -> drawGalaxyStill(look, unit)
         BackgroundStyle.STARFIELD -> {
             drawRect(p.deep)
             // a faint nebula wash: three wide, soft clouds
@@ -235,6 +236,7 @@ fun DrawScope.drawMoving(look: NovaLook, t: Float, unit: Float, live: Boolean) {
                 drawRect(c.copy(alpha = c.alpha * .6f), Offset(x, y + px), Size(px, px))
             }
         }
+        BackgroundStyle.GALAXY -> drawGalaxyMoving(look, t, unit)
         BackgroundStyle.STARFIELD -> {
             // three layers: far ones small and slow, near ones bigger and faster (parallax), drifting left
             for (layer in 0..2) {
@@ -335,6 +337,7 @@ internal fun backdropLights(look: NovaLook): BackdropLights {
         }
         BackgroundStyle.SCANLINES -> listOf("the glow" to glowDeep).let { BackdropLights(it, it) { c -> p.line.copy(alpha = .036f).over(c) } }
         BackgroundStyle.PIXEL_STARS -> listOf("the sky" to p.navy, "the far hills" to p.panel.copy(alpha = .55f).over(p.navy)).let { BackdropLights(it, it, null) }
+        BackgroundStyle.GALAXY -> galaxyLights(look).let { BackdropLights(it, it, null) }
         BackgroundStyle.STARFIELD -> listOf("the nebula" to glowDeep, "the second nebula" to p.glowB.over(p.deep)).let { BackdropLights(it, it, null) }
         BackgroundStyle.BLOSSOM -> {
             val mid = lerp(p.deep, p.panel, .7f); val low = lerp(p.panel, p.accent, BLOSSOM_LOW)

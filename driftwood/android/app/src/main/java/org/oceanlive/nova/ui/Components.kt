@@ -402,6 +402,24 @@ fun LightBar(modifier: Modifier = Modifier) {
                     drawLine(line, Offset(w * .1f, y + sq + 3.dp.toPx()), Offset(w * .9f, y + sq + 3.dp.toPx()), strokeWidth = 2.dp.toPx())
                 }
             }
+            LightBarStyle.BLADE -> {
+                // an energy stroke: a wide glow and a white-hot core in the accent, with the look's sister colours
+                // (Galaxy: green and red) as two short, fainter strokes either side; rounded ends, still (drawn once)
+                val tints = Themes.current.accents.ifEmpty { listOf(accent) }
+                val round = androidx.compose.ui.graphics.StrokeCap.Round
+                onDrawBehind {
+                    val x0 = w * .14f; val x1 = w * .86f
+                    drawLine(accent, Offset(x0, y), Offset(x1, y), strokeWidth = 12.dp.toPx(), alpha = .16f, cap = round)
+                    drawLine(accent, Offset(x0, y), Offset(x1, y), strokeWidth = 5.dp.toPx(), alpha = .45f, cap = round)
+                    drawLine(Color.White, Offset(x0 + 4.dp.toPx(), y), Offset(x1 - 4.dp.toPx(), y), strokeWidth = 1.5.dp.toPx(), alpha = .9f, cap = round)
+                    val y2 = y + 9.dp.toPx()
+                    for ((i, c) in tints.drop(1).withIndex()) {
+                        val a = if (i == 0) w * .2f else w * .56f
+                        drawLine(c, Offset(a, y2), Offset(a + w * .24f, y2), strokeWidth = 5.dp.toPx(), alpha = .2f, cap = round)
+                        drawLine(c, Offset(a, y2), Offset(a + w * .24f, y2), strokeWidth = 1.5.dp.toPx(), alpha = .85f, cap = round)
+                    }
+                }
+            }
             LightBarStyle.WAVE -> {
                 // a gentle swell: a soft wide wave and a bright thin one over it, fading at both ends
                 val path = wavePath(w * .08f, w * .92f, y, 5.dp.toPx(), 3.5f)
@@ -439,9 +457,10 @@ private val LookLine: Color get() = Themes.current.palette.line
  */
 @Composable
 fun Backdrop(modifier: Modifier = Modifier) {
-    val motion = LocalMotion.current
     val look = LocalNovaLook.current
     val style = look.background
+    // Galaxy's stars drift only in Park: while driving they stand still (ui/Galaxy.kt)
+    val motion = if (style == BackgroundStyle.GALAXY) galaxyDrifts(LocalMotion.current) else LocalMotion.current
     if (style.loops) {
         // The fun looks: the still part (sky, sun, rays, texture) is a picture of its own, drawn once; the moving part
         // (grid, stars, petals, bubbles) is a second layer, redrawn each frame only with Motion effects on, from the
@@ -453,11 +472,12 @@ fun Backdrop(modifier: Modifier = Modifier) {
             // A layer of its own: a frame of the loop re-records only this canvas, not the screen around it.
             val t: androidx.compose.runtime.State<Float> = if (style.slow) {
                 // slow drifts (stars, petals) move a fraction of a pixel per vsync: step them ~15 times a second
-                val phase = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+                // starting from the still layer's phase (.3), so stopping and starting (Galaxy at each P / D shift) never jumps
+                val phase = remember { androidx.compose.runtime.mutableFloatStateOf(.3f) }
                 androidx.compose.runtime.LaunchedEffect(style) {
                     val start = androidx.compose.runtime.withFrameMillis { it }
                     while (true) {
-                        androidx.compose.runtime.withFrameMillis { ms -> phase.floatValue = ((ms - start) % style.period) / style.period.toFloat() }
+                        androidx.compose.runtime.withFrameMillis { ms -> phase.floatValue = (.3f + ((ms - start) % style.period) / style.period.toFloat()) % 1f }
                         kotlinx.coroutines.delay(66)
                     }
                 }
@@ -509,7 +529,7 @@ val BackgroundStyle.moves get() = this == BackgroundStyle.BLUEPRINT || this == B
 val BackgroundStyle.loops get() = ordinal >= BackgroundStyle.NEON_GRID.ordinal
 
 /** Loops slow enough to step at ~15 frames a second instead of every vsync (no visible difference, a quarter of the work). */
-val BackgroundStyle.slow get() = this == BackgroundStyle.STARFIELD || this == BackgroundStyle.BLOSSOM
+val BackgroundStyle.slow get() = this == BackgroundStyle.STARFIELD || this == BackgroundStyle.BLOSSOM || this == BackgroundStyle.GALAXY
 
 /** How long one loop of the moving part takes (ms). */
 val BackgroundStyle.period: Int get() = when (this) {
@@ -520,6 +540,7 @@ val BackgroundStyle.period: Int get() = when (this) {
     BackgroundStyle.BLOSSOM -> 40000       // petals fall
     BackgroundStyle.CARBON -> 12000        // a sheen slides across the weave
     BackgroundStyle.DEEP_SEA -> 30000      // bubbles rise
+    BackgroundStyle.GALAXY -> 300000       // a very slow star drift
     else -> 20000
 }
 

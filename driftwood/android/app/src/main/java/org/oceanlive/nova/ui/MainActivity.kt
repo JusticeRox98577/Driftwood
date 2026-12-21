@@ -267,9 +267,9 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 // The Ocean's screen turns (Revolve): the dock is on the left in landscape, at the bottom in portrait.
                 val landscape = maxWidth > maxHeight
-                val pages: @Composable (Modifier) -> Unit = { m ->
+                val pages: @Composable (Modifier) -> Unit = { m -> Box(m) {
                     AnimatedContent(
-                        shown, m, label = "tab",
+                        shown, Modifier.fillMaxSize(), label = "tab",
                         transitionSpec = {
                             (fadeIn(tween(420)) + slideInVertically(tween(520)) { it / 30 } + scaleIn(tween(520), initialScale = .985f))
                                 .togetherWith(fadeOut(tween(220)))
@@ -294,7 +294,9 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                             }
                         }
                     }
-                }
+                    // Galaxy: a brief light streak over the page as the tab changes (Park only, ui/Galaxy.kt)
+                    if (LocalNovaLook.current.background == BackgroundStyle.GALAXY) GalaxyTabStreak(shown, Modifier.matchParentSize())
+                } }
                 // The five spaces (Spaces.kt): the tall dock on the left in landscape, a bar at the bottom in portrait
                 // (Revolve). A space opens on the segment last used there.
                 val space = Spaces.of(shown)
@@ -357,6 +359,8 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
             }
             // The owner's test build on a car that isn't his (the update server says so): the move to public Nova, in Park only.
             if (!LocalInspectionMode.current) org.oceanlive.nova.handover.SwitchCardHost()
+            // May 4 with Galaxy showing: the greeting card, once a year, in Park only, in the real Driftwood only
+            if (!LocalInspectionMode.current && LocalDialogsAllowed.current) GalaxyIntroHost()
         }
         }
     }
