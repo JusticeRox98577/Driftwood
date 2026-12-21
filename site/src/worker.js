@@ -466,6 +466,22 @@ export async function previewGate(request, env) {
   return new Response("Private preview.", { status: 401, headers: { ...noindex, "Content-Type": "text/plain; charset=utf-8" } });
 }
 
+// oceanlive.org/latest: the newest public Driftwood APK for the car (target app-icc-public), always the current one.
+export const LATEST_PATHS = new Set(["/latest", "/latest.apk", "/driftwood/latest"]);
+const UPDATES = "https://hardware.oceanlive.org/api/updates?target=app-icc-public";
+export async function latestApk(fetcher = fetch) {
+  const fail = (msg) => new Response(msg, { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  let info;
+  try {
+    const r = await fetcher(UPDATES, { headers: { Accept: "application/json" }, cf: { cacheTtl: 60 } });
+    if (!r.ok) return fail("The download server didn't answer. Try again in a minute.");
+    info = await r.json();
+  } catch { return fail("The download server didn't answer. Try again in a minute."); }
+  const file = info && info.update && info.update.url;
+  if (typeof file !== "string" || !/^\/api\/updates\/file\/\d+$/.test(file)) return fail("No public build is out right now.");
+  return new Response(null, { status: 302, headers: { Location: "https://hardware.oceanlive.org" + file, "Cache-Control": "public, max-age=60" } });
+}
+
 // Whether this isolate has woken the ReportLimits object yet (see wakeReportLimits in src/report.js).
 let limitsWoken = false;
 
@@ -480,6 +496,7 @@ export default {
     const url = new URL(request.url);
     const moved = renamedPage(url.pathname);
     if (moved && (request.method === "GET" || request.method === "HEAD")) return redirectRenamed(url, moved);
+    if (LATEST_PATHS.has(url.pathname) && (request.method === "GET" || request.method === "HEAD")) return latestApk();
     if (url.pathname.startsWith("/downloads/")) return download(request, env, url);
     if (url.pathname === "/community" || url.pathname.startsWith("/community/") || url.pathname === "/community.html") return community(request, env, url);
     if (url.pathname === ROADMAP) return roadmap(request, env);

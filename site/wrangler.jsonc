@@ -16,7 +16,7 @@
     // Only /api/*, the community notes pages (filled in from the app server), the downloads (from R2) and the
     // old Nova page paths (301 to their Driftwood names, RENAMED in src/worker.js) reach the script; every
     // other path is served from public/ without it.
-    "run_worker_first": ["/api/*", "/community", "/community/*", "/community.html", "/downloads/*", "/nova", "/nova/*", "/nova.html", "/nova-launcher", "/nova-launcher/*", "/nova-launcher.html", "/nova-guide", "/nova-guide/*", "/nova-guide.html"]
+    "run_worker_first": ["/latest", "/latest.apk", "/driftwood/latest", "/api/*", "/community", "/community/*", "/community.html", "/downloads/*", "/nova", "/nova/*", "/nova.html", "/nova-launcher", "/nova-launcher/*", "/nova-launcher.html", "/nova-guide", "/nova-guide/*", "/nova-guide.html"]
   },
   // The APK downloads: tools/downloads.mjs writes them, src/worker.js serves them under /downloads/.
   "r2_buckets": [
