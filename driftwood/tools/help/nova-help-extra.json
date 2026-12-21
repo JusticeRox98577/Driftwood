@@ -167,7 +167,7 @@
   ]},
   {"section": "updates", "entries": [
    {"title": "Installs always use Android's install screen", "lines": [
-    "Every install (Driftwood's own updates, CoastPlay and the Store) goes through Android's install screen, where you tap Install. Nothing installs silently.",
+    "Every install (Driftwood's own updates, CoastPlay's first install and the Store) goes through Android's install screen, where you tap Install. Nothing installs silently.",
     "Driftwood opens that screen only while Driftwood is in front. If another app is in front, an \"Update ready – tap to install\" card waits for you.",
     "Installs wait while the car is known to be driving."],
     "actions": ["do:check_updates"]}

@@ -42,6 +42,11 @@ class UpdateCheckTest {
 
     @Test fun theStatusLineAlwaysSaysWhereThingsAre() {
         assertEquals("No update: this is the newest Driftwood app", afterCheckStatus(CheckResult.UpToDate, null, Updater.CHECK_MS))
+        // the installed CoastPlay asked to check for its own update: its answer follows
+        assertEquals("No update: this is the newest Driftwood app. CoastPlay is checking for its update",
+            afterCheckStatus(CheckResult.UpToDate, null, Updater.CHECK_MS, "CoastPlay is checking for its update"))
+        assertEquals("CoastPlay is checking for its update", afterCheckStatus(null, null, Updater.CHECK_MS, "CoastPlay is checking for its update"))
+        assertEquals("Checked for updates", afterCheckStatus(null, null, Updater.CHECK_MS))
         // the server sent the move instead of updates: the row says updates are paused, never "up to date"
         assertEquals(org.oceanlive.nova.handover.UPDATES_PAUSED,
             afterCheckStatus(CheckResult.Refused(org.oceanlive.nova.handover.UPDATES_PAUSED), null, Updater.CHECK_MS))
@@ -55,7 +60,7 @@ class UpdateCheckTest {
         assertTrue(afterCheckStatus(CheckResult.Cancelled, null, 60 * min).startsWith("Driftwood app download cancelled; next try in about 1 h"))
         assertTrue(afterCheckStatus(CheckResult.Available("0.1.2"), null, Updater.CHECK_MS).contains("Install updates by themselves"))
         // Nova up to date, CoastPlay waiting: CoastPlay's line stays
-        assertEquals("CoastPlay 5.1 is downloaded: it installs in Park",
+        assertEquals("CoastPlay 5.1 is downloaded: Install CoastPlay now installs it",
             afterCheckStatus(CheckResult.UpToDate, CheckResult.AlreadyWaiting("5.1"), Updater.CHECK_MS))
         val results = listOf(null, CheckResult.UpToDate, CheckResult.Failed("x"), CheckResult.Cancelled, CheckResult.Downloaded("1"),
             CheckResult.AlreadyWaiting("1"), CheckResult.Available("1"), CheckResult.Refused("y"))
