@@ -13,9 +13,10 @@ class RoadTrackTest {
         assertFalse(RoadTrack.plausibleLat(0f, 2.1f, 500))
         assertTrue(RoadTrack.plausibleLat(3.6f, 3.2f, 0))             // noise between two reads at once
         assertFalse(RoadTrack.plausibleLat(2f, 8f, 1_000))             // the car's 2..8 m scatter: a jump
-        // along the road: 40 m/s plus 2 m
+        // along the road: 70 m/s plus 2 m (oncoming traffic closes at both speeds added)
         assertTrue(RoadTrack.plausibleLong(7f, 26f, 500))
-        assertFalse(RoadTrack.plausibleLong(26f, 0f, 500))             // a 0 between updates is no motion
+        assertFalse(RoadTrack.plausibleLong(26f, 0f, 250))             // a 0 between updates is no motion
+        assertTrue(RoadTrack.plausibleLong(80f, 65f, 250))             // oncoming at 60 m/s, one snapshot later
         assertTrue(RoadTrack.plausibleLong(26f, 46f, 1_000))
         assertFalse(RoadTrack.plausibleLong(-20f, 60f, 1_000))
     }

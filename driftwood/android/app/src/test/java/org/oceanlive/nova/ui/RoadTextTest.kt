@@ -56,6 +56,12 @@ class RoadTextTest {
         assertFalse(RoadText.statusLine(Status.NO_BRIDGE)!!.quiet)
         assertFalse(RoadText.statusLine(Status.READS_FAILING)!!.quiet)
         assertNull(RoadText.statusLine(Status.READS_FAILING, AccState.OFF)!!.hint)
+        // objects reported but all hidden beside the road: said so, never "none reported"
+        val roadside = RoadText.statusLine(Status.ONLY_ROADSIDE)!!
+        assertEquals(RoadText.ONLY_ROADSIDE, roadside.text)
+        assertEquals("Roadside only", roadside.short)
+        assertTrue(roadside.quiet)
+        assertFalse(roadside.text.contains("isn't reporting"))
         // the old wording is gone
         for (st in Status.entries) assertFalse(RoadText.status(st).orEmpty().contains("isn't sending"))
     }

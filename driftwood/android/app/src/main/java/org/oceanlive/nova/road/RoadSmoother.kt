@@ -4,9 +4,9 @@ import kotlin.math.abs
 import kotlin.math.exp
 
 /**
- * Smooth motion between the samples (pure, unit-tested: RoadSmootherTest). Positions arrive a few times a second; the
- * screen draws up to 30 times a second. LONGDIST and LATDIST are separate reads at different moments, so each axis
- * keeps its own sample time. Seen on the car 2026-12-18: positions drop to 0 between updates and lateral readings
+ * Smooth motion between the samples (pure, unit-tested: RoadSmootherTest). Positions arrive about 4 times a second
+ * (RoadSnapshot); the screen draws up to 30 times a second. Each axis keeps its own sample time (an axis that read 0
+ * between updates keeps its older one). Seen on the car 2026-12-18: positions drop to 0 between updates and lateral readings
  * scatter, so the drawing is deliberately calm:
  *
  * - Only a REAL sample moves an object: an axis whose read time is newer than the last one. A held object (the poller
@@ -66,6 +66,8 @@ class RoadSmoother {
     )
 
     private class Track(o: RoadObject, now: Long, road: RoadTrack.RoadFrame, var confirmed: Boolean) {
+        /** When this track started (an off-road object is hidden only so long while undecided, RoadTrack.hideAsClutter). */
+        val bornAt = now
         var id = o.id
         val classVote = RoadTrack.ClassVote().apply { add(o.cls, o.lengthM, o.widthM, o.sizeKnown) }
         var cls = classVote.cls
@@ -156,7 +158,7 @@ class RoadSmoother {
         this.accTargetId = accTargetId
         egoMps = egoSpeedMps?.takeIf { it.isFinite() }
         // an id two slots carry at once (both live: not held, with a recent real sample; and apart): not an identity
-        // for a while. "Recent", not "newer than its track": the poller reads one property at a time, so one update
+        // for a while. "Recent", not "newer than its track": a held slot re-sends its last sample, so one update
         // brings a new sample for one slot at most, while the other slot's is a little older but just as live.
         for (id in RoadTrack.duplicateIds(objects) { o -> live(o, nowMs) }) nonUniqueAt[id] = nowMs
         if (nonUniqueAt.isNotEmpty()) nonUniqueAt.values.removeAll { nowMs - it >= RoadTrack.NON_UNIQUE_ID_MS }
@@ -190,8 +192,10 @@ class RoadSmoother {
             val s = RoadTrack.Sample(if (newLong) o.longM else null, o.longAtMs, if (newLat) o.latM else null, o.latAtMs)
             val last = RoadTrack.Sample(t.sampleLong, t.longAt, t.sampleLat, t.latAt)
             val plausible = RoadTrack.consistent(last, s)
-            // the filter's innovation gate, per new axis (lat in the road's frame, at the sample's distance)
-            val gateOk = plausible && (!newLong || t.kf.long.accepts(o.longM, o.longAtMs)) &&
+            // the filter's innovation gate, per new axis (lat in the road's frame, at the sample's distance). Not for a
+            // candidate: its speed is still unknown (0 +- V0), and an oncoming car closing at 60 m/s would fail the
+            // gate on its second sample every time and so never be confirmed; plausible motion is enough there.
+            val gateOk = plausible && !t.confirmed || plausible && (!newLong || t.kf.long.accepts(o.longM, o.longAtMs)) &&
                 (!newLat || t.kf.lat.accepts(frame.toStraight(o.latM, if (newLong) o.longM else t.sampleLong), o.latAtMs))
             if (!gateOk) {
                 if (!t.confirmed) { tracks[o.slot] = Track(o, nowMs, frame, confirmed = false); continue }
@@ -263,7 +267,7 @@ class RoadSmoother {
         var anyShown = false
         var anyHidden = false
         for (t in tracks.values) {
-            t.hidden = RoadTrack.hideAsClutter(egoMps, RoadTrack.roadside(latRoad(t), road), t.still)
+            t.hidden = RoadTrack.hideAsClutter(egoMps, RoadTrack.roadside(latRoad(t), road), t.still, nowMs - t.bornAt)
             if (!t.confirmed || !t.present) continue
             if (t.hidden) anyHidden = true else anyShown = true
         }

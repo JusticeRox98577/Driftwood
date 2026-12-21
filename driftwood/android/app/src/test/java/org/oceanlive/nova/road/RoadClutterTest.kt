@@ -107,6 +107,9 @@ class RoadClutterTest {
         assertFalse(RoadTrack.hideAsClutter(12f, false, standing))               // in a lane: a stopped car shows
         assertFalse(RoadTrack.hideAsClutter(null, true, standing))               // our speed unknown: as before
         assertTrue(RoadTrack.hideAsClutter(12f, true, undecided))                // not yet known: not flashed up first
+        assertTrue(RoadTrack.hideAsClutter(12f, true, undecided, RoadTrack.UNDECIDED_HIDE_MS - 1))
+        // ... but only for a while: a car two lanes over or oncoming is drawn even while undecided
+        assertFalse(RoadTrack.hideAsClutter(12f, true, undecided, RoadTrack.UNDECIDED_HIDE_MS))
         assertFalse(RoadTrack.hideAsClutter(1f, true, undecided))                // stopped ourselves: shown
         assertFalse(RoadTrack.hideAsClutter(12f, true, moving))
     }
@@ -139,10 +142,10 @@ class RoadClutterTest {
         assertTrue(RoadTrack.duplicateIds(scene) { it.slot != 1 }.isEmpty())
     }
 
-    @Test fun theShownStatusSaysNoneReportedWhenOnlyClutterIsThere() {
+    @Test fun theShownStatusSaysOnlyRoadsideWhenOnlyClutterIsThere() {
         assertEquals(Status.OK, RoadDecode.shownStatus(Status.OK, null, 10_000))
         assertEquals(Status.OK, RoadDecode.shownStatus(Status.OK, 9_000, 10_000))       // not for 3 s yet
-        assertEquals(Status.NO_OBJECTS, RoadDecode.shownStatus(Status.OK, 7_000, 10_000))
+        assertEquals(Status.ONLY_ROADSIDE, RoadDecode.shownStatus(Status.OK, 7_000, 10_000))
         assertEquals(Status.NO_BRIDGE, RoadDecode.shownStatus(Status.NO_BRIDGE, 0, 10_000))
         assertEquals(12.5f, RoadDecode.egoSpeedMps(45.0)!!, 1e-4f)
         assertNull(RoadDecode.egoSpeedMps(null))
@@ -163,7 +166,7 @@ class RoadClutterTest {
             if (hiddenSince == null) hiddenSince = s.onlyClutterSince
         }
         assertNotNull(s.onlyClutterSince)
-        assertEquals(Status.NO_OBJECTS, RoadDecode.shownStatus(Status.OK, s.onlyClutterSince, 4_000))
+        assertEquals(Status.ONLY_ROADSIDE, RoadDecode.shownStatus(Status.OK, s.onlyClutterSince, 4_000))
         val d = s.debugTracks().single()
         assertTrue(d.clutter)
         assertEquals(0f, d.groundMps!!, 2f)

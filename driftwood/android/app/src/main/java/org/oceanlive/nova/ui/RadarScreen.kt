@@ -219,6 +219,7 @@ internal fun OwnerRoadPage(
     val health = rememberSensorHealth(scene, previewHealth)
     val context = LocalContext.current
     val mini by MiniRadarPref.flow(context).collectAsState()
+    var details by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp))) {
         RadarCanvas(scene, Modifier.fillMaxSize(), compact = false, preview = preview, smoother = smoother, previewShown = previewShown)
         Column(Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -231,15 +232,16 @@ internal fun OwnerRoadPage(
             }
             SensorStrip(health)
         }
-        // the floating mini radar over other apps (off by default)
-        Text(if (mini) "Mini radar on" else "Mini radar", fontFamily = Body, fontSize = NovaType.Caption,
-            fontWeight = if (mini) FontWeight.Bold else FontWeight.Normal,
-            color = if (mini) NovaColors.OnCyan else NovaColors.Ink,
-            modifier = Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 22.dp)
-                .background(if (mini) NovaColors.Cyan else NovaColors.Panel.copy(alpha = .72f), PillShape)
-                .clickable { MiniRadarPref.set(context, !mini) }
-                .semantics { contentDescription = "Floating mini radar over other apps, ${if (mini) "on" else "off"}" }
-                .padding(horizontal = 14.dp, vertical = 6.dp))
+        Row(Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // what each object slot reads and why it is drawn or not (owner build only; off each time the page opens)
+            if (org.oceanlive.nova.OwnerPreview.enabled) OwnerPill(if (details) "Details on" else "Details", details,
+                "Detection details, ${if (details) "on" else "off"}") { details = !details }
+            // the floating mini radar over other apps (off by default)
+            OwnerPill(if (mini) "Mini radar on" else "Mini radar", mini,
+                "Floating mini radar over other apps, ${if (mini) "on" else "off"}") { MiniRadarPref.set(context, !mini) }
+        }
+        if (details && org.oceanlive.nova.OwnerPreview.enabled)
+            DetectionDetails(scene, smoother, preview, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 16.dp, end = 16.dp))
         RoadText.statusLine(status, scene.accState)?.let { line ->
             Column(Modifier.align(Alignment.TopCenter).padding(top = 120.dp, start = 24.dp, end = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
@@ -254,6 +256,43 @@ internal fun OwnerRoadPage(
         overlay()
     }
 }
+
+@Composable
+private fun OwnerPill(text: String, on: Boolean, description: String, onClick: () -> Unit) {
+    Text(text, fontFamily = Body, fontSize = NovaType.Caption, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+        color = if (on) NovaColors.OnCyan else NovaColors.Ink,
+        modifier = Modifier.background(if (on) NovaColors.Cyan else NovaColors.Panel.copy(alpha = .72f), PillShape)
+            .clickable(onClick = onClick).semantics { contentDescription = description }
+            .padding(horizontal = 14.dp, vertical = 6.dp))
+}
+
+/**
+ * The owner's "Detection details" (OwnerPreview only): each object slot's raw values from the latest snapshot and why
+ * it is drawn or dropped ([RoadDetails]), refreshed twice a second from what the Road view already reads (nothing extra
+ * is read). Small and calm: one line per slot.
+ */
+@Composable
+internal fun DetectionDetails(scene: RoadScene, smoother: RoadSmoother, preview: Boolean, modifier: Modifier = Modifier) {
+    val still = preview || LocalInspectionMode.current
+    var tick by remember { mutableLongStateOf(0L) }
+    if (!still) LaunchedEffect(Unit) { while (true) { delay(DETAILS_REFRESH_MS); tick++ } }
+    val lines = remember(tick, still) {
+        val now = if (still) 0L else RoadData.now()
+        val decoded = if (still) emptyMap() else RoadData.decoded.value
+        val rows = org.oceanlive.nova.road.RoadDetails.rows(if (still) emptyMap() else RoadData.raw.value, decoded,
+            smoother.debugTracks(), now)
+        listOf(org.oceanlive.nova.road.RoadDetails.summary(scene, rows, decoded.values.count { it.obj != null }) to true) +
+            rows.map { r -> "${r.slot}  ${r.verdict}\n   ${r.values}" to r.shown }
+    }
+    Column(modifier.background(NovaColors.Panel.copy(alpha = .86f), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
+        .semantics { contentDescription = "Detection details" }) {
+        for ((i, l) in lines.withIndex()) Text(l.first, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            fontSize = 10.sp, lineHeight = 12.sp,
+            color = if (i == 0) NovaColors.Muted else if (l.second) NovaColors.Good else NovaColors.Ink)
+    }
+}
+
+private const val DETAILS_REFRESH_MS = 500L
 
 /** The owner's Home card: the same drawing, compact. */
 @Composable

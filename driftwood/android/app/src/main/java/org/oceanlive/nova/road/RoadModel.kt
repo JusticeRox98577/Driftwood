@@ -16,8 +16,9 @@ enum class LineType { NONE, SOLID, DASHED, DOUBLE, UNKNOWN }
 /**
  * One object driver assist tracks, in the car's own frame: [longM] metres ahead of the car (negative: behind), [latM]
  * metres to the LEFT of the car's centre line (negative: right; ISO 8855). [lastSeenMs]: when its position was read
- * (the later of the two). LONGDIST and LATDIST are separate reads: [longAtMs] and [latAtMs] are when each was read,
- * so the smoother works out each axis's speed from that axis's own samples. [held]: no new position right now (the
+ * (the later of the two). Both distances come from one snapshot (RoadSnapshot), so [longAtMs] and [latAtMs] are
+ * normally the same; an axis that read 0 between updates keeps its last value with its older read time, so the
+ * smoother sees nothing new on it. [held]: no new position right now (the
  * car's position reads 0 between updates while the slot is still occupied): this is the last real one, re-sent so the
  * object stays on screen; the smoother keeps it still and fades it out if no real position follows. [posPeriodMs]:
  * how often the poller currently reads this slot's position (null: unknown), so the smoother knows how long a second
@@ -78,6 +79,8 @@ enum class Status {
     READS_FAILING,
     /** The bridge answers but driver assist reports no valid object (for [RoadDecode.EMPTY_AFTER_MS]). */
     NO_OBJECTS,
+    /** Objects are reported, but every one is a standing object off the road (hidden as roadside clutter). */
+    ONLY_ROADSIDE,
     OK,
     /** Not polling: the car is off, or the view left the screen. */
     PAUSED,

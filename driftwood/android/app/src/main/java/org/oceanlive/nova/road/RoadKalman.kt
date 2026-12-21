@@ -6,7 +6,8 @@ import kotlin.math.sqrt
  * A constant-velocity Kalman filter for one tracked object (pure, unit-tested: RoadKalmanTest), used by [RoadSmoother].
  *
  * State: long, lat, vLong, vLat (metres and m/s, relative to our car; lat in the road's frame, [RoadTrack.RoadFrame]).
- * Measurements: long and lat, each with its own read time (LONGDIST and LATDIST are separate reads): each axis is
+ * Measurements: long and lat, each with its own read time (normally one snapshot's; an axis reading 0 between
+ * updates keeps its older one): each axis is
  * updated when its own sample arrives. With a white-noise-acceleration process model and independent measurement
  * noise per axis, the 4-state filter's covariance stays block-diagonal, so it is run exactly as two 2-state filters
  * ([Axis]): a few multiply-adds per update, no matrices allocated, nothing allocated at all after construction (the

@@ -21,7 +21,7 @@ class RoadReadOnlyTest {
                 assertFalse("${f.name} contains $bad", code.contains(bad))
             // the only bridge calls are reads and the availability check
             Regex("""VhalBridge\.(\w+)""").findAll(code).map { it.groupValues[1] }.forEach { m ->
-                assertTrue("${f.name}: VhalBridge.$m", m in setOf("readAdasView", "available", "availableCached", "Result", "MIN_GAP_MS"))
+                assertTrue("${f.name}: VhalBridge.$m", m in setOf("readAdasView", "readAdasViewBatch", "ADAS_MAX_BATCH", "available", "availableCached", "Result", "MIN_GAP_MS"))
             }
         }
     }
@@ -36,7 +36,8 @@ class RoadReadOnlyTest {
             val code = f.readText()
             val road = rel.startsWith("org/oceanlive/nova/road/")
             val bridge = rel == "org/oceanlive/nova/icc/VhalBridge.kt" || rel == "org/oceanlive/nova/icc/VhalProps.kt"
-            for (k in listOf("readAdasView", "ADAS_VIEW", "adasViewByName", "adasViewById", "adasViewCommand"))
+            for (k in listOf("readAdasView", "readAdasViewBatch", "ADAS_VIEW", "adasViewByName", "adasViewById", "adasViewCommand",
+                    "adasViewBatchCommands", "ADAS_MAX_BATCH"))
                 if (code.contains(k)) assertTrue("$rel uses $k", road || bridge)
         }
     }

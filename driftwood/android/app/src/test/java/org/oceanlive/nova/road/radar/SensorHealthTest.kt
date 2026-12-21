@@ -65,7 +65,7 @@ class SensorHealthTest {
         val t = SensorHealth.Tracker()
         val start = 100_000L
         t.assess(emptyMap(), Status.OK, true, 20f, start)
-        // the poller stretched the curvature to 8 s and the lane widths and types further (RoadScheduler.fit)
+        // the poller stretched the curvature to 8 s and the lane widths and types further (then RoadScheduler.fit; now RoadSnapshot.PERIODS)
         val periods = mapOf(curve to 8_000L, lane to 24_000L, pos to 1_000L)
         val now = start + 30_000
         val raw = mapOf(ok(curve, now - 9_500), ok(pos, now))

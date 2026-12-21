@@ -25,7 +25,7 @@ import java.net.Socket
  *   classified "forbidden" (driving, brakes, steering, ADAS, powertrain) is ever requested, with one narrow exception:
  *   ADAS: read-only exception for the Road view (VhalProps.ADAS_VIEW), never written, never used to drive anything.
  *   They are not in VhalProps.ALL/byName/byId (so not readable through [read], the Car data list or remote
- *   diagnostics); the Road view reads them only through [readAdasView]. Those are the driver-assist status signals the Road view (beta) draws: tracked objects, lane lines, cruise gap.
+ *   diagnostics); the Road view reads them only through [readAdasView] and [readAdasViewBatch] (GET lines only). Those are the driver-assist status signals the Road view (beta) draws: tracked objects, lane lines, cruise gap.
  * - Writes only through [write] and [writeProp], and only what [WriteRules] allows, only with the gear known to be P:
  *   the owner-approved camera view request (ICC_VIEWREQ 0/2/3 and the
  *   ICC_SVS_CAMVWCNCLREQ pulse 1 then 0), and the head unit's own non-forbidden commands ([WriteRules.writable]:
@@ -755,6 +755,50 @@ object VhalBridge {
         if (!available()) return Result.Err(NOT_AVAILABLE)
         val cmd = adasViewCommand(prop) ?: return Result.Err("type ${prop.t} can't be read through this bridge")
         return send(cmd)
+    }
+
+    /**
+     * The most GET lines one [readAdasViewBatch] sends on one connection. The owner's drive recorder
+     * (scratchpad drvrec.sh) read 35 values per connection every 0.2 s on the car without trouble.
+     */
+    const val ADAS_MAX_BATCH = 32
+
+    /**
+     * Pure: the GET lines for a Road view batch: null (the whole batch refused, nothing sent) when [props] is empty,
+     * longer than [ADAS_MAX_BATCH], or holds anything that isn't an exact global INT/FLOAT entry of
+     * [VhalProps.ADAS_VIEW]. Only GETI/GETF are ever built here.
+     */
+    fun adasViewBatchCommands(props: List<VhalProps.Prop>): List<String>? {
+        if (props.isEmpty() || props.size > ADAS_MAX_BATCH) return null
+        if (props.any { !adasViewReadable(it) || !it.global }) return null
+        return props.map { adasViewCommand(it) ?: return null }
+    }
+
+    /**
+     * The Road view's batched read path (road/RoadPoller.kt, nothing else): reads several [VhalProps.ADAS_VIEW] entries
+     * on ONE connection (one paced request), so every field of an object slot comes from the same moment. Read-only,
+     * the same rules as [readAdasView]: exact ADAS_VIEW entries only (else the whole batch is refused and nothing is
+     * sent), never on the main thread, only while the bridge answers. One result per prop, in order.
+     */
+    fun readAdasViewBatch(props: List<VhalProps.Prop>): List<Result> {
+        val cmds = adasViewBatchCommands(props) ?: run {
+            logOnce("adas-batch-refused", "Road view batch refused: not all exact VhalProps.ADAS_VIEW entries (or too many)")
+            return props.map { Result.Err("not a readable property") }
+        }
+        if (onMainThread()) {
+            logOnce("main-read", "read refused on the main thread (Road view batch)")
+            return props.map { Result.Err("not on the main thread") }
+        }
+        if (!available()) return props.map { Result.Err(NOT_AVAILABLE) }
+        val wait = pacer.reserve()                    // one connection: one request toward the ~20 a second
+        if (wait > 0) sleep(wait)
+        val replies = try {
+            transport.exchangeAll(cmds).also { probe.up() }
+        } catch (e: Exception) {
+            probe.down()
+            return props.map { Result.Err(NOT_AVAILABLE) }
+        }
+        return props.indices.map { parse(replies.getOrNull(it)) }
     }
 
     /**

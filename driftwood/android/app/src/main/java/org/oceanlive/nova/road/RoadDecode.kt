@@ -34,7 +34,10 @@ object RoadDecode {
 
     // ---- classification ----
 
-    /** CLASSIFICATION codes. A bicycle (5) is drawn as a car-coloured small object. Anything else: by its size. */
+    /**
+     * CLASSIFICATION codes. A bicycle (5) is drawn as a car-coloured small object. Anything else (0 seen on real cars on
+     * 2026-12-18; 9 an emptied slot, [CLASS_EMPTY_CODE]): by its size.
+     */
     val CLASS_MAP: Map<Int, ObjClass> = mapOf(1 to ObjClass.CAR, 2 to ObjClass.TRUCK, 3 to ObjClass.MOTO, 4 to ObjClass.PED,
         5 to ObjClass.MOTO) // ASSUMPTION (unverified on the car)
     /**
@@ -56,13 +59,8 @@ object RoadDecode {
     const val CONF_SMALL_SCALE_MAX = 7 // ASSUMPTION (unverified on the car)
     /** CONF 0 means "not given" (no veto), not "no confidence". */
     const val CONF_ZERO_MEANS_UNKNOWN = true // ASSUMPTION (unverified on the car)
-    /** Objects below this confidence are not drawn. A missing confidence doesn't veto. */
-    const val MIN_CONF_PCT = 40
-    /**
-     * A small-scale CONF (1..[CONF_SMALL_SCALE_MAX]) is a level, not a fraction: any level of at least this counts as
-     * detected. Seen on the car 2026-12-18: CONF 1 on real moving objects (7 -> 26 -> 46 m ahead).
-     */
-    const val MIN_CONF_LEVEL = 1
+    // CONF is display only, never a veto: its scale is unverified (seen on the car 2026-12-18: CONF 1 on real moving
+    // objects), and Fisker's own view (decomp fh20 ADASServiceImpl) never reads it either.
 
     // ---- brake light ----
 
@@ -147,14 +145,9 @@ object RoadDecode {
     /** Nothing can be where our own car is: an object overlapping this footprint is a stale or mixed-up reading. */
     const val EGO_HALF_LENGTH_M = 2.5f
     const val EGO_HALF_WIDTH_M = 1.1f
-    /** LONGDIST and LATDIST read further apart than this aren't paired (the poller passes its period plus a margin). */
-    const val DEFAULT_MAX_POS_SKEW_MS = 1_500L
-    /** Below these magnitudes a sign flip is near (passing us, crossing our centre line): signs read as often as positions. */
+    /** A 0 on an axis whose last value was at least this far from 0 is a dropout between updates ([zeroIsDropout]). */
     const val SIGN_HOT_LONG_M = 10f
     const val SIGN_HOT_LAT_M = 1.0f
-    /** A magnitude this small (or a minimum below the hot range) may have crossed 0: the sign is read again at once. */
-    const val SIGN_CROSS_LONG_M = 2.0f
-    const val SIGN_CROSS_LAT_M = 0.3f
 
     /** No valid object for this long (with the bridge up): "Driver assist isn't reporting any vehicles". */
     const val EMPTY_AFTER_MS = 3_000L
@@ -226,22 +219,36 @@ object RoadDecode {
         return ObjClass.UNKNOWN
     }
 
-    /** A decoded slot: the object, or why it isn't drawn ([reason], for the debug panel). */
-    data class Decoded(val obj: RoadObject?, val reason: String?) {
+    /**
+     * A decoded slot: the object, or why it isn't drawn ([reason], for the debug panel and the Detection details).
+     * [note]: something worth knowing about a drawn object (an axis held over a 0 between updates, a size ignored).
+     */
+    data class Decoded(val obj: RoadObject?, val reason: String?, val note: String? = null) {
         /** A rejection that says the slot has something, but not something we draw (not just "not read yet"). */
-        val hardReject: Boolean get() = obj == null && reason != null && !reason.startsWith("no ") && reason != POSITION_BETWEEN_UPDATES
+        val hardReject: Boolean get() = obj == null && reason != null && !reason.startsWith("no ") &&
+            reason != POSITION_BETWEEN_UPDATES && !reason.startsWith(EMPTY_PREFIX)
     }
 
+    /** Reasons that mean "nothing in this slot" (not a rejection of something there). */
+    const val EMPTY_PREFIX = "empty"
+    const val EMPTY_ALL_ZERO = "empty (all zero)"
+    const val EMPTY_MARKER = "empty (class 9, size 0)"
+
+    /** CLASSIFICATION code an emptied slot reads (seen on the car 2026-12-18, with size 0 and CONF 0). */
+    const val CLASS_EMPTY_CODE = 9 // ASSUMPTION (seen once on the car)
+
     /**
-     * Pure: whether slot [s] still holds an object even if its position reads 0 right now: a size or a detection
-     * level is still set. Seen on the car 2026-12-18: an object's LONGDIST/LATDIST drop to 0 between updates while
-     * its LENGTH (4.4) and CONF (1) stay set; an emptied slot reads size 0, CONF 0 (and class 9).
+     * Pure: whether slot [s] still holds an object even if its position reads 0 right now: a size, a known id or a
+     * detection level is still set. Seen on the car 2026-12-18: an object's LONGDIST/LATDIST drop to 0 between updates
+     * while its LENGTH (4.4) and CONF (1) stay set; an emptied slot reads size 0, CONF 0 (and class 9).
      */
     fun slotOccupied(s: RoadProps.SlotProps, raw: Map<String, String>): Boolean {
         val l = float(raw[s.length.name]) ?: 0f
         val w = float(raw[s.width.name]) ?: 0f
         val c = int(raw[s.conf.name]) ?: 0
-        return l > 0f || w > 0f || c in 1..CONF_SMALL_SCALE_MAX
+        if (l > 0f || w > 0f) return true
+        if (int(raw[s.classification.name]) == CLASS_EMPTY_CODE) return false
+        return knownId(int(raw[s.id.name])) || c in 1..CONF_SMALL_SCALE_MAX
     }
 
     /** Why an occupied slot whose position reads 0 isn't drawn from that reading (the poller holds the last one). */
@@ -258,67 +265,75 @@ object RoadDecode {
     fun zeroIsDropout(mag: Float, prevM: Float?, realWithinM: Float): Boolean =
         mag == 0f && prevM != null && abs(prevM) >= realWithinM
 
-    /** Slot [s] from [raw] (fresh values by property name), both positions read at [posAtMs] (tests, previews). */
-    fun decodeObject(s: RoadProps.SlotProps, raw: Map<String, String>, posAtMs: Long): Decoded =
-        decodeObject(s, raw, posAtMs, posAtMs)
+    /** One axis reading 0 between updates keeps its last value at most this long after that value was read. */
+    const val AXIS_HOLD_MAX_MS = 2_000L
+
+    /** The slot's last drawn position per axis and when each was read (to tell a 0 between updates from a real 0). */
+    data class Last(val longM: Float, val longAtMs: Long, val latM: Float, val latAtMs: Long)
 
     /**
-     * Slot [s] from [raw] (fresh values by property name). [longAtMs] and [latAtMs]: when LONGDIST and LATDIST were
-     * read (separate reads); they must be within [maxSkewMs] of each other to be paired. [holdLongM]/[holdLatM]: the
-     * last drawn value of an axis whose sign may have flipped since it was read (the magnitude just passed near 0):
-     * kept as it is until the sign is read again, so a passing car doesn't bounce to the mirrored side.
-     * [prevLongM]/[prevLatM]: the slot's last drawn position (null: none), to tell a 0 between updates from a real 0
-     * ([zeroIsDropout]).
+     * Slot [s] from [raw]: the values of ONE snapshot (RoadSnapshot: all of a slot's core fields on one connection),
+     * read at [atMs]. [last]: the slot's last drawn position (null: none).
+     *
+     * Only what can't be drawn is dropped, and nothing takes the slot out of the next snapshots:
+     * - not read yet, an empty slot (all zero, or class 9 with size 0), both distances 0 in an occupied slot (between
+     *   updates: the poller holds the last real position for a moment);
+     * - one axis 0 where the last value on it was far from 0: that axis is between updates, so its last value is kept
+     *   (with its old read time, so the smoother sees nothing new on it); a 0 otherwise is real: a car straight ahead
+     *   (lateral 0) or level with us in the next lane (distance 0) is drawn;
+     * - an unknown sign code, a position out of range, or one on our own car.
+     * Confidence is display only (Fisker's own view never reads it), and an implausible size is ignored (the class's
+     * default size is drawn), never a reason to drop an object.
      */
-    fun decodeObject(
-        s: RoadProps.SlotProps, raw: Map<String, String>, longAtMs: Long, latAtMs: Long,
-        maxSkewMs: Long = DEFAULT_MAX_POS_SKEW_MS, holdLongM: Float? = null, holdLatM: Float? = null,
-        prevLongM: Float? = null, prevLatM: Float? = null,
-    ): Decoded {
+    fun decodeObject(s: RoadProps.SlotProps, raw: Map<String, String>, atMs: Long, last: Last? = null): Decoded {
         val longMag = float(raw[s.longDist.name])?.times(DIST_SCALE) ?: return Decoded(null, "no distance")
         val latMag = float(raw[s.latDist.name])?.times(DIST_SCALE) ?: return Decoded(null, "no lateral distance")
         val occupied = slotOccupied(s, raw)
-        if (longMag == 0f && latMag == 0f) return Decoded(null, if (occupied) POSITION_BETWEEN_UPDATES else "all zero (empty slot)")
-        // seen on the car: one axis reads 0 between updates while the slot still holds the object (not a real position)
-        if (occupied && (zeroIsDropout(longMag, prevLongM, ZERO_REAL_LONG_M) || zeroIsDropout(latMag, prevLatM, ZERO_REAL_LAT_M)))
+        val l = float(raw[s.length.name])?.times(DIST_SCALE)
+        val w = float(raw[s.width.name])?.times(DIST_SCALE)
+        val code = int(raw[s.classification.name])
+        if (code == CLASS_EMPTY_CODE && (l ?: 0f) == 0f && (w ?: 0f) == 0f) return Decoded(null, EMPTY_MARKER)
+        if (longMag == 0f && latMag == 0f) return Decoded(null, if (occupied) POSITION_BETWEEN_UPDATES else EMPTY_ALL_ZERO)
+        val notes = ArrayList<String>(2)
+        // one axis reading 0 between updates (it was far from 0): kept at its last value, not moved to 0
+        val holdLong = occupied && zeroIsDropout(longMag, last?.longM, ZERO_REAL_LONG_M)
+        val holdLat = occupied && zeroIsDropout(latMag, last?.latM, ZERO_REAL_LAT_M)
+        // ... but only for a moment: an axis held longer than AXIS_HOLD_MAX_MS is no longer "between updates"; the
+        // object is not drawn from a stale axis (the poller holds the whole object briefly, then lets it go)
+        if (holdLong && atMs - last!!.longAtMs > AXIS_HOLD_MAX_MS || holdLat && atMs - last!!.latAtMs > AXIS_HOLD_MAX_MS)
             return Decoded(null, POSITION_BETWEEN_UPDATES)
-        // a slot being emptied: one magnitude already reads 0 while the other is still the old object's
-        if (longMag == 0f && longAtMs > latAtMs) return Decoded(null, "slot emptied (distance 0, lateral not re-read)")
-        if (latMag == 0f && latAtMs > longAtMs) return Decoded(null, "slot emptied (lateral 0, distance not re-read)")
-        if (abs(longAtMs - latAtMs) > maxSkewMs) return Decoded(null, "no position pair read close together")
-        val longM = holdLongM ?: run {
-            val v = signed(longMag, int(raw[s.longSign.name])) ?: return Decoded(null, if (raw[s.longSign.name] == null) "no sign (long)" else "unknown sign code (long)")
-            if (LONG_POSITIVE_AHEAD) v else -v
+        val longM: Float
+        val longAt: Long
+        if (holdLong) { longM = last!!.longM; longAt = last.longAtMs; notes += "distance 0 between updates: kept" } else {
+            val v = signed(longMag, int(raw[s.longSign.name])) ?: return Decoded(null,
+                if (raw[s.longSign.name] == null) "no sign (long)" else "unknown sign code (long: ${raw[s.longSign.name]})")
+            longM = if (LONG_POSITIVE_AHEAD) v else -v; longAt = atMs
         }
-        val latM = holdLatM ?: run {
-            val v = signed(latMag, int(raw[s.latSign.name])) ?: return Decoded(null, if (raw[s.latSign.name] == null) "no sign (lat)" else "unknown sign code (lat)")
-            if (LAT_POSITIVE_LEFT) v else -v
+        val latM: Float
+        val latAt: Long
+        if (holdLat) { latM = last!!.latM; latAt = last.latAtMs; notes += "lateral 0 between updates: kept" } else {
+            val v = signed(latMag, int(raw[s.latSign.name])) ?: return Decoded(null,
+                if (raw[s.latSign.name] == null) "no sign (lat)" else "unknown sign code (lat: ${raw[s.latSign.name]})")
+            latM = if (LAT_POSITIVE_LEFT) v else -v; latAt = atMs
         }
         if (longM !in LONG_RANGE_M) return Decoded(null, "distance out of range (${fmt(longM)} m)")
         if (abs(latM) >= MAX_ABS_LAT_M) return Decoded(null, "lateral out of range (${fmt(latM)} m)")
         if (abs(longM) < EGO_HALF_LENGTH_M && abs(latM) < EGO_HALF_WIDTH_M) return Decoded(null, "overlaps our car")
-        val w = float(raw[s.width.name])?.times(DIST_SCALE)
-        val l = float(raw[s.length.name])?.times(DIST_SCALE)
         val h = float(raw[s.height.name])?.times(DIST_SCALE)
-        // a size of 0 is "not given" (the catalog's default), not a veto
-        if (w != null && w != 0f && w !in WIDTH_RANGE_M) return Decoded(null, "width out of range (${fmt(w)} m)")
-        if (l != null && l != 0f && l !in LENGTH_RANGE_M) return Decoded(null, "length out of range (${fmt(l)} m)")
-        if (h != null && h != 0f && h !in HEIGHT_RANGE_M) return Decoded(null, "height out of range (${fmt(h)} m)")
-        val conf = confPct(int(raw[s.conf.name]))
-        val confRaw = int(raw[s.conf.name])
-        val smallLevel = confRaw != null && confRaw in 1..CONF_SMALL_SCALE_MAX
-        if (conf != null && !(smallLevel && confRaw!! >= MIN_CONF_LEVEL) && conf < MIN_CONF_PCT) return Decoded(null, "low confidence ($conf%)")
-        val wOk = w?.takeIf { it != 0f }
-        val lOk = l?.takeIf { it != 0f }
-        val cls = objClass(int(raw[s.classification.name]), lOk, wOk)
+        // a size of 0 is "not given" (the catalog's default); an implausible one is ignored (default drawn), never a veto
+        val wOk = w?.takeIf { it != 0f }?.let { if (it in WIDTH_RANGE_M) it else { notes += "width ${fmt(it)} m ignored"; null } }
+        val lOk = l?.takeIf { it != 0f }?.let { if (it in LENGTH_RANGE_M) it else { notes += "length ${fmt(it)} m ignored"; null } }
+        val hOk = h?.takeIf { it != 0f }?.let { if (it in HEIGHT_RANGE_M) it else null }
+        val cls = objClass(code, lOk, wOk)
         val hdg = float(raw[s.heading.name])?.let { if (HEADING_IN_RADIANS) it else Math.toRadians(it.toDouble()).toFloat() }
             ?.let { if (abs(it) < MAX_HEADING_RAD) it else 0f }
         return Decoded(RoadObject(
             slot = s.n, id = int(raw[s.id.name]), longM = longM, latM = latM,
-            widthM = wOk ?: defaultWidth(cls), lengthM = lOk ?: defaultLength(cls), heightM = h?.takeIf { it != 0f },
-            cls = cls, brake = int(raw[s.brakeLight.name]) in BRAKE_ON_CODES, headingRad = hdg, conf = conf,
-            lastSeenMs = maxOf(longAtMs, latAtMs), longAtMs = longAtMs, latAtMs = latAtMs, sizeKnown = lOk != null,
-        ), null)
+            widthM = wOk ?: defaultWidth(cls), lengthM = lOk ?: defaultLength(cls), heightM = hOk,
+            cls = cls, brake = int(raw[s.brakeLight.name]) in BRAKE_ON_CODES, headingRad = hdg,
+            conf = confPct(int(raw[s.conf.name])),
+            lastSeenMs = maxOf(longAt, latAt), longAtMs = longAt, latAtMs = latAt, sizeKnown = lOk != null,
+        ), null, notes.takeIf { it.isNotEmpty() }?.joinToString("; "))
     }
 
     /** LANECRVT as 1/m, + = bending left; 0 when not given or not believable. */
@@ -394,10 +409,11 @@ object RoadDecode {
     /**
      * Pure: the status the screen shows. The poller's [status] counts every object driver assist reports; when all the
      * ones there are hidden as roadside clutter (since [onlyClutterSince], [RoadSmoother.onlyClutterSince]) for
-     * [EMPTY_AFTER_MS], nothing is drawn, so it says what it says with no vehicle reported.
+     * [EMPTY_AFTER_MS], nothing is drawn: [Status.ONLY_ROADSIDE]. Never "no vehicles reported" while objects ARE
+     * reported (that said driver assist reported nothing when it did).
      */
     fun shownStatus(status: Status, onlyClutterSince: Long?, now: Long): Status =
-        if (status == Status.OK && onlyClutterSince != null && now - onlyClutterSince >= EMPTY_AFTER_MS) Status.NO_OBJECTS
+        if (status == Status.OK && onlyClutterSince != null && now - onlyClutterSince >= EMPTY_AFTER_MS) Status.ONLY_ROADSIDE
         else status
 
     /**
@@ -425,7 +441,7 @@ object RoadDecode {
                 int(raw)?.let { if (knownId(it)) "target id $it" else "none" } ?: ""
             n == sc.CONSTRUCTION_TYPE.name -> int(raw)?.let { CONSTRUCTION_TYPES[it] ?: if (it == 0) "none" else "unknown" } ?: ""
             n.endsWith("DISTSIGN") -> when (int(raw)) { SIGN_POSITIVE_CODE -> "+"; SIGN_NEGATIVE_CODE -> "-"; else -> "?" }
-            n.endsWith("_CLASSIFICATION") -> objClass(int(raw), null, null).name
+            n.endsWith("_CLASSIFICATION") -> int(raw)?.let { if (it == CLASS_EMPTY_CODE) "empty" else objClass(it, null, null).name } ?: ""
             n.endsWith("_CONF") -> confPct(int(raw))?.let { "$it%" } ?: "n/a"
             n.endsWith("BRKLGHT") -> if (int(raw) in BRAKE_ON_CODES) "brake on" else "off"
             else -> ""

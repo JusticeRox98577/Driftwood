@@ -105,6 +105,9 @@ object RoadText {
      */
     const val NONE_REPORTED = "Driver assist isn't reporting any vehicles"
     const val NONE_REPORTED_SHORT = "No vehicles reported"
+    /** Objects are reported, but each one stands off the road (a post, a hydrant): hidden, so nothing is drawn. */
+    const val ONLY_ROADSIDE = "Only objects beside the road right now"
+    const val ONLY_ROADSIDE_SHORT = "Roadside only"
     const val SHARES_FEW = "The car only shares a few vehicles, mostly ahead of you in your direction"
 
     /**
@@ -118,6 +121,7 @@ object RoadText {
         Status.WAITING -> StatusLine("Connecting to driver assist\u2026", quiet = true)
         Status.NO_OBJECTS -> StatusLine(NONE_REPORTED, quiet = true, hint = if (RoadDecode.accHint(s, acc)) ACC_HINT else null,
             note = SHARES_FEW, short = NONE_REPORTED_SHORT)
+        Status.ONLY_ROADSIDE -> StatusLine(ONLY_ROADSIDE, quiet = true, short = ONLY_ROADSIDE_SHORT)
         Status.PAUSED -> StatusLine("Road view resumes when the car is on")
         Status.OK -> null
     }
@@ -369,19 +373,20 @@ fun RoadCard(modifier: Modifier = Modifier, previewScene: RoadScene? = null,
 }
 
 /**
- * The status the screen shows ([RoadDecode.shownStatus]): the scene's, or "none reported" while every object driver
- * assist reports is hidden as roadside clutter. Checked twice a second; recomposes only when that changes.
+ * The status the screen shows ([RoadDecode.shownStatus]): the scene's, or [Status.ONLY_ROADSIDE] while every object
+ * driver assist reports is hidden as roadside clutter (never "none reported": objects ARE reported). Checked twice a
+ * second; recomposes only when that changes.
  */
 @Composable
 private fun rememberShownStatus(scene: RoadScene, smoother: RoadSmoother, live: Boolean): Status {
     var onlyClutter by remember { mutableStateOf(false) }
     if (live) LaunchedEffect(smoother) {
         while (true) {
-            onlyClutter = RoadDecode.shownStatus(Status.OK, smoother.onlyClutterSince, RoadData.now()) == Status.NO_OBJECTS
+            onlyClutter = RoadDecode.shownStatus(Status.OK, smoother.onlyClutterSince, RoadData.now()) == Status.ONLY_ROADSIDE
             delay(STATUS_CHECK_MS)
         }
     }
-    return if (onlyClutter && scene.status == Status.OK) Status.NO_OBJECTS else scene.status
+    return if (onlyClutter && scene.status == Status.OK) Status.ONLY_ROADSIDE else scene.status
 }
 
 private const val STATUS_CHECK_MS = 500L

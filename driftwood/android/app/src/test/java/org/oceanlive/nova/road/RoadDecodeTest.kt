@@ -41,7 +41,7 @@ class RoadDecodeTest {
         assertEquals(-1.5f, decode(slot(latSign = "1")).obj!!.latM, 1e-4f)
         // an unknown sign code: not drawn
         assertNull(decode(slot(latSign = "2")).obj)
-        assertEquals("unknown sign code (lat)", decode(slot(latSign = "2")).reason)
+        assertEquals("unknown sign code (lat: 2)", decode(slot(latSign = "2")).reason)
         // a missing sign: not drawn yet
         assertNull(decode(slot(longSign = null)).obj)
         assertEquals("no sign (long)", decode(slot(longSign = null)).reason)
@@ -59,7 +59,8 @@ class RoadDecodeTest {
         // the catalog's (and the emulator's) untouched defaults
         val d = decode(slot(long = "0.0", lat = "0.0", width = "0.0", length = "0.0", conf = "0", cls = "0", id = "0"))
         assertNull(d.obj)
-        assertTrue(d.hardReject)
+        assertEquals(RoadDecode.EMPTY_ALL_ZERO, d.reason)
+        assertFalse(d.hardReject)                                  // nothing there is no rejection
         assertNull(decode(slot(long = null)).obj)
         assertFalse(decode(slot(long = null)).hardReject)          // not read yet is not a rejection
     }
@@ -70,11 +71,13 @@ class RoadDecodeTest {
         assertNotNull(decode(slot(long = "25", longSign = "1")).obj)    // beside / just behind is fine
         assertNull(decode(slot(lat = "20")).obj)
         assertNotNull(decode(slot(lat = "19.9")).obj)
-        assertNull(decode(slot(width = "5")).obj)
-        assertNull(decode(slot(width = "0.2")).obj)
-        assertNull(decode(slot(length = "25")).obj)
-        assertNull(decode(slot(height = "9")).obj)
-        assertNotNull(decode(slot(height = "1.5")).obj)
+        // an implausible size is ignored (the class's default drawn), never a reason to drop the object
+        assertEquals(RoadDecode.defaultWidth(ObjClass.CAR), decode(slot(width = "5")).obj!!.widthM, 0f)
+        assertEquals("width 5.0 m ignored", decode(slot(width = "5")).note)
+        assertNotNull(decode(slot(width = "0.2")).obj)
+        assertEquals(RoadDecode.defaultLength(ObjClass.CAR), decode(slot(length = "25")).obj!!.lengthM, 0f)
+        assertNull(decode(slot(height = "9")).obj!!.heightM)
+        assertEquals(1.5f, decode(slot(height = "1.5")).obj!!.heightM!!, 0f)
         assertTrue(decode(slot(long = "250")).reason!!.startsWith("distance out of range"))
         assertNull(decode(slot(long = "NaN")).obj)
         assertNull(decode(slot(long = "abc")).obj)
@@ -102,26 +105,63 @@ class RoadDecodeTest {
     }
 
     /**
-     * On the car one axis can read 0 between updates while the other still holds the object's value: that's no
-     * position (the object would jump to 0 m beside us, or into our lane). A real 0 comes only after a value near 0.
+     * On the car one axis can read 0 between updates while the other still holds the object's value: that axis keeps
+     * its last value (with its old read time: nothing new for the smoother), never jumps to 0. A real 0 is drawn.
      */
-    @Test fun aZeroBetweenUpdatesIsNoPosition() {
-        // the distance reads 0, the lateral (3.0) is read later: before, this drew a car right beside us
-        val d = RoadDecode.decodeObject(s1, slot(long = "0.0", lat = "3.0", width = "1.0", length = "4.4", conf = "1"),
-            longAtMs = 1_000, latAtMs = 1_200, prevLongM = 26f, prevLatM = 3.1f)
+    @Test fun aZeroBetweenUpdatesKeepsThatAxis() {
+        val last = RoadDecode.Last(26f, 800, 3.1f, 800)
+        // the distance reads 0 while the object was 26 m ahead: it stays at 26 m, the lateral is new
+        val o = RoadDecode.decodeObject(s1, slot(long = "0.0", lat = "3.0", width = "1.0", length = "4.4", conf = "1"), 1_000, last)
+        assertEquals(26f, o.obj!!.longM, 0f)
+        assertEquals(800L, o.obj!!.longAtMs)
+        assertEquals(3.0f, o.obj!!.latM, 1e-5f)
+        assertEquals(1_000L, o.obj!!.latAtMs)
+        assertEquals("distance 0 between updates: kept", o.note)
+        // the lateral reads 0 while the object was 4 m to the side: not a jump into our lane
+        val o2 = RoadDecode.decodeObject(s1, slot(long = "46.0", lat = "0.0", width = "1.0", length = "4.4", conf = "1"), 1_300,
+            RoadDecode.Last(45f, 1_000, 4f, 1_000)).obj!!
+        assertEquals(4f, o2.latM, 0f)
+        assertEquals(46f, o2.longM, 0f)
+        // both 0 in an occupied slot: between updates; in an emptied one (size 0, conf 0, class 9): empty
+        assertEquals(RoadDecode.POSITION_BETWEEN_UPDATES, decode(slot(long = "0.0", lat = "0.0", width = "1.0", length = "4.4", conf = "1")).reason)
+        assertEquals(RoadDecode.EMPTY_MARKER, decode(slot(long = "0.0", lat = "0.0", width = "0.0", length = "0.0", conf = "0", cls = "9")).reason)
+        // a real 0: the lateral of a car that was already near our centre line, the distance of one passing beside us
+        assertNotNull(RoadDecode.decodeObject(s1, slot(long = "46.0", lat = "0.0"), 1_300, RoadDecode.Last(45f, 1_000, 0.3f, 1_000)).obj)
+        assertNotNull(RoadDecode.decodeObject(s1, slot(long = "0.0", lat = "3.4"), 1_300, RoadDecode.Last(1.2f, 1_000, 3.4f, 1_000)).obj)
+    }
+
+    /** A held axis is only held for a moment: a distance that stays 0 for longer is not kept from a stale read forever. */
+    @Test fun aHeldAxisExpires() {
+        val m = slot(long = "0.0", lat = "3.0", width = "1.0", length = "4.4", conf = "1")
+        val last = RoadDecode.Last(26f, 1_000, 3.1f, 2_900)
+        assertNotNull(RoadDecode.decodeObject(s1, m, 1_000 + RoadDecode.AXIS_HOLD_MAX_MS, last).obj)
+        val d = RoadDecode.decodeObject(s1, m, 1_001 + RoadDecode.AXIS_HOLD_MAX_MS, last)
         assertNull(d.obj)
         assertEquals(RoadDecode.POSITION_BETWEEN_UPDATES, d.reason)
-        assertFalse(d.hardReject)                                  // the slot still holds it: keep polling it closely
-        // the lateral reads 0 while the object was 4 m to the side: not a jump into our lane
-        val d2 = RoadDecode.decodeObject(s1, slot(long = "46.0", lat = "0.0", width = "1.0", length = "4.4", conf = "1"),
-            longAtMs = 1_300, latAtMs = 1_000, prevLongM = 45f, prevLatM = 4f)
-        assertEquals(RoadDecode.POSITION_BETWEEN_UPDATES, d2.reason)
-        // both 0 in an occupied slot: between updates too; in an emptied one (size 0, conf 0): an empty slot
-        assertEquals(RoadDecode.POSITION_BETWEEN_UPDATES, decode(slot(long = "0.0", lat = "0.0", width = "1.0", length = "4.4", conf = "1")).reason)
-        assertEquals("all zero (empty slot)", decode(slot(long = "0.0", lat = "0.0", width = "0.0", length = "0.0", conf = "0", cls = "9")).reason)
-        // a real 0: the lateral of a car that was already near our centre line, the distance of one passing beside us
-        assertNotNull(RoadDecode.decodeObject(s1, slot(long = "46.0", lat = "0.0"), 1_300, 1_000, prevLongM = 45f, prevLatM = 0.3f).obj)
-        assertNotNull(RoadDecode.decodeObject(s1, slot(long = "0.0", lat = "3.4"), 1_000, 1_300, prevLongM = 1.2f, prevLatM = 3.4f).obj)
+    }
+
+    /** The owner's "car directly ahead not shown": a lead car whose lateral reads exactly 0 is drawn, first read or not. */
+    @Test fun aCarStraightAheadWithLateralZeroIsDrawn() {
+        val o = decode(slot(long = "18.0", lat = "0.0", width = "1.0", length = "4.4", conf = "1", cls = "0", id = "12")).obj!!
+        assertEquals(18f, o.longM, 0f)
+        assertEquals(0f, o.latM, 0f)
+        assertNull(decode(slot(long = "18.0", lat = "0.0")).reason)
+        assertFalse(decode(slot(long = "18.0", lat = "0.0")).hardReject)
+        // and one level with us in the next lane (distance 0)
+        assertEquals(0f, decode(slot(long = "0.0", lat = "3.5", length = "4.4")).obj!!.longM, 0f)
+    }
+
+    /** An emptied slot can read class 9 with its last position still there: nothing is drawn from it. */
+    @Test fun classNineWithNoSizeIsAnEmptySlot() {
+        val d = decode(slot(long = "31.0", lat = "2.0", width = "0.0", length = "0.0", conf = "0", cls = "9", id = "0"))
+        assertNull(d.obj)
+        assertEquals(RoadDecode.EMPTY_MARKER, d.reason)
+        assertFalse(RoadDecode.slotOccupied(s1, slot(long = "0.0", lat = "0.0", width = "0.0", length = "0.0", conf = "0", cls = "9", id = "4")))
+        // class 9 with a size is not the empty marker (unverified code): by its size
+        assertNotNull(decode(slot(cls = "9", length = "4.4")).obj)
+        assertEquals("empty", RoadDecode.describe(s1.classification.name, "9"))
+        // a known id alone says the slot holds something (its position may read 0 between updates)
+        assertTrue(RoadDecode.slotOccupied(s1, slot(long = "0.0", lat = "0.0", width = "0.0", length = "0.0", conf = "0", cls = "0", id = "4")))
     }
 
     @Test fun zeroIsDropoutRule() {
@@ -132,10 +172,10 @@ class RoadDecodeTest {
         assertFalse(RoadDecode.zeroIsDropout(0.1f, 26f, RoadDecode.ZERO_REAL_LONG_M))
     }
 
-    @Test fun confidence() {
-        assertNull(decode(slot(conf = "20")).obj)                 // 20 %
-        assertEquals("low confidence (20%)", decode(slot(conf = "20")).reason)
-        assertNotNull(decode(slot(conf = "40")).obj)
+    @Test fun confidenceIsDisplayOnly() {
+        // never a veto (its scale is unverified; Fisker's own view never reads it)
+        for (c in listOf("1", "8", "20", "39", "40", "63", "255")) assertNotNull("conf $c", decode(slot(conf = c)).obj)
+        assertEquals(20, decode(slot(conf = "20")).obj!!.conf)
         assertNotNull(decode(slot(conf = null)).obj)              // not read: no veto
         assertNotNull(decode(slot(conf = "0")).obj)               // 0: not given
         assertEquals(100, RoadDecode.confPct(7))                  // a small scale: 0..7
@@ -253,20 +293,13 @@ class RoadDecodeTest {
         assertEquals("", RoadDecode.describe(s1.longDist.name, null))
     }
 
-    // ---- positions read at different moments ----
+    // ---- one snapshot per slot ----
 
-    @Test fun distanceGoingZeroWhileTheLateralIsStaleIsAnEmptiedSlot() {
-        // a former lead car: its old lateral (0.2) is still fresh, the distance already reads 0
-        val m = slot(long = "0.0", lat = "0.2")
-        val d = RoadDecode.decodeObject(s1, m, longAtMs = 2_000, latAtMs = 1_600)
-        assertNull(d.obj)
-        assertTrue(d.reason!!.startsWith("slot emptied"))
-        // the other way round too
-        val d2 = RoadDecode.decodeObject(s1, slot(long = "25.0", lat = "0.0"), longAtMs = 1_000, latAtMs = 1_300)
-        assertNull(d2.obj)
-        assertTrue(d2.reason!!.startsWith("slot emptied"))
-        // a real lateral of 0 read before the distance is a car right ahead
-        assertNotNull(RoadDecode.decodeObject(s1, slot(long = "25.0", lat = "0.0"), longAtMs = 1_300, latAtMs = 1_000).obj)
+    @Test fun bothAxesComeFromTheSnapshotTime() {
+        val o = RoadDecode.decodeObject(s1, slot(), 10_000).obj!!
+        assertEquals(10_000L, o.longAtMs)
+        assertEquals(10_000L, o.latAtMs)
+        assertEquals(10_000L, o.lastSeenMs)
     }
 
     @Test fun nothingOverlapsOurOwnCar() {
@@ -276,23 +309,6 @@ class RoadDecodeTest {
         assertTrue(d.hardReject)
         // right beside us, in the next lane: fine
         assertNotNull(decode(slot(long = "1.0", lat = "3.4")).obj)
-    }
-
-    @Test fun positionsReadFarApartArentPaired() {
-        val d = RoadDecode.decodeObject(s1, slot(), longAtMs = 10_000, latAtMs = 4_000, maxSkewMs = 2_000)
-        assertNull(d.obj)
-        assertFalse(d.hardReject)                                  // "no …": soft, read again
-        val ok = RoadDecode.decodeObject(s1, slot(), longAtMs = 10_000, latAtMs = 9_100, maxSkewMs = 2_000).obj!!
-        assertEquals(10_000L, ok.longAtMs)
-        assertEquals(9_100L, ok.latAtMs)
-        assertEquals(10_000L, ok.lastSeenMs)
-    }
-
-    @Test fun aHeldAxisKeepsItsLastValueUntilTheSignIsReadAgain() {
-        // passing us: the distance is small again but the sign still says "ahead" from before the crossing
-        val d = RoadDecode.decodeObject(s1, slot(long = "3.0", lat = "3.5"), 1_000, 1_000, holdLongM = -1.0f).obj!!
-        assertEquals(-1.0f, d.longM, 0f)
-        assertEquals(3.5f, d.latM, 1e-4f)
     }
 
     // ---- the honest status, the cruise's targets and state ----

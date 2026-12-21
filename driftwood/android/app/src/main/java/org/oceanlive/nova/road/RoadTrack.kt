@@ -7,17 +7,21 @@ import kotlin.math.roundToInt
  * The Road view's tracking rules (pure, unit-tested: RoadTrackTest), used by [RoadSmoother]: which new position samples
  * are believable, and which lane an object is drawn in.
  *
- * Seen on the car 2026-12-18: positions drop to 0 between updates and real lateral readings scatter (2..8 m) for one
- * object, so a drawn object (a) moves only on believable samples, (b) is drawn at a lane centre, changing lanes only
- * when the readings agree for a while.
+ * Seen on the car 2026-12-18: positions drop to 0 between updates and lateral readings scattered (2..8 m) for one
+ * object (then partly because one slot's fields were read seconds apart and could belong to different objects; now
+ * they come from one snapshot, RoadSnapshot), so a drawn object (a) moves only on believable samples, (b) is drawn at
+ * a lane centre, changing lanes only when the readings agree for a while.
  */
 object RoadTrack {
     // ---- plausible motion between two real samples of one object ----
 
     /** Faster than this sideways (relative to us) is not one object moving: a jump. */
     const val MAX_LAT_SPEED_MPS = 3f
-    /** Faster than this along the road (relative to us: 144 km/h) is not one object moving: a jump. */
-    const val MAX_LONG_SPEED_MPS = 40f
+    /**
+     * Faster than this along the road (relative to us: 252 km/h) is not one object moving: a jump. Oncoming traffic
+     * closes at our speed plus its own (two cars at 110 km/h: 61 m/s), so this must be well above 40 m/s.
+     */
+    const val MAX_LONG_SPEED_MPS = 70f
     /** Read noise allowed on top of the motion (so two reads close together don't count as a jump). */
     const val LAT_NOISE_M = 0.5f
     const val LONG_NOISE_M = 2f
@@ -164,7 +168,8 @@ object RoadTrack {
     // ---- roadside clutter (stationary objects off the road) ----
     //
     // Seen on the car 2026-12-18 (in town, at night, cruise off): driver assist forwarded a fire hydrant at the roadside
-    // and it was drawn as a car, while oncoming traffic is not forwarded at all. An object standing still on the ground
+    // and it was drawn as a car, while oncoming traffic was not seen at all (then read one property at a time, every
+    // few seconds: an oncoming car may simply never have been read twice; with snapshots this needs checking again). An object standing still on the ground
     // (our speed plus its filtered relative speed is about 0) while we drive, and off the road (beyond the next lanes,
     // or beyond a solid right edge line), is roadside clutter: it is not drawn. A stopped car in a lane still is.
 
@@ -227,12 +232,21 @@ object RoadTrack {
     }
 
     /**
-     * Whether an object is drawn as roadside clutter and so hidden: our speed known, off the road ([roadside]), and
-     * standing ([Still.on]), or not yet [Still.decided] while we drive (so it doesn't flash up as a car first).
+     * An object off the road whose standing/moving isn't [Still.decided] yet is hidden at most this long after its track
+     * started (so a hydrant doesn't flash up as a car first); after that it is drawn until it is known to stand. Before,
+     * it stayed hidden until decided, which with slow reads took the whole short life of a car two lanes over or
+     * oncoming, and the screen then said no vehicles were reported at all.
      */
-    fun hideAsClutter(egoMps: Float?, isRoadside: Boolean, still: Still): Boolean {
+    const val UNDECIDED_HIDE_MS = 2_000L
+
+    /**
+     * Whether an object is drawn as roadside clutter and so hidden: our speed known, off the road ([roadside]), and
+     * standing ([Still.on]), or not yet [Still.decided] while we drive and its track is younger than
+     * [UNDECIDED_HIDE_MS] ([trackAgeMs]).
+     */
+    fun hideAsClutter(egoMps: Float?, isRoadside: Boolean, still: Still, trackAgeMs: Long = 0L): Boolean {
         if (egoMps == null || !egoMps.isFinite() || !isRoadside) return false
-        return still.on || (egoMps >= EGO_MOVING_MPS && !still.decided)
+        return still.on || (egoMps >= EGO_MOVING_MPS && !still.decided && trackAgeMs < UNDECIDED_HIDE_MS)
     }
 
     /**

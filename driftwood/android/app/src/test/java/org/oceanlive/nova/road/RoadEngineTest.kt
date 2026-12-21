@@ -10,6 +10,9 @@ import org.oceanlive.nova.icc.VhalBridge
 import org.oceanlive.nova.icc.VhalProps
 
 class RoadEngineTest {
+    /** The Road view's share of the bridge's ~20 connections a second (as before the snapshots). */
+    private val MAX_CONNECTIONS_PER_SEC = 12
+
     /** A fake car and clock around one engine; [step] runs the engine's loop body by hand. */
     private class Rig(
         var up: Boolean = true,
@@ -21,10 +24,15 @@ class RoadEngineTest {
         val car = HashMap<String, String>()
         val reads = ArrayList<Pair<Long, String>>()
         var launched: Runnable? = null
+        /** When each connection (one batch of GET lines) was made. */
+        val conns = ArrayList<Long>()
+        private val readOne: (VhalProps.Prop) -> VhalBridge.Result =
+            readOverride ?: { p -> reads += clock to p.name; VhalBridge.Result.Ok(car[p.name] ?: if (p.t == "F") "0.0" else "0") }
         val engine = RoadData.Engine(
-            read = readOverride ?: { p -> reads += clock to p.name; VhalBridge.Result.Ok(car[p.name] ?: if (p.t == "F") "0.0" else "0") },
+            read = readOne,
             available = { up }, now = { clock }, launch = { launched = it }, sleep = { clock += it },
             carOn = { on }, speedKmh = { speed },
+            readBatch = { ps -> conns += clock; assertTrue(ps.size <= VhalBridge.ADAS_MAX_BATCH); ps.map(readOne) },
         )
 
         fun runFor(ms: Long) {
@@ -106,12 +114,19 @@ class RoadEngineTest {
         r.engine.debug = true
         r.engine.subscribe()
         r.runFor(30_000)
-        val t = r.reads.map { it.first }
+        assertConnectionBudget(r.conns)
+        assertEquals(8, r.engine.scene.value.objects.size)
+        // every slot's position is read in every snapshot, 4 times a second, however many objects there are
+        val longReads = r.reads.filter { it.second == RoadProps.slot(8).longDist.name }.map { it.first }
+        assertTrue(longReads.zipWithNext { a, b -> b - a }.all { it <= RoadSnapshot.SNAPSHOT_MS })
+    }
+
+    private fun assertConnectionBudget(t: List<Long>) {
+        assertTrue(t.size > 20)
         for (i in t.indices) {
             val inWindow = t.subList(i, t.size).takeWhile { it < t[i] + 1000 }.size
-            assertTrue("$inWindow reads in a second", inWindow <= RoadScheduler.DEFAULT_BUDGET)
+            assertTrue("$inWindow connections in a second", inWindow <= MAX_CONNECTIONS_PER_SEC)
         }
-        assertEquals(8, r.engine.scene.value.objects.size)
     }
 
     @Test fun errorsDontCrashAndTheLastValueIsKeptForAWhile() {
@@ -177,7 +192,8 @@ class RoadEngineTest {
         VhalBridge.sleep = { clock += it }
         VhalBridge.transport = VhalBridge.Transport { line -> sent += line; if (line.startsWith("GETF")) "OK 12.5" else "OK 1" }
         val e = RoadData.Engine(read = { VhalBridge.readAdasView(it) }, available = { VhalBridge.available() }, now = { clock },
-            launch = { }, sleep = { clock += it }, carOn = { true }, speedKmh = { 50.0 })
+            launch = { }, sleep = { clock += it }, carOn = { true }, speedKmh = { 50.0 },
+            readBatch = { VhalBridge.readAdasViewBatch(it) })
         e.debug = true
         e.subscribe()
         val end = clock + 20_000
@@ -246,8 +262,7 @@ class RoadEngineTest {
             r.clock += r.engine.step().coerceAtLeast(1)
             assertEquals("at ${r.clock}", (1..8).toList(), r.engine.scene.value.objects.map { it.slot }.sorted())
         }
-        val t = r.reads.map { it.first }
-        for (i in t.indices) assertTrue(t.subList(i, t.size).takeWhile { it < t[i] + 1000 }.size <= RoadScheduler.DEFAULT_BUDGET)
+        assertConnectionBudget(r.conns)
     }
 
     /** A car passing us in the next lane (+12 m to -12 m): it never bounces back to the mirrored side. */
@@ -269,7 +284,7 @@ class RoadEngineTest {
             seen++
             assertTrue("drawn ${o.longM} vs ${truth(r.clock)}", kotlin.math.abs(o.longM - truth(r.clock)) < 3.0f)
         }
-        assertTrue("seen $seen", seen > 40)
+        assertTrue("seen $seen", seen > 20)                     // one step per snapshot (4 a second)
     }
 
     /** The lead car leaves its slot: the distance reads 0 while its old lateral is still fresh. No box on our car. */
@@ -410,7 +425,7 @@ class RoadEngineTest {
                 assertEquals("lat at ${r.clock}", 3.4f, o.latM, 0.01f)
             }
         }
-        assertTrue(k > 100)
+        assertTrue("$k", k > 60)                               // one step per snapshot (4 a second)
     }
 
     /** Only a position reading 0 between updates is held: any other rejection (here: out of range) clears the slot. */
