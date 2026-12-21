@@ -59,6 +59,14 @@
  *             per ~190 km of route (speed limits; Valhalla's default trace limit is 200 km; off with
  *             MAPS_SPEED_LIMITS "false"). Our own Valhalla wants the X-Routing-Key header: set the secret ROUTING_KEY.
  *             It is never sent to the public FOSSGIS host, and with ROUTING_KEY_HOST set only to that host.
+ *             Coverage: ROUTING_COVERAGE lists the boxes our graph has roads in. A route with any point outside them
+ *             goes to ROUTING_FALLBACK_URL (default the public FOSSGIS server; "false": none) without asking ours, and
+ *             a route inside falls back to it when ours fails (5xx, timeout, error 171 "no road near this point",
+ *             e.g. during the weekly graph swap). That request's /trace_attributes and /height go to the same server.
+ *             On the public server: at most 1 request/s (enforced even if ROUTING_MIN_INTERVAL_MS is lower),
+ *             ROUTING_PUBLIC_DAILY (1500) calls a day for all cars, no speed limits (they'd cost a call per ~190 km),
+ *             elevation from Open-Meteo, routes cached as usual. A stopgap for a few cars (Europe today), not a launch
+ *             plan: hardware/valhalla/README.md says how to add Europe to our own graph.
  *   Search    GEOCODE_URL (default https://nominatim.openstreetmap.org: max 1 request/s, cache results, no
  *             search-as-you-type, no systematic or periodic lookups). Nova must call /geocode and /reverse only on a
  *             driver action (pressing search, tapping the map), never on a timer while driving.
@@ -79,7 +87,10 @@
  *             400 points), "valhalla" (our own server's /height, needs BUILD_ELEVATION in the kit) or "false".
  *   Own tiles {ROUTING_URL}/tiles/na.pmtiles on our routing server (hardware/valhalla/tiles.sh): North America from
  *             Protomaps' OpenStreetMap build, read with Range requests and cached at the edge (maptiles.ts). The style
- *             list puts the Ocean Live style first while it answers (OWN_TILES "auto"; "true" / "false" to force).
+ *             list puts the Ocean Live style first while it answers (OWN_TILES "auto"; "true" / "false" to force),
+ *             and only for clients inside OWN_TILES_COVERAGE: by the car's near=lat,lon (about 1 degree), else by its
+ *             IP's country. Tiles from z6 up wholly outside the coverage answer 422 (an error, not an empty tile), so
+ *             a car on our style there switches to OpenFreeMap.
  *   Tiles     TILES_URL (default OpenFreeMap), the fallback. Its terms forbid collecting data in automated ways, so this server does
  *             not proxy tiles: /api/maps/tiles returns the style URLs, which the car loads straight from OpenFreeMap's
  *             CDN (no key, no limit for normal map use). Offline downloads: at most 3000 tiles / 50 MB each, at most 4
@@ -161,6 +172,22 @@ export interface MapsEnv {
   ROUTING_KEY?: string;
   /** Optional: the only host ROUTING_KEY is sent to (e.g. routing.oceanlive.org). */
   ROUTING_KEY_HOST?: string;
+  /**
+   * Where ROUTING_URL's graph has roads: boxes "south,west,north,east" separated by ";" (hardware/valhalla/README.md).
+   * A route with any point outside them goes straight to ROUTING_FALLBACK_URL. Unset or "*": everywhere.
+   */
+  ROUTING_COVERAGE?: string;
+  /**
+   * The router used outside ROUTING_COVERAGE, and when ROUTING_URL fails (5xx, timeout, or "no road here"). Default
+   * the public FOSSGIS server (1 request/s, fair use: a stopgap for a few cars). "false": none.
+   */
+  ROUTING_FALLBACK_URL?: string;
+  /** Secret: X-Routing-Key for ROUTING_FALLBACK_URL when that is a server of our own (sent only to its host). */
+  ROUTING_FALLBACK_KEY?: string;
+  /** Calls to the public FOSSGIS router per UTC day, all cars together (its fair-use policy). Default 1500. */
+  ROUTING_PUBLIC_DAILY?: string;
+  /** Where our own tile archive has tiles, boxes like ROUTING_COVERAGE. Default North America (tiles-region.geojson). */
+  OWN_TILES_COVERAGE?: string;
   GEOCODE_URL?: string;
   /** Comma-separated Overpass interpreter URLs, tried in order. */
   OVERPASS_URLS?: string;
@@ -482,7 +509,7 @@ export function hostOf(u: string): string {
   }
 }
 const routingInterval = (env: Env, url: string) =>
-  n(env.ROUTING_MIN_INTERVAL_MS, hostOf(url) === PUBLIC_ROUTING_HOST ? 1000 : 0);
+  hostOf(url) === PUBLIC_ROUTING_HOST ? Math.max(1000, n(env.ROUTING_MIN_INTERVAL_MS, 1000)) : n(env.ROUTING_MIN_INTERVAL_MS, 0);
 const geocodeInterval = (env: Env, url: string) =>
   n(env.GEOCODE_MIN_INTERVAL_MS, hostOf(url) === PUBLIC_GEOCODE_HOST ? 1100 : 0);
 
@@ -1019,6 +1046,19 @@ function sliceKeepingConflicts(list: RankedPlace[], limit: number): RankedPlace[
 }
 
 /**
+ * Nominatim /search parameters for a free-text search: the car's area (about 1 km rounding) only biases the search
+ * through a viewbox, first bounded, then a wide unbounded one; there is never a country filter, so a car anywhere
+ * (Europe included) searches its own area and the whole world after it.
+ */
+export function searchParams(q: string, near: LatLon | null, limit: number, lang: string) {
+  const from = near ? roundPoint(near, 1) : null;
+  const params: Record<string, string> = { q: normQuery(q), format: "jsonv2", limit: String(Math.max(limit, 8)), addressdetails: "1", "accept-language": lang };
+  const bounded: Record<string, string> = from ? { viewbox: viewbox(from, NEAR_BOX_KM), bounded: "1" } : {};
+  const wide: Record<string, string> = from ? { viewbox: viewbox(from, 400), bounded: "0" } : {};
+  return { from, params, bounded, wide };
+}
+
+/**
  * Plain place search (Nominatim's free-text search). With "near": first bounded to about NEAR_BOX_KM around the
  * car, and only if that finds nothing, anywhere (the car's area still preferred). Results nearest first, so a far
  * namesake never comes above a near match. Distances from the rounded point (the cache key's), so every car sharing
@@ -1031,10 +1071,7 @@ export async function search(env: Env, ctx: ExecutionContext, q: string, near: L
   return cached(env, ctx, keys.geocode(q, near, limit, lang), ttl, async () => {
     const coords = parseCoordinates(q);
     if (coords) return { results: [coordinateResult(coords, near)], attribution: ATTRIBUTION, mode: "address" as const };
-    const from = near ? roundPoint(near, 1) : null;
-    const params: Record<string, string> = { q: normQuery(q), format: "jsonv2", limit: String(Math.max(limit, 8)), addressdetails: "1", "accept-language": lang };
-    const bounded: Record<string, string> = from ? { viewbox: viewbox(from, NEAR_BOX_KM), bounded: "1" } : {};
-    const wide: Record<string, string> = from ? { viewbox: viewbox(from, 400), bounded: "0" } : {};
+    const { from, params, bounded, wide } = searchParams(q, near, limit, lang);
     const ask = async (text: string, area: Record<string, string>) => {
       const got = (await nominatim(env, "/search", { ...params, q: normQuery(text), ...area }, deadline)) as NominatimPlace[];
       return Array.isArray(got) ? got : [];
@@ -1665,13 +1702,92 @@ export function compactTrip(trip: ValhallaTrip | undefined, units: "km" | "mi"):
 export function routingHeaders(env: Env, root: string): Record<string, string> {
   const h: Record<string, string> = { "Content-Type": "application/json" };
   const host = hostOf(root);
+  if (!host || host === PUBLIC_ROUTING_HOST) return h;
+  // a second server of our own as the fallback (e.g. Europe) has its own key
+  const fb = (env.ROUTING_FALLBACK_URL ?? "").trim();
+  if (env.ROUTING_FALLBACK_KEY && fb && fb !== "false" && hostOf(fb) === host) {
+    h["X-Routing-Key"] = env.ROUTING_FALLBACK_KEY;
+    return h;
+  }
   const only = (env.ROUTING_KEY_HOST ?? "").trim().toLowerCase();
-  if (env.ROUTING_KEY && host && host !== PUBLIC_ROUTING_HOST && (!only || only === host)) h["X-Routing-Key"] = env.ROUTING_KEY;
+  if (env.ROUTING_KEY && (!only || only === host)) h["X-Routing-Key"] = env.ROUTING_KEY;
   return h;
 }
 
-async function valhalla(env: Env, path: string, body: unknown, deadline: Deadline): Promise<{ status: number; data: any }> {
-  const root = base(env.ROUTING_URL, DEFAULTS.ROUTING_URL);
+// ── Routing coverage ─────────────────────────────────────────────
+
+/** A box: [south, west, north, east] in degrees. west > east crosses the antimeridian. */
+export type BBox = [number, number, number, number];
+
+/** North America as our routing server and tile archive have it (tiles-region.geojson; north-america-latest.osm.pbf). */
+export const NA_COVERAGE = "14.4,-141.1,83.2,-52.5;51.0,-179.2,71.6,-129.9;18.8,-160.6,22.4,-154.7;17.6,-67.4,18.6,-64.5";
+
+/**
+ * Parses "south,west,north,east;..." (spaces allowed). null: everywhere ("*", or nothing given). Bad boxes are
+ * dropped; when none is left the answer is [] (nowhere), so a typo never sends EU cars to a NA-only server.
+ */
+export function parseCoverage(v: string | undefined): BBox[] | null {
+  const s = (v ?? "").trim();
+  if (!s || s === "*") return null;
+  const out: BBox[] = [];
+  for (const part of s.split(";")) {
+    const xs = part.split(",").map((x) => Number(x.trim()));
+    if (xs.length !== 4 || xs.some((x) => !Number.isFinite(x))) continue;
+    const [south, west, north, east] = xs;
+    if (south < -90 || north > 90 || south > north || Math.abs(west) > 180 || Math.abs(east) > 180) continue;
+    out.push([south, west, north, east]);
+  }
+  return out;
+}
+
+export function inBox(b: BBox, p: LatLon): boolean {
+  const [south, west, north, east] = b;
+  if (p.lat < south || p.lat > north) return false;
+  return west <= east ? p.lon >= west && p.lon <= east : p.lon >= west || p.lon <= east;
+}
+
+/** Inside the coverage (null: everywhere). */
+export function covered(cov: BBox[] | null, p: LatLon): boolean {
+  return cov === null || cov.some((b) => inBox(b, p));
+}
+
+/** Whether a box overlaps any box of the coverage (null: everywhere). Antimeridian boxes are split first. */
+export function overlapsCoverage(cov: BBox[] | null, b: BBox): boolean {
+  if (cov === null) return true;
+  const split = (x: BBox): BBox[] => (x[1] <= x[3] ? [x] : [[x[0], x[1], x[2], 180], [x[0], -180, x[2], x[3]]]);
+  return split(b).some((x) => cov.flatMap(split).some((c) => x[0] <= c[2] && x[2] >= c[0] && x[1] <= c[3] && x[3] >= c[1]));
+}
+
+/**
+ * Which router a request uses: primary first, then fallback when the primary fails (5xx, timeout, no road near a
+ * point). A point outside ROUTING_COVERAGE sends the whole request to the fallback at once (no wasted call); the
+ * same backend then serves that request's /trace_attributes and /height.
+ */
+export function chooseRouting(env: MapsEnv, points: LatLon[]): { primary: string; fallback: string | null; outside: boolean } {
+  const own = base(env.ROUTING_URL, DEFAULTS.ROUTING_URL);
+  const fbRaw = (env.ROUTING_FALLBACK_URL ?? "").trim();
+  let fallback: string | null = fbRaw === "false" || fbRaw === "off" ? null : base(fbRaw || undefined, DEFAULTS.ROUTING_URL);
+  if (fallback && hostOf(fallback) === hostOf(own)) fallback = null;
+  const cov = parseCoverage(env.ROUTING_COVERAGE);
+  const outside = !points.every((p) => covered(cov, p));
+  if (outside && fallback) return { primary: fallback, fallback: null, outside };
+  return { primary: own, fallback, outside };
+}
+
+export const isPublicRouter = (root: string) => hostOf(root) === PUBLIC_ROUTING_HOST;
+
+/** One call to the public router, counted against ROUTING_PUBLIC_DAILY (all cars, per UTC day). */
+async function publicRoutingBudget(env: Env): Promise<boolean> {
+  const now = Date.now();
+  const { day, toMidnight } = dayInfo(now);
+  return (await bumpCapped(env.DB, [{ key: `maps:d:pubroute:${day}`, windowMs: toMidnight, cap: n(env.ROUTING_PUBLIC_DAILY, 1500) }], now)) < 0;
+}
+
+async function valhalla(env: Env, path: string, body: unknown, deadline: Deadline, rootIn?: string): Promise<{ status: number; data: any }> {
+  const root = rootIn ?? base(env.ROUTING_URL, DEFAULTS.ROUTING_URL);
+  if (isPublicRouter(root) && !(await publicRoutingBudget(env))) {
+    throw new HttpError(503, "The map service is busy today. Try again later.", { code: "busy" }, { "Retry-After": "3600" });
+  }
   await gate(env, `routing:${hostOf(root)}`, routingInterval(env, root), deadline);
   const res = await upstream(`${root}${path}`, { method: "POST", body: JSON.stringify(body), headers: routingHeaders(env, root), timeoutMs: 20_000, deadline });
   const data = await res.json().catch(() => null);
@@ -1707,7 +1823,7 @@ type SpeedLimit = { km_from_start: number; kmh: number | null | "none" };
  * /trace_attributes call per piece of the route. partial: some pieces failed or weren't asked (time ran out); their
  * stretch reads as unknown. null when no piece worked.
  */
-async function speedLimits(env: Env, points: LatLon[], deadline: Deadline): Promise<{ limits: SpeedLimit[]; speeds: SpeedStep[]; partial: boolean } | null> {
+async function speedLimits(env: Env, points: LatLon[], deadline: Deadline, root?: string): Promise<{ limits: SpeedLimit[]; speeds: SpeedStep[]; partial: boolean } | null> {
   const cum = cumulativeKm(points);
   const pieces = traceChunks(points);
   const out: SpeedLimit[] = [];
@@ -1734,7 +1850,7 @@ async function speedLimits(env: Env, points: LatLon[], deadline: Deadline): Prom
         costing: "auto",
         units: "kilometers",
         filters: { attributes: ["edge.speed_limit", "edge.speed", "edge.length"], action: "include" },
-      }, deadline);
+      }, deadline, root);
       if (status !== 200 || !Array.isArray(data?.edges)) throw new Error("trace");
       let km = cum[s];
       for (const edge of data.edges as { speed_limit?: unknown; speed?: unknown; length?: unknown }[]) {
@@ -1754,9 +1870,14 @@ async function speedLimits(env: Env, points: LatLon[], deadline: Deadline): Prom
   return worked ? { limits: out, speeds, partial } : null;
 }
 
-/** Elevation (m) every step_km along the line (MAPS_ELEVATION: Open-Meteo, our own Valhalla's /height, or off). */
-async function elevation(env: Env, points: LatLon[], deadline: Deadline): Promise<{ step_km: number; m: (number | null)[] } | null> {
-  const source = (env.MAPS_ELEVATION ?? "open-meteo").trim().toLowerCase();
+/**
+ * Elevation (m) every step_km along the line (MAPS_ELEVATION: Open-Meteo, our own Valhalla's /height, or off). root:
+ * the router that planned this route; when that is the public FOSSGIS server, Open-Meteo answers instead (our own
+ * server has no heights outside its graph, and the public one is kept to as few calls as possible).
+ */
+async function elevation(env: Env, points: LatLon[], deadline: Deadline, root?: string): Promise<{ step_km: number; m: (number | null)[] } | null> {
+  let source = (env.MAPS_ELEVATION ?? "open-meteo").trim().toLowerCase();
+  if (source === "valhalla" && root && isPublicRouter(root)) source = "open-meteo";
   if (points.length < 2 || source === "false" || source === "off") return null;
   const total = cumulativeKm(points).at(-1)!;
   const step = Math.max(1, Math.ceil(total / 400));
@@ -1764,7 +1885,7 @@ async function elevation(env: Env, points: LatLon[], deadline: Deadline): Promis
   const clean = (xs: unknown[]) => xs.map((x) => (x !== null && Number.isFinite(Number(x)) ? Math.round(Number(x)) : null));
   try {
     if (source === "valhalla") {
-      const { status, data } = await valhalla(env, "/height", { range: false, shape: samples.map((p) => ({ lat: round(p.lat, 5), lon: round(p.lon, 5) })) }, deadline);
+      const { status, data } = await valhalla(env, "/height", { range: false, shape: samples.map((p) => ({ lat: round(p.lat, 5), lon: round(p.lon, 5) })) }, deadline, root);
       if (status !== 200 || !Array.isArray(data?.height) || data.height.length !== samples.length) return null;
       return { step_km: step, m: clean(data.height) };
     }
@@ -1792,12 +1913,68 @@ async function elevation(env: Env, points: LatLon[], deadline: Deadline): Promis
 /** Valhalla's "there is no route" errors (others, like limits exceeded, are a bad request, not a missing road). */
 const NO_ROUTE_CODES = new Set([170, 171, 442, 443]);
 
+/** Whether a /route answer from the primary should be asked again of the fallback router. */
+export function shouldFallBack(status: number, data: unknown): boolean {
+  if (status >= 500 || status === 429) return true;
+  const code = Number((data as { error_code?: unknown } | null)?.error_code);
+  // 171 "no suitable edges near location": a point off our graph (another continent, the edge of the extract)
+  return status === 400 && (code === 171 || code === 170);
+}
+
+/** /route on the plan's primary router, then on its fallback when that fails; says which router answered. */
+async function routeCall(env: Env, plan: ReturnType<typeof chooseRouting>, deadline: Deadline, body: unknown): Promise<{ status: number; data: any; root: string }> {
+  let first: { status: number; data: any } | null = null;
+  let err: unknown = null;
+  try {
+    first = await valhalla(env, "/route", body, deadline, plan.primary);
+  } catch (e) {
+    if (!(e instanceof HttpError) || e.status < 500) throw e;
+    err = e;
+  }
+  if (first && !shouldFallBack(first.status, first.data)) return { ...first, root: plan.primary };
+  if (plan.fallback && deadline.left() > 3000) {
+    try {
+      const second = await valhalla(env, "/route", body, deadline, plan.fallback);
+      // the fallback's own "no route" is the answer; its outage isn't, when the primary said something better
+      if (!(second.status >= 500 && first)) return { ...second, root: plan.fallback };
+    } catch (e) {
+      if (!first) throw e;
+    }
+  }
+  if (first) return { ...first, root: plan.primary };
+  throw err;
+}
+
+/**
+ * Valhalla's narration locales (valhalla/locales). A car's "de-AT" or "fr-BE" isn't among them and Valhalla would
+ * fall back to English, so each language maps to its closest one.
+ */
+const VALHALLA_LOCALES = [
+  "bg-BG", "ca-ES", "cs-CZ", "da-DK", "de-DE", "el-GR", "en-GB", "en-US", "es-ES", "et-EE", "fi-FI", "fr-FR", "hi-IN",
+  "hu-HU", "it-IT", "ja-JP", "nb-NO", "nl-NL", "pl-PL", "pt-BR", "pt-PT", "ro-RO", "ru-RU", "sk-SK", "sl-SI", "sv-SE",
+  "tr-TR", "uk-UA",
+];
+const LANGUAGE_DEFAULT: Record<string, string> = { en: "en-US", pt: "pt-PT", no: "nb-NO", nn: "nb-NO", nb: "nb-NO" };
+export function valhallaLocale(tag: string): string {
+  const [lang0, ...rest] = tag.split("-");
+  const lang = lang0.toLowerCase();
+  const region = rest.find((r) => /^[A-Za-z]{2}$/.test(r))?.toUpperCase();
+  if (region) {
+    const exact = VALHALLA_LOCALES.find((l) => l === `${lang}-${region}`);
+    if (exact) return exact;
+    // English outside the US (en-IE, en-AU, en-IN...) reads British; Portuguese in Brazil only for BR
+    if (lang === "en" && region !== "US") return "en-GB";
+  }
+  if (LANGUAGE_DEFAULT[lang]) return LANGUAGE_DEFAULT[lang];
+  return VALHALLA_LOCALES.find((l) => l.startsWith(`${lang}-`)) ?? "en-US";
+}
+
 export async function route(env: Env, ctx: ExecutionContext, body: Record<string, unknown>, deadline: Deadline, countSearch: () => Promise<void>) {
   const from = roundPoint(latLon(body.from, "from"));
   const toRaw = body.to as Record<string, unknown> | undefined;
   const units: "km" | "mi" = body.units === "mi" ? "mi" : body.units === undefined || body.units === "km" ? "km" : bad('units is "km" or "mi".');
   if (body.costing !== undefined && body.costing !== "auto") bad('costing is "auto".');
-  const lang = locale(body.locale);
+  const lang = valhallaLocale(locale(body.locale));
   const alternates = body.alternates === undefined ? 0 : Number(body.alternates);
   if (!Number.isInteger(alternates) || alternates < 0 || alternates > 2) bad("alternates is 0, 1 or 2.");
   const profile: RouteProfile =
@@ -1829,12 +2006,15 @@ export async function route(env: Env, ctx: ExecutionContext, body: Record<string
   const speed = env.MAPS_SPEED_LIMITS !== "false";
   const ttl = n(env.ROUTE_CACHE_SECONDS, 900);
   const key = keys.route({ from, to, via, units, locale: lang, alternates, speed, heading, profile });
-  const degraded = (d: { speed_limits: unknown; speed_limits_partial: boolean; elevation: unknown; alternates: { elevation: unknown }[] }) =>
-    (speed && (d.speed_limits === null || d.speed_limits_partial)) || d.elevation === null || d.alternates.some((a) => a.elevation === null);
+  const plan = chooseRouting(env, [from, ...via, to]);
+  // speed limits are skipped only when the public router answered (a fallback server of our own still has them)
+  const skipsSpeed = (d: { routing: string }) => d.routing === "fallback" && isPublicRouter(plan.fallback ?? plan.primary);
+  const degraded = (d: { speed_limits: unknown; speed_limits_partial: boolean; elevation: unknown; alternates: { elevation: unknown }[]; routing: string }) =>
+    (speed && !skipsSpeed(d) && (d.speed_limits === null || d.speed_limits_partial)) || d.elevation === null || d.alternates.some((a) => a.elevation === null);
   const got = await cached(env, ctx, key, ttl, async () => {
     const start: Record<string, unknown> = { lat: from.lat, lon: from.lon, type: "break" };
     if (heading !== null) Object.assign(start, { heading, heading_tolerance: 45 });
-    const { status, data } = await valhalla(env, "/route", {
+    const { status, data, root } = await routeCall(env, plan, deadline, {
       locations: [start, ...via.map((p) => ({ lat: p.lat, lon: p.lon, type: "break" })), { lat: to.lat, lon: to.lon, type: "break" }],
       costing: "auto",
       ...(profile === "eco" ? { costing_options: { auto: { ...ECO_COSTING } } } : {}),
@@ -1843,7 +2023,9 @@ export async function route(env: Env, ctx: ExecutionContext, body: Record<string
       directions_type: "instructions",
       turn_lanes: true,
       ...(alternates > 0 && via.length === 0 ? { alternates } : {}),
-    }, deadline);
+    });
+    // "fallback": the fallback router answered (outside ROUTING_COVERAGE, or our own server failed)
+    const routing = root === base(env.ROUTING_URL, DEFAULTS.ROUTING_URL) ? "primary" : "fallback";
     if (status === 400 && data?.error_code !== undefined) {
       const detail = String(data.error ?? "");
       if (NO_ROUTE_CODES.has(Number(data.error_code))) {
@@ -1857,10 +2039,13 @@ export async function route(env: Env, ctx: ExecutionContext, body: Record<string
     const altTrips: CompactTrip[] = (Array.isArray(data.alternates) ? data.alternates : [])
       .map((a: { trip?: ValhallaTrip }) => compactTrip(a.trip, units))
       .filter((t: CompactTrip) => t.points.length >= 2);
+    // on the public router as the fallback speed limits are skipped (each costs another gated call there: a 1000 km trip would take
+    // ~15 s of its 1 request/s); the car then reads no limits, as with MAPS_SPEED_LIMITS "false"
+    const wantSpeed = speed && (routing === "primary" || !isPublicRouter(root));
     const [limits, elev, altElev] = await Promise.all([
-      speed ? speedLimits(env, main.points, deadline) : Promise.resolve(null),
-      elevation(env, main.points, deadline),
-      Promise.all(altTrips.map((t) => elevation(env, t.points, deadline))),
+      wantSpeed ? speedLimits(env, main.points, deadline, root) : Promise.resolve(null),
+      elevation(env, main.points, deadline, root),
+      Promise.all(altTrips.map((t) => elevation(env, t.points, deadline, root))),
     ]);
     // each candidate with what the car needs to score its energy: polyline, maneuvers, legs, elevation, speeds
     const alts = altTrips.map(({ points: _p, ...rest }, i) => ({ ...rest, speeds: maneuverSpeeds(rest.maneuvers), elevation: altElev[i] }));
@@ -1873,6 +2058,7 @@ export async function route(env: Env, ctx: ExecutionContext, body: Record<string
       speed_limits_partial: limits?.partial ?? false,
       elevation: elev, alternates: alts,
       ...(alternates > 0 && via.length > 0 ? { alternates_skipped: "via" } : {}),
+      routing,
       attribution: ATTRIBUTION,
     };
   }, (d) => (degraded(d) ? DEGRADED_TTL : ttl));
@@ -2368,23 +2554,55 @@ const ownTilesUrl = (env: Env) => `${siteRoot(env)}/api/maps/tiles/v1/{z}/{x}/{y
 const ownStyleVersion = (env: Env, name: StyleName) => styleVersion(name, ownTilesUrl(env));
 const styleUrl = (env: Env, name: StyleName) => `${siteRoot(env)}/api/maps/styles/${name}.json?v=${ownStyleVersion(env, name)}`;
 
+/** Where our archive has tiles: OWN_TILES_COVERAGE, default North America (tiles-region.geojson). */
+export const ownTilesCoverage = (env: MapsEnv) => parseCoverage(env.OWN_TILES_COVERAGE ?? NA_COVERAGE);
+
 /**
- * Where our archive has tiles (tiles-region.geojson): Canada, the USA (with Alaska and Hawaii), Puerto Rico, Mexico.
- * Elsewhere our map would be empty above the lowest zooms (tiles are 204), so cars there keep OpenFreeMap's worldwide
- * map. Unknown country (no cf, e.g. local tests) counts as inside.
+ * Countries inside the default archive (Canada, the USA with Alaska and Hawaii, Puerto Rico, Mexico), only for
+ * clients that don't say where they are. The IP's country is a weak hint (a roaming SIM or a VPN comes out in
+ * another country), so cars send near=lat,lon and that decides.
  */
 const OWN_TILES_COUNTRIES = new Set(["CA", "US", "MX", "PR"]);
-const inOwnRegion = (req: Request) => {
+
+/**
+ * Whether this client is where our archive has tiles. near=lat,lon (rounded by the client to about 1 degree) decides;
+ * without it, the IP's country, and only while OWN_TILES_COVERAGE is the default North America one. Unknown country
+ * (no cf, e.g. local tests) counts as inside. Elsewhere our map would be empty above the lowest zooms, so cars there
+ * keep OpenFreeMap's worldwide map.
+ */
+export function inOwnRegion(req: Request, env: MapsEnv): boolean {
+  const near = nearParam(new URL(req.url).searchParams.get("near"));
+  if (near) return covered(ownTilesCoverage(env), near);
+  if (env.OWN_TILES_COVERAGE && env.OWN_TILES_COVERAGE !== NA_COVERAGE) return true;
   const c = (req as Request & { cf?: { country?: unknown } }).cf?.country;
   return typeof c !== "string" || OWN_TILES_COUNTRIES.has(c.toUpperCase());
-};
+}
+
+/** "lat,lon" → a point, or null when missing or not a point. */
+export function nearParam(v: string | null): LatLon | null {
+  const m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(v ?? "");
+  if (!m) return null;
+  const lat = Number(m[1]);
+  const lon = Number(m[2]);
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+}
+
+/** A tile's box (web mercator z/x/y) as [south, west, north, east]. */
+export function tileBox(z: number, x: number, y: number): BBox {
+  const k = 2 ** z;
+  const lat = (yy: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * yy) / k))) * 180) / Math.PI;
+  return [lat(y + 1), (x / k) * 360 - 180, lat(y), ((x + 1) / k) * 360 - 180];
+}
+
+/** From this zoom on, a tile wholly outside OWN_TILES_COVERAGE is an error (not an empty tile): the car falls back. */
+export const OUTSIDE_MIN_ZOOM = 6;
 
 async function tilesInfo(req: Request, env: Env, ctx: ExecutionContext): Promise<{ data: Record<string, unknown>; ttl: number }> {
   const root = base(env.TILES_URL, DEFAULTS.TILES_URL);
   const ofm = { liberty: `${root}/styles/liberty`, bright: `${root}/styles/bright`, positron: `${root}/styles/positron` };
   const offline = { max_tiles: 3000, max_mb: 50, max_parallel: 4, user_started: true, user_agent: USER_AGENT };
   const d = ownArchive(env, ctx);
-  const here = inOwnRegion(req);
+  const here = inOwnRegion(req, env);
   if (here && (await ownTilesUp(env, d))) {
     const dark = styleUrl(env, "oceanlive-dark");
     return {
@@ -2460,6 +2678,11 @@ async function ownTilesRoute(req: Request, env: Env, ctx: ExecutionContext, path
       return new Response(body(JSON.stringify(tj)), {
         headers: { ...PUBLIC_HEADERS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=3600" },
       });
+    }
+    if (tile!.z >= OUTSIDE_MIN_ZOOM && !overlapsCoverage(ownTilesCoverage(env), tileBox(tile!.z, tile!.x, tile!.y))) {
+      // not 204/404 (MapLibre draws those as empty, no error): an error, so a car on our style here (its list read
+      // in another country) counts tile errors and switches to OpenFreeMap's worldwide map
+      return json({ error: "Our own map has no tiles here.", code: "outside_own_tiles" }, 422, { ...PUBLIC_HEADERS, "Cache-Control": "public, max-age=86400" });
     }
     const t = await readTile(d, tile!.z, tile!.x, tile!.y, limit);
     const headers = { ...PUBLIC_HEADERS, "Cache-Control": `public, max-age=${TILE_CLIENT_TTL}`, "X-Cache": t.hit ? "hit" : "miss" };
@@ -2546,7 +2769,8 @@ export async function handle(req: Request, env: Env, ctx: ExecutionContext, path
     if (path === "/api/maps/tiles" || path === "/api/maps/tiles/style") {
       if (req.method !== "GET" && req.method !== "HEAD") return json({ error: "Use GET." }, 405, { Allow: "GET, HEAD" });
       const info = await tilesInfo(req, env, ctx);
-      return json(info.data, 200, { "Cache-Control": `public, max-age=${info.ttl}` });
+      // private: the answer depends on where the client is (near=, or its IP's country), so shared caches mustn't keep it
+      return json(info.data, 200, { "Cache-Control": `private, max-age=${info.ttl}`, Vary: "CF-IPCountry" });
     }
     const own = await ownTilesRoute(req, env, ctx, path, now);
     if (own) return own;

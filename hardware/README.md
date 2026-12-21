@@ -217,7 +217,8 @@ action, never on a timer (Nominatim's policy).
   only when the edge cache misses). With own tiles off (`OWN_TILES` "false" or the public routing host) these paths
   and the styles answer 503, so a car still on a cached Ocean Live style switches to OpenFreeMap. Read with HTTP Range
   requests out of `{ROUTING_URL}/tiles/na.pmtiles` on our routing server (`valhalla/tiles.sh`, same `X-Routing-Key`),
-  then cached at Cloudflare's edge per tile; tiles outside the file are 204. `src/maptiles.ts`.
+  then cached at Cloudflare's edge per tile; tiles outside the file are 204, and from z6 up a tile wholly outside
+  `OWN_TILES_COVERAGE` is 422 (an error, so a car on our style there switches to OpenFreeMap). `src/maptiles.ts`.
 - `GET /api/maps/styles/oceanlive-dark.json` (and `oceanlive-light.json`) - the Ocean Live MapLibre style
   (`src/mapstyle.ts`): Protomaps basemap layers in Ocean Live colours, larger labels, wider main roads, no one-way
   arrows or house numbers, POIs only from z16. Fonts and shield icons from Protomaps' public assets. Attribution
@@ -232,6 +233,72 @@ Upstreams are vars in `wrangler.jsonc` (`ROUTING_URL`, `GEOCODE_URL`, `OVERPASS_
 For our own Valhalla (`valhalla/`) set the var `ROUTING_URL` to it (in `wrangler.jsonc`, not as a secret) and the
 secret `ROUTING_KEY` (`wrangler secret put ROUTING_KEY`); it is sent as `X-Routing-Key`, never to the public FOSSGIS
 server, and with the optional secret `ROUTING_KEY_HOST` only to that host.
+
+### Maps in Europe
+
+Works today without server work; the own-server upgrade below is optional (faster routes with speed limits, our own
+map style in Europe, no reliance on a public server's goodwill).
+
+What the gateway does now (`src/maps.ts`):
+- **Routing coverage is explicit.** `ROUTING_COVERAGE` (in `wrangler.jsonc`) lists the boxes our Valhalla graph has
+  roads in (`south,west,north,east;...`, North America today). A route with any point outside goes straight to
+  `ROUTING_FALLBACK_URL` (default the public FOSSGIS server `valhalla1.openstreetmap.de`); a route inside falls back
+  to it when ours fails (5xx, timeout, error 171 "no road near this point", e.g. during the weekly graph swap). The
+  answer's `routing` says which answered (`primary` / `fallback`).
+- **The public server's policy is kept:** 1 request/s across all Worker instances (even if `ROUTING_MIN_INTERVAL_MS`
+  is lower), at most `ROUTING_PUBLIC_DAILY` (1500) calls a day for all cars together, our `X-Routing-Key` never sent
+  there, routes cached as usual (`ROUTE_CACHE_SECONDS`), no speed-limit calls (`speed_limits` is null on those
+  routes) and elevation from Open-Meteo instead of `/height`. It is a stopgap for a few cars, not a launch plan:
+  FOSSGIS promises nothing and asks heavy users to run their own server.
+- **Narration language:** the car's locale is mapped to a Valhalla locale (`de-AT` -> `de-DE`, `fr-BE` -> `fr-FR`,
+  `en-IE` -> `en-GB`...), so European drivers don't get English by accident.
+- **Map tiles by position:** the car (and the phone's trip map) send `near=lat,lon` (whole degrees) to
+  `/api/maps/tiles`; our own style is offered only inside `OWN_TILES_COVERAGE` (North America today), elsewhere
+  OpenFreeMap's worldwide map, which the car and phone load straight from its CDN. The answer is now `private` (it
+  depends on the client). Without `near=` the IP's country decides, as before.
+- **Search** (Nominatim) has no country filter: the car's area only biases it (viewbox). **Chargers** come from
+  OpenStreetMap (Overpass) and Open Charge Map worldwide; there is no US-only source. Name-only stations of European DC
+  networks (Ionity, Fastned, Allego, EnBW, Aral pulse, InstaVolt, Gridserve, Electra, Atlante, Zunder, Powerdot, E.ON,
+  Clever, EWE Go, Osprey) count as maybe-DC, and in Europe so do Superchargers (most take CCS2 cars).
+- **Car units** default from the device's country (km unless US/UK/Liberia/Myanmar) until the owner picks them.
+
+Owner checks: make sure the European owners' account ids are in the secret `MAPS_ACCOUNTS` (or it is `*`); otherwise
+they get 403 "Maps aren't turned on for this account", which looks like "maps don't work".
+
+#### Optional upgrade: Europe on our own server
+
+Two ways. Figures are estimates for late 2026 OpenStreetMap data (Europe's Geofabrik extract is ~33-35 GB, about
+twice North America's); check download.geofabrik.de first.
+
+**A. One server with North America + Europe (one graph, one tile file).** Needs a bigger machine than today's CPX42
+(16 GB, 320 GB): **64 GB RAM and 1 TB+ NVMe**, e.g. a Hetzner dedicated AX-class (8-core, 64 GB, 2x1 TB NVMe,
+roughly €60-90/month).
+- Routing graph: combined PBF ~50 GB, graph ~75-90 GB; the weekly build takes ~12-20 h on 8 cores (32 GB + swap
+  works but is very slow); disk for live + previous + next graph and the PBFs ~450-500 GB (`update.sh` wants 4x the
+  PBF size free).
+- Tiles: Europe at z15 ~50-60 GB, combined ~85-95 GB, twice that during the swap; the extract needs ~16 GB RAM.
+- Total disk ~650-700 GB with elevation off (elevation adds ~150 GB).
+- Steps on the server, in the kit folder (`hardware/valhalla`):
+  1. In `.env`: `REGION=north-america-europe` (a preset in `regions.sh`: both PBFs, test route Berlin -> Paris).
+  2. For tiles: `TILES_REGION=./tiles-region-na-europe.geojson`, `TILES_MIN_GB=60`, `TILES_EXPECTED_GB=100`.
+  3. `sudo ./update.sh` (or wait for Sunday), then `sudo ./tiles.sh`. Move the weekly cron (setup.sh, Sunday 09:17
+     UTC) to a time that is night in both places, e.g. 03:17 UTC, if routes during the swap matter.
+- Then here, in `wrangler.jsonc`: append `;34,-25,72,45` to `ROUTING_COVERAGE` and to `OWN_TILES_COVERAGE`, deploy.
+  European routes then come from our server with speed limits; the public server is only the outage fallback.
+
+**B. A second server in Europe (recommended: lower latency for European cars, one region's outage doesn't hit the
+other).** A Hetzner server in Germany or Finland, `sudo ./setup.sh routing-eu.<domain> europe` (add `--tiles` with
+`TILES_REGION` set to a Europe-only polygon).
+- Graph ~50-60 GB; build RAM 32 GB (64 GB comfortable), ~6-10 h; disk ~300 GB for routing + ~110 GB for tiles
+  (live + next), 400-500 GB in all. Cost similar to today's server (~€50-70/month).
+- Then here: `ROUTING_FALLBACK_URL` set to `https://routing-eu.<domain>` routes everything outside
+  `ROUTING_COVERAGE` there (and our NA server's failures too), and `npx wrangler secret put ROUTING_FALLBACK_KEY` with
+  the key from that server's `.env` (sent only to that host; the public FOSSGIS server is then no longer used). Better
+  still, keep the public server out of it by giving the European server its own box list later. European own tiles
+  from that server need the gateway to read a second archive (code work, not done yet); OpenFreeMap serves Europe
+  meanwhile.
+
+Nothing else needs changing for Europe: search, chargers, weather and OpenFreeMap are worldwide.
 
 ### Trips from the phone (/api/maps/trip)
 

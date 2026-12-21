@@ -11,6 +11,7 @@ region_preset() {
     mexico)        TILE_URLS="$G/north-america/mexico-latest.osm.pbf";           VERIFY_FROM=19.4326,-99.1332;  VERIFY_TO=20.6597,-103.3496 ;;
     us-canada)     TILE_URLS="$G/north-america/us-latest.osm.pbf $G/north-america/canada-latest.osm.pbf"; VERIFY_FROM=42.3314,-83.0458; VERIFY_TO=43.6532,-79.3832 ;;
     california)    TILE_URLS="$G/north-america/us/california-latest.osm.pbf";    VERIFY_FROM=37.7749,-122.4194; VERIFY_TO=34.0522,-118.2437 ;;
+    north-america-europe) TILE_URLS="$G/north-america-latest.osm.pbf $G/europe-latest.osm.pbf"; VERIFY_FROM=52.5200,13.4050; VERIFY_TO=48.8566,2.3522 ;;
     europe)        TILE_URLS="$G/europe-latest.osm.pbf";                         VERIFY_FROM=52.5200,13.4050;   VERIFY_TO=48.8566,2.3522 ;;
     germany)       TILE_URLS="$G/europe/germany-latest.osm.pbf";                 VERIFY_FROM=52.5200,13.4050;   VERIFY_TO=48.1351,11.5820 ;;
     netherlands)   TILE_URLS="$G/europe/netherlands-latest.osm.pbf";             VERIFY_FROM=52.3676,4.9041;    VERIFY_TO=51.9244,4.4777 ;;
@@ -18,6 +19,6 @@ region_preset() {
     norway)        TILE_URLS="$G/europe/norway-latest.osm.pbf";                  VERIFY_FROM=59.9139,10.7522;   VERIFY_TO=60.3913,5.3221 ;;
     austria)       TILE_URLS="$G/europe/austria-latest.osm.pbf";                 VERIFY_FROM=48.2082,16.3738;   VERIFY_TO=47.8095,13.0550 ;;
     custom)        : ;;  # keep TILE_URLS / VERIFY_FROM / VERIFY_TO as given
-    *) echo "Unknown region '$1'. Presets: north-america us canada mexico us-canada california europe germany netherlands denmark norway austria custom" >&2; return 1 ;;
+    *) echo "Unknown region '$1'. Presets: north-america north-america-europe us canada mexico us-canada california europe germany netherlands denmark norway austria custom" >&2; return 1 ;;
   esac
 }

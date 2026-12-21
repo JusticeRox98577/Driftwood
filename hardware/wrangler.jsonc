@@ -86,6 +86,11 @@
     // own server, e.g. "https://routing.oceanlive.org", and set the secret ROUTING_KEY (sent as X-Routing-Key;
     // never to the public FOSSGIS host below). The public FOSSGIS server allows 1 request/s (the gateway keeps to it).
     "ROUTING_URL": "https://routing.oceanlive.org",
+    // Where that server's graph has roads (boxes "south,west,north,east;..."; North America as built by
+    // hardware/valhalla with REGION=north-america). A route with a point outside goes to the public FOSSGIS router
+    // (ROUTING_FALLBACK_URL, 1 request/s, ROUTING_PUBLIC_DAILY calls a day, no speed limits): Europe works today as a
+    // stopgap. After adding Europe to the graph (hardware/valhalla/README.md "Europe") append ";34,-25,72,45".
+    "ROUTING_COVERAGE": "14.4,-141.1,83.2,-52.5;51.0,-179.2,71.6,-129.9;18.8,-160.6,22.4,-154.7;17.6,-67.4,18.6,-64.5",
     // Nominatim search: 1 request/s on the public server (kept), results cached for 7 days.
     "GEOCODE_URL": "https://nominatim.openstreetmap.org",
     // Smart place search for business names (maps.ts "Place search"): asks the account server (PLACES_API binding,
@@ -108,6 +113,9 @@
     // Our own map tiles: ROUTING_URL's /tiles/na.pmtiles (hardware/valhalla/tiles.sh), served at /api/maps/tiles/v1/...
     // with the Ocean Live style. "auto": the style list puts it first while the file answers, else OpenFreeMap.
     "OWN_TILES": "auto",
+    // Where na.pmtiles has tiles (same box format). Cars elsewhere (by their position, near=) get OpenFreeMap. With
+    // Europe in the archive (tiles.sh, README "Europe") append ";34,-25,72,45".
+    "OWN_TILES_COVERAGE": "14.4,-141.1,83.2,-52.5;51.0,-179.2,71.6,-129.9;18.8,-160.6,22.4,-154.7;17.6,-67.4,18.6,-64.5",
     // Fallback vector map style. OpenFreeMap's terms don't allow re-serving: the car loads it directly (TILES_PROXY stays off).
     "TILES_URL": "https://tiles.openfreemap.org"
   }

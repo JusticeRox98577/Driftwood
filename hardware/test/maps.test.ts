@@ -29,6 +29,17 @@ import {
   parseKw,
   routingHeaders,
   traceChunks,
+  NA_COVERAGE,
+  chooseRouting,
+  covered,
+  inOwnRegion,
+  nearParam,
+  overlapsCoverage,
+  parseCoverage,
+  shouldFallBack,
+  tileBox,
+  valhallaLocale,
+  searchParams,
   type LatLon,
 } from "../src/maps";
 
@@ -68,6 +79,8 @@ const testEnv = (extra: Partial<Env> = {}): Env => ({
   PLACES_API: accounts,
   // the tests mock the public server; production points ROUTING_URL at our own (wrangler.jsonc)
   ROUTING_URL: "https://valhalla1.openstreetmap.de",
+  // wrangler.jsonc's North America list; tests that need it set it themselves
+  ROUTING_COVERAGE: undefined,
   ROUTING_MIN_INTERVAL_MS: "0",
   GEOCODE_MIN_INTERVAL_MS: "0",
   OVERPASS_MIN_INTERVAL_MS: "0",
@@ -324,6 +337,9 @@ describe("car auth", () => {
     // the shipped config turns maps on (our own routing server is live), with routing on our own host
     expect((env as unknown as Env).MAPS).toBe("true");
     expect((env as unknown as Env).ROUTING_URL).toBe("https://routing.oceanlive.org");
+    // our server's graph is North America: Europe goes to the fallback router; our tiles are North America too
+    expect((env as unknown as Env).ROUTING_COVERAGE).toBe(NA_COVERAGE);
+    expect((env as unknown as Env).OWN_TILES_COVERAGE).toBe(NA_COVERAGE);
   });
 
   it("answers only on SITE_URL's host (not workers.dev, where the edge cache stores nothing)", async () => {
@@ -1007,7 +1023,7 @@ describe("tiles", () => {
     const r = await call("/api/maps/tiles", { token: null });
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ style_url: "https://tiles.openfreemap.org/styles/liberty", direct: true, offline: { max_tiles: 3000, max_parallel: 4 } });
-    expect(r.headers.get("Cache-Control")).toBe("public, max-age=86400");
+    expect(r.headers.get("Cache-Control")).toBe("private, max-age=86400");
   });
 
   it("doesn't proxy OpenFreeMap; proxies a self-hosted tile server only when TILES_PROXY is on", async () => {
@@ -1345,5 +1361,184 @@ describe("GET /api/maps/geocode: smart search", () => {
     const noNear = await call("/api/maps/geocode?q=target%20store");
     expect(noNear.body.mode).toBe("address");
     expect(placesRequests).toHaveLength(0);
+  });
+});
+
+// ── Europe: routing coverage, fallback router, locales, own-tiles region ──
+
+describe("routing coverage", () => {
+  const OWN = "https://routing.example.org";
+  const berlin = { lat: 52.52, lon: 13.4 };
+  const paris = { lat: 48.86, lon: 2.35 };
+  const nyc = { lat: 40.71, lon: -74.0 };
+  const philly = { lat: 39.95, lon: -75.17 };
+  const honolulu = { lat: 21.3, lon: -157.86 };
+
+  it("parses box lists, treats * or nothing as everywhere, and a list of only bad boxes as nowhere", () => {
+    expect(parseCoverage(undefined)).toBeNull();
+    expect(parseCoverage(" * ")).toBeNull();
+    expect(parseCoverage("1,2,3,4; 10, 20, 30, 40")).toEqual([[1, 2, 3, 4], [10, 20, 30, 40]]);
+    expect(parseCoverage("1,2,3;x,1,2,3;50,0,40,10")).toEqual([]);
+    expect(parseCoverage(NA_COVERAGE)).toHaveLength(4);
+    expect(covered(parseCoverage(NA_COVERAGE), nyc)).toBe(true);
+    expect(covered(parseCoverage(NA_COVERAGE), honolulu)).toBe(true);
+    expect(covered(parseCoverage(NA_COVERAGE), berlin)).toBe(false);
+    expect(covered(null, berlin)).toBe(true);
+    // a box across the antimeridian
+    expect(covered(parseCoverage("50,170,60,-170"), { lat: 55, lon: 179 })).toBe(true);
+    expect(covered(parseCoverage("50,170,60,-170"), { lat: 55, lon: 0 })).toBe(false);
+  });
+
+  it("sends a trip with any point outside our graph to the public router, and keeps it as the fallback inside", () => {
+    const env = { ROUTING_URL: OWN, ROUTING_COVERAGE: NA_COVERAGE };
+    expect(chooseRouting(env, [nyc, philly])).toEqual({ primary: OWN, fallback: "https://valhalla1.openstreetmap.de", outside: false });
+    expect(chooseRouting(env, [berlin, paris])).toEqual({ primary: "https://valhalla1.openstreetmap.de", fallback: null, outside: true });
+    expect(chooseRouting(env, [nyc, berlin]).primary).toBe("https://valhalla1.openstreetmap.de");
+    // no coverage given: everything goes to our server first (the public one still catches its failures)
+    expect(chooseRouting({ ROUTING_URL: OWN }, [berlin, paris])).toMatchObject({ primary: OWN, fallback: "https://valhalla1.openstreetmap.de" });
+    // fallback off: our server answers (and says "no route" for Europe)
+    expect(chooseRouting({ ...env, ROUTING_FALLBACK_URL: "false" }, [berlin, paris])).toEqual({ primary: OWN, fallback: null, outside: true });
+    // a second server of our own as the fallback (e.g. a European one)
+    expect(chooseRouting({ ...env, ROUTING_FALLBACK_URL: "https://eu.example.org/" }, [berlin])).toMatchObject({ primary: "https://eu.example.org" });
+    // the public server as ROUTING_URL: no fallback to itself
+    expect(chooseRouting({ ROUTING_URL: "https://valhalla1.openstreetmap.de" }, [berlin])).toMatchObject({ fallback: null });
+  });
+
+  it("sends a second server of our own its own key, never ours to it when it has one, nothing to the public host", () => {
+    const e = { ROUTING_KEY: "na-key", ROUTING_FALLBACK_URL: "https://eu.example.org", ROUTING_FALLBACK_KEY: "eu-key" } as Env;
+    expect(routingHeaders(e, "https://eu.example.org")["X-Routing-Key"]).toBe("eu-key");
+    expect(routingHeaders(e, "https://routing.example.org")["X-Routing-Key"]).toBe("na-key");
+    expect(routingHeaders(e, "https://valhalla1.openstreetmap.de")["X-Routing-Key"]).toBeUndefined();
+    expect(routingHeaders({ ...e, ROUTING_KEY_HOST: "routing.example.org", ROUTING_FALLBACK_KEY: undefined } as Env, "https://eu.example.org")["X-Routing-Key"]).toBeUndefined();
+  });
+
+  it("falls back on outages and on 'no road near this point', not on other refusals", () => {
+    expect(shouldFallBack(502, null)).toBe(true);
+    expect(shouldFallBack(429, null)).toBe(true);
+    expect(shouldFallBack(400, { error_code: 171 })).toBe(true);
+    expect(shouldFallBack(400, { error_code: 154 })).toBe(false); // too long
+    expect(shouldFallBack(400, { error_code: 442 })).toBe(false); // no path between points that are on the graph
+    expect(shouldFallBack(200, { trip: {} })).toBe(false);
+  });
+
+  it("maps car locales to the narration languages Valhalla has", () => {
+    expect(valhallaLocale("de-AT")).toBe("de-DE");
+    expect(valhallaLocale("fr-BE")).toBe("fr-FR");
+    expect(valhallaLocale("nl-BE")).toBe("nl-NL");
+    expect(valhallaLocale("en-IE")).toBe("en-GB");
+    expect(valhallaLocale("en-US")).toBe("en-US");
+    expect(valhallaLocale("pt-BR")).toBe("pt-BR");
+    expect(valhallaLocale("pt")).toBe("pt-PT");
+    expect(valhallaLocale("no-NO")).toBe("nb-NO");
+    expect(valhallaLocale("sv")).toBe("sv-SE");
+    expect(valhallaLocale("xx-YY")).toBe("en-US");
+  });
+
+  it("routes a European trip on the public router without speed-limit calls, and asks it again when ours fails", async () => {
+    const pts = line(52.52, 13.4, 13.5);
+    const own: string[] = [];
+    handlers["routing.example.org"] = (url) => { own.push(url.pathname); return Response.json({ error_code: 171, error: "No suitable edges near location" }, { status: 400 }); };
+    handlers["valhalla1.openstreetmap.de"] = okValhalla(pts);
+    handlers["api.open-meteo.com"] = okMeteo;
+    const e = { ROUTING_URL: OWN, ROUTING_COVERAGE: NA_COVERAGE, ROUTING_KEY: "secret-key" };
+    const body = { from: { lat: 52.537, lon: 13.41 }, to: { lat: 52.537, lon: 13.51 }, units: "km", locale: "de-AT" };
+    const r = await call("/api/maps/route", { body, env: e });
+    expect(r.status).toBe(200);
+    expect(r.body.routing).toBe("fallback");
+    expect(r.body.speed_limits).toBeNull();
+    expect(own).toEqual([]); // outside our coverage: not asked at all
+    const pub = calls.filter((c) => c.url.hostname === "valhalla1.openstreetmap.de");
+    expect(pub.map((c) => c.url.pathname)).toEqual(["/route"]);
+    expect(pub[0].headers.get("X-Routing-Key")).toBeNull();
+    expect(JSON.parse(pub[0].body).language).toBe("de-DE");
+
+    // no coverage list: ours first, its "no road here" makes the public router answer
+    calls = [];
+    const r2 = await call("/api/maps/route", { body: { ...body, to: { lat: 52.537, lon: 13.49 } }, env: { ROUTING_URL: OWN, ROUTING_KEY: "secret-key" } });
+    expect(r2.status).toBe(200);
+    expect(r2.body.routing).toBe("fallback");
+    expect(calls.filter((c) => c.url.pathname === "/route").map((c) => c.url.hostname)).toEqual(["routing.example.org", "valhalla1.openstreetmap.de"]);
+
+    // with the fallback off, ours says no route
+    const r3 = await call("/api/maps/route", { body: { ...body, to: { lat: 52.537, lon: 13.48 } }, env: { ROUTING_URL: OWN, ROUTING_FALLBACK_URL: "false" } });
+    expect(r3.status).toBe(422);
+    expect(r3.body.code).toBe("no_route");
+  });
+
+  it("keeps speed limits when the fallback is a server of our own (an EU server)", async () => {
+    const pts = line(52.52, 13.4, 13.5);
+    handlers["eu.example.org"] = okValhalla(pts);
+    handlers["api.open-meteo.com"] = okMeteo;
+    const e = { ROUTING_URL: OWN, ROUTING_COVERAGE: NA_COVERAGE, ROUTING_FALLBACK_URL: "https://eu.example.org", ROUTING_FALLBACK_KEY: "eu-key" };
+    const body = { from: { lat: 52.537, lon: 13.41 }, to: { lat: 52.537, lon: 13.52 }, units: "km" };
+    const r = await call("/api/maps/route", { body, env: e });
+    expect(r.status).toBe(200);
+    expect(r.body.routing).toBe("fallback");
+    expect(r.body.speed_limits).not.toBeNull();
+    const eu = calls.filter((c) => c.url.hostname === "eu.example.org");
+    expect(eu.map((c) => c.url.pathname)).toContain("/trace_attributes");
+    expect(eu.every((c) => c.headers.get("X-Routing-Key") === "eu-key")).toBe(true);
+  });
+
+  it("asks the public router again when our server is down, and holds it to ROUTING_PUBLIC_DAILY", async () => {
+    const pts = line(40.71, -74.0, -73.9);
+    handlers["routing.example.org"] = () => new Response("down", { status: 503 });
+    handlers["valhalla1.openstreetmap.de"] = okValhalla(pts);
+    handlers["api.open-meteo.com"] = okMeteo;
+    const e = { ROUTING_URL: OWN, ROUTING_COVERAGE: NA_COVERAGE, ROUTING_PUBLIC_DAILY: "1" };
+    const body = { from: { lat: 40.717, lon: -74.01 }, to: { lat: 40.717, lon: -73.9 }, units: "mi" };
+    const r = await call("/api/maps/route", { body, env: e });
+    expect(r.status).toBe(200);
+    expect(r.body.routing).toBe("fallback");
+    // the day's public budget is used: ours is down, so the car hears the outage
+    const r2 = await call("/api/maps/route", { body: { ...body, to: { lat: 40.717, lon: -73.91 } }, env: e });
+    expect(r2.status).toBe(502);
+  });
+});
+
+describe("own tiles region", () => {
+  const req = (q: string, country?: string) => {
+    const r = new Request(`${SITE}/api/maps/tiles${q}`);
+    if (country) Object.defineProperty(r, "cf", { value: { country } });
+    return r;
+  };
+  it("decides by the car's position when it says one, else by the IP's country", () => {
+    expect(nearParam("52,13")).toEqual({ lat: 52, lon: 13 });
+    expect(nearParam("91,13")).toBeNull();
+    expect(nearParam("x")).toBeNull();
+    expect(inOwnRegion(req("?near=52,13", "US"), {})).toBe(false); // EU car on a US-routed SIM
+    expect(inOwnRegion(req("?near=41,-74", "DE"), {})).toBe(true);
+    expect(inOwnRegion(req("", "DE"), {})).toBe(false);
+    expect(inOwnRegion(req("", "US"), {})).toBe(true);
+    // an archive with Europe too
+    const both = { OWN_TILES_COVERAGE: `${NA_COVERAGE};34,-25,72,45` };
+    expect(inOwnRegion(req("?near=52,13", "DE"), both)).toBe(true);
+    expect(inOwnRegion(req("", "DE"), both)).toBe(true);
+  });
+  it("finds tiles outside the archive", () => {
+    const na = parseCoverage(NA_COVERAGE);
+    const [s, w, n, e] = tileBox(6, 10, 24);
+    expect(w).toBeCloseTo(-123.75);
+    expect(e).toBeCloseTo(-118.125);
+    expect(n).toBeGreaterThan(s);
+    expect(overlapsCoverage(na, tileBox(6, 10, 24))).toBe(true);
+    expect(overlapsCoverage(na, tileBox(6, 34, 21))).toBe(false); // Germany
+    expect(overlapsCoverage(null, tileBox(6, 34, 21))).toBe(true);
+  });
+});
+
+describe("search parameters", () => {
+  it("biases by the car's area with a viewbox, anywhere in the world, never by country", () => {
+    const { params, bounded, wide } = searchParams("Hauptbahnhof", { lat: 48.137, lon: 11.575 }, 5, "de-DE");
+    expect(params).toMatchObject({ q: "hauptbahnhof", format: "jsonv2", "accept-language": "de-DE" });
+    expect(params.countrycodes).toBeUndefined();
+    expect(bounded.bounded).toBe("1");
+    const [w, n, e, s] = bounded.viewbox.split(",").map(Number);
+    expect(w).toBeLessThan(11.575);
+    expect(e).toBeGreaterThan(11.575);
+    expect(n).toBeGreaterThan(48.137);
+    expect(s).toBeLessThan(48.137);
+    expect(wide).toMatchObject({ bounded: "0" });
+    expect(searchParams("Paris", null, 5, "fr-FR")).toMatchObject({ from: null, bounded: {}, wide: {} });
   });
 });

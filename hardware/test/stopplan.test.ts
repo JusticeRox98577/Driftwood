@@ -114,6 +114,18 @@ describe("chargers (CorridorChargers.kt)", () => {
     expect(maybeDc(ch("5", 10, { name: "Tesla Supercharger", kw: null, plugs: [] }))).toBe(false);
   });
 
+  it("knows European DC networks by name, and Superchargers in Europe (mostly open to CCS2 cars)", () => {
+    const eu = (name: string) => ch("eu", 10, { name, kw: null, plugs: [], lat: 48.1, lon: 11.6 });
+    for (const n of ["IONITY Holzkirchen", "Fastned", "Allego", "EnBW HyperNetz", "Aral pulse", "InstaVolt", "GRIDSERVE Electric Hub", "Electra", "Atlante", "Zunder", "Powerdot", "E.ON Drive", "Clever"]) {
+      expect(maybeDc(eu(n))).toBe(true);
+    }
+    expect(maybeDc(eu("Tesla Supercharger München"))).toBe(true);
+    expect(maybeDc(eu("Stadtwerke Ladesäule"))).toBe(false);
+    // whole words only: "electra" is not "Electrify"; "pilot" is not "autopilot"
+    expect(maybeDc(ch("w", 10, { name: "Autopilot Parking", kw: null, plugs: [] }))).toBe(false);
+    expect(maybeDc(ch("x", 10, { name: "Electrify America", kw: null, plugs: [] }))).toBe(true);
+  });
+
   it("prunes to 3 per 25 km, fastest first, and drops a maybe-DC next to a known one", () => {
     const list = [ch("a", 1, { kw: 50 }), ch("b", 2, { kw: 350 }), ch("c", 3, { kw: 150 }), ch("d", 4, { kw: 62.5 }),
       ch("e", 5, { name: "EVgo", kw: null, plugs: [] }), ch("f", 30, { name: "EVgo", kw: null, plugs: [] })];

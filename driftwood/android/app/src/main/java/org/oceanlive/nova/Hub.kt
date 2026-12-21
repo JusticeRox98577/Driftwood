@@ -143,9 +143,9 @@ class Prefs(context: Context) {
         get() = p.getInt("clusterDisplay", -1)
         set(v) = p.edit().putInt("clusterDisplay", v).apply()
 
-    /** Driver display units: "mi" or "km" (cluster/Efficiency.kt Units). */
+    /** Driver display units: "mi" or "km" (cluster/Efficiency.kt Units). Until chosen: by the device's country. */
     var units: String
-        get() = p.getString("units", "mi") ?: "mi"
+        get() = p.getString("units", null) ?: org.oceanlive.nova.cluster.Units.defaultFor(java.util.Locale.getDefault().country).id
         set(v) = p.edit().putString("units", v).apply()
 
     /**

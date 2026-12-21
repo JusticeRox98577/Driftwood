@@ -145,7 +145,7 @@ object ClusterModel {
 
 /** The driver display's settings as state, so the cluster follows Settings at once. Backed by Prefs. */
 object ClusterConfig {
-    private val _settings = MutableStateFlow(ClusterSettings())
+    private val _settings = MutableStateFlow(ClusterSettings(Units.defaultFor(java.util.Locale.getDefault().country)))
     val settings: StateFlow<ClusterSettings> = _settings.asStateFlow()
 
     fun load(context: Context) {

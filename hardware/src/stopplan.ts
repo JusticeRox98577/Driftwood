@@ -401,7 +401,23 @@ export const DC_NETWORKS = [
   "electrify america", "electrify canada", "evgo", "ionna", "francis energy", "rivian adventure", "rivian charging",
   "mercedes-benz high-power", "mercedes-benz hpc", "mercedes benz high power", "pilot", "flying j", "love's", "loves travel",
   "bp pulse", "circle k", "walmart", "sam's club", "ev connect fast", "shell recharge fast", "petro-canada", "flo fast",
+  // Europe
+  "ionity", "fastned", "allego", "enbw", "aral pulse", "instavolt", "gridserve", "electra", "atlante", "zunder",
+  "powerdot", "e.on", "clever", "ewe go", "osprey", "tesla supercharger",
 ];
+/** Roughly Europe (south, west, north, east): there most Superchargers take CCS2 cars, so a name-only one may be DC. */
+const EUROPE: [number, number, number, number] = [34, -25, 72, 45];
+const inEurope = (lat: number, lon: number) => lat >= EUROPE[0] && lat <= EUROPE[2] && lon >= EUROPE[1] && lon <= EUROPE[3];
+/** A network name as a whole word or phrase ("electra" isn't in "electrify"; "pilot" isn't in "autopilot"). */
+const hasName = (text: string, name: string) => {
+  const i = text.indexOf(name);
+  if (i < 0) return false;
+  const word = (c: string | undefined) => c !== undefined && /[a-z0-9]/.test(c);
+  for (let at = i; at >= 0; at = text.indexOf(name, at + 1)) {
+    if (!word(text[at - 1]) && !word(text[at + name.length])) return true;
+  }
+  return false;
+};
 const CCS = new Set(["type2_combo", "type1_combo", "ccs", "tesla_supercharger_ccs"]);
 const DC_PLUGS = new Set([...CCS, "chademo", "tesla_supercharger", "nacs", "j3400"]);
 
@@ -421,8 +437,9 @@ export interface AlongCharger {
 export function maybeDc(c: AlongCharger): boolean {
   if (c.kw !== null || c.plugs.length) return false;
   const text = [c.name, c.operator].filter(Boolean).join(" ").toLowerCase();
-  if (text.includes("tesla") || text.includes("supercharger")) return false;
-  return DC_NETWORKS.some((n) => text.includes(n));
+  // Superchargers: Tesla-only in North America (NACS), mostly open to CCS2 cars in Europe
+  if ((text.includes("tesla") || text.includes("supercharger")) && !inEurope(c.lat, c.lon)) return false;
+  return DC_NETWORKS.some((n) => hasName(text, n));
 }
 
 const dcFast = (c: AlongCharger) => (c.kw !== null ? c.kw >= 40 : c.plugs.some((p) => DC_PLUGS.has(p.type)));

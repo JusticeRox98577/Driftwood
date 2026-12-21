@@ -134,7 +134,16 @@ object NavApi {
      * OpenFreeMap's styles. [org.oceanlive.nova.nav.map.MapStyleChoice] picks from it. Public: no sign-in, no limits.
      */
     suspend fun styleList(c: Context): String = withContext(Dispatchers.IO) {
-        fetchText(c, MapGateway.baseUrl(c) + "/api/maps/tiles")
+        // where the car is, to the whole degree (~100 km): the gateway offers our own tiles only where they exist,
+        // which the network's country can't tell (a roaming SIM, a VPN)
+        val at = runCatching { GpsStatus.lastKnown(c, 24 * 3_600_000L) }.getOrNull()
+        fetchText(c, MapGateway.baseUrl(c) + "/api/maps/tiles" + nearQuery(at?.latitude, at?.longitude))
+    }
+
+    /** Pure: "?near=lat,lon" rounded to whole degrees, or "" when the position isn't known. */
+    fun nearQuery(lat: Double?, lon: Double?): String {
+        if (lat == null || lon == null || lat.isNaN() || lon.isNaN() || kotlin.math.abs(lat) > 90 || kotlin.math.abs(lon) > 180) return ""
+        return "?near=${Math.round(lat)},${Math.round(lon)}"
     }
 
     /**

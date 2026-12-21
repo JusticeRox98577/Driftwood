@@ -15,6 +15,16 @@ enum class Units(val id: String, val distance: String, val speed: String) {
     companion object {
         const val KM_PER_MI = 1.609344
         fun of(id: String?): Units = entries.firstOrNull { it.id == id } ?: MI
+        /** Countries whose road signs are in miles (the US with its territories, the UK, Liberia, Myanmar). */
+        private val MILE_COUNTRIES = setOf("US", "PR", "GU", "VI", "AS", "MP", "UM", "GB", "IM", "JE", "GG", "LR", "MM")
+        /**
+         * Pure: the units before the owner picks any, from the device's country (Locale country code): miles where
+         * road signs are in miles, else kilometres. Unknown country: miles (the first cars were American).
+         */
+        fun defaultFor(country: String?): Units {
+            val c = country?.trim()?.uppercase(java.util.Locale.ROOT).orEmpty()
+            return if (c.isEmpty() || c in MILE_COUNTRIES) MI else KM
+        }
     }
 }
 

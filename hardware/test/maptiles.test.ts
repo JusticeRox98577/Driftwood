@@ -223,11 +223,11 @@ describe("own tiles", () => {
     expect((await call("/api/maps/tiles/v1/0/0/0.mvt", { env: e })).status).toBe(200);  // miss: counted
     // hits from the edge cache don't count (no database write per cached tile)
     for (let i = 0; i < 3; i++) expect((await call("/api/maps/tiles/v1/0/0/0.mvt", { env: e })).headers.get("X-Cache")).toBe("hit");
-    expect((await call("/api/maps/tiles/v1/6/1/2.mvt", { env: e })).status).toBe(204);  // second miss
-    const over = await call("/api/maps/tiles/v1/6/1/3.mvt", { env: e });
+    expect((await call("/api/maps/tiles/v1/6/10/24.mvt", { env: e })).status).toBe(204);  // second miss
+    const over = await call("/api/maps/tiles/v1/6/10/25.mvt", { env: e });
     expect(over.status).toBe(429);
     expect(over.body.code).toBe("rate_limited");
-    expect((await call("/api/maps/tiles/v1/6/1/3.mvt", { env: e, ip: "198.51.100.1" })).status).toBe(204);
+    expect((await call("/api/maps/tiles/v1/6/10/25.mvt", { env: e, ip: "198.51.100.1" })).status).toBe(204);
   });
 
   it("sends X-Routing-Key only to ROUTING_KEY_HOST", async () => {
@@ -372,16 +372,30 @@ describe("Ocean Live style", () => {
     expect(r.body.styles.positron).toBe("https://tiles.openfreemap.org/styles/positron");
     expect(r.body.fallback_style_url).toBe("https://tiles.openfreemap.org/styles/liberty");
     expect(r.body.attribution).toContain("Protomaps");
-    expect(r.headers.get("Cache-Control")).toBe("public, max-age=3600");
+    expect(r.headers.get("Cache-Control")).toBe("private, max-age=3600");
   });
 
   it("keeps OpenFreeMap for cars outside our region (our tiles there would be empty)", async () => {
     const r = await call("/api/maps/tiles", { country: "DE" });
     expect(r.body.styles["oceanlive-dark"]).toBeUndefined();
     expect(r.body.direct).toBe(true);
-    expect(r.headers.get("Cache-Control")).toBe("public, max-age=3600");
+    expect(r.headers.get("Cache-Control")).toBe("private, max-age=3600");
     const ca = await call("/api/maps/tiles", { country: "CA" });
     expect(ca.body.styles["oceanlive-dark"]).toBe(`${SITE}/api/maps/styles/oceanlive-dark.json?v=${ca.body.style_versions["oceanlive-dark"]}`);
+  });
+
+  it("goes by the car's position (near=) over its IP's country, and errors for tiles outside the archive", async () => {
+    // a European car whose SIM comes out in the US: OpenFreeMap, not our (empty there) map
+    const eu = await call("/api/maps/tiles?near=52,13", { country: "US" });
+    expect(eu.body.styles["oceanlive-dark"]).toBeUndefined();
+    const us = await call("/api/maps/tiles?near=41,-74", { country: "DE" });
+    expect(us.body.styles["oceanlive-dark"]).toBeDefined();
+    // a German tile at z6 from a cached copy of our style: an error (the car switches maps), not an empty tile
+    const de = await call("/api/maps/tiles/v1/6/34/21.mvt");
+    expect(de.status).toBe(422);
+    expect(de.body.code).toBe("outside_own_tiles");
+    // lower zooms are still read from the archive (it has the whole world there)
+    expect((await call("/api/maps/tiles/v1/0/0/0.mvt")).status).toBe(200);
   });
 
   it("keeps OpenFreeMap first while our archive doesn't answer (briefly cached) or with OWN_TILES false", async () => {
@@ -389,9 +403,9 @@ describe("Ocean Live style", () => {
     const down = await call("/api/maps/tiles");
     expect(down.body.style_url).toBe("https://tiles.openfreemap.org/styles/liberty");
     expect(down.body.direct).toBe(true);
-    expect(down.headers.get("Cache-Control")).toBe("public, max-age=300");
+    expect(down.headers.get("Cache-Control")).toBe("private, max-age=300");
     const off = await call("/api/maps/tiles", { env: { OWN_TILES: "false" } });
     expect(off.body.style_url).toBe("https://tiles.openfreemap.org/styles/liberty");
-    expect(off.headers.get("Cache-Control")).toBe("public, max-age=86400");
+    expect(off.headers.get("Cache-Control")).toBe("private, max-age=86400");
   });
 });

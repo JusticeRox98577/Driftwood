@@ -21,7 +21,8 @@
  *
  * Tiles are stored gzip-compressed in the archive; the library unpacks them, and cars get plain Mapbox Vector Tiles
  * (application/x-protobuf; Cloudflare compresses on the way out where the client asks for it). A tile outside the
- * archive (another continent) is 204 No Content, which MapLibre treats as an empty tile.
+ * archive is 204 No Content, which MapLibre treats as an empty tile; maps.ts answers tiles from z6 up that lie wholly
+ * outside OWN_TILES_COVERAGE (another continent) with an error first, so the car falls back to OpenFreeMap there.
  *
  * Public, like the style list: no sign-in (a map must draw before anyone signs in), held to MAPS_TILES_IP_PER_MINUTE
  * (1200) per network (for tiles only counted when the edge cache misses, so cached tiles cost no database write),

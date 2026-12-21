@@ -81,21 +81,39 @@ object CorridorChargers {
 
     /**
      * DC networks whose sites are fast chargers with CCS even when OpenStreetMap has no power or socket tags (common in
-     * the US: many Electrify America or EVgo sites carry only a name and operator). Not Tesla (NACS, no Supercharger
-     * access for the Ocean) and not plain ChargePoint (mostly AC).
+     * the US: many Electrify America or EVgo sites carry only a name and operator; in Europe Ionity, Fastned...). Not
+     * Tesla in North America (NACS, no Supercharger access for the Ocean; in Europe most Superchargers take CCS2 cars)
+     * and not plain ChargePoint (mostly AC). The same list as hardware/src/stopplan.ts DC_NETWORKS.
      */
     val DC_NETWORKS = listOf(
         "electrify america", "electrify canada", "evgo", "ionna", "francis energy", "rivian adventure", "rivian charging",
         "mercedes-benz high-power", "mercedes-benz hpc", "mercedes benz high power", "pilot", "flying j", "love's", "loves travel",
         "bp pulse", "circle k", "walmart", "sam's club", "ev connect fast", "shell recharge fast", "petro-canada", "flo fast",
+        // Europe
+        "ionity", "fastned", "allego", "enbw", "aral pulse", "instavolt", "gridserve", "electra", "atlante", "zunder",
+        "powerdot", "e.on", "clever", "ewe go", "osprey", "tesla supercharger",
     )
+
+    /** Pure: roughly Europe, where most Superchargers are open to CCS2 cars. */
+    fun inEurope(lat: Double, lon: Double): Boolean = lat in 34.0..72.0 && lon in -25.0..45.0
+
+    /** Pure: [name] in [text] as a whole word or phrase ("electra" isn't in "electrify", "pilot" isn't in "autopilot"). */
+    fun hasName(text: String, name: String): Boolean {
+        fun word(i: Int) = i in text.indices && text[i].isLetterOrDigit()
+        var at = text.indexOf(name)
+        while (at >= 0) {
+            if (!word(at - 1) && !word(at + name.length)) return true
+            at = text.indexOf(name, at + 1)
+        }
+        return false
+    }
 
     /** Pure: a station with neither power nor plugs tagged whose name or operator is a [DC_NETWORKS] network: maybe DC. */
     fun maybeDc(c: Charger): Boolean {
         if (c.maxKw != null || c.plugs.isNotEmpty()) return false
         val text = listOfNotNull(c.name, c.operator).joinToString(" ").lowercase(Locale.US)
-        if ("tesla" in text || "supercharger" in text) return false
-        return DC_NETWORKS.any { it in text }
+        if (("tesla" in text || "supercharger" in text) && !inEurope(c.lat, c.lon)) return false
+        return DC_NETWORKS.any { hasName(text, it) }
     }
 
     /** Assumed power of a [maybeDc] station (the stop planner plans it at this and says the power isn't listed). */

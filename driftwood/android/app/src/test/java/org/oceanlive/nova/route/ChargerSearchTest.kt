@@ -22,7 +22,8 @@ class ChargerSearchTest {
         assertTrue(CorridorChargers.maybeDc(untagged(10.0, "Electrify America")))
         assertTrue(CorridorChargers.maybeDc(untagged(10.0, "Charging station", "EVgo")))
         assertTrue(CorridorChargers.maybeDc(untagged(10.0, "Pilot Travel Center")))
-        assertFalse(CorridorChargers.maybeDc(untagged(10.0, "Tesla Supercharger")))        // NACS: not for the Ocean
+        // NACS in North America: not for the Ocean (the test chargers sit in France, so this one is moved to Washington)
+        assertFalse(CorridorChargers.maybeDc(untagged(10.0, "Tesla Supercharger").copy(lat = 47.0, lon = -120.0)))
         assertFalse(CorridorChargers.maybeDc(untagged(10.0, "ChargePoint")))              // mostly AC
         assertFalse(CorridorChargers.maybeDc(untagged(10.0, "Charging station")))
         // power or plugs known: the usual rules decide
@@ -32,6 +33,15 @@ class ChargerSearchTest {
         // NACS-only sites stay out; a Magic Dock (CCS listed) is in
         assertFalse(CorridorChargers.usable(RouteTestData.chargerAt(5.0, kw = 250.0, plugs = listOf(Plug.NACS)), 50.0))
         assertTrue(CorridorChargers.usable(RouteTestData.chargerAt(5.0, kw = 250.0, plugs = listOf(Plug.NACS, Plug.CCS)), 50.0))
+    }
+
+    @Test fun europeanDcNetworksAndSuperchargersInEurope() {
+        for (n in listOf("IONITY Holzkirchen", "Fastned", "Allego", "EnBW HyperNetz", "Aral pulse", "InstaVolt", "GRIDSERVE",
+                "Electra", "Atlante", "Zunder", "Powerdot", "E.ON Drive", "Clever"))
+            assertTrue(n, CorridorChargers.maybeDc(untagged(10.0, n)))
+        assertTrue(CorridorChargers.maybeDc(untagged(10.0, "Tesla Supercharger")))       // in France: CCS2 cars welcome
+        assertFalse(CorridorChargers.maybeDc(untagged(10.0, "Autopilot Parking")))       // whole words only
+        assertFalse(CorridorChargers.maybeDc(untagged(10.0, "Stadtwerke Ladesäule")))
     }
 
     @Test fun maybeDcIsPlannedAt50kWAndOnlyWhereNoKnownChargerIsNear() {
