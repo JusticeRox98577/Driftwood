@@ -253,4 +253,34 @@ class LocalAdbTest {
         assertFalse(LocalAdb.headerOk(okay, okay xor -1, -5, 4096))
         assertFalse(LocalAdb.headerOk(okay, okay xor -1, 1 shl 30, 256 * 1024))
     }
+
+    /** The computer's end of the reverse bridge: waits for Driftwood, says adb's hello, reads adbd's. */
+    private fun joinReverse(computer: ServerSocket): Socket {
+        computer.soTimeout = 10_000
+        val pc = computer.accept().apply { soTimeout = 10_000 }
+        pc.getOutputStream().write(AdbdKeeper.packet(AdbdKeeper.CNXN, 0x01000001, 1024 * 1024, "host::\u0000".toByteArray()))
+        assertEquals(AdbdKeeper.CNXN, AdbdKeeper.read(DataInputStream(pc.getInputStream())).first[0])
+        return pc
+    }
+
+    private fun closedByCar(s: Socket): Boolean = try { s.getInputStream().read() == -1 }
+        catch (e: java.net.SocketTimeoutException) { false } catch (e: java.io.IOException) { true }
+
+    @Test
+    fun stoppingTheReverseBridgeClosesTheComputersConnectionsButNotAdbds() {
+        val before = connections.get()
+        ServerSocket(0).use { computer ->
+            LocalAdb.startReverse("127.0.0.1", computer.localPort)
+            val pc = joinReverse(computer)
+            val spare = computer.accept().apply { soTimeout = 10_000 }       // the next one, waiting
+            LocalAdb.stopReverse()
+            assertTrue("the joined one is closed", closedByCar(pc))
+            assertTrue("the waiting one is closed", closedByCar(spare))
+            assertFalse(LocalAdb.reverseRunning)
+            LocalAdb.startReverse("127.0.0.1", computer.localPort)
+            joinReverse(computer)
+            LocalAdb.stopReverse()
+        }
+        assertEquals("one adbd connection for both", before + 1, connections.get())
+    }
 }

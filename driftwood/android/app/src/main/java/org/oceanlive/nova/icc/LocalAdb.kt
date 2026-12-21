@@ -406,6 +406,62 @@ object LocalAdb {
     @Volatile var reverseTarget = ""
         private set
 
+    /** The one adbd connection the reverse bridge keeps across the computer's connections (see [AdbdKeeper]). */
+    private val keeper = newKeeper()
+
+    /**
+     * A kept adbd connection of its own, for another bridge that joins computers to adbd (Developer options' "ADB to my
+     * computer", [AdbBridge]). Each bridge has its own: a keeper serves one computer at a time, a newer one replaces it.
+     */
+    fun newKeeper() = AdbdKeeper { connectAdbd(15_000) }
+
+    /**
+     * Serves one computer connection [pc] whose adb hello is [hello] on [keeper], or, when the keeper can't take it (adbd
+     * asked for a key), on an adbd connection of its own, kept in [sockets]. Blocks until the computer's connection ends.
+     */
+    internal fun serveComputer(keeper: AdbdKeeper, pc: Socket, hello: ByteArray, sockets: Sockets) {
+        if (keeper.serve(pc, hello)) return
+        val up = runCatching { connectAdbd(15_000) }.getOrElse { sockets.drop(pc); return }
+        if (!sockets.add(up)) { sockets.drop(pc); return }
+        runCatching { up.getOutputStream().write(hello) }.onFailure { sockets.drop(up); sockets.drop(pc); return }
+        val a = pipe(pc, up, sockets); val b = pipe(up, pc, sockets)
+        a.join(); b.join()
+    }
+
+    /** A new connection to adbd, retried every second while it restarts, up to [waitMs]. */
+    private fun connectAdbd(waitMs: Long): Socket {
+        val until = sinceBoot() + waitMs
+        while (true) {
+            val s = Socket()
+            try {
+                s.tcpNoDelay = true
+                s.connect(InetSocketAddress("127.0.0.1", PORT), 2000)
+                return s
+            } catch (e: java.io.IOException) {
+                runCatching { s.close() }
+                if (sinceBoot() > until) throw e
+                Thread.sleep(1000)
+            }
+        }
+    }
+
+    /**
+     * Keepalive on the connected [s]. Java's waits two hours, so the kernel's own timers are set (30 s idle, then every
+     * 10 s, 6 tries: a computer or Wi-Fi that is gone is noticed in about 90 s instead of never). Best effort.
+     */
+    internal fun keepAlive(s: Socket) {
+        runCatching { s.keepAlive = true }
+        runCatching {
+            // The socket's own descriptor, only borrowed. Not ParcelFileDescriptor.fromSocket: before Android 10 that
+            // one isn't a duplicate, and closing it (or its finalizer) closes the socket.
+            val fd = (s.getInputStream() as java.io.FileInputStream).fd
+            // IPPROTO_TCP 6; TCP_KEEPIDLE 4, TCP_KEEPINTVL 5, TCP_KEEPCNT 6 (Linux)
+            android.system.Os.setsockoptInt(fd, 6, 4, 30)
+            android.system.Os.setsockoptInt(fd, 6, 5, 10)
+            android.system.Os.setsockoptInt(fd, 6, 6, 6)
+        }
+    }
+
     /**
      * For a computer the car can reach but that can't reach the car (the ICC's firewall refuses incoming
      * connections): Nova connects out to [host]:[port], where tools/icc-adb-relay.py waits, and joins that
@@ -413,6 +469,11 @@ object LocalAdb {
      * waiting so a new adb session finds one, and it keeps retrying while it runs. Stops after [minutes],
      * and stopping ends the sessions too. [onConnected] runs each time the computer
      * sends its first bytes. While [here] says the car isn't on the network it was started for, it doesn't dial.
+     *
+     * Every computer connection rides on one kept adbd connection ([keeper]): the ICC's adbd restarts a few seconds
+     * after any of its connections closes, taking every adb link with it, so the bridge never closes it for a computer
+     * that leaves. A stop closes the computer's connections, so nobody can use the car's adbd through it any more, and
+     * leaves only this local one open (closing it would restart adbd under CoastPlay); it goes with the process.
      */
     @Synchronized
     fun startReverse(host: String, port: Int = 7001, minutes: Int = 30, auto: Boolean = false, here: () -> Boolean = { true }, onConnected: (() -> Unit)? = null) {
@@ -436,25 +497,17 @@ object LocalAdb {
                     pc.keepAlive = true
                     pc.connect(InetSocketAddress(host, port), 3000)
                     reverseStatus = "Connected to $host:$port: waiting for adb there"
-                    // Join to adbd only once the computer sends the first bytes (its adb's hello).
-                    val first = ByteArray(4096)
-                    val n = firstBytes(pc, first, ::live)
+                    keepAlive(pc)
+                    // Join to adbd only once the computer sends adb's hello. A stop, the limit or keepalive ends this wait.
+                    val hello = keeper.readHello(pc.getInputStream())
                     // closed without a word (another program on that port, the relay stopping): the wait below grows
-                    if (n <= 0 || !live()) throw java.io.IOException("closed before adb said anything")
+                    if (hello == null || !live()) throw java.io.IOException("closed before adb said anything")
                     wait = 3000L
                     runCatching { onConnected?.invoke() }
-                    var up: Socket? = null
-                    val deadline = nowMs() + 15_000
-                    while (up == null && live()) {
-                        up = runCatching { Socket("127.0.0.1", PORT) }.getOrNull()
-                        if (up == null) { if (nowMs() > deadline) break; Thread.sleep(1000) }
-                    }
-                    if (up == null) { sockets.drop(pc); reverseStatus = "adbd isn't answering on the car"; continue }
-                    // switched off meanwhile: add() closed it, and nothing is joined
-                    if (!sockets.add(up) || !live()) { sockets.drop(up); sockets.drop(pc); break }
-                    up.getOutputStream().write(first, 0, n)
                     reverseStatus = "Connected: adb session running ($host:$port)"
-                    pipe(pc, up, sockets); pipe(up, pc, sockets)
+                    thread(name = "adb-reverse-session", isDaemon = true) {
+                        try { serveComputer(keeper, pc, hello, sockets) } catch (_: Throwable) { } finally { sockets.drop(pc) }
+                    }
                 } catch (e: Throwable) {
                     sockets.drop(pc)
                     if (!live()) break
@@ -472,15 +525,6 @@ object LocalAdb {
     }
 
     @Volatile private var reverseSockets = Sockets()
-
-    /** The first bytes from [s] into [buf], however long they take, or -1 once it closed or [live] says stop. */
-    private fun firstBytes(s: Socket, buf: ByteArray, live: () -> Boolean): Int {
-        s.soTimeout = 30_000
-        while (live()) {
-            try { return s.getInputStream().read(buf).also { s.soTimeout = 0 } } catch (_: java.net.SocketTimeoutException) { }
-        }
-        return -1
-    }
 
     /** Ends run [gen], unless a newer one took over (that one closed its sockets already). */
     @Synchronized private fun endReverse(gen: Int) { if (gen == reverseGen) stopReverse() }
