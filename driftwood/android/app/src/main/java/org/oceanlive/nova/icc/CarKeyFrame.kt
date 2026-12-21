@@ -19,6 +19,8 @@ import android.widget.FrameLayout
  * other window added without CarKeyFrame; while one of those holds focus the car log shows no "received" line.
  */
 class CarKeyFrame(context: Context, private val where: String) : FrameLayout(context) {
+    init { KeyFocus.watch(this) }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         handle(context, event, where) || super.dispatchKeyEvent(event)
 
@@ -41,6 +43,7 @@ class CarKeyFrame(context: Context, private val where: String) : FrameLayout(con
             val icc = runCatching { org.oceanlive.nova.Platform.get(context) == org.oceanlive.nova.Platform.ICC }.getOrDefault(false)
             if (!icc) return
             w.callback = Routed(orig, context.applicationContext ?: context, where)
+            w.peekDecorView()?.let { KeyFocus.watch(it) }
         }
     }
 

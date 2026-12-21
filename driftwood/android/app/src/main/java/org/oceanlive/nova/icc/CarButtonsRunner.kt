@@ -53,6 +53,8 @@ object CarButtonsRunner {
     val last: StateFlow<String?> get() = lastState
     private val statusState = MutableStateFlow("Not started")
     val status: StateFlow<String> get() = statusState
+    /** [status] while the bridge answers and presses are acted on. */
+    const val LISTENING = "Listening"
     /** Learn mode: the last button property or key Driftwood saw pressed (whatever it does, Nothing included). */
     private val seenState = MutableStateFlow<CarKeys.Seen?>(null)
     val seen: StateFlow<CarKeys.Seen?> get() = seenState
@@ -70,9 +72,19 @@ object CarButtonsRunner {
         return CarButtons.fromSaved(saved)
     }
 
-    fun save(c: Context, cfg: CarButtons.Config) {
+    /**
+     * Held while the choices are read or saved: Settings and SettingsProvider (binder threads) both do, and a read that
+     * overlaps a save must not put the old choices back into [keys].
+     */
+    private val choicesLock = Any()
+
+    /** Runs [block] (a read, then saves) with no other save in between. */
+    fun <T> changing(block: () -> T): T = synchronized(choicesLock, block)
+
+    /** Saves [cfg]; with [was], only what differs from it (another app changed something: the rest isn't the owner's choice). */
+    fun save(c: Context, cfg: CarButtons.Config, was: CarButtons.Config? = null) = synchronized(choicesLock) {
         val e = prefs(c).edit()
-        for ((k, v) in CarButtons.toSaved(cfg)) e.putString(k, v)
+        for ((k, v) in CarButtons.toSaved(cfg, was)) e.putString(k, v)
         e.apply()
         config = cfg
     }
@@ -81,13 +93,13 @@ object CarButtonsRunner {
 
     @Volatile private var keys: CarKeys.Config? = null
 
-    fun loadKeys(c: Context): CarKeys.Config {
+    fun loadKeys(c: Context): CarKeys.Config = synchronized(choicesLock) {
         val saved = HashMap<String, String?>()
         for ((k, v) in prefs(c).all) if (k.startsWith(CarKeys.PREFIX)) saved[k] = v?.toString()
-        return CarKeys.fromSaved(saved).also { keys = it }
+        CarKeys.fromSaved(saved).also { keys = it }
     }
 
-    fun saveKeys(c: Context, cfg: CarKeys.Config) {
+    fun saveKeys(c: Context, cfg: CarKeys.Config) = synchronized(choicesLock) {
         val e = prefs(c).edit()
         for (k in prefs(c).all.keys) if (k.startsWith(CarKeys.PREFIX)) e.remove(k)
         for ((k, v) in CarKeys.toSaved(cfg)) e.putString(k, v)
@@ -196,7 +208,7 @@ object CarButtonsRunner {
                     backOff(CarButtons.backoffMs(failures)); continue
                 }
                 if (failures != 0) { failures = 0 }
-                if (statusState.value != "Listening") statusState.value = "Listening"
+                if (statusState.value != LISTENING) statusState.value = LISTENING
                 engine.tick(raw, t0, config, sink)
                 var bits = 0
                 for (i in 0 until n) {

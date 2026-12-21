@@ -96,6 +96,8 @@ object ProjectionKeys {
 
     /** The window's root: the car's keys first through CarButtonsRunner (CarKeyFrame.handle), then by ProjectionFront.route. */
     private class KeyWindow(private val service: AccessibilityService) : FrameLayout(service) {
+        init { KeyFocus.watch(this) }
+
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             val taken = CarKeyFrame.handle(context, event, "over AutoKit")
             return when (ProjectionFront.route(taken, event.keyCode)) {

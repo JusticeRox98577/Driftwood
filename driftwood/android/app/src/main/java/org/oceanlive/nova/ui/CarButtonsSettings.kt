@@ -42,6 +42,17 @@ fun CarButtonsSettings() {
     var on by remember { mutableStateOf(CarButtonsRunner.enabled(context)) }
     var cfg by remember { mutableStateOf(CarButtonsRunner.load(context)) }
     var keys by remember { mutableStateOf(CarButtonsRunner.loadKeys(context)) }
+    // changed from outside this screen too (CoastPlay, through icc/SettingsProvider.kt): shown as it changes
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val sp = context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE)
+        val l = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k ->
+            if (k == null || k == CarButtons.ENABLED_KEY) on = CarButtonsRunner.enabled(context)
+            if (k == null || k.startsWith(CarButtons.PREFIX)) cfg = CarButtonsRunner.load(context)
+            if (k == null || k.startsWith(CarKeys.PREFIX)) keys = CarButtonsRunner.loadKeys(context)
+        }
+        sp.registerOnSharedPreferenceChangeListener(l)
+        onDispose { sp.unregisterOnSharedPreferenceChangeListener(l) }
+    }
     // held, last, status and seen change with every press the car reports: each is read only in the small
     // composable that shows it (CarButtonsStatus, LearnRow, LiveDot), so a press doesn't recompose this whole section.
     var learning by remember { mutableStateOf(false) }

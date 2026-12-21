@@ -117,6 +117,7 @@ class MainActivity : ComponentActivity() {
         }
         noteHomeIntent(intent)
         setContent { NovaTheme { WindowFollowsLook(window); UnlessCovered { NovaApp() } } }
+        org.oceanlive.nova.icc.KeyFocus.watch(window.decorView)
         org.oceanlive.nova.perf.Perf.createEnded(this)
     }
 

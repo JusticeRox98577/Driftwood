@@ -175,6 +175,12 @@ object CarButtons {
         return Config(rockers, pushes, flipped, longs)
     }
 
+    /** Pure: [c] as the strings saved, but only those that differ from [was] when it is given. */
+    fun toSaved(c: Config, was: Config?): Map<String, String> {
+        val before = was?.let { toSaved(it) }.orEmpty()
+        return toSaved(c).filter { (k, v) -> before[k] != v }
+    }
+
     /** Pure: [c] as the strings saved (every button, so a later default change doesn't move the owner's choice). */
     fun toSaved(c: Config): Map<String, String> = buildMap {
         for (b in BUTTONS) {

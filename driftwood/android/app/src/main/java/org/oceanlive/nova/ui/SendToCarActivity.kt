@@ -99,6 +99,7 @@ class SendToCarActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT <= 28 && !ReceivedFiles.publicWritable(this)) {
             runCatching { requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 1) }
         }
+        org.oceanlive.nova.icc.KeyFocus.watch(window.decorView)
         setContent { NovaTheme {
             val used by ServerSend.usedTokens.collectAsState()
             val trouble by ServerSend.trouble.collectAsState()   // a file the car couldn't download
