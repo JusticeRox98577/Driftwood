@@ -128,7 +128,7 @@
     <h2 id="permissions">Permissions</h2>
     <ul>
       <li><strong>Bluetooth:</strong> to connect to the OBD adapter. This is how the app gets its data.</li>
-      <li><strong>Location:</strong> for two things only. If you turn on location sharing for ABRP, your position is included in the data sent to ABRP while that setting is on. If you plan a trip from "My location", the app looks up where your phone is and uses that as the start (see <a href="#plan-a-trip">Plan a trip</a>).</li>
+      <li><strong>Location:</strong> your position is used for two things only. If you turn on location sharing for ABRP, it is included in the data sent to ABRP while that setting is on. If you plan a trip from "My location", the app looks up where your phone is and uses that as the start (see <a href="#plan-a-trip">Plan a trip</a>). On Android 11 and older, Android also asks for this permission before any app can look for Bluetooth adapters; the app doesn't read your position for that.</li>
       <li><strong>Notifications:</strong> for charge alerts and 12V battery warnings, if you turn them on.</li>
       <li><strong>Background activity:</strong> to keep reading during a drive or charge, and, only if you turn on "Watch 12V while the car sleeps", to briefly check the 12V voltage while the car sleeps.</li>
     </ul>
@@ -229,7 +229,7 @@
     </ul>
     <p>The map server passes positions and search words on to the map services listed under <a href="#driftwood">Driftwood</a>, rounded in the same way. It doesn't log them.</p>
     <p><strong>Trips you send to the car.</strong> When you tap Send to car, the map server stores the trip so your car can get it: the names and exact positions of the start (your phone's location, if you chose "My location"), the destination and the stops, the kind of route, the battery levels, the planned distance and time, and whether the car has taken it. It is stored under a hash of your account ID, without your name or email address. Your newest 5 trips are kept, for about 30 days at most. You can delete a trip at any time under Recent trips. Deleting your account doesn't delete them, so delete them first if you don't want to wait.</p>
-    <p><strong>The map itself.</strong> On Android, the map comes from Ocean Live's map server where it has map data (North America). Elsewhere, or if that map doesn't load, your phone loads it straight from <a href="https://openfreemap.org" rel="noopener">OpenFreeMap</a>, a free map service. OpenFreeMap then sees your phone's IP address and which parts of the map you look at, which can include the area around the start of your trip. The iPhone app shows Apple's map instead.</p>
+    <p><strong>The map itself.</strong> On Android, the map comes from Ocean Live's map server where it has map data (North America). Elsewhere, or if that map doesn't load, your phone loads it straight from <a href="https://openfreemap.org/" rel="noopener">OpenFreeMap</a>, a free map service. OpenFreeMap then sees your phone's IP address and which parts of the map you look at, which can include the area around the start of your trip. The iPhone app shows Apple's map instead.</p>
 
     <h2 id="watches">Watches, widgets and CarPlay / Android Auto</h2>
     <p>The watch apps, widgets, Live Activity, CarPlay and Android Auto only show data your phone already has. The watch receives it directly from your phone through the platform's own phone-to-watch connection.</p>

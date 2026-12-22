@@ -351,9 +351,13 @@ object TripPlan {
 
     fun parseSavedList(o: JSONObject): List<SavedTrip> = list(o.optJSONArray("trips"), ::parseSaved)
 
-    /** [sent] as the server's [list] has it now, when that is a newer version (the car took it, or it was changed). */
-    fun newest(sent: SavedTrip?, list: List<SavedTrip>): SavedTrip? =
-        sent?.let { s -> list.firstOrNull { it.id == s.id && it.version > s.version } ?: s }
+    /**
+     * [sent] as the server's [list] has it now, when the car took it (or finished it, ...). A trip whose route or stops
+     * were changed somewhere else stays as it was sent, so the next change gets a conflict instead of overwriting that one.
+     */
+    fun newest(sent: SavedTrip?, list: List<SavedTrip>): SavedTrip? = sent?.let { s ->
+        list.firstOrNull { it.id == s.id && it.version > s.version && it.copy(version = s.version, status = s.status, updated = s.updated) == s } ?: s
+    }
 
     /** Geocoder results ({results: [{name, label, address, lat, lon, km}]}) as places plus a detail line. */
     fun parsePlaces(o: JSONObject): List<Pair<Place, String?>> = list(o.optJSONArray("results")) { r ->

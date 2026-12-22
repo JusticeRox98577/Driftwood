@@ -65,10 +65,12 @@ share (CSV exports, reports, fault reports) are shared only where you send them.
 ## Permissions
 
 * **Bluetooth:** to connect to the OBD adapter. This is how the app gets its data.
-* **Location:** for two things only. If you turn on location sharing for ABRP, your position is
-  included in the data sent to ABRP while that setting is on. If you plan a trip from "My
-  location", the app looks up where your phone is and uses that as the start
-  (see [Plan a trip](#plan-a-trip-only-when-you-use-it)).
+* **Location:** your position is used for two things only. If you turn on location sharing for
+  ABRP, it is included in the data sent to ABRP while that setting is on. If you plan a trip from
+  "My location", the app looks up where your phone is and uses that as the start
+  (see [Plan a trip](#plan-a-trip-only-when-you-use-it)). On Android 11 and older, Android also asks
+  for this permission before any app can look for Bluetooth adapters; the app doesn't read your
+  position for that.
 * **Notifications:** for charge alerts and 12V battery warnings, if you turn them on.
 * **Background activity:** to keep reading during a drive or charge, and, only if you turn
   on "Watch 12V while the car sleeps", to briefly check the 12V voltage while the car sleeps.

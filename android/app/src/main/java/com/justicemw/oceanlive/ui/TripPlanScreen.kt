@@ -101,7 +101,10 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /** What the planner holds. Kept while the app runs, so closing and opening the page keeps the plan. */
-private class PlanState {
+internal class PlanState(
+    /** Runs the planning and sending. Not the page's scope: closing the page must not lose the answer. */
+    val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) {
     var owner: String? = null
     var fromMine by mutableStateOf(true)
     var origin by mutableStateOf<Place?>(null)
@@ -127,8 +130,6 @@ private class PlanState {
     /** The server's copy after a "changed somewhere else" answer; the page opens it. */
     var conflict by mutableStateOf<SavedTrip?>(null)
 
-    /** Runs the planning and sending. Not the page's scope: closing the page must not lose the answer. */
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var planJob: Job? = null
     private var planStop: TripApi.Stop? = null
     /** Whether the plan being worked out goes through the owner's stops. */
