@@ -124,6 +124,7 @@
         android:theme="@style/Theme.Nova"
         android:supportsRtl="true"
         android:allowBackup="false"
+        android:networkSecurityConfig="@xml/network_security"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules">
 
@@ -178,6 +179,7 @@
         <activity
             android:name=".cast.BoxMirrorActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
             <intent-filter>

@@ -46,7 +46,7 @@ class NovaFeedTest {
 
     @Test fun aLivePulseWinsAndAddsItsOwnValues() {
         val pulse = CanSnapshot(socUsable = 70, sohPct = 97, packKw = 5.0)
-        val s = NovaFeed().merge(pulse, true, NovaFeed.Input(obd = obd, obdLive = true))
+        val s = NovaFeed().merge(pulse, true, NovaFeed.Input(obd = obd, obdLive = true, now = 1_000L))
         assertEquals(70, s.socUsable)
         assertEquals(97, s.sohPct)
         assertEquals(5.0, s.packKw!!, 1e-9)
@@ -115,5 +115,53 @@ class NovaFeedTest {
         assertEquals(0.105, s.tripKm, 1e-9)                   // 1.0 s to 11.5 s at 10 m/s, each second once
         assertEquals(10.5, s.tripMoveSecs, 1e-9)
         assertEquals(1_000L, s.tripStartMs)                   // the trip the first dashboard started
+    }
+
+    @Test fun fastObdValuesNeedAReadingThatIsJustIn() {
+        val o = obd.copy(speedKmh = 100.0)
+        // the adapter dropped 5 s ago: the charge and temperatures stay for a while, speed and power don't
+        val gone = NovaFeed().merge(CanSnapshot(), false, NovaFeed.Input(obd = o, obdLive = false, obdAt = 1_000L, now = 6_000L))
+        assertEquals(72, gone.socUsable)
+        assertNull(gone.speedKmh); assertNull(gone.packKw); assertNull(gone.packAmps); assertNull(gone.packVolts)
+        // still connected, but nothing new for a while
+        val stale = NovaFeed().merge(CanSnapshot(), false, NovaFeed.Input(obd = o, obdLive = true, obdAt = 1_000L, now = 31_000L))
+        assertNull(stale.speedKmh); assertNull(stale.packKw)
+        val live = NovaFeed().merge(CanSnapshot(), false, NovaFeed.Input(obd = o, obdLive = true, obdAt = 1_000L, now = 6_000L))
+        assertEquals(100.0, live.speedKmh!!, 1e-9)
+        assertEquals(10.0, live.packKw!!, 1e-9)
+    }
+
+    @Test fun flippedPowerIsCountedTheRightWayRound() {
+        val v = Vehicle(Gear.D, 3_600, true)
+        val sig = mapOf(CarKeys.POWER_KW to 18.0)    // a car that reports driving as charging
+        val f = NovaFeed(); var s = CanSnapshot(); var t = 0L
+        repeat(11) { s = f.merge(CanSnapshot(), false, NovaFeed.Input(vehicle = v, linkUp = true, signals = sig, now = t, flipPower = true)); t += 1_000L }
+        assertEquals(18.0, s.packKw!!, 1e-9)
+        assertEquals(0.05, s.tripKwh, 1e-9)
+        assertEquals(0.0, s.regenKwh, 1e-9)
+        // the current turns with it
+        assertEquals(-25.0, f.merge(CanSnapshot(), false, NovaFeed.Input(obd = obd, obdLive = true, now = 1_000L, flipPower = true)).packAmps!!, 1e-9)
+    }
+
+    @Test fun elapsedTimeStandsStillWhileNothingIsCounted() {
+        val f = NovaFeed()
+        val v = Vehicle(Gear.D, 3_600, true)
+        var s = CanSnapshot()
+        for (t in listOf(0L, 1_000L, 2_000L, 602_000L, 603_000L))      // ten minutes on another tab in between
+            s = f.merge(CanSnapshot(), false, NovaFeed.Input(vehicle = v, linkUp = true, now = t))
+        assertEquals(3.0, s.tripSecs!!, 1e-9)
+        assertEquals(3.0, s.tripMoveSecs, 1e-9)
+    }
+
+    @Test fun anOpenDoorReachesTheDashboard() {
+        assertNull(NovaFeed().merge(CanSnapshot(), false, NovaFeed.Input()).anyDoorOpen)
+        assertEquals(true, NovaFeed().merge(CanSnapshot(), false, NovaFeed.Input(signals = mapOf(CarKeys.DOOR_OPEN to 1.0))).anyDoorOpen)
+        assertEquals(false, NovaFeed().merge(CanSnapshot(), false, NovaFeed.Input(signals = mapOf(CarKeys.DOOR_OPEN to 0.0))).anyDoorOpen)
+    }
+
+    @Test fun crossingNorthDoesNotBendTheRoad() {
+        assertEquals(3.75, headingBend(1.0, 359.0), 1e-9)
+        assertEquals(-3.75, headingBend(359.0, 1.0), 1e-9)
+        assertEquals(18.75, headingBend(100.0, 90.0), 1e-9)
     }
 }

@@ -12,10 +12,12 @@
         <exclude domain="sharedpref" path="camping_mode.xml" />
         <exclude domain="sharedpref" path="car_state.xml" />
         <exclude domain="sharedpref" path="secrets.xml" />
+        <exclude domain="sharedpref" path="abrp.xml" />
         <exclude domain="file" path="profiles/" />
         <exclude domain="file" path="adbkey/" />
         <exclude domain="file" path="trips.json" />
         <exclude domain="file" path="trips_open.json" />
+        <exclude domain="root" path="app_webview/" />
         <exclude domain="root" path="." />
         <exclude domain="file" path="." />
         <exclude domain="database" path="." />
@@ -31,10 +33,12 @@
         <exclude domain="sharedpref" path="camping_mode.xml" />
         <exclude domain="sharedpref" path="car_state.xml" />
         <exclude domain="sharedpref" path="secrets.xml" />
+        <exclude domain="sharedpref" path="abrp.xml" />
         <exclude domain="file" path="profiles/" />
         <exclude domain="file" path="adbkey/" />
         <exclude domain="file" path="trips.json" />
         <exclude domain="file" path="trips_open.json" />
+        <exclude domain="root" path="app_webview/" />
         <exclude domain="root" path="." />
         <exclude domain="file" path="." />
         <exclude domain="database" path="." />

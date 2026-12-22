@@ -144,6 +144,7 @@ class MediaWatcher(private val ctx: Context, private val ui: Handler, private va
         ui.removeCallbacks(ticker)
         try { msm.removeOnActiveSessionsChangedListener(listener) } catch (e: Exception) {}
         try { ctl?.unregisterCallback(cb) } catch (e: Exception) {}
+        ctl = null                                        // so the next pick() registers the callback again
         started = false
     }
 
@@ -152,13 +153,13 @@ class MediaWatcher(private val ctx: Context, private val ui: Handler, private va
     }
 
     /** Which session to show: whatever is playing, then one with a real title (a Bluetooth one first), and never a "Not connected" placeholder first. */
-    private fun score(c: MediaController): Int {
+    private fun score(c: MediaController, md: MediaMetadata?): Int {
         var sc = 0
         when (c.playbackState?.state) {
             PlaybackState.STATE_PLAYING -> sc += 100
             PlaybackState.STATE_PAUSED, PlaybackState.STATE_BUFFERING -> sc += 20
         }
-        val t = c.metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        val t = md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: md?.getString(MediaMetadata.METADATA_KEY_TITLE)
         val real = !t.isNullOrBlank() && !t.equals("Not connected", true)
         if (real) sc += 30
         if (c.packageName.contains("bluetooth", true)) sc += 15
@@ -171,7 +172,8 @@ class MediaWatcher(private val ctx: Context, private val ui: Handler, private va
     private fun pick(list: List<MediaController>) {
         var c: MediaController? = null
         var best = Int.MIN_VALUE
-        for (x in list) { val sc = score(x); if (sc > best) { best = sc; c = x } }
+        var md: MediaMetadata? = null                     // read once per session: every read copies the cover over from the other app
+        for (x in list) { val m = x.metadata; val sc = score(x, m); if (sc > best) { best = sc; c = x; md = m } }
         if (c?.sessionToken != ctl?.sessionToken) {
             try { ctl?.unregisterCallback(cb) } catch (e: Exception) {}
             ctl = c
@@ -181,8 +183,8 @@ class MediaWatcher(private val ctx: Context, private val ui: Handler, private va
         val was = playing
         playing = c?.playbackState?.state == PlaybackState.STATE_PLAYING
         if (playing && !was) ui.post { onExternalPlay?.invoke() }
-        readMeta(c?.metadata)
-        // the 3 s look usually finds nothing new: the cards are only told (and redrawn) when something changed
+        readMeta(md)
+        // the 3 s look usually finds nothing new: the cards are only told (and redrawn) when something changed (readMeta keeps the cover it has while it is the same one)
         val sig = listOf(c?.sessionToken, playing, hasSession, title, artist, art?.let { System.identityHashCode(it) }, artUri).toString()
         if (sig == lastSig) return
         lastSig = sig
@@ -208,7 +210,8 @@ class MediaWatcher(private val ctx: Context, private val ui: Handler, private va
         title = md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: md?.getString(MediaMetadata.METADATA_KEY_TITLE)
         artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
         val bmp = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        if (bmp != null) { art = bmp; artUri = null; return }
+        val song = "$title\n$artist"
+        if (bmp != null) { if (song != artSong || !samePicture(art, bmp)) art = bmp; artSong = song; artUri = null; return }
         // some apps only publish a link to the picture: load it in the background
         val uri = md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI) ?: md?.getString(MediaMetadata.METADATA_KEY_ART_URI) ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
         if (uri.isNullOrEmpty()) { art = null; artUri = null; return }
@@ -222,25 +225,29 @@ class MediaWatcher(private val ctx: Context, private val ui: Handler, private va
     }
 
     private var artUri: String? = null
+    private var artSong: String? = null          // the song the cover handed over last belongs to
 
+    /** The same cover again: each read hands over a new copy of it, so the pictures are compared by size and a few points. */
+    private fun samePicture(a: Bitmap?, b: Bitmap): Boolean = try {
+        a === b || (a != null && !a.isRecycled && a.width == b.width && a.height == b.height &&
+            (1..7).all { i -> val x = a.width * i / 8; val y = a.height * (i * 3 % 8) / 8; a.getPixel(x, y) == b.getPixel(x, y) })
+    } catch (e: Exception) { false }
+
+    /** The picture another app only gave the address of. That app can say anything there, so: web and content addresses only, never Driftwood's own files, and no more than 4 MB. */
     private fun loadArt(uri: String): Bitmap? = try {
-        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 1 }
-        val stream = if (uri.startsWith("http://") || uri.startsWith("https://")) {
-            val conn = java.net.URL(uri).openConnection() as java.net.HttpURLConnection
-            conn.connectTimeout = 6000; conn.readTimeout = 8000; conn.instanceFollowRedirects = true
-            conn.inputStream
-        } else ctx.contentResolver.openInputStream(Uri.parse(uri))
-        val bytes = stream?.use { it.readBytes() }
-        if (bytes == null) null else {
-            // keep memory small: the card is only a few hundred pixels
-            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            var ss = 1
-            while (bounds.outWidth / (ss * 2) >= 1000 && bounds.outHeight / (ss * 2) >= 1000) ss *= 2
-            opts.inSampleSize = ss
-            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+        val stream = when (ArtFrom.of(uri)) {
+            ArtFrom.WEB -> {
+                val conn = java.net.URL(uri).openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 6000; conn.readTimeout = 8000; conn.instanceFollowRedirects = true
+                conn.setRequestProperty("User-Agent", "NovaBatteryDashboard/1.0")      // Android's own names the head unit's model and build
+                conn.inputStream
+            }
+            ArtFrom.CONTENT -> ctx.contentResolver.openInputStream(Uri.parse(uri))
+            null -> null
         }
-    } catch (e: Exception) { null }
+        // keep memory small: the card is only a few hundred pixels
+        stream?.let { ArtDecode.decode(readCapped(it, 4_000_000), 1000) }
+    } catch (e: Throwable) { null }
 
     private fun key(code: Int) {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -252,6 +259,24 @@ class MediaWatcher(private val ctx: Context, private val ui: Handler, private va
     fun toggle() {
         val t = ctl?.transportControls
         if (t != null) { if (playing) t.pause() else t.play() } else key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+    }
+}
+
+/** Where a cover address given by another app may be read from. Pure, unit-tested. */
+internal enum class ArtFrom {
+    WEB, CONTENT;
+
+    companion object {
+        /** Null: not read at all (a file path, or one of Driftwood's own providers, which only Driftwood itself may read). */
+        fun of(uri: String): ArtFrom? = when {
+            uri.startsWith("http://", true) || uri.startsWith("https://", true) -> WEB
+            uri.startsWith("content://", true) -> {
+                // "content://user@authority/path": the part before @ names an Android user, not the provider
+                val authority = uri.substring(10).substringBefore('/').substringBefore('?').substringBefore('#').substringAfterLast('@').lowercase()
+                CONTENT.takeIf { authority.isNotEmpty() && '%' !in authority && authority != "org.oceanlive" && !authority.startsWith("org.oceanlive.") }
+            }
+            else -> null
+        }
     }
 }
 
@@ -290,7 +315,7 @@ class MediaCardView(ctx: Context) : View(ctx) {
     private var palNameAt = 0L
     private val painter = VizPainter(ctx.resources.displayMetrics.density)
     private val sp = ctx.getSharedPreferences("bb_prefs", Context.MODE_PRIVATE)
-    private var vizOn = true; private var vizStyle = 0; private var vizPal = 0; private var vizRead = 0L
+    private var vizOn = false; private var vizStyle = 0; private var vizPal = 0; private var vizRead = 0L
     private var vizLive = false
     private var vizToast: String? = null                 // the name of the style or colour set just chosen, shown for a moment
     /** A medium card (300 to 520 dp wide, at least 110 dp tall, not a swipe card): the text and buttons on one side, the visualizer beside them, a column of four small buttons at the far edge. */
@@ -299,7 +324,8 @@ class MediaCardView(ctx: Context) : View(ctx) {
         val now = System.currentTimeMillis()
         if (now - vizRead < 500) return
         vizRead = now
-        vizOn = sp.getBoolean("vizOn", true); vizStyle = sp.getInt("vizStyle", 0).coerceIn(0, VizInfo.styles.size - 1); vizPal = sp.getInt("vizPal", 0).coerceIn(0, VizInfo.palettes.size - 1)
+        // Nova port: off until it is switched on: without live sound (AudioViz) it only plays a made-up beat, which redrew the whole card 20 times a second
+        vizOn = sp.getBoolean("vizOn", false); vizStyle = sp.getInt("vizStyle", 0).coerceIn(0, VizInfo.styles.size - 1); vizPal = sp.getInt("vizPal", 0).coerceIn(0, VizInfo.palettes.size - 1)
     }
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); AudioViz.stop() }
     override fun onVisibilityChanged(v: View, vis: Int) { super.onVisibilityChanged(v, vis); if (vis != View.VISIBLE) AudioViz.stop() }

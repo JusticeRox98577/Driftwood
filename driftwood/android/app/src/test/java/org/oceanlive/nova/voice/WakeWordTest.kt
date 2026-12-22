@@ -145,4 +145,16 @@ class WakeWordTest {
         assertEquals(10_000L, WakeMachine.backOffMs(busyMs = 1_200, audioMs = 2_000))
         assertEquals(0L, WakeMachine.backOffMs(busyMs = 900, audioMs = 1_000))     // too little audio to judge
     }
+
+    @Test fun nothingPollsWhileOffOrTheScreenIsOff() {
+        assertNull(WakeListener.pauseMs(Why.OFF, mutePending = false))
+        assertNull(WakeListener.pauseMs(Why.SCREEN_OFF, mutePending = false))
+        // a mute left off for another app still has to come back
+        assertEquals(2_000L, WakeListener.pauseMs(Why.SCREEN_OFF, mutePending = true))
+        assertEquals(2_000L, WakeListener.pauseMs(Why.CALL, mutePending = false))
+        assertEquals(300L, WakeListener.pauseMs(Why.SETTLING, mutePending = false))
+        // the mute is looked at often at first, seldom once armed for a while
+        assertEquals(MicMute.POLL_MS, MicMute.pollMs(0))
+        assertTrue(MicMute.pollMs(60_000) >= 1_000)
+    }
 }

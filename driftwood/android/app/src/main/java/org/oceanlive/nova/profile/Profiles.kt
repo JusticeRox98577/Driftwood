@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,7 +64,9 @@ object Profiles {
     val state: StateFlow<State> = _state.asStateFlow()
 
     private val dispatcher = Executors.newSingleThreadExecutor { r -> Thread(r, "nova-profiles") }.asCoroutineDispatcher()
-    private val worker = CoroutineScope(SupervisorJob() + dispatcher)
+    /** A failure in one job (the storage is full, a feature throws) is logged; profiles and Driftwood carry on. */
+    private val worker = CoroutineScope(SupervisorJob() + dispatcher +
+        CoroutineExceptionHandler { _, e -> runCatching { android.util.Log.w("NovaProfile", "job failed: ${e.javaClass.simpleName}") } })
     private val syncLock = Mutex()
     private var app: Context? = null
     private var store: ProfileStore? = null
@@ -121,10 +125,11 @@ object Profiles {
             // First run with profiles: today's settings are the first driver's.
             val email = runCatching { org.oceanlive.nova.copilot.Copilot.load(c).email }.getOrNull()
             val p = ProfileMigration.first(ProfileStore.newId(), kv!!, email, System.currentTimeMillis())
-            st.save(p)
+            // Couldn't be written (a full storage)? This driver's profile works all the same, and the next change saves it.
+            runCatching { st.save(p) }
             all = listOf(p)
             index = ProfileStore.Index(order = listOf(p.id), active = p.id, last = p.id, askAtStart = index.askAtStart)
-            st.saveIndex(index)
+            runCatching { st.saveIndex(index) }
         }
         val active = index.active?.takeIf { id -> all.any { it.id == id } } ?: all.first().id
         _state.update { it.copy(profiles = all, active = active, last = index.last ?: active, askAtStart = index.askAtStart, loaded = true) }
@@ -135,7 +140,9 @@ object Profiles {
         runCatching { store?.saveIndex(ProfileStore.Index(s.profiles.map { it.id }, s.active, s.last, s.askAtStart)) }
     }
 
+    /** Changes a profile this car has. One deleted meanwhile (a save to the account was under way) stays deleted. */
     private fun put(p: Profile) {
+        if (_state.value.profiles.none { it.id == p.id }) return
         runCatching { store?.save(p) }
         _state.update { s -> s.copy(profiles = s.profiles.map { if (it.id == p.id) p else it }) }
     }
@@ -257,12 +264,13 @@ object Profiles {
             if (s.profiles.size <= 1) return@launch
             val p = s.profiles.firstOrNull { it.id == id } ?: return@launch
             val rest = s.profiles - p
-            runCatching { store?.delete(id) }
-            p.token?.let { ProfileSync.signOut(c, it) }
             val active = if (s.active == id) rest.first().id else s.active
+            // Gone from the list first, then the file: nothing that runs meanwhile can write it again.
             _state.update { it.copy(profiles = it.profiles.filter { q -> q.id != id }, active = active, last = if (it.last == id) active else it.last, problems = it.problems - id) }
             saveIndex()
+            runCatching { store?.delete(id) }
             if (s.active == id) applyToApp(c, rest.first().data)
+            p.token?.let { ProfileSync.signOut(c, it) }
         }
     }
 
@@ -283,12 +291,16 @@ object Profiles {
         return withContext(dispatcher) {
             flushCapture()
             val p = _state.value.profiles.firstOrNull { it.id == id } ?: return@withContext "That profile is gone."
-            // version 0: this copy hasn't been saved to the account; dirty so it is (or merged with the account's)
-            put(p.copy(email = signIn.email, token = signIn.token, version = 0, dirty = true, needsSignIn = false))
+            put(ProfileWire.linked(p, signIn.email, signIn.token))
             problem(id, null)
-            pull(c, id)
+            pull(c, id, justLinked = true)
             null
         }
+    }
+
+    /** The copilot signed out and ended [token] on the server: a profile linked with it needs its own sign-in now. */
+    fun copilotSignedOut(token: String) {
+        worker.launch { _state.value.profiles.filter { it.token == token }.forEach { signedOut(it.id) } }
     }
 
     /** Links [id] with the account the copilot is signed in to (no typing). Null when done. */
@@ -330,8 +342,11 @@ object Profiles {
 
     private fun schedulePush() {
         pushJob?.cancel()
-        pushJob = worker.launch { delay(PUSH_DELAY_MS); app?.let { c -> _state.value.current?.let { push(c, it.id) } } }
+        pushJob = worker.launch { delay(PUSH_DELAY_MS); app?.let { pushAll(it) } }
     }
+
+    /** Saves every profile with changes, not only the driver's: someone else may have been chosen since they were made. */
+    private suspend fun pushAll(c: Context) = _state.value.profiles.filter { it.syncing && it.dirty }.forEach { push(c, it.id) }
 
     /** Saves [id] to the account if it changed; merges on a conflict. */
     private suspend fun push(c: Context, id: String) = syncLock.withLock {
@@ -361,8 +376,11 @@ object Profiles {
         }
     }
 
-    /** Reads the account's copy of [id] and merges it in; saves back what the account doesn't have. */
-    private suspend fun pull(c: Context, id: String) {
+    /**
+     * Reads the account's copy of [id] and merges it in; saves back what the account doesn't have. [justLinked]: the
+     * driver signed in to this account a moment ago, so a copy missing there is saved again.
+     */
+    private suspend fun pull(c: Context, id: String, justLinked: Boolean = false) {
         syncLock.withLock {
             val before = _state.value.profiles.firstOrNull { it.id == id }?.takeIf { it.syncing } ?: return
             val r = ProfileSync.get(c, before.token!!, before.version)
@@ -374,9 +392,9 @@ object Profiles {
                 ProfileSync.Get.Unchanged -> {}
                 ProfileSync.Get.None ->
                     // saved there before, gone now: removed from the account on another car; that choice stands
-                    if (p.version > 0) { removedElsewhere(c, id); return }
+                    if (p.version > 0 && !justLinked) { removedElsewhere(c, id); return }
                     // never saved there (just linked): this copy is saved
-                    else put(p.copy(dirty = true))
+                    else put(p.copy(version = 0, dirty = true))
                 ProfileSync.Get.SignedOut -> { signedOut(id); return }
                 is ProfileSync.Get.Failed -> { problem(id, r.why.takeIf { it != "offline" }); return }
             }
@@ -411,7 +429,10 @@ object Profiles {
         pullLoop = worker.launch {
             while (true) {
                 delay(PULL_EVERY_MS)
-                _state.value.current?.takeIf { it.syncing }?.let { pull(c, it.id) }
+                try {
+                    _state.value.current?.takeIf { it.syncing }?.let { pull(c, it.id) }
+                    pushAll(c)
+                } catch (e: CancellationException) { throw e } catch (_: Exception) {}      // the next round tries again
             }
         }
     }

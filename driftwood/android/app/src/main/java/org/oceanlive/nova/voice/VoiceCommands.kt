@@ -70,6 +70,8 @@ object VoiceCommands {
         VoiceIntent.OpenTab(VoiceTab.STORE) to listOf("store", "app store", "shop", "nova store", "play store"),
         VoiceIntent.OpenTab(VoiceTab.STATUS) to listOf("status", "system status", "diagnostics"),
         VoiceIntent.OpenTab(VoiceTab.ROAD) to listOf("road view", "driver assist view"),
+        // Not "maps": that is an app's name. clean() turns "navigation" into "navigate".
+        VoiceIntent.OpenTab(VoiceTab.NAVIGATE) to listOf("navigation", "map", "navigate", "nav"),
         VoiceIntent.OpenTab(VoiceTab.SETTINGS) to listOf("settings", "setting", "preferences", "setup", "configuration", "config"),
         // Settings, Help: the Nova guide inside Nova (ui/HelpScreen.kt)
         VoiceIntent.OpenTab(VoiceTab.SETTINGS, "help") to listOf("help", "guide", "user guide", "help screen", "help page", "manual",
@@ -97,7 +99,7 @@ object VoiceCommands {
         "paws" to "pause", "pours" to "pause", "pose" to "pause", "pores" to "pause", "paused" to "pause", "pausing" to "pause",
         "necks" to "next", "nest" to "next", "skipped" to "skip",
         "lauder" to "louder", "lowder" to "louder", "loader" to "louder",
-        "quite" to "quieter", "quitter" to "quieter", "softer" to "quieter",
+        "quitter" to "quieter", "softer" to "quieter",          // ("quite": clean(), only when it is all that was said)
         "chargers" to "chargers", "charter" to "charger", "charters" to "chargers", "charges" to "chargers", "charcher" to "charger",
         "super charger" to "supercharger", "superchargers" to "supercharger",
         "batter" to "battery", "battle" to "battery", "buttery" to "battery", "batteries" to "battery",
@@ -219,6 +221,8 @@ object VoiceCommands {
         }
         // trailing politeness
         for (t in listOf("for me", "now", "please", "nova", "right now", "thanks", "thank you")) if (s.endsWith(" $t")) s = s.removeSuffix(" $t").trim()
+        // "quieter" misheard; inside a sentence "quite" is itself ("is it quite cold outside")
+        if (s == "quite" || s == "make it quite") s = s.removeSuffix("quite") + "quieter"
         return s
     }
 
@@ -345,6 +349,10 @@ object VoiceCommands {
         "place to charge", "somewhere to charge", "charging spot", "ev station", "fast charge", "fast charging", "dc charging",
         "rapid charging", "public charging",
     )
+    /** Asking for a place to charge: not a question about the battery, although "charge" is in it. */
+    private val WHERE_TO_CHARGE = arrayOf("where can i charge", "where do i charge", "where to charge", "find charging")
+    /** The same, or saying that it is time to. As a question ("do I need to charge") these are about the battery. */
+    private val NEED_CHARGE = arrayOf(*WHERE_TO_CHARGE, "i need to charge", "i need a charge", "need charging")
     private val FAST_WORDS = arrayOf("fast", "dc", "rapid", "quick", "supercharger", "superchargers", "high", "hpc", "ccs", "fastest", "quickest")
     private val STRONG_NAV = arrayOf("navigate", "directions", "direction", "route", "drive", "guide", "steer", "head")
     private val WEAK_NAV = arrayOf("take me to", "bring me to", "get me to", "go to", "lead me to", "how do i get to", "head to", "drive me to", "way to")
@@ -427,7 +435,8 @@ object VoiceCommands {
         if (t.exactly("lower", "softer", "volume", "quieter please")) return VoiceIntent.Media(MediaAction.VOLUME_DOWN)
 
         // --- status questions (before car controls: "what is the outside temperature" isn't setting anything)
-        statusOf(t)?.let { return VoiceIntent.Status(it) }
+        val placeToCharge = t.phrase(*WHERE_TO_CHARGE) || t.phrase(*CHARGER_PHRASES)
+        statusOf(t)?.takeUnless { it == StatusKind.BATTERY && placeToCharge }?.let { return VoiceIntent.Status(it) }
 
         // --- car and climate controls (not offered by voice in v1)
         val carVerb = t.has(*CAR_VERBS) || t.phrase("roll down", "roll up")
@@ -444,8 +453,7 @@ object VoiceCommands {
         }
 
         // --- chargers (find)
-        if (chargerish || t.phrase("where can i charge", "where do i charge", "where to charge", "i need to charge", "i need a charge",
-                "need charging", "low on charge", "running low", "find charging")) {
+        if (chargerish || t.phrase(*NEED_CHARGE) || t.phrase("low on charge", "running low")) {
             val finder = t.has("find", "nearest", "closest", "search", "look", "looking", "locate", "nearby", "near", "any", "where", "list",
                     "fast", "dc", "rapid", "supercharger", "need", "show", "around", "local", "get", "is", "are", "there", "low", "quickest", "fastest")
             val bareTab = t.exactly("chargers", "charger", "charger map", "charging stations") ||
@@ -507,11 +515,13 @@ object VoiceCommands {
                 "accessory battery", "lead acid", "lv battery", "twelve v")) return StatusKind.BATTERY_12V
         // outside temperature
         val outside = t.has("outside", "outdoor", "outdoors", "ambient", "exterior") || t.phrase("out there", "out side")
-        if ((t.has("temperature", "degrees", "cold", "hot", "warm", "chilly", "freezing") && outside) ||
+        // "How hot is it in here", "is the battery cold": Driftwood has no answer to those; the outside temperature is none
+        val elsewhere = !outside && (t.has("inside", "indoors", "cabin", "interior", "battery") || t.phrase("in here", "in the car", "in this car"))
+        if (!elsewhere && ((t.has("temperature", "degrees", "cold", "hot", "warm", "chilly", "freezing") && outside) ||
             t.phrase("how cold is it", "how hot is it", "how warm is it", "what is the temperature", "what temperature is it",
                 "what is the weather", "how is the weather", "what is it like outside", "temperature outside", "is it cold", "is it hot",
                 "is it freezing") ||
-            t.exactly("weather", "temperature", "outside temperature", "outside", "the weather", "the temperature")) return StatusKind.OUTSIDE_TEMP
+            t.exactly("weather", "temperature", "outside temperature", "outside", "the weather", "the temperature"))) return StatusKind.OUTSIDE_TEMP
         // range
         if (t.has("range") && !t.has("open", "show", "set", "change") ||
             t.phrase("how far can i go", "how far can i drive", "how far can i get", "how far can we go", "how far can we get",

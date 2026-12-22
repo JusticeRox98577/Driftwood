@@ -37,13 +37,13 @@ object CopilotText {
         "\"will I make it to Chicago with 20% left?\", \"why is my range lower today?\". Tap the mic and ask; " +
         "tap again or pause when you're done."
     const val PRIVACY = "Voice commands the car recognises clearly stay on the car: their audio is never sent. " +
-        "Anything else you say after tapping the mic (a question, or a command the car isn't sure of) is sent as audio " +
+        "Anything else you say after tapping the mic or \"Hey Nova\" (a question, or a command the car isn't sure of) is sent as audio " +
         "to Ocean Live's server to be turned into text using Cloudflare Workers AI, and is not stored (if the server " +
         "can't be reached, the car does it itself). The text of the question is sent to " +
         "Ocean Live's server and to Claude (Anthropic) to answer it, " +
         "with your units, the local time and whether you are driving. When a question needs it, the car also sends them " +
-        "its readings (battery, range, charging, temperatures, gear, speed, 12 V battery) and your trips and charging " +
-        "history (dates and start times, distances, durations, energy used, charge levels, charging cost). " +
+        "its readings (battery level, range, power, charging, temperatures, gear, speed, the 12 V battery) and your trips and charging history " +
+        "(dates and start times, distances, durations, energy used, charge levels, charging cost). " +
         "Your exact GPS position isn't sent to the copilot or Claude, but the names of nearby chargers and places, with their distances and directions, are, and they " +
         "show roughly where you are. Route planning sends the start (rounded to about 100 m) and end points to " +
         "OpenStreetMap routing services; with Ocean Live sign-in, routing goes through Ocean Live's map gateway, " +

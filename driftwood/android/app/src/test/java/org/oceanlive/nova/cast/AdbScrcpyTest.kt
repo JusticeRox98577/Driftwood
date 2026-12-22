@@ -75,4 +75,70 @@ class AdbScrcpyTest {
         val c = Scrcpy.startCommand()
         assertTrue(c.contains("com.genymobile.scrcpy.Server 2.7 ")); assertTrue(c.contains("audio=false")); assertTrue(c.contains("tunnel_forward=true"))
     }
+
+    @Test fun usbReadsNeverAskForMoreThanIsComing() {
+        assertEquals(512, AdbClient.usbReadSize(24, 512))           // a header: a short packet ends it
+        assertEquals(512, AdbClient.usbReadSize(512, 512))          // a whole packet: asking for more would hang
+        assertEquals(1024, AdbClient.usbReadSize(513, 512))
+        assertEquals(16384, AdbClient.usbReadSize(100_000, 512))
+        assertTrue(AdbClient.needsZeroPacket(1024, 512))
+        assertTrue(!AdbClient.needsZeroPacket(24, 512)); assertTrue(!AdbClient.needsZeroPacket(0, 512))
+    }
+
+    /** A box on the other end of the wire: what Nova sends is parsed into [sent]; [say] puts a message in front of Nova. */
+    private class FakeBox : AdbClient.Transport {
+        val sent = java.util.concurrent.LinkedBlockingQueue<Triple<Int, Int, Int>>()
+        private val toNova = java.io.PipedOutputStream()
+        private val inNova = java.io.PipedInputStream(toNova, 2 * 1024 * 1024)
+        private var skip = 0
+        override fun write(b: ByteArray) {
+            if (skip > 0) { skip = 0; return }                      // the payload of the header before
+            val h = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
+            sent += Triple(h.int, h.int, h.int); skip = h.int
+        }
+        override fun read(b: ByteArray, len: Int) { var g = 0; while (g < len) { val n = inNova.read(b, g, len - g); check(n > 0) { "closed" }; g += n } }
+        override fun close() { runCatching { toNova.close() } }
+        fun say(cmd: Int, a0: Int, a1: Int, data: ByteArray = ByteArray(0)) { toNova.write(AdbClient.header(cmd, a0, a1, data)); toNova.write(data); toNova.flush() }
+        fun next(): Triple<Int, Int, Int>? = sent.poll(2, java.util.concurrent.TimeUnit.SECONDS)
+        fun quiet() = sent.poll(150, java.util.concurrent.TimeUnit.MILLISECONDS) == null
+    }
+
+    @Test fun aStreamAnsweredTooLateIsClosedOnTheBox() {
+        val box = FakeBox(); val c = AdbClient(box); c.pump()
+        assertEquals(null, c.open("localabstract:scrcpy", 50))
+        assertEquals(Triple(AdbClient.OPEN, 1, 0), box.next())
+        box.say(AdbClient.OKAY, 77, 1)
+        assertEquals(Triple(AdbClient.CLSE, 1, 77), box.next())
+        box.say(AdbClient.OKAY, 77, 1)
+        assertTrue(box.quiet())                                     // once
+        box.close()
+    }
+
+    @Test fun aStreamNobodyReadsMakesTheBoxWait() {
+        val box = FakeBox(); val c = AdbClient(box); c.pump()
+        val opening = java.util.concurrent.CompletableFuture.supplyAsync { c.open("shell:x") }
+        assertEquals(AdbClient.OPEN, box.next()!!.first)
+        box.say(AdbClient.OKAY, 5, 1)
+        val s = opening.get()!!
+        val piece = ByteArray(256 * 1024)
+        repeat(2) { box.say(AdbClient.WRTE, 5, 1, piece); assertEquals(Triple(AdbClient.OKAY, 1, 5), box.next()) }
+        box.say(AdbClient.WRTE, 5, 1, piece)
+        assertTrue(box.quiet())                                     // 768 KB unread: no OKAY, so nothing more comes
+        s.readFully(piece.size); assertTrue(box.quiet())
+        s.readFully(piece.size); assertEquals(Triple(AdbClient.OKAY, 1, 5), box.next())
+        box.close()
+    }
+
+    @Test fun aDamagedKeyIsMadeAnew() {
+        val dir = java.nio.file.Files.createTempDirectory("adbkey").toFile()
+        try {
+            val token = ByteArray(20) { it.toByte() }
+            val first = AdbKey.load(dir).sign(token)
+            assertArrayEquals(first, AdbKey.load(dir).sign(token))  // kept
+            java.io.File(dir, "private.der").apply { writeBytes(readBytes().copyOf(100)) }
+            val second = AdbKey.load(dir).sign(token)
+            assertArrayEquals(second, AdbKey.load(dir).sign(token)) // a new one, kept again
+            assertEquals(setOf("private.der", "public.der"), dir.list()!!.toSet())
+        } finally { dir.deleteRecursively() }
+    }
 }

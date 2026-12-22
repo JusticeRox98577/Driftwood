@@ -104,12 +104,12 @@ object DashcamPlan {
 
     /** Why the dashcam isn't recording, for Settings, or null when it may record. */
     /**
-     * Pure: loop clips to delete on the car's own storage, where this drive's clips count toward the budget too.
+     * Pure: loop clips to delete (car's storage or USB stick) where this drive's clips count toward the budget too.
      * [session] is this drive's clip names in the order they were made; its last two (the one being written and the
      * one before) are never deleted, whatever the clock said when they were named. Older drives' clips go first
      * (oldest name first), then this drive's in the order they were made.
      */
-    fun toDeleteInternal(loop: List<Clip>, session: List<String>, budgetBytes: Long, freeBytes: Long?, reserveBytes: Long): List<Clip> {
+    fun toDeleteInOrder(loop: List<Clip>, session: List<String>, budgetBytes: Long, freeBytes: Long?, reserveBytes: Long): List<Clip> {
         val keep = session.takeLast(2).toSet()
         val byName = loop.associateBy { it.name }
         val candidates = loop.filter { it.name !in session }.sortedBy { it.startMs } +

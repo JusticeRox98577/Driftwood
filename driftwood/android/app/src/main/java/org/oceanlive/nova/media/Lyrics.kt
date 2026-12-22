@@ -49,7 +49,8 @@ object Lyrics {
     /** Pure: the search hit to use: timed lyrics first, then the closest length. */
     fun pick(list: JSONArray, durationMs: Long): JSONObject? =
         (0 until list.length()).map { list.getJSONObject(it) }
-            .sortedWith(compareBy<JSONObject>({ it.optString("syncedLyrics").isBlank() },
+            // isNull too: Android's optString gives the text "null" for a JSON null
+            .sortedWith(compareBy<JSONObject>({ it.isNull("syncedLyrics") || it.optString("syncedLyrics").isBlank() },
                 { if (durationMs > 0) kotlin.math.abs(it.optDouble("duration", 0.0) * 1000 - durationMs) else 0.0 }))
             .firstOrNull()
 

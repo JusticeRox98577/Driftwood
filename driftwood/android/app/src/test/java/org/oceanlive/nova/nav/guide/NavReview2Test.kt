@@ -75,4 +75,10 @@ class NavReview2Test {
         assertFalse(NavApi.sameHost("https://hardware.oceanlive.org.evil.example/x", "https://hardware.oceanlive.org"))
         assertFalse(NavApi.sameHost("http://hardware.oceanlive.org/x", "https://hardware.oceanlive.org"))
     }
+
+    @Test fun aReplyIsKeptUntilNoPromptIsLeft() {
+        assertTrue(SpeechQueue.plan(nav = false, navSpeaking = true, replySpeaking = false).wait)
+        assertFalse(SpeechQueue.plan(nav = false, navSpeaking = false, replySpeaking = true).wait)
+        assertFalse(SpeechQueue.plan(nav = true, navSpeaking = true, replySpeaking = false).wait)
+    }
 }

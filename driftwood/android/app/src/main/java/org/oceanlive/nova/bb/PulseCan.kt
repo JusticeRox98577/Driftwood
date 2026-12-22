@@ -120,6 +120,8 @@ data class CanSnapshot(
     val tripKwh: Double = 0.0,         // net energy used (regen taken off); idle use counts only while the car is READY
     val tripMoveSecs: Double = 0.0,    // seconds spent moving
     val tripStartMs: Long = 0L,        // when this trip started
+    val tripSecs: Double? = null,      // Nova port: the seconds the trip was counted for (NovaFeed); null = since tripStartMs
+    val anyDoorOpen: Boolean? = null,  // Nova port: a door, the tailgate or the frunk is open (the car data says only that one is)
     // the car's own trip figures
     val carTripKm: Double? = null,         // trip distance, km (0x5EA on IBUS2, bytes 2-3, 0.1 per bit)
     val carTripWhKm: Int? = null,          // trip average consumption, Wh/km (0x5EA, byte 4 and the top 2 bits of byte 5)
@@ -250,33 +252,41 @@ object EventLog {
     @Synchronized fun init(ctx: Context) {
         val f = java.io.File(ctx.filesDir, "bb_events.log")
         file = f
-        try {
-            if (f.length() > 1_500_000) f.writeText(f.readLines().takeLast(8000).joinToString("\n") + "\n")
-        } catch (e: Exception) { /* ignore */ }
+        if (f.length() > 1_500_000) try { io.execute { trim(f) } } catch (e: Exception) { /* ignore */ }     // not on the main thread
+    }
+
+    @Synchronized private fun trim(f: java.io.File) {
+        try { f.writeText(f.readLines().takeLast(8000).joinToString("\n") + "\n") } catch (e: Exception) { /* ignore */ }
     }
 
     // writes go through one background thread, so logging never waits on storage (and no forced disk sync per line)
     private val io = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "eventlog").apply { isDaemon = true } }
-    @Volatile private var dirty = false
-    init {
-        // the lines go to the file at once, but the system keeps them in memory for up to 30 s, so a restart of the Pulse lost the last seconds of the log.
-        // Once a second (and only when something new was written) the file is flushed to the disk, so the log now reaches to within a second of a restart.
-        io.scheduleWithFixedDelay({
-            val f = file
-            if (dirty && f != null) { dirty = false; try { java.io.FileOutputStream(f, true).use { it.fd.sync() } } catch (e: Exception) { /* ignore */ } }
-        }, 1, 1, java.util.concurrent.TimeUnit.SECONDS)
+    /** A flush is on its way (only touched on [io]). */
+    private var flushing = false
+
+    // the lines go to the file at once, but the system keeps them in memory for up to 30 s, so a restart of the Pulse lost the last seconds of the log.
+    // A second after a line is written the file is flushed to the disk, so the log reaches to within a second of a restart.
+    // (Nova port: only then, not on a timer: Driftwood's process lives on without a dashboard, and nothing should tick for it.)
+    private fun flushSoon() {
+        if (flushing) return
+        flushing = true
+        io.schedule({
+            flushing = false
+            file?.let { f -> try { java.io.FileOutputStream(f, true).use { it.fd.sync() } } catch (e: Exception) { /* ignore */ } }
+        }, 1, java.util.concurrent.TimeUnit.SECONDS)
     }
 
     fun add(msg: String) {
         val f = file ?: return
         val line = "${stamp()} $msg\n"
-        try { io.execute { write(f, line) } } catch (e: Exception) { /* ignore */ }
+        try { io.execute { write(f, line); flushSoon() } } catch (e: Exception) { /* ignore */ }
     }
 
-    @Synchronized private fun stamp(): String = fmt.format(java.util.Date())
+    // (a lock of its own: whoever logs a line must not wait for the file being read or trimmed)
+    private fun stamp(): String = synchronized(fmt) { fmt.format(java.util.Date()) }
 
     @Synchronized private fun write(f: java.io.File, line: String) {
-        try { java.io.FileOutputStream(f, true).use { o -> o.write(line.toByteArray()) }; dirty = true } catch (e: Exception) { /* ignore */ }
+        try { java.io.FileOutputStream(f, true).use { o -> o.write(line.toByteArray()) } } catch (e: Exception) { /* ignore */ }
     }
 
     /** Deletes the saved log for good; lines logged afterwards start a fresh file. */

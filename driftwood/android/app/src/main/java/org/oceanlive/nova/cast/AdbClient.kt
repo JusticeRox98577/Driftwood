@@ -36,7 +36,7 @@ import kotlin.concurrent.thread
  * talks to an AI box (or any Android device with USB debugging on), several streams at once. The first time,
  * the box asks "Allow USB debugging?" for Nova's key; with "Always allow" ticked it never asks again.
  */
-class AdbClient private constructor(private val io: Transport) : Closeable {
+class AdbClient internal constructor(private val io: Transport) : Closeable {
 
     /** The wire: USB bulk endpoints or a TCP socket (adb over Wi-Fi). */
     interface Transport : Closeable { fun write(b: ByteArray); fun read(b: ByteArray, len: Int) }
@@ -47,6 +47,24 @@ class AdbClient private constructor(private val io: Transport) : Closeable {
         internal val okays = LinkedBlockingQueue<Boolean>()
         @Volatile var closed = false
         private var pending: ByteArray? = null; private var pos = 0
+
+        // ADB's flow control: the box sends the next piece only after an OKAY. It is held back while MAX_WAITING bytes
+        // wait here unread, so a stream nobody reads can't fill the memory.
+        private val flow = Any()
+        private var waiting = 0
+        private var owedOkay = false
+
+        internal fun arrived(data: ByteArray) {
+            val ok = synchronized(flow) { waiting += data.size; (waiting <= MAX_WAITING).also { owedOkay = !it } }
+            incoming.offer(data)
+            if (ok) c.send(OKAY, localId, remoteId)
+        }
+
+        private fun taken(p: ByteArray): ByteArray {
+            val ok = synchronized(flow) { waiting -= p.size; (owedOkay && waiting <= MAX_WAITING / 2).also { if (it) owedOkay = false } }
+            if (ok) runCatching { c.send(OKAY, localId, remoteId) }
+            return p
+        }
 
         /** Sends [data] in pieces the box accepts, waiting for each to be taken (ADB's flow control). */
         fun write(data: ByteArray) {
@@ -64,7 +82,7 @@ class AdbClient private constructor(private val io: Transport) : Closeable {
         fun readFully(len: Int): ByteArray {
             val out = ByteArray(len); var got = 0
             while (got < len) {
-                val p = pending ?: (incoming.take().also { if (it.isEmpty()) { closed = true; error("stream closed") } }).also { pending = it; pos = 0 }
+                val p = pending ?: taken(incoming.take()).also { if (it.isEmpty()) { closed = true; error("stream closed") } }.also { pending = it; pos = 0 }
                 val n = minOf(len - got, p.size - pos)
                 System.arraycopy(p, pos, out, got, n); got += n; pos += n
                 if (pos == p.size) pending = null
@@ -76,7 +94,7 @@ class AdbClient private constructor(private val io: Transport) : Closeable {
         fun readAll(timeoutMs: Long = 15_000): String {
             val b = ByteArrayOutputStream(); val end = System.currentTimeMillis() + timeoutMs
             while (System.currentTimeMillis() < end) {
-                val p = incoming.poll(200, TimeUnit.MILLISECONDS) ?: continue
+                val p = taken(incoming.poll(200, TimeUnit.MILLISECONDS) ?: continue)
                 if (p.isEmpty()) break
                 b.write(p)
             }
@@ -87,7 +105,7 @@ class AdbClient private constructor(private val io: Transport) : Closeable {
             override fun read(): Int = readFully(1)[0].toInt() and 0xff
             override fun read(b: ByteArray, off: Int, len: Int): Int {
                 if (len == 0) return 0
-                val p = pending ?: incoming.take().also { if (it.isEmpty()) { closed = true; return -1 }; pending = it; pos = 0 }
+                val p = pending ?: taken(incoming.take()).also { if (it.isEmpty()) { closed = true; return -1 }; pending = it; pos = 0 }
                 val n = minOf(len, p.size - pos)
                 System.arraycopy(p, pos, b, off, n); pos += n
                 if (pos == p.size) pending = null
@@ -107,6 +125,8 @@ class AdbClient private constructor(private val io: Transport) : Closeable {
     private val nextId = AtomicInteger(1)
     internal val streams = ConcurrentHashMap<Int, Stream>()
     private val opens = ConcurrentHashMap<Int, LinkedBlockingQueue<Boolean>>()
+    /** Streams given up on before the box answered: a late answer is closed at once, so the box doesn't keep the stream. */
+    private val givenUp = HashSet<Int>()
     private val sendLock = Any()
     @Volatile private var alive = true
 
@@ -139,15 +159,21 @@ class AdbClient private constructor(private val io: Transport) : Closeable {
         }
     }
 
-    private fun pump() = thread(name = "adb-read", isDaemon = true) {
+    internal fun pump() = thread(name = "adb-read", isDaemon = true) {
         try {
             while (alive) {
                 val (m, data, _) = readMessage()
                 val (cmd, a0, a1) = Triple(m[0], m[1], m[2])
                 when (cmd) {
-                    OKAY -> { val s = streams[a1] ?: continue
-                        if (s.remoteId == 0) { s.remoteId = a0; opens.remove(a1)?.offer(true) } else s.okays.offer(true) }
-                    WRTE -> { val s = streams[a1] ?: continue; s.incoming.offer(data); send(OKAY, a1, a0) }
+                    OKAY -> {
+                        val late = synchronized(givenUp) {
+                            val s = streams[a1]
+                            if (s == null) givenUp.remove(a1)
+                            else { if (s.remoteId == 0) { s.remoteId = a0; opens.remove(a1)?.offer(true) } else s.okays.offer(true); false }
+                        }
+                        if (late) send(CLSE, a1, a0)
+                    }
+                    WRTE -> { val s = streams[a1] ?: continue; s.arrived(data) }
                     CLSE -> { val s = streams[a1] ?: continue
                         opens.remove(a1)?.offer(false); s.closed = true; s.incoming.offer(ByteArray(0)); streams.remove(a1) }
                 }
@@ -166,7 +192,17 @@ class AdbClient private constructor(private val io: Transport) : Closeable {
         val s = Stream(this, id); streams[id] = s
         val q = LinkedBlockingQueue<Boolean>(); opens[id] = q
         send(OPEN, id, 0, "$destination\u0000".toByteArray())
-        return if (q.poll(timeoutMs, TimeUnit.MILLISECONDS) == true) s else { streams.remove(id); null }
+        val answer = q.poll(timeoutMs, TimeUnit.MILLISECONDS)
+        if (answer == true) return s
+        // Refused, or no answer in time. An answer that comes just now, or later, must not leave the stream open on the
+        // box (scrcpy would send its picture into it).
+        val justOpened = synchronized(givenUp) {
+            streams.remove(id); opens.remove(id)
+            if (answer == null && s.remoteId == 0) givenUp += id
+            s.remoteId != 0
+        }
+        if (justOpened) runCatching { send(CLSE, id, s.remoteId) }
+        return null
     }
 
     fun shell(command: String): String = open("shell:$command")?.use { it.readAll() } ?: ""
@@ -195,6 +231,19 @@ class AdbClient private constructor(private val io: Transport) : Closeable {
         const val OKAY = 0x59414b4f; const val CLSE = 0x45534c43; const val WRTE = 0x45545257
         const val VERSION = 0x01000001
         const val AUTH_TOKEN = 1; const val AUTH_SIGNATURE = 2; const val AUTH_RSAPUBLICKEY = 3
+        /** Unread bytes a stream may hold before the box has to wait. */
+        const val MAX_WAITING = 512 * 1024
+        private const val USB_CHUNK = 16384
+
+        /**
+         * Pure: how much to ask USB for when [left] bytes are still expected: no more than that, rounded up to whole
+         * packets. A bulk read ends only when the buffer is full or a short packet comes, and the box sends no empty one,
+         * so asking for more would wait for the box's next message whenever the length is a whole number of packets.
+         */
+        fun usbReadSize(left: Int, packet: Int, max: Int = USB_CHUNK): Int = minOf(max, (left + packet - 1) / packet * packet)
+
+        /** Pure: whether a transfer of [size] bytes must be ended with an empty packet (a whole number of packets). */
+        fun needsZeroPacket(size: Int, packet: Int): Boolean = size > 0 && size % packet == 0
 
         /** Pure: one ADB message header (little-endian; checksum = byte sum; magic = command xor all ones). */
         fun header(cmd: Int, a0: Int, a1: Int, data: ByteArray): ByteArray {
@@ -213,37 +262,50 @@ class AdbClient private constructor(private val io: Transport) : Closeable {
         fun adbInterface(d: UsbDevice): UsbInterface? =
             (0 until d.interfaceCount).map { d.getInterface(it) }.firstOrNull { isAdb(it.interfaceClass, it.interfaceSubclass, it.interfaceProtocol) }
 
-        /** Connects over USB to [device] (Nova must already have permission for it). */
-        fun usb(context: Context, device: UsbDevice, onAsk: () -> Unit): AdbClient {
+        /**
+         * Connects over USB to [device] (Nova must already have permission for it). [opened] gets the connection before the
+         * handshake, which waits as long as the box shows its question: closing it ends the wait.
+         */
+        fun usb(context: Context, device: UsbDevice, onAsk: () -> Unit, opened: (Closeable) -> Unit = {}): AdbClient {
             val um = context.getSystemService(UsbManager::class.java)
             val itf = adbInterface(device) ?: error("${device.productName ?: "This device"} has no USB debugging connection")
             val conn = um.openDevice(device) ?: error("couldn't open the USB device")
-            check(conn.claimInterface(itf, true)) { "couldn't claim USB debugging" }
-            var inEp: UsbEndpoint? = null; var outEp: UsbEndpoint? = null
-            for (i in 0 until itf.endpointCount) {
-                val e = itf.getEndpoint(i)
-                if (e.type == UsbConstants.USB_ENDPOINT_XFER_BULK) { if (e.direction == UsbConstants.USB_DIR_IN) inEp = e else outEp = e }
-            }
-            val t = UsbTransport(conn, itf, inEp ?: error("no USB input"), outEp ?: error("no USB output"))
-            return AdbClient(t).also { it.handshake(AdbKey.get(context), onAsk); it.pump() }
+            val t = try {
+                check(conn.claimInterface(itf, true)) { "couldn't claim USB debugging" }
+                var inEp: UsbEndpoint? = null; var outEp: UsbEndpoint? = null
+                for (i in 0 until itf.endpointCount) {
+                    val e = itf.getEndpoint(i)
+                    if (e.type == UsbConstants.USB_ENDPOINT_XFER_BULK) { if (e.direction == UsbConstants.USB_DIR_IN) inEp = e else outEp = e }
+                }
+                UsbTransport(conn, itf, inEp ?: error("no USB input"), outEp ?: error("no USB output"))
+            } catch (e: Throwable) { runCatching { conn.releaseInterface(itf) }; conn.close(); throw e }
+            return over(context, t, onAsk, opened)
         }
 
+        /** The client on an open connection, which is closed again when the handshake fails. */
+        private fun over(context: Context, t: Transport, onAsk: () -> Unit, opened: (Closeable) -> Unit): AdbClient = try {
+            opened(t)
+            AdbClient(t).also { it.handshake(AdbKey.get(context), onAsk); it.pump() }
+        } catch (e: Throwable) { runCatching { t.close() }; throw e }
+
         /** Connects over the network (a box with "adb over Wi-Fi" on port 5555). */
-        fun tcp(context: Context, host: String, port: Int = 5555, onAsk: () -> Unit): AdbClient {
-            val s = Socket().apply { tcpNoDelay = true; connect(InetSocketAddress(host, port), 8000) }
+        fun tcp(context: Context, host: String, port: Int = 5555, onAsk: () -> Unit, opened: (Closeable) -> Unit = {}): AdbClient {
+            val s = Socket()
+            try { s.tcpNoDelay = true; s.connect(InetSocketAddress(host, port), 8000) } catch (e: Throwable) { runCatching { s.close() }; throw e }
             val inp = s.getInputStream(); val out = s.getOutputStream()
             val t = object : Transport {
                 override fun write(b: ByteArray) { out.write(b); out.flush() }
                 override fun read(b: ByteArray, len: Int) { var g = 0; while (g < len) { val n = inp.read(b, g, len - g); if (n < 0) error("closed"); g += n } }
                 override fun close() = s.close()
             }
-            return AdbClient(t).also { it.handshake(AdbKey.get(context), onAsk); it.pump() }
+            return over(context, t, onAsk, opened)
         }
     }
 
     private class UsbTransport(val conn: UsbDeviceConnection, val itf: UsbInterface, val inEp: UsbEndpoint, val outEp: UsbEndpoint) : Transport {
         private var buf = ByteArray(0); private var have = 0; private var at = 0
-        private val chunk = ByteArray(16384)
+        private val chunk = ByteArray(USB_CHUNK)
+        private val closed = java.util.concurrent.atomic.AtomicBoolean()
         override fun write(b: ByteArray) {
             var off = 0
             while (off < b.size) {
@@ -251,12 +313,13 @@ class AdbClient private constructor(private val io: Transport) : Closeable {
                 check(n > 0) { "USB write failed" }
                 off += n
             }
+            if (needsZeroPacket(b.size, outEp.maxPacketSize)) check(conn.bulkTransfer(outEp, b, 0, 0, 5000) >= 0) { "USB write failed" }
         }
         override fun read(b: ByteArray, len: Int) {
             var got = 0
             while (got < len) {
                 if (at == have) {
-                    val n = conn.bulkTransfer(inEp, chunk, chunk.size, 0)
+                    val n = conn.bulkTransfer(inEp, chunk, usbReadSize(len - got, inEp.maxPacketSize), 0)
                     check(n >= 0) { "USB read failed" }
                     buf = chunk; have = n; at = 0
                     if (n == 0) continue
@@ -265,7 +328,7 @@ class AdbClient private constructor(private val io: Transport) : Closeable {
                 System.arraycopy(buf, at, b, got, n); at += n; got += n
             }
         }
-        override fun close() { runCatching { conn.releaseInterface(itf) }; conn.close() }
+        override fun close() { if (closed.compareAndSet(false, true)) { runCatching { conn.releaseInterface(itf) }; conn.close() } }
     }
 }
 
@@ -284,18 +347,27 @@ class AdbKey private constructor(private val priv: PrivateKey, private val pub: 
         @Volatile private var cached: AdbKey? = null
 
         fun get(context: Context): AdbKey = cached ?: synchronized(this) {
-            cached ?: run {
-                val dir = File(context.filesDir, "adbkey").apply { mkdirs() }
-                val pf = File(dir, "private.der"); val uf = File(dir, "public.der")
-                val kf = KeyFactory.getInstance("RSA")
-                val key = if (pf.exists() && uf.exists()) AdbKey(kf.generatePrivate(PKCS8EncodedKeySpec(pf.readBytes())),
-                    kf.generatePublic(X509EncodedKeySpec(uf.readBytes())) as RSAPublicKey)
-                else KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair().let { kp ->
-                    pf.writeBytes(kp.private.encoded); uf.writeBytes(kp.public.encoded)
-                    AdbKey(kp.private, kp.public as RSAPublicKey)
-                }
-                key.also { cached = it }
+            cached ?: load(File(context.filesDir, "adbkey")).also { cached = it }
+        }
+
+        /** The key kept in [dir], or a new one when there is none or the files are damaged (a power cut while writing). */
+        internal fun load(dir: File): AdbKey {
+            dir.mkdirs()
+            val pf = File(dir, "private.der"); val uf = File(dir, "public.der")
+            val kf = KeyFactory.getInstance("RSA")
+            if (pf.exists() && uf.exists()) runCatching {
+                return AdbKey(kf.generatePrivate(PKCS8EncodedKeySpec(pf.readBytes())), kf.generatePublic(X509EncodedKeySpec(uf.readBytes())) as RSAPublicKey)
             }
+            val kp = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+            save(pf, kp.private.encoded); save(uf, kp.public.encoded)
+            return AdbKey(kp.private, kp.public as RSAPublicKey)
+        }
+
+        /** Written whole or not at all: a temporary file, synced, then renamed. */
+        private fun save(f: File, bytes: ByteArray) {
+            val tmp = File(f.path + ".tmp")
+            java.io.FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
+            check(tmp.renameTo(f)) { "couldn't keep the key" }
         }
 
         /**

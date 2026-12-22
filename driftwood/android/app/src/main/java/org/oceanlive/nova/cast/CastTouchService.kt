@@ -13,18 +13,16 @@ import android.view.accessibility.AccessibilityEvent
 class CastTouchService : AccessibilityService() {
     private var path: Path? = null
     private var downAt = 0L
-    private var w = 0; private var h = 0
 
     override fun onServiceConnected() { instance = this }
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
-    /** One touch from the ICC, as 0..1 of the box's screen. A whole stroke is played when the finger lifts. */
-    fun touch(t: CastProtocol.Touch) {
-        val m = resources.displayMetrics
-        if (w == 0) { w = m.widthPixels; h = m.heightPixels }
-        val x = (t.x * w).coerceIn(0f, w - 1f); val y = (t.y * h).coerceIn(0f, h - 1f)
+    /** One touch from the ICC, as 0..1 of the box's [picture] (its size as encoded). A whole stroke is played when the finger lifts. */
+    fun touch(t: CastProtocol.Touch, picture: Pair<Int, Int>) {
+        val m = CastService.realMetrics(this)               // read every time: the box may have been turned
+        val (x, y) = CastProtocol.toScreen(t, picture.first, picture.second, m.widthPixels, m.heightPixels) ?: run { path = null; return }
         when (t.kind) {
             CastProtocol.DOWN -> { path = Path().apply { moveTo(x, y) }; downAt = SystemClock.uptimeMillis() }
             CastProtocol.MOVE -> path?.lineTo(x, y)

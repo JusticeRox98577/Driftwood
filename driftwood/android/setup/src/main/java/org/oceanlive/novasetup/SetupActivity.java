@@ -51,8 +51,8 @@ public class SetupActivity extends Activity {
     /** SHA-256 of Ocean Live's release certificate (public Nova builds). */
     static final String CERT = "b291a3d8389cf9b05338a49ce4774bf80caf3141aa91cea52ec63038569c2cdd";
 
-    static SetupActivity shown;
-    private final Handler main = new Handler(Looper.getMainLooper());
+    static volatile SetupActivity shown;
+    private static final Handler main = new Handler(Looper.getMainLooper());
     private TextView status;
     /** The download's bar (determinate once the size is known) and its "12.3 of 20.5 MB" line, hidden when idle. */
     private ProgressBar bar;
@@ -61,8 +61,11 @@ public class SetupActivity extends Activity {
     private Button button;
     /** "Or download it on any device: oceanlive.org/latest", while Driftwood isn't installed. */
     private TextView manual;
-    private volatile boolean busy;
-    private volatile boolean downloading;
+    /** One download and install at a time, whichever screen shows it: turning the screen makes a new activity while it runs. */
+    private static volatile boolean busy;
+    private static volatile boolean downloading;
+    /** What the running download says, for a screen that comes in later. */
+    private static volatile String said = "";
     /** The last install session, and Android's confirm screen for it (from InstallResult) while it waits for the owner. */
     private static volatile int session = -1;
     static volatile Intent confirm;
@@ -141,7 +144,19 @@ public class SetupActivity extends Activity {
             LinearLayout.LayoutParams.WRAP_CONTENT));
         setContentView(root);
         shown = this;
+        if (busy && !downloading && !sessionOpen()) busy = false;   // answered meanwhile
+        if (!busy) abandonOld();
         refresh();
+        if (busy) { status.setText(said); button.setEnabled(false); }
+    }
+
+    /** Ends install sessions of an earlier run (Setup was closed or killed during Android's question): each holds a full copy of Driftwood. */
+    private void abandonOld() {
+        try {
+            PackageInstaller pi = getPackageManager().getPackageInstaller();
+            for (PackageInstaller.SessionInfo s : pi.getMySessions())
+                try { pi.abandonSession(s.getSessionId()); } catch (Exception ignored) { }
+        } catch (Exception ignored) { }
     }
 
     /** A Deep sea pill with Shell text (8.6:1); a paler pill with Muted ink text while it can't be pressed. */
@@ -165,6 +180,7 @@ public class SetupActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         shown = this;
+        if (busy && !downloading && !sessionOpen()) busy = false;
         if (!busy) refresh();
         else if (!downloading && confirm != null && sessionOpen()) leftOpen();
     }
@@ -206,18 +222,25 @@ public class SetupActivity extends Activity {
     }
 
     /** Shows the bar: [total] <= 0 makes it indeterminate (size unknown); [bytes] < 0 means a step with no size (checking). */
-    void showBar(long bytes, long total, String line) {
-        main.post(() -> {
-            progress.setVisibility(View.VISIBLE);
+    static void showBar(long bytes, long total, String line) {
+        onScreen(a -> {
+            a.progress.setVisibility(View.VISIBLE);
             boolean known = bytes >= 0 && total > 0;
-            bar.setIndeterminate(!known);
-            if (known) bar.setProgress((int) Math.min(1000, bytes * 1000 / total));
-            sizeLine.setText(line == null ? "" : line);
-            sizeLine.setVisibility(line == null || line.isEmpty() ? View.GONE : View.VISIBLE);
+            a.bar.setIndeterminate(!known);
+            if (known) a.bar.setProgress((int) Math.min(1000, bytes * 1000 / total));
+            a.sizeLine.setText(line == null ? "" : line);
+            a.sizeLine.setVisibility(line == null || line.isEmpty() ? View.GONE : View.VISIBLE);
         });
     }
 
-    void hideBar() { main.post(() -> progress.setVisibility(View.GONE)); }
+    static void hideBar() { onScreen(a -> a.progress.setVisibility(View.GONE)); }
+
+    private interface OnScreen { void show(SetupActivity a); }
+
+    /** Shows something on the screen that is there now (not the one the download started from), if any. */
+    private static void onScreen(OnScreen what) {
+        main.post(() -> { SetupActivity a = shown; if (a != null) what.show(a); });
+    }
 
     static String mb(long b) { return String.format(Locale.US, "%.1f", b / 1048576.0); }
 
@@ -256,16 +279,16 @@ public class SetupActivity extends Activity {
         button.setEnabled(true);
     }
 
-    void say(String s) { main.post(() -> status.setText(s)); }
+    static void say(String s) { said = s; onScreen(a -> a.status.setText(s)); }
 
-    void failed(String s) {
+    static void failed(String s) {
         busy = false;
-        main.post(() -> {
-            progress.setVisibility(View.GONE);
-            status.setText(s);
-            button.setText("Try again");
-            button.setEnabled(true);
-            button.setOnClickListener(v -> start());
+        onScreen(a -> {
+            a.progress.setVisibility(View.GONE);
+            a.status.setText(s);
+            a.button.setText("Try again");
+            a.button.setEnabled(true);
+            a.button.setOnClickListener(v -> a.start());
         });
     }
 
@@ -392,11 +415,10 @@ public class SetupActivity extends Activity {
         PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         p.setAppPackageName(NOVA);
         p.setSize(f.length());
-        // an earlier attempt's session left waiting holds a full copy of Nova: end it first
-        // (its "aborted" answer is then ignored: it isn't [session] any more)
-        int old = session;
+        // an earlier attempt's session left waiting holds a full copy of Nova: end it first, also one from before Setup
+        // was closed (its "aborted" answer is then ignored: it isn't [session] any more)
         session = -1;
-        if (old != -1) try { pi.abandonSession(old); } catch (Exception ignored) { }
+        abandonOld();
         int id = pi.createSession(p);
         try (PackageInstaller.Session s = pi.openSession(id)) {
             try (InputStream in = new FileInputStream(f); OutputStream out = s.openWrite("nova.apk", 0, f.length())) {
@@ -418,11 +440,11 @@ public class SetupActivity extends Activity {
     }
 
     /** From InstallResult: what Android answered for session [id]. */
-    void result(int id, int code, String msg) {
+    static void result(int id, int code, String msg) {
         if (id != session) return;   // an earlier attempt's session, abandoned
         busy = false;
         confirm = null;
-        if (code == PackageInstaller.STATUS_SUCCESS) { main.post(this::refresh); return; }
+        if (code == PackageInstaller.STATUS_SUCCESS) { onScreen(SetupActivity::refresh); return; }
         failed(code == PackageInstaller.STATUS_FAILURE_ABORTED ? "Install cancelled." : "Android didn't install it: " + msg);
     }
 

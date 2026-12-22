@@ -88,7 +88,11 @@ object AbrpLink {
 
     fun start(context: Context) {
         val app = context.applicationContext
-        if (!enabled(app) || running) return
+        if (!enabled(app)) {
+            thread(name = "abrp-codes", isDaemon = true) { runCatching { codes(app) } }     // switched off: the codes still move out of the backup
+            return
+        }
+        if (running) return
         running = true
         val mine = generation.incrementAndGet()
         fun live() = running && generation.get() == mine

@@ -1064,8 +1064,11 @@ object NavSession {
         if (s.nextIdx < 0 && !s.arrived) return null
         val step = if (s.nextIdx >= 0) r.steps[s.nextIdx] else r.steps.lastOrNull() ?: return null
         return Maneuver(if (s.arrived) Turn.ARRIVE else step.turn, NavFormat.distance(s.distToNextM, imperial()),
-            step.street.ifBlank { step.instruction }, "Driftwood")
+            step.street.ifBlank { step.instruction }, APP)
     }
+
+    /** [Maneuver.app] of Driftwood's own turn-by-turn. */
+    const val APP = "Driftwood"
 
     /** How long the "You have arrived" screen stays before the trip ends by itself. */
     private const val ARRIVED_END_MS = 90_000L

@@ -171,10 +171,18 @@ object ClusterConfig {
 object Trips {
     val meter = TripMeter()
     private var wasReady = false
+    private var heardAt: Long? = null
 
-    /** One reading; a new drive (the car becoming ready again) starts a new trip. */
+    /**
+     * One reading; a new drive (the car becoming ready again) starts a new trip. [known] false: nothing is heard from
+     * the car (the link is down for a moment), which says nothing about the drive, so the trip waits. After
+     * [NEW_DRIVE_MS] of that it counts as over.
+     */
     @Synchronized
-    fun feed(nowMs: Long, ready: Boolean, driveKw: Double?, speedKmh: Double?) {
+    fun feed(nowMs: Long, ready: Boolean, driveKw: Double?, speedKmh: Double?, known: Boolean = true) {
+        if (!known) return
+        if (heardAt?.let { nowMs - it > NEW_DRIVE_MS } == true) wasReady = false
+        heardAt = nowMs
         if (ready && !wasReady) meter.reset()
         wasReady = ready
         if (ready) meter.add(nowMs, driveKw, speedKmh)
@@ -182,4 +190,6 @@ object Trips {
 
     @Synchronized
     fun stats() = TripStats(meter.recentWhPerKm, meter.tripWhPerKm, meter.tripKm)
+
+    private const val NEW_DRIVE_MS = 15 * 60_000L
 }

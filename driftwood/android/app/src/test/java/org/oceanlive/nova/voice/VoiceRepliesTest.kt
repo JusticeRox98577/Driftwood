@@ -67,6 +67,15 @@ class VoiceRepliesTest {
         for (a in MediaAction.entries) assertTrue(VoiceReplies.media(a).length <= 12)
         assertTrue(VoiceCommands.HELP_SPOKEN.length < 60)          // the panel lists the phrases; this is only spoken
         assertTrue(VoiceReplies.tabHidden(VoiceIntent.OpenTab(VoiceTab.CLIMATE)).startsWith("Climate is hidden"))
+        assertEquals("Status isn't available on this screen.", VoiceReplies.tabNotHere(VoiceIntent.OpenTab(VoiceTab.STATUS)))
+    }
+
+    /** "Open the map" on an AI box, which has no Navigate tab: its maps app is found by that name (VoiceActions.act). */
+    @Test fun anAiBoxOpensItsMapsApp() {
+        assertFalse(org.oceanlive.nova.ui.Tab.NAVIGATE in org.oceanlive.nova.ui.DockTabs.platformTabs(false, org.oceanlive.nova.Platform.AI_BOX))
+        assertTrue(org.oceanlive.nova.ui.Tab.NAVIGATE in org.oceanlive.nova.ui.DockTabs.platformTabs(false, org.oceanlive.nova.Platform.ICC))
+        assertEquals("Maps", VoiceCommands.matchApp("maps", listOf("Spotify", "Maps")))
+        assertEquals("Google Maps", VoiceCommands.matchApp("maps", listOf("Spotify", "Google Maps")))
     }
 
     @Test fun onlyOfflineVoices() {

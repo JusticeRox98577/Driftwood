@@ -23,7 +23,10 @@ import org.oceanlive.nova.Prefs
  */
 object ClusterDisplay {
     /** What [pick] needs to know about a display (so it is testable without Android). */
-    data class Info(val id: Int, val name: String, val isDefault: Boolean, val isPrivate: Boolean, val width: Int, val height: Int)
+    data class Info(val id: Int, val name: String, val isDefault: Boolean, val isPrivate: Boolean, val width: Int, val height: Int) {
+        /** What stays the same when Android numbers the displays anew. */
+        val identity: String get() = "$name|${width}x$height"
+    }
 
     private val NOT_A_CLUSTER = Regex("wifi|wi-fi|virtual|overlay|cast|mirror|miracast|screenrecord|projection", RegexOption.IGNORE_CASE)
 
@@ -36,9 +39,23 @@ object ClusterDisplay {
     /** Every secondary display, for the picker in Settings (a head unit can have several, like the Ocean's ICC). */
     val all: StateFlow<List<Info>> = _all.asStateFlow()
 
-    /** Pure: the display to use: the one picked in Settings ([chosen] = its id) if it is there, else [pick]. */
-    fun choose(displays: List<Info>, chosen: Int): Info? =
-        if (chosen >= 0) displays.firstOrNull { it.id == chosen && !it.isDefault } else pick(displays)
+    /**
+     * Pure: the display to use. Automatic ([chosen] < 0): [pick]. Else the one picked in Settings: its id with the
+     * [identity][Info.identity] it had, else that identity under another id; null while it isn't there (another screen
+     * is something else: on the Ocean's ICC, the climate screen). [identity] empty (picked in an older version): the id alone.
+     */
+    fun choose(displays: List<Info>, chosen: Int, identity: String = ""): Info? {
+        if (chosen < 0) return pick(displays)
+        val there = displays.filter { !it.isDefault }
+        if (identity.isEmpty()) return there.firstOrNull { it.id == chosen }
+        return there.firstOrNull { it.id == chosen && it.identity == identity } ?: there.firstOrNull { it.identity == identity }
+    }
+
+    /** The owner's pick in Settings; null = automatic. */
+    fun use(context: Context, display: Info?) {
+        Prefs(context).apply { clusterDisplay = display?.id ?: -1; clusterDisplayIs = display?.identity.orEmpty() }
+        refresh(context)
+    }
 
     private val _present = MutableStateFlow<Info?>(null)
     /** The driver display, while one is connected. */
@@ -68,12 +85,19 @@ object ClusterDisplay {
         refresh(app)
     }
 
-    /** Re-reads the displays and the setting, and shows or closes the cluster to match. */
-    fun refresh(context: Context) {
+    /** Re-reads the displays and the setting, and shows or closes the cluster to match (with a fresh set of tries). */
+    fun refresh(context: Context) { launching.fresh(); match(context) }
+
+    private fun match(context: Context) {
         val dm = context.getSystemService(DisplayManager::class.java) ?: return
         val infos = dm.displays.map(::info)
         _all.value = infos.filter { !it.isDefault && !it.isPrivate }
-        val found = choose(infos, Prefs(context).clusterDisplay)
+        val prefs = Prefs(context)
+        val found = choose(infos, prefs.clusterDisplay, prefs.clusterDisplayIs)
+        if (found != null && prefs.clusterDisplay >= 0) {       // its number now, for Settings and the next start
+            if (prefs.clusterDisplay != found.id) prefs.clusterDisplay = found.id
+            if (prefs.clusterDisplayIs != found.identity) prefs.clusterDisplayIs = found.identity
+        }
         if (found?.id != _present.value?.id) ClusterActivity.closeOnCluster()   // moved to another display
         _present.value = found
         val on = found != null && Prefs(context).clusterOn
@@ -90,17 +114,26 @@ object ClusterDisplay {
     class PendingLaunch(private val windowMs: Long) {
         private var at: Long? = null
         private var display: Int = -1
+        private var launches = 0
 
         @Synchronized fun pending(displayId: Int, now: Long): Boolean {
             val t = at ?: return false
             return displayId == display && now - t in 0 until windowMs
         }
 
-        @Synchronized fun begin(displayId: Int, now: Long) { at = now; display = displayId }
+        @Synchronized fun begin(displayId: Int, now: Long) { at = now; display = displayId; launches++ }
 
         /** The activity's onCreate ran, or the cluster was closed: nothing pending any more. */
         @Synchronized fun clear() { at = null; display = -1 }
+
+        /** Something changed (a display, the setting, Driftwood's start): the tries are counted anew. */
+        @Synchronized fun fresh() { launches = 0 }
+
+        /** How long after this launch to look whether it arrived and try again: later each time, null after [MAX_LAUNCHES]. */
+        @Synchronized fun lookAfterMs(): Long? = if (launches in 1 until MAX_LAUNCHES) (windowMs + 100) * launches else null
     }
+    /** A display that never takes the cluster is left alone after this many launches in a row. */
+    internal const val MAX_LAUNCHES = 3
 
     internal const val PENDING_MS = 3_000L
     internal val launching = PendingLaunch(PENDING_MS)
@@ -117,7 +150,7 @@ object ClusterDisplay {
         if (runCatching { context.startActivity(i, options.toBundle()) }.isFailure) { launching.clear(); return }
         // a launch that never arrived (the display went and came back while it was on its way): one more look after
         val app = context.applicationContext ?: context
-        main.postDelayed({ if (!ClusterActivity.showing) runCatching { refresh(app) } }, PENDING_MS + 100)
+        launching.lookAfterMs()?.let { main.postDelayed({ if (!ClusterActivity.showing) runCatching { match(app) } }, it) }
     }
 
     /** Development: the cluster on the main screen (Settings, "Preview driver display"). */

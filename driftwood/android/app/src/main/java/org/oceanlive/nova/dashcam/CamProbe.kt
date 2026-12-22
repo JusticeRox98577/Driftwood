@@ -20,8 +20,8 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Which stream the car's camera HAL really delivers (remote diagnostics: "nova-camprobe"). It claims PRIVATE, YUV
  * and JPEG at six sizes, but refused 1920x1080 into a texture ("processNewStream failed with -22"). Each try opens
- * the camera, streams into one target for a few seconds, counts frames and closes it again. One JPEG still is kept
- * (files/camprobe.jpg) to see what the camera points at.
+ * the camera, streams into one target for a few seconds, counts frames and closes it again. One JPEG still is taken
+ * too: only its size is reported, the picture itself (the street, people) is not kept.
  *
  * Only in Park, stops as soon as the car leaves Park, and never holds the camera between tries. Blocking: call it
  * off the main thread.
@@ -80,13 +80,16 @@ object CamProbe {
         var err = ""
         var dev: CameraDevice? = null
         var ses: CameraCaptureSession? = null
+        var over = false                // set and read on [h] only: a camera that opens after this try ended is closed at once
         m.openCamera(id, object : CameraDevice.StateCallback() {
             override fun onOpened(d: CameraDevice) {
+                if (over) { d.close(); return }
                 dev = d
                 @Suppress("DEPRECATION")
                 runCatching {
                     d.createCaptureSession(listOf(target), object : CameraCaptureSession.StateCallback() {
                         override fun onConfigured(s: CameraCaptureSession) {
+                            if (over) return
                             ses = s
                             runCatching {
                                 val b = d.createCaptureRequest(template).apply { addTarget(target) }
@@ -104,7 +107,7 @@ object CamProbe {
         val end = System.currentTimeMillis() + SECONDS * 1000
         while (System.currentTimeMillis() < end && done.count > 0 && (enough == null || enough.count > 0)) Thread.sleep(50)
         val closed = CountDownLatch(1)
-        h.post { runCatching { ses?.close() }; runCatching { dev?.close() }; closed.countDown() }
+        h.post { over = true; runCatching { ses?.close() }; runCatching { dev?.close() }; closed.countDown() }
         closed.await(3, TimeUnit.SECONDS)
         Thread.sleep(500)   // let the HAL settle before the next try
         return err
@@ -113,7 +116,8 @@ object CamProbe {
     private fun tryReader(m: CameraManager, id: String, h: Handler, w: Int, hh: Int, fmt: Int, tpl: Int): String {
         val frames = AtomicInteger()
         val r = ImageReader.newInstance(w, hh, fmt, 4)
-        r.setOnImageAvailableListener({ it.acquireLatestImage()?.close(); frames.incrementAndGet() }, h)
+        // Guarded: the reader may be closed by the time its last picture is announced here.
+        r.setOnImageAvailableListener({ rd -> runCatching { rd.acquireLatestImage()?.close(); frames.incrementAndGet() } }, h)
         val err = runCatching { stream(m, id, h, r.surface, tpl, null) }.getOrElse { "open: ${it.message}" }
         runCatching { r.close() }
         return "${fmtName(fmt)} ${w}x$hh ${tplName(tpl)}: ${frames.get()} frames in ${SECONDS}s${if (err.isNotEmpty()) " ($err)" else ""}"
@@ -136,21 +140,16 @@ object CamProbe {
     }
 
     private fun tryJpeg(app: Context, m: CameraManager, id: String, h: Handler, w: Int, hh: Int): String {
-        val file = File(app.getExternalFilesDir(null) ?: app.filesDir, "camprobe.jpg")
+        runCatching { File(app.getExternalFilesDir(null) ?: app.filesDir, "camprobe.jpg").delete() }     // kept by older versions
         val got = CountDownLatch(1)
+        var size = 0
         val r = ImageReader.newInstance(w, hh, ImageFormat.JPEG, 2)
         r.setOnImageAvailableListener({ rd ->
-            rd.acquireLatestImage()?.use { img ->
-                if (got.count > 0) {
-                    val b = img.planes[0].buffer; val bytes = ByteArray(b.remaining()); b.get(bytes)
-                    runCatching { file.writeBytes(bytes) }
-                    got.countDown()
-                }
-            }
+            runCatching { rd.acquireLatestImage()?.use { img -> if (got.count > 0) { size = img.planes[0].buffer.remaining(); got.countDown() } } }
         }, h)
         val err = runCatching { stream(m, id, h, r.surface, CameraDevice.TEMPLATE_STILL_CAPTURE, got) }.getOrElse { "open: ${it.message}" }
         runCatching { r.close() }
-        return if (got.count == 0L) "JPEG ${w}x$hh: saved ${file.length()} bytes to ${file.path}"
+        return if (got.count == 0L) "JPEG ${w}x$hh: a picture of $size bytes (not kept)"
         else "JPEG ${w}x$hh: no picture${if (err.isNotEmpty()) " ($err)" else ""}"
     }
 }

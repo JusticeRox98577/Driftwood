@@ -71,7 +71,7 @@ object Copilot {
         load(c)
         p(c).edit().putBoolean("enabled", on).apply()
         _status.value = _status.value.copy(enabled = on)
-        if (!on) CopilotSession.reset()
+        if (!on) { CopilotSession.reset(); org.oceanlive.nova.voice.CloudVoice.clearCache(c) }     // the natural voice needs the copilot: its clips go too
     }
 
     private val LEGACY_SLOW_CPU_KEYS = listOf("slow_cpu", "slowCpu", "slow_cpu_paused")
@@ -263,6 +263,8 @@ object CopilotClient {
         val token = Copilot.token(c)
         val ended = token == null || runCatching { post(c, "/auth/signout", "{}", token, 10_000) }
             .fold({ true }, { it is HttpError && it.code == 401 })          // 401: it wasn't valid any more
+        // a profile linked "with the copilot" used the same sign-in: forgotten there too, whatever the server said
+        if (token != null) org.oceanlive.nova.profile.Profiles.copilotSignedOut(token)
         Copilot.forgetToken(c, andEmail = true)
         CopilotSession.reset()
         ended

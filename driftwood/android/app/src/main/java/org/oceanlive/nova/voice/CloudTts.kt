@@ -25,8 +25,8 @@ import java.security.MessageDigest
 /**
  * Pure parts of Nova's natural voice (POST /copilot/tts on the Ocean Live API; unit-tested in CloudTtsTest). No android.*.
  *
- * With "Natural voice (online)" on (Settings, Voice; default on) and the car signed in to Ocean Live (the copilot's
- * sign-in), a reply Nova is about to say is sent as text to Ocean Live's server, which speaks it with Cloudflare Workers
+ * With "Natural voice (online)" on (Settings, Voice; default on) and the copilot on and signed in to Ocean Live
+ * ([CloudVoice.wanted]), a reply Nova is about to say is sent as text to Ocean Live's server, which speaks it with Cloudflare Workers
  * AI and sends an MP3 back (the text is not stored there; short replies are cached as audio under a hash). Nova keeps
  * the clips on disk ([evict]: 200 clips, 20 MB, least recently used out), so "Okay." and "Opening Media." are spoken at
  * once the next time. A long reply (a copilot answer) is split into sentences ([parts]): the first is spoken as soon
@@ -143,15 +143,19 @@ object CloudTts {
     /** One clip on disk, for [evict]. */
     data class Clip(val name: String, val bytes: Long, val lastUsed: Long)
 
+    /** A clip not used for this long is deleted, however few there are. */
+    const val MAX_AGE_MS = 30L * 24 * 3_600_000
+
     /**
-     * The clips to delete so at most [maxClips] and [maxBytes] stay: the least recently used first. Pure.
+     * The clips to delete so at most [maxClips] and [maxBytes] stay: the least recently used first, and every one last
+     * used before [usedSince]. Pure.
      */
-    fun evict(clips: List<Clip>, maxClips: Int = CACHE_CLIPS, maxBytes: Long = CACHE_BYTES): List<String> {
+    fun evict(clips: List<Clip>, maxClips: Int = CACHE_CLIPS, maxBytes: Long = CACHE_BYTES, usedSince: Long = Long.MIN_VALUE): List<String> {
         val newestFirst = clips.sortedWith(compareByDescending<Clip> { it.lastUsed }.thenBy { it.name })
         val out = ArrayList<String>()
         var kept = 0; var bytes = 0L
         for (c in newestFirst) {
-            if (kept < maxClips && bytes + c.bytes <= maxBytes) { kept++; bytes += c.bytes } else out += c.name
+            if (c.lastUsed >= usedSince && kept < maxClips && bytes + c.bytes <= maxBytes) { kept++; bytes += c.bytes } else out += c.name
         }
         return out
     }
@@ -204,7 +208,7 @@ object CloudVoice {
     fun enabled(c: Context): Boolean = runCatching { p(c).getBoolean(KEY_ON, true) }.getOrDefault(true)
     fun setEnabled(c: Context, on: Boolean) {
         p(c).edit().putBoolean(KEY_ON, on).apply()
-        if (!on) clearCache(c)
+        if (!on) { VoiceTts.stop(); clearCache(c) }
     }
     fun voice(c: Context): String = CloudTts.voice(runCatching { p(c).getString(KEY_VOICE, null) }.getOrNull())
     fun setVoice(c: Context, id: String) = p(c).edit().putString(KEY_VOICE, CloudTts.voice(id)).apply()
@@ -217,10 +221,13 @@ object CloudVoice {
 
     private fun cacheDir(c: Context) = File(c.cacheDir, "tts").apply { mkdirs() }
 
-    /** Whether [text] would go to the server now (a cached clip is played even when it wouldn't). */
+    /**
+     * Whether [text] would go to the server now (a cached clip is played even when it wouldn't). Only while the copilot
+     * is on and signed in: with it off, no words leave the car.
+     */
     fun wanted(c: Context, text: String): Boolean {
-        val signedIn = runCatching { org.oceanlive.nova.copilot.Copilot.token(c) != null }.getOrDefault(false)
-        if (!enabled(c) || !signedIn) return false
+        val ready = runCatching { org.oceanlive.nova.copilot.Copilot.ready(c) }.getOrDefault(false)
+        if (!enabled(c) || !ready) return false
         if (File(cacheDir(c), CloudTts.fileName(voice(c), text)).isFile) return true
         return CloudTts.use(true, true, offline(c), SystemClock.elapsedRealtime() < skipUntil, text)
     }
@@ -229,12 +236,12 @@ object CloudVoice {
 
     /**
      * Speaks [text] with the natural voice, part by part ([CloudTts.parts]): each part's cached clip, else the server's
-     * within [CloudTts.timeoutMs]; the next part is fetched while one plays. [started] runs when playback starts, [done]
+     * within [CloudTts.timeoutMs]; the next part is fetched while one plays. [started] gets this speak's generation when playback starts, [done]
      * when the last part ends; [fallback] gets this speak's generation and the text not yet spoken when a part could not
      * be had or played (the offline voice then speaks it). None of them runs after [stop] or a newer speak. Returns the
      * generation, for [current].
      */
-    fun speak(c: Context, text: String, started: () -> Unit, done: () -> Unit, fallback: (gen: Long, rest: String) -> Unit): Long {
+    fun speak(c: Context, text: String, started: (gen: Long) -> Unit, done: () -> Unit, fallback: (gen: Long, rest: String) -> Unit): Long {
         val app = c.applicationContext
         val parts = CloudTts.parts(text)
         val gen = synchronized(this) { stopPlayer(); job?.cancel(); ++generation }
@@ -249,7 +256,7 @@ object CloudVoice {
                 val rest = { parts.drop(i).joinToString(" ") }
                 if (file == null) { fallback(gen, rest()); return@launch }
                 if (i + 1 < parts.size) next = async { clip(app, parts[i + 1], voice) }
-                when (play(file, gen, if (startedOnce) ({}) else started)) {
+                when (play(file, gen, if (startedOnce) ({}) else ({ started(gen) }))) {
                     Played.FAILED -> { fallback(gen, rest()); return@launch }
                     Played.STOPPED -> return@launch
                     Played.DONE -> startedOnce = true
@@ -277,9 +284,18 @@ object CloudVoice {
         return if (ok) file else null
     }
 
-    /** Deletes the clips kept on the car (signed out, or the natural voice switched off). */
-    fun clearCache(c: Context) {
+    private val cacheLock = Any()
+
+    /** Deletes the clips kept on the car (signed out, or the copilot or the natural voice switched off). One still being fetched is not kept either ([fetch]). */
+    fun clearCache(c: Context) = synchronized(cacheLock) {
         runCatching { File(c.cacheDir, "tts").listFiles().orEmpty().forEach { it.delete() } }
+        Unit
+    }
+
+    /** At start-up: clips not played for [CloudTts.MAX_AGE_MS] go, also when no new one is ever fetched again. Blocking. */
+    fun trimOld(c: Context) = synchronized(cacheLock) {
+        runCatching { trim(File(c.cacheDir, "tts")) }
+        Unit
     }
 
     /** One request; the clip is written to [file] (then the cache is trimmed). False on any failure. */
@@ -302,10 +318,14 @@ object CloudVoice {
         if (out is CloudTts.Outcome.SignedOut) org.oceanlive.nova.copilot.Copilot.forgetToken(c)
         if (out !is CloudTts.Outcome.Audio) { Log.i(TAG, "natural voice: server $status"); return false }
         return runCatching {
-            val tmp = File(file.parentFile, file.name + ".part")
-            tmp.writeBytes(out.bytes)
-            if (!tmp.renameTo(file)) { tmp.delete(); error("rename") }
-            trim(file.parentFile!!)
+            synchronized(cacheLock) {
+                // Signed out or switched off while it was on its way: nothing is kept (clearCache has run).
+                if (!enabled(c) || !org.oceanlive.nova.copilot.Copilot.ready(c) || org.oceanlive.nova.copilot.Copilot.token(c) != token) return false
+                val tmp = File(file.parentFile, file.name + ".part")
+                tmp.writeBytes(out.bytes)
+                if (!tmp.renameTo(file)) { tmp.delete(); error("rename") }
+                trim(file.parentFile!!)
+            }
             true
         }.getOrDefault(false)
     }
@@ -313,25 +333,25 @@ object CloudVoice {
     private fun trim(dir: File) {
         val clips = dir.listFiles { f -> f.isFile && f.name.endsWith(".mp3") }.orEmpty()
             .map { CloudTts.Clip(it.name, it.length(), it.lastModified()) }
-        for (name in CloudTts.evict(clips)) File(dir, name).delete()
+        for (name in CloudTts.evict(clips, usedSince = System.currentTimeMillis() - CloudTts.MAX_AGE_MS)) File(dir, name).delete()
     }
 
     private enum class Played { DONE, STOPPED, FAILED }
 
     /**
      * Plays [file] as the assistant (music ducks, as for the offline voice) and waits until it ends. FAILED if it can't
-     * start (the offline voice speaks instead). [started] runs outside this object's lock (it takes VoiceTts's), so the
+     * start or breaks off (the clip is deleted, and the offline voice speaks instead). [started] runs outside this object's lock (it takes VoiceTts's), so the
      * two locks are never held in opposite orders.
      */
     private suspend fun play(file: File, gen: Long, started: () -> Unit): Played {
-        val end = CompletableDeferred<Unit>()
+        val end = CompletableDeferred<Boolean>()            // whether it was played to its end
         val mp = MediaPlayer()
         try {
             mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             mp.setDataSource(file.absolutePath)
-            mp.setOnCompletionListener { end.complete(Unit) }
-            mp.setOnErrorListener { _, _, _ -> end.complete(Unit); true }
+            mp.setOnCompletionListener { end.complete(true) }
+            mp.setOnErrorListener { _, _, _ -> end.complete(false); true }
             mp.prepare()
         } catch (e: Exception) {
             Log.w(TAG, "natural voice: can't play the clip (${e.javaClass.simpleName})")
@@ -343,15 +363,18 @@ object CloudVoice {
             if (gen != generation) { runCatching { mp.release() }; return Played.STOPPED }
             player = mp
         }
-        try {
+        val whole = try {
             started()
             val on = try { synchronized(this) { if (player === mp) { mp.start(); true } else false } } catch (e: Exception) { false }
-            if (on) end.await()
+            // (a player that never reports its end must not keep the music low for ever)
+            on && withTimeoutOrNull(runCatching { mp.duration }.getOrDefault(0).coerceIn(0, 300_000) + 10_000L) { end.await() } == true
         } finally {
             synchronized(this) { if (player === mp) player = null }
             runCatching { mp.release() }
         }
-        return if (gen == generation) Played.DONE else Played.STOPPED
+        if (gen != generation) return Played.STOPPED
+        if (!whole) { Log.w(TAG, "natural voice: the clip broke off"); file.delete(); return Played.FAILED }
+        return Played.DONE
     }
 
     private fun stopPlayer() {

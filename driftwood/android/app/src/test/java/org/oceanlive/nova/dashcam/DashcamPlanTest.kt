@@ -114,11 +114,11 @@ class DashcamPlanTest {
         val prev = clip(1_500_000_000_000L, 300 * mb)                                       // this drive, clock reset
         val cur = clip(1_500_000_300_000L, 0)
         val loop = old + prev + cur
-        val gone = DashcamPlan.toDeleteInternal(loop, listOf(prev.name, cur.name), 2048 * mb, 10_000 * mb, 3072 * mb)
+        val gone = DashcamPlan.toDeleteInOrder(loop, listOf(prev.name, cur.name), 2048 * mb, 10_000 * mb, 3072 * mb)
         assertFalse(cur in gone); assertFalse(prev in gone)
         assertEquals(old.take(2), gone)                  // 2400 MB -> 1800 MB, oldest of the earlier drive first
         val longDrive = (0 until 8).map { clip(1_500_000_000_000L + it * 300_000L, 300 * mb) }
-        val g2 = DashcamPlan.toDeleteInternal(longDrive, longDrive.map { it.name }, 1024 * mb, null, 0)
+        val g2 = DashcamPlan.toDeleteInOrder(longDrive, longDrive.map { it.name }, 1024 * mb, null, 0)
         assertEquals(longDrive.take(5), g2)              // this drive's own clips go in the order they were made
     }
 
@@ -128,5 +128,16 @@ class DashcamPlanTest {
         assertEquals("NOVA_20261210_120000 (1).mp4", DashcamPlan.freeName(n) { it == n })
         assertEquals("NOVA_20261210_120000 (2).mp4", DashcamPlan.freeName(n) { it == n || it.endsWith("(1).mp4") })
         assertNull(DashcamPlan.startOf("NOVA_20261210_120000 (1).mp4"))   // the loop never deletes a renamed saved clip
+    }
+
+    @Test fun aLongDriveNeverFillsTheStick() {
+        val drive = (0 until 40).map { DashcamPlan.Clip(DashcamPlan.clipName(1_800_000_000_000L + it * 120_000L), 150_000_000L, 1_800_000_000_000L + it * 120_000L) }
+        val names = drive.map { it.name }
+        // over the budget: this drive's oldest clips go, its last two stay
+        val gone = DashcamPlan.toDeleteInOrder(drive, names, 3_000_000_000L, null, 0)
+        assertEquals(drive.take(20), gone)
+        // the stick is full although the loop is under its budget (other files on it)
+        assertEquals(drive.take(3), DashcamPlan.toDeleteInOrder(drive, names, Long.MAX_VALUE, 100_000_000L, 524_288_000L))
+        assertEquals(38, DashcamPlan.toDeleteInOrder(drive, names, 0, 0, Long.MAX_VALUE).size)
     }
 }

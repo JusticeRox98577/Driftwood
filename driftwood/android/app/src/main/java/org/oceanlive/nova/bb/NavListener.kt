@@ -14,6 +14,7 @@ object NavState {
     val MAPS = "com.google.android.apps.maps"
     val NAV_APPS = setOf(MAPS, "com.coastplay")
     @Volatile var pkg = MAPS          // which of them the current guidance comes from (the card opens that one when tapped)
+    @Volatile var own = false         // Nova port: it is Driftwood's own turn-by-turn (the card opens the Navigate tab)
 }
 
 /**
@@ -39,6 +40,7 @@ object NavListener {
             NavState.eta = m.app
             NavState.arrow = null
             NavState.pkg = if (m.app.contains("waze", true)) "com.waze" else NavState.MAPS
+            NavState.own = m.app == org.oceanlive.nova.nav.NavSession.APP
             NavState.active = true
         }
         NavState.onChange?.invoke()

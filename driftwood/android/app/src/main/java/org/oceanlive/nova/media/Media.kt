@@ -65,12 +65,51 @@ object Media {
     private var pinnedLabel: String? = null
     private var appContext: Context? = null
 
-    private val callback = object : MediaController.Callback() {
-        override fun onPlaybackStateChanged(state: PlaybackState?) = publish()
-        override fun onMetadataChanged(metadata: MediaMetadata?) = publish()
-        override fun onSessionDestroyed() { pick(manager?.let { sessions(it) }.orEmpty()) }
+    /**
+     * One per active session, not only the one shown: Android says nothing when a session that is already active starts
+     * to play, so the choice is made again whenever any of them starts, stops or gets another song.
+     */
+    private class Watch(val c: MediaController) : MediaController.Callback() {
+        private var playing = c.playbackState?.state == PlaybackState.STATE_PLAYING
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            val now = state?.state == PlaybackState.STATE_PLAYING
+            val turned = now != playing
+            playing = now
+            if (turned && pinned == null) repick() else if (shown()) publish()
+        }
+        override fun onMetadataChanged(metadata: MediaMetadata?) { if (pinned == null) repick() else if (shown()) publish() }
+        override fun onSessionDestroyed() {
+            unwatch(this)
+            if (c.sessionToken == pinned?.sessionToken) {
+                // The pinned session has gone (the phone left, Bluetooth is off): back to the other apps' sessions, and
+                // Bluetooth is looked for again.
+                pinned = null; pinnedLabel = null
+                if (manager == null) controller = null
+                BluetoothAudio.sessionLost()
+            }
+            pick(manager?.let { sessions(it) }.orEmpty())
+        }
+        private fun shown() = c.sessionToken == controller?.sessionToken
     }
-    private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list -> pick(list.orEmpty()) }
+    private val watches = ArrayList<Watch>()
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    private fun unwatch(w: Watch) { runCatching { w.c.unregisterCallback(w) }; watches.remove(w) }
+
+    /** Watches [list] and the pinned session, and nothing else. */
+    private fun watch(list: List<MediaController>) {
+        val want = (list + listOfNotNull(pinned)).distinctBy { it.sessionToken }
+        for (w in watches.toList()) if (want.none { it.sessionToken == w.c.sessionToken }) unwatch(w)
+        for (c in want) if (watches.none { it.c.sessionToken == c.sessionToken })
+            runCatching { val w = Watch(c); c.registerCallback(w, main); watches += w }
+    }
+
+    private fun repick() { manager?.let { pick(sessions(it), stay = true) } }
+
+    private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list ->
+        pick(list.orEmpty())
+        BluetoothAudio.sessionsChanged()
+    }
 
     fun component(context: Context) = ComponentName(context, MediaListener::class.java)
 
@@ -81,7 +120,11 @@ object Media {
 
     /** Opens the system page where notification access is allowed. */
     fun askForAccess(context: Context) {
-        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure {
+                android.widget.Toast.makeText(context, "This device has no page for notification access. Look for it in Android's " +
+                    "Settings under Apps, Special access.", android.widget.Toast.LENGTH_LONG).show()
+            }
     }
 
     internal fun start(context: Context) {
@@ -99,8 +142,8 @@ object Media {
     internal fun stop() {
         runCatching { manager?.removeOnActiveSessionsChangedListener(sessionsListener) }
         manager = null
+        watch(emptyList())
         if (pinned != null) return                  // Bluetooth doesn't need notification access
-        controller?.unregisterCallback(callback)
         controller = null
         _now.value = null
     }
@@ -113,17 +156,13 @@ object Media {
         appContext = context.applicationContext
         pinned = c; pinnedLabel = label
         if (c != null) {
-            if (c.sessionToken != controller?.sessionToken) {
-                controller?.unregisterCallback(callback)
-                controller = c
-                c.registerCallback(callback)
-            }
+            controller = c
+            watch(manager?.let { sessions(it) }.orEmpty())
             _allowed.value = true
             publish()
         } else {
-            controller?.unregisterCallback(callback)
             controller = null
-            manager?.let { pick(sessions(it)) } ?: run { _now.value = null; checkAllowed(context) }
+            manager?.let { pick(sessions(it)) } ?: run { watch(emptyList()); _now.value = null; checkAllowed(context) }
         }
     }
 
@@ -135,18 +174,26 @@ object Media {
         m!!.getActiveSessions(component(context)).firstOrNull { it.packageName == pkg }
     }.getOrNull()
 
-    /** The session to show: the one playing, else the most recent (the list comes newest first). */
-    private fun pick(list: List<MediaController>) {
+    /**
+     * The session to show: the one playing, else the most recent (the list comes newest first). [stay]: the sessions
+     * are the same and only their state changed, so the one shown is kept until another really plays.
+     */
+    private fun pick(list: List<MediaController>, stay: Boolean = false) {
+        watch(list)
         if (pinned != null) { publish(); return }
         val ranked = list.map { Candidate(it.playbackState?.state == PlaybackState.STATE_PLAYING,
             !it.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank()) }
-        val next = best(ranked)?.let { list[it] }
-        if (next?.sessionToken != controller?.sessionToken) {
-            controller?.unregisterCallback(callback)
-            controller = next
-            next?.registerCallback(callback)
-        }
+        val at = list.indexOfFirst { it.sessionToken == controller?.sessionToken }.takeIf { it >= 0 && stay }
+        val next = choose(ranked, at)?.let { list[it] }
+        if (next?.sessionToken != controller?.sessionToken) controller = next
         publish()
+    }
+
+    /** Pure: [best], but the session shown now ([current]) stays while no other one really plays (so a pause keeps it). */
+    fun choose(list: List<Candidate>, current: Int?): Int? {
+        val b = best(list) ?: return null
+        val c = current?.let { list.getOrNull(it) } ?: return b
+        return if (c.hasTitle && (c.playing || !(list[b].playing && list[b].hasTitle))) current else b
     }
 
     /** Pure: whether [next] differs from [prev] in a way the screen shows (a position more than 2 s off counts). */
@@ -175,6 +222,7 @@ object Media {
 
     private fun publish() {
         val c = controller ?: run { _now.value = null; return }
+        val prev = _now.value
         val md = c.metadata
         val st = c.playbackState
         val pm = appContext?.packageManager
@@ -189,16 +237,22 @@ object Media {
             at = st?.lastPositionUpdateTime?.takeIf { it > 0 } ?: SystemClock.elapsedRealtime(),
             speed = st?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
             durationMs = md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0,
-            art = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            art = (md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART))?.let { same(prev?.art, it) }
                 ?: ArtLookup.get(md?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(),
                     md?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty(),
-                    md?.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty()) { publish() },
+                    // found on the lookup's own thread: publish only ever runs on the main one, so songs stay in order
+                    md?.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty()) { main.post { publish() } },
         )
         // Bluetooth phones send the play position every second; the screen moves the bar by itself, so only real
         // changes (song, play/pause, cover, a seek) are passed on. Redrawing every second slowed the head unit.
-        if (!changed(_now.value, next)) return
+        if (!changed(prev, next)) return
         _now.value = next
     }
+
+    /** Every read of a session's metadata unpacks its cover anew: the bitmap shown already is kept when it is the same picture. */
+    private fun same(old: Bitmap?, new: Bitmap): Bitmap =
+        if (old != null && old !== new && !old.isRecycled && !new.isRecycled && old.width == new.width && old.height == new.height &&
+            runCatching { old.sameAs(new) }.getOrDefault(false)) old else new
 
     fun playPause() {
         val c = controller ?: return

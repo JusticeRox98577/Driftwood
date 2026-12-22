@@ -3,6 +3,7 @@ package org.oceanlive.nova.media
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class ArtLookupTest {
@@ -26,5 +27,24 @@ class ArtLookupTest {
         assertEquals("https://x/q/600x600bb.jpg", ArtLookup.artUrl(answer, "Queen", "Bohemian Rhapsody - Remastered 2011", ""))
         assertEquals("one more time", ArtLookup.clean("One More Time (feat. Romanthony)"))
         assertNull(ArtLookup.artUrl("not json", "a", "b", ""))
+    }
+
+    @Test fun keepsLettersOfEveryScript() {
+        assertEquals("夜に駆ける", ArtLookup.clean("夜に駆ける"))
+        assertEquals("кино", ArtLookup.clean("Кино"))
+        assertEquals("beyonce", ArtLookup.clean("Beyoncé"))
+        val answer = """{"results":[${r("YOASOBI", "夜に駆ける", "THE BOOK", "y")}]}"""
+        assertEquals("https://x/y/600x600bb.jpg", ArtLookup.artUrl(answer, "YOASOBI", "夜に駆ける", ""))
+        assertTrue(ArtLookup.searchUrl("YOASOBI", "夜に駆ける").endsWith(java.net.URLEncoder.encode("夜に駆ける", "UTF-8")))
+    }
+
+    @Test fun neverTakesAnotherArtistsCover() {
+        val answer = """{"results":[${r("The Other Band", "Hello", "X", "x")}]}"""
+        assertNull(ArtLookup.artUrl(answer, "The Beatles", "Hello", ""))     // "the" is not a match
+        assertNull(ArtLookup.artUrl(answer, "Кино", "Hello", ""))            // nor is a name in another script
+        assertNull(ArtLookup.artUrl(answer, "!!!", "Hello", ""))             // nor one with no letters
+        assertFalse(ArtLookup.artistMatches("Catherine", "Cat Stevens"))     // whole words only
+        assertTrue(ArtLookup.artistMatches("Pharrell & Daft Punk", "Daft Punk, Pharrell"))
+        assertTrue(ArtLookup.artistMatches("!!!", "!!!"))
     }
 }

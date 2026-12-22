@@ -125,7 +125,7 @@ fun ClusterApp(preview: Boolean = false, onClose: () -> Unit = {}) {
         while (true) {
             val (st, sg) = latest
             val v = ClusterModel.view(st, sg, null)
-            Trips.feed(SystemClock.elapsedRealtime(), v.ready, v.driveKw, st.vehicle?.speedKmh)
+            Trips.feed(SystemClock.elapsedRealtime(), v.ready, v.driveKw, st.vehicle?.speedKmh, known = st.linkUp && st.vehicle != null)
             trip = Trips.stats()
             delay(500)
         }

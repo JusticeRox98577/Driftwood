@@ -53,6 +53,11 @@ object InApp {
     private var stations: List<Station> = emptyList()
     private var stationAt = 0
     private var singleUri: Uri? = null
+    private var prepared = false           // [mp] is ready to be started and paused
+    private var want = false               // the user wants sound: while it plays, still loads or reconnects
+    private var resumeOnGain = false       // stopped for a moment by a call or a voice command: goes on once that is over
+    private var heardAt = 0L               // since when the station plays (elapsed ms); 0 = it hasn't
+    private var retry = 0                  // tries to get a station back since it last played for a while
 
     private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
 
@@ -63,7 +68,7 @@ object InApp {
     private fun release() {
         gen++
         val m = mp
-        mp = null
+        mp = null; prepared = false
         if (m != null) {
             try { m.setOnPreparedListener(null); m.setOnCompletionListener(null); m.setOnErrorListener(null) } catch (e: Throwable) { }
             mpx.execute { try { m.release() } catch (e: Throwable) { } }
@@ -74,6 +79,7 @@ object InApp {
     /** Back to the external player / Bluetooth: everything of ours is stopped and cleared. */
     fun useExternal() {
         req++
+        want = false; resumeOnGain = false
         release()
         mode = EXTERNAL
         title = null; artist = null; art = null; hasSession = false
@@ -83,7 +89,17 @@ object InApp {
     }
 
     // one listener object for every request: a new one each time made Android tell the older one it had lost focus, which stopped the station just started
-    private val focusListener = AudioManager.OnAudioFocusChangeListener { ch -> if (ch == AudioManager.AUDIOFOCUS_LOSS && mode != EXTERNAL) ui.post { pauseNow() } }
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { ch -> ui.post { focusChanged(ch) } }
+
+    /** Another app plays: ours stops. For a call, a prompt or a voice command (for a moment) it pauses and goes on afterwards. */
+    private fun focusChanged(ch: Int) {
+        if (mode == EXTERNAL) return
+        when (ch) {
+            AudioManager.AUDIOFOCUS_LOSS -> { resumeOnGain = false; pauseNow() }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (want) { pauseNow(); resumeOnGain = true }
+            AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnGain) { resumeOnGain = false; if (!playing) toggle() }
+        }
+    }
 
     @Suppress("DEPRECATION")
     private fun takeFocus() {
@@ -101,36 +117,76 @@ object InApp {
     }
 
     private fun pauseNow() {
+        want = false
         if (mode == RADIO) { release(); changed(); return }
-        try { mp?.pause() } catch (e: Exception) { }
+        if (prepared) try { mp?.pause() } catch (e: Exception) { }      // (one still loading doesn't start by itself then)
         playing = false
         changed()
+    }
+
+    /** It can't be played: the player is let go of, so Play loads it afresh. */
+    private fun failed(why: String) {
+        want = false; resumeOnGain = false
+        release()
+        artist = why
+        abandonFocus()
+        changed()
+    }
+
+    /** The station's stream ended or broke off (a dead spot, the station restarting): tried again a few times, then given up. */
+    private fun stationLost() {
+        if (heardAt > 0 && android.os.SystemClock.elapsedRealtime() - heardAt > 30_000L) retry = 0
+        heardAt = 0L
+        release()
+        val wait = Radio.retryMs(retry) ?: run { failed("The station stopped. Tap play to try again"); return }
+        retry++
+        artist = "Reconnecting\u2026"
+        changed()
+        val my = gen; val r = req
+        ui.postDelayed({ if (gen == my && req == r && want && mode == RADIO) loadStation(again = true) }, wait)
     }
 
     private fun launch(prep: (MediaPlayer) -> Unit) {
         release()
         val my = gen
+        want = true; resumeOnGain = false
         takeFocus()
         val m = MediaPlayer()
         mp = m
         try {
             m.setAudioAttributes(attrs)
-            m.setOnPreparedListener { if (gen == my) { try { it.start() } catch (e: Exception) { }; playing = true; changed() } }
-            m.setOnCompletionListener { if (gen == my && mode == MP3) ui.post { next() } }
+            m.setOnPreparedListener {
+                if (gen == my) {
+                    prepared = true
+                    if (want) {
+                        try { it.start() } catch (e: Exception) { }
+                        playing = true
+                        if (mode == RADIO) { heardAt = android.os.SystemClock.elapsedRealtime(); artist = stations.getOrNull(stationAt)?.let { s -> infoOf(s) } }
+                    }
+                    changed()
+                }
+            }
+            m.setOnCompletionListener {
+                if (gen == my) ui.post {
+                    when {
+                        gen != my -> {}
+                        mode == RADIO -> { log("radio: the stream ended"); stationLost() }
+                        tracks.isNotEmpty() -> next()
+                        else -> { playing = false; want = false; abandonFocus(); changed() }      // one picked file: done
+                    }
+                }
+            }
             m.setOnErrorListener { _, what, extra ->
                 if (gen == my) {
                     log("player error $what/$extra")
-                    playing = false
-                    if (mode == RADIO) artist = "This station could not be played"
-                    changed()
+                    if (mode == RADIO && (heardAt > 0 || retry > 0)) stationLost()
+                    else failed(if (mode == RADIO) "This station could not be played" else "Could not play this")
                 }
                 true
             }
         } catch (e: Exception) {
             log("player: " + e.message)
-            playing = false
-            artist = "Could not play this"
-            changed()
+            failed("Could not play this")
             return
         }
         // opening the stream can wait on the network, so it is not done on the main thread
@@ -144,9 +200,7 @@ object InApp {
                 if (gen == my) ui.post {
                     if (gen != my) return@post
                     log("player: " + e.message)
-                    playing = false
-                    artist = "Could not play this"
-                    changed()
+                    if (mode == RADIO && retry > 0) stationLost() else failed("Could not play this")
                 }
             }
         }
@@ -177,8 +231,8 @@ object InApp {
                     r.setDataSource(c, uri)
                     t = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
                     a = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-                    b = r.embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                } catch (e: Exception) { } finally { try { r.release() } catch (e: Exception) { } }
+                    b = r.embeddedPicture?.let { ArtDecode.decode(it, 1000) }
+                } catch (e: Throwable) { } finally { try { r.release() } catch (e: Exception) { } }
             }
             ui.post {
                 if (req != my) return@post
@@ -208,12 +262,12 @@ object InApp {
                     r.setDataSource(f.path)
                     t = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
                     a = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-                    b = r.embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                } catch (e: Exception) { } finally { try { r.release() } catch (e: Exception) { } }
+                    b = r.embeddedPicture?.let { ArtDecode.decode(it, 1000) }
+                } catch (e: Throwable) { } finally { try { r.release() } catch (e: Exception) { } }
             }
             ui.post {
                 if (req != my) return@post
-                if (!f.exists()) { artist = "That file could not be opened"; changed(); return@post }
+                if (!f.exists()) { failed("That file could not be opened"); return@post }
                 if (!t.isNullOrBlank()) title = t
                 if (!a.isNullOrBlank()) artist = a
                 art = b
@@ -232,11 +286,16 @@ object InApp {
         loadStation()
     }
 
-    private fun loadStation() {
+    private fun infoOf(s: Station) = s.info.ifEmpty { "Internet radio" }
+
+    /** [again]: the same station once more after its stream broke off (the card keeps its picture and says so). */
+    private fun loadStation(again: Boolean = false) {
         val s = stations.getOrNull(stationAt) ?: return
+        if (again) { launch { m -> m.setDataSource(s.url) }; return }
         val my = ++req
+        retry = 0; heardAt = 0L
         release()
-        title = s.name; artist = s.info.ifEmpty { "Internet radio" }; art = null; hasSession = true
+        title = s.name; artist = infoOf(s); art = null; hasSession = true
         changed()
         launch { m -> m.setDataSource(s.url) }
         if (s.logo.isNotEmpty()) Logos.load(s.logo, 400) { b -> if (req == my && b != null) { art = b; changed() } }
@@ -259,10 +318,12 @@ object InApp {
     }
 
     fun toggle() {
+        resumeOnGain = false                    // Play or Pause tapped: from here on it is the user's choice, not the call's
         when {
             playing -> pauseNow()
             mode == RADIO && stations.isNotEmpty() -> loadStation()
-            mode == MP3 && mp != null -> { takeFocus(); try { mp?.start(); playing = true } catch (e: Exception) { }; changed() }
+            mode == MP3 && mp != null && !prepared -> { want = true; takeFocus() }      // still loading: it starts by itself
+            mode == MP3 && mp != null -> { want = true; takeFocus(); try { mp?.start(); playing = true } catch (e: Exception) { }; changed() }
             mode == MP3 && tracks.isNotEmpty() -> loadTrack()
             mode == MP3 && singleUri != null -> playUri(singleUri!!, title ?: "")
         }
@@ -272,6 +333,16 @@ object InApp {
 /** The radio-browser.info directory: free, no key. It lists Shoutcast and Icecast streams with their logos. */
 object Radio {
     private val hosts = listOf("de1", "nl1", "at1")
+
+    /** Pure: how long to wait before try [n] (0 the first) to get a station back; null = give up. */
+    fun retryMs(n: Int): Long? = longArrayOf(2_000L, 5_000L, 15_000L, 30_000L).getOrNull(n)
+
+    /** Pure: the address to ask for a logo: encrypted only (most hosts answer there too); null when there is none. */
+    fun secure(url: String): String? = when {
+        url.startsWith("https://", true) -> url
+        url.startsWith("http://", true) -> "https://" + url.substring(7)
+        else -> null
+    }
 
     /** [path] is the part after the host, for example "/json/stations/topvote/40". Null if no server answered. */
     fun fetch(path: String): List<Station>? {
@@ -293,7 +364,8 @@ object Radio {
     fun search(q: String): List<Station>? =
         fetch("/json/stations/search?name=" + URLEncoder.encode(q, "UTF-8") + "&limit=60&hidebroken=true&order=votes&reverse=true")
 
-    private fun parse(txt: String): List<Station> {
+    /** Pure: the directory's answer as stations. */
+    internal fun parse(txt: String): List<Station> {
         val arr = JSONArray(txt)
         val out = ArrayList<Station>()
         val seen = HashSet<String>()
@@ -301,7 +373,9 @@ object Radio {
             val o = arr.optJSONObject(i) ?: continue
             val name = o.optString("name").trim()
             var url = o.optString("url_resolved").trim()
-            if (url.isEmpty()) url = o.optString("url").trim()
+            val listed = o.optString("url").trim()
+            // the stream itself, as the directory found it: the listed address is often a playlist (.pls, .m3u), which the player can't open
+            if (url.isEmpty()) url = listed
             if (name.isEmpty() || url.isEmpty() || !seen.add(name.lowercase())) continue
             val bits = ArrayList<String>()
             val cc = o.optString("countrycode").trim(); if (cc.isNotEmpty()) bits.add(cc)
@@ -329,32 +403,66 @@ fun readCapped(inp: java.io.InputStream, max: Int): ByteArray {
     }
 }
 
+/** Cover pictures and logos, decoded no bigger than they are shown: a 3000 x 3000 cover would take 36 MB. */
+object ArtDecode {
+    /** Pure: how much to scale down by (a power of two): both sides stay at least [maxPx], unless that would be over 4 million pixels. */
+    fun sample(w: Int, h: Int, maxPx: Int): Int {
+        var s = 1
+        while ((w / (s * 2) >= maxPx && h / (s * 2) >= maxPx) || w.toLong() * h / (s.toLong() * s) > 4_000_000L) s *= 2
+        return s
+    }
+
+    /** Null when it isn't a picture, or there is no memory for it. */
+    fun decode(bytes: ByteArray, maxPx: Int): Bitmap? = try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null
+        else BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth, bounds.outHeight, maxPx) })
+    } catch (e: Throwable) { null }
+}
+
+/** Remembers what could not be loaded, until it is worth another try. Bounded; pure, unit-tested. */
+internal class Failures(private val max: Int = 200) {
+    private val until = LinkedHashMap<String, Long>()
+    @Synchronized fun add(key: String, now: Long, forMs: Long) { until.remove(key); until[key] = now + forMs; while (until.size > max) until.remove(until.keys.first()) }
+    @Synchronized fun has(key: String, now: Long): Boolean { val t = until[key] ?: return false; if (now < t) return true; until.remove(key); return false }
+}
+
 /** Small station logos: loaded in the background and kept in memory. */
 object Logos {
-    private val cache = android.util.LruCache<String, Bitmap>(120)
-    private val bad = HashSet<String>()
+    private val cache = object : android.util.LruCache<String, Bitmap>(6 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount.coerceAtLeast(1)
+    }
+    private val bad = Failures()
     private val io = Executors.newFixedThreadPool(4)
     private val ui = Handler(Looper.getMainLooper())
 
     fun load(url: String, maxPx: Int, done: (Bitmap?) -> Unit) {
-        val hit = cache.get(url)
+        val key = "$maxPx $url"
+        val hit = cache.get(key)
         if (hit != null) { done(hit); return }
-        if (synchronized(bad) { url in bad } || !(url.startsWith("http://") || url.startsWith("https://"))) { done(null); return }
+        val from = Radio.secure(url)
+        if (from == null || bad.has(url, android.os.SystemClock.elapsedRealtime())) { done(null); return }
         io.execute {
             var b: Bitmap? = null
+            var badFor = 60_000L                 // no connection (yet), a timeout: soon again
             try {
-                val conn = URL(url).openConnection() as HttpURLConnection
+                val conn = URL(from).openConnection() as HttpURLConnection
                 conn.connectTimeout = 5000; conn.readTimeout = 7000; conn.instanceFollowRedirects = true
                 conn.setRequestProperty("User-Agent", "NovaBatteryDashboard/1.0")      // Nova port: (was FiskerBatteryBuddy/1.0)
-                val bytes = try { readCapped(conn.inputStream, 1_500_000) } finally { try { conn.disconnect() } catch (e: Throwable) { } }
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                var ss = 1
-                while (bounds.outWidth / (ss * 2) >= maxPx && bounds.outHeight / (ss * 2) >= maxPx) ss *= 2
-                b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = ss })
+                val bytes = try {
+                    if (conn.responseCode in 400..499) badFor = 12 * 3_600_000L          // not there
+                    readCapped(conn.inputStream, 1_500_000)
+                } finally { try { conn.disconnect() } catch (e: Throwable) { } }
+                badFor = 12 * 3_600_000L                                                 // it answered: if it isn't a picture now, it won't be soon
+                b = ArtDecode.decode(bytes, maxPx)?.let { big ->
+                    val k = maxPx.toFloat() / maxOf(big.width, big.height)
+                    if (k >= 1f) big else Bitmap.createScaledBitmap(big, (big.width * k).toInt().coerceAtLeast(1), (big.height * k).toInt().coerceAtLeast(1), true)
+                }
             } catch (e: Throwable) { }
-            if (b != null) cache.put(url, b) else synchronized(bad) { bad.add(url) }
-            ui.post { done(b) }
+            if (b != null) cache.put(key, b) else bad.add(url, android.os.SystemClock.elapsedRealtime(), badFor)
+            val got = b
+            ui.post { done(got) }
         }
     }
 }

@@ -466,7 +466,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val pulseLive = p != null && System.currentTimeMillis() - p.lastChangeAt < 10_000L
         canSnap = novaFeed.merge(pulseSnap, pulseLive, NovaFeed.Input(
             obd = o.snapshot, obdLive = o.status == org.oceanlive.nova.obd.ObdStatus.Live, obdAt = o.lastUpdate,
-            vehicle = hs.vehicle, linkUp = hs.linkUp, signals = org.oceanlive.nova.Hub.signals.value))
+            vehicle = hs.vehicle, linkUp = hs.linkUp, signals = org.oceanlive.nova.Hub.signals.value,
+            flipPower = prefs().getBoolean("flipPower", false)))
         NavListener.fromNova(org.oceanlive.nova.nav.NavNotifications.maneuver.value)
     }
 
@@ -567,7 +568,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         EventLog.init(this)
         closeExtraTasks()
         // one-time: the settings of the test builds go back to normal (parts test off, root commands on, CAN reader on, safe graphics off)
-        getSharedPreferences("bb_prefs", MODE_PRIVATE).let { np ->
+        prefs().let { np ->
             if (!np.getBoolean("normalBuild1", false)) {
                 val ne = np.edit()
                 for (k in np.all.keys) if (k.startsWith("part_")) ne.remove(k)
@@ -602,7 +603,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         InApp.init(this); InApp.log = { m -> EventLog.add(m) }; InApp.onChange = inAppHook
         // Nova port: no exit-reason log, no permission prompt, and no process-wide crash handler (the process is Nova's)
         title = "Fisker Battery Buddy"
-        useFahrenheit = getSharedPreferences("bb_prefs", MODE_PRIVATE).getBoolean("fahrenheit", false)
+        useFahrenheit = prefs().getBoolean("fahrenheit", false)
         val tUi0 = android.os.SystemClock.uptimeMillis()
         buildUi()
         val tUi1 = android.os.SystemClock.uptimeMillis()
@@ -615,7 +616,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val tDash = android.os.SystemClock.uptimeMillis()
         EventLog.add("startup timing: first setup ${tUi0 - tStart} ms, screens built ${tUi1 - tUi0} ms, data source ${tSrc - tUi1} ms, dashboard ${tDash - tSrc} ms, since process start ${tDash - android.os.Process.getStartUptimeMillis()} ms")
         // the auto-save listener is not needed in the first seconds (it ignores changes while the app starts up), so it is put in place after the first screen is up
-        ui.postDelayed({ if (!isFinishing && !isDestroyed) registerPresetAutoSave() }, 3000)
+        ui.postDelayed({ if (!isFinishing && !isDestroyed) { registerPresetAutoSave(); cleanPresetBgs() } }, 3000)
         initClimateRestore()
         // Nova port: no dongle hint (Nova's own OBD settings), no split screen at start
     }
@@ -1044,7 +1045,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         setContentView(edgeBox)
         clearOptionBackgrounds(rootScroll)
         applyEdgePadding()
-        applyTheme(getSharedPreferences("bb_prefs", MODE_PRIVATE).getInt("theme", 0).coerceIn(0, THEMES.size - 1))
+        applyTheme(prefs().getInt("theme", 0).coerceIn(0, THEMES.size - 1))
         if (prefs().getBoolean("reopenSettings", false)) {      // the layout was just changed from Settings: back to Settings
             prefs().edit().remove("reopenSettings").apply()
             ui.postDelayed({ if (!isFinishing && !isDestroyed && root.isAttachedToWindow) showSettings() }, 800)
@@ -1178,7 +1179,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (requestCode == REQ_PICK_PRESETS && resultCode == RESULT_OK) {
             val u = data?.data ?: return
             Thread {
-                val txt = try { contentResolver.openInputStream(u)?.use { it.readBytes().toString(Charsets.UTF_8) } } catch (e: Exception) { null }
+                // (not a presets file, a film say, must not be read into the memory whole)
+                val txt = try { contentResolver.openInputStream(u)?.let { readCapped(it, 12_000_000).toString(Charsets.UTF_8) } } catch (e: Throwable) { null }
                 ui.post { if (txt == null) toast("That file could not be read.") else importPresetsText(txt) }
             }.start()
             return
@@ -1355,7 +1357,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val cur = prefs().getString("dispTheme", "night")
         val rn = RadioButton(this).apply { text = "Night (dark)"; id = View.generateViewId(); isChecked = cur == "night" }
         val rd = RadioButton(this).apply { text = "Day (light)"; id = View.generateViewId(); isChecked = cur == "day" }
-        val ra = RadioButton(this).apply { text = "Follow the headlights (low or high beam on = night, otherwise day)"; id = View.generateViewId(); isChecked = cur == "auto" }
+        val ra = RadioButton(this).apply { text = "Automatic (light by day and dark at night, together with the map in Navigate)"; id = View.generateViewId(); isChecked = cur == "auto" }
         val rtg = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL; addView(rn); addView(rd); addView(ra) }
         rtg.setOnCheckedChangeListener { _, checkedId ->
             prefs().edit().putString("dispTheme", when (checkedId) { rd.id -> "day"; ra.id -> "auto"; else -> "night" }).apply()
@@ -1538,8 +1540,10 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             text = "Speedometer Adjustment"; isAllCaps = false
             setOnClickListener { showSpeedAdjust() }
         }, 8)
+        // Nova port: only where the doors can be read: today the car's own computer gives them for display only, not to this dashboard
+        if (canSnap.doorBits != null || canSnap.anyDoorOpen != null) {
         box.add(CheckBox(this).apply {
-            text = "Lower the music while any door is open (back to normal 2 s after the doors close)"; isChecked = prefs().getBoolean("duckDoors", true)
+            text = "Lower the music while a door or the trunk is open (back to normal 2 s after they close)"; isChecked = prefs().getBoolean("duckDoors", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("duckDoors", on).apply() }
         }, 12)
         val duckLbl = TextView(this).apply { textSize = 14f; setTextColor(Color.parseColor("#F0F3F8")) }
@@ -1558,6 +1562,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             text = "Warning: turn this on in only one app at a time. If another app (for example Coastplay) also lowers the music when a door opens and has it on at the same time, the two will fight over the volume."
             textSize = 12f; setTextColor(Color.parseColor("#FFB74D"))
         }, 4)
+        }
         box.add(TextView(this).apply { text = "CLIMATE OPTIONS"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
         // Nova port: the climate-control (CAN transmit) option is removed; Nova never sends anything to the car
         box.add(TextView(this).apply { text = "The Climate screen shows the car's climate state only. Its controls are not available in Driftwood: Driftwood never sends anything to the car."; textSize = 13f; setTextColor(Color.parseColor("#FFB74D")) }, 4)
@@ -1886,7 +1891,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                 val sv = ScrollView(this@BbDashboard).apply { addView(tv) }
                 // the newest part of the log only (about 150,000 characters, cut at a line): a long text gets cut off at the END by the clipboard and by
                 // whatever it is pasted into, which dropped exactly the newest lines; the screen also stays quick to refresh
-                fun shownText(): String {
+                // (Nova port: read and searched on a background thread; the file can be over a megabyte)
+                fun shownText(query: String, cleared: Int): String {
                     val all = EventLog.allLines()
                     val lines = all.drop(cleared.coerceAtMost(all.size))
                     // a search keeps whole entries: a line without a time stamp belongs to the entry above it (the update script log, the boot info, the crash text...)
@@ -1899,17 +1905,28 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                     val joined = kept.joinToString("\n")
                     return if (joined.length > 150_000) joined.takeLast(150_000).substringAfter('\n') else joined
                 }
+                var reading = false; var next: Boolean? = null      // one read at a time; what was asked for meanwhile comes after it
                 fun refresh(toEnd: Boolean) {
-                    val atEnd = toEnd || sv.getChildAt(0).bottom - (sv.scrollY + sv.height) < dp(40)
-                    val txt = shownText()
-                    if (tv.text.toString() != txt) { tv.text = txt; if (atEnd) sv.post { sv.fullScroll(View.FOCUS_DOWN) } }
+                    if (reading) { next = toEnd || next == true; return }
+                    reading = true
+                    val q = query; val skip = cleared
+                    kotlin.concurrent.thread(name = "bb-log-view", isDaemon = true) {
+                        val txt = try { shownText(q, skip) } catch (e: Throwable) { "" }
+                        ui.post {
+                            reading = false
+                            val atEnd = toEnd || sv.getChildAt(0).bottom - (sv.scrollY + sv.height) < dp(40)
+                            if (tv.text.toString() != txt) { tv.text = txt; if (atEnd) sv.post { sv.fullScroll(View.FOCUS_DOWN) } }
+                            next?.let { next = null; refresh(it) }
+                        }
+                    }
                 }
+                val searchNow = Runnable { refresh(true) }
                 val search = EditText(this@BbDashboard).apply {
                     hint = "Search the log (text)"; setHintTextColor(Color.parseColor("#8E99A8")); setTextColor(light)
                     isSingleLine = true; textSize = 14f; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
                     setOnEditorActionListener { v, _, _ -> (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0); v.clearFocus(); true }      // the keyboard's own Search / Done key also puts it away
                     addTextChangedListener(object : android.text.TextWatcher {
-                        override fun afterTextChanged(s: android.text.Editable?) { query = s?.toString() ?: ""; refresh(true) }
+                        override fun afterTextChanged(s: android.text.Editable?) { query = s?.toString() ?: ""; ui.removeCallbacks(searchNow); ui.postDelayed(searchNow, 300) }
                         override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                         override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                     })
@@ -1944,15 +1961,22 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                 refresh(true)
                 val dlg = darkDialog().setTitle("Event log (newest at the bottom)").setView(col)
                     .setNeutralButton("Copy") { _, _ ->
-                        val txt = shownText()
-                        try {
-                            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(ClipData.newPlainText("log", txt))
-                            val last = txt.substringAfterLast("\n", txt).take(19)      // the time stamp on the newest line copied
-                            toast("Copied ${txt.lines().size} lines, newest: $last")
-                        } catch (e: Throwable) { toast("Could not copy: ${e.message}") }
+                        val q = query; val skip = cleared
+                        kotlin.concurrent.thread(name = "bb-log-copy", isDaemon = true) {
+                            val txt = try { shownText(q, skip) } catch (e: Throwable) { "" }
+                            ui.post {
+                                try {
+                                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(ClipData.newPlainText("log", txt))
+                                    val last = txt.substringAfterLast("\n", txt).take(19)      // the time stamp on the newest line copied
+                                    toast("Copied ${txt.lines().size} lines, newest: $last")
+                                } catch (e: Throwable) { toast("Could not copy: ${e.message}") }
+                            }
+                        }
                     }.setNegativeButton("Clear log buffer", null).setPositiveButton("Close", null).showDark()
                 // Clear log buffer empties the screen only (the saved log is kept, and Copy then takes what is shown); the window keeps up with the log while it is open
-                dlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener { cleared = EventLog.allLines().size; refresh(true) }
+                dlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener {
+                    kotlin.concurrent.thread(name = "bb-log-clear", isDaemon = true) { val n = EventLog.allLines().size; ui.post { cleared = n; refresh(true) } }
+                }
                 val tick = object : Runnable { override fun run() { if (dlg.isShowing) { refresh(false); ui.postDelayed(this, 2000) } } }
                 ui.postDelayed(tick, 2000)
             }
@@ -2327,8 +2351,9 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (b == null) { EventLog.add("preset: its custom background picture is missing"); return }
         try { customBgFile().writeBytes(b); bgBitmap = null; BgPicCache.clear(); bgBitmapIdx = 0 } catch (e: Exception) { EventLog.add("preset: could not put its background back: ${e.message}") }
     }
-    private fun presetEntryJson(name: String, data: org.json.JSONObject): org.json.JSONObject {
+    private fun presetEntryJson(name: String, data: org.json.JSONObject, bg: Boolean): org.json.JSONObject {
         val e = org.json.JSONObject().put("name", name).put("data", data)
+        if (!bg) return e
         var bytes: ByteArray? = data.optJSONObject("_bg")?.optString("v")?.let { bgBytesFor(it) }
         if (bytes == null && data.optJSONObject("bgPic")?.optInt("v") == CUSTOM_BG && customBgFile().isFile) bytes = customBgFile().readBytes()
         if (bytes != null) e.put("bg", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
@@ -2347,6 +2372,9 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     private fun importPresetsText(txt: String) {
         class Got(val name: String, val data: org.json.JSONObject, val bg: ByteArray?)
         val got = ArrayList<Got>()
+        val known = HashMap<String, String>()      // the type each setting has in this app: from the built-in presets and the settings now
+        for ((_, d) in builtinPresets()) for (k in d.keys()) d.optJSONObject(k)?.optString("t")?.let { known[k] = it }
+        for ((k, v) in prefs().all) PresetCheck.typeOf(v)?.let { known.putIfAbsent(k, it) }
         try {
             if (txt.length > 12_000_000) throw RuntimeException("file too large")
             val t = txt.trim()
@@ -2354,15 +2382,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             for (i in 0 until arr.length()) {
                 val e = arr.getJSONObject(i)
                 val name = e.getString("name").trim().take(65); if (name.isEmpty()) continue
-                val src = e.getJSONObject("data")
-                val clean = org.json.JSONObject()
-                for (k in src.keys()) {
-                    if (k in presetSkip || k == "_bg" || k.length > 64) continue      // car and install settings (and the update token) are never taken from a file
-                    val v = src.optJSONObject(k) ?: continue
-                    if (v.optString("t") !in setOf("b", "s", "i", "l", "f", "ss") || !v.has("v")) continue
-                    clean.put(k, v)
-                }
-                if (!clean.has("layout")) continue
+                // car and install settings (and the update token) are never taken from a file, nor a value of the wrong type
+                val clean = PresetCheck.clean(e.getJSONObject("data"), presetSkip, known) ?: continue
                 var bg: ByteArray? = null
                 if (e.has("bg")) {
                     val b = android.util.Base64.decode(e.getString("bg"), android.util.Base64.DEFAULT)
@@ -2415,11 +2436,12 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     private fun sendPresetList(list: List<Pair<String, org.json.JSONObject>>) {
         Thread {
             try {
-                val arr = org.json.JSONArray()
-                for ((n, d) in list) arr.put(presetEntryJson(n, d))
-                val dir = java.io.File(cacheDir, "share"); dir.mkdirs()
-                val f = java.io.File(dir, "BatteryBuddy-presets.txt")
-                f.writeText(arr.toString())
+                fun text(bg: Boolean): String { val arr = org.json.JSONArray(); for ((n, d) in list) arr.put(presetEntryJson(n, d, bg)); return arr.toString() }
+                // Android hands an app at most about half a million characters: a background picture mostly doesn't fit, so then the presets go without
+                val most = 200_000
+                var body = text(true); var noBg = false
+                if (body.length > most) { body = text(false); noBg = true }
+                if (body.length > most) { ui.post { toast("Too much to share at once. Tick fewer presets.") }; return@Thread }
                 val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "?" }
                 // Nova port: BatteryBuddy attached the file through its own file provider (LogShare, not ported) to an email to the
                 // developer; Nova shares the presets as plain text to whatever app the user picks, addressed to no one
@@ -2427,10 +2449,12 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
                     val i = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_SUBJECT, "Battery dashboard presets (Driftwood $ver)")
-                        putExtra(Intent.EXTRA_TEXT, f.readText())
+                        putExtra(Intent.EXTRA_TEXT, body)
                     }
+                    if (noBg) toast("Shared without the background picture: it is too big to go along.")
                     try { startActivity(Intent.createChooser(i, "Share a Preset")) }
-                    catch (e: Exception) { toast("No app to share with on this device.") }
+                    catch (e: android.content.ActivityNotFoundException) { toast("No app to share with on this device.") }
+                    catch (e: Exception) { toast("Could not share the presets.") }
                 }
             } catch (e: Throwable) { ui.post { toast("Could not prepare the presets: ${e.message}") } }
         }.also { it.isDaemon = true }.start()
@@ -2459,6 +2483,18 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val arr = org.json.JSONArray()
         for ((n, d) in list) arr.put(org.json.JSONObject().put("name", n).put("data", d))
         prefs().edit().putString("presets", arr.toString()).remove("presetsL1").remove("presetsL2").apply()
+        cleanPresetBgs()
+    }
+
+    /** Nova port: background pictures that no saved preset uses any more are deleted (they were kept for good). */
+    private fun cleanPresetBgs() {
+        kotlin.concurrent.thread(name = "bb-preset-bg", isDaemon = true) {
+            try {
+                val used = readPresets().mapNotNull { it.second.optJSONObject("_bg")?.optString("v") }.toSet()
+                val dir = presetBgDir()
+                for (n in PresetCheck.unusedBgs(dir.listFiles().orEmpty().associate { it.name to it.lastModified() }, used, System.currentTimeMillis())) java.io.File(dir, n).delete()
+            } catch (e: Exception) { }
+        }
     }
 
     /** Every current setting (skin, layout, cards, shortcuts, options), typed, as JSON. */
@@ -2487,6 +2523,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (prefs().getInt("bgPic", 0) == CUSTOM_BG) customBgHash()?.let { h ->
             val f = java.io.File(presetBgDir(), "$h.jpg")
             if (!f.exists()) try { customBgFile().copyTo(f) } catch (e: Exception) { }
+            else f.setLastModified(System.currentTimeMillis())      // in use again (cleanPresetBgs leaves fresh ones alone)
             o.put("_bg", org.json.JSONObject().put("t", "bg").put("v", h))
         }
         o.put("layout", org.json.JSONObject().put("t", "i").put("v", prefs().getInt("layout", 1).let { if (it in 1..5) it else 1 }))
@@ -2814,24 +2851,30 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     }
 
     /** Puts every saved setting back (settings the preset does not hold go back to their defaults), then rebuilds the screen like a restart. */
-    private fun writePresetToPrefs(data: org.json.JSONObject) {
+    private fun writePresetToPrefs(data: org.json.JSONObject): Boolean {
+        val ed = prefs().edit()
+        try {      // all of it is read before anything is changed: a damaged preset leaves the dashboard as it is
+            for (k in prefs().all.keys) if (k !in presetSkip) ed.remove(k)
+            for (k in data.keys()) {
+                if (k == "adasOn" || k == "_bg") continue
+                val e = data.getJSONObject(k)
+                when (e.getString("t")) {
+                    "b" -> ed.putBoolean(k, e.getBoolean("v"))
+                    "s" -> ed.putString(k, e.getString("v"))
+                    "i" -> ed.putInt(k, e.getInt("v"))
+                    "l" -> ed.putLong(k, e.getLong("v"))
+                    "f" -> ed.putFloat(k, e.getDouble("v").toFloat())
+                    "ss" -> { val a = e.getJSONArray("v"); ed.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet()) }
+                }
+            }
+            val lay = data.optJSONObject("layout")?.optInt("v", 0) ?: 0
+            ed.putInt("layout", if (lay in 1..5) lay else prefs().getInt("layout", 1))
+        } catch (e: Exception) {
+            EventLog.add("preset: could not be read: ${e.message}"); toast("This preset is damaged and could not be loaded.")
+            return false
+        }
         restorePresetBg(data)
         autoSaveHoldUntil = android.os.SystemClock.uptimeMillis() + 8000
-        val ed = prefs().edit()
-        for (k in prefs().all.keys) if (k !in presetSkip) ed.remove(k)
-        for (k in data.keys()) {
-            if (k == "adasOn" || k == "_bg") continue
-            val e = data.getJSONObject(k)
-            when (e.getString("t")) {
-                "b" -> ed.putBoolean(k, e.getBoolean("v"))
-                "s" -> ed.putString(k, e.getString("v"))
-                "i" -> ed.putInt(k, e.getInt("v"))
-                "l" -> ed.putLong(k, e.getLong("v"))
-                "f" -> ed.putFloat(k, e.getDouble("v").toFloat())
-                "ss" -> { val a = e.getJSONArray("v"); ed.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet()) }
-            }
-        }
-        if (!data.has("layout")) ed.putInt("layout", prefs().getInt("layout", 1))
         ed.putBoolean("reopenDash", true)
         if (data.optJSONObject("adasOn")?.optBoolean("v", false) == true) ed.putBoolean("adasRestore", true)
         ed.commit()
@@ -2844,10 +2887,11 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             if (want != null && now[k] != want) { bad++; EventLog.add("preset: $k is ${now[k]}, wanted $want") }
         }
         if (bad > 0) EventLog.add("preset: ${data.length()} settings written, $bad differ")
+        return true
     }
 
     private fun applyPreset(name: String, data: org.json.JSONObject) {
-        writePresetToPrefs(data)
+        if (!writePresetToPrefs(data)) return
         prefs().edit().putString("currentPreset", name).apply()
         StartStage.t0 = 0L; StartStage.seen = -1      // the dashboard comes back in stages again
         layoutRecreating = true
@@ -3129,7 +3173,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     private fun doorDuck(s: CanSnapshot) {
         val now = System.currentTimeMillis()
         val bits = s.doorBits
-        val open = prefs().getBoolean("duckDoors", true) && bits != null && now - s.doorAt < 3000 && (bits and 15) != 0
+        // Nova port: the Pulse's door bits, else Driftwood's own car data (one signal for the doors, the tailgate and the frunk)
+        val open = prefs().getBoolean("duckDoors", true) && (if (bits != null && now - s.doorAt < 3000) (bits and 15) != 0 else s.anyDoorOpen == true)
         val am = getSystemService(AUDIO_SERVICE) as? android.media.AudioManager ?: return
         val st = android.media.AudioManager.STREAM_MUSIC
         if (open != duckLastOpen) { duckLastOpen = open; EventLog.add(if (open) "doors: a door opened" else "doors: all doors closed") }
@@ -3253,7 +3298,12 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         }
         val compass = CompassCardView(this@BbDashboard)
         val nav = NavCardView(this@BbDashboard).apply {
-            onTap = { try { packageManager.getLaunchIntentForPackage(NavState.pkg)?.let { startActivity(it) } } catch (e: Exception) { } }
+            onTap = {
+                try {
+                    if (NavState.active && NavState.own) org.oceanlive.nova.voice.VoiceActions.openTab(applicationContext, org.oceanlive.nova.ui.Tab.NAVIGATE)
+                    else packageManager.getLaunchIntentForPackage(NavState.pkg)?.let { startActivity(it) }
+                } catch (e: Exception) { }
+            }
         }
         val media = MediaCardView(this@BbDashboard).apply {
             fullBleed = true
@@ -3269,8 +3319,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             provider = {
                 listOf(ActionTile("\u2699", "Settings") { settingsBtn.performClick() },
                     ActionTile("\u21C5", resBtn.text.toString()) { resBtn.performClick() },
-                    ActionTile("\u25A3", "Hide dashboard") { dashBtn.performClick() },
-                    ActionTile("\u2715", "Exit") { exitBtn.performClick() }) +
+                    ) +      // Nova port: no "Hide dashboard" or "Exit": the dashboard is a tab here, and both only left an empty one
                     (if (showSkinBtn()) listOf(ActionTile("\u2726", "Skin") { skinBtn.performClick() }) else emptyList())
             }
         }
@@ -4415,7 +4464,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     private lateinit var dashBrake: TextView
     private var dashShown = false
 
-    private fun prefs() = getSharedPreferences("bb_prefs", MODE_PRIVATE)
+    private val safePrefs by lazy { SafePrefs(getSharedPreferences("bb_prefs", MODE_PRIVATE)) }      // Nova port: a value of the wrong type (a bad preset file) never crashes the dashboard
+    private fun prefs(): android.content.SharedPreferences = safePrefs
     private fun speedMph() = prefs().getBoolean("mph", false)
 
     // ---- speedometer adjustment: one correction per 10-unit band of speed (0-10 ... 150-160), in km/h or mph as chosen
@@ -4920,13 +4970,13 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (l2) { views.addAll(listOf<View>(chargeBar, lowerBox, flyBtn, climateBtn, mediaBtn)); if (l2Mid.childCount > 1) views.add(l2Mid.getChildAt(1)) } else views.addAll(listOf<View>(tripPanel, tripSpacer, chargeBar))
         if (::dashHeading.isInitialized) views.add(dashHeading)
         var kTo = 1f; var dyTo = 0f; var dxTo = 0f
+        adasAnim?.cancel()      // first: a running one ends now, with its own finish(), which clears what is set up below
         if (on) {
             val fit = adasFit(); kTo = fit[0]; dyTo = fit[1]; dxTo = fit[2]
             carView.pivotX = carView.width / 2f; carView.pivotY = 0f
             if (adasHidden.isEmpty()) adasHidden.addAll(views)
         }
         val k0 = carView.scaleX; val dy0 = adasDy; val dx0 = adasDx
-        adasAnim?.cancel()
         fun apply(t: Float) {
             val k = k0 + (kTo - k0) * t
             carView.scaleX = k; carView.scaleY = k
@@ -5299,17 +5349,19 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             return
         }
         if (car3dLostAt != 0L) { car3dLostAt = 0L; if (v != null && v.live) { v.visibility = View.VISIBLE; carView.spriteCar = false } }
+        if (failed3d) { carView.spriteCar = true; return }      // it failed before: the still-image car stays (another try is asked for in Settings)
         if (v == null) {
             // at the start of the app the 3D car waits a few seconds (the drawn car shows meanwhile), so loading the model does not land on top of the screens being built and the CAN reader starting
             val sinceStart = android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()
             if (sinceStart < 4500L) { carView.spriteCar = true; if (!car3dStartWait) { car3dStartWait = true; ui.postDelayed({ car3dStartWait = false; try { syncCar3d(root) } catch (e: Exception) { } }, 4600L - sinceStart) }; return }
-            v = Car3dView(this) { ok -> runOnUiThread { carView.spriteCar = !ok; car3d?.visibility = if (ok) View.VISIBLE else View.GONE; if (!ok) { car3d?.let { root.removeView(it); it.destroy() }; car3d = null; failed3d = true } } }
+            // (no WebView on the device, or one being updated just now, throws here)
+            v = try { Car3dView(this) { ok -> runOnUiThread { carView.spriteCar = !ok; car3d?.visibility = if (ok) View.VISIBLE else View.GONE; if (!ok) { car3d?.let { root.removeView(it); it.destroy() }; car3d = null; failed3d = true } } } }
+                catch (e: Throwable) { EventLog.add("3D car: ${e.message}"); failed3d = true; carView.spriteCar = true; return }
             v.visibility = View.INVISIBLE
             car3d = v
             root.addView(v, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.START))
             if (::objView.isInitialized) objView.bringToFront()
         }
-        if (failed3d) return
         val es = road3Scale()
         val u = carView.height * carView.scaleY * es / 162f
         val a = IntArray(2); val b = IntArray(2)
@@ -5379,7 +5431,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val layer = FrameLayout(this)
         layer.isClickable = true
         layer.setBackgroundColor((Skins.look.bgTop and 0xFFFFFF) or (0xEE shl 24))
-        val v = Car3dView(this, true) { ok -> runOnUiThread { if (!ok) closeCarViewer() else viewer3d?.visibility = View.VISIBLE } }
+        val v = try { Car3dView(this, true) { ok -> runOnUiThread { if (!ok) closeCarViewer() else viewer3d?.visibility = View.VISIBLE } } }
+            catch (e: Throwable) { EventLog.add("3D car: ${e.message}"); return }
         v.visibility = View.INVISIBLE
         viewer3d = v
         if (Seasonal.active) layer.addView(SeasonalSceneView(this), FrameLayout.LayoutParams(-1, -1))
@@ -5643,7 +5696,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             maxCount = 4
             setShown(savedList("rowShown", "rowOrder"), listOf("Range", "Regen", "Cells", "Thermal"))
             onChange = { prefs().edit().putString("rowShown", it.joinToString("|")).apply(); refreshPool() }
-            onDoubleTap = { t -> if (t == "Regen") { pulse?.resetDrive(); Toast.makeText(context, "Regen counter reset", Toast.LENGTH_SHORT).show() } }
+            onDoubleTap = { t -> if (t == "Regen") { pulse?.resetDrive(); novaFeed.resetTrip(); Toast.makeText(context, "Trip and regen counters reset", Toast.LENGTH_SHORT).show() } }
         }
         dashHeading = TextView(this).apply {
             textSize = 20f; setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-light", Typeface.ITALIC); gravity = Gravity.CENTER
@@ -5674,7 +5727,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             cols = 2
             title = "Trip Information"
             visibility = View.GONE
-            onReset = { pulse?.resetDrive(); Toast.makeText(context, "Trip reset", Toast.LENGTH_SHORT).show() }
+            onReset = { pulse?.resetDrive(); novaFeed.resetTrip(); Toast.makeText(context, "Trip reset", Toast.LENGTH_SHORT).show() }
         }
         // the speed sign and the traffic light share one slot at the top of the middle column: one fades out as the other fades in
         dashSlot = FrameLayout(this).apply {
@@ -5982,9 +6035,13 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         }
         f.addView(updateBtn, FrameLayout.LayoutParams(-2, dp(30), Gravity.TOP or Gravity.START).apply { setMargins(dp(160), dp(10), 0, 0) })
         // Layout 2: the live 3D car, a transparent layer over the car square; off (images used instead) when the setting is off or the page fails
-        f.viewTreeObserver.addOnGlobalLayoutListener {
-            placeL1Overlays(f); syncCar3d(f)
-        }
+        // Nova port: a view tree observer belongs to the window, which outlives the dashboard: let go of with it
+        val onLayout = android.view.ViewTreeObserver.OnGlobalLayoutListener { if (!destroyed) { placeL1Overlays(f); syncCar3d(f) } }
+        f.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { f.viewTreeObserver.removeOnGlobalLayoutListener(onLayout); f.viewTreeObserver.addOnGlobalLayoutListener(onLayout) }
+            override fun onViewDetachedFromWindow(v: View) { f.viewTreeObserver.removeOnGlobalLayoutListener(onLayout) }
+        })
+        if (f.isAttachedToWindow) f.viewTreeObserver.addOnGlobalLayoutListener(onLayout)
         objView = ObjectsView(this, roadView)         // the other objects around the car: on top of everything
         f.addView(objView, FrameLayout.LayoutParams(-1, -1))
         cardOverlay = CardGripOverlay(this) { cardOverlayInfo() }
@@ -6086,8 +6143,16 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     /** Day or night for the dashboard, from the setting (and the headlights when set to follow them). */
     private fun wantDay(): Boolean = if (curLayout5()) false else when (prefs().getString("dispTheme", "night")) {      // (Layout 5 is gunmetal at any hour)
         "day" -> true
-        "auto" -> canSnap.beamsOn != true       // low or high beam on = night; everything else (daytime running lamps, lights off, unknown) = day
+        "auto" -> !(canSnap.beamsOn == true || nightNow())
         else -> false
+    }
+
+    /** Nova port: the car data has no headlights, so "auto" goes by the sun, as the Navigate map does (looked at every half minute). */
+    private var nightAt = 0L; private var nightIs = false
+    private fun nightNow(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (nightAt == 0L || now - nightAt > 30_000L) { nightAt = now; nightIs = try { org.oceanlive.nova.nav.map.MapTheme.nightNow(this) } catch (e: Exception) { true } }
+        return nightIs
     }
 
     private fun updateDashTheme(force: Boolean = false) {
@@ -6646,9 +6711,10 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         val lp = climateView.layoutParams as FrameLayout.LayoutParams
         sheetNow = false
         lp.width = FrameLayout.LayoutParams.MATCH_PARENT; lp.gravity = -1; climateView.maximized = false
+        // (Android before 11 can't tell; there the dashboard has the whole window, as climateMaxH and the cards take it too)
         val full = try {
-            android.os.Build.VERSION.SDK_INT >= 30 && windowManager.currentWindowMetrics.bounds.height() >= windowManager.maximumWindowMetrics.bounds.height() * 0.8
-        } catch (e: Exception) { false }
+            android.os.Build.VERSION.SDK_INT < 30 || windowManager.currentWindowMetrics.bounds.height() >= windowManager.maximumWindowMetrics.bounds.height() * 0.8
+        } catch (e: Exception) { true }
         if (climateView.minimal && !full && dashRoot.height > 0 && readCard("climate") == null) {
             // split screen with the Minimal screens (and no place or size saved by moving or resizing it): a sheet that rises from the bottom to two thirds of the window
             val winH = try { if (android.os.Build.VERSION.SDK_INT >= 30) windowManager.currentWindowMetrics.bounds.height() else dashRoot.height } catch (e: Exception) { dashRoot.height }
@@ -7565,6 +7631,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (pkg.isEmpty()) { if (i >= 0) pickLowerApp(i); return }
         val name = if (i >= 0) slotName(i) else appLabelOf(pkg)
         if (try { packageManager.getApplicationInfo(pkg, 0); false } catch (e: Exception) { true }) { toast("$name is not installed on this device. Long press the button to choose another app."); return }
+        // Nova port: the same rule as everywhere else in Driftwood: video, games and browsers open in Park only
+        if (!org.oceanlive.nova.car.Driving.mayOpen(pkg, org.oceanlive.nova.Hub.state.value.vehicle)) { toast(org.oceanlive.nova.car.Driving.PARK_ONLY); return }
         EventLog.add("launching $name ($pkg)")
         if (org.oceanlive.nova.icc.CoastPlaySwap.openFromNova(this, pkg)) return   // CoastPlay: the swap button's way
         val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
@@ -7656,7 +7724,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         dashReady.visibility = if (s.ready == true && !drivenSinceReady) View.VISIBLE else View.INVISIBLE
         dashSpeedGauge.refresh()
 
-        val kw = s.packKw?.let { it * (if (prefs().getBoolean("flipPower", false)) -1 else 1) }
+        val kw = s.packKw      // Nova port: "Flip power direction" is applied in NovaFeed, before the trip is counted
         dashSpeedGauge.kwNow = kw?.toFloat()
         dashSpeedGauge.kwText = kw?.let { String.format("%.0f", it) } ?: "--"
         dashSpeedGauge.swap = prefs().getBoolean("swapGauge3", false); dashSpeedGauge.style3d = prefs().getInt("gauge3d", 0); dashSpeedGauge.speedNow = spd?.toFloat()
@@ -7815,7 +7883,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             }, v.speedKmh, prefs().getBoolean("roadCurve", true))
             // the 3D car, from behind at the same angle as the picture
             if (wantLive3d() && !l4CarFailed && l4Box.road.car == null) {
-                l4Box.road.addCar(Car3dView(this) { ok -> runOnUiThread { if (ok) { l4Box.road.car?.visibility = View.VISIBLE; l4View.st.car3d = true; l4Box.refresh() } else { l4CarFailed = true; l4Box.road.dropCar(); l4Box.refresh() } } })
+                try { l4Box.road.addCar(Car3dView(this) { ok -> runOnUiThread { if (ok) { l4Box.road.car?.visibility = View.VISIBLE; l4View.st.car3d = true; l4Box.refresh() } else { l4CarFailed = true; l4Box.road.dropCar(); l4Box.refresh() } } }) }
+                catch (e: Throwable) { l4CarFailed = true; EventLog.add("3D car: ${e.message}") }
             } else if (!wantLive3d() && l4Box.road.car != null) { l4Box.road.dropCar(); l4Box.refresh() }
             l4Box.road.car?.let { cv ->
                 carView.braking = (s.brakeBcm ?: s.brakeVcu ?: false); carView.headlights = (s.headlights == true); carView.beamsOn = (s.beamsOn == true); carView.highBeam = (s.highBeamOn == true)
@@ -7983,7 +8052,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             return if (t >= 3600) String.format("%dh%02dm", t / 3600, (t % 3600) / 60) else if (t >= 60) String.format("%dm%02ds", t / 60, t % 60) else "${t}s"
         }
         val km = s.tripKm
-        val elapsed = if (s.tripStartMs == 0L) null else (System.currentTimeMillis() - s.tripStartMs) / 1000.0
+        val elapsed = s.tripSecs ?: if (s.tripStartMs == 0L) null else (System.currentTimeMillis() - s.tripStartMs) / 1000.0
         val avgSpeed = if (s.tripMoveSecs >= 30.0) km / (s.tripMoveSecs / 3600.0) else null
         val effUnit = when (effMode()) { "perkwh" -> "$dU/kWh"; "kwhper" -> "kWh/$dU"; else -> "Wh/$dU" }
         return listOf(
@@ -8047,7 +8116,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         d.setOnDismissListener { tripDlgView = null }
         safeShow(d)
         d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            pulse?.resetDrive(); Toast.makeText(this, "Trip reset", Toast.LENGTH_SHORT).show()
+            pulse?.resetDrive(); novaFeed.resetTrip(); Toast.makeText(this, "Trip reset", Toast.LENGTH_SHORT).show()
         }
         styleDark(d)
     }
@@ -8304,7 +8373,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
         if (!::dashBatPct.isInitialized || !::dashSpeedGauge.isInitialized) return
         if (::l5Extras.isInitialized && curLayout5()) {
             val rk = s.rangeKm?.let { (if (s.rangeEstimated) "≈ " else "") + String.format("%.0f %s", if (speedMph()) it * 0.621371 else it, if (speedMph()) "mi" else "km") } ?: "--"
-            l5Extras.feed(s.socUsable, rk, s.packKw?.let { (it * (if (prefs().getBoolean("flipPower", false)) -1 else 1)).toFloat() })
+            l5Extras.feed(s.socUsable, rk, s.packKw?.toFloat())
             if (dashBatPct.visibility != View.GONE) { dashBatPct.visibility = View.GONE; dashRange.visibility = View.GONE }
             return
         }

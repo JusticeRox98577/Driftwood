@@ -80,7 +80,7 @@ fun VoiceSettings() {
         val copilotStatus by org.oceanlive.nova.copilot.Copilot.status.collectAsState()
         // Declared here so the privacy line follows the "Natural voice" switch below at once.
         var natural by remember { mutableStateOf(org.oceanlive.nova.voice.CloudVoice.enabled(context)) }
-        val naturalOn = natural && copilotStatus.signedIn
+        val naturalOn = natural && copilotStatus.ready
         Text(VoiceUiText.privacy(copilotStatus.ready, naturalOn), color = NovaColors.Good, fontSize = NovaType.Body, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
 
         // ---- the model
@@ -89,7 +89,7 @@ fun VoiceSettings() {
             when {
                 state is VoiceState.Downloading -> "Downloading the English speech model. You can keep using Driftwood."
                 ready -> "Installed${if (installedMb > 0) " ($installedMb MB)" else ""}. English (US), recognised on the car."
-                else -> "Needed for voice commands: English (US), about $sizeMb MB, downloaded once over Wi-Fi or the hotspot."
+                else -> "Needed for voice commands: English (US), about $sizeMb MB, downloaded once from alphacephei.com over Wi-Fi or the hotspot."
             },
             color = NovaColors.Muted, fontSize = NovaType.Secondary,
         )
@@ -195,7 +195,7 @@ fun VoiceSettings() {
 
         // ---- the voice Nova speaks with
         SubTitle("Driftwood's voice")
-        SwitchRow("Natural voice (online)", VoiceUiText.naturalVoiceSub(copilotStatus.signedIn), natural) {
+        SwitchRow("Natural voice (online)", VoiceUiText.naturalVoiceSub(copilotStatus.ready), natural) {
             natural = it; org.oceanlive.nova.voice.CloudVoice.setEnabled(context, it)
         }
         if (natural) {

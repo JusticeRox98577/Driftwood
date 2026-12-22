@@ -122,4 +122,12 @@ class UpdateBridgeTest {
         assertFalse(UpdateBridge.gearKnown(org.oceanlive.nova.link.Gear.UNKNOWN))
         assertFalse(UpdateBridge.gearKnown(null))
     }
+
+    @Test fun onlyUsbDeviceNamesReachTheShell() {
+        assertTrue(UsbGrant.validName("/dev/bus/usb/001/002"))
+        for (bad in listOf("", "x", "/dev/bus/usb/001/002; id", "/dev/bus/usb/001/002\n", "/dev/bus/usb/001/$(id)", "x; pm grant evil p; echo ok x")) {
+            assertFalse(bad, UsbGrant.validName(bad))
+            assertTrue(bad, runCatching { UsbGrant.command("/a.apk", 1, bad) }.isFailure)
+        }
+    }
 }

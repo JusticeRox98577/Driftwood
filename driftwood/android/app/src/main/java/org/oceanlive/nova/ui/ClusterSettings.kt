@@ -60,13 +60,13 @@ fun DriverDisplaySettings(prefs: Prefs) {
         // Head units with several extra screens (the Ocean's ICC: the driver display and the climate screen).
         val displays by ClusterDisplay.all.collectAsState()
         if (displays.size > 1) {
-            var chosen by remember { mutableStateOf(prefs.clusterDisplay) }
+            var chosen by remember(present) { mutableStateOf(prefs.clusterDisplay) }
             Text("Which screen is the driver display", fontSize = NovaType.Body, modifier = Modifier.padding(top = 12.dp))
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.FilterChip(selected = chosen < 0, onClick = { chosen = -1; prefs.clusterDisplay = -1; ClusterDisplay.refresh(context) },
+                androidx.compose.material3.FilterChip(selected = chosen < 0, onClick = { chosen = -1; ClusterDisplay.use(context, null) },
                     label = { Text("Automatic") })
                 displays.forEach { d ->
-                    androidx.compose.material3.FilterChip(selected = chosen == d.id, onClick = { chosen = d.id; prefs.clusterDisplay = d.id; ClusterDisplay.refresh(context) },
+                    androidx.compose.material3.FilterChip(selected = chosen == d.id, onClick = { chosen = d.id; ClusterDisplay.use(context, d) },
                         label = { Text("#${d.id} ${d.name} ${d.width}x${d.height}") })
                 }
             }

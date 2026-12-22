@@ -108,9 +108,8 @@ class Camera2ReverseCamera(context: Context) : ReverseCameraSource {
     private val _status = MutableStateFlow(CameraStatus.OFF)
     override val status: StateFlow<CameraStatus> = _status.asStateFlow()
 
-    private var device: CameraDevice? = null
-    private var session: CameraCaptureSession? = null
-    private var thread: HandlerThread? = null
+    /** The picture wanted now (main thread); one that ended can't change the status any more. */
+    private var feed: Feeding? = null
 
     private fun cameraId(m: CameraManager): String? = runCatching {
         m.cameraIdList.firstOrNull { id ->
@@ -118,46 +117,85 @@ class Camera2ReverseCamera(context: Context) : ReverseCameraSource {
         }
     }.getOrNull()
 
-    @SuppressLint("MissingPermission")
-    private fun open(texture: SurfaceTexture) {
-        val m = app.getSystemService(CameraManager::class.java)
-        val id = m?.let(::cameraId)
-        if (id == null || app.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            _status.value = CameraStatus.UNAVAILABLE
-            return
-        }
+    @Synchronized private fun open(texture: SurfaceTexture) {
+        close()
         _status.value = CameraStatus.STARTING
-        val t = HandlerThread("nova-reverse-camera").also { it.start(); thread = it }
-        val handler = Handler(t.looper)
-        runCatching {
-            m.openCamera(id, object : CameraDevice.StateCallback() {
-                override fun onOpened(d: CameraDevice) {
-                    device = d
-                    val surface = Surface(texture)
-                    @Suppress("DEPRECATION")
-                    d.createCaptureSession(listOf(surface), object : CameraCaptureSession.StateCallback() {
-                        override fun onConfigured(s: CameraCaptureSession) {
-                            session = s
-                            val req = d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(surface) }.build()
-                            runCatching { s.setRepeatingRequest(req, null, handler) }
-                                .onSuccess { _status.value = CameraStatus.LIVE }
-                                .onFailure { _status.value = CameraStatus.UNAVAILABLE }
-                        }
-                        override fun onConfigureFailed(s: CameraCaptureSession) { _status.value = CameraStatus.UNAVAILABLE }
-                    }, handler)
-                }
-                override fun onDisconnected(d: CameraDevice) { d.close(); device = null; _status.value = CameraStatus.UNAVAILABLE }
-                override fun onError(d: CameraDevice, error: Int) { d.close(); device = null; _status.value = CameraStatus.UNAVAILABLE }
-            }, handler)
-        }.onFailure { _status.value = CameraStatus.UNAVAILABLE }
+        feed = Feeding(texture).also { it.start() }
     }
 
-    private fun close() {
-        runCatching { session?.close() }
-        runCatching { device?.close() }
-        session = null; device = null
-        thread?.quitSafely(); thread = null
+    @Synchronized private fun close() {
+        feed?.end(); feed = null
         _status.value = CameraStatus.OFF
+    }
+
+    @Synchronized private fun say(from: Feeding, s: CameraStatus) { if (feed === from) _status.value = s }
+
+    /**
+     * One use of the camera, from the texture appearing to its end. Everything runs on its own thread: opening and
+     * closing a camera can take a second, which the driver display's drawing must not wait for. A camera that opens
+     * after the end is closed at once, and the thread waits for that answer.
+     */
+    private inner class Feeding(private val texture: SurfaceTexture) {
+        private val thread = HandlerThread("nova-reverse-camera").also { it.start() }
+        private val handler = Handler(thread.looper)
+        private var over = false
+        private var opening = false
+        private var device: CameraDevice? = null
+        private var session: CameraCaptureSession? = null
+        private var surface: Surface? = null
+
+        fun start() { handler.post { runCatching { connect() }.onFailure { failed() } } }
+
+        fun end() { handler.post { over = true; release(); if (!opening) thread.quitSafely() } }
+
+        /** Runs [then] once the camera has let go of the texture (at once if it has already). */
+        fun afterwards(then: () -> Unit) { if (!handler.post(then)) then() }
+
+        private fun failed() { release(); say(this, CameraStatus.UNAVAILABLE) }
+
+        private fun release() {
+            runCatching { session?.close() }; session = null
+            runCatching { device?.close() }; device = null
+            runCatching { surface?.release() }; surface = null
+        }
+
+        /** The camera answered: whether it is still wanted. */
+        private fun answered(): Boolean { opening = false; if (over) thread.quitSafely(); return !over }
+
+        @SuppressLint("MissingPermission")
+        private fun connect() {
+            if (over) return
+            val m = app.getSystemService(CameraManager::class.java)
+            val id = m?.let(::cameraId)
+            if (id == null || app.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return failed()
+            opening = true
+            runCatching {
+                m.openCamera(id, object : CameraDevice.StateCallback() {
+                    override fun onOpened(d: CameraDevice) {
+                        if (!answered()) { d.close(); return }
+                        device = d
+                        runCatching { stream(d) }.onFailure { failed() }
+                    }
+                    override fun onDisconnected(d: CameraDevice) { d.close(); if (answered()) failed() }
+                    override fun onError(d: CameraDevice, error: Int) { d.close(); if (answered()) failed() }
+                }, handler)
+            }.onFailure { opening = false; failed() }
+        }
+
+        private fun stream(d: CameraDevice) {
+            val target = Surface(texture).also { surface = it }
+            @Suppress("DEPRECATION")
+            d.createCaptureSession(listOf(target), object : CameraCaptureSession.StateCallback() {
+                override fun onConfigured(s: CameraCaptureSession) {
+                    if (over || device !== d) return
+                    session = s
+                    runCatching { s.setRepeatingRequest(d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(target) }.build(), null, handler) }
+                        .onSuccess { say(this@Feeding, CameraStatus.LIVE) }
+                        .onFailure { failed() }
+                }
+                override fun onConfigureFailed(s: CameraCaptureSession) { if (!over && device === d) failed() }
+            }, handler)
+        }
     }
 
     @Composable
@@ -166,9 +204,16 @@ class Camera2ReverseCamera(context: Context) : ReverseCameraSource {
         AndroidView(modifier = modifier, factory = { c ->
             TextureView(c).apply {
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                    override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) = open(st)
+                    private var feeding: Feeding? = null
+                    override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) { open(st); feeding = feed }
                     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = Unit
-                    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { close(); return true }
+                    /** false: the texture is released here, once the camera no longer draws into it. */
+                    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                        if (feed === feeding) close()
+                        feeding?.afterwards { runCatching { st.release() } } ?: st.release()
+                        feeding = null
+                        return false
+                    }
                     override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
                 }
             }

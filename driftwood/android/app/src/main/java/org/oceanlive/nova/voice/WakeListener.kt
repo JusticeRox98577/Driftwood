@@ -198,8 +198,20 @@ object WakeListener {
             if (why != lastWhy) { Log.i(TAG, "waiting: $why"); lastWhy = why }
             // The model stays loaded only while the listener can soon use it.
             if (why == WakeMachine.Why.OFF || why == WakeMachine.Why.SCREEN_OFF) VoiceEngine.releaseWakeModel()
-            withTimeoutOrNull(if (why == WakeMachine.Why.SETTLING) 300L else 2_000L) { poke.receive() }
+            val wait = pauseMs(why, MicMute.restorePending())
+            if (wait == null) poke.receive() else withTimeoutOrNull(wait) { poke.receive() }
         }
+    }
+
+    /**
+     * Pure: how long to wait before looking again. Null: until something changes ([refresh]). The switches and the
+     * screen say so themselves, so nothing runs in the background while "Hey Nova" is off or the car sleeps, unless
+     * a mute still has to be put back ([mutePending]).
+     */
+    fun pauseMs(why: WakeMachine.Why, mutePending: Boolean): Long? = when {
+        why == WakeMachine.Why.SETTLING -> 300L
+        (why == WakeMachine.Why.OFF || why == WakeMachine.Why.SCREEN_OFF) && !mutePending -> null
+        else -> 2_000L
     }
 
     private fun onWake(c: Context) {
@@ -222,7 +234,8 @@ object WakeListener {
         var forOtherApp = false
         val t0 = SystemClock.elapsedRealtime()
         try {
-            val model = VoiceEngine.wakeModel(c) ?: return false
+            // A model that doesn't load won't a second later: without this pause it would be tried over and over.
+            val model = VoiceEngine.wakeModel(c) ?: run { backOffUntil = SystemClock.elapsedRealtime() + 10 * 60_000L; return false }
             rec = Recognizer(model, VoiceAudio.SAMPLE_RATE.toFloat(), WakeWord.GRAMMAR).also { runCatching { it.setWords(true) } }
             guard = MicMute.guard(c)
             opening = true

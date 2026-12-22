@@ -5,7 +5,8 @@
      Secrets: the Open Charge Map key (charge/Chargers.kt), the copilot's Ocean Live session token
      (copilot/CopilotClient.kt), the ABRP codes, the Iternio API key and the Library ID (icc/Secrets.kt),
      "nova", which held those before they moved, the Send to car secret (send/ServerSend.kt), the ADB key
-     (cast/AdbClient.kt), the driver profiles, which hold a linked profile's session token (profile/ProfileStore.kt).
+     (cast/AdbClient.kt), the driver profiles, which hold a linked profile's session token (profile/ProfileStore.kt), and the web pages' data, which holds
+     the Amazon sign-in of Prime Video (ui/PrimeVideoActivity.kt).
      On the car only: favourite and recent places (route/RoutePrefs.kt) and the trip and charging history
      (car/TripLog.kt); camping mode's own settings (icc/CampingMode.kt), as the agreement and what has to be put back
      belong to this car, never to another one; and what this car has told Driftwood (car_state: icc/VhalBridge.kt,
@@ -19,10 +20,12 @@
     <exclude domain="sharedpref" path="camping_mode.xml" />
     <exclude domain="sharedpref" path="car_state.xml" />
     <exclude domain="sharedpref" path="secrets.xml" />
+    <exclude domain="sharedpref" path="abrp.xml" />
     <exclude domain="file" path="profiles/" />
     <exclude domain="file" path="adbkey/" />
     <exclude domain="file" path="trips.json" />
     <exclude domain="file" path="trips_open.json" />
+    <exclude domain="root" path="app_webview/" />
     <exclude domain="root" path="." />
     <exclude domain="file" path="." />
     <exclude domain="database" path="." />

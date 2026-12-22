@@ -15,7 +15,6 @@ public class InstallResult extends BroadcastReceiver {
             if (confirm != null) c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             return;
         }
-        SetupActivity s = SetupActivity.shown;
-        if (s != null) s.result(i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1), code, String.valueOf(i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)));
+        SetupActivity.result(i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1), code, String.valueOf(i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)));
     }
 }

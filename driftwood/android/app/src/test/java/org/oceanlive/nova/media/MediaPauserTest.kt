@@ -62,4 +62,18 @@ class MediaPauserTest {
         assertEquals(emptyList<String>(), b.toResume(listOf(s("bt", false))))
         assertFalse(b.resumeByKey(false))
     }
+
+    @Test fun aSlowPlayerThatPausesAfterTheResumeIsResumedLate() {
+        val b = PauseBook()
+        b.toPause(listOf(s("bt", true), s("app", true)))
+        assertEquals(listOf("app"), b.toResume(listOf(s("bt", true), s("app", false)), justPaused = true))
+        assertTrue(b.waiting)
+        assertEquals(emptyList<String>(), b.toResumeLate(listOf(s("bt", true), s("app", true))))
+        assertEquals(listOf("bt"), b.toResumeLate(listOf(s("bt", false), s("app", true))))
+        assertFalse(b.waiting)
+        // paused long ago: a session that plays was started by the driver, and stays out of the book
+        b.toPause(listOf(s("bt", true)))
+        assertEquals(emptyList<String>(), b.toResume(listOf(s("bt", true))))
+        assertFalse(b.waiting)
+    }
 }

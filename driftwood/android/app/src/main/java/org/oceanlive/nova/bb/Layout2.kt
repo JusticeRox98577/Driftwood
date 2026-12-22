@@ -895,8 +895,7 @@ class RoadView(ctx: Context) : View(ctx) {
         if (h == null) { histT.clear(); histH.clear(); curveTarget = 0f; invalidate(); return }
         histT.add(now); histH.add(h)
         while (histT.size > 1 && now - histT[0] > 1600) { histT.removeAt(0); histH.removeAt(0) }
-        var d = (h - histH[0]) * (3000.0 / 1600.0)
-        if (d > 180) d -= 360; if (d < -180) d += 360
+        val d = headingBend(h, histH[0])
         val ld = laneDeg
         val raw = if (curveOn && speedKmh >= 5f) (ld ?: d.toFloat()).coerceIn(-30f, 30f) else 0f
         // smoothing: the median of the last 5 readings drops one-off spikes (a compass / GPS glitch, the lane source changing), a low-pass of about half a second

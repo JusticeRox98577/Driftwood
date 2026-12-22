@@ -44,14 +44,30 @@ class PauseBook {
         return false
     }
 
+    private val slow = LinkedHashSet<String>()
+    /** Whether a session told to pause a moment ago still said it plays at [toResume]: see [toResumeLate]. */
+    val waiting: Boolean get() = slow.isNotEmpty()
+
     /**
      * The sessions to resume: those Nova paused that are still there and not playing. A session that plays again
-     * already, or has gone, is left alone. Forgets everything (one pause, one resume).
+     * already, or has gone, is left alone. Forgets everything (one pause, one resume), except that with [justPaused]
+     * (the pause was only a moment ago) a session that still plays is remembered for [toResumeLate].
      */
-    fun toResume(sessions: List<Session>): List<String> {
+    fun toResume(sessions: List<Session>, justPaused: Boolean = false): List<String> {
         val byKey = sessions.associateBy { it.key }
         val out = paused.filter { k -> byKey[k]?.let { !it.playing } == true }
+        slow.clear()
+        if (justPaused) slow += paused.filter { byKey[it]?.playing == true }
         paused.clear()
+        return out
+    }
+
+    /** The slow players of [toResume] that have paused by now: Nova's own pause arrived late, so they are resumed. */
+    fun toResumeLate(sessions: List<Session>): List<String> {
+        val byKey = sessions.associateBy { it.key }
+        val out = slow.filter { byKey[it]?.playing == false }
+        slow.removeAll(out.toSet())
+        slow.removeAll { byKey[it] == null }
         return out
     }
 
@@ -62,7 +78,7 @@ class PauseBook {
         return send
     }
 
-    fun clear() { paused.clear(); keyPaused = false }
+    fun clear() { paused.clear(); slow.clear(); keyPaused = false }
 }
 
 /**
@@ -105,9 +121,14 @@ class MediaPauser(context: Context) {
     private fun sessionKey(m: MediaController): String =
         controllers.entries.firstOrNull { it.value.sessionToken == m.sessionToken }?.key ?: newKey(m)
 
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private var pausedAt = 0L
+
     /** The mic is opening: pause what plays. */
-    fun pause() {
+    @Synchronized fun pause() {
         val t = SystemClock.elapsedRealtime()
+        pausedAt = t
+        pauses.incrementAndGet()
         val list = sessions()
         if (list != null) {
             val keys = book.toPause(view(list))
@@ -122,25 +143,41 @@ class MediaPauser(context: Context) {
         }
     }
 
-    /** Nova is done: resume what it paused (still paused), nothing else. */
-    fun resume() {
-        val list = sessions().orEmpty()
-        val keys = book.toResume(view(list))
+    private fun play(keys: List<String>) {
         for (k in keys) runCatching {
             val m = controllers[k] ?: return@runCatching
             // The Bluetooth session may come as the list's controller, not the pinned one: compare the tokens.
             if (m.sessionToken == Media.pinnedController()?.sessionToken) BluetoothAudio.play() else m.transportControls.play()
         }
         if (keys.isNotEmpty()) Log.i(TAG, "resumed ${keys.size} player(s)")
+    }
+
+    /** Looks a few more times for a slow player whose pause arrives after the resume; a new pause ends it. */
+    private fun resumeLate(mine: Int, left: Int) {
+        main.postDelayed({
+            synchronized(this) {
+                if (pauses.get() == mine) {
+                    play(book.toResumeLate(view(sessions().orEmpty())))
+                    if (book.waiting && left > 1) { resumeLate(mine, left - 1); return@postDelayed }
+                }
+                if (pauses.get() == mine) { book.clear(); controllers.clear() }
+            }
+        }, LATE_CHECK_MS)
+    }
+
+    /** Nova is done: resume what it paused (still paused), nothing else. */
+    @Synchronized fun resume() {
+        val list = sessions().orEmpty()
+        play(book.toResume(view(list), justPaused = SystemClock.elapsedRealtime() - pausedAt < SLOW_PAUSE_MS))
         if (book.resumeByKey(runCatching { am?.isMusicActive == true }.getOrDefault(false))) {
             key(KeyEvent.KEYCODE_MEDIA_PLAY)
             Log.i(TAG, "play key sent")
         }
-        controllers.clear()
+        if (book.waiting) resumeLate(pauses.get(), LATE_CHECKS) else controllers.clear()
     }
 
     /** Forgets what Nova paused (the driver asked for a pause): nothing is resumed. */
-    fun forget() { book.clear(); controllers.clear() }
+    @Synchronized fun forget() { book.clear(); controllers.clear() }
 
     private fun key(code: Int) {
         val am = am ?: return
@@ -150,5 +187,13 @@ class MediaPauser(context: Context) {
         }
     }
 
-    private companion object { const val TAG = "NovaMediaPause" }
+    private companion object {
+        const val TAG = "NovaMediaPause"
+        /** A player gets this long to act on a pause (Bluetooth phones take up to a second or two). */
+        const val SLOW_PAUSE_MS = 2_000L
+        const val LATE_CHECK_MS = 300L
+        const val LATE_CHECKS = 6
+        /** Counts every pause (of any listen), so a late resume never starts music under a microphone opened since. */
+        val pauses = java.util.concurrent.atomic.AtomicInteger()
+    }
 }

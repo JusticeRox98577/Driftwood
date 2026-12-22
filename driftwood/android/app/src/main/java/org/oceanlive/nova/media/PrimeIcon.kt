@@ -25,6 +25,7 @@ import java.net.URL
 object PrimeIcon {
     private const val SITE = "https://www.primevideo.com/"
     private const val MAX_BYTES = 512 * 1024
+    private const val MAX_HOPS = 5
     private const val RETRY_MS = 6 * 60 * 60 * 1000L   // a failed fetch is tried again after six hours
 
     /** Pure: the best icon address the page names: apple-touch-icon first (bigger), then icon, then /favicon.ico. */
@@ -50,20 +51,39 @@ object PrimeIcon {
     private fun load(c: Context): ImageBitmap? =
         file(c).takeIf { it.length() > 0 }?.let { f -> runCatching { BitmapFactory.decodeFile(f.path)?.asImageBitmap() }.getOrNull() }
 
+    /** Pure: where a redirect from [url] to [location] goes, or null when that isn't an Amazon https address. */
+    fun redirect(url: String, location: String?): String? = runCatching {
+        URL(URL(url), location!!).toString().takeIf { allowed(it) }
+    }.getOrNull()
+
+    /** Redirects are followed by hand, so every address asked is one of Amazon's own over https. */
     private fun get(url: String): ByteArray? {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 10_000; c.readTimeout = 15_000; c.instanceFollowRedirects = true
-        c.setRequestProperty("User-Agent", PrimeVideo.USER_AGENT)
-        return try {
-            if (c.responseCode != 200) null
-            else c.inputStream.use { s -> s.readBytes().takeIf { it.size in 1..MAX_BYTES } }
-        } finally { c.disconnect() }
+        var at = url
+        repeat(MAX_HOPS) {
+            if (!allowed(at)) return null
+            val c = URL(at).openConnection() as HttpURLConnection
+            c.connectTimeout = 10_000; c.readTimeout = 15_000; c.instanceFollowRedirects = false
+            c.setRequestProperty("User-Agent", PrimeVideo.USER_AGENT)
+            try {
+                when (c.responseCode) {
+                    200 -> return org.oceanlive.nova.bb.readCapped(c.inputStream, MAX_BYTES).takeIf { it.isNotEmpty() }
+                    301, 302, 303, 307, 308 -> at = redirect(at, c.getHeaderField("Location")) ?: return null
+                    else -> return null
+                }
+            } finally { c.disconnect() }
+        }
+        return null
     }
+
+    /** The last try in this process: the stamp file can't be written when the storage is full. */
+    @Volatile private var triedAt = 0L
 
     /** Fetches and keeps the icon if it isn't there yet. Blocking: call off the main thread. */
     fun fetch(c: Context): ImageBitmap? {
         load(c)?.let { return it }
-        if (System.currentTimeMillis() - stamp(c).lastModified() < RETRY_MS) return null
+        val now = System.currentTimeMillis()
+        if (now - maxOf(stamp(c).lastModified(), triedAt) in 0 until RETRY_MS) return null
+        triedAt = now
         return runCatching {
             val page = get(SITE)?.toString(Charsets.UTF_8) ?: error("no page")
             val url = iconUrl(page)
@@ -72,7 +92,7 @@ object PrimeIcon {
             checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)) { "not an image" }
             file(c).writeBytes(bytes)
             load(c)
-        }.getOrElse { stamp(c).writeText(""); stamp(c).setLastModified(System.currentTimeMillis()); null }
+        }.getOrElse { runCatching { stamp(c).writeText(""); stamp(c).setLastModified(System.currentTimeMillis()) }; null }
     }
 }
 

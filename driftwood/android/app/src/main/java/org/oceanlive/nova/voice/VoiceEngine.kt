@@ -101,17 +101,21 @@ object VoiceEngine {
             // Frees the model (tens of MB in Nova's own process) as soon as Android runs low on memory.
             runCatching {
                 c.registerComponentCallbacks(object : android.content.ComponentCallbacks2 {
-                    override fun onTrimMemory(level: Int) {
-                        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
-                            synchronized(modelLock) { if (!inUse && !wakeUsing) freeModel() }
-                    }
+                    override fun onTrimMemory(level: Int) { if (freesModel(level)) freeInBackground() }
                     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {}
-                    @Deprecated("Deprecated in Java") override fun onLowMemory() { synchronized(modelLock) { if (!inUse && !wakeUsing) freeModel() } }
+                    @Deprecated("Deprecated in Java") override fun onLowMemory() = freeInBackground()
                 })
             }
         }
         app = c
     }
+
+    /** Pure: memory is really low (another app in front of Driftwood, TRIM_MEMORY_UI_HIDDEN, is no reason to load the model anew). */
+    fun freesModel(level: Int): Boolean = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW &&
+        level != android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+
+    /** Not on the main thread: a model being loaded holds the lock for seconds. */
+    private fun freeInBackground() { scope.launch { synchronized(modelLock) { if (!inUse && !wakeUsing) freeModel() } } }
 
     fun hasPermission(context: Context) =
         context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -134,8 +138,9 @@ object VoiceEngine {
      */
     fun start(context: Context, phrases: List<String>? = null) {
         val c = remember(context)
-        val old = listenJob?.takeIf { it.isActive }
-        if (old != null) {
+        // One that was cancelled a moment ago still counts: it may not have let go of the microphone yet (joined below).
+        val old = listenJob?.takeIf { !it.isCompleted }
+        if (old != null && old.isActive) {
             if (_state.value is VoiceState.Listening) return
             old.cancel()                                    // Thinking or just closed: its words are no longer wanted
             on(VoiceEvent.Cancel)
@@ -300,11 +305,19 @@ object VoiceEngine {
         if (!vosLogSet) { runCatching { LibVosk.setLogLevel(LogLevel.WARNINGS) }; vosLogSet = true }
         val t = System.currentTimeMillis()
         val m = try { Model(VoiceModel.modelDir(c).absolutePath) }
-        catch (e: Throwable) { throw Problem("The voice model could not be loaded. Delete it in Settings, Voice and download it again.", e) }
+        catch (e: Throwable) {
+            // Files missing or cut short, or it failed twice (not just a moment without memory): offered for download again.
+            if (++loadFailures >= 2 || !VoiceModel.intact(VoiceModel.modelDir(c))) { loadFailures = 0; VoiceModel.broken(c) }
+            throw Problem("The voice model could not be loaded. If this happens again, download it again in Settings, Voice.", e)
+        }
+        loadFailures = 0
         Log.i(TAG, "model loaded in ${System.currentTimeMillis() - t} ms")
         model = m
         m
     }
+
+    /** Loads that failed in a row (under [modelLock]). */
+    private var loadFailures = 0
 
     private fun freeModel() = synchronized(modelLock) { model?.close(); model = null }
 

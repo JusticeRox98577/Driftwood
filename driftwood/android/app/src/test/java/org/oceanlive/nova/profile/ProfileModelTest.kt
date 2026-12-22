@@ -313,4 +313,45 @@ class ProfileStoreTest {
             assertNotNull(st.loadIndex())
         } finally { dir.deleteRecursively() }
     }
+
+    @Test fun aDamagedOrMissingFileFallsBackToTheVersionBefore() {
+        val dir = java.nio.file.Files.createTempDirectory("profiles").toFile()
+        try {
+            val st = ProfileStore(dir)
+            st.save(Profile("aaaaaa11", "Ann")); st.save(Profile("aaaaaa11", "Anna"))
+            assertEquals(listOf("Anna"), st.loadAll().map { it.name })
+            java.io.File(dir, "aaaaaa11.json").writeBytes(ByteArray(40))        // what a power cut can leave
+            assertEquals(listOf("Ann"), st.loadAll().map { it.name })
+            st.save(Profile("aaaaaa11", "Annie"))                               // the damaged one never becomes the backup
+            java.io.File(dir, "aaaaaa11.json").delete()
+            assertEquals(listOf("Ann"), st.loadAll().map { it.name })
+            st.delete("aaaaaa11")
+            assertTrue(st.loadAll().isEmpty())
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun aRemovedTokenIsNotKeptInTheBackup() {
+        val dir = java.nio.file.Files.createTempDirectory("profiles").toFile()
+        try {
+            val st = ProfileStore(dir); val p = Profile("aaaaaa11", "Ann", email = "a@x", token = "secret-token")
+            st.save(p); st.save(p.copy(token = null))
+            assertTrue(dir.listFiles()!!.none { "secret-token" in it.readText() })
+        } finally { dir.deleteRecursively() }
+    }
+}
+
+class ProfileLinkTest {
+    @Test fun signingInAgainKeepsWhatChangedMeanwhile() {
+        val p = Profile("aaaaaa11", "Ann", email = "Ann@x", token = null, version = 7, dirty = true, needsSignIn = true)
+        val q = ProfileWire.linked(p, "ann@x", "t2")
+        assertEquals(7, q.version); assertTrue(q.dirty); assertEquals("t2", q.token); assertFalse(q.needsSignIn)
+        assertFalse(ProfileWire.linked(p.copy(dirty = false), "ann@x", "t2").dirty)
+    }
+
+    @Test fun anotherAccountStartsAnew() {
+        val p = Profile("aaaaaa11", "Ann", email = "ann@x", version = 7)
+        val q = ProfileWire.linked(p, "bo@x", "t2")
+        assertEquals(0, q.version); assertTrue(q.dirty); assertEquals("bo@x", q.email)
+        assertEquals(0, ProfileWire.linked(Profile("aaaaaa11", "Ann"), "ann@x", "t").version)
+    }
 }

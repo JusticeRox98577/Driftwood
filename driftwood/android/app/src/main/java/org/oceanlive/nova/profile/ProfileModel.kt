@@ -333,6 +333,16 @@ object ProfileWire {
     fun parseIso(s: String?): Long? = runCatching { java.time.Instant.parse(s).toEpochMilli() }.getOrNull()
 
     /**
+     * [p] with the account just signed in to. The same account again (its session had ended): this copy is still based
+     * on the saved [Profile.version], so what changed here meanwhile is kept and saved. Another account: version 0,
+     * never saved there, and dirty so that it is (or is merged with the account's copy).
+     */
+    fun linked(p: Profile, email: String, token: String): Profile {
+        val again = p.version > 0 && p.email.equals(email, ignoreCase = true)
+        return p.copy(email = email, token = token, version = if (again) p.version else 0, dirty = !again || p.dirty, needsSignIn = false)
+    }
+
+    /**
      * This car's copy after the account's: merged section by section ([ProfileMerge]); the name and colour follow the
      * copy changed last. [dirty] in the result: the merge holds something the account doesn't have yet.
      */

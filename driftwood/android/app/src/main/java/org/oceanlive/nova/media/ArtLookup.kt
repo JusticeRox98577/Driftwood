@@ -11,13 +11,24 @@ import kotlin.concurrent.thread
 /**
  * Album art for sessions that send none (Bluetooth from the phone: the ICC's Android 8.1 can't receive cover
  * art over AVRCP). Looks the song up by artist and title in Apple's public iTunes search (no account, no key)
- * and keeps the last 30 covers in memory. Only the artist and title are sent.
+ * and keeps the last few covers in memory (8 MB). Only the artist and title are sent.
  */
 object ArtLookup {
-    private val cache = object : LinkedHashMap<String, Bitmap?>(32, .75f, true) {
-        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Bitmap?>) = size > 30
+    private const val CACHE_BYTES = 8 * 1024 * 1024
+    private const val RETRY_MS = 60_000L                 // after a failed lookup (no signal), not before this
+    private const val MAX_ANSWER = 4_000_000
+
+    private val covers by lazy {
+        object : android.util.LruCache<String, Bitmap>(CACHE_BYTES) {
+            override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+        }
+    }
+    /** Songs without a cover, with the time to ask again: never when nothing matched, soon when the lookup failed. */
+    private val askAgainAt = object : LinkedHashMap<String, Long>(32, .75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Long>) = size > 200
     }
     private val asked = HashSet<String>()
+    private fun nowMs() = System.nanoTime() / 1_000_000
 
     fun key(artist: String, title: String) = "${artist.trim().lowercase()}|${title.trim().lowercase()}"
 
@@ -25,11 +36,18 @@ object ArtLookup {
     @Synchronized fun get(artist: String, title: String, album: String = "", ready: () -> Unit): Bitmap? {
         if (title.isBlank()) return null
         val k = key(artist, title) + "|" + album.trim().lowercase()
-        if (cache.containsKey(k)) return cache[k]
+        covers.get(k)?.let { return it }
+        askAgainAt[k]?.let { if (nowMs() < it) return null }
         if (!asked.add(k)) return null
         thread(name = "art", isDaemon = true) {
-            val bmp = runCatching { fetch(artist, title, album) }.getOrNull()
-            synchronized(this) { cache[k] = bmp; asked.remove(k) }
+            // An exception is a failed lookup (no signal, a server error): only an answer without a match is kept.
+            val r = runCatching { fetch(artist, title, album) }
+            val bmp = r.getOrNull()
+            synchronized(this) {
+                asked.remove(k)
+                if (bmp != null) { covers.put(k, bmp); askAgainAt.remove(k) }
+                else { askAgainAt[k] = if (r.isSuccess) Long.MAX_VALUE else nowMs() + RETRY_MS }
+            }
             if (bmp != null) ready()
         }
         return null
@@ -39,19 +57,36 @@ object ArtLookup {
     fun searchUrl(artist: String, title: String): String =
         "https://itunes.apple.com/search?media=music&entity=song&limit=15&term=" + URLEncoder.encode("$artist ${clean(title)}".trim(), "UTF-8")
 
-    /** Pure: a name for comparing: lower case, no "(feat. …)", "[…]", " - Remastered…", accents or punctuation. */
-    fun clean(s: String): String = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "")
+    /**
+     * Pure: a name for comparing: lower case, no "(feat. …)", "[…]", " - Remastered…", punctuation or accents on Latin
+     * letters. Letters of every script are kept (Cyrillic, Japanese, Arabic…), with their marks.
+     */
+    fun clean(s: String): String = java.text.Normalizer.normalize(java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+        .replace(Regex("(?<=[A-Za-z])[\\u0300-\\u036f]+"), ""), java.text.Normalizer.Form.NFC)
         .lowercase()
         .replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]"), " ")
         .replace(Regex("\\s+-\\s+.*(remaster|version|edit|mix|live|mono|stereo|single).*$"), " ")
         .replace(Regex("\\b(feat|ft|featuring)\\b.*$"), " ")
-        .replace(Regex("[^a-z0-9 ]"), " ")
+        .replace(Regex("[^\\p{L}\\p{M}\\p{N} ]"), " ")
         .replace(Regex("\\s+"), " ").trim()
 
     private fun same(a: String, b: String): Boolean {
         val x = clean(a); val y = clean(b)
         return x.isNotEmpty() && y.isNotEmpty() && (x == y || x.startsWith(y) || y.startsWith(x))
+    }
+
+    private val ARTICLES = setOf("the", "a", "an", "los", "las", "la", "el", "le", "les", "die", "der", "das", "de", "il", "i")
+
+    /**
+     * Pure: whether [found] is the artist asked for: the same name, or its first real word (no article) is one of
+     * [found]'s words ("Daft Punk, Pharrell" / "Pharrell & Daft Punk"). A name of only symbols ("!!!") must match as it is.
+     */
+    fun artistMatches(found: String, wanted: String): Boolean {
+        val w = clean(wanted)
+        if (w.isEmpty()) return found.trim().equals(wanted.trim(), ignoreCase = true)
+        if (same(found, wanted)) return true
+        val word = w.split(' ').firstOrNull { it.isNotEmpty() && it !in ARTICLES } ?: return false
+        return word in clean(found).split(' ')
     }
 
     /**
@@ -63,24 +98,29 @@ object ArtLookup {
         val items = (0 until r.length()).map { r.getJSONObject(it) }
         val match = if (title.isBlank()) items.firstOrNull() else {
             val ok = items.filter { o ->
-                same(o.optString("trackName"), title) && (artist.isBlank() || same(o.optString("artistName"), artist) ||
-                    clean(o.optString("artistName")).contains(clean(artist).substringBefore(" ")))
+                same(o.optString("trackName"), title) && (artist.isBlank() || artistMatches(o.optString("artistName"), artist))
             }
             ok.firstOrNull { album.isNotBlank() && same(it.optString("collectionName"), album) } ?: ok.firstOrNull()
         }
         match?.optString("artworkUrl100")?.ifEmpty { null }?.replace("100x100bb", "600x600bb")
     }.getOrNull()
 
+    /** The cover, or null when the search answered and nothing matched. Throws when the lookup failed. */
     private fun fetch(artist: String, title: String, album: String): Bitmap? {
-        val answer = read(searchUrl(artist, title)) ?: return null
-        val url = artUrl(String(answer), artist, title, album) ?: return null
-        val bytes = read(url) ?: return null
+        val answer = String(read(searchUrl(artist, title)))
+        JSONObject(answer).getJSONArray("results")               // anything else (a hotspot's login page) is a failure
+        val url = artUrl(answer, artist, title, album) ?: return null
+        val bytes = read(url)
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }
 
-    private fun read(url: String): ByteArray? {
+    private fun read(url: String): ByteArray {
         val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 8000; c.readTimeout = 10000
-        return if (c.responseCode == 200) c.inputStream.use { it.readBytes() } else null
+        try {
+            c.connectTimeout = 8000; c.readTimeout = 10000
+            c.setRequestProperty("User-Agent", "Nova (oceanlive.org)")      // Android's own names the head unit's model and build
+            if (c.responseCode != 200) throw java.io.IOException("HTTP ${c.responseCode}")
+            return org.oceanlive.nova.bb.readCapped(c.inputStream, MAX_ANSWER)
+        } finally { c.disconnect() }
     }
 }
