@@ -137,7 +137,7 @@ sends the recording; the text comes back and goes to `POST /copilot` as the ques
   file: 16 kHz, mono, 16-bit PCM, at most 30 s (about 1 MB). Query: `?lang=en` (2 letters, optional;
   without it the first `Accept-Language` tag is used, else Whisper detects the language; `iw`, `in`
   and `ji` are read as `he`, `id` and `yi`, and a code Whisper doesn't support is ignored) and
-  `&device=<AppLibrary id>` (accepted, not used or logged).
+  `&device=<32 hex>` (the copilot's ID for the car; accepted, not used or logged).
 * **Answer:** `200 {"text": "...", "ms": <server time in ms>}`; `text` is `""` when nothing was said.
   Errors: `400 bad_audio` (not a WAV of that kind), `401 signin_required`, `404` while off,
   `413 too_long` (over 30 s or about 1 MB), `429 rate_limited {reason}` (`daily_limit`, `network`,

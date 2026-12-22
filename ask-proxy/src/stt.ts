@@ -5,7 +5,7 @@
  * file (16 kHz, mono, PCM16, at most 30 s); the reply is the text, which Nova then sends to POST /copilot as the
  * question. Transcription runs on Cloudflare Workers AI (binding AI, model STT_MODEL, Whisper large v3 turbo).
  *
- *   POST /copilot/stt?lang=en&device=<AppLibrary id, 32 hex>
+ *   POST /copilot/stt?lang=en&device=<the copilot's ID for the car, 32 hex>
  *   Authorization: Bearer <session token>   (the same Ocean Live session as /copilot)
  *   Content-Type: audio/wav
  *   X-Nova-Version, Accept-Language

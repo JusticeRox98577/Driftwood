@@ -84,7 +84,7 @@
      "id": "what-needs-park",
      "title": "What needs Park",
      "lines": [
-      "Driftwood shows Park only when the car itself says so. If it can't read the gear, the gear shows as \"Unknown\" and the things in the right column stay closed until it can. An app you already have open in a parked car isn't covered because of that.",
+      "Driftwood shows Park only when the car itself says so. If it can't read the gear, the gear shows as \"Unknown\" and the things in the right column stay closed until it can. Only Driftwood's own updates and apps from the Store still install then, while the car stands still. An app you already have open in a parked car isn't covered because of that.",
       "Works while driving: All five Driftwood spaces; Your other apps, such as maps, music and podcasts; CoastPlay and AutoKit; NewPipe's audio-only player; Voice commands and the copilot; Favourites, Recent places and trips sent from your phone.",
       "Waits for Park: Video apps, games, photo galleries and web browsers (and streaming in them); Typing a destination; Installing apps and updates; Signing in to Ocean Live; Picture and file pickers (for example Battery dashboard pictures); Start-of-drive automations, and stopping or starting a charge."
      ],

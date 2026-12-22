@@ -463,7 +463,7 @@ fun AdbSettings() {
         var fullId by remember { mutableStateOf(false) }
         Text("Apps chosen for this car on hardware.oceanlive.org. Library ID: " +
             (if (fullId) libId else org.oceanlive.nova.icc.AppLibrary.short(libId)), color = NovaColors.Muted, fontSize = NovaType.Secondary)
-        if (fullId) Text("Like a password: it opens the files sent to this car, its app library and its remote diagnostics. Give it to Ocean Live only, and keep it out of " +
+        if (fullId) Text("Like a password: it opens this car's app library and its remote diagnostics. Give it to Ocean Live only, and keep it out of " +
             "screenshots.", color = NovaColors.Warn, fontSize = NovaType.Secondary)
         OutlinedButton(onClick = { fullId = !fullId }, modifier = Modifier.padding(top = 6.dp)) { Text(if (fullId) "Hide the ID" else "Show full ID") }
         if (libMsg.isNotEmpty()) Text(libMsg, color = NovaColors.Warn, fontSize = NovaType.Body)
