@@ -14,7 +14,8 @@ class CopilotIds(private val said: () -> List<String>) {
 
     /**
      * [id] goes to Claude as [name], the [number]th of its list. [from]: the place searched for, or null when there was
-     * no search (chargers around the car, the running trip's destination).
+     * no search (chargers around the car, the running trip's destination). An id must always mean the same place: a
+     * good one stays good when it is given out again under the same name (many chargers share one).
      */
     @Synchronized
     fun give(id: String, from: String?, name: String, number: Int) {

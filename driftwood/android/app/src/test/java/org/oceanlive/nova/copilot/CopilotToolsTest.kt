@@ -289,6 +289,14 @@ class CopilotToolsTest {
         assertEquals("not_from_driver", ids.problem("p2"))
         said += "the second one"
         assertNull(ids.problem("p2"))
+        // found again while asking for something else, a good one stays good (an id always means the same place)
+        ids.give("c1", "Spokane", "Any Charger", 3)
+        assertNull(ids.problem("c1"))
+        // and one that wasn't is good once it's found around the car
+        ids.give("c2", "Spokane", "Fast Charger", 1)
+        assertEquals("not_from_driver", ids.problem("c2"))
+        ids.give("c2", null, "Fast Charger", 1)
+        assertNull(ids.problem("c2"))
         // the same id for another place starts over
         ids.give("s1", "Evil Place", "Elsewhere", 1)
         assertEquals("not_from_driver", ids.problem("s1"))

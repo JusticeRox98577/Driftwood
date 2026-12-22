@@ -47,9 +47,31 @@ object GpsStatus {
         all.filter { val a = it.ageMs; a != null && a >= 0 && a <= maxAgeMs }
             .minWithOrNull(compareBy<LastKnown>({ it.ageMs!! / 60_000L }, { it.accuracyM ?: Float.MAX_VALUE }, { it.ageMs!! }))
 
-    /** Pure: which of positions of these ages is the freshest (its index); one of unknown or impossible age only when there's no other. */
-    fun freshestOf(agesMs: List<Long?>): Int? =
-        agesMs.indices.minByOrNull { i -> agesMs[i]?.takeIf { it >= 0 } ?: Long.MAX_VALUE }
+    /** A network position (a guess, often hundreds of metres off) doesn't replace a GPS fix younger than this. */
+    const val GPS_KEEPS_MS = 10_000L
+
+    /**
+     * Pure: which of positions of these ages is the freshest (its index); one of unknown or impossible age only when
+     * there's no other. [gps]: which of them the GPS gave; the freshest of those wins over a network one that is less
+     * than [GPS_KEEPS_MS] newer.
+     */
+    fun freshestOf(agesMs: List<Long?>, gps: List<Boolean> = emptyList()): Int? {
+        fun age(i: Int): Long = agesMs[i]?.takeIf { it >= 0 } ?: Long.MAX_VALUE
+        val best = agesMs.indices.minByOrNull(::age) ?: return null
+        if (gps.getOrElse(best) { true }) return best
+        return agesMs.indices.filter { gps.getOrElse(it) { false } && age(it) - age(best) < GPS_KEEPS_MS }.minByOrNull(::age) ?: best
+    }
+
+    /**
+     * Pure: whether a route may start at a position this old, [waitedMs] after asking. A few seconds old: at once. An
+     * older one (up to [FRESH_MS]; the live map takes one every 30 s when Driftwood isn't on screen) would start the
+     * route behind a moving car, so the GPS gets a moment to give a newer one first.
+     */
+    fun startNow(ageMs: Long?, waitedMs: Long): Boolean =
+        ageMs != null && !isApproximate(ageMs) && (ageMs <= JUST_NOW_MS || waitedMs >= NEWER_WAIT_MS)
+
+    private const val JUST_NOW_MS = 4_000L
+    private const val NEWER_WAIT_MS = 2_000L
 
     /** A start position this old (null: unknown) isn't a fix of just now, so the screen says the start is approximate. */
     fun isApproximate(ageMs: Long?): Boolean = ageMs == null || ageMs < 0 || ageMs > FRESH_MS
@@ -98,6 +120,11 @@ object GpsStatus {
         context.applicationContext.getSystemService(LocationManager::class.java)?.isProviderEnabled(LocationManager.GPS_PROVIDER)
     }.getOrNull() ?: false
 
+    /** The device has a GPS and it is switched off ("battery saving": positions from the network only, if any come). */
+    fun gpsSwitchedOff(context: Context): Boolean = !gpsEnabled(context) && runCatching {
+        context.applicationContext.getSystemService(LocationManager::class.java)?.allProviders?.contains(LocationManager.GPS_PROVIDER)
+    }.getOrNull() == true
+
     /**
      * The state now; [hasFix]: a fix of just now is there (the session's or the live map's). A position seeded from
      * last-known doesn't count, so location switched off still shows.
@@ -118,7 +145,9 @@ object GpsStatus {
     }
 
     /** The most recently taken of [all] ([freshestOf]), or null when none is there. */
-    fun freshest(vararg all: Location?): Location? = all.filterNotNull().let { l -> freshestOf(l.map(::ageMs))?.let(l::get) }
+    fun freshest(vararg all: Location?): Location? = all.filterNotNull().let { l ->
+        freshestOf(l.map(::ageMs), l.map { it.provider == LocationManager.GPS_PROVIDER })?.let(l::get)
+    }
 
     /** The best last-known position of the gps, network and passive providers (see [pickLastKnown]), or null. */
     @android.annotation.SuppressLint("MissingPermission")

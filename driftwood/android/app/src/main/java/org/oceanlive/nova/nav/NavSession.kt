@@ -480,10 +480,11 @@ object NavSession {
         _ui.update { it.copy(phase = NavPhase.IDLE, route = null, error = msg, signInNeeded = signIn, gps = null, gpsWaitMs = null) }
 
     /**
-     * Where to start the route. A fix of just now at once; no location access or location off: at once, so the screen
-     * can offer to change it. Otherwise, once [APPROX_AFTER_MS] have gone by, the best last-known position (under
-     * 30 min old) as an approximate start, so planning goes on; with none, up to [GpsStatus.FIX_WAIT_MS] for a fix,
-     * with progress on screen ([showWait]).
+     * Where to start the route. A fix of just now at once (one of the last 2 minutes after a moment, when no newer one
+     * came: [GpsStatus.startNow]); no location access or location off: at once, so the screen can offer to change it.
+     * Otherwise, once [APPROX_AFTER_MS] have gone by, the best last-known position (under 30 min old) as an
+     * approximate start, so planning goes on; with none, up to [GpsStatus.FIX_WAIT_MS] for a fix, with progress on
+     * screen ([showWait]).
      */
     private suspend fun waitForPosition(c: Context, showWait: Boolean): StartFix {
         val t0 = SystemClock.elapsedRealtime()
@@ -492,7 +493,12 @@ object NavSession {
                 val waited = SystemClock.elapsedRealtime() - t0
                 val l = GpsStatus.freshest(NavLocation.last, LiveMap.location.value)
                 val age = l?.let { GpsStatus.ageMs(it) }
-                if (l != null && !GpsStatus.isApproximate(age)) return StartFix(l, false, GpsState.OK)
+                if (l != null && !GpsStatus.isApproximate(age)) {
+                    // (no updates to wait for when Android refused them)
+                    if (GpsStatus.startNow(age, waited) || !NavLocation.registered) return StartFix(l, false, GpsState.OK)
+                    delay(250)
+                    continue
+                }
                 val st = GpsStatus.state(c, hasFix = false)
                 // location off: the driver is told rather than started on an old position that then never updates
                 if (st == GpsState.NO_PERMISSION || st == GpsState.LOCATION_OFF) return StartFix(null, false, st)
@@ -504,7 +510,9 @@ object NavSession {
                     // a position under 30 min old still beats no route at all; an older or undated one may be
                     // from before a reboot, somewhere else
                     val known = approximate(c, l)
-                    return if (known != null) StartFix(known, true, GpsState.OK) else StartFix(null, false, GpsState.NO_FIX_YET)
+                    if (known != null) return StartFix(known, true, GpsState.OK)
+                    // the GPS itself is off and the network gave nothing: offer to turn it on, not to try again
+                    return StartFix(null, false, if (GpsStatus.gpsSwitchedOff(c)) GpsState.LOCATION_OFF else GpsState.NO_FIX_YET)
                 }
                 if (showWait && waited >= 1000L && _ui.value.phase == NavPhase.PLANNING) _ui.update { it.copy(gpsWaitMs = waited) }
                 delay(500)

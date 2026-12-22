@@ -63,7 +63,7 @@ object NavLocation {
      * Pure: a GPS fix taken at [gpsNs] still counts at [nowNs]. Both by the boot clock: a fix's own time is the
      * satellites' for GPS and the head unit's clock for the network, which can be hours apart.
      */
-    internal fun gpsFresh(gpsNs: Long, nowNs: Long): Boolean = (nowNs - gpsNs) / 1_000_000L < 10_000L
+    internal fun gpsFresh(gpsNs: Long, nowNs: Long): Boolean = (nowNs - gpsNs) / 1_000_000L < GpsStatus.GPS_KEEPS_MS
 
     /** Asks both providers for updates; true when at least one took them (else no permission, or no provider). */
     @SuppressLint("MissingPermission")

@@ -27,7 +27,8 @@ object LiveMap {
     val location: StateFlow<Location?> = _location.asStateFlow()
     private var listening = false
     private var listener: LocationListener? = null
-    /** Who needs every fix ("home": Driftwood on screen; "abrp": live data being sent), counted. */
+    /** Who needs every fix, counted: "home" (Driftwood's own screen), "overlay" (Driftwood over the car's driving lock,
+     *  which stops that screen: icc/DriveOverlay.kt) and "abrp" (live data being sent). */
     private val holders = HashMap<String, Int>()
 
     /**

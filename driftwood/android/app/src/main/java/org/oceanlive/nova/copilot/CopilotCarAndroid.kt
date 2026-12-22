@@ -320,9 +320,9 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
         arriveMinPct?.let { o.put("requested_arrival_pct", it).put("arrives_above_requested_minimum", p.arrivalSocPct >= it) }
         startPct?.let { o.put("assumed_start_pct", it) }
         val stops = JSONArray()
-        for ((i, s) in p.stops.withIndex()) {
-            val id = "s${i + 1}"
-            synchronized(idLock) { stopIds[id] = s.name to LatLon(s.lat, s.lon) }
+        for (s in p.stops) {
+            // numbered on through the conversation: "s1" of an earlier plan keeps meaning that plan's stop
+            val id = synchronized(idLock) { "s${stopIds.size + 1}".also { stopIds[it] = s.name to LatLon(s.lat, s.lon) } }
             stops.put(JSONObject().put("id", id).put("name", CopilotTools.untrusted(s.name) ?: "charger").put("at_$u", CopilotTools.dist(s.kmFromStart, u).roundToInt())
                 .put("arrive_pct", s.arriveSocPct.roundToInt()).put("leave_pct", s.departSocPct.roundToInt())
                 .put("charge_minutes", s.chargeMinutes).apply { s.maxKw?.let { put("max_kw", it.roundToInt()) } })

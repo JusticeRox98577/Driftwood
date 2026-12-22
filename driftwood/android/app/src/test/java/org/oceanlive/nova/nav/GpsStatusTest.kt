@@ -89,6 +89,28 @@ class GpsStatusTest {
         assertNull(GpsStatus.freshestOf(emptyList()))
     }
 
+    @Test fun aNetworkGuessDoesNotReplaceAGpsFixOfTheSameSeconds() {
+        // the network's position is a second newer than the GPS's: the GPS one is where the car is
+        assertEquals(0, GpsStatus.freshestOf(listOf(2_000L, 1_000L), listOf(true, false)))
+        assertEquals(2, GpsStatus.freshestOf(listOf(9_000L, 1_000L, 3_000L), listOf(true, false, true)))
+        // the GPS has been quiet for 10 s and more: the network's
+        assertEquals(1, GpsStatus.freshestOf(listOf(11_000L, 1_000L), listOf(true, false)))
+        assertEquals(1, GpsStatus.freshestOf(listOf(null, 1_000L), listOf(true, false)))
+        // a GPS fix that is the newest wins anyway
+        assertEquals(1, GpsStatus.freshestOf(listOf(5_000L, 1_000L), listOf(false, true)))
+    }
+
+    @Test fun aRouteStartsAtAFixOfJustNow() {
+        assertTrue(GpsStatus.startNow(1_000L, 0L))
+        // half a minute old (Driftwood wasn't on screen): the GPS gets 2 s to give a newer one, then this one is used
+        assertFalse(GpsStatus.startNow(30_000L, 0L))
+        assertFalse(GpsStatus.startNow(30_000L, 1_500L))
+        assertTrue(GpsStatus.startNow(30_000L, 2_000L))
+        // too old, or no telling how old: never without being marked approximate
+        assertFalse(GpsStatus.startNow(GpsStatus.FRESH_MS + 1, 60_000L))
+        assertFalse(GpsStatus.startNow(null, 60_000L))
+    }
+
     @Test fun networkFixesWaitTenSecondsAfterGpsByTheBootClock() {
         val s = 1_000_000_000L
         assertTrue(NavLocation.gpsFresh(100 * s, 105 * s))

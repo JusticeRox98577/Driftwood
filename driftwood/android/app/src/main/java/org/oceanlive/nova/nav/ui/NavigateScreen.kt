@@ -142,7 +142,7 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
         if (wide) {
             Column(Modifier.width(panelW).fillMaxHeight().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!signedIn && !guiding) {
-                    SignInCard()
+                    SignedOut()
                     return@Column
                 }
                 if (guiding) {
@@ -169,7 +169,7 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
             }
         } else Column(Modifier.fillMaxSize()) {
             if (!signedIn && !guiding) {
-                SignInCard()
+                SignedOut()
                 return@Column
             }
             if (guiding) {
@@ -284,6 +284,23 @@ private fun ArrivalBar(ui: NavUi, mapOk: Boolean, listView: Boolean, onToggleLis
             .padding(horizontal = 22.dp), contentAlignment = Alignment.Center) {
             Text(if (confirmEnd) "Tap to end" else "End", color = org.oceanlive.nova.ui.INK, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
         }
+    }
+}
+
+/**
+ * Signed out: the sign-in card and, when location is off or not allowed, the button that fixes it. The Charge tab works
+ * without an account and sends people here for it.
+ */
+@Composable
+private fun SignedOut() {
+    val context = LocalContext.current
+    var gps by remember { mutableStateOf(org.oceanlive.nova.nav.GpsState.OK) }
+    if (!LocalInspectionMode.current) LaunchedEffect(Unit) {
+        while (true) { gps = withContext(Dispatchers.IO) { org.oceanlive.nova.nav.GpsStatus.state(context) }; delay(3000) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SignInCard()
+        if (gps == org.oceanlive.nova.nav.GpsState.NO_PERMISSION || gps == org.oceanlive.nova.nav.GpsState.LOCATION_OFF) GpsCard(gps) { gps = it }
     }
 }
 
