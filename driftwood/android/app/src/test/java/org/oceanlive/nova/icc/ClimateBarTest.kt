@@ -86,6 +86,14 @@ class ClimateBarTest {
         assertEquals("Driftwood's strip is off", ClimateBar.tileState(ClimateBar.decide(Choice.FISKER, State.INSTALLED, false, false)))
     }
 
+    @Test fun theCarScreensButtonsTapOnlyFiskersOwnStrip() {
+        // Driftwood's window up: never a tap at Fisker's places, also when the bridge just went away and the rule says Fisker's
+        for (s in Shown.entries) for (b in listOf(true, false, null)) assertFalse("$s $b", ClimateBar.tapFiskers(true, s, b))
+        assertTrue(ClimateBar.tapFiskers(false, Shown.FISKER, true))
+        for (b in listOf(false, null)) assertTrue(ClimateBar.tapFiskers(false, Shown.OFF, b))   // strip off, no bridge: the tap is the only way
+        assertFalse(ClimateBar.tapFiskers(false, Shown.OFF, true))                              // the bridge does it, whatever is shown
+    }
+
     @Test fun quickSettingsTileOnlyWithAClimateDisplay() {
         assertFalse(QsTiles.build(QsInputs()).any { it.id == QsTileId.CLIMATE_BAR })
         val d = ClimateBar.decide(Choice.FISKER, State.INSTALLED, true, false)

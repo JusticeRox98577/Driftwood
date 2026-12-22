@@ -465,7 +465,10 @@ fun SettingsScreen() {
                 Text("ADB tools, car checks, tests and uploads.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
             // off ends every way in from outside too: remote diagnostics and the ADB bridges (icc/RemoteAccess.kt)
-            NovaSwitch(checked = dev, onCheckedChange = { DevMode.set(context, it); if (!it) org.oceanlive.nova.icc.RemoteAccess.stopAll(context) })
+            NovaSwitch(checked = dev, onCheckedChange = {
+                DevMode.set(context, it)
+                if (it) org.oceanlive.nova.icc.RemoteAccess.resume(context) else org.oceanlive.nova.icc.RemoteAccess.stopAll(context)
+            })
         }
         if (icc && dev) {
             var open by remember { mutableStateOf<List<String>>(emptyList()) }

@@ -23,6 +23,12 @@ fun rememberParked(): State<Boolean> =
     remember { Hub.state.map { Driving.parked(it.vehicle) }.distinctUntilChanged() }
         .collectAsState(Driving.parked(Hub.state.value.vehicle))
 
+/** Whether a gear is read at all (Driving.gearRead), recomposing only when that changes. */
+@Composable
+fun rememberGearRead(): State<Boolean> =
+    remember { Hub.state.map { Driving.gearRead(it.vehicle) }.distinctUntilChanged() }
+        .collectAsState(Driving.gearRead(Hub.state.value.vehicle))
+
 /**
  * Pure: lets a value through at most once every [intervalMs] (a live preview while a slider is dragged), so a drag
  * that reports 60 moves a second doesn't relayout the app or write prefs 60 times a second. The final value is

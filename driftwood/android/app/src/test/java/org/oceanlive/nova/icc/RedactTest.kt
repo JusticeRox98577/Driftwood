@@ -14,9 +14,11 @@ class RedactTest {
             Authorization: Bearer abcdefghijklmnop
             {"access_token":"abcdefgh12345678","x":1}
             imei = 490000000000000
+            Serial Number: ABC00000001
+            serial no.: QRS98765, up
         """.trimIndent()
         val t = Redact.text(raw)
-        for (gone in listOf("ABC12345", "02:11:22:33:44:55", "someone@example.org", "abcdefghijklmnop", "abcdefgh12345678", "490000000000000"))
+        for (gone in listOf("ABC12345", "02:11:22:33:44:55", "someone@example.org", "abcdefghijklmnop", "abcdefgh12345678", "490000000000000", "ABC00000001", "QRS98765"))
             assertFalse(gone, t.contains(gone))
         assertEquals(raw.lines().size, t.lines().size)
     }

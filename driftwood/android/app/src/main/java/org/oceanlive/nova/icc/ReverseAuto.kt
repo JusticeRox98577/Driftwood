@@ -19,7 +19,8 @@ import android.os.Looper
  */
 object ReverseAuto {
     private const val PREFS = "reverse_bridge"
-    /** (The older "auto" was switched on by Driftwood itself after a first connection: not the owner's choice, not read.) */
+    /** The older "auto" isn't read: Driftwood switched it on by itself after a first connection, and it can't be told from the
+     *  owner's own choice. So after that update it is off, also for an owner who had wanted it, until switched on here. */
     private const val AUTO = "autoByOwner"
     /** How long an automatic connection may run before it stops by itself (it starts again on the next Wi-Fi connect). */
     const val AUTO_MINUTES = 120
@@ -43,6 +44,8 @@ object ReverseAuto {
         prefs(c).all.filterKeys { it.startsWith("addr:") && it.length > 5 }.map { (k, v) -> k.removePrefix("addr:") to v.toString() }.toMap()
     fun forget(c: Context, ssid: String) = prefs(c).edit().remove(key(ssid)).apply()
     fun enabled(c: Context): Boolean = prefs(c).getBoolean(AUTO, false)
+    /** It was on before that update and hasn't been switched here since: Settings says why it is off now. */
+    fun offSinceUpdate(c: Context): Boolean = prefs(c).run { getBoolean("auto", false) && !contains(AUTO) }
     fun setEnabled(c: Context, on: Boolean) {
         prefs(c).edit().putBoolean(AUTO, on).apply()
         if (on) tryStart(c.applicationContext) else if (LocalAdb.reverseAuto) LocalAdb.stopReverse()

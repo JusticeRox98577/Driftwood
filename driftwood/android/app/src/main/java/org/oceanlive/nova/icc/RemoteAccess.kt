@@ -16,6 +16,14 @@ object RemoteAccess {
         "Wi-Fi bridge".takeIf { LocalAdb.bridgeOn },
     )
 
+    /** Developer options just went on: what is switched on (saved so by an older version) starts now, not at the next start. */
+    fun resume(c: Context) {
+        val app = c.applicationContext
+        RemoteDiag.start(app)
+        AdbBridge.start(app)
+        ReverseAuto.tryStart(app)
+    }
+
     fun stopAll(c: Context) {
         RemoteDiag.setEnabled(c, false)
         AdbBridge.setEnabled(c, false)

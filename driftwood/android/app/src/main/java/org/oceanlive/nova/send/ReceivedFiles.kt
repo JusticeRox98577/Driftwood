@@ -120,7 +120,8 @@ object ReceivedFiles {
     fun open(context: Context, f: ReceivedFile): String? {
         val failed = "No app on the car opens ${f.name}."
         if (!known(context, f) || f.apk) return failed
-        if (f.parkOnly && !Driving.parked(Hub.state.value.vehicle)) return "${f.name} opens in Park."
+        if (f.parkOnly && !Driving.parked(Hub.state.value.vehicle)) return "${f.name} opens in Park." +
+            if (Driving.gearRead(Hub.state.value.vehicle)) "" else " ${Driving.NO_GEAR}"
         val ext = f.name.substringAfterLast('.', "").lowercase()
         val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
         val uri = runCatching { uri(context, f) }.getOrNull() ?: return "Can't read ${f.name}."

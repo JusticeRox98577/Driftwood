@@ -46,8 +46,8 @@ object CopilotText {
         "or Claude, but the names of nearby chargers and places, with their distances and directions, are, and they " +
         "show roughly where you are. Route planning sends the start (rounded to about 100 m) and end points to " +
         "OpenStreetMap routing services; with Ocean Live sign-in, routing goes through Ocean Live's map gateway, " +
-        "which keeps no logs; positions rounded. Questions and the copilot's answers are logged with your account like " +
-        "\"Any questions?\"; delete them by deleting the account on account.oceanlive.org."
+        "which keeps no logs; positions rounded. Your questions are logged with your account for 90 days (of the answers " +
+        "only the length); delete them sooner by deleting the account on account.oceanlive.org."
     const val RULES = "The copilot can look things up and start navigation. It never controls the car."
     const val PARKED = "Sign in while parked."
 }

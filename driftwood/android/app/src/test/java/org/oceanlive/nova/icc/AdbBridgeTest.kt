@@ -24,11 +24,18 @@ class AdbBridgeTest {
         assertEquals(60_000L, AdbBridge.backoffMs(9))
     }
 
+    @Test fun aLinkFromAnOlderVersionGetsTwoHoursFromTheUpdate() {
+        val now = 1_800_000_000_000L
+        assertEquals(now + AdbBridge.MAX_ON_MS, AdbBridge.endsAt(0, now))      // no end saved: not over at once
+        assertFalse(AdbBridge.over(now, AdbBridge.endsAt(0, now)))
+        assertEquals(now - 5, AdbBridge.endsAt(now - 5, now))                  // a saved end stays, also after a restart
+    }
+
     @Test fun aSwitchOnEndsByItself() {
         val now = 1_800_000_000_000L
         assertFalse(AdbBridge.over(now, now + 60_000))
         assertTrue(AdbBridge.over(now, now))
-        assertTrue(AdbBridge.over(now, 0))                                    // on since before there was an end
+        assertTrue(AdbBridge.over(now, 0))
         assertTrue(AdbBridge.over(now - 400L * 86_400_000, now + 60_000))     // the clock was set back a year
     }
 }

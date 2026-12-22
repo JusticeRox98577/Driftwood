@@ -444,7 +444,7 @@ fun AdbSettings() {
         var fullId by remember { mutableStateOf(false) }
         Text("Apps chosen for this car on hardware.oceanlive.org. Library ID: " +
             (if (fullId) libId else org.oceanlive.nova.icc.AppLibrary.short(libId)), color = NovaColors.Muted, fontSize = NovaType.Secondary)
-        if (fullId) Text("Like a password: it opens this car's files and saved profiles. Give it to Ocean Live only, and keep it out of " +
+        if (fullId) Text("Like a password: it opens the files sent to this car, its app library and its remote diagnostics. Give it to Ocean Live only, and keep it out of " +
             "screenshots.", color = NovaColors.Warn, fontSize = NovaType.Secondary)
         OutlinedButton(onClick = { fullId = !fullId }, modifier = Modifier.padding(top = 6.dp)) { Text(if (fullId) "Hide the ID" else "Show full ID") }
         if (libMsg.isNotEmpty()) Text(libMsg, color = NovaColors.Warn, fontSize = NovaType.Body)
@@ -537,6 +537,9 @@ fun AdbSettings() {
                     "Wi-Fi again (also after a restart), for up to ${org.oceanlive.nova.icc.ReverseAuto.AUTO_MINUTES / 60} hours each time. A Wi-Fi is known by its name " +
                     "only, so leave this off unless you need it.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                val offSinceUpdate = remember { org.oceanlive.nova.icc.ReverseAuto.offSinceUpdate(revCtx) }
+                if (offSinceUpdate && !reverseAuto)
+                    Text("An update switched this off. Switch it on again if you still want it.", color = NovaColors.Warn, fontSize = NovaType.Secondary)
                 reverseSaved.forEach { (ssid, addr) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("$ssid → $addr", color = NovaColors.Ink, fontSize = NovaType.Body, modifier = Modifier.weight(1f))

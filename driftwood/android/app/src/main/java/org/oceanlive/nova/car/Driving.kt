@@ -54,6 +54,14 @@ object Driving {
 
     /** What the Park-only message says, wherever an app is refused outside Park. */
     const val PARK_ONLY = "Video, games and browsers open in Park"
+    /** Added where no gear is read (an AI box, an adapter alone, a head unit whose gear stays unknown). */
+    const val NO_GEAR = "Driftwood can't read the car's gear now, so it can't tell the car is parked."
+
+    /** Pure: whether a gear is read at all: without one, "in Park" never comes true ([parked]). */
+    fun gearRead(v: Vehicle?): Boolean = v != null && v.gear != Gear.UNKNOWN
+
+    /** Pure: the words for a refusal outside Park, with the reason when it isn't the driving but a missing gear. */
+    fun parkOnly(v: Vehicle?): String = if (gearRead(v)) "$PARK_ONLY." else "$PARK_ONLY. $NO_GEAR"
 
     fun mayOpen(packageName: String, v: Vehicle?): Boolean = mayOpen(packageName, v, updaterWhileDriving)
 

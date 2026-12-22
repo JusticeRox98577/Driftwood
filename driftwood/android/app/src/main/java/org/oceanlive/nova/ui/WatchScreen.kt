@@ -145,9 +145,11 @@ fun WatchScreen() {
         }
     }
 
+    val gearRead by rememberGearRead()
     Column(Modifier.fillMaxSize()) {
         Label("Watch")
-        Text(if (box) "Plays in Park. Missing apps open in the box's Play Store." else "Plays in Park. While driving, the car blocks video; NewPipe's audio-only player keeps going.",
+        Text((if (box) "Plays in Park. Missing apps open in the box's Play Store." else "Plays in Park. While driving, the car blocks video; NewPipe's audio-only player keeps going.") +
+            (if (gearRead) "" else " ${org.oceanlive.nova.car.Driving.NO_GEAR}"),
             color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
         // On the ICC: an AI box's screen, by Nova Link (Nova on the box, same Wi-Fi) or AutoKit when it's there.
         if (!box) Row(

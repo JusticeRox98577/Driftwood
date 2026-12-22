@@ -271,6 +271,8 @@ private fun SendToCarScreen(
             Text("Received", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = NovaColors.Ink,
                 modifier = Modifier.semantics { heading() })
             if (note.isNotEmpty()) Text(note, fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Warn)
+            if (!Driving.gearRead(state.vehicle) && files.any { it.apk || it.parkOnly })
+                Text("Apps, photos, films and web pages open in Park. ${Driving.NO_GEAR}", fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
             if (files.isEmpty()) Text("Nothing yet.", fontFamily = Body, fontSize = NovaType.Body, color = NovaColors.Muted)
             for (f in files) Row(
                 Modifier.fillMaxWidth().heightIn(min = 72.dp).glass(rounded(22.dp)).padding(horizontal = 22.dp, vertical = 10.dp),

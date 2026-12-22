@@ -58,6 +58,9 @@ object AdbBridge {
     /** Pure: whether a switch-on that runs [until] is over at [now] (0: no end was saved; the clock may also have been set back). */
     fun over(now: Long, until: Long): Boolean = until <= 0 || now >= until || until - now > MAX_ON_MS
 
+    /** Pure: when a link that is on ends: the [saved] time, or (on since an older Driftwood, which saved none) two hours from [now]. */
+    fun endsAt(saved: Long, now: Long): Long = if (saved <= 0) now + MAX_ON_MS else saved
+
     fun setEnabled(c: Context, on: Boolean, address: String? = null) {
         val app = c.applicationContext
         val e = prefs(app).edit().putBoolean("adbBridge", on)
@@ -78,7 +81,9 @@ object AdbBridge {
     fun start(c: Context) {
         val app = c.applicationContext
         if (running || !enabled(app) || !org.oceanlive.nova.ui.DevMode.on(app)) return
-        val until = prefs(app).getLong(UNTIL, 0L)
+        val saved = prefs(app).getLong(UNTIL, 0L)
+        val until = endsAt(saved, System.currentTimeMillis())
+        if (until != saved) prefs(app).edit().putLong(UNTIL, until).apply()
         if (over(System.currentTimeMillis(), until)) { setEnabled(app, false); status = EXPIRED; return }
         val host = host(app).ifEmpty { status = "Type your computer's address first"; return }
         val port = port(app)

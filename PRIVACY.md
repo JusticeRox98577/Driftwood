@@ -1,6 +1,6 @@
 # Ocean Live privacy policy
 
-Last updated: 22 December 2026 (Driftwood: what diagnostic reports, remote diagnostics, Send to car, map and music lookups and the copilot send)
+Last updated: 22 December 2026 (Driftwood: what diagnostic reports, remote diagnostics, Send to car, trips from the phone, map and music lookups and the copilot send)
 
 Ocean Live is an independent app for Fisker Ocean owners, made by Ocean Live LLC, a Washington
 company founded by an Ocean owner, Justice MontgomeryWalkup. Ocean Live LLC is responsible for the
@@ -32,8 +32,8 @@ hardware beta sign-up and the Driftwood report form.
   totals only. See [Driftwood hardware beta](#driftwood-hardware-beta-only-if-you-sign-up).
 * Driftwood, the launcher on the car's center screen, keeps what it reads from the car on the car.
   It sends data only for the features that need it (updates, maps, charger and weather lookups,
-  lyrics and cover art, the voice copilot, saved driver profiles, files you send to the car
-  through the internet, ABRP if you set it up, and diagnostic reports or remote diagnostics if
+  lyrics and cover art, the voice copilot, saved driver profiles, trips and files you send to the
+  car through the internet, ABRP if you set it up, and diagnostic reports or remote diagnostics if
   you use them). See [Driftwood](#driftwood-the-car-screen-launcher).
 * A Driftwood report sent on oceanlive.org/driftwood/report goes privately to the Ocean Live team only
   (stored, and emailed with its photos), and is deleted after 12 months. See
@@ -397,8 +397,9 @@ have their own sections below.
 **What stays on the car.** The readings Driftwood gets from the car's own computer (the head unit)
 and from a Bluetooth OBD adapter, your trips and charging history, your places and routes, and what
 Driftwood shows on the driver display stay on the car. They are not sent to Ocean Live, except where
-this section says so: when you ask the copilot, when you link a driver profile to your account, and
-when you send a diagnostic report or switch on remote diagnostics yourself.
+this section says so: when you search for a place or plan a route, when you ask the copilot, when
+you link a driver profile to your account, and when you send a diagnostic report or switch on remote
+diagnostics yourself. Trips you send to the car from your phone go through Ocean Live's server too.
 
 **Notifications.** If you give Driftwood notification access (for what's playing, or for
 turn-by-turn from Google Maps and Waze), it also lists the notifications of your other apps, with
@@ -419,10 +420,16 @@ the weather, Driftwood sends the positions and search words it needs. When you a
 Ocean Live, most of these requests go to Ocean Live's map server at hardware.oceanlive.org, which
 passes them on to the map and data services it uses (OpenStreetMap's Nominatim and Overpass, a
 Valhalla routing server, Open Charge Map and Open-Meteo). Positions are rounded before they are sent
-on: to about 1 km for charger, weather and business searches, and to about 11 m for routes. The map
-server logs and stores nothing about you; its abuse counters hold only hashes. A search for a
-business name can also be looked up by Claude (Anthropic) with web search, with the position rounded
-to about 1 km.
+on: to about 1 km for charger, weather and business searches, and to about 11 m for routes. For
+these requests the map server logs and stores nothing about you; its abuse counters hold only
+hashes. A search for a business name can also be looked up by Claude (Anthropic) with web search,
+with the position rounded to about 1 km.
+
+**Trips you send from your phone.** A trip you plan in the Ocean Live app or on the trip planner
+page and send to the car is stored on Ocean Live's server, where the car picks it up: the names and
+positions of its start, its destination and its charging stops, and the charge you planned with,
+under a hash of your account. The newest 5 trips are kept, each for up to 30 days, also after the
+car has picked them up.
 
 **Requests that go straight from the car to other services.** The Charge tab and the weather along a
 route ask other services directly, and so do searches and routes when you aren't signed in or Ocean
@@ -439,8 +446,9 @@ under their own privacy policies.
 
 **Lyrics and cover art.** Karaoke lyrics come from LRCLIB, a free online lyrics library. When the
 music that is playing has no cover art of its own (usual over Bluetooth), Driftwood looks it up with
-Apple's iTunes search. Each is asked for the title and artist of the song and sees the car's
-internet (IP) address. You can switch the cover art lookup off in Driftwood's Settings, Media.
+Apple's iTunes search. Each is asked for the title and artist of the song (LRCLIB also for its album
+and length) and sees the car's internet (IP) address. You can switch the cover art lookup off in
+Driftwood's Settings, Media.
 
 **Voice copilot (only if you turn it on and sign in).** Clear voice commands stay on the car. When
 you ask the copilot something, by tapping the mic or after "Hey Nova", the recording of what you
@@ -449,11 +457,14 @@ kept. The same goes for a command the car isn't sure of. The text goes to Claude
 as described in ["Any questions?"](#any-questions-only-when-you-use-it). When a question is about
 the car or your driving, the readings it needs go with it: battery %, range, power, gear, speed,
 drive mode, outside and battery temperature, the health of the 12 V battery, and your recent trips
-and charging sessions. With the natural voice on, the text of each spoken reply, also to a command,
-goes to Ocean Live's server to be turned into speech on Cloudflare. The server logs the question
-text, the follow-ups, which tools were used and the cost, with an ID for the device, the language
-and the Driftwood version, never the car's position, and deletes the log after 90 days or with your
-account.
+and charging sessions. For chargers, places and routes, the names of places near you, with their
+distances and directions, and the address of a destination go with it. They show roughly where you
+are; the car's exact GPS position doesn't go with it. With the natural voice on, the text of each
+spoken reply, also to a command, goes to Ocean Live's server to be turned into speech on Cloudflare;
+the sound of short replies (up to 80 characters) is kept there for up to 30 days, under a hash and
+not linked to you. The server logs the question text, the follow-ups, which tools were used and the
+cost, with an ID for the device, the language and the Driftwood version, never the car's position,
+and deletes the log after 90 days or with your account.
 
 **Driver profiles (only if you link one to your account).** A driver profile you link to your Ocean
 Live account (look and layout, places and routes, media choices) is saved on the Ocean Live server so
@@ -467,10 +478,10 @@ position too, next to the token in Driftwood's Settings. See [A Better Route
 Planner](#a-better-route-planner-optional).
 
 **Drive check reports (only if you send one).** If you tap Send report in Drive check, Driftwood
-sends a technical report about how the car's screen is set up and what happened on it lately: the
-names of the apps that were opened, closed or started, with the times, and the gear and speed then
-(no VIN, location or account data). It goes to hardware.oceanlive.org, where only the developer can
-read it.
+sends a technical report about how the car's screen is set up and what happened on it lately: up to
+the last 120 screen changes with the names of the apps that were opened, closed or started, the
+times, and the gear and speed then (no VIN, location or account data). It goes to
+hardware.oceanlive.org, where only the developer can read it.
 
 **Other diagnostic reports (only if you start one).** Driftwood's Settings have tests for finding a
 problem: a survey of the values the car's modules answer over the OBD adapter and, with Developer
@@ -499,12 +510,12 @@ it, for 30 minutes.
 **The car's ID.** Driftwood makes up a random ID for the car. It isn't the VIN and says nothing
 about you. It goes with requests for the app library in the Store, Send to car through the internet,
 remote diagnostics, the copilot and the Ocean Live sign-in, so the server knows which car is asking.
-It works like a password for this car's files, so Driftwood shows only the start of it unless you
-ask for all of it.
+It works like a password for the files sent to this car, its app library and its remote diagnostics,
+so Driftwood shows only the start of it unless you ask for all of it.
 
 Who processes it: **Cloudflare** runs Ocean Live's servers; the map, weather and music services
 above receive the rounded positions, search words and song titles; **Anthropic** receives copilot
-questions, the car readings that go with them, and business searches.
+questions, the car readings and names of nearby places that go with them, and business searches.
 
 ## Mailing list (only if you sign up)
 
@@ -689,6 +700,10 @@ Ocean Live is meant for vehicle owners and is not directed at children.
 
 If this policy changes, the new version will be posted here with a new date.
 
+* 22 December 2026: the Driftwood section now says what diagnostic reports, remote diagnostics, Send
+  to car, trips sent from the phone, map, lyrics and cover art lookups and the copilot send, which
+  services get requests straight from the car, and how the car's ID and other apps' notifications
+  are used.
 * 15 December 2026: added the section on Driftwood, the car-screen launcher (update checks, maps,
   chargers and weather, the voice copilot, driver profiles, ABRP and Drive check reports), and added
   Driftwood driver profiles to what deleting your account deletes. Nova is now called Driftwood.

@@ -15,11 +15,13 @@ import org.oceanlive.nova.icc.CoastPlaySwap
 object OpenApp {
     /** Opens [pkg] ([activity]: that launcher icon's own screen, else the app's first one). Null, or the words to show. */
     fun launch(c: Context, pkg: String, name: String? = null, activity: ComponentName? = null): String? {
-        if (!allowed(pkg)) return "${Driving.PARK_ONLY}."
+        if (!allowed(pkg)) return Driving.parkOnly(Hub.state.value.vehicle)
         if (CoastPlaySwap.openFromNova(c, pkg)) return null
         val failed = "Couldn't open ${name ?: "the app"}."
         return runCatching {
-            val i = if (activity != null) Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(activity)
+            // with the package too, as getLaunchIntentForPackage sets it: only an equal intent brings a running app back as it
+            // was (opened from the dock before); without it Android puts a second first screen on top
+            val i = if (activity != null) Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg).setComponent(activity)
                 else c.packageManager.getLaunchIntentForPackage(pkg) ?: return failed
             c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             null
@@ -31,7 +33,7 @@ object OpenApp {
         val pkg = i.`package` ?: c.packageManager.resolveActivity(i, 0)?.activityInfo?.packageName ?: return failed
         // "android" is the "open with" chooser: then every app it would list has to be allowed
         val pkgs = if (pkg != "android") listOf(pkg) else c.packageManager.queryIntentActivities(i, 0).map { it.activityInfo.packageName }
-        if (!pkgs.all(::allowed)) return "${Driving.PARK_ONLY}."
+        if (!pkgs.all(::allowed)) return Driving.parkOnly(Hub.state.value.vehicle)
         c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         null
     }.getOrDefault(failed)

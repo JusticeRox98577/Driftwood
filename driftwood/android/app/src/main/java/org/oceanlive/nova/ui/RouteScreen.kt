@@ -198,7 +198,8 @@ fun RouteScreen(modifier: Modifier = Modifier) {
                     PlaceRow(p, units, fav = isFav, onFav = { scope.launch { withContext(Dispatchers.IO) { RoutePrefs(context).setFavourite(p, !isFav) }; placesRev++ } },
                         onRemove = { scope.launch { withContext(Dispatchers.IO) { RoutePrefs(context).removeRecent(p) }; placesRev++ } }) { go(p) }
                 }
-                // two taps: they're gone for good (from a linked profile's account too, at its next save)
+                // two taps: they're gone for good (from a linked profile's account too, at its next save, unless another car
+                // changed its own places after this)
                 var sure by remember { mutableStateOf(false) }
                 LaunchedEffect(sure) { if (sure) { kotlinx.coroutines.delay(5_000); sure = false } }
                 Row(Modifier.padding(top = 8.dp)) {

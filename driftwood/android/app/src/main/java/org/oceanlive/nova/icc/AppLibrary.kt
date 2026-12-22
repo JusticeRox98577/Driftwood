@@ -11,7 +11,7 @@ import java.net.URL
  * owner approved, and this unit's ID is made here once and shown in Settings.
  */
 object AppLibrary {
-    /** Pure: a library ID as shown on screen (it works like a password for this car's files and profiles). */
+    /** Pure: a library ID as shown on screen (it works like a password: the files sent to this car, its app library, remote diagnostics). */
     fun short(id: String): String = if (id.length <= 6) id else id.take(6) + "…"
 
     data class App(val pkg: String, val label: String, val version: Long, val size: Long, val url: String, val sha256: String? = null)

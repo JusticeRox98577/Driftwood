@@ -219,9 +219,9 @@ private fun ClimateBox(live: Map<String, org.oceanlive.nova.icc.LiveCarData.Valu
     val f = cabinFahrenheit()
     val icc = LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !LocalHardware.current
     var msg by remember { androidx.compose.runtime.mutableStateOf("") }
-    // a press on Fisker's strip only while Fisker's strip is what the climate display shows: on Driftwood's own strip the
-    // same spot is another control
-    fun fiskers() = org.oceanlive.nova.icc.ClimateOverlay.decision(context).shown == org.oceanlive.nova.icc.ClimateBar.Shown.FISKER
+    // a press on Fisker's strip only while Driftwood's own window isn't up: on that one the same spot is another control
+    fun fiskers() = org.oceanlive.nova.icc.ClimateBar.tapFiskers(org.oceanlive.nova.icc.ClimateOverlay.shown.value,
+        org.oceanlive.nova.icc.ClimateOverlay.decision(context).shown, org.oceanlive.nova.icc.VhalBridge.availableCached())
     fun press(b: org.oceanlive.nova.icc.ClimateStrip.Button, c: org.oceanlive.nova.icc.ClimateControl.Control) {
         msg = ""
         if (fiskers()) org.oceanlive.nova.icc.ClimateStrip.press(b) { e -> msg = e }
