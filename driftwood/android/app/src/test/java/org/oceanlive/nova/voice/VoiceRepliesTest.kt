@@ -51,6 +51,8 @@ class VoiceRepliesTest {
         assertTrue(VoiceReplies.navigating(c.copy(km = 0.05), false, Units.KM, true).contains("right here"))
         assertTrue(VoiceReplies.chargersNotReady(ChargersState.Status.LOADING).contains("looking"))
         assertTrue(VoiceReplies.chargersNotReady(ChargersState.Status.NO_LOCATION).contains("where the car is"))
+        assertTrue(VoiceReplies.noFastChargers().contains("no fast charger"))
+        assertFalse(VoiceReplies.noChargers().contains("fast"))
     }
 
     @Test fun tabsAndApps() {

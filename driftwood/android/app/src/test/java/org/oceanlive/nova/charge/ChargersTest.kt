@@ -99,6 +99,16 @@ class ChargersTest {
         assertNull(ChargerParse.kw("0 kW"))
     }
 
+    @Test fun voltsAndAmpsAreNotPower() {
+        assertNull(ChargerParse.kw("400 V"))
+        assertNull(ChargerParse.kw("32 A"))
+        assertNull(ChargerParse.kw("400V 32A"))
+        assertNull(ChargerParse.kw("230 V, 16 A"))
+        assertEquals(22.0, ChargerParse.kw("400 V 32 A 22 kW")!!, 1e-9)
+        assertEquals(22.0, ChargerParse.kw("22 kW (400 V, 32 A)")!!, 1e-9)
+        assertNull(ChargerParse.kw("up to 400"))     // a number in a text without a unit says nothing
+    }
+
     @Test fun fixAgeUsesMonotonicClock() {
         assertEquals(90_000L, Chargers.fixAgeMs(100_000_000_000L, 10_000_000_000L))
         assertEquals(0L, Chargers.fixAgeMs(5_000_000L, 5_000_000L))
@@ -114,6 +124,8 @@ class ChargersTest {
         assertEquals(Plug.TYPE2, ChargerParse.plugOfSocket("type2_cable"))
         assertEquals(Plug.CHADEMO, ChargerParse.plugOfSocket("chademo"))
         assertNull(ChargerParse.plugOfSocket("schuko"))
+        assertEquals(Plug.TESLA_AC, ChargerParse.plugOfSocket("tesla_destination"))   // an AC wall connector
+        assertFalse(Plug.TESLA_AC.dc)
         assertEquals(Plug.CCS, ChargerParse.plugOfTitle("CCS (Type 2)"))
         assertEquals(Plug.TYPE2, ChargerParse.plugOfTitle("Type 2 (Socket Only)"))
         assertEquals(Plug.NACS, ChargerParse.plugOfTitle("NACS / Tesla Supercharger"))
@@ -233,7 +245,129 @@ class ChargersTest {
         assertTrue(q.startsWith("[out:json]"))
         assertTrue("node[amenity=charging_station](around:25000,52.52000,13.40500)" in q)
         assertTrue("way[amenity=charging_station]" in q)
-        assertTrue("out center tags" in q)
+        assertTrue("out center tags ${Chargers.MAX_RESULTS};" in q)
+    }
+
+    private fun site(vararg plugs: Plug, kw: Double? = null, works: Boolean? = null, access: String? = null, id: String = "x") =
+        Charger("osm:node/$id", 52.5, 13.4, "Site", plugs = plugs.toList(), maxKw = kw, operational = works, access = access)
+
+    @Test fun acOnlyIsNeverFast() {
+        assertFalse(site(Plug.TYPE2, kw = 43.0).dcFast)
+        assertFalse(site(Plug.TESLA_AC, kw = 80.0).dcFast)
+        assertTrue(site(Plug.CCS, Plug.TYPE2, kw = 43.0).dcFast)
+        assertTrue(site(kw = 150.0).dcFast)          // no plugs tagged: the power says it
+        assertFalse(site(Plug.CCS, kw = 22.0).dcFast)
+    }
+
+    @Test fun picksOnlyWhatTheOceanCanUse() {
+        assertTrue(site(Plug.CCS, kw = 150.0).fits(fast = true))
+        assertTrue(site(kw = 150.0).fits(fast = true))                            // plugs unknown
+        assertFalse(site(Plug.NACS, kw = 250.0).fits(fast = true))
+        assertFalse(site(Plug.CHADEMO, kw = 50.0).fits(fast = true))
+        assertFalse(site(Plug.CHADEMO, Plug.TYPE2, kw = 50.0).fits(fast = true))
+        assertTrue(site(Plug.CHADEMO, Plug.TYPE2, kw = 50.0).fits(fast = false))  // on its AC plug
+        assertFalse(site(Plug.CHADEMO, Plug.TYPE2, kw = 50.0).fits(fast = false, minKw = 50.0))
+        assertFalse(site(Plug.NACS, kw = 250.0).fits(fast = false))
+        assertTrue(site(Plug.TYPE1).fits(fast = false))
+        assertTrue(site(Plug.TYPE2, kw = 22.0).fits(fast = false, minKw = 11.0))
+        assertFalse(site(Plug.TYPE2, kw = 7.4).fits(fast = false, minKw = 11.0))
+        // broken or not for the public
+        assertFalse(site(Plug.CCS, kw = 150.0, works = false).fits(fast = true))
+        assertTrue(site(Plug.CCS, kw = 150.0, works = true, access = "customers").fits(fast = true))
+        for (a in listOf("private", "Private", "no")) assertFalse(a, site(Plug.CCS, kw = 150.0, access = a).fits(fast = true))
+    }
+
+    private fun reply(radiusKm: Double, n: Int, from: Int = 0, fast: Boolean = true): Chargers.Fetched {
+        val els = (from until from + n).joinToString(",") {
+            """{"type":"node","id":${it + 1},"lat":52.5,"lon":13.4,"tags":{"amenity":"charging_station","socket:${if (fast) "type2_combo" else "type2"}":"1"}}"""
+        }
+        val body = """{"elements":[$els]}"""
+        return Chargers.Fetched(body, radiusKm, ChargerParse.overpass(body))
+    }
+
+    @Test fun widensWhileThereAreFew() {
+        assertEquals(25.0, Chargers.nextRadius(emptyList())!!, 1e-9)
+        assertNull(Chargers.nextRadius(listOf(reply(25.0, 40))))
+        assertEquals(50.0, Chargers.nextRadius(listOf(reply(25.0, 3)))!!, 1e-9)
+        assertEquals(50.0, Chargers.nextRadius(listOf(reply(25.0, 40, fast = false)))!!, 1e-9)   // plenty, but no fast one
+        assertEquals(80.0, Chargers.nextRadius(listOf(reply(25.0, 3), reply(50.0, 5)))!!, 1e-9)
+        assertNull(Chargers.nextRadius(listOf(reply(25.0, 0), reply(50.0, 0), reply(80.0, 0))))
+    }
+
+    @Test fun narrowsWhenAReplyWasCutOff() {
+        val full = Chargers.MAX_RESULTS
+        assertTrue(reply(25.0, full).cut)
+        assertEquals(10.0, Chargers.nextRadius(listOf(reply(25.0, full)))!!, 1e-9)
+        assertEquals(5.0, Chargers.nextRadius(listOf(reply(25.0, full), reply(10.0, full)))!!, 1e-9)
+        assertNull(Chargers.nextRadius(listOf(reply(25.0, full), reply(10.0, full), reply(5.0, full))))
+        assertNull(Chargers.nextRadius(listOf(reply(25.0, full), reply(10.0, 3))))      // that one is complete
+        assertNull(Chargers.nextRadius(listOf(reply(25.0, 3), reply(50.0, full))))      // the smaller one was complete
+
+        // the smaller circle's chargers are in the list even when the big reply left them out
+        val both = Chargers.joined(listOf(reply(25.0, full), reply(10.0, 300, from = full - 100)))!!
+        assertEquals(full + 200, both.list.size)
+        assertEquals(10.0, both.radiusKm, 1e-9)
+        assertEquals(both.list.map { it.id }, ChargerParse.overpassOrNull(both.body)!!.map { it.id })   // what the cache keeps
+        assertEquals(25.0, Chargers.joined(listOf(reply(25.0, 3), reply(50.0, full)))!!.radiusKm, 1e-9)
+        assertEquals(50.0, Chargers.joined(listOf(reply(25.0, 3), reply(50.0, 9)))!!.radiusKm, 1e-9)
+        assertNull(Chargers.joined(emptyList()))
+        // the smaller circle never came: nothing is known to be complete, until the smallest was asked
+        assertEquals(0.0, Chargers.joined(listOf(reply(25.0, full)))!!.radiusKm, 1e-9)
+        assertEquals(0.0, Chargers.joined(listOf(reply(25.0, full), reply(10.0, full)))!!.radiusKm, 1e-9)
+        assertEquals(5.0, Chargers.joined(listOf(reply(25.0, full), reply(10.0, full), reply(5.0, full)))!!.radiusKm, 1e-9)
+    }
+
+    @Test fun listIsOutdatedAfterADayOrADrive() {
+        val now = 1_800_000_000_000L
+        val st = ChargersState(status = ChargersState.Status.READY, here = berlin, radiusKm = 25.0, savedAt = now - 3_600_000)
+        val north = { km: Double -> LatLon(berlin.lat + km / 111.2, berlin.lon) }
+        assertFalse(st.outdated(berlin, now))
+        assertFalse(st.outdated(north(5.0), now))
+        assertTrue(st.outdated(north(60.0), now))
+        assertTrue(st.outdated(berlin, now + 25 * 3_600_000L))
+        // a city's small circle is left sooner
+        assertTrue(st.copy(radiusKm = 5.0).outdated(north(4.0), now))
+        assertTrue(st.copy(radiusKm = 5.0).partial)
+        assertFalse(st.partial)
+        // offline with a saved list: trying again on the spot won't help, somewhere else it may
+        val off = st.copy(offline = true, savedAt = now - 5 * 86_400_000L)
+        assertFalse(off.outdated(berlin, now))
+        assertTrue(off.outdated(north(60.0), now))
+        assertFalse(ChargersState().outdated(berlin, now))
+        // nothing known to be complete (the smaller circles never came): still no new load at every question on the spot
+        val none = st.copy(radiusKm = 0.0)
+        assertTrue(none.partial)
+        assertFalse(none.outdated(north(0.8), now))
+        assertTrue(none.outdated(north(3.0), now))
+    }
+
+    @Test fun saysHowFarAroundTheCarTheListIsComplete() {
+        val st = ChargersState(status = ChargersState.Status.READY, here = berlin, center = LatLon(berlin.lat + 20 / 111.2, berlin.lon), radiusKm = 50.0)
+        assertEquals(30.0, st.completeKm(berlin), 0.1)       // the circle's middle is 20 km away
+        assertEquals(50.0, st.copy(center = null).completeKm(berlin), 0.1)
+        assertEquals(0.0, st.completeKm(LatLon(berlin.lat + 1, berlin.lon)), 1e-9)
+        assertEquals(0.0, ChargersState().completeKm(berlin), 1e-9)
+        assertFalse(ChargersState().partial)
+    }
+
+    @Test fun liveStatusIsOldAfterHalfAnHour() {
+        val now = 1_800_000_000_000L
+        assertFalse(ChargersState().live)
+        assertFalse(ChargersState().statusOld(now))
+        val st = ChargersState(liveAt = now)
+        assertTrue(st.live)
+        assertFalse(st.statusOld(now + 29 * 60_000L))
+        assertTrue(st.statusOld(now + 31 * 60_000L))
+        assertTrue(st.statusOld(now - 60_000L))              // the clock was set back
+    }
+
+    @Test fun oldLiveStatusIsNotShown() {
+        val c = site(Plug.CCS, kw = 150.0, works = false).copy(status = "Temporarily Unavailable")
+        val old = Chargers.withoutStatus(listOf(c)).single()
+        assertNull(old.status)
+        assertNull(old.operational)
+        assertEquals(c.plugs, old.plugs)
+        assertTrue(old.fits(fast = true))
     }
 
     @Test fun texts() {

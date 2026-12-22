@@ -18,9 +18,9 @@ import kotlin.math.sqrt
  * library in tests). Chargers.kt does the network, location and state on top of this.
  */
 
-/** A plug type, in the order the chips show them. [dc]: a DC fast-charging connector. */
+/** A plug type, in the order the chips show them. [dc]: a DC fast-charging connector. TESLA_AC: Tesla's destination posts. */
 enum class Plug(val label: String, val dc: Boolean) {
-    CCS("CCS", true), NACS("NACS", true), CHADEMO("CHAdeMO", true), TYPE2("Type 2", false), TYPE1("Type 1", false);
+    CCS("CCS", true), NACS("NACS", true), CHADEMO("CHAdeMO", true), TYPE2("Type 2", false), TYPE1("Type 1", false), TESLA_AC("Tesla AC", false);
 }
 
 /** A latitude/longitude in degrees. */
@@ -51,12 +51,30 @@ data class Charger(
 ) {
     val pos get() = LatLon(lat, lon)
 
-    /** A DC fast charger: 40 kW or more, or (with no kW tagged) a DC connector. */
-    val dcFast: Boolean get() = maxKw?.let { it >= 40.0 } ?: plugs.any { it.dc }
+    /** A DC fast charger: 40 kW or more, or (with no kW tagged) a DC connector. Never one with only AC plugs (43 kW Type 2). */
+    val dcFast: Boolean get() = (plugs.isEmpty() || plugs.any { it.dc }) && (maxKw?.let { it >= 40.0 } ?: plugs.any { it.dc })
+
+    /** As far as the data says: working, and open to the public. */
+    val inService: Boolean get() = operational != false && (access == null || access.lowercase() !in NOT_PUBLIC)
+
+    /**
+     * Fit for Driftwood to pick by itself for the Ocean (voice, the copilot): in service, at least [minKw], and a plug the
+     * car takes (or no plug data). With [fast], or from 40 kW, that is DC on CCS: not a NACS-only or CHAdeMO-only site.
+     */
+    fun fits(fast: Boolean, minKw: Double = 0.0): Boolean {
+        if (!inService) return false
+        if (minKw > 0 && !(maxKw?.let { it >= minKw } ?: (dcFast && minKw <= 50))) return false
+        if (fast || minKw >= 40) return dcFast && (plugs.isEmpty() || Plug.CCS in plugs)
+        return plugs.isEmpty() || plugs.any { it == Plug.CCS || it == Plug.TYPE2 || it == Plug.TYPE1 }
+    }
 
     /** Text to copy or share: the address, else the name and coordinates. */
     val addressOrCoords: String
         get() = address ?: "$name, " + String.format(Locale.US, "%.5f, %.5f", lat, lon)
+
+    private companion object {
+        val NOT_PUBLIC = setOf("private", "no", "permissive_no", "employees", "residents", "delivery")
+    }
 }
 
 /** A charger with its distance (km) and bearing (degrees from north) from the car. */
@@ -101,27 +119,31 @@ object Geo {
 
 object ChargerParse {
     private val multiplier = Regex("^\\s*\\d+\\s*[x×*]\\s*", RegexOption.IGNORE_CASE)
-    private val number = Regex("(\\d+(?:[.,]\\d+)?)\\s*(mw|kva|kw|w)?", RegexOption.IGNORE_CASE)
+    private val number = Regex("(\\d+(?:[.,]\\d+)?)\\s*(mw|kva|kw|w|v|a)?", RegexOption.IGNORE_CASE)
     /** Between listed values: ; / | or a comma followed by a space ("22 kW, 50 kW"); "7,4" is a decimal comma. */
     private val separator = Regex("[;/|]|,\\s")
 
     /**
      * A power tag as kW: "50 kW", "22kW", "7,4 kW", "2x150 kW", "50000 W", "11 kW;22 kW" (the highest), "150" (kW;
-     * a bare number over 1000 is taken as W). Null when it isn't a plausible charger power (1-1000 kW).
+     * a bare number over 1000 is taken as W). Volts and amps ("400 V 32 A") are not power, and a number without a unit
+     * counts only when it is the whole value. Null when it isn't a plausible charger power (1-1000 kW).
      */
     fun kw(value: String?): Double? {
         if (value.isNullOrBlank()) return null
         var best: Double? = null
         for (part in value.split(separator)) {
-            val m = number.find(part.replace(multiplier, "")) ?: continue
-            val v = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: continue
-            val kw = when (m.groupValues[2].lowercase()) {
-                "mw" -> v * 1000
-                "kw", "kva" -> v
-                "w" -> v / 1000
-                else -> if (v > 1000) v / 1000 else v
+            val text = part.replace(multiplier, "").trim()
+            for (m in number.findAll(text)) {
+                val v = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: continue
+                val kw = when (m.groupValues[2].lowercase()) {
+                    "mw" -> v * 1000
+                    "kw", "kva" -> v
+                    "w" -> v / 1000
+                    "v", "a" -> continue
+                    else -> if (m.value != text) continue else if (v > 1000) v / 1000 else v
+                }
+                if (kw in 1.0..1000.0) best = max(best ?: 0.0, kw)
             }
-            if (kw in 1.0..1000.0) best = max(best ?: 0.0, kw)
         }
         return best
     }
@@ -132,7 +154,8 @@ object ChargerParse {
         "chademo" -> Plug.CHADEMO
         "type2", "type2_cable", "type2_socket" -> Plug.TYPE2
         "type1", "type1_cable", "j1772" -> Plug.TYPE1
-        "nacs", "j3400", "tesla_supercharger", "tesla_destination" -> Plug.NACS
+        "nacs", "j3400", "tesla_supercharger" -> Plug.NACS
+        "tesla_destination" -> Plug.TESLA_AC    // a wall connector (11-22 kW), not a Supercharger
         else -> null
     }
 
@@ -223,6 +246,21 @@ object ChargerParse {
         if (remark.contains("error", ignoreCase = true) || remark.contains("timed out", ignoreCase = true)) return null
         if (!o.has("elements")) return null
         return runCatching { overpass(body) }.getOrNull()
+    }
+
+    /** Several Overpass replies as one: every element once. Only for replies [overpassOrNull] could read. */
+    fun joinOverpass(bodies: List<String>): String {
+        if (bodies.size == 1) return bodies[0]
+        val seen = HashSet<String>()
+        val all = JSONArray()
+        for (b in bodies) {
+            val els = JSONObject(b).optJSONArray("elements") ?: continue
+            for (i in 0 until els.length()) {
+                val e = els.optJSONObject(i) ?: continue
+                if (seen.add("${e.optString("type")}/${e.optLong("id")}")) all.put(e)
+            }
+        }
+        return JSONObject().put("elements", all).toString()
     }
 
     /** The chargers in an Open Charge Map /v3/poi reply (compact=false, verbose=false). */

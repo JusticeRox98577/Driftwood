@@ -131,9 +131,7 @@ object CorridorChargers {
     fun usable(c: Charger, minKw: Double): Boolean {
         if (!c.dcFast && !maybeDc(c)) return false
         if ((c.maxKw ?: 50.0) < minKw) return false
-        if (c.operational == false) return false
-        val access = c.access?.lowercase()
-        if (access != null && access in setOf("private", "no", "permissive_no", "employees", "residents", "delivery")) return false
+        if (!c.inService) return false
         // The Ocean charges on CCS. A NACS-only (Tesla) site without CCS can't be used without an adapter.
         if (c.plugs.isNotEmpty() && Plug.CCS !in c.plugs) return false
         return true
