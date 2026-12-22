@@ -521,7 +521,7 @@ private fun headerAction(
     Status.Live, Status.Watching -> HeaderAction(R.string.disconnect, com.justicemw.oceanlive.ui.Bad, false, onDisconnect)
     Status.Reconnecting -> HeaderAction(R.string.stop_reconnecting, com.justicemw.oceanlive.ui.Bad, false, onDisconnect)
     Status.Scanning -> HeaderAction(R.string.cancel, Dim, false, onCancelScan)
-    Status.Connecting -> null
+    Status.Connecting -> HeaderAction(R.string.cancel, Dim, false, onDisconnect)
     Status.Idle, Status.Error ->
         if (hasAdapter) HeaderAction(R.string.connect, Aqua, true, onConnectSaved)
         else HeaderAction(R.string.start_find_adapter, Aqua, true, onScan)
