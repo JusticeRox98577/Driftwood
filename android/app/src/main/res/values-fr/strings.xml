@@ -333,6 +333,10 @@
     <string name="faults_full_restart">redémarrage complet</string>
     <string name="faults_share_report">Partager le rapport</string>
     <string name="faults_share_title">Partager le rapport de défauts</string>
+    <string name="share_vin_title">Inclure le VIN ?</string>
+    <string name="share_vin_body">Toute personne qui reçoit le rapport peut le lire. Ne l\'incluez pas si vous publiez le rapport : seuls ses 4 derniers caractères y figureront.</string>
+    <string name="share_vin_without">Ne pas inclure</string>
+    <string name="share_vin_with">Inclure le VIN</string>
     <string name="faults_past_scans">Analyses précédentes</string>
     <string name="faults_none_in_scan">Aucun code de défaut dans cette analyse.</string>
     <string name="versions_title">Versions des modules</string>
@@ -794,6 +798,7 @@
     <string name="nova_demo_leave">Quitter la démo</string>
     <string name="nova_lock">Verrouiller</string>
     <string name="nova_unlock">Déverrouiller</string>
+    <string name="nova_unlock_confirm">Déverrouiller votre Ocean ?</string>
     <string name="nova_climate_on">Climatisation marche</string>
     <string name="nova_climate_off">Climatisation arrêt</string>
     <string name="nova_sent">Envoyé. La voiture l’exécute à sa prochaine connexion.</string>

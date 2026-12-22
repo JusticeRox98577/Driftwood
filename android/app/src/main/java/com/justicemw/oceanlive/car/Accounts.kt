@@ -261,10 +261,12 @@ object Accounts {
         return Result.Ok
     }
 
+    /** Signs out on this phone first, so it holds with slow or no internet; the server is told afterwards if it can be. */
     suspend fun signOut(context: Context) {
-        token?.let { call("POST", "/auth/signout", JSONObject(), it) }
-        runCatching { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }
+        val token = token
         sessionEnded(context)
+        runCatching { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }
+        token?.let { call("POST", "/auth/signout", JSONObject(), it) }
     }
 
     /**

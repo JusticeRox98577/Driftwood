@@ -417,7 +417,9 @@ object Car {
                     if (_state.value.status == Status.Scanning) {
                         // As with Location off: the next app open shouldn't connect instead of searching.
                         userStopped = true
-                        _state.update { it.copy(status = Status.Error, message = app.getString(R.string.scan_failed, code)) }
+                        // "Turn Bluetooth off and on" is no help when it's off.
+                        val text = if (transport.bluetoothOn) app.getString(R.string.scan_failed, code) else app.getString(R.string.elm_no_bluetooth)
+                        _state.update { it.copy(status = Status.Error, message = text) }
                     }
                 }
             },

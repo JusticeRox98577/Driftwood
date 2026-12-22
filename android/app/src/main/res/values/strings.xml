@@ -338,6 +338,10 @@
     <string name="faults_full_restart">full restart</string>
     <string name="faults_share_report">Share report</string>
     <string name="faults_share_title">Share fault report</string>
+    <string name="share_vin_title">Include your VIN?</string>
+    <string name="share_vin_body">Anyone who gets the report can read it. Leave the VIN out if you post the report in public: then only its last 4 characters are shown.</string>
+    <string name="share_vin_without">Leave it out</string>
+    <string name="share_vin_with">Include VIN</string>
     <string name="faults_past_scans">Past scans</string>
     <string name="faults_none_in_scan">No fault codes in this scan.</string>
     <string name="versions_title">Module versions</string>
@@ -782,6 +786,7 @@
     <string name="nova_demo_leave">Leave the demo</string>
     <string name="nova_lock">Lock</string>
     <string name="nova_unlock">Unlock</string>
+    <string name="nova_unlock_confirm">Unlock your Ocean?</string>
     <string name="nova_climate_on">Climate on</string>
     <string name="nova_climate_off">Climate off</string>
     <string name="nova_sent">Sent. The car acts on it at its next check-in.</string>

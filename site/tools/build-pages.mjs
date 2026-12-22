@@ -75,7 +75,7 @@ ${docHero("Privacy policy", "Ocean Live privacy policy", "Last updated: 15 Decem
 
     <h2 id="stored">What the app reads and stores</h2>
     <p>Through your Bluetooth OBD adapter, Ocean Live reads your car's battery data (charge, voltages, current, temperatures, cell voltages, insulation resistance), the 12V battery voltage, the odometer, the VIN and stored fault codes. It keeps your drive, charge, 12V and fault scan history, your settings and any fault code description lists you import.</p>
-    <p>All of this is stored only in the app's private storage on your device. It is removed when you delete the app. You can clear history in the app at any time: on Android, <strong>Clear history</strong> on the Trips tab deletes the saved drives, charges, 12V readings, parked battery history and fault scans; on iPhone it deletes the saved drives and charges. Files you choose to share (CSV exports, reports, fault reports) are shared only where you send them.</p>
+    <p>All of this is stored only in the app's private storage on your device. It is removed when you delete the app. You can clear history in the app at any time: on Android, <strong>Clear history</strong> on the Trips tab deletes the saved drives, charges, 12V readings, parked battery history and fault scans; on iPhone it deletes the saved drives and charges. Files you choose to share (CSV exports, reports, fault reports) are shared only where you send them. A battery or fault report can include your car's VIN; the Android app asks first, and shows only its last 4 characters if you leave it out.</p>
 
     <h2 id="permissions">Permissions</h2>
     <ul>
@@ -617,7 +617,7 @@ ${CODES.modules.map((m) => `      <li><strong>${linkModules(m.ids)}</strong>: ${
     <ul>
       <li>The car is on and in Park, your foot is on the brake, the charging cable is unplugged and the climate is off.</li>
       <li>The app checks that the car is still and almost no power flows, and stops if that changes. Messages like "The car is moving. Park it first." mean a safety check stopped it.</li>
-      <li>Restart is not offered for the brakes, steering, airbags, drive motors, gateway or battery management.</li>
+      <li>Restart is not offered for the brakes, steering, airbags, drive motors, gateway, battery management or driver assistance (its controller, camera and radars).</li>
       <li>Clearing erases the history a workshop would use, so share the report first. Clearing doesn't fix anything: codes for faults still present come back straight away. A restart is not a repair.</li>
     </ul>
     <div class="callout">

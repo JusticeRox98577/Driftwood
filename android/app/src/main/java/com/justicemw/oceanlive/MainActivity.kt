@@ -489,10 +489,10 @@ private fun App(keepScreenOn: (Boolean) -> Unit) {
                                                 BatteryScreen(
                                                     state, settings, history, parked, v12,
                                                     onOpen12v = { show12v = true },
-                                                    onShareReport = {
+                                                    onShareReport = { includeVin ->
                                                         // Built from memory and saved history only: no car requests.
                                                         val now = System.currentTimeMillis()
-                                                        val report = BatteryReports.build(context.strings(), now, state.vin, state.snapshot, settings, history, parked, pastScans)
+                                                        val report = BatteryReports.build(context.strings(), now, state.vin, state.snapshot, settings, history, parked, pastScans, includeVin = includeVin)
                                                         shareFile(R.string.report_failed) { BatteryReportPdf.share(context, report, now) }
                                                     },
                                                 )
@@ -511,8 +511,8 @@ private fun App(keepScreenOn: (Boolean) -> Unit) {
                                         // Reads state, faults and action above, so it recomputes whenever they change.
                                         blockedReason = Car.changeBlockedReason(),
                                         onScan = { Car.scanFaults() },
-                                        onShare = {
-                                            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, faultReport(context.strings(), state, faults, versions.versions))
+                                        onShare = { includeVin ->
+                                            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, faultReport(context.strings(), state, faults, versions.versions, includeVin))
                                             context.startActivity(Intent.createChooser(send, context.getString(R.string.faults_share_title)))
                                         },
                                         onClear = { Car.clearCodes(it) },
@@ -569,7 +569,7 @@ private fun headerAction(
     Status.Live, Status.Watching -> HeaderAction(R.string.disconnect, com.justicemw.oceanlive.ui.Bad, false, onDisconnect)
     Status.Reconnecting -> HeaderAction(R.string.stop_reconnecting, com.justicemw.oceanlive.ui.Bad, false, onDisconnect)
     Status.Scanning -> HeaderAction(R.string.cancel, Dim, false, onCancelScan)
-    Status.Connecting -> null
+    Status.Connecting -> HeaderAction(R.string.cancel, Dim, false, onDisconnect)
     Status.Idle, Status.Error ->
         if (hasAdapter) HeaderAction(R.string.connect, Aqua, true, onConnectSaved)
         else HeaderAction(R.string.start_find_adapter, Aqua, true, onScan)

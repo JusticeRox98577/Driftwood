@@ -138,9 +138,9 @@ Android Auto and CarPlay.
   that change anything in the car. Only with the car on and in Park, foot on the brake,
   charging cable unplugged and climate off; the app checks the car is still and almost no power
   flows, and stops if that changes. Restart is not offered for brakes, steering, airbags, drive
-  motors, gateway or battery management. Clearing erases the history a workshop would use, so
-  share the report first; codes for faults still present come back straight away. A restart is
-  not a repair.
+  motors, gateway, battery management or driver assistance (camera and radars). Clearing erases
+  the history a workshop would use, so share the report first; codes for faults still present
+  come back straight away. A restart is not a repair.
 * Messages like "The car is moving. Park it first.", "The car is charging. Unplug it first."
   or "Power is flowing into or out of the battery…" mean a safety check stopped the action.
   "Needs a security key Ocean Live doesn't have" means that module can't be changed by the app.

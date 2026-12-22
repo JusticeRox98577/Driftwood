@@ -61,7 +61,9 @@ All of this is stored only in the app's private storage on your device. It is re
 you delete the app. You can clear history in the app at any time: on Android, **Clear history**
 on the Trips tab deletes the saved drives, charges, 12V readings, parked battery history and
 fault scans; on iPhone it deletes the saved drives and charges. Files you choose to
-share (CSV exports, reports, fault reports) are shared only where you send them.
+share (CSV exports, reports, fault reports) are shared only where you send them. A battery or
+fault report can include your car's VIN; the Android app asks first, and shows only its last 4
+characters if you leave it out.
 
 ## Permissions
 

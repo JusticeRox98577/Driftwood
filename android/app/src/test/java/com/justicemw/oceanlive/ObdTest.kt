@@ -80,6 +80,14 @@ class ObdTest {
 
     @Test fun dtcRefused() = assertEquals(DtcReadResult.Refused(0x11), Dtcs.parse("7F1911", Ecus.RAC_TEST))
     @Test fun dtcSilent() = assertEquals(DtcReadResult.NoAnswer, Dtcs.parse("NO DATA", Ecus.BCM))
+    // Adapter and bus errors say nothing about the module, so the scan must be able to tell them from silence and ask again.
+    @Test fun dtcAdapterErrorsAreGarbled() {
+        for (error in listOf("STOPPED", "CAN ERROR", "BUS ERROR", "UNABLE TO CONNECT", "?")) {
+            assertEquals(error, DtcReadResult.Garbled, Dtcs.parse("$error\r\r>", Ecus.BCM))
+        }
+        assertEquals(DtcReadResult.Garbled, Dtcs.parse("013\r0:5902FFD78B11\rCAN ERROR\r\r>", Ecus.BCM))
+        assertEquals(DtcReadResult.NoAnswer, Dtcs.parse("\r\r>", Ecus.BCM))
+    }
     @Test fun failureType() = assertEquals("message missing", Dtcs.failureType("U15AD87"))
 }
 
