@@ -50,6 +50,13 @@
 
         <receiver android:name=".StopReceiver" android:exported="false" />
 
+        <!-- After an app update: carry on watching the 12V if that was on. -->
+        <receiver android:name=".UpdateReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Shares the 12V readings and graph, and battery report PDFs, with other apps. -->
         <provider
             android:name="androidx.core.content.FileProvider"

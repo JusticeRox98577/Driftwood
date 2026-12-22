@@ -234,9 +234,13 @@ fun regenTotals(history: List<HistoryEntry>): Pair<Double, Double>? {
     return drives.sumOf { it.regenKwh!! } to drives.sumOf { it.kwh }
 }
 
+/** The usable capacities [measuredCapacityKwh] is worked out from: charges that added at least 20%, without impossible values. */
+fun capacitySamplesKwh(history: List<HistoryEntry>): List<Double> =
+    history.mapNotNull { it.impliedCapacityKwh }.filter { it in 40.0..140.0 }
+
 /** Median usable capacity implied by charges that added at least 20%. */
 fun measuredCapacityKwh(history: List<HistoryEntry>): Double? {
-    val values = history.mapNotNull { it.impliedCapacityKwh }.filter { it in 40.0..140.0 }.sorted()
+    val values = capacitySamplesKwh(history).sorted()
     if (values.isEmpty()) return null
     return values[values.size / 2]
 }
