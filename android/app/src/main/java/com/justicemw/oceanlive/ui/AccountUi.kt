@@ -94,6 +94,7 @@ fun SignInScreen() {
     var code by rememberSaveable { mutableStateOf("") }
     var codeSent by rememberSaveable { mutableStateOf(false) }
     var retry by remember { mutableStateOf(0) }
+    val session by Accounts.state.collectAsState()
     val reward by PlayRewards.state.collectAsState()
 
     LaunchedEffect(retry) {
@@ -181,7 +182,7 @@ fun SignInScreen() {
                 Spacer(Modifier.height(16.dp))
                 CircularProgressIndicator(color = Aqua, strokeWidth = 2.dp, modifier = Modifier.size(22.dp).align(Alignment.CenterHorizontally))
             }
-            error?.let {
+            (error ?: session.notice)?.let {
                 Spacer(Modifier.height(12.dp))
                 Text(stringResource(it), color = Bad, fontSize = 14.sp)
             }

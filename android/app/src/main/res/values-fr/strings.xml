@@ -651,6 +651,7 @@
     <string name="account_cancelled">Connexion annulée.</string>
     <string name="account_error_network">Impossible de joindre le serveur Ocean Live. La connexion nécessite Internet une fois.</string>
     <string name="account_error_failed">Connexion impossible. Réessayez.</string>
+    <string name="account_error_not_deleted">Vous étiez déjà déconnecté, donc rien n\'a été supprimé cette fois. Pour supprimer votre compte, reconnectez-vous et ouvrez les Réglages, ou allez sur account.oceanlive.org.</string>
     <string name="account_error_no_google">Aucun compte Google sur ce téléphone. Ajoutez-en un dans les réglages Android ou connectez-vous par e-mail.</string>
     <string name="account_error_code">Ce code est incorrect.</string>
     <string name="account_error_expired">Ce code a expiré. Demandez-en un nouveau.</string>
