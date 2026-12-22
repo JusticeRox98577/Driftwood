@@ -246,6 +246,7 @@ object Car {
         _state.update { it.copy(adapterName = _settings.value.adapterName) }
         scope.launch(Dispatchers.IO) {
             _history.value = store.load()
+            OceanWidget.updateAll(app) // its range uses the consumption learned from these
             _pastScans.value = faultStore.load()
             loadDescriptions()
         }
@@ -266,7 +267,10 @@ object Car {
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 inForeground = true
-                if (_state.value.status == Status.Watching) watchPoke.trySend(Unit) else autoConnect()
+                if (_state.value.status == Status.Watching) watchPoke.trySend(Unit) else {
+                    autoConnect()
+                    resumeWatch() // when auto-connect is off; does nothing once connecting
+                }
             }
 
             override fun onStop(owner: LifecycleOwner) {
@@ -295,6 +299,34 @@ object Car {
         val granted = bluetoothPermissions().filter { it != Manifest.permission.POST_NOTIFICATIONS }
             .all { ContextCompat.checkSelfPermission(app, it) == PackageManager.PERMISSION_GRANTED }
         if (granted) connectSaved()
+    }
+
+    /** The last charge reading, kept across restarts, or null if there has never been one. */
+    val lastMark: ParkedMark? get() = parkedMark
+
+    /**
+     * Carries on watching the 12V when the app was closed while it watched (an app update, or Android needed
+     * the memory). Goes straight to watching, so only the adapter is asked and the car isn't woken. False
+     * when it wasn't watching or can't now.
+     */
+    fun resumeWatch(): Boolean {
+        val s = _settings.value
+        if (!Settings.prefs(app).getBoolean(WATCHING, false) || !V12Watch.shouldWatch(s.watch12v, userStopped)) return false
+        if (s.adapterAddress == null || _state.value.status != Status.Idle) return false
+        val allowed = bluetoothPermissions().all {
+            it == Manifest.permission.POST_NOTIFICATIONS || ContextCompat.checkSelfPermission(app, it) == PackageManager.PERMISSION_GRANTED
+        }
+        if (!allowed) return false
+        wantConnected = true
+        OceanService.start(app)
+        job = scope.launch { runSession(s.adapterAddress, firstAttempt = false, savedAdapter = true, watchFirst = true) }
+        return true
+    }
+
+    /** Watching was cut off and can't carry on by itself: tells the owner, who only has to open the app. */
+    fun reportWatchCutOff() {
+        val cutOff = Settings.prefs(app).getBoolean(WATCHING, false) && _state.value.status == Status.Idle
+        if (cutOff && _settings.value.watch12v) alerts.watchStopped()
     }
 
     fun updateSettings(change: (Settings) -> Settings) {
@@ -388,6 +420,7 @@ object Car {
         stopJob()
         wantConnected = true
         userStopped = false
+        Settings.prefs(app).edit { putBoolean(WATCHING, false) } // reading the car now, not watching
         reconnects = 0
         idleTimer.reset()
         evidence.reset()
@@ -422,12 +455,17 @@ object Car {
         transport.stopScan()
     }
 
-    private suspend fun runSession(address: String, firstAttempt: Boolean, savedAdapter: Boolean) {
+    private suspend fun runSession(address: String, firstAttempt: Boolean, savedAdapter: Boolean, watchFirst: Boolean = false) {
         var first = firstAttempt
+        var toWatch = watchFirst
         while (wantConnected) {
             // The Bluetooth link was ready; a failure after this is the adapter not answering.
             var linkUp = false
             try {
+                if (toWatch) {
+                    toWatch = false
+                    throw StopReading(app.getString(SleepPolicy.ASLEEP_MESSAGE))
+                }
                 // Still connected after watch mode, when the car woke up by itself.
                 if (!transport.connected) {
                     // With Bluetooth off a first try would only time out. Reconnects keep waiting for it.
@@ -453,7 +491,14 @@ object Car {
                 if (e is StopReading && V12Watch.shouldWatch(_settings.value.watch12v, userStopped)) {
                     // Stop talking to the car and only ask the adapter for the 12V now and then.
                     endSessions()
-                    if (!watch12v(address)) {
+                    // Kept on disk while watching, so [resumeWatch] knows when the app was closed in the middle of it.
+                    val woke = try {
+                        Settings.prefs(app).edit { putBoolean(WATCHING, true) }
+                        watch12v(address)
+                    } finally {
+                        Settings.prefs(app).edit { putBoolean(WATCHING, false) }
+                    }
+                    if (!woke) {
                         if (wantConnected) {
                             transport.disconnect()
                             rest(e.message ?: app.getString(SleepPolicy.ASLEEP_MESSAGE))
@@ -1369,5 +1414,6 @@ object Car {
     private const val PARKED_MARK = "parked_mark"
     private const val PARKED_HISTORY = "parked_history"
     private const val V12_MISSES = "v12_misses"
+    private const val WATCHING = "watching_12v"
     private const val POLL_MS = 2_000L
 }

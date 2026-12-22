@@ -65,6 +65,9 @@ class Alerts(private val context: Context) {
         }
     }
 
+    /** Watching the 12V was cut off (see [Car.reportWatchCutOff]). */
+    fun watchStopped() = notify(22, context.getString(R.string.alert_watch_stopped_title), context.getString(R.string.alert_watch_stopped_body))
+
     fun chargingStopped(entry: HistoryEntry, settings: Settings) {
         if (!settings.alertsOn || !settings.alertStop) return
         val soc = entry.socEnd?.roundToInt()

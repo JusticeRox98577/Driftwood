@@ -38,6 +38,13 @@
     <string name="share_failed">Couldn\'t make the file to share.</string>
     <string name="report_failed">Couldn\'t make the report</string>
     <string name="import_none">No fault codes found in that file. Use CSV (code,description) or JSON.</string>
+    <string name="import_failed">Couldn\'t read or save that file. Lists can be up to 8 MB.</string>
+    <string name="export_done">File saved.</string>
+    <string name="export_failed">Couldn\'t save the file. Try another place.</string>
+    <string name="bt_denied_title">Bluetooth isn\'t allowed</string>
+    <string name="bt_denied_nearby">To find and use your adapter, allow Nearby devices for Ocean Live in the phone\'s settings.</string>
+    <string name="bt_denied_location">To find your adapter, this Android version needs Location. Allow it for Ocean Live in the phone\'s settings.</string>
+    <string name="bt_denied_open">Open settings</string>
     <string name="power_label">power</string>
     <string name="power_into_battery">into the battery</string>
     <string name="power_regenerating">regenerating</string>
@@ -229,6 +236,8 @@
     <string name="alert_12v_low_body">It reads %1$s V while the car sleeps. Something may be drawing power, or the 12V battery is weak.</string>
     <string name="alert_12v_very_low_title">12V battery is very low</string>
     <string name="alert_12v_very_low_body">It reads %1$s V while the car sleeps. The Ocean may not wake up. Drive it or charge the 12V soon.</string>
+    <string name="alert_watch_stopped_title">12V watching stopped</string>
+    <string name="alert_watch_stopped_body">Your phone closed Ocean Live. Open the app to start watching again.</string>
     <string name="alert_stopped_title">Charging stopped</string>
     <string name="alert_stopped_at">Charge is at %1$d%%.</string>
     <string name="alert_stopped_added">Added %1$s kWh.</string>
@@ -240,11 +249,11 @@
     <string name="notif_watching_next">Watching 12V · next check in %1$d min</string>
     <string name="notif_reconnecting_to">Reconnecting to %1$s</string>
     <string name="auto_open_phone">Open Ocean Live on your phone to connect to the adapter.</string>
-    <string name="auto_charge">Charge %1$s</string>
+    <string name="auto_charge">Charge</string>
     <string name="auto_range">Range %1$s</string>
     <string name="auto_kwh_added">%1$s kWh added</string>
-    <string name="auto_power">Power %1$s</string>
-    <string name="auto_battery">Battery %1$s</string>
+    <string name="auto_power">Power</string>
+    <string name="auto_battery">Battery</string>
     <string name="auto_cell_spread">Cell spread %1$d mV</string>
     <string name="auto_live">Live</string>
     <string name="widget_asleep">Car asleep</string>
@@ -464,6 +473,8 @@
     <string name="report_scanned">Scanned</string>
     <string name="report_active_codes">Active codes</string>
     <string name="report_stored_codes">Stored codes</string>
+    <string name="report_modules_answered">%1$d of %2$d answered</string>
+    <string name="report_vin_unknown">not known</string>
     <string name="ecu_bms">HV battery</string>
     <string name="ecu_bcm">Body control</string>
     <string name="ecu_vcu">Vehicle control</string>

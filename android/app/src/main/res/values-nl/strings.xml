@@ -37,6 +37,13 @@
     <string name="share_failed">Kon het bestand om te delen niet maken.</string>
     <string name="report_failed">Kon het rapport niet maken</string>
     <string name="import_none">Geen storingscodes gevonden in dat bestand. Gebruik CSV (code,omschrijving) of JSON.</string>
+    <string name="import_failed">Kon dat bestand niet lezen of opslaan. Lijsten mogen tot 8 MB groot zijn.</string>
+    <string name="export_done">Bestand opgeslagen.</string>
+    <string name="export_failed">Kon het bestand niet opslaan. Probeer een andere plek.</string>
+    <string name="bt_denied_title">Bluetooth is niet toegestaan</string>
+    <string name="bt_denied_nearby">Om je adapter te vinden en te gebruiken, sta Apparaten in de buurt toe voor Ocean Live in de telefooninstellingen.</string>
+    <string name="bt_denied_location">Om je adapter te vinden heeft deze Android-versie je locatie nodig. Sta die toe voor Ocean Live in de telefooninstellingen.</string>
+    <string name="bt_denied_open">Instellingen openen</string>
     <string name="power_label">vermogen</string>
     <string name="power_into_battery">de accu in</string>
     <string name="power_regenerating">regenereren</string>
@@ -225,6 +232,8 @@
     <string name="alert_12v_low_body">Hij meet %1$s V terwijl de auto slaapt. Misschien trekt iets stroom, of de 12V-accu is zwak.</string>
     <string name="alert_12v_very_low_title">12V-accu is zeer laag</string>
     <string name="alert_12v_very_low_body">Hij meet %1$s V terwijl de auto slaapt. De Ocean wordt misschien niet wakker. Rij binnenkort of laad de 12V-accu op.</string>
+    <string name="alert_watch_stopped_title">12V-bewaking gestopt</string>
+    <string name="alert_watch_stopped_body">Je telefoon heeft Ocean Live gesloten. Open de app om weer te bewaken.</string>
     <string name="alert_stopped_title">Laden gestopt</string>
     <string name="alert_stopped_at">Lading staat op %1$d%%.</string>
     <string name="alert_stopped_added">%1$s kWh toegevoegd.</string>
@@ -235,11 +244,11 @@
     <string name="notif_watching_next">12V in de gaten · volgende controle over %1$d min</string>
     <string name="notif_reconnecting_to">Opnieuw verbinden met %1$s</string>
     <string name="auto_open_phone">Open Ocean Live op je telefoon om met de adapter te verbinden.</string>
-    <string name="auto_charge">Lading %1$s</string>
+    <string name="auto_charge">Lading</string>
     <string name="auto_range">Bereik %1$s</string>
     <string name="auto_kwh_added">%1$s kWh toegevoegd</string>
-    <string name="auto_power">Vermogen %1$s</string>
-    <string name="auto_battery">Accu %1$s</string>
+    <string name="auto_power">Vermogen</string>
+    <string name="auto_battery">Accu</string>
     <string name="auto_cell_spread">Celspreiding %1$d mV</string>
     <string name="auto_live">Live</string>
     <string name="widget_asleep">Auto slaapt</string>
@@ -458,6 +467,8 @@
     <string name="report_scanned">Gescand</string>
     <string name="report_active_codes">Actieve codes</string>
     <string name="report_stored_codes">Opgeslagen codes</string>
+    <string name="report_modules_answered">%1$d van %2$d hebben geantwoord</string>
+    <string name="report_vin_unknown">niet bekend</string>
     <string name="ecu_bms">HV-accu</string>
     <string name="ecu_bcm">Carrosseriebesturing</string>
     <string name="ecu_vcu">Voertuigbesturing</string>

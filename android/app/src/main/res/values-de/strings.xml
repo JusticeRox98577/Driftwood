@@ -37,6 +37,13 @@
     <string name="share_failed">Die Datei zum Teilen konnte nicht erstellt werden.</string>
     <string name="report_failed">Der Bericht konnte nicht erstellt werden</string>
     <string name="import_none">In der Datei wurden keine Fehlercodes gefunden. Nutze CSV (Code,Beschreibung) oder JSON.</string>
+    <string name="import_failed">Die Datei konnte nicht gelesen oder gespeichert werden. Listen können bis zu 8 MB groß sein.</string>
+    <string name="export_done">Datei gespeichert.</string>
+    <string name="export_failed">Die Datei konnte nicht gespeichert werden. Versuche einen anderen Ort.</string>
+    <string name="bt_denied_title">Bluetooth ist nicht erlaubt</string>
+    <string name="bt_denied_nearby">Um deinen Adapter zu finden und zu nutzen, erlaube Ocean Live in den Handy-Einstellungen „Geräte in der Nähe“.</string>
+    <string name="bt_denied_location">Um deinen Adapter zu finden, braucht diese Android-Version den Standort. Erlaube ihn für Ocean Live in den Handy-Einstellungen.</string>
+    <string name="bt_denied_open">Einstellungen öffnen</string>
     <string name="power_label">Leistung</string>
     <string name="power_into_battery">in die Batterie</string>
     <string name="power_regenerating">Rekuperation</string>
@@ -225,6 +232,8 @@
     <string name="alert_12v_low_body">Sie zeigt %1$s V, während das Auto schläft. Vielleicht zieht etwas Strom, oder die 12-V-Batterie ist schwach.</string>
     <string name="alert_12v_very_low_title">12-V-Batterie ist sehr schwach</string>
     <string name="alert_12v_very_low_body">Sie zeigt %1$s V, während das Auto schläft. Der Ocean wacht vielleicht nicht auf. Fahr bald oder lade die 12-V-Batterie.</string>
+    <string name="alert_watch_stopped_title">12-V-Überwachung gestoppt</string>
+    <string name="alert_watch_stopped_body">Dein Handy hat Ocean Live geschlossen. Öffne die App, um die Überwachung wieder zu starten.</string>
     <string name="alert_stopped_title">Laden gestoppt</string>
     <string name="alert_stopped_at">Ladestand %1$d %%.</string>
     <string name="alert_stopped_added">%1$s kWh geladen.</string>
@@ -235,11 +244,11 @@
     <string name="notif_watching_next">12 V im Blick · nächste Prüfung in %1$d min</string>
     <string name="notif_reconnecting_to">Verbinde neu mit %1$s</string>
     <string name="auto_open_phone">Öffne Ocean Live auf deinem Handy, um dich mit dem Adapter zu verbinden.</string>
-    <string name="auto_charge">Ladung %1$s</string>
+    <string name="auto_charge">Ladung</string>
     <string name="auto_range">Reichweite %1$s</string>
     <string name="auto_kwh_added">%1$s kWh geladen</string>
-    <string name="auto_power">Leistung %1$s</string>
-    <string name="auto_battery">Batterie %1$s</string>
+    <string name="auto_power">Leistung</string>
+    <string name="auto_battery">Batterie</string>
     <string name="auto_cell_spread">Zellabweichung %1$d mV</string>
     <string name="auto_live">Live</string>
     <string name="widget_asleep">Auto schläft</string>
@@ -458,6 +467,8 @@
     <string name="report_scanned">Gescannt</string>
     <string name="report_active_codes">Aktive Codes</string>
     <string name="report_stored_codes">Gespeicherte Codes</string>
+    <string name="report_modules_answered">%1$d von %2$d haben geantwortet</string>
+    <string name="report_vin_unknown">nicht bekannt</string>
     <string name="ecu_bms">HV-Batterie</string>
     <string name="ecu_bcm">Karosseriesteuerung</string>
     <string name="ecu_vcu">Fahrzeugsteuerung</string>

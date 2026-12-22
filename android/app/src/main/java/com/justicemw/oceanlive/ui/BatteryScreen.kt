@@ -28,6 +28,7 @@ import com.justicemw.oceanlive.car.Settings
 import com.justicemw.oceanlive.car.Status
 import com.justicemw.oceanlive.car.V12Log
 import com.justicemw.oceanlive.car.V12Sample
+import com.justicemw.oceanlive.car.capacitySamplesKwh
 import com.justicemw.oceanlive.car.measuredCapacityKwh
 import kotlin.math.roundToInt
 
@@ -48,7 +49,7 @@ fun BatteryScreen(
     Card(glow = Violet) {
         val measured = measuredCapacityKwh(history)
         val rated = settings.usableKwh
-        val samples = history.count { it.impliedCapacityKwh != null }
+        val samples = capacitySamplesKwh(history).size
         if (measured != null && rated > 0) {
             val pct = measured / rated * 100
             Row(Modifier.fillMaxWidth()) {
