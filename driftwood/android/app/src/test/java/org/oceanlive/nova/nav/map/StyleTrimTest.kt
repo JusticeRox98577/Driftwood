@@ -108,6 +108,24 @@ class StyleTrimTest {
         assertEquals(90.0, p.getJSONObject("properties").getDouble("b"), 1e-9)
     }
 
+    @Test fun coordinatesAreWrittenWithSixDecimals() {
+        for (v in listOf(0.0, 4.0, -4.0, 52.123456, -119.170001, 0.000001, -0.000001, 179.9999996, -0.5, 359.25))
+            assertEquals(String.format(java.util.Locale.US, "%.6f", v), StyleTrim.fmt(v))
+        assertEquals("0.000000", StyleTrim.fmt(-1e-9))
+    }
+
+    /** At 60 display frames a second the arrow is drawn on every second one, and always where it ends. */
+    @Test fun theArrowIsDrawnAsOftenAsTheMapIs() {
+        var last = 0L; var drawn = 0
+        for (frame in 0..60) {
+            val ms = frame * 1000L / 60
+            if (NavMap.arrowDue(last, ms, end = frame == 60)) { drawn++; last = ms }
+        }
+        assertEquals(NavMap.MAX_FPS, drawn)
+        assertTrue(NavMap.arrowDue(990, 1000, end = true))
+        assertFalse(NavMap.arrowDue(990, 1000, end = false))
+    }
+
     @Test fun poiMatchesAWordNotPartOfOne() {
         assertFalse(StyleTrim.keep(layer("poi_r1", "symbol", sl = "x")))
         assertFalse(StyleTrim.keep(layer("label-poi", "symbol", sl = "x")))
@@ -125,6 +143,10 @@ class StyleTrimTest {
         // left over by a process that died before the first frame
         assertEquals(NavMapGate.Verdict.NEW_CRASH, NavMapGate.verdict(true, 0, 5, 7, 1000))
         assertEquals(NavMapGate.Verdict.CRASHED, NavMapGate.verdict(true, 1000, 0, 7, 1000 + day - 1))
+        // the first time may be the car switched off at that moment: the map gets one more start
+        assertEquals(NavMapGate.Verdict.UNFINISHED, NavMapGate.verdict(true, 0, 5, 7, 1000, unfinishedBefore = 0))
+        assertEquals(NavMapGate.Verdict.NEW_CRASH, NavMapGate.verdict(true, 0, 5, 7, 1000, unfinishedBefore = 1))
+        assertEquals(NavMapGate.Verdict.OK, NavMapGate.verdict(true, 0, 0, 7, 1000, unfinishedBefore = 1))
         // tried again by itself a day later
         assertEquals(NavMapGate.Verdict.OK, NavMapGate.verdict(true, 1000, 0, 7, 1000 + day))
     }

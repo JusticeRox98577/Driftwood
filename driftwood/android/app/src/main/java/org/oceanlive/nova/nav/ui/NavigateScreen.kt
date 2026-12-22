@@ -35,6 +35,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -106,11 +109,11 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
     val parked = Driving.parked(vehicle)
     val inspect = LocalInspectionMode.current
 
-    // GPS once a second while this screen is open (the trip keeps its own hold)
-    if (!inspect) DisposableEffect(Unit) {
+    // GPS once a second while this screen is open and showing, not behind another app (the trip keeps its own hold)
+    if (!inspect) LifecycleStartEffect(Unit) {
         NavLocation.acquire(context, "screen")
         org.oceanlive.nova.nav.phone.PhoneTripPoll.wake()     // a trip just sent from the phone shows quickly
-        onDispose { NavLocation.release(context, "screen") }
+        onStopOrDispose { NavLocation.release(context, "screen") }
     }
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { org.oceanlive.nova.cluster.ClusterConfig.load(context) } }
 
@@ -121,16 +124,30 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
     var lastGesture by remember { mutableLongStateOf(0L) }
     // after a pan, follow again by itself 10 s later (nothing to fiddle with while driving)
     LaunchedEffect(lastGesture) { if (lastGesture != 0L) { delay(10_000); follow = true } }
+    // Recenter while not guiding: the car's area or the whole route again (counted, so each tap does it)
+    var recenter by remember { mutableIntStateOf(0) }
+    val retryMap = { NavMapGate.reset(context); mapProblem = NavMapGate.blocked(context) }
+    // the style couldn't be downloaded (no coverage and no copy on disk): tried again by itself once the internet works
+    val noStyle = mapProblem == NavMap.NO_STYLE
+    var styleTries by remember { mutableIntStateOf(0) }
+    if (noStyle) LaunchedEffect(Unit) {
+        delay(MapRetry.waitMs(styleTries++))
+        while (!withContext(Dispatchers.IO) { NavMap.online(context) }) delay(5_000)
+        mapProblem = NavMapGate.blocked(context)
+    }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val guiding = ui.phase == NavPhase.GUIDING || ui.phase == NavPhase.ARRIVED
-        val showMap = mapProblem == null && !listView
+        val showMap = mapProblem == null && !(listView && guiding)   // only a guiding trip has the list and its buttons
+        // the list / map button while guiding: also the way to try a map whose style didn't download again
+        val listShown = listView || noStyle
+        val toggleList = { if (noStyle) { listView = false; retryMap() } else listView = !listView }
         // Drive (design canvas RDrive.dc.html): on a wide screen the map fills the page and the trip sits in a panel on
         // the left (turn card, next steps, charge advice, arrival bar), with round map buttons on the right.
         val wide = maxWidth > maxHeight && maxWidth >= 760.dp
         val panelW = (maxWidth * .4f).coerceIn(340.dp, 440.dp)
         if (showMap) {
-            MapHost(ui, follow, onGesture = { follow = false; lastGesture = System.currentTimeMillis() },
+            MapHost(ui, follow, recenter, onGesture = { follow = false; lastGesture = System.currentTimeMillis() },
                 onFailed = { mapProblem = it }, Modifier.fillMaxSize().clip(org.oceanlive.nova.ui.rounded(32.dp)))
             // the credit of the style on screen: Ocean Live's own (Protomaps) or OpenFreeMap's
             val mapKind by org.oceanlive.nova.nav.map.MapStyleChoice.Session.active.collectAsState()
@@ -149,13 +166,13 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
                     Banner(ui, panel = true)
                     NextSteps(ui, parked, Modifier.weight(1f).fillMaxWidth())
                     ui.chargeCard?.let { (stop, here) -> ChargeCard(stop, here, ui) }
-                    ArrivalBar(ui, mapOk = mapProblem == null, listView = listView, onToggleList = { listView = !listView })
+                    ArrivalBar(ui, mapOk = mapProblem == null || noStyle, listView = listShown, onToggleList = toggleList)
                 } else {
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Planner(ui, parked, Modifier.fillMaxWidth())
                         if (ui.phase == NavPhase.PREVIEW || ui.phase == NavPhase.PLANNING) Preview(ui, parked)
                         else ChargersCard()
-                        if (mapProblem != null && !inspect) MapProblem(mapProblem!!) { NavMapGate.reset(context); mapProblem = NavMapGate.blocked(context) }
+                        if (mapProblem != null && !inspect) MapProblem(mapProblem!!) { retryMap() }
                     }
                 }
             }
@@ -164,8 +181,8 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
                 val open = LocalOpenTab.current
                 val tabs = org.oceanlive.nova.ui.LocalTabs.current
                 if (Tab.CHARGE in tabs) RoundMapButton("kW", "Chargers", false) { open(Tab.CHARGE) }
-                if (guiding && mapProblem == null) RoundMapButton(if (listView) "Map" else "≡", if (listView) "Show the map" else "Show the turns", false) { listView = !listView }
-                if (showMap) RoundMapButton("◎", "Recenter", true) { follow = true }
+                if (guiding && (mapProblem == null || noStyle)) RoundMapButton(if (listShown) "Map" else "≡", if (listShown) "Show the map" else "Show the turns", false) { toggleList() }
+                if (showMap) RoundMapButton("◎", "Recenter", true) { follow = true; recenter++ }
             }
         } else Column(Modifier.fillMaxSize()) {
             if (!signedIn && !guiding) {
@@ -178,11 +195,11 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
                 else Spacer(Modifier.weight(1f))
                 if (showMap) MapButtons(follow, onRecenter = { follow = true }, onList = { listView = true })
                 ui.chargeCard?.let { (stop, here) -> ChargeCard(stop, here, ui) }
-                EtaStrip(ui, mapOk = mapProblem == null, listView = listView, onToggleList = { listView = !listView })
+                EtaStrip(ui, mapOk = mapProblem == null || noStyle, listView = listShown, onToggleList = toggleList)
             } else {
                 Planner(ui, parked, Modifier.fillMaxWidth())
                 Spacer(Modifier.weight(1f))
-                if (mapProblem != null && !inspect) MapProblem(mapProblem!!) { NavMapGate.reset(context); mapProblem = NavMapGate.blocked(context) }
+                if (mapProblem != null && !inspect) MapProblem(mapProblem!!) { retryMap() }
                 if (ui.phase == NavPhase.PREVIEW || ui.phase == NavPhase.PLANNING) Preview(ui, parked)
             }
         }
@@ -193,6 +210,11 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
         // a trip from the phone started by itself: a short note with Undo, over the screen (never blocking it)
         ui.phoneNote?.let { PhoneTripNote(it, Modifier.align(Alignment.TopCenter).padding(top = if (guiding) 150.dp else 16.dp)) }
     }
+}
+
+/** Pure: how long the screen waits before it tries a map style that didn't download again, by [tries] so far. */
+internal object MapRetry {
+    fun waitMs(tries: Int): Long = (10_000L shl tries.coerceIn(0, 5)).coerceAtMost(300_000L)
 }
 
 /** "New trip from your phone" with one big Undo button, while [PhoneNote.untilMs] lasts (about 15 s). */
@@ -373,15 +395,18 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
         val inspect = LocalInspectionMode.current
         var liveGps by remember { mutableStateOf(org.oceanlive.nova.nav.GpsState.OK) }
         if (!inspect) {
-            LaunchedEffect(Unit) {
-                while (true) {
-                    liveGps = withContext(Dispatchers.IO) {
-                        // access granted meanwhile (the car's ADB at start, Android's settings): ask for updates again
-                        if (!org.oceanlive.nova.nav.NavLocation.registered && org.oceanlive.nova.nav.GpsStatus.hasPermission(context))
-                            org.oceanlive.nova.nav.NavLocation.refresh(context)
-                        org.oceanlive.nova.nav.GpsStatus.state(context)
+            val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+            LaunchedEffect(lifecycle) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {   // not behind another app
+                    while (true) {
+                        liveGps = withContext(Dispatchers.IO) {
+                            // access granted meanwhile (the car's ADB at start, Android's settings): ask for updates again
+                            if (!org.oceanlive.nova.nav.NavLocation.registered && org.oceanlive.nova.nav.GpsStatus.hasPermission(context))
+                                org.oceanlive.nova.nav.NavLocation.refresh(context)
+                            org.oceanlive.nova.nav.GpsStatus.state(context)
+                        }
+                        delay(3000)
                     }
-                    delay(3000)
                 }
             }
             org.oceanlive.nova.ui.OnResume {
@@ -867,7 +892,7 @@ private fun NavButton(text: String, on: Boolean, onClick: () -> Unit) {
  * missing library) switches the screen to the turn list via [onFailed].
  */
 @Composable
-private fun MapHost(ui: NavUi, follow: Boolean, onGesture: () -> Unit, onFailed: (String) -> Unit, modifier: Modifier) {
+private fun MapHost(ui: NavUi, follow: Boolean, recenter: Int, onGesture: () -> Unit, onFailed: (String) -> Unit, modifier: Modifier) {
     // Only one live map on the ICC: NovaApp is composed in the main screen and in the driving overlay, and the hidden
     // one is STOPPED. A stopped screen frees its map (GL surface, tiles, style) and makes a new one when it starts.
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
@@ -880,12 +905,12 @@ private fun MapHost(ui: NavUi, follow: Boolean, onGesture: () -> Unit, onFailed:
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
-    if (started) LiveMapHost(ui, follow, onGesture, onFailed, modifier)
+    if (started) LiveMapHost(ui, follow, recenter, onGesture, onFailed, modifier)
     else Box(modifier.background(NovaColors.Deep))   // the look's ground (Shell by day on Driftwood), not a black flash
 }
 
 @Composable
-private fun LiveMapHost(ui: NavUi, follow: Boolean, onGesture: () -> Unit, onFailed: (String) -> Unit, modifier: Modifier) {
+private fun LiveMapHost(ui: NavUi, follow: Boolean, recenter: Int, onGesture: () -> Unit, onFailed: (String) -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     val failed by rememberUpdatedState(onFailed)
@@ -923,9 +948,9 @@ private fun LiveMapHost(ui: NavUi, follow: Boolean, onGesture: () -> Unit, onFai
     val here by LiveMap.location.collectAsState()
     LaunchedEffect(here, guiding) {
         val h = here ?: return@LaunchedEffect
-        if (!guiding) map.showCar(h.latitude, h.longitude, if (h.hasBearing()) h.bearing.toDouble() else 0.0, 0.0, follow = false)
+        if (!guiding) map.showCar(h.latitude, h.longitude, if (h.hasBearing()) h.bearing.toDouble() else null, 0.0, follow = false)
     }
-    LaunchedEffect(ui.phase, ui.routeRev, here == null) {
+    LaunchedEffect(ui.phase, ui.routeRev, here == null, recenter) {
         if (!guiding) map.overview(ui.route, here?.latitude, here?.longitude)
     }
 }

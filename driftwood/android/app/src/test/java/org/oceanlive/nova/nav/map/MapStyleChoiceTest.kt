@@ -155,4 +155,32 @@ class MapStyleChoiceTest {
         assertTrue(s.listDue(1_000L + MapStyleChoice.Session.LIST_TTL_MS))
         assertTrue(s.listDue(500L))   // clock went back (reboot): read again
     }
+
+    @Test fun aListThatDidntComeIsNotAskedForAgainAtOnce() {
+        val s = MapStyleChoice.Session
+        s.listFailedAt = 1_000L
+        assertTrue(s.listFailedLately(1_000L))
+        assertFalse(s.listDue(1_000L + s.LIST_RETRY_MS - 1))
+        assertTrue(s.listDue(1_000L + s.LIST_RETRY_MS))
+        assertFalse(s.listFailedLately(500L))   // clock went back (reboot)
+        s.listFailedAt = 0L
+        assertTrue(s.listDue(1_000L))
+    }
+
+    @Test fun aFreshOpenFreeMapCopyWaitsForOursWhileTheServerOffersIt() {
+        val s = MapStyleChoice.Session
+        assertFalse(s.freeMapFirst(5_000L))            // nothing known yet: the server is asked first
+        s.checkedList = true; s.offersOwn = true
+        assertFalse(s.freeMapFirst(5_000L))            // ours is offered: fetched, not left for a day
+        s.listFailedAt = 5_000L
+        assertFalse(s.freeMapFirst(5_000L))
+        s.offersOwn = false
+        assertTrue(s.freeMapFirst(5_000L))
+        s.offersOwn = true
+        s.fallBack()
+        assertTrue(s.freeMapFirst(5_000L))             // ours was given up for a while
+        s.resetForTest()
+        s.listFailedAt = 5_000L
+        assertTrue(s.freeMapFirst(6_000L))             // the server doesn't answer: the copy at once
+    }
 }

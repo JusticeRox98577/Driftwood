@@ -10,11 +10,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -37,9 +39,11 @@ import java.io.File
 
 /**
  * Whether to try the vector map at all, and what happened last time. MapLibre needs OpenGL ES 3.0; a native crash
- * can't be caught, so a flag (with Nova's process id) is written before the map starts and cleared once it has drawn
- * (or closed normally): if a different Nova process finds it, the last one died in between, and the Navigate screen
- * uses the no-map guidance view and offers "Try the map again". The map is tried again by itself a day later.
+ * can't be caught, so a flag (with Nova's process id) is written before MapLibre's own code runs (making the map, then
+ * loading a style) and cleared once it has drawn (or closed normally). It isn't there while a style downloads, which can
+ * take a while and can't crash. If a different Nova process finds it, the last one died in between. Once may be the car
+ * switched off at that moment; twice in a row is the map, and the Navigate screen uses the no-map guidance view and
+ * offers "Try the map again". The map is tried again by itself a day later (then one more death turns it off again).
  * The same process finding its own flag is just the other copy of the screen (main screen and driving overlay)
  * still loading, not a crash.
  */
@@ -50,16 +54,16 @@ object NavMapGate {
         (c.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).deviceConfigurationInfo.reqGlEsVersion >= 0x30000
     }.getOrDefault(false)
 
-    enum class Verdict { OK, NO_GL, CRASHED, NEW_CRASH }
+    enum class Verdict { OK, NO_GL, CRASHED, UNFINISHED, NEW_CRASH }
 
     /**
      * Pure. [crashedAt]: when a crash was recorded (0: never); [attemptPid]: the process that started the map and
-     * hasn't seen it draw yet (0: none).
+     * hasn't seen it draw yet (0: none); [unfinishedBefore]: how many starts in a row before that one also ended early.
      */
-    fun verdict(gles: Boolean, crashedAt: Long, attemptPid: Int, myPid: Int, now: Long): Verdict = when {
+    fun verdict(gles: Boolean, crashedAt: Long, attemptPid: Int, myPid: Int, now: Long, unfinishedBefore: Int = 1): Verdict = when {
         !gles -> Verdict.NO_GL
         crashedAt > 0 && now - crashedAt in 0 until RETRY_AFTER_MS -> Verdict.CRASHED
-        attemptPid != 0 && attemptPid != myPid -> Verdict.NEW_CRASH
+        attemptPid != 0 && attemptPid != myPid -> if (unfinishedBefore > 0) Verdict.NEW_CRASH else Verdict.UNFINISHED
         else -> Verdict.OK
     }
 
@@ -67,20 +71,22 @@ object NavMapGate {
     fun blocked(c: Context): String? {
         val prefs = p(c)
         val now = System.currentTimeMillis()
-        return when (verdict(glesOk(c), prefs.getLong("crashedAt", 0L), prefs.getInt("attemptPid", 0), android.os.Process.myPid(), now)) {
+        return when (verdict(glesOk(c), prefs.getLong("crashedAt", 0L), prefs.getInt("attemptPid", 0), android.os.Process.myPid(), now, prefs.getInt("unfinished", 0))) {
             Verdict.NO_GL -> "This screen's graphics can't draw the map (needs OpenGL ES 3.0)."
             Verdict.CRASHED -> CRASH_TEXT
             Verdict.NEW_CRASH -> { prefs.edit().putLong("crashedAt", now).remove("attemptPid").apply(); CRASH_TEXT }
+            Verdict.UNFINISHED -> { prefs.edit().putInt("unfinished", 1).remove("attemptPid").apply(); null }
             Verdict.OK -> null
         }
     }
 
     /** Written at once (commit): it has to be on disk before a native crash could happen. */
     fun begin(c: Context) { p(c).edit().putInt("attemptPid", android.os.Process.myPid()).commit() }
-    fun drew(c: Context) { p(c).edit().remove("attemptPid").apply() }
-    fun closed(c: Context) = drew(c)
-    /** "Try the map again". */
-    fun reset(c: Context) { p(c).edit().clear().apply() }
+    fun drew(c: Context) { p(c).edit().remove("attemptPid").remove("unfinished").apply() }
+    /** Closed normally, or nothing of MapLibre's runs for now (the style is downloading). */
+    fun closed(c: Context) { p(c).edit().remove("attemptPid").apply() }
+    /** "Try the map again" (an unfinished start before stays counted until the map has drawn). */
+    fun reset(c: Context) { p(c).edit().remove("crashedAt").remove("attemptPid").apply() }
 
     private const val CRASH_TEXT = "The map stopped Driftwood last time, so it's off."
     const val RETRY_AFTER_MS = 24 * 3_600_000L
@@ -121,6 +127,10 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
     private var switched = false
     /** The theme asked for by the style loading or on screen (null before the first): a change reloads the style. */
     private var wantNight: Boolean? = null
+    /** The last [overview] asked for before the map was there: done as soon as it is. */
+    private var pendingView: (() -> Unit)? = null
+    /** The last [showCar], drawn again on each new style (a parked car may get no other fix for a long time). */
+    private var lastCar: (() -> Unit)? = null
 
     init {
         NavMapGate.begin(context)
@@ -129,6 +139,10 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
             .compassEnabled(false).logoEnabled(false).attributionEnabled(false)
             .textureMode(false)
             .foregroundLoadColor(MapPalette.from(tokens, MapTheme.nightNow(context)).background)
+        // where the car is, not the middle of the ocean, until the first camera move
+        org.oceanlive.nova.nav.LiveMap.location.value?.let {
+            opts.camera(CameraPosition.Builder().target(LatLng(it.latitude, it.longitude)).zoom(AREA_ZOOM).build())
+        }
         view = MapView(context, opts)
         view.onCreate(null)
         view.setMaximumFps(MAX_FPS)
@@ -156,6 +170,7 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
         })
         view.getMapAsync { m ->
             map = m
+            NavMapGate.closed(context)   // the map is made; the style may take a while to download
             m.uiSettings.apply {
                 isCompassEnabled = false; isLogoEnabled = false; isAttributionEnabled = false
                 isTiltGesturesEnabled = false; isRotateGesturesEnabled = false
@@ -165,6 +180,7 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
             m.addOnCameraMoveStartedListener { reason ->
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) onUserGesture()
             }
+            pendingView?.invoke(); pendingView = null
             loadStyle(m)
             watchTheme()
         }
@@ -175,20 +191,25 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
         styleJob = scope.launch {
             val night = withContext(Dispatchers.IO) { MapTheme.nightNow(context) }
             wantNight = night
-            val got = try { withContext(Dispatchers.IO) { styleJson(night) } } catch (e: Exception) { null }
-            if (got == null) { onFailed("The map style couldn't be downloaded."); return@launch }
+            val got = try { styleSoon(night) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }   // closed or restyled meanwhile: not a failure
+                catch (e: Exception) { null }
+            if (got == null) { onFailed(NO_STYLE); return@launch }
             // painted in the Nova look for the theme asked for (also when only the other theme's copy could be had)
             val palette = MapPalette.from(tokens, night)
             val painted = withContext(Dispatchers.Default) {
-                runCatching { StyleRecolor.recolor(got.json, palette) }.getOrDefault(got.json).let { it to StyleRecolor.routeBelow(it) }
+                runCatching { StyleRecolor.recolor(got.json, palette) }.getOrDefault(got.json)
+                    .let { it to runCatching { StyleRecolor.routeBelow(it) }.getOrNull() }
             }
             styleKind = got.kind
+            if (!drewOnce) NavMapGate.begin(context)
             m.setStyle(Style.Builder().fromJson(painted.first)) { s ->
                 style = s
                 addLayers(s, palette, painted.second)
                 drawnRev = -1; drawnRoute = null; puckLat = Double.NaN
                 MapStyleChoice.Session.loaded(got.kind)
                 pending?.invoke()
+                lastCar?.invoke()
             }
         }
     }
@@ -227,15 +248,28 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
         return true
     }
 
-    /** The device has a network that reaches the internet (Android's validated check), or we can't tell. */
-    private fun online(): Boolean = runCatching {
-        val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
-        caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-    }.getOrDefault(true)
+    private fun online(): Boolean = online(context)
 
     /** A style ready for MapLibre: its JSON, whose it is, and whether it is a dark one. */
     private class Loaded(val json: String, val kind: MapStyleChoice.Kind, val night: Boolean)
+
+    /**
+     * [styleJson], but never waited for long when there is a copy to show ([spare]): after [SPARE_AFTER_MS] the copy is
+     * used, and what still arrives (the list, a newer style) is kept for the next map.
+     */
+    private suspend fun styleSoon(night: Boolean): Loaded {
+        val job = scope.async(Dispatchers.IO) { styleJson(night) }
+        withTimeoutOrNull(SPARE_AFTER_MS) { job.join() }
+        if (!job.isCompleted) withContext(Dispatchers.IO) { spare(night) }?.let { return it }
+        return job.await()
+    }
+
+    /** A copy for [night], however old: ours first, but not while it's given up or the server doesn't offer it. */
+    private fun spare(night: Boolean): Loaded? {
+        val s = MapStyleChoice.Session
+        val ours = if (s.fellBack || s.offersOwn == false) null else read(MapStyleChoice.Kind.OCEAN_LIVE, night)
+        return ours ?: read(MapStyleChoice.Kind.OPENFREEMAP, night)
+    }
 
     /**
      * The trimmed style for [night] (or the other theme when that's all there is) and which one it is: a day-old copy
@@ -243,52 +277,63 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
      * else downloaded and trimmed, in [MapStyleChoice]'s order. The gateway's list is read first when online and
      * not read in the last [MapStyleChoice.Session.LIST_TTL_MS], so our style is picked up soon after the server
      * starts offering it, a style changed on the server (new version) is fetched on the next map, and a cached copy
-     * of ours isn't used once the list stops naming it (own tiles turned off, or a car outside their region).
+     * of ours isn't used once the list stops naming it (own tiles turned off, or a car outside their region). The list
+     * is asked for once at most, and not again for [MapStyleChoice.Session.LIST_RETRY_MS] after it didn't answer.
      */
     private suspend fun styleJson(night: Boolean): Loaded {
         val ol = MapStyleChoice.Kind.OCEAN_LIVE; val ofm = MapStyleChoice.Kind.OPENFREEMAP
         val session = MapStyleChoice.Session
-        suspend fun readList(): String? = runCatching { NavApi.styleList(context) }.getOrNull()?.also {
+        var asked = false
+        suspend fun readList(): String? {
+            asked = true
+            val got = try { NavApi.styleList(context) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { null }
+            if (got == null) { session.listFailedAt = android.os.SystemClock.elapsedRealtime(); return null }
             session.checkedList = true
-            session.offersOwn = MapStyleChoice.offersOwn(it)
-            session.versions = MapStyleChoice.versions(it)
+            session.offersOwn = MapStyleChoice.offersOwn(got)
+            session.versions = MapStyleChoice.versions(got)
             session.listReadAt = android.os.SystemClock.elapsedRealtime()
+            session.listFailedAt = 0L
+            return got
         }
+        fun failedLately() = session.listFailedLately(android.os.SystemClock.elapsedRealtime())
         var list: String? = if (session.listDue(android.os.SystemClock.elapsedRealtime()) && online()) readList() else null
         val fb = session.fellBack
         val ownKey = if (night) MapStyleChoice.DARK_KEY else MapStyleChoice.LIGHT_KEY
-        if (!fb && session.offersOwn != false && usable(ol, night, session.versions[ownKey])) return read(ol, night)
-        if (fresh(cacheFile(ofm, night)) && (fb || session.checkedList)) return read(ofm, night)
-        if (list == null) list = readList()
+        if (!fb && session.offersOwn != false && usable(ol, night, session.versions[ownKey])) read(ol, night)?.let { return it }
+        // OpenFreeMap's without asking further, unless the server offers ours (then ours is fetched below)
+        if (session.freeMapFirst(android.os.SystemClock.elapsedRealtime()) && fresh(cacheFile(ofm, night))) read(ofm, night)?.let { return it }
+        if (list == null && !asked && !failedLately()) list = readList()
         for (cand in MapStyleChoice.candidates(list, org.oceanlive.nova.route.MapGateway.baseUrl(context), session.fellBack, night)) {
-            if (usable(cand.kind, cand.night, cand.version)) return read(cand.kind, cand.night)
-            val got = runCatching { StyleTrim.trim(NavApi.fetchText(context, cand.url)) }.getOrNull()
+            if (usable(cand.kind, cand.night, cand.version)) read(cand.kind, cand.night)?.let { return it }
+            val got = try { StyleTrim.trim(NavApi.fetchText(context, cand.url)) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { null }
             if (got == null) {
                 // our style didn't download although the list names it and the internet works: OpenFreeMap for a while
                 if (cand.kind == ol && list != null && online()) session.fallBack()
                 continue
             }
-            val f = cacheFile(cand.kind, cand.night)
-            f.parentFile?.mkdirs(); f.writeText(got)
-            val vf = versionFile(f)
-            if (cand.version != null) vf.writeText(cand.version) else vf.delete()
+            // kept for next time; a full disk only means it's downloaded again
+            StyleCache.save(cacheFile(cand.kind, cand.night), got, cand.version)
             return Loaded(got, cand.kind, cand.night)
         }
         // stale is better than none (ours too after a fallback: with no OpenFreeMap copy at all, it beats no map);
         // the theme asked for first, then the other one
         val kinds = if (session.fellBack || session.offersOwn == false) listOf(ofm, ol) else listOf(ol, ofm)
-        for (n in listOf(night, !night)) for (k in kinds) if (cacheFile(k, n).exists()) return read(k, n)
+        for (n in listOf(night, !night)) for (k in kinds) read(k, n)?.let { return it }
         throw java.io.IOException("no style")
     }
 
-    private fun read(kind: MapStyleChoice.Kind, night: Boolean) = Loaded(cacheFile(kind, night).readText(), kind, night)
+    /** The copy on disk, or null when there is none (a damaged one is deleted). */
+    private fun read(kind: MapStyleChoice.Kind, night: Boolean): Loaded? =
+        StyleCache.read(cacheFile(kind, night))?.let { Loaded(it, kind, night) }
 
     /** A day-old copy whose saved version matches [version] (an unknown version keeps any copy). */
     private fun usable(kind: MapStyleChoice.Kind, night: Boolean, version: String?): Boolean {
         val f = cacheFile(kind, night)
-        if (!fresh(f)) return false
-        val stored = versionFile(f).takeIf { it.exists() }?.let { runCatching { it.readText().trim() }.getOrNull() }
-        return MapStyleChoice.cacheMatches(stored, version)
+        return fresh(f) && MapStyleChoice.cacheMatches(StyleCache.version(f), version)
     }
 
     /** The night copies keep the old file names, so the copies from before this version are still used. */
@@ -296,9 +341,6 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
         MapStyleChoice.Kind.OCEAN_LIVE -> if (night) "nav/style-oceanlive.json" else "nav/style-oceanlive-light.json"
         MapStyleChoice.Kind.OPENFREEMAP -> if (night) "nav/style.json" else "nav/style-day.json"
     })
-
-    /** The server's version of the cached copy (our styles only), beside it. */
-    private fun versionFile(f: File) = File(f.path + ".v")
 
     private fun fresh(f: File) = f.exists() && System.currentTimeMillis() - f.lastModified() < STYLE_MAX_AGE_MS
 
@@ -343,9 +385,10 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
 
     /** Moves the car arrow, and the camera when following: heading-up, car low on the screen, zoom by speed. */
     fun showCar(lat: Double, lon: Double, bearing: Double?, speedMps: Double, follow: Boolean) {
+        lastCar = { showCar(lat, lon, bearing, speedMps, follow = false) }
         val s = style ?: return
         val src = s.getSourceAs<GeoJsonSource>(CAR_SRC) ?: return
-        movePuck(src, lat, lon, bearing ?: 0.0, glide = follow)
+        movePuck(src, lat, lon, bearing ?: puckBearing, glide = follow)   // standing still, a fix has no bearing: the last one
         if (!follow) return
         val m = map ?: return
         val h = view.height.toDouble().takeIf { it > 0 } ?: return
@@ -373,20 +416,24 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
         puckAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = EASE_MS.toLong()
             interpolator = android.view.animation.LinearInterpolator()
+            var drawnMs = 0L
             addUpdateListener { a ->
                 val t = (a.animatedValue as Float).toDouble()
                 puckLat = fromLat + (lat - fromLat) * t
                 puckLon = fromLon + (lon - fromLon) * t
                 puckBearing = org.oceanlive.nova.nav.guide.NavGeo.lerpBearing(fromB, bearing, t)
+                // the map draws 30 frames a second at most: updates in between would never be seen
+                if (!arrowDue(drawnMs, a.currentPlayTime, end = t >= 1.0)) return@addUpdateListener
+                drawnMs = a.currentPlayTime
                 if (style != null) src.setGeoJson(StyleTrim.pointGeoJson(puckLat, puckLon, puckBearing))
             }
             start()
         }
     }
 
-    /** North-up view of the whole route (the preview), or the car's area when there is no route. */
+    /** North-up view of the whole route (the preview), or the car's area when there is no route; waits for the map if need be. */
     fun overview(route: NavRoute?, lat: Double?, lon: Double?) {
-        val m = map ?: return
+        val m = map ?: run { pendingView = { overview(route, lat, lon) }; return }
         if (route != null && route.size >= 2) {
             val b = LatLngBounds.Builder()
             val step = maxOf(1, route.size / 200)
@@ -395,7 +442,7 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
             if (lat != null && lon != null) b.include(LatLng(lat, lon))
             runCatching { m.easeCamera(CameraUpdateFactory.newLatLngBounds(b.build(), 120, 160, 120, 160), EASE_MS) }
         } else if (lat != null && lon != null) {
-            m.easeCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(lat, lon)).zoom(14.5).bearing(0.0).tilt(0.0).build()), EASE_MS)
+            m.easeCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(LatLng(lat, lon)).zoom(AREA_ZOOM).bearing(0.0).tilt(0.0).build()), EASE_MS)
         }
     }
 
@@ -414,6 +461,23 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
     }
 
     companion object {
+        /** [onFailed]'s reason when no style could be had (no network, nothing cached): worth another try later. */
+        const val NO_STYLE = "The map style couldn't be downloaded."
+
+        /** The device has a network that reaches the internet (Android's validated check), or we can't tell. */
+        fun online(context: Context): Boolean = runCatching {
+            val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }.getOrDefault(true)
+
+        /** Pure: whether the gliding arrow is drawn at [nowMs] (its time in the glide): at most [MAX_FPS], and always at the [end]. */
+        fun arrowDue(lastMs: Long, nowMs: Long, end: Boolean): Boolean = end || nowMs - lastMs >= 1000L / MAX_FPS
+
+        /** With a copy on disk, the newest style gets this long to arrive before the copy is shown. */
+        const val SPARE_AFTER_MS = 3_000L
+        /** The zoom of the car's area when there is no route. */
+        const val AREA_ZOOM = 14.5
         const val MAX_FPS = 30
         /** One GPS fix a second: the camera and the arrow move for the whole second, linearly. */
         const val EASE_MS = 1000
