@@ -474,7 +474,7 @@ describe("POST /copilot/tts", () => {
     }
   });
 
-  it("never logs the text", async () => {
+  it("never logs the text or the account ID", async () => {
     const a = await account();
     const m = ai();
     const log = vi.spyOn(console, "log");
@@ -483,7 +483,7 @@ describe("POST /copilot/tts", () => {
     const lines = log.mock.calls.map((c) => c.join(" "));
     log.mockRestore();
     expect(lines.some((l) => l.includes("copilot_tts"))).toBe(true);
-    expect(lines.some((l) => l.includes(secret))).toBe(false);
+    expect(lines.some((l) => l.includes(secret) || l.includes(a.id))).toBe(false);
   });
 
   it("pure helpers: text cleaning, voices, reading the model's answer", async () => {

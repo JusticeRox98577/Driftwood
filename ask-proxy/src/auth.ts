@@ -375,7 +375,8 @@ async function signIn(
 
 async function accountInfo(db: D1Database, a: Account) {
   const ids = await db.prepare("SELECT provider FROM identities WHERE account_id = ? ORDER BY created").bind(a.id).all<{ provider: string }>();
-  // A balance that can't be read is left out (the apps keep the one they have) rather than shown as 0.
+  // A balance that can't be read is left out rather than shown as 0: the iPhone app keeps the one it has, the Android
+  // app shows none until the next refresh.
   const [balanceCents, badges] = await Promise.all([balanceOf(db, a.id).catch(() => undefined), badgesOf(db, a.id)]);
   return { id: a.id, email: a.email, name: a.name, created: a.created, providers: ids.results.map((r) => r.provider), balanceCents, badges };
 }
@@ -525,8 +526,10 @@ function emailsDaily(env: AuthEnv): number {
 /**
  * Checks a code. Every try is counted in one statement before the code is compared, so tries at the same moment can't
  * share a count. The device that asked for the code (it sends back the `request` ID) has CODE_ATTEMPTS tries of its
- * own. Tries without that ID (older app builds, or a stranger) are counted per network, CODE_ATTEMPTS each, and
- * CODE_STRANGER_ATTEMPTS over all: a stranger who types an owner's address can't use up the owner's tries.
+ * own, which nobody else can use up. Tries without that ID (every app build of December 2026, or a stranger) are
+ * counted per network, CODE_ATTEMPTS each, and CODE_STRANGER_ATTEMPTS over all: for those apps a stranger with one
+ * connection can't use up the owner's tries, one with many networks still can. A network here is an IPv4 address or an
+ * IPv6 /48 (networksOf), as one customer can have a whole /48.
  */
 async function emailVerify(request: Request, env: AuthEnv, body: Record<string, unknown>, device: string | null, days: number, create = true) {
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -535,7 +538,7 @@ async function emailVerify(request: Request, env: AuthEnv, body: Record<string, 
   const db = env.LOG_DB!;
   const now = new Date().toISOString();
   const { day, dayEnds, hour, hourEnds } = periods(Date.now());
-  const net = await networkHash(env, clientNetwork(request));
+  const net = await networkHash(env, networksOf(request).site);
 
   // Counted for the wrong codes only: given back when the code is right.
   const tries: (Add & { limit: number })[] = [{ key: `e:vf:${net}:${hour}`, n: 1, expires: hourEnds, limit: WRONG_CODES_PER_NETWORK }];
@@ -556,13 +559,15 @@ async function emailVerify(request: Request, env: AuthEnv, body: Record<string, 
       .first<{ code_hash: string; request_hash: string | null }>();
     // Unknown address, expired, or the asking device has used up its tries.
     if (!pending || (asked && pending.request_hash === asked)) return expired();
-    const key = `e:vs:${(await sha256Hex(`${net}|${email}|${pending.code_hash}`)).slice(0, 24)}`;
-    if (!(await countWithin(db, [{ key, n: 1, expires: dayEnds, limit: CODE_ATTEMPTS }]))) return expired();
+    const own = { key: `e:vs:${(await sha256Hex(`${net}|${email}|${pending.code_hash}`)).slice(0, 24)}`, n: 1, expires: dayEnds, limit: CODE_ATTEMPTS };
+    if (!(await countWithin(db, [own]))) return expired();
     row = await db
       .prepare("UPDATE email_codes SET strangers = strangers + 1 WHERE email = ? AND code_hash = ? AND expires > ? AND strangers < ? RETURNING code_hash")
       .bind(email, pending.code_hash, now, CODE_STRANGER_ATTEMPTS)
       .first<{ code_hash: string }>();
     if (!row) return expired();
+    // Given back, too, when the code is right: the review code is the same all day, and so is its count.
+    tries.push(own);
   }
 
   // The review code never changes, so wrong guesses at it add up across starts: after REVIEW_FAILS in a day
@@ -629,8 +634,10 @@ const APPLE_KEYS = "https://appleid.apple.com/auth/keys";
 export const GOOGLE_KEYS = "https://www.googleapis.com/oauth2/v3/certs";
 export const GOOGLE_ISSUERS = ["https://accounts.google.com", "accounts.google.com"];
 const keyCache = new Map<string, { at: number; keys: JsonWebKey[] }>();
-/** Fetches under way (shared by requests at the same moment) and when each URL was last tried. */
-const keyFetches = new Map<string, Promise<JsonWebKey[]>>();
+/**
+ * When each URL was last tried. The download itself is never shared between requests: it ends with the request that
+ * started it (a phone that loses its signal), and everyone waiting for it would wait for nothing.
+ */
 const keyTried = new Map<string, number>();
 /** A token can name any key ID, so an unknown one makes this server ask Apple or Google again at most this often. */
 const KEY_REFRESH_MS = 60_000;
@@ -646,14 +653,9 @@ async function jwks(url: string, refresh = false, fetcher?: typeof fetch): Promi
   const hit = keyCache.get(url);
   if (hit && !refresh && Date.now() - hit.at < 3_600_000) return hit.keys;
   if (hit && Date.now() - (keyTried.get(url) ?? 0) < KEY_REFRESH_MS) return hit.keys;
-  let running = keyFetches.get(url);
-  if (!running) {
-    keyTried.set(url, Date.now());
-    running = fetchKeys(url).finally(() => keyFetches.delete(url));
-    keyFetches.set(url, running);
-  }
+  keyTried.set(url, Date.now());
   try {
-    return await running;
+    return await fetchKeys(url);
   } catch {
     // Keep using keys we already have rather than failing every sign-in while the provider is down.
     if (hit) return hit.keys;
@@ -791,6 +793,11 @@ export function clientNetwork(request: Request): string {
 /** How the smart place search (places.ts) names an account in its counters and its log line: a salted hash, never the ID. */
 export async function placesAccount(env: AuthEnv, accountId: string): Promise<string> {
   return (await sha256Hex(`${env.IP_SALT ?? ""}|places|${accountId}`)).slice(0, 24);
+}
+
+/** How the voice (stt.ts, tts.ts) and driver profile (profiles.ts) log lines name an account: a salted hash, never the ID. */
+export async function logAccount(env: AuthEnv, accountId: string): Promise<string> {
+  return (await sha256Hex(`${env.IP_SALT ?? ""}|log|${accountId}`)).slice(0, 24);
 }
 
 export async function sha256Hex(s: string): Promise<string> {

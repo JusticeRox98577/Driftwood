@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import worker from "../src/index";
 import { cleanupList, confirm, continueCampaign, ipNetwork, subscribe } from "../src/list";
+import { type ListLang, confirmEmail } from "../src/list-email";
 import { newId, sha256hex } from "../src/util";
 
 const ORIGIN = "https://mail.oceanlive.org";
@@ -205,9 +206,9 @@ describe("subscribe", () => {
     expect(en.calls[0].body.text).toContain("If you didn't ask for this, ignore this email and you won't hear from us.");
   });
 
-  it("answers 503 without a Resend key; a failing Resend keeps nothing and the next sign-ups get 502", async () => {
+  it("answers 503 without a Resend key; a Resend that refuses keeps nothing and the next sign-ups get 502", async () => {
     expect((await signUp({ ...env, RESEND_API_KEY: undefined, RESEND_FETCH: undefined }, "x@example.com")).status).toBe(503);
-    const r = fakeResend(() => Response.json({ name: "application_error", message: "boom" }, { status: 500 }));
+    const r = fakeResend(() => Response.json({ name: "invalid_api_key", message: "boom" }, { status: 403 }));
     // The email goes out after the answer, so the first one can't say it failed.
     expect((await signUp(envWith(r.fn), "y@example.com")).status).toBe(200);
     expect((await signUp(envWith(r.fn), "z@example.com")).status).toBe(502);
@@ -265,11 +266,48 @@ describe("subscribe", () => {
 
   it("sends one confirmation when the same address signs up twice at the same moment", async () => {
     const r = fakeResend();
-    const e = envWith(r.fn);
-    await Promise.all([signUp(e, "twice@example.com"), signUp(e, "twice@example.com"), signUp(e, "twice@example.com")]);
+    // The second sign-up arrives while Resend is still busy with the first.
+    let first = true;
+    const e: Env = envWith(async (...a: Parameters<typeof fetch>) => {
+      if (first) {
+        first = false;
+        expect((await signUp(e, "twice@example.com")).status).toBe(200);
+      }
+      return r.fn(...a);
+    });
+    expect((await signUp(e, "twice@example.com")).status).toBe(200);
+    expect(first).toBe(false);
     expect(r.calls).toHaveLength(1);
     const row = await env.DB.prepare("SELECT confirm_hash, confirm_sends FROM list_subscribers").first();
     expect(row).toEqual({ confirm_hash: await sha256hex(tokenFrom(r.calls[0])), confirm_sends: 1 });
+  });
+
+  it("a link in an email that may have gone out keeps working after a server error", async () => {
+    const r = fakeResend(() => Response.json({ message: "Gateway timeout" }, { status: 504 }));
+    const e = envWith(r.fn);
+    await signUp(e, "gateway@example.com");
+    expect((await postJson(e, "/api/list/confirm", { token: tokenFrom(r.calls[0]) })).status).toBe(200);
+  });
+
+  it("says until when the link really works, in every language", async () => {
+    const until = Date.UTC(2026, 11, 24, 14, 5);
+    const lines = {
+      en: "The link works until 24 December 2026, 14:05 UTC.",
+      de: "Der Link gilt bis zum 24. Dezember 2026, 14:05 Uhr UTC.",
+      fr: "Le lien est valable jusqu'au 24 décembre 2026, 14:05 UTC.",
+      es: "El enlace sirve hasta el 24 de diciembre de 2026, 14:05 UTC.",
+      nl: "De link werkt tot 24 december 2026, 14:05 uur UTC.",
+    };
+    for (const [lang, line] of Object.entries(lines)) expect(confirmEmail(lang as ListLang, "https://x.example/#t=1", "https://oceanlive.org", until).text).toContain(line);
+
+    // A repeated sign-up shares the end of the first one.
+    const r = fakeResend();
+    const t0 = Date.UTC(2026, 11, 17, 14, 5);
+    const at = (now: number) =>
+      subscribe(new Request(`${ORIGIN}/api/list/subscribe`, { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": freshIp() }, body: JSON.stringify({ email: "until@example.com" }) }), envWith(r.fn), now);
+    await at(t0);
+    await at(t0 + 6 * DAY);
+    expect(r.calls.map((c) => c.body.text.includes(lines.en) && c.body.html.includes(lines.en))).toEqual([true, true]);
   });
 
   it("a new link that Resend refuses leaves the old one working", async () => {
@@ -701,6 +739,22 @@ describe("campaigns", () => {
     expect(r.calls[2].body).toHaveLength(3);
     const got = r.calls.slice(1).flatMap((c) => c.body.map((m: { to: string[] }) => m.to[0]));
     expect(new Set(got).size).toBe(5);
+  });
+
+  it("keeps the key of a chunk that may have gone out when the retry is over the limit", async () => {
+    const r = fakeResend((_c, n) => {
+      if (n === 1) throw new Error("timed out");
+      return n === 2 ? Response.json({ name: "rate_limit_exceeded", message: "Too many" }, { status: 429 }) : undefined;
+    });
+    const e = envWith(r.fn);
+    const h = await signedIn(e);
+    await seed(3);
+    const first = (await (await postJson(e, "/api/list/campaigns", { subject: "News", text: "Hello" }, h)).json()) as any;
+    expect(await (await continueCampaign(e, first.campaign.id)).json()).toMatchObject({ limitReached: true, paused: true });
+    expect(await (await continueCampaign(e, first.campaign.id)).json()).toMatchObject({ campaign: { status: "done", sent: 3 } });
+    expect(r.calls).toHaveLength(3);
+    expect(new Set(r.calls.map((c) => c.headers["Idempotency-Key"])).size).toBe(1);
+    expect(r.calls[2].body).toEqual(r.calls[0].body);
   });
 
   it("puts a refused chunk back, so the next one can be another size", async () => {

@@ -20,9 +20,9 @@
  *
  * Cache: the same (voice, text) gives the same audio, so a short reply's MP3 is kept in the Workers Cache API for 30
  * days, keyed by the SHA-256 of model, voice and text (never the text itself). "Okay.", "Opening Media." and friends
- * cost nothing after the first time. Only short texts are kept (TTS_CACHE_MAX_CHARS or fewer, the fixed replies),
- * unless the request says otherwise: "cache": true keeps a longer fixed reply, "cache": false keeps nothing. So a
- * one-off copilot answer is not stored as audio. A cache hit still counts against the account's and the network's
+ * cost nothing after the first time. Only short texts are kept (TTS_CACHE_MAX_CHARS or fewer), unless the request says
+ * otherwise: "cache": true keeps a longer fixed reply, "cache": false keeps nothing. The length alone decides, so the
+ * audio of a short one-off copilot answer is kept too (PRIVACY.md says so). A cache hit still counts against the account's and the network's
  * daily requests, not the month's characters.
  *
  * Limits, counted atomically in D1 (copilot_counters, as stt.ts): COPILOT_TTS_DAILY requests per account per UTC day
@@ -33,9 +33,9 @@
  * and is billed). A request refused for a daily limit counts nowhere.
  *
  * Privacy: the text is never stored in D1 or logged; only the audio of short replies sits in the cache, under a hash.
- * One log line per request: the account ID, the text's length, cache hit, miss or off, the model's time and the status.
+ * One log line per request: a hash of the account ID, the text's length, cache hit, miss or off, the model's time and the status.
  */
-import { bearer, clientNetwork, sessionAccount, sha256Hex } from "./auth";
+import { bearer, clientNetwork, logAccount, sessionAccount, sha256Hex } from "./auth";
 import { COUNTER_SQL, countAll, settleCounters } from "./counters";
 import { intVar, type Env } from "./index";
 
@@ -199,7 +199,7 @@ export async function ttsBytes(
   return null;
 }
 
-/** The only log line: account, text length, cache, server time, status. Never the text, IP or voice. */
+/** The only log line: account (hashed), text length, cache, server time, status. Never the text, IP or voice. */
 function logLine(
   account: string | null,
   chars: number,
@@ -239,7 +239,7 @@ export async function handleTts(
   // Accounts only (the body is not read before the account is known).
   const account = await sessionAccount(request, env, bearer(request));
   if (!account) return done(json({ error: "signin_required" }, 401));
-  accountId = account.id;
+  accountId = await logAccount(env, account.id);
   const limited = (reason: string) =>
     json({ error: "rate_limited", reason }, 429);
   const allow = (env.COPILOT_ACCOUNTS ?? "")

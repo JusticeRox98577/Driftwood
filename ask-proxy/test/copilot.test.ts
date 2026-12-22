@@ -357,6 +357,18 @@ describe("POST /copilot", () => {
 
 
 describe("POST /copilot: replay, session binding and cost limits", () => {
+  it("logs nothing for an account deleted while its question was being answered", async () => {
+    const a = await account();
+    const c = claude(answer("Yes."));
+    const slow = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      expect((await server()(`${API}/account`, { method: "DELETE", headers: a.auth })).status).toBe(200);
+      return c.fetch(url, init);
+    }) as typeof fetch;
+    expect((await send(server({ ANTHROPIC_FETCH: slow }), a.auth)).status).toBe(200);
+    const left = await db().prepare("SELECT COUNT(*) AS n FROM copilot_log WHERE account_id = ?").bind(a.id).first<{ n: number }>();
+    expect(left!.n).toBe(0);
+  });
+
   it("a state is single-use: replaying a round is refused without calling Claude", async () => {
     const a = await account();
     const c0 = claude(tools(toolCall("get_battery")));

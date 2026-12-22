@@ -104,7 +104,9 @@ let timer = 0;
 async function refresh() {
   clearTimeout(timer);
   try {
-    const res = await fetch("/api/status", { headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    // Older browsers have no AbortSignal.timeout: they load the page without a time limit.
+    const signal = AbortSignal.timeout ? AbortSignal.timeout(TIMEOUT_MS) : undefined;
+    const res = await fetch("/api/status", { headers: { Accept: "application/json" }, cache: "no-store", signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     draw(data);

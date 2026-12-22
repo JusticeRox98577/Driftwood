@@ -25,10 +25,10 @@
  * request is refused or the call fails outright; after a timeout or a malformed reply they stay counted, since the
  * model ran (or is still running) and is billed.
  *
- * Privacy: the audio and the text are never stored or logged. One log line per request (console, Workers Logs): the
- * account ID, the audio's duration, the model's time and the status. Nothing else (no IP, device, language or text).
+ * Privacy: the audio and the text are never stored or logged. One log line per request (console, Workers Logs): a hash of
+ * the account ID, the audio's duration, the model's time and the status. Nothing else (no IP, device, language or text).
  */
-import { bearer, clientNetwork, sessionAccount, sha256Hex } from "./auth";
+import { bearer, clientNetwork, logAccount, sessionAccount, sha256Hex } from "./auth";
 import { COUNTER_SQL, settleCounters } from "./counters";
 import { intVar, type Env } from "./index";
 
@@ -193,7 +193,7 @@ function json(data: unknown, status = 200): Response {
 /** Account counter key prefix (deleted with the account, see auth.ts). */
 export const sttCounterKeys = (account: string) => [`s:a:${account}:`];
 
-/** The only log line: account, duration, server time, status. Never audio, text, IP or device. */
+/** The only log line: account (hashed), duration, server time, status. Never audio, text, IP or device. */
 function logLine(account: string | null, seconds: number, ms: number, status: number) {
   console.log(JSON.stringify({ event: "copilot_stt", account, seconds: Math.round(seconds * 100) / 100, ms, status }));
 }
@@ -219,7 +219,7 @@ export async function handleStt(request: Request, env: Env, ctx: ExecutionContex
   // Accounts only, like /copilot (the body is not read before the account is known).
   const account = await sessionAccount(request, env, bearer(request));
   if (!account) return done(json({ error: "signin_required" }, 401));
-  accountId = account.id;
+  accountId = await logAccount(env, account.id);
   const limited = (reason: string) => json({ error: "rate_limited", reason }, 429);
   const allow = (env.COPILOT_ACCOUNTS ?? "")
     .split(",")

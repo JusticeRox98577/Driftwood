@@ -1,6 +1,6 @@
 /** Reading, listing and moving messages. Everything is scoped to the signed-in mailbox. */
 import type { Env, Session } from "./env";
-import { bodyCsp, bodyDocument, EMBEDDABLE_IMAGE, sanitizeHtml } from "./sanitize";
+import { bodyCsp, bodyDocument, cidReferences, EMBEDDABLE_IMAGE, sanitizeHtml } from "./sanitize";
 import { fail, htmlToText, json, toBase64 } from "./util";
 
 const FOLDERS = new Set(["inbox", "sent", "trash"]);
@@ -148,7 +148,7 @@ export async function readMessage(env: Env, session: Session, id: string): Promi
       console.error("sanitizer failed", id, e instanceof Error ? e.message : e);
     }
     // No text part: replies and forwards quote the words of the HTML.
-    if (!text.trim()) quote = htmlToText(html);
+    if (!text.trim()) quote = htmlToText(html, undefined, true);
   }
   if (!m.seen) await env.DB.prepare("UPDATE messages SET seen = 1 WHERE id = ?1").bind(id).run();
   return json({
@@ -183,9 +183,11 @@ export async function messageBody(url: URL, env: Env, session: Session, id: stri
   )
     .bind(id)
     .all<AttachmentRow>();
+  // The same rule and order as writeInbound() in receive.ts: what isn't shown here is listed as an attachment.
+  const shown = cidReferences(html);
   let budget = MAX_INLINE_BYTES;
   for (const a of inline) {
-    if (a.size > budget || !EMBEDDABLE_IMAGE.test(a.content_type)) continue;
+    if (!shown.has(a.content_id) || a.size > budget || !EMBEDDABLE_IMAGE.test(a.content_type)) continue;
     const obj = await env.STORE.get(a.r2_key);
     if (!obj) continue;
     budget -= a.size;

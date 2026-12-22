@@ -301,7 +301,10 @@ describe("/nova/profile", () => {
       const mine = lines.filter((l) => l.includes("nova_profile"));
       expect(mine).toHaveLength(3);
       expect(Object.keys(JSON.parse(mine[0])).sort()).toEqual(["account", "bytes", "event", "method", "status", "version"]);
-      for (const l of lines) expect(l).not.toContain(secret);
+      for (const l of lines) {
+        expect(l).not.toContain(secret);
+        expect(l).not.toContain(a.id);
+      }
     } finally {
       log.mockRestore();
       err.mockRestore();

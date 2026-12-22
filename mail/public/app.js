@@ -659,8 +659,9 @@ $("#compose-form").addEventListener("submit", async (e) => {
     err.textContent = ex.status === 0
       ? "The connection dropped, so it may have been sent. Press Send again: unchanged, it won't be delivered twice."
       : ex.message;
-    // Refused for certain: the next try is a new one. After an unclear answer the id stays the same.
-    if (ex.status && ex.status !== 401 && ex.status !== 500 && !ex.body?.maybeSent) draft.id = randomId();
+    // Refused for certain, by our own server's word: the next try is a new one. After an unclear answer (an error page
+    // from something in between has no `error`) the id stays the same.
+    if (ex.body?.error && ex.status && ex.status !== 401 && ex.status !== 500 && !ex.body.maybeSent) draft.id = randomId();
     if (ex.body?.field === "to") $("#c-to").focus();
     else if (compose.open) $("#send-btn").focus();
   }

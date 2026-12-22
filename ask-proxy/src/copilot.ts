@@ -824,14 +824,15 @@ interface RoundLog {
   micros: number;
 }
 
-/** One row per round in copilot_log. Best effort: never fails the request. */
+/** One row per round in copilot_log, none for an account that was deleted meanwhile. Best effort: never fails the request. */
 async function logRound(env: Env, request: Request, body: CopilotBody, account: Account, r: RoundLog): Promise<void> {
   if (!env.LOG_DB) return;
   const last = body.turns[body.turns.length - 1];
   const followUp = last && last.content[0].type === "text" ? String(last.content[0].text).trim() : null;
   try {
     await env.LOG_DB.prepare(
-      "INSERT INTO copilot_log (ts, conv_id, round, device, account_id, lang, nova_version, question, follow_up, tools, answer_chars, stop_reason, cost_micros, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO copilot_log (ts, conv_id, round, device, account_id, lang, nova_version, question, follow_up, tools, answer_chars, stop_reason, cost_micros, model) " +
+        "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)",
     )
       .bind(
         new Date().toISOString(),
@@ -848,6 +849,7 @@ async function logRound(env: Env, request: Request, body: CopilotBody, account: 
         r.stop,
         r.micros,
         MODEL,
+        account.id,
       )
       .run();
   } catch {

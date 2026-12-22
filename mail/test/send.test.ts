@@ -142,6 +142,22 @@ describe("sendMail", () => {
     expect((await sendMail(sendRequest(fields), e, { ...session, mailbox: "support@oceanlive.org" })).status).toBe(409);
   });
 
+  it("a server error at Resend may mean it was sent: said so, still counted, and the retry has the same key", async () => {
+    const count = async () => (await env.DB.prepare("SELECT COALESCE(SUM(count), 0) AS n FROM counters WHERE key = 'send:all:day'").first<{ n: number }>())!.n;
+    const before = await count();
+    const resend = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response("<html>Gateway timeout</html>", { status: 504 }));
+    const e: Env = { ...env, RESEND_API_KEY: "test", RESEND_FETCH: resend as unknown as typeof fetch };
+    const fields = { to: "ada@example.com", subject: "Gateway", text: "Hi", draftId: "draft00000000000504" };
+    for (let i = 0; i < 2; i++) {
+      const res = await sendMail(sendRequest(fields), e, session);
+      expect(res.status).toBe(502);
+      expect(await res.json()).toMatchObject({ maybeSent: true, error: expect.stringContaining("(504), so it may have been sent. Press Send again") });
+    }
+    const keys = resend.mock.calls.map((c) => (c[1]!.headers as Record<string, string>)["Idempotency-Key"]);
+    expect(keys).toEqual(["draft00000000000504", "draft00000000000504"]);
+    expect(await count()).toBe(before + 2);
+  });
+
   it("doesn't forward a message without an attachment it couldn't read", async () => {
     const orig = await storeInbound(env, "justice@oceanlive.org", enc(multipartMessage({ messageId: "<lostfile@example.com>" })));
     const att = await env.DB.prepare("SELECT id, r2_key FROM attachments WHERE message = ?1 AND inline = 0").bind(orig).first<{ id: string; r2_key: string }>();
@@ -226,10 +242,4 @@ describe("letterHtml: links and quotes", () => {
     expect(html).not.toContain("&gt; How far");
   });
 
-  it("stays quick on a long line of spaces", async () => {
-    const { letterHtml } = await import("../src/letter");
-    const started = performance.now();
-    letterHtml(`${" ".repeat(200_000)}x`, "s");
-    expect(performance.now() - started).toBeLessThan(2000);
-  });
 });

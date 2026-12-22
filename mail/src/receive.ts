@@ -143,6 +143,8 @@ async function writeInbound(env: Env, mailbox: string, id: string, raw: Uint8Arr
   const stmts: D1PreparedStatement[] = [];
   const files: { key: string; bytes: Uint8Array; contentType: string }[] = [];
   let visibleAttachments = 0;
+  // What is left for pictures in the body: the same rule and order as messageBody().
+  let inlineRoom = MAX_INLINE_BYTES;
   for (const [i, att] of email.attachments.entries()) {
     const key = `${prefix}/a/${i}`;
     const bytes = attachmentBytes(att.content);
@@ -151,9 +153,10 @@ async function writeInbound(env: Env, mailbox: string, id: string, raw: Uint8Arr
     files.push({ key, bytes, contentType });
     const cid = oneLine(att.contentId ?? "", 500).replace(/^<|>$/g, "").toLowerCase();
     // Inline means the body shows it. Anything else with a Content-ID (a PDF from Apple Mail, a picture the HTML
-    // never uses) is listed as an attachment, or nobody would ever see it.
-    const inline = cid && shown.has(cid) && EMBEDDABLE_IMAGE.test(contentType) && size <= MAX_INLINE_BYTES ? 1 : 0;
-    if (!inline) visibleAttachments++;
+    // never uses, one that no longer fits) is listed as an attachment, or nobody would ever see it.
+    const inline = cid && shown.has(cid) && EMBEDDABLE_IMAGE.test(contentType) && size <= inlineRoom ? 1 : 0;
+    if (inline) inlineRoom -= size;
+    else visibleAttachments++;
     stmts.push(
       env.DB.prepare(
         `INSERT INTO attachments (id, message, idx, filename, content_type, size, content_id, inline, r2_key)

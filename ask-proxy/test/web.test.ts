@@ -513,6 +513,58 @@ describe("a question's budget", () => {
     expect(((await res.json()) as { answer: string }).answer).toBe("B208896 is usually the 12 V battery.");
   });
 
+  it("what Claude writes before a tool isn't the answer when the tool takes the rest of the time", async () => {
+    let t = 1_000_000;
+    const a = await account(100);
+    const repo = `ocean-test/slow-${uniq()}`;
+    const c = claude(
+      {
+        content: [
+          { type: "text", text: "Let me check GitHub for that.", citations: null },
+          { type: "tool_use", id: "toolu_slow", name: "ocean_live_github", input: { action: "releases", repo } },
+        ],
+        stop_reason: "tool_use",
+      },
+      text("The fix is in 3.5."),
+    );
+    const slow = (step: number, answer: typeof fetch) =>
+      (async (url: RequestInfo | URL, init?: RequestInit) => {
+        t += step;
+        return answer(url, init);
+      }) as typeof fetch;
+    const vars = (gh: number) => ({
+      ANTHROPIC_FETCH: slow(44_000, c.fetch),
+      GITHUB_REPOS: repo,
+      GITHUB_FETCH: slow(gh, (async () => Response.json({ default_branch: "main", private: false, visibility: "public" })) as unknown as typeof fetch),
+      ASK_NOW: () => t,
+      DEVICE_DAILY_LIMIT: "0",
+    });
+    const res = await ask(server(vars(LAST_CALL_DEADLINE_MS)), { auth: a.auth });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: "no_answer" });
+    expect(c.requests).toHaveLength(1);
+    const cents = await db().prepare("SELECT cents FROM balances WHERE account_id = ?").bind(a.id).first<{ cents: number }>();
+    expect(cents!.cents).toBe(100);
+  });
+
+  it("GitHub lookups stop early enough for the call that writes the answer", async () => {
+    const start = Date.now();
+    const repo = `ocean-test/early-${uniq()}`;
+    const c = claude({ content: [{ type: "tool_use", id: "toolu_early", name: "ocean_live_github", input: { action: "releases", repo } }], stop_reason: "tool_use" }, text("ok"));
+    // The first call ends 2 seconds before the last one must start: no time for GitHub.
+    let late = 0;
+    const claudeFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      late = LAST_CALL_DEADLINE_MS - 2_000;
+      return c.fetch(url, init);
+    }) as typeof fetch;
+    const gh = vi.fn(async () => Response.json({ default_branch: "main", private: false, visibility: "public" }));
+    const res = await ask(server({ ANTHROPIC_FETCH: claudeFetch, GITHUB_REPOS: repo, GITHUB_FETCH: gh as unknown as typeof fetch, ASK_NOW: () => start + late }));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { answer: string }).answer).toBe("ok");
+    expect(gh).not.toHaveBeenCalled();
+    expect(c.requests[1].tool_choice).toEqual({ type: "none" });
+  });
+
   it("reserves what a question may cost before Claude is asked, and settles it to the real cost after", async () => {
     const spendKey = `k:m:${new Date().toISOString().slice(0, 7)}`;
     const before = await counter(spendKey);

@@ -236,6 +236,27 @@ describe("voting on account.oceanlive.org", () => {
     expect(list).toMatchObject({ signedIn: true, canVote: false });
   });
 
+  it("a saved item is reported as saved, also when it can't be read back", async () => {
+    const cookie = await adminCookie(server());
+    // The one read of a single item with its votes fails.
+    const flaky = {
+      prepare: (sql: string) => {
+        if (/FROM roadmap_items i WHERE i\.id = \?/.test(sql)) return { bind: () => ({ first: async () => { throw new Error("D1 is down"); } }) };
+        return db().prepare(sql);
+      },
+      batch: (s: D1PreparedStatement[]) => db().batch(s),
+    } as unknown as D1Database;
+    const call = server({ LOG_DB: flaky });
+    const title = `Saved once ${uniq()}`;
+    const made = await adminPost(call, "/admin/roadmap/save", cookie, { title, description: "", status: "planned" });
+    expect(made.status).toBe(200);
+    expect(await made.json()).toEqual({ ok: true, item: null });
+    const row = await db().prepare("SELECT id FROM roadmap_items WHERE title = ?").bind(title).first<{ id: number }>();
+    expect((await adminPost(call, "/admin/roadmap/save", cookie, { id: row!.id, title, description: "New", status: "planned" })).status).toBe(200);
+    const fb = await db().prepare("INSERT INTO feedback (summary, details, account_id, created, status) VALUES ('Idea', NULL, NULL, ?, 'open')").bind(new Date().toISOString()).run();
+    expect((await adminPost(call, "/admin/roadmap/promote", cookie, { feedbackId: fb.meta.last_row_id, title: `${title} too`, description: "", status: "planned" })).status).toBe(200);
+  });
+
   it("limits vote changes per account per day", async () => {
     const call = server();
     const item = await newItem(call, await adminCookie(call));

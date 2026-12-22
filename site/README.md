@@ -102,9 +102,11 @@ their email when they gave one.
   alarm if none is set, and the Worker wakes the object once per isolate, so the alarm is set after a
   deploy even before a report is sent. The R2 clean-up lists in pages and deletes in batches with a
   budget; when it runs out it saves where it stopped and carries on 5 minutes later. A failed run is
-  retried an hour later. So a report is gone at most about a day after it turns 365 days old. Emailed copies (in `REPORT_TO`'s inbox, which may be
-  with an outside provider, and the sender's Sent folder in webmail) are not deleted automatically:
-  each email says the date by which it must be deleted, and the privacy policy promises it.
+  retried an hour later. So a report is gone at most about a day after it turns 365 days old. The copy
+  in `REPORT_TO`'s inbox, which may be with an outside provider, is not deleted automatically: each
+  email says the date by which it must be deleted, and the privacy policy promises it. The mail
+  Worker deletes the copy in the sender's Sent folder in webmail after 90 days
+  (`COPY_DAYS` in `mail/src/notify.ts`).
 - **Email:** through the mail Worker's `Notify` entry point (binding `NOTIFY`), which needs the
   mail Worker deployed with `replyTo`, `attachments` and `NOTICE_PER_DAY` support first
   (`mail/src/notify.ts`; an older one sends the email without the photos and Reply-To). It is sent

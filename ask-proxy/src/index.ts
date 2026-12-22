@@ -134,6 +134,8 @@ const QUESTION_MAX_CENTS = 20;
  */
 export const TOOLS_DEADLINE_MS = 45_000;
 export const LAST_CALL_DEADLINE_MS = 65_000;
+/** GitHub lookups end this long before LAST_CALL_DEADLINE_MS, so the last call can still be made. */
+const LAST_CALL_MARGIN_MS = 3_000;
 /** A call still running this long after the question arrived is given up. */
 const CALL_DEADLINE_MS = 80_000;
 /** Sources listed under an answer. */
@@ -799,8 +801,8 @@ async function ask(client: Anthropic, env: Env, body: AskBody, suggest: SuggestC
         continue;
       }
       if (block.name === GITHUB_TOOL_NAME && o.github) {
-        // No longer than the time left for the call after it.
-        const r = await runGithub(o.github, block.input, LAST_CALL_DEADLINE_MS - (o.now() - o.started));
+        // It ends early enough for the call after it, which writes the answer.
+        const r = await runGithub(o.github, block.input, LAST_CALL_DEADLINE_MS - LAST_CALL_MARGIN_MS - (o.now() - o.started));
         if (!r.isError) readGithub = true;
         results.push({ type: "tool_result", tool_use_id: block.id, content: r.content, ...(r.isError ? { is_error: true } : {}) });
         continue;
@@ -818,8 +820,9 @@ async function ask(client: Anthropic, env: Env, body: AskBody, suggest: SuggestC
       }
     }
     if (readGithub) suggest.untrusted = true;
-    // The tools took the rest of the time: no more calls, what the turn already says is the answer.
-    if (o.now() - o.started >= LAST_CALL_DEADLINE_MS) return done();
+    // The tools took the rest of the time all the same: no more calls. What Claude wrote before them ("Let me check
+    // GitHub") isn't an answer, so the owner is told there is none and pays nothing.
+    if (o.now() - o.started >= LAST_CALL_DEADLINE_MS) return done(true);
     messages.push({ role: "user", content: results });
     round++;
     turn = [];
@@ -908,7 +911,7 @@ export function sourcesLabel(lang: string | null | undefined): string {
  * are joined as they are. Then a plain-text "Sources:" list (in the phone's language, `lang`) of at most MAX_SOURCES
  * URLs the answer used: what its citations point at (search results, fetched pages) and the GitHub pages it read or
  * names. A URL the answer already spells out isn't repeated. With `paused` (the turn stopped in the middle of its web
- * searches and can't go on), text before the last tool block is never the answer: "" when there is nothing after it.
+ * searches or tools and can't go on), text before the last tool block is never the answer: "" when there is nothing after it.
  */
 export function finalAnswer(
   blocks: Anthropic.Beta.BetaContentBlock[],

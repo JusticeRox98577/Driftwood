@@ -253,6 +253,9 @@ async function insertItem(
   return ins.meta.last_row_id as number;
 }
 
+/** The item as saved, for the answer. It is saved by then: a read that fails must not say that it wasn't (the page reloads). */
+const savedItem = (db: D1Database, id: number) => adminItem(db, id).catch(() => null);
+
 async function save(db: D1Database, email: string, body: Record<string, unknown>): Promise<Response> {
   const f = fields(body);
   if ("error" in f) return json(f, 400);
@@ -260,7 +263,7 @@ async function save(db: D1Database, email: string, body: Record<string, unknown>
   if (body.id === undefined || body.id === null) {
     const id = await insertItem(db, email, f, null, now, "roadmap_create", { title: f.title, status: f.status }, []);
     if (id === null) return json({ error: "too_many" }, 409);
-    return json({ ok: true, item: await adminItem(db, id) });
+    return json({ ok: true, item: await savedItem(db, id) });
   }
   const id = idOf(body.id);
   if (id === null) return json({ error: "bad_request" }, 400);
@@ -271,7 +274,7 @@ async function save(db: D1Database, email: string, body: Record<string, unknown>
       .bind(email, JSON.stringify({ itemId: id, title: f.title, status: f.status }), now),
   ]);
   if (!upd.meta.changes) return json({ error: "no_item" }, 404);
-  return json({ ok: true, item: await adminItem(db, id) });
+  return json({ ok: true, item: await savedItem(db, id) });
 }
 
 async function order(db: D1Database, email: string, body: Record<string, unknown>): Promise<Response> {
@@ -313,7 +316,7 @@ async function promote(db: D1Database, email: string, body: Record<string, unkno
     db.prepare("UPDATE feedback SET status = 'done', handled_by = ?, handled_at = ? WHERE id = ? AND status = 'open'").bind(email, now, feedbackId),
   ]);
   if (id === null) return json({ error: "too_many" }, 409);
-  return json({ ok: true, item: await adminItem(db, id) });
+  return json({ ok: true, item: await savedItem(db, id) });
 }
 
 function idOf(raw: unknown): number | null {

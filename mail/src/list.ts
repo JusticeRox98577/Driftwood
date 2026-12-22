@@ -208,18 +208,20 @@ async function sendConfirmation(env: Env, email: string, lang: ListLang, now: nu
 
   const token = randomToken(32);
   const hash = await sha256hex(token);
+  let expires = now + CONFIRM_MS;
   let undo: D1PreparedStatement;
   if (row) {
     // Repeats don't extend how long an unconfirmed address is kept: the 7 days run from the first sign-up. They start
     // again when this is the person's first own sign-up (after a tester invitation) or the old one already lapsed.
     const created = row.source !== "site" || row.created_at + CONFIRM_MS <= now ? now : row.created_at;
+    expires = created + CONFIRM_MS;
     // Pending and asked again: only now and then. Conditional, so of two requests at once only one sends.
     const claim = await env.DB.prepare(
       `UPDATE list_subscribers SET confirm_hash = ?2, confirm_expires = ?3, confirm_sent_at = ?4,
          confirm_sends = confirm_sends + 1, lang = ?5, source = 'site', consent = ?6, created_at = ?7
        WHERE id = ?1 AND status = 'pending' AND COALESCE(confirm_sent_at, 0) <= ?8 AND confirm_sends < ?9`,
     )
-      .bind(row.id, hash, created + CONFIRM_MS, now, lang, CONSENT_VERSION, created, now - RESEND_EVERY_MS, MAX_CONFIRM_SENDS)
+      .bind(row.id, hash, expires, now, lang, CONSENT_VERSION, created, now - RESEND_EVERY_MS, MAX_CONFIRM_SENDS)
       .run();
     if (!claim.meta.changes) return;
     undo = env.DB.prepare(
@@ -235,7 +237,7 @@ async function sendConfirmation(env: Env, email: string, lang: ListLang, now: nu
        VALUES (?1, ?2, ?3, 'pending', 'site', ?4, ?5, ?6, ?7, 1, ?8, ?7)
        ON CONFLICT(email) DO NOTHING`,
     )
-      .bind(id, email, lang, CONSENT_VERSION, hash, now + CONFIRM_MS, now, randomToken(32))
+      .bind(id, email, lang, CONSENT_VERSION, hash, expires, now, randomToken(32))
       .run();
     // Someone else added it at the same moment: that request sends the email.
     if (!ins.meta.changes) return;
@@ -243,13 +245,13 @@ async function sendConfirmation(env: Env, email: string, lang: ListLang, now: nu
   }
 
   const link = `${site(env)}/list/confirm#t=${token}`;
-  const sent = await resend(env, "/emails", message(env, email, confirmEmail(lang, link, site(env))));
+  const sent = await resend(env, "/emails", message(env, email, confirmEmail(lang, link, site(env), expires)));
   if (!sent.ok) {
     console.error("list confirm send failed", sent.status, sent.name, sent.message);
     // A refusal of this one address (400, 422) says nothing about the next one.
     if (sent.status !== 400 && sent.status !== 422) await bump(env.DB, RESEND_DOWN_KEY, RESEND_DOWN_MS, now);
-    // No answer at all: the email may be on its way, so its link keeps working.
-    if (sent.status) await undo.run();
+    // No answer, or a server error after Resend took it: the email may be on its way, so its link keeps working.
+    if (sent.status && sent.status < 500) await undo.run();
     return;
   }
   const untilMidnight = utcDay(now).untilMidnight;
@@ -601,8 +603,9 @@ async function sendChunk(env: Env, id: string, now: number): Promise<Response> {
   if (!res.ok) {
     // Nobody is marked sent on any failure: continuing retries the same chunk with the same key.
     console.error("list batch failed", id, res.status, res.name, res.message);
-    if (res.status === 400 || res.status === 422 || res.status === 429) {
-      // Refused, so certainly not sent: these people can go into a new chunk (new size, new settings, new key).
+    if (res.status === 400 || res.status === 422) {
+      // Refused for what is in it, so no earlier try of it was sent either: these people can go into a new chunk (new
+      // size, new settings, new key). A 429 says nothing about an earlier try that got no answer, so it keeps the key.
       await env.DB.prepare("UPDATE list_deliveries SET batch = NULL WHERE campaign_id = ?1 AND batch = ?2 AND status = 'queued'").bind(id, chunk).run();
     }
     if (res.status === 429) {
@@ -792,10 +795,12 @@ export async function invite(req: Request, env: Env, now = Date.now()): Promise<
     const batch = ready.map((p) => message(env, p.email, inviteEmail(`${site(env)}/list/confirm#t=${p.token}`, site(env))));
     const send = () => resend(env, "/emails/batch", batch, { "Idempotency-Key": `invite-${ready[0].id}`, "x-batch-validation": "permissive" });
     // No answer, or a server error after Resend took the request: it may have been sent. The same request under the
-    // same key is safe to repeat once, and usually settles it.
+    // same key is safe to repeat once, and usually settles it. If the first try stays unclear, only an answer about
+    // the emails themselves settles it: a 409 (still working on the first) or a 429 says nothing about the first.
     const unknown = (x: ResendResult) => !x.ok && (x.status === 0 || x.status >= 500);
-    let res = await send();
-    if (unknown(res)) res = await send();
+    const first = await send();
+    const res = unknown(first) ? await send() : first;
+    const maybeSent = unknown(res) || (unknown(first) && !res.ok && res.status !== 400 && res.status !== 422);
     const drop = (ids: string[]) =>
       ids.length
         ? env.DB.batch(ids.map((id) => env.DB.prepare("DELETE FROM list_subscribers WHERE id = ?1 AND status = 'pending'").bind(id)))
@@ -806,7 +811,7 @@ export async function invite(req: Request, env: Env, now = Date.now()): Promise<
       );
     if (!res.ok) {
       console.error("list invite batch failed", res.status, res.name, res.message);
-      if (unknown(res)) {
+      if (maybeSent) {
         // Treated as sent: the links in those emails keep working, and nobody gets a second invitation.
         await remember(ready);
         maybe += ready.length;

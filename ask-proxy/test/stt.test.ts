@@ -372,7 +372,7 @@ describe("POST /copilot/stt", () => {
     expect(row?.n).toBe(3);
   });
 
-  it("logs only the account, duration, time and status: never the audio or the text", async () => {
+  it("logs only a hash of the account, duration, time and status: never the audio or the text", async () => {
     const a = await account();
     const secret = `secret-words-${uniq()}`;
     const m = ai(() => ({ text: secret }));
@@ -387,8 +387,9 @@ describe("POST /copilot/stt", () => {
       expect(mine).toHaveLength(1);
       const entry = JSON.parse(mine[0]);
       expect(Object.keys(entry).sort()).toEqual(["account", "event", "ms", "seconds", "status"]);
-      expect(entry).toMatchObject({ event: "copilot_stt", account: a.id, seconds: 2, status: 200 });
+      expect(entry).toMatchObject({ event: "copilot_stt", account: expect.stringMatching(/^[0-9a-f]{24}$/), seconds: 2, status: 200 });
       for (const l of lines) {
+        expect(l).not.toContain(a.id);
         expect(l).not.toContain(secret);
         expect(l).not.toContain("192.0.2.77");
         expect(l).not.toContain(DEVICE);

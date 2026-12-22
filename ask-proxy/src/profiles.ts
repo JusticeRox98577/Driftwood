@@ -49,10 +49,10 @@
  * (copilot_counters, key n:a:<account>:<day>, as copilot.ts). A refused write (400, 409, 413) still counts, so a
  * broken client can't hammer the database.
  *
- * Privacy: the profile's contents are never logged. One log line per request: the account ID, the method, the size
- * in bytes, the version and the status. Deleting the account deletes its profile and counters (auth.ts).
+ * Privacy: the profile's contents are never logged. One log line per request: a hash of the account ID, the method, the
+ * size in bytes, the version and the status. Deleting the account deletes its profile and counters (auth.ts).
  */
-import { sessionAccount } from "./auth";
+import { logAccount, sessionAccount } from "./auth";
 import { countAll } from "./counters";
 import { readLimited } from "./http";
 import { intVar, type Env } from "./index";
@@ -142,7 +142,7 @@ function json(data: unknown, status = 200, headers: Record<string, string> = {})
 /** Account counter key prefix (deleted with the account, see auth.ts). */
 export const profileCounterKeys = (account: string) => [`n:a:${account}:`];
 
-/** The only log line: account, method, size, version, status. Never the profile's contents. */
+/** The only log line: account (hashed), method, size, version, status. Never the profile's contents. */
 function logLine(account: string | null, method: string, size: number, version: number | null, status: number) {
   console.log(JSON.stringify({ event: "nova_profile", account, method, bytes: size, version, status }));
 }
@@ -194,6 +194,8 @@ async function profile(request: Request, env: Env): Promise<Response> {
     return json({ error: "signin_required" }, 401);
   }
   const id = account.id;
+  // For the log line.
+  const who = await logAccount(env, id);
   const clock = env.ASK_NOW ?? Date.now;
 
   // A deleted profile leaves an empty row that only keeps the version counting up (see DELETE): there is no profile.
@@ -202,14 +204,14 @@ async function profile(request: Request, env: Env): Promise<Response> {
   if (method === "GET") {
     const row = await read();
     if (!row) {
-      logLine(id, method, 0, null, 404);
+      logLine(who, method, 0, null, 404);
       return json({ error: "no_profile" }, 404);
     }
     if (noneMatch(request.headers.get("If-None-Match"), row.version)) {
-      logLine(id, method, 0, row.version, 304);
+      logLine(who, method, 0, row.version, 304);
       return new Response(null, { status: 304, headers: { "cache-control": "no-store", ...etag(row.version) } });
     }
-    logLine(id, method, bytes(row.data), row.version, 200);
+    logLine(who, method, bytes(row.data), row.version, 200);
     return json(profileOf(row), 200, etag(row.version));
   }
 
@@ -220,11 +222,11 @@ async function profile(request: Request, env: Env): Promise<Response> {
   try {
     [writes] = await countAll(db, [{ key: `n:a:${id}:${day}`, n: 1, expires: new Date(Date.parse(day) + DAY).toISOString() }]);
   } catch {
-    logLine(id, method, 0, null, 503);
+    logLine(who, method, 0, null, 503);
     return json({ error: "profiles_unavailable", reason: "counters" }, 503);
   }
   if (writes > intVar(env.NOVA_PROFILE_DAILY_WRITES, DEFAULT_DAILY_WRITES)) {
-    logLine(id, method, 0, null, 429);
+    logLine(who, method, 0, null, 429);
     return json({ error: "rate_limited", reason: "daily_limit" }, 429);
   }
 
@@ -236,13 +238,13 @@ async function profile(request: Request, env: Env): Promise<Response> {
       .bind(new Date(now).toISOString(), id)
       .run();
     const deleted = (res.meta?.changes ?? 0) > 0;
-    logLine(id, method, 0, null, 200);
+    logLine(who, method, 0, null, 200);
     return json({ deleted });
   }
 
   // PUT
   const fail = (status: number, body: unknown, size = 0) => {
-    logLine(id, method, size, null, status);
+    logLine(who, method, size, null, status);
     return json(body, status);
   };
   const declared = Number(request.headers.get("Content-Length") ?? "0");
@@ -300,9 +302,9 @@ async function profile(request: Request, env: Env): Promise<Response> {
           .first<{ version: number }>();
   if (!stored) {
     const row = await read();
-    logLine(id, method, size, row?.version ?? null, 409);
+    logLine(who, method, size, row?.version ?? null, 409);
     return json({ error: "conflict", profile: row ? profileOf(row) : null }, 409, row ? etag(row.version) : {});
   }
-  logLine(id, method, size, stored.version, 200);
+  logLine(who, method, size, stored.version, 200);
   return json({ version: stored.version, updated, saved }, 200, etag(stored.version));
 }

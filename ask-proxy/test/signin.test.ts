@@ -1,6 +1,6 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { CODE_STRANGER_ATTEMPTS, googleEmail } from "../src/auth";
+import { CODE_STRANGER_ATTEMPTS, googleEmail, REVIEW_NETWORK_FAILS, verifyJwt } from "../src/auth";
 import worker, { type Env } from "../src/index";
 
 // Signing in: codes that can't be guessed or used up by strangers, one account per person, and sign out everywhere.
@@ -114,6 +114,35 @@ describe("email codes", () => {
     expect((await s.verify(email, code)).body.error).toBe("code_expired");
   });
 
+  it("one IPv6 customer (a /48) has five tries at a code, however many of its networks it uses", async () => {
+    const s = server();
+    const email = address();
+    await s.start(email);
+    const code = s.codes.get(email)!;
+    const site = `2001:db8:${(++n).toString(16)}`;
+    const all: (string | undefined)[] = [];
+    for (let i = 1; i <= 12; i++) for (let k = 0; k < 5; k++) all.push((await s.verify(email, wrong(code), { net: `${site}:${i.toString(16)}::${k + 1}` })).body.error);
+    expect(all.filter((e) => e === "wrong_code")).toHaveLength(5);
+    // The owner's app sends no request ID, and its code still works.
+    expect((await s.verify(email, code)).status).toBe(200);
+  });
+
+  it("the review code works as often as reviewers need it; only wrong ones are counted", async () => {
+    const email = address();
+    const s = server({ REVIEW_EMAIL: email, REVIEW_CODE: "135790" });
+    const net = ip();
+    for (let i = 0; i < 8; i++) {
+      await s.start(email, net);
+      expect((await s.verify(email, "135790", { net })).status).toBe(200);
+    }
+    const quiet = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await s.start(email, net);
+    for (let i = 0; i < REVIEW_NETWORK_FAILS; i++) expect((await s.verify(email, "111111", { net })).body.error).toBe("wrong_code");
+    expect((await s.verify(email, "135790", { net })).body.error).toBe("code_expired");
+    quiet.mockRestore();
+    expect((await s.verify(email, "135790")).status).toBe(200);
+  });
+
   it("an email Resend doesn't take keeps the code the owner has, and counts nowhere", async () => {
     const s = server();
     const email = address();
@@ -150,6 +179,29 @@ describe("email codes", () => {
     const ids = new Set(await Promise.all(res.map(async (r) => ((await r.json()) as { account: { id: string } }).account.id)));
     expect(ids.size).toBe(1);
     expect(await count("accounts WHERE email = ?", email)).toBe(1);
+  });
+});
+
+describe("Google's and Apple's keys", () => {
+  it("a download that never ends (its request is gone) holds up nobody else", async () => {
+    const url = `https://keys.example/${uniq()}`;
+    let calls = 0;
+    const fetches = vi.spyOn(globalThis, "fetch").mockImplementation((async () => {
+      if (++calls === 1) return new Promise<Response>(() => undefined);
+      return Response.json({ keys: [jwk] });
+    }) as typeof fetch);
+    try {
+      const token = await idToken({ sub: "s" });
+      const check = () => verifyJwt(token, url, ["https://accounts.google.com"], [CLIENT_ID]);
+      void check();
+      await vi.waitFor(() => expect(calls).toBe(1));
+      expect(await check()).toMatchObject({ sub: "s" });
+      // Cached from here on.
+      expect(await check()).toMatchObject({ sub: "s" });
+      expect(calls).toBe(2);
+    } finally {
+      fetches.mockRestore();
+    }
   });
 });
 

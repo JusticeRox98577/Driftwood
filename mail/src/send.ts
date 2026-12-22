@@ -198,6 +198,7 @@ export async function sendMail(req: Request, env: Env, session: Session, now = D
   };
 
   const doFetch = env.RESEND_FETCH ?? fetch;
+  const again = retryable ? " Press Send again: unchanged, it won't be delivered twice." : "";
   let providerId = "";
   try {
     const res = await doFetch("https://api.resend.com/emails", {
@@ -215,6 +216,10 @@ export async function sendMail(req: Request, env: Env, session: Session, now = D
       // The same draft is being sent by an earlier request that got no answer yet.
       return fail(502, `Resend is still working on an earlier try of this message, so it may have been sent: ${oneLine(out.message ?? "", 300)}`, { maybeSent: true });
     }
+    if (res.status >= 500) {
+      // A server error can come after Resend took the email (a gateway that stopped waiting), so nothing is certain.
+      return fail(502, `Resend had a problem (${res.status}), so it may have been sent.${again}`, { maybeSent: true });
+    }
     if (!res.ok) {
       await uncount(hourKey, dayKey);
       return fail(502, `Resend didn't send it: ${oneLine(out.message ?? res.statusText, 300)}`);
@@ -224,9 +229,7 @@ export async function sendMail(req: Request, env: Env, session: Session, now = D
     // No answer: Resend may have taken it before the connection broke.
     return fail(
       502,
-      retryable
-        ? "No answer from Resend, so it may have been sent. Press Send again: unchanged, it won't be delivered twice."
-        : "No answer from the email service (Resend), so it may have been sent.",
+      `No answer from the email service (Resend), so it may have been sent.${again}`,
       { maybeSent: true },
     );
   }

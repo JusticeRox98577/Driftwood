@@ -337,6 +337,9 @@ async function finishSignIn(env: Env, req: Request, res: Response): Promise<Resp
     if (res.status === 401 && err === "code_expired") return json({ error: "That code has expired. Ask for a new one.", code: "code_expired" }, 401);
     if (res.status === 401) return json({ error: "That sign-in didn't work. Try again.", code: "invalid" }, 401);
     if (res.status === 404 && err === "no_account") return json({ error: "Make your account in the Ocean Live app first.", code: "no_account" }, 404);
+    if (res.status === 409 && err === "email_code_required") {
+      return json({ error: "Google can't confirm that this address is yours. Sign in with an email code instead.", code: "email_code_required" }, 409);
+    }
     if (res.status === 429) return json({ error: "Too many tries. Wait a while and try again.", code: "rate_limited" }, 429);
     if (res.status === 503) return json({ error: "That sign-in method isn't available right now.", code: "method_unavailable" }, 503);
     return json({ error: "Can't sign in right now. Try again in a minute.", code: "auth_unavailable" }, 502);

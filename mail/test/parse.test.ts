@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
+import { messageBody } from "../src/messages";
 import { authWarning, handleEmail, mailboxFor, storeInbound } from "../src/receive";
 import { canonicalAddress, fitReferences, htmlToText, linkify, snippetOf, splitLines, trimUrl } from "../src/util";
 import { enc, multipartMessage, PNG_B64 } from "./fixtures";
@@ -140,6 +141,36 @@ describe("storeInbound", () => {
     expect(await env.DB.prepare("SELECT has_attachments FROM messages WHERE id = ?1").bind(id).first()).toEqual({ has_attachments: 1 });
   });
 
+  it("lists the pictures that no longer fit into the body", async () => {
+    const big = `${"A".repeat(76)}\r\n`.repeat(73_000); // 4.2 MB of zeros in base64: two fit into the 10 MB of a body, three don't
+    const raw = [
+      "From: ada@example.com",
+      "To: justice@oceanlive.org",
+      "Subject: Three photos",
+      "Message-ID: <three@example.com>",
+      'Content-Type: multipart/related; boundary="b"',
+      "",
+      "--b",
+      "Content-Type: text/html; charset=utf-8",
+      "",
+      '<p><img src="cid:p1@x"><img src="cid:p2@x"><img src="cid:p3@x"></p>',
+      ...[0, 1, 2, 3].map((i) => ["--b", `Content-Type: image/png; name="p${i}.png"`, `Content-ID: <p${i}@x>`, "Content-Transfer-Encoding: base64", "", big].join("\r\n")),
+      "--b--",
+      "",
+    ].join("\r\n");
+    const id = await storeInbound(env, "justice@oceanlive.org", enc(raw));
+    const { results } = await env.DB.prepare("SELECT filename, inline FROM attachments WHERE message = ?1 ORDER BY idx").bind(id).all();
+    // p0 isn't in the HTML, so it takes no room from the ones that are; p3 no longer fits.
+    expect(results).toEqual([
+      { filename: "p0.png", inline: 0 },
+      { filename: "p1.png", inline: 1 },
+      { filename: "p2.png", inline: 1 },
+      { filename: "p3.png", inline: 0 },
+    ]);
+    const body = await (await messageBody(new URL("https://x/"), env, { mailbox: "justice@oceanlive.org", csrf: "", tokenHash: "" }, id)).text();
+    expect(body.match(/data:image\/png/g)).toHaveLength(2);
+  }, 20_000);
+
   it("keeps a message it can't parse as a downloadable original", async () => {
     const id = await storeInbound(env, "justice@oceanlive.org", enc("not really mime\r\n\r\n"));
     const row = await env.DB.prepare("SELECT folder FROM messages WHERE id = ?1").bind(id).first();
@@ -212,9 +243,22 @@ describe("text helpers", () => {
     expect(htmlToText("a < b <style>never closed")).toBe("a < b never closed");
   });
 
+  it("decodes the named characters emails use, and leaves unknown ones", () => {
+    expect(htmlToText("&euro;12.50 &ndash; f&uuml;r Sie&hellip; it&rsquo;s &copy; 2026 &Uuml;&szlig;&ouml;")).toBe("€12.50 – für Sie… it’s © 2026 Üßö");
+    expect(htmlToText("soft&shy;ly&zwnj; &nosuch; &valueOf; AT&T; &AMP;&amp;")).toBe("softly &nosuch; &valueOf; AT&T; &&");
+  });
+
+  it("keeps the address of a link when asked, once", () => {
+    const html =
+      '<p><a class="b" href="https://shop.example/track?a=1&amp;b=2">Track your parcel</a> or see <a href=\'https://shop.example/\'>shop.example</a></p>' +
+      '<a href="https://x.example/p"><img src="x"></a><a href="mailto:a@b.co">Write</a> <a href="javascript:alert(1)">No</a>';
+    expect(htmlToText(html, undefined, true)).toBe("Track your parcel <https://shop.example/track?a=1&b=2> or see shop.example\nWrite No");
+    expect(htmlToText(html)).toBe("Track your parcel or see shop.example\nWrite No");
+  });
+
   it("stays quick on hostile markup", () => {
     const started = performance.now();
-    for (const piece of ["<", "<!--", "<style", "<style>", "</", "&", " ", "\n", "<a "]) htmlToText(piece.repeat(400_000));
+    for (const piece of ["<", "<!--", "<style", "<style>", "</", "&", " ", "\n", "<a ", "<a href=", '<a href="http://a.b">x</a>']) htmlToText(piece.repeat(400_000), undefined, true);
     snippetOf(" ".repeat(2_000_000), "");
     linkify("https://".repeat(100_000), (u) => u);
     trimUrl(`https://x${")".repeat(500_000)}`);
