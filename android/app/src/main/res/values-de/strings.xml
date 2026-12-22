@@ -698,6 +698,7 @@
     <string name="nova_code">Code vom Bildschirm im Auto</string>
     <string name="nova_pair">Dieses Handy koppeln</string>
     <string name="nova_waiting">Warte auf Bestätigung im Auto…</string>
+    <string name="nova_key_check">Bestätige im Auto nur, wenn dort dieselben Zeichen stehen: %1$s</string>
     <string name="nova_refused">Die Kopplung wurde im Auto abgelehnt.</string>
     <string name="nova_expired">Dieser Code ist abgelaufen. Starte am Autobildschirm neu.</string>
     <string name="nova_controls">Steuerung</string>

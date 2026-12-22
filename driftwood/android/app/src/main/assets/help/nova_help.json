@@ -692,7 +692,7 @@
      "title": "\"Hey Nova\"",
      "lines": [
       "Turn on Settings → Voice → Listen for \"Hey Nova\" to start a command by saying \"Hey Nova\" instead of tapping the mic. It's off until you turn it on.",
-      "It listens on the car only while the screen is on, and steps aside for calls, CarPlay and other apps using the microphone. Nothing is sent anywhere.",
+      "It listens on the car only while the screen is on, and steps aside for calls, CarPlay and other apps using the microphone. Listening for it happens on the car and nothing is sent. What you say after \"Hey Nova\" is handled like a tap on the mic: with the copilot on, anything that isn't a clear command is sent as audio to Ocean Live to be turned into text.",
       "A dot on the mic button shows it's listening. It needs voice commands on and the voice model downloaded."
      ],
      "actions": [
@@ -776,7 +776,7 @@
       "• It can't: control the car. It won't navigate while reversing.",
       "• There is a daily limit. Voice commands keep working after it.",
       "• If Ocean Live can't be reached, Driftwood answers with the closest voice command when one fits.",
-      "Privacy: clear voice commands stay on the car. With the copilot on, anything else (a question, or a command the car isn't sure of) is sent as audio to Ocean Live to be turned into text and is not stored; if the server can't be reached, the car turns it into text itself. The text goes to Ocean Live's server and to Claude (Anthropic), with your units, the local time and whether you're driving. Your exact GPS position isn't sent, but names and distances of nearby places are. Questions and answers are logged with your account; deleting your account at account.oceanlive.org deletes them. Route planning sends the start (rounded to about 100 m) and the end point to OpenStreetMap routing services."
+      "Privacy: clear voice commands stay on the car. With the copilot on, anything else (a question, or a command the car isn't sure of) is sent as audio to Ocean Live to be turned into text and is not stored; if the server can't be reached, the car turns it into text itself. The text goes to Ocean Live's server and to Claude (Anthropic), with your units, the local time and whether you're driving. Your exact GPS position isn't sent, but names and distances of nearby places are. Your questions are logged with your account for 90 days (of the answers only the length); deleting your account at account.oceanlive.org deletes them. Route planning sends the start (rounded to about 100 m) and the end point to OpenStreetMap routing services."
      ],
      "actions": [
       {
@@ -1467,7 +1467,7 @@
      "id": "does-voice-listen-all-the-time",
      "title": "Does voice listen all the time?",
      "lines": [
-      "No. The microphone opens only when you tap the mic and closes when you finish, unless you turn on \"Hey Nova\" (Settings → Voice), which listens on the car while the screen is on and sends nothing anywhere. Clear voice commands are recognized on the car. With the copilot on, anything else you say is sent as audio to Ocean Live to be turned into text (see The AI copilot)."
+      "No. The microphone opens only when you tap the mic and closes when you finish, unless you turn on \"Hey Nova\" (Settings → Voice), which listens for those words on the car while the screen is on. What you say after them is handled like a tap on the mic. Clear voice commands are recognized on the car. With the copilot on, anything else you say is sent as audio to Ocean Live to be turned into text (see The AI copilot)."
      ],
      "actions": [
       {

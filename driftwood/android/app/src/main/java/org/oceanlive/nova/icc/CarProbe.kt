@@ -261,17 +261,9 @@ object CarProbe {
         }.toTypedArray()
     }
 
-    private val MAC = Regex("""\b(?:[0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})\b""")
-    private val SERIAL = Regex("""(?i)(serial(?:[_ ]?(?:no|number|num))?["'\]]*\s*[:=]\s*["'\[]*)([A-Za-z0-9-]{5,})""")
-
-    /**
-     * Pure: a report without what identifies this car: VINs ([FeatureCheck.redactVin]) and serial numbers cut to their
-     * last 4 characters, network hardware addresses to their last 2. Every report goes through it on its way out
-     * ([save], [upload]), whoever wrote it.
-     */
-    fun redact(report: String): String = FeatureCheck.redactVin(report)
-        .replace(MAC) { "…" + it.groupValues[1] }
-        .replace(SERIAL) { it.groupValues[1] + "…" + it.groupValues[2].takeLast(4) }
+    /** Pure: a report without what identifies this car or its owner ([Redact]). Every report goes through it on its way
+     *  out ([save], [upload]), whoever wrote it. */
+    fun redact(report: String): String = Redact.text(report)
 
     /** Writes the report ([redact]ed) everywhere it might be reachable; returns where it worked or why not. */
     fun save(context: Context, fullReport: String): List<String> {
@@ -295,8 +287,9 @@ object CarProbe {
         }
     }
 
-    /** Sends the report ([redact]ed) to hardware.oceanlive.org (POST /api/box/probe), for head units nobody can copy
-     *  files off. Returns the report's ID on the server, or the reason it failed. Blocking. */
+    /** Sends the report to hardware.oceanlive.org (POST /api/box/probe), for head units nobody can copy
+     *  files off. VINs, serial numbers, hardware and email addresses and login codes are cut or taken out first ([redact]).
+     *  Returns the report's ID on the server, or the reason it failed. Blocking. */
     fun upload(report: String): String = try {
         val c = java.net.URL(org.oceanlive.nova.BoxApi.BASE + "/api/box/probe").openConnection() as java.net.HttpURLConnection
         c.requestMethod = "POST"

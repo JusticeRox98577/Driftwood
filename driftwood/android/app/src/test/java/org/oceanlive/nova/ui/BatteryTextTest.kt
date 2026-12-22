@@ -24,6 +24,17 @@ class BatteryTextTest {
         assertEquals("No OBD adapter connected", BatteryText.status(false, ObdStatus.Idle, null))
         assertEquals("Bluetooth is off", BatteryText.status(false, ObdStatus.Error, "Bluetooth is off"))
         assertEquals("never", BatteryText.age(0, 5_000))
-        assertEquals("3 s ago", BatteryText.age(2_000, 5_000))
+        assertEquals("just now", BatteryText.age(2_000, 5_000))
+        assertEquals("30 s ago", BatteryText.age(1_000, 31_000))
+        assertEquals("2 min ago", BatteryText.age(1_000, 121_000))
+        assertEquals("5 h ago", BatteryText.age(1_000, 5 * 3_600_000L + 1_000))
+        assertEquals("3 days ago", BatteryText.age(1_000, 3 * 86_400_000L + 1_000))
+    }
+
+    @Test fun distanceAndSpeedInTheChosenUnits() {
+        val mi = org.oceanlive.nova.cluster.Units.MI; val km = org.oceanlive.nova.cluster.Units.KM
+        assertEquals("100 mi", BatteryText.odometer(160.9344, mi)); assertEquals("161 km", BatteryText.odometer(160.9344, km))
+        assertEquals("62 mph", BatteryText.speed(100.0, mi)); assertEquals("100 km/h", BatteryText.speed(100.0, km))
+        assertEquals("–", BatteryText.odometer(null, mi)); assertEquals("–", BatteryText.speed(null, km))
     }
 }

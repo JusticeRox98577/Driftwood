@@ -246,8 +246,8 @@ object Places {
 
 /**
  * Two copies of one profile (this car's and the account's) made into one: for each section the one changed last
- * wins; places are merged by position (the newer list's order first, then places only the other copy has, except
- * favourites removed on either side).
+ * wins; favourites are merged by position (the newer list's order first, then places only the other copy has, except
+ * those removed on either side), recents are the newer copy's.
  */
 object ProfileMerge {
     const val MAX_FAVOURITES = 8     // RoutePrefs.MAX_FAVOURITES
@@ -278,7 +278,7 @@ object ProfileMerge {
             val l = local.sections[n]; val r = remote.sections[n]
             val s = when {
                 r == null -> l?.let(Json::copy)   // the account has nothing for it: this car's stays
-                n == ProfileSections.PLACES && l != null -> places(l, r)
+                n == ProfileSections.PLACES && l != null -> places(l, r, joinRecents = true)
                 else -> Json.copy(r)
             }
             if (s != null) m[n] = s
@@ -286,7 +286,11 @@ object ProfileMerge {
         return ProfileData(m)
     }
 
-    fun places(local: JSONObject, remote: JSONObject): JSONObject {
+    /**
+     * The places of both copies: favourites joined. Recents only from the newer copy, or places the driver took out of the
+     * list would come back from the older one; [joinRecents] (linking a profile: nothing was taken out yet) joins them too.
+     */
+    fun places(local: JSONObject, remote: JSONObject, joinRecents: Boolean = false): JSONObject {
         val lu = local.optLong(ProfileSections.UPDATED, 0L); val ru = remote.optLong(ProfileSections.UPDATED, 0L)
         val (newer, older) = if (lu > ru) local to remote else remote to local
         val removed = (Places.strings(newer.optJSONArray(ProfileSections.REMOVED)) + Places.strings(older.optJSONArray(ProfileSections.REMOVED))).toSet()
@@ -295,7 +299,10 @@ object ProfileMerge {
         val newerKeys = newerFav.mapNotNull(Places::key).toSet()
         val skip = removed - newerKeys + Places.strings(newer.optJSONArray(ProfileSections.REMOVED))
         val fav = Places.union(newerFav, Places.list(older.optJSONArray("favourites")), skip, MAX_FAVOURITES)
-        val rec = Places.union(Places.list(newer.optJSONArray("recents")), Places.list(older.optJSONArray("recents")), emptySet(), MAX_RECENTS)
+        val rec = when {
+            joinRecents -> Places.union(Places.list(newer.optJSONArray("recents")), Places.list(older.optJSONArray("recents")), emptySet(), MAX_RECENTS)
+            else -> Places.list((if (newer.has("recents")) newer else older).optJSONArray("recents")).take(MAX_RECENTS)
+        }
         val favKeys = fav.mapNotNull(Places::key).toSet()
         val keptRemoved = removed.filter { it !in favKeys }.sorted().takeLast(ProfileSections.MAX_REMOVED)
         val out = JSONObject()

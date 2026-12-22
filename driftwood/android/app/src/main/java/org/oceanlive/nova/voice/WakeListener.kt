@@ -34,7 +34,8 @@ import java.util.concurrent.Executors
  *
  * While it is switched on and the screen is on, it keeps the cabin microphone open on the config that last worked
  * (MicInput) and feeds Vosk's already-downloaded model, in grammar mode with only "hey nova" / "okay nova" / "[unk]",
- * the sound it hears (an energy gate keeps it idle in silence). Nothing is sent anywhere. The car's microphone mute is
+ * the sound it hears (an energy gate keeps it idle in silence). Nothing it hears is sent anywhere (what follows
+ * the wake phrase is handled like a tap on the mic, VoiceEngine). The car's microphone mute is
  * cleared only while it listens and put back when it stops (MicMute; never touched during a call).
  *
  * It lets go of the microphone (and puts the mute back) whenever: the screen goes off, a call is on, another app

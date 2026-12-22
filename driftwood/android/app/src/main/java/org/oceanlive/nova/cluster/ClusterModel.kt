@@ -93,6 +93,15 @@ data class CruiseView(
 }
 
 object ClusterModel {
+    /**
+     * Pure: [signals] without a power that isn't the pack's. [chargeRate] (TripLog.powerIsChargeRate): POWER_KW is the
+     * rate of the last charge, kept until the next one: right while charging, wrong for every kilometre after it.
+     */
+    fun drivePower(signals: Map<String, Double>, chargeRate: Boolean): Map<String, Double> =
+        if (!chargeRate || charging(signals)) signals else signals - CarKeys.POWER_KW
+
+    private fun charging(signals: Map<String, Double>) = signals[CarKeys.CHARGING] == 1.0 || signals[CarKeys.DRIVE_STATE] == 2.0
+
     fun view(
         state: NovaState,
         signals: Map<String, Double>,
@@ -102,7 +111,7 @@ object ClusterModel {
     ): ClusterView {
         val v = state.vehicle
         val gear = v?.gear?.takeIf { it != Gear.UNKNOWN }
-        val charging = signals[CarKeys.CHARGING] == 1.0 || signals[CarKeys.DRIVE_STATE] == 2.0
+        val charging = charging(signals)
         val mode = when {
             gear == Gear.R -> ClusterMode.REVERSE
             charging -> ClusterMode.CHARGING

@@ -1,11 +1,11 @@
 package org.oceanlive.nova.ui
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class HelpContentTest {
     private val sample = """
@@ -178,5 +178,13 @@ class HelpContentTest {
         assertFalse(SettingsSections.available(HelpTarget.Do("tour"), hardware = false, icc = false, platformTabs = all))
         assertTrue(SettingsSections.available(HelpTarget.Do("drive_check"), hardware = false, icc = true, platformTabs = all))
         assertTrue(SettingsSections.available(HelpTarget.Do("try_voice"), hardware = true, icc = false, platformTabs = all))
+    }
+
+    @Test fun driverDisplayWhereThereIsOne() {
+        val all = Tab.entries.toList()
+        assertTrue(SettingsSections.shown("Driver display", hardware = true, icc = false, platformTabs = all))
+        assertTrue(SettingsSections.shown("Driver display", hardware = false, icc = true, platformTabs = all))
+        assertFalse(SettingsSections.shown("Driver display", hardware = false, icc = false, platformTabs = all))
+        assertTrue(SettingsSections.shown("Driver display", hardware = false, icc = false, platformTabs = all, cluster = true))
     }
 }

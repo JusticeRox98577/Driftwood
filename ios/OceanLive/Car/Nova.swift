@@ -45,6 +45,13 @@ enum NovaCommands {
         try key.signature(for: Data("nova-status:\(uidHex):\(t)".utf8))
     }
 
+    /// The key's short check, shown while the car approves it; the car screen shows the same (PhoneKey.check there):
+    /// the first 12 hex digits of the public key's SHA-256.
+    static func keyCheck(_ publicKey: Data) -> String {
+        let h = Array(hex(Data(SHA256.hash(data: publicKey))).prefix(12).uppercased())
+        return stride(from: 0, to: 12, by: 4).map { String(h[$0..<($0 + 4)]) }.joined(separator: " ")
+    }
+
     static func hex(_ d: Data) -> String { d.map { String(format: "%02x", $0) }.joined() }
 
     static func unhex(_ s: String) -> Data? {
@@ -228,6 +235,9 @@ final class NovaPhone: ObservableObject {
         ])
         setPending(c)
     }
+
+    /// This iPhone's key check (NovaCommands.keyCheck), to compare with the car screen.
+    var keyCheck: String? { (try? key()).map { NovaCommands.keyCheck($0.publicKey.rawRepresentation) } }
 
     private func setPending(_ c: String?) {
         if let c { defaults.set(c, forKey: "nova.pendingCode") } else { defaults.removeObject(forKey: "nova.pendingCode") }

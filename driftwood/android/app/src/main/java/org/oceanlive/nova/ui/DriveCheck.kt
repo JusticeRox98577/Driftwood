@@ -31,6 +31,7 @@ import org.oceanlive.nova.icc.DriveLog
 import org.oceanlive.nova.icc.DriveOverlay
 import org.oceanlive.nova.icc.Grants
 import org.oceanlive.nova.icc.Setup
+import org.oceanlive.nova.link.Gear
 import org.oceanlive.nova.voice.MicMute
 import org.oceanlive.nova.voice.MicTest
 import org.oceanlive.nova.voice.VoiceEngine
@@ -40,7 +41,8 @@ data class DriveCheckItem(val name: String, val ok: Boolean?, val value: String,
 
 /**
  * Everything Nova needs to stay on screen (or hand over to CoastPlay) when the car leaves Park, in one place, plus the
- * last screen changes. "Send report" uploads it (no VIN, location or account data) and shows an ID to pass on.
+ * last screen changes (app names, times, gear, speed). "Send report" uploads it (no VIN, location or account data) and shows
+ * an ID to pass on.
  */
 object DriveCheck {
     fun items(context: Context, adb: Boolean?): List<DriveCheckItem> {
@@ -53,11 +55,11 @@ object DriveCheck {
                 if (Setup.backButtonOn(context)) "on" else "off", "Settings, Accessibility: switch on Driftwood's buttons service"),
             DriveCheckItem("Buttons service running", BackButtonService.isRunning(),
                 if (BackButtonService.isRunning()) "yes" else "no", "Switch Driftwood's buttons off and on again in Accessibility"),
-            DriveCheckItem("Use Driftwood while driving", DriveOverlay.enabled(context),
-                if (DriveOverlay.enabled(context)) "on" else "off", "Developer tools: switch on \"Use Driftwood while driving\""),
+            DriveCheckItem("Keep Driftwood on screen in Drive", DriveOverlay.enabled(context),
+                if (DriveOverlay.enabled(context)) "on" else "off", "Settings, Driftwood while driving: switch on \"Keep Driftwood on screen in Drive\""),
             DriveCheckItem("Driftwood is the home screen", Setup.novaIsHome(context),
                 if (Setup.novaIsHome(context)) "yes" else "no", "Run the setup again (Show the tour again)"),
-            DriveCheckItem("Gear reading", gear != null, gear?.name ?: "none yet",
+            DriveCheckItem("Gear reading", gearKnown(gear), gear?.takeIf { it != Gear.UNKNOWN }?.name ?: "none yet",
                 "Driftwood needs the car's gear to know you left Park. Check car data permissions in the setup."),
             DriveCheckItem("Car logs readable", Setup.permissionsGranted(context),
                 if (Setup.permissionsGranted(context)) "yes" else "no", "Run the setup again to grant Driftwood's permissions"),
@@ -81,6 +83,9 @@ object DriveCheck {
             },
         )
     }
+
+    /** Pure: the car's gear is really read (UNKNOWN is "no gear came", not a gear). */
+    fun gearKnown(g: Gear?): Boolean = g != null && g != Gear.UNKNOWN
 
     fun report(context: Context, adb: Boolean?): String = buildString {
         appendLine("Nova Car Probe report: drive check")   // the server takes reports starting with this
@@ -128,9 +133,8 @@ object DriveCheck {
     }
 }
 
-/** How many of the Drive log's lines the page lists. */
+/** How many of the Drive log's last lines the page lists (the report has all it keeps: DriveLog.MAX). */
 private const val SHOWN_LINES = 40
-
 @Composable
 fun DriveCheckPage(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -139,13 +143,20 @@ fun DriveCheckPage(onBack: () -> Unit) {
     var tick by remember { mutableStateOf(0) }
     var sent by remember { mutableStateOf("") }
     var micTesting by remember { mutableStateOf(false) }
-    LaunchedEffect(tick) { adb = withContext(Dispatchers.IO) { Setup.adbWorks() } }
-    val items = remember(tick, adb) { DriveCheck.items(context, adb) }
+    // read off the main thread (permissions, packages, settings); the ADB line follows once it answered (up to 15 s)
+    var items by remember { mutableStateOf<List<DriveCheckItem>>(emptyList()) }
+    LaunchedEffect(tick) {
+        items = withContext(Dispatchers.IO) { DriveCheck.items(context, adb) }
+        val answers = withContext(Dispatchers.IO) { Setup.adbWorks() }
+        adb = answers
+        items = withContext(Dispatchers.IO) { DriveCheck.items(context, answers) }
+    }
     Column {
         OutlinedButton(onClick = onBack, modifier = Modifier.padding(top = 12.dp)) { Text("‹  Back to settings") }
         Text("Drive check", fontSize = 26.sp, modifier = Modifier.padding(top = 12.dp))
         Text("What Driftwood needs to stay on screen when you leave Park. Drive once, come back here and send the report if " +
-            "something doesn't work.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            "something doesn't work. The report holds the checks and up to ${DriveLog.MAX} of the last screen changes (the newest $SHOWN are " +
+            "shown below), with the apps' names, times, gear and speed. No location, VIN or account.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
         items.forEach { i ->
             Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 Text(DriveCheck.mark(i.ok), fontSize = 20.sp, color = if (i.ok == false) NovaColors.Warn else NovaColors.Cyan,
@@ -171,7 +182,7 @@ fun DriveCheckPage(onBack: () -> Unit) {
             "(the newest $SHOWN_LINES are below) with the names of the apps that were opened, the times, the gear and any remote " +
             "diagnostics commands, and the Driftwood and Android versions and screen model. No VIN, location or account data.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
-        if (sent.isNotEmpty()) Text("$sent  (give this ID to Ocean Live)", fontSize = NovaType.Body, modifier = Modifier.padding(top = 8.dp))
+        if (sent.isNotEmpty()) Text(if (sent.startsWith("Uploaded")) "$sent  (give this ID to Ocean Live)" else sent, fontSize = NovaType.Body, modifier = Modifier.padding(top = 8.dp))
         Text("Recent screen changes", fontSize = 20.sp, modifier = Modifier.padding(top = 20.dp))
         DriveLog.recent().takeLast(SHOWN_LINES).reversed().forEach {
             Text(it, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 2.dp))

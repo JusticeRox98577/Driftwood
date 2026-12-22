@@ -10,14 +10,21 @@ import android.os.Looper
 
 /**
  * The reverse bridge (LocalAdb.startReverse) without typing the address again: Nova remembers the last address that
- * worked for each Wi-Fi network (by name), and when the car is on one of those networks it connects by itself and
- * keeps retrying until the Wi-Fi goes. Settings, Developer, "Reconnect automatically": off until the owner switches it
- * on (the computer isn't checked, so it's never switched on for them). Started with NovaService, so after an ICC
- * restart too. A bridge, the owner's own included, only ever runs on the Wi-Fi it was started on ([check]).
+ * worked for each Wi-Fi network (by name), and when the car is on one of those networks it connects by itself, for
+ * [AUTO_MINUTES] or until the Wi-Fi goes. Settings, Developer, "Reconnect automatically": off until the owner switches it
+ * on, and only while Developer options is on. Started with NovaService, so after an ICC restart too. A bridge, the
+ * owner's own included, only ever runs on the Wi-Fi it was started on ([check]).
+ *
+ * A Wi-Fi is known by its name only, and the computer isn't checked: whoever makes a Wi-Fi with that name and answers at
+ * that address gets the car's shell. That is why it never switches itself on and stops by itself.
  */
 object ReverseAuto {
     private const val PREFS = "reverse_bridge"
-    private const val AUTO = "auto"
+    /** The older "auto" isn't read: Driftwood switched it on by itself after a first connection, and it can't be told from the
+     *  owner's own choice. So after that update it is off, also for an owner who had wanted it, until switched on here. */
+    private const val AUTO = "autoByOwner"
+    /** How long an automatic connection may run before it stops by itself (it starts again on the next Wi-Fi connect). */
+    const val AUTO_MINUTES = 120
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private var callback: ConnectivityManager.NetworkCallback? = null
 
@@ -43,6 +50,8 @@ object ReverseAuto {
         if (address != null && LocalAdb.reverseTarget == address) LocalAdb.stopReverse()
     }
     fun enabled(c: Context): Boolean = prefs(c).getBoolean(AUTO, false)
+    /** It was on before that update and hasn't been switched here since: Settings says why it is off now. */
+    fun offSinceUpdate(c: Context): Boolean = prefs(c).run { getBoolean("auto", false) && !contains(AUTO) }
     fun setEnabled(c: Context, on: Boolean) {
         prefs(c).edit().putBoolean(AUTO, on).apply()
         if (on) tryStart(c.applicationContext) else if (LocalAdb.reverseAuto) LocalAdb.stopReverse()
@@ -97,14 +106,14 @@ object ReverseAuto {
         callback = null
     }
 
-    /** On a Wi-Fi with a saved address and reconnecting on: run the bridge there (no time limit), else leave it. */
+    /** On a Wi-Fi with a saved address and reconnecting on: run the bridge there (for [AUTO_MINUTES]), else leave it. */
     fun tryStart(c: Context) {
-        if (!enabled(c)) return
+        if (!enabled(c) || !org.oceanlive.nova.ui.DevMode.on(c)) return
         val ssid = Wifi.current(c) ?: return
         val address = saved(c, ssid) ?: return
         if (LocalAdb.reverseRunning && (!LocalAdb.reverseAuto || LocalAdb.reverseTarget == address)) return   // already, or the owner's own
         val (h, port) = parse(address) ?: return
         startedOn = ssid
-        LocalAdb.startReverse(h, port, minutes = null, auto = true, here = { mayRun(ssid, Wifi.here(c)) })
+        LocalAdb.startReverse(h, port, minutes = AUTO_MINUTES, auto = true, here = { mayRun(ssid, Wifi.here(c)) })
     }
 }

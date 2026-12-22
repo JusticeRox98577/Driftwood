@@ -133,6 +133,7 @@ object Media {
         val m = c.getSystemService(MediaSessionManager::class.java) ?: return
         manager = m
         _allowed.value = true
+        ArtLookup.load(c)
         runCatching {
             m.addOnActiveSessionsChangedListener(sessionsListener, component(c))
             pick(sessions(m))

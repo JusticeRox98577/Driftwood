@@ -202,6 +202,20 @@ object Grants {
     /** Where the detached compile writes its output on the head unit (shell user's temp folder). */
     private const val COMPILE_LOG = "/data/local/tmp/nova-compile.txt"
 
+    private const val COMPILE_ALL_LOG = "/data/local/tmp/nova-compile-all.log"
+    /**
+     * Pure: "Speed up all apps": every installed app compiled, one after the other, started the same way (detached, all
+     * its streams off the ADB connection). A second tap while it runs shows how far it is, the first one after it
+     * finished shows the result, and only then does another start it again.
+     */
+    fun compileAllCommand(log: String = COMPILE_ALL_LOG): String =
+        "L=$log; P=\$(sed -n 's/^RUNNING //p' \$L 2>/dev/null | head -1); " +
+            "if [ -n \"\$P\" ] && [ -d /proc/\$P ] && ! grep -q '^FINISHED' \$L; then echo 'Still running:'; cat \$L; " +
+            "elif grep -q '^FINISHED' \$L 2>/dev/null && ! grep -q '^SHOWN' \$L; then cat \$L; echo SHOWN >>\$L; " +
+            "else nohup sh -c 'echo RUNNING \$\$; for p in \$(pm list packages -3 | cut -d: -f2); do " +
+            "echo \"\$p: \$(cmd package compile -m speed \$p | tail -1)\"; done; echo FINISHED' </dev/null >\$L 2>&1 & " +
+            "echo 'Started: every app is being compiled in the background (a few minutes). Tap again to see how far it is.'; fi"
+
     /**
      * Pure: the shell command that compiles [pkg] fully ahead of time, detached, so it needs no open ADB command. All
      * three of its streams are moved off the ADB connection (stdin too): on Android 8 the shell gives the command the

@@ -1,6 +1,34 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Approve in the car only if its screen shows the same characters: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bestätige im Auto nur, wenn dort dieselben Zeichen stehen: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aprueba en el coche solo si su pantalla muestra los mismos caracteres: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N’approuvez dans la voiture que si son écran affiche les mêmes caractères : %@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keur het in de auto alleen goed als het scherm daar dezelfde tekens toont: %@"
+          }
+        }
+      }
+    },
     "What would you like to open?": {
       "localizations": {
         "de": {

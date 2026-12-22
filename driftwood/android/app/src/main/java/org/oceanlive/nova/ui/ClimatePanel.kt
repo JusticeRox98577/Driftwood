@@ -78,7 +78,7 @@ fun ClimateFullPanel(live: Map<String, LiveCarData.Value>, fahrenheit: Boolean, 
     fun on(c: Control): Boolean? = LiveCatalog.CLIMATE_STATUS[c]?.let { ClimatePages.onOff(raw(it)) }
     LaunchedEffect(live) {
         ClimateActions.observe(ClimatePages.Readings(driverT = driverT, passengerT = passengerT, fan = fan,
-            toggles = mapOf(Control.AC to on(Control.AC), Control.RECIRC to on(Control.RECIRC))))
+            toggles = mapOf(Control.AC to on(Control.AC), Control.RECIRC to on(Control.RECIRC), Control.AUTO to on(Control.AUTO))))
     }
     fun result(label: String): (VhalBridge.Result) -> Unit = { r -> if (r is VhalBridge.Result.Err) msg = "$label: ${r.message}" }
 
@@ -114,10 +114,11 @@ fun ClimateFullPanel(live: Map<String, LiveCarData.Value>, fahrenheit: Boolean, 
         // seats
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (driver in listOf(true, false)) {
-                val level = seats[driver] ?: 0
+                val level = seats[driver]           // null: no seat press seen since Driftwood started, so not known
                 val c = if (driver) Control.DRIVER_SEAT_HEAT else Control.PASSENGER_SEAT_HEAT
-                Tile((if (driver) "Driver" else "Passenger") + " seat " + if (level == 0) "off" else "$level", level > 0, Modifier.weight(1f),
-                    { cv, p, x, y, s -> StripIcons.seatHeat(cv, p, x, y, s, level, mirror = !driver) }) {
+                Tile((if (driver) "Driver" else "Passenger") + " seat " + when (level) { null -> "–"; 0 -> "off"; else -> "$level" },
+                    level?.let { it > 0 }, Modifier.weight(1f),
+                    { cv, p, x, y, s -> StripIcons.seatHeat(cv, p, x, y, s, level ?: 0, mirror = !driver) }) {
                     ClimateActions.send(c, ClimatePages.seatNext(level), result(c.label))
                 }
             }

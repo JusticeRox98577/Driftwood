@@ -169,7 +169,15 @@ object ServerSend {
                 429 -> error("Too many links this hour. Try again later, or use the car's Wi-Fi.")
                 else -> error("The server answered ${c.responseCode}.")
             }
-        }
+        }    }
+
+    /**
+     * Takes back a link that a new one replaced, so nobody who saw the old code can still send with it. Best effort (it
+     * runs out after 30 minutes anyway; a server without this answers 405). Blocking.
+     */
+    fun cancel(context: Context, slot: Slot) {
+        if (slot.token in _usedTokens.value) return
+        delete(SendSecret.get(context), "$base/api/car/send/slot?token=${slot.token}")
     }
 
     /**

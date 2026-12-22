@@ -9,8 +9,9 @@ import kotlin.concurrent.thread
 /**
  * Remote diagnostics, for the owner's own car only (remote.ts on hardware.oceanlive.org). While the owner has it
  * on (Developer options), Nova asks the server every 20 s for a command for this car (the ICC can only connect
- * out), runs it through the car's ADB and sends the output back. The car must be approved on the server, and
- * only the release key can queue commands. Uses the car's library ID.
+ * out), runs it through the car's ADB and sends the output back. The car must be approved on the server, which takes
+ * commands only with the release key; the car itself trusts the server (it has no signature to check). Uses the car's
+ * library ID. Only while Developer options is on.
  *
  * Commands for the car's shell run only while the gear is read as P, and a command queued more than [MAX_AGE_MS] ago
  * is refused. It switches itself off [MAX_ON_MS] after it was switched on. Changing car settings ("nova-vhal set") needs
@@ -28,9 +29,10 @@ object RemoteDiag {
     @Volatile var status = "Off"; private set
     @Volatile var last = ""; private set
 
-    fun enabled(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE).getBoolean("remoteDiag", false)
+    private fun prefs(c: Context) = org.oceanlive.nova.SecretPrefs.of(c)
+    fun enabled(c: Context) = prefs(c).getBoolean("remoteDiag", false)
     fun setEnabled(c: Context, on: Boolean) {
-        c.getSharedPreferences("nova", Context.MODE_PRIVATE).edit().putBoolean("remoteDiag", on)
+        prefs(c).edit().putBoolean("remoteDiag", on)
             .putLong(KEY_UNTIL, if (on) System.currentTimeMillis() + MAX_ON_MS else 0L)
             .apply { if (!on) putBoolean(KEY_MAY_SET, false) }.apply()
         DriveLog.add("remote diagnostics ${if (on) "on" else "off"}")
@@ -45,8 +47,8 @@ object RemoteDiag {
     private const val KEY_MAY_SET = "remoteDiagSet"
 
     /** Whether remote commands may also change settings (nova-vhal set), until it's switched off. */
-    fun maySet(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE).getBoolean(KEY_MAY_SET, false)
-    fun setMaySet(c: Context, on: Boolean) = c.getSharedPreferences("nova", Context.MODE_PRIVATE).edit().putBoolean(KEY_MAY_SET, on).apply()
+    fun maySet(c: Context) = prefs(c).getBoolean(KEY_MAY_SET, false)
+    fun setMaySet(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_MAY_SET, on).apply()
 
     /** Pure: how much longer it stays on at [nowMs] (wall clock: it holds over a restart), 0 when that time passed or can't be right. */
     fun leftMs(untilMs: Long, nowMs: Long): Long = (untilMs - nowMs).let { if (it in 1..MAX_ON_MS) it else 0L }
@@ -82,8 +84,8 @@ object RemoteDiag {
 
     fun start(context: Context) {
         val app = context.applicationContext
-        if (!enabled(app) || running) return
-        val left = leftMs(app.getSharedPreferences("nova", Context.MODE_PRIVATE).getLong(KEY_UNTIL, 0L), System.currentTimeMillis())
+        if (!enabled(app) || running || !org.oceanlive.nova.ui.DevMode.on(app)) return
+        val left = leftMs(prefs(app).getLong(KEY_UNTIL, 0L), System.currentTimeMillis())
         if (left == 0L) {                                    // also the first start of a version that has the limit
             say(app, "Remote diagnostics switched off: they stay on for ${MAX_ON_MS / 3600_000} hours at most")
             setEnabled(app, false); return
@@ -94,9 +96,10 @@ object RemoteDiag {
         fun live() = running && generation.get() == mine
         say(app, "Remote diagnostics are on: Ocean Live can run checks on this car")
         val id = AppLibrary.id(app)
+        val shortId = AppLibrary.short(id)                  // the whole ID works like a password: not on screen by itself
         val base = org.oceanlive.nova.BoxApi.BASE
         worker = thread(name = "remote-diag", isDaemon = true) {
-            status = "Waiting for commands (car ID $id)"
+            status = "Waiting for commands (car ID $shortId)"
             var fails = 0
             while (live()) {
                 if (android.os.SystemClock.elapsedRealtime() >= until) {
@@ -137,11 +140,11 @@ object RemoteDiag {
                                 p.outputStream.use { it.write(body) }
                                 if (p.responseCode != 200) runCatching { p.errorStream?.close() }
                             } finally { p.disconnect() }
-                            if (live()) status = "Waiting for commands (car ID $id)"
+                            if (live()) status = "Waiting for commands (car ID $shortId)"
                         }
                         204 -> Unit
                         403 -> { failed = true; runCatching { c.errorStream?.close() }
-                            if (live()) status = "This car isn't approved for remote diagnostics yet (car ID $id)" }
+                            if (live()) status = "This car isn't approved for remote diagnostics yet (car ID $shortId)" }
                         else -> { failed = true; runCatching { c.errorStream?.close() }; if (live()) status = "Server answered ${c.responseCode}" }
                     }
                     } finally { c.disconnect() }

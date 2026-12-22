@@ -1,7 +1,11 @@
 package org.oceanlive.nova.icc
 
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.oceanlive.nova.icc.AppInstaller.Follow
 
@@ -46,5 +50,36 @@ class AppInstallerTest {
         assertEquals("my app", AppInstaller.titleFromUrl("https://x.org/dl/my-app.apk?token=1#x"))
         assertEquals("App", AppInstaller.titleFromUrl("https://x.org/"))
         assertEquals("Nova Player", AppInstaller.titleFromUrl("https://x.org/Nova%20Player.apk"))
+    }
+
+    @Test fun onlySecureLinksAreDownloaded() {
+        assertTrue(AppInstaller.secure("https://f-droid.org/repo/a.apk"))
+        assertTrue(AppInstaller.secure(" HTTPS://f-droid.org/repo/a.apk "))
+        for (bad in listOf("http://f-droid.org/repo/a.apk", "ftp://x.org/a.apk", "file:///sdcard/a.apk", "https:///a.apk", "a.apk", ""))
+            assertFalse(bad, AppInstaller.secure(bad))
+    }
+
+    @Test fun theDownloadMustBeWhatWasTapped() {
+        val sha = "ab".repeat(32)
+        fun want(sha256: String? = null) = AppInstaller.Target(pkg = "org.videolan.vlc", sha256 = sha256)
+        assertNull(AppInstaller.mismatch(AppInstaller.Target(), "any.app", sha))                 // a link the owner typed: no promise
+        assertNull(AppInstaller.mismatch(want(sha.uppercase()), "org.videolan.vlc", sha))
+        assertNull(AppInstaller.mismatch(want(), "org.videolan.vlc", sha))
+        assertEquals(AppInstaller.WRONG_FILE, AppInstaller.mismatch(want("cd".repeat(32)), "org.videolan.vlc", sha))
+        assertTrue(AppInstaller.mismatch(want(sha), "evil.app", sha)!!.contains("evil.app"))
+        assertNotNull(AppInstaller.mismatch(want(sha), null, sha))
+    }
+
+    @Test fun oneInstallOfAnAppAtATime() {
+        val first = AtomicBoolean(); val second = AtomicBoolean()
+        assertTrue(AppInstaller.claim("t:one", first))
+        assertFalse(AppInstaller.claim("t:one", second))                                         // a second tap changes nothing
+        assertTrue(AppInstaller.claim("t:two", AtomicBoolean()))
+        first.set(true)                                                                          // cancelled: a new one may start
+        assertTrue(AppInstaller.claim("t:one", second))
+        AppInstaller.release("t:one", first)                                                     // the old one ending leaves the new one
+        assertFalse(AppInstaller.claim("t:one", AtomicBoolean()))
+        AppInstaller.release("t:one", second)
+        assertTrue(AppInstaller.claim("t:one", AtomicBoolean()))
     }
 }

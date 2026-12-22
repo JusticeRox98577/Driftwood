@@ -43,4 +43,12 @@ class AdbBridgeTest {
         assertEquals(4000L, AdbBridge.backoffMs(1))
         assertEquals(60_000L, AdbBridge.backoffMs(9))
     }
+
+    @Test fun aSwitchOnEndsByItself() {
+        val now = 1_800_000_000_000L
+        assertEquals(60_000L, AdbBridge.leftMs(now + 60_000, now))
+        assertEquals(0L, AdbBridge.leftMs(now, now))
+        assertEquals(0L, AdbBridge.leftMs(0, now))                                // switched on in an older version: no end saved, so off
+        assertEquals(0L, AdbBridge.leftMs(now + 60_000, now - 400L * 86_400_000)) // the clock was set back a year
+    }
 }

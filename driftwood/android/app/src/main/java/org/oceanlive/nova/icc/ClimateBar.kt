@@ -45,6 +45,14 @@ object ClimateBar {
     fun effective(saved: Choice?, launcher: FiskerLauncher.State?, bridgeUp: Boolean?): Choice =
         saved ?: if (launcher == FiskerLauncher.State.INSTALLED && bridgeUp != true) Choice.FISKER else Choice.DRIFTWOOD
 
+    /**
+     * Pure: whether a tap at Fisker's button places (icc/ClimateStrip.kt) meets Fisker's strip and is the way to go. Never
+     * while Driftwood's window is really up ([driftwoodUp]: on it the same spot is another control), whatever [decide]
+     * says by now. Else with Fisker's bar [shown], or without the bridge: nothing else can press the buttons then.
+     */
+    fun tapFiskers(driftwoodUp: Boolean, shown: Shown, bridgeUp: Boolean?): Boolean =
+        !driftwoodUp && (shown == Shown.FISKER || bridgeUp != true)
+
     /** Pure: whether Fisker's own bar is there to show: its launcher installed and visible for this profile. */
     fun fiskerAvailable(launcher: FiskerLauncher.State?): Boolean = launcher == FiskerLauncher.State.INSTALLED
 

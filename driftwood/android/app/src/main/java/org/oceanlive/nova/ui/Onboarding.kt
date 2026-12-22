@@ -96,6 +96,8 @@ private val STEPS = listOf(
         "Driftwood shows what's playing and its cover art from any app, and from your phone over Bluetooth.",
         "Pair your phone in Fisker's screen first (hold the floating button). After that Driftwood can switch phones and play from them.",
         "On the Music tab, pick the source: Apps or Bluetooth.",
+        "The same access lets quick settings list the notifications of all your apps. They're read on the car only, and you can " +
+            "switch that off in Settings, Quick settings.",
     ), listOf(Check("Music access", Setup::mediaAccessOn, fix = { c, _ -> Setup.turnOnMediaAccess(c) }))),
     Step("A voice for maps", listOf(
         "The car's own voice is locked to Fisker's apps, so map apps like Organic Maps and ABRP crash when they try to speak.",
@@ -180,18 +182,21 @@ private fun StepPage(step: Step) {
 private fun CheckRow(check: Check) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var on by remember { mutableStateOf(check.isOn(context)) }
+    var state by remember { mutableStateOf<Boolean?>(null) }          // null: not looked yet
+    val on = state == true
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     // Re-check now and then: a manual switch in Android's settings, or the set-up finishing in the background.
-    LaunchedEffect(Unit) { while (true) { delay(1500); on = check.isOn(context) } }
+    // Each look asks Android several things: off the main thread, and only while this page is in front.
+    WhileShown { while (true) { state = withContext(Dispatchers.IO) { check.isOn(context) }; delay(1500) } }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp).glass(rounded(22.dp)).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(14.dp).background(if (on) NovaColors.Good else NovaColors.Warn, CircleShape))
+            Box(Modifier.size(14.dp).background(when (state) { true -> NovaColors.Good; false -> NovaColors.Warn; null -> NovaColors.Dim }, CircleShape))
             Text(check.label, fontSize = 21.sp, color = NovaColors.Ink, modifier = Modifier.padding(start = 14.dp).weight(1f))
-            Text(if (on) "On" else "Not yet", fontSize = 18.sp, color = if (on) NovaColors.Good else NovaColors.Warn)
+            Text(when (state) { true -> "On"; false -> "Not yet"; null -> "…" }, fontSize = 18.sp,
+                color = when (state) { true -> NovaColors.Good; false -> NovaColors.Warn; null -> NovaColors.Muted })
         }
-        if (!on) Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (state == false) Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             check.fix?.let { fix ->
                 Button(enabled = !busy, onClick = {
                     busy = true; note = "Working…"
@@ -199,8 +204,9 @@ private fun CheckRow(check: Check) {
                         val r = withContext(Dispatchers.IO) {
                             runCatching { fix(context) { p -> scope.launch { note = p } } }.getOrElse { it.message ?: "That didn't work." }
                         }
-                        on = check.isOn(context); busy = false
-                        note = if (r == null || on) null else r
+                        val now = withContext(Dispatchers.IO) { check.isOn(context) }
+                        state = now; busy = false
+                        note = if (r == null || now) null else r
                     }
                 }, modifier = Modifier.height(56.dp)) { Text(check.fixLabel, fontSize = 18.sp) }
             }

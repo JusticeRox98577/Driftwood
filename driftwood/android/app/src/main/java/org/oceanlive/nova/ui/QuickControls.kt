@@ -54,16 +54,48 @@ object QuickControls {
     @Suppress("DEPRECATION", "MissingPermission")
     fun setBluetooth(on: Boolean): Boolean = runCatching { adapter()?.let { if (on) it.enable() else it.disable() } == true }.getOrDefault(false)
 
-    // Media volume
+    // Media volume: the amplifier's when the car's bridge answers (icc/AmpVolume.kt: Android's own media volume changes
+    // nothing heard in the Ocean), else Android's.
     private fun audio(c: Context) = c.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-    /** 0..1, or null without an audio service. */
-    fun volume(c: Context): Float? = audio(c)?.let { a ->
-        runCatching { QsTiles.level(a.getStreamVolume(AudioManager.STREAM_MUSIC), a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)) }.getOrNull()
+    @Volatile private var lastAmp: Float? = null
+    /** 0..1, or null without an audio service. Off the main thread. */
+    fun volume(c: Context): Float? {
+        if (org.oceanlive.nova.icc.VhalBridge.availableCached() == true) {
+            val r = org.oceanlive.nova.icc.VhalBridge.read(org.oceanlive.nova.icc.AmpVolume.STATUS) as? org.oceanlive.nova.icc.VhalBridge.Result.Ok
+            org.oceanlive.nova.icc.AmpVolume.reading(r?.value)?.let { lastAmp = QsTiles.level(it, org.oceanlive.nova.icc.AmpVolume.MAX) }
+            return lastAmp
+        }
+        return audio(c)?.let { a ->
+            runCatching { QsTiles.level(a.getStreamVolume(AudioManager.STREAM_MUSIC), a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)) }.getOrNull()
+        }
     }
-    fun setVolume(c: Context, f: Float) {
+    /** Off the main thread. */
+    private fun setVolume(c: Context, f: Float) {
+        if (org.oceanlive.nova.icc.VhalBridge.available()) {
+            val level = QsTiles.toLevel(f, org.oceanlive.nova.icc.AmpVolume.MAX)
+            if (org.oceanlive.nova.icc.VhalBridge.writeVolume(level) !is org.oceanlive.nova.icc.VhalBridge.Result.Err)
+                org.oceanlive.nova.icc.CarButtonsRunner.observeVolume(c, level)
+            return
+        }
         val a = audio(c) ?: return
         runCatching { a.setStreamVolume(AudioManager.STREAM_MUSIC, QsTiles.toLevel(f, a.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0) }
     }
+
+    // The sliders' values are written off the main thread, in order and rate limited (LatestWriter): a drag gives 60 a second.
+    private val sliders by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "qs-sliders").apply { isDaemon = true } } }
+    private var volumeWriter: LatestWriter<Float>? = null
+    private var brightnessWriter: LatestWriter<Float>? = null
+    fun slideVolume(c: Context, f: Float) {
+        val app = c.applicationContext
+        (volumeWriter ?: LatestWriter<Float>(sliders, { Thread.sleep(120) }) { setVolume(app, it) }.also { volumeWriter = it }).set(f)
+    }
+    /** [failed] (any thread): the level couldn't be set. */
+    fun slideBrightness(c: Context, f: Float, failed: () -> Unit) {
+        val app = c.applicationContext
+        brightnessFailed = failed
+        (brightnessWriter ?: LatestWriter<Float>(sliders, { Thread.sleep(60) }) { if (!setBrightness(app, it)) brightnessFailed() }.also { brightnessWriter = it }).set(f)
+    }
+    @Volatile private var brightnessFailed: () -> Unit = {}
 
     // Screen brightness: Android's own setting. Writing it needs WRITE_SETTINGS (Settings.System.canWrite) or, as on the
     // ICC, the WRITE_SECURE_SETTINGS permission Driftwood gives itself over the car's ADB (icc/Grants.kt). Without

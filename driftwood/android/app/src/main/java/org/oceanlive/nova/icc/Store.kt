@@ -28,20 +28,32 @@ object Store {
     private fun file(context: Context) = File(context.filesDir, "store-catalog.json")
 
     /** The catalog: the saved copy if it is under a day old (or [refresh] is false and one exists), else downloaded. Blocking. */
-    @Synchronized
-    fun load(context: Context, refresh: Boolean = false): Result<Catalog> = load(file(context), refresh, ::download)
+    fun load(context: Context, refresh: Boolean = false): Result<Catalog> = runCatching { load(file(context), refresh, download = ::download) }
 
-    /** [load] with the saved copy's file and [download] passed in (for tests). A saved copy that doesn't read is downloaded again. */
-    fun load(f: File, refresh: Boolean, download: (File) -> Unit): Result<Catalog> = runCatching {
-        val fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < DAY
-        var asked = false
+    /**
+     * The saved copy when it is over a day old, to show while [load] asks the network for a new one; null when there
+     * is none (or a fresh one: [load] gives it at once). Blocking.
+     */
+    fun stale(context: Context): Catalog? = runCatching {
+        val f = file(context)
+        if (f.exists() && System.currentTimeMillis() - f.lastModified() >= DAY) parse(f.readText()) else null
+    }.getOrNull()
+
+    /** Pure: one row per package, the newest version of each (an app may be in the catalog and in the owner's library). */
+    fun <T> newest(rows: List<T>, pkg: (T) -> String, version: (T) -> Long): List<T> =
+        rows.groupBy(pkg).values.map { same -> same.maxBy(version) }
+
+    /** [load] on [f] with the [download] passed in (it leaves a readable catalog in [f], or throws). One at a time. */
+    @Synchronized
+    internal fun load(f: File, refresh: Boolean, now: Long = System.currentTimeMillis(), download: (File) -> Unit): Catalog {
+        val fresh = f.exists() && now - f.lastModified() < DAY
+        var got = false
         if (refresh || !fresh) {
-            asked = true
-            runCatching { download(f) }.onFailure { if (!f.exists()) throw it }   // offline: use the old copy
+            runCatching { download(f) }.onSuccess { got = true }.onFailure { if (!f.exists()) throw it }   // offline: use the old copy
         }
-        runCatching { parse(f.readText()) }.getOrElse { e ->
-            f.delete()
-            if (asked) throw e
+        return try { parse(f.readText()) } catch (e: Exception) {
+            f.delete()                             // a copy cut short by a stop: get a whole one now, not tomorrow
+            if (got) throw e
             download(f); parse(f.readText())
         }
     }

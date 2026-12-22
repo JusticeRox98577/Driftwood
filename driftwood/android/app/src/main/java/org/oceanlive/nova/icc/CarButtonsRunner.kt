@@ -529,7 +529,7 @@ object CarButtonsRunner {
         val base = CarButtons.base(current, pending, now - pendingTempAt)
         if (base == null) { ClimateOverlay.flash("${first.label} temperature not read: nothing sent", app, refresh = !repeat); return@climateTask }
         val fahrenheit = runCatching {
-            org.oceanlive.nova.cluster.ClusterConfig.settings.value.units == org.oceanlive.nova.cluster.Units.MI
+            org.oceanlive.nova.cluster.Units.fahrenheit(org.oceanlive.nova.cluster.ClusterConfig.settings.value.units)
         }.getOrDefault(false)
         val target = ClimateControl.stepTempShown(base, dir, fahrenheit) ?: run {
             ClimateOverlay.flash("${first.label} temperature: already the ${if (dir > 0) "warmest" else "coolest"}", app, refresh = !repeat)

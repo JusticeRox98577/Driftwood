@@ -55,17 +55,31 @@ object AppInstaller {
     /** Deletes the staging files no running install owns (at Driftwood's start). Blocking. */
     fun cleanUp(context: Context) { stagingFile(context.applicationContext, "").let { active -= it } }
 
+    /** The downloads running now, by job id, with their cancel flags. */
+    private val running = HashMap<String, AtomicBoolean>()
+
+    /** Takes [id] for a new download; false when one is already running under it (and wasn't cancelled). */
+    internal fun claim(id: String, cancelled: AtomicBoolean): Boolean = synchronized(running) {
+        if (running[id]?.get() == false) false else { running[id] = cancelled; true }
+    }
+    internal fun release(id: String, cancelled: AtomicBoolean) { synchronized(running) { if (running[id] === cancelled) running.remove(id) } }
+
+    /** Pure: only https is downloaded, the first link and every redirect. */
+    fun secure(link: String): Boolean =
+        runCatching { URL(link.trim()).let { it.protocol.equals("https", ignoreCase = true) && it.host.isNotEmpty() } }.getOrDefault(false)
+
     /** Pure: the address of the next request, [link] as given or a redirect relative to [from]: https, or it fails. */
     fun httpsUrl(from: URL?, link: String): URL {
         val u = if (from == null) URL(link) else URL(from, link)
-        require(u.protocol.equals("https", ignoreCase = true)) { "only https links are downloaded" }
+        require(secure(u.toString())) { "the link isn't secure (only https links are used)" }
         return u
     }
 
+    const val WRONG_FILE = "Not installed: the download isn't the file the list promises (its checksum differs). Refresh the list and try again."
+
     /** Pure: what's wrong with an APK of package [pkg] and hash [sha256] when [want] was asked for; null: nothing. */
     fun mismatch(want: Target, pkg: String?, sha256: String): String? = when {
-        !want.sha256.isNullOrBlank() && !want.sha256.equals(sha256, ignoreCase = true) ->
-            "Not installed: the download isn't the file the store lists (its checksum differs). Try again"
+        !want.sha256.isNullOrBlank() && !want.sha256.trim().equals(sha256, ignoreCase = true) -> WRONG_FILE
         want.pkg != null && want.pkg != pkg -> "Not installed: the download is ${pkg ?: "not a readable app"}, not ${want.pkg}"
         else -> null
     }
@@ -85,6 +99,8 @@ object AppInstaller {
         val id = target.id ?: "install:${url.trim()}"
         val title = target.title ?: titleFromUrl(url)
         val cancelled = AtomicBoolean()
+        // tapped again while it downloads (the screen was left and opened again): the card already follows the first one
+        if (!claim(id, cancelled)) return "Already downloading $title"
         val open = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>()
         val retry = { thread(isDaemon = true, name = "nova-install") { fromUrl(app, url, target.copy(id = id)) {} }; Unit }
         val job = InstallCenter.start(title, target.kind, id = id, retry = retry, cancel = {
@@ -117,12 +133,14 @@ object AppInstaller {
                     }
                 } }
                 if (cancelled.get()) { f.delete(); return "Cancelled" }
+                release(id, cancelled)                       // the download is over: Retry may start a new one while this waits for Park
                 return install(app, f, job, title, target, retry, cancelled, progress)
             }
             failed(job, "Download failed: too many redirects")
         } catch (e: Exception) {
             if (cancelled.get()) "Cancelled" else failed(job, "Download failed: ${e.message ?: e.javaClass.simpleName}")
         } finally {
+            release(id, cancelled)
             f.delete(); active -= f
         }
     }

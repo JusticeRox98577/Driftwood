@@ -42,7 +42,11 @@ class CastService : Service() {
     private var codec: MediaCodec? = null
     private var server: ServerSocket? = null
     /** The car being shown. Closed only through its socket: closing the stream would wait for a write that hangs. */
-    private class Client(val socket: Socket, val out: DataOutputStream) { fun close() { runCatching { socket.close() } } }
+    private class Client(val socket: Socket, val out: DataOutputStream) {
+        /** Where it is connected from: another device takes its place only when the owner says so ([mayTakeOver]). */
+        val from: String? = socket.inetAddress?.hostAddress
+        fun close() { runCatching { socket.close() } }
+    }
     private val lock = Any()
     private var client: Client? = null
     private var config: ByteArray? = null
@@ -152,8 +156,10 @@ class CastService : Service() {
             val s = try { ss.accept() } catch (e: Exception) { break }
             // One that drops at once, or sends nothing useful, must not take the others (or Driftwood) down.
             runCatching {
-                when (mayShow.arrived(s.inetAddress.hostAddress.orEmpty())) {
-                    ShowQuestion.Answer.YES -> admit(s)
+                val from = s.inetAddress.hostAddress.orEmpty()
+                when (mayShow.arrived(from)) {
+                    // one allowed before, while another is shown: asked again, or the two would throw each other out
+                    ShowQuestion.Answer.YES -> if (synchronized(lock) { mayTakeOver(client != null, client?.from, from) }) admit(s) else ask(s)
                     ShowQuestion.Answer.NO -> s.close()
                     ShowQuestion.Answer.ASK -> ask(s)
                 }
@@ -264,6 +270,8 @@ class CastService : Service() {
         /** The encoded picture's size (its shape is the screen's as it was when the capture started). */
         @Volatile private var size = 0 to 0
 
+        /** Pure: a new connection from [from] is taken when nobody is being shown, or it is the same screen again. */
+        fun mayTakeOver(showing: Boolean, now: String?, from: String?): Boolean = !showing || (from != null && from == now)
         fun stop(c: Context) = c.startService(Intent(c, CastService::class.java).setAction(STOP))
         fun answer(c: Context, ok: Boolean) = c.startService(Intent(c, CastService::class.java).setAction(if (ok) ALLOW else BLOCK))
 

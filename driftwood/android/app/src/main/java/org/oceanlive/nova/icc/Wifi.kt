@@ -11,7 +11,10 @@ import android.net.wifi.WifiManager
 @Suppress("DEPRECATION")
 object Wifi {
     enum class Security { OPEN, WEP, WPA }
-    data class Network(val ssid: String, val security: Security, val level: Int)   // level 0..4
+    data class Network(val ssid: String, val security: Security, val level: Int) {   // level 0..4
+        /** Two networks of one name with different locks are two networks (an open copy of your home's isn't your home's). */
+        val key: String get() = "$security|$ssid"
+    }
 
     private fun wm(c: Context) = c.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
 
@@ -26,13 +29,15 @@ object Wifi {
 
     fun scan(c: Context) { runCatching { wm(c)?.startScan() } }
 
-    /** The networks in range, strongest first, one per name. */
+    /** The networks in range, strongest first, one per name and lock. */
     fun networks(c: Context): List<Network> = runCatching {
-        wm(c)!!.scanResults.filter { it.SSID.isNotBlank() }
-            .map { Network(it.SSID, security(it.capabilities), WifiManager.calculateSignalLevel(it.level, 5)) }
-            .groupBy { it.ssid }.map { (_, same) -> same.maxBy { it.level } }
-            .sortedByDescending { it.level }
+        distinct(wm(c)!!.scanResults.filter { it.SSID.isNotBlank() }
+            .map { Network(it.SSID, security(it.capabilities), WifiManager.calculateSignalLevel(it.level, 5)) })
     }.getOrDefault(emptyList())
+
+    /** Pure: [found] (one per access point) as the list to show: the strongest of each name and lock, strongest first. */
+    fun distinct(found: List<Network>): List<Network> =
+        found.groupBy { it.key }.map { (_, same) -> same.maxBy { it.level } }.sortedByDescending { it.level }
 
     /** The network it's on now, or null. */
     fun current(c: Context): String? = runCatching {
@@ -48,15 +53,45 @@ object Wifi {
         wm(c)!!.connectionInfo?.networkId?.takeIf { it != -1 }?.let { "id:$it" }
     }.getOrNull()
 
+    /** The lock of the network it's on now, or null (not known). */
+    fun currentSecurity(c: Context): Security? = runCatching {
+        val id = wm(c)!!.connectionInfo.networkId
+        wm(c)!!.configuredNetworks.firstOrNull { it.networkId == id }?.let { lockOf(it) }
+    }.getOrNull()
+
+    /** Whether it is really on [ssid] now: joined, with an address (not only trying). */
+    fun joined(c: Context, ssid: String): Boolean = runCatching {
+        val info = wm(c)!!.connectionInfo
+        unquote(info.ssid) == ssid && info.supplicantState == android.net.wifi.SupplicantState.COMPLETED && info.ipAddress != 0
+    }.getOrDefault(false)
+
+    private fun lockOf(w: WifiConfiguration): Security = when {
+        w.allowedKeyManagement.get(WifiConfiguration.KeyMgmt.WPA_PSK) || w.preSharedKey != null -> Security.WPA
+        w.wepKeys?.any { it != null } == true -> Security.WEP
+        w.allowedKeyManagement.get(WifiConfiguration.KeyMgmt.NONE) || w.allowedKeyManagement.isEmpty -> Security.OPEN
+        else -> Security.WPA                                 // a company login and the like: protected
+    }
+
+    /** Pure: joining an open network [wanted] while one of the same name with a password is saved ([saved]: name, lock). */
+    fun openTwin(wanted: Network, saved: List<Pair<String, Security>>): Boolean =
+        wanted.security == Security.OPEN && saved.any { (ssid, lock) -> ssid == wanted.ssid && lock != Security.OPEN }
+
+    const val OPEN_TWIN = "Careful: your saved network with this name has a password, and this one is open. Anyone can make one " +
+        "with that name. Tap Connect again only if you're sure it's yours."
+
     /**
-     * Joins [n] (replacing one of the same name saved by Driftwood). One saved elsewhere (Android's Wi-Fi settings, the
-     * car's own set-up) can't be changed by another app: that one is used as it is. Returns null when Android accepted it.
+     * Joins [n] (replacing one of the same name and lock saved by Driftwood). One saved elsewhere (Android's Wi-Fi
+     * settings, the car's own set-up) can't be changed by another app: that one is used as it is. Returns null when
+     * Android accepted it, else why not; [OPEN_TWIN] when it is the open copy of a protected network saved here, until
+     * asked again with [sure].
      */
-    fun connect(c: Context, n: Network, password: String): String? {
+    fun connect(c: Context, n: Network, password: String, sure: Boolean = false): String? {
         val w = wm(c) ?: return "This screen has no Wi-Fi."
         if (n.security != Security.OPEN && password.isEmpty()) return "Enter the password."
         if (n.security == Security.WPA && password.length < 8) return "Wi-Fi passwords are at least 8 characters."
-        val old = runCatching { w.configuredNetworks?.filter { unquote(it.SSID) == n.ssid } }.getOrNull().orEmpty().map { it.networkId }
+        val saved = runCatching { w.configuredNetworks }.getOrNull().orEmpty().filter { unquote(it.SSID) == n.ssid }
+        if (!sure && openTwin(n, saved.map { unquote(it.SSID) to lockOf(it) })) return OPEN_TWIN
+        val old = saved.filter { lockOf(it) == n.security }.map { it.networkId }
         val conf = WifiConfiguration().apply {
             SSID = quote(n.ssid)
             when (n.security) {

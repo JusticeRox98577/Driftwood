@@ -219,14 +219,14 @@ class BoxMirrorActivity : Activity() {
         super.onDestroy()
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onStart() {
+        super.onStart()
         parkOnly.start()
         if (!begun && !isFinishing) begin()
     }
 
-    override fun onPause() {
+    override fun onStop() {
         parkOnly.stop()
-        super.onPause()
+        super.onStop()
     }
 }

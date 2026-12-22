@@ -13,18 +13,21 @@ import kotlin.concurrent.thread
  * this car's own adbd (127.0.0.1:9250, no key, see LocalAdb), so `adb connect` on the computer reaches the car's shell
  * directly, without Ocean Live's server. Off by default; the address is typed in by the owner (never built in); it
  * switches itself off [MAX_ON_MS] after the owner switched it on, restarts of the car included, and closes the session
- * then; it only runs on the Wi-Fi it was switched on with (the same address is somebody else's computer elsewhere);
- * one link at a time; it reconnects (with a growing wait) while it's on.
+ * then, and with Developer options; it only runs on the Wi-Fi it was switched on with (the same address is somebody
+ * else's computer elsewhere); one link at a time; it reconnects (with a growing wait) while it's on.
  *
  * On the computer, a listener has to take the car's connection and hand it to adb, e.g. with socat:
- *   socat TCP-LISTEN:7000,reuseaddr,fork TCP-LISTEN:5555,reuseaddr     then   adb connect 127.0.0.1:5555
- * It gives the same rights as Driftwood's own ADB (the shell user): not root.
+ *   [SOCAT]     then   adb connect 127.0.0.1:5555
+ * (5555 only for that computer itself: without "bind" anyone on its network would have the car's shell.) It gives the
+ * same rights as Driftwood's own ADB (the shell user): not root.
  */
 object AdbBridge {
     private const val TAG = "AdbBridge"
     const val ADBD_PORT = 9250
     const val DEFAULT_PORT = 7000
     const val MAX_ON_MS = 2 * 60 * 60 * 1000L     // switches itself off after two hours
+    /** What the computer runs. */
+    const val SOCAT = "socat TCP-LISTEN:$DEFAULT_PORT,reuseaddr,fork TCP-LISTEN:5555,bind=127.0.0.1,reuseaddr"
 
     @Volatile var status = "Off"; private set
     @Volatile private var running = false
@@ -33,7 +36,7 @@ object AdbBridge {
     private val generation = java.util.concurrent.atomic.AtomicInteger(0)
     @Volatile private var sockets = LocalAdb.Sockets()
 
-    private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
+    private fun prefs(c: Context) = org.oceanlive.nova.SecretPrefs.of(c)
     fun host(c: Context): String = prefs(c).getString("adbBridgeHost", "") ?: ""
     fun port(c: Context): Int = prefs(c).getInt("adbBridgePort", DEFAULT_PORT)
     fun enabled(c: Context) = prefs(c).getBoolean("adbBridge", false)
@@ -54,8 +57,8 @@ object AdbBridge {
 
     /**
      * Pure: how much longer it may stay on, from the end saved when it was switched on (wall clock, so it holds over a
-     * restart of the car): 0 when that passed, was never saved, or lies further ahead than it can (the clock was set
-     * back since: how long it has really been on isn't known any more).
+     * restart of the car): 0 when that passed, was never saved (switched on in an older version), or lies
+     * further ahead than it can (the clock was set back since: how long it has really been on isn't known any more).
      */
     fun leftMs(untilMs: Long, nowMs: Long): Long = (untilMs - nowMs).let { if (it in 1..MAX_ON_MS) it else 0L }
 
@@ -84,7 +87,7 @@ object AdbBridge {
 
     fun start(c: Context) {
         val app = c.applicationContext
-        if (running || !enabled(app)) return
+        if (running || !enabled(app) || !org.oceanlive.nova.ui.DevMode.on(app)) return
         val host = host(app).ifEmpty { status = "Type your computer's address first"; return }
         val port = port(app)
         val left = leftMs(prefs(app).getLong("adbBridgeUntil", 0L), System.currentTimeMillis())

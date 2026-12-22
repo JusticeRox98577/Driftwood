@@ -88,7 +88,9 @@ fun HomeScreen() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val tabs = LocalTabs.current
     // favourites and recents (Navigate's places) for the next-trip suggestion and the Home tile, read off the main thread
-    val places by androidx.compose.runtime.produceState(emptyList<NavPlace>() to emptyList<NavPlace>(), tabs) {
+    // (again when another driver's profile was put in place, profile/Profiles.kt: the places are the driver's)
+    val profileApplied = org.oceanlive.nova.profile.Profiles.state.collectAsState().value.applied
+    val places by androidx.compose.runtime.produceState(emptyList<NavPlace>() to emptyList<NavPlace>(), tabs, profileApplied) {
         value = if (Tab.NAVIGATE !in tabs) emptyList<NavPlace>() to emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { NavPlaces.favourites(context) to NavPlaces.recents(context) }.getOrDefault(emptyList<NavPlace>() to emptyList())
         }
@@ -310,6 +312,7 @@ private fun NowPlayingCard(modifier: Modifier) {
     val allowed by Media.allowed.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     val openTab = LocalOpenTab.current
+    val mediaShown = Tab.MEDIA in LocalTabs.current
     val look = LocalNovaLook.current
     // Driftwood: a Deep sea card by day (Shell text), the night card at night; the other looks their own card
     val deep = look.scenery && look.palette.light
@@ -317,7 +320,7 @@ private fun NowPlayingCard(modifier: Modifier) {
     val muted = if (deep) Color(0xFFD6ECEE) else NovaColors.Muted
     val shape = rounded(32.dp)
     BoxWithConstraints(modifier.then(if (deep) Modifier.background(DEEP_SEA, shape) else Modifier.glass(shape))
-        .press { openTab(Tab.MEDIA) }) {
+        .press(enabled = mediaShown) { openTab(Tab.MEDIA) }) {
     // narrow cards (small screens): no artwork, so the song keeps its room
     val art = maxWidth >= 380.dp
     Row(Modifier.fillMaxWidth().padding(horizontal = if (art) 22.dp else 16.dp, vertical = 18.dp),
@@ -331,7 +334,7 @@ private fun NowPlayingCard(modifier: Modifier) {
                 when {
                     n != null -> listOf(n?.artist.orEmpty(), n?.app.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
                     allowed -> "Start Spotify or any music app"
-                    else -> "Allow Driftwood to see what's playing"
+                    else -> "Allow notification access to see what's playing"
                 },
                 fontFamily = Body, fontSize = NovaType.Body, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -363,7 +366,10 @@ fun songFraction(n: org.oceanlive.nova.media.NowPlaying?): Float {
 /** One of Home's four big tiles. [short]: the subtitle for a narrow tile (800 x 480, portrait), whole rather than cut. */
 private data class QuickTile(val title: String, val sub: String, val icon: NovaIcon, val well: Color, val short: String = sub, val onClick: () -> Unit)
 
-/** The four big tiles: climate, charge, CoastPlay (or Apps), Home (or Media), each to the right place. */
+/** The CoastPlay app Home's tile last found (null: none, or not asked yet). */
+@Volatile private var coastPlay: String? = null
+
+/** The four big tiles: climate, charge, CoastPlay (or Apps), Home (or Media), each to a tab the owner's dock shows. */
 @Composable
 private fun QuickTiles(places: Pair<List<NavPlace>, List<NavPlace>>, modifier: Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -371,27 +377,37 @@ private fun QuickTiles(places: Pair<List<NavPlace>, List<NavPlace>>, modifier: M
     val tabs = LocalTabs.current
     val cabin by CabinTemp.flow(context).collectAsState()
     val f = cabinFahrenheit()
-    val coast = remember { org.oceanlive.nova.icc.CoastPlaySwap.PACKAGES.firstOrNull { context.packageManager.getLaunchIntentForPackage(it) != null } }
+    // which CoastPlay is installed, asked off the main thread (the last answer meanwhile)
+    val coast by androidx.compose.runtime.produceState(coastPlay) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            org.oceanlive.nova.icc.CoastPlaySwap.PACKAGES.firstOrNull { p -> runCatching { context.packageManager.getLaunchIntentForPackage(p) }.getOrNull() != null }
+        }
+        coastPlay = value
+    }
     val home = HomeText.home(places.first)
     val homeAway = home?.let { distanceAway(it) }
+    val climateTab = DockTabs.firstShown(tabs, Tab.CLIMATE, Tab.CAR)
+    val batteryTab = DockTabs.firstShown(tabs, Tab.BATTERY, Tab.CAR)
+    val coastPkg = coast
+    // a tile whose tabs are all hidden (Settings, Dock tabs) is left out: a tap on it would do nothing
     val tiles = listOfNotNull(
         // the saved cabin temperature only once Driftwood can send it (Driftwood Harbor); until then it isn't the car's
-        if (CabinTemp.canSend) QuickTile("Climate", "Cabin set to ${CabinTemp.text(cabin, f)}", NovaIcon.CLIMATE, SHELL, short = CabinTemp.text(cabin, f)) {
-            openTab(if (Tab.CLIMATE in tabs) Tab.CLIMATE else Tab.CAR)
-        } else QuickTile("Climate", "A/C and defrost", NovaIcon.CLIMATE, SHELL, short = "A/C, defrost") {
-            openTab(if (Tab.CLIMATE in tabs) Tab.CLIMATE else Tab.CAR)
+        climateTab?.let { t ->
+            if (CabinTemp.canSend) QuickTile("Climate", "Cabin set to ${CabinTemp.text(cabin, f)}", NovaIcon.CLIMATE, SHELL, short = CabinTemp.text(cabin, f)) { openTab(t) }
+            else QuickTile("Climate", "A/C and defrost", NovaIcon.CLIMATE, SHELL, short = "A/C, defrost") { openTab(t) }
         },
         if (Tab.CHARGE in tabs) QuickTile("Charge", "Chargers near you", NovaIcon.PLUG, SEA_FOAM, short = "Nearby") { openTab(Tab.CHARGE) }
-        else QuickTile("Battery", "Range, trips and 12 V", NovaIcon.BOLT, SEA_FOAM, short = "Range, 12 V") { openTab(if (Tab.BATTERY in tabs) Tab.BATTERY else Tab.CAR) },
-        if (coast != null) QuickTile("CoastPlay", "CarPlay and Android Auto", NovaIcon.SCREEN, LAGOON, short = "CarPlay") {
-            org.oceanlive.nova.icc.CoastPlaySwap.openFromNova(context, coast)
-        } else QuickTile("Apps", "Everything installed", NovaIcon.APPS, LAGOON, short = "All apps") { openTab(Tab.APPS) },
+        else batteryTab?.let { t -> QuickTile("Battery", "Range, trips and 12 V", NovaIcon.BOLT, SEA_FOAM, short = "Range, 12 V") { openTab(t) } },
+        if (coastPkg != null) QuickTile("CoastPlay", "CarPlay and Android Auto", NovaIcon.SCREEN, LAGOON, short = "CarPlay") {
+            org.oceanlive.nova.icc.CoastPlaySwap.openFromNova(context, coastPkg)
+        } else if (Tab.APPS in tabs) QuickTile("Apps", "Everything installed", NovaIcon.APPS, LAGOON, short = "All apps") { openTab(Tab.APPS) } else null,
         if (Tab.NAVIGATE in tabs) QuickTile("Home", if (home == null) "Save Home in Drive" else homeAway ?: "Take me home", NovaIcon.HOME, SAND,
             short = if (home == null) "Save Home" else homeAway ?: "Go home") {
             if (home != null) NavSession.plan(context, home)
             openTab(Tab.NAVIGATE)
-        } else QuickTile("Media", "Music and video", NovaIcon.MUSIC, SAND, short = "Music") { openTab(Tab.MEDIA) },
+        } else if (Tab.MEDIA in tabs) QuickTile("Media", "Music and video", NovaIcon.MUSIC, SAND, short = "Music") { openTab(Tab.MEDIA) } else null,
     )
+    if (tiles.isEmpty()) return
     val look = LocalNovaLook.current
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current

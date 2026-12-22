@@ -705,6 +705,7 @@
     <string name="nova_code">Code from the car screen</string>
     <string name="nova_pair">Pair this phone</string>
     <string name="nova_waiting">Waiting for approval on the car screen…</string>
+    <string name="nova_key_check">Approve in the car only if its screen shows the same characters: %1$s</string>
     <string name="nova_refused">Pairing was refused in the car.</string>
     <string name="nova_expired">That code has expired. Start again on the car screen.</string>
     <string name="nova_controls">Controls</string>

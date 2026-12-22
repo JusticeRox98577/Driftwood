@@ -4,6 +4,9 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -35,7 +38,14 @@ class ClusterActivity : ComponentActivity() {
         }
         org.oceanlive.nova.ui.Themes.load(this)   // the chosen look, before the first frame
         org.oceanlive.nova.ui.Themes.paint(window)
-        setContent { NovaTheme { org.oceanlive.nova.ui.WindowFollowsLook(window); ClusterApp(preview = preview, onClose = { finish() }) } }
+        setContent {
+            // Settings' "Motion effects" here too, with the same default as Driftwood's own screen (ui/MainActivity.kt)
+            val hw = org.oceanlive.nova.Demo.hardwarePresent(this)
+            val motion by org.oceanlive.nova.ui.Motion.flow(this, default = hw).collectAsState()
+            CompositionLocalProvider(org.oceanlive.nova.ui.LocalMotion provides motion) {
+                NovaTheme { org.oceanlive.nova.ui.WindowFollowsLook(window); ClusterApp(preview = preview, onClose = { finish() }) }
+            }
+        }
     }
 
     override fun onDestroy() {

@@ -330,4 +330,9 @@ class SendRulesTest {
             assertFalse(old.exists()); assertTrue(live.exists()); assertTrue(mine.exists())
         } finally { dir.deleteRecursively() }
     }
+
+    @Test fun filmsPhotosAndPagesOpenInPark() {
+        for (n in listOf("trip.mp4", "Trip.MKV", "photo.jpg", "page.html")) assertTrue(n, SendNames.isParkOnly(n))
+        for (n in listOf("song.mp3", "app.apk", "mp4", "notes")) assertFalse(n, SendNames.isParkOnly(n))
+    }
 }

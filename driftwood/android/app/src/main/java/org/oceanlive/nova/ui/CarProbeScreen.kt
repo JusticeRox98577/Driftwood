@@ -2,14 +2,12 @@ package org.oceanlive.nova.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -134,25 +132,27 @@ fun CarProbeSettings() {
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         var target by remember { mutableStateOf("192.0.2.10") }
         var net by remember { mutableStateOf("") }
-        var checked by remember { mutableStateOf(false) }
-        var sent by remember { mutableStateOf("") }
+        var netReady by remember { mutableStateOf(false) }
+        var netSent by remember { mutableStateOf("") }
         androidx.compose.material3.OutlinedTextField(value = target, onValueChange = { target = it.trim() },
             label = { Text("Your computer's address") }, singleLine = true, modifier = Modifier.padding(top = 8.dp))
         Button(onClick = {
-            net = "Checking…"; checked = false; sent = ""
+            net = "Checking…"; netReady = false; netSent = ""
             scope.launch {
                 net = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.NetCheck.run(target) }
-                checked = true
+                netReady = true
             }
         }, modifier = Modifier.padding(top = 8.dp)) { Text("Run network check") }
-        if (checked) Button(onClick = {
-            sent = "Sending…"
-            scope.launch { sent = withContext(Dispatchers.IO) { CarProbe.upload("Nova Car Probe report (network check)\n" + net) } }
-        }, modifier = Modifier.padding(top = 8.dp)) { Text("Send result to Ocean Live") }
-        if (sent.isNotEmpty()) Text(sent, color = if (sent.startsWith("Uploaded")) NovaColors.Good else NovaColors.Muted, fontSize = NovaType.Secondary)
         if (net.isNotEmpty()) SelectionContainer {
             Text(net, fontFamily = FontFamily.Monospace, fontSize = NovaType.Label, color = NovaColors.Ink, modifier = Modifier.padding(top = 6.dp))
         }
+        // sent only when asked: the result shows this network's addresses
+        if (netReady) Button(onClick = {
+            netSent = "Sending…"
+            val r = net
+            scope.launch { netSent = withContext(Dispatchers.IO) { CarProbe.upload("Nova Car Probe report (network check)\n" + r) } }
+        }, modifier = Modifier.padding(top = 8.dp)) { Text("Send result to Ocean Live") }
+        if (netSent.isNotEmpty()) Text(netSent, color = if (netSent.startsWith("Uploaded")) NovaColors.Good else NovaColors.Muted, fontSize = NovaType.Secondary)
     }
 
     Group("Car probe") {
@@ -175,11 +175,32 @@ fun CarProbeSettings() {
         }
         saved.forEach { Text(it, color = if (it.startsWith("saved")) NovaColors.Good else NovaColors.Dim, fontSize = NovaType.Secondary) }
         if (report.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(top = 8.dp).verticalScroll(rememberScrollState())) {
-                SelectionContainer {
-                    Text(report.take(60_000), fontFamily = FontFamily.Monospace, fontSize = NovaType.Caption, color = NovaColors.Ink)
-                }
-            }
+            LogText(report, 520.dp)
         }
+    }
+}
+
+/**
+ * A long command or report text in a scrolling box: line by line, only the lines in view laid out (one Text of a whole
+ * dump, tens of thousands of characters, froze the screen for seconds). Very long lines are cut into pieces.
+ */
+@Composable
+internal fun LogText(text: String, maxHeight: androidx.compose.ui.unit.Dp) {
+    val lines = remember(text) { LogLines.of(text) }
+    SelectionContainer {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = maxHeight).padding(top = 8.dp)) {
+            items(lines.size) { i -> Text(lines[i], fontFamily = FontFamily.Monospace, fontSize = NovaType.Caption, color = NovaColors.Ink) }
+        }
+    }
+}
+
+/** Pure: [LogText]'s lines. */
+internal object LogLines {
+    const val MAX_CHARS = 80_000
+    const val PIECE = 400
+    fun of(text: String): List<String> {
+        val t = text.take(MAX_CHARS)
+        val out = t.lineSequence().flatMap { l -> if (l.length <= PIECE) sequenceOf(l) else l.chunkedSequence(PIECE) }.toList()
+        return if (text.length > t.length) out + "… (${text.length - t.length} more characters)" else out
     }
 }

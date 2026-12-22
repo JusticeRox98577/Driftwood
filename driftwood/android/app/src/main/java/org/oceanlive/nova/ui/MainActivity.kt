@@ -108,6 +108,10 @@ class MainActivity : ComponentActivity() {
             // GPS only once the first frame is up (the Navigate card asks for it itself when it shows)
             val app = applicationContext
             org.oceanlive.nova.perf.Perf.afterFirstFrame { org.oceanlive.nova.nav.LiveMap.start(app) }
+            // the car drawing's two files are read and parsed here, so the first look at the Car screen doesn't wait for them
+            org.oceanlive.nova.perf.Perf.afterFirstFrame {
+                kotlin.concurrent.thread(isDaemon = true, name = "nova-car-shapes") { runCatching { OceanOutline.parts(app); Ocean3D.segments(app) } }
+            }
             // Chores wait, spread over the first minutes: the car's own software loads on the same chip when it starts.
             StartupChores.schedule(this)
         }

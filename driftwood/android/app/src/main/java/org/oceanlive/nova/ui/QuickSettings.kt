@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.Hub
@@ -489,18 +490,28 @@ private fun QsTileView(t: QsTile, look: QsLook, col: QsColours, modifier: Modifi
 @Composable
 private fun QsSlider(icon: NovaIcon, label: String, value: Float, enabled: Boolean, onChange: (Float) -> Unit, col: QsColours, modifier: Modifier,
                      hint: String? = null, valueText: String? = null, extra: (@Composable () -> Unit)? = null) {
-    // follows the finger at once; the setting itself is written as it moves
-    var v by remember(value) { mutableFloatStateOf(value) }
-    var moved by remember(value) { mutableStateOf(false) }
+    // follows the finger: a reading that comes in during a drag doesn't move it, and once let go it stays where it was
+    // left until the setting reads back the same (or it didn't take)
+    var local by remember { mutableStateOf<Float?>(null) }
+    var held by remember { mutableStateOf(false) }
+    val now by androidx.compose.runtime.rememberUpdatedState(value)
+    LaunchedEffect(held, local) {
+        if (held || local == null) return@LaunchedEffect
+        kotlinx.coroutines.withTimeoutOrNull(2_500) {
+            androidx.compose.runtime.snapshotFlow { now }.first { r -> local?.let { kotlin.math.abs(it - r) < .02f } ?: true }
+        }
+        local = null
+    }
+    val v = local ?: value
     Column(modifier.background(col.card, rounded(LocalNovaLook.current.corner(24.dp))).padding(horizontal = 18.dp, vertical = 10.dp)) {
         Row(Modifier.alpha(if (enabled) 1f else .6f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(icon, if (enabled) col.ink else col.muted, 26.dp)
             Text(label, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Body, color = if (enabled) col.ink else col.muted,
                 modifier = Modifier.widthIn(max = 150.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Slider(v, onValueChange = { v = it; moved = true; onChange(it) }, enabled = enabled, modifier = Modifier.weight(1f).height(56.dp),
+            Slider(v, onValueChange = { held = true; local = it; onChange(it) }, onValueChangeFinished = { held = false }, enabled = enabled, modifier = Modifier.weight(1f).height(56.dp),
                 thumb = { Box(Modifier.size(30.dp).background(if (enabled) col.on else col.muted, CircleShape)) },
                 track = { st -> QsTrack(st.value.coerceIn(0f, 1f), enabled, col) })
-            Text(when { !enabled -> "Locked"; valueText != null && !moved -> valueText; else -> QsTiles.percent(v) },
+            Text(when { !enabled -> "Locked"; valueText != null && local == null -> valueText; else -> QsTiles.percent(v) },
                 fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Secondary, color = col.muted,
                 modifier = Modifier.width(64.dp), maxLines = 1)
             extra?.invoke()
@@ -565,6 +576,10 @@ fun rememberQuickSnapshot(): QsSnapshot {
     val fixed = LocalNow.current
     val signals = rememberCarSignals()      // with the car's live battery %, range and outside temperature (LiveCar.kt)
     val state by Hub.state.collectAsState()
+    // the clock's own tick, each minute: nothing else here has to change for the time to go on
+    val clock by androidx.compose.runtime.produceState(Date()) {
+        while (true) { value = Date(); delay(60_050 - System.currentTimeMillis() % 60_000) }
+    }
     val notes by QuickNotes.notes.collectAsState()
     val source by org.oceanlive.nova.CarSource.current.collectAsState()
     val look by org.oceanlive.nova.nav.map.MapTheme.mode.collectAsState()
@@ -580,12 +595,12 @@ fun rememberQuickSnapshot(): QsSnapshot {
     LaunchedEffect(Unit) {
         org.oceanlive.nova.nav.map.MapTheme.load(context)
         org.oceanlive.nova.media.BtDevices.start(context)
-        while (true) { sys = withContext(Dispatchers.IO) { Sys.read(context) }; delay(1000) }
     }
+    WhileShown { while (true) { sys = withContext(Dispatchers.IO) { Sys.read(context) }; delay(1000) } }
     val sy = sys
     val hardware = LocalHardware.current
     return QsSnapshot(
-        now = fixed ?: Date(),
+        now = fixed ?: clock,
         outsideC = signals[CarKeys.OUTSIDE_C], fahrenheit = f, socPct = signals[CarKeys.SOC], v12mV = state.status?.v12mV,
         inputs = QsInputs(
             wifiOn = sy?.wifiOn, wifiNetwork = sy?.wifiNet, bluetoothOn = sy?.btOn, bluetoothDevice = QuickControls.bluetoothDevice(),
@@ -642,6 +657,7 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
     // the climate bar's two choices (a long press on its tile, or a tap while Fisker's bar isn't available)
     var barDetail by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf<String?>(null) }
+    val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     // Wi-Fi and Bluetooth off take a second tap (QsConfirm)
     val confirm = remember { QsConfirm() }
     var armed by remember { mutableStateOf<QsTileId?>(null) }
@@ -725,11 +741,14 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
                     else -> {}
                 }
             },
-            brightness = { f -> if (!QuickControls.setBrightness(context, f)) hint = "Driftwood can't change brightness on this screen yet." },
-            brightnessAuto = { QuickControls.restoreAutoBrightness(context) },
-            volume = { f -> QuickControls.setVolume(context, f) },
+            brightness = { f -> QuickControls.slideBrightness(context, f) { main.post { hint = "Driftwood can't change brightness on this screen yet." } } },
+            brightnessAuto = { scope.launch(Dispatchers.IO) { QuickControls.restoreAutoBrightness(context) } },
+            volume = { f -> QuickControls.slideVolume(context, f) },
             openNote = { key ->
+                val pkg = QuickNotes.packageOf(key)
                 if (s.driving) hint = "Notifications open in Park."
+                // a video app's or a game's notification opens that app: the same rule as its icon (car/Driving.kt)
+                else if (pkg != null && !org.oceanlive.nova.car.Driving.mayOpen(pkg, Hub.state.value.vehicle)) hint = "${org.oceanlive.nova.car.Driving.PARK_ONLY}."
                 else { if (QuickNotes.open(key)) c.close() else hint = "This notification has nothing to open." }
             },
             dismissNote = { key -> QuickNotes.dismiss(key) },

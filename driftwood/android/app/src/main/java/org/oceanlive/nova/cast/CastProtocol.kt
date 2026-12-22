@@ -25,7 +25,7 @@ class ShowQuestion {
 
     /** The owner's answer about [ip]; null when none came (it may ask again). */
     @Synchronized fun answered(ip: String, ok: Boolean?) {
-        if (ok == true) allowed += ip else if (ok == false) blocked += ip
+        if (ok == true) { allowed += ip; blocked -= ip } else if (ok == false) { blocked += ip; allowed -= ip }
         if (asking == ip) asking = null
     }
 }

@@ -120,7 +120,7 @@ object VoiceReplies {
 
     fun outside(celsius: Double?, units: Units): String {
         if (celsius == null) return "I don't have the outside temperature right now."
-        val v = if (units == Units.MI) celsius * 9 / 5 + 32 else celsius
+        val v = if (Units.fahrenheit(units)) celsius * 9 / 5 + 32 else celsius
         val n = v.roundToInt()
         return "It's $n ${if (n == 1 || n == -1) "degree" else "degrees"} outside."
     }

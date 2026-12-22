@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,13 +62,14 @@ fun SettingsScreen() {
     val icc = LocalPlatform.current == org.oceanlive.nova.Platform.ICC
     val platformTabs = DockTabs.platformTabs(hardware, LocalPlatform.current)
     // the sections drawn below (and Help's buttons to them) follow the same rules: ui/HelpContent.kt
-    fun shows(title: String) = SettingsSections.shown(title, hardware, icc, platformTabs)
     val source by CarSource.current.collectAsState()
-    val devPrefs = remember { context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE) }
+    val cluster by org.oceanlive.nova.cluster.ClusterDisplay.present.collectAsState()
+    val display = cluster != null || source == Source.DEMO
+    fun shows(title: String) = SettingsSections.shown(title, hardware, icc, platformTabs, display)
     // Opening a section reads its settings file; the first read of a file not loaded yet waits on the main thread
     // until its XML is parsed. Load every prefs file off the main thread as Settings opens (sections start closed).
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { SettingsWarmUp.prefs(context) } }
-    var dev by remember { mutableStateOf(devPrefs.getBoolean("devMode", false)) }
+    val dev by DevMode.flow(context).collectAsState()
 
     // saveable: the floating Nova, made again after a hide, comes back on the same page
     var devPage by rememberSaveable { mutableStateOf(false) }
@@ -82,10 +84,16 @@ fun SettingsScreen() {
             org.oceanlive.nova.voice.VoiceNav.pendingTaken(r.id)
         }
     }
+    // asked for a section from elsewhere (a shortcut, the quick settings): a page left open over the sections closes
+    val focus by SettingsFocus.flow.collectAsState()
+    LaunchedEffect(focus) {
+        val r = focus ?: return@LaunchedEffect
+        if (SettingsFocus.isFor(r, r.group)) { helpPage = false; drivePage = false; devPage = false }
+    }
     if (helpPage) {
         val openTab = LocalOpenTab.current
         val toast = LocalToast.current
-        HelpScreen(onBack = { helpPage = false }, available = { SettingsSections.available(it, hardware, icc, platformTabs) }) { target ->
+        HelpScreen(onBack = { helpPage = false }, available = { SettingsSections.available(it, hardware, icc, platformTabs, display) }) { target ->
             when (target) {
                 is HelpTarget.Settings -> { helpPage = false; SettingsFocus.request(target.group, target.then) }
                 is HelpTarget.OpenTab -> Tab.entries.firstOrNull { it.name == target.tab }?.let { openTab(it) }
@@ -155,7 +163,6 @@ fun SettingsScreen() {
         FaultLookupSettings()
 
         // The driver display (instrument cluster): SuperNova's second video output, or a preview in demo mode.
-        val cluster by org.oceanlive.nova.cluster.ClusterDisplay.present.collectAsState()
         if (hardware || source == Source.DEMO || cluster != null) DriverDisplaySettings(prefs)
         // The Ocean's ICC: Nova's directions on the car's own driver display (icc/IccClusterNav.kt).
         else if (icc) IccDriverDisplaySettings(prefs, dev)
@@ -209,8 +216,9 @@ fun SettingsScreen() {
             var token by rememberDraft(a.token(context))
             var key by rememberDraft(a.apiKey(context))
             var st by remember { mutableStateOf(a.status) }
-            LaunchedEffect(on) { while (true) { st = a.status; kotlinx.coroutines.delay(2000) } }
-            Text("Sends the car's battery %, speed, power, odometer and temperatures to A Better Routeplanner, so it plans with real data. " +
+            WhileShown { while (true) { st = a.status; kotlinx.coroutines.delay(2000) } }
+            Text("Sends the car's battery %, range, speed, power, charging, odometer and temperatures to A Better " +
+                "Routeplanner (Iternio) while this is on, so it plans with real data. " +
                 "Your token: ABRP, car settings, Live data, Generic.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
             androidx.compose.material3.OutlinedTextField(value = token, onValueChange = { token = it }, singleLine = true,
                 label = { Text("Your ABRP token") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
@@ -220,14 +228,13 @@ fun SettingsScreen() {
                 Text("Send live data", fontSize = 20.sp, modifier = Modifier.weight(1f))
                 NovaSwitch(checked = on, onCheckedChange = { on = it; a.save(context, it, token, key) })
             }
-            var where by remember { mutableStateOf(a.sharesLocation(context)) }
+            var position by remember { mutableStateOf(a.position(context)) }
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Share location with ABRP", fontSize = 20.sp)
-                    Text("Sends where the car is, too, so ABRP can follow the trip. Off: ABRP doesn't get the position.",
-                        color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                    Text("Send the position too", fontSize = 20.sp)
+                    Text("Where the car is, so ABRP can follow the trip. Off: ABRP gets the battery and the rest, not the position.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
-                NovaSwitch(checked = where, onCheckedChange = { where = it; a.setSharesLocation(context, it) })
+                NovaSwitch(checked = position, onCheckedChange = { position = it; a.setPosition(context, it) })
             }
             if (on) OutlinedButton(onClick = { a.save(context, true, token, key) }) { Text("Save codes") }
             Text(st, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
@@ -286,6 +293,18 @@ fun SettingsScreen() {
         // The swipe down from the top edge (ui/QuickSettings.kt; over other apps: icc/QuickStrip.kt)
         Group("Quick settings") {
             QuickSettingsSettings(icc)
+        }
+
+        Group("Media") {
+            var art by remember { mutableStateOf(org.oceanlive.nova.media.ArtLookup.load(context)) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Look up cover art online", fontSize = 20.sp)
+                    Text("For songs without a picture (Bluetooth sends none): their artist and title are sent to Apple's public music search.",
+                        color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                }
+                NovaSwitch(checked = art, onCheckedChange = { art = it; org.oceanlive.nova.media.ArtLookup.setEnabled(context, it) })
+            }
         }
 
         if (LocalPlatform.current == org.oceanlive.nova.Platform.AI_BOX) Group("Show on the car's screen", open = true) {
@@ -451,12 +470,20 @@ fun SettingsScreen() {
                 Text("Developer options", fontSize = 20.sp)
                 Text("ADB tools, car checks, tests and uploads.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
+            // off ends every way in from outside too: remote diagnostics and the ADB bridges (icc/RemoteAccess.kt)
             NovaSwitch(checked = dev, onCheckedChange = {
-                dev = it; devPrefs.edit().putBoolean("devMode", it).apply()
+                DevMode.set(context, it)
+                if (it) org.oceanlive.nova.icc.RemoteAccess.resume(context) else org.oceanlive.nova.icc.RemoteAccess.stopAll(context)
                 // the dashcam records only while this is on (DashcamSettings.enabled): it follows at once, not after a restart
                 if (it) org.oceanlive.nova.dashcam.DashcamService.startIfEnabled(context)
                 else org.oceanlive.nova.dashcam.DashcamService.send(context, org.oceanlive.nova.dashcam.DashcamService.ACTION_STOP)
             })
+        }
+        if (icc && dev) {
+            var open by remember { mutableStateOf<List<String>>(emptyList()) }
+            WhileShown { while (true) { open = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.RemoteAccess.on(context) }; kotlinx.coroutines.delay(2000) } }
+            if (open.isNotEmpty()) Text("On now, giving a computer or Ocean Live access to this car's ADB: ${open.joinToString()}. " +
+                "Switching Developer options off ends it.", color = NovaColors.Warn, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
         }
         }
 
@@ -530,10 +557,25 @@ private fun HardwareSettings(prefs: Prefs) {
         } else {
             Text("Phones (remote commands from the Driftwood Harbor inside)", fontSize = 20.sp, modifier = Modifier.padding(top = 12.dp))
             var pairing by remember { mutableStateOf(false) }
+            var sure by remember { mutableStateOf(false) }
+            var unpairs by remember { mutableStateOf(0) }
+            var unpairMsg by remember { mutableStateOf("") }
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { pairing = true }) { Text("Pair a phone") }
-                OutlinedButton(onClick = { Hub.command(NovaService.Command.Pair(ByteArray(0))) }) { Text("Unpair all phones") }
+                OutlinedButton(onClick = {
+                    if (!sure) { sure = true; unpairMsg = "This ends every paired phone's commands. Tap again to unpair." }
+                    else { sure = false; unpairs++; Hub.command(NovaService.Command.Pair(ByteArray(0))) }
+                }) { Text(if (sure) "Tap again to unpair all" else "Unpair all phones") }
             }
+            // how it went: the module inside reports how many phones it still takes commands from
+            LaunchedEffect(sure) { if (sure) { kotlinx.coroutines.delay(5_000); if (sure) { sure = false; unpairMsg = "" } } }
+            LaunchedEffect(unpairs) {
+                if (unpairs == 0) return@LaunchedEffect
+                unpairMsg = "Unpairing…"
+                val done = kotlinx.coroutines.withTimeoutOrNull(15_000) { Hub.nrfState.first { it.nrf?.phones == 0 } } != null
+                unpairMsg = if (done) "Unpaired: no phone can send commands any more." else "No answer from the Driftwood Harbor. Check that it's connected and try again."
+            }
+            if (unpairMsg.isNotEmpty()) Text(unpairMsg, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
             Text("Unpairing stops the phones' commands. A phone can still see the car's check-ins, its position too, until you ask " +
                 "for it to be deleted: justice@oceanlive.org.",
                 color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
@@ -566,11 +608,13 @@ fun NovaLinkPanel() {
     var running by remember { mutableStateOf(org.oceanlive.nova.cast.CastService.on) }
     var asking by remember { mutableStateOf(org.oceanlive.nova.cast.CastService.asking) }
     var touch by remember { mutableStateOf(org.oceanlive.nova.cast.CastTouchService.on) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000)
+    WhileShown { while (true) { kotlinx.coroutines.delay(1000)
         status = org.oceanlive.nova.cast.CastService.status; touch = org.oceanlive.nova.cast.CastTouchService.on
         running = org.oceanlive.nova.cast.CastService.on; asking = org.oceanlive.nova.cast.CastService.asking } }
     Text("Shows this box on the Ocean's screen, with Driftwood there too, over the same Wi-Fi (your phone's hotspot or home Wi-Fi). " +
         "On the car: Driftwood → Watch → AI box → Show here.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    Text("Only on your own Wi-Fi: the picture isn't encrypted. This box asks you first about every device that wants to see it and tap on it.",
+        color = NovaColors.Warn, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
     Text("Now: $status", fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
     asking?.let { ip ->
         Text("$ip on this Wi-Fi asks to show and control this box. Allow only your own car.",

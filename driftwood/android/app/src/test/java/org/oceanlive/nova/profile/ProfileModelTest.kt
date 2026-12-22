@@ -127,8 +127,20 @@ class ProfileMergeTest {
             .put("recents", JSONArray(listOf(place("B", 6.0, 6.0), place("A", 5.0, 5.0)))).put("_updated", 100)
         val m = ProfileMerge.places(local, remote)
         assertEquals(listOf("Home", "Gym", "Work"), Places.list(m.getJSONArray("favourites")).map { it.getString("name") })
-        assertEquals(listOf("A", "B"), Places.list(m.getJSONArray("recents")).map { it.getString("name") })
+        assertEquals(listOf("A"), Places.list(m.getJSONArray("recents")).map { it.getString("name") })
         assertEquals(200, m.getLong("_updated"))
+        // linking a profile: nothing made on this car, or kept on the account, is lost
+        val linked = ProfileMerge.adoptAccount(data("places" to local), data("places" to remote)).section("places")
+        assertEquals(listOf("A", "B"), Places.list(linked.getJSONArray("recents")).map { it.getString("name") })
+    }
+
+    @Test fun clearedRecentsStayCleared() {
+        val cleared = JSONObject().put("recents", JSONArray()).put("_updated", 300)
+        val account = JSONObject().put("recents", JSONArray(listOf(place("Clinic", 6.0, 6.0)))).put("_updated", 200)
+        for (m in listOf(ProfileMerge.places(cleared, account), ProfileMerge.places(account, cleared)))
+            assertEquals(0, m.getJSONArray("recents").length())
+        // a newer copy that never had the list says nothing about it
+        assertEquals(1, ProfileMerge.places(JSONObject().put("_updated", 300), account).getJSONArray("recents").length())
     }
 
     @Test fun removedFavouriteDoesntComeBack() {

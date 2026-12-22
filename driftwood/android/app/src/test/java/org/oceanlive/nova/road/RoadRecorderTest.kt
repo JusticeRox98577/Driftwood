@@ -1,5 +1,6 @@
 package org.oceanlive.nova.road
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -7,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 class RoadRecorderTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -51,5 +51,19 @@ class RoadRecorderTest {
         assertTrue(left.any { it.name == "road-20261218-093012.csv" })
         // nothing but values and times: no VIN, no location
         assertFalse(f.readText().contains("VIN", ignoreCase = true))
+    }
+
+    @Test fun theTimeIsUpWithoutSamplesToo() {
+        var now = 1_000L
+        val r = RoadRecorder(tmp.newFolder()) { now }
+        val f = r.start("20261222-120000")!!
+        r.onSample(RawSample(long1, "12.5", null, 1_100))
+        r.flush()                                             // the page went away: what was read is in the file
+        assertEquals(3, f.readLines().size)
+        assertTrue(r.recording)
+        now += RoadRecorder.MAX_MS
+        assertFalse(r.recording)
+        r.flush(); r.onSample(RawSample(long1, "13", null, now))
+        assertEquals(3, f.readLines().size)
     }
 }

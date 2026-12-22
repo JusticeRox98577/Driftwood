@@ -3,7 +3,9 @@ package org.oceanlive.nova.icc
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.oceanlive.nova.SecretPrefsTest
 import org.oceanlive.nova.car.CarKeys
 
 class AbrpLinkTest {
@@ -22,6 +24,20 @@ class AbrpLinkTest {
         assertEquals(false, estimate.has("est_battery_range"))   // only the car's own range is sent
         assertNull(AbrpLink.record(emptyMap(), 10.0, null, 0))
         assertFalse(r.has("lat") || r.has("lon"))                          // no position without the owner's switch
+    }
+
+    @Test fun thePositionStaysOnForWhoAlreadyUsedTheLinkAndStartsOffForOthers() {
+        val inUse = SecretPrefsTest.Fake("abrpOn" to true)
+        assertTrue(AbrpLink.position(inUse, "token"))
+        inUse.edit().putBoolean("abrpOn", false).apply()
+        assertTrue(AbrpLink.position(inUse, ""))                             // settled once: switching the link off changes nothing
+        for (new in listOf(SecretPrefsTest.Fake(), SecretPrefsTest.Fake("abrpOn" to false))) {
+            assertFalse(AbrpLink.position(new, ""))
+            new.edit().putBoolean("abrpOn", true).apply()
+            assertFalse(AbrpLink.position(new, "token"))                     // set up after this switch came: off until asked for
+        }
+        assertFalse(AbrpLink.position(SecretPrefsTest.Fake("abrpOn" to true), ""))   // switched on, never had a token: nothing was sent
+        assertFalse(AbrpLink.position(SecretPrefsTest.Fake("abrpOn" to true, "abrpPosition" to false), "token"))
     }
 
     @Test fun theBodyCarriesTheTokenAndTheRecordFormEncoded() {

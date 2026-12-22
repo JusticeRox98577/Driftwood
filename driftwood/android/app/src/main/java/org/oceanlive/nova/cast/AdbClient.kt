@@ -14,8 +14,6 @@ import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.math.BigInteger
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.KeyFactory
@@ -281,25 +279,11 @@ class AdbClient internal constructor(private val io: Transport) : Closeable {
             } catch (e: Throwable) { runCatching { conn.releaseInterface(itf) }; conn.close(); throw e }
             return over(context, t, onAsk, opened)
         }
-
         /** The client on an open connection, which is closed again when the handshake fails. */
         private fun over(context: Context, t: Transport, onAsk: () -> Unit, opened: (Closeable) -> Unit): AdbClient = try {
             opened(t)
             AdbClient(t).also { it.handshake(AdbKey.get(context), onAsk); it.pump() }
         } catch (e: Throwable) { runCatching { t.close() }; throw e }
-
-        /** Connects over the network (a box with "adb over Wi-Fi" on port 5555). */
-        fun tcp(context: Context, host: String, port: Int = 5555, onAsk: () -> Unit, opened: (Closeable) -> Unit = {}): AdbClient {
-            val s = Socket()
-            try { s.tcpNoDelay = true; s.connect(InetSocketAddress(host, port), 8000) } catch (e: Throwable) { runCatching { s.close() }; throw e }
-            val inp = s.getInputStream(); val out = s.getOutputStream()
-            val t = object : Transport {
-                override fun write(b: ByteArray) { out.write(b); out.flush() }
-                override fun read(b: ByteArray, len: Int) { var g = 0; while (g < len) { val n = inp.read(b, g, len - g); if (n < 0) error("closed"); g += n } }
-                override fun close() = s.close()
-            }
-            return over(context, t, onAsk, opened)
-        }
     }
 
     private class UsbTransport(val conn: UsbDeviceConnection, val itf: UsbInterface, val inEp: UsbEndpoint, val outEp: UsbEndpoint) : Transport {

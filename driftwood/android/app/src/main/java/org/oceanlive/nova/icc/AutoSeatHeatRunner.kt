@@ -68,9 +68,9 @@ object AutoSeatHeatRunner {
             .putString(K_PASSENGER, x.passenger.name).putBoolean(K_WHEEL, x.wheel).putString(K_STEP, x.stepDown.name).apply()
     }
 
-    /** The car's temperature unit (the cluster's units: miles means Fahrenheit, as on the climate strip). */
+    /** The car's temperature unit (Units.fahrenheit, as on the climate strip). */
     fun fahrenheit(): Boolean = runCatching {
-        org.oceanlive.nova.cluster.ClusterConfig.settings.value.units == org.oceanlive.nova.cluster.Units.MI
+        org.oceanlive.nova.cluster.Units.fahrenheit(org.oceanlive.nova.cluster.ClusterConfig.settings.value.units)
     }.getOrDefault(false)
 
     // ---- the drive's run ----
@@ -148,6 +148,9 @@ object AutoSeatHeatRunner {
 
     /** A climate press went through (VhalBridge, any thread): a seat or wheel press that isn't ours is the owner's. */
     private fun onClimateSent(control: ClimateControl.Control, value: Int) {
+        // whoever sent it (a driver profile too), the climate screens show this level
+        if (control == ClimateControl.Control.DRIVER_SEAT_HEAT) ClimateActions.noteSeat(true, value)
+        if (control == ClimateControl.Control.PASSENGER_SEAT_HEAT) ClimateActions.noteSeat(false, value)
         val seat = AutoSeatHeat.seatOf(control) ?: return
         if (sending.get() == true) return
         val c = appContext ?: return

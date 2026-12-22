@@ -2,12 +2,8 @@ package org.oceanlive.nova.ui
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -22,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -55,9 +50,10 @@ fun AdbSettings() {
     var reverseSaved by remember { mutableStateOf(emptyMap<String, String>()) }
     fun recheck() { ok = null; LocalAdb.forgetAbsent(); scope.launch { ok = withContext(Dispatchers.IO) { LocalAdb.available() } } }
     LaunchedEffect(Unit) { LocalAdb.forgetAbsent(); ok = withContext(Dispatchers.IO) { LocalAdb.available() } }
-    LaunchedEffect(Unit) {
+    WhileShown {
         while (true) {
             reverseStatus = LocalAdb.reverseStatus; reverse = LocalAdb.reverseRunning
+            bridge = LocalAdb.bridgeOn                      // it switches itself off after 30 minutes
             val (auto, saved) = withContext(Dispatchers.IO) {
                 org.oceanlive.nova.icc.ReverseAuto.enabled(revCtx) to org.oceanlive.nova.icc.ReverseAuto.savedAll(revCtx)
             }
@@ -67,7 +63,8 @@ fun AdbSettings() {
         }
     }
 
-    fun run(label: String, upload: Boolean, vararg commands: String) {
+    // [after]: more for the text, read once the commands are done
+    fun run(label: String, upload: Boolean, vararg commands: String, after: (() -> String)? = null) {
         busy = true; output = "$label…"
         scope.launch {
             val text = withContext(Dispatchers.IO) {
@@ -76,7 +73,7 @@ fun AdbSettings() {
                     "$ $c\n" + runCatching { LocalAdb.exec(c) }.getOrElse {
                         ((it as? LocalAdb.StreamTimeout)?.partial ?: "") + "(failed: ${it.javaClass.simpleName}: ${it.message})\n"
                     }
-                }
+                } + after?.let { "\n" + it() }.orEmpty()
             }
             output = text
             if (upload) {
@@ -91,7 +88,7 @@ fun AdbSettings() {
         var on by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.enabled(context)) }
         var st by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.status) }
         var maySet by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.maySet(context)) }
-        LaunchedEffect(on) { while (true) {
+        WhileShown(on) { while (true) {
             st = org.oceanlive.nova.icc.RemoteDiag.status
             if (on && !org.oceanlive.nova.icc.RemoteDiag.enabled(context)) { on = false; maySet = false }   // its time was up
             kotlinx.coroutines.delay(1000)
@@ -100,7 +97,8 @@ fun AdbSettings() {
             Column(Modifier.weight(1f)) {
                 Text("Let Ocean Live run checks on this car remotely", fontSize = NovaType.Body)
                 Text("Driftwood asks hardware.oceanlive.org for a command every 20 s, runs it through this car's ADB and sends back the " +
-                    "output. Only this car (once approved), only while this is on, and only Ocean Live's release key can send commands. " +
+                    "output. Only this car (once approved), and only while this is on. The server takes commands only with Ocean Live's " +
+                    "release key; the car trusts the server and can't check that itself. " +
                     "Shell commands run only in Park; reading car data works while driving, too. Each command shows on the screen " +
                     "and in the Drive log. Switches itself off after 4 hours.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
@@ -126,11 +124,14 @@ fun AdbSettings() {
         var addr by remember { mutableStateOf(org.oceanlive.nova.icc.AdbBridge.host(context).let { h ->
             if (h.isEmpty()) "" else "$h:${org.oceanlive.nova.icc.AdbBridge.port(context)}" }) }
         var st by remember { mutableStateOf(org.oceanlive.nova.icc.AdbBridge.status) }
-        LaunchedEffect(on) { while (true) { st = org.oceanlive.nova.icc.AdbBridge.status; kotlinx.coroutines.delay(1000) } }
+        // (the switch too: it goes off by itself after 2 hours)
+        WhileShown { while (true) { st = org.oceanlive.nova.icc.AdbBridge.status; on = org.oceanlive.nova.icc.AdbBridge.enabled(context); kotlinx.coroutines.delay(1000) } }
         Text("Driftwood connects out to your computer and joins it to this car's ADB, so adb on the computer reaches the car " +
             "directly. Same rights as Driftwood's ADB, not root. Switches itself off after 2 hours. On the computer run: " +
-            "socat TCP-LISTEN:7000,reuseaddr,fork TCP-LISTEN:5555,reuseaddr, then adb connect 127.0.0.1:5555.",
+            "${org.oceanlive.nova.icc.AdbBridge.SOCAT}, then adb connect 127.0.0.1:5555.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        Text("Only on your own network: the connection isn't encrypted or checked, and whoever answers at that address gets " +
+            "the car's ADB while this is on.", color = NovaColors.Warn, fontSize = NovaType.Secondary)
         androidx.compose.material3.OutlinedTextField(value = addr, onValueChange = { addr = it.take(80) }, singleLine = true,
             label = { Text("Computer address (IP or IP:port, port 7000 if none)") },
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
@@ -171,7 +172,9 @@ fun AdbSettings() {
                     "dumpsys package $pkg | grep -E 'READ_LOGS|DUMP|WRITE_SECURE|USAGE_STATS|RECORD_AUDIO'")
             }) { Text("Give Driftwood extra permissions") }
         }
-        Text("Reading the system log, dumping services, changing secure settings. Driftwood restarts after a permission change.",
+        Text("Reading the system log, dumping services, changing secure settings, which apps are used and when, notification " +
+            "access (what's playing, and the notifications in quick settings) and the car's location. Driftwood restarts after a " +
+            "permission change.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         Row(Modifier.padding(top = 8.dp)) {
             Button(enabled = !busy, onClick = {
@@ -244,8 +247,8 @@ fun AdbSettings() {
     }
 
     Group("Climate check") {
-        Text("With Fisker's climate buttons on screen, uploads how they're built (the screen's layout, the windows, the climate " +
-            "values in the log), so Driftwood can get its own climate controls.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        Text("With Fisker's climate buttons on screen, uploads how they're built (the screen's layout and the words on it, the " +
+            "windows, the climate values in the log), so Driftwood can get its own climate controls.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
         Row(Modifier.padding(top = 6.dp)) {
             Button(enabled = !busy, onClick = {
                 run("climate check", true,
@@ -270,7 +273,8 @@ fun AdbSettings() {
         }
         Text("Climate screen touches: tap Record, then within 20 seconds press each climate button once, slowly, in this order: " +
             "driver temp up, driver temp down, fan up, fan down, A/C, front defrost, rear defrost, driver seat heat, " +
-            "passenger temp up, passenger temp down, passenger seat heat, steering wheel heat. Then wait for the upload.",
+            "passenger temp up, passenger temp down, passenger seat heat, steering wheel heat. Then wait for the upload. " +
+            "It also takes a picture of the climate screen and uploads it: whatever that screen shows is in it.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
         Row(Modifier.padding(top = 6.dp)) {
             Button(enabled = !busy, onClick = {
@@ -311,7 +315,7 @@ fun AdbSettings() {
         Row(Modifier.padding(top = 6.dp)) {
             Button(enabled = !busy, onClick = {
                 run("cruise listen", true, *org.oceanlive.nova.icc.Cruise.listenCommands(),
-                    "echo 'seen by Nova: " + org.oceanlive.nova.icc.Cruise.seen().entries.joinToString { "${it.key}=${it.value}" }.replace("'", "") + "'")
+                    after = { "seen by Nova: " + org.oceanlive.nova.icc.Cruise.seen().entries.joinToString { "${it.key}=${it.value}" } + "\n" })
             }) { Text("Listen to cruise (uploads)") }
         }
         Row(Modifier.padding(top = 6.dp)) {
@@ -441,11 +445,7 @@ fun AdbSettings() {
                     "dumpsys meminfo | grep -A12 'Total PSS by process' | tail -11")
             }) { Text("Free memory") }
         OutlinedButton(enabled = !busy, modifier = Modifier.padding(start = 8.dp), onClick = {
-            run("speed up apps", false,
-                "(for p in \$(pm list packages -3 | cut -d: -f2); do echo \"\$p: \$(cmd package compile -m speed \$p | tail -1)\"; done) " +
-                    "> /data/local/tmp/nova-compile.log 2>&1 &",
-                "echo 'Started: every app is being compiled in the background (a few minutes). Tap again later to see the result:'; " +
-                    "cat /data/local/tmp/nova-compile.log 2>/dev/null")
+            run("speed up apps", false, org.oceanlive.nova.icc.Grants.compileAllCommand())
         }) { Text("Speed up all apps") }
         }
     }
@@ -460,7 +460,12 @@ fun AdbSettings() {
                 .onFailure { libMsg = it.message ?: "Can't load the library" }
         } }
         LaunchedEffect(Unit) { loadLibrary() }
-        Text("Apps chosen for this car on hardware.oceanlive.org. Library ID: $libId", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        var fullId by remember { mutableStateOf(false) }
+        Text("Apps chosen for this car on hardware.oceanlive.org. Library ID: " +
+            (if (fullId) libId else org.oceanlive.nova.icc.AppLibrary.short(libId)), color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        if (fullId) Text("Like a password: it opens the files sent to this car, its app library and its remote diagnostics. Give it to Ocean Live only, and keep it out of " +
+            "screenshots.", color = NovaColors.Warn, fontSize = NovaType.Secondary)
+        OutlinedButton(onClick = { fullId = !fullId }, modifier = Modifier.padding(top = 6.dp)) { Text(if (fullId) "Hide the ID" else "Show full ID") }
         if (libMsg.isNotEmpty()) Text(libMsg, color = NovaColors.Warn, fontSize = NovaType.Body)
         libApps.forEach { a ->
             val have = org.oceanlive.nova.icc.AppLibrary.installed(context, a.pkg)
@@ -497,7 +502,9 @@ fun AdbSettings() {
                 busy = true; output = "Starting…"
                 scope.launch { output = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.AppInstaller.fromUrl(context, link) { s -> output = s } }; busy = false }
             }) { Text("Download and install") }
-            OutlinedButton(enabled = !busy, onClick = { pick.launch("*/*") }, modifier = Modifier.padding(start = 8.dp)) { Text("Pick a file") }
+            OutlinedButton(enabled = !busy, onClick = {
+                runCatching { pick.launch("*/*") }.onFailure { output = "This screen has no file picker. Use a download link, or Store, Install from file." }
+            }, modifier = Modifier.padding(start = 8.dp)) { Text("Pick a file") }
         }
     }
 
@@ -546,9 +553,13 @@ fun AdbSettings() {
             Column(Modifier.weight(1f)) {
                 Text("Reconnect automatically", fontSize = NovaType.Body)
                 Text("Driftwood remembers the address that worked on each Wi-Fi and connects by itself when the car is on that " +
-                    "Wi-Fi again (also after a restart), retrying until the Wi-Fi goes. The computer isn't checked: whoever has " +
-                    "that address on that Wi-Fi gets this car's ADB, so switch it on only for your own network.",
+                    "Wi-Fi again (also after a restart), for up to ${org.oceanlive.nova.icc.ReverseAuto.AUTO_MINUTES / 60} hours each time. A Wi-Fi is known by its name " +
+                    "only and the computer isn't checked: whoever has that address on that Wi-Fi gets this car's ADB, so switch it on only " +
+                    "for your own network and leave it off unless you need it.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                val offSinceUpdate = remember { org.oceanlive.nova.icc.ReverseAuto.offSinceUpdate(revCtx) }
+                if (offSinceUpdate && !reverseAuto)
+                    Text("An update switched this off. Switch it on again if you still want it.", color = NovaColors.Warn, fontSize = NovaType.Secondary)
                 reverseSaved.forEach { (ssid, addr) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("$ssid → $addr", color = NovaColors.Ink, fontSize = NovaType.Body, modifier = Modifier.weight(1f))
@@ -565,9 +576,7 @@ fun AdbSettings() {
     }
 
     if (output.isNotEmpty()) {
-        Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).padding(top = 8.dp).verticalScroll(rememberScrollState())) {
-            SelectionContainer { Text(output.take(80_000), fontFamily = FontFamily.Monospace, fontSize = NovaType.Caption, color = NovaColors.Ink) }
-        }
+        LogText(output, 480.dp)
     }
 }
 

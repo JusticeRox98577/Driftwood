@@ -136,8 +136,14 @@ private fun BatteryDashboard() {
 @Composable
 private fun BatteryDetails() {
     val s by Obd.state.collectAsState()
-    val b = s.snapshot
     val live = s.status == ObdStatus.Live
+    // only a live adapter: its last readings stay behind when it rests, and must never go ahead of the car's own
+    val b = if (live) s.snapshot else Snapshot()
+    val units = org.oceanlive.nova.cluster.ClusterConfig.settings.collectAsState().value.units
+    // the age of the last reading counts on when readings stop
+    val now by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+        while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(5_000) }
+    }
     // The car's own readings through the VHAL bridge (icc/LiveData.kt): they fill in what the OBD adapter doesn't give
     // (the adapter measures the pack directly, so its values come first). Empty on cars without the bridge.
     val car = rememberLiveCar()
@@ -187,8 +193,8 @@ private fun BatteryDetails() {
                     Fact("Isolation", BatteryText.kohm(b.isolation))
                     Fact("12 V battery", BatteryText.v(b.aux12v ?: n(org.oceanlive.nova.icc.LiveCatalog.V12_VOLTS)
                         ?: n(org.oceanlive.nova.icc.LiveCatalog.V12_AMP), 1))
-                    Fact("Odometer", b.odometerKm?.let { "%,.0f km".format(it) } ?: "–")
-                    Fact("Updated", BatteryText.age(s.lastUpdate, System.currentTimeMillis()))
+                    Fact("Odometer", BatteryText.odometer(b.odometerKm, units))
+                    Fact("Updated", BatteryText.age(s.lastUpdate, now))
                 }
             }
         }
@@ -213,7 +219,7 @@ private fun BatteryDetails() {
                     Label("More")
                     Fact("BMS boards *", "${BatteryText.c(b.balanceTempMax)} / ${BatteryText.c(b.chipTempMax)}")
                     Fact("Isolation − *", BatteryText.kohm(b.isolationNeg))
-                    Fact("Speed", b.speedKmh?.let { "%.0f km/h".format(it) } ?: "–")
+                    Fact("Speed", BatteryText.speed(b.speedKmh, units))
                 }
             }
         }
@@ -278,7 +284,16 @@ object BatteryText {
         else -> "≈%.0f kW".format(kw)   // amps × the present pack voltage: an estimate
     }
     fun kohm(v: Double?) = v?.let { if (it >= 1000) "%.1f MΩ".format(it / 1000) else "%.0f kΩ".format(it) } ?: "–"
-    fun age(at: Long, now: Long): String = if (at <= 0) "never" else ((now - at) / 1000).let { if (it < 2) "just now" else "$it s ago" }
+    /** How old the last reading is; [now] moves in steps, so a reading can be a little newer than it. */
+    fun age(at: Long, now: Long): String = if (at <= 0) "never" else ((now - at) / 1000).let { when {
+        it < 6 -> "just now"
+        it < 90 -> "$it s ago"
+        it < 90 * 60 -> "${it / 60} min ago"
+        it < 48 * 3600 -> "${it / 3600} h ago"
+        else -> "${it / 86_400} days ago"
+    } }
+    fun odometer(km: Double?, u: org.oceanlive.nova.cluster.Units) = km?.let { "%,.0f ${u.distance}".format(u.distance(it)) } ?: "–"
+    fun speed(kmh: Double?, u: org.oceanlive.nova.cluster.Units) = kmh?.let { "%.0f ${u.speed}".format(u.speed(it)) } ?: "–"
     /** Cell spread: under 30 mV is normal, 30–80 worth watching, over 80 worth a look. */
     fun spreadLevel(spreadV: Double?): Int = when { spreadV == null -> 0; spreadV * 1000 < 30 -> 0; spreadV * 1000 <= 80 -> 1; else -> 2 }
     @Composable

@@ -12,8 +12,8 @@ import kotlin.concurrent.thread
 
 /**
  * Live car data to A Better Routeplanner (Iternio's telemetry API): battery %, speed, power, odometer and charging, so
- * ABRP plans with the car's real state of charge and consumption; the car's position only with "Share location with
- * ABRP" on. Needs two codes in Settings: the owner's ABRP token (ABRP, car settings, Live data, Generic) and an Iternio
+ * ABRP plans with the car's real state of charge and consumption; the car's position only with "Send the position too"
+ * on. Needs two codes in Settings: the owner's ABRP token (ABRP, car settings, Live data, Generic) and an Iternio
  * API key for Nova. Every 10 s while driving, every 60 s otherwise. The codes and the data go in the request's header
  * and body, never in its address (addresses end up in the logs of every server on the way).
  */
@@ -27,14 +27,26 @@ object AbrpLink {
 
     private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
     fun enabled(c: Context) = prefs(c).getBoolean("abrpOn", false)
-    fun token(c: Context) = Secrets.prefs(c).getString("abrpToken", "").orEmpty()
-    fun apiKey(c: Context) = Secrets.prefs(c).getString("abrpKey", "").orEmpty()
-    /** Whether the car's position goes along (off until the owner turns it on). */
-    fun sharesLocation(c: Context) = prefs(c).getBoolean("abrpLocation", false)
-    fun setSharesLocation(c: Context, on: Boolean) = prefs(c).edit().putBoolean("abrpLocation", on).apply()
+    private fun secrets(c: Context) = org.oceanlive.nova.SecretPrefs.of(c)
+    fun token(c: Context) = secrets(c).getString("abrpToken", "").orEmpty()
+    fun apiKey(c: Context) = secrets(c).getString("abrpKey", "").orEmpty()
+
+    private const val POSITION = "abrpPosition"
+    /**
+     * "Send the position too". The first time it is asked it is settled for good: on for an owner whose link already
+     * runs with a token, as their position went along before this switch existed; off for everybody else.
+     */
+    fun position(c: Context): Boolean = position(prefs(c), token(c))
+    internal fun position(p: android.content.SharedPreferences, token: String): Boolean {
+        if (!p.contains(POSITION)) p.edit().putBoolean(POSITION, p.getBoolean("abrpOn", false) && token.isNotBlank()).apply()
+        return p.getBoolean(POSITION, false)
+    }
+    fun setPosition(c: Context, on: Boolean) { prefs(c).edit().putBoolean(POSITION, on).apply() }
+
     fun save(c: Context, on: Boolean, token: String, key: String) {
+        position(c)                                          // settled from before this change: a new link starts without it
+        secrets(c).edit().putString("abrpToken", token.trim()).putString("abrpKey", key.trim()).apply()
         prefs(c).edit().putBoolean("abrpOn", on).apply()
-        Secrets.prefs(c).edit().putString("abrpToken", token.trim()).putString("abrpKey", key.trim()).apply()
         if (on) start(c) else { running = false; generation.incrementAndGet(); worker?.interrupt(); worker = null; status = "Off" }
     }
 
@@ -89,7 +101,7 @@ object AbrpLink {
     fun start(context: Context) {
         val app = context.applicationContext
         if (!enabled(app)) {
-            thread(name = "abrp-codes", isDaemon = true) { runCatching { codes(app) } }     // switched off: the codes still move out of the backup
+            thread(name = "abrp-codes", isDaemon = true) { runCatching { secrets(app) } }     // switched off: the codes still move out of the backup
             return
         }
         if (running) return
@@ -104,7 +116,7 @@ object AbrpLink {
                 if (token.isEmpty() || key.isEmpty()) status = "Needs your ABRP token and Driftwood's Iternio API key"
                 else runCatching {
                     val speed = Hub.state.value.vehicle?.speedCentiKmh?.let { it / 100.0 }
-                    val loc = if (sharesLocation(app)) org.oceanlive.nova.nav.LiveMap.location.value else null
+                    val loc = if (position(app)) org.oceanlive.nova.nav.LiveMap.location.value else null
                     val rec = record(Hub.signals.value, speed, loc, System.currentTimeMillis())
                     if (rec == null) { status = "Waiting for the battery level"; return@runCatching }
                     val c = URL(API).openConnection() as HttpURLConnection

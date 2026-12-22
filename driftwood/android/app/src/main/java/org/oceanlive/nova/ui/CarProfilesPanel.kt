@@ -57,11 +57,11 @@ fun CarProfilesSection(modifier: Modifier = Modifier) {
     var deleting by remember { mutableStateOf<Profile?>(null) }
 
     // the seat's current position, every 10 s while shown (3 reads; display only)
-    LaunchedEffect(list.any { !it.seat.isEmpty }) {
-        if (list.none { !it.seat.isEmpty }) return@LaunchedEffect
-        while (true) {
+    val seats = list.any { !it.seat.isEmpty }
+    WhileShown(seats) {
+        while (seats) {
             seatNow = withContext(Dispatchers.IO) { CarProfiles.readSeat() }
-            delay(10_000)
+            delay(bridgeWait(10_000))
         }
     }
 

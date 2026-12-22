@@ -24,14 +24,14 @@ class ParkOnly(private val activity: Activity, private val what: String) {
         }
     }
 
-    /** Call from onResume: closes at once outside Park, then keeps checking. */
+    /** Call from onStart (not onResume: with a window over it the picture is still on screen while paused): closes at once outside Park, then keeps checking. */
     fun start() {
         main.removeCallbacks(check)
         if (!gate.showing) { close(); return }
         main.post(check)
     }
 
-    /** Call from onPause. */
+    /** Call from onStop. */
     fun stop() = main.removeCallbacks(check)
 
     private fun close() {

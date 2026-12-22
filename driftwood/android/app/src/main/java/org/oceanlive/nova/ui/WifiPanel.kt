@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.oceanlive.nova.icc.Wifi
 
 /** Settings, Wi-Fi: switch it on, pick a network (a phone's hotspot or home Wi-Fi), type the password. */
@@ -37,36 +38,45 @@ fun WifiPanel() {
     var on by remember { mutableStateOf(true) }
     var current by remember { mutableStateOf<String?>(null) }
     var nets by remember { mutableStateOf(emptyList<Wifi.Network>()) }
-    var picked by remember { mutableStateOf<String?>(null) }   // by name: a poll that changes the signal level keeps it open
+    var picked by remember { mutableStateOf<String?>(null) }   // by name and lock (Network.key): a poll that changes the signal level keeps it open
     var note by remember { mutableStateOf("") }
     var connecting by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }   // until the first read comes back from IO
+    var currentLock by remember { mutableStateOf<Wifi.Security?>(null) }
+    var sure by remember { mutableStateOf<String?>(null) }     // the open copy of a protected network, warned about once
+    // what the switch was set to, shown until Android says the same (it takes a few seconds) or for 8 s
+    var want by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(want) { if (want != null) { delay(8_000); want = null } }
     // Scan every 10 s while this is open; read the state every 2 s. A state is only set when it changed, so a poll
     // that finds the same networks recomposes nothing.
-    LaunchedEffect(on) {
-        var n = 0
+    WhileShown {
+        var scanned = Long.MIN_VALUE / 2
         while (true) {
-            val scan = on && n % 5 == 0
+            val now = android.os.SystemClock.elapsedRealtime()
+            val scan = on && now - scanned >= 10_000
+            if (scan) scanned = now
             val read = withContext(Dispatchers.IO) {
                 if (scan) Wifi.scan(context)
-                Triple(Wifi.isOn(context), Wifi.current(context), Wifi.networks(context))
+                Triple(Wifi.isOn(context), Wifi.current(context) to Wifi.currentSecurity(context), Wifi.networks(context))
             }
             if (on != read.first) on = read.first
-            if (current != read.second) current = read.second
+            if (want == read.first) want = null
+            if (current != read.second.first) current = read.second.first
+            if (currentLock != read.second.second) currentLock = read.second.second
             if (nets != read.third) nets = read.third
             loaded = true
-            n++; delay(2000)
+            delay(2000)
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Wi-Fi", fontSize = 20.sp)
-            Text(when { !loaded -> "Checking…"; !on -> "Off"; current != null -> "Connected to $current"; else -> "On, not connected" },
+            Text(when { !loaded -> "Checking…"; want == true && !on -> "Switching on…"; want == false && on -> "Switching off…"; !on -> "Off"; current != null -> "Connected to $current"; else -> "On, not connected" },
                 color = if (current != null) NovaColors.Good else NovaColors.Muted, fontSize = NovaType.Secondary)
         }
-        NovaSwitch(checked = loaded && on, onCheckedChange = { want ->
-            on = want; note = ""
-            scope.launch { withContext(Dispatchers.IO) { Wifi.setOn(context, want) } }
+        NovaSwitch(checked = loaded && (want ?: on), onCheckedChange = { turn ->
+            want = turn; note = ""
+            scope.launch { withContext(Dispatchers.IO) { Wifi.setOn(context, turn) } }
         })
     }
     Text("Use your phone's hotspot or home Wi-Fi, for video and downloads without the car's own data.",
@@ -75,10 +85,10 @@ fun WifiPanel() {
     if (nets.isEmpty()) Text("Looking for networks… Turn on your phone's hotspot if you're using it.",
         color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp))
     nets.take(15).forEach { n ->
-        val here = n.ssid == current
+        val here = n.ssid == current && (currentLock == null || currentLock == n.security)
         Column(Modifier.fillMaxWidth().padding(top = 8.dp)
             .background(if (here) NovaColors.CyanSoft else NovaColors.haze(0x0D), rounded(16.dp)).litEdge(here, rounded(16.dp))
-            .press { if (!here) { picked = if (picked == n.ssid) null else n.ssid; note = "" } }
+            .press { if (!here) { picked = if (picked == n.key) null else n.key; note = ""; sure = null } }
             .padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("▂▄▆█".take(n.level.coerceIn(1, 4)).padEnd(4, ' '), color = NovaColors.Cyan, fontSize = NovaType.Body)
@@ -86,13 +96,22 @@ fun WifiPanel() {
                 Text(when { here -> "Connected"; n.security == Wifi.Security.OPEN -> "Open"; else -> "🔒" },
                     color = if (here) NovaColors.Good else NovaColors.Muted, fontSize = NovaType.Secondary)
             }
-            if (picked == n.ssid) {
+            if (picked == n.key) {
                 WifiJoin(n, busy = connecting) { password ->
                     connecting = true
                     scope.launch {
-                        val err = withContext(Dispatchers.IO) { Wifi.connect(context, n, password) }
+                        val err = withContext(Dispatchers.IO) { Wifi.connect(context, n, password, sure = sure == n.key) }
+                        sure = n.key.takeIf { err == Wifi.OPEN_TWIN }
                         note = err ?: "Connecting to ${n.ssid}…"
-                        if (err == null) picked = null
+                        if (err == null) {
+                            // Android only took it; whether the password was right shows by joining, or not
+                            val ok = withContext(Dispatchers.IO) {
+                                withTimeoutOrNull(20_000) { while (!Wifi.joined(context, n.ssid)) delay(1_000); true }
+                            }
+                            note = if (ok == true) "Connected to ${n.ssid}." else "Couldn't join ${n.ssid}. " +
+                                (if (n.security == Wifi.Security.OPEN) "Move closer" else "Check the password") + " and try again."
+                            if (ok == true) picked = null
+                        }
                         connecting = false
                     }
                 }
@@ -112,7 +131,7 @@ fun WifiPanel() {
  */
 @Composable
 private fun WifiJoin(n: Wifi.Network, busy: Boolean, connect: (String) -> Unit) {
-    var password by remember(n.ssid) { mutableStateOf("") }
+    var password by remember(n.key) { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
     if (n.security != Wifi.Security.OPEN) {
         OutlinedTextField(password, { password = it }, singleLine = true, label = { Text("Password") },

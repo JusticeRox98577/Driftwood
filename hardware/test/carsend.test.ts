@@ -246,6 +246,20 @@ describe("car send: endpoints", () => {
     expect(daily.db).toBeGreaterThan(0);
   });
 
+  it("takes an unused link back, for the car that made it only", async () => {
+    const s = await slot();
+    const cancel = (secret: string, token = s.token) => call(`/api/car/send/slot?token=${token}`, { method: "DELETE", headers: as(secret) });
+    expect((await call(`/api/car/send/slot?token=${s.token}`, { method: "DELETE" })).status).toBe(401);
+    expect((await cancel(OTHER_SECRET)).status).toBe(404);
+    expect((await cancel(SECRET, "../x")).status).toBe(404);
+    expect((await cancel(SECRET)).status).toBe(200);
+    expect((await send(s.token, "late")).status).toBe(410);
+    // a link a file came through stays as it is: the car still gets the file
+    const used = await slot();
+    expect((await send(used.token, "hello")).status).toBe(200);
+    expect((await cancel(SECRET, used.token)).status).toBe(409);
+  });
+
   it("rate-limits slots per car", async () => {
     const headers = as("1".repeat(64));
     let last = 0;

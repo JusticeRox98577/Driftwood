@@ -152,9 +152,17 @@ object VoiceUiText {
     const val NATURAL_VOICE_PRIVACY = "With the natural voice, the text of each reply goes to Ocean Live's server to be spoken. " +
         "The text is not stored; short common replies are kept there as audio so they play at once. Offline, Driftwood uses its offline voice."
     const val VOICE_SAMPLE = "Hi, I'm Driftwood. This is how I sound."
-    const val WAKE_SUB = "Say \"Hey Nova\" instead of tapping the mic. Listens on the car only while the screen is on, " +
-        "and steps aside for calls, CarPlay and other apps using the microphone. Listening for the phrase sends nothing " +
-        "anywhere. What you say after it is handled like a tap on the mic: with the copilot on, a question may be sent to Ocean Live."
+    private const val WAKE_SUB = "Say \"Hey Nova\" instead of tapping the mic. Listens on the car only while the screen is on, " +
+        "and steps aside for calls, CarPlay and other apps using the microphone. "
+
+    /** The line under "Listen for Hey Nova": what follows the wake phrase is handled like a tap on the mic. */
+    fun wakeSub(copilotReady: Boolean) = WAKE_SUB + if (copilotReady) "The words \"Hey Nova\" are recognised on the car. " +
+        "What you say after them is handled like a tap on the mic: anything that isn't a clear command is sent as audio to Ocean Live."
+        else "Listening for it happens on the car; nothing it hears is sent."
+
+    /** The line under "Voice commands". [wake]: "Hey Nova" is on too. */
+    fun commandsSub(wake: Boolean) = if (wake) "Tap the mic or say \"Hey Nova\", then say what you want. Driftwood listens for \"Hey Nova\" while the screen is on."
+        else "Tap the mic and say what you want. Nothing listens until you tap."
 
     /** The line under "Natural voice (online)": it needs the copilot, switched on and signed in (Settings, Copilot). */
     fun naturalVoiceSub(copilotReady: Boolean) = if (copilotReady) "Replies spoken by a natural voice from Ocean Live's server."
@@ -171,11 +179,16 @@ object VoiceUiText {
     const val PRIVACY_SPOKEN = "Voice is recognised on the car. Only the text of Driftwood's replies goes to Ocean Live, to be spoken " +
         "by the natural voice (the text is not stored; short common replies are kept as audio)."
 
+    /** Added to [PRIVACY_COPILOT] with the natural voice: also a command recognised on the car has a spoken reply. */
+    const val PRIVACY_REPLIES = "The text of every reply, also to a command, goes to Ocean Live to be spoken by the natural voice " +
+        "(the text is not stored; short common replies are kept as audio)."
+
     /**
      * The voice privacy line: "nothing is sent" only as long as the copilot is off and replies aren't spoken by the
      * natural voice ([naturalVoice]: switched on and signed in).
      */
     fun privacy(copilotReady: Boolean, naturalVoice: Boolean = false) = when {
+        copilotReady && naturalVoice -> "$PRIVACY_COPILOT $PRIVACY_REPLIES"
         copilotReady -> PRIVACY_COPILOT
         naturalVoice -> PRIVACY_SPOKEN
         else -> PRIVACY

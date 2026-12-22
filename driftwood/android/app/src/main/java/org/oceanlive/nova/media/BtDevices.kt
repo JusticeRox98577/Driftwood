@@ -35,14 +35,22 @@ object BtDevices {
     val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
 
     private val adapter: BluetoothAdapter? get() = BluetoothAdapter.getDefaultAdapter()
-    private var sink: BluetoothProfile? = null
-    private var handsFree: BluetoothProfile? = null
+    @Volatile private var sink: BluetoothProfile? = null
+    @Volatile private var handsFree: BluetoothProfile? = null
     private var receiver: BroadcastReceiver? = null
     /**
-     * Profiles asked for already. Android keeps such a request: it connects when Bluetooth comes on or the profile's
-     * service comes (back) up, so each is asked for once per process, with one listener.
+     * Profiles asked for and not closed since. Android keeps such a request (it connects when Bluetooth comes on or the
+     * profile's service comes back up), so each is asked for once: asking each time the panel opens leaves another proxy behind.
      */
     private val asked = HashSet<Int>()
+    /** All of this asks the Bluetooth service, one call per phone: one thread of its own, never the main one. */
+    private val worker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "bt-devices").apply { isDaemon = true } } }
+
+    fun start(context: Context) {
+        val c = context.applicationContext
+        worker.execute { runCatching { startNow(c) } }
+    }
+
     private val listener = object : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
             if (profile == A2DP_SINK) sink = proxy else if (profile == HEADSET_CLIENT) handsFree = proxy
@@ -51,11 +59,21 @@ object BtDevices {
         override fun onServiceDisconnected(profile: Int) { if (profile == A2DP_SINK) sink = null else if (profile == HEADSET_CLIENT) handsFree = null }
     }
 
-    fun start(context: Context) {
-        val c = context.applicationContext
+    /** On [worker]. */
+    private fun askProfiles(c: Context, a: BluetoothAdapter) {
+        for (p in listOf(A2DP_SINK, HEADSET_CLIENT))
+            if (p !in asked && runCatching { a.getProfileProxy(c, listener, p) }.getOrDefault(false)) asked += p
+    }
+
+    /** On [worker], when Bluetooth goes off: the connected ones are given back and asked for again when it is on. */
+    private fun closeProfiles(a: BluetoothAdapter) {
+        sink?.let { runCatching { a.closeProfileProxy(A2DP_SINK, it) }; sink = null; asked.remove(A2DP_SINK) }
+        handsFree?.let { runCatching { a.closeProfileProxy(HEADSET_CLIENT, it) }; handsFree = null; asked.remove(HEADSET_CLIENT) }
+    }
+
+    private fun startNow(c: Context) {
         val a = adapter ?: run { _status.value = "This car has no Bluetooth adapter for Driftwood."; return }
-        for (profile in listOf(A2DP_SINK, HEADSET_CLIENT))
-            if (profile !in asked && runCatching { a.getProfileProxy(c, listener, profile) }.getOrDefault(false)) asked += profile
+        askProfiles(c, a)
         if (receiver == null) {
             receiver = object : BroadcastReceiver() {
                 override fun onReceive(ctx: Context, i: Intent) {
@@ -66,6 +84,11 @@ object BtDevices {
                                 _found.value = _found.value + Device(d.address, d.name ?: d.address, false, false)
                         }
                         BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> _scanning.value = false
+                        BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                            val s = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                            worker.execute { adapter?.let { if (s == BluetoothAdapter.STATE_OFF) closeProfiles(it) else if (s == BluetoothAdapter.STATE_ON) askProfiles(c, it) } }
+                            refresh()
+                        }
                         BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
                             val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                             if (d?.bondState == BluetoothDevice.BOND_BONDED) {
@@ -89,7 +112,7 @@ object BtDevices {
             val f = IntentFilter().apply {
                 addAction(BluetoothDevice.ACTION_FOUND); addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
                 addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED); addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
-                addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+                addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED); addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
                 addAction("android.bluetooth.a2dp-sink.profile.action.CONNECTION_STATE_CHANGED")
                 addAction("android.bluetooth.headsetclient.profile.action.CONNECTION_STATE_CHANGED")
             }
@@ -98,7 +121,10 @@ object BtDevices {
         refresh()
     }
 
-    fun refresh() {
+    /** Reads the paired phones again (soon, on a thread of its own). */
+    fun refresh() { worker.execute { runCatching { refreshNow() } } }
+
+    private fun refreshNow() {
         val a = adapter ?: return
         val bonded = runCatching { a.bondedDevices.orEmpty() }.getOrDefault(emptySet())
         _paired.value = bonded.map { d ->

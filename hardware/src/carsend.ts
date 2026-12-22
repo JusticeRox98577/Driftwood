@@ -15,6 +15,7 @@
  *   car-send/<car>/<token>/<safe name>     the file (always application/octet-stream; what the phone says it is is ignored)
  *
  *   POST /api/car/send/slot                       (car) -> { token, url, expires }       rate-limited per car
+ *   DELETE /api/car/send/slot?token=              (car) takes its own unused link back (a new one replaced it)
  *   GET  /api/car/send/pending                    (car) -> { files: [{ key, name, size, uploaded }] }
  *   GET  /api/car/send/file?key=                  (car) the file
  *   DELETE /api/car/send/file?key=                (car) delete it once saved
@@ -157,7 +158,17 @@ export async function handle(env: Env, req: Request, url: URL, now: number): Pro
   if (!car) return json({ error: "Update Driftwood to send files through the internet." }, 401);
   switch (path) {
     case "/api/car/send/slot": {
-      if (req.method !== "POST") return json({ error: "POST" }, 405);
+      if (req.method === "DELETE") {
+        // only this car's own link, and only while nothing was sent with it: a file on its way still arrives
+        const token = url.searchParams.get("token") ?? "";
+        const s = await readSlot(R, token);
+        if (!s || s.car !== car) return json({ error: "No such link." }, 404);
+        if (s.state !== "open") return json({ error: "That link is in use." }, 409);
+        // the same claim an upload makes (one of the two wins), so an upload starting right now isn't cut off
+        if (!(await writeSlot(R, token, { ...s, exp: now - 1 }, s))) return json({ error: "That link is in use." }, 409);
+        return json({ ok: true });
+      }
+      if (req.method !== "POST") return json({ error: "POST, DELETE" }, 405);
       if ((await bump(env.DB, `carsend:${car}`, HOUR, now)) > SLOTS_PER_HOUR) {
         return json({ error: "Too many send links this hour. Try again later." }, 429);
       }

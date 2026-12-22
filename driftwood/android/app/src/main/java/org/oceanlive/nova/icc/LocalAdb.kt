@@ -410,18 +410,18 @@ object LocalAdb {
      * For a computer the car can reach but that can't reach the car (the ICC's firewall refuses incoming
      * connections): Nova connects out to [host]:[port], where tools/icc-adb-relay.py waits, and joins that
      * connection to adbd. On the computer, `adb connect 127.0.0.1:5555`. One spare connection is kept
-     * waiting so a new adb session finds one, and it keeps retrying while it runs. Stops after [minutes]
-     * (null: until stopped, for [auto]), and stopping ends the sessions too. [onConnected] runs each time the computer
+     * waiting so a new adb session finds one, and it keeps retrying while it runs. Stops after [minutes],
+     * and stopping ends the sessions too. [onConnected] runs each time the computer
      * sends its first bytes. While [here] says the car isn't on the network it was started for, it doesn't dial.
      */
     @Synchronized
-    fun startReverse(host: String, port: Int = 7001, minutes: Int? = 30, auto: Boolean = false, here: () -> Boolean = { true }, onConnected: (() -> Unit)? = null) {
+    fun startReverse(host: String, port: Int = 7001, minutes: Int = 30, auto: Boolean = false, here: () -> Boolean = { true }, onConnected: (() -> Unit)? = null) {
         val gen = ++reverseGen                      // a new start replaces a running one
         reverseSockets.closeAll()
         val sockets = Sockets().also { reverseSockets = it }
         reverseOn = true; reverseAuto = auto; reverseTarget = "$host:$port"
         reverseStatus = "Connecting to $host:$port…"
-        val until = minutes?.let { sinceBoot() + it * 60_000L } ?: Long.MAX_VALUE
+        val until = sinceBoot() + minutes * 60_000L
         fun live() = reverseOn && gen == reverseGen && sinceBoot() < until
         thread(name = "adb-reverse", isDaemon = true) {
             var wait = 3000L
@@ -465,7 +465,7 @@ object LocalAdb {
             endReverse(gen)
         }
         // the time limit ends the sessions already joined as well, not just new ones
-        if (minutes != null) thread(name = "adb-reverse-limit", isDaemon = true) {
+        thread(name = "adb-reverse-limit", isDaemon = true) {
             while (live()) Thread.sleep((until - sinceBoot()).coerceIn(1L, 5_000L))
             endReverse(gen)
         }

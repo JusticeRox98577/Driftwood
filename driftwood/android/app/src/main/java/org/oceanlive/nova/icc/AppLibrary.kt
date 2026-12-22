@@ -14,8 +14,11 @@ object AppLibrary {
     /** [sha256]: of the APK, for files kept on the server; empty for an app that comes from its maker's own download. */
     data class App(val pkg: String, val label: String, val version: Long, val size: Long, val url: String, val sha256: String = "")
 
+    /** Pure: a library ID as shown on screen (it works like a password: this car's app library, remote diagnostics). */
+    fun short(id: String): String = if (id.length <= 6) id else id.take(6) + "…"
+
     @Synchronized fun id(context: Context): String {
-        val p = Secrets.prefs(context)
+        val p = org.oceanlive.nova.SecretPrefs.of(context)
         p.getString("libraryId", null)?.let { return it }
         val id = java.security.SecureRandom().let { r -> ByteArray(16).also(r::nextBytes) }.joinToString("") { "%02x".format(it) }
         p.edit().putString("libraryId", id).apply()

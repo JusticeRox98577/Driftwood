@@ -89,7 +89,8 @@ fun DriverDisplaySettings(prefs: Prefs) {
                 Text("Turn-by-turn", fontSize = 20.sp)
                 Text(
                     if (access == NavAccess.GRANTED) "Allowed. The next turn from Google Maps or Waze shows while they navigate."
-                    else "Shows the next turn from Google Maps or Waze. Driftwood needs notification access to read their directions.",
+                    else "Shows the next turn from Google Maps or Waze. Driftwood needs notification access to read their directions. " +
+                        "With it, quick settings also lists the notifications of your other apps (on the car only; Settings, Quick settings).",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary,
                 )
             }
@@ -99,7 +100,7 @@ fun DriverDisplaySettings(prefs: Prefs) {
             OutlinedButton(onClick = { ClusterDisplay.preview(context) }) { Text("Preview driver display on this screen") }
         }
         if (org.oceanlive.nova.Platform.isIcc(context)) {
-            val dev = remember { context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE).getBoolean("devMode", false) }
+            val dev by DevMode.flow(context).collectAsState()
             IccClusterNavRows(prefs, dev)
         }
 

@@ -23,6 +23,12 @@ fun rememberParked(): State<Boolean> =
     remember { Hub.state.map { Driving.parked(it.vehicle) }.distinctUntilChanged() }
         .collectAsState(Driving.parked(Hub.state.value.vehicle))
 
+/** Whether a gear is read at all (Driving.gearRead), recomposing only when that changes. */
+@Composable
+fun rememberGearRead(): State<Boolean> =
+    remember { Hub.state.map { Driving.gearRead(it.vehicle) }.distinctUntilChanged() }
+        .collectAsState(Driving.gearRead(Hub.state.value.vehicle))
+
 /**
  * Pure: lets a value through at most once every [intervalMs] (a live preview while a slider is dragged), so a drag
  * that reports 60 moves a second doesn't relayout the app or write prefs 60 times a second. The final value is
@@ -40,6 +46,19 @@ class Throttle(private val intervalMs: Long) {
 
     /** Lets the next value through at once (after the drag ended and the final value was saved). */
     fun reset() { last = Long.MIN_VALUE }
+}
+
+/**
+ * Writes a slider's values on [exec], one after the other: while one is being written (and [pause] after it) only the
+ * newest waits, so a drag never queues up old values, and the last one always gets written.
+ */
+internal class LatestWriter<T : Any>(private val exec: java.util.concurrent.Executor, private val pause: () -> Unit, private val write: (T) -> Unit) {
+    private val next = java.util.concurrent.atomic.AtomicReference<T?>()
+
+    fun set(v: T) {
+        if (next.getAndSet(v) != null) return            // one is queued already: it takes this value
+        exec.execute { next.getAndSet(null)?.let { runCatching { write(it) }; pause() } }
+    }
 }
 
 /**

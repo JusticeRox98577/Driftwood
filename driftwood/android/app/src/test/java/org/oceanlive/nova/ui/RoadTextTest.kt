@@ -1,14 +1,14 @@
 package org.oceanlive.nova.ui
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.oceanlive.nova.link.Gear
 import org.oceanlive.nova.link.Vehicle
 import org.oceanlive.nova.road.AccState
 import org.oceanlive.nova.road.Status
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 
 /** The Road view's raw-values panel is for a stopped car only; starting a recording needs Park (when known). */
 class RoadTextTest {
@@ -119,5 +119,12 @@ class RoadTextTest {
         val clutter = RoadText.trackLine(org.oceanlive.nova.road.RoadSmoother.TrackDebug(3, 8, true, 51f, -13.9f, .4f, -6f, 0f,
             .7f, -2, org.oceanlive.nova.road.ObjClass.UNKNOWN, false, 6, 6, groundMps = 0.1f, clutter = true))
         assertTrue(clutter, clutter.contains("ground 0.1 m/s") && clutter.contains("roadside, hidden"))
+    }
+
+    @Test fun leadLabelInMiles() {
+        val mi = org.oceanlive.nova.cluster.Units.MI
+        assertEquals("80 ft \u00b7 closing 6 mph", RoadText.leadLabel(24.3f, -10, mi))
+        assertEquals("30 ft \u00b7 pulling away 3 mph", RoadText.leadLabel(9.4f, 5, mi))
+        assertEquals("80 ft", RoadText.leadLabel(24.3f, 0, mi))
     }
 }

@@ -326,6 +326,10 @@ object RoadData {
     /** "Record 3 min" (the debug panel), once [attach] gave it a folder. */
     @Volatile var recorder: RoadRecorder? = null; private set
 
+    private val files by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "road-files").apply { isDaemon = true } } }
+    /** Runs the recorder's file work (stop, flush) off the main thread, in order. */
+    fun io(work: () -> Unit) { files.execute { runCatching(work) } }
+
     fun recorder(context: android.content.Context): RoadRecorder =
         recorder ?: synchronized(this) {
             recorder ?: RoadRecorder(java.io.File(context.filesDir, "road"), clock).also { r ->

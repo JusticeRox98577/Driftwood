@@ -143,8 +143,7 @@ internal fun shortcutPlace(): ShortcutPlace {
     val openable = if (!icc || LocalInspectionMode.current) null
         else remember(launcher) { org.oceanlive.nova.icc.BackButtonService.fiskerOpenable(context) }
     val fisker = FiskerPlace.here(icc, false, launcher, openable)
-    val dev = if (LocalInspectionMode.current) false
-        else remember { runCatching { context.getSharedPreferences("nova", Context.MODE_PRIVATE).getBoolean("devMode", false) }.getOrDefault(false) }
+    val dev = if (LocalInspectionMode.current) false else DevMode.flow(context).collectAsState().value
     return ShortcutPlace(fisker = fisker, devMode = dev)
 }
 
@@ -172,13 +171,14 @@ private fun appName(pkg: String?): String {
     if (LocalInspectionMode.current) return pkg.substringAfterLast('.')
     // PackageManager reads the other app's resources: off the main thread, and once per app for the whole process
     val name by androidx.compose.runtime.produceState(AppNames.cached(pkg) ?: pkg.substringAfterLast('.'), pkg) {
-        if (AppNames.cached(pkg) == null) value = withContext(Dispatchers.IO) { AppNames.load(context, pkg) }
+        // always set: another shortcut in this place would otherwise keep the last app's name
+        value = AppNames.cached(pkg) ?: withContext(Dispatchers.IO) { AppNames.load(context, pkg) }
     }
     return name
 }
 
-/** Apps' names for the dock shortcuts, read once per app (off the main thread) and kept for the process. */
-private object AppNames {
+/** Apps' names (the dock shortcuts, the quick settings' notifications), read once per app (off the main thread) and kept for the process. */
+internal object AppNames {
     private val names = java.util.concurrent.ConcurrentHashMap<String, String>()
     fun cached(pkg: String): String? = names[pkg]
     fun load(c: Context, pkg: String): String = names.getOrPut(pkg) {
@@ -234,9 +234,8 @@ internal fun DockStrip(c: DockColours, slots: Int, across: Boolean, modifier: Mo
     var states by remember { mutableStateOf(StripStates()) }
     // a dialog only in Driftwood's own activity (ui/SafeDialogs.kt); the floating Driftwood (icc/DriveOverlay.kt) uses Settings
     val dialogs = dialogsAllowed()
-    if (!preview) LaunchedEffect(page, shortcuts) {
-        if (page != 1) return@LaunchedEffect
-        while (true) {
+    if (!preview) WhileShown(page, shortcuts) {
+        while (page == 1) {
             states = withContext(Dispatchers.IO) { readStates(context) }
             delay(2000)
         }
@@ -252,7 +251,8 @@ internal fun DockStrip(c: DockColours, slots: Int, across: Boolean, modifier: Mo
     }
     fun fiskerClimate(defrost: Boolean) {
         when (StripRules.climateOpen(place.fisker, parked)) {
-            StripRules.ClimateOpen.DRIFTWOOD -> openTab(if (Tab.CLIMATE in tabs) Tab.CLIMATE else Tab.CAR)
+            StripRules.ClimateOpen.DRIFTWOOD -> DockTabs.firstShown(tabs, Tab.CLIMATE, Tab.CAR)?.let { openTab(it) }
+                ?: toast("Switch on Climate or Car in Settings, Dock tabs")
             StripRules.ClimateOpen.TAP_MENU, StripRules.ClimateOpen.APP_ONLY -> {
                 val tapping = parked
                 if (!BackButtonService.openFiskerClimate() && !openFiskerApp(context)) { toast("Fisker's app didn't open"); return }

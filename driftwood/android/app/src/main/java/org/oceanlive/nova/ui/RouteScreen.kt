@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +39,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -192,7 +195,20 @@ fun RouteScreen(modifier: Modifier = Modifier) {
                 SectionTitle("Recent")
                 for (p in recents) {
                     val isFav = favs.any { kotlin.math.abs(it.lat - p.lat) < 0.001 && kotlin.math.abs(it.lon - p.lon) < 0.001 }
-                    PlaceRow(p, units, fav = isFav, onFav = { scope.launch { withContext(Dispatchers.IO) { RoutePrefs(context).setFavourite(p, !isFav) }; placesRev++ } }) { go(p) }
+                    PlaceRow(p, units, fav = isFav, onFav = { scope.launch { withContext(Dispatchers.IO) { RoutePrefs(context).setFavourite(p, !isFav) }; placesRev++ } },
+                        onRemove = { scope.launch { withContext(Dispatchers.IO) { RoutePrefs(context).removeRecent(p) }; placesRev++ } }) { go(p) }
+                }
+                // two taps: they're gone for good (from a linked profile's account too, at its next save, unless another car
+                // changed its own places after this)
+                var sure by remember { mutableStateOf(false) }
+                LaunchedEffect(sure) { if (sure) { kotlinx.coroutines.delay(5_000); sure = false } }
+                Row(Modifier.padding(top = 8.dp)) {
+                    RouteButton(if (sure) "Tap again to clear" else "Clear recents", sure) {
+                        if (!sure) sure = true else {
+                            sure = false
+                            scope.launch { withContext(Dispatchers.IO) { RoutePrefs(context).clearRecents() }; placesRev++ }
+                        }
+                    }
                 }
             }
         }
@@ -230,12 +246,12 @@ private fun ResultCard(r: PlanResult, units: Units, parked: Boolean) {
                     RouteButton("Find a fast charger", true) { org.oceanlive.nova.voice.VoiceActions.openTab(context, Tab.CHARGE, dcFast = true) }
                 } else {
                     RouteButton(if (first != null) "Navigate to stop 1" else "Navigate", true) {
-                        val msg = if (first != null) navigate(context, first.lat, first.lon, first.name)
-                                  else navigate(context, r.destination.lat, r.destination.lon, r.destination.name)
+                        val msg = if (first != null) openMaps(context, first.lat, first.lon, first.name)
+                                  else openMaps(context, r.destination.lat, r.destination.lon, r.destination.name)
                         msg?.let(toast)
                     }
                     if (first != null) RouteButton("Navigate to destination", false) {
-                        navigate(context, r.destination.lat, r.destination.lon, r.destination.name)?.let(toast)
+                        openMaps(context, r.destination.lat, r.destination.lon, r.destination.name)?.let(toast)
                     }
                 }
             }
@@ -260,7 +276,7 @@ private fun ResultCard(r: PlanResult, units: Units, parked: Boolean) {
                     " · arrive ${s.arriveSocPct.roundToInt()} % → ${s.departSocPct.roundToInt()} % · ${RouteText.duration(s.chargeMinutes)}",
                     color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
                 Row(Modifier.padding(top = 6.dp)) {
-                    RouteButton("Navigate here", false) { navigate(context, c.lat, c.lon, c.name)?.let(toast) }
+                    RouteButton("Navigate here", false) { openMaps(context, c.lat, c.lon, c.name)?.let(toast) }
                 }
             }
             for (n in r.notes) if (n !== reason) Note(n)
@@ -296,7 +312,8 @@ private fun Big(value: String, label: String, color: androidx.compose.ui.graphic
 }
 
 @Composable
-private fun PlaceRow(p: Place, units: Units, fav: Boolean?, onFav: (() -> Unit)? = null, conflict: String? = null, onClick: () -> Unit) {
+private fun PlaceRow(p: Place, units: Units, fav: Boolean?, onFav: (() -> Unit)? = null, conflict: String? = null, onRemove: (() -> Unit)? = null,
+                     onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).press(onClick = onClick).glass().padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -316,6 +333,9 @@ private fun PlaceRow(p: Place, units: Units, fav: Boolean?, onFav: (() -> Unit)?
                 fontWeight = if (far) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.padding(start = 10.dp))
         }
         if (fav != null && onFav != null) RouteButton(if (fav) "★" else "☆", fav, onFav)
+        if (onRemove != null) Box(Modifier.padding(start = 8.dp).semantics { contentDescription = "Remove ${p.name} from Recent" }) {
+            RouteButton("✕", false, onRemove)
+        }
     }
 }
 
@@ -335,7 +355,7 @@ private fun Note(text: String, warn: Boolean = false) =
  * Opens [lat],[lon] in the installed maps app with a geo: link, only an app the driving allow-list lets open while
  * moving. Returns a message for a toast when it couldn't, else null.
  */
-private fun navigate(context: Context, lat: Double, lon: Double, name: String): String? {
+internal fun openMaps(context: Context, lat: Double, lon: Double, name: String): String? {
     val geo = Intent(Intent.ACTION_VIEW, Uri.parse(RouteText.geoUri(lat, lon, name)))
     val pm = context.packageManager
     val maps = runCatching { pm.resolveActivity(geo, 0)?.activityInfo?.packageName }.getOrNull()

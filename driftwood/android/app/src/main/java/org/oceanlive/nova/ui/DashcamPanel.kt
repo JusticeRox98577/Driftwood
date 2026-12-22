@@ -112,8 +112,6 @@ fun DashcamPanel() {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(DashcamSettings.Storage.INTERNAL to "Car's storage", DashcamSettings.Storage.USB to "USB stick").forEach { (s, label) ->
             FilterChip(selected = storage == s, onClick = {
-                if (storage == DashcamSettings.Storage.INTERNAL && s == DashcamSettings.Storage.USB)
-                    scope.launch(Dispatchers.IO) { store.clearInternalLoop() }   // don't leave the loop on the car's storage
                 storage = s; DashcamSettings.setStorage(context, s); loopGb = DashcamSettings.loopGb(context); restart()
             }, label = { Text(label) })
         }
@@ -158,7 +156,8 @@ fun DashcamPanel() {
                 note = ""
             }) { Text("Save last minute") }
         }
-        Text("Clips go to \"${DashcamStore.BASE}/${DashcamStore.LOOP}\". Use a high-endurance stick, formatted exFAT.",
+        Text("Clips go to \"${DashcamStore.BASE}/${DashcamStore.LOOP}\". Use a high-endurance stick, formatted exFAT. The loop on the car's " +
+            "storage is deleted once recording to the stick has started.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
     }
 

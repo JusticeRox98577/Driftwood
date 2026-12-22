@@ -37,18 +37,18 @@ object CopilotText {
         "\"will I make it to Chicago with 20% left?\", \"why is my range lower today?\". Tap the mic and ask; " +
         "tap again or pause when you're done."
     const val PRIVACY = "Voice commands the car recognises clearly stay on the car: their audio is never sent. " +
-        "Anything else you say after tapping the mic or \"Hey Nova\" (a question, or a command the car isn't sure of) is sent as audio " +
+        "Anything else you say after tapping the mic or saying \"Hey Nova\" (a question, or a command the car isn't sure of) is sent as audio " +
         "to Ocean Live's server to be turned into text using Cloudflare Workers AI, and is not stored (if the server " +
         "can't be reached, the car does it itself). The text of the question is sent to " +
         "Ocean Live's server and to Claude (Anthropic) to answer it, " +
         "with your units, the local time and whether you are driving. When a question needs it, the car also sends them " +
-        "its readings (battery level, range, power, charging, temperatures, gear, speed, the 12 V battery) and your trips and charging history " +
+        "its readings (battery level, range, power, charging, temperatures, gear, speed, drive mode, the 12 V battery) and your trips and charging history " +
         "(dates and start times, distances, durations, energy used, charge levels, charging cost). " +
         "Your exact GPS position isn't sent to the copilot or Claude, but the names of nearby chargers and places, with their distances and directions, are, and they " +
         "show roughly where you are. Route planning sends the start (rounded to about 100 m) and end points to " +
         "OpenStreetMap routing services; with Ocean Live sign-in, routing goes through Ocean Live's map gateway, " +
-        "which keeps no logs; positions rounded. Your questions are logged with your account like " +
-        "\"Any questions?\" (not the answers, readings or trips); delete them by deleting the account on account.oceanlive.org."
+        "which keeps no logs; positions rounded. Your questions are logged with your account for 90 days (of the answers " +
+        "only the length, and not the readings or trips); delete them sooner by deleting the account on account.oceanlive.org."
     const val RULES = "The copilot can look things up and start navigation. It never controls the car."
     const val PARKED = "Sign in while parked."
     const val OFF_SIGNED_IN = "The copilot is off, but Navigate and Driftwood's other online features still use this " +
@@ -86,7 +86,11 @@ fun CopilotSettings() {
         if (status.slowCpu) Text(CopilotFallback.SLOW_CPU, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
 
         // ---- the Ocean Live account: shown whenever one is linked, also with the copilot off (Navigate uses it too)
-        if (!status.enabled && !status.signedIn) return@Column
+        var signOutNote by remember { mutableStateOf<String?>(null) }
+        if (!status.enabled && !status.signedIn) {
+            signOutNote?.let { Text(it, color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 12.dp)) }
+            return@Column
+        }
 
         if (status.signedIn) {
             Text("Signed in as ${status.email ?: "your Ocean Live account"}.", color = NovaColors.Ink, fontSize = NovaType.Body,
@@ -104,11 +108,16 @@ fun CopilotSettings() {
             var busy by remember { mutableStateOf(false) }
             OutlinedButton(enabled = !busy, modifier = Modifier.padding(top = 6.dp), onClick = {
                 busy = true
-                scope.launch { CopilotClient.signOut(context); busy = false }
+                scope.launch {
+                    signOutNote = if (CopilotClient.signOut(context)) null else
+                        "Signed out here, but Ocean Live's server couldn't be told: that sign-in stays valid there until it runs out."
+                    busy = false
+                }
             }) { Text(if (busy) "Signing out…" else "Sign out") }
             return@Column
         }
 
+        signOutNote?.let { Text(it, color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 12.dp)) }
         Text("Link Driftwood to your Ocean Live account. A 6-digit code is emailed to you (open it on your phone).",
             color = NovaColors.Ink, fontSize = NovaType.Body, modifier = Modifier.padding(top = 12.dp))
         if (!parked) {

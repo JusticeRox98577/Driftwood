@@ -86,14 +86,26 @@ fun WatchScreen() {
         }?.also { WatchInstalled.last = it } ?: installedOrNull ?: emptySet()
     }
     val installed = installedOrNull ?: emptySet()
-    // Re-read what's installed when coming back from Android's installer.
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(4000); if (busy == null) tick++ } }
+    // Re-read what's installed when coming back from Android's installer, and when an app comes or goes.
+    OnResume { tick++ }
+    DisposableEffect(Unit) {
+        val app = context.applicationContext
+        val watch = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { tick++ } }
+        val ok = runCatching {
+            app.registerReceiver(watch, android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_REPLACED)
+                addDataScheme("package")
+            })
+        }.isSuccess
+        onDispose { if (ok) runCatching { app.unregisterReceiver(watch) } }
+    }
 
     fun installThen(pkg: String, name: String, after: () -> Unit) {
         busy = pkg; status = "Getting $name…"
         scope.launch {
             val r = withContext(Dispatchers.IO) {
-                val app = Store.load(context).getOrNull()?.apps?.firstOrNull { it.pkg == pkg }
+                val catalog = Store.load(context).getOrElse { return@withContext "Couldn't reach Driftwood's store: ${it.message ?: "no internet"}" }
+                val app = catalog.apps.firstOrNull { it.pkg == pkg }
                     ?: return@withContext "$name isn't in Driftwood's store right now."
                 AppInstaller.fromUrl(context, app.url, AppInstaller.Target(pkg = app.pkg, sha256 = app.sha256)) { s -> scope.launch { status = "$name: $s" } }
             }
@@ -107,20 +119,25 @@ fun WatchScreen() {
     // the player's "Use Firefox" and Firefox's web-app request (PrimePinActivity) change it from other screens
     OnResume { primeEngine = PrimeLaunch.engine(context) }
 
+    fun launch(pkg: String, name: String) { status = OpenApp.launch(context, pkg, name).orEmpty() }
+    fun web(url: String, browser: String?, name: String) {
+        status = OpenApp.view(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(browser), "Couldn't open $name.").orEmpty()
+    }
+
     fun open(s: Source) {
         if (installedOrNull == null) return                 // what's installed isn't read yet (a moment after opening)
         // On an AI box: its own Play Store for missing apps, its own browser for the websites.
         if (box) {
             when (s) {
-                is AppSource -> if (s.pkg in installed) launch(context, s.pkg) else playStore(context, s.pkg)
-                is WebSource -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                is PrimeSource -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PrimeVideo.HOME)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                is AppSource -> if (s.pkg in installed) launch(s.pkg, s.name) else playStore(context, s.pkg)
+                is WebSource -> web(s.url, null, s.name)
+                is PrimeSource -> web(PrimeVideo.HOME, null, s.name)
             }
             return
         }
         when (s) {
-            is AppSource -> if (s.pkg in installed) launch(context, s.pkg) else installThen(s.pkg, s.name) { launch(context, s.pkg) }
-            is WebSource -> if (FIREFOX in installed) web(context, s.url) else installThen(FIREFOX, "Firefox") { web(context, s.url) }
+            is AppSource -> if (s.pkg in installed) launch(s.pkg, s.name) else installThen(s.pkg, s.name) { launch(s.pkg, s.name) }
+            is WebSource -> if (FIREFOX in installed) web(s.url, FIREFOX, s.name) else installThen(FIREFOX, "Firefox") { web(s.url, FIREFOX, s.name) }
             // Driftwood's player needs nothing installed; Firefox's web app needs Firefox (Fennec from the Store)
             is PrimeSource -> if (primeEngine == PrimeVideo.Engine.FIREFOX && PrimeLaunch.firefox(context) == null)
                 installThen(FIREFOX, "Firefox") { PrimeLaunch.open(context)?.let { status = it } }
@@ -128,9 +145,11 @@ fun WatchScreen() {
         }
     }
 
+    val gearRead by rememberGearRead()
     Column(Modifier.fillMaxSize()) {
         Label("Watch")
-        Text(if (box) "Plays in Park. Missing apps open in the box's Play Store." else "Plays in Park. While driving, the car blocks video; NewPipe's audio-only player keeps going.",
+        Text((if (box) "Plays in Park. Missing apps open in the box's Play Store." else "Plays in Park. While driving, the car blocks video; NewPipe's audio-only player keeps going.") +
+            (if (gearRead) "" else " ${org.oceanlive.nova.car.Driving.NO_GEAR}"),
             color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
         // On the ICC: an AI box's screen, by Nova Link (Nova on the box, same Wi-Fi) or AutoKit when it's there.
         if (!box) Row(
@@ -153,7 +172,7 @@ fun WatchScreen() {
                     context.startActivity(Intent(context, org.oceanlive.nova.cast.BoxViewActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.padding(horizontal = 14.dp, vertical = 9.dp))
             if (AUTOKIT in installed) Text("AutoKit", color = NovaColors.Cyan, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body,
-                modifier = Modifier.padding(start = 8.dp).background(NovaColors.CyanSoft, PillShape).press { launch(context, AUTOKIT) }
+                modifier = Modifier.padding(start = 8.dp).background(NovaColors.CyanSoft, PillShape).press { launch(AUTOKIT, "AutoKit") }
                     .padding(horizontal = 14.dp, vertical = 9.dp))
         }
         if (status.isNotEmpty()) Text(status, color = NovaColors.Warn, fontSize = NovaType.Label, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
@@ -209,18 +228,9 @@ fun WatchScreen() {
 
 private fun isInstalled(c: Context, pkg: String) = runCatching { c.packageManager.getPackageInfo(pkg, 0) }.isSuccess
 
-private fun launch(c: Context, pkg: String) {
-    if (org.oceanlive.nova.icc.CoastPlaySwap.openFromNova(c, pkg)) return
-    c.packageManager.getLaunchIntentForPackage(pkg)?.let { runCatching { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-}
-
 private fun playStore(c: Context, pkg: String) {
     runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         .onFailure { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-}
-
-private fun web(c: Context, url: String) {
-    runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(FIREFOX).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 /** Runs [act] each time the screen comes back (ON_RESUME), e.g. to re-read a setting another screen may have changed. */

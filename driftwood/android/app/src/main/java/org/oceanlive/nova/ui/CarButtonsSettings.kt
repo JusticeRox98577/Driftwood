@@ -48,11 +48,12 @@ fun CarButtonsSettings() {
     // a Settings.Secure read (ContentResolver): off the main thread
     var serviceRead by remember { mutableStateOf<Boolean?>(null) }   // null until read
     val service = serviceRead == true
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        serviceRead = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { org.oceanlive.nova.icc.CarKeysService.switchedOn(context) }
-    }
     var serviceMsg by remember { mutableStateOf("") }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // now, and again each time the driver comes back (from Android's accessibility settings)
+    OnResume {
+        scope.launch { serviceRead = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { org.oceanlive.nova.icc.CarKeysService.switchedOn(context) } }
+    }
     fun save(c: CarButtons.Config) { cfg = c; CarButtonsRunner.save(context, c) }
     fun saveKeys(k: CarKeys.Config) { keys = k; CarButtonsRunner.saveKeys(context, k) }
     val actions = CarButtons.PUSH_CHOICES
