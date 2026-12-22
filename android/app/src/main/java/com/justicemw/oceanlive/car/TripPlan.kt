@@ -201,6 +201,7 @@ object TripPlan {
     /**
      * The suggester's request. With [stops] (not null) the route goes through the owner's stops in their order
      * instead of asking for suggestions. [includeChargers]: also list the chargers along the route.
+     * At most [MAX_STOPS] stops, here and in [buildTrip]: the page checks first, so none is ever dropped unseen.
      */
     fun suggestBody(
         origin: Place, destination: Place, profile: RouteProfile, startSoc: Int, reserve: Int,
@@ -213,7 +214,8 @@ object TripPlan {
             .put("start_soc_pct", startSoc.coerceIn(1, 100))
             .put("reserve_pct", reserve.coerceIn(0, 50))
         if (stops != null) {
-            body.put("stops", JSONArray(inOrder(stops).take(MAX_STOPS).map { s ->
+            require(stops.size <= MAX_STOPS)
+            body.put("stops", JSONArray(inOrder(stops).map { s ->
                 JSONObject().put("lat", s.lat).put("lon", s.lon).put("name", s.name).also { o ->
                     s.chargerId?.let { o.put("charger_id", it) }
                     s.kw?.takeIf { it.isFinite() }?.let { o.put("kw", it) }
@@ -236,7 +238,8 @@ object TripPlan {
     ): JSONObject {
         fun place(p: Place, fallback: String) = JSONObject().put("name", cleanName(p.name, fallback)).put("lat", p.lat).put("lon", p.lon)
         fun num(v: Any?) = v ?: JSONObject.NULL
-        val stopArr = JSONArray(inOrder(stops).take(MAX_STOPS).mapIndexed { i, s ->
+        require(stops.size <= MAX_STOPS)
+        val stopArr = JSONArray(inOrder(stops).mapIndexed { i, s ->
             JSONObject()
                 .put("name", cleanName(s.name, "Stop ${i + 1}"))
                 .put("lat", s.lat).put("lon", s.lon)

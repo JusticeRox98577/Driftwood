@@ -232,11 +232,19 @@ fun TripPlanScreen(onBack: () -> Unit) {
         }
     }
 
+    /** The planner can suggest more stops than the car takes. None is left out: the page says so and doesn't send. */
+    fun tooManyStops(): Boolean {
+        if (p.stops.size <= TripPlan.MAX_STOPS) return false
+        p.message = strings.get(R.string.plan_needs_more, p.stops.size, TripPlan.MAX_STOPS)
+        return true
+    }
+
     /** Asks the server's planner. withStops: route through the owner's stops instead of suggesting. */
     fun plan(withStops: Boolean, includeChargers: Boolean = !withStops) {
         val from = p.origin ?: return
         val to = p.destination ?: return
         val my = ++p.seq
+        if (withStops && tooManyStops()) { p.planning = false; return }
         p.planning = true
         p.message = null
         val body = TripPlan.suggestBody(from, to, p.profile, p.startSoc, p.reserve, if (withStops) p.stops else null, includeChargers)
@@ -252,6 +260,7 @@ fun TripPlanScreen(onBack: () -> Unit) {
                     p.stops = s.stops
                     if (s.chargers.isNotEmpty() || !withStops) p.chargers = s.chargers
                     p.swapIndex = -1
+                    tooManyStops()
                 }
                 is TripApi.Result.Failed -> failed(r.error)
                 TripApi.Result.NotModified -> {}
@@ -328,6 +337,7 @@ fun TripPlanScreen(onBack: () -> Unit) {
     fun send() {
         val to = p.destination ?: return
         val r = p.result ?: return
+        if (tooManyStops()) return
         val trip = TripPlan.buildTrip(p.origin, to, r.profileUsed, p.stops, p.startSoc, p.reserve, r.routeKm, r.routeMin)
         val editing = p.sent
         p.sending = true

@@ -179,7 +179,7 @@
     <string name="settings_units">Einheiten und Bildschirm</string>
     <string name="settings_miles">Meilen verwenden</string>
     <string name="settings_fahrenheit">Fahrenheit verwenden</string>
-    <string name="settings_screen_on">Bildschirm anlassen, solange verbunden</string>
+    <string name="settings_screen_on">Bildschirm beim Fahren oder Laden anlassen</string>
     <string name="settings_adapter">Adapter</string>
     <string name="settings_auto_connect">Automatisch verbinden, wenn die App öffnet</string>
     <string name="settings_saved_adapter">Gespeicherter Adapter: %1$s</string>
@@ -258,7 +258,7 @@
     <string name="msg_watch_unreachable">Adapter nicht erreichbar. Neuer Versuch alle %1$d min.</string>
     <string name="msg_scan_stopped">Scan abgebrochen.</string>
     <string name="sleep_asleep">Das Auto schläft. Ocean Live liest nicht mehr, damit es schlafen kann.</string>
-    <string name="sleep_parked">Das Auto stand 10 Minuten bei geschlossener App. Ocean Live liest nicht mehr, damit es schlafen kann.</string>
+    <string name="sleep_parked">Das Auto steht schon eine Weile. Ocean Live liest nicht mehr, damit es schlafen kann.</string>
     <string name="sleep_gave_up">Adapter verloren. Ocean Live versucht es nicht weiter, damit das Auto schlafen kann.</string>
     <string name="elm_no_bluetooth">Bluetooth ist nicht verfügbar.</string>
     <string name="elm_could_not_connect">Verbindung zum Adapter fehlgeschlagen.</string>
@@ -698,11 +698,12 @@
     <string name="nova_code">Code vom Bildschirm im Auto</string>
     <string name="nova_pair">Dieses Handy koppeln</string>
     <string name="nova_waiting">Warte auf Bestätigung im Auto…</string>
+    <string name="nova_check">Der Autobildschirm zeigt einen Prüfcode. Bestätige dort nur, wenn er mit diesem übereinstimmt:</string>
     <string name="nova_refused">Die Kopplung wurde im Auto abgelehnt.</string>
     <string name="nova_expired">Dieser Code ist abgelaufen. Starte am Autobildschirm neu.</string>
     <string name="nova_controls">Steuerung</string>
     <string name="nova_flash_lights">Lichter blinken lassen</string>
-    <string name="nova_acts_note">Das Auto führt einen Befehl bei der nächsten Meldung aus, meist innerhalb einer Minute. Nur geparkt und mit gesunder 12-V-Batterie.</string>
+    <string name="nova_acts_note">Ein Befehl gilt 2 Minuten. Ist das Auto an, meldet sich deine Box etwa jede Minute. Geparkt und aus meldet sie sich nur etwa alle 15 Minuten und verpasst den Befehl wahrscheinlich. Das Auto handelt nur geparkt und mit gesunder 12-V-Batterie.</string>
     <string name="nova_section_car">Auto</string>
     <string name="nova_speed">Geschwindigkeit</string>
     <string name="nova_phones">Gekoppelte Telefone</string>
@@ -764,8 +765,13 @@
     <string name="nova_unlock">Entriegeln</string>
     <string name="nova_climate_on">Klima an</string>
     <string name="nova_climate_off">Klima aus</string>
-    <string name="nova_sent">Gesendet. Das Auto führt es beim nächsten Melden aus.</string>
+    <string name="nova_sent">Gesendet. Das Auto führt es aus, wenn es sich innerhalb von 2 Minuten meldet.</string>
     <string name="nova_forget">Dieses Auto vergessen</string>
+    <string name="nova_forget_title">Dieses Auto vergessen?</string>
+    <string name="nova_forget_text">Dieses Handy kann deinen Ocean dann nicht mehr sehen oder steuern, bis du es neu koppelst.</string>
+    <string name="nova_forget_failed">Server nicht erreichbar. Dieses Handy würde einen der 4 Plätze deiner Box behalten. Versuch es online noch einmal oder vergiss das Auto trotzdem.</string>
+    <string name="nova_forget_yes">Vergessen</string>
+    <string name="nova_forget_anyway">Trotzdem vergessen</string>
     <string name="nova_error">Server nicht erreichbar: %1$s</string>
 
     <!-- start page: OBD or Nova -->
@@ -828,6 +834,7 @@
     <string name="plan_stop_n">Stopp %1$d</string>
     <string name="plan_already_stop">Diese Ladestation ist schon ein Stopp.</string>
     <string name="plan_too_many">Eine Fahrt kann bis zu %1$d Ladestopps haben. Entferne zuerst einen.</string>
+    <string name="plan_needs_more">Diese Fahrt braucht %1$d Ladestopps. Das Auto nimmt bis zu %2$d, deshalb kann sie nicht gesendet werden. Plane sie in Abschnitten.</string>
     <string name="plan_gone">Diesen Stopp gibt es nicht mehr.</string>
     <string name="plan_send_title">An das Auto senden</string>
     <string name="plan_send">An das Auto senden</string>

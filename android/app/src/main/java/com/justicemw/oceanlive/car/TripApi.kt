@@ -81,6 +81,12 @@ class TripApi(
     fun delete(id: String, ifMatch: String?): Result<Unit> =
         result(call("DELETE", "/api/maps/trip/${q(id)}", headers = ifMatch?.let { mapOf("If-Match" to it) }.orEmpty())) { }
 
+    /** Deletes every trip the server still has for this account. False when some may be left. */
+    fun deleteAll(): Boolean {
+        val trips = (recent() as? Result.Ok)?.value ?: return false
+        return trips.map { delete(it.id, null) }.all { it is Result.Ok }
+    }
+
     companion object {
         private fun saved(o: JSONObject): SavedTrip? = o.optJSONObject("trip")?.let { TripPlan.parseSaved(it) }
 

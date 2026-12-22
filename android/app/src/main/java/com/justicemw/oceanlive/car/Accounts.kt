@@ -234,6 +234,8 @@ object Accounts {
     /** Deletes the account on the server; signs out here only once the server confirms. */
     suspend fun delete(context: Context): Result {
         val token = token ?: return Result.Failed(R.string.account_error_failed)
+        // The trips sent to the car are on another server, and only this session can delete them (they go by themselves after 30 days).
+        withContext(Dispatchers.IO) { TripApi({ token }).deleteAll() }
         val r = call("DELETE", "/account", null, token) ?: return Result.Failed(R.string.account_error_network)
         if (r.code != 200 && r.code != 401) return Result.Failed(R.string.account_error_failed)
         runCatching { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }

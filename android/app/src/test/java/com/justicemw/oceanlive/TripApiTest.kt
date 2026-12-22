@@ -6,8 +6,10 @@ import com.justicemw.oceanlive.car.TripApi
 import com.justicemw.oceanlive.car.TripError
 import com.justicemw.oceanlive.car.TripPlan
 import com.justicemw.oceanlive.car.TripStatus
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,6 +82,22 @@ class TripApiTest {
         assertTrue(api.delete("AAAAAAAAAAAAAAAAAAAAAA", null) is TripApi.Result.Ok)
         assertNull(sent.single().headers["If-Match"])
         assertEquals("DELETE", sent.single().method)
+    }
+
+    @Test fun deleteAllRemovesEveryTrip() {
+        fun trip(id: Char) = savedJson(1, "ready").getJSONObject("trip").put("id", id.toString().repeat(22))
+        reply = { req ->
+            if (req.method == "GET") TripApi.Response(200, JSONObject().put("trips", JSONArray(listOf(trip('A'), trip('B')))), null)
+            else TripApi.Response(200, JSONObject().put("ok", true), null)
+        }
+        assertTrue(api.deleteAll())
+        assertEquals(
+            listOf("GET /api/maps/trips", "DELETE /api/maps/trip/" + "A".repeat(22), "DELETE /api/maps/trip/" + "B".repeat(22)),
+            sent.map { "${it.method} ${it.path}" },
+        )
+        assertTrue(sent.none { "If-Match" in it.headers }) // also one the car changed meanwhile
+        reply = { TripApi.Response(0, null, null) }
+        assertFalse(api.deleteAll())
     }
 
     @Test fun signedOutSendsNothing() {

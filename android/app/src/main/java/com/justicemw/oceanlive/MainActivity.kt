@@ -85,6 +85,8 @@ import com.justicemw.oceanlive.car.Accounts
 import com.justicemw.oceanlive.car.Ask
 import com.justicemw.oceanlive.car.Car
 import com.justicemw.oceanlive.car.HistoryStore
+import com.justicemw.oceanlive.car.Mode
+import com.justicemw.oceanlive.car.SleepPolicy
 import com.justicemw.oceanlive.car.Status
 import com.justicemw.oceanlive.car.Tips
 import com.justicemw.oceanlive.ui.Aqua
@@ -124,6 +126,7 @@ import com.justicemw.oceanlive.ui.TripPlanScreen
 import com.justicemw.oceanlive.ui.V12Screen
 import com.justicemw.oceanlive.ui.V12Share
 import com.justicemw.oceanlive.ui.faultReport
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -280,7 +283,15 @@ private fun App(keepScreenOn: (Boolean) -> Unit) {
 
     // Auto-connect happens in Car when the app comes to the front (Car.autoConnect).
     val live = state.status == Status.Live
-    LaunchedEffect(live, settings.keepScreenOn) { keepScreenOn(live && settings.keepScreenOn) }
+    // The screen stays on while driving or charging, and a little after parking: left on, it would keep reading the car.
+    val standing = state.mode == Mode.Parked
+    LaunchedEffect(live, settings.keepScreenOn, standing) {
+        keepScreenOn(live && settings.keepScreenOn)
+        if (standing) {
+            delay(SleepPolicy.PARKED_SCREEN_MS)
+            keepScreenOn(false)
+        }
+    }
 
     // Landscape comes from the window itself, not the device: a phone turned sideways, a tablet,
     // or the app in split screen under another app on the car's display all count.

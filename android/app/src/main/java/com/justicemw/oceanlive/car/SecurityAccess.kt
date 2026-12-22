@@ -13,6 +13,12 @@ import java.net.UnknownHostException
  */
 const val OWNER_EMAIL = "justice@oceanlive.org"
 
+/**
+ * The version of the Security Access agreement (EULA_TEXT in ui/SecurityScreen.kt). Raise it whenever that text
+ * or legal/security-access-eula.md changes: everyone is then asked to accept it again.
+ */
+const val EULA_VERSION = 1
+
 /** Live state of a Security Access (UDS 0x27) unlock attempt, shown on the Security screen. */
 data class SecurityState(
     val running: Boolean = false,
