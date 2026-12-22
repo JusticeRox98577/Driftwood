@@ -8,7 +8,7 @@ import { join, dirname, relative, resolve, extname } from "node:path";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { NAV } from "./site-layout.mjs";
+import { BUILD_TOOLS, NAV } from "./site-layout.mjs";
 
 const ROOT = fileURLToPath(new URL("../public/", import.meta.url));
 const files = [];
@@ -182,6 +182,30 @@ const headers = readFileSync(join(ROOT, "_headers"), "utf8");
   }
 }
 
+// A block in _headers that sets a Cache-Control of its own must first take away the one from the /* block, or
+// Cloudflare sends both joined, and the short one wins. CSS, JS and models keep the short one: their names never change.
+{
+  let pattern = "", detached = false;
+  for (const line of headers.split(/\r?\n/)) {
+    if (!line.trim() || line.trim().startsWith("#")) continue;
+    if (!/^\s/.test(line)) { pattern = line.trim(); detached = false; continue; }
+    if (/^\s+!\s*Cache-Control\s*$/i.test(line)) detached = true;
+    if (/^\s+Cache-Control:/i.test(line) && pattern !== "/*") {
+      checked++;
+      if (!detached) fail("_headers", `${pattern} sets Cache-Control without "! Cache-Control" before it`);
+      if (/\.(css|js|glb)$|^\/models\//.test(pattern)) fail("_headers", `${pattern}: CSS, JS and models must keep the short Cache-Control of /*`);
+    }
+  }
+}
+
+// The Driftwood Shell page prints the start of the firmware file's SHA-256, so people can check their download.
+{
+  const file = readFileSync(join(ROOT, "files/driftwood-shell.uf2"));
+  const sum = createHash("sha256").update(file).digest("hex").slice(0, 16);
+  checked++;
+  if (!readFileSync(join(ROOT, "driftwood-shell.html"), "utf8").includes(sum)) fail("driftwood-shell.html", `the SHA-256 it prints is not that of files/driftwood-shell.uf2 (${sum}…)`);
+}
+
 // CSS url(...)
 for (const f of files.filter((f) => f.endsWith(".css"))) {
   for (const m of readFileSync(f, "utf8").matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) {
@@ -191,18 +215,26 @@ for (const f of files.filter((f) => f.endsWith(".css"))) {
   }
 }
 
-// The document pages are written by tools/build-pages.mjs: public/ must match what it writes, or the next
-// build-all would undo a hand edit (it once nearly dropped the pre-order and Stripe sections of the privacy policy).
-// The same for the shell around the hand-written pages (tools/build-shell.mjs).
-for (const tool of ["build-pages", "build-shell"]) {
+// Everything the build tools write: public/ must match it, or the next build-all would undo a hand edit (it once
+// nearly dropped the pre-order and Stripe sections of the privacy policy), and a change to the shared shell, the
+// changelog or the owner guide would go live on some pages only. The same tools, in the same order, as build-all.mjs.
+// Cloudflare runs this check before each live deploy (WORKERS_CI). The pages of these tools follow files outside
+// site/ (the changelog, the owner guide, the app's module list), so there they are only a warning: an app release
+// must not stop the next website fix, and the page just stays as it was. The policy and the shell still stop it.
+const READS_OUTSIDE = new Set(["build-codes", "build-reference", "build-releases", "build-more"]);
+const stale = (tool, msg) => {
+  if (process.env.WORKERS_CI && READS_OUTSIDE.has(tool)) console.log(`WARN ${tool}: ${msg}`);
+  else fail(tool, msg);
+};
+for (const tool of BUILD_TOOLS) {
   try {
     execFileSync(process.execPath, [fileURLToPath(new URL(`${tool}.mjs`, import.meta.url))], {
       env: { ...process.env, PAGES_CHECK: "1" },
       encoding: "utf8",
     });
   } catch (e) {
-    for (const line of String(e.stdout ?? "").split("\n").filter((l) => l.startsWith("STALE"))) fail(tool, line.slice(6));
-    if (!String(e.stdout ?? "").includes("STALE")) fail(tool, String(e.stderr || e.message).trim().split("\n")[0]);
+    for (const line of String(e.stdout ?? "").split("\n").filter((l) => l.startsWith("STALE"))) stale(tool, line.slice(6));
+    if (!String(e.stdout ?? "").includes("STALE")) stale(tool, String(e.stderr || e.message).trim().split("\n")[0]);
   }
 }
 
@@ -242,5 +274,7 @@ const size = (p) => statSync(join(ROOT, p)).size;
 console.log(`model ${size("models/ocean.glb")} bytes, three ${size("vendor/three/three.module.min.js")} bytes`);
 if (existsSync(join(ROOT, "models/ocean-source.glb"))) fail("models", "ocean-source.glb must not be in public/");
 if (size("models/ocean.glb") > 600 * 1024) fail("models", "ocean.glb is over 600 KB");
+// The boards of /inside straight from KiCad are 4.6 and 2.6 MB, with thousands of meshes: tools/build-boards.mjs.
+for (const [f, max] of [["models/nova-core.glb", 900], ["models/video-card.glb", 600]]) if (size(f) > max * 1024) fail("models", `${f} is over ${max} KB: run it through tools/build-boards.mjs`);
 console.log(`${files.length} files, ${checked} references checked, ${problems} problem(s)`);
 process.exit(problems ? 1 : 0);

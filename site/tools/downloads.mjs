@@ -9,9 +9,11 @@
 //
 // Usage (from the repository root or site/; Node 20+, no dependencies):
 //   node site/tools/downloads.mjs publish --channel stable|preview --android <apk> --wear <apk> \
-//        --version <x.y.z> --build <n> --commit <sha>    upload a build and switch the channel to it
+//        --version <x.y.z> --build <n> --commit <sha>    upload a build and switch the channel to it. Refused when
+//                                    an APK isn't signed with Ocean Live's release key, or the build is older than
+//                                    the channel's (--allow-older to go back on purpose)
 //   node site/tools/downloads.mjs publish --channel nova --nova <apk> --version <x.y.z> --build <n> --commit <sha>
-//        a build older than the one the channel offers is refused; --allow-older publishes it anyway
+//                                    the same for the Driftwood launcher
 //   node site/tools/downloads.mjs seed [--base <origin>] [--skip <channel>]
 //                                    copy each channel R2 doesn't have yet from the downloads deployed in
 //                                    public/ the old way; --skip leaves a channel out (the Android workflow
@@ -25,12 +27,13 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { DownloadsError, checkApk, checkChannel, checkR2, die, publish, seed } from "./downloads-lib.mjs";
+import { DownloadsError, checkApk, checkChannel, checkR2, checkSigner, die, publish, seed } from "./downloads-lib.mjs";
 
 const WRANGLER = "wrangler@4.162.0";
 const BUCKET = "ocean-live-downloads";
 // The site's workers.dev address: the same files, but outside oceanlive.org's bot protection.
 const LIVE = "https://ocean-live-site.justicemw9857.workers.dev";
+const TRY_MS = 4 * 60 * 1000; // for one try: the largest file takes well under a minute
 const NOT_FOUND = /The specified key does not exist/;
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -42,7 +45,7 @@ function wranglerR2(dir) {
   let n = 0;
   const win = process.platform === "win32";
   function run(what, args, capture) {
-    let r;
+    let r, why;
     for (let attempt = 1; attempt <= 3; attempt++) {
       const argv = ["--yes", WRANGLER, ...args, "--remote"];
       // On Windows npx is a .cmd file, which only starts through the shell.
@@ -51,18 +54,21 @@ function wranglerR2(dir) {
         shell: win,
         encoding: "utf8",
         stdio: capture ? ["ignore", "pipe", "pipe"] : ["ignore", "inherit", "inherit"],
-        timeout: 10 * 60 * 1000,
+        timeout: TRY_MS,
         maxBuffer: 16 * 1024 * 1024,
       });
-      if (r.error) die(`could not start wrangler for ${what}: ${r.error.message}`);
+      // Taking too long is a failed try like any other; not starting at all won't get better.
+      const late = r.error && r.error.code === "ETIMEDOUT";
+      if (r.error && !late) die(`could not start wrangler for ${what}: ${r.error.message}`);
       if (r.status === 0 || (capture && NOT_FOUND.test(r.stdout + r.stderr))) return r;
+      why = late ? `no answer in ${TRY_MS / 60000} minutes` : `exit ${r.status}`;
       if (attempt < 3) {
-        console.log(`${what} failed (exit ${r.status}), trying again`);
+        console.log(`${what} failed (${why}), trying again`);
         sleep(2000 * attempt);
       }
     }
     if (capture) process.stderr.write(r.stderr || "");
-    die(`${what} failed (exit ${r.status})`);
+    die(`${what} failed (${why})`);
   }
   return {
     async get(key) {
@@ -94,6 +100,7 @@ function readApk(path, flag) {
   if (!existsSync(src) || !statSync(src).isFile()) die(`--${flag} ${src} does not exist`);
   const buf = readFileSync(src);
   checkApk(buf, src);
+  checkSigner(buf, src);
   return buf;
 }
 

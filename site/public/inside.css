@@ -11,6 +11,18 @@
 .in-load{position:absolute;inset:0;display:grid;place-items:center;color:var(--n-text);font:700 16px var(--font-head);pointer-events:none;transition:opacity .5s}
 .in-load i{display:block;width:180px;height:4px;border-radius:4px;background:rgba(127,214,203,.2);margin:12px auto 0;overflow:hidden}
 .in-load i b{display:block;height:100%;width:0;background:var(--foam);transition:width .3s}
+/* In the HTML, and only seen when inside.js itself hasn't run after a while (it takes this away) */
+.in-late{align-self:start;max-width:440px;margin:0;padding:0 20px;font:400 17px/1.5 var(--font-body);text-align:center;pointer-events:auto;animation:late 0s 8s both}
+.in-late a{color:var(--foam)}
+/* Part of it didn't load: beside the card, whatever it shows (bottom left, or at the top on a phone) */
+.in-load.in-part{place-items:end start;padding:14px 14px 74px}
+.in-failed{display:grid;justify-items:center;gap:10px;padding:16px 22px;border-radius:22px;background:var(--n-card);border:1px solid var(--n-line);pointer-events:auto}
+.in-failed p,.in-flat .in-load p{margin:0;font-size:17px;color:var(--n-text)}
+/* No WebGL: the boards as pictures */
+.in-flat .in-hud,.in-flat .in-hint{display:none}
+.in-flat .in-load{grid-template-rows:minmax(0,1fr) auto;gap:14px;padding:20px;text-align:center}
+.in-pics{display:flex;gap:16px;align-items:center;justify-content:center;width:100%;height:100%;min-height:0}
+.in-pics img{min-width:0;max-width:calc(50% - 8px);max-height:100%;object-fit:contain;border-radius:10px}
 .in-hud{position:absolute;left:14px;right:14px;bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;pointer-events:none}
 .in-hud>*{pointer-events:auto}
 .in-pill{background:var(--n-card);border:1px solid var(--n-line);border-radius:999px;padding:10px 16px;min-height:44px;color:var(--n-text);font:700 15px var(--font-body);display:flex;align-items:center;gap:10px}
@@ -43,5 +55,5 @@ button.in-pill:hover,button.in-pill[aria-pressed="true"]{background:var(--foam);
 .in-soon{border:2px dashed var(--lagoon);box-shadow:none}
 .in-soon h3::after{content:" · soon";color:var(--deep);font-size:14px;font-weight:700}
 .in-note{color:var(--ink);font-size:17px;max-width:760px}
-@media (max-width:600px){.in-hint{display:none}.in-card{top:auto;bottom:74px;right:14px}}
+@media (max-width:600px){.in-hint{display:none}.in-card{top:auto;bottom:74px;right:14px}.in-load.in-part{place-items:start center}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

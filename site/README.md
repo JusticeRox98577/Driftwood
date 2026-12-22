@@ -31,7 +31,7 @@ oceanlive.org.
 | `/roadmap` | What is planned, in progress and done, with vote counts (voting is on account.oceanlive.org) |
 | `/community`, `/community/<id>` | Notes from Ocean owners, approved on the admin page (filled in by the Worker) |
 | `/about`, `/press` | Who makes Ocean Live, and the press kit |
-| `/inside` | Inside Driftwood Harbor: the Driftwood Harbor boards in 3D with their real parts (`js/inside.js`, `inside.css`, `models/nova-core.glb`, `models/video-card.glb`, `img/inside/`; built by `docs/inside` in the Oceanlive-nova repo) |
+| `/inside` | Inside Driftwood Harbor: the Driftwood Harbor boards in 3D with their real parts (`js/inside.js`, `inside.css`, `models/nova-core.glb`, `models/video-card.glb`, `img/inside/`). The page is edited here; `driftwood/docs/inside` makes the boards and pictures from KiCad, and `tools/build-boards.mjs` makes the board models small enough for a phone. `?still` draws one still at a time, for the social pictures |
 | `/launcher` | Driftwood demo ("Try Driftwood in your browser"): the five spaces (Home, Drive, Media, Car, Apps) with segment chips and sample data, in the Driftwood day palette with a Day/Night switch, sideways (left dock with the pinned cabin temperature) or upright (bottom bar). Harbor-only controls say "Needs Driftwood Harbor". `?night`, `?upright`, `?space=` and `?seg=` open it in a given state. A page of its own that does not load `styles.css` (`launcher.css`, `js/launcher.js`) |
 | `/driftwood` | Get Driftwood (formerly Nova): the landing page with the three install paths (centre screen with a Shell key, AI box or Pulse download, Driftwood Harbor), the five spaces and the car-data sources, then the AI box and Pulse download (`js/nova-launcher.js`; the file stays `OceanLive-Nova.apk`) |
 | `/driftwood-guide` | The Driftwood user guide: install (the same steps as `/driftwood-shell`), moving from a test build, the five spaces and their segments, voice commands, car data, settings and troubleshooting |
@@ -77,17 +77,19 @@ their email when they gave one.
   atomically, so requests sent all at once can't slip past a limit. Knobs in `wrangler.jsonc` `vars`:
   - `REPORT_TRIES_PER_IP_HOUR` (20): form posts per network per hour, valid or not, counted before
     the body is read.
-  - `REPORTS_PER_IP_HOUR` (5): reports per network per hour.
+  - `REPORTS_PER_IP_HOUR` (5) and `REPORTS_PER_IP_DAY` (10): reports per network per hour and per 24 hours.
   - `REPORTS_PER_DAY` (100): reports per UTC day in total; over it the form is closed until tomorrow.
-  - `REPORT_EMAILS_PER_DAY` (20): report emails per UTC day; over it reports are stored but not
-    emailed (`not-emailed.txt` says `daily_email_limit`). The mail Worker also caps `nova@` at 20
+  - `REPORT_EMAILS_PER_DAY` (20): report emails per UTC day; over it reports are stored and emailed
+    later (`not-emailed.txt` says `daily_email_limit` until then). The mail Worker also caps `nova@` at 20
     notices a day (`NOTICE_PER_DAY` in `mail/wrangler.jsonc`), so form spam can't use up the shared
     `SEND_PER_DAY` budget that the hardware beta's sign-in emails need.
 
-  The network (IPv4 address or IPv6 /64) is kept only as a SHA-256 hash with a random salt the
-  Durable Object makes and keeps itself: there is no salt secret to set. The page also sends a random
-  token per report, so a retry after a dropped connection (or a double tap) gets the same number
-  instead of a second report.
+  The network (IPv4 address, or IPv6 /64 and, with twice the limits, the /48 around it) is kept only as
+  a SHA-256 hash with a random salt the Durable Object makes and keeps itself: there is no salt secret
+  to set. The page also sends a random token per report (in the form, and as the `X-Report-Token`
+  header so it's known before the body is read), so a retry after a dropped connection (or a double
+  tap) gets the same number instead of a second report. Posts from another website (`Origin`,
+  `Sec-Fetch-Site`) are refused with a 403.
 - **Storage:** the existing R2 bucket `ocean-live-downloads` (binding `DOWNLOADS`), under
   `private/nova-reports/<number>/` (`report.json`, `photo-N.<ext>`, and `not-emailed.txt` when the
   email didn't go out). The bucket has no public r2.dev address and no custom domain (checked
@@ -115,12 +117,47 @@ their email when they gave one.
   stored. Copies land in that mailbox's Sent folder. To use an existing mailbox instead, set
   `REPORT_FROM` to it (for example `support@oceanlive.org`) and change `NOTICE_PER_DAY` to match.
   Mail errors are logged with every address blanked out, so `REPORT_TO` never reaches the logs.
+  An email that didn't go out (mail service down, or the day's limit reached) is tried again by the
+  Durable Object's alarm, from the stored report; what is still waiting is named in one email a day.
+  That only covers reports sent since this was added (December 2026). For older ones, look once in
+  `private/nova-reports/` for a `not-emailed.txt` and read the report next to it.
 - **Secret** (from `site/`, never in this repository):
   `npx wrangler secret put REPORT_TO`: the address the reports are emailed to. Not set: reports are
   stored but not emailed (the form still works).
 
-Tests: `node --test tools/report.test.mjs` (with `tools/worker.test.mjs` and
-`tools/downloads.test.mjs`: `node --test tools/*.test.mjs`).
+## The Worker
+
+- **Cached answers:** the roadmap, the community notes and `/latest` ask another service with a short
+  time limit. The last good answer is kept in the edge cache for up to a
+  day and served when that service fails or is slow (`kept()` in `src/worker.js`).
+- **workers.dev:** `ocean-live-site.<account>.workers.dev` is for scripts, which can't get past
+  oceanlive.org's bot protection. The script answers only `/downloads/` there, so the forms, `/latest` and the
+  community pages are a 404; the static pages are still served from the assets.
+- **Preview:** `wrangler.preview.jsonc` has the var `PREVIEW` set to `"true"`. A preview Worker answers
+  401 to everything until its secret is set (`npx wrangler secret put PREVIEW_KEY -c wrangler.preview.jsonc`);
+  then open it once with `?key=<PREVIEW_KEY>`.
+- **`public/_headers`:** a block that sets its own `Cache-Control` must have a `! Cache-Control` line
+  first, or Cloudflare sends it joined with the one from `/*`. CSS, JS and the 3D models keep the
+  short time of `/*`, because their names never change.
+
+## Working on it
+
+From `site/`:
+
+- `node tools/serve.mjs [port] [host]`: serves `public/` with the same paths and headers (only for this
+  computer unless you give a host such as `0.0.0.0`).
+- `node tools/build-all.mjs`: writes every generated page. Run it after changing a tool, the owner guide,
+  the changelog or the app's module list (`Pids.kt`), and commit the pages it writes with the change.
+  `node tools/check-site.mjs` fails while a page is out of date. Cloudflare runs it before every live deploy of
+  the site, where a page that is only behind the guide, the changelog or `Pids.kt` is a `WARN` in the build log
+  and doesn't stop the deploy: the page then stays as it was until `build-all` is run and committed.
+- `node --test tools/*.test.mjs`: the tests of the Worker, the report form, the downloads and the pages.
+- `node tools/build-boards.mjs <nova-core.glb> <video-card.glb>`: the board models of `/inside`, from
+  KiCad's export (see `driftwood/docs/inside`).
+- `node tools/downloads.mjs publish ...` (the workflows run it): uploads an APK to R2 and points
+  `latest.json` at it. It refuses an APK that isn't signed with the release key (`RELEASE_CERT` in
+  `tools/downloads-lib.mjs`), and a build older than the one that is live unless you add
+  `--allow-older` (to go back on purpose).
 
 The 3D blueprint (`js/blueprint.js`, `js/scene/`) is no longer on the home page since the Driftwood redesign; the files stay
 for now. It only starts with WebGL 2, and never with reduced motion or Save-Data; those

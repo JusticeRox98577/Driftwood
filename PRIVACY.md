@@ -72,9 +72,9 @@ fault scan history, your settings and any fault code description lists you impor
 All of this is stored only in the app's private storage on your device. It is removed when
 you delete the app, and you can clear history in the app at any time. Files you choose to
 share (CSV exports, reports, fault reports) are shared only where you send them.
-Two things leave the phone when you use them: a trip you plan (see [Plan a
-trip](#plan-a-trip-only-if-you-use-it)) and, on the optional Security Access page, the VIN (see
-[Security Access](#security-access-only-if-you-are-given-access)).
+What leaves the phone, and when, is in [the short version](#the-short-version) above: for example a
+trip you plan (see [Plan a trip](#plan-a-trip-only-if-you-use-it)) or, on the optional Security
+Access page, the VIN (see [Security Access](#security-access-only-if-you-are-given-access)).
 
 ## Permissions
 
@@ -583,7 +583,7 @@ to Ocean Live's server and on to Claude: the battery (charge, range, temperature
 30 days (when, how far, how long, how fast on average, how much energy, the charge at the start and
 end, and the outside temperature; not where) with averages over all your logged trips, your charging
 sessions of the same days (when, how long, how much energy, fast or slow, the peak power, the charge
-at the start and end, and what it cost; not where), the weather, chargers and places near you, near
+at the start and end, and what it cost, if known; not where), the weather, chargers and places near you, near
 a destination or along a route (their names, distances and directions), and a planned route with its
 stops. Your exact GPS position isn't sent this way, but the names and distances of nearby places
 show roughly where you are.
@@ -914,9 +914,10 @@ If this policy changes, the new version will be posted here with a new date.
   car's position to ABRP, what is logged, and what is in the diagnostic reports. Copies of automatic
   emails are now deleted after 7 or 90 days (copies made before this change stay until the developer
   deletes them, and so do emails to the developer about a beta answer, a cancellation or a payment).
-Diagnostic reports are deleted after 180 days, answers of remote diagnostics after 30 days, a
-Harbor's last position after 30 days without a check-in, cancelled reservations that were never paid
-after 90 days and unpaid parts orders after 30 days. Deleting your account deletes your trips too.
+  Diagnostic reports are deleted after 180 days, answers of remote diagnostics after 30 days, a
+  Harbor's last position after 30 days without a check-in, cancelled reservations that were never
+  paid after 90 days and unpaid parts orders after 30 days. Deleting your account deletes your trips
+  too.
   Place searches are noted under a hash instead of the account ID. Added "Sign out everywhere", new
   limits against code guessing, and which Google addresses open an existing account.
 * 15 December 2026: added the section on Driftwood, the car-screen launcher (update checks, maps,

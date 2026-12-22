@@ -2,7 +2,7 @@
   // Private preview of the website (owner only, temporary): the same code and pages as wrangler.jsonc, as a
   // separate Worker on workers.dev only, with no custom domains. Every request goes
   // through the Worker, which refuses anyone without the PREVIEW_KEY secret's cookie (src/worker.js
-  // previewGate). Deployed from the driftwood-preview branch by its own Workers Builds trigger. Delete this
+  // previewGate), and refuses everyone while that secret isn't set (the PREVIEW var below). Deployed from the driftwood-preview branch by its own Workers Builds trigger. Delete this
   // Worker and the branch when the preview is no longer needed. Its own ReportLimits Durable Object also runs
   // the daily report clean-up alarm on the shared bucket; that is harmless (it only deletes reports older than
   // a year, the same as the live site's does).
@@ -31,8 +31,10 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ReportLimits"] }],
   "vars": {
+    "PREVIEW": "true",
     "REPORT_FROM": "nova@oceanlive.org",
     "REPORTS_PER_IP_HOUR": "5",
+    "REPORTS_PER_IP_DAY": "10",
     "REPORTS_PER_DAY": "100",
     "REPORT_TRIES_PER_IP_HOUR": "20",
     "REPORT_EMAILS_PER_DAY": "20"

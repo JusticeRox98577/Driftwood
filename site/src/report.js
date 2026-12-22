@@ -12,21 +12,27 @@
 // "private/" (servableDownloadKey) as a second lock.
 //   private/nova-reports/NR-123456/report.json    the answers (no IP address)
 //   private/nova-reports/NR-123456/photo-1.jpg    the photos, with their hidden data (Exif, GPS) removed
+//   private/nova-reports/NR-123456/not-emailed.txt   only while its email hasn't gone out (why)
 // Reports are deleted after REPORT_RETENTION_DAYS (365) by cleanReports(), which the ReportLimits Durable
 // Object runs from its daily alarm (src/report-limits.js; there is no cron).
 //
 // Limits and duplicates: the ReportLimits Durable Object (src/report-limits.js, binding REPORT_LIMITS),
 // which counts atomically. Before the body is read: every POST counts as an attempt for its network
-// (REPORT_TRIES_PER_IP_HOUR), and a network or day already at its report limit is refused. After the
-// checks: the report counts (REPORTS_PER_IP_HOUR, REPORTS_PER_DAY), and so does its email
-// (REPORT_EMAILS_PER_DAY; over it the report is stored but not emailed, so form spam can't use up the
+// (REPORT_TRIES_PER_IP_HOUR), and a network or day already at its report limit is refused (unless the
+// X-Report-Token header is a report that's already stored: a retry always gets its number). After the
+// checks: the report counts (REPORTS_PER_IP_HOUR, REPORTS_PER_IP_DAY, REPORTS_PER_DAY), and so does its email
+// (REPORT_EMAILS_PER_DAY; over it the report is stored but emailed later, so form spam can't use up the
 // mail Worker's daily sending budget that hardware sign-in emails need). The page sends a random token
 // per report, so a retry after a dropped connection gets the same number instead of a second report.
 //
 // Email: through the mail Worker's Notify entry point (mail/src/notify.ts, bound as NOTIFY), from
 // REPORT_FROM (a mailbox in webmail, default nova@oceanlive.org) to the secret REPORT_TO. The owner's
 // address is only ever in that secret, never in this repository. No REPORT_TO (or no NOTIFY binding, or
-// the mail Worker refuses): the report is still stored, and the reporter still gets the number.
+// the mail Worker refuses): the report is still stored, and the reporter still gets the number. An email
+// that didn't go out is sent again by the ReportLimits object's alarm (resendReport).
+//
+// src/worker.js keeps the work going when the visitor's connection drops (ctx.waitUntil). A retry only gets
+// the first try's number as "already here" once that report really is in the bucket.
 //
 // Plain JS, no dependencies. Tested by tools/report.test.mjs (node --test).
 
@@ -42,6 +48,7 @@ export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 export const MAX_PHOTOS_BYTES = 12 * 1024 * 1024;
 // The photos plus every text field at its longest, plus multipart overhead.
 export const MAX_BODY = MAX_PHOTOS_BYTES + 256 * 1024;
+const MAX_TEXT = 256 * 1024; // every text field together
 
 const HOUR_MS = 3600 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -113,7 +120,10 @@ export function validateFields(raw) {
   const report = {};
   for (const [name, spec] of Object.entries(FIELDS)) {
     if (spec.type === "honeypot") continue;
-    const given = raw[name] ?? "";
+    const given = String(raw[name] ?? "");
+    // Far too long is refused before anything is copied: a character is at most two UTF-16 units, plus some
+    // slack for spaces, line ends and control characters that are taken out below.
+    if (given.length > (spec.max || 100) * 2 + 1000) return { ok: false, field: name, error: `"${spec.label}" is too long${spec.max ? ` (at most ${spec.max} characters)` : ""}.` };
     let v = spec.type === "text" ? cleanText(given) : cleanLine(given);
     if (name === "discord") v = v.replace(/^@/, "");
     const length = [...v].length;
@@ -147,8 +157,8 @@ export function sniffImage(b) {
   return null;
 }
 
-/** The body, read up to MAX_BODY bytes: an ArrayBuffer, or null when it is larger. */
-async function readCapped(request) {
+/** A request's body, read up to `max` bytes and never further: an ArrayBuffer, or null when it is larger. */
+export async function readCapped(request, max) {
   if (!request.body) return new ArrayBuffer(0);
   const reader = request.body.getReader();
   const chunks = [];
@@ -157,7 +167,7 @@ async function readCapped(request) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_BODY) {
+    if (size > max) {
       await reader.cancel().catch(() => {});
       return null;
     }
@@ -165,22 +175,37 @@ async function readCapped(request) {
   }
   const out = new Uint8Array(size);
   let at = 0;
-  for (const c of chunks) { out.set(c, at); at += c.byteLength; }
+  for (let i = 0; i < chunks.length; i++) {
+    out.set(chunks[i], at);
+    at += chunks[i].byteLength;
+    chunks[i] = null; // no second copy of the whole upload while the rest is joined
+  }
   return out.buffer;
 }
 
-/** The network a report comes from: an IPv4 address as is, an IPv6 address cut to its /64 (as the mail Worker counts). */
-export function ipNetwork(ip) {
-  const s = String(ip).trim().toLowerCase().split("%")[0];
-  if (!s.includes(":")) return s;
+/** An IPv6 address's eight groups, or null for an IPv4 address (or anything else). */
+function ipv6Groups(s) {
   const parts = s.split("::");
-  if (parts.length > 2) return s;
+  if (!s.includes(":") || parts.length > 2) return null;
   const head = parts[0] ? parts[0].split(":") : [];
   const tail = parts.length === 2 && parts[1] ? parts[1].split(":") : [];
-  if (tail.some((g) => g.includes("."))) return s;
+  if (tail.some((g) => g.includes("."))) return null;
   const groups = parts.length === 2 ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail] : head;
-  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return s;
-  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
+  return groups.length === 8 && groups.every((g) => /^[0-9a-f]{1,4}$/.test(g)) ? groups.map((g) => parseInt(g, 16).toString(16)) : null;
+}
+const bareIp = (ip) => String(ip).trim().toLowerCase().split("%")[0];
+
+/** The network a report comes from: an IPv4 address as is, an IPv6 address cut to its /64 (as the mail Worker counts). */
+export function ipNetwork(ip) {
+  const s = bareIp(ip);
+  const groups = ipv6Groups(s);
+  return groups ? `${groups.slice(0, 4).join(":")}::/64` : s;
+}
+
+/** The /48 around an IPv6 address (hosts and tunnel brokers hand those out whole), or "" for any other address. */
+export function ipWide(ip) {
+  const groups = ipv6Groups(bareIp(ip));
+  return groups ? `${groups.slice(0, 3).join(":")}::/48` : "";
 }
 
 const num = (v, fallback) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : fallback);
@@ -215,11 +240,13 @@ export async function wakeReportLimits(env) {
   }
 }
 
-function caps(env) {
+/** The limits in wrangler.jsonc's vars (also used by the ReportLimits object's alarm). */
+export function caps(env) {
   const ipMax = num(env.REPORTS_PER_IP_HOUR, 5);
   return {
     tryMax: num(env.REPORT_TRIES_PER_IP_HOUR, ipMax * 4),
     ipMax,
+    ipDayMax: num(env.REPORTS_PER_IP_DAY, 10),
     dayMax: num(env.REPORTS_PER_DAY, 100),
     emailMax: num(env.REPORT_EMAILS_PER_DAY, 20),
   };
@@ -227,6 +254,7 @@ function caps(env) {
 
 const LIMITED = {
   network: "You've sent several reports in a short time. Please try again in an hour.",
+  network_day: "You've sent several reports today. Please try again tomorrow, or ask on Discord.",
   day: "The report form has had a lot of reports today. Please try again tomorrow, or ask on Discord.",
 };
 const limited = (which) => json({ error: LIMITED[which] || LIMITED.network }, 429, { "Retry-After": "3600" });
@@ -279,6 +307,9 @@ export function reportEmail(r, number, photos, deleteAfter = "") {
   return { subject, text };
 }
 
+/** Whether report emails are set up at all: a valid REPORT_TO and the mail Worker's binding. */
+export const canEmail = (env) => !!(env && emailTo(env) && env.DOWNLOADS && env.NOTIFY && typeof env.NOTIFY.send === "function");
+
 function emailTo(env) {
   const to = String(env.REPORT_TO || "").trim();
   return to && isValidEmail(to) ? to : "";
@@ -308,39 +339,115 @@ async function sendReport(env, report, number, photos, deleteAfter) {
   }
 }
 
+/**
+ * Sends a stored report's email again (the ReportLimits object's alarm): "sent", "gone" when there is no such
+ * report, or why it didn't go out. The email is the one the report would have had, photos included.
+ */
+export async function resendReport(env, number) {
+  const prefix = `${REPORTS_PREFIX}${number}/`;
+  const object = await env.DOWNLOADS.get(`${prefix}report.json`);
+  if (!object) return "gone";
+  const report = JSON.parse(await object.text());
+  const photos = [];
+  for (const p of report.photos || []) {
+    const o = await env.DOWNLOADS.get(prefix + p.name);
+    if (o) photos.push({ name: p.name, type: p.type, bytes: new Uint8Array(await o.arrayBuffer()) });
+  }
+  const status = await sendReport(env, report, number, photos, report.delete_after);
+  if (status === "sent") await env.DOWNLOADS.delete(`${prefix}not-emailed.txt`).catch(() => {});
+  return status;
+}
+
+/** One email that names the stored reports whose own emails haven't gone out. True when it was sent. */
+export async function sendDigest(env, numbers) {
+  const n = numbers.length;
+  try {
+    const r = await env.NOTIFY.send({
+      from: env.REPORT_FROM || "nova@oceanlive.org",
+      to: emailTo(env),
+      subject: `${n} Driftwood report${n === 1 ? " hasn't" : "s haven't"} been emailed yet`,
+      text: [
+        `More Driftwood reports came in than can be emailed in a day, or their emails kept failing. ${n === 1 ? "This one is" : "These are"} stored, and the oldest are emailed first over the next days:`,
+        numbers.slice(0, 200).join("\n") + (n > 200 ? `\nand ${n - 200} more` : ""),
+        `To read one now: ${REPORTS_PREFIX}<number>/ in the ocean-live-downloads bucket.`,
+      ].join("\n\n"),
+      label: "Driftwood report",
+    });
+    if (r && r.ok) return true;
+    console.error("nova report summary refused", redact(r && r.error));
+  } catch (e) {
+    console.error("nova report summary failed", redact(e instanceof Error ? e.message : e));
+  }
+  return false;
+}
+
+// A form on another website posting from its visitors' browsers (each from a network of its own, so the
+// per-network limits wouldn't see it). Browsers say where a request comes from; an app says neither.
+function fromOtherSite(request) {
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site && site !== "same-origin") return true;
+  const origin = request.headers.get("Origin");
+  return !!origin && origin !== new URL(request.url).origin;
+}
+
+const duplicate = (number) => json({ ok: true, number, emailed: false, duplicate: true }, 200);
+const isStored = async (env, number) => !!(await env.DOWNLOADS.head(`${REPORTS_PREFIX}${number}/report.json`));
+
+// The first try of the same report may still be storing it (a double tap): give it a few seconds.
+async function isStoredSoon(env, number) {
+  const most = num(env.REPORT_DUPLICATE_WAIT_MS, 6000);
+  for (let waited = 0, step = 250; ; waited += step, step *= 2) {
+    if (await isStored(env, number)) return true;
+    if (waited >= most) return false;
+    await new Promise((ok) => setTimeout(ok, step));
+  }
+}
+
 export async function handleReport(request, env, now = Date.now()) {
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405, { Allow: "POST" });
+  if (fromOtherSite(request)) return bad("Send the report with the form on oceanlive.org/driftwood/report.", undefined, 403);
   if (!env.DOWNLOADS) return bad("The report form isn't available right now. Please try again later, or ask on Discord.", undefined, 503);
   const type = request.headers.get("Content-Type") || "";
   if (!/^multipart\/form-data\s*;/i.test(type)) return bad("Send the report with the form on oceanlive.org/driftwood/report.", undefined, 415);
   if (Number(request.headers.get("Content-Length") || 0) > MAX_BODY) return bad("The report is too large. Photos can be 12 MB together.", PHOTO_FIELD, 413);
 
   // Limits first, before the body is read: every POST counts as an attempt for its network, and a
-  // network or day already at its report limit is refused without reading or parsing anything.
+  // network or day already at its report limit is refused without reading or parsing anything. The page also
+  // sends the report's token as a header, so a retry of a report that is already here gets its number even then.
   const cap = caps(env);
   const ip = request.headers.get("CF-Connecting-IP");
-  const network = ip ? ipNetwork(ip) : "";
-  if (!network) console.warn("nova report without CF-Connecting-IP; per-network limit skipped");
+  const from = { network: ip ? ipNetwork(ip) : "", wide: ip ? ipWide(ip) : "" };
+  if (!from.network) console.warn("nova report without CF-Connecting-IP; per-network limit skipped");
+  const early = request.headers.get("X-Report-Token") || "";
   try {
-    const pre = await limits(env, { op: "check", network, now, tryMax: cap.tryMax, ipMax: cap.ipMax, dayMax: cap.dayMax });
+    const pre = await limits(env, {
+      op: "check", ...from, token: FIELDS.token.pattern.test(early) ? early : "", now,
+      tryMax: cap.tryMax, ipMax: cap.ipMax, ipDayMax: cap.ipDayMax, dayMax: cap.dayMax,
+    });
     if (pre.limited) return limited(pre.limited);
+    // Counted before but not stored: carry on, and this copy is stored under that number below.
+    if (pre.duplicate && (await isStored(env, pre.duplicate))) return duplicate(pre.duplicate);
   } catch (e) {
     console.error("nova report limit check failed", e instanceof Error ? e.message : e);
     return bad("The report form isn't available right now. Please try again later.", undefined, 503);
   }
 
-  const body = await readCapped(request);
+  let body = await readCapped(request, MAX_BODY);
   if (!body) return bad("The report is too large. Photos can be 12 MB together.", PHOTO_FIELD, 413);
 
+  // The upload, the parsed form and the cleaned photos are each up to 12 MB, and an isolate has 128 MB for
+  // every request in it: each copy is let go as soon as the next one is made.
   let form;
   try {
     form = await new Response(body, { headers: { "Content-Type": type } }).formData();
   } catch {
     return bad("The report didn't arrive in one piece. Please try again.");
   }
+  body = null;
 
   const raw = {};
   const files = [];
+  let letters = 0;
   for (const [name, value] of form.entries()) {
     if (name === PHOTO_FIELD) {
       // An empty file input sends an empty part (which some parsers read as an empty string): no photo.
@@ -354,8 +461,11 @@ export async function handleReport(request, env, now = Date.now()) {
     if (!Object.hasOwn(FIELDS, name)) return bad("The report has a field this form doesn't know. Please reload the page and try again.");
     if (typeof value !== "string") return bad(`"${FIELDS[name].label || name}" must be text.`, name);
     if (Object.hasOwn(raw, name)) return bad("The report has a field twice. Please reload the page and try again.", name);
+    letters += value.length;
+    if (letters > MAX_TEXT) return bad("The report's text is too long.", FIELDS[name].label ? name : undefined, 413);
     raw[name] = value;
   }
+  form = null;
 
   // The honeypot: people never see it. A bot that fills it in gets an ordinary answer, and nothing is kept
   // or sent. Logged (no details) so a real person caught by it would show up in the Worker's logs.
@@ -371,11 +481,12 @@ export async function handleReport(request, env, now = Date.now()) {
   if (files.length > MAX_PHOTOS) return bad(`At most ${MAX_PHOTOS} photos.`, PHOTO_FIELD);
   const photos = [];
   let total = 0;
-  for (const f of files) {
-    if (f.size > MAX_PHOTO_BYTES) return bad("Each photo can be at most 5 MB.", PHOTO_FIELD, 413);
-    total += f.size;
+  for (let i = 0; i < files.length; i++) {
+    if (files[i].size > MAX_PHOTO_BYTES) return bad("Each photo can be at most 5 MB.", PHOTO_FIELD, 413);
+    total += files[i].size;
     if (total > MAX_PHOTOS_BYTES) return bad("The photos can be at most 12 MB together.", PHOTO_FIELD, 413);
-    const sent = new Uint8Array(await f.arrayBuffer());
+    const sent = new Uint8Array(await files[i].arrayBuffer());
+    files[i] = null;
     const kind = sniffImage(sent);
     if (!kind) return bad("Photos must be JPEG, PNG or WebP pictures.", PHOTO_FIELD, 415);
     if (kind.type === "image/heif") {
@@ -388,30 +499,44 @@ export async function handleReport(request, env, now = Date.now()) {
     photos.push({ name: `photo-${photos.length + 1}.${kind.ext}`, type: kind.type, bytes, size: bytes.byteLength });
   }
 
+  const release = (more) => limits(env, { op: "release", ...from, token, number, now, ...more }).catch(() => {});
   let number = "";
-  let wantEmail;
+  let counted;
+  let asked = false;
   try {
     for (let i = 0; i < 8 && !number; i++) {
       const n = reportNumber();
-      if (!(await env.DOWNLOADS.head(`${REPORTS_PREFIX}${n}/report.json`))) number = n;
+      if (!(await isStored(env, n))) number = n;
     }
     if (!number) throw new Error("no free report number");
-    const r = await limits(env, {
-      op: "report", network, token, number, now, ipMax: cap.ipMax, dayMax: cap.dayMax, email: !!emailTo(env), emailMax: cap.emailMax,
+    asked = true;
+    counted = await limits(env, {
+      op: "report", ...from, token, number, now,
+      ipMax: cap.ipMax, ipDayMax: cap.ipDayMax, dayMax: cap.dayMax, email: !!emailTo(env), emailMax: cap.emailMax,
     });
-    // The same report sent again (a retry after a dropped connection, or a double tap): same number.
-    if (r.duplicate) return json({ ok: true, number: r.duplicate, emailed: false, duplicate: true }, 200);
-    if (r.limited) return limited(r.limited);
-    wantEmail = !!r.email;
   } catch (e) {
     console.error("nova report limit check failed", e instanceof Error ? e.message : e);
+    // The answer can be lost after the report was counted: forget it, so a retry isn't taken for a duplicate.
+    if (asked) await release();
     return bad("The report form isn't available right now. Please try again later.", undefined, 503);
+  }
+  if (counted.limited) return limited(counted.limited);
+  if (counted.duplicate) {
+    // The same report sent again (a retry after a dropped connection, or a double tap): same number. When the
+    // first try stopped before it was stored, this copy is stored under that number instead.
+    try {
+      if (await isStoredSoon(env, counted.duplicate)) return duplicate(counted.duplicate);
+    } catch (e) {
+      console.error("nova report duplicate check failed", e instanceof Error ? e.message : e);
+      return bad("The report form isn't available right now. Please try again later.", undefined, 503);
+    }
+    number = counted.duplicate;
   }
 
   const created = new Date(now).toISOString();
   const deleteAfter = new Date(now + REPORT_RETENTION_DAYS * DAY_MS).toISOString().slice(0, 10);
+  const prefix = `${REPORTS_PREFIX}${number}/`;
   try {
-    const prefix = `${REPORTS_PREFIX}${number}/`;
     for (const p of photos) {
       await env.DOWNLOADS.put(prefix + p.name, p.bytes, { httpMetadata: { contentType: p.type }, customMetadata: { created } });
     }
@@ -428,17 +553,33 @@ export async function handleReport(request, env, now = Date.now()) {
     });
   } catch (e) {
     console.error("nova report store failed", e instanceof Error ? e.message : e);
-    // Let a retry with the same token store it.
-    if (token) await limits(env, { op: "release", token }).catch(() => {});
+    // Is it there after all? A retry may have stored it under this number while this try hung. Then nothing is
+    // deleted or given back, and its email is the retry's (or the alarm's).
+    const there = await isStored(env, number).catch(() => null);
+    if (there) return duplicate(number);
+    // Nothing is kept of a report the sender is told wasn't saved, and it doesn't use up their limit. Then a
+    // retry with the same token stores it. When R2 can't say, nothing is touched: the retry finds out.
+    if (there === false) {
+      try {
+        await env.DOWNLOADS.delete([...photos.map((p) => prefix + p.name), prefix + "report.json"]);
+      } catch { /* the yearly clean-up gets what's left */ }
+      await release({ counted: true });
+    }
     return bad("Your report couldn't be saved. Please try again in a few minutes.", undefined, 503);
   }
 
-  const status = emailTo(env) && !wantEmail ? "daily_email_limit" : await sendReport(env, report, number, photos, deleteAfter);
+  const status = emailTo(env) && !counted.email ? "daily_email_limit" : await sendReport(env, report, number, photos, deleteAfter);
   if (status !== "sent") {
     // Kept with the report, so a report that wasn't emailed is easy to find in the bucket.
     try {
-      await env.DOWNLOADS.put(`${REPORTS_PREFIX}${number}/not-emailed.txt`, `${status}\n`, { httpMetadata: { contentType: "text/plain" } });
+      await env.DOWNLOADS.put(`${prefix}not-emailed.txt`, `${status}\n`, { httpMetadata: { contentType: "text/plain" } });
     } catch { /* the report itself is saved */ }
+  }
+  // Tells the limits object whether its alarm still has to send this email. Over the day's limit it already knows,
+  // but it may have forgotten a report that only this retry stored.
+  if (status !== "not_configured" && (status !== "daily_email_limit" || counted.duplicate)) {
+    await limits(env, { op: status === "sent" ? "sent" : "unsent", number, now })
+      .catch((e) => console.error("nova report email state not saved", number, e instanceof Error ? e.message : e));
   }
   return json({ ok: true, number, emailed: status === "sent" }, 200);
 }

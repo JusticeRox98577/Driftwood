@@ -6,6 +6,7 @@
   "compatibility_date": "2026-11-01",
   // workers.dev stays on so scripts can reach the site (oceanlive.org's bot protection blocks them), for
   // example tools/downloads.mjs seed, which copies the downloads deployed in public/ the old way into R2.
+  // src/worker.js answers only /downloads/* there (onlyDownloads), so the forms stay behind that protection.
   "workers_dev": true,
   "preview_urls": false,
   "assets": {
@@ -49,11 +50,13 @@
     "REPORT_FROM": "nova@oceanlive.org",
     // Driftwood reports allowed per network (hashed IP) per hour, and in total per UTC day (over it: refused).
     "REPORTS_PER_IP_HOUR": "5",
+    // The same per network per day. An IPv6 /48 (65,536 networks) gets twice each per-network limit in all.
+    "REPORTS_PER_IP_DAY": "10",
     "REPORTS_PER_DAY": "100",
     // Form posts per network per hour, valid or not (counted before the body is read).
     "REPORT_TRIES_PER_IP_HOUR": "20",
-    // Report emails per UTC day. Over it, reports are still stored but not emailed, so the form can never
-    // use more than this of the mail Worker's shared sending budget (SEND_PER_DAY in mail/wrangler.jsonc).
+    // Report emails per UTC day. Over it, reports are still stored, and emailed on a later day, so the form can
+    // never use more than this of the mail Worker's shared sending budget (SEND_PER_DAY in mail/wrangler.jsonc).
     "REPORT_EMAILS_PER_DAY": "20"
   },
   // Secret, set with `npx wrangler secret put REPORT_TO` (from site/), never written here: the address the

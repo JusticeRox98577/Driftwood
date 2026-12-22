@@ -36,17 +36,29 @@ async function redraw(file) {
     if (isHeic(file)) return { file, error: "this browser can't open HEIC photos. Send a screenshot, or the photo as a JPEG." };
     return { file }; // the server checks it, and removes its hidden data
   }
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  const png = file.type === "image/png" && file.size <= SMALL && scale === 1;
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, png ? "image/png" : "image/jpeg", 0.85));
-  if (!blob) return { file };
-  const name = file.name.replace(/\.[^.]*$/, "") + (png ? ".png" : ".jpg");
-  return { file: new File([blob], name, { type: blob.type }) };
+  // A phone short of memory can fail here (no 2D context, a canvas that is too large, no blob).
+  try {
+    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const png = file.type === "image/png" && file.size <= SMALL && scale === 1;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!png) { // JPEG has no transparency: see-through parts would turn black
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, png ? "image/png" : "image/jpeg", 0.85));
+    if (!blob) throw new Error("no picture");
+    const name = file.name.replace(/\.[^.]*$/, "") + (png ? ".png" : ".jpg");
+    return { file: new File([blob], name, { type: blob.type }) };
+  } catch {
+    if (isHeic(file)) return { file, error: "this photo couldn't be converted. Send a screenshot, or the photo as a JPEG." };
+    return { file }; // as it is: the server checks it, and removes its hidden data
+  } finally {
+    bitmap.close();
+  }
 }
 
 function init(form) {
@@ -58,8 +70,16 @@ function init(form) {
   const list = form.querySelector(".report-files");
   let photos = []; // what will be sent: {file, error}
   let preparing = null;
+  let choice = 0; // counts the photo choices: only the latest one's photos are used
   let sending = false;
   let token = newToken(); // one per report: a retry of the same report gets the same number
+  let tried = false; // sent at least once with this token
+  // Changed after it was sent (and maybe stored, with the answer lost): a different report, so a new token.
+  // The old token would get the first version's number, and the changes would be lost.
+  function changed() {
+    if (tried) token = newToken();
+    tried = false;
+  }
 
   function showPhotos() {
     list.replaceChildren(...photos.map((p) => {
@@ -71,7 +91,9 @@ function init(form) {
   }
 
   async function preparePhotos() {
+    const mine = ++choice;
     const chosen = [...input.files];
+    const ready = [];
     photos = [];
     if (chosen.length > MAX_PHOTOS) {
       photos = [{ file: { name: `${chosen.length} pictures`, size: 0 }, error: `choose at most ${MAX_PHOTOS}.` }];
@@ -80,19 +102,25 @@ function init(form) {
     }
     list.textContent = chosen.length ? "Getting the photos ready…" : "";
     for (const f of chosen) {
-      if (!TYPES.includes(f.type) && !isHeic(f)) { photos.push({ file: f, error: "not a JPEG, PNG, WebP or HEIC picture." }); continue; }
+      if (!TYPES.includes(f.type) && !isHeic(f)) { ready.push({ file: f, error: "not a JPEG, PNG, WebP or HEIC picture." }); continue; }
       const out = await redraw(f);
-      if (out.error) photos.push(out);
-      else photos.push(out.file.size > MAX_PHOTO ? { file: out.file, error: "over 5 MB. Try a screenshot or a smaller photo." } : out);
+      if (mine !== choice) return; // other photos were chosen meanwhile
+      if (out.error) ready.push(out);
+      else ready.push(out.file.size > MAX_PHOTO ? { file: out.file, error: "over 5 MB. Try a screenshot or a smaller photo." } : out);
     }
-    const total = photos.reduce((n, p) => n + (p.error ? 0 : p.file.size), 0);
-    if (total > MAX_TOTAL) photos.push({ file: { name: "Together", size: total }, error: "the photos are over 12 MB. Remove one." });
+    const total = ready.reduce((n, p) => n + (p.error ? 0 : p.file.size), 0);
+    if (total > MAX_TOTAL) ready.push({ file: { name: "Together", size: total }, error: "the photos are over 12 MB. Remove one." });
+    photos = ready;
     showPhotos();
   }
-  input.addEventListener("change", () => { clearError(input); preparing = preparePhotos(); });
+  input.addEventListener("change", () => { clearError(input); changed(); preparing = preparePhotos(); });
+  // Photos the browser put back by itself (a reload, or Back) or that were chosen before this script ran.
+  function pickUpPhotos() {
+    if (input.files.length && !photos.length && !sending) preparing = preparePhotos();
+  }
 
   const fields = [...form.querySelectorAll("input:not([type=file]):not([name=hp_nr]), select, textarea")];
-  for (const el of fields) el.addEventListener("input", () => clearError(el));
+  for (const el of fields) el.addEventListener("input", () => { clearError(el); changed(); });
 
   // An error is shown right under its field (and read out with it), not only at the bottom of the form,
   // so it's on screen on a phone when the field is focused.
@@ -136,22 +164,36 @@ function init(form) {
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    // Set before anything is awaited, so a second tap while photos are still being prepared does nothing.
     if (sending) return;
+    pickUpPhotos();
+    // Set before anything is awaited, so a second tap while photos are still being prepared does nothing.
     busy(true, "");
+    try {
+      await send();
+    } catch (err) {
+      console.error(err);
+      say(status, "Something went wrong in this page. Please try again, or reload the page. Your answers are still here.", "error");
+      status.focus();
+    } finally {
+      busy(false);
+    }
+  });
+
+  async function send() {
     for (const el of fields) {
       if (!el.checkValidity()) {
-        busy(false);
         const label = form.querySelector(`label[for="${el.id}"]`);
         const name = label ? label.firstChild.textContent.trim() : el.name;
         return invalid(el, el.validity.valueMissing ? `Please fill in "${name}".` : `Please check "${name}".`);
       }
     }
-    if (preparing) {
+    // Again when other photos were chosen while these were being prepared.
+    for (let waited = null; preparing !== waited;) {
       say(status, "Getting the photos ready…");
-      await preparing;
+      waited = preparing;
+      await waited;
     }
-    if (photos.some((p) => p.error)) { busy(false); return invalid(input, "Please check the photos: see the note next to each one."); }
+    if (photos.some((p) => p.error)) { return invalid(input, "Please check the photos: see the note next to each one."); }
 
     const data = new FormData();
     for (const el of fields) if (el.value.trim()) data.append(el.name, el.value);
@@ -164,15 +206,16 @@ function init(form) {
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
     let res, body = null, timedOut = false;
+    tried = true;
     try {
-      res = await fetch(API, { method: "POST", body: data, credentials: "omit", cache: "no-store", signal: stop.signal });
+      // The token in a header too: the server knows a report it already has before it reads the photos.
+      res = await fetch(API, { method: "POST", body: data, headers: { "X-Report-Token": token }, credentials: "same-origin", cache: "no-store", signal: stop.signal });
       try { body = await res.json(); } catch { /* not JSON */ }
     } catch {
       timedOut = stop.signal.aborted;
       res = null;
     }
     clearTimeout(timer);
-    busy(false);
     if (!res) { say(status, timedOut ? SLOW : OFFLINE, "error"); status.focus(); return; }
     if (res.ok && body && body.ok && body.number) {
       number.textContent = body.number;
@@ -190,22 +233,31 @@ function init(form) {
     const el = body && body.field ? form.elements.namedItem(body.field) : null;
     if (el && el.focus && el.id) invalid(el, message);
     else { say(status, message, "error"); status.focus(); }
-  });
+  }
 
   const again = document.querySelector("[data-report-again]");
   if (again) again.addEventListener("click", (e) => {
     e.preventDefault();
     form.reset();
     for (const el of [...fields, input]) clearError(el);
+    choice++;
     photos = [];
     preparing = null;
     token = newToken();
+    tried = false;
     showPhotos();
     say(status, "");
     done.hidden = true;
     form.hidden = false;
     form.elements.namedItem("discord").focus();
   });
+
+  // The page's HTML has the button off and says the form is loading, until here.
+  button.disabled = false;
+  status.classList.remove("is-loading");
+  say(status, "");
+  pickUpPhotos();
+  addEventListener("pageshow", pickUpPhotos);
 }
 
 const form = document.querySelector("[data-report]");

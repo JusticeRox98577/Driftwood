@@ -8,7 +8,7 @@
 // and the build fails if a sentence it expects is no longer in the guide.
 // Usage (from site/): node tools/build-codes.mjs, then node tools/build-pages.mjs, then this.
 import { readFileSync } from "node:fs";
-import { PUB, GUIDE_URL, esc, path, page, docHero, docPage, crumbs, guideBullet, guideSection, md, mdQuote, scannedModules, moduleSlug, codeSlug } from "./site-layout.mjs";
+import { PUB, GUIDE_URL, esc, path, page, docHero, docPage, crumbs, guideBullet, guideSection, md, mdQuote, scannedModules, moduleSlug, codeSlug, CODE_MODULES, inShopList } from "./site-layout.mjs";
 
 const CODES = JSON.parse(readFileSync(new URL("data/ocean-codes.json", PUB), "utf8"));
 const MODULES = scannedModules();
@@ -20,24 +20,23 @@ const U_CODES = guideBullet("Fault codes", "Many U-codes");
 const CLEARING = guideBullet("Fault codes", "Clearing codes does not fix anything");
 const STATES = guideBullet("Fault codes", "State:");
 
-// The guide's "go to a qualified shop" list: "Airbag (ACU), brake (ESP, IBOOSTER), ... faults".
-const SHOP_IDS = new Set([...CLEARING.matchAll(/\(([A-Z0-9_, ]+)\)/g)].flatMap((m) => m[1].split(/,\s*/)));
-const inShopList = (id) => SHOP_IDS.has(id) || SHOP_IDS.has(id.replace(/_.*$/, ""));
 // The guide's module groups: "MCU_F / MCU_R (front / rear motor)".
 const groupOf = (id) => CODES.modules.find((g) => {
   const parts = g.ids.split(/\s*\/\s*|\s+and\s+/);
   const prefix = (parts[0].match(/^([A-Z0-9]+_)/) || [])[1] || "";
   return parts.some((p) => p === id || prefix + p === id);
 });
-// A confirmed code relates to a module when the module's name (as the app shows it) is in its meaning.
 // "the HV battery module", "the keys and NFC module", "the trailer module": acronyms kept, no "module module".
 const moduleNoun = (name) => {
   const base = name.replace(/\s+module$/i, "");
   const first = /^[A-Z][a-z]/.test(base) ? base[0].toLowerCase() + base.slice(1) : base;
   return `${first} module`;
 };
-const codesForModule = (m) => CODES.codes.filter((e) => e.meaning.toLowerCase().includes(m.name.toLowerCase()));
-const modulesForCode = (e) => MODULES.filter((m) => e.meaning.toLowerCase().includes(m.name.toLowerCase()));
+for (const c of CODES.codes.flatMap((e) => e.codes)) if (!CODE_MODULES[c]) throw new Error(`${c}: add the module it names to CODE_MODULES in site-layout.mjs ([] for none)`);
+for (const id of Object.values(CODE_MODULES).flat()) if (!MODULES.some((m) => m.id === id)) throw new Error(`CODE_MODULES: the app scans no ${id}`);
+const names = (e, m) => e.codes.some((c) => CODE_MODULES[c].includes(m.id));
+const codesForModule = (m) => CODES.codes.filter((e) => names(e, m));
+const modulesForCode = (e) => MODULES.filter((m) => names(e, m));
 
 let count = 0;
 const write = (opts) => { page(opts); count++; };
@@ -145,7 +144,7 @@ MODULES.forEach((m, i) => {
       <li><strong>Clear codes</strong> for this module, only while parked safely. Share the report first: clearing erases the history a workshop would use.</li>
       <li>${restartText[m.restart]}</li>
     </ul>
-    ${inShopList(m.id) ? `<div class="callout"><p>${md(CLEARING.slice(CLEARING.indexOf("Airbag")))}</p></div>` : ""}
+    ${inShopList(m.id, CLEARING) ? `<div class="callout"><p>${md(CLEARING.slice(CLEARING.indexOf("Airbag")))}</p></div>` : ""}
 ${codes.length ? `
     <h2 id="codes">Confirmed codes that name it</h2>
     <ul>

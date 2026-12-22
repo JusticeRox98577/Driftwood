@@ -6,8 +6,6 @@
   doc.classList.remove("no-js");
   doc.classList.add("js");
 
-  var REPO = "JusticeRox98577/Fisker-Ocean-Apps";
-  var LATEST = "https://github.com/" + REPO + "/releases/latest";
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var finePointer = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
@@ -179,7 +177,7 @@
 
   fetch("/downloads/latest.json", {
     cache: "no-cache",
-    credentials: "omit",
+    credentials: "same-origin",
     signal: ctrl ? ctrl.signal : undefined
   })
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
@@ -205,8 +203,7 @@
         var when = typeof rel.date === "string" ? date(rel.date) : "";
         text.appendChild(document.createTextNode((build ? " (build " + build + ")" : "") + (when ? " · " + when : "") + " · "));
         var notes = document.createElement("a");
-        notes.href = LATEST;
-        notes.rel = "noopener";
+        notes.href = "/releases"; // this site's own page, with every version's notes
         notes.textContent = "Release notes";
         text.appendChild(notes);
       }

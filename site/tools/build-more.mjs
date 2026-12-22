@@ -282,10 +282,10 @@ write({
         <input id="r-hp" name="hp_nr" type="text" tabindex="-1" autocomplete="off">
       </div>
       <div class="report-send">
-        <button class="btn btn-primary" type="submit">Send report</button>
+        <button class="btn btn-primary" type="submit" disabled>Send report</button>
         <p class="list-consent">Sent only to the Ocean Live team. No VIN, keys or passwords, please. <a href="/privacy#nova-reports">Privacy policy</a>.</p>
       </div>
-      <p class="list-status" role="status" aria-live="polite" tabindex="-1"></p>
+      <p class="list-status is-loading" role="status" aria-live="polite" tabindex="-1">Loading the form… If this stays, reload the page, or ask on the Ocean Live Discord.</p>
     </form>
 
     <div class="report-done callout" data-report-done hidden tabindex="-1">

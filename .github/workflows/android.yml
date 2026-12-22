@@ -45,10 +45,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: Set build number and version
         id: version
-        # The version comes from the app (versionName), so file and release names follow it. The build number is the
-        # versionCode (Wear: 100000 more), and Play and phones only take a higher one. Run numbers started again at 1
-        # when this repository was made, and the old repository shipped up to 3045 (and 3400 by hand), so count from
-        # 3500. Never lower this base, and raise it if the workflow ever moves again.
+        # The version comes from the app (versionName), so file and release names follow it.
+        # The build number is Android's versionCode (Wear: 100000 more), and phones and Play only take a higher one than
+        # people have: up to 3045 from this workflow in the old repository (3000 + its run number; the count started
+        # again at 1 in this one) and 3400 for a build made on a computer (app/build.gradle.kts). So count from 3500.
+        # Never lower this base, and raise it if the workflow ever moves again. ios.yml counts the same way. The
+        # release's name and oceanlive.org's latest.json use the same number.
         run: |
           BUILD_NUMBER=$((3500 + GITHUB_RUN_NUMBER))
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
@@ -71,9 +73,6 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_ALIAS || '' }}
           ANDROID_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_PASSWORD || '' }}
           RELEASE: ${{ github.event_name == 'workflow_dispatch' }}
-          # The upload certificate every published Ocean Live APK is signed with (a certificate hash is public, not a
-          # key), so a wrong key fails the build. The repository variable is only for a changed key.
-          EXPECTED_CERT: ${{ vars.ANDROID_CERT_SHA256 || '25d322bb4a148216b3897ba9b84701ba41d23d7160b174d1c7d30c6674daf54d' }}
           MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
           if [ "$RELEASE" = "true" ] && [ "$GITHUB_REF" != "refs/heads/main" ] && [[ "$GITHUB_REF" != refs/tags/release-* ]]; then
@@ -101,12 +100,14 @@ jobs:
             # The watch app goes to Play as its own bundle (Wear OS form factor), same key.
             cp wear/build/outputs/bundle/release/wear-release.aab OceanLive-$SHORT-Wear-Play.aab
           fi
-          # Show which certificate signed the APKs, so a wrong key is obvious in the log.
+          # Signed with the upload key everyone's app has (its public certificate is in site/tools/downloads-lib.mjs),
+          # or nobody could update.
+          WANT=$(sed -n 's/^export const RELEASE_CERT = "\([0-9a-f]\{64\}\)";$/\1/p' ../site/tools/downloads-lib.mjs)
+          test -n "$WANT" || { echo "RELEASE_CERT not found in site/tools/downloads-lib.mjs"; exit 1; }
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           for f in OceanLive-$SHORT-Android.apk OceanLive-$SHORT-Wear.apk; do
             echo "== $f"; "$APKSIGNER" verify --print-certs "$f" | grep -E "certificate (DN|SHA-256)"
             GOT=$("$APKSIGNER" verify --print-certs "$f" | grep -m1 "certificate SHA-256" | awk '{print $NF}')
-            WANT=$(printf '%s' "$EXPECTED_CERT" | tr -d ': ' | tr 'A-F' 'a-f')
             [ -n "$GOT" ] && [ "$GOT" = "$WANT" ] || { echo "::error::$f is not signed with the expected certificate."; exit 1; }
           done
           echo "apks=true" >> "$GITHUB_OUTPUT"
@@ -163,7 +164,7 @@ jobs:
             echo
             echo "Files: OceanLive-$SHORT-Android.apk (phone) and OceanLive-$SHORT-Wear.apk (Wear OS), both signed with the official Ocean Live key."
             echo
-            echo "No ads and no tracking. The app asks you to sign in once; what it sends, to whom and how long it is kept is in the privacy policy: https://oceanlive.org/privacy. Built from $GITHUB_SHA."
+            echo "No ads and no tracking. The app needs a free Ocean Live account. Questions you ask in Any questions? are answered by our server and kept for 90 days. Everything that is sent and stored, to whom and for how long: https://oceanlive.org/privacy. Built from $GITHUB_SHA."
           } >> "$RUNNER_TEMP/notes.md"
           # --target: the tag goes on the commit these files were built from, not on whatever main is by now.
           gh release create "v$VERSION-build-$BUILD" \

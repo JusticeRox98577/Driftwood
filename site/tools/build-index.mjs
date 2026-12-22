@@ -1,10 +1,10 @@
 // Writes /site-index (every page on oceanlive.org, grouped) and public/sitemap.xml, by reading the
 // pages already in public/: every .html with a canonical URL and no "noindex" is listed. Run last,
 // after the other build tools.   Usage (from site/): node tools/build-index.mjs
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PUB, esc, page, docHero, docPage, crumbs } from "./site-layout.mjs";
+import { PUB, esc, page, writeOut, docHero, docPage, crumbs } from "./site-layout.mjs";
 
 const ROOT = fileURLToPath(PUB);
 const SELF = "https://oceanlive.org/site-index";
@@ -64,7 +64,7 @@ ${g.items.map((x) => `      <li><a href="${x.path}">${esc(homeTitle(x)).replace(
 });
 
 const urls = [...pages.map((x) => x.url), SELF].sort((a, b) => (a === "https://oceanlive.org/" ? -1 : b === "https://oceanlive.org/" ? 1 : a.localeCompare(b, "en", { numeric: true })));
-writeFileSync(new URL("sitemap.xml", PUB), `<?xml version="1.0" encoding="UTF-8"?>
+writeOut("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${esc(u)}</loc></url>`).join("\n")}
 </urlset>

@@ -10,7 +10,8 @@ name: Nova app release
 #   secrets   ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 #             (the same values as the phone app's android.yml: one official key for every Ocean Live app)
 #             CLOUDFLARE_API_TOKEN (R2 write access to the ocean-live-downloads bucket)
-#   variables CLOUDFLARE_ACCOUNT_ID; optional ANDROID_CERT_SHA256, only if the upload key ever changes
+#   variables CLOUDFLARE_ACCOUNT_ID
+# A wrong key fails the build: the certificate must be RELEASE_CERT in site/tools/downloads-lib.mjs.
 # The upload to R2 uses site/tools/downloads.mjs from this repository (the same checkout), the same
 # tool and layout the phone app uses; the site's Worker serves the nova channel from there.
 
@@ -67,9 +68,6 @@ jobs:
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          # The upload certificate, the same one the published phone app is signed with (a certificate hash is public,
-          # not a key), so a wrong key fails the build. The repository variable is only for a changed key.
-          EXPECTED_CERT: ${{ vars.ANDROID_CERT_SHA256 || '25d322bb4a148216b3897ba9b84701ba41d23d7160b174d1c7d30c6674daf54d' }}
         run: |
           if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "::error::A release needs the ANDROID_* upload key secrets in this repository."; exit 1
@@ -82,7 +80,8 @@ jobs:
           ANDROID_STORE_FILE="$RUNNER_TEMP/upload.jks" gradle --no-daemon assembleRelease -PnovaMinSdk=26
           cp app/build/outputs/apk/release/app-release.apk "OceanLive-Nova-ICC-$SHORT.apk"
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-          WANT=$(printf '%s' "$EXPECTED_CERT" | tr -d ': ' | tr 'A-F' 'a-f')
+          WANT=$(sed -n 's/^export const RELEASE_CERT = "\([0-9a-f]\{64\}\)";$/\1/p' ../../site/tools/downloads-lib.mjs)
+          test -n "$WANT" || { echo "::error::RELEASE_CERT not found in site/tools/downloads-lib.mjs"; exit 1; }
           for f in "OceanLive-Nova-$SHORT.apk" "OceanLive-Nova-ICC-$SHORT.apk"; do
             echo "== $f"; "$APKSIGNER" verify --print-certs "$f" | grep -E "certificate (DN|SHA-256)"
             GOT=$("$APKSIGNER" verify --print-certs "$f" | grep -m1 "certificate SHA-256" | awk '{print $NF}')

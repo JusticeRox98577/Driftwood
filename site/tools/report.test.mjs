@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import worker, { servableDownloadKey, ReportLimits } from "../src/worker.js";
 import { nextRun } from "../src/report-limits.js";
-import { reportEmail, validateFields, sniffImage, cleanReports, ipNetwork, redact, REPORTS_PREFIX, MAX_PHOTO_BYTES } from "../src/report.js";
+import { reportEmail, validateFields, sniffImage, cleanReports, ipNetwork, ipWide, redact, REPORTS_PREFIX, MAX_PHOTO_BYTES } from "../src/report.js";
 import { stripImage } from "../src/image-clean.js";
 
 const OWNER = "owner@example.net"; // stands in for the REPORT_TO secret
@@ -674,4 +674,327 @@ test("addresses in mail errors never reach the logs; the email asks for deletion
   assert.ok(logged.every((l) => !l.includes(OWNER) && l.includes("<addr>")), logged.join("|"));
   const { text } = reportEmail(validateFields(GOOD).report, "NR-123456", [], "2027-12-14");
   assert.match(text, /please delete this email .* by 2027-12-14/);
+});
+
+// ── Retries, cut-off requests and failures ──
+const TOKEN = "0f8e7d6c-5b4a-4321-8765-0123456789ab";
+const URL_ = "https://oceanlive.org/api/nova/report";
+const sendWith = (env, headers, fields = GOOD, ctx) =>
+  worker.fetch(new Request(URL_, { method: "POST", headers: { "CF-Connecting-IP": "203.0.113.7", ...headers }, body: formOf(fields) }), env, ctx);
+const countOf = (env, like) => env.REPORT_LIMITS.db.prepare("SELECT COALESCE(SUM(count), 0) AS n FROM counters WHERE key LIKE ?").get(like).n;
+const unsent = (env) => env.REPORT_LIMITS.db.prepare("SELECT number, counted, tries FROM unsent").all().map((r) => ({ ...r }));
+
+test("a report is handed to waitUntil, so a dropped connection doesn't stop it half-way", async () => {
+  const waits = [];
+  const res = await sendWith(fakeEnv(), {}, GOOD, { waitUntil: (p) => waits.push(p) });
+  assert.equal(res.status, 200);
+  assert.ok(waits.length >= 1);
+  assert.ok((await Promise.all(waits)).some((r) => r instanceof Response || r === res));
+});
+
+test("a retry of a report whose first try never got stored is stored, not answered as a duplicate", async () => {
+  const env = fakeEnv({ REPORT_DUPLICATE_WAIT_MS: "1" });
+  const put = env.DOWNLOADS.put;
+  env.DOWNLOADS.put = () => new Promise(() => {}); // the first request is cut off in its R2 write
+  sendWith(env, {}, { ...GOOD, token: TOKEN });
+  while (!env.REPORT_LIMITS.db.prepare("SELECT 1 FROM tokens").get()) await new Promise((r) => setTimeout(r, 5));
+  const first = env.REPORT_LIMITS.db.prepare("SELECT number FROM tokens").get().number;
+  env.DOWNLOADS.put = put;
+  const body = await (await sendWith(env, { "X-Report-Token": TOKEN }, { ...GOOD, token: TOKEN })).json();
+  assert.equal(body.number, first, "the number it was given first");
+  assert.equal(body.duplicate, undefined);
+  assert.equal(body.emailed, true);
+  assert.ok(env.DOWNLOADS.objects.has(`${REPORTS_PREFIX}${first}/report.json`));
+  assert.equal(env.sent.length, 1);
+  assert.equal(countOf(env, "ip:%"), 1, "it counts once");
+  // Now it is stored: the next retry is a duplicate, and nothing more is stored or sent.
+  const again = await (await sendWith(env, {}, { ...GOOD, token: TOKEN })).json();
+  assert.deepEqual([again.number, again.duplicate], [first, true]);
+  assert.equal(env.sent.length, 1);
+});
+
+test("a first try that hangs and then fails doesn't delete what a retry has stored since", async () => {
+  const env = fakeEnv({ REPORT_DUPLICATE_WAIT_MS: "1" });
+  const put = env.DOWNLOADS.put;
+  let fail;
+  env.DOWNLOADS.put = (k, ...rest) => (k.endsWith("report.json") ? new Promise((_, no) => { fail = no; }) : put(k, ...rest));
+  const first = sendWith(env, {}, { ...GOOD, token: TOKEN });
+  while (!fail) await new Promise((r) => setTimeout(r, 5));
+  env.DOWNLOADS.put = put;
+  const { number } = await (await sendWith(env, {}, { ...GOOD, token: TOKEN })).json();
+  const stored = `${REPORTS_PREFIX}${number}/report.json`;
+  assert.ok(env.DOWNLOADS.objects.has(stored));
+  fail(new Error("R2 timed out"));
+  const late = await first;
+  assert.deepEqual([late.status, await late.json()], [200, { ok: true, number, emailed: false, duplicate: true }]);
+  assert.ok(env.DOWNLOADS.objects.has(stored), "the saved report is still there");
+  assert.equal(env.sent.length, 1);
+  assert.equal((await (await sendWith(env, {}, { ...GOOD, token: TOKEN })).json()).duplicate, true, "and its token is kept");
+
+  // R2 can't say whether it's there: nothing is deleted, and a retry finds out.
+  const env2 = fakeEnv({ REPORT_DUPLICATE_WAIT_MS: "1" });
+  const { head, put: put2 } = env2.DOWNLOADS;
+  env2.DOWNLOADS.put = async (k, ...rest) => { await put2(k, ...rest); env2.DOWNLOADS.head = async () => { throw new Error("R2 down"); }; throw new Error("answer lost"); };
+  assert.equal((await sendWith(env2, {}, { ...GOOD, token: TOKEN })).status, 503);
+  assert.equal(reportKeys(env2).length, 1);
+  Object.assign(env2.DOWNLOADS, { head, put: put2 });
+  assert.equal((await (await sendWith(env2, {}, { ...GOOD, token: TOKEN })).json()).duplicate, true);
+});
+
+test("a retry of a stored report gets its number even at the network's and the day's limit", async () => {
+  const env = fakeEnv({ REPORTS_PER_IP_HOUR: "1", REPORTS_PER_DAY: "1" });
+  const { number } = await (await sendWith(env, { "X-Report-Token": TOKEN }, { ...GOOD, token: TOKEN })).json();
+  const retry = await sendWith(env, { "X-Report-Token": TOKEN }, { ...GOOD, token: TOKEN });
+  assert.equal(retry.status, 200);
+  assert.deepEqual(await retry.json(), { ok: true, number, emailed: false, duplicate: true });
+  assert.equal(countOf(env, "try:%"), 2, "it still counts as an attempt");
+  // Another report, or a token nobody has sent, is refused as before.
+  for (const token of ["11111111-2222-3333-4444-555555555555", "<script>"]) assert.equal((await sendWith(env, { "X-Report-Token": token })).status, 429);
+  assert.equal(env.sent.length, 1);
+});
+
+test("a report that couldn't be stored leaves nothing behind and gives its allowance back", async () => {
+  const env = fakeEnv();
+  const put = env.DOWNLOADS.put;
+  env.DOWNLOADS.put = async (k, ...rest) => { if (k.endsWith("report.json")) throw new Error("R2 down"); return put(k, ...rest); };
+  for (let i = 0; i < 6; i++) {
+    const res = await send(env, i % 2 ? GOOD : { ...GOOD, token: TOKEN }, [JPEG]);
+    assert.equal(res.status, 503, `try ${i + 1} isn't refused as too many`);
+  }
+  assert.equal(reportKeys(env).length, 0, "no photo without its report");
+  assert.deepEqual(["ip:%", "ipday:%", "day:%", "email:%"].map((k) => countOf(env, k)), [0, 0, 0, 0]);
+  assert.deepEqual(unsent(env), []);
+  env.DOWNLOADS.put = put;
+  assert.equal((await send(env, { ...GOOD, token: TOKEN }, [JPEG])).status, 200);
+  assert.equal(countOf(env, "ip:%"), 1);
+});
+
+test("an answer lost after the report was counted doesn't turn the retry into a false duplicate", async () => {
+  const env = fakeEnv();
+  const get = env.REPORT_LIMITS.get;
+  let lose = true;
+  env.REPORT_LIMITS.get = () => ({
+    fetch: async (url, init) => {
+      const res = await get().fetch(url, init);
+      if (lose && JSON.parse(init.body).op === "report") { lose = false; throw new Error("connection lost"); }
+      return res;
+    },
+  });
+  assert.equal((await send(env, { ...GOOD, token: TOKEN })).status, 503);
+  assert.equal(countOf(env, "ip:%"), 0);
+  const body = await (await send(env, { ...GOOD, token: TOKEN })).json();
+  assert.equal(body.duplicate, undefined);
+  assert.ok(env.DOWNLOADS.objects.has(`${REPORTS_PREFIX}${body.number}/report.json`));
+  // The same lost answer to a retry of a report that is stored: its token is kept, so the next retry still finds it.
+  lose = true;
+  assert.equal((await send(env, { ...GOOD, token: TOKEN })).status, 503);
+  const after = await (await send(env, { ...GOOD, token: TOKEN })).json();
+  assert.deepEqual([after.number, after.duplicate], [body.number, true]);
+  // An alarm that can't be set never turns a counted report into an error.
+  const env2 = fakeEnv();
+  env2.REPORT_LIMITS.storage.getAlarm = async () => { throw new Error("no alarm"); };
+  const orig = console.error;
+  console.error = () => {};
+  try {
+    assert.equal((await send(env2, { ...GOOD, token: TOKEN })).status, 200);
+  } finally {
+    console.error = orig;
+  }
+});
+
+test("per-network daily cap, and one IPv6 /48 can't use up the day", async () => {
+  const env = fakeEnv({ REPORTS_PER_IP_HOUR: "3", REPORTS_PER_IP_DAY: "3" });
+  for (let i = 0; i < 3; i++) assert.equal((await send(env)).status, 200);
+  // An hour later the hour's count is over, the day's isn't.
+  env.REPORT_LIMITS.db.exec("DELETE FROM counters WHERE key LIKE 'ip:%'");
+  const res = await send(env);
+  assert.equal(res.status, 429);
+  assert.match((await res.json()).error, /tomorrow/);
+
+  const wide = fakeEnv();
+  let ok = 0;
+  for (let i = 0; i < 20; i++) if ((await send(wide, GOOD, [], `2001:db8:5:${i.toString(16)}::1`)).status === 200) ok++;
+  assert.equal(ok, 10, "twice one network's hour");
+  assert.equal((await send(wide, GOOD, [], "2001:db8:6::1")).status, 200, "another /48 is fine");
+  assert.equal(ipWide("2001:DB8:1:2:3:4:5:6"), "2001:db8:1::/48");
+  assert.equal(ipWide("203.0.113.7"), "");
+});
+
+test("a form on another website can't post reports from its visitors' browsers", async () => {
+  const env = fakeEnv();
+  for (const headers of [{ "Sec-Fetch-Site": "cross-site" }, { "Sec-Fetch-Site": "same-site" }, { Origin: "https://evil.example" }, { Origin: "null" }]) {
+    assert.equal((await sendWith(env, headers)).status, 403, JSON.stringify(headers));
+  }
+  assert.equal(countOf(env, "%"), 0, "not even an attempt is counted for the visitor's network");
+  assert.equal((await sendWith(env, { "Sec-Fetch-Site": "same-origin", Origin: "https://oceanlive.org" })).status, 200);
+  assert.equal((await sendWith(env, {})).status, 200, "an app or old browser that says neither");
+});
+
+test("a huge text field is refused by its length, before it is copied", async () => {
+  const v = validateFields({ ...GOOD, what: "x".repeat(200 * 1024) });
+  assert.deepEqual([v.ok, v.field], [false, "what"]);
+  assert.equal(validateFields({ ...GOOD, what: "\r\n".repeat(2000) + "y".repeat(3000) }).ok, true, "line ends don't count against it");
+  const res = await send(fakeEnv(), { ...GOOD, what: "x".repeat(300 * 1024) });
+  assert.equal(res.status, 413);
+  assert.equal((await res.json()).field, "what");
+});
+
+// ── Emails that didn't go out ──
+const age = (env, minutes = 60) => env.REPORT_LIMITS.db.prepare("UPDATE unsent SET created = created - ?").run(minutes * 60 * 1000);
+function mailEnv(extra = {}) {
+  const env = fakeEnv(extra);
+  env.REPORT_LIMITS = fakeLimits({ env });
+  return env;
+}
+
+test("an email the mail service refused is sent again by the alarm, 15 minutes later", async () => {
+  const env = mailEnv();
+  const good = env.NOTIFY.send;
+  env.NOTIFY.send = async () => ({ ok: false, error: "Resend answered 503" });
+  const { number } = await (await send(env, { ...GOOD, email: "driver@example.com" }, [JPEG])).json();
+  const marker = `${REPORTS_PREFIX}${number}/not-emailed.txt`;
+  assert.ok(env.DOWNLOADS.objects.has(marker));
+  assert.equal(countOf(env, "email:%"), 0, "a refused email doesn't use up the day's");
+  const st = env.REPORT_LIMITS.storage;
+  // (Or at the daily run, when that is sooner.)
+  const within = (ms) => Math.abs(st.alarm - Math.min(nextRun(Date.now()), Date.now() + ms)) < 5000;
+  assert.ok(within(15 * 60 * 1000));
+  // Still down: again in an hour.
+  age(env);
+  await env.REPORT_LIMITS.object.alarm();
+  assert.ok(within(3600 * 1000));
+  assert.deepEqual(unsent(env), [{ number, counted: 0, tries: 2 }]);
+  // Back: the same email, photo and all, and the marker is gone.
+  env.NOTIFY.send = good;
+  await env.REPORT_LIMITS.object.alarm();
+  assert.equal(env.sent.length, 1);
+  assert.match(env.sent[0].subject, new RegExp(number));
+  assert.equal(env.sent[0].replyTo, "driver@example.com");
+  assert.equal(env.sent[0].attachments[0].content.byteLength, JPEG.length);
+  assert.ok(!env.DOWNLOADS.objects.has(marker));
+  assert.deepEqual(unsent(env), []);
+  assert.equal(new Date(st.alarm).toISOString().slice(11, 16), "05:17");
+  await env.REPORT_LIMITS.object.alarm();
+  assert.equal(env.sent.length, 1, "never twice");
+});
+
+test("a report cut off before its email is emailed by the alarm; one never stored is forgotten", async () => {
+  const env = mailEnv();
+  let sends = 0;
+  const good = env.NOTIFY.send;
+  env.NOTIFY.send = () => { sends++; return new Promise(() => {}); }; // cut off in the send
+  sendWith(env, {}, { ...GOOD, token: TOKEN });
+  while (!sends) await new Promise((r) => setTimeout(r, 5));
+  env.REPORT_LIMITS.db.prepare("INSERT INTO unsent (number, created, counted) VALUES ('NR-999999', ?, 1)").run(Date.now());
+  env.NOTIFY.send = good;
+  await env.REPORT_LIMITS.object.alarm();
+  assert.equal(env.sent.length, 0, "a report that may still be on its way is left alone");
+  age(env);
+  await env.REPORT_LIMITS.object.alarm();
+  assert.equal(env.sent.length, 1);
+  assert.deepEqual(unsent(env), []);
+});
+
+test("a retry that stores a report the alarm had already forgotten is still emailed", async () => {
+  const env = mailEnv({ REPORT_DUPLICATE_WAIT_MS: "1" });
+  const put = env.DOWNLOADS.put;
+  env.DOWNLOADS.put = () => new Promise(() => {}); // the first try is cut off before it is stored
+  sendWith(env, {}, { ...GOOD, token: TOKEN });
+  while (!unsent(env).length) await new Promise((r) => setTimeout(r, 5));
+  age(env);
+  await env.REPORT_LIMITS.object.alarm();
+  assert.deepEqual(unsent(env), [], "nothing there to email yet");
+  env.DOWNLOADS.put = put;
+  const { number } = await (await sendWith(env, {}, { ...GOOD, token: TOKEN })).json();
+  assert.ok(env.DOWNLOADS.objects.has(`${REPORTS_PREFIX}${number}/report.json`));
+  assert.equal(unsent(env).length, 1);
+  assert.ok(env.REPORT_LIMITS.storage.alarm - Date.now() <= 15 * 60 * 1000);
+  age(env);
+  await env.REPORT_LIMITS.object.alarm();
+  assert.deepEqual(env.sent.map((m) => m.subject.match(/NR-\d+/)[0]), [number]);
+  assert.deepEqual(unsent(env), []);
+});
+
+test("reports over the day's emails go out on later days, half a day's emails at most, and one email names the rest", async () => {
+  const env = mailEnv({ REPORT_EMAILS_PER_DAY: "4", REPORTS_PER_DAY: "50" });
+  const numbers = [];
+  for (let i = 0; i < 9; i++) numbers.push((await (await send(env, GOOD, [], `198.51.100.${i}`)).json()).number);
+  assert.equal(env.sent.length, 4);
+  age(env);
+  await env.REPORT_LIMITS.object.alarm();
+  assert.equal(env.sent.length, 4, "none left today");
+  // The next day.
+  const nextDay = () => env.REPORT_LIMITS.db.exec("DELETE FROM counters WHERE key LIKE 'email:%'; DELETE FROM meta WHERE k = 'digest'");
+  nextDay();
+  await env.REPORT_LIMITS.object.alarm();
+  assert.equal(env.sent.length, 7);
+  assert.deepEqual(env.sent.slice(4, 6).map((m) => m.subject.match(/NR-\d+/)[0]), numbers.slice(4, 6));
+  const digest = env.sent[6];
+  assert.equal(digest.to, OWNER);
+  assert.match(digest.subject, /^3 Driftwood reports haven't been emailed yet$/);
+  assert.ok(numbers.slice(6).every((n) => digest.text.includes(n)) && !digest.text.includes(numbers[4]));
+  nextDay();
+  await env.REPORT_LIMITS.object.alarm();
+  nextDay();
+  await env.REPORT_LIMITS.object.alarm();
+  assert.deepEqual(unsent(env), []);
+  assert.deepEqual(env.sent.filter((m) => /from oceanfan42/.test(m.subject)).map((m) => m.subject.match(/NR-\d+/)[0]).sort(), [...numbers].sort());
+});
+
+// ── Photos: orientation, allowlists and part limits (src/image-clean.js) ──
+const exifWith = (value, le = false) => {
+  const u16 = (n) => (le ? [n & 0xff, n >> 8] : [n >> 8, n & 0xff]);
+  const u32 = (n) => (le ? le32(n) : be32(n));
+  return seg(0xe1, cat(enc("Exif\0\0"), enc(le ? "II" : "MM"), u16(42), u32(8), u16(2),
+    u16(0x0110), u16(2), u32(14), u32(60), // Model, pointing at the text below
+    u16(0x0112), u16(3), u32(1), u16(value), u16(0),
+    u32(0), new Uint8Array(22), enc("iPhone 15 Pro\0"), enc("GPS 47.6062 N")));
+};
+const withSegments = (...segs) => cat([0xff, 0xd8], ...segs, jpeg().subarray(2));
+
+test("a JPEG keeps its Orientation, and only that, of its Exif block", () => {
+  for (const le of [false, true]) {
+    for (const value of [2, 3, 6, 8]) {
+      const out = stripImage(withSegments(exifWith(value, le)), "image/jpeg");
+      assert.ok(!has(out, "iPhone") && !has(out, "GPS"));
+      assert.deepEqual(out, cat([0xff, 0xd8], [0xff, 0xe1, 0, 34], enc("Exif\0\0MM\0*"), be32(8), [0, 1, 1, 0x12, 0, 3], be32(1), [0, value, 0, 0], be32(0), jpeg().subarray(2)));
+      // What it wrote is itself an Exif block it reads the same way.
+      assert.deepEqual(stripImage(out, "image/jpeg"), out);
+    }
+  }
+  for (const value of [0, 1, 9]) assert.deepEqual(stripImage(withSegments(exifWith(value)), "image/jpeg"), jpeg(), String(value));
+});
+
+test("embedded thumbnails and unknown parts of a photo are dropped, not passed on", () => {
+  const secret = enc("SECRET THUMBNAIL");
+  const jfifThumb = seg(0xe0, cat(enc("JFIF\0"), [1, 1, 0, 0, 1, 0, 1, 2, 2], secret));
+  const plain = cat([0xff, 0xd8], jpeg().subarray(2 + JFIF.length));
+  const dirty = cat([0xff, 0xd8], jfifThumb, seg(0xe0, cat(enc("JFXX\0"), [0x10], secret)), seg(0xee, cat(enc("Adobe"), [0, 100, 0, 0, 0, 0, 1], secret)),
+    seg(0xf7, secret), seg(0xc8, secret), seg(0x02, secret), seg(0xe5, secret), plain.subarray(2));
+  const out = stripImage(dirty, "image/jpeg");
+  assert.ok(!has(out, "SECRET"));
+  assert.deepEqual(out, cat([0xff, 0xd8], JFIF, seg(0xee, cat(enc("Adobe"), [0, 100, 0, 0, 0, 0, 1])), plain.subarray(2)));
+
+  const p = png();
+  const at = 8 + 25; // after IHDR
+  assert.deepEqual(stripImage(cat(p.subarray(0, at), chunk("SECR", secret), p.subarray(at)), "image/png"), p);
+
+  const ch = (type, data) => cat(enc(type), le32(data.length), data, data.length & 1 ? [0] : []);
+  const riff = (...chunks) => { const body = cat(enc("WEBP"), ...chunks); return cat(enc("RIFF"), le32(body.length), body); };
+  const vp8 = ch("VP8 ", new Uint8Array(11));
+  const frame = new Uint8Array(16).fill(7);
+  const wx = riff(ch("GPSx", secret), ch("ANMF", cat(frame, vp8, ch("XTRA", secret))), vp8);
+  assert.deepEqual(stripImage(wx, "image/webp"), riff(ch("ANMF", cat(frame, vp8)), vp8));
+});
+
+test("a picture made of nothing but tiny parts is refused, whatever its size", () => {
+  const fd0 = new Uint8Array(200000).fill(0xff);
+  for (let i = 1; i < fd0.length; i += 2) fd0[i] = 0xd0;
+  assert.equal(stripImage(cat([0xff, 0xd8], fd0), "image/jpeg"), null);
+  const empties = (one, n) => { const out = new Uint8Array(one.length * n); for (let i = 0; i < n; i++) out.set(one, i * one.length); return out; };
+  assert.equal(stripImage(withSegments(empties(seg(0xdb, new Uint8Array(0)), 6000)), "image/jpeg"), null);
+  const p = png();
+  assert.equal(stripImage(cat(p.subarray(0, 33), empties(chunk("IDAT", new Uint8Array(0)), 21000), p.subarray(33)), "image/png"), null);
+  const body = cat(enc("WEBP"), empties(cat(enc("ALPH"), le32(0)), 6000), enc("VP8 "), le32(2), [0, 0]);
+  assert.equal(stripImage(cat(enc("RIFF"), le32(body.length), body), "image/webp"), null);
 });

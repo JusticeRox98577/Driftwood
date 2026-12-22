@@ -859,7 +859,7 @@
       "• It can't: control the car. It won't navigate while reversing.",
       "• There is a daily limit. Voice commands keep working after it.",
       "• If Ocean Live can't be reached, Driftwood answers with the closest voice command when one fits.",
-      "Privacy: clear voice commands stay on the car. With the copilot on, anything else (a question, or a command the car isn't sure of) is sent as audio to Ocean Live to be turned into text and is not stored; if the server can't be reached, the car turns it into text itself. The text goes to Ocean Live's server and to Claude (Anthropic), with your units, the local time and whether you're driving, and what the answer needs from the car: battery, range, 12V, gear, speed, trips, charging sessions, the weather and the planned route. These readings aren't logged. Your exact GPS position isn't sent, but names and distances of nearby places are. Your questions (not the answers) are logged with your account for 90 days; deleting your account at account.oceanlive.org deletes them. Route planning sends the start (rounded to about 100 m) and the end point to OpenStreetMap routing services."
+      "Privacy: clear voice commands stay on the car. With the copilot on, anything else (a question, or a command the car isn't sure of) is sent as audio to Ocean Live to be turned into text and is not stored; if the server can't be reached, the car turns it into text itself. The text goes to Ocean Live's server and to Claude (Anthropic), with your units, the local time and whether you're driving. When the answer needs it, the car also sends what Claude asks for: the battery and charging state, gear and speed, the 12 V state, your trips and charging sessions (with cost, if you entered it), the weather, or a route's destination and stops. Your exact GPS position isn't sent, but names and distances of nearby places are. Your questions are logged with your account for 90 days, not the answers or what the car sent; deleting your account at account.oceanlive.org deletes them. Route planning sends the start (rounded to about 100 m) and the destination to Ocean Live's map server, or to public OpenStreetMap routing services when that can't be reached. More in the privacy policy."
      ],
      "actions": [
       {
@@ -1486,7 +1486,7 @@
      "id": "still-stuck",
      "title": "Still stuck?",
      "lines": [
-      "Still stuck? In Drive check, tap Send report (no VIN, location or account data) and send the ID with the report form at oceanlive.org/driftwood/report. Use the same form for any problem or idea: reports go only to the Ocean Live team, not anywhere public."
+      "Still stuck? In Drive check, tap Send report (no VIN, location or account data; it includes Driftwood's last 120 log lines, with the times and names of apps you opened, gear and speed: details) and send the ID with the report form at oceanlive.org/driftwood/report. Use the same form for any problem or idea: reports go only to the Ocean Live team, not anywhere public."
      ],
      "actions": [
       {
