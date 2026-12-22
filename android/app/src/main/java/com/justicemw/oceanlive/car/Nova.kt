@@ -269,19 +269,20 @@ class NovaPhone(private val context: Context) {
         val lastResult get() = commands.firstOrNull()?.result
         /** Whether the box still checks in as it should: how long it may be quiet depends on the box and the car. */
         fun online(now: Long = System.currentTimeMillis()) = lastSeen > 0 && now - lastSeen < when {
-            isLight -> if (lightState == 2) QUIET_1_H else QUIET_4_H
+            isLight -> if (lightState == 2) QUIET_1_H else QUIET_6_H
             ignition -> 3 * MINUTE
             else -> QUIET_15_MIN
         }
 
         companion object {
             private const val MINUTE = 60_000L
-            // Two check-ins missed, with some room. A Harbor checks in every minute with the car on and every 15 minutes
-            // parked; a Buoy every 15 minutes with the car awake and every 4 hours parked (driftwood/docs/nrf.md), or
-            // every hour awake and every 6 hours parked when it is saving data (light/firmware ol_sched.c).
+            // The longest time between two check-ins, with some room. A Harbor checks in every minute with the car on and
+            // every 15 minutes parked (it may miss one); a Buoy every 15 minutes with the car awake and every 4 hours
+            // parked (driftwood/docs/nrf.md), or every hour awake and every 6 hours parked when it is saving data
+            // (light/firmware ol_sched.c). The iPhone app has the same limits (Nova.swift, reach).
             private const val QUIET_15_MIN = 35 * MINUTE
             private const val QUIET_1_H = 65 * MINUTE
-            private const val QUIET_4_H = (8 * 60 + 30) * MINUTE
+            private const val QUIET_6_H = (6 * 60 + 30) * MINUTE
 
             /** A made-up Nova Light, parked, checked in a minute ago (the demo). */
             fun demoLight(now: Long = System.currentTimeMillis()) = Status(

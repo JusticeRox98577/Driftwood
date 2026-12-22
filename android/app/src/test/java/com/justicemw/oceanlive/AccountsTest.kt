@@ -47,6 +47,12 @@ class AccountsTest {
         assertEquals(R.string.account_error_failed, Accounts.deleteError(500))
     }
 
+    @Test fun aRefusedSignInSaysWhy() {
+        assertEquals(R.string.account_error_code, Accounts.signInError("wrong_code"))
+        assertEquals(R.string.account_error_limit, Accounts.signInError("rate_limited"))
+        assertEquals(R.string.account_error_failed, Accounts.signInError(null))
+    }
+
     @Test fun expiredSessionAsksToSignInAgain() {
         assertEquals(R.string.ask_error_signin, Ask.errorMessage(401, "signin_required"))
     }

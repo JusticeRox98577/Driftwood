@@ -207,14 +207,17 @@ object Accounts {
             save(context, session)
             return Result.Ok
         }
-        return Result.Failed(
-            when (r.error) {
-                "wrong_code" -> R.string.account_error_code
-                "code_expired" -> R.string.account_error_expired
-                "provider_unavailable" -> R.string.account_error_network
-                else -> R.string.account_error_failed
-            },
-        )
+        return Result.Failed(signInError(r.error))
+    }
+
+    /** What the server's reason for refusing a sign-in means for the person. */
+    @StringRes
+    fun signInError(error: String?): Int = when (error) {
+        "wrong_code" -> R.string.account_error_code
+        "code_expired" -> R.string.account_error_expired
+        "rate_limited" -> R.string.account_error_limit // too many wrong codes from this network this hour
+        "provider_unavailable" -> R.string.account_error_network
+        else -> R.string.account_error_failed
     }
 
     /** Fetches the account again. Offline, or with a reply that can't be read, the saved copy stays. */

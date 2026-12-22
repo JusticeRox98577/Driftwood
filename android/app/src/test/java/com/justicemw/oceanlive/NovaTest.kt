@@ -118,13 +118,13 @@ class NovaTest {
         val parked = box(""""ignition":0""")
         assertTrue(parked.online(t + 16 * min))
         assertFalse(parked.online(t + 60 * min))
-        // A Buoy: every 15 minutes with the car awake (every hour when it saves data), every 4 hours parked.
+        // A Buoy: every 15 minutes with the car awake, every 4 hours parked (every hour and every 6 when it saves data).
         val awake = box(""""kind":"light","state":2,"ignition":1""")
         assertTrue(awake.online(t + 61 * min))
         assertFalse(awake.online(t + 70 * min))
         val asleep = box(""""kind":"light","state":1""")
-        assertTrue(asleep.online(t + 5 * 60 * min))
-        assertFalse(asleep.online(t + 9 * 60 * min))
+        assertTrue(asleep.online(t + (6 * 60 + 15) * min))
+        assertFalse(asleep.online(t + 7 * 60 * min)) // the iPhone says so at the same time
     }
 
     @Test fun statusBeforeTheFirstCheckIn() {
