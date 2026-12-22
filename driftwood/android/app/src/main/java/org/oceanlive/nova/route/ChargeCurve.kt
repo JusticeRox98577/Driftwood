@@ -89,7 +89,8 @@ class ChargeCurve(val socPts: DoubleArray, val kw: DoubleArray, val learnedSessi
         /**
          * [base] corrected by the car's DC [sessions]. Each session's curve (evenly spaced in time) is mapped to battery %
          * by the energy put in so far; a point counts only where the car, not the station, was the limit (well below the
-         * session's own peak, i.e. the taper), or above the default (the car did better than assumed).
+         * session's own peak and after it, i.e. the taper, not the ramp at the start), or above the default (the car did
+         * better than assumed).
          */
         fun learn(sessions: List<ChargeSession>, base: ChargeCurve = OCEAN_DEFAULT): ChargeCurve {
             val sums = DoubleArray(base.socPts.size); val counts = DoubleArray(base.socPts.size)
@@ -103,14 +104,15 @@ class ChargeCurve(val socPts: DoubleArray, val kw: DoubleArray, val learnedSessi
                 var cum = 0.0; var any = false
                 // Best observation per bin in this session, so a long session does not outvote many short ones.
                 val best = DoubleArray(base.socPts.size) { -1.0 }
-                for (k in s.curveKw) {
+                val peakAt = s.curveKw.indices.maxByOrNull { s.curveKw[it] } ?: 0
+                for ((n, k) in s.curveKw.withIndex()) {
                     val kwv = k.toDouble()
                     cum += kwv / 2
                     val soc = a + (b - a) * cum / total
                     cum += kwv / 2
                     if (kwv <= ChargeCurve.AC_MAX_KW) continue
                     val i = nearestBin(base.socPts, soc) ?: continue
-                    val carLimited = kwv < 0.9 * s.peakKw || kwv > base.kw[i]
+                    val carLimited = (n > peakAt && kwv < 0.9 * s.peakKw) || kwv > base.kw[i]
                     if (carLimited) best[i] = max(best[i], kwv)
                 }
                 for (i in best.indices) if (best[i] > 0) { sums[i] += best[i]; counts[i]++; any = true }

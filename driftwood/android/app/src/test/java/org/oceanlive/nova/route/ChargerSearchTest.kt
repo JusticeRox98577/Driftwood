@@ -136,4 +136,15 @@ class ChargerSearchTest {
         assertEquals(line, Polyline.decode(enc, 5))                            // precision 5, as OCM reads it
         assertFalse("the key goes in a header, never the URL", q.contains("key"))
     }
+
+    @Test fun aCachedStretchStillSaysItWasCutOff() {
+        val gateway = """{"chargers":[{"id":"node/1","name":"A","lat":47.0,"lon":-120.0}],"truncated":true,"partial":false}"""
+        val r = CorridorFetch.parseChunk(gateway)!!
+        assertEquals(1, r.chargers.size)
+        assertTrue(r.truncated)
+        val overpass = CorridorFetch.parseChunk("""{"version":0.6,"elements":[{"type":"node","id":1,"lat":47.0,"lon":-120.0,"tags":{"amenity":"charging_station"}}]}""")!!
+        assertEquals(1, overpass.chargers.size)
+        assertFalse(overpass.truncated)
+        assertEquals(null, CorridorFetch.parseChunk("<html>"))
+    }
 }

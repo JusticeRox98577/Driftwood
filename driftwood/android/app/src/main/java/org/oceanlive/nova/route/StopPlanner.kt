@@ -100,7 +100,7 @@ object StopPlanner {
                 val dj = dep[j]
                 for (s in 0..100) {
                     val t = dj[s]; if (t >= INF) continue
-                    val a = floor(s - used).toInt()
+                    val a = min(100, floor(s - used).toInt())        // a long descent can charge: never over 100
                     if (a < minArrive || a < 0) continue
                     val tt = t + cs[j].detourMin + cs[i].detourMin
                     if (tt < arr[i][a]) { arr[i][a] = tt; arrFrom[i][a] = j * LEVELS + s }

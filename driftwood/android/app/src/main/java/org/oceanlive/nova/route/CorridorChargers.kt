@@ -14,6 +14,8 @@ import kotlin.math.sqrt
 object CorridorChargers {
     /** How far off the route a charger may be (straight line), km. */
     const val CORRIDOR_KM = 5.0
+    /** What the searches ask for: the query line is rounded (up to ~0.8 km off), [project] then keeps [CORRIDOR_KM]. */
+    const val SEARCH_KM = 6.0
     /** Each Overpass query covers this much route (smaller queries are kinder to the shared servers). */
     const val CHUNK_KM = 250.0
     /** Spacing of the query line's points along the route. */
@@ -22,7 +24,10 @@ object CorridorChargers {
     const val BUCKET_KM = 25.0
     const val PER_BUCKET = 3
 
-    /** The route cut into overlapping chunks, each a list of points every [stepKm] (rounded to ~100 m: cache-friendly). */
+    /**
+     * The route cut into overlapping chunks, each a list of points every [stepKm], two at least. Rounded to ~1 km: the
+     * line goes to the charger services and starts and ends where the trip does (PRIVACY.md); cache-friendly too.
+     */
     fun chunks(p: RouteProfile, chunkKm: Double = CHUNK_KM, stepKm: Double = LINE_STEP_KM): List<List<LatLon>> {
         val total = p.totalKm
         val out = ArrayList<List<LatLon>>()
@@ -33,13 +38,14 @@ object CorridorChargers {
             var km = a
             while (km < b) { val i = p.indexAt(km); pts.add(round(LatLon(p.lat[i], p.lon[i]))); km += stepKm }
             pts.add(round(if (b >= total) p.end else p.indexAt(b).let { LatLon(p.lat[it], p.lon[it]) }))
-            out.add(pts.distinct())
+            // (only repeats in a row go: a road that comes back past the same spot keeps its way on from there)
+            out.add(pts.filterIndexed { i, q -> i == 0 || q != pts[i - 1] }.let { if (it.size < 2) listOf(it[0], it[0]) else it })
             a = b
         }
         return out
     }
 
-    private fun round(p: LatLon) = LatLon(Math.round(p.lat * 1000) / 1000.0, Math.round(p.lon * 1000) / 1000.0)
+    private fun round(p: LatLon) = LatLon(Math.round(p.lat * 100) / 100.0, Math.round(p.lon * 100) / 100.0)
 
     /** The Overpass query for charging stations within [radiusM] of the line through [line]. */
     fun overpassQuery(line: List<LatLon>, radiusM: Int = (CORRIDOR_KM * 1000).toInt(), timeoutS: Int = 60): String {

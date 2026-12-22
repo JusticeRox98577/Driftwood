@@ -73,8 +73,9 @@ object SendHttp {
     /** Writes a small complete response and flushes it. */
     fun respond(out: OutputStream, status: Int, contentType: String, body: ByteArray, extra: Map<String, String> = emptyMap(), head: Boolean = false) {
         val reason = when (status) {
-            200 -> "OK"; 400 -> "Bad Request"; 404 -> "Not Found"; 408 -> "Request Timeout"; 410 -> "Gone"; 411 -> "Length Required"; 413 -> "Payload Too Large"
-            415 -> "Unsupported Media Type"; 429 -> "Too Many Requests"; 431 -> "Request Header Fields Too Large"; 507 -> "Insufficient Storage"
+            200 -> "OK"; 400 -> "Bad Request"; 403 -> "Forbidden"; 404 -> "Not Found"; 408 -> "Request Timeout"; 410 -> "Gone"; 411 -> "Length Required"; 413 -> "Payload Too Large"
+            415 -> "Unsupported Media Type"; 422 -> "Unprocessable Content"; 429 -> "Too Many Requests"; 431 -> "Request Header Fields Too Large"; 500 -> "Internal Server Error"
+            507 -> "Insufficient Storage"
             else -> "Error"
         }
         val sb = StringBuilder("HTTP/1.1 $status $reason\r\n")

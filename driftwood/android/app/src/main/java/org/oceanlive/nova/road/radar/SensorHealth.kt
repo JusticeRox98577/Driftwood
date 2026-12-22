@@ -56,13 +56,16 @@ object SensorHealth {
         (RoadProps.SLOTS.flatMap { listOf(it.longDist.name, it.latDist.name) } + RoadProps.Scene.OBJNR.name).toSet()
     }
 
-    /** Age (ms) of the newest good read among [names] in [raw] at [nowMs]; null when none of them read well. */
+    /**
+     * Age (ms) of the newest good read among [names] in [raw] at [nowMs]; null when none of them read well. A read
+     * that failed counts from the good one before it ([RawSample.okAtMs]): one failed read isn't a silent camera.
+     */
     fun newestAgeMs(raw: Map<String, RawSample>, names: Set<String>, nowMs: Long): Long? {
         var best: Long? = null
         for (n in names) {
             val s = raw[n] ?: continue
-            if (s.raw == null) continue
-            val age = (nowMs - s.atMs).coerceAtLeast(0L)
+            val okAt = if (s.raw != null) s.atMs else s.okAtMs ?: continue
+            val age = (nowMs - okAt).coerceAtLeast(0L)
             if (best == null || age < best) best = age
         }
         return best
@@ -88,10 +91,10 @@ object SensorHealth {
 
     /** The state for a newest-good-read age [ageMs] (null: none) with these thresholds, [runningMs] after the start. */
     fun freshness(ageMs: Long?, freshMs: Long, staleMs: Long, runningMs: Long): State = when {
-        ageMs == null -> if (runningMs < START_GRACE_MS) State.OFF else State.STALE
-        ageMs <= freshMs -> State.OK
-        ageMs <= staleMs -> State.LATE
-        else -> State.STALE
+        ageMs != null && ageMs <= freshMs -> State.OK
+        ageMs != null && ageMs <= staleMs -> State.LATE
+        // none, or only one from before the view started
+        else -> if (runningMs < START_GRACE_MS) State.OFF else State.STALE
     }
 
     /**

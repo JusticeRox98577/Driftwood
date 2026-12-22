@@ -284,4 +284,54 @@ class SendRulesTest {
         repeat(ReceivedList.MAX + 5) { big = ReceivedList.add(big, "/d/$it", it.toLong()) }
         assertEquals(ReceivedList.MAX, big.size)
     }
+
+    @Test fun oneAddressCantTakeEveryPlace() {
+        val s = SendSlots(total = 8, perAddress = 3)
+        assertTrue(s.take("a")); assertTrue(s.take("a")); assertTrue(s.take("a"))
+        assertFalse(s.take("a"))
+        assertTrue(s.take("b")); assertTrue(s.take("b")); assertTrue(s.take("b"))
+        assertTrue(s.take("c"))
+        assertFalse("the last place is for a new address", s.take("c"))
+        assertTrue(s.take("phone"))
+        assertFalse(s.take("d"))                                       // full
+        s.release("a"); s.release("phone"); s.release("nobody")
+        assertTrue(s.take("phone"))
+    }
+
+    @Test fun theLinkBelongsToTheFirstPhone() {
+        val s = SendSession(SendToken.generate(), 0)
+        assertTrue(s.claim("192.168.1.5")); assertTrue(s.claim("192.168.1.5"))
+        assertFalse(s.claim("192.168.1.6"))
+        assertTrue(SendPage.inUse().contains(SendPage.IN_USE_TEXT))
+    }
+
+    @Test fun roomForRunningUploadsIsCounted() {
+        assertEquals(0L, SendSpace.promised)
+        val a = SendSpace.hold(1_600, 500, keepFree = 1_000)!!
+        assertNull("600 free above the reserve, 500 of it promised", SendSpace.hold(1_600, 500, keepFree = 1_000))
+        a.wrote(300)                                                   // on the disk: the free space went down instead
+        assertEquals(200L, SendSpace.promised)
+        val b = SendSpace.hold(1_300, 100, keepFree = 1_000)!!
+        assertNull(SendSpace.hold(1_300, 1, keepFree = 1_000))
+        a.wrote(10_000); a.close(); a.close(); b.close()
+        assertEquals(0L, SendSpace.promised)
+    }
+
+    @Test fun leftoverPartsAreFoundWhicheverWayTheClockWasSet() {
+        val now = 1_000_000_000L
+        val n = SendParts.name()
+        assertFalse(SendParts.leftover(n, now, now))
+        assertFalse(SendParts.leftover(n, now - SendParts.STALE_MS, now))
+        assertTrue(SendParts.leftover(n, now - SendParts.STALE_MS - 1, now))
+        assertTrue(SendParts.leftover(n, now + SendParts.STALE_MS + 1, now))
+        assertFalse(SendParts.leftover("holiday.part", 0, now)); assertFalse(SendParts.leftover(".send-x.jpg", 0, now))
+        val dir = java.nio.file.Files.createTempDirectory("parts").toFile()
+        try {
+            val old = java.io.File(dir, SendParts.name()).apply { writeText("x"); setLastModified(System.currentTimeMillis() - 3_600_000) }
+            val live = java.io.File(dir, SendParts.name()).apply { writeText("x") }
+            val mine = java.io.File(dir, "photo.jpg").apply { writeText("x"); setLastModified(System.currentTimeMillis() - 3_600_000) }
+            SendParts.clean(dir)
+            assertFalse(old.exists()); assertTrue(live.exists()); assertTrue(mine.exists())
+        } finally { dir.deleteRecursively() }
+    }
 }

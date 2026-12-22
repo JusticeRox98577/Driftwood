@@ -6,8 +6,11 @@ package org.oceanlive.nova.road
  * Pure data types here; how the raw values are understood is in RoadDecode (every assumption in one place).
  */
 
-/** One raw read as the bridge answered it: the value text ([raw]) or the error ([err]), at [atMs] (the engine's clock). */
-data class RawSample(val propName: String, val raw: String?, val err: String?, val atMs: Long)
+/**
+ * One raw read as the bridge answered it: the value text ([raw]) or the error ([err]), at [atMs] (the engine's clock).
+ * [okAtMs]: on an error, when the property last read well (null: not yet).
+ */
+data class RawSample(val propName: String, val raw: String?, val err: String?, val atMs: Long, val okAtMs: Long? = null)
 
 enum class ObjClass { CAR, TRUCK, MOTO, PED, UNKNOWN }
 

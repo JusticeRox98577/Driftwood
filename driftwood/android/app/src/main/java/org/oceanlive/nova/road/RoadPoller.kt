@@ -178,7 +178,7 @@ object RoadData {
                         val prop = batch[i]
                         val sample = when (val r = res.getOrNull(i) ?: VhalBridge.Result.Err("no response")) {
                             is VhalBridge.Result.Ok -> RawSample(prop.name, r.value ?: "", null, t)
-                            is VhalBridge.Result.Err -> RawSample(prop.name, null, r.message, t)
+                            is VhalBridge.Result.Err -> RawSample(prop.name, null, r.message, t, okAtMs = valueAt[prop.name])
                         }
                         samples[prop.name] = sample
                         got += sample
