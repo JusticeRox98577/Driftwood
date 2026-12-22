@@ -36,6 +36,23 @@ test("the qualified-shop note covers every variant of a module it names", () => 
   assert.match(read("modules/eps2.html"), /should go to a qualified shop/);
 });
 
+test("PRIVACY.md and the privacy page name the same companies for Driftwood, and PRIVACY.md has no line twice", () => {
+  const md = readFileSync(join(SITE, "..", "PRIVACY.md"), "utf8");
+  const plain = (s) => s.replace(/<[^>]+>|\*\*/g, "").replace(/\s+/g, " ").trim();
+  const who = (s) => plain(/Who processes it: (?:<strong>|\*\*)Cloudflare(?:<\/strong>|\*\*) runs Ocean Live's servers[\s\S]*?(?=<\/p>|\n\n)/.exec(s)[0]);
+  assert.equal(who(md), who(read("privacy.html")));
+  const long = md.split("\n").filter((l) => /^\* .{50}/.test(l)); // the first line of each longer point
+  assert.deepEqual(long.filter((l, i) => long.indexOf(l) !== i), []);
+});
+
+test("a form whose button waits for its script asks for that script by a versioned address", () => {
+  // Under its bare name a browser can still have the script from before, which never switches the button on.
+  const html = readdirSync(join(SITE, "public"), { recursive: true }).filter((f) => f.endsWith(".html"));
+  const forms = html.filter((f) => /\sis-loading"|<button[^>]*\sdisabled/.test(read(f)) && /src="\/js\/(list|nova-report)\.js/.test(read(f)));
+  assert.deepEqual(forms.sort(), ["driftwood/report.html", "index.html", "list/confirm.html", "list/unsubscribe.html", "news.html"]);
+  for (const f of forms) assert.match(read(f), /src="\/js\/(list|nova-report)\.js\?v=\d+"/, f);
+});
+
 test("a release's summary ends at a sentence or a word", () => {
   assert.equal(firstWords("Landscape and split-screen layout, like 1.9. More."), "Landscape and split-screen layout, like 1.9");
   assert.equal(firstWords("**Faults:** tap one to open it. More."), "Faults: tap one to open it");

@@ -11,7 +11,9 @@ const LIST_START = "<!-- LIST FORM";
 const LIST_END = "<!-- /LIST FORM -->";
 const listForm = index.slice(index.indexOf("-->", index.indexOf(LIST_START)) + 3, index.indexOf(LIST_END)).trim();
 if (!listForm.startsWith('<form class="list-form"')) throw new Error("mailing list form not found in index.html");
-const LIST_JS = '<script type="module" src="/js/list.js"></script>';
+// The forms' buttons are off until their script runs, so a new page must not meet an old script from the browser's
+// cache: raise the ?v= here, in index.html and in build-more.mjs (nova-report.js) when a page needs the new script.
+const LIST_JS = '<script type="module" src="/js/list.js?v=2"></script>';
 
 // The confirmed Ocean codes, modules and suffixes, from the owner guide (tools/build-codes.mjs).
 const CODES = JSON.parse(readFileSync(new URL("data/ocean-codes.json", PUB), "utf8"));
@@ -238,7 +240,7 @@ ${docHero("Privacy policy", "Ocean Live privacy policy", "Last updated: 22 Decem
     <p>All of these reports, Drive check and the survey too, are deleted automatically after 180 days, and the answers of remote diagnostics after 30 days. To have one deleted sooner, email <a href="mailto:justice@oceanlive.org">justice@oceanlive.org</a> with the ID shown after it was sent, or the day and time you sent it.</p>
     <p><strong>Driftwood Harbor (only with that hardware).</strong> A Driftwood Harbor has its own mobile connection and checks in by itself, with the car's position. What it sends, how long that is kept and who can see it is under <a href="#boxes">Driftwood Harbor and Buoy</a>.</p>
     <p><strong>Developer boards (only with a developer certificate).</strong> A Harbor set up for a developer also checks in when one of its chips starts and every 6 hours: the chip's device ID and firmware version, the certificate's number, how often developer firmware was started, the Driftwood and Android versions, how long the box has been on and whether Driftwood is on the screen. It is used to renew or withdraw that developer's access. Check-ins are deleted after 90 days, except the newest one of each certificate. Other boxes never send this.</p>
-    <p>Who processes it: <strong>Cloudflare</strong> runs Ocean Live's servers and stores what is kept there; the map, weather, charger, lyrics and cover services named above receive what is described there; <strong>Anthropic</strong> receives copilot questions, what the car answers to them, and business searches.</p>
+    <p>Who processes it: <strong>Cloudflare</strong> runs Ocean Live's servers and stores what is kept there; the map, weather and charger services named above receive what is described there; <strong>Anthropic</strong> receives copilot questions, what the copilot looks up on the car to answer them, and business searches; <strong>LRCLIB</strong> and <strong>Apple</strong> receive the song that is playing; <strong>radio-browser.info</strong> and the radio stations receive what you look for and listen to; <strong>Amazon</strong> and <strong>alphacephei.com</strong> are asked for a file each.</p>
 
     <h2 id="mailing-list">Mailing list (only if you sign up)</h2>
     <p>On oceanlive.org you can sign up for Ocean Live news: an email when there's a new release or an important fix, a few times a year. Nobody is added without confirming. After you sign up, you get an email with a link, and you are only on the list once you open it and press <strong>Confirm my subscription</strong>.</p>

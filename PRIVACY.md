@@ -38,8 +38,6 @@ data upgrade form, files you send us and the Driftwood report form.
   totals only. See [Driftwood hardware beta](#driftwood-hardware-beta-only-if-you-sign-up).
 * Driftwood, the launcher on the car's center screen, keeps what it reads from the car on the car,
   except what a feature you use has to send: update checks; maps, charger and weather lookups;
-* Driftwood, the launcher on the car's center screen, keeps what it reads from the car on the car,
-  except what a feature you use has to send: update checks; maps, charger and weather lookups;
   lyrics, cover art and internet radio; the speech model download; the voice copilot, which is told
   things like the battery level or your recent trips when your question needs them, and the text of
   spoken replies while the natural voice is on; trips and files you send to the car from your phone;
@@ -48,8 +46,6 @@ data upgrade form, files you send us and the Driftwood report form.
   [Driftwood](#driftwood-the-car-screen-launcher).
 * The parts shop and the car data upgrade form keep what you fill in, so your order can be shipped
   or your upgrade arranged. See [Parts shop and car data
-  upgrades](#parts-shop-and-car-data-upgrades-only-if-you-use-them).
-  your order can be shipped or your upgrade arranged. See [Parts shop and car data
   upgrades](#parts-shop-and-car-data-upgrades-only-if-you-use-them).
 * A Driftwood report sent on oceanlive.org/driftwood/report goes privately to the Ocean Live team only
   (stored, and emailed with its photos), and is deleted after 12 months. See

@@ -165,7 +165,7 @@ write({
   title: "Report a Driftwood problem or idea · Ocean Live",
   description: "Tell the Ocean Live team about a problem, an idea or a question about Driftwood, the launcher on the Fisker Ocean's centre screen. Reports are private.",
   canonical: "https://oceanlive.org/driftwood/report",
-  scripts: '<script type="module" src="/js/nova-report.js"></script>',
+  scripts: '<script type="module" src="/js/nova-report.js?v=2"></script>',
   body: docPage(docHero("Driftwood", "Report a Driftwood problem or idea", "Something not working, an idea, or a question about Driftwood on your Ocean's screen? Tell us here."), `
     ${crumbs([["/", "Home"], ["/driftwood-guide", "Driftwood guide"], [null, "Report a problem or idea"]])}
     <div class="summary-box" id="privacy-note">
