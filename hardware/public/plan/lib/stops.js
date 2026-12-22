@@ -12,7 +12,18 @@ export function keyOf(c) {
   return `${Number(c?.lat).toFixed(5)},${Number(c?.lon).toFixed(5)}`;
 }
 
-const kmOf = (c) => (typeof c.km_from_start === "number" && Number.isFinite(c.km_from_start) ? c.km_from_start : Infinity);
+// A stop's list_km: its km on the route the charger list was made for. Once the route goes through the owner's stops
+// their km_from_start grows by the detours, while the list keeps the first route's, so only list_km compares with it.
+const kmOf = (c) => [c.list_km, c.km_from_start].find((x) => typeof x === "number" && Number.isFinite(x)) ?? Infinity;
+
+/**
+ * The server's stops with their list_km. chargers: the list shown. before: the stops as they were sent, when the list
+ * is older than this answer (leave it out when both came together).
+ */
+export function withListKm(stops, chargers, before = null) {
+  const at = (list, s) => list.find((c) => keyOf(c) === keyOf(s));
+  return stops.map((s) => ({ ...s, list_km: at(chargers, s)?.km_from_start ?? (before ? at(before, s)?.list_km : null) ?? s.km_from_start ?? null }));
+}
 
 /** Stops sorted in driving order (km from the start; ones without a km keep their order at the end). */
 export function inOrder(stops) {
@@ -34,6 +45,7 @@ export function asStop(c) {
     lon: Number(c.lon),
     kw: typeof c.kw === "number" && c.kw > 0 ? c.kw : typeof c.planned_kw === "number" && c.planned_kw > 0 ? c.planned_kw : null,
     km_from_start: typeof c.km_from_start === "number" ? c.km_from_start : null,
+    list_km: typeof c.km_from_start === "number" ? c.km_from_start : null,
     est_arrive_pct: null,
     est_charge_to_pct: null,
     est_charge_min: null,

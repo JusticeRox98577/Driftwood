@@ -23,7 +23,7 @@
 import type { Env } from "./env";
 import { sendEmail } from "./mail";
 import * as stripe from "./stripe";
-import { json } from "./util";
+import { bump, json } from "./util";
 
 export interface Item {
   sku: string;
@@ -92,7 +92,11 @@ interface Order {
   paid_at: number | null;
   shipped_at: number | null;
   stock_note: string;
+  /** which emails about the payment went out: RECEIPT | NOTICE */
+  notified: number;
 }
+const RECEIPT = 1, NOTICE = 2;
+const DAY = 24 * 60 * 60 * 1000;
 
 async function stock(db: D1Database): Promise<Map<string, number>> {
   const { results } = await db.prepare("SELECT sku, qty FROM shop_stock").all<{ sku: string; qty: number }>();
@@ -227,63 +231,90 @@ function shippedEmail(o: Order, lines: Line[], tracking: string): { subject: str
   };
 }
 
-function mailOut(env: Env, ctx: ExecutionContext, to: string, m: { subject: string; text: string }, what: string): void {
-  if (!to) return;
-  ctx.waitUntil(sendEmail(env, { label: LABEL, to, ...m }).then((x) => { if (!x.ok) console.error(`${what} not sent`, x.error); }));
-}
-
 /**
- * What a Checkout page's outcome means for its order: paid (only from pending), or expired (a pending
- * order is cancelled). Used by the webhook and by the check when the buyer comes back; safe to run twice.
+ * What a Checkout page's outcome means for its order: paid, or expired (a pending order is cancelled). Used by the
+ * webhook, by the check when the buyer comes back and by the daily job; safe to run twice.
  */
 export async function applySession(env: Env, ctx: ExecutionContext, type: string, s: Record<string, any>, now: number): Promise<void> {
+  const id = await settle(env, type, s, now);
+  if (id) ctx.waitUntil(notify(env, id, now));
+}
+
+/** The database part of applySession: the order's id when it is paid (now or already), so notify() can follow. */
+async function settle(env: Env, type: string, s: Record<string, any>, now: number): Promise<number | null> {
   const meta = (s.metadata ?? {}) as Record<string, string>;
-  if (meta.kind !== "shop") return;
+  if (meta.kind !== "shop") return null;
   const o = await env.DB.prepare("SELECT * FROM shop_orders WHERE id = ?1").bind(Number(meta.order)).first<Order>();
-  if (!o) return;
+  if (!o) return null;
   // only the order's own Checkout page counts
-  if (o.stripe_session && s.id && s.id !== o.stripe_session) return;
+  if (o.stripe_session && s.id && s.id !== o.stripe_session) return null;
 
   if (type === "checkout.session.expired") {
     await env.DB.prepare("UPDATE shop_orders SET status = 'cancelled' WHERE id = ?1 AND status = 'pending'").bind(o.id).run();
-    return;
+    return null;
   }
   const paid = type === "checkout.session.async_payment_succeeded" || (type === "checkout.session.completed" && s.payment_status === "paid");
-  if (!paid) return;
+  if (!paid) return null;
+  if (o.status === "paid") return o.id; // recorded already; an email about it may be missing
+  if (o.status === "shipped") return null;
+  if (o.status === "cancelled" && o.payment_intent) return null; // paid and given back (cleanup)
 
   const ship = shippingOf(s);
   const email = String(s.customer_details?.email ?? s.customer_email ?? "");
   const name = ship?.name || String(s.customer_details?.name ?? "");
   const pi = typeof s.payment_intent === "string" ? s.payment_intent : null;
-  const done = await env.DB.prepare(
-    `UPDATE shop_orders SET status = 'paid', paid_at = ?2, payment_intent = ?3, email = ?4, name = ?5, shipping_address = ?6
-     WHERE id = ?1 AND status = 'pending'`,
-  ).bind(o.id, now, pi, email, name, ship ? JSON.stringify(ship.address) : null).run();
-  if ((done.meta?.changes ?? 0) === 0) return; // already recorded, or cancelled by hand
 
-  // take the parts out of stock, never below 0, and note any that ran short
+  // the parts come out of stock, never below 0, and any that ran short are noted
   const lines = JSON.parse(o.items) as Line[];
   const have = await stock(env.DB);
   const short = lines.filter((l) => (have.get(l.sku) ?? 0) < l.qty)
     .map((l) => `${l.name} (${l.sku}): ordered ${l.qty}, had ${have.get(l.sku) ?? 0}`);
-  await env.DB.batch(lines.map((l) =>
-    env.DB.prepare("UPDATE shop_stock SET qty = MAX(qty - ?2, 0) WHERE sku = ?1").bind(l.sku, l.qty)));
   const amount = Number(s.amount_total ?? o.total_cents);
-  const notes = [...short];
+  const notes = short.length ? [`Stock ran short: ${short.join("; ")}`] : [];
+  // Stripe took the money, so the order counts, whatever happened to it here in the meantime
+  if (o.status === "cancelled") notes.push("This order was cancelled here before Stripe reported the payment.");
   if (amount !== o.total_cents) notes.push(`Stripe says ${dollars(amount)} was paid, but the order comes to ${dollars(o.total_cents)}.`);
-  if (notes.length) await env.DB.prepare("UPDATE shop_orders SET stock_note = ?2 WHERE id = ?1").bind(o.id, notes.join("; ")).run();
+  // one transaction: the stock goes down exactly when the order turns paid, and only once
+  await env.DB.batch([
+    ...lines.map((l) => env.DB.prepare(
+      `UPDATE shop_stock SET qty = MAX(qty - ?2, 0)
+       WHERE sku = ?1 AND EXISTS (SELECT 1 FROM shop_orders WHERE id = ?3 AND status IN ('pending', 'cancelled'))`,
+    ).bind(l.sku, l.qty, o.id)),
+    env.DB.prepare(
+      `UPDATE shop_orders SET status = 'paid', paid_at = ?2, payment_intent = ?3, email = ?4, name = ?5, shipping_address = ?6, stock_note = ?7
+       WHERE id = ?1 AND status IN ('pending', 'cancelled')`,
+    ).bind(o.id, now, pi, email, name, ship ? JSON.stringify(ship.address) : null, notes.join(" ")),
+  ]);
+  return o.id;
+}
 
-  const address = addressLines(ship?.address);
-  const order = { ...o, email, name };
-  mailOut(env, ctx, email, receiptEmail(order, lines, name, address), "parts receipt");
-  mailOut(env, ctx, env.ADMIN_EMAIL, {
-    subject: `New parts order ${o.id}${short.length ? " (stock ran short)" : ""}: ${dollars(o.total_cents)}`,
-    text: `${name || "(no name)"} <${email || "no email"}> paid ${dollars(amount)} through Stripe (${pi ?? "no payment id"}).\n\n` +
+/**
+ * The emails about a paid order: the buyer's receipt and the admin's notice. Which ones went out is kept on the order,
+ * so whatever comes next (a repeated webhook, the daily job) sends only what is missing.
+ */
+async function notify(env: Env, id: number, now: number): Promise<void> {
+  const claim = `shop-notice:${id}`; // one at a time: the webhook and the buyer's own page often arrive together
+  if ((await bump(env.DB, claim, 10 * 60 * 1000, now)) > 1) return;
+  const o = await env.DB.prepare("SELECT * FROM shop_orders WHERE id = ?1").bind(id).first<Order>();
+  if (!o || o.status !== "paid" || !o.paid_at) return;
+  const lines = JSON.parse(o.items) as Line[];
+  const address = o.shipping_address ? addressLines(JSON.parse(o.shipping_address)) : [];
+  const send = async (bit: number, to: string, m: { subject: string; text: string }) => {
+    if (o.notified & bit) return;
+    const r = to ? await sendEmail(env, { label: LABEL, to, ...m }) : { ok: true as const };
+    if (r.ok) await env.DB.prepare("UPDATE shop_orders SET notified = notified | ?2 WHERE id = ?1").bind(id, bit).run();
+    else console.error(`parts order ${id}: email not sent`, r.error);
+  };
+  await send(NOTICE, env.ADMIN_EMAIL, {
+    subject: `New parts order ${id}${o.stock_note.startsWith("Stock ran short") ? " (stock ran short)" : ""}: ${dollars(o.total_cents)}`,
+    text: `${o.name || "(no name)"} <${o.email || "no email"}> paid through Stripe (${o.payment_intent ?? "no payment id"}). The order comes to ${dollars(o.total_cents)}.\n\n` +
       `${itemLines(lines)}\n\nShipping: ${o.shipping_cents ? dollars(o.shipping_cents) : "free"}\n\n` +
-      `Ship to:\n${[name, ...address].join("\n") || "(no address from Stripe: check the payment)"}\n\n` +
-      (notes.length ? `Check this: ${notes.join("; ")}\n\n` : "") +
+      `Ship to:\n${[o.name, ...address].filter(Boolean).join("\n") || "(no address from Stripe: check the payment)"}\n\n` +
+      (o.stock_note ? `Check this: ${o.stock_note}\n\n` : "") +
       `Mark it shipped from the Parts shop section of ${env.SITE_URL}/admin.`,
-  }, "parts order notice");
+  });
+  await send(RECEIPT, o.email, receiptEmail(o, lines, o.name, address));
+  await env.DB.prepare("DELETE FROM counters WHERE key = ?1").bind(claim).run();
 }
 
 const STATUS_LINE: Record<Order["status"], string> = {
@@ -292,6 +323,20 @@ const STATUS_LINE: Record<Order["status"], string> = {
   shipped: "Shipped. It's on its way.",
   cancelled: "This checkout was cancelled. Nothing was charged.",
 };
+
+/**
+ * An old checkout Stripe says was paid may have been refunded there by hand since: then it's no order to ship any more,
+ * and is recorded as cancelled with its payment. True when it was, or when Stripe didn't say (ask again later).
+ */
+async function givenBack(env: Env, o: Order, s: Record<string, any>, now: number): Promise<boolean> {
+  if (now - o.created_at < 2 * DAY || s.payment_status !== "paid" || typeof s.payment_intent !== "string") return false;
+  const back = await stripe.refundedInFull(env, s.payment_intent);
+  if (back) {
+    await env.DB.prepare("UPDATE shop_orders SET status = 'cancelled', payment_intent = ?2, stock_note = 'Paid, and refunded in full in Stripe.' WHERE id = ?1 AND status IN ('pending', 'cancelled')")
+      .bind(o.id, s.payment_intent).run();
+  }
+  return back !== false;
+}
 
 /**
  * GET /api/shop/order?id=&session=: the buyer back from Stripe. Only with the order's own Checkout page
@@ -304,16 +349,17 @@ export async function order(env: Env, ctx: ExecutionContext, url: URL, now: numb
   if (!Number.isInteger(id) || id < 1 || !/^cs_(test|live)_[A-Za-z0-9]+$/.test(session)) return notFound();
   let o = await env.DB.prepare("SELECT * FROM shop_orders WHERE id = ?1").bind(id).first<Order>();
   if (!o || !o.stripe_session || o.stripe_session !== session) return notFound();
-  if (o.status === "pending" && stripe.stripeOn(env)) {
+  if ((o.status === "pending" || o.status === "cancelled") && stripe.stripeOn(env)) {
     const s = await stripe.session(env, session);
     if (s.ok && s.data.metadata?.kind === "shop" && String(s.data.metadata?.order) === String(id)) {
-      if (s.data.status === "complete") await applySession(env, ctx, "checkout.session.completed", { ...s.data, id: session }, now);
-      else if (s.data.status === "expired") await applySession(env, ctx, "checkout.session.expired", { ...s.data, id: session }, now);
+      if (s.data.status === "complete") {
+        if (!(await givenBack(env, o, s.data, now))) await applySession(env, ctx, "checkout.session.completed", { ...s.data, id: session }, now);
+      } else if (s.data.status === "expired") await applySession(env, ctx, "checkout.session.expired", { ...s.data, id: session }, now);
       o = (await env.DB.prepare("SELECT * FROM shop_orders WHERE id = ?1").bind(id).first<Order>()) ?? o;
     }
   }
   return json({
-    id: o.id, status: o.status, line: STATUS_LINE[o.status],
+    id: o.id, status: o.status, line: o.status === "cancelled" && o.payment_intent ? "This order was refunded." : STATUS_LINE[o.status],
     items: JSON.parse(o.items) as Line[],
     subtotal: o.subtotal_cents, shipping: o.shipping_cents, total: o.total_cents,
     tracking: o.status === "shipped" ? o.tracking : "", shippedAt: o.shipped_at,
@@ -325,7 +371,10 @@ export async function order(env: Env, ctx: ExecutionContext, url: URL, now: numb
 /** GET /api/admin/shop */
 export async function adminList(env: Env): Promise<Response> {
   const have = await stock(env.DB);
-  const { results } = await env.DB.prepare("SELECT * FROM shop_orders ORDER BY id DESC LIMIT 300").all<Order>();
+  // every order that still has to be shipped, however old, and the newest 300 of the rest
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM shop_orders WHERE status = 'paid' OR id IN (SELECT id FROM shop_orders ORDER BY id DESC LIMIT 300) ORDER BY id DESC",
+  ).all<Order>();
   return json({
     stripe: stripe.stripeOn(env),
     items: CATALOG.map((i) => ({ sku: i.sku, name: i.name, price: i.price, max: i.max, orderable: i.orderable, stock: have.get(i.sku) ?? 0 })),
@@ -361,7 +410,32 @@ export async function ship(env: Env, body: Record<string, unknown>, now: number)
   return json({ ok: true, emailed: r.ok });
 }
 
-/** Daily: a checkout left pending for two days (its expired event never came) is cancelled. */
+/**
+ * Daily: a checkout left pending for two days (its event never came) is settled the way Stripe says it went, emails
+ * about paid orders that didn't go out are tried again for a few days, and checkouts nobody paid go after 30 days.
+ */
 export async function cleanup(env: Env, now: number): Promise<void> {
-  await env.DB.prepare("UPDATE shop_orders SET status = 'cancelled' WHERE status = 'pending' AND created_at < ?1").bind(now - 2 * 24 * 60 * 60 * 1000).run();
+  const { results: pending } = await env.DB.prepare(
+    "SELECT * FROM shop_orders WHERE status = 'pending' AND created_at < ?1 ORDER BY id LIMIT 100",
+  ).bind(now - 2 * DAY).all<Order>();
+  for (const o of pending) {
+    if (o.stripe_session) {
+      if (!stripe.stripeOn(env)) break; // nobody to ask: they wait
+      const s = await stripe.session(env, o.stripe_session);
+      if (s.ok && s.data.status === "complete") {
+        if (await givenBack(env, o, s.data, now)) continue; // no answer: tomorrow again
+        const id = await settle(env, "checkout.session.completed", { ...s.data, id: o.stripe_session }, now);
+        if (id) await notify(env, id, now);
+        continue;
+      }
+      // still open (they end after an hour), or no answer from Stripe: tomorrow again. One it doesn't know is over.
+      if (s.ok ? s.data.status !== "expired" : s.status !== 404) continue;
+    }
+    await env.DB.prepare("UPDATE shop_orders SET status = 'cancelled' WHERE id = ?1 AND status = 'pending'").bind(o.id).run();
+  }
+  const { results: silent } = await env.DB.prepare(
+    "SELECT id FROM shop_orders WHERE status = 'paid' AND notified != ?1 AND paid_at > ?2 LIMIT 50",
+  ).bind(RECEIPT | NOTICE, now - 4 * DAY).all<{ id: number }>();
+  for (const o of silent) await notify(env, o.id, now);
+  await env.DB.prepare("DELETE FROM shop_orders WHERE status = 'cancelled' AND payment_intent IS NULL AND created_at < ?1").bind(now - 30 * DAY).run();
 }

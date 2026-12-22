@@ -328,6 +328,8 @@ fun TripPlanScreen(onBack: () -> Unit) {
     fun send() {
         val to = p.destination ?: return
         val r = p.result ?: return
+        // a long trip's suggestion can have more stops than a trip holds: never send only the first ones
+        if (p.stops.size > TripPlan.MAX_STOPS) { p.message = refusedText(strings, TripPlan.Why.TooMany); return }
         val trip = TripPlan.buildTrip(p.origin, to, r.profileUsed, p.stops, p.startSoc, p.reserve, r.routeKm, r.routeMin)
         val editing = p.sent
         p.sending = true

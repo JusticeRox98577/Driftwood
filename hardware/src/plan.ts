@@ -197,6 +197,7 @@ export function planHtml(nonce: string): string {
 </main>
 <footer class="foot">
   <button type="button" class="link" id="units"></button>
+  <a class="link" href="https://oceanlive.org/privacy#driftwood" target="_blank" rel="noopener">Privacy</a>
   <span>Map data © OpenStreetMap contributors</span>
 </footer>
 </body>

@@ -43,7 +43,7 @@ data upgrade form, files you send us and the Driftwood report form.
   trips and files you send to the car from your phone; driver profiles you link to your account;
   ABRP if you set it up; and a Drive check or other diagnostic report if you send one. See
   [Driftwood](#driftwood-the-car-screen-launcher).
-* The parts shop and the car data upgrade form on hardware.oceanlive.org keep what you fill in, so
+* The parts shop and the car data upgrade form keep what you fill in, so
   your order can be shipped or your upgrade arranged. See [Parts shop and car data
   upgrades](#parts-shop-and-car-data-upgrades-only-if-you-use-them).
 * A Driftwood report sent on oceanlive.org/driftwood/report goes privately to the Ocean Live team only
@@ -279,12 +279,12 @@ Ocean Live and go to Settings, Account, Delete account. This deletes, straight a
 account, its sign-in methods, all its sessions (every device is signed out), the logged
 questions linked to it and your reports about them, any personal question limit set for it,
 what you shared in "Any questions?" that has not been approved, your app feedback, your roadmap
-votes, your Driftwood driver profiles and voice copilot log (approved notes stay, with nothing linking them to you; see [Sharing what you
-know](#sharing-what-you-know)), and its balance, ledger and badges (unused credit is lost; only
-the hashed store reference of a claimed reward stays, see Balance and rewards). Car data read by the
-phone app or by Driftwood is not affected: it stays on your phone or car. Trips you sent to your car
-are not deleted at the same moment: delete them yourself first, or they go within 30 days (see
-[Plan a trip](#plan-a-trip-only-if-you-use-it)). What a Driftwood Harbor or Buoy sent, and the Security
+votes, your Driftwood driver profiles and voice copilot log, the trips you sent to your car (if the
+trip server can't be reached at that moment, they go by themselves within 30 days; approved notes
+stay, with nothing linking them to you; see [Sharing what you know](#sharing-what-you-know)), and
+its balance, ledger and badges (unused credit is lost; only the hashed store reference of a claimed
+reward stays, see Balance and rewards). Car data read by the phone app or by Driftwood is not
+affected: it stays on your phone or car. What a Driftwood Harbor or Buoy sent, and the Security
 Access log, are not part of the account either (see their sections). An email-code entry for your address (see Email codes) is removed too. The
 short-lived counters above expire on their own within about a day. You can also delete it on
 the account website (below). See https://oceanlive.org/delete-account.
@@ -422,18 +422,19 @@ with the position rounded to about 1 km and the name of the town or region.
 
 **When you send a trip.** The server keeps its name, the start, destination and stops (their names
 and exact positions), the charge you start with and want to keep, the distance and time, and
-whether a car has picked it up, started it or finished it. It is stored under a one-way hash of
+whether a car has picked it up, started it or finished it. If the web page starts from "My
+location", that position is used to work out the route and isn't stored with the trip. It is stored under a one-way hash of
 your account ID, in a Cloudflare D1 database that only the developer can read. Only your 5 newest
 trips are kept, and none longer than 30 days.
 
 **Deleting a trip.** Delete it in the list of recent trips in the app or on the page; that removes
-it straight away. Deleting your Ocean Live account doesn't yet remove trips at the same moment:
-they go at the latest 30 days after you sent them. Delete them first if you want them gone now, or
-email justice@oceanlive.org.
+it straight away. Deleting your Ocean Live account deletes them all; if the trip server can't be
+reached at that moment, they go by themselves at the latest 30 days after you sent them.
 
 **The map.** On iPhone the map comes from Apple Maps. On Android and on the web page it comes from
 Ocean Live's own server, or from OpenFreeMap where Ocean Live has no map; whoever sends the map
-sees your IP address and which area you look at.
+sees your IP address and which area you look at. The lettering and icons of Ocean Live's own map
+come from protomaps.github.io (GitHub), which sees your IP address but not the area.
 
 The web page signs you in with an emailed code (or with Google, when it's offered there; then the
 page loads Google's sign-in button from Google) and sets one strictly necessary cookie that keeps
@@ -473,15 +474,17 @@ They report to hardware.oceanlive.org by themselves, also when the app is closed
 * **Remote commands:** what you sent (such as lock, unlock or climate), when, and what the car
   answered.
 
-How long: check-ins and commands are deleted after 30 days, and pairing codes about a day after they
-expire. The box's last check-in, with the car's last position for a Harbor, has no end date: it is
-kept until the next check-in replaces it or you ask for it to be deleted. A paired phone's key and
-name are kept until another phone takes its place or you ask for them to be deleted.
+How long: the history of check-ins (positions, speed, voltage) and the commands are deleted after 30
+days, and pairing codes about a day after they expire. A Harbor's last position is deleted when the
+box hasn't checked in for 30 days. The box's other last readings are kept while you have it. A
+paired phone's key and name are kept until you unpair all phones in the car, another phone takes its
+place, or you ask for them to be deleted.
 
 Who can see it: the phones paired with the box, in the app, and the developer. **Cloudflare** runs
 the server and its database. It is never sold or shared.
 
-To have everything about a box deleted, or a phone you no longer have, email justice@oceanlive.org
+To have everything about a box deleted, for example when you sell it or send it back, or a phone you
+no longer have, email justice@oceanlive.org
 with the device ID the app shows. Deleting your Ocean Live account doesn't do this, because a box is
 not linked to an account.
 
@@ -527,7 +530,8 @@ OpenStreetMap's Nominatim (places and addresses), Overpass servers with OpenStre
 Open Charge Map (chargers) and Open-Meteo (weather and elevation). Those services see the server,
 not your car. Positions are rounded before they are sent on: to about 1 km for weather and
 business searches, to about 11 m for routes, elevation along a route and address lookups; chargers
-along a route are looked up by map square, and at Open Charge Map by the line of the route. The
+along a route are looked up by map square, and at Open Charge Map by points along the route rounded
+to about 1 km. The
 map server keeps no log of what you look up. It keeps answers for a while (up to 7 days) without
 anything about who asked, and its abuse counters hold only hashes. The only positions it stores
 for you are those of [trips you send from your phone](#plan-a-trip-only-if-you-use-it).
@@ -550,7 +554,8 @@ CoastPlay when its build comes from its maintainer's own site (fiskercharm.com).
 
 **The map itself** comes from Ocean Live's server, or from OpenFreeMap (tiles.openfreemap.org)
 where Ocean Live has no map or its server can't be reached. Whoever sends it sees the car's IP
-address and which area is shown.
+address and which area is shown. The lettering and icons of Ocean Live's own map come from
+protomaps.github.io (GitHub), which sees the car's IP address but not the area.
 
 **Business searches.** A search for a business name can also be looked up by Claude (Anthropic)
 with web search, with the position rounded to about 1 km and the name of the town or region. For
@@ -617,9 +622,9 @@ Planner](#a-better-route-planner-optional).
 whether you sent it a trip, and tells it when the trip is picked up, started or finished; see
 [Plan a trip](#plan-a-trip-only-if-you-use-it). With Send to car, a file normally goes straight
 from your phone to the car over Wi-Fi. If you choose the link instead, the file (up to 200 MB) is
-kept in Ocean Live's private storage at Cloudflare until your car has fetched it, and is then
-deleted. A file the car never fetched is deleted once it's a day old, the next time that car opens
-a link or looks for files.
+kept in Ocean Live's private storage at Cloudflare until your car has fetched it, and for 24 hours
+at most. The car fetches it with its Library ID, so anyone who has that ID could fetch it too: only
+share your Library ID with people you trust.
 
 **Drive check reports (only if you send one).** If you tap Send report in Drive check, Driftwood
 sends a technical report to hardware.oceanlive.org, where only the developer can read it: the
@@ -647,8 +652,8 @@ the car asks hardware.oceanlive.org for commands, runs them with the car's own m
 such as logs, settings and the names of apps. Only the developer can send the commands and read the
 answers. Switch it off in Driftwood's Settings, Developer options, at any time.
 
-All of these reports and answers, Drive check too, are kept until the developer deletes them;
-there is no automatic end date yet. To have one deleted, email justice@oceanlive.org with the ID
+All of these reports, Drive check too, are deleted automatically after 180 days, and the answers of
+remote diagnostics after 30 days. To have one deleted sooner, email justice@oceanlive.org with the ID
 shown after it was sent, or the day and time you sent it.
 
 Who processes it: **Cloudflare** runs Ocean Live's servers and stores what is kept there; the map,
@@ -771,7 +776,9 @@ disclosure: the name you type, the signature you draw (as an image), when you si
 version of the disclosure, are kept with your reservation as the record of what you agreed to.
 
 To limit abuse, the server counts reservations and link tries per network for an hour, stored
-only as a hash of the IP address and deleted within a day.
+only as a hash of the IP address and deleted within a day. It also counts how many emails the
+forms on preorder.oceanlive.org and hardware.oceanlive.org sent to an address that day, stored
+only as a hash of the address and deleted within two days.
 
 What everyone can see: how many people have reserved each product, its current price, and each
 batch's build progress. Never who.
@@ -789,8 +796,9 @@ price, **Stripe** handles your payment details (card or bank account) on its own
 Live never sees your card or account number, only that you paid, how much, and Stripe's payment
 reference. The pre-order pages set no cookies.
 
-How long: a reservation you never confirm is deleted after 7 days. Others are kept while your
-order is open, and afterwards for as long as the law requires for business records. Email
+How long: a reservation you never confirm is deleted after 7 days. One you cancel without ever
+having paid is deleted, with its signature, 90 days after you cancel it. Others are kept while
+your order is open, and afterwards for as long as the law requires for business records. Email
 justice@oceanlive.org to have yours deleted, or to ask what is held.
 
 The legal basis in the EU and UK is taking steps at your request before entering into a
@@ -798,10 +806,11 @@ contract, and then performing it.
 
 ## Parts shop and car data upgrades (only if you use them)
 
-**Parts shop.** At hardware.oceanlive.org/parts you can buy cables and other small parts, when
+**Parts shop.** At preorder.oceanlive.org/parts you can buy cables and other small parts, when
 they're in stock. You pay on **Stripe**'s own page, which handles your card; Ocean Live never sees
 your card number. What is stored: your email address, the name and address to ship to, what you
 ordered and paid, Stripe's payment reference, when it was paid and shipped, and the tracking note.
+Only the carrier that delivers the parcel gets your name and address from us.
 
 **Car data upgrades.** At hardware.oceanlive.org/hand-update you can ask for help with setting up
 Driftwood's car data, done remotely with you. What is stored: your name, email address, city or
@@ -811,13 +820,15 @@ or cancelled.
 
 Both are kept in the same Cloudflare D1 database as the beta sign-up, which only the developer can
 read. They are used only to ship your order or to arrange and do the upgrade, and to email you
-about it; never sold or shared, and never used for anything else. The emails are delivered by
-**Resend**, with a copy in the developer's mailbox on the Ocean Live mail server, and the
-developer gets each request by email too. To limit abuse, the server counts checkouts, order
-lookups and upgrade requests per network for an hour and confirmation emails per address for a
-day, stored only as hashes. The pages set no cookies.
+about it; never sold, not shared beyond what is described here, and never used for anything else.
+The emails are delivered by **Resend**, with a copy in the developer's mailbox on the Ocean Live
+mail server for up to 90 days, and the developer gets each order and request by email too, which
+stays in the developer's mailbox until the developer deletes it. To limit abuse, the server counts
+checkouts, order lookups and upgrade requests per network for an hour and emails per address for a
+day, stored only as hashes and deleted within two days. The pages set no cookies.
 
-How long: orders are kept for as long as the law requires for business records. An upgrade request
+How long: an order that was never paid is deleted after 30 days. Paid orders are kept for as long as
+the law requires for business records. An upgrade request
 is kept until the upgrade is done or cancelled and no longer needed to help you with it; there is
 no automatic end date yet. Email justice@oceanlive.org to have yours deleted, or to ask what is
 held.
@@ -829,18 +840,19 @@ and then performing it.
 
 At hardware.oceanlive.org/send you can send the developer large files, such as car logs, videos and
 dumps, up to 50 GB each. What is stored: the file and its name, the name or Discord name you give,
-your note, and when you sent it. Car logs can hold the VIN and where the car has been, so take out
+its size, your note, and when you sent it. Car logs can hold the VIN and where the car has been, so take out
 what you don't want to share first.
 
 Why: to find and fix problems, and to work out how the car behaves. Never sold or shared, and never
-used for anything else. Only the developer can open the files; to work on one, the developer can
-make a link to it that stops working after at most 48 hours.
+used for anything else. Only the developer can open the files, or someone helping who is given a
+link to one that stops working after at most 48 hours.
 
 Who processes it: **Cloudflare** runs the server and stores the files, privately. To limit abuse,
-the server counts files per network for an hour, stored only as a hash of the IP address and deleted
-within a day. The page sets no cookies.
+the server counts files per network for an hour and their size for a day, stored only as a hash of
+the IP address and deleted within two days. The page sets no cookies.
 
-How long: a file is kept until the developer deletes it; there is no automatic end date yet. Email
+How long: a file is kept until the developer deletes it; there is no automatic end date yet. An
+upload you didn't finish is deleted after 7 days. Email
 justice@oceanlive.org to have yours deleted, or to ask what is held.
 
 The legal basis in the EU and UK is your consent, given when you send the file, which you can
@@ -902,6 +914,9 @@ If this policy changes, the new version will be posted here with a new date.
   car's position to ABRP, what is logged, and what is in the diagnostic reports. Copies of automatic
   emails are now deleted after 7 or 90 days (copies made before this change stay until the developer
   deletes them, and so do emails to the developer about a beta answer, a cancellation or a payment).
+Diagnostic reports are deleted after 180 days, answers of remote diagnostics after 30 days, a
+Harbor's last position after 30 days without a check-in, cancelled reservations that were never paid
+after 90 days and unpaid parts orders after 30 days. Deleting your account deletes your trips too.
   Place searches are noted under a hash instead of the account ID. Added "Sign out everywhere", new
   limits against code guessing, and which Google addresses open an existing account.
 * 15 December 2026: added the section on Driftwood, the car-screen launcher (update checks, maps,

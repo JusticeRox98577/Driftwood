@@ -142,13 +142,15 @@ export async function isDevTx(env: Env, uid: string): Promise<boolean> {
 /**
  * A dev TX box's check-in: stores what the board reports (results are accepted unsigned, like the rest of a
  * Light's check-in; someone who knows the uid could only spoil the history shown in /admin) and returns the
- * answer's "tx" block. Call only for a box marked dev TX.
+ * answer's "tx" block. Call only for a box marked dev TX. The counter it reports is believed only up to the highest
+ * one queued here: a made-up higher one would keep every later command from being queued.
  */
 export async function checkinBlock(env: Env, uid: string, b: Record<string, unknown>, nowS: number) {
   const box = await env.DB.prepare("SELECT * FROM dev_tx_boxes WHERE uid = ?1").bind(uid).first<BoxRow>();
   if (!box) return null;
   const tx = (b.tx && typeof b.tx === "object" && !Array.isArray(b.tx) ? b.tx : {}) as Record<string, unknown>;
-  const last = isInt(tx.last, 0, 0xffffffff) ? tx.last : box.last_counter;
+  const queued = await env.DB.prepare("SELECT MAX(counter) AS c FROM tx_commands WHERE uid = ?1").bind(uid).first<{ c: number | null }>();
+  const last = isInt(tx.last, 0, 0xffffffff) ? Math.min(tx.last, Math.max(queued?.c ?? 0, box.last_counter)) : box.last_counter;
   const lkb = isInt(tx.lkb, 0, 0xffffffff) ? tx.lkb : box.live_kb;
   const res = (Array.isArray(tx.res) ? tx.res : [])
     .filter((r): r is number[] => Array.isArray(r) && r.length === 6 && r.every((x) => isInt(x, 0, 0xffffffff)))
@@ -159,10 +161,11 @@ export async function checkinBlock(env: Env, uid: string, b: Record<string, unkn
       .bind(uid, b.txb === 1 ? 1 : 0, last, lkb, nowS),
   ];
   for (const [counter, code, sent, tec, rec, flags] of res) {
-    // the board's result wins, even over a cancel here (it may have acted before it saw the cancel)
+    // the board's result wins, even over a cancel here (it may have acted before it saw the cancel), but only for a
+    // command it was sent
     stmts.push(env.DB.prepare(
       `UPDATE tx_commands SET code = ?3, sent = ?4, tec = ?5, rec = ?6, flags = ?7, result_at = ?8
-       WHERE uid = ?1 AND counter = ?2 AND result_at IS NULL`,
+       WHERE uid = ?1 AND counter = ?2 AND result_at IS NULL AND delivered_at IS NOT NULL`,
     ).bind(uid, counter, code, sent, tec, rec, flags, nowS));
     ack = Math.max(ack, counter);
   }

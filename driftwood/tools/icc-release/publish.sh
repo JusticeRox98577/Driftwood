@@ -7,6 +7,7 @@
 #
 # Needs only RELEASE_KEY (the hardware.oceanlive.org upload key). The signing keys and the owner key are read from
 # the server's private signing store with it (GET /api/admin/signing), so nothing secret lives in this repository.
+# While the server has a separate key for that store (SIGNING_KEY_SHA256), also set SIGNING_KEY to that key.
 #
 #   RELEASE_KEY=<upload key> ./publish.sh "<what changed>" [both|owner|public]
 #
@@ -20,7 +21,7 @@ LABEL="${1:?what changed}"; WHICH="${2:-both}"
 case "$WHICH" in both|owner|public) ;; *) echo "second argument: both, owner or public"; exit 1;; esac
 : "${RELEASE_KEY:?set RELEASE_KEY}"
 : "${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}"
-export -n RELEASE_KEY   # this script's own: Gradle and the other tools never get it
+export -n RELEASE_KEY ${SIGNING_KEY+SIGNING_KEY}   # this script's own: Gradle and the other tools never get them
 API=${NOVA_API:-https://hardware.oceanlive.org}
 HERE="$(cd "$(dirname "$0")/../../android" && pwd)"
 TOOLS="$(cd "$(dirname "$0")" && pwd)"
@@ -36,7 +37,7 @@ PUBLIC_CERT=b291a3d8389cf9b05338a49ce4774bf80caf3141aa91cea52ec63038569c2cdd
 
 # The secret header comes from a pipe, not the command line (other users of the machine can list those).
 get() { curl -fsS --connect-timeout 15 --max-time 120 --retry 3 --retry-connrefused "$@"; }
-key() { get -H @<(printf 'Authorization: Bearer %s' "$RELEASE_KEY") "$API/api/admin/signing?name=$1" -o "$TMP/$1"; }
+key() { get -H @<(printf 'Authorization: Bearer %s' "${SIGNING_KEY:-$RELEASE_KEY}") "$API/api/admin/signing?name=$1" -o "$TMP/$1"; }
 j() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$TMP/nova-icc-release.json" "$1"; }
 mask() { [ "${GITHUB_ACTIONS:-}" != true ] || [ -z "$1" ] || echo "::add-mask::${1//%/%25}"; }   # never shown in a public log
 
@@ -86,8 +87,8 @@ if [ "$WHICH" != owner ]; then
   PUBLIC="${PUBLIC_BUILD_NUMBER:-$(get "$API/api/updates?target=app-icc-public" | next)}"
   [ -n "$PUBLIC" ] || { echo "can't tell the public build number: set PUBLIC_BUILD_NUMBER"; exit 1; }
   number "$PUBLIC"
-  # a wrong RELEASE_KEY stops here, not after the build
-  get -H @<(printf 'Authorization: Bearer %s' "$RELEASE_KEY") "$API/api/admin/signing?name=nova-icc-release.jks" -o /dev/null
+  # a wrong key for the signing store stops here, not after the build
+  get -H @<(printf 'Authorization: Bearer %s' "${SIGNING_KEY:-$RELEASE_KEY}") "$API/api/admin/signing?name=nova-icc-release.jks" -o /dev/null
   rm -rf app/build/outputs/apk/iccPublic
   env -u NOVA_OWNER_KEY -u NOVA_ICC_STORE_FILE -u NOVA_ICC_STORE_PASSWORD -u NOVA_ICC_KEY_ALIAS -u NOVA_ICC_KEY_PASSWORD \
     PUBLIC_BUILD_NUMBER="$PUBLIC" "${G[@]}" :app:assembleIccPublic

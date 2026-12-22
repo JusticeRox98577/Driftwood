@@ -15,6 +15,10 @@ Still missing before a command moves anything:
   needs a push path (e.g. LwM2M / CoAP with the modem's eDRX paging) — later.
 * **Device identity:** check-ins aren't signed by the car yet (anyone who knows a device ID could post
   fake telemetry for it; commands stay safe, they are signed by the phone and checked by the car).
+  Until the firmware signs them (`X-Nova-Sig`, see `hardware/src/box.ts`), **pairing a phone with a SuperNova doesn't
+  work against the server**: `pair/start` needs that signature. Don't register a device key in /admin either: from
+  then on the server refuses every unsigned check-in of that box. The Light pairs with its printed code and isn't
+  affected.
   A modem-held device key comes with the factory provisioning.
 
 One firmware, two builds (fw/nrf):
@@ -91,9 +95,9 @@ same open item as SuperNova), settings from the server (the Light's defaults app
 for the board's device ID; `POST /api/box/claim`), up to four phones.
 
 **Server limit to watch:** every 1NCE SIM reaches the internet through a few shared NAT addresses, and
-hardware.oceanlive.org allows 600 `/api/box/*` requests an hour per address. At the Light's default
-schedule that is roughly 2,000 Lights per address; raise it (or key it by device) before the fleet
-gets near that.
+hardware.oceanlive.org allows 6,000 check-ins an hour per address (900 an hour per box) and 600 other
+`/api/box/*` requests. At the Light's default schedule that is roughly 20,000 Lights per address; raise it
+(in `hardware/src/index.ts`) before the fleet gets near that.
 
 ## What the SuperNova build does
 

@@ -47,6 +47,13 @@ database_name = "ocean-live-ask-log"
 database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
 migrations_dir = "migrations"
 
+# Trips sent to the car are stored by the hardware Worker (hardware/src/trip.ts). Deleting an account asks its `Trips`
+# entrypoint to drop them. Deploy the hardware Worker first: the entrypoint must exist.
+[[services]]
+binding = "TRIPS"
+service = "ocean-live-hardware"
+entrypoint = "Trips"
+
 # Workers AI: speech-to-text for Nova's copilot (POST /copilot/stt, src/stt.ts, Whisper large v3 turbo) and Nova's
 # natural voice (POST /copilot/tts, src/tts.ts, Deepgram Aura 2).
 # Workers AI has no local simulator: `wrangler dev` always uses the real one (and is billed); tests mock it.

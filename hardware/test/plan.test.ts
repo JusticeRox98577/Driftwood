@@ -7,9 +7,9 @@ import { MAPLIBRE, planCsp, planHtml } from "../src/plan";
 import { validateTrip } from "../src/trip";
 import { decode, encode } from "../public/plan/lib/polyline6.js";
 import * as fmt from "../public/plan/lib/format.js";
-import { MAX_STOPS, addStop, chargerRows, inOrder, keyOf, removeStop, sameStops, stopNumber, swapStop } from "../public/plan/lib/stops.js";
-import { buildTrip, etag, stateFromSaved, suggestBody, tripName } from "../public/plan/lib/trip.js";
-import { createApi, errorText } from "../public/plan/lib/api.js";
+import { MAX_STOPS, addStop, chargerRows, inOrder, keyOf, removeStop, sameStops, stopNumber, swapStop, withListKm } from "../public/plan/lib/stops.js";
+import { buildTrip, etag, inputsKey, stateFromSaved, suggestBody, tripName } from "../public/plan/lib/trip.js";
+import { createApi, errorText, retryDelay } from "../public/plan/lib/api.js";
 import { bounds, chargerPoints, endPoints, routeLine } from "../public/plan/lib/geo.js";
 import planJs from "../public/plan/plan.js?raw";
 import apiJs from "../public/plan/lib/api.js?raw";
@@ -232,6 +232,17 @@ describe("stops", () => {
     expect(sameStops(s, [...s])).toBe(true);
     expect(sameStops(s, removeStop(s, 0))).toBe(false);
   });
+  it("keeps the driving order after the route went through the owner's stops (their km is then another route's)", () => {
+    const list = [ch(1, 100), ch(2, 103), ch(3, 250)];
+    const first = addStop([], list[0]).stops;
+    // the re-plan measures the same stop at km 108, the charger list keeps the first route's km
+    const again = withListKm([{ ...first[0], km_from_start: 108 }], list, first);
+    expect(again[0]).toMatchObject({ km_from_start: 108, list_km: 100 });
+    expect(addStop(again, list[1]).stops.map((x: any) => x.charger_id)).toEqual(["node/1", "node/2"]);
+    // not in the list (thinned out): the km it had there before; no list yet: the answer's own
+    expect(withListKm([{ ...first[0], km_from_start: 108 }], [list[2]], first)[0].list_km).toBe(100);
+    expect(withListKm([{ ...first[0], km_from_start: 108 }], [])[0].list_km).toBe(108);
+  });
   it("keys chargers without an id by position, and keeps km-less ones last", () => {
     expect(keyOf({ lat: 46.1, lon: -117.2 })).toBe("46.10000,-117.20000");
     expect(inOrder([{ name: "a" }, ch(1, 10), { name: "b" }] as any[]).map((x: any) => x.name)).toEqual(["C1", "a", "b"]);
@@ -288,6 +299,37 @@ describe("api", () => {
   });
 });
 
+describe("api timeouts and odd answers", () => {
+  const hang = (_url: string, init: any) => new Promise<Response>((_ok, no) => init.signal.addEventListener("abort", () => no(new Error("aborted"))));
+
+  it("gives up on a call that never answers, or that the page dropped", async () => {
+    const api = createApi(hang);
+    expect(await api.call("GET", "/x", { timeout: 20 })).toMatchObject({ ok: false, status: 0 });
+    const stop = new AbortController();
+    const asked = api.suggest({}, stop.signal);
+    stop.abort();
+    expect(await asked).toMatchObject({ ok: false, status: 0 });
+  });
+
+  it("isn't ok when a 200 has no JSON (a Wi-Fi sign-in page)", async () => {
+    const api = createApi(async () => new Response("<html>Sign in</html>", { headers: { "Content-Type": "text/html" } }));
+    const r = await api.search("Othello", null);
+    expect(r).toMatchObject({ ok: false, status: 200, body: null });
+    expect(errorText(r.status, r.body)).toContain("Wi-Fi");
+    expect((await createApi(async () => new Response(null, { status: 204 })).trips()).ok).toBe(true);
+  });
+
+  it("asks for the map near the destination, to a degree, and backs off when a check fails", async () => {
+    const urls: string[] = [];
+    const api = createApi(async (u: string) => { urls.push(u); return new Response("{}", { status: 503, headers: { "Retry-After": "90" } }); });
+    expect((await api.tiles({ lat: 46.83, lon: -119.17 })).retryAfter).toBe(90);
+    await api.tiles(null);
+    expect(urls).toEqual(["/api/maps/tiles?near=47,-119", "/api/maps/tiles"]);
+    expect([1, 2, 3, 9].map((n) => retryDelay(n))).toEqual([10_000, 30_000, 60_000, 60_000]);
+    expect(retryDelay(1, 90)).toBe(90_000);
+  });
+});
+
 describe("trip builder", () => {
   const state = {
     origin: { name: "Pullman, Whitman County, WA", lat: 46.73, lon: -117.18 },
@@ -319,6 +361,28 @@ describe("trip builder", () => {
     expect(back.profile).toBe("fastest");
     expect(back.stops).toHaveLength(2);
     expect(etag("AAAAAAAAAAAAAAAAAAAAAA", 3)).toBe('"AAAAAAAAAAAAAAAAAAAAAA.3"');
+  });
+
+  it("saves a start from the phone's own location as no fixed start", () => {
+    const mine = { ...state, origin: { name: "My location", lat: 46.73, lon: -117.18, mine: true } };
+    const t = buildTrip(mine, result);
+    expect(t).toMatchObject({ origin: null, name: "To Othello" });
+    expect(stateFromSaved({ id: "AAAAAAAAAAAAAAAAAAAAAA", version: 1, trip: t }).origin).toBeNull();
+  });
+
+  it("never drops stops: more than a trip holds are refused by the server instead", () => {
+    const many = { ...state, stops: Array.from({ length: 7 }, (_, i) => ({ ...state.stops[0], charger_id: `node/${i}`, km_from_start: i })) };
+    const t = buildTrip(many, result);
+    expect(t.stops).toHaveLength(7);
+    expect(validateTrip(t)).toEqual({ error: "A trip has at most 5 charging stops." });
+  });
+
+  it("knows what a plan was made for", () => {
+    const key = inputsKey(state);
+    expect(inputsKey({ ...state, stops: [] })).toBe(key);
+    for (const change of [{ startSoc: 60 }, { reserve: 20 }, { profile: "fastest" }, { origin: null }, { destination: { ...state.destination, lat: 47 } }]) {
+      expect(inputsKey({ ...state, ...change })).not.toBe(key);
+    }
   });
 
   it("asks the suggester for suggestions or for a route through the owner's stops", () => {
@@ -415,7 +479,7 @@ describe("planning on the page, end to end", () => {
     expect(changed.body.trip.trip.stops).toEqual([]);
     const stale = await fromPage(`/api/maps/trip/${id}`, "PUT", buildTrip(back, null), { "If-Match": etag(id, version) });
     expect(stale.status).toBe(409);
-    expect(errorText(409, stale.body)).toContain("changed somewhere else");
+    expect(errorText(409, stale.body)).toContain("edited somewhere else");
     expect((await fromPage(`/api/maps/trip/${id}`, "DELETE")).status).toBe(200);
   });
 });

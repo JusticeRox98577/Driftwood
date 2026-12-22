@@ -158,7 +158,7 @@
       </header>
       <details class="card fold">
         <summary>Make a box code for a Driftwood Buoy</summary>
-        <p class="muted small">The code to print and put inside the box: the owner types it in the Ocean Live app to pair their phone (up to four phones). Shown once; making a new one stops the old one working (e.g. a resold box). The device ID is what <code>nova id</code> prints on the board.</p>
+        <p class="muted small">The code to print and put inside the box: the owner types it in the Ocean Live app to pair their phone (up to four phones). Shown once; making a new one stops the old one working and removes the phones paired with it (e.g. a resold box). The device ID is what <code>nova id</code> prints on the board.</p>
         <div class="row">
           <input class="input" id="code-uid" placeholder="Device ID, 24 hex digits" aria-label="Device ID" autocomplete="off" spellcheck="false">
           <button class="btn btn-primary btn-small" type="button" id="code-make">Make the code</button>
@@ -168,7 +168,7 @@
       </details>
       <details class="card fold">
         <summary>Register a Driftwood Harbor's device key</summary>
-        <p class="muted small">The box's device key (Ed25519 public key, 64 hex digits), from when the box is made. The car screen signs with it to start pairing a phone, and the nRF9151 signs its check-ins: knowing the device ID alone isn't enough. A box without one can't pair phones.</p>
+        <p class="muted small">The box's device key (Ed25519 public key, 64 hex digits), from when the box is made. The car screen signs with it to start pairing a phone, and the nRF9151 signs its check-ins: knowing the device ID alone isn't enough. A box without one can't pair phones. No released firmware signs its check-ins yet, so don't register a key for a box already in use: its check-ins would be refused.</p>
         <div class="row">
           <input class="input" id="key-uid" placeholder="Device ID, 24 hex digits" aria-label="Device ID" autocomplete="off" spellcheck="false">
           <input class="input" id="key-pub" placeholder="Device key, 64 hex digits" aria-label="Device key" autocomplete="off" spellcheck="false">

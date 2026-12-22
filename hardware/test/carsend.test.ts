@@ -1,7 +1,7 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import worker from "../src/index";
-import { KEEP_MS, isStale, MAX_FILE, PART, SINGLE_MAX, SLOT_MS, newToken, ownsKey, partsFor, slotAllows, uploadPage } from "../src/carsend";
+import { cleanup, KEEP_MS, isStale, MAX_FILE, PART, SINGLE_MAX, SLOT_MS, newToken, ownsKey, partsFor, slotAllows, uploadPage } from "../src/carsend";
 
 const ORIGIN = "https://hardware.oceanlive.org";
 const CAR = "0123456789abcdef0123456789abcdef";
@@ -173,6 +173,73 @@ describe("car send: endpoints", () => {
     await env.RELEASES!.put(old, "old");
     const list = (await (await call(`/api/car/send/pending?id=${CAR}`)).json()) as any;
     expect(list.files.map((f: any) => f.key)).toContain(old);   // fresh: kept
+  });
+
+  it("lets the phone give up an upload and send again with the same link", async () => {
+    const s = await slot();
+    const json = { "Content-Type": "application/json" };
+    const start = () => call(`/api/car/send/up/${s.token}/start`, { method: "POST", headers: json, body: JSON.stringify({ name: "a.apk", size: 5 }) });
+    expect((await start()).status).toBe(200);
+    const page = await call(`/send-to-car/${s.token}`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain("didn't finish");
+    expect((await call(`/api/car/send/up/${s.token}/finish`, { method: "POST", headers: json, body: JSON.stringify({ parts: [{ part: 1, etag: "x" }] }) })).status).toBe(409);
+    expect((await call(`/api/car/send/up/${s.token}/abort`, { method: "POST", headers: json, body: "{}" })).status).toBe(200);
+    // also one whose single-request upload never got to its end
+    const rec = (await (await env.RELEASES!.get(`car-send-slot/${s.token}`))!.json()) as any;
+    expect(rec.state).toBe("open");
+    await env.RELEASES!.put(`car-send-slot/${s.token}`, JSON.stringify({ ...rec, state: "uploading", attempt: "x", key: `car-send/${CAR}/${s.token}/b.jpg` }));
+    expect((await send(s.token, "x")).status).toBe(410);
+    await call(`/api/car/send/up/${s.token}/abort`, { method: "POST", headers: json, body: "{}" });
+    expect((await start()).status).toBe(200);
+    const part = (await (await call(`/api/car/send/up/${s.token}/part?n=1`, { method: "PUT", body: "hello" })).json()) as any;
+    const finish = () => call(`/api/car/send/up/${s.token}/finish`, { method: "POST", headers: json, body: JSON.stringify({ parts: [{ part: 1, etag: part.etag }] }) });
+    expect((await finish()).status).toBe(200);
+    expect((await finish()).status).toBe(200); // the answer got lost: the same one again
+    // giving up afterwards changes nothing
+    await call(`/api/car/send/up/${s.token}/abort`, { method: "POST", headers: json, body: "{}" });
+    expect((await call(`/send-to-car/${s.token}`)).status).toBe(410);
+  });
+
+  it("resumes a car's download", async () => {
+    const s = await slot();
+    await send(s.token, "hello car", "r.txt");
+    const at = `/api/car/send/file?id=${CAR}&key=${encodeURIComponent(`car-send/${CAR}/${s.token}/r.txt`)}`;
+    const whole = await call(at);
+    const etag = whole.headers.get("ETag")!;
+    expect(await whole.text()).toBe("hello car");
+    const rest = await call(at, { headers: { Range: "bytes=6-", "If-Range": etag } });
+    expect(rest.status).toBe(206);
+    expect(rest.headers.get("Content-Range")).toBe("bytes 6-8/9");
+    expect(await rest.text()).toBe("car");
+    // a file that changed since starts over
+    expect((await call(at, { headers: { Range: "bytes=6-", "If-Range": '"other"' } })).status).toBe(200);
+    expect((await call(at, { headers: { Range: "bytes=9-" } })).status).toBe(416);
+  });
+
+  it("deletes every car's old files and slots daily, and ends unfinished uploads", async () => {
+    const s = await slot(OTHER);
+    await call(`/api/car/send/up/${s.token}/start`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "a.apk", size: 5 }) });
+    const t = await slot(CAR);
+    await send(t.token, "hello");
+    const left = async (prefix: string) => (await env.RELEASES!.list({ prefix })).objects.length;
+    await cleanup(env as any, Date.now() + 60 * 60 * 1000);
+    expect(await left(`car-send-slot/${s.token}`)).toBe(1);
+    await cleanup(env as any, Date.now() + 3 * 60 * 60 * 1000);
+    expect([await left("car-send-slot/"), await left(`car-send/${CAR}/${t.token}/`)]).toEqual([0, 1]);
+    await cleanup(env as any, Date.now() + KEEP_MS + 60_000);
+    expect(await left("car-send/")).toBe(0);
+  });
+
+  it("limits slots and requests per network", async () => {
+    const from = (path: string, init: RequestInit = {}) => call(path, { ...init, headers: { "CF-Connecting-IP": "203.0.113.44" } });
+    const id = (i: number) => String(i).padStart(32, "a");
+    for (let i = 0; i < 20; i++) expect((await from(`/api/car/send/slot?id=${id(i)}`, { method: "POST" })).status).toBe(200);
+    expect((await from(`/api/car/send/slot?id=${id(20)}`, { method: "POST" })).status).toBe(429);
+    expect((await call(`/api/car/send/slot?id=${id(20)}`, { method: "POST" })).status).toBe(200);
+    await from(`/api/car/send/pending?id=${CAR}`);
+    await env.DB.prepare("UPDATE counters SET count = 240 WHERE key LIKE 'carsend-req:%'").run();
+    expect((await from(`/api/car/send/pending?id=${CAR}`)).status).toBe(429);
   });
 
   it("rate-limits slots per car", async () => {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the Nova store catalog (src/appstore.ts) from F-Droid's index.
 
-Keeps the newest version of each app that installs on the Ocean's ICC: Android 8.1 (API 27) and an
+Keeps the newest stable version of each app that installs on the Ocean's ICC: Android 8.1 (API 27) and an
 x86_64 processor, so the APK must have no native code or include x86_64/x86. One short record per app;
 the car downloads the whole list once (about 1 MB) and searches it locally.
 
@@ -26,7 +26,7 @@ def main(src, dst):
     d = json.load(open(src, encoding="utf-8"))
     apps = []
     for pkg, p in d["packages"].items():
-        best = None
+        best, best_rank = None, None
         for v in p.get("versions", {}).values():
             m = v["manifest"]
             if m.get("usesSdk", {}).get("minSdkVersion", 1) > API:
@@ -34,8 +34,10 @@ def main(src, dst):
             abis = m.get("nativecode")
             if abis and not (ABIS & set(abis)):
                 continue
-            if best is None or m["versionCode"] > best["manifest"]["versionCode"]:
-                best = v
+            # a version with release channels is a beta (or similar): only when no stable one fits this car
+            rank = (not v.get("releaseChannels"), m["versionCode"])
+            if best is None or rank > best_rank:
+                best, best_rank = v, rank
         if best is None:
             continue
         md, m = p["metadata"], best["manifest"]

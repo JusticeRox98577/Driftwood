@@ -47,12 +47,19 @@ export function suggestBody(state, withStops, includeChargers = !withStops) {
   return body;
 }
 
+/** The inputs a plan is made for, as one string: a result only fits the page while this is still the same. */
+export function inputsKey(state) {
+  const at = (p) => (p ? [p.lat, p.lon] : null);
+  return JSON.stringify([at(state.origin), at(state.destination), state.profile, state.startSoc, state.reserve]);
+}
+
 /**
  * Trip JSON v1 from the page's state and the last suggester answer (result). The car works out the charge-to % on
- * its own; the est_* numbers are only the server's estimate, kept for showing.
+ * its own; the est_* numbers are only the server's estimate, kept for showing. A start from the phone's own location is
+ * saved as null (from wherever the car is), so it isn't an old fixed place when the trip is opened again.
  */
 export function buildTrip(state, result) {
-  const stops = inOrder(state.stops).slice(0, 5).map((s, i) => ({
+  const stops = inOrder(state.stops).map((s, i) => ({
     name: cleanName(s.name, `Stop ${i + 1}`),
     lat: Number(s.lat),
     lon: Number(s.lon),
@@ -68,7 +75,7 @@ export function buildTrip(state, result) {
   return {
     v: 1,
     name: tripName(state.origin, state.destination),
-    origin: state.origin ? place(state.origin, "Start") : null,
+    origin: state.origin && !state.origin.mine ? place(state.origin, "Start") : null,
     destination: place(state.destination, "Destination"),
     profile,
     stops,

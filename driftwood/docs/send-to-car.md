@@ -44,8 +44,9 @@ after the screen closes), downloads it into Downloads, and deletes it from the s
 remembers the file and only retries the delete (it is never saved twice); a file over 200 MB is deleted without being
 downloaded. The link disappears from the screen once its file has arrived or its 30 minutes are up.
 
-Any Driftwood car can ask for slots (its id is 128 random bits made on the car; slots are limited per car and for all cars together); a car can only list,
-download and delete files under its own ID; slot creation is limited to 12 per car per hour.
+Any Driftwood car can ask for slots (its ID is 128 random bits made on the car); a car can only list, download and
+delete files under its own ID. Slot creation is limited to 12 per car, 20 per network and 300 for all cars together
+per hour, and every network to 240 requests a minute.
 
 ## Saving, opening, installing
 
@@ -67,4 +68,6 @@ download and delete files under its own ID; slot creation is limited to 12 per c
   Ocean Live.
 - **Through the internet:** the file is stored briefly in Ocean Live's Cloudflare R2 bucket
   (`car-send/<car id>/<token>/<name>`), only until the car has downloaded it, and deleted at the latest after
-  24 hours. Nobody but your car can list or download it, and the upload link works for one file only.
+  24 hours. The upload link works for one file only. The car lists and downloads its files with its own ID, the one shown
+  as **Library ID**: anyone who has that ID can list, download and delete what is waiting for the car, so only share it
+  with people you trust. (A separate secret that the car never shows is still to be built.)

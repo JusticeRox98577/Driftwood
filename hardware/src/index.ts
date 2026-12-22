@@ -42,11 +42,12 @@
  * Everything else is the static pages in public/. No cookies for visitors; the only thing kept about
  * someone who doesn't sign up is a hashed network address in a counter that expires after an hour.
  */
+import { WorkerEntrypoint } from "cloudflare:workers";
 import { endSession, isSignedIn, requestLink, startSession } from "./auth";
 import { type Env, boards, isClosed, num } from "./env";
 import { checkSignUp } from "./form";
 import { allRows, deleteSignUp, publicStats, saveSignUp, tally, toCsv } from "./store";
-import { checkin, checkins, listCerts, register, revoke } from "./dev";
+import { checkin, checkins, cleanup as devCleanup, listCerts, register, revoke } from "./dev";
 import * as releases from "./releases";
 import * as box from "./box";
 import * as research from "./research";
@@ -67,7 +68,7 @@ import * as maps from "./maps";
 import * as trip from "./trip";
 import * as plan from "./plan";
 import { inviteAnswer, inviteInfo, pick, unpick } from "./testers";
-import { bump, cleanup, json, plainHeaders, readJson, sameOrigin, sha256, tokenFrom } from "./util";
+import { bump, cleanup, isJson, json, jsonObject, netKey, plainHeaders, readJson, readText, sameOrigin, tokenFrom } from "./util";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -91,9 +92,9 @@ async function signUp(req: Request, env: Env, ctx: ExecutionContext, now: number
   const checked = checkSignUp(body);
   if (!checked.ok) return json({ error: checked.error }, 400);
 
-  const ip = req.headers.get("CF-Connecting-IP");
-  if (ip) {
-    const count = await bump(env.DB, `ip:${await sha256(`hardware:${ip}`)}`, HOUR, now);
+  const net = await netKey(req);
+  if (net) {
+    const count = await bump(env.DB, `ip:${net}`, HOUR, now);
     if (count > num(env.PER_IP_PER_HOUR, 5)) {
       return json({ error: "Too many sign-ups from this network. Please try again in an hour." }, 429);
     }
@@ -123,17 +124,23 @@ async function invite(req: Request, env: Env, ctx: ExecutionContext, now: number
   // a yes carries the drawn signature (a small PNG)
   const body = await readJson(req, answer ? 320 * 1024 : 16 * 1024);
   if (!body || body === "too-big") return badBody();
-  const ip = req.headers.get("CF-Connecting-IP");
-  if (ip && (await bump(env.DB, `invite:${await sha256(`hardware:${ip}`)}`, HOUR, now)) > 30) {
+  const net = await netKey(req);
+  if (net && (await bump(env.DB, `invite:${net}`, HOUR, now)) > 30) {
     return json({ error: "Too many tries. Please wait an hour." }, 429);
   }
   const token = tokenFrom(body.token);
   return answer ? inviteAnswer(env, ctx, body, token, now) : inviteInfo(env, token);
 }
 
-/** Whether the request's bearer key hashes to RELEASE_KEY_SHA256 (constant-time compare). */
-async function releaseKeyOk(req: Request, env: Env): Promise<boolean> {
-  const want = (env.RELEASE_KEY_SHA256 ?? "").toLowerCase();
+/** What a build machine's key opens besides uploads, each with a secret of its own (env.ts). */
+type KeyUse = "SIGNING_KEY_SHA256" | "REMOTE_KEY_SHA256" | "INBOX_KEY_SHA256";
+
+/**
+ * Whether the request's bearer key hashes to RELEASE_KEY_SHA256 (constant-time compare), or, for a use whose own
+ * secret is set, to that one: then the release key no longer opens it.
+ */
+async function releaseKeyOk(req: Request, env: Env, use?: KeyUse): Promise<boolean> {
+  const want = ((use && env[use]) || env.RELEASE_KEY_SHA256 || "").trim().toLowerCase();
   const key = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (want.length !== 64 || key.length < 32) return false;
   const got = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)))]
@@ -156,26 +163,30 @@ async function admin(req: Request, env: Env, ctx: ExecutionContext, path: string
   }
   // App signing keys (signing.ts): the release key only, both ways.
   if (path === "/api/admin/signing") {
-    if (!(await releaseKeyOk(req, env))) return json({ error: "Wrong key." }, 401);
+    if (!(await releaseKeyOk(req, env, "SIGNING_KEY_SHA256"))) return json({ error: "Wrong key." }, 401);
     return signing.handle(env, req, new URL(req.url));
   }
   // Remote diagnostics for the owner's car (remote.ts): the release key only.
   if (path === "/api/admin/remote/allow" || path === "/api/admin/remote") {
-    if (!(await releaseKeyOk(req, env))) return json({ error: "Wrong key." }, 401);
+    if (!(await releaseKeyOk(req, env, "REMOTE_KEY_SHA256"))) return json({ error: "Wrong key." }, 401);
     const u = new URL(req.url);
-    if (path === "/api/admin/remote/allow") return req.method === "POST" ? remote.allow(env, u) : wrongMethod("POST");
+    if (path === "/api/admin/remote/allow") {
+      if (req.method === "GET") return remote.approvals(env);
+      if (req.method === "DELETE") return remote.revoke(env, u);
+      return req.method === "POST" ? remote.allow(env, u) : wrongMethod("GET, POST, DELETE");
+    }
     if (req.method === "POST") return remote.queue(env, req, u, now);
-    if (req.method === "GET") return remote.output(env, u);
+    if (req.method === "GET") return remote.output(env, u, now);
     return wrongMethod("GET or POST");
   }
   // A time-limited download link for one Inbox file (send.ts): the release key only.
   if (path === "/api/admin/inbox/link") {
-    if (!(await releaseKeyOk(req, env))) return json({ error: "Wrong key." }, 401);
+    if (!(await releaseKeyOk(req, env, "INBOX_KEY_SHA256"))) return json({ error: "Wrong key." }, 401);
     return req.method === "POST" ? send.makeLink(env, req, new URL(req.url), now) : wrongMethod("POST");
   }
   // The Inbox (send.ts) for build tools and agents: the release key may read and list it (GET only).
   if (path.startsWith("/api/admin/inbox") && req.method === "GET" && req.headers.has("Authorization")) {
-    if (!(await releaseKeyOk(req, env))) return json({ error: "Wrong key." }, 401);
+    if (!(await releaseKeyOk(req, env, "INBOX_KEY_SHA256"))) return json({ error: "Wrong key." }, 401);
     return send.admin(env, req, new URL(req.url), path);
   }
   if (path === "/api/admin/store" && req.method === "POST") {
@@ -234,12 +245,12 @@ async function admin(req: Request, env: Env, ctx: ExecutionContext, path: string
     if (!body || body === "too-big") return badBody();
     return box.makeBoxCode(env, body, now);
   }
-  if (path === "/api/admin/boxes/key") {
+  if (path === "/api/admin/boxes/key" || path === "/api/admin/boxes/forget") {
     if (req.method !== "POST") return wrongMethod("POST");
     if (!sameOrigin(req)) return json({ error: "Not allowed." }, 403);
     const body = await readJson(req);
     if (!body || body === "too-big") return badBody();
-    return box.setBoxKey(env, body, now);
+    return path.endsWith("/key") ? box.setBoxKey(env, body, now) : box.forget(env, body);
   }
   if (path === "/api/admin/apps") {
     if (req.method !== "POST") return wrongMethod("POST");
@@ -247,6 +258,7 @@ async function admin(req: Request, env: Env, ctx: ExecutionContext, path: string
     return apps.upload(env, req, new URL(req.url));
   }
   if (path === "/api/admin/apps/allow") {
+    if (req.method === "GET") return apps.approvals(env);
     if (req.method !== "POST") return wrongMethod("POST");
     if (!sameOrigin(req)) return json({ error: "Not allowed." }, 403);
     const body = await readJson(req);
@@ -254,6 +266,12 @@ async function admin(req: Request, env: Env, ctx: ExecutionContext, path: string
     return apps.allow(env, body);
   }
   if (path === "/api/admin/probe") return req.method === "GET" ? probe.list(env) : wrongMethod("GET");
+  if (path === "/api/admin/probe/delete") {
+    if (req.method !== "POST") return wrongMethod("POST");
+    if (!sameOrigin(req)) return json({ error: "Not allowed." }, 403);
+    const body = await readJson(req);
+    return !body || body === "too-big" ? badBody() : probe.remove(env, body);
+  }
   if (path === "/api/admin/probe/download") return req.method === "GET" ? probe.download(env, new URL(req.url)) : wrongMethod("GET");
   if (path === "/api/admin/research") return req.method === "GET" ? research.list(env) : wrongMethod("GET");
   if (path === "/api/admin/research/stats") return req.method === "GET" ? research.statsFile(env, new URL(req.url)) : wrongMethod("GET");
@@ -288,13 +306,14 @@ async function admin(req: Request, env: Env, ctx: ExecutionContext, path: string
   }
   if (path === "/api/admin/stripe") return req.method === "GET" ? preorders.stripeStatus(env) : wrongMethod("GET");
   if (path === "/api/admin/preorders/signature") return req.method === "GET" ? preorders.signatureImage(env, new URL(req.url)) : wrongMethod("GET");
-  if (path === "/api/admin/preorders/request" || path === "/api/admin/preorders/mark" || path === "/api/admin/preorders/step" || path === "/api/admin/preorders/refund") {
+  if (path === "/api/admin/preorders/request" || path === "/api/admin/preorders/mark" || path === "/api/admin/preorders/step" || path === "/api/admin/preorders/refund" || path === "/api/admin/preorders/delete") {
     if (req.method !== "POST") return wrongMethod("POST");
     if (!sameOrigin(req)) return json({ error: "Not allowed." }, 403);
     const body = await readJson(req);
     if (!body || body === "too-big") return badBody();
     if (path.endsWith("/step")) return preorders.setStep(env, body, now);
     if (path.endsWith("/refund")) return preorders.refundAdmin(env, body);
+    if (path.endsWith("/delete")) return preorders.remove(env, body);
     return path.endsWith("/request") ? preorders.requestPayments(env, body, now) : preorders.mark(env, body, now);
   }
   if (path === "/api/admin/shop") return req.method === "GET" ? shop.adminList(env) : wrongMethod("GET");
@@ -340,6 +359,17 @@ async function admin(req: Request, env: Env, ctx: ExecutionContext, path: string
   const res = await action(body.email);
   ctx.waitUntil(caches.default.delete(new Request(new URL("/api/stats", req.url).toString())).catch(() => false));
   return res;
+}
+
+/**
+ * For the account server (ask-proxy) only: its TRIPS service binding names this entrypoint. Not reachable from the
+ * internet. When an account is deleted there, its trips go here.
+ */
+export class Trips extends WorkerEntrypoint<Env> {
+  async forget(accountId: string): Promise<{ ok: boolean; deleted: number }> {
+    if (typeof accountId !== "string" || !accountId) return { ok: false, deleted: 0 };
+    return { ok: true, deleted: await trip.forgetAccount(this.env, accountId) };
+  }
 }
 
 export default {
@@ -394,16 +424,19 @@ export default {
         case "/api/box/command": {
           // from cars, car screens and phones: no browser, no cookies
           if (req.method !== "POST") return wrongMethod("POST");
-          // the raw body too: a box signs exactly what it sent (box.ts, device signatures)
-          const raw = await req.clone().text();
-          const body = await readJson(req);
-          if (!body || body === "too-big") return badBody();
-          const ip = req.headers.get("CF-Connecting-IP");
-          if (ip && (await bump(env.DB, `box:${await sha256(`hardware:${ip}`)}`, HOUR, now)) > 600) {
+          // Counted before the body is read. Check-ins apart from the rest, and with room for many boxes behind one
+          // mobile-network address (box.checkin also counts each box); the rest is people pairing and pressing buttons.
+          const checkingIn = url.pathname === "/api/box/checkin";
+          const net = await netKey(req);
+          if (net && (await bump(env.DB, `${checkingIn ? "box-in" : "box"}:${net}`, HOUR, now)) > (checkingIn ? 6000 : 600)) {
             return json({ error: "Too many requests. Try again later." }, 429);
           }
+          // the raw body: a box signs exactly what it sent (box.ts, device signatures)
+          const raw = isJson(req) ? await readText(req, 16 * 1024) : null;
+          const body = raw === null ? null : jsonObject(raw);
+          if (raw === null || !body) return badBody();
           const signed = { path: url.pathname, raw, sig: req.headers.get("X-Nova-Sig") ?? "" };
-          if (url.pathname === "/api/box/checkin") return await box.checkin(env, body, now, signed);
+          if (url.pathname === "/api/box/checkin") return await box.checkin(env, body, now, signed, net);
           if (url.pathname === "/api/box/pair/start") return await box.pairStart(env, body, now, signed);
           const fn = { "/api/box/pair/request": box.pairRequest, "/api/box/pair/finish": box.pairFinish, "/api/box/claim": box.claim,
             "/api/box/command": box.command }[url.pathname]!;
@@ -424,7 +457,7 @@ export default {
           return await backup.handle(env, req, url);
         case "/api/remote/next":
           if (req.method !== "GET") return wrongMethod("GET");
-          return await remote.next(env, url);
+          return await remote.next(env, url, now);
         case "/api/remote/result":
           if (req.method !== "POST") return wrongMethod("POST");
           return await remote.result(env, req, url);
@@ -440,7 +473,7 @@ export default {
           return await apps.list(env, url);
         case "/api/apps/file":
           if (req.method !== "GET") return wrongMethod("GET");
-          return await apps.file(env, url);
+          return await apps.file(env, req, url);
         case "/api/box/probe":
           // a Nova app's car probe report (probe.ts): plain text, counted per network
           if (req.method !== "POST") return wrongMethod("POST");
@@ -469,8 +502,8 @@ export default {
           if (req.method !== "POST") return wrongMethod("POST");
           const body = await readJson(req);
           if (!body || body === "too-big") return badBody();
-          const ip = req.headers.get("CF-Connecting-IP");
-          if (ip && (await bump(env.DB, `dev:${await sha256(`hardware:${ip}`)}`, HOUR, now)) > 120) {
+          const net = await netKey(req);
+          if (net && (await bump(env.DB, `dev:${net}`, HOUR, now)) > 120) {
             return json({ error: "Too many check-ins. Try again later." }, 429);
           }
           return await checkin(env, body, now);
@@ -493,12 +526,12 @@ export default {
           const body = await readJson(req, url.pathname === "/api/preorder" ? 320 * 1024 : 16 * 1024);
           if (body === "too-big") return json({ error: "That's too long. Shorten the notes, or clear the signature and sign again." }, 413);
           if (!body) return badBody();
-          const ip = req.headers.get("CF-Connecting-IP");
+          const net = await netKey(req);
           const reserving = url.pathname === "/api/preorder" || url.pathname === "/api/preorder/lookup";
-          if (ip && (await bump(env.DB, `${reserving ? "pre" : "res"}:${await sha256(`hardware:${ip}`)}`, HOUR, now)) > (reserving ? num(env.PER_IP_PER_HOUR, 5) : 30)) {
+          if (net && (await bump(env.DB, `${reserving ? "pre" : "res"}:${net}`, HOUR, now)) > (reserving ? num(env.PER_IP_PER_HOUR, 5) : 30)) {
             return json({ error: "Too many tries from this network. Please try again in an hour." }, 429);
           }
-          if (url.pathname === "/api/preorder/lookup") return await preorders.lookup(env, body);
+          if (url.pathname === "/api/preorder/lookup") return await preorders.lookup(env, ctx, body, now);
           if (reserving) return await preorders.reserve(env, body, now);
           const token = tokenFrom(body.token);
           if (url.pathname === "/api/reservation") return await preorders.show(env, ctx, token, body.session, now);
@@ -513,8 +546,8 @@ export default {
           const checkingOut = url.pathname === "/api/shop/checkout";
           if (req.method !== (checkingOut ? "POST" : "GET")) return wrongMethod(checkingOut ? "POST" : "GET");
           if (!sameOrigin(req)) return json({ error: "Not allowed." }, 403);
-          const ip = req.headers.get("CF-Connecting-IP");
-          if (ip && (await bump(env.DB, `shop${checkingOut ? "" : "-order"}:${await sha256(`hardware:${ip}`)}`, HOUR, now)) > (checkingOut ? 20 : 60)) {
+          const net = await netKey(req);
+          if (net && (await bump(env.DB, `shop${checkingOut ? "" : "-order"}:${net}`, HOUR, now)) > (checkingOut ? 20 : 60)) {
             return json({ error: "Too many tries from this network. Please try again in an hour." }, 429);
           }
           if (!checkingOut) return await shop.order(env, ctx, url, now);
@@ -552,16 +585,23 @@ export default {
     }
   },
 
-  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+  async scheduled(event: ScheduledController, env: Env): Promise<void> {
+    // Every hour: files sent to a car, which must not stay longer than a day (carsend.ts). The rest once a day, at 03:41 UTC.
+    const daily = !event.scheduledTime || new Date(event.scheduledTime).getUTCHours() === 3;
     // Each cleanup on its own: one that fails (a missing table, say) doesn't stop the others.
-    const jobs: [string, () => Promise<void>][] = [
+    const jobs: [string, () => Promise<void>][] = [["car send", () => carsend.cleanup(env, Date.now())]];
+    if (daily) jobs.push(
       ["counters", () => cleanup(env.DB, Date.now())],
       ["box", () => box.cleanup(env, Date.now())],
+      ["dev", () => devCleanup(env, Date.now())],
+      ["probe", () => probe.cleanup(env, Date.now())],
+      ["remote", () => remote.cleanup(env, Date.now())],
+      ["send", () => send.cleanup(env, Date.now())],
       ["preorders", () => preorders.cleanup(env, Date.now())],
       ["shop", () => shop.cleanup(env, Date.now())],
       ["releases", () => releases.cleanup(env, Date.now())],
       ["trips", () => trip.cleanup(env, Date.now())],
-    ];
+    );
     for (const [name, job] of jobs) {
       try { await job(); } catch (e) { console.error(`scheduled cleanup ${name} failed: ${e instanceof Error ? e.message : String(e)}`); }
     }

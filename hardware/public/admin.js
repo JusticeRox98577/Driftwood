@@ -23,12 +23,40 @@ async function call(url, body) {
       cache: "no-store",
     });
     const out = await res.json().catch(() => null);
-    if (res.status === 401 && url !== "/api/admin/session") return { signedOut: true };
+    if (res.status === 401 && url !== "/api/admin/session") return signedOut();
     if (res.ok && out) return out;
-    return { error: (out && out.error) || `Something went wrong (${res.status}).` };
+    return { error: (out && out.error) || `Something went wrong (${res.status}).`, unsigned: !!(out && out.unsigned) };
   } catch {
     return { error: "Couldn't reach the server. Check your connection." };
   }
+}
+
+/** The session is over: the sign-in form instead of the page, and an error for whatever was being done. */
+function signedOut() {
+  const error = "Your sign-in ended. Sign in again.";
+  if (!$("dash").hidden) {
+    showSignIn();
+    say($("signin-status"), error, "error");
+  }
+  return { signedOut: true, error };
+}
+
+/**
+ * Whether a section's answer is no use: signed out (the sign-in form is up), or an error, which is shown at the top
+ * of the section's list with a way to try again (what was listed before stays below it).
+ */
+function loadFailed(out, list, again) {
+  if (out.signedOut) return true;
+  if (!out.error) return false;
+  const li = el("li", "panel load-error");
+  li.setAttribute("role", "alert");
+  const b = el("button", "btn btn-small btn-ghost", "Try again");
+  b.type = "button";
+  b.addEventListener("click", () => { b.disabled = true; again(); });
+  li.append(el("p", "status is-error", `Couldn't load this list. ${out.error}`), b);
+  $(list).querySelector(".load-error")?.remove();
+  $(list).prepend(li);
+  return true;
 }
 
 /** Names for the ids, read from the sign-up page. */
@@ -155,7 +183,7 @@ function renderPeople() {
           const who = el("div");
           who.append(el("h3", "", r.name || r.email));
           const mail = el("a", "small", r.email);
-          mail.href = `mailto:${r.email}`;
+          mail.href = `mailto:${encodeURIComponent(r.email).replace(/%40/g, "@")}`;
           who.append(mail);
           head.append(who);
           if (r.pick) head.append(el("span", `pill is-${r.pick}`, PICK_TEXT[r.pick]));
@@ -236,7 +264,7 @@ async function act(button, what, r, question) {
 const TX = ["sent", "not parked", "12 V low", "not set up for this car yet", "gate not raised", "not a Driftwood Harbor"];
 async function loadBoxes() {
   const out = await call("/api/admin/boxes");
-  if (out.signedOut || out.error) return;
+  if (loadFailed(out, "boxes", loadBoxes)) return;
   $("box-n").textContent = String(out.boxes.length);
   $("boxes").replaceChildren(...(out.boxes.length ? out.boxes.map((b) => {
     const li = el("li", "person panel");
@@ -252,10 +280,12 @@ async function loadBoxes() {
         `${b.budget_kb} kB of data this month`,
         b.alerts ? "12 V alert open" : "",
       ] : [
-        `${b.phones} paired phone${b.phones === 1 ? "" : "s"}`,
+        `${b.phones} paired phone${b.phones === 1 ? "" : "s"} in the box`,
         `${b.commands} remote commands`,
         b.last_cmd_action ? `last: ${b.last_cmd_result >= 128 ? "refused by the car" : TX[b.last_cmd_result] || b.last_cmd_result}` : "",
+        b.keyed ? "" : "no device key",
       ]),
+      `${b.linked} phone${b.linked === 1 ? "" : "s"} linked on this server`,
     ].filter(Boolean).join(" · ")));
     if (light) {
       // the research build is for the owner's own board only (the Research tab)
@@ -285,8 +315,27 @@ async function loadBoxes() {
       }
       li.append(actions);
     }
+    const tidy = el("div", "actions");
+    if (b.linked) tidy.append(forgetButton(b, "phones", "Remove its phones", `Remove the ${b.linked} phone${b.linked === 1 ? "" : "s"} linked to ${b.uid}? They stop seeing the car right away.${light ? " Whoever has the box code can pair again; make a new code for a resold box." : " In the car, \"Unpair all\" on the screen removes them from the box itself."}`));
+    tidy.append(forgetButton(b, "all", "Delete its data", `Delete what is stored about ${b.uid}: its phones, position, readings and last check-in? Its code and key stay. A box still in use shows up again at its next check-in.`));
+    li.append(tidy);
     return li;
   }) : [el("li", "muted", "No Driftwood box has checked in yet.")]));
+}
+
+function forgetButton(b, what, label, question) {
+  const x = el("button", "btn btn-small btn-ghost btn-danger", label);
+  x.type = "button";
+  x.addEventListener("click", async () => {
+    if (!confirm(question)) return;
+    x.disabled = true;
+    const out = await call("/api/admin/boxes/forget", { uid: b.uid, what });
+    x.disabled = false;
+    if (out.error) return say($("dash-status"), out.error, "error");
+    say($("dash-status"), what === "phones" ? `${out.phones} phone${out.phones === 1 ? "" : "s"} removed from ${b.uid}.` : `Deleted the data of ${b.uid}.`, "ok");
+    loadBoxes();
+  });
+  return x;
 }
 
 // ---- pre-orders ---------------------------------------------------------------------------------
@@ -321,7 +370,8 @@ function payBox(p, kind, n) {
     send.disabled = false;
     if (r.error) return say($("dash-status"), r.error, "error");
     const missed = r.failed.length ? ` Not sent to: ${r.failed.join(", ")}.` : "";
-    say($("dash-status"), `Sent to ${r.sent}.${r.batch ? ` This is batch ${r.batch}.` : ""}${missed}`, missed ? "error" : "ok");
+    const later = r.later ? ` ${r.later} more ${r.later === 1 ? "is" : "are"} for the next batch: ask again for ${r.later === 1 ? "that one" : "those"}.` : "";
+    say($("dash-status"), `Sent to ${r.sent}.${r.batch ? ` This is batch ${r.batch}.` : ""}${later}${missed}`, missed ? "error" : "ok");
     loadPreorders();
   });
   wrap.append(link, send);
@@ -402,6 +452,15 @@ function preRow(r, names) {
     });
     li.append(line);
   }
+  for (const l of r.late) {
+    const line = el("p", "facts", `${usd(l.amount)} arrived after they cancelled: ${l.refundedAt ? `given back ${when(l.refundedAt)}` : "not given back yet"} · `);
+    const a = el("a", "", "see it in Stripe");
+    a.href = `https://dashboard.stripe.com/payments/${encodeURIComponent(l.pi)}`;
+    a.target = "_blank";
+    a.rel = "noopener";
+    line.append(a);
+    li.append(line);
+  }
   if (r.signedName) {
     const sig = el("p", "facts", `Signed the disclosure (v${r.signedVersion}) as "${r.signedName}", ${when(r.signedAt)} · `);
     const a = el("a", "", "see signature");
@@ -433,7 +492,7 @@ function preRow(r, names) {
   }
   if (r.status !== "cancelled") button("Cancel", "cancelled", `Cancel ${r.email}'s reservation? Refund any payment with the Refund button (or in the payment provider).`);
   // refund through Stripe: what was paid there and isn't refunded yet
-  const paidIn = (r.depositPi ? r.deposit : 0) + (r.balancePi && r.status === "paid" ? r.price - r.deposit + (r.warranty || 0) : 0);
+  const paidIn = (r.depositPi && r.paidAt ? r.deposit : 0) + (r.balancePi && r.balancePaidAt ? r.price - r.deposit + (r.warranty || 0) : 0);
   const left = paidIn - (r.refunded || 0);
   if (stripeOn && left > 0) {
     const b = el("button", "btn btn-small btn-ghost", "Refund…");
@@ -453,6 +512,21 @@ function preRow(r, names) {
     actions.append(b);
   }
   if (r.status === "cancelled") button("Back to reserved", "confirmed");
+  // one that was paid on is a payment record, and stays
+  if (!r.paidAt && !r.balancePaidAt && !r.depositPi && !r.balancePi && !r.late.length) {
+    const b = el("button", "btn btn-small btn-ghost btn-danger", "Delete");
+    b.type = "button";
+    b.addEventListener("click", async () => {
+      if (!window.confirm(`Delete ${r.email}'s reservation and signature for good? No email is sent.`)) return;
+      b.disabled = true;
+      const x = await call("/api/admin/preorders/delete", { id: r.id });
+      b.disabled = false;
+      if (x.error) return say($("dash-status"), x.error, "error");
+      say($("dash-status"), `Deleted the reservation of ${r.email}.`, "ok");
+      loadPreorders();
+    });
+    actions.append(b);
+  }
   if (actions.childElementCount) li.append(actions);
   return li;
 }
@@ -475,7 +549,7 @@ async function stripeCheck(out) {
 
 async function loadPreorders() {
   const [out, build] = await Promise.all([call("/api/admin/preorders"), call("/api/preorder/build")]);
-  if (out.signedOut || out.error) return;
+  if (loadFailed(out, "preorders", loadPreorders)) return;
   stripeOn = !!out.stripe;
   const names = Object.fromEntries(out.products.map((p) => [p.id, p.name]));
   const builds = Object.fromEntries(((build && build.products) || []).map((b) => [b.id, b]));
@@ -573,7 +647,7 @@ function shopOrder(o) {
 
 async function loadShop() {
   const out = await call("/api/admin/shop");
-  if (out.signedOut || out.error) return;
+  if (loadFailed(out, "shop-orders", loadShop)) return;
   $("shop-stock").replaceChildren(...out.items.map(stockCard));
   // checkouts nobody finished aren't worth showing once they're cancelled
   const orders = out.orders.filter((o) => o.status !== "cancelled" || o.paidAt);
@@ -646,7 +720,7 @@ function renderHand() {
 
 async function loadHand() {
   const out = await call("/api/admin/hand-updates");
-  if (out.signedOut || out.error) return;
+  if (loadFailed(out, "hand-list", loadHand)) return;
   hand = out.requests;
   renderHand();
 }
@@ -662,6 +736,7 @@ $("code-make").addEventListener("click", async () => {
     $("code-msg").textContent = "The device ID is 24 hex digits (nova id on the board).";
     return;
   }
+  if (!confirm(`Make a new code for ${uid}? The code it has now stops working, and phones paired with it are removed.`)) return;
   $("code-msg").textContent = "Making it…";
   const out = await call("/api/admin/boxes/code", { uid });
   if (out.signedOut || out.error) {
@@ -681,7 +756,11 @@ $("key-set").addEventListener("click", async () => {
   if (!/^[0-9a-f]{24}$/.test(uid)) return ($("key-msg").textContent = "The device ID is 24 hex digits (nova id on the board).");
   if (!/^[0-9a-f]{64}$/.test(pub)) return ($("key-msg").textContent = "The device key is 64 hex digits.");
   $("key-msg").textContent = "Registering…";
-  const out = await call("/api/admin/boxes/key", { uid, pub });
+  let out = await call("/api/admin/boxes/key", { uid, pub });
+  if (out.unsigned) {
+    if (!confirm(`${out.error} Register the key anyway?`)) return ($("key-msg").textContent = "Not registered.");
+    out = await call("/api/admin/boxes/key", { uid, pub, force: true });
+  }
   $("key-msg").textContent = out.signedOut ? "Sign in again." : out.error || `Device key registered for ${out.uid}.`;
 });
 
@@ -951,7 +1030,7 @@ function researchCard(b) {
 
 async function loadResearch() {
   const out = await call("/api/admin/research");
-  if (out.signedOut || out.error) return;
+  if (loadFailed(out, "research", loadResearch)) return;
   resRates = out.rates;
   $("res-n").textContent = String(out.boxes.filter((b) => b.research).length);
   $("research").replaceChildren(...(out.boxes.length ? out.boxes.map(researchCard) : [el("li", "muted", "No research board yet.")]));
@@ -1298,7 +1377,11 @@ function txCard(uid) {
 
   async function refresh() {
     const out = await call(`/api/admin/tx?uid=${uid}`);
-    if (out.signedOut || out.error) return;
+    if (out.signedOut) return;
+    if (out.error) {
+      sub.textContent = `Couldn't refresh: ${out.error}`;
+      return;
+    }
     box = out.box;
     const left = box.live_until - secs();
     sub.textContent = box.seen_at ? `Last check-in ${when(box.seen_at * 1000)}${box.tx_build ? " from a TX build" : " (not from a TX build: commands wait)"}` : "Hasn't checked in since it was marked";
@@ -1324,7 +1407,7 @@ function txCard(uid) {
 
 async function loadTx() {
   const out = await call("/api/admin/tx");
-  if (out.signedOut || out.error) return;
+  if (loadFailed(out, "tx-boxes", loadTx)) return;
   $("tx-n").textContent = String(out.boxes.filter((b) => b.dev_tx).length);
   txCards.clear();
   $("tx-boxes").replaceChildren(...(out.boxes.length ? out.boxes.map((b) => txCard(b.uid)) : [el("li", "muted", "No dev TX board yet.")]));
@@ -1332,7 +1415,7 @@ async function loadTx() {
 $("tx-reload").addEventListener("click", loadTx);
 // while the Transmit tab is open: the history every 10 s, so results show up during a live session
 setInterval(() => {
-  if (document.hidden || $("panel-tx").hidden) return;
+  if (document.hidden || $("dash").hidden || $("panel-tx").hidden) return;
   for (const r of txCards.values()) r();
 }, 10000);
 
@@ -1346,7 +1429,7 @@ const mb = (n) => `${(n / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB`;
 
 async function loadReleases() {
   const out = await call("/api/admin/releases");
-  if (out.signedOut || out.error) return;
+  if (loadFailed(out, "releases", loadReleases)) return;
   $("releases").replaceChildren(...(out.releases.length ? out.releases.map((r) => {
     const li = el("li", "person panel");
     const head = el("div", "person-head");
@@ -1375,8 +1458,7 @@ async function loadReleases() {
 // Devices that checked app-icc with a device hash (releases.ts icc_devices), so the owner can find their own.
 async function loadIccDevices() {
   const out = await call("/api/admin/releases/devices");
-  if (out.signedOut) return;
-  if (out.error) return say($("dash-status"), out.error, "error");
+  if (loadFailed(out, "icc-devices", loadIccDevices)) return;
   $("icc-dev-n").textContent = String(out.devices.length);
   const state = out.owners
     ? `OWNER_DEVICE_IDS lists ${out.owners} device${out.owners === 1 ? "" : "s"}${out.ownersNotSeen ? ` (${out.ownersNotSeen} not seen here)` : ""}: other devices are offered the public build.`
@@ -1500,7 +1582,7 @@ $("rel-send").addEventListener("click", async () => {
       const res = await fetch(`/api/admin/releases?${q}`, { method: "POST", body: file, credentials: "same-origin",
         headers: { "Content-Type": "application/octet-stream" } });
       out = await res.json().catch(() => ({ error: `Upload failed (${res.status}).` }));
-      if (res.status === 401) out = { signedOut: true };
+      if (res.status === 401) out = signedOut();
     } catch {
       out = { error: "Couldn't reach the server." };
     }
@@ -1522,9 +1604,13 @@ const START_CHECK = ["may start", "no image", "wrong chip", "too big", "bad sign
   "certificate not owner-signed", "certificate for another box", "chip not covered", "other certificate",
   "", "flash error", "", "revoked", "lease ran out", "bad token"];
 
+// what a check-in was answered with (dev.ts dev_checkins.token)
+const DEV_SENT = { renew: "sent a new lease", again: "sent the same lease again", held: "no lease: more than its starts for today", jump: "no lease: its numbers don't fit",
+  revoke: "sent the revocation", "no-key": "the revocation can't be sent: LEASE_KEY isn't set" };
+
 async function loadDev() {
   const out = await call("/api/admin/dev");
-  if (out.signedOut || out.error) return;
+  if (loadFailed(out, "dev-certs", loadDev)) return;
   const keys = [];
   if (!out.ownerKeySet) keys.push("OWNER_PUB isn't set, so certificates can't be registered.");
   if (!out.leaseKeySet) keys.push("LEASE_KEY isn't set, so leases can't be renewed or revoked.");
@@ -1550,6 +1636,9 @@ function devCard(c) {
     `Last seen ${when(c.last_seen)}`,
     `${c.checkins_30d ?? 0} check-ins in 30 days (${c.checkins ?? 0} in all)`,
   ].join(" · ")));
+  if (c.odd_30d) {
+    li.append(el("p", "d-more", `${c.odd_30d} of them gave numbers this box can't have (starts far from what it was given, or renewals too often), so no lease was sent. If the box works normally, someone else may be checking in with its certificate.`));
+  }
   if (c.last_seen) {
     li.append(el("p", "facts", [
       `Running ${c.signer === 1 ? "their firmware" : "your firmware"} ${ver(c.fw_version)}`,
@@ -1576,7 +1665,7 @@ function devCard(c) {
       `${k.dev_starts} starts`,
       `start check: ${START_CHECK[k.start_check] || k.start_check}`,
       k.nova_on_screen ? "Driftwood on screen" : "factory screen",
-      k.token ? `sent ${k.token}` : "",
+      ...String(k.token || "").split("+").map((t) => DEV_SENT[t] || t),
     ].filter(Boolean).join(" · "))) : [el("li", "muted", "No check-ins yet.")]));
     log.hidden = false;
   });
@@ -1613,7 +1702,7 @@ $("dev-register").addEventListener("click", async () => {
 const bytes = (n) => { const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return `${n.toFixed(i < 2 ? 0 : 1)} ${u[i]}`; };
 async function loadInbox() {
   const out = await call("/api/admin/inbox");
-  if (out.signedOut || out.error) return;
+  if (loadFailed(out, "inbox", loadInbox)) return;
   $("inbox-n").textContent = String(out.files.length);
   $("inbox-total").textContent = out.files.length ? `${bytes(out.files.reduce((a, f) => a + f.size, 0))} in all.` : "";
   $("inbox").replaceChildren(...(out.files.length ? out.files.map((f) => {
@@ -1646,7 +1735,12 @@ $("inbox-refresh").addEventListener("click", loadInbox);
 async function load() {
   const out = await call("/api/admin/responses?format=json");
   if (out.signedOut) return showSignIn();
-  if (out.error) return say($("dash-status"), out.error, "error");
+  if (out.error) {
+    // the page isn't up yet at the first load, so its status line can't be seen
+    if (!$("dash").hidden) return say($("dash-status"), out.error, "error");
+    showSignIn();
+    return say($("signin-status"), out.error, "error");
+  }
   data = out;
   $("signin").hidden = true;
   $("dash").hidden = false;

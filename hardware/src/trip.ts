@@ -39,8 +39,8 @@
  * itself). The account must be in MAPS_ACCOUNTS, like maps.
  *
  * Privacy: trips are stored under the hashed account (maps.ts accountHash), never the raw id. The newest 5 per
- * account are kept, none longer than 30 days (trimmed on every new trip and by the daily cleanup). Nothing about a
- * trip is logged.
+ * account are kept, none longer than 30 days (trimmed on every new trip and by the daily cleanup). Deleting the
+ * account deletes them too (forgetAccount). Nothing about a trip is logged.
  *
  * Trip JSON v1 (validateTrip; unknown keys are dropped, names are trimmed to 120 characters without control
  * characters):
@@ -79,6 +79,7 @@ import {
   readBody,
   route,
   sessionToken,
+  thinAlong,
   type Env,
   type LatLon,
 } from "./maps";
@@ -105,6 +106,10 @@ const ID = /^[A-Za-z0-9_-]{22}$/;
 export const CHARGER_ID = /^(?:(?:node|way|relation)\/\d{1,15}|ocm\/\d{1,12})$/;
 const DEVICE = /^[A-Za-z0-9 _-]{1,24}$/;
 const HOUR = 3600_000;
+/** Longest wait for the account server (sign-in, /me). */
+const ACCOUNT_MS = 10_000;
+/** Chargers along the route given to the page at most (thinned per stretch above that). */
+const MAX_CHARGERS = 300;
 const COOKIE_MAX_AGE = 30 * 24 * 3600;
 
 export type TripStatus = "ready" | "picked_up" | "started" | "done" | "dismissed" | "replaced";
@@ -255,6 +260,12 @@ export async function cleanup(env: { DB: D1Database }, now: number): Promise<voi
   await env.DB.prepare("DELETE FROM trips WHERE created <= ?1").bind(now - KEEP_MS).run();
 }
 
+/** Drops every trip of a deleted account (index.ts Trips, asked by ask-proxy when an account is deleted). */
+export async function forgetAccount(env: { DB: D1Database }, accountId: string): Promise<number> {
+  const r = await env.DB.prepare("DELETE FROM trips WHERE account_key = ?1").bind(await accountHash(accountId)).run();
+  return r.meta.changes;
+}
+
 async function create(env: Env, key: string, trip: TripV1, now: number): Promise<Row> {
   const id = randomToken(16);
   const db = env.DB;
@@ -293,6 +304,7 @@ async function askAccounts(env: Env, req: Request, path: string, init: { method?
     method: init.method ?? (init.body !== undefined ? "POST" : "GET"),
     headers,
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    signal: AbortSignal.timeout(ACCOUNT_MS),
   });
   try {
     return env.ACCOUNTS ? await env.ACCOUNTS.fetch(ask) : await fetch(ask);
@@ -451,7 +463,7 @@ export function routeChunks(points: LatLon[], chunkKm = CHUNK_KM): { points: Lat
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
-async function suggestStops(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+async function suggestStops(req: Request, env: Env, ctx: ExecutionContext, deadline: Deadline): Promise<Response> {
   const body = await readBody(req, 16 * 1024);
   const origin = latLon(body.origin, "origin");
   const destination = latLon(body.destination, "destination");
@@ -472,14 +484,14 @@ async function suggestStops(req: Request, env: Env, ctx: ExecutionContext): Prom
   }) ?? null;
   const wantChargers = body.include_chargers === undefined ? picked === null : body.include_chargers === true;
 
-  const deadline = new Deadline(n(env.MAPS_SUGGEST_DEADLINE_MS, 45_000));
   const noSearch = async () => {};
   const ask = (p: "fastest" | "eco") =>
     route(env, ctx, { from: origin, to: destination, profile: p, units: "km", ...(picked ? { via: picked.map((s) => ({ lat: s.lat, lon: s.lon })) } : {}) }, deadline, noSearch);
   // The route time fix (commit d55d83c): the time shown is always the router's own time for the route used, and an
   // eco route that is much slower than the fastest one (over 20 %, at least 10 min) is a detour: use the fastest.
-  const [fast, eco] = await Promise.all([ask("fastest"), profile === "eco" ? ask("eco") : Promise.resolve(null)]);
+  const [fast, eco] = await Promise.all([ask("fastest"), profile === "eco" ? ask("eco").catch(() => null) : Promise.resolve(null)]);
   const notes: string[] = [];
+  if (profile === "eco" && !eco) notes.push("The Eco route isn't available right now, so this uses the fastest route.");
   let used: "fastest" | "eco" = "fastest";
   let r = fast.data as any;
   if (eco) {
@@ -549,6 +561,9 @@ async function suggestStops(req: Request, env: Env, ctx: ExecutionContext): Prom
       ? `These stops aren't enough: the battery would drop below ${reserve} %${at}.`
       : chargers.length ? `No fast charger within reach${at}; the battery would drop below ${reserve} %.` : "No usable fast charger was found along this route.");
   }
+  // a trip holds MAX_STOPS: sending only the first ones would leave the last part without a charge
+  const tooMany = s.stops.length > MAX_STOPS;
+  if (tooMany) notes.unshift(`This trip needs ${s.stops.length} charging stops, and a trip can hold ${MAX_STOPS}. Split it into two trips.`);
   s.stops.filter((x) => x.powerUnknown).forEach((x) => notes.push(`${x.charger.name ?? "A charger"}: power not listed, planned at ${MAYBE_DC_KW} kW.`));
   if (tempC === null) notes.push(`Planned for a typical ${Math.round(temp)} °C for the season.`);
   notes.push("Driftwood works out how far to charge at each stop when the trip starts.");
@@ -564,24 +579,28 @@ async function suggestStops(req: Request, env: Env, ctx: ExecutionContext): Prom
       est_charge_min: st ? Math.round(st.chargeMin) : null,
     };
   });
+  const listed = wantChargers ? thinAlong(chargers, MAX_CHARGERS, routeKm, new Set(stopOut.map((x) => x.charger_id ?? ""))) : [];
+  const cut = wantChargers && listed.length < chargers.length;
+  if (cut) notes.push(`There are ${chargers.length} chargers along this route; the ${MAX_CHARGERS} most useful ones are listed, spread over the whole way.`);
   const driveMin = Number(r.min);
   return json({
     profile, profile_used: used, planner: "driftwood-stopplanner-port-1",
     route: { km: routeKm, min: driveMin, polyline: r.polyline, legs: r.legs ?? [] },
     start_soc_pct: startSoc, reserve_pct: reserve, temp_c: temp,
-    feasible: s.feasible,
+    // false as well when it needs more stops than a trip can hold, so an app that doesn't know the flag warns too
+    feasible: s.feasible && !tooMany,
+    too_many_stops: tooMany,
     est_arrival_pct: Math.round(s.arrivalPct),
     est_charge_min: Math.round(s.chargeMin),
     est_detour_min: Math.round(s.detourMin),
     est_total_min: Math.round(driveMin + s.chargeMin + s.detourMin),
     energy_kwh: r1(s.energyKwh),
     stops: stopOut,
-    chargers: wantChargers
-      ? chargers.slice(0, 300).map((c) => ({
-          charger_id: c.id, name: c.name, operator: c.operator, lat: c.lat, lon: c.lon, kw: c.kw, planned_kw: plannedKw(c),
-          plugs: c.plugs.map((p) => p.type), km_from_start: r1(c.km_from_start), off_route_km: r1(c.off_route_km), usable: usable(c, minKw),
-        }))
-      : [],
+    chargers: listed.map((c) => ({
+      charger_id: c.id, name: c.name, operator: c.operator, lat: c.lat, lon: c.lon, kw: c.kw, planned_kw: plannedKw(c),
+      plugs: c.plugs.map((p) => p.type), km_from_start: r1(c.km_from_start), off_route_km: r1(c.off_route_km), usable: usable(c, minKw),
+    })),
+    chargers_cut: cut,
     partial,
     notes,
     attribution: ATTRIBUTION,
@@ -604,8 +623,10 @@ export async function handle(req: Request, env: Env, ctx: ExecutionContext, path
 
     if (path === "/api/maps/trip/suggest") {
       if (req.method !== "POST") return json({ error: "Use POST." }, 405, { Allow: "POST" });
+      // the phone waits a fixed time from here, so the sign-in check is part of it
+      const deadline = new Deadline(n(env.MAPS_SUGGEST_DEADLINE_MS, 45_000));
       await admit(req, env, ctx, "suggest", now);
-      return await suggestStops(req, env, ctx);
+      return await suggestStops(req, env, ctx, deadline);
     }
     if (path === "/api/maps/trip" || path === "/api/maps/trips" || path === "/api/maps/trip/latest") {
       const method = path === "/api/maps/trip" ? "POST" : "GET";
