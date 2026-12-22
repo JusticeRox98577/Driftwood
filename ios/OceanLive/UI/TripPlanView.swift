@@ -243,6 +243,13 @@ final class TripPlanModel: ObservableObject {
     /// Asks the server's planner. withStops: route through the owner's stops instead of suggesting.
     func plan(withStops: Bool, includeChargers: Bool? = nil) {
         guard let to = destination else { return }
+        if withStops && stops.count > TripPlan.maxStops {
+            // A request holds no more: never plan with only the first ones, which would drop the last charging stops.
+            seq += 1 // an answer still on its way is for the stops before this change
+            planning = false
+            message = Self.refusedText(.tooMany)
+            return
+        }
         if fromMine && (origin?.mine != true || Date().timeIntervalSince(mineAt) > Self.mineFor) {
             // "My location" isn't known yet, or it is where the phone was a while ago.
             chooseMine { [weak self] in self?.plan(withStops: withStops, includeChargers: includeChargers) }

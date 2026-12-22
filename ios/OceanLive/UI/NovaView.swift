@@ -442,6 +442,8 @@ struct NovaView: View {
                 Pill(text: String(localized: "Waiting"), color: Theme.warn, pulse: true)
             }
         case 0?: Pill(text: String(localized: "Done"), color: Theme.good)
+        // NL_TX_NO_ANSWER in novalink.h: nobody knows if it ran
+        case 6?: Pill(text: String(localized: "No answer"), color: Theme.warn)
         case let r?: Pill(text: refusedWhy(r), color: Theme.bad)
         }
     }

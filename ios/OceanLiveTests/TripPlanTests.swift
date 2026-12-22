@@ -94,6 +94,20 @@ final class TripPlanTests: XCTestCase {
         XCTAssertFalse(TripPlan.sameStops(stops, swapped))
     }
 
+    /// The planner can suggest more stops than a trip holds: after a change they are refused, never cut to the first five.
+    @MainActor
+    func testMoreThanFiveStopsAreRefusedNotCut() {
+        let m = TripPlanModel()
+        m.fromMine = false
+        m.origin = from
+        m.destination = to
+        let stops = (1...6).map { TripStop(chargerId: "node/\($0)", name: "Stop \($0)", lat: 46, lon: -118, kmFromStart: Double($0) * 40) }
+        m.stopsChanged(.ok(stops))
+        XCTAssertFalse(m.planning)
+        XCTAssertEqual(m.stops, stops)
+        XCTAssertEqual(m.message, TripPlanModel.refusedText(.tooMany))
+    }
+
     func testStopsWithoutKmKeepTheirOrderAtTheEnd() {
         let x = TripStop(chargerId: "node/8", name: "X", lat: 1, lon: 1)
         let y = TripStop(chargerId: "node/9", name: "Y", lat: 2, lon: 2)

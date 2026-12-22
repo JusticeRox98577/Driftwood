@@ -401,6 +401,7 @@ private fun ResultPill(c: NovaPhone.Status.Command) {
             Pill(stringResource(R.string.nova_cmd_waiting), Warn, pulse = true)
         }
         0 -> Pill(stringResource(R.string.nova_cmd_done), Good)
+        6 -> Pill(stringResource(R.string.outcome_no_answer), Warn) // NL_TX_NO_ANSWER in novalink.h: nobody knows if it ran
         else -> Pill(stringResource(when (r) {
             1 -> R.string.nova_cmd_not_parked
             2 -> R.string.nova_cmd_v12
