@@ -785,6 +785,7 @@
     <string name="nova_climate_off">Clima apagado</string>
     <string name="nova_sent">Enviado. El coche lo hará en su próxima conexión.</string>
     <string name="nova_forget">Olvidar este coche</string>
+    <string name="nova_unlock_confirm">¿Desbloquear tu Ocean?</string>
     <string name="nova_error">No se pudo conectar con el servidor: %1$s</string>
 
     <!-- start page: OBD or Nova -->

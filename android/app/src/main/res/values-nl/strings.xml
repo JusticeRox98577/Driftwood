@@ -766,6 +766,7 @@
     <string name="nova_climate_off">Klimaat uit</string>
     <string name="nova_sent">Verstuurd. De auto voert het uit bij de volgende melding.</string>
     <string name="nova_forget">Deze auto vergeten</string>
+    <string name="nova_unlock_confirm">Je Ocean ontgrendelen?</string>
     <string name="nova_error">Server niet bereikbaar: %1$s</string>
 
     <!-- start page: OBD or Nova -->

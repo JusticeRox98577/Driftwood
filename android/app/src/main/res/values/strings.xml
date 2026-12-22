@@ -773,6 +773,7 @@
     <string name="nova_climate_off">Climate off</string>
     <string name="nova_sent">Sent. The car acts on it at its next check-in.</string>
     <string name="nova_forget">Forget this car</string>
+    <string name="nova_unlock_confirm">Unlock your Ocean?</string>
     <string name="nova_error">Couldn\'t reach the server: %1$s</string>
 
     <!-- start page: OBD or Nova -->

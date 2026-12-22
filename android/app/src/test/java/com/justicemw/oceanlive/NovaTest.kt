@@ -2,6 +2,7 @@ package com.justicemw.oceanlive
 
 import com.justicemw.oceanlive.car.NovaCommands
 import com.justicemw.oceanlive.car.NovaPhone
+import com.justicemw.oceanlive.ui.pollDelay
 import org.bouncycastle.math.ec.rfc8032.Ed25519
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -33,6 +34,14 @@ class NovaTest {
         assertEquals(1_795_000_000L + NovaCommands.LIFE_S, u32(28))
         assertEquals(2, c[32].toInt())
         assertTrue(Ed25519.verify(c, 40, NovaCommands.publicKey(seed), 0, c, 0, 40))
+    }
+
+    @Test fun pollingSlowsDownAfterFailures() {
+        assertEquals(15_000L, pollDelay(15_000, 300_000, failures = 0))
+        assertEquals(30_000L, pollDelay(15_000, 300_000, failures = 1))
+        assertEquals(240_000L, pollDelay(15_000, 300_000, failures = 4))
+        assertEquals(300_000L, pollDelay(15_000, 300_000, failures = 5))
+        assertEquals(30_000L, pollDelay(2_000, 30_000, failures = 10_000))
     }
 
     @Test fun countersOnlyGoUp() {

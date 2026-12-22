@@ -766,6 +766,7 @@
     <string name="nova_climate_off">Klima aus</string>
     <string name="nova_sent">Gesendet. Das Auto führt es beim nächsten Melden aus.</string>
     <string name="nova_forget">Dieses Auto vergessen</string>
+    <string name="nova_unlock_confirm">Deinen Ocean entriegeln?</string>
     <string name="nova_error">Server nicht erreichbar: %1$s</string>
 
     <!-- start page: OBD or Nova -->
