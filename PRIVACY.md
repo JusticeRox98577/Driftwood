@@ -435,8 +435,8 @@ nearby places come first. To choose a map, only where the trip starts to the nea
 with the position rounded to about 1 km and the name of the town or region.
 
 **When you send a trip.** The server keeps its name, the start, destination and stops (their names
-and exact positions), the charge you start with and want to keep, the distance and time, and
-whether a car has picked it up, started it or finished it. If you start from "My location", that
+and exact positions), the kind of route (Fastest or Eco), the charge you start with and want to
+keep, the distance and time, and whether a car has picked it up, started it or finished it. If you start from "My location", that
 position is used to work out the route. The Android app also sends it as the trip's start, so it is
 stored with the trip; the iPhone app and the web page leave it out. A trip is stored under a one-way hash of
 your account ID, in a Cloudflare D1 database that only the developer can read. Only your 5 newest
@@ -449,7 +449,8 @@ reached at that moment, they go by themselves at the latest 30 days after you se
 **The map.** On iPhone the map comes from Apple Maps. On Android and on the web page it comes from
 Ocean Live's own server, or from OpenFreeMap where Ocean Live has no map; whoever sends the map
 sees your IP address and which area you look at. The lettering and icons of Ocean Live's own map
-come from protomaps.github.io (GitHub), which sees your IP address but not the area.
+come from protomaps.github.io (GitHub), which sees your IP address but not the area. The web page also
+loads the program that draws the map from cdnjs.cloudflare.com (Cloudflare), which sees your IP address.
 
 The web page signs you in with an emailed code (or with Google, when it's offered there; then the
 page loads Google's sign-in button from Google) and sets one strictly necessary cookie that keeps
