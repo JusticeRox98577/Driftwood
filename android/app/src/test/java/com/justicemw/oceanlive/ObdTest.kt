@@ -50,8 +50,8 @@ class ObdTest {
     @Test fun atrvGarbage() = assertNull(Elm.adapterVoltage("?"))
 
     @Test fun vinMultiFrame() {
-        val reply = "014\r0:62F190564346\r1:315A4245323350\r2:47303037383438\r>"
-        assertEquals("VCF1ZBE23PG007848", Elm.vin(reply))
+        val reply = "014\r0:62F190564346\r1:315A4245323350\r2:47303030303031\r>"
+        assertEquals("VCF1ZBE23PG000001", Elm.vin(reply))
     }
 
     @Test fun dtcCodeFormat() = assertEquals("U178B11", Dtcs.code(0xD7, 0x8B, 0x11))

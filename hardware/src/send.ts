@@ -21,7 +21,7 @@
  * parts to an upload, so nobody can write into someone else's.
  */
 import type { Env } from "./env";
-import { bump, json, plainHeaders, readJson } from "./util";
+import { bump, json, plainHeaders, readJson, sha256 } from "./util";
 
 export const PART = 64 * 1024 * 1024;               // 64 MB parts
 export const MAX_FILE = 50 * 1024 * 1024 * 1024;     // 50 GB per file (800 parts)
@@ -52,7 +52,7 @@ export async function handle(env: Env, req: Request, url: URL, now: number): Pro
   if (url.pathname === "/api/send/start") {
     if (req.method !== "POST") return json({ error: "POST" }, 405);
     const ip = req.headers.get("CF-Connecting-IP") ?? "unknown";
-    if ((await bump(env.DB, `send:${ip}`, 3600_000, now)) > PER_HOUR) return json({ error: "That's a lot of files: try again in an hour." }, 429);
+    if ((await bump(env.DB, `send:${await sha256(`hardware:${ip}`)}`, 3600_000, now)) > PER_HOUR) return json({ error: "That's a lot of files: try again in an hour." }, 429);
     const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!b) return json({ error: "A file, please." }, 400);
     const size = Number(b.size);

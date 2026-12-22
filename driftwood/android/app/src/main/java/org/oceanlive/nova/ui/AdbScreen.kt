@@ -508,7 +508,7 @@ fun AdbSettings() {
             Column(Modifier.weight(1f)) {
                 Text("Reverse bridge to a computer", fontSize = NovaType.Body)
                 Text("For when the computer can't reach the car (the car's firewall refuses incoming connections): " +
-                    "Driftwood connects out to the computer, where icc-adb-relay.py runs; then adb connect 127.0.0.1:5555 there. " +
+                    "Driftwood connects out to the computer, where icc-adb-relay.py runs; then adb connect 127.0.0.1:15555 there. " +
                     "Turns off after 30 minutes.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 OutlinedTextField(value = host, onValueChange = { host = it.trim() }, label = { Text("Computer's address (address:port)") },
                     singleLine = true, modifier = Modifier.padding(top = 6.dp))

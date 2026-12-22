@@ -47,6 +47,12 @@ class CatalogTest {
         assertTrue(cat.roles.size > 50)
         for ((role, name) in cat.roles) assertNotNull("role $role -> $name", cat.byName[name])
         assertNull(cat.role("no.such.role"))
+        // every window has a position and a status, and the rear right one too (its status name has no last S)
+        for (w in CarSim.Window.entries) {
+            assertNotNull("$w position", cat.role("window.${w.key}.pos"))
+            assertNotNull("$w status", cat.role("window.${w.key}.sts"))
+        }
+        assertEquals("FISKER_BUS1_BCM_RIREWINST", cat.roles["window.rr.sts"])
     }
 
     @Test fun everyFeedbackNamesAPropertyOfTheCatalog() {

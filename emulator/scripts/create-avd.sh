@@ -20,7 +20,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --google-apis) VARIANT="google_apis" ;;
     --force) FORCE=1 ;;
-    --api) API="$2"; shift ;;
+    --api) [ $# -ge 2 ] || { echo "--api needs a number, like 28" >&2; exit 2; }; API="$2"; shift ;;
     -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
@@ -50,6 +50,11 @@ case "$(uname -m)" in arm64|aarch64) ABI="arm64-v8a"; DEF_API=28 ;; *) ABI="x86_
 API="${API:-$DEF_API}"
 case "$API" in ''|*[!0-9]*) echo "--api needs a number, like 28" >&2; exit 2 ;; esac
 [ "$API" = 27 ] || echo "Note: API $API, not the ICC's 27 (Android 8.1). The simulator and the bridge work the same."
+# Google publishes the API 27 google_apis image only as 32-bit x86, not x86_64
+if [ "$API" = 27 ] && [ "$VARIANT" = google_apis ] && [ "$ABI" = x86_64 ]; then
+  ABI="x86"
+  echo "Note: the google_apis image of API 27 is 32-bit x86 only: an app with x86_64 libraries alone won't install on it."
+fi
 IMAGE="system-images;android-${API};${VARIANT};${ABI}"
 echo "Installing (if needed): emulator, platform-tools, $IMAGE"
 yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true

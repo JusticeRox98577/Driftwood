@@ -1,0 +1,66 @@
+name: Tools and emulator
+
+# The small things no other workflow builds: the ICC emulator's simulator app, the tool scripts, the Shell key's MTP
+# code, and the in-car help (it must be what make_help.py makes from the website's guide).
+on:
+  push:
+    branches: [main]
+    paths: ['emulator/**', 'driftwood/tools/**', 'site/public/driftwood-guide.html', 'driftwood/android/app/src/main/assets/help/**', '.github/workflows/tools.yml']
+  pull_request:
+    paths: ['emulator/**', 'driftwood/tools/**', 'site/public/driftwood-guide.html', 'driftwood/android/app/src/main/assets/help/**', '.github/workflows/tools.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scripts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: In-car help is up to date
+        run: python3 driftwood/tools/help/make_help.py --check
+      - name: Shell key's MTP code, on this computer
+        working-directory: driftwood/tools/nova-key
+        run: cc -Wall -Ifirmware firmware/mtp_core.c test/test_mtp.c -o "$RUNNER_TEMP/test_mtp" && "$RUNNER_TEMP/test_mtp"
+      - name: Shell and Python scripts read without errors
+        run: |
+          git ls-files -z 'emulator/*.sh' 'driftwood/tools/*.sh' | xargs -0 -n 1 bash -n
+          git ls-files -z 'emulator/*.py' 'driftwood/tools/*.py' | xargs -0 python3 -m py_compile
+      - name: PowerShell scripts read without errors
+        shell: pwsh
+        run: |
+          $bad = 0
+          $texts = @{}
+          foreach ($f in (git ls-files 'emulator/*.ps1' 'driftwood/tools/*.ps1')) { $texts[$f] = Get-Content -Raw $f }
+          # collect.bat carries its PowerShell part after a "#PS#" line
+          $bat = 'driftwood/tools/icc-adb/collect.bat'
+          $texts[$bat] = ((Get-Content -Raw $bat) -split '(?m)^#PS#\r?$', 2)[1]
+          foreach ($f in $texts.Keys) {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseInput($texts[$f], [ref]$null, [ref]$errors)
+            Write-Host "$f : $($errors.Count) error(s)"
+            foreach ($e in $errors) { Write-Host "  line $($e.Extent.StartLineNumber): $($e.Message)"; $bad++ }
+          }
+          if ($bad) { exit 1 }
+
+  emulator-app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Unit tests and APK
+        working-directory: emulator/sim-app
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug

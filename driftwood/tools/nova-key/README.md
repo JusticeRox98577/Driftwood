@@ -107,11 +107,12 @@ private test, never for a key we ship.
 
 ## Open items
 
-- **Not yet tried on a car with the FF/FF/00 firmware.** Test on a 2.2 / R9.4.6 car before shipping keys.
+- The FF/FF/00 firmware works on the owner's car (16 Dec 2026, see the field report above). Other cars and software
+  versions haven't been reported yet.
 - USB IDs are the pid.codes test pair **1209:0001** (kept on purpose; the car matches on the interface class, not
   the IDs). Before selling keys, ask pid.codes (free, open-source hardware) or Raspberry Pi for a PID of our own,
   avoiding AutoKit's 1314:1520/1521.
-- **Check on the first car test:** the car also has `CarUsbHandler` (`android.car.usb.handler`). Base
+- **If a car ever shows its own picker instead:** the car also has `CarUsbHandler` (`android.car.usb.handler`). Base
   framework-res leaves `config_UsbDeviceConnectionHandling_component` at `@null`, so the normal filter path above
   applies, but the vendor overlay `framework-res__auto_generated_rro.apk` wasn't fully extracted and could set it.
   If it does, every USB device goes to CarUsbHandler's own picker, whatever the interface class (the old key showing

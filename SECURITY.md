@@ -1,22 +1,26 @@
 # Security Policy
 
-Ocean Live is a one-person, owner-made app. Security fixes go into the newest release only.
+Ocean Live is a one-person, owner-made project: the phone and watch apps, Driftwood (the launcher on the
+car's center screen), its hardware and the servers behind them. Security fixes go into the newest
+release only.
 
 ## Supported versions
 
 | Version | Supported |
 | ------- | --------- |
-| 3.3.x   | Yes       |
-| < 3.3   | No        |
+| Android and Wear OS app 3.4.x | Yes |
+| iPhone and Apple Watch app 3.5.x | Yes |
+| Driftwood, the newest release | Yes |
+| Anything older | No |
 
-Please update to the newest version (Play Store, TestFlight/App Store, or the latest
-[GitHub release](https://github.com/JusticeRox98577/Fisker-Ocean-Apps/releases/latest))
-before reporting.
+Please update to the newest version (Play Store, TestFlight/App Store,
+[oceanlive.org](https://oceanlive.org/releases), or Driftwood's own updates in the car) before
+reporting.
 
 ## Known issue: Android APKs from GitHub up to 3.3.1
 
 Android APKs attached to GitHub releases up to and including 3.3.1 were signed with a test
-key whose password is public in this repository's history. Someone else could build an app
+key whose password is public in the app's git history. Someone else could build an app
 that installs as an update over them. From the next release on, every APK is signed only with
 the private Ocean Live key. If you installed an APK from GitHub, uninstall it and install the
 newest release. Play Store and TestFlight installs are not affected.
@@ -24,14 +28,16 @@ newest release. Play Store and TestFlight installs are not affected.
 ## Reporting a vulnerability
 
 Report it privately through GitHub:
-**[Report a vulnerability](https://github.com/JusticeRox98577/Fisker-Ocean-Apps/security/advisories/new)**
-(the Security tab, then "Report a vulnerability").
+**[Report a vulnerability](https://github.com/JusticeRox98577/Fisker-Ocean-Apps/security/advisories/new)**.
+That form is in the phone apps' older repository for now; use it for everything on this page, Driftwood
+too. If GitHub doesn't show you the form, email justice@oceanlive.org instead.
 
 Please don't open a public issue for a security problem.
 
 Include what you can:
 
-* the app and version (Android, Wear OS, iPhone, Apple Watch), and the phone and OS version
+* the app and version (Android, Wear OS, iPhone, Apple Watch, or Driftwood in the car), and the phone and
+  OS version
 * the OBD adapter, if it matters
 * what someone could do with it, and the steps to reproduce
 
@@ -88,18 +94,25 @@ In scope:
   lets clearing codes or restarting a module happen while the car is driving or charging
 * Anything that keeps the car from going to sleep
 * Leaks of the user's data off the phone, including the ABRP token and API key
-* The "Any questions?" server (`ask-proxy/`): exposing its Anthropic API key, getting past its
-  daily limits or monthly spend cap, or seeing other people's questions
-* Release files (APK, Play bundle, TestFlight build) that aren't signed with the official
-  Ocean Live key, or a problem in the build workflows that could let someone change them
+* The app server (`ask-proxy/`): signing in as someone else, exposing its Anthropic API key,
+  getting past its daily limits or monthly spend cap, or seeing other people's questions or accounts
+* Driftwood on the car's center screen (`driftwood/`): its updater, what other apps, the network or a
+  file sent to the car can make it do, and anything that lets it write to the car what its own rules
+  forbid
+* The other Ocean Live servers: updates, signing, trips, boxes, pre-orders, the shop and file uploads
+  (`hardware/`), mail and the news list (`mail/`), the website and its report form (`site/`), the
+  Security Access signing service (sign.oceanlive.org) and the status page (`status/`)
+* The Driftwood hardware's firmware: its update check, phone pairing and remote commands
+* Release files (APK, Play bundle, TestFlight build, Driftwood update or firmware) that aren't signed
+  with the official key, or a problem in the build workflows that could let someone change them
 
 Out of scope:
 
 * Weaknesses in the car itself, its modules or Fisker's former servers
 * Weaknesses in third-party OBD adapters or in ABRP
 * Wrong or unhelpful answers from "Any questions?" (please open a normal issue)
-* Builds that weren't downloaded from this repository's releases or an official store,
-  including unsigned build artifacts from the Actions tab
+* Builds from anywhere other than an official store, oceanlive.org, hardware.oceanlive.org or
+  Ocean Live's GitHub releases, and unsigned build artifacts from the Actions tab
 * Attacks that need an unlocked phone that's already in the attacker's hands
 
 ## Safe testing

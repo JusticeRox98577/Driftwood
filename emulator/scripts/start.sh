@@ -10,14 +10,16 @@
 #
 #   scripts/start.sh [--tz Europe/Amsterdam] [--no-boot] [--adb-tcp] [--wipe] [--headless] [--apk path/to/driftwood.apk]
 #
-# --no-boot: the emulator is already running (just set it up). --apk: also install that APK (for example a debug build
-# of Driftwood). Overlay displays (Settings > Developer options > Simulate secondary displays) are what API 27 has;
-# they show as floating windows on top of the main screen.
+# When icc-sim is already running it is set up again as it is. --no-boot: never start one (just set up the running one;
+# ANDROID_SERIAL picks one of several). --apk: also install that APK (for example a debug build of Driftwood).
+# Overlay displays (Settings > Developer options > Simulate secondary displays) are what API 27 has; they show as
+# floating windows on top of the main screen.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 KIT="$(cd "$HERE/.." && pwd)"
-NAME="icc-sim"
+. "$HERE/device.sh"
+NAME="$AVD_NAME"
 TZ_NAME="UTC"
 BOOT=1
 ADB_TCP=0
@@ -26,13 +28,13 @@ HEADLESS=0
 EXTRA_APK=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --tz) TZ_NAME="$2"; shift ;;
+    --tz) [ $# -ge 2 ] || { echo "--tz needs a zone, like Europe/Amsterdam" >&2; exit 2; }; TZ_NAME="$2"; shift ;;
     --no-boot) BOOT=0 ;;
     --adb-tcp) ADB_TCP=1 ;;
     --wipe) WIPE=1 ;;
     --headless) HEADLESS=1 ;;
-    --apk) EXTRA_APK="$2"; shift ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    --apk) [ $# -ge 2 ] || { echo "--apk needs a file" >&2; exit 2; }; EXTRA_APK="$2"; shift ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -48,35 +50,59 @@ fi
 ADB_BIN="$SDK/platform-tools/adb"; [ -x "$ADB_BIN" ] || ADB_BIN="$(command -v adb)" || { echo "adb not found" >&2; exit 1; }
 EMULATOR="$SDK/emulator/emulator"; [ -x "$EMULATOR" ] || EMULATOR="$(command -v emulator || true)"
 
+# Prints the end of the emulator's log (when this script started one) and stops.
+LOG=""
+EMU_PID=""
+SERIAL=""
+give_up() {
+  echo "$1" >&2
+  if [ -n "$LOG" ] && [ -s "$LOG" ]; then echo "The end of $LOG:" >&2; tail -n 15 "$LOG" >&2; fi
+  exit 1
+}
+# Stops when the emulator this script started has gone away (for example: no such AVD, no KVM, already running)
+check_emulator() { [ -z "$EMU_PID" ] || kill -0 "$EMU_PID" 2>/dev/null || give_up "The emulator stopped."; }
+
+if [ "$BOOT" = 1 ]; then
+  # the same AVD can't run twice: use the one that is open
+  SERIAL="$(find_icc_sim)"
+  if [ -n "$SERIAL" ]; then
+    [ "$WIPE" = 0 ] || { echo "$NAME is already running: close it first, then run this with --wipe again." >&2; exit 1; }
+    echo "$NAME is already running: using it."
+    BOOT=0
+  fi
+fi
 if [ "$BOOT" = 1 ]; then
   [ -n "$EMULATOR" ] || { echo "emulator not found (sdkmanager --install emulator)" >&2; exit 1; }
-  args=(-avd "$NAME" -timezone "$TZ_NAME" -no-snapshot-save -no-boot-anim)
+  # a console port of its own, so its serial is known (another emulator may be running)
+  PORT=5554
+  DEVICES="$("$ADB_BIN" devices)"
+  while [[ "$DEVICES" == *"emulator-$PORT"[!0-9]* ]]; do
+    PORT=$((PORT + 2)); [ "$PORT" -le 5584 ] || { echo "Too many emulators are running." >&2; exit 1; }
+  done
+  SERIAL="emulator-$PORT"
+  args=(-avd "$NAME" -port "$PORT" -timezone "$TZ_NAME" -no-snapshot-save -no-boot-anim)
   [ "$WIPE" = 1 ] && args+=(-wipe-data)
   [ "$HEADLESS" = 1 ] && args+=(-no-window)
   echo "Starting emulator: ${args[*]}"
   LOG="${TMPDIR:-/tmp}/icc-sim-emulator.log"
   nohup "$EMULATOR" "${args[@]}" >"$LOG" 2>&1 &
+  EMU_PID=$!
   echo "emulator log: $LOG"
 fi
 
 # Every adb call names the emulator (-s), so a phone, or the extra 127.0.0.1:19250 entry left by --adb-tcp,
-# doesn't make adb fail with "more than one device". ANDROID_SERIAL picks one by hand.
-echo "Waiting for the emulator..."
-SERIAL="${ANDROID_SERIAL:-}"
-if [ -z "$SERIAL" ]; then
-  for _ in $(seq 1 150); do
-    SERIAL="$("$ADB_BIN" devices | awk 'NR > 1 && $2 == "device" && $1 ~ /^emulator-/ { print $1; exit }')"
-    # after an earlier --adb-tcp run the emulator may only be reachable through the console redirect
-    [ -n "$SERIAL" ] || SERIAL="$("$ADB_BIN" devices | awk 'NR > 1 && $2 == "device" && $1 == "127.0.0.1:19250" { print $1; exit }')"
-    [ -n "$SERIAL" ] && break
-    sleep 2
-  done
-fi
-[ -n "$SERIAL" ] || { echo "No emulator found (set ANDROID_SERIAL to pick a device)." >&2; exit 1; }
+# doesn't make adb fail with "more than one device", and a phone is never changed.
+[ -n "$SERIAL" ] || pick_running_emulator || exit 1
 echo "Device: $SERIAL"
 ADB=("$ADB_BIN" -s "$SERIAL")
-"${ADB[@]}" wait-for-device
-until [ "$("${ADB[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 2; done
+echo "Waiting for the emulator to finish starting (5 minutes at most)..."
+booted=0
+for _ in $(seq 1 150); do
+  check_emulator
+  if [ "$("${ADB[@]}" shell getprop sys.boot_completed 2>/dev/null </dev/null | tr -d '\r')" = "1" ]; then booted=1; break; fi
+  sleep 2
+done
+[ "$booted" = 1 ] || give_up "The emulator didn't finish starting in 5 minutes. If it is only slow, wait for it and run scripts/start.sh --no-boot."
 sleep 3
 
 sh_() { "${ADB[@]}" shell "$@"; }
@@ -99,17 +125,17 @@ sh_ dumpsys display | grep -E "mDisplayId=|mBaseDisplayInfo=DisplayInfo\{\"Overl
 echo "Driftwood: treat this emulator as an ICC (debug builds only)"
 sh_ setprop debug.nova.icc_sim 1
 
+# always built (quick when nothing changed), so the emulator never keeps an app older than this folder
 APK="$KIT/sim-app/build/outputs/apk/debug/icc-sim-debug.apk"
-if [ ! -f "$APK" ]; then
-  echo "Building the simulator app..."
-  "$HERE/build.sh" -q
-fi
+echo "Building the simulator app..."
+"$HERE/build.sh" -q
 echo "Installing the simulator app"
 "${ADB[@]}" install -r -g "$APK"
 sh_ am start -n org.oceanlive.iccsim/.ControlActivity >/dev/null
 sleep 2
 "${ADB[@]}" forward tcp:8899 tcp:8899 >/dev/null
 echo "Bridge check (from the computer):"
+BRIDGE="not checked"
 if command -v nc >/dev/null 2>&1; then
   reply=""
   for _ in $(seq 1 10); do
@@ -117,8 +143,10 @@ if command -v nc >/dev/null 2>&1; then
     [ -n "$reply" ] && break
     sleep 2
   done
-  if [ -n "$reply" ]; then echo "  GETI 557844999 -> $reply"
-  else echo "  no reply after 20 s: open the ICC Simulator app in the emulator and check it says the bridge is running"; fi
+  case "$reply" in
+    OK*) BRIDGE="ok"; echo "  GETI 557844999 -> $reply" ;;
+    *) BRIDGE="no"; echo "  no good reply (${reply:-none}): open the ICC simulator app in the emulator and look at its \"bridge\" line" ;;
+  esac
 else
   echo "  nc not found; install it to talk to the bridge (scripts/bridge.sh GETI 557844999)"
 fi
@@ -145,7 +173,17 @@ if [ "$ADB_TCP" = 1 ]; then
       { [ -n "$TOKEN" ] && printf 'auth %s\n' "$TOKEN"; printf 'redir add tcp:19250:9250\nquit\n'; } |
         nc -w 2 127.0.0.1 "$PORT_CONSOLE" >/dev/null || true
       "$ADB_BIN" connect 127.0.0.1:19250 || true
+      # restarting adbd dropped the port forward too: set it again on the new connection
+      if is_emulator 127.0.0.1:19250; then
+        "$ADB_BIN" -s 127.0.0.1:19250 forward tcp:8899 tcp:8899 >/dev/null
+        echo "  connected as 127.0.0.1:19250; bridge port 8899 forwarded again"
+      else
+        BRIDGE="no"
+        echo "  adb couldn't reach the emulator on 127.0.0.1:19250, so the bridge isn't forwarded to this computer now" >&2
+        echo "  (adbd inside the emulator may want a key: see the README). To undo: restart the emulator." >&2
+      fi
     else
+      BRIDGE="no"
       echo "  no console port (serial $SERIAL) or no nc: add the redirect by hand (emulator console: redir add tcp:19250:9250)"
     fi
   fi
@@ -153,4 +191,8 @@ if [ "$ADB_TCP" = 1 ]; then
 fi
 
 echo
-echo "Ready. Control panel: the ICC Simulator app. Bridge: 127.0.0.1:8899 (also forwarded to this computer)."
+if [ "$BRIDGE" = no ]; then
+  echo "Set up, but the bridge doesn't answer on this computer's port 8899 (see above)." >&2
+  exit 1
+fi
+echo "Ready. Control panel: the ICC simulator app. Bridge: 127.0.0.1:8899 (also forwarded to this computer)."

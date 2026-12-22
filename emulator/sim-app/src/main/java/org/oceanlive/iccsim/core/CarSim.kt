@@ -1,6 +1,7 @@
 package org.oceanlive.iccsim.core
 
 import java.util.Calendar
+import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.max
@@ -60,8 +61,12 @@ class CarSim(private val store: VehicleStore, private val clock: () -> Long) {
 
     init { loadDefaults() }
 
-    /** Everything back to how it starts: reads the store's (default) values again and publishes them. */
+    /**
+     * Everything back to how it starts, the store's values too. All under [lock]: a tick in between would publish the
+     * old state over the defaults, and the car would start from those.
+     */
     fun reset() = synchronized(lock) {
+        store.reset()
         gear = Gear.P; targetSpeedKmh = 0.0; speedKmh = 0.0
         roadDemo = false; roadT = 0.0
         soc = 60.0; plugged = false; charging = false
@@ -102,6 +107,8 @@ class CarSim(private val store: VehicleStore, private val clock: () -> Long) {
     /** Moves [w] toward [openPct] % open (0 closed, 100 fully open). */
     fun setWindow(w: Window, openPct: Double) = synchronized(lock) { windowTarget[w] = (openPct / 100.0).coerceIn(0.0, 1.0) }
     fun windowOpenPct(w: Window): Double = synchronized(lock) { (windowPos[w] ?: 0.0) * 100.0 }
+    /** Where [w] is moving to (its position when it isn't moving), % open. */
+    fun windowTargetPct(w: Window): Double = synchronized(lock) { (windowTarget[w] ?: windowPos[w] ?: 0.0) * 100.0 }
 
     // ---- writes from the bridge ----
 
@@ -248,7 +255,7 @@ class CarSim(private val store: VehicleStore, private val clock: () -> Long) {
         setRole("battery.packKw", powerKw)
         val volts = roleNumber("battery.packVolts")?.takeIf { it > 0 } ?: 380.0
         setRole("battery.packAmps", powerKw * 1000.0 / volts)
-        setRole("charge.plugged", if (plugged) 1.0 else 0.0)
+        setRole("charge.plugged", if (plugged) 2.0 else 1.0)     // the car's codes: 2 = cable in, 1 = not
         // charge state codes are not known: 0 = not charging, 1 = charging (simulator's own)
         setRole("charge.state", if (charging) 1.0 else 0.0)
         setRole("charge.powerKw", if (charging) powerKw else 0.0)
@@ -364,9 +371,11 @@ class CarSim(private val store: VehicleStore, private val clock: () -> Long) {
 
     /** One line for the panel and "SIM STATE". */
     fun summary(): String = synchronized(lock) {
-        "gear=${gear.name} speed=${"%.0f".format(speedKmh)} soc=${"%.1f".format(soc)} plugged=${if (plugged) 1 else 0} " +
-            "charging=${if (charging) 1 else 0} outside=${"%.1f".format(outsideC)} locked=${if (locked) 1 else 0} " +
+        // Locale.ROOT: scripts read this line, so always "60.5", never "60,5"
+        fun f(decimals: Int, n: Double) = String.format(Locale.ROOT, "%.${decimals}f", n)
+        "gear=${gear.name} speed=${f(0, speedKmh)} soc=${f(1, soc)} plugged=${if (plugged) 1 else 0} " +
+            "charging=${if (charging) 1 else 0} outside=${f(1, outsideC)} locked=${if (locked) 1 else 0} " +
             "body=${if (bodyRequestsAct) 1 else 0} road=${if (roadDemo) 1 else 0} windows=" +
-            Window.entries.joinToString(",") { "${it.key}:${"%.0f".format((windowPos[it] ?: 0.0) * 100)}" }
+            Window.entries.joinToString(",") { "${it.key}:${f(0, (windowPos[it] ?: 0.0) * 100)}" }
     }
 }

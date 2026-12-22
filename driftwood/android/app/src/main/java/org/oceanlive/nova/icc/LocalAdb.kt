@@ -334,7 +334,7 @@ object LocalAdb {
     /**
      * For a computer the car can reach but that can't reach the car (the ICC's firewall refuses incoming
      * connections): Nova connects out to [host]:[port], where tools/icc-adb-relay.py waits, and joins that
-     * connection to adbd. On the computer, `adb connect 127.0.0.1:5555`. One spare connection is kept
+     * connection to adbd. On the computer, `adb connect 127.0.0.1:15555`. One spare connection is kept
      * waiting so a new adb session finds one, and it keeps retrying while it runs. Stops after [minutes]
      * (null: until stopped, for [auto]). [onConnected] runs each time the computer answers.
      */
@@ -357,7 +357,8 @@ object LocalAdb {
                     val first = ByteArray(4096)
                     pc.soTimeout = 0
                     val n = pc.getInputStream().read(first)
-                    if (n <= 0 || !live()) { pc.close(); continue }
+                    // closed there without a word (an older relay that doesn't let this car in): not again at once
+                    if (n <= 0 || !live()) { pc.close(); if (live()) Thread.sleep(wait); continue }
                     var up: Socket? = null
                     val deadline = System.currentTimeMillis() + 15_000
                     while (up == null) {

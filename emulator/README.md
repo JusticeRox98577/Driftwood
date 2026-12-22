@@ -25,7 +25,8 @@ It is not the car's software and does not contain any of it. See [What is not in
   scripts use `system-images;android-28;default;arm64-v8a` instead: Android 8.1's arm64 image hangs and crashes on
   Apple chips. If Android 9 doesn't boot either, try `scripts/create-avd.sh --force --api 30`. The simulator and the
   bridge behave the same on any of these; only the Android version differs from the car. The `google_apis` image
-  works too (`create-avd.sh --google-apis`), but it doesn't allow `adb root`, which a few setup steps use.
+  works too (`create-avd.sh --google-apis`), but it doesn't allow `adb root`, which a few setup steps use, and for API 27 on
+  Intel and AMD computers it exists only as 32-bit x86, so an app with x86_64 libraries alone won't install on it.
 - Hardware acceleration: KVM on Linux, WHPX on Windows, Hypervisor.framework on Macs (Intel or Apple chip).
 - A JDK 17 to 27 to build the simulator app. Android Studio's bundled JDK is fine, and `scripts/build.sh` finds it.
 - For the scripts: bash 3.2 or later (Linux, macOS, Git Bash or WSL) or PowerShell on Windows; `nc` is handy for talking to
@@ -36,8 +37,8 @@ It is not the car's software and does not contain any of it. See [What is not in
 macOS or Linux (paste these as they are):
 
 ```sh
-git clone https://github.com/JusticeRox98577/icc-emulator
-cd icc-emulator
+git clone https://github.com/JusticeRox98577/Driftwood
+cd Driftwood/emulator
 scripts/create-avd.sh
 scripts/build.sh
 scripts/start.sh
@@ -46,8 +47,10 @@ scripts/start.sh
 - `create-avd.sh` is needed once: it makes the AVD "icc-sim".
 - `build.sh` builds the simulator app. It uses `$JAVA_HOME` or finds a JDK 17 to 27 by itself (Android Studio's
   bundled one works).
-- `start.sh` boots the emulator, adds the displays, installs and starts the simulator. It builds the app first if
-  you skipped `build.sh`.
+- `start.sh` boots the emulator, adds the displays, installs and starts the simulator. It builds the app first
+  (quick when nothing changed), so the emulator always gets the version in this folder. It stops with a message when
+  the emulator goes away, doesn't finish starting in 5 minutes, or the bridge doesn't answer. Run it again while the
+  emulator is open to update the simulator app in it.
 
 Windows (PowerShell): `scripts\create-avd.ps1`, then `scripts\start.ps1`.
 
@@ -64,7 +67,8 @@ The first answers `OK 2` (start.sh forwards port 8899 to the emulator). `bridge.
 `(printf 'GETI 557844999\n'; sleep 1) | nc 127.0.0.1 8899`: macOS's `nc` closes its sending side when the input
 ends, and adb's port forward takes that as a hang-up, so a plain `printf ... | nc` gets no reply on a Mac.
 
-Options of `start.sh`: `--tz <zone>` (default UTC), `--no-boot` (set up an emulator that is already running),
+Options of `start.sh`: `--tz <zone>` (default UTC), `--no-boot` (set up an emulator that is already running;
+`ANDROID_SERIAL` picks one of several, never a phone),
 `--apk <file>` (also install your app), `--wipe`, `--headless`, `--adb-tcp` (see [ADB on port 9250](#adb-on-port-9250)).
 
 ## The emulated hardware
@@ -88,8 +92,9 @@ and their names start with "Overlay". You can change them with
 
 ## The bridge (127.0.0.1:8899)
 
-One text command per connection, ended by a newline; one reply line; then the connection closes. Replies are
-`OK`, `OK <value>` or `ERR <message>`. Property ids are decimal.
+One text command per line and one reply line for each. A connection can carry one command or many (Driftwood sends
+all its reads at once and then reads the replies in order); it closes when the client closes it, or after 1.5 s
+without a command. Replies are `OK`, `OK <value>` or `ERR <message>`. Property ids are decimal.
 
 | Command | What it does |
 |---|---|
@@ -139,7 +144,9 @@ default. The behaviour below is the simulator's own model; it is driven through 
 
 - **Settings keep the value written.** A setting reads back what was last written, and its status/feedback
   properties are updated too where the names make the pairing clear (for example `FISKER_BUS1_ICC_MAIVOLSET` ->
-  `FISKER_BUS1_AMP_MAIVOLSETSTS`; 75 settings are paired).
+  `FISKER_BUS1_AMP_MAIVOLSETSTS`; 78 settings are paired). Two of these are as confirmed in a car: the airflow mode
+  (`FISKER_BUS1_ICC_DRVRBLOWMODREQ`, both sides follow) and the ambient lighting (`FISKER_BUS1_ICC_SETATMLAMPBRI` and
+  `FISKER_BUS1_ICC_ATMLAMPOPENCMD`, reported by the overhead console).
 - **Climate.** A climate button press is the "climate request" marker `FISKER_BUS1_ICC_ECCSYSSWTCMD = 1` followed
   by the button's property, as on the car. Without the marker just before it (within 1 s), a press does nothing.
   The marker also turns the climate on. A/C, AUTO, recirculation, front and rear defrost and wheel heat toggle on
@@ -150,7 +157,7 @@ default. The behaviour below is the simulator's own model; it is driven through 
 - **Body requests** (window, lock and California mode requests) are accepted but change nothing, which is what the
   real car does with them. Turn on "Body requests act" in the panel (or `SIM BODY 1`) to have them act; the codes
   they then use (`windowRequestCodes`, `lockRequestCodes` in the catalog) are guesses.
-- **Gear and speed** from the panel. Speed, gear code, odometer.
+- **Gear and speed** from the panel. Speed, gear code (as in the car: 1 P, 2 N, 3 R, 4 D), odometer.
 - **Battery**: usable and shown %, energy left, range, pack power and current. It drains while driving
   (20 kWh/100 km), charges at 11 kW when plugged in and charging in P, and stops at the charge limit
   (`FISKER_BUS1_ICC_SETCHRGENDSOC` sets it).
@@ -158,8 +165,8 @@ default. The behaviour below is the simulator's own model; it is driven through 
 - **Locks** from the panel; central lock and driver door lock status.
 - **Car clock** properties follow the emulator's clock.
 
-Numbers and codes that aren't known from the car are marked "guess" in `catalog.json` (`sim` section): gear
-codes, charge state codes, seat heat status codes, lock codes, the window "open" status code.
+Numbers and codes that aren't known from the car are marked "guess" in `catalog.json` (`sim` section): seat heat
+status codes, lock codes, the window "open" status code. The charge state code is a guess too.
 
 ## The catalog
 
@@ -167,8 +174,8 @@ codes, charge state codes, seat heat status codes, lock codes, the window "open"
 (status, request, raw frame, HAL), access (`read`, `write`, `read_write`), a default, the feedback properties of
 a setting, and for some a unit and a label. Access comes from the direction and the name: requests that look like
 one-shot commands (names ending in CTRL, CMD, REQ, BTN, PULSE or TRIG, or in `_REQ` followed by a number) are
-write-only; other requests are settings. Only `FISKER_BUS1_ICC_LEFRNTWINCTRL` is confirmed write-only; the rest is
-inferred.
+write-only; other requests are settings. Only `FISKER_BUS1_ICC_LEFRNTWINCTRL` and `FISKER_BUS1_ICC_SETATMLAMPBRI` are
+confirmed write-only; the rest is inferred.
 
 Where it comes from: the property list itself (ids, names, types, global or zoned) is the car's vehicle HAL vendor
 property list. Everything else (category, direction, access, defaults, which status properties a setting updates,
@@ -185,6 +192,9 @@ The simulator loads, in order: `/sdcard/icc-sim/catalog.json`,
 ```sh
 python3 tools/gen_catalog.py --csv my-properties.csv --out sim-app/src/main/assets/catalog.json
 ```
+
+It stops when a name it uses for a role or a pairing isn't in the list (a typing mistake would silently lose that role);
+add `--allow-missing` for a list of your own that is shorter.
 
 ## Pointing an app at it
 
@@ -220,7 +230,8 @@ What doesn't, and why:
 On the car, Driftwood talks to `adbd` on `127.0.0.1:9250` without a key. That port is not part of the stock ICC
 software (it came with a later third-party update), so the emulator doesn't have it by default.
 `start.sh --adb-tcp` moves the emulator's adbd to TCP 9250 inside the emulator and reconnects through the emulator
-console (`redir add tcp:19250:9250`, then `adb connect 127.0.0.1:19250`). Two caveats, not tested on every
+console (`redir add tcp:19250:9250`, then `adb connect 127.0.0.1:19250`), and sets the bridge's port forward again on
+that connection. Two caveats, not tested on every
 emulator version: the computer's adb can lose the emulator while adbd restarts, and adbd may ask for a key
 (`ro.adb.secure=1`), which Driftwood's client doesn't answer.
 
@@ -236,7 +247,9 @@ byo-image/install-local.sh --only SomeApp
 byo-image/install-local.sh --catalog           # use your property list in the simulator
 ```
 
-Everything goes into `local/`, which git ignores. The image itself is only read.
+Everything goes into `local/`, which git ignores. The image itself is only read. Each run replaces the APKs of the
+run before. Split pieces are joined in `local/work` first (as much free space as the image, given back afterwards), and
+a missing piece or a cut-off image is refused.
 
 - Use only an image of a unit you own.
 - Never commit, publish or share anything from `local/`.
@@ -269,7 +282,7 @@ the kit is compatible with.
 
 ```
 README.md, LICENSE
-scripts/       create-avd.sh / .ps1, start.sh / .ps1, build.sh, bridge.sh
+scripts/       create-avd.sh / .ps1, start.sh / .ps1, build.sh, bridge.sh, device.sh (shared)
 sim-app/       the simulator app (its own Gradle project)
   src/main/assets/catalog.json   the property catalog
   src/main/java/.../core/        protocol, catalog, values, behaviour (plain Kotlin, unit-tested)
@@ -286,8 +299,8 @@ cd sim-app
 ./gradlew assembleDebug          # build/outputs/apk/debug/icc-sim-debug.apk
 ```
 
-The project uses the same Gradle (8.14.3), Android Gradle Plugin (8.7.2) and Kotlin (2.0.21) as Driftwood, and no
-libraries besides Kotlin's standard library (JUnit and org.json for tests only).
+The project brings its own Gradle (9.9.4, through `./gradlew`) and uses the Android Gradle Plugin 9.5.3 with its
+built-in Kotlin, and no libraries besides Kotlin's standard library (JUnit and org.json for tests only).
 
 ## Contributing
 

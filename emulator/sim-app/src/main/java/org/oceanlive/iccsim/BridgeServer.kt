@@ -11,8 +11,9 @@ import java.net.SocketException
 import java.util.concurrent.Executors
 
 /**
- * The bridge socket: 127.0.0.1:[port], one command line per connection, one reply line, then the connection closes.
- * Only the device itself can connect (a computer uses "adb forward tcp:8899 tcp:8899").
+ * The bridge socket: 127.0.0.1:[port], one reply line per command line. A client may send several lines on one
+ * connection (Driftwood reads its live values that way); it closes when the client does, or after [IDLE_MS] without a
+ * line. Only the device itself can connect (a computer uses "adb forward tcp:8899 tcp:8899").
  */
 class BridgeServer(
     private val port: Int,
@@ -20,10 +21,13 @@ class BridgeServer(
     private val onCommand: (String, String) -> Unit,
 ) {
     @Volatile private var server: ServerSocket? = null
-    private val workers = Executors.newFixedThreadPool(4)
+    private val workers = Executors.newCachedThreadPool()   // one per open connection, so an idle one never blocks another
     @Volatile var error: String? = null; private set
     val running: Boolean get() = server?.isClosed == false
+    /** The port listened on (for tests that start on port 0), or null when not running. */
+    val localPort: Int? get() = server?.takeIf { !it.isClosed }?.localPort
 
+    /** Starts listening; does nothing when it already is. When the port is taken, [error] says so: call it again later. */
     fun start() {
         if (running) return
         val s = try {
@@ -52,21 +56,28 @@ class BridgeServer(
             val c = try { s.accept() } catch (e: SocketException) { break } catch (e: Exception) { continue }
             workers.execute { serve(c) }
         }
+        runCatching { s.close() }       // however it ended, "running" tells the truth (and start() can try again)
     }
 
     private fun serve(c: Socket) = c.use {
         runCatching {
-            c.soTimeout = 1500
+            c.soTimeout = IDLE_MS
             c.tcpNoDelay = true
-            val line = BufferedReader(InputStreamReader(c.getInputStream(), Charsets.US_ASCII)).readLine() ?: return@runCatching
-            val reply = handle(line)
-            onCommand(line, reply)
-            c.getOutputStream().apply { write((reply + "\n").toByteArray(Charsets.UTF_8)); flush() }
+            val input = BufferedReader(InputStreamReader(c.getInputStream(), Charsets.US_ASCII))
+            val out = c.getOutputStream()
+            while (true) {
+                val line = input.readLine() ?: break
+                val reply = handle(line)
+                onCommand(line, reply)
+                out.write((reply + "\n").toByteArray(Charsets.UTF_8))
+                out.flush()
+            }
         }
     }
 
     companion object {
         private const val TAG = "IccSim"
+        private const val IDLE_MS = 1500
         const val PORT = 8899
     }
 }

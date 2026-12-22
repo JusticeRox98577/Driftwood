@@ -8,7 +8,10 @@ Over Wi-Fi here; a Nova Box would use USB, which is faster.
 
        brew install ffmpeg
        sudo python3 stream_server.py          # test picture, taps timed
-       sudo python3 stream_server.py --screen # the Mac's screen, for the feel
+       sudo python3 stream_server.py --screen --allow 192.0.2.20 # the Mac's screen, for the feel
+
+   `--screen` needs `--allow` with the car's address, so nobody else on the network can watch your screen. The test
+   picture prints the car's address when it connects.
 
 2. In Nova on the car: Settings, ADB on this car, Stream test: the Mac's address and port 80
    (for example 192.0.2.10:80), Start stream test.

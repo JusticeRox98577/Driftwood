@@ -60,6 +60,7 @@
   "window.fl.sts": "FISKER_BUS1_BCM_LEFRNTWINSTS",
   "window.fr.sts": "FISKER_BUS1_BCM_RIFRNTWINSTS",
   "window.rl.sts": "FISKER_BUS1_BCM_LEREWINSTS",
+  "window.rr.sts": "FISKER_BUS1_BCM_RIREWINST",
   "window.ql.sts": "FISKER_BUS2_BCM_AP_TL_LEREWINSTS",
   "window.qr.sts": "FISKER_BUS2_BCM_AP_TL_RIREWINSTS",
   "window.tailgate.sts": "FISKER_BUS2_BCM_AP_RW_WINSTS",
@@ -96,11 +97,11 @@
   "seatHeatStatusCodesNote": "guess: request level 0..3 -> status code (4 off, 3 low, 2 mid, 1 high)",
   "gearCodes": {
    "P": 1,
-   "R": 2,
-   "N": 3,
+   "N": 2,
+   "R": 3,
    "D": 4
   },
-  "gearCodesNote": "guess: the gear signal's real codes are not known",
+  "gearCodesNote": "confirmed in a car (it also has 6 = E and 7 = S, which this simulator doesn't use; 5 is reserved)",
   "windowRequestCodes": {
    "stop": 0,
    "down": 1,
@@ -364,7 +365,7 @@
    "direction": "status",
    "access": "read",
    "driftwood": true,
-   "default": 0
+   "default": 1
   },
   {
    "id": 557842717,
@@ -376,7 +377,7 @@
    "direction": "status",
    "access": "read",
    "driftwood": true,
-   "default": 0
+   "default": 1
   },
   {
    "id": 557842718,
@@ -4553,7 +4554,7 @@
    "driftwood": true,
    "label": "Charge cable",
    "confidence": "guess",
-   "default": 0
+   "default": 1
   },
   {
    "id": 557843262,
@@ -7405,6 +7406,7 @@
    "access": "write",
    "driftwood": true,
    "feedback": [
+    "FISKER_BUS1_BCM_RIREWINST",
     "FISKER_BUS2_BCM_AP_FL_RIREWINPOSNINFO"
    ]
   },
@@ -7677,9 +7679,11 @@
    "area": "GLOBAL",
    "category": "comfort/body",
    "direction": "request",
-   "access": "read_write",
+   "access": "write",
    "driftwood": true,
-   "default": 0
+   "feedback": [
+    "FISKER_BUS1_OHC_CRTBRI"
+   ]
   },
   {
    "id": 557843820,
@@ -7701,7 +7705,10 @@
    "category": "comfort/body",
    "direction": "request",
    "access": "write",
-   "driftwood": true
+   "driftwood": true,
+   "feedback": [
+    "FISKER_BUS1_OHC_FCTCRTSTS"
+   ]
   },
   {
    "id": 557843823,
@@ -8559,7 +8566,11 @@
    "category": "climate",
    "direction": "request",
    "access": "write",
-   "driftwood": true
+   "driftwood": true,
+   "feedback": [
+    "FISKER_BUS1_ECC_DRVRAIROUTLMOD",
+    "FISKER_BUS1_ECC_PASSAIROUTLMOD"
+   ]
   },
   {
    "id": 557843900,
