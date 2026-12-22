@@ -297,8 +297,8 @@ fun AccountSection() {
                     busy = true
                     error = null
                     scope.launch {
-                        // Finishes even when the page is left, so this phone can't stay signed in to a deleted account.
-                        (withContext(NonCancellable) { Accounts.delete(context) } as? Accounts.Result.Failed)?.let { error = it.message }
+                        // Runs to its end even when the page is left (see Accounts.delete).
+                        (Accounts.delete(context) as? Accounts.Result.Failed)?.let { error = it.message }
                         busy = false
                     }
                 }) { Text(stringResource(R.string.account_delete), color = Bad) }

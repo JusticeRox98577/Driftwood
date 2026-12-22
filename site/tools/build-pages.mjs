@@ -275,7 +275,7 @@ ${docHero("Privacy policy", "Ocean Live privacy policy", "Last updated: 22 Decem
     <h2 id="changes">Changes</h2>
     <p>If this policy changes, the new version will be posted here with a new date.</p>
     <ul>
-      <li>22 December 2026: added sections on Plan a trip, Driftwood Harbor and Buoy, and Security Access, and corrected the lists of when data leaves your phone and when location is used.</li>
+      <li>22 December 2026: added sections on Plan a trip, Driftwood Harbor and Buoy, and Security Access, and corrected the lists of when data leaves your phone and when location is used. On Android, deleting your account now also deletes the trips you sent to your car, Clear history also deletes the 12V readings, parked battery history and fault scans, and the app asks before a report shows your VIN.</li>
       <li>15 December 2026: added the section on Driftwood, the car-screen launcher (update checks, maps, chargers and weather, the voice copilot, driver profiles, ABRP and Drive check reports), and added Driftwood driver profiles to what deleting your account deletes. Nova is now called Driftwood.</li>
     </ul>
 

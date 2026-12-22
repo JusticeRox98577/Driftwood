@@ -272,8 +272,8 @@ know](#sharing-what-you-know)), and its balance, ledger and badges (unused credi
 the hashed store reference of a claimed reward stays, see Balance and rewards). Car data read by the
 phone app or by Driftwood is not affected: it stays on your phone or car. Trips you sent to your car
 are deleted first when you use the Android app; if you delete the account another way, delete them in
-the app before you do, or they are deleted within about 30
-days (see [Plan a trip](#plan-a-trip-only-when-you-use-it)). An email-code entry for your address (see Email codes) is removed too. The
+the app before you do, or they are deleted within about 30 days (see
+[Plan a trip](#plan-a-trip-only-when-you-use-it)). An email-code entry for your address (see Email codes) is removed too. The
 short-lived counters above expire on their own within about a day. You can also delete it on
 the account website (below). See https://oceanlive.org/delete-account.
 
@@ -711,7 +711,9 @@ Ocean Live is meant for vehicle owners and is not directed at children.
 If this policy changes, the new version will be posted here with a new date.
 
 * 22 December 2026: added sections on Plan a trip, Driftwood Harbor and Buoy, and Security Access, and
-  corrected the lists of when data leaves your phone and when location is used.
+  corrected the lists of when data leaves your phone and when location is used. On Android, deleting
+  your account now also deletes the trips you sent to your car, Clear history also deletes the 12V
+  readings, parked battery history and fault scans, and the app asks before a report shows your VIN.
 * 15 December 2026: added the section on Driftwood, the car-screen launcher (update checks, maps,
   chargers and weather, the voice copilot, driver profiles, ABRP and Drive check reports), and added
   Driftwood driver profiles to what deleting your account deletes. Nova is now called Driftwood.

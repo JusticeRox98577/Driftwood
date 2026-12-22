@@ -530,9 +530,12 @@ object Car {
         while (wantConnected) {
             // The Bluetooth link was ready; a failure after this is the adapter not answering.
             var linkUp = false
+            // Watching carries on after the app was closed in the middle of it.
+            var carriesOn = false
             try {
                 if (toWatch) {
                     toWatch = false
+                    carriesOn = true
                     throw StopReading(app.getString(SleepPolicy.ASLEEP_MESSAGE))
                 }
                 // Still connected after watch mode, when the car woke up by itself.
@@ -582,12 +585,15 @@ object Car {
                     // Stop talking to the car and only ask the adapter for the 12V now and then.
                     if (gaveUp) transport.disconnect()
                     endSessions()
+                    val prefs = Settings.prefs(app)
+                    // Also when the app was closed since: the car may be awake again before it is ever seen asleep.
+                    val lostAwake = gaveUp || (carriesOn && prefs.getBoolean(WATCH_LOST_AWAKE, false))
                     // Kept on disk while watching, so [resumeWatch] knows when the app was closed in the middle of it.
                     val woke = try {
-                        Settings.prefs(app).edit { putBoolean(WATCHING, true) }
-                        watch12v(address, carAwake = gaveUp)
+                        prefs.edit { putBoolean(WATCHING, true).putBoolean(WATCH_LOST_AWAKE, lostAwake) }
+                        watch12v(address, carAwake = lostAwake)
                     } finally {
-                        Settings.prefs(app).edit { putBoolean(WATCHING, false) }
+                        prefs.edit { putBoolean(WATCHING, false) }
                     }
                     if (!woke) {
                         if (wantConnected) {
@@ -1658,6 +1664,8 @@ object Car {
     private const val PARKED_HISTORY = "parked_history"
     private const val V12_MISSES = "v12_misses"
     private const val WATCHING = "watching_12v"
+    /** Watching began with the adapter lost while the car was awake (see [watch12v]). */
+    private const val WATCH_LOST_AWAKE = "watching_lost_awake"
     private const val LAST_AUTO_RESUME = "last_auto_resume"
     private const val POLL_MS = 2_000L
     /** A search for adapters stops by itself after this long. */
