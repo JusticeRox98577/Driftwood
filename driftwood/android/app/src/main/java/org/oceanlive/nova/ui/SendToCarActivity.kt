@@ -99,9 +99,10 @@ class SendToCarActivity : ComponentActivity() {
         }
         setContent { NovaTheme {
             val used by ServerSend.usedTokens.collectAsState()
+            val trouble by ServerSend.trouble.collectAsState()   // a file the car couldn't download
             androidx.compose.runtime.LaunchedEffect(used) { checkRemote() }
             androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(10_000); checkRemote() } }
-            SendToCarScreen(local.value, localNote.value, remote.value, remoteNote.value,
+            SendToCarScreen(local.value, localNote.value, remote.value, listOf(trouble, remoteNote.value).filter { it.isNotEmpty() }.joinToString("\n"),
                 onRestartLocal = { restartLocal() }, onServerLink = { serverLink() }, onClose = { finish() },
                 otherAddress = if (localOthers.value > 0) ({ nextAddress() }) else null,
                 onTrip = { trip = true })
@@ -140,7 +141,7 @@ class SendToCarActivity : ComponentActivity() {
     /** The server link goes once its slot expired or its one file arrived (scanning it then only says "expired"). */
     private fun checkRemote() {
         val s = remoteSlot ?: return
-        if (ServerSendRules.slotLive(s.token, s.expiresAt, System.currentTimeMillis(), ServerSend.usedTokens.value)) return
+        if (ServerSendRules.slotLive(s.token, s.expiresAt, android.os.SystemClock.elapsedRealtime(), ServerSend.usedTokens.value)) return
         val used = s.token in ServerSend.usedTokens.value
         remoteSlot = null
         remote.value = null

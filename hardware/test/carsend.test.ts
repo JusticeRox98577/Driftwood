@@ -1,11 +1,19 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import type { Env } from "../src/env";
 import worker from "../src/index";
-import { KEEP_MS, isStale, MAX_FILE, PART, SINGLE_MAX, SLOT_MS, newToken, ownsKey, partsFor, slotAllows, uploadPage } from "../src/carsend";
+import { carOf, cleanup, FINISH_GRACE_MS, KEEP_MS, isStale, MAX_FILE, PART, SINGLE_MAX, SLOT_MS, newToken, ownsKey, partsFor, slotAllows, uploadPage } from "../src/carsend";
 
 const ORIGIN = "https://hardware.oceanlive.org";
-const CAR = "0123456789abcdef0123456789abcdef";
-const OTHER = "fedcba9876543210fedcba9876543210";
+// Two cars' Send to car secrets, and what the server calls those cars: the SHA-256 of the secret (SendRulesTest.kt has the
+// same pair for the first one).
+const SECRET = "0123456789abcdef".repeat(4);
+const OTHER_SECRET = "fedcba9876543210".repeat(4);
+const CAR = "a8ae6e6ee929abea3afcfc5258c8ccd6f85273e0d4626d26c7279f3250f77c8e";
+const OTHER = "7b9d07f2404b102b3c62fede026097c5ab81668f18414abd8ea560cecb008006";
+// A library ID, as the car shows it on its screen: it opens nothing here.
+const LIBRARY_ID = "0123456789abcdef0123456789abcdef";
+const as = (secret: string) => ({ Authorization: `Bearer ${secret}` });
 
 async function call(path: string, init: RequestInit = {}) {
   const ctx = createExecutionContext();
@@ -17,9 +25,12 @@ async function call(path: string, init: RequestInit = {}) {
   await waitOnExecutionContext(ctx);
   return res;
 }
-async function approve(id: string) { await env.RELEASES!.put(`remote-allow/${id}`, "1"); }
-async function slot(id = CAR) {
-  const res = await call(`/api/car/send/slot?id=${id}`, { method: "POST" });
+const pending = async (secret = SECRET) =>
+  ((await (await call("/api/car/send/pending", { headers: as(secret) })).json()) as { files: { key: string; name: string; size: number }[] }).files;
+const file = (secret: string, key: string, method = "GET") =>
+  call(`/api/car/send/file?key=${encodeURIComponent(key)}`, { method, headers: as(secret) });
+async function slot(secret = SECRET) {
+  const res = await call("/api/car/send/slot", { method: "POST", headers: as(secret) });
   expect(res.status).toBe(200);
   return (await res.json()) as { token: string; url: string; expires: string };
 }
@@ -41,6 +52,14 @@ describe("car send: pure rules", () => {
     expect(ownsKey(CAR, `car-send-slot/${t}`)).toBe(false);
     expect(ownsKey(CAR, `remote-allow/${CAR}`)).toBe(false);
     expect(ownsKey(CAR, `car-send/${CAR}/${t}/a/b`)).toBe(false);
+  });
+  it("knows a car only by its secret, as a hash", async () => {
+    const from = (h: Record<string, string>) => carOf(new Request(`${ORIGIN}/api/car/send/pending`, { headers: h }));
+    expect(await from(as(SECRET))).toBe(CAR);
+    expect(await from(as(OTHER_SECRET))).toBe(OTHER);
+    for (const bad of ["", LIBRARY_ID, SECRET.toUpperCase(), `${SECRET}0`, `${SECRET} x`]) expect(await from(as(bad))).toBeNull();
+    expect(await from({})).toBeNull();
+    expect(await from({ Authorization: SECRET })).toBeNull();
   });
   it("opens a slot once, until it expires", () => {
     const s = { car: CAR, exp: 1000, state: "open" as const };
@@ -73,16 +92,32 @@ describe("car send: pure rules", () => {
 });
 
 describe("car send: endpoints", () => {
-  it("takes any car with a well-formed id, no approval needed, and refuses anything else", async () => {
-    expect((await call(`/api/car/send/slot?id=${OTHER}`, { method: "POST" })).status).toBe(200);
-    expect((await call(`/api/car/send/pending?id=${OTHER}`)).status).toBe(200);
-    expect((await call(`/api/car/send/slot`, { method: "POST" })).status).toBe(400);
-    expect((await call(`/api/car/send/slot?id=../../x`, { method: "POST" })).status).toBe(400);
-    expect((await call(`/api/car/send/pending?id=${OTHER.toUpperCase()}`)).status).toBe(400);
+  it("takes any car with its own secret, no approval needed, and refuses anything else", async () => {
+    expect((await call("/api/car/send/slot", { method: "POST", headers: as(OTHER_SECRET) })).status).toBe(200);
+    expect((await call("/api/car/send/pending", { headers: as(OTHER_SECRET) })).status).toBe(200);
+    expect((await call("/api/car/send/slot", { method: "POST" })).status).toBe(401);
+    expect((await call("/api/car/send/slot", { method: "POST", headers: as("../../x") })).status).toBe(401);
+    expect((await call("/api/car/send/pending", { headers: as(OTHER_SECRET.toUpperCase()) })).status).toBe(401);
+  });
+
+  it("refuses a library ID, and a secret or its hash in the URL", async () => {
+    const s = await slot();
+    expect((await send(s.token, "private")).status).toBe(200);
+    const [f] = await pending();
+    for (const id of [LIBRARY_ID, SECRET, CAR]) {
+      expect((await call(`/api/car/send/slot?id=${id}`, { method: "POST" })).status).toBe(401);
+      expect((await call(`/api/car/send/pending?id=${id}`)).status).toBe(401);
+      expect((await call(`/api/car/send/file?id=${id}&key=${encodeURIComponent(f.key)}`)).status).toBe(401);
+      expect((await call(`/api/car/send/file?id=${id}&key=${encodeURIComponent(f.key)}`, { method: "DELETE" })).status).toBe(401);
+    }
+    // the hash isn't the secret either
+    expect(await pending(CAR)).toHaveLength(0);
+    expect((await file(CAR, f.key)).status).toBe(404);
+    expect((await file(SECRET, f.key)).status).toBe(200);
+    expect((await file(SECRET, f.key, "DELETE")).status).toBe(200);
   });
 
   it("takes one file per slot and hands it to that car only", async () => {
-    await approve(CAR); await approve(OTHER);
     const s = await slot();
     expect(s.token).toMatch(/^[0-9a-f]{32}$/);
     expect(s.url).toBe(`${ORIGIN}/send-to-car/${s.token}`);
@@ -97,37 +132,35 @@ describe("car send: endpoints", () => {
     expect((await send(s.token, "again")).status).toBe(410);
     expect((await call(`/send-to-car/${s.token}`)).status).toBe(410);
 
-    const list = (await (await call(`/api/car/send/pending?id=${CAR}`)).json()) as any;
-    expect(list.files).toHaveLength(1);
-    const f = list.files[0];
+    const list = await pending();
+    expect(list).toHaveLength(1);
+    const f = list[0];
     expect(f.name).toBe("evil_script_.jpg");
     expect(f.key).toBe(`car-send/${CAR}/${s.token}/evil_script_.jpg`);
     expect(f.size).toBe(9);
     // the other car sees nothing and can't fetch or delete it
-    expect(((await (await call(`/api/car/send/pending?id=${OTHER}`)).json()) as any).files).toHaveLength(0);
-    expect((await call(`/api/car/send/file?id=${OTHER}&key=${encodeURIComponent(f.key)}`)).status).toBe(404);
-    expect((await call(`/api/car/send/file?id=${OTHER}&key=${encodeURIComponent(f.key)}`, { method: "DELETE" })).status).toBe(404);
+    expect(await pending(OTHER_SECRET)).toHaveLength(0);
+    expect((await file(OTHER_SECRET, f.key)).status).toBe(404);
+    expect((await file(OTHER_SECRET, f.key, "DELETE")).status).toBe(404);
 
-    const dl = await call(`/api/car/send/file?id=${CAR}&key=${encodeURIComponent(f.key)}`);
+    const dl = await file(SECRET, f.key);
     expect(dl.status).toBe(200);
     expect(dl.headers.get("Content-Type")).toBe("application/octet-stream");   // what the phone said is ignored
     expect(await dl.text()).toBe("hello car");
-    expect((await call(`/api/car/send/file?id=${CAR}&key=${encodeURIComponent(f.key)}`, { method: "DELETE" })).status).toBe(200);
-    expect(((await (await call(`/api/car/send/pending?id=${CAR}`)).json()) as any).files).toHaveLength(0);
+    expect((await file(SECRET, f.key, "DELETE")).status).toBe(200);
+    expect(await pending()).toHaveLength(0);
   });
 
   it("refuses unknown tokens, bad tokens and slot keys", async () => {
-    await approve(CAR);
     expect((await send("0".repeat(32), "x")).status).toBe(404);
     expect((await send("nope", "x")).status).toBe(404);
     expect((await call(`/send-to-car/${"0".repeat(32)}`)).status).toBe(404);
     expect((await call(`/send-to-car/../api`)).status).not.toBe(200);
     const s = await slot();
-    expect((await call(`/api/car/send/file?id=${CAR}&key=${encodeURIComponent(`car-send-slot/${s.token}`)}`)).status).toBe(404);
+    expect((await file(SECRET, `car-send-slot/${s.token}`)).status).toBe(404);
   });
 
   it("refuses empty files and too-big declarations", async () => {
-    await approve(CAR);
     const s = await slot();
     expect((await send(s.token, "")).status).toBe(400);
     const start = await call(`/api/car/send/up/${s.token}/start`, { method: "POST", headers: { "Content-Type": "application/json" },
@@ -138,7 +171,6 @@ describe("car send: endpoints", () => {
   });
 
   it("uploads in parts: exact part sizes, then finish", async () => {
-    await approve(CAR);
     const s = await slot();
     const body = "x".repeat(1000);
     const start = await call(`/api/car/send/up/${s.token}/start`, { method: "POST", headers: { "Content-Type": "application/json" },
@@ -156,12 +188,10 @@ describe("car send: endpoints", () => {
     const fin = await call(`/api/car/send/up/${s.token}/finish`, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ parts: [{ part: 1, etag }] }) });
     expect(fin.status).toBe(200);
-    const list = (await (await call(`/api/car/send/pending?id=${CAR}`)).json()) as any;
-    expect(list.files.map((f: any) => f.name)).toContain("app.apk");
+    expect((await pending()).map((f) => f.name)).toContain("app.apk");
   });
 
   it("expires slots after 30 minutes and deletes files older than a day", async () => {
-    await approve(CAR);
     const s = await slot();
     // age the slot
     const rec = (await (await env.RELEASES!.get(`car-send-slot/${s.token}`))!.json()) as any;
@@ -171,15 +201,55 @@ describe("car send: endpoints", () => {
     // an old file: R2 sets "uploaded" itself, so check the sweep with a key from long ago through the pure rule instead
     const old = `car-send/${CAR}/${"b".repeat(32)}/old.txt`;
     await env.RELEASES!.put(old, "old");
-    const list = (await (await call(`/api/car/send/pending?id=${CAR}`)).json()) as any;
-    expect(list.files.map((f: any) => f.key)).toContain(old);   // fresh: kept
+    expect((await pending()).map((f) => f.key)).toContain(old);   // fresh: kept
+  });
+
+  it("deletes old files, slots and unfinished uploads by itself, without the car asking", async () => {
+    const R = env.RELEASES!;
+    const s = await slot(OTHER_SECRET);
+    expect((await send(s.token, "private")).status).toBe(200);
+    const key = `car-send/${OTHER}/${s.token}/photo.jpg`;
+    // a second upload, in parts, that never finishes
+    const u = await slot(OTHER_SECRET);
+    expect((await call(`/api/car/send/up/${u.token}/start`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "big.bin", size: 9 }) })).status).toBe(200);
+    const open = (await (await R.get(`car-send-slot/${u.token}`))!.json()) as { key: string; uploadId: string };
+    await R.put("apps/keep.apk", "not Send to car's");
+    const now = Date.now();
+    await cleanup(env as unknown as Env, now);
+    expect(await R.head(key)).not.toBeNull();   // fresh: kept
+    await cleanup(env as unknown as Env, now + SLOT_MS + FINISH_GRACE_MS + 2 * 60 * 60 * 1000);
+    expect(await R.head(`car-send-slot/${u.token}`)).toBeNull();
+    await expect(R.resumeMultipartUpload(open.key, open.uploadId).uploadPart(1, "too late!")).rejects.toThrow();
+    expect(await R.head(key)).not.toBeNull();   // the file itself still has time
+    // the clean-up runs every hour: gone before a day is over
+    expect(KEEP_MS + 60 * 60 * 1000).toBeLessThan(24 * 60 * 60 * 1000);
+    await cleanup(env as unknown as Env, now + KEEP_MS + 60 * 1000);
+    expect(await R.head(key)).toBeNull();
+    expect(await R.head("apps/keep.apk")).not.toBeNull();
+  });
+
+  it("runs that clean-up every hour, and the rest once a day", async () => {
+    const at = async (iso: string) => {
+      const seen = { r2: 0, db: 0 };
+      const watch = <T extends object>(o: T, k: keyof typeof seen): T =>
+        new Proxy(o, { get: (t, p) => { seen[k]++; const v = (t as any)[p]; return typeof v === "function" ? v.bind(t) : v; } });
+      await worker.scheduled!({ scheduledTime: Date.parse(iso), cron: "41 * * * *" } as ScheduledController,
+        { ...(env as unknown as Env), RELEASES: watch(env.RELEASES!, "r2"), DB: watch(env.DB, "db") } as Env);
+      return seen;
+    };
+    const hourly = await at("2026-12-22T14:41:00Z");
+    expect(hourly.r2).toBeGreaterThan(0);
+    expect(hourly.db).toBe(0);
+    const daily = await at("2026-12-22T03:41:00Z");
+    expect(daily.r2).toBeGreaterThan(0);
+    expect(daily.db).toBeGreaterThan(0);
   });
 
   it("rate-limits slots per car", async () => {
-    const car = "1".repeat(32);
-    await approve(car);
+    const headers = as("1".repeat(64));
     let last = 0;
-    for (let i = 0; i < 13; i++) last = (await call(`/api/car/send/slot?id=${car}`, { method: "POST" })).status;
+    for (let i = 0; i < 13; i++) last = (await call("/api/car/send/slot", { method: "POST", headers })).status;
     expect(last).toBe(429);
   });
 });

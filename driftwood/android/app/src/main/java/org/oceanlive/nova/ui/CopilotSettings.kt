@@ -40,12 +40,14 @@ object CopilotText {
         "to Ocean Live's server to be turned into text using Cloudflare Workers AI, and is not stored (if the server " +
         "can't be reached, the car does it itself). The text of the question is sent to " +
         "Ocean Live's server and to Claude (Anthropic) to answer it, " +
-        "with your units, the local time and whether you are driving. Your exact GPS position isn't sent to the copilot " +
-        "or Claude, but the names of nearby chargers and places, with their distances and directions, are, and they " +
+        "with your units, the local time and whether you are driving. When a question needs it, the car also sends them " +
+        "its readings (battery, range, charging, temperatures, gear, speed, 12 V battery) and your trips and charging " +
+        "history (dates and start times, distances, durations, energy used, charge levels, charging cost). " +
+        "Your exact GPS position isn't sent to the copilot or Claude, but the names of nearby chargers and places, with their distances and directions, are, and they " +
         "show roughly where you are. Route planning sends the start (rounded to about 100 m) and end points to " +
         "OpenStreetMap routing services; with Ocean Live sign-in, routing goes through Ocean Live's map gateway, " +
-        "which keeps no logs; positions rounded. Questions and the copilot's answers are logged with your account like " +
-        "\"Any questions?\"; delete them by deleting the account on account.oceanlive.org."
+        "which keeps no logs; positions rounded. Your questions are logged with your account like " +
+        "\"Any questions?\" (not the answers, readings or trips); delete them by deleting the account on account.oceanlive.org."
     const val RULES = "The copilot can look things up and start navigation. It never controls the car."
     const val PARKED = "Sign in while parked."
 }

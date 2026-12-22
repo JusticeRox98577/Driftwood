@@ -49,7 +49,7 @@ The answers come from reading Driftwood's source code. The data figures are **es
 | **Profile sync** (only if you linked a profile) | Sync pauses quietly. | Your profile keeps working on the car. Profile sync uses your Ocean Live sign-in (the same one as the copilot). |
 | **App Store list** | The last downloaded list is used. | Installing apps also needs F-Droid (a third party). |
 | **Fault-code download, diagnostic uploads, phone pairing** | The button shows an error. | Already downloaded fault codes keep working. |
-| **Send to car through the internet** (only cars approved for it) | "Can't reach the server." | Use Send to car on the same Wi-Fi instead: it needs no server. The file stays on our server only until the car has fetched it (at most a day). |
+| **Send to car through the internet** (any car with an up-to-date Driftwood) | "Can't reach the server." | Use Send to car on the same Wi-Fi instead: it needs no server. The file stays on our server only until the car has fetched it (at most a day). |
 
 ### What needs third-party services (not run by Ocean Live)
 
