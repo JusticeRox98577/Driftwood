@@ -133,6 +133,10 @@ object PrimeVideo {
     /** The gate as the player opens: on screen only in Park. */
     fun startGate(v: Vehicle?): Gate = Gate(mayStart(v))
 
+    /** [gate] for the car's latest data ([v]); the Demo car's gear counts as unknown (Driving.parked). */
+    fun gate(s: Gate, v: Vehicle?, nowMs: Long): Gate =
+        gate(s, v?.gear?.takeIf { it != Gear.P || Driving.parked(v) }, v?.speedCentiKmh, nowMs)
+
     /**
      * Pure: the next gate after a reading at [nowMs]. Only a known P shows the picture (again, after it went away).
      * Anything else hides it at once: D, R, N, any speed, and also an unknown gear (no reading, link down), which counts

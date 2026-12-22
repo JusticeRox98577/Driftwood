@@ -52,7 +52,10 @@ object Hub {
     private val _linkError = MutableStateFlow<String?>(null)
     val linkError: StateFlow<String?> = _linkError.asStateFlow()
 
-    fun setState(s: NovaState) { _state.value = s }
+    fun setState(s: NovaState) { _state.value = s; stateAt = System.currentTimeMillis() }
+    /** When [state] was last written (wall clock, ms; 0 = never): a source that goes quiet leaves its last one standing. */
+    @Volatile var stateAt = 0L
+        private set
     /** When [signals] last changed (wall clock, ms; 0 = never), for readers outside Nova (icc/CarDataProvider.kt). */
     @Volatile var signalsAt = 0L
         private set
@@ -126,11 +129,6 @@ class Prefs(context: Context) {
     var nrfUart: String
         get() = p.getString("nrfUart", DEFAULT_NRF_UART) ?: DEFAULT_NRF_UART
         set(v) = p.edit().putString("nrfUart", v.trim()).apply()
-
-    /** The nRF9151 line last installed on this box (light / nova), to tell a line change from an update. */
-    var nrfInstalledLine: String
-        get() = p.getString("nrfInstalledLine", "") ?: ""
-        set(v) = p.edit().putString("nrfInstalledLine", v).apply()
 
     /** Show Nova on the driver display (instrument cluster) when there is one. Until chosen: on only with
      *  Nova hardware. Elsewhere a second screen is something else (on the Ocean's ICC, the climate screen). */

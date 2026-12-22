@@ -1,7 +1,9 @@
 package org.oceanlive.nova
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.oceanlive.nova.link.BootHello
 import org.oceanlive.nova.link.Card
@@ -11,6 +13,8 @@ import org.oceanlive.nova.link.Vehicle
 import org.oceanlive.nova.update.NrfLine
 import org.oceanlive.nova.update.Policy
 import org.oceanlive.nova.update.Release
+import org.oceanlive.nova.update.isDowngrade
+import org.oceanlive.nova.update.nrfVersion
 
 class UpdaterTest {
     private fun hello(target: Int, dev: Boolean) =
@@ -28,6 +32,35 @@ class UpdaterTest {
         assertEquals("card", Policy.next(all, state(Gear.P)))
         assertEquals("supervisor", Policy.next(setOf("supervisor", "app"), state(Gear.P)))
         assertEquals("app", Policy.next(setOf("app"), state(Gear.P)))
+    }
+
+    @Test fun anEmptySupervisorIsFlashedWithoutAGear() {
+        // an update cut short: only the bootloader answers, so no gear can ever come
+        val empty = NovaState(linkUp = true, bootHello = hello(1, false).copy(firmwareValid = false))
+        assertEquals("supervisor", Policy.next(setOf("supervisor", "app"), empty))
+        assertNull(Policy.next(setOf("card", "app"), empty))
+        assertNull(Policy.next(setOf("supervisor"), empty.copy(vehicle = Vehicle(Gear.D, 0, true))))
+        assertNull(Policy.next(setOf("supervisor"), empty.copy(vehicle = Vehicle(Gear.UNKNOWN, 0, true))))
+        assertNull(Policy.next(setOf("supervisor"), empty.copy(linkUp = false)))
+        assertNull(Policy.next(setOf("supervisor"), empty.copy(bootHello = hello(1, false))))      // its app runs: the gear will come
+        assertNull(Policy.next(setOf("supervisor"), empty.copy(bootHello = hello(1, true).copy(firmwareValid = false))))
+    }
+
+    @Test fun theNrfsVersionComesFromWhatRunsThere() {
+        val status = org.oceanlive.nova.link.NrfStatus(0x00020000, 2, -90, false, 0.0, 0.0, 0, 0, 0, 0, 0, 0)
+        assertNull(nrfVersion(NovaState(linkUp = true)))                                          // unknown: not asked for
+        assertEquals(0x00020000L, nrfVersion(NovaState(nrf = status)))                            // it started before the app
+        assertEquals(0x00010000L, nrfVersion(NovaState(bootHello = hello(3, false))))
+        assertEquals(0L, nrfVersion(NovaState(nrf = status, bootHello = hello(3, false).copy(firmwareValid = false))))
+        assertNull(nrfVersion(NovaState(nrf = status, bootHello = hello(3, true))))               // a developer's
+    }
+
+    @Test fun olderFirmwareIsNeverPutBack() {
+        assertTrue(isDowngrade("supervisor", 0x00020000, 0x00010009))
+        assertTrue(isDowngrade("nrf-nova", 0x00020000, 0x00020000))
+        assertFalse(isDowngrade("card", 0x00020000, 0x00020001))
+        assertFalse(isDowngrade("card", 0, 0x00010000))                                           // nothing works there
+        assertFalse(isDowngrade("coastplay-icc", 20, 10))                                         // Android decides that
     }
 
     @Test fun neverReplacesADevelopersFirmware() {

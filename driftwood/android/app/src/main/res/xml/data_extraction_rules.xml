@@ -4,6 +4,8 @@
      the ABRP and Library codes; and camping mode's settings and what this car has told Driftwood, which belong to this
      car). -->
 <data-extraction-rules>
+    <!-- And everything else too ("."): the app's data holds trips, places and keys, and allowBackup="false" alone doesn't
+         stop a transfer to another device on Android 12 and newer. -->
     <cloud-backup>
         <exclude domain="sharedpref" path="chargers.xml" />
         <exclude domain="sharedpref" path="copilot.xml" />
@@ -11,6 +13,11 @@
         <exclude domain="sharedpref" path="car_state.xml" />
         <exclude domain="sharedpref" path="secrets.xml" />
         <exclude domain="file" path="profiles/" />
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="chargers.xml" />
@@ -19,5 +26,10 @@
         <exclude domain="sharedpref" path="car_state.xml" />
         <exclude domain="sharedpref" path="secrets.xml" />
         <exclude domain="file" path="profiles/" />
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
     </device-transfer>
 </data-extraction-rules>

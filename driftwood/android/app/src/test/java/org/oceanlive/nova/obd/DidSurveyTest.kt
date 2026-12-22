@@ -116,6 +116,32 @@ class DidSurveyTest {
         assertTrue("(serial, not recorded)" in r)
     }
 
+    @Test fun aKeyIsNeverReadWhateverTheRange() {
+        for (r in listOf("EFF0-EFFF", "E000-FFFF")) {
+            val dids = DidSurvey.expand(DidSurvey.parseRanges(r)!!)!!
+            assertTrue(r, "EFF5" !in dids)
+            assertTrue(r, "EFF4" in dids && "EFF6" in dids)
+        }
+        assertEquals(emptyList<String>(), DidSurvey.expand(DidSurvey.parseRanges("eff5")!!))
+        assertEquals("key", DidSurvey.redaction("EFF5", listOf(1, 2, 3)))
+    }
+
+    @Test fun serialCopiesAreRedactedToo() {
+        val serial = "SN12345678".map { it.code }
+        val known = DidSurvey.serialBytes(listOf(0x00) + serial + listOf(0x20, 0xFF))!!
+        assertEquals(serial, known)
+        assertNull(DidSurvey.serialBytes(List(16) { 0 }))           // never programmed: nothing to look for
+        assertNull(DidSurvey.serialBytes(List(16) { 0x30 }))
+        assertEquals("serial", DidSurvey.redaction("DD20", listOf(0x01) + serial, knownSerials = listOf(known)))
+        assertNull(DidSurvey.redaction("2047", listOf(0x02, 0xE3), knownSerials = listOf(known)))
+        // a copy kept before its original was read loses its bytes once the original is known
+        val hits = listOf(DidSurvey.Hit("7E1", "7E9", null, "0101", serial, serial), DidSurvey.Hit("7E1", "7E9", null, "2047", listOf(0x02, 0xE3)))
+        val again = DidSurvey.recheck(hits, emptyList(), listOf(known))
+        assertTrue(again[0].redacted && again[0].first.isEmpty() && again[0].second == null)
+        assertEquals("serial", again[0].redactedAs)
+        assertEquals(hits[1], again[1])
+    }
+
     @Test fun surveyTimeoutsLeaveRoomForTheAdapter() {
         assertTrue(DidSurvey.TIMEOUT_MS >= 500)
         assertTrue(DidSurvey.PENDING_TIMEOUT_MS > DidSurvey.TIMEOUT_MS)

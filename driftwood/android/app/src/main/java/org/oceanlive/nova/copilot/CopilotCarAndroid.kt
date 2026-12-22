@@ -76,7 +76,7 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
         val s = Hub.signals.value
         val u = units(); val t = temp()
         val o = JSONObject()
-        (s[CarKeys.SOC] ?: Obd.state.value.snapshot.soc)?.let { o.put("battery_pct", it.roundToInt()) }
+        (s[CarKeys.SOC] ?: Obd.recentSoc())?.let { o.put("battery_pct", it.roundToInt()) }
         s[CarKeys.RANGE_KM]?.let { o.put("range_$u", CopilotTools.dist(it, u).roundToInt()) }
         if ((s[CarKeys.RANGE_ESTIMATED] ?: 0.0) >= 1.0) o.put("range_is_estimate", true)
         o.put("charging", (s[CarKeys.CHARGING] ?: 0.0) >= 1.0 || s[CarKeys.DRIVE_STATE] == 2.0)

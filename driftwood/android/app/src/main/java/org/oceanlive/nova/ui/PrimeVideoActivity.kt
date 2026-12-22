@@ -167,7 +167,7 @@ class PrimeVideoActivity : Activity() {
     private val watchGear = object : Runnable {
         override fun run() {
             val v = org.oceanlive.nova.Hub.state.value.vehicle
-            val next = PrimeVideo.gate(gate, v?.gear, v?.speedCentiKmh, android.os.SystemClock.elapsedRealtime())
+            val next = PrimeVideo.gate(gate, v, android.os.SystemClock.elapsedRealtime())
             val changed = next.showing != gate.showing
             gate = next
             if (changed) applyGate()

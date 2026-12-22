@@ -89,8 +89,23 @@ object FaultDescriptions {
     fun load(context: Context) {
         val f = file(context)
         if (loadedFrom == f) return
-        table = try { if (f.exists()) parse(f.readText()).orEmpty() else emptyMap() } catch (_: Exception) { emptyMap() }
+        table = try { read(f) } catch (_: Exception) { emptyMap() }
         loadedFrom = f
+    }
+
+    /** The list in [f]; empty when there is none. One that can't be read as a list is of no use and goes. */
+    internal fun read(f: File): Map<String, Entry> {
+        if (!f.exists()) return emptyMap()
+        return parse(f.readText()) ?: emptyMap<String, Entry>().also { f.delete() }
+    }
+
+    /** Puts [text] in [f] whole or not at all: a full disk or a power cut never leaves half a list there. */
+    internal fun save(f: File, text: String) {
+        val tmp = File(f.path + ".tmp")
+        try {
+            java.io.FileOutputStream(tmp).use { it.write(text.toByteArray()); it.fd.sync() }
+            if (!tmp.renameTo(f)) throw java.io.IOException("couldn't save ${f.name}")
+        } finally { tmp.delete() }
     }
 
     /** Removes the saved copy. */
@@ -123,7 +138,7 @@ object FaultDescriptions {
                     }
                     val text = bytes.toString(Charsets.UTF_8)
                     val parsed = parse(text) ?: return Fetch.Failed
-                    file(context).writeText(text)
+                    save(file(context), text)
                     table = parsed
                     loadedFrom = file(context)
                     Fetch.Loaded(parsed.size)

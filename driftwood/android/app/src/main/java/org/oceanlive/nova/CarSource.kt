@@ -88,6 +88,20 @@ object CarSource {
             box = Platform.isBox(context), obdSaved = p.obdAddress != null), remember = false)
     }
 
+    /**
+     * The supervisor's UART has opened (NovaService). When it turned up after [init] (a slow driver at boot), the screens
+     * would stay on the Demo car for the whole drive: work the source out again, and show the real car unless the driver
+     * chose Demo.
+     */
+    fun novaPortOpened(context: Context) {
+        if (_current.value == Source.NOVA) return
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            if (!initialised || _current.value == Source.NOVA) return@post
+            val p = Prefs(context)
+            if (resolve(hardware = true, saved = p.source, demo = p.demo) == Source.NOVA) apply(context, Source.NOVA, remember = false)
+        }
+    }
+
     /** Settings: the driver picked a source. OBD is refused on a box with Nova hardware. */
     fun choose(context: Context, source: Source) {
         val hardware = Demo.hardwarePresent(context)

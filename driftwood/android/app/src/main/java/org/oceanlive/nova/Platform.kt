@@ -26,13 +26,18 @@ object BuildConfigInfo {
 object Uart {
     @Volatile private var sttyMissing = false
     @Volatile private var loggedFailure = false
+    private const val STTY_LIMIT_S = 2L
 
     fun configure(path: String, baud: Int) {
         if (sttyMissing) return
         runCatching {
             val p = ProcessBuilder("stty", "-F", path, baud.toString(), "raw", "-echo", "-ixon", "-ixoff", "-crtscts")
                 .redirectErrorStream(true).start()
-            p.waitFor()
+            // a UART whose driver hangs would hold the link thread (and every port) for good
+            if (!p.waitFor(STTY_LIMIT_S, java.util.concurrent.TimeUnit.SECONDS)) {
+                p.destroyForcibly()
+                Log.w("Uart", "stty for $path took too long; going on without it")
+            }
         }.onFailure {
             if (it is java.io.IOException) sttyMissing = true          // start() itself failed: no stty to run
             if (!loggedFailure) { loggedFailure = true; Log.w("Uart", "stty failed for $path (not logged again)", it) }
@@ -44,10 +49,12 @@ object Uart {
 object Power {
     /**
      * Needs android.permission.SHUTDOWN, which only a privileged app in the Nova system image has
-     * (docs/nova-app.md). Without it the supervisor still cuts power after its 30 s limit.
+     * (docs/nova-app.md). Without it Android never shuts down, so no acknowledgement goes out (NovaService sends it on
+     * ACTION_SHUTDOWN) and the supervisor cuts the power at its 30 s limit. [stillWanted] is asked once more just before.
      */
-    fun shutdown(context: Context, seconds: Int) {
+    fun shutdown(context: Context, stillWanted: () -> Boolean) {
         Handler(Looper.getMainLooper()).postDelayed({
+            if (!stillWanted()) return@postDelayed
             try {
                 val i = Intent("com.android.internal.intent.action.REQUEST_SHUTDOWN")
                     .putExtra("android.intent.extra.KEY_CONFIRM", false)
@@ -57,6 +64,6 @@ object Power {
             } catch (e: Exception) {
                 Log.w("Power", "shutdown not allowed; the supervisor will cut power", e)
             }
-        }, 300L) // long enough for the acknowledgement to leave the UART; the supervisor allows `seconds`
+        }, 300L) // a moment for the driver who comes straight back
     }
 }

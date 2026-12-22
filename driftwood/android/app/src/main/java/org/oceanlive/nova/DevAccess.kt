@@ -28,16 +28,18 @@ class DevAccess(private val context: Context, private val onTokens: (List<ByteAr
         if (!shouldCheckIn(h)) return
         val now = SystemClock.elapsedRealtime()
         val sent = lastSent[h.target] ?: (Long.MIN_VALUE / 2)
-        val changed = h != lastHello[h.target]
-        if (!force && !changed && now - sent < PERIOD_MS) return
-        if (now - sent < MIN_GAP_MS && !changed) return
+        if (!due(force, h != lastHello[h.target], now - sent)) return
         lastSent[h.target] = now
         lastHello[h.target] = h
         val body = body(h, state, versionName(), Build.VERSION.RELEASE, now / 1000)
-        io.execute { post(body) }
+        io.execute { if (!post(body)) failed(h.target) }
     }
 
-    private fun post(body: String) {
+    /** Offline or refused: not counted as this HELLO's check-in, so the next look (a minute later) tries again. */
+    @Synchronized
+    private fun failed(target: Int) { lastHello.remove(target) }
+
+    private fun post(body: String): Boolean {
         try {
             val c = URL(URL_CHECKIN).openConnection() as HttpURLConnection
             c.requestMethod = "POST"
@@ -46,11 +48,13 @@ class DevAccess(private val context: Context, private val onTokens: (List<ByteAr
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json")
             c.outputStream.use { it.write(body.toByteArray()) }
-            if (c.responseCode != 200) return
+            if (c.responseCode != 200) return false
             val tokens = parseTokens(c.inputStream.bufferedReader().readText())
             if (tokens.isNotEmpty()) onTokens(tokens)
+            return true
         } catch (e: Exception) {
             Log.i("DevAccess", "check-in failed: ${e.message}") // offline: try again later
+            return false
         }
     }
 
@@ -60,6 +64,13 @@ class DevAccess(private val context: Context, private val onTokens: (List<ByteAr
         const val URL_CHECKIN = "https://hardware.oceanlive.org/api/dev/checkin"
         const val PERIOD_MS = 6 * 60 * 60 * 1000L
         const val MIN_GAP_MS = 60 * 1000L
+
+        /**
+         * Pure: whether to check in now. Never within [MIN_GAP_MS] of the last one, not even for a changed HELLO (every
+         * start counts one up, so a chip restarting again and again would flood the server); the change goes with the next.
+         */
+        fun due(force: Boolean, changed: Boolean, sinceLastMs: Long): Boolean =
+            sinceLastMs >= MIN_GAP_MS && (force || changed || sinceLastMs >= PERIOD_MS)
 
         /** A certificate on the box, or the bootloader refusing to start for a developer reason. */
         fun shouldCheckIn(h: BootHello) = h.hasCertificate || h.startCheck == 13 || h.startCheck == 14

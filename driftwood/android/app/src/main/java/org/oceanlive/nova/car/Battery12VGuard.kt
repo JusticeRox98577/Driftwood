@@ -72,12 +72,22 @@ object Battery12VGuard {
             val now0 = System.currentTimeMillis()
             points = V12Store.prune(V12Store.decode(prefs.getString(K_POINTS, null)), now0)
             savedChargingAt = prefs.getLong(K_CHARGING_AT, 0L)
-            tracker = V12Tracker(savedChargingAt.takeIf { it > 0 })
+            tracker = V12Tracker(savedChargingAt.takeIf { it in 1..now0 })   // one from the future (a clock set back since) says nothing
+            var source = org.oceanlive.nova.CarSource.current.value
             regrade(now0, null)
             try {
                 while (isActive) {
                     val now = System.currentTimeMillis()
-                    pick(Obd.state.value, Hub.state.value, Hub.signalsAt, now)?.let { step(it) }
+                    val src = org.oceanlive.nova.CarSource.current.value
+                    if (src != source) {
+                        // another meter from here on: the wake measured so far ends, and isn't mixed with the new one
+                        source = src
+                        tracker.flush()?.let { addPoint(it, now) }
+                        tracker = V12Tracker(tracker.lastChargingAt)
+                    }
+                    // the Demo car's 12 V is made up: never in the battery's history
+                    if (src != org.oceanlive.nova.Source.DEMO && !org.oceanlive.nova.Demo.on.value)
+                        pick(Obd.state.value, Hub.state.value, Hub.signalsAt, now, Hub.stateAt)?.let { step(it) }
                     delay(if (tracker.windowOpen) 1_000 else 5_000)
                 }
             } finally {
@@ -97,9 +107,10 @@ object Battery12VGuard {
     /**
      * Pure: the reading to use now, best source first, or null when none is fresh. OBD while live (its 12 V is
      * BMS 2130, else VCU EFF9, else ATRV); else Hub's status 12 V while Hub is fresh, or while Nova hardware
-     * reports the car asleep or booting (its supervisor keeps reading then).
+     * reports the car asleep or booting (its supervisor keeps reading then). Hub is fresh when its signals or its state
+     * ([hubStateAt]) are: the Nova link brings the 12 V with every status, also while no car signal is decoded.
      */
-    fun pick(obd: ObdState, hub: NovaState, hubSignalsAt: Long, now: Long): V12Input? {
+    fun pick(obd: ObdState, hub: NovaState, hubSignalsAt: Long, now: Long, hubStateAt: Long = 0L): V12Input? {
         val s = obd.snapshot
         if (obd.status == ObdStatus.Live && s.aux12v != null && now - obd.lastUpdate in 0..FRESH_MS) {
             val speed = s.speedKmh ?: if (obd.mode == Mode.Driving) 10.0 else 0.0
@@ -108,7 +119,7 @@ object Battery12VGuard {
         val st = hub.status ?: return null
         if (st.v12mV <= 0) return null
         val sleepy = hub.linkUp && (st.power == PowerState.SLEEP || st.power == PowerState.BOOT)
-        if (!sleepy && now - hubSignalsAt !in 0..FRESH_MS) return null
+        if (!sleepy && now - hubSignalsAt !in 0..FRESH_MS && now - hubStateAt !in 0..FRESH_MS) return null
         return V12Input(now, st.v12mV / 1000.0, hub.vehicle?.speedKmh ?: 0.0,
             asleep = hub.linkUp && st.power == PowerState.SLEEP, source = "car")
     }
@@ -117,7 +128,7 @@ object Battery12VGuard {
         val s = tracker.feed(r)
         for (p in s.points) addPoint(p, r.time)
         val charging = tracker.lastChargingAt
-        if (charging != null && charging - savedChargingAt >= SAVE_CHARGING_EVERY_MS) {
+        if (charging != null && (charging - savedChargingAt >= SAVE_CHARGING_EVERY_MS || charging < savedChargingAt)) {
             savedChargingAt = charging
             prefs.edit().putLong(K_CHARGING_AT, charging).apply()
         }

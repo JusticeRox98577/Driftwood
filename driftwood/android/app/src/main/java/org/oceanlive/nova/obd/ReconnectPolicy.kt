@@ -39,6 +39,13 @@ object ReconnectPolicy {
         if (icc) screenOn
         else inForeground || (sinceLastAnswerMs != null && sinceLastAnswerMs in 0 until RECENT_ANSWER_MS)
 
+    /**
+     * Whether the head unit says the car is being driven (gear D or R, or a real speed): in the ICC's "Both" mode that
+     * turning true while the adapter rests is a wake event (the car was started after reading had stopped for its sleep).
+     */
+    fun drivenOff(v: org.oceanlive.nova.link.Vehicle?): Boolean =
+        v != null && (v.gear == org.oceanlive.nova.link.Gear.D || v.gear == org.oceanlive.nova.link.Gear.R || v.speedKmh > Tracker.MOVING_KMH)
+
     /** What to do after an automatic try failed. */
     sealed interface Next {
         /** Try again after [ms]. */

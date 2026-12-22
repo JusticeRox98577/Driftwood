@@ -58,7 +58,7 @@ fun SwitchCardHost() {
     val car by Hub.state.collectAsState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = System.currentTimeMillis() } }
-    val v = car.vehicle
+    val v = SwitchOut.realVehicle(car.vehicle)
     val show = SwitchDecision.card(true, remember { SwitchOut.systemApp(context) }, s.offer != null, v?.gear, v?.speedCentiKmh,
         s.laterUntil, now, s.ownerOverride) == SwitchCard.SHOW
     if (!show) return

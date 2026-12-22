@@ -65,6 +65,21 @@ class UpdateCheckTest {
         }
     }
 
+    @Test fun installCoastPlayNowSaysWhatCoastPlaysOwnCheckFound() {
+        assertEquals("CoastPlay is up to date", coastCheckStatus(CheckResult.UpToDate))
+        assertEquals("CoastPlay check failed: HTTP 502", coastCheckStatus(CheckResult.Failed("HTTP 502")))
+        // no room for the download: never "up to date"
+        assertEquals("CoastPlay wasn't downloaded: not enough free space", coastCheckStatus(CheckResult.Refused("not enough free space")))
+        assertEquals("CoastPlay download cancelled", coastCheckStatus(CheckResult.Cancelled))
+    }
+
+    @Test fun anInstallThatWaitedBehindALongCheckIsDecidedAgain() {
+        assertTrue(decisionHolds(1_000, 1_000))
+        assertTrue(decisionHolds(1_000, 1_000 + Updater.DECISION_FRESH_MS))
+        assertFalse(decisionHolds(1_000, 1_001 + Updater.DECISION_FRESH_MS))   // the car may drive by now
+        assertFalse(decisionHolds(2_000, 1_000))
+    }
+
     @Test fun theBoxSaysUpToDateOrWhyNot() {
         assertEquals("Up to date", boxCheckStatus(listOf(CheckResult.UpToDate, CheckResult.UpToDate), Updater.CHECK_MS))
         assertEquals("Update check failed: x. Trying again in 5 min", boxCheckStatus(listOf(CheckResult.UpToDate, CheckResult.Failed("x")), 5 * min))
@@ -93,6 +108,22 @@ class UpdateCheckTest {
         assertFalse(parkWaitApplies(InstallPhase.Downloading(1, 2)))      // a newer download keeps its Cancel
         assertFalse(parkWaitApplies(InstallPhase.Installing))
         assertFalse(parkWaitApplies(InstallPhase.Failed("why")))          // the reason stays until the next try
+    }
+
+    @Test fun failedInstallsWaitLongerEachTime() {
+        assertEquals(listOf(5 * min, 15 * min, 30 * min, 60 * min, 60 * min), (1..5).map { installRetryDelay(it) })
+    }
+
+    @Test fun aDownloadNeedsRoomForAndroidsCopyToo() {
+        val mb = 1024L * 1024
+        assertTrue(downloadFits(150 * mb, 42 * mb))
+        assertFalse(downloadFits(100 * mb, 42 * mb))
+        assertFalse(downloadFits(0, 1))
+    }
+
+    @Test fun onlyWaitingCardsAreDropped() {
+        for (p in listOf(InstallPhase.Queued, InstallPhase.WaitingForPark(), InstallPhase.ReadyToInstall)) assertTrue(waitsToInstall(p))
+        for (p in listOf(InstallPhase.Checking, InstallPhase.Installing, InstallPhase.WaitingForYou, InstallPhase.Failed("x"))) assertFalse(waitsToInstall(p))
     }
 
     @Test fun waitsInWords() {

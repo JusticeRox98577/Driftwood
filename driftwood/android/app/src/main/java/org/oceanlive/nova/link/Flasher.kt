@@ -21,7 +21,7 @@ class Flasher(
     private var offset = 0
     private var lastSent = 0L
     private var tries = 0
-    private val code = image.copyOfRange(hdrArea(target), image.size)
+    private val code = if (image.size > hdrArea(target)) image.copyOfRange(hdrArea(target), image.size) else ByteArray(0)
     val progress get() = if (code.isEmpty()) 0 else offset * 100 / code.size
 
     init {
@@ -57,6 +57,10 @@ class Flasher(
 
     fun onHello(h: BootHello, now: Long) {
         if (step == Step.ENTER && h.target == target) {
+            // The chip itself says what it runs now; what the app knew may be old. Nothing is erased yet.
+            if (h.developerFirmware) return fail("it runs a developer's firmware")
+            val v = imageVersion(image, target)
+            if (h.firmwareValid && v != null && v <= h.firmwareVersion) return fail("it already has this version or a newer one")
             step = Step.BEGIN
             tries = 0
             sendStep(now)
@@ -96,6 +100,9 @@ class Flasher(
         if (++tries > 4) return fail("the bootloader stopped answering (at ${step.name.lowercase()})")
         if (step == Step.ENTER) enter(now) else sendStep(now)
     }
+
+    /** Gives up from outside (the port closed). */
+    fun abort(why: String) { if (step != Step.DONE && step != Step.FAILED) fail(why) }
 
     private fun fail(why: String) {
         step = Step.FAILED

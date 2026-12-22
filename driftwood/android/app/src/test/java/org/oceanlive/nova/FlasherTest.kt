@@ -2,8 +2,10 @@ package org.oceanlive.nova
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.oceanlive.nova.link.BootHello
 import org.oceanlive.nova.link.Flasher
 import org.oceanlive.nova.link.Frame
 import org.oceanlive.nova.link.Msg
@@ -90,6 +92,36 @@ class FlasherTest {
         val bl = FakeBootloader(Msg.TARGET_CARD)
         assertEquals(true to "installed", run(Msg.TARGET_CARD, bl, img))
         assertArrayEquals(img, bl.flash)
+    }
+
+    /** What [hello] says makes the flasher answer; returns the message types it sent after it. */
+    private fun answers(hello: BootHello, img: ByteArray): Pair<List<Int>, String?> {
+        val sent = ArrayList<Int>()
+        var why: String? = null
+        val f = Flasher(Msg.TARGET_SUPERVISOR, img, { type, _ -> sent += type }) { _, w -> why = w }
+        f.start(0)
+        sent.clear()
+        f.onHello(hello, 10)
+        return sent to why
+    }
+    private fun hello(version: Long, dev: Boolean = false, valid: Boolean = true) =
+        BootHello(Msg.TARGET_SUPERVISOR, "00", valid, 0, version, dev, 0, 0, 0, 0, ByteArray(35))
+
+    @Test fun nothingIsErasedForAnOlderVersionOrADevelopersBuild() {
+        val img = image(Msg.TARGET_SUPERVISOR, 500)          // 0.2.3
+        assertEquals(listOf(Flasher.BL_BEGIN), answers(hello(0x00020002), img).first)
+        assertEquals(listOf(Flasher.BL_BEGIN), answers(hello(0x00020003, valid = false), img).first)   // the same again repairs it
+        for (h in listOf(hello(0x00020003), hello(0x00030000), hello(0x00010000, dev = true))) {
+            val (sent, why) = answers(h, img)
+            assertEquals(emptyList<Int>(), sent)
+            assertNotNull(why)
+        }
+    }
+
+    @Test fun aFileThatIsNoUpdateFailsInsteadOfThrowing() {
+        var r: Pair<Boolean, String>? = null
+        Session(send = {}, firmware = "t").flash(Msg.TARGET_SUPERVISOR, ByteArray(10), 0) { ok, why -> r = ok to why }
+        assertEquals(false, r?.first)
     }
 
     @Test fun survivesLostMessages() {

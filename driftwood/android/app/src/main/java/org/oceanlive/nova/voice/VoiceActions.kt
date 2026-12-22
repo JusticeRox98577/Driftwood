@@ -619,7 +619,7 @@ object VoiceActions {
         val sig = Hub.signals.value
         val units = units(context)
         return when (what) {
-            StatusKind.BATTERY -> VoiceReplies.battery(sig[CarKeys.SOC] ?: Obd.state.value.snapshot.soc,
+            StatusKind.BATTERY -> VoiceReplies.battery(sig[CarKeys.SOC] ?: Obd.recentSoc(),
                 (sig[CarKeys.CHARGING] ?: 0.0) >= 1.0 || sig[CarKeys.DRIVE_STATE] == 2.0)
             StatusKind.RANGE -> VoiceReplies.range(sig[CarKeys.RANGE_KM], units, (sig[CarKeys.RANGE_ESTIMATED] ?: 0.0) >= 1.0)
             StatusKind.BATTERY_12V -> Battery12VGuard.state.value.let { VoiceReplies.battery12V(it.verdict.health, it.lastVolts) }

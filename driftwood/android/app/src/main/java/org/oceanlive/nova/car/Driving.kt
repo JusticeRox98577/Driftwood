@@ -12,7 +12,11 @@ import org.oceanlive.nova.link.Vehicle
  * Park, as before.
  */
 object Driving {
-    fun parked(v: Vehicle?): Boolean = v != null && v.gear == Gear.P
+    /** Gear P is read. Never the Demo car's: someone may be driving the real one with Demo on. */
+    fun parked(v: Vehicle?): Boolean = parked(v, org.oceanlive.nova.Demo.gearIsSample)
+
+    /** Pure: [parked]; [sampleGear]: [v] is the Demo car's, so the gear isn't known. */
+    fun parked(v: Vehicle?, sampleGear: Boolean): Boolean = v != null && v.gear == Gear.P && !sampleGear
 
     /**
      * Pure: whether the car is known to be driving, for installs (Android's Install screen, which the car's driving

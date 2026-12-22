@@ -26,6 +26,35 @@ object SwitchIn {
     /** How long after this Nova's install the settings are still taken (Nova Switch opens it right after the install). */
     const val FIRST_START_MS = 24L * 60 * 60 * 1000
 
+    /** The longest Nova's start waits for Nova Switch's answer (Android starts Nova Switch for it): the screen is blank until then. */
+    const val ANSWER_LIMIT_MS = 2_000L
+
+    /**
+     * Runs [ask] on its own thread and waits up to [limitMs] for its answer. An answer after that isn't lost (the settings
+     * are served only once): [late] gets it, on that thread, and null comes back here.
+     */
+    internal fun <T : Any> within(limitMs: Long, late: (T) -> Unit, ask: () -> T?): T? {
+        val lock = Object()
+        var answer: T? = null
+        var done = false
+        var gaveUp = false
+        thread(name = "nova-switch-ask", isDaemon = true) {
+            val a = runCatching { ask() }.getOrNull()
+            val tooLate = synchronized(lock) { answer = a; done = true; lock.notifyAll(); gaveUp }
+            if (tooLate && a != null) runCatching { late(a) }
+        }
+        synchronized(lock) {
+            val until = System.nanoTime() + limitMs * 1_000_000
+            while (!done) {
+                val left = (until - System.nanoTime()) / 1_000_000
+                if (left <= 0) break
+                lock.wait(left)
+            }
+            if (!done) gaveUp = true
+            return if (done) answer else null
+        }
+    }
+
     /**
      * Pure: whether to ask Nova Switch at all: not in the test build, only once, only with Nova Switch installed, and only
      * in the first day after this Nova was installed ([installedForMs]), so settings changed since are never overwritten.
@@ -42,7 +71,7 @@ object SwitchIn {
 
     /**
      * Runs on Nova's start (MainActivity, before the driver profiles read the settings). Quick when Nova Switch isn't
-     * installed (one package lookup). Blocking for the provider call: a small answer from a local app.
+     * installed (one package lookup). Waits for the provider call, a small answer from a local app, up to [ANSWER_LIMIT_MS].
      */
     fun onStart(context: Context): Outcome {
         val c = context.applicationContext
@@ -61,19 +90,21 @@ object SwitchIn {
             Log.w(TAG, "Nova Switch here isn't Ocean Live's: nothing taken")
             return Outcome.WRONG_HELPER
         }
-        val json = runCatching {
+        // served once: whatever came, it isn't asked for again (a null answer: nothing to take, or not yet allowed)
+        val take = { json: String ->
+            apply(c, json)
+            p.edit().putBoolean(TAKEN, true).commit()
+            Log.i(TAG, "settings from Nova Switch: taken")
+            afterwards(c)
+            Unit
+        }
+        val json = within(ANSWER_LIMIT_MS, late = take) {
             c.contentResolver.call(Uri.parse("content://${SwitchPins.SETTINGS_AUTHORITY}"), SwitchPins.SETTINGS_METHOD, null, null)
                 ?.getString(SwitchPins.SETTINGS_KEY)
-        }.getOrNull()
-        // served once: whatever came, it isn't asked for again (a null answer: nothing to take, or not yet allowed)
-        val outcome = if (json == null) Outcome.NOTHING else {
-            apply(c, json)
-            Outcome.APPLIED
         }
-        if (json != null) p.edit().putBoolean(TAKEN, true).commit()
-        Log.i(TAG, "settings from Nova Switch: $outcome")
-        if (outcome == Outcome.APPLIED) afterwards(c)
-        return outcome
+        if (json == null) { Log.i(TAG, "settings from Nova Switch: none yet"); return Outcome.NOTHING }
+        take(json)
+        return Outcome.APPLIED
     }
 
     /** Stores the allow-listed, checked settings in [json] right away (they are served once). */

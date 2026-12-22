@@ -60,6 +60,8 @@ object V12Rules {
     const val WAKE_WINDOW_MS = 90_000L
     /** Rest needed after the converter (or a charger) stopped before the voltage is a true resting voltage. */
     const val SURFACE_CHARGE_MS = 2 * 3_600_000L
+    /** A point this far ahead of the clock was taken while the clock was wrong. */
+    const val CLOCK_SLACK_MS = 24 * 3_600_000L
     /** While asleep (Nova hardware reads then), keep one resting point this often. */
     const val SLEEP_POINT_EVERY_MS = 6 * 3_600_000L
     /** Faster than walking pace counts as moving: never a resting reading. */
@@ -161,7 +163,7 @@ class V12Tracker(var lastChargingAt: Long? = null) {
     /** Ends a wake window still open (Nova going away), keeping its point. */
     fun flush(): V12Point? = closeWindow()
 
-    private fun trusted(time: Long): Boolean = lastChargingAt.let { it == null || time - it >= V12Rules.SURFACE_CHARGE_MS }
+    private fun trusted(time: Long): Boolean = lastChargingAt.let { it == null || it > time || time - it >= V12Rules.SURFACE_CHARGE_MS }   // "in the future": the clock was wrong then, so unknown
 
     /**
      * Ends the wake window. When the converter started ([dcdcAt]), the readings of its soft-start ramp just before are
@@ -213,7 +215,7 @@ object V12Grade {
      * so one odd reading doesn't alert; a deep wake dip makes it Weak; a slow fall over 30 days makes OK "a bit low".
      */
     fun grade(points: List<V12Point>, now: Long): V12Verdict {
-        val recent = points.filter { now - it.time <= V12Rules.KEEP_MS }.sortedBy { it.time }
+        val recent = points.filter { now - it.time in -V12Rules.CLOCK_SLACK_MS..V12Rules.KEEP_MS }.sortedBy { it.time }
         val rests = recent.filter { it.rest != null }
         val latest = rests.lastOrNull()
         val level = latest?.rest
@@ -305,8 +307,16 @@ object V12Store {
     fun add(points: List<V12Point>, p: V12Point, now: Long): List<V12Point> =
         prune(points + p, now)
 
-    fun prune(points: List<V12Point>, now: Long): List<V12Point> =
-        points.filter { now - it.time <= V12Rules.KEEP_MS }.sortedBy { it.time }.takeLast(V12Rules.MAX_POINTS)
+    /**
+     * Drops what is too old, and points from the future (taken while the clock ran ahead), which would stay the newest for
+     * good. Unless most points are from the future: then the clock is behind now (just booted), not the points wrong.
+     */
+    fun prune(points: List<V12Point>, now: Long): List<V12Point> {
+        val future = points.count { it.time > now + V12Rules.CLOCK_SLACK_MS }
+        val clockRight = future * 2 < points.size
+        return points.filter { now - it.time <= V12Rules.KEEP_MS && (!clockRight || it.time <= now + V12Rules.CLOCK_SLACK_MS) }
+            .sortedBy { it.time }.takeLast(V12Rules.MAX_POINTS)
+    }
 
     /** Compact JSON: [[epochSeconds, restCentivolts or 0, dipCentivolts or 0(, 1 if loaded)], ...] (~20 bytes a point). */
     fun encode(points: List<V12Point>): String {
@@ -330,7 +340,7 @@ object V12Store {
 
     /** Resting points for the sparkline (oldest first). */
     fun spark(points: List<V12Point>, now: Long): List<V12Point> =
-        points.filter { it.rest != null && now - it.time <= V12Rules.SPARK_MS }.sortedBy { it.time }
+        points.filter { it.rest != null && now - it.time in -V12Rules.CLOCK_SLACK_MS..V12Rules.SPARK_MS }.sortedBy { it.time }
 
     private fun Double?.cv(): Int = this?.let { (it * 100).roundToInt() } ?: 0
     private fun Int.fromCv(): Double? = if (this <= 0) null else this / 100.0

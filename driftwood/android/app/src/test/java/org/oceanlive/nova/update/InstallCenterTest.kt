@@ -63,6 +63,20 @@ class InstallCenterTest {
         assertEquals(InstallPhase.Queued, board.job("a")!!.phase)
     }
 
+    @Test fun aDeclinedInstallAfterATapOnTheReadyCardStillOffersRetry() {
+        var again = 0
+        val retry: () -> Unit = { again++ }
+        board.start("App", InstallKind.NOVA_APP, id = "n", retry = retry)
+        val kept = board.job("n")!!.retry
+        board.ready("n") { board.phase("n", InstallPhase.WaitingForYou, kept) }   // Updater.openConfirm
+        board.retry("n")                                                          // the Install tap
+        assertEquals(InstallPhase.WaitingForYou, board.job("n")!!.phase)
+        board.fail("n", "declined")                                               // InstallResult knows no retry
+        assertNotNull(board.job("n")!!.retry)
+        board.retry("n")
+        assertEquals(1, again)
+    }
+
     @Test fun cancelGoesAwayOnceTheDownloadIsChecked() {
         var cancelled = 0
         val job = board.start("App", InstallKind.STORE_APP, id = "s", cancel = { cancelled++ })
@@ -110,6 +124,18 @@ class InstallCenterTest {
         assertEquals(InstallPhase.Downloading(0, 1_000), board.job(job.id)!!.phase)
         tick(50); job.downloading(1_000, 1_000)
         assertEquals(InstallPhase.Downloading(1_000, 1_000), board.job(job.id)!!.phase)
+    }
+
+    @Test fun aClockSetBackDoesntFreezeTheBar() {
+        val job = board.start("CoastPlay", InstallKind.COAST_PLAY, id = "coastplay")
+        now = 10_000_000
+        job.downloading(1_000, 20_000)
+        now = 5_000                                      // GPS time arrived
+        job.downloading(2_000, 20_000)
+        assertEquals(InstallPhase.Downloading(2_000, 20_000), board.job("coastplay")!!.phase)
+        tick(1_000)
+        job.downloading(4_000, 20_000)
+        assertEquals(2_000.0, board.job("coastplay")!!.bytesPerSecond, 1.0)
     }
 
     @Test fun unknownIdsAreIgnoredAndIdsAreUnique() {

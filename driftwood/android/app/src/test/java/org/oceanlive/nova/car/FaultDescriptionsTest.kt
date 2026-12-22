@@ -7,6 +7,19 @@ import java.io.File
 
 /** Driftwood's fault-code lookup: the served format, typed codes, and that it never talks to the car. */
 class FaultDescriptionsTest {
+    @Test fun aHalfWrittenListIsReplacedNotKept() {
+        val dir = java.nio.file.Files.createTempDirectory("faults").toFile()
+        try {
+            val f = File(dir, "faults.json")
+            FaultDescriptions.save(f, served)
+            assertEquals(2, FaultDescriptions.read(f).size)
+            assertEquals(listOf("faults.json"), dir.list()!!.toList())     // no .tmp left
+            f.writeText(served.take(served.length / 2))
+            assertEquals(0, FaultDescriptions.read(f).size)
+            assertEquals(false, f.exists())
+        } finally { dir.deleteRecursively() }
+    }
+
     // The shape the hardware server serves (made-up wording; the real list is not in this repo).
     private val served = """
         {"dtcLabels": {

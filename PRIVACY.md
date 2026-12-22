@@ -1,6 +1,6 @@
 # Ocean Live privacy policy
 
-Last updated: 15 December 2026 (new section on Driftwood, the car-screen launcher; Nova is now called Driftwood)
+Last updated: 22 December 2026 (Driftwood: Harbor check-ins, OBD survey reports, CoastPlay downloads and more on update checks)
 
 Ocean Live is an independent app for Fisker Ocean owners, made by Ocean Live LLC, a Washington
 company founded by an Ocean owner, Justice MontgomeryWalkup. Ocean Live LLC is responsible for the
@@ -32,8 +32,8 @@ hardware beta sign-up and the Driftwood report form.
   totals only. See [Driftwood hardware beta](#driftwood-hardware-beta-only-if-you-sign-up).
 * Driftwood, the launcher on the car's center screen, keeps what it reads from the car on the car.
   It sends data only for the features that need it (updates, maps, charger and weather lookups, the
-  voice copilot, saved driver profiles, ABRP if you set it up, and a Drive check report if you send
-  one). See [Driftwood](#driftwood-the-car-screen-launcher).
+  voice copilot, saved driver profiles, ABRP if you set it up, a Drive check or survey report if you
+  send one, and the check-ins of a Driftwood Harbor). See [Driftwood](#driftwood-the-car-screen-launcher).
 * A Driftwood report sent on oceanlive.org/driftwood/report goes privately to the Ocean Live team only
   (stored, and emailed with its photos), and is deleted after 12 months. See
   [Driftwood reports](#driftwood-reports-only-if-you-send-one).
@@ -393,18 +393,27 @@ what it sends; the [Driftwood hardware beta](#driftwood-hardware-beta-only-if-yo
 [pre-orders](#driftwood-pre-orders-only-if-you-reserve) and [reports](#driftwood-reports-only-if-you-send-one)
 have their own sections below.
 
-**What stays on the car.** The readings Driftwood gets from the car's own computer (the head unit) and
-from a Bluetooth OBD adapter, your trips and charging history, your places and routes, and what
-Driftwood shows on the driver display stay on the car. They are not sent to Ocean Live.
+**What stays on the car.** The readings Driftwood gets from the car's own computer (the head unit)
+and from a Bluetooth OBD adapter, your trips and charging history, your places and routes, and what
+Driftwood shows on the driver display stay on the car. They are not sent to Ocean Live, apart from
+what the paragraphs below name: the features you turn on or use, the reports you send, and a
+Driftwood Harbor's own check-ins.
 
 **Update checks.** Driftwood asks hardware.oceanlive.org for updates. Each check sends the Driftwood
-version and build number and which update channel it is on. Test builds (0.1.x) also send a one-way
-hash of the device's ID (it can't be turned back into the ID), so the server can move test builds to
-the regular Driftwood automatically. The server keeps the hash with the version, when it was first
-and last seen and how many times it checked, for up to 90 days after the last check; only the rows
-for the developer's own car are kept longer, for as long as that car uses test builds. To stop one
-network from adding lots of devices, a counter keyed by a one-way hash of the network address is
-kept for one day. Only the developer can see them.
+version and build number and which update channel it is on, and the version of what else it keeps up
+to date: CoastPlay if it is installed and, on a Driftwood Harbor, the firmware of its chips and the
+build date of its Android. Test builds (0.1.x) also send a one-way hash of the device's ID (it can't
+be turned back into the ID), so the server can move test builds to the regular Driftwood
+automatically. The server keeps the hash with the version, when it was first and last seen and how
+many times it checked, for up to 90 days after the last check; only the rows for the developer's own
+car are kept longer, for as long as that car uses test builds. To stop one network from adding lots
+of devices, a counter keyed by a one-way hash of the network address is kept for one day. Only the
+developer can see them.
+
+**CoastPlay.** Unless you turn off "Install and update CoastPlay" in Settings, Driftwood may check for
+and download CoastPlay at fiskercharm.com, the website of CoastPlay's developer; with "CoastPlay beta"
+on, it always does. Like any website, it sees your network address. Nothing else about you or the car
+is sent with it.
 
 **Maps, chargers, weather and lyrics.** To search places, plan routes, find chargers along a route and
 show the weather, Driftwood sends the positions and search words it needs to Ocean Live's map server at
@@ -436,6 +445,32 @@ like the phone app does; see [A Better Route Planner](#a-better-route-planner-op
 a short technical report about how the car's screen is set up (no VIN, location or account data) to
 hardware.oceanlive.org, where only the developer can read it. To have one deleted, email
 justice@oceanlive.org with its ID.
+
+**OBD survey reports (only if you send one).** If you run "Survey values" with an OBD adapter and
+tap Send survey report, Driftwood sends the raw values the chosen control units answered with, the
+units' names and the Driftwood version to hardware.oceanlive.org, where only the developer can read
+them. The VIN, serial numbers and key data are taken out where Driftwood recognizes them, but a raw
+value can still hold something it doesn't know. The report is kept until you ask for it to be
+deleted: email justice@oceanlive.org with its ID.
+
+**Driftwood Harbor check-ins (only with that hardware).** A Driftwood Harbor has its own mobile
+connection and checks in with hardware.oceanlive.org about once a minute while the car is on and
+about every 15 minutes while it is parked. A check-in has the Harbor's device ID and firmware
+version, the car's position (GPS), speed, gear, whether it is on, the 12 V voltage, the mobile
+signal, how many phones are paired, and the result of the last remote command. It is there so the
+phones you pair can see the car and lock it, unlock it or start the climate. When you pair a phone,
+its name and public key are stored with the device ID. The check-ins are kept for 30 days and remote
+commands for 30 days after they expire; the last check-in with the last known position, and the
+paired phones, are kept until you ask for them to be deleted (email justice@oceanlive.org). Only the
+phones you paired and the developer can see them. Unpairing in the car stops a phone's commands, but it
+can still see these check-ins until you ask for it to be deleted.
+
+**Developer boards (only with a developer certificate).** A Harbor set up for a developer also
+checks in when one of its chips starts and every 6 hours: the chip's device ID and firmware version,
+the certificate's number, how often developer firmware was started, the Driftwood and Android
+versions, how long the box has been on and whether Driftwood is on the screen. It is used to renew
+or withdraw that developer's access, and is kept until the developer asks for it to be deleted.
+Other boxes never send this.
 
 Who processes it: **Cloudflare** runs Ocean Live's servers; the map and data services above receive the
 rounded positions and search words; **Anthropic** receives copilot questions and business searches.
@@ -623,6 +658,9 @@ Ocean Live is meant for vehicle owners and is not directed at children.
 
 If this policy changes, the new version will be posted here with a new date.
 
+* 22 December 2026: in the Driftwood section, added the check-ins of a Driftwood Harbor and of
+  developer boards, phone pairing, OBD survey reports, CoastPlay downloads from its developer's site, and
+  the versions an update check sends.
 * 15 December 2026: added the section on Driftwood, the car-screen launcher (update checks, maps,
   chargers and weather, the voice copilot, driver profiles, ABRP and Drive check reports), and added
   Driftwood driver profiles to what deleting your account deletes. Nova is now called Driftwood.

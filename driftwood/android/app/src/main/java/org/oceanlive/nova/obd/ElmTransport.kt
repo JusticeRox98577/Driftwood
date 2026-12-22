@@ -56,6 +56,10 @@ class ElmTransport(context: Context) {
     private var reply: CompletableDeferred<String>? = null
     private val buffer = StringBuilder()
     private val lock = Any()
+    /** A command that timed out (or was cancelled) before its ">": the late answer must not be taken for the next command's. */
+    private var late: CompletableDeferred<Unit>? = null
+    /** How long the next command waits for [late] (see [lateWaitMs]). */
+    private var lateWait = LATE_ANSWER_MS
     private val commandMutex = Mutex()
     private var scanCallback: ScanCallback? = null
 
@@ -68,7 +72,7 @@ class ElmTransport(context: Context) {
     /** Lists advertising adapters until [stopScan]. [onFailed] gets Android's error code if the search couldn't run. */
     fun startScan(onFound: (FoundAdapter) -> Unit, onFailed: (Int) -> Unit) {
         stopScan()
-        val scanner = adapter?.bluetoothLeScanner ?: return
+        val scanner = adapter?.bluetoothLeScanner ?: run { onFailed(ScanCallback.SCAN_FAILED_INTERNAL_ERROR); return }
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 found(result)?.let(onFound)
@@ -82,7 +86,13 @@ class ElmTransport(context: Context) {
             }
         }
         scanCallback = callback
-        scanner.startScan(null, scanSettings(), callback)
+        try {
+            scanner.startScan(null, scanSettings(), callback)
+        } catch (e: Exception) {
+            // Bluetooth turned off as the search started, or the permission was just taken away.
+            scanCallback = null
+            onFailed(ScanCallback.SCAN_FAILED_INTERNAL_ERROR)
+        }
     }
 
     /**
@@ -187,6 +197,11 @@ class ElmTransport(context: Context) {
         ReadOnly.check(command)
         val g = gatt ?: error("Not connected.")
         val c = writeChar ?: error("Not connected.")
+        synchronized(lock) { late }?.let { l ->
+            withTimeoutOrNull(lateWait) { l.await() }
+            synchronized(lock) { if (late === l) late = null }
+            if (gatt !== g) error("Not connected.")   // it dropped meanwhile
+        }
         val waiter = CompletableDeferred<String>()
         synchronized(lock) {
             buffer.setLength(0)
@@ -207,7 +222,10 @@ class ElmTransport(context: Context) {
         try {
             withTimeout(timeoutMs) { waiter.await() }
         } finally {
-            synchronized(lock) { reply = null }
+            synchronized(lock) {
+                reply = null
+                if (!waiter.isCompleted) { late = CompletableDeferred(); lateWait = lateWaitMs(timeoutMs) }
+            }
         }
     }
 
@@ -251,6 +269,8 @@ class ElmTransport(context: Context) {
         synchronized(lock) {
             reply?.completeExceptionally(IllegalStateException("Disconnected."))
             reply = null
+            late?.complete(Unit)
+            late = null
         }
     }
 
@@ -261,7 +281,8 @@ class ElmTransport(context: Context) {
             if (end >= 0) {
                 val text = buffer.substring(0, end)
                 buffer.setLength(0)
-                reply?.complete(text)
+                val waiting = reply
+                if (waiting != null) waiting.complete(text) else late?.complete(Unit)   // nobody waits: a late answer, dropped
             }
         }
     }
@@ -358,9 +379,19 @@ class ElmTransport(context: Context) {
 
     private var pendingWrite: BluetoothGattCharacteristic? = null
 
-    private companion object {
-        val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
-        const val BASE_UUID_SUFFIX = "-0000-1000-8000-00805f9b34fb"
-        val STANDARD_SERVICES = setOf("1800", "1801", "180a", "180f")
+    internal companion object {
+        private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+        private const val BASE_UUID_SUFFIX = "-0000-1000-8000-00805f9b34fb"
+        /** How long the next command waits for a timed-out one's late answer, at the least. */
+        const val LATE_ANSWER_MS = 1_000L
+        /** An answer can still come this long after its command. */
+        const val ANSWER_LIMIT_MS = 5_000L
+        private val STANDARD_SERVICES = setOf("1800", "1801", "180a", "180f")
+
+        /**
+         * Pure: how long the next command waits for the late answer of one that was given up after [timeoutMs]. The
+         * survey gives up after 0.6 s: a slow module's answer would else be taken for the next question's.
+         */
+        fun lateWaitMs(timeoutMs: Long): Long = (ANSWER_LIMIT_MS - timeoutMs).coerceAtLeast(LATE_ANSWER_MS)
     }
 }

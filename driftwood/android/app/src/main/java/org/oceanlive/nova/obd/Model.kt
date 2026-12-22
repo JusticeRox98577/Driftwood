@@ -1,6 +1,7 @@
 // Ported from Fisker-Ocean-Apps: android/app/src/main/java/com/justicemw/oceanlive/car/Model.kt (at 3a41b91).
 // Keep the two in sync. Changes here: package; Mode, Snapshot and Tracker only (Tracker without the charge
-// curve samples), since Nova uses the Tracker for the sleep rules and the charging flag, not for history.
+// curve samples, with the VCU's speed as a second sign of moving, and timed by a clock a time sync can't move),
+// since Nova uses the Tracker for the sleep rules and the charging flag, not for history.
 package org.oceanlive.nova.obd
 
 enum class Mode { Parked, Driving, Charging }
@@ -92,7 +93,7 @@ data class HistoryEntry(
  * Works out from the readings whether the car is parked, driving or charging.
  * Pure logic so it can be unit tested.
  *
- * - Driving: the odometer moved in the last few minutes.
+ * - Driving: the odometer moved, or the car had a speed, in the last few minutes.
  * - Charging: steady power into the pack for a few readings while not moving.
  *   Regen alone never lasts long enough, and the odometer moves during it.
  */
@@ -111,20 +112,23 @@ class Tracker {
     private var chargeEvidence = 0
     private var stopEvidence = 0
 
-    fun update(s: Snapshot): List<HistoryEntry> {
+    /** [mono]: the reading's time on a clock that only runs forward (time since boot), for every wait here; [Snapshot.time] only labels. */
+    fun update(s: Snapshot, mono: Long = s.time): List<HistoryEntry> {
         val now = s.time
         val finished = mutableListOf<HistoryEntry>()
-        val dtMs = lastTime?.let { now - it }?.takeIf { it in 1..60_000 } ?: 0L
-        lastTime = now
+        val dtMs = lastTime?.let { mono - it }?.takeIf { it in 1..60_000 } ?: 0L
+        lastTime = mono
 
         val odo = s.odometerKm
         if (odo != null) {
             val prev = lastOdo
-            if (prev != null && odo > prev + 0.005 && odo - prev < 50) lastMoveAt = now
+            if (prev != null && odo > prev + 0.005 && odo - prev < 50) lastMoveAt = mono
             lastOdo = odo
         }
-        val movingRecently = lastMoveAt?.let { now - it < DRIVE_IDLE_MS } ?: false
-        val movedLastMinute = lastMoveAt?.let { now - it < 60_000 } ?: false
+        // The odometer isn't always answered: a real speed is moving too, so long regen is never taken for charging.
+        if ((s.speedKmh ?: 0.0) > MOVING_KMH) lastMoveAt = mono
+        val movingRecently = lastMoveAt?.let { mono - it < DRIVE_IDLE_MS } ?: false
+        val movedLastMinute = lastMoveAt?.let { mono - it < 60_000 } ?: false
         val power = s.powerKw
 
         // Charging start / stop.
@@ -212,5 +216,7 @@ class Tracker {
         const val CHARGE_STOP_KW = 0.3
         const val DC_FAST_KW = 11.5
         const val DRIVE_IDLE_MS = 180_000L
+        /** Above this the VCU's speed counts as moving. */
+        const val MOVING_KMH = 2.0
     }
 }

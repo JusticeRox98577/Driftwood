@@ -84,4 +84,24 @@ class TrackerTest {
         assertEquals(Mode.Driving, tr.mode)
     }
 
+    @Test fun longRegenWithoutTheOdometerIsNotCharging() {
+        val tr = Tracker()
+        var t = 0L
+        // down a pass at 60 km/h, +15 kW, the odometer not answering
+        repeat(60) { tr.update(snap(t, 80.0, 37.5, null).copy(speedKmh = 60.0)); t += 2_000 }
+        assertEquals(Mode.Driving, tr.mode)
+        assertNull(tr.currentCharge)
+    }
+
+    @Test fun aClockJumpDoesNotFreezeTheTracker() {
+        val tr = Tracker()
+        var mono = 0L
+        var wall = 1_800_000_000_000L
+        repeat(5) { tr.update(snap(wall, 80.0, -50.0, 1000.0 + it), mono); mono += 2_000; wall += 2_000 }
+        assertEquals(Mode.Driving, tr.mode)
+        wall -= 86_400_000L                                   // the clock is set back a day
+        repeat(100) { tr.update(snap(wall, 80.0, 0.0, 1004.0), mono); mono += 2_000; wall += 2_000 }
+        assertEquals(Mode.Parked, tr.mode)
+    }
+
 }

@@ -137,7 +137,8 @@ fun SettingsScreen() {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) {
                     Text("Demo mode", fontSize = 20.sp)
-                    Text("Sample car data on the screens, for trying Driftwood without Driftwood hardware. Nothing is sent to a car.",
+                    Text("Sample car data on the screens, for trying Driftwood without Driftwood hardware. Nothing is sent to a car, " +
+                        "and what waits for Park (video, games, browsers) stays closed.",
                         color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
                 NovaSwitch(checked = source == Source.DEMO, onCheckedChange = { CarSource.choose(context, if (it) Source.DEMO else Source.NOVA) })
@@ -382,7 +383,7 @@ fun SettingsScreen() {
                 Column(Modifier.weight(1f)) {
                     Text("Install and update CoastPlay", fontSize = 20.sp)
                     Text("CarPlay and Android Auto, as a separate app next to Driftwood. Installs and updates in Park, " +
-                        "when a build is available.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                        "when a build is available, also from fiskercharm.com, CoastPlay's own site.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
                 NovaSwitch(checked = coast, onCheckedChange = { coast = it; org.oceanlive.nova.icc.CoastPlayInstall.setEnabled(context, it) })
             }
@@ -396,7 +397,7 @@ fun SettingsScreen() {
                 Column(Modifier.weight(1f)) {
                     Text("CoastPlay beta", fontSize = 20.sp)
                     Text("Takes CoastPlay's beta builds as soon as they're out, instead of only verified ones. Same safety " +
-                        "checks. Turning it off keeps the beta until a verified build is newer.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                        "checks. They come from fiskercharm.com, CoastPlay's own site. Turning it off keeps the beta until a verified build is newer.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
                 NovaSwitch(checked = coastBeta, onCheckedChange = {
                     coastBeta = it; org.oceanlive.nova.icc.CoastPlayInstall.setBeta(context, it); org.oceanlive.nova.icc.AppUpdates.checkNow(context)
@@ -528,6 +529,9 @@ private fun HardwareSettings(prefs: Prefs) {
                 OutlinedButton(onClick = { pairing = true }) { Text("Pair a phone") }
                 OutlinedButton(onClick = { Hub.command(NovaService.Command.Pair(ByteArray(0))) }) { Text("Unpair all phones") }
             }
+            Text("Unpairing stops the phones' commands. A phone can still see the car's check-ins, its position too, until you ask " +
+                "for it to be deleted: justice@oceanlive.org.",
+                color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
             if (pairing) PairDialog { pairing = false }
         }
     }

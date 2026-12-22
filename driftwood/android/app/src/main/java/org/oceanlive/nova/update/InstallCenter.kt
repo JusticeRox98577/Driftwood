@@ -162,25 +162,26 @@ open class InstallBoard(
             }
             if (prev.bytes == b && prev.total == t) return@edit null
             val complete = t > 0 && b >= t
-            if (!complete && now - j.updatedAt < THROTTLE_MS) return@edit null
+            // (a clock set back in between, GPS for one, counts as due: else the bar stands still until it catches up)
+            if (!complete && now - j.updatedAt in 0 until THROTTLE_MS) return@edit null
             val rate = InstallText.nextRate(j.bytesPerSecond, j.sampleBytes, j.sampleAt, b, now)
             if (rate == null) j.copy(phase = InstallPhase.Downloading(b, t), updatedAt = now)
             else j.copy(phase = InstallPhase.Downloading(b, t), updatedAt = now, bytesPerSecond = rate, sampleAt = now, sampleBytes = b)
         }
     }
 
-    /** Moves a running job to [phase] (Done/Failed go through [done]/[fail]). */
-    fun phase(id: String, phase: InstallPhase) {
+    /** Moves a running job to [phase] (Done/Failed go through [done]/[fail]). [retry]: kept for a later fail(), like start()'s. */
+    fun phase(id: String, phase: InstallPhase, retry: (() -> Unit)? = null) {
         when (phase) {
             is InstallPhase.Done -> return done(id, phase.message)
-            is InstallPhase.Failed -> return fail(id, phase.message)
+            is InstallPhase.Failed -> return fail(id, phase.message, retry)
             is InstallPhase.Downloading -> return progress(id, phase.bytes, phase.total)
             else -> Unit
         }
         val now = clock()
         edit(id) { j ->
             if (j.phase.finished || j.phase == phase) null
-            else j.copy(phase = phase, updatedAt = now, cancel = j.cancel?.takeIf { phase.cancellable })
+            else j.copy(phase = phase, updatedAt = now, retry = retry ?: j.retry, cancel = j.cancel?.takeIf { phase.cancellable })
         }
     }
 
@@ -393,6 +394,7 @@ object InstallText {
      */
     fun nextRate(prevRate: Double, prevBytes: Long, prevAt: Long, bytes: Long, now: Long): Double? {
         val dt = now - prevAt
+        if (dt < 0) return prevRate                // the clock was set back: measure again from here
         if (dt < 500) return null
         if (bytes < prevBytes) return 0.0
         val inst = (bytes - prevBytes) * 1000.0 / dt

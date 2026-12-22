@@ -298,6 +298,28 @@ class Battery12VTest {
 
     // ── Card text ──────────────────────────────────────────
 
+    @Test fun aFreshStatusCountsWithoutCarSignals() {
+        // the Nova link brings the 12 V with every status, also while no car signal is decoded
+        assertEquals(12.6, Battery12VGuard.pick(ObdState(), hub(12600), 0L, t0, hubStateAt = t0 - 1_000)!!.volts, .001)
+        assertNull(Battery12VGuard.pick(ObdState(), hub(12600), 0L, t0, hubStateAt = t0 - 60_000))
+    }
+
+    @Test fun pointsFromTheFutureDontStayTheNewest() {
+        val good = (1..5).map { V12Point(t0 - it * day, rest = 12.6, dip = null) }
+        val ahead = V12Point(t0 + 400 * day, rest = 11.0, dip = null)
+        assertEquals(good.sortedBy { it.time }, V12Store.prune(good + ahead, t0))
+        assertEquals(V12Grade.grade(good, t0), V12Grade.grade(good + ahead, t0))
+        // a clock behind just after the start doesn't wipe the whole history
+        assertEquals(5, V12Store.prune(good, t0 - 90 * day).size)
+    }
+
+    @Test fun aChargeInTheFutureSaysNothing() {
+        fun points(lastCharge: Long?) = V12Tracker(lastCharge).feedAll(t0, 1_000, 12.62, 12.61, 12.1, 12.5, 13.9).flatMap { it.points }
+        assertTrue(points(null).isNotEmpty())
+        assertEquals(points(null), points(t0 + 400 * day))
+        assertEquals("a charge just before is a different matter", null, points(t0 - 60_000).firstOrNull()?.rest)
+    }
+
     @Test fun headlineAndSubline() {
         val ok = V12UiState(V12Verdict(V12Health.Ok, restingV = 12.52, restingAt = t0), lastVolts = 14.2, lastKind = V12Kind.Charging, lastAt = t0 + hour)
         assertEquals("12 V battery OK · 12.5 V resting", v12Headline(ok))

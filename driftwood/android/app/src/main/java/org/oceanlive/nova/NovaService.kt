@@ -4,8 +4,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.SystemClock
@@ -34,12 +36,15 @@ class NovaService : Service() {
         class Flash(val target: Int, val image: ByteArray) : Command
         /** SuperNova: pair a phone for remote commands (its public key), or unpair all (empty). */
         class Pair(val publicKey: ByteArray) : Command
+        /** Android has begun to shut down: the supervisor may be told. */
+        data object ShuttingDown : Command
     }
 
     private sealed interface Event {
-        class Bytes(val port: Int, val data: ByteArray, val len: Int) : Event
+        /** [gen]: which opening of the port it came from (Port.gen); an earlier one's leftovers are ignored. */
+        class Bytes(val port: Int, val gen: Int, val data: ByteArray, val len: Int) : Event
         class Cmd(val c: Command) : Event
-        class ReaderDied(val port: Int) : Event
+        class ReaderDied(val port: Int, val gen: Int) : Event
     }
 
     private val events = LinkedBlockingQueue<Event>()
@@ -52,9 +57,10 @@ class NovaService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        startInForeground()    // first: Android kills the app when this takes more than a few seconds on a busy start
         org.oceanlive.nova.car.Driving.load(this)
         CarSource.init(this)   // the saved car data source, also when the service starts Nova before MainActivity
-        startInForeground()
+        runCatching { registerReceiver(shutdownReceiver, IntentFilter(Intent.ACTION_SHUTDOWN)) }
         Hub.sink = { events.offer(Event.Cmd(it)) }
         loop = Thread(::run, "nova-link").apply { start() }
         // Setup tour not finished and Driftwood isn't the home screen: Driftwood to the front once this car start, in
@@ -117,10 +123,15 @@ class NovaService : Service() {
         }
     }
 
+    private val shutdownReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) { events.offer(Event.Cmd(Command.ShuttingDown)) }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
         running = false
+        runCatching { unregisterReceiver(shutdownReceiver) }
         org.oceanlive.nova.icc.CoastPlayUsb.stop(this)
         org.oceanlive.nova.icc.ReverseAuto.stop(this)
         runCatching { org.oceanlive.nova.icc.CarButtonsRunner.stop() }
@@ -151,6 +162,9 @@ class NovaService : Service() {
         var out: FileOutputStream? = null
         private var input: FileInputStream? = null
         private var reader: Thread? = null
+        /** Counts openings and closings, so events still queued from an earlier reader can be told apart. */
+        var gen = 0
+            private set
         var retryAt = 0L
         var error: String? = null
         /** Failed tries in a row (UartRetry: the next wait doubles up to a cap; reset on success and "reconnect"). */
@@ -171,6 +185,7 @@ class NovaService : Service() {
             runCatching { out?.close() }
             input = null
             out = null
+            gen++
             reader?.interrupt()
             reader = null
         }
@@ -216,17 +231,18 @@ class NovaService : Service() {
                 val i = FileInputStream(File(p))
                 out = FileOutputStream(File(p))
                 input = i
+                val g = gen
                 reader = Thread({
                     val buf = ByteArray(1024)
                     try {
                         while (running) {
                             val n = i.read(buf)
                             if (n < 0) break
-                            if (n > 0) events.offer(Event.Bytes(id, buf.copyOf(n), n))
+                            if (n > 0) events.offer(Event.Bytes(id, g, buf.copyOf(n), n))
                         }
                     } catch (_: Exception) {
                     }
-                    events.offer(Event.ReaderDied(id))
+                    events.offer(Event.ReaderDied(id, g))
                 }, "nova-uart-$id").apply { isDaemon = true; start() }
                 error = null
                 openedAt = now
@@ -256,6 +272,7 @@ class NovaService : Service() {
         sup = Port(0, { prefs.uart }, Prefs.BAUD) {
             // ask for the frames the dashboard decodes
             for ((bus, f) in signals.filters) session.request(Msg.CAN_FILTER, Build.canFilter(bus, f))
+            CarSource.novaPortOpened(this)
         }
         // SuperNova only: the nRF9151's own Nova link (SMARC SER2)
         val nrfPort = Port(1, { if (prefs.product == "supernova") prefs.nrfUart else null }, Prefs.BAUD)
@@ -268,7 +285,7 @@ class NovaService : Service() {
                 if (tap.isNotEmpty()) Hub.addTap(tap)
                 if (signals.feed(frames) && CarSource.current.value == Source.NOVA) Hub.setSignals(signals.snapshot())
             },
-            onShutdown = { seconds -> Power.shutdown(this, seconds) },
+            onShutdown = { Power.shutdown(this) { session.shutdownWanted } },
             onBootHello = { h -> dev.maybeCheckIn(session.state, h, force = true) },
         )
         nrf = Session(
@@ -276,6 +293,7 @@ class NovaService : Service() {
             firmware = "nova-app ${BuildConfigInfo.version(this)}",
             onState = Hub::setNrfState,
             onBootHello = { h -> dev.maybeCheckIn(session.state, h, force = true) },
+            linkTimeoutMs = Session.NRF_LINK_TIMEOUT_MS,
         )
         nrf.wantsNova = false // the nRF9151 has no say over the screen
         session.wantsNova = prefs.novaAtStart
@@ -283,7 +301,9 @@ class NovaService : Service() {
         val ports = listOf(sup, nrfPort)
         val sessions = listOf(session, nrf)
 
-        while (running) {
+        // One look at everything. What goes wrong in it is logged and the loop carries on: without it there is no
+        // heartbeat (the factory picture comes back) and no car data until the app is started again.
+        fun step() {
             val now = SystemClock.elapsedRealtime()
             for (p in ports) if (p.out == null && now >= p.retryAt) p.open(now)
             for (p in ports) p.settle(now)
@@ -293,31 +313,44 @@ class NovaService : Service() {
             // still wake the loop at once.
             val waitMs = UartRetry.pollWaitMs(ports.any { it.out != null }, now, ports.minOf { it.retryAt })
             when (val e = try { events.poll(waitMs, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { null }) {
-                is Event.Bytes -> sessions[e.port].receive(e.data, e.len, now)
+                is Event.Bytes -> if (e.gen == ports[e.port].gen) sessions[e.port].receive(e.data, e.len, now)
                 is Event.Cmd -> when (val c = e.c) {
                     is Command.WantsNova -> session.wantsNova = c.on
                     is Command.TapControl -> session.request(Msg.TAP_CTL, Build.tapCtl(c.bits))
-                    Command.Reopen -> { for (p in ports) p.reset() }
+                    Command.Reopen -> { for (p in ports) p.reset(); for (s in sessions) s.portClosed() }
                     is Command.Tokens -> { session.deliverTokens(c.tokens); nrf.deliverTokens(c.tokens) }
-                    is Command.Flash -> (if (c.target == Msg.TARGET_NRF) nrf else session)
-                        .flash(c.target, c.image, now) { ok, why -> updater.flashed(c.target, ok, why) }
+                    is Command.Flash -> try {
+                        (if (c.target == Msg.TARGET_NRF) nrf else session).flash(c.target, c.image, now) { ok, why -> updater.flashed(c.target, ok, why) }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "flash", e)
+                        updater.flashed(c.target, false, e.message ?: "couldn't start")
+                    }
                     is Command.Pair -> nrf.request(Msg.NRF_PAIR, c.publicKey)
+                    Command.ShuttingDown -> session.shuttingDownNow()
                 }
-                is Event.ReaderDied -> ports[e.port].readerDied(now)
+                is Event.ReaderDied -> if (e.gen == ports[e.port].gen) { ports[e.port].readerDied(now); sessions[e.port].portClosed() }
                 null -> Unit
             }
             session.clusterWanted = Hub.clusterWanted.value
             session.clusterFrameAt = Hub.clusterFrameAt
-            for (i in ports.indices) if (ports[i].out != null) sessions[i].tick(SystemClock.elapsedRealtime())
+            // also with the port closed (nothing goes out then): the link times out and an update gives up
+            for (s in sessions) s.tick(SystemClock.elapsedRealtime())
             if (now - lastUpdateTick > 5_000) {
                 lastUpdateTick = now
-                updater.tick(session.state, session.flasher != null || nrf.flasher != null, nrf.state)
+                try { updater.tick(session.state, session.flasher != null || nrf.flasher != null, nrf.state) }
+                catch (e: Exception) { Log.w(TAG, "updater", e) }
             }
             if (now - lastDevTick > 60_000) {
                 lastDevTick = now
                 session.state.bootHello?.let { dev.maybeCheckIn(session.state, it) }
                 session.state.cardBootHello?.let { dev.maybeCheckIn(session.state, it) }
                 nrf.state.bootHello?.let { dev.maybeCheckIn(session.state, it) }
+            }
+        }
+        while (running) {
+            try { step() } catch (e: Exception) {
+                Log.w(TAG, "link loop", e)
+                SystemClock.sleep(200)      // not a busy loop if it goes wrong every time
             }
         }
         for (p in ports) p.close()

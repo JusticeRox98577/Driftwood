@@ -21,6 +21,13 @@ class DrivingUpdaterTest {
         assertFalse(Driving.mayOpen("com.fisker.other", moving, updaterAllowed = true))
     }
 
+    @Test fun theDemoCarsParkIsNoPark() {
+        val p = org.oceanlive.nova.link.Vehicle(org.oceanlive.nova.link.Gear.P, 0, true)
+        assertTrue(Driving.parked(p, sampleGear = false))
+        assertFalse(Driving.parked(p, sampleGear = true))
+        assertFalse(Driving.parked(null, sampleGear = false))
+    }
+
     @Test fun drivingAppsStillOpen() {
         assertTrue(Driving.mayOpen("com.spotify.music", moving, updaterAllowed = false))
     }

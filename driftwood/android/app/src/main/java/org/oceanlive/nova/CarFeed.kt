@@ -1,8 +1,14 @@
 package org.oceanlive.nova
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import org.oceanlive.nova.car.CarKeys
 import org.oceanlive.nova.link.NovaState
 
@@ -154,9 +160,37 @@ object CarFeed {
     /** The head unit's last real vehicle reading and its [android.os.SystemClock.elapsedRealtime] time (VhalBridge's Park rule). */
     fun lastHeadUnitVehicle(): Pair<org.oceanlive.nova.link.Vehicle?, Long?> = headUnitVehicle.let { it?.first to it?.second }
 
+    /** The head unit is read twice a second: this long without a reading and its gear is no longer known. */
+    const val HEAD_UNIT_LOST_MS = 5_000L
+
+    /** When the head unit's last reading came in ([clock]); null: none, or already forgotten ([expire]). */
+    private var headUnitAt: Long? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var watch: Job? = null
+
     /** CarSource: the "Both" mode on or off. Forgets the readings so far either way (a stopped reader's last ones too). */
     fun setCombined(on: Boolean) {
-        synchronized(merger) { merger.reset(); combined = on; _from.value = emptyMap() }
+        synchronized(merger) { merger.reset(); combined = on; _from.value = emptyMap(); headUnitAt = null; watch?.cancel(); watch = null }
+    }
+
+    /**
+     * Forgets the head unit's gear and speed once its readings stopped (its car service died, or its poll hangs): a last
+     * "P" left on Hub would keep the car parked for good, for video as well. Unknown counts as not parked. Called once a
+     * second while the head unit is a source; its next reading brings everything back.
+     */
+    internal fun expire(now: Long) {
+        synchronized(merger) {
+            val at = headUnitAt ?: return
+            if (now - at in 0 until HEAD_UNIT_LOST_MS) return
+            headUnitAt = null
+            if (combined) publish(merger.headUnit(NovaState(), emptyMap(), now), NovaState(), emptyMap())
+            else Hub.setState(Hub.state.value.copy(linkUp = false, vehicle = null, status = null))
+        }
+    }
+
+    private fun watchHeadUnit(now: Long) {
+        headUnitAt = now
+        if (watch == null) watch = scope.launch { while (true) { delay(1_000); runCatching { expire(clock()) } } }
     }
 
     /** The head unit's reading; [stale]: see [CarMerger.headUnit] (ignored unless merging: alone, it shows all it has). */
@@ -164,7 +198,10 @@ object CarFeed {
         headUnitVehicle = state.vehicle?.takeIf { state.linkUp }?.let { it to now }
         // Merge and write under one lock: the head unit (main thread) and the adapter (its own thread) never
         // overwrite a newer merge with an older one.
-        synchronized(merger) { publish(if (combined) merger.headUnit(state, signals, now, stale) else null, state, signals) }
+        synchronized(merger) {
+            watchHeadUnit(now)
+            publish(if (combined) merger.headUnit(state, signals, now, stale) else null, state, signals)
+        }
     }
 
     fun obd(state: NovaState, signals: Map<String, Double>, now: Long = clock()) {

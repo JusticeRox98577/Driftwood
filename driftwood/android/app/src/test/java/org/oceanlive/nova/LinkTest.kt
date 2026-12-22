@@ -107,8 +107,11 @@ class LinkTest {
 
         val sd = hex(fromC.getValue("shutdown"))
         s.receive(sd, sd.size, 130)
-        assertEquals(Msg.SHUTDOWN_ACK, sent.last().type)
         assertEquals(5, shutdownSeconds)
+        assertTrue(s.shutdownWanted)
+        assertFalse("the power goes a few seconds after the acknowledgement", sent.any { it.type == Msg.SHUTDOWN_ACK })
+        s.shuttingDownNow()                              // Android really shuts down
+        assertEquals(Msg.SHUTDOWN_ACK, sent.last().type)
         s.tick(200)
         assertEquals(Msg.HEARTBEAT, sent.last().type)
         assertEquals(0, sent.last().payload[4].toInt()) // never asks for Nova while shutting down
@@ -116,6 +119,74 @@ class LinkTest {
 
         s.tick(2000) // nothing heard for > 1 s
         assertFalse(s.state.linkUp)
+        assertNull(s.state.status)
+        assertFalse(s.shutdownWanted)
+    }
+
+    private fun Session.hears(type: Int, now: Long, vararg p: Int) =
+        Frame.encode(type, 0, ByteArray(p.size) { p[it].toByte() }).let { receive(it, it.size, now) }
+
+    @Test fun aDriverWhoComesBackCancelsTheShutdown() {
+        val sent = ArrayList<Int>()
+        val s = Session(send = { b -> sent += Frame.decode(b, b.size - 1)!!.type }, firmware = "test")
+        s.hears(Msg.SHUTDOWN_REQ, 0, 0, 5)
+        s.hears(Msg.STATUS, 1, 3, 1, 0, 0, 0x30, 0)      // the same step's status: SHUTDOWN
+        assertTrue(s.shutdownWanted)
+        s.hears(Msg.STATUS, 101, 2, 1, 0, 0, 0x30, 0)    // RUN again: at once, before Android goes down
+        assertFalse(s.shutdownWanted)
+        assertNull(s.state.shutdownIn)
+        s.shuttingDownNow()
+        assertFalse(sent.contains(Msg.SHUTDOWN_ACK))
+    }
+
+    @Test fun theNrfsLinkStaysUpBetweenItsReports() {
+        // it reports every 2 s and sends nothing else: with the supervisor's 1 s limit its link went up and down all the time
+        var downs = 0
+        val s = Session(send = {}, firmware = "test", onState = { if (!it.linkUp) downs++ }, linkTimeoutMs = Session.NRF_LINK_TIMEOUT_MS)
+        s.hears(Msg.NRF_STATUS, 0, *IntArray(32))
+        for (t in 20L..10_000L step 20) { if (t % 2_000 == 0L) s.hears(Msg.NRF_STATUS, t, *IntArray(32)); s.tick(t) }
+        assertEquals(0, downs)
+        s.tick(10_000 + Session.NRF_LINK_TIMEOUT_MS + 1)
+        assertFalse(s.state.linkUp)
+    }
+
+    @Test fun aBootloaderThatCantStartIsLeftInPeace() {
+        // it switches the box off after 10 quiet minutes with the ignition off: heartbeats would start those over for ever
+        val sent = ArrayList<Int>()
+        val s = Session(send = { b -> sent += Frame.decode(b, b.size - 1)!!.type }, firmware = "test")
+        val hello = IntArray(35).also { it[0] = 1; it[1] = 1; it[34] = 4 }   // its firmware can't start
+        for (t in 0L..20_000L step 20) {
+            if (t % 500 == 0L) s.hears(Msg.BL_HELLO, t, *hello)
+            s.tick(t)
+        }
+        assertEquals(emptyList<Int>(), sent)
+        s.hears(Msg.STATUS, 20_010, 2, 1, 0, 0, 0x30, 0)                     // its firmware runs: at once again
+        s.tick(20_010)
+        assertTrue(sent.contains(Msg.HEARTBEAT))
+        // and a bootloader that has gone quiet (an ordinary start) doesn't stop them for long
+        s.hears(Msg.BL_HELLO, 21_000, *hello)
+        sent.clear()
+        s.tick(21_000 + Session.BOOT_WAIT_MS + 1)
+        assertTrue(sent.contains(Msg.HEARTBEAT))
+    }
+
+    @Test fun theGearIsForgottenWithTheLink() {
+        val s = Session(send = {}, firmware = "test")
+        s.hears(Msg.VEHICLE, 0, 1, 0, 0, 1)
+        assertNotNull(s.state.vehicle)
+        s.tick(Session.LINK_TIMEOUT_MS + 1)
+        assertNull(s.state.vehicle)
+        s.hears(Msg.VEHICLE, 2_000, 1, 0, 0, 1)
+        s.portClosed()                                   // at once, without waiting for the time limit
+        assertNull(s.state.vehicle)
+        assertFalse(s.state.linkUp)
+    }
+
+    @Test fun frameCountersAloneDontRedrawTheScreens() {
+        var states = 0
+        val s = Session(send = {}, firmware = "test", onState = { states++ })
+        for (i in 0 until 50) s.hears(Msg.VEHICLE, i * 20L, 1, 0, 0, 1)     // a second of the same gear
+        assertTrue("$states states", states <= 3)
     }
 
     @Test fun canFilterLayout() {

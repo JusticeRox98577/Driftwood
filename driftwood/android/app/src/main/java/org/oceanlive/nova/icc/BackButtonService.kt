@@ -1148,7 +1148,8 @@ class BackButtonService : AccessibilityService() {
                 }
             } else if (want && !DriveOverlay.showing && android.os.SystemClock.elapsedRealtime() >= alwaysRetryAt) {
                 showOverlay()                              // after a failure, again only every ALWAYS_RETRY_MS
-            } else if (org.oceanlive.nova.car.DriveConfirm.coverVideo(drivingNow, lastPkg, DriveOverlay.showing, reverse) &&
+            // (with Demo on the gear is the sample car's: the real one may be moving, so Nova covers as if it were)
+            } else if (org.oceanlive.nova.car.DriveConfirm.coverVideo(drivingNow || org.oceanlive.nova.Demo.gearIsSample, lastPkg, DriveOverlay.showing, reverse) &&
                 !coastChosen && android.os.SystemClock.elapsedRealtime() >= alwaysRetryAt) {
                 // NO VIDEO WHILE DRIVING, Nova's own guard on top of the car's lock: a video app in front while the car
                 // is KNOWN to move (never on an unknown or flickering reading) goes under Nova's window; its audio goes on
@@ -1164,7 +1165,7 @@ class BackButtonService : AccessibilityService() {
                 DriveLog.add("-> SHOW watchdog: " + if (coastShowing) "heartbeat stopped, asking again" else "no drive window yet, asking")
                 if (coastCanDrive()) coastWindow() else { leaveCoastPlay(); showOverlay() }
             }
-            plainCover(drivingNow, parkedNow, reverse)
+            plainCover(drivingNow || org.oceanlive.nova.Demo.gearIsSample, parkedNow, reverse)   // Demo on: as in the cover above
             if (CoastPlaySwap.coastAppAfterReverse(reverse, coastAfterReverse, parkedNow, coastChosen, fiskerChosen) && !ClimateAutoOnStart.busy()) {
                 DriveLog.add("-> parked out of Reverse: CoastPlay opens as an app")
                 coastPackage()?.let { p -> packageManager.getLaunchIntentForPackage(p) }?.let { runCatching { startMain(it) } }
