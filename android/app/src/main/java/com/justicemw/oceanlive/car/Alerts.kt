@@ -73,7 +73,7 @@ class Alerts(private val context: Context) {
         notify(3, context.getString(R.string.alert_stopped_title), body)
     }
 
-    /** Called on each new connection so health warnings can fire again for a new day. */
+    /** Called when a new session starts (not on a reconnect after a short drop) so health warnings can fire again for a new day. */
     fun resetHealth() = healthSent.clear()
 
     private fun health(key: String, title: String, body: String) {

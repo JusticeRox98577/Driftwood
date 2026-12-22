@@ -58,6 +58,10 @@ class ParkedCostTest {
         assertNull(ParkedDrains.measure(mark.copy(odometerKm = null), 78.0, 1000.0, t0 + 19 * hour, false))
     }
 
+    @Test fun anotherCarsOdometerIsNotParkedDrain() {
+        assertNull(ParkedDrains.measure(mark, 78.0, 400.0, t0 + 19 * hour, false))
+    }
+
     @Test fun parkedMarkWaitsForTheOdometer() {
         assertTrue(ParkedDrains.waitForOdometer(mark, null, t0 + 19 * hour))
         assertFalse(ParkedDrains.waitForOdometer(mark, 1000.0, t0 + 19 * hour))

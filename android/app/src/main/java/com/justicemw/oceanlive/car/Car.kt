@@ -85,7 +85,8 @@ data class CarState(
     val nextCheckAt: Long? = null,
     /**
      * While watching: the car woke up but reading didn't start again by itself (it already did
-     * less than 2 hours ago), so the user knows to connect by hand. Cleared once it sleeps again.
+     * less than 2 hours ago), or the adapter dropped while the car was awake, so the user knows
+     * to connect by hand. Cleared once it sleeps again.
      */
     val watchAwake: Boolean = false,
     /**
@@ -190,6 +191,8 @@ object Car {
      * or another car's, so they don't carry over; a reconnect after a short drop keeps them.
      */
     private var newSession = true
+    /** The VIN read last, to notice when the app is connected to another car. */
+    private var lastVin: String? = null
     /** Commands in a row the adapter gave no reply to at all, not even "NO DATA". */
     private var silentCommands = 0
     /** An app screen is showing (any activity started). */
@@ -492,12 +495,15 @@ object Car {
                 // A new connection: clearing or restarting waits for fresh readings from this one.
                 evidence.reset()
                 v12Recorder.startSession()
+                if (!newSession && PollPolicy.gapTooLong(_state.value.lastUpdate, System.currentTimeMillis())) {
+                    // Too long ago (the phone may have slept between tries): the old values don't carry over either.
+                    endSessions()
+                    newSession = true
+                }
                 if (newSession) {
                     alerts.resetHealth()
                     // The adapter may be in another car now.
                     _state.update { it.copy(vin = null) }
-                } else if (PollPolicy.gapTooLong(_state.value.lastUpdate, System.currentTimeMillis())) {
-                    endSessions()
                 }
                 first = false
                 _state.update { it.copy(status = Status.Live, message = null) }
@@ -717,6 +723,8 @@ object Car {
                 snap.powerKw?.let { evidence.power(it, minOf(packVAt, packAAt)) }
                 freshOdo?.let { evidence.odometer(it, odoAt) }
                 onReading(snap)
+                // A car that had only just woken up may not have given its VIN yet: asked once more.
+                if (cycle == 5 && _state.value.vin == null) readVin()
                 // Keeps the 12V reading just taken; never asks the car for anything extra.
                 if (fresh12v) record12v(snap.time, snap.aux12v!!, snap.aux12vSource ?: V12Log.SOURCE_PORT, V12Mode.of(tracker.mode))
                 if (idleTimer.shouldStop(tracker.mode, inForeground, carScreen, snap.time)) {
@@ -792,10 +800,11 @@ object Car {
      * Returns true when the car woke up by itself (13.0 V or more twice in a row) and full
      * reading may start again (at most once every [V12Watch.AUTO_RESUME_MIN_MS]), false when
      * watching ended another way (the setting turned off). [carAwake]: the adapter was lost while
-     * the car was still answering, so the status says so until a reading shows it asleep.
+     * the car was still answering, so the status says so until a reading shows it asleep, and
+     * reading also starts again once the adapter is back and shows the car awake.
      */
     private suspend fun watch12v(address: String, carAwake: Boolean): Boolean {
-        wakeDetector.enter()
+        wakeDetector.enter(lostAwake = carAwake)
         while (watchPoke.tryReceive().isSuccess) Unit
         watchForce = false
         _state.update { it.copy(status = Status.Watching, message = null, resting = false, abrpStatus = null, watchUnreachable = false, nextCheckAt = null, watchAwake = carAwake) }
@@ -1128,11 +1137,21 @@ object Car {
                 if (!selectEcu(ecu)) continue
                 val vin = query("22F190")?.let { Elm.vin(it) }
                 if (vin != null) {
+                    if (lastVin != null && lastVin != vin) forgetResults()
+                    lastVin = vin
                     _state.update { it.copy(vin = vin) }
                     return
                 }
             }
         }
+    }
+
+    /** Another car: the last one's codes and versions must not be reported, or cleared, as this one's. */
+    private fun forgetResults() {
+        // One that is running was started on this connection and has already dropped the old results.
+        if (!_faults.value.running) _faults.value = FaultScan()
+        if (!_versions.value.running) _versions.value = VersionRun()
+        if (!_action.value.running) _action.value = ActionRun()
     }
 
     /** Reads stored fault codes from every module. Read-only: nothing is cleared or changed. */

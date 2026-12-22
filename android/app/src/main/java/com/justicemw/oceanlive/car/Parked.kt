@@ -1,6 +1,7 @@
 package com.justicemw.oceanlive.car
 
 import java.util.Locale
+import kotlin.math.abs
 
 /** The last reading before the app lost the car: where the battery was and when. */
 data class ParkedMark(
@@ -46,8 +47,9 @@ object ParkedDrains {
         if (gap <= MIN_GAP_MS || gap > MAX_GAP_MS) return null
         if (mark.charging || chargingNow) return null
         if (soc !in 0.0..100.0 || mark.soc !in 0.0..100.0) return null
-        // Driven while the app was away: that's not parked drain. Without both readings nobody can tell.
-        if (mark.odometerKm == null || odometerKm == null || odometerKm - mark.odometerKm > 0.5) return null
+        // Driven while the app was away (or, when it went down, another car): that's not parked drain.
+        // Without both readings nobody can tell.
+        if (mark.odometerKm == null || odometerKm == null || abs(odometerKm - mark.odometerKm) > 0.5) return null
         // A rise means it was charged while away.
         if (soc > mark.soc + 0.05) return null
         val drain = ParkedDrain(mark.time, now, mark.soc, soc)
