@@ -120,6 +120,11 @@ gets near that.
    action on this car. Only then would it raise TX_EN_SUP and transmit. A one-shot on the board ends
    transmit after ~2.2 s whatever either firmware does.
 
+**Unpair all phones** on the car screen empties the slots on the nRF9151. Its next signed check-in says how many
+phones it still knows, and the server then drops the others, so they can't read the car's status any more.
+The firmware doesn't sign its check-ins yet (Device identity, above), so until it does nothing is dropped: the server
+refuses unsigned check-ins from a box whose device key is registered, and an unsigned one never unpairs a phone.
+
 ## Flash (1 MB)
 
 | Address | Size | What |

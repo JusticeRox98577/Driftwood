@@ -211,7 +211,7 @@
     <string name="settings_abrp_both">Para enviar a ABRP hacen falta el token y la clave API.</string>
     <string name="settings_abrp_every">Enviar cada</string>
     <string name="settings_abrp_location">Incluir la ubicación del móvil</string>
-    <string name="settings_abrp_note">Deja ambos vacíos para no enviar nada a ABRP. En ABRP abre tu coche, elige Live data y luego Generic para obtener el token. La clave API es una clave de telemetría gratuita de abetterrouteplanner.com/resources/api. Aparte de ABRP, Ocean Live solo usa internet para tu cuenta y tu saldo, ¿Preguntas? (preguntas y reportes de respuestas) y las propinas, que pasan por Google Play.</string>
+    <string name="settings_abrp_note">Deja ambos vacíos para no enviar nada a ABRP. En ABRP abre tu coche, elige Live data y luego Generic para obtener el token. La clave API es una clave de telemetría gratuita de abetterrouteplanner.com/resources/api. Aparte de ABRP, Ocean Live usa internet para tu cuenta y tu saldo, ¿Preguntas?, las propinas (por Google Play), Planificar un viaje y su mapa (con tu ubicación, si lo permites), Driftwood Harbor y Buoy, las descripciones de averías que descargues y Security Access, que envía tu VIN.</string>
     <string name="settings_advanced">Avanzado</string>
     <string name="settings_flip_current">Invertir el signo de la corriente</string>
     <string name="settings_flip_note">Actívalo solo si en tu coche la carga aparece como consumo.</string>
@@ -614,7 +614,7 @@
     <string name="ask_intro">Pregunta sobre tu Fisker Ocean o sobre Ocean Live. Las respuestas vienen de Claude, una IA de Anthropic, con una guía del Ocean, una tabla de códigos de avería, búsquedas en la web y el GitHub de Ocean Live.</string>
     <string name="ask_share_car">Incluir los datos de mi coche</string>
     <string name="ask_share_car_on">Tus últimos datos y códigos de avería van con cada pregunta, nunca tu VIN ni tu ubicación. Preguntar nunca despierta el coche.</string>
-    <string name="ask_share_car_off">Solo se envía tu pregunta.</string>
+    <string name="ask_share_car_off">Se envían tu pregunta y los mensajes anteriores de este chat. No se añade ningún dato del coche.</string>
     <string name="ask_show_sent">Ver lo que se envía</string>
     <string name="ask_hide_sent">Ocultar</string>
     <string name="ask_example_1">¿Qué significa mi tensión de 12V?</string>

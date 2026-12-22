@@ -211,7 +211,7 @@
     <string name="settings_abrp_both">Om naar ABRP te sturen zijn zowel de token als de API-sleutel nodig.</string>
     <string name="settings_abrp_every">Versturen elke</string>
     <string name="settings_abrp_location">Locatie van de telefoon meesturen</string>
-    <string name="settings_abrp_note">Laat beide leeg om niets naar ABRP te sturen. Open in ABRP je auto, kies Live data en dan Generic om de token te krijgen. De API-sleutel is een gratis telemetriesleutel van abetterrouteplanner.com/resources/api. Behalve voor ABRP gebruikt Ocean Live internet alleen voor je account en tegoed, Vragen? (vragen en meldingen over antwoorden) en fooien, die via Google Play gaan.</string>
+    <string name="settings_abrp_note">Laat beide leeg om niets naar ABRP te sturen. Open in ABRP je auto, kies Live data en dan Generic om de token te krijgen. De API-sleutel is een gratis telemetriesleutel van abetterrouteplanner.com/resources/api. Behalve voor ABRP gebruikt Ocean Live internet voor je account en tegoed, Vragen?, fooien (via Google Play), Rit plannen en de kaart daarbij (met je locatie, als je dat toestaat), Driftwood Harbor en Buoy, foutomschrijvingen die je ophaalt en Security Access, dat je VIN verstuurt.</string>
     <string name="settings_advanced">Geavanceerd</string>
     <string name="settings_flip_current">Teken van stroom omdraaien</string>
     <string name="settings_flip_note">Alleen aanzetten als laden bij jouw auto als verbruik wordt getoond.</string>
@@ -596,7 +596,7 @@
     <string name="ask_intro">Vraag iets over je Fisker Ocean of Ocean Live. De antwoorden komen van Claude, een AI van Anthropic, met een Ocean-gids, een tabel met foutcodes, zoeken op het web en Ocean Live op GitHub.</string>
     <string name="ask_share_car">Waarden van mijn auto meesturen</string>
     <string name="ask_share_car_on">Je laatste waarden en foutcodes gaan mee met elke vraag, nooit je VIN of locatie. Vragen maakt de auto nooit wakker.</string>
-    <string name="ask_share_car_off">Alleen je vraag wordt verstuurd.</string>
+    <string name="ask_share_car_off">Je vraag en de eerdere berichten in deze chat worden verstuurd. Er gaan geen waarden van je auto mee.</string>
     <string name="ask_show_sent">Laat zien wat er verstuurd wordt</string>
     <string name="ask_hide_sent">Verbergen</string>
     <string name="ask_example_1">Wat betekent mijn 12V-spanning?</string>

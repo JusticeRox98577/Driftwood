@@ -215,7 +215,7 @@
     <string name="settings_abrp_both">Both the token and the API key are needed to send to ABRP.</string>
     <string name="settings_abrp_every">Send every</string>
     <string name="settings_abrp_location">Include phone location</string>
-    <string name="settings_abrp_note">Leave both empty to send nothing to ABRP. In ABRP open your car, choose Live data, then Generic to get the token. The API key is a free telemetry key from abetterrouteplanner.com/resources/api. Apart from ABRP, Ocean Live only uses the internet for your account and balance, Any questions? (questions and reports about answers) and tips, which go through Google Play.</string>
+    <string name="settings_abrp_note">Leave both empty to send nothing to ABRP. In ABRP open your car, choose Live data, then Generic to get the token. The API key is a free telemetry key from abetterrouteplanner.com/resources/api. Apart from ABRP, Ocean Live uses the internet for your account and balance, Any questions?, tips (through Google Play), Plan a trip and its map (with your location, if you allow it), Driftwood Harbor and Buoy, fault descriptions you download, and Security Access, which sends your VIN.</string>
     <string name="settings_advanced">Advanced</string>
     <string name="settings_flip_current">Flip current sign</string>
     <string name="settings_flip_note">Turn on only if charging shows as using power on your car.</string>
@@ -603,7 +603,7 @@
     <string name="ask_intro">Ask about your Fisker Ocean or Ocean Live. Answers come from Claude, an AI by Anthropic, using an Ocean guide, a fault code table, web search and Ocean Live\'s GitHub.</string>
     <string name="ask_share_car">Include my car\'s readings</string>
     <string name="ask_share_car_on">Your latest readings and fault codes go with each question, never your VIN or location. Asking never wakes the car.</string>
-    <string name="ask_share_car_off">Only your question is sent.</string>
+    <string name="ask_share_car_off">Your question and the earlier messages in this chat are sent. No car readings are added.</string>
     <string name="ask_show_sent">Show what\'s sent</string>
     <string name="ask_hide_sent">Hide</string>
     <string name="ask_example_1">What does my 12V voltage mean?</string>

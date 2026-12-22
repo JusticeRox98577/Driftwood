@@ -38,7 +38,7 @@ final class ObdTests: XCTestCase {
     }
 
     func testVinMultiFrame() {
-        XCTAssertEqual(Elm.vin("014\r0:62F190564346\r1:315A4245323350\r2:47303037383438\r>"), "VCF1ZBE23PG007848")
+        XCTAssertEqual(Elm.vin("014\r0:62F190564346\r1:315A4255323750\r2:47303030303031\r>"), "VCF1ZBU27PG000001")
     }
 
     func testDtcCodeFormat() { XCTAssertEqual(Dtcs.code(0xD7, 0x8B, 0x11), "U178B11") }
