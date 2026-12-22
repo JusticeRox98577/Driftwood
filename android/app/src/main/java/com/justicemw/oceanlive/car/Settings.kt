@@ -65,7 +65,7 @@ data class Settings(
             useMiles = p.getBoolean("use_miles", true),
             useFahrenheit = p.getBoolean("use_f", true),
             model = runCatching { CarModel.valueOf(p.getString("model", "Big")!!) }.getOrDefault(CarModel.Big),
-            customKwh = p.getFloat("custom_kwh", 106.5f).toDouble(),
+            customKwh = p.getFloat("custom_kwh", 106.5f).toString().toDouble(), // via String so 75.3 stays 75.3
             alertsOn = p.getBoolean("alerts_on", false),
             alertHigh = p.getInt("alert_high", 80),
             alertLow = p.getInt("alert_low", 20),

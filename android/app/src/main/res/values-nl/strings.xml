@@ -800,6 +800,7 @@
     <string name="plan_from">Van</string>
     <string name="plan_from_mine">Mijn locatie</string>
     <string name="plan_from_mine_found">Start vanaf waar je telefoon nu is.</string>
+    <string name="plan_locating">Je locatie wordt gezocht…</string>
     <string name="plan_from_other">Ergens anders</string>
     <string name="plan_to">Naar</string>
     <string name="plan_search_hint">Plaats of adres</string>
@@ -871,6 +872,7 @@
     <string name="plan_open">Openen</string>
     <string name="plan_delete">Verwijderen</string>
     <string name="plan_err_offline">Geen verbinding. Controleer je bereik en probeer het opnieuw.</string>
+    <string name="plan_change_undone">Je laatste wijziging is ongedaan gemaakt.</string>
     <string name="plan_err_signin">Log opnieuw in bij Ocean Live.</string>
     <string name="plan_err_not_enabled">Ritplanning staat nog niet aan voor dit account.</string>
     <string name="plan_err_conflict">Deze rit is ergens anders gewijzigd. De nieuwste versie is geladen.</string>

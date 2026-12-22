@@ -209,6 +209,22 @@ class TripPlanTest {
         assertEquals(152.0, t.plannedMin!!, 0.0)
     }
 
+    @Test fun theSentTripFollowsTheServersList() {
+        fun trip(id: String, version: Int, status: String, to: String = "Othello") = TripPlan.parseSaved(JSONObject(
+            """{"id":"$id","version":$version,"status":"$status","created":5,"updated":${version * 10},"trip":{"v":1,"destination":{"name":"$to","lat":46.83,"lon":-119.17},
+            "stops":[{"name":"Ritzville","lat":47.12,"lon":-118.38,"charger_id":"node/1"}]}}""",
+        ))!!
+        val sent = trip("A", 2, "ready")
+        val taken = trip("A", 3, "started")
+        assertEquals(taken, TripPlan.newest(sent, listOf(trip("B", 9, "done"), taken)))
+        // An older answer (from before the last send), or a list without it, changes nothing.
+        assertEquals(sent, TripPlan.newest(sent, listOf(trip("A", 1, "picked_up"))))
+        assertEquals(sent, TripPlan.newest(sent, listOf(trip("B", 9, "done"))))
+        // Changed somewhere else: the old version stays, so sending over it is a conflict and not a silent overwrite.
+        assertEquals(sent, TripPlan.newest(sent, listOf(trip("A", 3, "ready", to = "Moses Lake"))))
+        assertNull(TripPlan.newest(null, listOf(taken)))
+    }
+
     @Test fun statusRules() {
         assertEquals(TripStatus.Unknown, TripStatus.of("taken"))
         assertEquals(TripStatus.Unknown, TripStatus.of(""))
