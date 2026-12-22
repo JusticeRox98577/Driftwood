@@ -417,11 +417,11 @@ class BackButtonService : AccessibilityService() {
         return now
     }
 
-    /**
-     * Only Nova's own window can show: driving is known, or the car's driving lock is up. An unknown gear alone (this
-     * ICC often can't read P) is not driving: apps open as in Park then.
-     */
-    private fun onlyWindowsShow() = drivingKnown() || (lockUp && !parked())
+    /** See [CoastPlaySwap.onlyWindowsShow]. */
+    private fun onlyWindowsShow(): Boolean {
+        val v = org.oceanlive.nova.Hub.state.value.vehicle
+        return CoastPlaySwap.onlyWindowsShow(v?.gear, v?.speedCentiKmh, lockUp)
+    }
     private fun gearNow() = org.oceanlive.nova.Hub.state.value.vehicle?.gear ?: "none"
 
     /** The swap button: CoastPlay if Nova (or Fisker's screen) is in front, else Nova. */

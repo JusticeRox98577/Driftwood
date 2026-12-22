@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.oceanlive.nova.icc.CoastPlaySwap.Front
 import org.oceanlive.nova.icc.CoastPlaySwap.Route
+import org.oceanlive.nova.link.Gear
 
 class CoastPlaySwapTest {
     @Test fun tapGoesToTheOtherApp() {
@@ -48,6 +49,16 @@ class CoastPlaySwapTest {
         assertTrue(CoastPlaySwap.novaMayTakeFront("com.tomtom.ivi.fisker.product.fiskerapp"))
         assertTrue(CoastPlaySwap.novaMayTakeFront("org.oceanlive.nova"))
         assertTrue(CoastPlaySwap.novaMayTakeFront(null))
+    }
+
+    /** Just out of Park (driving isn't confirmed yet, no lock): a gear that is read counts at once, an unread one doesn't. */
+    @Test fun aGearThatIsReadLetsOnlyWindowsShow() {
+        for (g in listOf(Gear.D, Gear.R, Gear.N)) assertTrue("$g", CoastPlaySwap.onlyWindowsShow(g, 0, lockUp = false))
+        assertFalse(CoastPlaySwap.onlyWindowsShow(Gear.UNKNOWN, 0, lockUp = false))
+        assertFalse(CoastPlaySwap.onlyWindowsShow(null, null, lockUp = false))
+        assertTrue(CoastPlaySwap.onlyWindowsShow(Gear.UNKNOWN, 0, lockUp = true))       // the car's lock is up
+        assertTrue(CoastPlaySwap.onlyWindowsShow(Gear.UNKNOWN, 400, lockUp = false))    // it moves
+        for (lock in listOf(true, false)) for (kmh in listOf(0, 20)) assertFalse(CoastPlaySwap.onlyWindowsShow(Gear.P, kmh, lock))
     }
 
     @Test fun openingCoastPlayFromNovaGoesTheSwapWayWhenItCanDrive() {

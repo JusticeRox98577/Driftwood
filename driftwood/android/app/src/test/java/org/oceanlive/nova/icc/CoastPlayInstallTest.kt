@@ -256,6 +256,24 @@ class CoastPlayInstallTest {
         assertEquals(CoastPlayInstall.FollowStep.DOWNLOAD, step("e2|d2|10", null, there = false, due = true))
     }
 
+    /** A download that broke off is tried again within the hour, and until then the check says so, not "up to date". */
+    @Test fun aDownloadThatBrokeOffIsNotUpToDate() {
+        fun step(skip: Boolean = false, quiet: Boolean = false, there: Boolean = false, due: Boolean = false, brokeOff: Boolean = true) =
+            CoastPlayInstall.followStep("e2", if (there) "e1" else null, there, skip, quiet, due, brokeOff)
+        assertEquals(CoastPlayInstall.FollowStep.LATER, step())
+        assertEquals(CoastPlayInstall.FollowStep.NOTHING, step(skip = true))                    // installed already
+        assertEquals(CoastPlayInstall.FollowStep.NOTHING, step(quiet = true))                   // not newer
+        assertEquals(CoastPlayInstall.FollowStep.KEEP_WAITING, step(there = true))
+        assertEquals(CoastPlayInstall.FollowStep.NOTHING, step(brokeOff = false))               // downloaded less than 6 h ago
+        assertEquals(CoastPlayInstall.FollowStep.DOWNLOAD, step(due = true, brokeOff = false))
+        // as failed checks they come 5, 20 and 50 min after the download broke off; the first past the hour downloads
+        val failed = listOf(org.oceanlive.nova.update.CheckResult.Failed("the last download didn't finish"))
+        var at = 0L; var n = 1
+        while (!CoastPlayInstall.followFetchDue(1_000_000_000L + at, 0, force = false, lastTryWall = 1_000_000_000L))
+            at += org.oceanlive.nova.update.nextCheckDelay(failed, n++)
+        assertEquals(110 * 60_000L, at)
+    }
+
     @Test fun aWaitingDownloadSurvivesARestartInsideSixHours() {
         val name = "coastplay-icc-follow-1a2b.apk"
         val key = "\"tag|x\"|Sat, 19 Dec 2026 10:00:00 GMT|1000"

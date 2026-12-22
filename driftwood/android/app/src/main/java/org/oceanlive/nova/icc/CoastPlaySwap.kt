@@ -120,6 +120,14 @@ object CoastPlaySwap {
     fun shouldDriveWindow(newLock: Boolean, lastFrontPkg: String?, canDrive: Boolean, reverse: Boolean): Boolean =
         newLock && lastFrontPkg != null && lastFrontPkg in PACKAGES && canDrive && !reverse
 
+    /**
+     * Pure: whether only a window can show now, no app: a gear other than P is read, the car moves, or its driving lock
+     * is up ([lockUp]). At once, without the hold of DriveConfirm: just out of Park, CoastPlay must get its window. An
+     * unknown gear alone (this ICC often can't read P) is not driving: apps open as in Park then.
+     */
+    fun onlyWindowsShow(gear: org.oceanlive.nova.link.Gear?, speedCentiKmh: Int?, lockUp: Boolean): Boolean =
+        gear != org.oceanlive.nova.link.Gear.P && (lockUp || org.oceanlive.nova.car.Driving.knownDriving(gear, speedCentiKmh))
+
     /** What Nova does when the car's driving lock comes up over CoastPlay (see [lockStep]). */
     enum class LockStep {
         /** Not a new lock over CoastPlay: nothing. */

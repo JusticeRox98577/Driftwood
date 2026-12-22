@@ -101,16 +101,18 @@ fun AdbSettings() {
                 Text("Let Ocean Live run checks on this car remotely", fontSize = NovaType.Body)
                 Text("Driftwood asks hardware.oceanlive.org for a command every 20 s, runs it through this car's ADB and sends back the " +
                     "output. Only this car (once approved), only while this is on, and only Ocean Live's release key can send commands. " +
-                    "Only in Park; each command shows on the screen and in the Drive log. Switches itself off after 4 hours.",
+                    "Shell commands run only in Park; reading car data works while driving, too. Each command shows on the screen " +
+                    "and in the Drive log. Switches itself off after 4 hours.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
             NovaSwitch(checked = on, onCheckedChange = { on = it; if (!it) maySet = false; org.oceanlive.nova.icc.RemoteDiag.setEnabled(context, it) })
         }
         if (on) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Let it change settings, too", fontSize = NovaType.Body)
-                Text("Off: it can only look. On: Ocean Live can also change what Driftwood's own Set button can (climate, lights " +
-                    "and the like, in Park), without asking here each time.", color = NovaColors.Warn, fontSize = NovaType.Secondary)
+                Text("Let it change car settings, too", fontSize = NovaType.Body)
+                Text("Off: it can't change the car's own settings (climate, lights and the like), but its shell commands can still change " +
+                    "Android settings and apps on this screen. On: it can also change what Driftwood's own Set button can, in Park, " +
+                    "without asking here each time.", color = NovaColors.Warn, fontSize = NovaType.Secondary)
             }
             NovaSwitch(checked = maySet, onCheckedChange = { maySet = it; org.oceanlive.nova.icc.RemoteDiag.setMaySet(context, it) })
         }

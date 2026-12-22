@@ -189,8 +189,8 @@ object CoastPlayInstall {
 
     /**
      * Pure: whether the USB devices ([vendorId] to [productId]) show a phone in a projection session: an Apple device,
-     * or a phone in AOA mode. Not "looks like a phone" in general (UsbGrant's class-0xff rule matches the car's own
-     * MediaTek mirroring box, 0x0e8d:0x2028).
+     * or a phone in AOA mode. Not "looks like a phone" in general (UsbGrant also accepts MTP and ADB phones, which may
+     * only be charging).
      */
     fun usbProjection(devices: List<Pair<Int, Int>>): Boolean =
         devices.any { (v, p) -> v == APPLE_VID || (v == GOOGLE_VID && p in AOA_PIDS) }
@@ -377,20 +377,22 @@ object CoastPlayInstall {
         prefs(context).all.filterKeys { it.startsWith(WAITING_PREFIX) }.values.mapNotNull { waitingName(it as? String) }.toSet()
     }.getOrDefault(emptySet())
 
-    /** What a check of the followed link does: keep the download that waits, nothing (up to date), or download. */
-    enum class FollowStep { KEEP_WAITING, NOTHING, DOWNLOAD }
+    /** What a check of the followed link does: keep the download that waits, nothing (up to date), download, or download later. */
+    enum class FollowStep { KEEP_WAITING, NOTHING, DOWNLOAD, LATER }
 
     /**
      * Pure: what a check of the followed link does, from the link's [key] now, the download waiting for Park
      * ([waitingKey], [waitingThere]: its file is there), whether the build at the link needs nothing ([skip]: the one
      * installed, or refused), a "not newer" answer less than a day ago ([quiet]), and whether a download is due
      * ([fetchDue], see [followFetchDue]). A gate that holds a new download back never drops the one that waits: a link
-     * whose headers change on every request no longer matches the waiting one's key.
+     * whose headers change on every request no longer matches the waiting one's key. [brokeOff]: only the wait after a
+     * download that broke off holds it back ([FOLLOW_RETRY_MS]): there is a build to get, so that is never "up to date".
      */
-    fun followStep(key: String, waitingKey: String?, waitingThere: Boolean, skip: Boolean, quiet: Boolean, fetchDue: Boolean): FollowStep = when {
+    fun followStep(key: String, waitingKey: String?, waitingThere: Boolean, skip: Boolean, quiet: Boolean, fetchDue: Boolean,
+                   brokeOff: Boolean = false): FollowStep = when {
         waitingThere && waitingKey == key -> FollowStep.KEEP_WAITING
         skip -> FollowStep.NOTHING
-        quiet || !fetchDue -> if (waitingThere) FollowStep.KEEP_WAITING else FollowStep.NOTHING
+        quiet || !fetchDue -> if (waitingThere) FollowStep.KEEP_WAITING else if (brokeOff && !quiet) FollowStep.LATER else FollowStep.NOTHING
         else -> FollowStep.DOWNLOAD
     }
 
@@ -510,16 +512,19 @@ object CoastPlayInstall {
         // the download waiting for Park: in memory, or (after a restart) the one saved for it
         val held = waiting?.takeIf { it.second.exists() } ?: restoreWaiting(context, rel, dir, installedNow)
         val now = System.currentTimeMillis()
+        val fetched = p.getLong(followFetchedPref(rel.target), 0)
+        val fetchDue = followFetchDue(now, fetched, force, p.getLong(followTriedPref(rel.target), 0))
         val step = followStep(key, held?.first?.followKey, held != null,
             skip = skipFollowed(key, p.getString(followPref(rel.target), null), p.getString(followRefusedPref(rel.target), null),
                 installedNow, carState(context.packageManager)),
             // a host whose date or tag changes for the same file: after a "not newer" answer, look again a day later at most
             quiet = followQuiet(now, p.getLong(notNewerPref(rel.target), 0), force),
             // a "new" build at every look (headers that change on every request): one download per FOLLOW_MIN_MS at most
-            fetchDue = followFetchDue(now, p.getLong(followFetchedPref(rel.target), 0), force, p.getLong(followTriedPref(rel.target), 0)))
+            fetchDue = fetchDue, brokeOff = !fetchDue && followFetchDue(now, fetched, force))
         when (step) {
             FollowStep.KEEP_WAITING -> return held
             FollowStep.NOTHING -> { forgetWaiting(context, rel.target); return null }   // the caller deletes what waited
+            FollowStep.LATER -> error("the last download didn't finish")      // a failed check: it comes back within the hour, not in 6 h
             FollowStep.DOWNLOAD -> {}
         }
         // one file per build at the link, so a newer download never replaces one an install is reading

@@ -84,7 +84,10 @@ object RemoteDiag {
         val app = context.applicationContext
         if (!enabled(app) || running) return
         val left = leftMs(app.getSharedPreferences("nova", Context.MODE_PRIVATE).getLong(KEY_UNTIL, 0L), System.currentTimeMillis())
-        if (left == 0L) { setEnabled(app, false); return }
+        if (left == 0L) {                                    // also the first start of a version that has the limit
+            say(app, "Remote diagnostics switched off: they stay on for ${MAX_ON_MS / 3600_000} hours at most")
+            setEnabled(app, false); return
+        }
         val until = android.os.SystemClock.elapsedRealtime() + left
         running = true
         val mine = generation.incrementAndGet()
@@ -124,8 +127,8 @@ object RemoteDiag {
                                 status = "Car data (VHAL) command"
                                 runCatching { VhalRemote.run(cmd, log = { LocalAdb.exec(it, 30_000) }, maySet = maySet(app)) }.getOrElse { "(failed: ${it.message})" }
                             } else if (!org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle))
-                                "(refused: shell commands run only in Park)"
-                            else runCatching { LocalAdb.exec(cmd, 120_000) }.getOrElse { "(failed: ${it.message})" }
+                                "(refused: shell commands run only in Park, gear ${org.oceanlive.nova.Hub.state.value.vehicle?.gear ?: "not read"})"
+                            else runCatching { LocalAdb.exec(cmd, 120_000) }.getOrElse { LocalAdb.failedText(it) }
                             val p = URL("$base/api/remote/result?id=$id&n=$n").openConnection() as HttpURLConnection
                             try {
                                 p.requestMethod = "POST"; p.doOutput = true; p.connectTimeout = 15_000; p.readTimeout = 30_000

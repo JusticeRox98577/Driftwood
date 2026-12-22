@@ -45,6 +45,12 @@ object LocalAdb {
      */
     class StreamTimeout(message: String, /** What the command had printed until then. */ val partial: String = "") : java.io.IOException(message)
 
+    /** Pure: a failed command as text: what it printed until then ([StreamTimeout]), and why it ended. */
+    fun failedText(e: Throwable): String {
+        val partial = (e as? StreamTimeout)?.partial.orEmpty()
+        return partial + (if (partial.isEmpty() || partial.endsWith("\n")) "" else "\n") + "(failed: ${e.message})"
+    }
+
     /** One packet. [rest] runs after its first byte (sets the time-out for the rest of the packet). */
     private fun read(l: Link, inp: DataInputStream, rest: () -> Unit = {}): Packet {
         val h = ByteArray(24)
@@ -174,6 +180,9 @@ object LocalAdb {
     fun exec(command: String, timeoutMs: Int = 60_000, limit: Int = 8 * 1024 * 1024, waitMs: Long = 15_000, retry: Boolean = true,
              totalMs: Long = timeoutMs * 2L): String = execOn(shared, command, timeoutMs, limit, waitMs, retry, totalMs)
 
+    /** Runs [block] while no other caller's [exec] or [push] can run (they wait); [exec] inside it is fine. */
+    fun <T> locked(block: () -> T): T = synchronized(shared) { block() }
+
     /** [exec] over the log reader's own connection (HeadUnit). */
     fun logExec(command: String, timeoutMs: Int, waitMs: Long = 15_000): String =
         execOn(log, command, timeoutMs, 8 * 1024 * 1024, waitMs, true, timeoutMs * 2L)
@@ -219,7 +228,9 @@ object LocalAdb {
             val left = end - nowMs()
             if (left <= 0) cut("not finished within $totalMs ms")
             s.soTimeout = minOf(timeoutMs.toLong(), left).toInt().coerceAtLeast(1)
-            val p = try { read(l, i) { s.soTimeout = timeoutMs } } catch (e: java.net.SocketTimeoutException) { cut("no answer within $timeoutMs ms") }
+            val p = try { read(l, i) { s.soTimeout = timeoutMs } } catch (e: java.net.SocketTimeoutException) {
+                cut(if (left <= timeoutMs) "not finished within $totalMs ms" else "no answer within $timeoutMs ms")
+            }
             if (p.arg1 != local && p.cmd != CNXN) continue          // a late packet of an earlier stream
             when (p.cmd) {
                 OKAY -> { remote = p.arg0; l.opened = true }

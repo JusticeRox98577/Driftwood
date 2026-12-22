@@ -481,7 +481,7 @@ class VhalBridgeTest {
     @Test fun copiedListsLeaveOutWhatIdentifiesTheCar() {
         val hidden = VhalProps.ALL.filter { VhalPrivate.hidden(it.name) }
         // everything in the list that is named like it
-        val suspicious = Regex("VIN(_|COD|BYTE|$)|SERIAL|KEYID|WIFI_(PW|SSID)|MACWIFI|MACADD|IMEI|ICCID|PHONEADVNAME|PASSW")
+        val suspicious = Regex("VIN(_|COD|BYTE|$)|SERIAL|KEYID|WIFI_(PW|SSID)|MACWIFI|MACADD|IMEI|ICCID|PHONEADVNAME|PASSW|PAIRQR")
         val missed = VhalProps.ALL.filter { suspicious.containsMatchIn(it.name) && it !in hidden }.map { it.name }
         assertEquals(emptyList<String>(), missed)
         assertTrue(hidden.isNotEmpty())

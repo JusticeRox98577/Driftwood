@@ -854,8 +854,7 @@ object VhalBridge {
      */
     fun writeProp(p: VhalProps.Prop, raw: String): Result = synchronized(writeLock) {
         val g = gear()
-        val why = WriteRules.checkProp(p, raw, g, pendingRestore[p.name])
-            ?: if (g != Gear.P && demo() && !steerAdjustOff(p, raw)) "not in Demo" else null   // the any-gear releases/write-backs: never in Demo (except steering adjust's 0, which only ends the mode)
+        val why = whyNot(p, raw, g)
         if (why != null) {
             logOnce("writep:${p.name}:$why", "write refused: ${p.name}=$raw: $why")
             return Result.Err("refused: $why")
@@ -866,7 +865,7 @@ object VhalBridge {
         }
         if (!available()) return Result.Err(NOT_AVAILABLE)
         // asking the bridge may have taken seconds: the same check once more, with the gear as it is now
-        leftParkMeanwhile(p, raw)?.let { why2 ->
+        whyNot(p, raw, gear())?.let { why2 ->
             logOnce("writep:${p.name}:$why2", "write refused: ${p.name}=$raw: $why2")
             return Result.Err("refused: $why2")
         }
@@ -876,12 +875,11 @@ object VhalBridge {
         r
     }
 
-    /** [writeProp]'s check with the gear read now (null: may be sent). */
-    private fun leftParkMeanwhile(p: VhalProps.Prop, raw: String): String? {
-        val g = gear()
-        return WriteRules.checkProp(p, raw, g, pendingRestore[p.name])
+    /** [writeProp]'s check in gear [g] (null: may be sent), the same one before the bridge is asked and right before sending. */
+    private fun whyNot(p: VhalProps.Prop, raw: String, g: Gear?): String? =
+        WriteRules.checkProp(p, raw, g, pendingRestore[p.name])
+            // the any-gear releases/write-backs: never in Demo (except steering adjust's 0, which only ends the mode)
             ?: if (g != Gear.P && demo() && !steerAdjustOff(p, raw)) "not in Demo" else null
-    }
 
     /** Steering adjust's 0: it only ends adjust mode, so it may go out in Demo too (Demo turned on mid-session). */
     private fun steerAdjustOff(p: VhalProps.Prop, raw: String): Boolean =

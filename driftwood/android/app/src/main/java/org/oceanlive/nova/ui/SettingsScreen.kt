@@ -218,7 +218,7 @@ fun SettingsScreen() {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Share location with ABRP", fontSize = 20.sp)
-                    Text("Sends where the car is, too, so ABRP can follow the trip. Off: no position leaves the car.",
+                    Text("Sends where the car is, too, so ABRP can follow the trip. Off: ABRP doesn't get the position.",
                         color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
                 NovaSwitch(checked = where, onCheckedChange = { where = it; a.setSharesLocation(context, it) })
