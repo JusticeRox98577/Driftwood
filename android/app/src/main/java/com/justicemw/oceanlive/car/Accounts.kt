@@ -17,9 +17,11 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.justicemw.oceanlive.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -53,11 +55,28 @@ data class AccountInfo(
             balanceCents = Balance.centsIn(o),
             badges = Balance.badgesIn(o).orEmpty(),
         )
+
+        /** The account in a server reply; null when the reply isn't one. */
+        fun orNull(o: JSONObject): AccountInfo? = runCatching { from(o) }.getOrNull()
     }
 }
 
-data class AccountState(val token: String? = null, val account: AccountInfo? = null) {
+data class AccountState(
+    val token: String? = null,
+    val account: AccountInfo? = null,
+    /** Shown on the sign-in screen: something the owner must know about the session that ended. */
+    @StringRes val notice: Int? = null,
+) {
     val signedIn: Boolean get() = token != null
+
+    companion object {
+        /** The session in a sign-in reply; null when its token or account is missing or can't be read. */
+        fun from(o: JSONObject): AccountState? {
+            val token = o.optString("token").takeIf { it.isNotEmpty() && !o.isNull("token") } ?: return null
+            val account = o.optJSONObject("account")?.let { AccountInfo.orNull(it) } ?: return null
+            return AccountState(token, account)
+        }
+    }
 }
 
 /** Sign-in methods the server is set up for (GET /auth/config). */
@@ -96,8 +115,18 @@ object Accounts {
         }
     }
 
-    /** The server no longer knows this session (signed out elsewhere, or the account was deleted). */
-    fun sessionEnded(context: Context) = save(context, AccountState())
+    /**
+     * The server no longer knows the session [ended] (signed out here or elsewhere, or the account was
+     * deleted). Also removes what belongs to that owner and not to whoever signs in next: the
+     * "Any questions?" chat and the Security Access token and agreement. A late reply for an earlier
+     * session changes nothing. Call it on the main thread.
+     */
+    fun sessionEnded(context: Context, ended: String? = token) {
+        if (ended != token) return
+        save(context, AccountState())
+        Ask.reset()
+        Car.updateSettings { it.copy(securityToken = "", eulaAccepted = false) }
+    }
 
     sealed interface Result {
         data object Ok : Result
@@ -173,8 +202,9 @@ object Accounts {
 
     private fun finish(context: Context, r: Response?): Result {
         if (r == null) return Result.Failed(R.string.account_error_network)
-        if (r.code == 200 && r.json.has("token")) {
-            save(context, AccountState(r.json.getString("token"), AccountInfo.from(r.json.getJSONObject("account"))))
+        val session = if (r.code == 200) AccountState.from(r.json) else null
+        if (session != null) {
+            save(context, session)
             return Result.Ok
         }
         return Result.Failed(
@@ -187,12 +217,17 @@ object Accounts {
         )
     }
 
-    /** Fetches the account again. Offline, the saved copy stays. */
+    /** Fetches the account again. Offline, or with a reply that can't be read, the saved copy stays. */
     suspend fun refresh(context: Context) {
         val token = token ?: return
         val r = call("GET", "/account", null, token) ?: return
-        if (r.code == 401) sessionEnded(context)
-        else if (r.code == 200) save(context, AccountState(token, AccountInfo.from(r.json)))
+        if (r.code == 401) sessionEnded(context, token)
+        else if (r.code == 200) AccountInfo.orNull(r.json)?.let { saveAccount(context, token, it) }
+    }
+
+    /** Saves [account], unless the session it was asked with has ended meanwhile. */
+    private fun saveAccount(context: Context, token: String, account: AccountInfo) {
+        if (token == this.token) save(context, AccountState(token, account))
     }
 
     /** A newer balance (and badges) from another reply, e.g. a paid question or a reward. */
@@ -210,7 +245,7 @@ object Accounts {
     suspend fun claimPlayReward(context: Context, productId: String, purchaseToken: String): Balance.Claim {
         val token = token ?: return Balance.Claim.Later
         val r = call("POST", "/rewards/play", JSONObject().put("productId", productId).put("purchaseToken", purchaseToken), token)
-        if (r?.code == 401) { sessionEnded(context); return Balance.Claim.Later }
+        if (r?.code == 401) { sessionEnded(context, token); return Balance.Claim.Later }
         val result = Balance.claimResult(r?.code, r?.json)
         if (result is Balance.Claim.Added) updateBalance(context, result.balanceCents, result.badges)
         return result
@@ -219,9 +254,9 @@ object Accounts {
     suspend fun rename(context: Context, name: String): Result {
         val token = token ?: return Result.Failed(R.string.account_error_failed)
         val r = call("PATCH", "/account", JSONObject().put("name", name.trim()), token) ?: return Result.Failed(R.string.account_error_network)
-        if (r.code == 401) { sessionEnded(context); return Result.Failed(R.string.account_error_failed) }
-        if (r.code != 200) return Result.Failed(R.string.account_error_failed)
-        save(context, AccountState(token, AccountInfo.from(r.json)))
+        if (r.code == 401) { sessionEnded(context, token); return Result.Failed(R.string.account_error_failed) }
+        val account = (if (r.code == 200) AccountInfo.orNull(r.json) else null) ?: return Result.Failed(R.string.account_error_failed)
+        saveAccount(context, token, account)
         return Result.Ok
     }
 
@@ -231,14 +266,33 @@ object Accounts {
         sessionEnded(context)
     }
 
-    /** Deletes the account on the server; signs out here only once the server confirms. */
-    suspend fun delete(context: Context): Result {
-        val token = token ?: return Result.Failed(R.string.account_error_failed)
-        val r = call("DELETE", "/account", null, token) ?: return Result.Failed(R.string.account_error_network)
-        if (r.code != 200 && r.code != 401) return Result.Failed(R.string.account_error_failed)
+    /**
+     * Deletes the account on the server and signs out here once the server confirms. When the session had
+     * already ended nothing was deleted, and the sign-in screen says so. Runs to its end even when the
+     * screen is left, so a result is never lost.
+     */
+    suspend fun delete(context: Context): Result = withContext(NonCancellable) {
+        val token = token ?: return@withContext Result.Failed(R.string.account_error_failed)
+        val r = call("DELETE", "/account", null, token) ?: return@withContext Result.Failed(R.string.account_error_network)
+        val error = deleteError(r.code)
+        if (r.code == 401) {
+            sessionEnded(context, token)
+            // Not when someone signed in again meanwhile.
+            _state.update { if (it.signedIn) it else it.copy(notice = error) }
+        }
+        if (error != null) return@withContext Result.Failed(error)
         runCatching { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }
-        sessionEnded(context)
-        return Result.Ok
+        sessionEnded(context, token)
+        Result.Ok
+    }
+
+    /** What the answer to DELETE /account means for the owner; null once the account is gone. */
+    @StringRes
+    fun deleteError(code: Int): Int? = when (code) {
+        200 -> null
+        // The server didn't know the session, so it deleted nothing.
+        401 -> R.string.account_error_not_deleted
+        else -> R.string.account_error_failed
     }
 
     private class Response(val code: Int, val json: JSONObject) {
