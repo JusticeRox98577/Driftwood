@@ -12,7 +12,9 @@
   // and is shown at a scale that keeps its smallest text (16 px) at 13 px or more.
   const narrow = matchMedia("(max-width: 700px)");
   const PHONE_SCALE = 0.82, PHONE_PAD = 24;
+  let lastWidth = 0;
   function scale() {
+    lastWidth = innerWidth;
     fit.style.height = ""; page.classList.remove("tall");
     stage.style.width = ""; stage.style.height = "";
     const phone = portrait() && fit.clientWidth / (720 + PHONE_PAD) < PHONE_SCALE;
@@ -35,7 +37,20 @@
     stage.style.transform = `scale(${s})`;
     place();
   }
-  addEventListener("resize", scale);
+  // On a phone, the browser's address bar sliding in and out while scrolling is a resize too, of the height
+  // only: that must not size the page again under the reader's finger. Otherwise at most once per frame, and
+  // the page stays scrolled where it was (measuring shortens it for a moment).
+  let queued = false;
+  addEventListener("resize", () => {
+    if (queued || (innerWidth === lastWidth && matchMedia("(pointer: coarse)").matches)) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      const y = scrollY;
+      scale();
+      if (scrollY !== y) scrollTo({ top: y, behavior: "instant" });
+    });
+  });
 
   // the clock and a greeting for the time of day
   function tick() {

@@ -23,7 +23,13 @@ module, the LTE card, the nRF9151, the SMARC, M.2, DF40, HSD and power connector
 and standoffs. If parts move on the boards, update the `P` table in the page (`info.py` prints the
 positions).
 
-The page is live at https://oceanlive.org/inside. `port.py` turns `inside-supernova.html` into the
-site's files (`inside.html`, `inside.css`, `js/inside.js`); run it from `site/` in Fisker-Ocean-Apps
-with a work folder that has the page under `site/`, then copy the two `.glb` files to `public/models/`
-and the four JPEGs to `public/img/inside/`.
+The page is live at https://oceanlive.org/inside. Its files (`inside.html`, `inside.css`,
+`js/inside.js` in `site/public/`) were first made from `inside-supernova.html` with `port.py`, and are
+now edited there directly: running `port.py` again would undo those changes (drawing only when
+something moves, the smaller models, the pictures for browsers without WebGL).
+
+When the boards change, from `site/`: `node tools/build-boards.mjs <nova-core.glb> <video-card.glb>`
+with KiCad's two exports of step 2. It joins and compresses them (7 MB to 1 MB, thousands of draw calls
+to under a hundred) into `public/models/`; never copy KiCad's files there as they are. Copy the four
+JPEGs to `public/img/inside/`. For stills, open `/inside?still`, wait for `window.__ready`, then use
+`window.__show()` and `window.__view()`.

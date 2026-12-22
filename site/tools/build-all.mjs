@@ -3,8 +3,9 @@
 // Usage (from site/): node tools/build-all.mjs
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { BUILD_TOOLS } from "./site-layout.mjs";
 
-for (const tool of ["build-codes", "build-pages", "build-reference", "build-releases", "build-more", "build-shell", "build-index"]) {
+for (const tool of BUILD_TOOLS) {
   const out = execFileSync(process.execPath, [fileURLToPath(new URL(`${tool}.mjs`, import.meta.url))], { encoding: "utf8" });
   const lines = out.trim().split("\n");
   console.log(`${tool}: ${lines.length} line(s), last: ${lines[lines.length - 1]}`);

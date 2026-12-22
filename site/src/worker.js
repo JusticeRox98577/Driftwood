@@ -26,6 +26,7 @@
 //   POST /api/nova/report        -> the Driftwood report form (src/report.js): stored privately in R2 under
 //                                   private/ (never served), emailed to the secret REPORT_TO. The path keeps
 //                                   its old name on purpose: the form and any app that posts to it use it.
+//   GET  /latest                 -> 302 to the newest public Driftwood APK for the car (latestApk)
 //   GET  /nova-launcher, /nova-guide, /nova/report (and /nova, .html and trailing-slash forms)
 //                                -> 301 to the renamed pages /driftwood, /driftwood-guide, /driftwood/report
 //                                   (Nova is now Driftwood; brand/driftwood.md). The query string is kept.
@@ -36,7 +37,7 @@
 //
 // Plain JS, no dependencies. Tested by tools/worker.test.mjs and tools/report.test.mjs (node --test).
 
-import { REPORT_PATH, PRIVATE_PREFIX, handleReport, wakeReportLimits } from "./report.js";
+import { REPORT_PATH, PRIVATE_PREFIX, handleReport, readCapped, wakeReportLimits } from "./report.js";
 // The Driftwood report form's rate limits (a Durable Object, binding REPORT_LIMITS in wrangler.jsonc).
 export { ReportLimits } from "./report-limits.js";
 
@@ -58,6 +59,53 @@ function json(data, status, extra = {}) {
   });
 }
 
+// How long another server may take: these pages and forms have an answer for when it can't be reached.
+const ASK_MS = 5000;
+const MAIL_MS = 15000;
+// Runs one call to another server, and gives up (throws) after `ms`. `run` gets a signal that ends the call.
+async function within(ms, run) {
+  const stop = new AbortController();
+  let timer;
+  const late = new Promise((_, no) => {
+    timer = setTimeout(() => {
+      no(new Error(`no answer in ${ms} ms`));
+      stop.abort();
+    }, ms);
+  });
+  try {
+    return await Promise.race([run(stop.signal), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// An answer kept in Cloudflare's cache: fresh for `freshMs`, then fetched again, and for up to a day the last
+// good one is used when that fails. load() returns the data, or null when it can't be had. Pages stay up through
+// a short outage, and a burst of visitors is one call to the server, not one each.
+const KEEP_S = 24 * 3600;
+async function kept(ctx, name, freshMs, load) {
+  const cache = typeof caches === "undefined" ? null : caches.default;
+  const key = `https://oceanlive.org/__kept/${name}`;
+  let old = null;
+  if (cache) {
+    try {
+      const hit = await cache.match(key);
+      if (hit) old = await hit.json();
+    } catch { /* as if nothing was kept */ }
+    if (old && Date.now() - old.at < freshMs) return old.data;
+  }
+  const data = await load();
+  if (data === null) return old ? old.data : null;
+  if (cache) {
+    const put = cache
+      .put(key, new Response(JSON.stringify({ at: Date.now(), data }), { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${KEEP_S}` } }))
+      .catch(() => {});
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(put);
+    else await put;
+  }
+  return data;
+}
+
 async function proxy(request, env, url) {
   if (request.method === "GET" && url.pathname === "/api/list/unsubscribe") {
     // Someone opened the List-Unsubscribe link in a browser: show the page with the button. The
@@ -74,15 +122,16 @@ async function proxy(request, env, url) {
 
   // Forward as is (method, query, body and headers, including CF-Connecting-IP for the mail
   // Worker's rate limits), minus the visitor's cookies and credentials: the list needs none.
-  const body = await request.arrayBuffer();
-  if (body.byteLength > MAX_BODY) return json({ error: "Request too large." }, 413);
+  // Read only up to the limit: without a Content-Length the size isn't known before.
+  const body = await readCapped(request, MAX_BODY);
+  if (!body) return json({ error: "Request too large." }, 413);
   const headers = new Headers(request.headers);
   headers.delete("Cookie");
   headers.delete("Authorization");
   headers.delete("Content-Length");
   let res;
   try {
-    res = await env.MAIL.fetch(new Request(url.toString(), { method: "POST", headers, body }));
+    res = await within(MAIL_MS, (signal) => env.MAIL.fetch(new Request(url.toString(), { method: "POST", headers, body, signal })));
   } catch {
     return json({ error: UNAVAILABLE }, 503);
   }
@@ -103,25 +152,28 @@ const ROADMAP_STATUSES = new Set(["planned", "in_progress", "done"]);
 const MAX_ROADMAP = 512 * 1024;
 const text = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
 
-async function roadmap(request, env) {
-  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed." }, 405, { Allow: "GET, HEAD" });
-  if (!env.ASK) return json({ error: ROADMAP_UNAVAILABLE }, 503);
-  // A fresh request: no cookies, credentials, query or body from the visitor, only their IP for rate limits.
+// A fresh request: no cookies, credentials, query or body from the visitor, only their IP for rate limits.
+function askHeaders(request) {
   const headers = new Headers({ Accept: "application/json" });
   const ip = request.headers.get("CF-Connecting-IP");
   if (ip) headers.set("CF-Connecting-IP", ip);
+  return headers;
+}
+
+async function fetchRoadmap(env, headers) {
   let data;
   try {
-    const res = await env.ASK.fetch(new Request("https://api.oceanlive.org/roadmap", { method: "GET", headers }));
-    if (!res.ok) return json({ error: ROADMAP_UNAVAILABLE }, 503);
-    const raw = await res.text();
-    if (raw.length > MAX_ROADMAP) return json({ error: ROADMAP_UNAVAILABLE }, 503);
-    data = JSON.parse(raw);
+    data = await within(ASK_MS, async (signal) => {
+      const res = await env.ASK.fetch(new Request("https://api.oceanlive.org/roadmap", { method: "GET", headers, signal }));
+      if (!res.ok) return null;
+      const raw = await res.text();
+      return raw.length > MAX_ROADMAP ? null : JSON.parse(raw);
+    });
   } catch {
-    return json({ error: ROADMAP_UNAVAILABLE }, 503);
+    return null;
   }
-  if (!data || !Array.isArray(data.items)) return json({ error: ROADMAP_UNAVAILABLE }, 503);
-  const items = data.items
+  if (!data || !Array.isArray(data.items)) return null;
+  return data.items
     .filter((i) => i && typeof i === "object" && ROADMAP_STATUSES.has(i.status) && typeof i.title === "string" && i.title.trim())
     .slice(0, 500)
     .map((i) => ({
@@ -131,28 +183,43 @@ async function roadmap(request, env) {
       status: i.status,
       votes: Number.isFinite(Number(i.votes)) ? Math.max(0, Math.floor(Number(i.votes))) : 0,
     }));
+}
+
+async function roadmap(request, env, ctx) {
+  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed." }, 405, { Allow: "GET, HEAD" });
+  if (!env.ASK) return json({ error: ROADMAP_UNAVAILABLE }, 503);
+  const items = await kept(ctx, "roadmap", 60 * 1000, () => fetchRoadmap(env, askHeaders(request)));
+  if (!items) return json({ error: ROADMAP_UNAVAILABLE }, 503);
   const res = json({ items }, 200, { "Cache-Control": "public, max-age=60" });
   return request.method === "HEAD" ? new Response(null, { status: 200, headers: res.headers }) : res;
 }
 
 // ── Community notes: approved on admin.oceanlive.org, read-only here ──
 const NOTE_KINDS = { fault_code: "Fault code", fix_tip: "Fix or tip", car_fact: "Car fact" };
-const MAX_NOTES = 512 * 1024;
+// Characters. The server's own most is 500 notes of 4,200 each (ask-proxy/src/knowledge.ts), a bit more as JSON.
+const MAX_NOTES = 8 * 1024 * 1024;
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const day = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : "");
 
 /** The approved notes from the Ocean Live server, cleaned to the fields the pages show; null when unavailable. */
-async function fetchNotes(request, env) {
+async function fetchNotes(request, env, ctx) {
   if (!env.ASK) return null;
-  const headers = new Headers({ Accept: "application/json" });
-  const ip = request.headers.get("CF-Connecting-IP");
-  if (ip) headers.set("CF-Connecting-IP", ip);
-  try {
-    const res = await env.ASK.fetch(new Request("https://api.oceanlive.org/knowledge", { method: "GET", headers }));
-    if (!res.ok) return null;
-    const raw = await res.text();
-    if (raw.length > MAX_NOTES) return null;
-    const data = JSON.parse(raw);
+  return kept(ctx, "notes", 300 * 1000, async () => {
+    let data;
+    try {
+      data = await within(ASK_MS, async (signal) => {
+        const res = await env.ASK.fetch(new Request("https://api.oceanlive.org/knowledge", { method: "GET", headers: askHeaders(request), signal }));
+        if (!res.ok) return null;
+        const raw = await res.text();
+        if (raw.length > MAX_NOTES) {
+          console.error(`community notes: the server's answer is ${raw.length} characters, over MAX_NOTES`);
+          return null;
+        }
+        return JSON.parse(raw);
+      });
+    } catch {
+      return null;
+    }
     if (!data || !Array.isArray(data.items)) return null;
     return data.items
       .filter((i) => i && typeof i === "object" && Number.isSafeInteger(i.id) && i.id > 0 && NOTE_KINDS[i.kind] && typeof i.title === "string" && i.title.trim())
@@ -166,9 +233,7 @@ async function fetchNotes(request, env) {
         created: day(i.created),
         updated: day(i.updated),
       }));
-  } catch {
-    return null;
-  }
+  });
 }
 
 const label = (n) => `${NOTE_KINDS[n.kind]}${n.code ? ` ${n.code}` : ""}`;
@@ -216,7 +281,7 @@ async function notFound(env, url) {
   return htmlResponse(await res.text(), 404, "no-store");
 }
 
-async function community(request, env, url) {
+async function community(request, env, url, ctx) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method not allowed.", { status: 405, headers: { Allow: "GET, HEAD" } });
   }
@@ -225,7 +290,7 @@ async function community(request, env, url) {
   if (p === "/community.html") return new Response(null, { status: 301, headers: { Location: "/community", "Cache-Control": "public, max-age=3600" } });
   if (p === "/community") {
     const shell = await (await asset(env, url, "/community")).text();
-    const notes = await fetchNotes(request, env);
+    const notes = await fetchNotes(request, env, ctx);
     if (!notes) return htmlResponse(head ? null : shell, 200, "no-store");
     const list = notes.length
       ? `<ul class="index-list">\n${notes.map((n) => `      <li><a href="/community/${n.id}"><strong>${esc(label(n))}</strong>: ${esc(n.title)}</a></li>`).join("\n")}\n    </ul>`
@@ -235,8 +300,13 @@ async function community(request, env, url) {
   }
   const m = p.match(/^\/community\/([1-9]\d{0,14})$/);
   if (!m) return notFound(env, url);
-  const notes = await fetchNotes(request, env);
-  if (!notes) return htmlResponse(head ? null : (await (await asset(env, url, "/404")).text()), 503, "no-store");
+  const notes = await fetchNotes(request, env, ctx);
+  if (!notes) {
+    // The list page's own text says the notes aren't available right now; the note may well exist.
+    const res = htmlResponse(head ? null : await (await asset(env, url, "/community")).text(), 503, "no-store");
+    res.headers.set("Retry-After", "60");
+    return res;
+  }
   const note = notes.find((n) => n.id === Number(m[1]));
   if (!note) return notFound(env, url);
   const shell = await (await asset(env, url, "/community/note")).text();
@@ -442,20 +512,23 @@ function redirectRenamed(url, to) {
   return new Response(null, { status: 301, headers: { Location: target.toString(), "Cache-Control": "public, max-age=86400" } });
 }
 
-// Private preview (only the preview Worker in wrangler.preview.jsonc sets the PREVIEW_KEY secret; the live
-// site never has it, so this does nothing there). Opening any page with ?key=<PREVIEW_KEY> once sets a
-// cookie holding the key's SHA-256; without that cookie every request gets a plain "private preview" page.
+// Private preview (only the preview Worker in wrangler.preview.jsonc has the PREVIEW var and the PREVIEW_KEY
+// secret; the live site has neither, so this does nothing there). Opening any page with ?key=<PREVIEW_KEY>
+// once sets a cookie holding the key's SHA-256; without that cookie every request gets a plain "private
+// preview" page. A preview whose key was never set, or was removed, stays locked for everyone.
 async function sha256Hex(text) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 export async function previewGate(request, env) {
   const key = env.PREVIEW_KEY;
-  if (!key) return null;
+  if (!key && env.PREVIEW !== "true") return null;
+  const noindex = { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" };
+  const locked = () => new Response("Private preview.", { status: 401, headers: { ...noindex, "Content-Type": "text/plain; charset=utf-8" } });
+  if (!key) return locked();
   const url = new URL(request.url);
   const want = await sha256Hex(key);
   const cookies = (request.headers.get("Cookie") || "").split(/;\s*/);
-  const noindex = { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" };
   if (cookies.includes(`dw_preview=${want}`)) return null;
   const given = url.searchParams.get("key");
   if (given && (await sha256Hex(given)) === want) {
@@ -463,22 +536,37 @@ export async function previewGate(request, env) {
     return new Response(null, { status: 302, headers: { ...noindex, Location: url.toString(),
       "Set-Cookie": `dw_preview=${want}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax` } });
   }
-  return new Response("Private preview.", { status: 401, headers: { ...noindex, "Content-Type": "text/plain; charset=utf-8" } });
+  return locked();
 }
+
+// The live Worker's workers.dev address is outside oceanlive.org's bot protection. It is only there for scripts
+// that fetch the downloads (tools/downloads.mjs), so that is all it answers: no forms, no pages from this script.
+const onlyDownloads = (request, env, url) =>
+  url.hostname.endsWith(".workers.dev") && !env.PREVIEW_KEY &&
+  !((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/downloads/"));
 
 // oceanlive.org/latest: the newest public Driftwood APK for the car (target app-icc-public), always the current one.
 export const LATEST_PATHS = new Set(["/latest", "/latest.apk", "/driftwood/latest"]);
 const UPDATES = "https://hardware.oceanlive.org/api/updates?target=app-icc-public";
-export async function latestApk(fetcher = fetch) {
+export async function latestApk(fetcher = fetch, ctx = undefined) {
   const fail = (msg) => new Response(msg, { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
-  let info;
-  try {
-    const r = await fetcher(UPDATES, { headers: { Accept: "application/json" }, cf: { cacheTtl: 60 } });
-    if (!r.ok) return fail("The download server didn't answer. Try again in a minute.");
-    info = await r.json();
-  } catch { return fail("The download server didn't answer. Try again in a minute."); }
-  const file = info && info.update && info.update.url;
-  if (typeof file !== "string" || !/^\/api\/updates\/file\/\d+$/.test(file)) return fail("No public build is out right now.");
+  // The last good answer is used while the update server can't be reached or read: this address is what Driftwood
+  // Setup falls back to when it can't. "" means the server answered that no build is out.
+  const file = await kept(ctx, "latest-icc-public", 60 * 1000, async () => {
+    try {
+      const info = await within(ASK_MS, async (signal) => {
+        const r = await fetcher(UPDATES, { headers: { Accept: "application/json" }, cf: { cacheTtl: 60 }, signal });
+        return r.ok ? r.json() : null;
+      });
+      if (!info || typeof info !== "object") return null;
+      const url = info.update && info.update.url;
+      return typeof url === "string" && /^\/api\/updates\/file\/\d+$/.test(url) ? url : "";
+    } catch {
+      return null;
+    }
+  });
+  if (file === null) return fail("The download server didn't answer. Try again in a minute.");
+  if (!file) return fail("No public build is out right now.");
   return new Response(null, { status: 302, headers: { Location: "https://hardware.oceanlive.org" + file, "Cache-Control": "public, max-age=60" } });
 }
 
@@ -489,18 +577,24 @@ export default {
   async fetch(request, env, ctx) {
     const locked = await previewGate(request, env);
     if (locked) return locked;
+    const url = new URL(request.url);
+    if (onlyDownloads(request, env, url)) return new Response("Not found. This is on https://oceanlive.org", { status: 404, headers: { ...API_HEADERS, "Content-Type": "text/plain; charset=utf-8" } });
     if (!limitsWoken && env && env.REPORT_LIMITS && ctx && typeof ctx.waitUntil === "function") {
       limitsWoken = true;
       ctx.waitUntil(wakeReportLimits(env));
     }
-    const url = new URL(request.url);
     const moved = renamedPage(url.pathname);
     if (moved && (request.method === "GET" || request.method === "HEAD")) return redirectRenamed(url, moved);
-    if (LATEST_PATHS.has(url.pathname) && (request.method === "GET" || request.method === "HEAD")) return latestApk();
+    if (LATEST_PATHS.has(url.pathname) && (request.method === "GET" || request.method === "HEAD")) return latestApk(fetch, ctx);
     if (url.pathname.startsWith("/downloads/")) return download(request, env, url);
-    if (url.pathname === "/community" || url.pathname.startsWith("/community/") || url.pathname === "/community.html") return community(request, env, url);
-    if (url.pathname === ROADMAP) return roadmap(request, env);
-    if (url.pathname === REPORT_PATH) return handleReport(request, env);
+    if (url.pathname === "/community" || url.pathname.startsWith("/community/") || url.pathname === "/community.html") return community(request, env, url, ctx);
+    if (url.pathname === ROADMAP) return roadmap(request, env, ctx);
+    if (url.pathname === REPORT_PATH) {
+      // A visitor whose connection drops must not stop a report half-way: it is finished either way.
+      const report = handleReport(request, env);
+      if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(report.catch(() => {}));
+      return report;
+    }
     if (PUBLIC.has(url.pathname)) return proxy(request, env, url);
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return json({ error: "Not found." }, 404);
     return env.ASSETS.fetch(request);

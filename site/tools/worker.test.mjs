@@ -808,3 +808,133 @@ test("preview gate: off without PREVIEW_KEY, locked without the cookie, opened b
   assert.equal(await res.text(), "asset");
   assert.equal(penv.calls.assets.length, 1);
 });
+
+test("preview gate: a preview Worker without its key is locked for everyone", async () => {
+  for (const PREVIEW_KEY of [undefined, ""]) {
+    const env = { ...fakeEnv(), PREVIEW: "true", PREVIEW_KEY };
+    for (const path of ["/", "/driftwood?key=", "/api/roadmap"]) assert.equal((await worker.fetch(new Request("https://p.example.workers.dev" + path), env)).status, 401, path);
+    assert.equal(env.calls.assets.length, 0);
+  }
+  const config = readFileSync(new URL("../wrangler.preview.jsonc", import.meta.url), "utf8");
+  assert.match(config, /"PREVIEW": "true"/);
+  assert.doesNotMatch(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"PREVIEW"/);
+});
+
+test("the live Worker's workers.dev address only serves the downloads", async () => {
+  const at = (path, init) => new Request("https://ocean-live-site.example.workers.dev" + path, init);
+  const objects = new Map();
+  putChannel(objects, "stable");
+  const env = { ...downloadsEnv(objects), MAIL: { fetch: async () => { throw new Error("must not be called"); } } };
+  assert.equal((await worker.fetch(at("/downloads/latest.json?v=1"), env)).status, 200);
+  assert.equal((await worker.fetch(at("/downloads/OceanLive-Android.apk", { method: "HEAD" }), env)).status, 200);
+  for (const [path, method] of [["/api/list/subscribe", "POST"], ["/api/nova/report", "POST"], ["/downloads/latest.json", "POST"], ["/api/roadmap", "GET"], ["/community", "GET"], ["/latest", "GET"], ["/nova", "GET"], ["/", "GET"]]) {
+    assert.equal((await worker.fetch(at(path, { method, ...(method === "POST" ? { body: "{}" } : {}) }), env)).status, 404, `${method} ${path}`);
+  }
+});
+
+test("a list request without a Content-Length is read only up to the limit", async () => {
+  const env = fakeEnv();
+  let pulled = 0;
+  const body = new ReadableStream({ pull(c) { if (++pulled > 1000) c.close(); else c.enqueue(new Uint8Array(64 * 1024)); } }, { highWaterMark: 0 });
+  const res = await worker.fetch(new Request("https://oceanlive.org/api/list/subscribe", { method: "POST", body, duplex: "half" }), env);
+  assert.equal(res.status, 413);
+  assert.ok(pulled < 5, `${pulled} chunks read`);
+  assert.equal(env.calls.mail.length, 0);
+});
+
+test("one community note while the notes can't be reached: says so, with a 503, and not that the link is wrong", async () => {
+  const res = await worker.fetch(new Request("https://oceanlive.org/community/7"), communityEnv(() => new Response("x", { status: 500 })));
+  assert.equal(res.status, 503);
+  assert.equal(res.headers.get("Retry-After"), "60");
+  assert.equal(res.headers.get("Cache-Control"), "no-store");
+  const html = await res.text();
+  assert.ok(html.includes("aren't available right now"));
+  assert.ok(!html.includes("drifted out to sea"));
+});
+
+test("the most notes the server can send still show", async () => {
+  const items = Array.from({ length: 500 }, (_, i) => ({ id: 500 - i, kind: "fix_tip", title: "T".repeat(200), body: "“é”\n".repeat(1000), code: null, created: "2026-11-01", updated: "2026-11-01" }));
+  const html = await (await worker.fetch(new Request("https://oceanlive.org/community"), communityEnv(() => Response.json({ items })))).text();
+  assert.ok(html.includes("500 notes, newest first."));
+});
+
+// Cloudflare's caches.default, in memory.
+function fakeCache() {
+  const stored = new Map();
+  return { stored, default: { match: async (k) => (stored.has(k) ? new Response(stored.get(k)) : undefined), put: async (k, res) => { stored.set(k, await res.text()); } } };
+}
+async function withCache(run) {
+  const real = Object.getOwnPropertyDescriptor(globalThis, "caches");
+  const cache = fakeCache();
+  Object.defineProperty(globalThis, "caches", { value: cache, configurable: true });
+  const older = (ms) => { for (const [k, v] of cache.stored) { const o = JSON.parse(v); cache.stored.set(k, JSON.stringify({ ...o, at: o.at - ms })); } };
+  try {
+    await run(older);
+  } finally {
+    if (real) Object.defineProperty(globalThis, "caches", real);
+    else delete globalThis.caches;
+  }
+}
+
+test("notes and roadmap are kept for a few minutes, and the last good copy is used while the server is down", async () => {
+  await withCache(async (older) => {
+    let up = true;
+    const env = communityEnv((req) => {
+      if (!up) return new Response("x", { status: 500 });
+      return Response.json({ items: new URL(req.url).pathname === "/roadmap" ? ITEMS : NOTES });
+    });
+    const status = async (path) => (await worker.fetch(new Request("https://oceanlive.org" + path), env)).status;
+    for (const path of ["/community/7", "/community/5", "/community", "/api/roadmap", "/api/roadmap"]) assert.equal(await status(path), 200, path);
+    assert.deepEqual(env.calls.ask.map((r) => new URL(r.url).pathname), ["/knowledge", "/roadmap"]);
+    up = false;
+    older(3600 * 1000);
+    for (const path of ["/community/7", "/api/roadmap"]) assert.equal(await status(path), 200, `${path} from the kept copy`);
+    assert.equal(env.calls.ask.length, 4, "a kept copy that is no longer fresh is asked for again");
+    up = true;
+    assert.equal(await status("/community/99"), 404);
+  });
+});
+
+test("/latest: the car's newest public APK, and the last known one while the update server is down", async () => {
+  const { latestApk } = await import("../src/worker.js");
+  const ok = async () => Response.json({ update: { url: "/api/updates/file/42" } });
+  const down = async () => new Response("x", { status: 500 });
+  assert.equal((await latestApk(ok)).headers.get("Location"), "https://hardware.oceanlive.org/api/updates/file/42");
+  assert.equal((await latestApk(down)).status, 503);
+  assert.equal((await latestApk(async () => Response.json({ update: { url: "https://evil.example/x.apk" } }))).status, 503);
+  await withCache(async (older) => {
+    await latestApk(ok);
+    older(10 * 60 * 1000);
+    for (const bad of [down, async () => { throw new Error("unreachable"); }, async () => new Response("not json")]) {
+      const res = await latestApk(bad);
+      assert.equal(res.status, 302);
+      assert.equal(res.headers.get("Location"), "https://hardware.oceanlive.org/api/updates/file/42");
+    }
+    // A server that answers "no build" is believed.
+    const none = await latestApk(async () => Response.json({ update: null }));
+    assert.equal(none.status, 503);
+    assert.match(await none.text(), /No public build/);
+  });
+});
+
+test("a server that accepts the request and never answers doesn't hang the page", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const never = () => new Promise(() => {});
+  const cases = [
+    ["/community", 200, { ...communityEnv(never) }],
+    ["/community/7", 503, { ...communityEnv(never) }],
+    ["/api/roadmap", 503, askEnv(never)],
+  ];
+  for (const [path, status, env] of cases) {
+    const res = worker.fetch(new Request("https://oceanlive.org" + path), env);
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    t.mock.timers.tick(5000);
+    assert.equal((await res).status, status, path);
+  }
+  const env = { ...fakeEnv(), MAIL: { fetch: never } };
+  const res = worker.fetch(post("/api/list/subscribe", { email: "a@example.com" }), env);
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  t.mock.timers.tick(15000);
+  assert.equal((await res).status, 503);
+});

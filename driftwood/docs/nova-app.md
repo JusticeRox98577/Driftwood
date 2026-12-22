@@ -336,6 +336,6 @@ as the phone app, so there is one key to keep safe), and uploads it to R2 with
 
 One-time setup, in this repository's Settings → Secrets and variables → Actions (the same values as in
 Fisker-Ocean-Apps): secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
-`ANDROID_KEY_PASSWORD`, `CLOUDFLARE_API_TOKEN`; variable `CLOUDFLARE_ACCOUNT_ID`, and optionally
-`ANDROID_CERT_SHA256` so a wrong key fails the build. Local signed builds read `android/keystore.properties`
+`ANDROID_KEY_PASSWORD`, `CLOUDFLARE_API_TOKEN`; variable `CLOUDFLARE_ACCOUNT_ID`. A wrong
+key fails the build (`RELEASE_CERT` in `site/tools/downloads-lib.mjs`). Local signed builds read `android/keystore.properties`
 (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`; never committed).

@@ -519,6 +519,9 @@ tr:last-child td { border-bottom: 0; }
 .list-status { margin: 10px 0 0; min-height: 1.6em; font-size: 1.0625rem; color: var(--ink); }
 .list-status:empty { min-height: 0; margin: 0; }
 .list-status:focus { outline: none; }
+/* "Loading the form…" in the HTML until the form's script has run; only seen when that takes long. */
+.list-status.is-loading { animation: late 0s 3s both; }
+@keyframes late { from { visibility: hidden; } to { visibility: visible; } }
 .list-status.is-ok { color: var(--ok); font-weight: 700; }
 .list-status.is-error { color: var(--bad); font-weight: 700; }
 .list-hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }

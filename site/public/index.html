@@ -307,7 +307,7 @@
         <h2 id="faults-title"><span data-count="39">39</span> modules. Plain language.</h2>
         <p>Scan every module for stored codes and see what they mean, with active codes first and what's new or cleared since your last scan. Read module software versions and part numbers too. Import your own description lists; they stay on your phone.</p>
         <ul class="checks">
-          <li>Mostly reads: never uses security access, never writes data</li>
+          <li>Mostly reads: scanning and clearing never use security access, and the app never writes data</li>
           <li>Clearing codes and restarting modules always ask first</li>
           <li>Only while parked and not charging, re-checked before each module</li>
           <li>No restarts for brakes, steering, airbags, drive motors, gateway or battery management</li>
@@ -573,14 +573,14 @@
         <label class="list-label" for="list-email">Email address</label>
         <div class="list-row">
           <input class="list-input" id="list-email" name="email" type="email" required maxlength="254" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" aria-describedby="list-consent">
-          <button class="btn btn-primary" type="submit">Sign up</button>
+          <button class="btn btn-primary" type="submit" disabled>Sign up</button>
         </div>
         <div class="list-hp" aria-hidden="true">
           <label for="list-website">Leave this empty</label>
           <input id="list-website" name="website" type="text" tabindex="-1" autocomplete="off">
         </div>
         <p class="list-consent" id="list-consent">Get an email when there's a new Ocean Live release or an important fix. A few emails a year, no ads. We'll send a link to confirm, and every email has an unsubscribe link. <a href="/privacy#mailing-list">Privacy policy</a>.</p>
-        <p class="list-status" role="status" aria-live="polite" tabindex="-1"></p>
+        <p class="list-status is-loading" role="status" aria-live="polite" tabindex="-1">Loading the form… If this stays, reload the page.</p>
       </form>
       <p class="list-nojs">The sign-up form needs JavaScript. Without it, you can follow <a href="https://github.com/JusticeRox98577/Fisker-Ocean-Apps/releases" rel="noopener">the releases on GitHub</a>.</p>
       <!-- /LIST FORM -->
@@ -678,7 +678,7 @@
       </details>
       <details class="panel reveal">
         <summary>Can it change anything on my car?</summary>
-        <div class="panel-body"><p>It mostly reads. It never uses security access, never writes data and never runs routines. Only two actions change anything: clearing stored fault codes and restarting a module. Both ask you first, and only run while fresh readings show the car isn't moving and almost no power is flowing. Restart isn't offered for the brakes, steering, airbags, drive motors, gateway or battery management. Use them with the car in Park, unplugged and with the climate off. Values shown are not a dealer diagnosis.</p></div>
+        <div class="panel-body"><p>It mostly reads. It never writes data and never runs routines, and only two actions change anything: clearing stored fault codes and restarting a module. Both ask you first, and only run while fresh readings show the car isn't moving and almost no power is flowing. Restart isn't offered for the brakes, steering, airbags, drive motors, gateway or battery management. Use them with the car in Park, unplugged and with the climate off. None of this uses security access. Newer versions have a separate, optional Security Access page that unlocks a module: it does nothing unless you accept its agreement and have an access token issued for your car, and it sends your VIN to Ocean Live's signing service (see the <a href="/privacy#security-access">privacy policy</a>). Values shown are not a dealer diagnosis.</p></div>
       </details>
       <details class="panel reveal">
         <summary>What does "Any questions?" send, and to whom?</summary>
