@@ -117,6 +117,13 @@ class ChangeGuardTest {
         assertFalse(byCode.getValue("RAC").offersRestart)
     }
 
+    @Test fun theTwoHoursStillCountAfterTheAppWasClosed() {
+        assertFalse(V12Watch.mayAutoResume(V12Watch.savedResume(t0, t0 + 60_000), t0 + 60_000))
+        assertTrue(V12Watch.mayAutoResume(V12Watch.savedResume(t0, t0 + V12Watch.AUTO_RESUME_MIN_MS), t0 + V12Watch.AUTO_RESUME_MIN_MS))
+        assertTrue(V12Watch.mayAutoResume(V12Watch.savedResume(0, t0), t0)) // nothing saved yet
+        assertTrue(V12Watch.mayAutoResume(V12Watch.savedResume(t0 + 1, t0), t0)) // saved while the phone's clock was ahead
+    }
+
     @Test fun watchAutoResumesAtMostEveryTwoHours() {
         assertTrue(V12Watch.mayAutoResume(null, t0))
         assertFalse(V12Watch.mayAutoResume(t0, t0 + 60 * 60_000L))

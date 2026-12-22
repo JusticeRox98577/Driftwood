@@ -194,6 +194,8 @@ object Car {
     private var lastWatchRead = 0L
     /** When watch mode last went back to full reading because the car woke up, or null if it hasn't. */
     private var lastAutoResume: Long? = null
+    /** Watching carried on with no app screen open, so Android started the service without the phone's location. */
+    private var resumedUnseen = false
 
     private val _state = MutableStateFlow(CarState())
     val state: StateFlow<CarState> = _state.asStateFlow()
@@ -243,6 +245,7 @@ object Car {
         parkedMark = ParkedDrains.decodeMark(prefs.getString(PARKED_MARK, null))
         _parked.value = ParkedDrains.decode(prefs.getString(PARKED_HISTORY, null))
         _v12Misses.value = V12Watch.decodeMisses(prefs.getString(V12_MISSES, null))
+        lastAutoResume = V12Watch.savedResume(prefs.getLong(LAST_AUTO_RESUME, 0L), System.currentTimeMillis())
         _state.update { it.copy(adapterName = _settings.value.adapterName) }
         scope.launch(Dispatchers.IO) {
             _history.value = store.load()
@@ -267,6 +270,10 @@ object Car {
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 inForeground = true
+                if (resumedUnseen) {
+                    resumedUnseen = false
+                    if (wantConnected) OceanService.appOpened(app)
+                }
                 if (_state.value.status == Status.Watching) watchPoke.trySend(Unit) else {
                     autoConnect()
                     resumeWatch() // when auto-connect is off; does nothing once connecting
@@ -318,6 +325,7 @@ object Car {
         }
         if (!allowed) return false
         wantConnected = true
+        resumedUnseen = !inForeground
         OceanService.start(app)
         job = scope.launch { runSession(s.adapterAddress, firstAttempt = false, savedAdapter = true, watchFirst = true) }
         return true
@@ -417,6 +425,9 @@ object Car {
     }
 
     private fun startSession(address: String, name: String, saved: Boolean) {
+        // Watching was cut off (see [resumeWatch]) and not carried on yet: it does if the car can't be reached now.
+        val watchCutOff = saved && _state.value.status != Status.Watching && _settings.value.watch12v &&
+            Settings.prefs(app).getBoolean(WATCHING, false)
         stopJob()
         wantConnected = true
         userStopped = false
@@ -429,7 +440,7 @@ object Car {
         updateSettings { it.copy(adapterAddress = address, adapterName = name) }
         _state.update { it.copy(status = Status.Connecting, message = null, resting = false, adapterName = name, movedAdapter = null) }
         OceanService.start(app)
-        job = scope.launch { runSession(address, firstAttempt = true, savedAdapter = saved) }
+        job = scope.launch { runSession(address, firstAttempt = true, savedAdapter = saved, watchCutOff = watchCutOff) }
     }
 
     fun disconnect() {
@@ -455,7 +466,9 @@ object Car {
         transport.stopScan()
     }
 
-    private suspend fun runSession(address: String, firstAttempt: Boolean, savedAdapter: Boolean, watchFirst: Boolean = false) {
+    private suspend fun runSession(
+        address: String, firstAttempt: Boolean, savedAdapter: Boolean, watchFirst: Boolean = false, watchCutOff: Boolean = false,
+    ) {
         var first = firstAttempt
         var toWatch = watchFirst
         while (wantConnected) {
@@ -488,6 +501,13 @@ object Car {
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException && e !is TimeoutCancellationException) throw e
                 if (!wantConnected) return
+                if (first && watchCutOff) {
+                    // Out of reach (the owner opened the app away from the car): back to watching, as if it hadn't been closed.
+                    transport.disconnect()
+                    first = false
+                    toWatch = true
+                    continue
+                }
                 if (e is StopReading && V12Watch.shouldWatch(_settings.value.watch12v, userStopped)) {
                     // Stop talking to the car and only ask the adapter for the 12V now and then.
                     endSessions()
@@ -905,6 +925,8 @@ object Car {
             return false
         }
         lastAutoResume = now
+        // Kept on disk: watching carries on after the app was closed, and must not wake up more often for that.
+        Settings.prefs(app).edit { putLong(LAST_AUTO_RESUME, now) }
         return true
     }
 
@@ -1415,5 +1437,6 @@ object Car {
     private const val PARKED_HISTORY = "parked_history"
     private const val V12_MISSES = "v12_misses"
     private const val WATCHING = "watching_12v"
+    private const val LAST_AUTO_RESUME = "last_auto_resume"
     private const val POLL_MS = 2_000L
 }

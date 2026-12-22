@@ -316,6 +316,9 @@ object V12Watch {
     /** Whether a wake-up seen while watching may start full reading again, given when that last happened. */
     fun mayAutoResume(lastResume: Long?, now: Long): Boolean = lastResume == null || now - lastResume >= AUTO_RESUME_MIN_MS
 
+    /** The last such time as [saved] on the phone (0: never). One in the future (the phone's clock was wrong) would block it for good. */
+    fun savedResume(saved: Long, now: Long): Long? = saved.takeIf { it in 1..now }
+
     /** Whether the app should watch the 12V instead of letting go of the adapter when it stops reading. */
     fun shouldWatch(settingOn: Boolean, userStopped: Boolean): Boolean = settingOn && !userStopped
 

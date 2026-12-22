@@ -467,7 +467,7 @@
     <string name="report_scanned">Gescand</string>
     <string name="report_active_codes">Actieve codes</string>
     <string name="report_stored_codes">Opgeslagen codes</string>
-    <string name="report_modules_answered">%1$d van %2$d hebben geantwoord</string>
+    <string name="report_modules_answered">%1$d van %2$d gelezen</string>
     <string name="report_vin_unknown">niet bekend</string>
     <string name="ecu_bms">HV-accu</string>
     <string name="ecu_bcm">Carrosseriebesturing</string>

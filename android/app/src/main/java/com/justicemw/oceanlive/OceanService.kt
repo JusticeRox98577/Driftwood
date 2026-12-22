@@ -46,6 +46,9 @@ class OceanService : Service() {
     /** True when Android only allowed the service without the location type: no phone location then. */
     private var locationRefused = false
 
+    /** The owner wants the phone's position in ABRP, allowed it, and the car is being read. */
+    private var wantLocation = false
+
     /** The foreground-service type Android last accepted, or null while it has accepted none. */
     private var runningType: Int? = null
 
@@ -77,13 +80,20 @@ class OceanService : Service() {
             // changes with every reading, so it is noticed within seconds.
             Car.settings.combine(Car.state) { s, st -> s.abrpEnabled && s.abrpLocation && st.status == Status.Live && hasLocationPermission() }
                 .distinctUntilChanged()
-                .collect { want -> if (want) startLocation() else stopLocation() }
+                .collect { want ->
+                    wantLocation = want
+                    if (want) startLocation() else stopLocation()
+                }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // No intent: Android closed the app and has now started the service again by itself.
         if (intent == null) restartedByAndroid()
+        else if (intent.action == APP_OPENED) {
+            startInForeground(Car.state.value)
+            if (wantLocation) startLocation()
+        }
         return START_STICKY
     }
 
@@ -208,10 +218,22 @@ class OceanService : Service() {
     companion object {
         private const val ID = 100
         private const val TAG = "OceanService"
+        private const val APP_OPENED = "app_opened"
 
         fun start(context: Context) {
             try {
                 ContextCompat.startForegroundService(context, Intent(context, OceanService::class.java))
+            } catch (_: Exception) {
+            }
+        }
+
+        /**
+         * The app came on screen after the service was started without it (watching the 12V carried on by
+         * itself). Android gives such a service no phone location, but does once it asks again from here.
+         */
+        fun appOpened(context: Context) {
+            try {
+                context.startService(Intent(context, OceanService::class.java).setAction(APP_OPENED))
             } catch (_: Exception) {
             }
         }

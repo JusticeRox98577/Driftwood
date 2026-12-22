@@ -467,7 +467,7 @@
     <string name="report_scanned">Gescannt</string>
     <string name="report_active_codes">Aktive Codes</string>
     <string name="report_stored_codes">Gespeicherte Codes</string>
-    <string name="report_modules_answered">%1$d von %2$d haben geantwortet</string>
+    <string name="report_modules_answered">%1$d von %2$d gelesen</string>
     <string name="report_vin_unknown">nicht bekannt</string>
     <string name="ecu_bms">HV-Batterie</string>
     <string name="ecu_bcm">Karosseriesteuerung</string>

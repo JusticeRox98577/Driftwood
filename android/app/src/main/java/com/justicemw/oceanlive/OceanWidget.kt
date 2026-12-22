@@ -23,7 +23,8 @@ class OceanWidget : AppWidgetProvider() {
 
     companion object {
         fun updateAll(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
+            // Null on a device without home-screen widgets; this runs at every app start.
+            val manager: AppWidgetManager = AppWidgetManager.getInstance(context) ?: return
             val ids = manager.getAppWidgetIds(ComponentName(context, OceanWidget::class.java))
             if (ids.isNotEmpty()) ids.forEach { manager.updateAppWidget(it, views(context)) }
         }
