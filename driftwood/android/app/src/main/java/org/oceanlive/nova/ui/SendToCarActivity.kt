@@ -61,7 +61,7 @@ import kotlin.concurrent.thread
  *
  *  - Same Wi-Fi: while this screen is open, a tiny web server (send/LocalSendServer.kt) listens on the car's Wi-Fi or
  *    hotspot address; the QR code opens its upload page on the phone. Nothing leaves the car. The server stops when the
- *    screen closes (onStop) or after 15 minutes without a request; each time the screen opens, the link is new.
+ *    screen closes (onStop) or after 15 minutes; each time the screen opens, the link is new.
  *  - Through the server: for a phone that isn't on the car's network, a one-file link on hardware.oceanlive.org
  *    (send/ServerSend.kt); the car fetches the file and deletes it there.
  *
@@ -111,6 +111,8 @@ class SendToCarActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         ReceivedFiles.refresh(this)
+        val app = applicationContext
+        thread(isDaemon = true, name = "send-to-car-clean") { ReceivedFiles.cleanParts(app) }
         handler.removeCallbacks(stopAfterTrip)
         trip = false
         startLocal()
@@ -180,7 +182,7 @@ class SendToCarActivity : ComponentActivity() {
         local.value = s.url
         localOthers.value = s.urls.size - 1
         localNote.value = "Your phone must be on the same Wi-Fi as the car (or on the car's hotspot). Up to 10 files, 500 MB each. " +
-            "Works for 15 minutes while this screen is open."
+            "Works for 15 minutes while this screen is open, for one phone per code. The Wi-Fi link isn't encrypted: don't use it on public Wi-Fi."
     }
 
     private fun stopLocal(reason: String) { server?.stop(reason); server = null; local.value = null; localOthers.value = 0 }
@@ -249,7 +251,7 @@ private fun SendToCarScreen(
             Text("Scan a code with your phone, pick a file, and it lands in the car's Downloads. Nothing opens by itself.",
                 fontFamily = Body, fontSize = NovaType.Body, color = NovaColors.Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.fillMaxWidth()) {
-                SendCard("Same Wi-Fi", "Private: the file goes straight to the car.", local, localNote, Modifier.weight(1f),
+                SendCard("Same Wi-Fi", "The file goes straight to the car, not over the internet.", local, localNote, Modifier.weight(1f),
                     action = if (local == null) "Try again" else "New code", onAction = onRestartLocal,
                     other = if (local != null) otherAddress else null)
                 SendCard("Through the internet", "When your phone isn't on the car's Wi-Fi.", remote, remoteNote, Modifier.weight(1f),

@@ -226,4 +226,98 @@ class LocalSendServerTest {
     @Test fun noAddressNoServer() {
         assertFalse(LocalSendServer({ dir }, emptyList()).start())
     }
+
+    @Test fun anUploadRunningWhenTheLinkExpiresIsFinished() {
+        val s = Socket("127.0.0.1", server.port)
+        s.soTimeout = 5_000
+        val b = "b0undary"
+        val start = "--$b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"late.bin\"\r\n\r\n"
+        val end = "\r\n--$b--\r\n"
+        val data = ByteArray(10_000) { 7 }
+        val o = s.getOutputStream()
+        o.write(("POST $path HTTP/1.1\r\nContent-Type: multipart/form-data; boundary=$b\r\n" +
+            "Content-Length: ${start.length + data.size + end.length}\r\n\r\n$start").toByteArray())
+        o.write(data, 0, 5_000); o.flush()
+        val until = System.currentTimeMillis() + 3_000
+        while (dir.list()!!.isEmpty() && System.currentTimeMillis() < until) Thread.sleep(20)
+        now += SendLimits.TOKEN_TTL_MS
+        Thread.sleep(1_500)                                            // the watch looks once a second
+        assertTrue(server.running)
+        assertEquals(410, get(path).first)                             // nothing new is taken
+        val (code, text) = post(path, "new.bin" to byteArrayOf(1))
+        assertEquals(410, code); assertTrue(text.endsWith(SendPage.EXPIRED_TEXT))
+        o.write(data, 5_000, 5_000); o.write(end.toByteArray()); o.flush()
+        assertTrue(s.getInputStream().readBytes().toString(Charsets.UTF_8).startsWith("HTTP/1.1 200"))
+        s.close()
+        assertEquals(10_000L, File(dir, "late.bin").length())
+        val stop = System.currentTimeMillis() + 5_000
+        while (server.running && System.currentTimeMillis() < stop) Thread.sleep(50)
+        assertFalse(server.running)
+    }
+
+    @Test fun aRefusalReachesAPhoneThatIsStillSending() {
+        Socket("127.0.0.1", server.port).use { s ->
+            s.soTimeout = 5_000
+            val o = s.getOutputStream()
+            o.write(("POST $path HTTP/1.1\r\nContent-Type: multipart/form-data; boundary=b\r\n" +
+                "Content-Length: ${SendLimits.MAX_FILE + 1_000_000}\r\n\r\n").toByteArray())
+            o.flush()
+            val piece = ByteArray(64 * 1024)
+            repeat(48) { o.write(piece); Thread.sleep(5) }              // 3 MB, long after the answer was written
+            assertTrue(s.getInputStream().readBytes().toString(Charsets.UTF_8).startsWith("HTTP/1.1 413"))
+        }
+    }
+
+    @Test fun silentConnectionsFromOneAddressLeaveRoom() {
+        val silent = List(SendLimits.MAX_PER_ADDRESS) { Socket("127.0.0.1", server.port) }
+        val until = System.currentTimeMillis() + 1_000
+        while (server.openConnections < silent.size && System.currentTimeMillis() < until) Thread.sleep(10)
+        assertEquals(silent.size, server.openConnections)
+        val more = Socket("127.0.0.1", server.port).apply { soTimeout = 1_000 }
+        assertEquals("one more from the same address is closed", -1, runCatching { more.getInputStream().read() }.getOrDefault(-1))
+        assertEquals(silent.size, server.openConnections)
+        more.close()
+        // they are cut at the headers' deadline; then there is room again
+        val free = System.currentTimeMillis() + 4_000
+        while (server.openConnections > 0 && System.currentTimeMillis() < free) Thread.sleep(20)
+        assertEquals(200, get(path).first)
+        silent.forEach { it.close() }
+    }
+
+    @Test fun aSecondPhoneIsToldToScanANewCode() {
+        fun ask(method: String, from: String) = ByteArrayOutputStream().also {
+            server.handle(SendRequestHead(method, path, emptyMap()), java.io.ByteArrayInputStream(ByteArray(0)), it, from)
+        }.toString(Charsets.UTF_8.name())
+        assertTrue(ask("GET", "192.168.1.5").startsWith("HTTP/1.1 200"))
+        assertTrue(ask("GET", "192.168.1.6").let { it.startsWith("HTTP/1.1 403") && it.contains("text/html") })
+        assertTrue(ask("POST", "192.168.1.6").let { it.startsWith("HTTP/1.1 403") && it.endsWith(SendPage.IN_USE_TEXT) })
+        assertTrue(ask("GET", "192.168.1.5").startsWith("HTTP/1.1 200"))
+    }
+
+    @Test fun aFileThatWasntKeptIsNotCalledSent() {
+        val (code, text) = post(path, "empty.txt" to ByteArray(0))
+        assertEquals(422, code); assertTrue(text.contains("empty.txt"))
+        assertEquals(422, post(path, "a.txt" to byteArrayOf(1), "b.txt" to ByteArray(0)).first)
+        assertEquals(listOf("a.txt"), dir.list()!!.toList())            // the good one is kept
+        assertEquals(1, server.session.count)
+    }
+
+    @Test fun stopsWritingWhenTheCarFillsUpMeanwhile() {
+        var looks = 0
+        // room at the start and at the first byte; then something else takes it
+        val filling = object : File(dir.path) { override fun getUsableSpace(): Long = if (++looks <= 2) 100_000_000 else 500 }
+        val s = LocalSendServer({ filling }, listOf(byteArrayOf(127, 0, 0, 1)), clock = { now }, keepFree = 1_000)
+        assertTrue(s.start())
+        try {
+            val body = "--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.bin\"\r\n\r\n".toByteArray() +
+                ByteArray((SendLimits.RECHECK_BYTES + 1_000_000).toInt()) + "\r\n--b--\r\n".toByteArray()
+            val e = runCatching {
+                s.handle(SendRequestHead("POST", "/s/${s.session.token}", mapOf("content-type" to "multipart/form-data; boundary=b",
+                    "content-length" to body.size.toString())), java.io.ByteArrayInputStream(body), ByteArrayOutputStream())
+            }.exceptionOrNull()
+            assertEquals(507, (e as SendHttpException).status)
+        } finally { s.stop("test") }
+        assertTrue(dir.list()!!.isEmpty())
+        assertEquals(0L, SendSpace.promised)
+    }
 }

@@ -10,8 +10,8 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.util.concurrent.Executors
-import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
@@ -19,7 +19,8 @@ import kotlin.concurrent.thread
  * car's Wi-Fi / hotspot addresses only ([SendInterfaces.pick]: never mobile data, never 0.0.0.0), on one random high
  * port, and answers exactly two requests: GET /s/<token> (the upload page) and POST /s/<token> (files, multipart).
  * Everything else is a bare 404, with no listing. The token is 128 random bits, valid for this session only and for
- * [SendLimits.TOKEN_TTL_MS]; the server stops by itself after [SendLimits.IDLE_MS] without a request.
+ * [SendLimits.TOKEN_TTL_MS]; the server stops by itself then, or after [SendLimits.IDLE_MS] without a request, once no
+ * upload is running any more. The link belongs to the first phone that opens it ([SendSession.claim]).
  *
  * Files are streamed to [dir] under a temporary hidden name and renamed to their sanitised, unique name only once whole
  * (a cut-short or too-big upload leaves nothing). Nothing is ever opened or run: [onReceived] only tells the screen.
@@ -47,7 +48,10 @@ class LocalSendServer(
     @Volatile var running = false; private set
     private val sockets = ArrayList<ServerSocket>()
     private val pool = Executors.newFixedThreadPool(SendLimits.MAX_CONNECTIONS) { r -> Thread(r, "send-to-car-conn").apply { isDaemon = true } }
-    private val slots = Semaphore(SendLimits.MAX_CONNECTIONS * 2)
+    private val slots = SendSlots()
+    /** Uploads being received: a link that runs out meanwhile lets them finish. */
+    private val uploads = AtomicInteger()
+    private val wall: () -> Long = { System.nanoTime() / 1_000_000 }
     private val lock = Any()
     /** Connections being served: closed by [stop], so nothing already open outlives the screen. */
     private val clients: MutableSet<Socket> = java.util.Collections.synchronizedSet(HashSet())
@@ -101,8 +105,11 @@ class LocalSendServer(
     private fun watch() {
         while (running) {
             val now = clock()
-            if (session.idle(now)) { stop("idle"); return }
-            if (session.expired(now)) { stop("expired"); return }
+            // an upload still running ends first (new ones get "expired"); one that stalls is cut by its read timeout
+            if (uploads.get() == 0) {
+                if (session.idle(now)) { stop("idle"); return }
+                if (session.expired(now)) { stop("expired"); return }
+            }
             Thread.sleep(1_000)
         }
     }
@@ -110,45 +117,77 @@ class LocalSendServer(
     private fun accept(s: ServerSocket) {
         while (running) {
             val c = try { s.accept() } catch (_: SocketException) { return } catch (_: Exception) { continue }
-            if (!running || !slots.tryAcquire()) { runCatching { c.close() }; continue }
+            val at = wall()
+            val from = c.inetAddress?.hostAddress ?: ""
+            if (!running || !slots.take(from)) { runCatching { c.close() }; continue }
             clients += c
-            if (!running) { clients -= c; slots.release(); runCatching { c.close() }; continue }   // stop() raced the accept
+            if (!running) { clients -= c; slots.release(from); runCatching { c.close() }; continue }   // stop() raced the accept
             try {
-                pool.execute { try { serve(c) } finally { clients -= c; slots.release() } }
-            } catch (_: Exception) { clients -= c; slots.release(); runCatching { c.close() } }
+                pool.execute { try { serve(c, from, at) } finally { clients -= c; slots.release(from) } }
+            } catch (_: Exception) { clients -= c; slots.release(from); runCatching { c.close() } }
         }
     }
 
-    private fun serve(c: Socket) {
+    private fun serve(c: Socket, from: String, acceptedAt: Long) {
         c.use { sock ->
             runCatching {
                 sock.soTimeout = SendLimits.READ_TIMEOUT_MS
                 val inp = BufferedInputStream(sock.getInputStream(), 64 * 1024)
                 val out = sock.getOutputStream()
+                var upload = false
                 try {
-                    // the headers must all be there within headDeadlineMs of the accept, however slowly they drip
-                    val wall = { System.nanoTime() / 1_000_000 }
-                    val headIn = DeadlineInput(inp, wall() + headDeadlineMs, wall) { left ->
+                    // the headers must all be there within headDeadlineMs of the accept (waiting for a turn included),
+                    // however slowly they drip
+                    val headIn = DeadlineInput(inp, acceptedAt + headDeadlineMs, wall) { left ->
                         sock.soTimeout = minOf(left, SendLimits.READ_TIMEOUT_MS)
                     }
                     val head = SendHttp.readHead(headIn) ?: return@use
+                    upload = head.method == "POST"
                     sock.soTimeout = SendLimits.READ_TIMEOUT_MS
-                    handle(head, inp, out)
+                    handle(head, inp, out, from)
                 } catch (e: SendHttpException) {
                     runCatching { SendHttp.respond(out, e.status, "text/plain; charset=utf-8", (e.message ?: "Error").toByteArray()) }
                 }
+                if (upload) drain(sock, inp)
             }
+        }
+    }
+
+    /**
+     * After the answer to an upload: a refused one is still being sent, and closing with bytes unread resets the
+     * connection, which can lose the answer. Reads on until the phone is done, [SendLimits.DRAIN_MS] at most.
+     */
+    private fun drain(sock: Socket, inp: java.io.InputStream) {
+        sock.shutdownOutput()
+        val end = wall() + SendLimits.DRAIN_MS
+        val buf = ByteArray(64 * 1024)
+        while (running) {
+            val left = end - wall()
+            if (left <= 0) return
+            sock.soTimeout = left.toInt()
+            if (inp.read(buf) < 0) return
         }
     }
 
     private fun notFound(out: OutputStream) = SendHttp.respond(out, 404, "text/plain; charset=utf-8", "Not found".toByteArray())
 
-    internal fun handle(head: SendRequestHead, inp: java.io.InputStream, out: OutputStream) {
+    /** A refusal with its reason: a page when one was asked for, plain text for an upload (the page shows it). */
+    private fun refuse(out: OutputStream, status: Int, head: SendRequestHead, page: String, text: String) =
+        if (head.method == "POST") SendHttp.respond(out, status, "text/plain; charset=utf-8", text.toByteArray())
+        else SendHttp.respond(out, status, "text/html; charset=utf-8", page.toByteArray(), head = head.method == "HEAD")
+
+    /** Answers one request [from] an address. */
+    internal fun handle(head: SendRequestHead, inp: java.io.InputStream, out: OutputStream, from: String = "") {
         if (!running) { notFound(out); return }   // stopped (screen closed, time up): nothing more is served
         val now = clock()
-        when (SendRouter.route(head.method, head.target, session, now)) {
+        val route = SendRouter.route(head.method, head.target, session, now)
+        if ((route == SendRoute.PAGE || route == SendRoute.UPLOAD) && !session.claim(from)) {
+            refuse(out, 403, head, SendPage.inUse(), SendPage.IN_USE_TEXT)
+            return
+        }
+        when (route) {
             SendRoute.NOT_FOUND -> notFound(out)
-            SendRoute.EXPIRED -> SendHttp.respond(out, 410, "text/html; charset=utf-8", SendPage.expired().toByteArray())
+            SendRoute.EXPIRED -> refuse(out, 410, head, SendPage.expired(), SendPage.EXPIRED_TEXT)
             SendRoute.PAGE -> {
                 session.touch(now)
                 val nonce = SendToken.generate()
@@ -157,8 +196,8 @@ class LocalSendServer(
             }
             SendRoute.UPLOAD -> {
                 session.touch(now)
-                upload(head, inp, out)
-                session.touch(clock())
+                uploads.incrementAndGet()
+                try { upload(head, inp, out); session.touch(clock()) } finally { uploads.decrementAndGet() }
             }
         }
     }
@@ -169,8 +208,17 @@ class LocalSendServer(
         if (len > SendLimits.MAX_FILE + 64 * 1024) throw SendHttpException(413, "Files can be up to ${SendLimits.MAX_FILE / (1024 * 1024)} MB")
         val boundary = SendHttp.boundary(head.header("content-type")) ?: throw SendHttpException(415, "Send it as a form upload")
         if (session.count >= SendLimits.MAX_FILES) throw SendHttpException(429, "That's ${SendLimits.MAX_FILES} files: open Send to car again for more")
-        if (!room(len)) throw SendHttpException(507, NO_ROOM)
+        val d = runCatching { dir().apply { mkdirs() } }.getOrNull() ?: throw SendHttpException(507, NO_ROOM)
+        val hold = SendSpace.hold(d.usableSpace, len, keepFree) ?: throw SendHttpException(507, NO_ROOM)
+        hold.use { receive(d, len, boundary, it, inp) }
+        SendHttp.respond(out, 200, "text/plain; charset=utf-8", "OK".toByteArray())
+    }
+
+    /** The files of one upload into [d]; throws when one of them can't be kept. */
+    private fun receive(d: File, len: Long, boundary: String, hold: SendSpace.Hold, inp: java.io.InputStream) {
         val got = ArrayList<File>()
+        val empty = ArrayList<String>()                 // files that came whole but weren't kept, by name
+        val failed = ArrayList<String>()
         val sink = object : MultipartReader.Sink {
             var tmp: File? = null
             var name: String = ""
@@ -178,11 +226,9 @@ class LocalSendServer(
             override fun open(rawName: String): OutputStream? {
                 if (!session.reserve()) throw SendHttpException(429, "That's ${SendLimits.MAX_FILES} files: open Send to car again for more")
                 reserved = true
-                if (!room(len)) throw SendHttpException(507, NO_ROOM)
-                val d = dir().apply { mkdirs() }
                 name = SendNames.sanitize(rawName)
-                tmp = File(d, ".send-${SendToken.generate()}.part")
-                return FileOutputStream(tmp!!)
+                tmp = File(d, SendParts.name())
+                return RoomOutput(FileOutputStream(tmp!!), d, hold)
             }
             override fun close(ok: Boolean, bytes: Long) {
                 val t = tmp ?: return
@@ -190,12 +236,12 @@ class LocalSendServer(
                 var done = false
                 // a file finished after the server stopped is dropped: nothing is saved once the screen closed
                 if (ok && bytes > 0 && running) synchronized(LocalSendServer::class.java) {
-                    val d = t.parentFile!!
                     val final = File(d, SendNames.unique(name) { File(d, it).exists() })
                     // never outside the folder, whatever the name
                     if (final.canonicalFile.parentFile == d.canonicalFile && t.renameTo(final)) { got += final; done = true }
                 }
                 if (!done) t.delete()
+                if (ok && !done) { if (bytes == 0L) empty += name else failed += name }
                 if (reserved) { session.release(done); reserved = false }
             }
         }
@@ -203,13 +249,25 @@ class LocalSendServer(
         val body = LiveInput(BoundedInput(inp, len), live = { running }, onRead = { session.touch(clock()) })
         val n = try { MultipartReader(body, boundary).readAll(sink) } finally { got.forEach { runCatching { onReceived(it) } } }
         if (n == 0) throw SendHttpException(400, "No file came")
-        SendHttp.respond(out, 200, "text/plain; charset=utf-8", "OK".toByteArray())
+        if (failed.isNotEmpty()) throw SendHttpException(500, "The car couldn't save ${failed.joinToString(", ")}")
+        if (empty.isNotEmpty()) throw SendHttpException(422, "Empty, not saved: ${empty.joinToString(", ")}")
     }
 
-    /** Whether [incoming] bytes fit in the Downloads folder and still leave [keepFree] (SendSpace.fits). */
-    private fun room(incoming: Long): Boolean {
-        val d = runCatching { dir().apply { mkdirs() } }.getOrNull() ?: return false
-        return SendSpace.fits(d.usableSpace, incoming, keepFree)
+    /** A file being written into [d]: counts it off [hold] and stops (507) when less than [keepFree] is left meanwhile. */
+    private inner class RoomOutput(private val file: OutputStream, private val d: File, private val hold: SendSpace.Hold) : OutputStream() {
+        private var unchecked = SendLimits.RECHECK_BYTES    // looked at before the first byte too
+        override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            if (unchecked >= SendLimits.RECHECK_BYTES) {
+                if (d.usableSpace < keepFree) throw SendHttpException(507, NO_ROOM)
+                unchecked = 0
+            }
+            file.write(b, off, len)
+            unchecked += len
+            hold.wrote(len.toLong())
+        }
+        override fun flush() = file.flush()
+        override fun close() = file.close()
     }
 
     /** For tests: connections open right now. */

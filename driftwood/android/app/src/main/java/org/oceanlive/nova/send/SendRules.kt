@@ -27,12 +27,19 @@ object SendLimits {
     const val MAX_PART_HEAD = 8 * 1024
     /** Requests served at the same time; more wait their turn (the phone sends one file at a time). */
     const val MAX_CONNECTIONS = 4
+    /** Connections open or waiting, in all and from one address ([SendSlots]): one device can't take every place. */
+    const val MAX_OPEN = 2 * MAX_CONNECTIONS
+    const val MAX_PER_ADDRESS = 3
     /** A connection that sends nothing for this long is closed. */
     const val READ_TIMEOUT_MS = 30_000
     /** From accepting a connection to the end of its headers, at most (a phone sends them at once; drip-feeders are cut). */
-    const val HEAD_DEADLINE_MS = 15_000L
+    const val HEAD_DEADLINE_MS = 5_000L
+    /** After an answer, what the phone is still sending is read (and dropped) for this long, so the answer reaches it. */
+    const val DRAIN_MS = 2_000L
     /** Never fill the car's storage: an upload is refused (507) unless this much stays free after it. */
     const val KEEP_FREE = 1024L * 1024 * 1024
+    /** ...and stopped (507) when less is left while it streams, looked at every so many bytes. */
+    const val RECHECK_BYTES = 4L * 1024 * 1024
     /** The port range the server picks from at random (high, unprivileged). */
     val PORTS = 20000..60999
 }
@@ -78,12 +85,83 @@ class SendSession(val token: String, val startedAt: Long) {
     /** The file reserved with [reserve] arrived ([ok]) or didn't. */
     @Synchronized fun release(ok: Boolean) { reserved = (reserved - 1).coerceAtLeast(0); if (ok) received++ }
     @get:Synchronized val count: Int get() = received
+
+    private var phone: String? = null
+    /**
+     * The first address that uses the link keeps it: false for any other. The link is plain HTTP, so on a shared Wi-Fi
+     * somebody else can see it; they can't send anything with it. "New code" on the car makes a new session.
+     */
+    @Synchronized fun claim(address: String): Boolean { if (phone == null) phone = address; return phone == address }
 }
 
-/** Pure: whether a file of [incoming] bytes fits in [usable] bytes and still leaves [keepFree] free (SendLimits.KEEP_FREE). */
+/**
+ * The places for connections: [total] in all, [perAddress] from one address, and the last free one only for an address
+ * that has none, so a device holding connections open can't keep the owner's phone out. Thread-safe.
+ */
+class SendSlots(private val total: Int = SendLimits.MAX_OPEN, private val perAddress: Int = SendLimits.MAX_PER_ADDRESS) {
+    private val open = HashMap<String, Int>()
+
+    @Synchronized fun take(address: String): Boolean {
+        val mine = open[address] ?: 0
+        val needed = if (mine > 0) 2 else 1
+        if (mine >= perAddress || total - open.values.sum() < needed) return false
+        open[address] = mine + 1
+        return true
+    }
+
+    @Synchronized fun release(address: String) {
+        val left = (open[address] ?: return) - 1
+        if (left > 0) open[address] = left else open.remove(address)
+    }
+}
+
+/** Room for files on the car. Uploads run side by side, so what each still has to write is counted ([hold]). */
 object SendSpace {
+    /** Pure: whether a file of [incoming] bytes fits in [usable] bytes and still leaves [keepFree] free (SendLimits.KEEP_FREE). */
     fun fits(usable: Long, incoming: Long, keepFree: Long = SendLimits.KEEP_FREE): Boolean =
         usable >= 0 && incoming >= 0 && keepFree >= 0 && usable - keepFree >= incoming
+
+    /** Bytes that running uploads still have to write. */
+    @get:Synchronized var promised = 0L; private set
+
+    /** Keeps room for an upload of [bytes] beside the ones still running; null when it doesn't fit. Close it when done. */
+    @Synchronized fun hold(usable: Long, bytes: Long, keepFree: Long = SendLimits.KEEP_FREE): Hold? {
+        if (!fits(usable - promised, bytes, keepFree)) return null
+        promised += bytes
+        return Hold(bytes)
+    }
+
+    @Synchronized private fun give(h: Hold, bytes: Long) {
+        val n = minOf(bytes, h.left)
+        h.left -= n; promised -= n
+    }
+
+    /** One upload's room. */
+    class Hold internal constructor(internal var left: Long) : AutoCloseable {
+        /** [n] bytes are on the disk now: the free space counts them from here on. */
+        fun wrote(n: Long) = give(this, n)
+        override fun close() = give(this, Long.MAX_VALUE)
+    }
+}
+
+/**
+ * Files still on their way: hidden ".send-<token>.part" files beside the finished ones, renamed once whole. When the
+ * car powers off or Driftwood is killed in the middle of one, it stays behind: [clean] deletes those.
+ */
+object SendParts {
+    /** A running transfer writes all the time (SendLimits.READ_TIMEOUT_MS), so a file untouched this long is a leftover. */
+    const val STALE_MS = 10 * 60_000L
+
+    fun name(): String = ".send-${SendToken.generate()}.part"
+
+    /** Pure: whether the file [name], last written at [modified], is a leftover at [now] (wall clock, set either way since). */
+    fun leftover(name: String, modified: Long, now: Long): Boolean =
+        name.startsWith(".send-") && name.endsWith(".part") && kotlin.math.abs(now - modified) > STALE_MS
+
+    /** Deletes the leftovers in [dir]. Blocking. */
+    fun clean(dir: java.io.File, now: Long = System.currentTimeMillis()) {
+        dir.listFiles()?.forEach { f -> if (f.isFile && leftover(f.name, f.lastModified(), now)) f.delete() }
+    }
 }
 
 /** What the server does with one request. */
@@ -255,11 +333,21 @@ go.disabled=true;f.disabled=true;(function next(i){if(i>=list.length){go.disable
 var x=list[i];if(x.size>MAX){item(x.name+': over the size limit, not sent');return next(i+1);}
 var d=new FormData();d.append('file',x,x.name);var r=new XMLHttpRequest();r.open('POST',location.pathname);
 r.upload.onprogress=function(e){if(e.lengthComputable){var p=Math.round(100*e.loaded/e.total);bar.style.width=p+'%';say('Sending '+x.name+'… '+p+' %');}};
-r.onload=function(){item(x.name+(r.status==200?': sent':r.status==404?': not sent. The car closed Send to car or made a new code: scan the code on the car again.':': not sent ('+(r.responseText||r.status)+')'));if(r.status==200||r.status==413)next(i+1);else{go.disabled=false;f.disabled=false;say('Stopped.');}};
+r.onload=function(){item(x.name+(r.status==200?': sent':r.status==404?': not sent. The car closed Send to car or made a new code: scan the code on the car again.':': not sent ('+(r.responseText||r.status)+')'));if(r.status==200||r.status==413||r.status==422)next(i+1);else{go.disabled=false;f.disabled=false;say('Stopped.');}};
 r.onerror=function(){item(x.name+': connection lost');go.disabled=false;f.disabled=false;};r.send(d);})(0);};
 })();
 </script></body></html>"""
     }
+
+    /** What an upload gets once the link is no longer valid (the page shows it as it is). */
+    const val EXPIRED_TEXT = "This link has expired. On the car, open Send to car again for a new code."
+    /** What a second phone gets ([SendSession.claim]). */
+    const val IN_USE_TEXT = "Another phone is using this code. On the car, tap New code and scan it with this phone."
+
+    /** Pure: the page for a second phone. */
+    fun inUse(): String = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Send to car</title></head><body style="font:17px system-ui,sans-serif;padding:24px 16px"><h1>This code is in use</h1>
+<p>$IN_USE_TEXT</p></body></html>"""
 
     /** Pure: the page once the link is no longer valid. */
     fun expired(): String = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

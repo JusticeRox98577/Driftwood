@@ -158,7 +158,7 @@ object ServerSend {
             }
             val dir = ReceivedFiles.dir(context).apply { mkdirs() }
             // never fill the car: leave it on the server (for a day) until there is room
-            if (!SendSpace.fits(dir.usableSpace, size)) { status = "Not enough free space on the car for ${SendNames.sanitize(key.substringAfterLast('/'))}"; continue }
+            if (!SendSpace.fits(dir.usableSpace - SendSpace.promised, size)) { status = "Not enough free space on the car for ${SendNames.sanitize(key.substringAfterLast('/'))}"; continue }
             val d = conn("$base/api/car/send/file?$q")
             if (d.responseCode != 200) continue
             val tmp = File(dir, ".send-${SendToken.generate()}.part")

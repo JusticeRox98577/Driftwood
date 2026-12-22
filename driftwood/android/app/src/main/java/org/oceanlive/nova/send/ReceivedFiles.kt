@@ -68,12 +68,21 @@ object ReceivedFiles {
     private fun save(context: Context, items: List<Pair<String, Long>>) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, ReceivedList.encode(items)).apply()
 
-    /** Reads the list again (files deleted elsewhere drop out). */
-    fun refresh(context: Context) {
+    /** Whether a file that isn't there is really gone (not just out of sight: no storage permission, or not mounted). */
+    private fun storageVisible(context: Context): Boolean =
+        Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED && (Build.VERSION.SDK_INT > 28 || publicWritable(context))
+
+    /** Reads the list again (files deleted elsewhere drop out). One at a time with [received] and [delete]. */
+    @Synchronized fun refresh(context: Context) {
         val all = items(context)
         val live = all.filter { File(it.first).isFile }
-        if (live.size != all.size) save(context, live)
+        if (live.size != all.size && storageVisible(context)) save(context, live)
         _files.value = live.map { (p, t) -> File(p).let { ReceivedFile(p, it.name, it.length(), t) } }
+    }
+
+    /** Deletes what interrupted transfers left behind, in every folder files may have gone to. Blocking. */
+    fun cleanParts(context: Context) {
+        for (d in setOfNotNull(dir(context), context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS))) runCatching { SendParts.clean(d) }
     }
 
     /** A file arrived (local or via the server): listed, and a short "Received <name>" shown. Never opened. */

@@ -18,17 +18,24 @@ While the Send to car screen is open, Driftwood runs a tiny web server on the ca
   or a VPN tunnel. The port is random (20000-60999).
 - The QR code holds `http://<car address>:<port>/s/<token>`. The token is 128 random bits, made fresh each time the
   screen opens, compared in constant time, and valid for **15 minutes**.
+- A code belongs to the first phone that opens it: any other phone is told to scan a new one (tap **New code** on the
+  car).
+- The link is plain HTTP: the file isn't encrypted on the Wi-Fi, so don't use this on public Wi-Fi.
 - Only two requests exist: `GET /s/<token>` (a small upload page) and `POST /s/<token>` (the upload). Any other path
   or token gets a bare 404; there is no listing of anything.
 - Limits, enforced on the bytes as they stream in: **500 MB per file, 10 files** per screen session. A cut-short or
-  too-big upload leaves nothing behind (files are written under a temporary name and renamed only when whole).
-- The server stops when the screen closes (or goes to the background) and after 15 minutes without a request. Stopping
-  also closes every connection already open, and an upload still streaming at that moment is dropped (nothing saved).
+  too-big upload leaves nothing behind (files are written under a temporary name and renamed only when whole; one left
+  by a power cut is deleted the next time the screen opens). The phone is told when the car couldn't save a file.
+- The server stops when the screen closes (or goes to the background) and after 15 minutes. Closing the screen also
+  closes every connection already open, and an upload still streaming at that moment is dropped (nothing saved). An
+  upload still running when the 15 minutes are up is finished first; new ones are refused.
   The one exception: after you tap **Open** or **Install** on this screen, the server waits up to 3 minutes for you to
   come back, so the page on your phone keeps working.
-- A request's headers must arrive within 15 seconds of connecting (slow drip-fed connections are cut).
-- An upload is refused ("not enough free space", HTTP 507) unless at least **1 GB** stays free on the car afterwards;
-  the same check applies to files fetched through the internet (they wait on the server until there is room).
+- A request's headers must arrive within 5 seconds of connecting (slow drip-fed connections are cut), and one device
+  gets at most 3 connections at a time.
+- An upload is refused ("not enough free space", HTTP 507) unless at least **1 GB** stays free on the car afterwards,
+  uploads still running included, and stopped if less is left while it streams; the same check applies to files fetched
+  through the internet (they wait on the server until there is room).
 - The QR code shows the Wi-Fi address first, then the car's own hotspot, then Ethernet, then USB (a USB LTE dongle never
   comes first). When the car is on more than one network, **Other address** shows the code for the next one.
 
