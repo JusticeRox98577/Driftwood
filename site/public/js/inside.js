@@ -291,8 +291,9 @@ plane(G.core,'/img/inside/core-top.jpg',126,156,0,0,T+.012,true);
 plane(G.core,'/img/inside/core-bot.jpg',126,156,0,0,-.012,false);
 plane(G.card,'/img/inside/card-top.jpg',72,56,X(182),Z(198),T+.012,true);
 plane(G.card,'/img/inside/card-bot.jpg',72,56,X(182),Z(198),-.012,false);
-loadBoard('/models/nova-core.glb',G.core,'c:');
-loadBoard('/models/video-card.glb',G.card,'v:');
+// ?v=: script and boards belong together, and browsers can still have the ones from before
+loadBoard('/models/nova-core.glb?v=2',G.core,'c:');
+loadBoard('/models/video-card.glb?v=2',G.card,'v:');
 spin(!calm);
 
 if(STILL){ // for making still pictures

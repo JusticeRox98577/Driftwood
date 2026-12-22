@@ -51,6 +51,9 @@ test("a form whose button waits for its script asks for that script by a version
   const forms = html.filter((f) => /\sis-loading"|<button[^>]*\sdisabled/.test(read(f)) && /src="\/js\/(list|nova-report)\.js/.test(read(f)));
   assert.deepEqual(forms.sort(), ["driftwood/report.html", "index.html", "list/confirm.html", "list/unsubscribe.html", "news.html"]);
   for (const f of forms) assert.match(read(f), /src="\/js\/(list|nova-report)\.js\?v=\d+"/, f);
+  // The boards on /inside are packed in a way the script from before can't read.
+  assert.match(read("inside.html"), /src="\/js\/inside\.js\?v=\d+"/);
+  assert.equal([...read("js/inside.js").matchAll(/loadBoard\('\/models\/[\w-]+\.glb\?v=\d+'/g)].length, 2);
 });
 
 test("a release's summary ends at a sentence or a word", () => {
