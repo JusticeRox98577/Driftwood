@@ -79,4 +79,28 @@ class PhoneTripTest {
         assertEquals(PhoneTrip.MAX_NAME, t.name.length)
         assertEquals("Stop 1", PhoneTrip.cleanName("\u0000 ", "Stop 1"))
     }
+
+    @Test fun whoTookIt() {
+        assertNull(PhoneTrip.takenBy(null))
+        assertNull(PhoneTrip.takenBy("not json"))
+        assertNull(PhoneTrip.takenBy("""{"trip":{"id":"x","taken_by":null}}"""))
+        assertNull(PhoneTrip.takenBy(reply()))
+        assertEquals("car", PhoneTrip.takenBy("""{"trip":{"id":"x","taken_by":"car"}}"""))
+    }
+
+    /** Reports to the server: each one waits for the whole one before it, in the order they were given. */
+    @Test fun reportsGoOutOneAtATimeInOrder() = kotlinx.coroutines.runBlocking {
+        val log = java.util.Collections.synchronizedList(ArrayList<String>())
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+        val queue = PhoneTripPoll.OneByOne(scope)
+        val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+        for (i in 1..5) queue.launch {
+            log += "start $i"
+            kotlinx.coroutines.delay(20L * (6 - i))      // the earlier ones take longer
+            log += "end $i"
+            if (i == 5) done.complete(Unit)
+        }
+        kotlinx.coroutines.withTimeout(10_000) { done.await() }
+        assertEquals((1..5).flatMap { listOf("start $it", "end $it") }, log.toList())
+    }
 }

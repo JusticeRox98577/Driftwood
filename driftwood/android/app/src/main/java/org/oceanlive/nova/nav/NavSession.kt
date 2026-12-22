@@ -709,7 +709,7 @@ object NavSession {
                 stopsJob?.cancel()
                 val inp0 = withContext(Dispatchers.IO) { NavEnergy.inputs(c) }
                 val target = org.oceanlive.nova.nav.phone.PhonePlace(dest.name, dest.lat, dest.lon)
-                val ahead = org.oceanlive.nova.nav.phone.PhoneTripRules.dropPassedStops(here.latitude, here.longitude, via, target) { it.lat to it.lon }
+                val ahead = org.oceanlive.nova.nav.phone.PhoneTripRules.dropPassedStops(here.latitude, here.longitude, via, target, origin) { it.lat to it.lon }
                 val (opt, inp) = NavEnergy.fixedRoute(c, here.latitude, here.longitude, heading, dest, ahead, profile, imperial(), inp0)
                 planInputs = inp
                 val skipped = via.size - ahead.size

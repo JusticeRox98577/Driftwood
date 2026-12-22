@@ -18,7 +18,9 @@ import java.net.URL
  * The car signs in with the existing email-code sign-in of the Ocean Live API (/auth/email/start, /auth/email/verify;
  * the code arrives on the owner's phone) and keeps the 365-day session token; /copilot requests carry it as
  * "Authorization: Bearer <token>". Sign out calls /auth/signout and forgets the token. Off by default: nothing is
- * sent anywhere until the owner switches the copilot on and signs in.
+ * sent anywhere until the owner switches the copilot on and signs in. Switching the copilot off stops its questions but
+ * keeps the sign-in, which Navigate and routes (route/MapGateway), the natural voice (voice/CloudTts) and trips from
+ * the phone (nav/phone/PhoneTripPoll) go on using until Sign out.
  */
 object Copilot {
     /** Production host of ask-proxy (wrangler.toml routes: api.oceanlive.org is the app API). */

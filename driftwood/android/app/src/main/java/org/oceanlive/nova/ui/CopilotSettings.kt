@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import org.oceanlive.nova.copilot.Copilot
 import org.oceanlive.nova.copilot.CopilotClient
 import org.oceanlive.nova.copilot.CopilotFallback
+import org.oceanlive.nova.nav.phone.PhoneTripPoll
 
 /** Privacy note shown before the copilot is switched on (and always below it). Pure text, kept here for the UI. */
 object CopilotText {
@@ -48,11 +49,16 @@ object CopilotText {
         "\"Any questions?\"; delete them by deleting the account on account.oceanlive.org."
     const val RULES = "The copilot can look things up and start navigation. It never controls the car."
     const val PARKED = "Sign in while parked."
+    const val OFF_SIGNED_IN = "The copilot is off, but Navigate and Driftwood's other online features still use this " +
+        "account. Sign out to stop that."
+    const val PHONE_TRIPS = "A trip you send from the Ocean Live app or website starts here by itself. " +
+        "While this is on, the car asks Ocean Live's server for new trips."
 }
 
 /**
  * Settings, Copilot: opt-in switch (off by default), the privacy note, and the link to the owner's Ocean Live
- * account (email code, typed only while parked; Sign out). Network calls run in CopilotClient on Dispatchers.IO.
+ * account (email code, typed only while parked; trips from the phone; Sign out). Network calls run in CopilotClient on
+ * Dispatchers.IO.
  */
 @Composable
 fun CopilotSettings() {
@@ -77,12 +83,22 @@ fun CopilotSettings() {
         Text(CopilotText.RULES, color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
         if (status.slowCpu) Text(CopilotFallback.SLOW_CPU, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
 
-        if (!status.enabled) return@Column
+        // ---- the Ocean Live account: shown whenever one is linked, also with the copilot off (Navigate uses it too)
+        if (!status.enabled && !status.signedIn) return@Column
 
-        // ---- the Ocean Live account
         if (status.signedIn) {
             Text("Signed in as ${status.email ?: "your Ocean Live account"}.", color = NovaColors.Ink, fontSize = NovaType.Body,
                 modifier = Modifier.padding(top = 12.dp))
+            if (!status.enabled) Text(CopilotText.OFF_SIGNED_IN, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
+            var trips by remember { mutableStateOf(PhoneTripPoll.enabled(context)) }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Trips from your phone", color = NovaColors.Ink, fontSize = NovaType.Lead)
+                    Text(CopilotText.PHONE_TRIPS, color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                }
+                NovaSwitch(checked = trips, onCheckedChange = { trips = it; PhoneTripPoll.setEnabled(context, it) })
+            }
             var busy by remember { mutableStateOf(false) }
             OutlinedButton(enabled = !busy, modifier = Modifier.padding(top = 6.dp), onClick = {
                 busy = true

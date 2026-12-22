@@ -30,6 +30,19 @@ class PhoneTripRulesTest {
     @Test fun claimSettledOnlyWhenTheServerAnswered() {
         assertTrue(PhoneTripRules.claimSettled(200)); assertTrue(PhoneTripRules.claimSettled(409))
         for (code in listOf(429, 500, 503, -1, 401)) assertFalse(PhoneTripRules.claimSettled(code))
+        assertTrue(PhoneTripRules.claimSettled(404))                             // deleted on the phone meanwhile
+    }
+
+    /** The claim's answer was lost on the way: the trip on the server says whether it went through. */
+    @Test fun aLostClaimIsRecognised() {
+        fun now(version: Int, status: String, id: String = trip().id) = trip(version).copy(id = id, status = status)
+        val claimed = trip(3)
+        assertTrue(PhoneTripRules.claimWentThrough(claimed, now(4, "picked_up"), "car"))
+        assertFalse(PhoneTripRules.claimWentThrough(claimed, now(3, "ready"), null))           // it never got there
+        assertFalse(PhoneTripRules.claimWentThrough(claimed, now(5, "started"), "car"))        // another car runs it
+        assertFalse(PhoneTripRules.claimWentThrough(claimed, now(4, "dismissed"), null))
+        assertFalse(PhoneTripRules.claimWentThrough(claimed, now(4, "picked_up"), "phone"))
+        assertFalse(PhoneTripRules.claimWentThrough(claimed, now(4, "picked_up", "ZbCdEfGhIjKlMnOpQrStUv"), "car"))
     }
 
     @Test fun newestEtagWins() {
@@ -74,6 +87,25 @@ class PhoneTripRulesTest {
         assertEquals(listOf("Colfax", "Ritzville"), drop(46.88, -117.37))        // at Colfax: still there (may charge)
         assertEquals(listOf("Ritzville"), drop(47.0, -117.9))                    // past Colfax
         assertEquals(emptyList<String>(), drop(46.95, -118.9))                   // past both
+        // the same with the trip's start known
+        val pullman = PhonePlace("Pullman", 46.73, -117.18)
+        fun dropFrom(lat: Double, lon: Double) = PhoneTripRules.dropPassedStops(lat, lon, stops, dest, pullman) { it.lat to it.lon }.map { it.name }
+        assertEquals(listOf("Colfax", "Ritzville"), dropFrom(46.73, -117.18))
+        assertEquals(listOf("Colfax", "Ritzville"), dropFrom(46.88, -117.37))
+        assertEquals(listOf("Ritzville"), dropFrom(47.0, -117.9))
+        assertEquals(emptyList<String>(), dropFrom(46.95, -118.9))
+    }
+
+    /** A charge picked first the other way (Moscow, 13 km east of Pullman; the trip goes west) isn't behind the car. */
+    @Test fun aFirstStopTheOtherWayIsKept() {
+        val dest = PhonePlace("Othello", 46.83, -119.17)
+        val home = PhonePlace("Pullman", 46.73, -117.18)
+        val stops = listOf(PhonePlace("Moscow", 46.73, -117.0), PhonePlace("Ritzville", 47.12, -118.38))
+        fun drop(lat: Double, lon: Double) = PhoneTripRules.dropPassedStops(lat, lon, stops, dest, home) { it.lat to it.lon }.map { it.name }
+        assertEquals(listOf("Moscow", "Ritzville"), drop(46.73, -117.18))        // at home
+        assertEquals(listOf("Moscow", "Ritzville"), drop(46.735, -117.2))        // a street or two away
+        assertEquals(listOf("Moscow", "Ritzville"), drop(46.73, -117.1))         // on the way to it
+        assertEquals(listOf("Ritzville"), drop(46.88, -117.7))                   // well on the way west without it
     }
 
     @Test fun farFromStart() {

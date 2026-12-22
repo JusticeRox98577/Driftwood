@@ -18,7 +18,7 @@ object PhoneTripRules {
     const val IDLE_MS = 60_000L
     /** The trip's start is "far" from the car beyond this. */
     const val FAR_FROM_START_M = 2_000.0
-    /** A stop counts as behind the car when the car is this much nearer the destination than the stop is. */
+    /** A stop counts as behind the car when the car is this much nearer the destination than the stop is ([dropPassedStops]). */
     const val PASSED_MARGIN_M = 5_000.0
     /** How long the "New trip from your phone" note offers Undo. */
     const val UNDO_MS = 15_000L
@@ -77,9 +77,16 @@ object PhoneTripRules {
     /**
      * Pure: after the car's claim ("picked_up") came back with [status], is this trip version handled? Yes when the
      * claim worked (2xx) or the server said no for good (409: another car took it, or it changed: the next poll sees
-     * the new version). A 429, 5xx or no answer leaves it unseen, so the next poll tries again.
+     * the new version; 404: the trip was deleted). A 429, 5xx or no answer leaves it unseen, so the next poll tries again.
      */
-    fun claimSettled(status: Int): Boolean = status in 200..299 || status == 409
+    fun claimSettled(status: Int): Boolean = status in 200..299 || status == 409 || status == 404
+
+    /**
+     * Pure: the car's claim on [claimed] got no answer; [now] is the trip on the server and [takenBy] the device that
+     * took it: did the claim go through? The next version, taken by a car and not started by one yet.
+     */
+    fun claimWentThrough(claimed: PhoneTrip, now: PhoneTrip, takenBy: String?): Boolean =
+        now.id == claimed.id && now.version == claimed.version + 1 && now.status == "picked_up" && takenBy == PhoneTripPoll.DEVICE
 
     /** Pure: the version number in an ETag "<id>.<version>" (null if it isn't one). */
     fun etagVersion(etag: String): Int? = etag.substringAfterLast('.', "").toIntOrNull()
@@ -120,15 +127,24 @@ object PhoneTripRules {
     /**
      * Pure: the stops still ahead when the car starts the trip from [lat]/[lon]. A stop is behind the car (dropped)
      * when the car is already [PASSED_MARGIN_M] nearer the destination than the stop is; only from the front of the
-     * list, so a stop after one still ahead is always kept.
+     * list, so a stop after one still ahead is always kept. A stop may be the other way on purpose (a charger near
+     * home first): with the trip's start known ([origin]), the car must also be that far off the way from the start (or
+     * the stop before) to the stop, so nothing is dropped at the start.
      */
-    fun <T> dropPassedStops(lat: Double, lon: Double, stops: List<T>, dest: PhonePlace, at: (T) -> Pair<Double, Double>): List<T> {
+    fun <T> dropPassedStops(lat: Double, lon: Double, stops: List<T>, dest: PhonePlace, origin: PhonePlace? = null, at: (T) -> Pair<Double, Double>): List<T> {
         val carToDest = NavGeo.distanceM(lat, lon, dest.lat, dest.lon)
         var k = 0
+        var from = origin?.let { it.lat to it.lon }
         while (k < stops.size) {
             val (sl, so) = at(stops[k])
             val stopToDest = NavGeo.distanceM(sl, so, dest.lat, dest.lon)
-            if (carToDest < stopToDest - PASSED_MARGIN_M) k++ else break
+            if (carToDest >= stopToDest - PASSED_MARGIN_M) break
+            // the extra way over the car's position: there and back, so twice the margin
+            val extra = from?.let { (fl, fo) ->
+                NavGeo.distanceM(fl, fo, lat, lon) + NavGeo.distanceM(lat, lon, sl, so) - NavGeo.distanceM(fl, fo, sl, so) }
+            if (extra != null && extra <= 2 * PASSED_MARGIN_M) break
+            if (from != null) from = sl to so
+            k++
         }
         return stops.drop(k)
     }
