@@ -15,7 +15,8 @@ import kotlin.math.roundToInt
 /**
  * What the copilot's tools can ask the car. Everything here only READS (signals, trip log, charger list, weather,
  * route planner); the one action is [navigate], which opens a navigation app on the ICC, never anything on the car.
- * No method returns a position: chargers come back with an opaque id ("c1") that [navigate] resolves on the car.
+ * No method returns coordinates: chargers come back with an opaque id ("c1") that [navigate] resolves on the car, and
+ * their distance from the car is rounded ([CopilotTools.coarseDist]), so together they show the area, not the address.
  *
  * CopilotCarAndroid is the real one; tests use a fake.
  */
@@ -25,8 +26,10 @@ interface CopilotCar {
     fun trips(days: Int, limit: Int): JSONObject
     /** Trips of one calendar day ("today" or "yesterday", local time). */
     fun tripsOn(period: String, limit: Int): JSONObject = trips(if (period == "today") 1 else 2, limit)
+    /** The newest trip in the log, however long ago it was. */
+    fun latestTrip(): JSONObject = trips(1, 1)
     suspend fun chargers(q: ChargerQuery): JSONObject
-    /** Weather here, or at [destination] (a place name the car geocodes) when given. */
+    /** Weather here, or at [destination] (a place name the car geocodes, or a place id) when given. */
     suspend fun weather(hours: Int, destination: String?): JSONObject
     suspend fun planRoute(destination: String, arriveMinPct: Int?, startPct: Int?): JSONObject
     /**
@@ -37,9 +40,17 @@ interface CopilotCar {
     suspend fun navigate(chargerId: String?, place: String?): JSONObject
     /**
      * What the driver said in this conversation (the question and follow-ups). A free-text navigate_to place must
-     * come from these words, so text from map data or a tool result can never pick where Nova navigates.
+     * come from these words, so text from map data or a tool result can never pick where Nova navigates ([idProblem]:
+     * the same rule for ids).
      */
     fun driverSaid(): List<String> = emptyList()
+    /** Null when navigate_to may go to this id, else "unknown_id" or "not_from_driver" ([CopilotIds]). */
+    fun idProblem(id: String): String? = null
+    /**
+     * The destination of the trip on screen (previewed or guiding) as a place id ("p1"), for near_destination and
+     * destination weather when Claude names none; null without a trip.
+     */
+    fun tripDestination(): String? = null
 
     data class ChargerQuery(
         val fastOnly: Boolean = false,
@@ -50,7 +61,7 @@ interface CopilotCar {
         val ahead: Boolean = false,
         val maxKm: Double = 80.0,
         val limit: Int = 5,
-        /** Search around this place (geocoded on the car) instead of around the car: near_destination. */
+        /** Search around this place (geocoded on the car, or a place id) instead of around the car: near_destination. */
         val near: String? = null,
     )
 }
@@ -165,16 +176,50 @@ object CopilotTools {
     /**
      * Whether a navigate_to [place] comes from the driver's own words [said]: at least half of the place's
      * distinctive words (3+ letters) were said, and at least one. "Chicago, Illinois" passes for "will I make it to
-     * Chicago"; a name that only appeared in map data or a tool result does not. Pure.
+     * Chicago"; a name that only appeared in map data or a tool result does not. A name of short words only ("H-E-B",
+     * "BP", "7-11") must have been said as a whole, however it was spaced. Pure.
      */
     fun placeFromDriver(place: String, said: List<String>): Boolean {
-        fun words(x: String) = x.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
+        fun tokens(x: String) = x.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        fun words(x: String) = tokens(x).filter { it.length >= 3 }
         val heard = said.flatMap(::words).toSet()
         val want = words(place).filter { it !in GENERIC_PLACE_WORDS }.distinct()
             .ifEmpty { words(place).distinct() }
-        if (want.isEmpty()) return false
-        val hit = want.count { it in heard }
+        if (want.isEmpty()) {
+            val name = tokens(place).joinToString("")
+            return name.length >= 2 && said.any { saysRun(tokens(it), name) }
+        }
+        val hit = want.count { w -> w in heard || (unspaced(w) && heard.any { w in it }) }
         return hit >= 1 && hit * 2 >= want.size
+    }
+
+    /** Whether some neighbouring [tokens], put together, are exactly [name] ("h", "e", "b" for "heb"). */
+    private fun saysRun(tokens: List<String>, name: String): Boolean =
+        if (unspaced(name)) tokens.any { name in it }
+        else tokens.indices.any { i ->
+            var run = ""
+            var k = i
+            while (k < tokens.size && run.length < name.length) run += tokens[k++]
+            run == name
+        }
+
+    /** Chinese, Japanese, Korean or Thai text: a place name runs straight on into the next letters ("東京まで"). */
+    private fun unspaced(w: String): Boolean = w.any {
+        when (Character.UnicodeScript.of(it.code)) {
+            Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA,
+            Character.UnicodeScript.HANGUL, Character.UnicodeScript.THAI -> true
+            else -> false
+        }
+    }
+
+    private val ORDINALS = listOf("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
+    private val CARDINALS = listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+
+    /** Whether the driver picked number [n] of a list ("the second one", "2nd", "number two"). Pure. */
+    fun picksNumber(n: Int, said: List<String>): Boolean {
+        val ordinal = ORDINALS.getOrNull(n - 1) ?: return false
+        val pick = Regex("\\b(?:$ordinal|$n(?:st|nd|rd|th)|(?:number|option) (?:$n|${CARDINALS[n - 1]}))\\b", RegexOption.IGNORE_CASE)
+        return said.any { pick.containsMatchIn(it) }
     }
 
     /** find_chargers `amenities` (coffee, food, restroom, shopping, lodging) as the one amenity Nova can check. */
@@ -227,12 +272,15 @@ object CopilotTools {
                 if (period == "today" || period == "yesterday") {
                     notes += "Trips of that calendar day (local time)."
                     car.tripsOn(period, limit)
-                } else car.trips(periodDays(period) ?: intArg(a, "days", 14).coerceIn(1, 90), limit)
+                } else if (period == "current") car.latestTrip()
+                else car.trips(periodDays(period) ?: intArg(a, "days", 14).coerceIn(1, 90), limit)
             }
             CHARGERS -> {
                 val where = strArg(a, "where") ?: "nearby"
                 val dest = strArg(a, "destination")?.trim()?.take(200)?.takeIf { it.isNotEmpty() }
-                if (where == "near_destination" && dest == null) return err("bad_input", "near_destination needs a destination.")
+                    ?: if (where == "near_destination") car.tripDestination() else null
+                if (where == "near_destination" && dest == null) return err("bad_input", "near_destination needs a destination (no trip is active).")
+                if (where != "near_destination") notes += "Distances from the car are rounded (to halves under 5)."
                 val (am, ignored) = amenityOf(a)
                 if (ignored.isNotEmpty()) notes += "Driftwood can check one amenity (coffee, food or restroom); not checked: ${ignored.joinToString()}."
                 if (where == "along_route") notes += "Chargers ahead of the car, not a routed corridor; for stops on the way to a destination, plan_route picks chargers."
@@ -250,7 +298,8 @@ object CopilotTools {
             WEATHER -> {
                 val where = strArg(a, "where") ?: "here"
                 val dest = strArg(a, "destination")?.trim()?.take(200)?.takeIf { it.isNotEmpty() }
-                if (where != "here" && dest == null) return err("bad_input", "Give the destination for $where weather.")
+                    ?: if (where != "here") car.tripDestination() else null
+                if (where != "here" && dest == null) return err("bad_input", "Give the destination for $where weather (no trip is active).")
                 if (where == "along_route") notes += "Weather at the destination over the next hours; plan_route also reads the forecast along the way."
                 car.weather(intArg(a, "hours", if (where == "here") 6 else 12).coerceIn(0, 24), if (where == "here") null else dest)
             }
@@ -268,6 +317,12 @@ object CopilotTools {
                 // A free-text place must be one the driver named; anything else goes through a charger or stop id.
                 if (id == null && place != null && !placeFromDriver(place, car.driverSaid()))
                     return err("not_from_driver", "Driftwood only navigates to a charger_id or stop id from this conversation, or to a place the driver named. Ask the driver to say where to go.")
+                // An id must be one of this conversation, found from something the driver asked for.
+                when (if (id != null) car.idProblem(id) else null) {
+                    null -> {}
+                    "unknown_id" -> return err("unknown_id", "No charger, stop or place $id in this conversation; call find_chargers, plan_route or navigate_to with the destination first.")
+                    else -> return err("not_from_driver", "The driver didn't name the place $id was found from. Tell the driver which place it is and ask them to say its name.")
+                }
                 car.navigate(id, place)
             }
             else -> return err("unknown_tool", "Driftwood has no tool called ${use.name}.")
@@ -287,6 +342,14 @@ object CopilotTools {
     const val KM_PER_MI = 1.609344
 
     fun dist(km: Double, units: String): Double = round1(if (units == "mi") km / KM_PER_MI else km)
+    /**
+     * A distance from the car for a charger list: whole miles or km, halves under 5. Chargers are public, so exact
+     * distances to several of them would place the car within a few tens of metres; these leave a few hundred.
+     */
+    fun coarseDist(km: Double, units: String): Double {
+        val d = if (units == "mi") km / KM_PER_MI else km
+        return if (d < 5) (d * 2).roundToInt() / 2.0 else d.roundToInt().toDouble()
+    }
     fun temp(c: Double, temp: String): Int = (if (temp == "F") c * 9 / 5 + 32 else c).roundToInt()
     fun round1(x: Double) = (x * 10).roundToInt() / 10.0
 
@@ -347,11 +410,16 @@ object CopilotTools {
                 .filter { it.second <= maxM }.sortedBy { it.second }.distinctBy { it.first.name }.take(3)
         }
 
-    /** One charger as Claude sees it: no coordinates, only an id, distance and direction from the car. */
-    fun chargerJson(id: String, nc: NearCharger, units: String, pois: List<Pair<Poi, Int>>?): JSONObject {
+    /**
+     * One charger as Claude sees it: no coordinates, only an id, distance and direction from the car. [coarse] (always,
+     * unless measured from a place Claude named itself): the distance is rounded ([coarseDist]), and a charger under
+     * 1 mile or km away has no direction.
+     */
+    fun chargerJson(id: String, nc: NearCharger, units: String, pois: List<Pair<Poi, Int>>?, coarse: Boolean = true): JSONObject {
         val c = nc.charger
-        val o = JSONObject().put("id", id).put("name", untrusted(c.name) ?: "charger")
-            .put("distance_$units", dist(nc.km, units)).put("direction", compass(nc.bearing))
+        val d = if (coarse) coarseDist(nc.km, units) else dist(nc.km, units)
+        val o = JSONObject().put("id", id).put("name", untrusted(c.name) ?: "charger").put("distance_$units", d)
+        if (!coarse || d >= 1) o.put("direction", compass(nc.bearing))
         untrusted(c.operator, 40)?.let { o.put("operator", it) }
         c.maxKw?.let { o.put("max_kw", it.roundToInt()) }
         o.put("dc_fast", c.dcFast)
@@ -441,6 +509,13 @@ object CopilotTools {
         return out
     }
 
+    /** get_trips "current": the newest of [trips] alone, whatever its age (with the usual tables of all trips). */
+    fun latestTripSummary(trips: List<Trip>, now: Long, units: String, temp: String, zone: ZoneId = ZoneId.systemDefault()): JSONObject {
+        val end = trips.maxByOrNull { it.start }?.end ?: now
+        return tripsSummary(trips, emptyList(), now, 1, 1, units, temp, zone, window = end to end + 1)
+            .apply { remove("days"); remove("charging_sessions") }
+    }
+
     private fun num(o: JSONObject, k: String): Double? =
         if (o.has(k) && !o.isNull(k)) o.optDouble(k).takeIf { !it.isNaN() && !it.isInfinite() } else null
     private fun numAt(o: JSONObject, k: String, i: Int): Double? = o.optJSONArray(k)?.let { a ->
@@ -459,8 +534,8 @@ object CopilotTools {
         else -> "unknown"
     }
 
-    /** Open-Meteo's /v1/forecast reply (asked in the owner's units) to a short summary. */
-    fun weatherSummary(body: String, hours: Int, units: String, temp: String): JSONObject {
+    /** Open-Meteo's /v1/forecast reply (asked in the owner's units) to a short summary; [away]: at a destination. */
+    fun weatherSummary(body: String, hours: Int, units: String, temp: String, away: Boolean = false): JSONObject {
         val o = JSONObject(body)
         val speedUnit = if (units == "mi") "mph" else "kmh"
         val out = JSONObject()
@@ -492,7 +567,7 @@ object CopilotTools {
             }
             out.put("hours", arr)
         }
-        out.put("where", "around the car")
+        out.put("where", if (away) "at the destination" else "around the car")
         return out
     }
 }
