@@ -3,6 +3,7 @@ package org.oceanlive.nova
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /** hardware.oceanlive.org's SuperNova endpoints used by the car screen (pairing). Blocking: call off the UI thread. */
 object BoxApi {
@@ -44,6 +45,18 @@ object BoxApi {
         val b = JSONObject().put("code", p.code).put("secret", p.secret)
         if (slot == null || slot < 0) b.put("refused", true) else b.put("slot", slot)
         call("/api/box/pair/finish", b)
+    }
+
+    private const val CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // no 0/O, 1/I
+
+    /**
+     * What this screen and the phone both show before the owner approves. Each works it out itself (the phone: the
+     * Ocean Live app's NovaCommands.checkCode) from the pairing [code] and the phone's public key ([phonePub], hex), so
+     * a key swapped on the way, or another phone using the code, gives another one. 60 bits: too many to find a match.
+     */
+    fun checkCode(code: String, phonePub: String): String {
+        val h = MessageDigest.getInstance("SHA-256").digest("nova-pair:$code:${phonePub.lowercase()}".toByteArray())
+        return h.take(12).map { CODE_CHARS[it.toInt() and 31] }.joinToString("").chunked(4).joinToString("-")
     }
 
     /** "novapair:<code>", what the phone scans. */
