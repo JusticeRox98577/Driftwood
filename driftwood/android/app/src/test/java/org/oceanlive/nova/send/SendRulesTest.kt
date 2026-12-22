@@ -247,20 +247,13 @@ class SendRulesTest {
             assertFalse(ServerSend.save(data.inputStream(), f, 100_001))   // cut short
             assertFalse(ServerSend.save(data.inputStream(), f, 99_999))    // more than the server listed
             assertFalse(ServerSend.save(ByteArray(0).inputStream(), f, 0))
+            // each piece is told as it is written, and "no room left" stops it
+            var told = 0L
+            assertTrue(ServerSend.save(data.inputStream(), f, 100_000) { told += it; true })
+            assertEquals(100_000L, told)
+            assertFalse(ServerSend.save(data.inputStream(), f, 100_000) { false })
+            assertTrue(f.length() < 100_000)
         } finally { f.delete() }
-    }
-
-    @Test fun onlyOldPartFilesAreLeftovers() {
-        val part = ".send-${SendToken.generate()}.part"; val now = 1_766_140_200_000L
-        assertTrue(ServerSendRules.leftover(part, now - ServerSendRules.LEFTOVER_MS - 1, now))
-        assertTrue(ServerSendRules.leftover(part, 0, now))
-        assertTrue(ServerSendRules.leftover(part, now + 86_400_000, now))   // from before the clock was set right
-        // still being written to
-        assertFalse(ServerSendRules.leftover(part, now, now))
-        assertFalse(ServerSendRules.leftover(part, now - 30_000, now))
-        // nothing else in Downloads
-        for (n in listOf("photo.jpg", ".send-x.part", "$part.jpg", "a$part", part.uppercase(), ".nomedia", ""))
-            assertFalse(n, ServerSendRules.leftover(n, 0, now))
     }
 
     @Test fun carSecretIsLongAndTheServerKnowsOnlyItsHash() {
@@ -324,7 +317,10 @@ class SendRulesTest {
         assertFalse(SendParts.leftover(n, now - SendParts.STALE_MS, now))
         assertTrue(SendParts.leftover(n, now - SendParts.STALE_MS - 1, now))
         assertTrue(SendParts.leftover(n, now + SendParts.STALE_MS + 1, now))
-        assertFalse(SendParts.leftover("holiday.part", 0, now)); assertFalse(SendParts.leftover(".send-x.jpg", 0, now))
+        assertTrue(SendParts.leftover(n, 0, now))
+        // nothing else in Downloads
+        for (other in listOf("photo.jpg", "holiday.part", ".send-x.jpg", ".send-x.part", "$n.jpg", "a$n", n.uppercase(), ".nomedia", ""))
+            assertFalse(other, SendParts.leftover(other, 0, now))
         val dir = java.nio.file.Files.createTempDirectory("parts").toFile()
         try {
             val old = java.io.File(dir, SendParts.name()).apply { writeText("x"); setLastModified(System.currentTimeMillis() - 3_600_000) }

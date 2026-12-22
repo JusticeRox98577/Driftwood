@@ -877,17 +877,22 @@ object NavSession {
         }
     }
 
-    /** Plans the phone trip again a little later, once there is a connection; after the last try it is given up. */
+    /**
+     * Plans the phone trip again a little later, once there is a connection; after the last try it is given up. Dropped
+     * when the owner switches "Trips from your phone" off meanwhile (Settings, Copilot).
+     */
     private fun planAgainLater(c: Context, ask: Ask.Phone, tried: Int) {
         phoneRetryJob?.cancel()
         phoneRetryJob = scope.launch {
             val wait = org.oceanlive.nova.nav.phone.PhoneTripRetry.waitMs(tried)
-            if (wait != null) do delay(wait) while (!org.oceanlive.nova.nav.phone.PhoneTripPoll.online(c))
+            fun off() = !org.oceanlive.nova.nav.phone.PhoneTripPoll.enabled(c)
+            if (wait != null) do delay(wait) while (!off() && !org.oceanlive.nova.nav.phone.PhoneTripPoll.online(c))
             synchronized(phoneLock) {
                 if (!kotlin.coroutines.coroutineContext.isActive || planningRef !== ask.ref) return@launch
-                if (wait != null) { planFixed(c, ask, tried + 1); return@launch }
+                if (wait != null && !off()) { planFixed(c, ask, tried + 1); return@launch }
                 dropPlanning(c); lastPlan = null
-                val line = "Couldn't plan the trip from your phone. Send it again."
+                val line = if (off()) "Trips from your phone are off, so that trip isn't started."
+                    else "Couldn't plan the trip from your phone. Send it again."
                 clearNoticeLater(line)
                 _ui.update {
                     when (it.phase) {

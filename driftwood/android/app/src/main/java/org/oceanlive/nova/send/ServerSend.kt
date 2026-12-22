@@ -36,17 +36,6 @@ object ServerSendRules {
     /** Pure: how long to wait after [fails] failed downloads of one file (15 s, 30 s, 1 min, 2 min), or null to give up. */
     fun retryWait(fails: Int): Long? = if (fails >= MAX_TRIES) null else 15_000L shl (fails - 1).coerceAtLeast(0)
 
-    /** A temporary file nobody has written to for this long is a leftover (a transfer gives up after 30 s without data). */
-    const val LEFTOVER_MS = 10 * 60_000L
-    private val PART = Regex("\\.send-[0-9a-f]{32}\\.part")
-
-    /**
-     * Pure: whether [name], last written at [modified], is a part file left by a transfer that was cut off (the car
-     * switched off, Driftwood killed or updated). Nothing else in Downloads is ever one. Both times on the wall clock; a
-     * time well ahead of [now] is from before the car's clock was set right.
-     */
-    fun leftover(name: String, modified: Long, now: Long): Boolean = PART.matches(name) && Math.abs(now - modified) > LEFTOVER_MS
-
     /** Pure: when a new slot's after-close time starts: not yet while the screen is [open], [now] when it already closed. */
     fun closedAtFor(open: Boolean, now: Long): Long? = if (open) null else now
 
@@ -184,16 +173,14 @@ object ServerSend {
     }
 
     /**
-     * The screen opened ([on]) or closed: polling follows (ServerSendRules.nextPoll). Opening it also clears leftovers of
-     * cut-off transfers, and tries files again that the car had given up on.
+     * The screen opened ([on]) or closed: polling follows (ServerSendRules.nextPoll). Opening it also tries files again
+     * that the car had given up on.
      */
     @Synchronized fun screen(context: Context, on: Boolean) {
         open = on
         if (!on) { if (poller != null) closedAt = clock(); return }
-        val app = context.applicationContext
-        thread(isDaemon = true, name = "send-to-car-clean") { runCatching { removeLeftovers(app) } }
         _trouble.value = ""
-        if (failed.isNotEmpty()) { failed.clear(); startPolling(app) }
+        if (failed.isNotEmpty()) { failed.clear(); startPolling(context) }
     }
 
     /** Starts looking for files (after a slot was made). The screen may have closed while the server was asked. */
@@ -209,13 +196,6 @@ object ServerSend {
                 Thread.sleep(wait)
             }
         }
-    }
-
-    /** Deletes part files of cut-off transfers, this mode's and the same-Wi-Fi one's (LocalSendServer). Blocking. */
-    private fun removeLeftovers(context: Context) {
-        val dirs = listOfNotNull(ReceivedFiles.dir(context), context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)).distinct()
-        val wall = System.currentTimeMillis()
-        for (d in dirs) d.listFiles()?.forEach { if (ServerSendRules.leftover(it.name, it.lastModified(), wall)) it.delete() }
     }
 
     /** Deletes a file on the server; true when it's gone (deleted now, or already). */
@@ -260,9 +240,19 @@ object ServerSend {
             val name = SendNames.sanitize(key.substringAfterLast('/'))
             val dir = ReceivedFiles.dir(context).apply { mkdirs() }
             // never fill the car: leave it on the server (for a day) until there is room
-            if (!SendSpace.fits(dir.usableSpace - SendSpace.promised, size)) { status = "Not enough free space on the car for $name"; continue }
-            val tmp = File(dir, ".send-${SendToken.generate()}.part")
-            val ok = try { request(secret, url) { d -> d.responseCode == 200 && save(d.inputStream, tmp, size) } } catch (_: Exception) { false }
+            // (what uploads on the same Wi-Fi still have to write counts too, and they count this file)
+            val room = SendSpace.hold(dir.usableSpace, size)
+            if (room == null) { status = "Not enough free space on the car for $name"; continue }
+            val tmp = File(dir, SendParts.name())
+            val ok = room.use { r ->
+                var unchecked = 0L
+                try { request(secret, url) { d -> d.responseCode == 200 && save(d.inputStream, tmp, size) { n ->
+                    r.wrote(n)
+                    unchecked += n
+                    if (unchecked < SendLimits.RECHECK_BYTES) true
+                    else { unchecked = 0; dir.usableSpace >= SendLimits.KEEP_FREE }
+                } } } catch (_: Exception) { false }
+            }
             val final = if (!ok) null else synchronized(LocalSendServer::class.java) {
                 File(dir, SendNames.unique(name) { File(dir, it).exists() }).takeIf { tmp.renameTo(it) }
             }
@@ -277,8 +267,11 @@ object ServerSend {
         }
     }
 
-    /** Writes [inp] to [to]; true only when exactly the [size] bytes the server listed arrived. */
-    internal fun save(inp: java.io.InputStream, to: File, size: Long): Boolean {
+    /**
+     * Writes [inp] to [to]; true only when exactly the [size] bytes the server listed arrived. [wrote] hears of every
+     * piece on the disk and stops it with false (the car is running out of room).
+     */
+    internal fun save(inp: java.io.InputStream, to: File, size: Long, wrote: (Long) -> Boolean = { true }): Boolean {
         var total = 0L
         inp.use { to.outputStream().use { out ->
             val buf = ByteArray(64 * 1024); var n: Int
@@ -286,6 +279,7 @@ object ServerSend {
                 total += n
                 if (total > size) return false
                 out.write(buf, 0, n)
+                if (!wrote(n.toLong())) return false
             }
         } }
         return total > 0 && total == size

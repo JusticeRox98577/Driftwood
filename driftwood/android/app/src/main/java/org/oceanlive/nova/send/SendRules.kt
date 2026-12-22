@@ -115,16 +115,16 @@ class SendSlots(private val total: Int = SendLimits.MAX_OPEN, private val perAdd
     }
 }
 
-/** Room for files on the car. Uploads run side by side, so what each still has to write is counted ([hold]). */
+/** Room for files on the car. Transfers run side by side, so what each still has to write is counted ([hold]). */
 object SendSpace {
     /** Pure: whether a file of [incoming] bytes fits in [usable] bytes and still leaves [keepFree] free (SendLimits.KEEP_FREE). */
     fun fits(usable: Long, incoming: Long, keepFree: Long = SendLimits.KEEP_FREE): Boolean =
         usable >= 0 && incoming >= 0 && keepFree >= 0 && usable - keepFree >= incoming
 
-    /** Bytes that running uploads still have to write. */
+    /** Bytes that running transfers still have to write. */
     @get:Synchronized var promised = 0L; private set
 
-    /** Keeps room for an upload of [bytes] beside the ones still running; null when it doesn't fit. Close it when done. */
+    /** Keeps room for a transfer of [bytes] beside the ones still running; null when it doesn't fit. Close it when done. */
     @Synchronized fun hold(usable: Long, bytes: Long, keepFree: Long = SendLimits.KEEP_FREE): Hold? {
         if (!fits(usable - promised, bytes, keepFree)) return null
         promised += bytes
@@ -136,7 +136,7 @@ object SendSpace {
         h.left -= n; promised -= n
     }
 
-    /** One upload's room. */
+    /** One transfer's room. */
     class Hold internal constructor(internal var left: Long) : AutoCloseable {
         /** [n] bytes are on the disk now: the free space counts them from here on. */
         fun wrote(n: Long) = give(this, n)
@@ -154,9 +154,12 @@ object SendParts {
 
     fun name(): String = ".send-${SendToken.generate()}.part"
 
+    /** [name]s only: nothing else in Downloads is ever one. */
+    private val PART = Regex("\\.send-[0-9a-f]{32}\\.part")
+
     /** Pure: whether the file [name], last written at [modified], is a leftover at [now] (wall clock, set either way since). */
     fun leftover(name: String, modified: Long, now: Long): Boolean =
-        name.startsWith(".send-") && name.endsWith(".part") && kotlin.math.abs(now - modified) > STALE_MS
+        PART.matches(name) && kotlin.math.abs(now - modified) > STALE_MS
 
     /** Deletes the leftovers in [dir]. Blocking. */
     fun clean(dir: java.io.File, now: Long = System.currentTimeMillis()) {
