@@ -43,6 +43,14 @@ class RouteParseTest {
         assertEquals(2, o.getJSONArray("locations").length())
     }
 
+    @Test fun thePublicRoutersGetBothEndsToAbout11Metres() {
+        val from = LatLon(41.123456, -87.654321); val to = LatLon(42.987654, -85.123449)
+        val l = JSONObject(RouteParse.valhallaRequest(from, to)).getJSONArray("locations")
+        assertEquals(41.1235, l.getJSONObject(0).getDouble("lat"), 1e-9); assertEquals(-87.6543, l.getJSONObject(0).getDouble("lon"), 1e-9)
+        assertEquals(42.9877, l.getJSONObject(1).getDouble("lat"), 1e-9); assertEquals(-85.1234, l.getJSONObject(1).getDouble("lon"), 1e-9)
+        assertTrue(RouteParse.osrmPath(from, to).startsWith("/route/v1/driving/-87.654300,41.123500;-85.123400,42.987700?"))
+    }
+
     @Test fun osrmReply() {
         val pts = listOf(LatLon(45.0, 5.0), LatLon(45.0, 5.01), LatLon(45.0, 5.03))
         val body = JSONObject("""{"code":"Ok","routes":[{"distance":2360.0,"duration":120.0,

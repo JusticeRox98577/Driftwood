@@ -26,6 +26,7 @@ import org.oceanlive.nova.car.TripLog
 import org.oceanlive.nova.charge.LatLon
 import org.oceanlive.nova.cluster.ClusterConfig
 import org.oceanlive.nova.cluster.Units
+import org.oceanlive.nova.nav.energy.TripEnergy
 import org.oceanlive.nova.obd.Battery
 import org.oceanlive.nova.obd.Obd
 import java.io.File
@@ -200,7 +201,8 @@ object RoutePlanner : RoutePlannerApi {
             ?: throw RouteException("No GPS position yet. Try again in a moment.", "no_location")
         val notes = ArrayList<String>()
         val signals = Hub.signals.value
-        val soc = startSocOverride ?: signals[CarKeys.SOC] ?: Obd.state.value.snapshot.soc
+        // a reading that can't be one (0 from a dead read) is skipped, as in Navigate (TripEnergy.validSoc)
+        val soc = startSocOverride ?: TripEnergy.validSoc(signals[CarKeys.SOC]) ?: TripEnergy.validSoc(Obd.state.value.snapshot.soc)
             ?: 80.0.also { notes.add("Battery level unknown: planned from 80 %.") }
         val carC = signals[CarKeys.OUTSIDE_C]?.takeIf { it.isFinite() && it in -50.0..60.0 }
         // no forecast and no sensor (this car reads none): a cautious seasonal value, never a neutral 18 °C
