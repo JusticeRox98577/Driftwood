@@ -10,17 +10,35 @@
 #include <zephyr/kernel.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/reboot.h>
-#include <modem/nrf_modem_lib.h>
+#include <zephyr/task_wdt/task_wdt.h>
 #include <string.h>
 
 #include "nova_nrf.h"
 
 #define NB_BOOT_ENTER 0x50
 #define TARGET_NRF 3
+#define SUP_FRESH_S 150u /* two missed one-minute reports of a sleeping supervisor */
+#define P_SLEEP 0        /* NOVA_P_SLEEP, fw/lib/power: the compute module has no power */
+#define STATUS_MS 2000u
 
 struct nova_state nova;
 uint8_t nova_uid[12];
 struct nlink to_smarc, to_sup;
+
+uint32_t nova_up_s(void)
+{
+	return (uint32_t)(k_uptime_get() / 1000);
+}
+
+bool nova_sup_fresh(void)
+{
+	return nova.sup_seen && nova_up_s() - nova.sup_s < SUP_FRESH_S;
+}
+
+bool nova_ignition(void)
+{
+	return nova_sup_fresh() && nova.ignition;
+}
 
 static void from_smarc(void *ctx, uint8_t type, uint8_t seq, const uint8_t *p, size_t len)
 {
@@ -58,22 +76,30 @@ static void from_smarc(void *ctx, uint8_t type, uint8_t seq, const uint8_t *p, s
 static void from_sup(void *ctx, uint8_t type, uint8_t seq, const uint8_t *p, size_t len)
 {
 	struct nl_status s;
+	bool ign;
 
 	ARG_UNUSED(ctx);
 	ARG_UNUSED(seq);
-	nova.sup_seen = true;
 	switch (type) {
 	case NL_STATUS:
 		if (nl_status_parse(p, len, &s)) {
 			nova.power_state = s.power_state;
 			nova.v12_mv = s.v12_mv;
+			nova.sup_s = nova_up_s();
+			nova.sup_seen = true;
 		}
 		break;
 	case NL_VEHICLE:
 		if (len >= 4) {
 			nova.gear = p[0];
 			nova.speed_centikmh = (uint16_t)(p[1] | (p[2] << 8));
+			ign = nova_ignition();
 			nova.ignition = p[3] != 0;
+			nova.sup_s = nova_up_s();
+			nova.sup_seen = true;
+			if (nova_ignition() != ign) {
+				cloud_wake();
+			}
 		}
 		break;
 	case NL_TX_RESULT:
@@ -90,7 +116,7 @@ static void send_status(void)
 		.fw_version = CONFIG_NOVA_FW_VERSION,
 		.lte = nova.lte,
 		.rsrp_dbm = nova.rsrp_dbm,
-		.gnss_fix = nova.fix,
+		.gnss_fix = gnss_fix(),
 		.lat_e7 = nova.lat_e7,
 		.lon_e7 = nova.lon_e7,
 		.time = nova_time(),
@@ -108,8 +134,13 @@ static void send_status(void)
 
 int main(void)
 {
+	const struct device *const wdt_dev = DEVICE_DT_GET(DT_ALIAS(watchdog0));
 	uint32_t last_status = 0;
+	int wdt = -1;
 
+	if (device_is_ready(wdt_dev) && task_wdt_init(wdt_dev) == 0) {
+		wdt = task_wdt_add(60000u, NULL, NULL);
+	}
 	memset(nova_uid, 0, sizeof(nova_uid));
 	(void)hwinfo_get_device_id(nova_uid, sizeof(nova_uid)); /* FICR DEVICEID, as the bootloader reports */
 	(void)settings_subsys_init();
@@ -117,19 +148,26 @@ int main(void)
 	link_init(&to_smarc, DEVICE_DT_GET(DT_ALIAS(smarc_uart)), from_smarc);
 	link_init(&to_sup, DEVICE_DT_GET(DT_ALIAS(sup_uart)), from_sup);
 
-	if (nrf_modem_lib_init() == 0) {
-		(void)lte_start();
-		(void)gnss_start();
-		cloud_start();
-	}
+	cloud_start(); /* and the modem */
 
 	for (;;) {
-		link_poll(&to_smarc);
+		uint32_t age;
+		bool host_off;
+
+		if (wdt >= 0) {
+			(void)task_wdt_feed(wdt);
+		}
 		link_poll(&to_sup);
-		if ((uint32_t)(k_uptime_get_32() - last_status) >= 2000) {
+		link_poll(&to_smarc);
+		/* the supervisor says so itself; if it says nothing, the link stays open */
+		host_off = nova_sup_fresh() && nova.power_state == P_SLEEP;
+		link_suspend(&to_smarc, host_off);
+		age = k_uptime_get_32() - last_status;
+		if (!host_off && age >= STATUS_MS) {
 			last_status = k_uptime_get_32();
 			send_status();
+			age = 0;
 		}
-		k_msleep(5);
+		(void)k_sem_take(&link_rx, host_off ? K_SECONDS(30) : K_MSEC(STATUS_MS - age));
 	}
 }

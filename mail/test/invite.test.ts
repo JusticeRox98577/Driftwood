@@ -270,10 +270,54 @@ describe("tester invitations", () => {
     expect(await count("SELECT count AS n FROM counters WHERE key LIKE 'list:sent:%'")).toBe(1);
   });
 
-  it("keeps nothing when Resend fails, and defers when Resend's own quota is used up", async () => {
-    const down = fakeResend(() => Response.json({ name: "application_error", message: "Down" }, { status: 500 }));
-    const out = (await (await inviteAt(envWith(down.fn), ["a@example.com"], Date.now())).json()) as InviteResult;
-    expect(out).toEqual({ invited: 0, skipped: 0, deferred: [], failed: [{ email: "a@example.com", error: "Resend didn't send it: Down" }] });
+  it("treats a lost answer as sent: same request once more, then the links stay and nobody is invited twice", async () => {
+    const now = Date.now();
+    const lost = fakeResend(() => {
+      throw new Error("connection reset");
+    });
+    const out = (await (await inviteAt(envWith(lost.fn), ["a@example.com"], now)).json()) as InviteResult;
+    expect(out.invited).toBe(0);
+    expect(out.failed).toEqual([{ email: "a@example.com", error: expect.stringContaining("may have been sent") }]);
+    expect(lost.calls).toHaveLength(2);
+    expect(lost.calls[1].headers["Idempotency-Key"]).toBe(lost.calls[0].headers["Idempotency-Key"]);
+    expect(lost.calls[1].body).toEqual(lost.calls[0].body);
+    expect(await count("SELECT COUNT(*) AS n FROM list_subscribers WHERE email = 'a@example.com'")).toBe(1);
+    const again = fakeResend();
+    expect(await (await inviteAt(envWith(again.fn), ["a@example.com"], now)).json()).toMatchObject({ invited: 0, skipped: 1 });
+    expect(again.fn).not.toHaveBeenCalled();
+    expect(await count("SELECT count AS n FROM counters WHERE key LIKE 'list:sent:%'")).toBe(1);
+
+    // The second try answers: invited as usual.
+    const flaky = fakeResend((_c, n) => (n === 1 ? Response.json({ message: "Down" }, { status: 503 }) : undefined));
+    expect(await (await inviteAt(envWith(flaky.fn), ["b@example.com"], now)).json()).toEqual({ invited: 1, skipped: 0, deferred: [], failed: [] });
+  });
+
+  it("treats an unclear first try as sent when the second only says busy or over the limit", async () => {
+    const now = Date.now();
+    for (const [email, status, name] of [["a@example.com", 409, "concurrent_idempotent_requests"], ["b@example.com", 429, "rate_limit_exceeded"]] as const) {
+      const r = fakeResend((_c, n) => {
+        if (n === 1) throw new Error("connection reset");
+        return Response.json({ name, message: "Later" }, { status });
+      });
+      expect(await (await inviteAt(envWith(r.fn), [email], now)).json()).toEqual({
+        invited: 0,
+        skipped: 0,
+        deferred: [],
+        failed: [{ email, error: expect.stringContaining("may have been sent") }],
+      });
+      // The link in the email that may have gone out works, and nobody is invited twice.
+      expect(await env.DB.prepare("SELECT confirm_hash FROM list_subscribers WHERE email = ?1").bind(email).first()).toEqual({
+        confirm_hash: await sha256hex(/#t=([\w-]+)/.exec(r.calls[0].body[0].text)![1]),
+      });
+      expect(await (await inviteAt(envWith(fakeResend().fn), [email], now)).json()).toMatchObject({ invited: 0, skipped: 1 });
+    }
+    // Refused for what is in it: the first try can't have been taken either.
+    const refused = fakeResend((_c, n) => Response.json({ message: "Down" }, { status: n === 1 ? 503 : 422 }));
+    expect(await (await inviteAt(envWith(refused.fn), ["c@example.com"], now)).json()).toMatchObject({ failed: [{ error: "Resend didn't send it: Down" }] });
+    expect(await count("SELECT COUNT(*) AS n FROM list_subscribers WHERE email = 'c@example.com'")).toBe(0);
+  });
+
+  it("defers when Resend's own quota is used up, keeping nothing", async () => {
     const quota = fakeResend(() => Response.json({ name: "daily_quota_exceeded", message: "Quota" }, { status: 429 }));
     const out2 = (await (await inviteAt(envWith(quota.fn), ["a@example.com", "b@example.com"], Date.now())).json()) as InviteResult;
     expect(out2).toEqual({ invited: 0, skipped: 0, deferred: ["a@example.com", "b@example.com"], failed: [] });

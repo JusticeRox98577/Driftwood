@@ -1116,8 +1116,9 @@ object Policy {
     /** The next thing to install now, or null. Video card first, then the supervisor, then the app. */
     fun next(ready: Set<String>, s: NovaState, nrf: NovaState = NovaState()): String? {
         if (!s.linkUp) return null
-        // a supervisor with no working firmware (an update cut short): only its bootloader answers, so no gear ever comes,
-        // and the car already shows the factory picture. Never with a gear that is known.
+        // The supervisor waits in its bootloader without working firmware (an update was cut off): only the bootloader
+        // answers, so no gear ever comes, and Park can't be waited for. It holds the factory picture and CAN transmit
+        // off, whatever the car does. Never with a gear that is known, nor once its firmware answers (a status).
         val empty = s.vehicle == null && s.status == null && s.bootHello?.let { !it.firmwareValid && !it.developerFirmware } == true
         if (empty && "supervisor" in ready) return "supervisor"
         val parked = s.vehicle?.gear == Gear.P

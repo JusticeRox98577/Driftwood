@@ -19,6 +19,10 @@
 #define NC_MAX_PHONES 4
 #define NC_MAX_AGE_S 300u    /* a command is good for at most 5 minutes */
 #define NC_CLOCK_SLACK_S 60u /* phone clock ahead of the network clock */
+/* The phone apps' counters: the larger of the last one + 1 and 4 a second since NC_COUNTER_T0. A counter
+ * far above both is refused: one paired phone could otherwise use up the numbers of all the others. */
+#define NC_COUNTER_T0 1700000000u
+#define NC_COUNTER_STEP 1000u
 
 enum nc_action {
 	NC_LOCK = 1,
@@ -36,8 +40,9 @@ enum nc_err {
 	NC_E_ACTION,   /* unknown action */
 	NC_E_SIG,      /* not signed by a paired phone */
 	NC_E_REPLAY,   /* counter not above the last one */
-	NC_E_EXPIRED,  /* too old, not yet valid, or valid for too long */
+	NC_E_EXPIRED,  /* too old, not yet valid, valid for too long, or a counter from far in the future */
 	NC_E_NO_TIME,  /* no network time yet: can't judge freshness */
+	NC_E_STORAGE,  /* the counter couldn't be saved (said by the firmware, not nc_check) */
 };
 
 /* layout: magic u32 | version u8 | action u8 | arg u16 | uid[12] | counter u32 | issued u32 (Unix s)
@@ -66,7 +71,9 @@ int nc_check(struct nc_state *st, const uint8_t *p, size_t len, const uint8_t ui
 
 /* pairing (from the compute module only): returns the slot, or -1 when all are taken */
 int nc_pair(struct nc_state *st, const uint8_t pub[32]);
-void nc_unpair_all(struct nc_state *st);
+/* now as in nc_check: a stored counter that is too high (nothing would be accepted any more) comes down to
+ * the highest one a phone can have used by now. The caller saves the phones and the counter. */
+void nc_unpair_all(struct nc_state *st, uint32_t now);
 
 const char *nc_err_text(int e);
 

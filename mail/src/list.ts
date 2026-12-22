@@ -12,7 +12,7 @@
  */
 import { type Env, type Session, num } from "./env";
 import { bump, current } from "./limits";
-import { type Email, campaignEmail, confirmEmail, inviteEmail, listLang } from "./list-email";
+import { type Email, type ListLang, campaignEmail, confirmEmail, inviteEmail, listLang } from "./list-email";
 import { fail, isValidAddress, json, newId, oneLine, randomToken, sha256hex } from "./util";
 
 export const CONSENT_VERSION = "site-v1";
@@ -38,6 +38,9 @@ const RESEND_DOWN_KEY = "list:resend-down";
 const DEFAULT_PER_DAY = 60;
 const DEFAULT_CONFIRMS_PER_DAY = 20;
 const UA = "ocean-live-mail";
+/** Longest wait for Resend's answer. A batch that times out is retried under its Idempotency-Key. */
+const RESEND_TIMEOUT_MS = 15_000;
+const RESEND_BATCH_TIMEOUT_MS = 30_000;
 
 const OK = () => json({ ok: true });
 const CONFIRM_FAILED = "We couldn't send the confirmation email. Try again in a few minutes.";
@@ -111,6 +114,7 @@ async function resend(env: Env, path: string, body: unknown, headers: Record<str
         ...headers,
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(path === "/emails/batch" ? RESEND_BATCH_TIMEOUT_MS : RESEND_TIMEOUT_MS),
     });
     const out = (await res.json().catch(() => ({}))) as { name?: string; message?: string };
     if (!res.ok) return { ok: false, status: res.status, name: String(out.name ?? ""), message: oneLine(out.message ?? res.statusText, 300) };
@@ -135,8 +139,12 @@ function message(env: Env, to: string, email: Email, headers?: Record<string, st
 
 // ---------- Public ----------
 
-/** POST /api/list/subscribe */
-export async function subscribe(req: Request, env: Env, now = Date.now()): Promise<Response> {
+/**
+ * POST /api/list/subscribe. The answer comes right after the checks that are the same for every address; looking the
+ * address up and emailing it go on in the background (ctx.waitUntil), so the time to answer says nothing about who is
+ * on the list. If that email fails, the next sign-ups get the error (RESEND_DOWN_KEY).
+ */
+export async function subscribe(req: Request, env: Env, now = Date.now(), ctx?: Pick<ExecutionContext, "waitUntil">): Promise<Response> {
   const body = await readJson(req);
   if (!body) return fail(400, "Enter your email address.");
   // Honeypot: people never see this field; bots fill it in. Pretend it worked.
@@ -170,54 +178,84 @@ export async function subscribe(req: Request, env: Env, now = Date.now()): Promi
   // Resend failed a moment ago: answer every address the same way until it has had time to recover.
   if (await current(env.DB, RESEND_DOWN_KEY, now)) return fail(502, CONFIRM_FAILED);
 
-  const row = await env.DB.prepare(
-    "SELECT id, status, confirm_sent_at, confirm_sends FROM list_subscribers WHERE email = ?1",
-  )
-    .bind(email)
-    .first<{ id: string; status: string; confirm_sent_at: number | null; confirm_sends: number }>();
+  const work = sendConfirmation(env, email, lang, now).catch((e) => console.error("list sign-up failed", e instanceof Error ? e.message : e));
+  if (ctx) ctx.waitUntil(work);
+  else await work;
+  return OK();
+}
 
-  // Already on the list: send nothing, answer the same.
-  if (row?.status === "confirmed") return OK();
-  // Pending and asked again: resend only now and then, and answer the same either way.
-  if (row && ((row.confirm_sent_at ?? 0) > now - RESEND_EVERY_MS || row.confirm_sends >= MAX_CONFIRM_SENDS)) return OK();
+interface PendingRow {
+  id: string;
+  status: string;
+  lang: string;
+  source: string;
+  consent: string;
+  confirm_hash: string | null;
+  confirm_expires: number | null;
+  confirm_sent_at: number | null;
+  confirm_sends: number;
+  created_at: number;
+}
+
+/**
+ * Sends the confirmation email for a sign-up, unless the address is confirmed or was emailed a moment ago. The new
+ * link's hash is stored before the email goes out (a link always works, and a second request at the same moment sends
+ * nothing), and taken back when Resend refuses.
+ */
+async function sendConfirmation(env: Env, email: string, lang: ListLang, now: number): Promise<void> {
+  const row = await env.DB.prepare("SELECT * FROM list_subscribers WHERE email = ?1").bind(email).first<PendingRow>();
+  if (row?.status === "confirmed") return;
 
   const token = randomToken(32);
   const hash = await sha256hex(token);
-  let id: string;
+  let expires = now + CONFIRM_MS;
+  let undo: D1PreparedStatement;
   if (row) {
-    id = row.id;
+    // Repeats don't extend how long an unconfirmed address is kept: the 7 days run from the first sign-up. They start
+    // again when this is the person's first own sign-up (after a tester invitation) or the old one already lapsed.
+    const created = row.source !== "site" || row.created_at + CONFIRM_MS <= now ? now : row.created_at;
+    expires = created + CONFIRM_MS;
+    // Pending and asked again: only now and then. Conditional, so of two requests at once only one sends.
+    const claim = await env.DB.prepare(
+      `UPDATE list_subscribers SET confirm_hash = ?2, confirm_expires = ?3, confirm_sent_at = ?4,
+         confirm_sends = confirm_sends + 1, lang = ?5, source = 'site', consent = ?6, created_at = ?7
+       WHERE id = ?1 AND status = 'pending' AND COALESCE(confirm_sent_at, 0) <= ?8 AND confirm_sends < ?9`,
+    )
+      .bind(row.id, hash, expires, now, lang, CONSENT_VERSION, created, now - RESEND_EVERY_MS, MAX_CONFIRM_SENDS)
+      .run();
+    if (!claim.meta.changes) return;
+    undo = env.DB.prepare(
+      `UPDATE list_subscribers SET confirm_hash = ?3, confirm_expires = ?4, confirm_sent_at = ?5, confirm_sends = ?6,
+         lang = ?7, source = ?8, consent = ?9, created_at = ?10
+       WHERE id = ?1 AND confirm_hash = ?2 AND status = 'pending'`,
+    ).bind(row.id, hash, row.confirm_hash, row.confirm_expires, row.confirm_sent_at, row.confirm_sends, row.lang, row.source, row.consent, row.created_at);
   } else {
-    id = newId(now);
+    const id = newId(now);
     const ins = await env.DB.prepare(
       `INSERT INTO list_subscribers (id, email, lang, status, source, consent, confirm_hash, confirm_expires, confirm_sent_at,
          confirm_sends, unsub_token, created_at)
-       VALUES (?1, ?2, ?3, 'pending', 'site', ?4, NULL, NULL, NULL, 0, ?5, ?6)
+       VALUES (?1, ?2, ?3, 'pending', 'site', ?4, ?5, ?6, ?7, 1, ?8, ?7)
        ON CONFLICT(email) DO NOTHING`,
     )
-      .bind(id, email, lang, CONSENT_VERSION, randomToken(32), now)
+      .bind(id, email, lang, CONSENT_VERSION, hash, expires, now, randomToken(32))
       .run();
     // Someone else added it at the same moment: that request sends the email.
-    if (!ins.meta.changes) return OK();
+    if (!ins.meta.changes) return;
+    undo = env.DB.prepare("DELETE FROM list_subscribers WHERE id = ?1 AND confirm_hash = ?2 AND status = 'pending'").bind(id, hash);
   }
 
   const link = `${site(env)}/list/confirm#t=${token}`;
-  const sent = await resend(env, "/emails", message(env, email, confirmEmail(lang, link, site(env))));
+  const sent = await resend(env, "/emails", message(env, email, confirmEmail(lang, link, site(env), expires)));
   if (!sent.ok) {
-    if (!row) await env.DB.prepare("DELETE FROM list_subscribers WHERE id = ?1 AND confirm_sends = 0").bind(id).run();
     console.error("list confirm send failed", sent.status, sent.name, sent.message);
-    await bump(env.DB, RESEND_DOWN_KEY, RESEND_DOWN_MS, now);
-    return fail(502, CONFIRM_FAILED);
+    // A refusal of this one address (400, 422) says nothing about the next one.
+    if (sent.status !== 400 && sent.status !== 422) await bump(env.DB, RESEND_DOWN_KEY, RESEND_DOWN_MS, now);
+    // No answer, or a server error after Resend took it: the email may be on its way, so its link keeps working.
+    if (sent.status && sent.status < 500) await undo.run();
+    return;
   }
-  await env.DB.prepare(
-    `UPDATE list_subscribers SET confirm_hash = ?2, confirm_expires = ?3, confirm_sent_at = ?4,
-       confirm_sends = confirm_sends + 1, lang = ?5
-     WHERE id = ?1 AND status = 'pending'`,
-  )
-    .bind(id, hash, now + CONFIRM_MS, now, lang)
-    .run();
   const untilMidnight = utcDay(now).untilMidnight;
   await Promise.all([bump(env.DB, confirmsKey(now), untilMidnight, now), bump(env.DB, sentKey(now), untilMidnight, now)]);
-  return OK();
 }
 
 /** POST /api/list/confirm */
@@ -349,8 +387,9 @@ export async function listSubscribers(url: URL, env: Env): Promise<Response> {
     where.push(`status = ?${args.length}`);
   }
   if (q) {
-    args.push(`%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
-    where.push(`email LIKE ?${args.length} ESCAPE '\\'`);
+    // Both lowercase already. instr, not LIKE: D1 refuses LIKE patterns over 50 bytes.
+    args.push(q);
+    where.push(`instr(email, ?${args.length}) > 0`);
   }
   if (/^[0-9a-z]{19}$/.test(cursor)) {
     args.push(cursor);
@@ -447,26 +486,53 @@ export async function sendTest(req: Request, env: Env, session: Session, now = D
   return json({ ok: true, to: session.mailbox });
 }
 
-/** POST /api/list/campaigns { subject, text }: queue every confirmed subscriber, then send the first chunk. */
+/**
+ * POST /api/list/campaigns { subject, text, key? }: queue every confirmed subscriber, then send the first chunk.
+ * `key` is one random id per composed email from the page: the same key again (a retry after a lost answer) goes on
+ * with the campaign that is already there instead of queuing a second one.
+ */
 export async function createCampaign(req: Request, env: Env, session: Session, now = Date.now()): Promise<Response> {
   if (!sendingReady(env)) return fail(503, "Sending isn't set up yet: the RESEND_API_KEY secret is missing.");
-  const c = readCampaign(await readJson(req));
+  const body = await readJson(req);
+  const c = readCampaign(body);
   if (c instanceof Response) return c;
+  const key = /^[\w-]{16,64}$/.test(String(body?.key ?? "")) ? String(body?.key) : null;
+  const existing = async () =>
+    key ? env.DB.prepare("SELECT id FROM list_campaigns WHERE client_key = ?1").bind(key).first<{ id: string }>() : null;
+  const before = await existing();
+  if (before) return firstChunk(env, before.id, now);
+  // Rendered once before anything is queued: an email that can't be rendered must not leave a campaign behind.
+  campaignRenderer(env, c.subject, c.text);
   const id = newId(now);
   const out = await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO list_campaigns (id, subject, body_text, created_by, created_at, status, total, sent, failed)
-       SELECT ?1, ?2, ?3, ?4, ?5, 'sending', COUNT(*), 0, 0 FROM list_subscribers WHERE status = 'confirmed'
-       HAVING COUNT(*) > 0`,
-    ).bind(id, c.subject, c.text, session.mailbox, now),
+      `INSERT INTO list_campaigns (id, subject, body_text, created_by, created_at, status, total, sent, failed, client_key)
+       SELECT ?1, ?2, ?3, ?4, ?5, 'sending', COUNT(*), 0, 0, ?6 FROM list_subscribers WHERE status = 'confirmed'
+       HAVING COUNT(*) > 0
+       ON CONFLICT DO NOTHING`,
+    ).bind(id, c.subject, c.text, session.mailbox, now, key),
     env.DB.prepare(
       `INSERT INTO list_deliveries (campaign_id, subscriber_id, status)
        SELECT ?1, s.id, 'queued' FROM list_subscribers s
        WHERE s.status = 'confirmed' AND EXISTS (SELECT 1 FROM list_campaigns WHERE id = ?1)`,
     ).bind(id),
   ]);
-  if (!out[0].meta.changes) return fail(400, "Nobody has confirmed a subscription yet.");
-  return sendChunk(env, id, now);
+  if (!out[0].meta.changes) {
+    // The same key arrived twice at once: the other request made the campaign.
+    const other = await existing();
+    return other ? firstChunk(env, other.id, now) : fail(400, "Nobody has confirmed a subscription yet.");
+  }
+  return firstChunk(env, id, now);
+}
+
+/** The campaign exists from here on, so a failure while sending answers its state (paused), never a bare error. */
+async function firstChunk(env: Env, id: string, now: number): Promise<Response> {
+  try {
+    return await sendChunk(env, id, now);
+  } catch (e) {
+    console.error("list campaign interrupted", id, e instanceof Error ? e.message : e);
+    return campaignState(env, id, { paused: true, message: "Sending was interrupted. Continue sending from the list below." });
+  }
 }
 
 /** POST /api/list/campaigns/:id/continue */
@@ -484,9 +550,9 @@ async function campaignState(env: Env, id: string, extra: Record<string, unknown
 
 /**
  * Sends the next chunk of queued deliveries in one Resend batch call. A delivery is marked sent only after
- * Resend accepts it. The Idempotency-Key is derived from the campaign and the exact recipients, so if this
- * request is retried after Resend already took the chunk (timeout, crash before the database update), Resend
- * answers from its cache instead of sending again.
+ * Resend accepts it. The chunk is written down first (list_deliveries.batch) and the Idempotency-Key is made from it:
+ * if the outcome of a chunk is unknown (timeout, crash before the database update), the next try sends that same chunk
+ * to the same people under the same key, and Resend answers from its cache instead of sending again.
  * The answer is always the campaign's state; `paused` (with a message) means stop for now and continue later.
  */
 async function sendChunk(env: Env, id: string, now: number): Promise<Response> {
@@ -506,36 +572,53 @@ async function sendChunk(env: Env, id: string, now: number): Promise<Response> {
   const size = Math.min(num(env.LIST_BATCH, 50), RESEND_BATCH_MAX, bySize, room);
   if (size <= 0) return campaignState(env, id, { limitReached: true, paused: true, message: "Daily limit reached; continue tomorrow." });
 
+  // A chunk whose outcome is unknown goes first, as it was; otherwise the next queued people become a new one.
+  const unfinished = () =>
+    env.DB.prepare("SELECT batch FROM list_deliveries WHERE campaign_id = ?1 AND status = 'queued' AND batch IS NOT NULL ORDER BY batch LIMIT 1")
+      .bind(id)
+      .first<{ batch: string }>();
+  let chunk = (await unfinished())?.batch;
+  if (!chunk) {
+    chunk = newId(now);
+    await env.DB.prepare(
+      `UPDATE list_deliveries SET batch = ?2 WHERE campaign_id = ?1 AND status = 'queued' AND batch IS NULL AND subscriber_id IN
+         (SELECT subscriber_id FROM list_deliveries WHERE campaign_id = ?1 AND status = 'queued' AND batch IS NULL ORDER BY subscriber_id LIMIT ?3)`,
+    )
+      .bind(id, chunk, size)
+      .run();
+  }
   const { results: rows } = await env.DB.prepare(
     `SELECT d.subscriber_id AS id, s.email, s.unsub_token FROM list_deliveries d
      JOIN list_subscribers s ON s.id = d.subscriber_id
-     WHERE d.campaign_id = ?1 AND d.status = 'queued' ORDER BY d.subscriber_id LIMIT ?2`,
+     WHERE d.campaign_id = ?1 AND d.status = 'queued' AND d.batch = ?2 ORDER BY d.subscriber_id`,
   )
-    .bind(id, size)
+    .bind(id, chunk)
     .all<{ id: string; email: string; unsub_token: string }>();
 
-  if (!rows.length) {
-    await env.DB.prepare("UPDATE list_campaigns SET status = 'done', total = sent + failed WHERE id = ?1").bind(id).run();
-    return campaignState(env, id);
-  }
+  if (!rows.length) return finishIfDone(env, id);
 
   const batch = rows.map((r) => renderer.render(r.email, r.unsub_token));
-  const key = `list-${id}-${(await sha256hex(rows.map((r) => r.id).join(","))).slice(0, 40)}`;
-  const res = await resend(env, "/emails/batch", batch, { "Idempotency-Key": key, "x-batch-validation": "permissive" });
+  const res = await resend(env, "/emails/batch", batch, { "Idempotency-Key": `list-${id}-${chunk}`, "x-batch-validation": "permissive" });
 
   if (!res.ok) {
-    // Nothing is recorded on any failure: continuing retries the same chunk with the same key.
+    // Nobody is marked sent on any failure: continuing retries the same chunk with the same key.
     console.error("list batch failed", id, res.status, res.name, res.message);
+    if (res.status === 400 || res.status === 422) {
+      // Refused for what is in it, so no earlier try of it was sent either: these people can go into a new chunk (new
+      // size, new settings, new key). A 429 says nothing about an earlier try that got no answer, so it keeps the key.
+      await env.DB.prepare("UPDATE list_deliveries SET batch = NULL WHERE campaign_id = ?1 AND batch = ?2 AND status = 'queued'").bind(id, chunk).run();
+    }
     if (res.status === 429) {
       return campaignState(env, id, { limitReached: true, paused: true, message: `Resend's sending limit was reached (${res.message}). Continue later.` });
     }
     if (res.status === 409 && res.name === "invalid_idempotent_request") {
-      // Same key, different body: a setting in the email (sender, footer, site) changed since this part was
-      // first tried. Resend keeps the old request for 24 hours; sending under a new key could reach people twice.
+      // Same key, different body: a setting in the email (sender, footer, site) changed since this part was first
+      // tried, or someone in it left the list. Resend keeps the old request for 24 hours; sending under a new key
+      // could reach people twice.
       return campaignState(env, id, {
         paused: true,
         message:
-          "The email's settings changed since this part was first tried, so Resend won't take it yet. Undo the change, or continue after 24 hours.",
+          "The email's settings changed, or someone left the list, since this part was first tried, so Resend won't take it yet. Undo a changed setting, or continue after 24 hours.",
       });
     }
     if (res.status === 409) {
@@ -683,6 +766,7 @@ export async function invite(req: Request, env: Env, now = Date.now()): Promise<
   const deferred = fresh.slice(room);
   const failed: { email: string; error: string }[] = [];
   let invited = 0;
+  let maybe = 0;
   const todo = fresh.slice(0, room);
 
   for (let start = 0; start < todo.length; start += RESEND_BATCH_MAX) {
@@ -708,18 +792,32 @@ export async function invite(req: Request, env: Env, now = Date.now()): Promise<
     skipped += chunk.length - ready.length;
     if (!ready.length) continue;
 
-    const res = await resend(
-      env,
-      "/emails/batch",
-      ready.map((p) => message(env, p.email, inviteEmail(`${site(env)}/list/confirm#t=${p.token}`, site(env)))),
-      { "x-batch-validation": "permissive" },
-    );
+    const batch = ready.map((p) => message(env, p.email, inviteEmail(`${site(env)}/list/confirm#t=${p.token}`, site(env))));
+    const send = () => resend(env, "/emails/batch", batch, { "Idempotency-Key": `invite-${ready[0].id}`, "x-batch-validation": "permissive" });
+    // No answer, or a server error after Resend took the request: it may have been sent. The same request under the
+    // same key is safe to repeat once, and usually settles it. If the first try stays unclear, only an answer about
+    // the emails themselves settles it: a 409 (still working on the first) or a 429 says nothing about the first.
+    const unknown = (x: ResendResult) => !x.ok && (x.status === 0 || x.status >= 500);
+    const first = await send();
+    const res = unknown(first) ? await send() : first;
+    const maybeSent = unknown(res) || (unknown(first) && !res.ok && res.status !== 400 && res.status !== 422);
     const drop = (ids: string[]) =>
       ids.length
         ? env.DB.batch(ids.map((id) => env.DB.prepare("DELETE FROM list_subscribers WHERE id = ?1 AND status = 'pending'").bind(id)))
         : Promise.resolve([]);
+    const remember = (people: typeof ready) =>
+      env.DB.batch(
+        people.map((p) => env.DB.prepare("INSERT INTO list_invites (email_hash, invited_at) VALUES (?1, ?2) ON CONFLICT(email_hash) DO NOTHING").bind(hashes.get(p.email)!, now)),
+      );
     if (!res.ok) {
       console.error("list invite batch failed", res.status, res.name, res.message);
+      if (maybeSent) {
+        // Treated as sent: the links in those emails keep working, and nobody gets a second invitation.
+        await remember(ready);
+        maybe += ready.length;
+        for (const p of ready) failed.push({ email: p.email, error: `It may have been sent, so it won't be invited again. (${res.message})` });
+        continue;
+      }
       await drop(ready.map((p) => p.id));
       if (res.status === 429) {
         // Resend's own quota is used up: these and the rest wait for tomorrow, like the daily budget.
@@ -739,28 +837,28 @@ export async function invite(req: Request, env: Env, now = Date.now()): Promise<
     });
     const sent = ready.filter((_, i) => !errors.has(i));
     if (sent.length) {
-      await env.DB.batch(
-        sent.map((p) => env.DB.prepare("INSERT INTO list_invites (email_hash, invited_at) VALUES (?1, ?2) ON CONFLICT(email_hash) DO NOTHING").bind(hashes.get(p.email)!, now)),
-      );
+      await remember(sent);
       invited += sent.length;
     }
   }
 
-  if (invited) {
+  const counted = invited + maybe;
+  if (counted) {
     const untilMidnight = utcDay(now).untilMidnight;
-    await Promise.all([bump(env.DB, confirmsKey(now), untilMidnight, now, invited), bump(env.DB, sentKey(now), untilMidnight, now, invited)]);
+    await Promise.all([bump(env.DB, confirmsKey(now), untilMidnight, now, counted), bump(env.DB, sentKey(now), untilMidnight, now, counted)]);
   }
   return json({ invited, skipped, deferred, failed });
 }
 
 /**
- * Daily clean-up: unconfirmed sign-ups go after 7 days. Their addresses are kept as hashes in list_invites,
+ * Daily clean-up: unconfirmed sign-ups go 7 days after they signed up. Their addresses are kept as hashes in list_invites,
  * so someone who chose not to confirm is never sent a tester invitation either.
  */
 export async function cleanupList(env: Env, now = Date.now()): Promise<void> {
-  const expired = "status = 'pending' AND (confirm_expires IS NULL OR confirm_expires <= ?1) AND created_at <= ?2";
-  const rows = await env.DB.prepare(`SELECT email FROM list_subscribers WHERE ${expired}`).bind(now, now - 60 * 1000).all<{ email: string }>();
+  const expired = `status = 'pending' AND (created_at <= ?3 OR ((confirm_expires IS NULL OR confirm_expires <= ?1) AND created_at <= ?2))`;
+  const args = [now, now - 60 * 1000, now - CONFIRM_MS];
+  const rows = await env.DB.prepare(`SELECT email FROM list_subscribers WHERE ${expired}`).bind(...args).all<{ email: string }>();
   const emails = rows.results.map((r) => r.email);
   for (let i = 0; i < emails.length; i += 50) await env.DB.batch(await noInviteStatements(env, emails.slice(i, i + 50), now));
-  await env.DB.prepare(`DELETE FROM list_subscribers WHERE ${expired}`).bind(now, now - 60 * 1000).run();
+  await env.DB.prepare(`DELETE FROM list_subscribers WHERE ${expired}`).bind(...args).run();
 }

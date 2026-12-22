@@ -37,6 +37,8 @@ import {
   overlapsCoverage,
   parseCoverage,
   shouldFallBack,
+  forgetDown,
+  thinAlong,
   tileBox,
   valhallaLocale,
   searchParams,
@@ -49,6 +51,7 @@ const GOOD = "good-session-token-0123456789";
 /** The ask Worker as the ACCOUNTS binding: GOOD (and tokens starting "car-") are signed in. */
 let accountCalls: string[] = [];
 let accountsDown = false;
+let accountsBroken = false;
 /** The ask Worker's POST /places/resolve (smart search), when a test sets it. */
 let placesHandler: ((req: Request, body: any) => Response | Promise<Response>) | null = null;
 let placesRequests: { headers: Headers; body: any }[] = [];
@@ -58,6 +61,7 @@ const accounts = {
     const auth = req.headers.get("Authorization") ?? "";
     accountCalls.push(`${new URL(req.url).pathname} ${auth}`);
     if (accountsDown) return new Response("oops", { status: 500 });
+    if (accountsBroken) return new Response('{"id": "acc', { headers: { "Content-Type": "application/json" } });
     if (new URL(req.url).pathname === "/places/resolve") {
       const body = await req.json();
       placesRequests.push({ headers: req.headers, body });
@@ -117,6 +121,8 @@ beforeEach(async () => {
   placesRequests = [];
   calls = [];
   handlers = {};
+  accountsBroken = false;
+  forgetDown();
   await env.DB.prepare("DELETE FROM counters").run();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const req = input instanceof Request ? input : new Request(String(input), init);
@@ -331,6 +337,16 @@ describe("car auth", () => {
     expect((await call("/api/maps/weather?lat=11.1&lon=11.1", { token })).status).toBe(200);
   });
 
+  it("doesn't take an answer cut short for a failed sign-in", async () => {
+    accountsBroken = true;
+    const r = await call("/api/maps/weather?lat=20&lon=20", { token: "car-cut-short-0000000001" });
+    expect(r.status).toBe(503);
+    expect(r.body.code).toBe("auth_unavailable");
+    accountsBroken = false;
+    handlers["api.open-meteo.com"] = okMeteo;
+    expect((await call("/api/maps/weather?lat=20&lon=20", { token: "car-cut-short-0000000001" })).status).toBe(200);
+  });
+
   it("is off unless MAPS is \"true\"", async () => {
     expect((await call("/api/maps/weather?lat=1&lon=1", { env: { MAPS: "false" } })).status).toBe(404);
     expect((await call("/api/maps/weather?lat=1&lon=1", { env: { MAPS: undefined } })).status).toBe(404);
@@ -411,7 +427,8 @@ describe("limits", () => {
     expect(r.body.error).toContain("today's weather requests");
     expect(Number(r.headers.get("Retry-After"))).toBeGreaterThan(0);
 
-    r = await call("/api/maps/weather?lat=21&lon=21", { env: { MAPS_DAILY: "2" } });
+    // the refused one didn't use up a map request
+    r = await call("/api/maps/weather?lat=21&lon=21", { env: { MAPS_DAILY: "1" } });
     expect(r.status).toBe(429);
     expect(r.body.reason).toBe("daily_limit");
   });
@@ -641,14 +658,29 @@ describe("POST /api/maps/route", () => {
     expect(r.headers.get("Cache-Control")).toBe("private, max-age=60");
   });
 
-  it("caches a route briefly when elevation is missing (Open-Meteo's daily budget used up)", async () => {
+  it("caches a route briefly when elevation failed, as usual when it wasn't asked for (turned off, or the day's budget used up)", async () => {
     const pts = line(46, 8, 8.1);
     handlers["valhalla1.openstreetmap.de"] = okValhalla(pts);
-    const r = await call("/api/maps/route", { body: { from: { lat: 46, lon: 8 }, to: { lat: 46, lon: 8.1 } }, env: { MAPS_METEO_DAILY: "0" } });
+    const body = { from: { lat: 46, lon: 8 }, to: { lat: 46, lon: 8.1 } };
+    const r = await call("/api/maps/route", { body, env: { MAPS_METEO_DAILY: "0" } });
     expect(r.status).toBe(200);
     expect(r.body.elevation).toBeNull();
-    expect(r.headers.get("Cache-Control")).toBe("private, max-age=60");
+    expect(r.headers.get("Cache-Control")).toBe("private, max-age=900");
     expect(calls.some((c) => c.url.hostname === "api.open-meteo.com")).toBe(false);
+    const off = await call("/api/maps/route", { body: { ...body, to: { lat: 46, lon: 8.09 } }, env: { MAPS_ELEVATION: "off" } });
+    expect(off.headers.get("Cache-Control")).toBe("private, max-age=900");
+    handlers["api.open-meteo.com"] = () => new Response("busy", { status: 503 });
+    const failed = await call("/api/maps/route", { body: { ...body, to: { lat: 46, lon: 8.08 } } });
+    expect(failed.body.elevation).toBeNull();
+    expect(failed.headers.get("Cache-Control")).toBe("private, max-age=60");
+  }, 20_000);
+
+  it("gives Open-Meteo route points to 4 decimals", async () => {
+    handlers["valhalla1.openstreetmap.de"] = okValhalla([{ lat: 46.123456, lon: 8.765432 }, { lat: 46.143217, lon: 8.785431 }]);
+    handlers["api.open-meteo.com"] = okMeteo;
+    await call("/api/maps/route", { body: { from: { lat: 46.1235, lon: 8.7654 }, to: { lat: 46.1432, lon: 8.7854 } } });
+    const asked = calls.find((c) => c.url.pathname === "/v1/elevation")!.url.searchParams;
+    for (const x of `${asked.get("latitude")},${asked.get("longitude")}`.split(",")) expect(x).toMatch(/^\d+\.\d{4}$/);
   });
 
   it("profile eco: asks Valhalla for an energy-friendly auto route, cached apart from fastest", async () => {
@@ -854,6 +886,56 @@ describe("POST /api/maps/chargers-along", () => {
     expect(down.status).toBe(502);
   });
 
+  it("doesn't ask a server that didn't answer first again for a minute", async () => {
+    handlers["overpass-api.de"] = () => { throw new Error("timeout"); };
+    handlers["overpass.private.coffee"] = () => Response.json({ elements: [] });
+    expect((await call("/api/maps/chargers-along", { body: { polyline: encodePolyline(line(54.6, 10.1, 10.2)) } })).status).toBe(200);
+    expect(calls.map((c) => c.url.hostname)).toEqual(["overpass-api.de", "overpass.private.coffee"]);
+    // the first server got only its share of the time, so the second still had enough
+    expect(Number(/timeout:(\d+)/.exec(new URLSearchParams(calls[0].body).get("data")!)![1])).toBeLessThan(13);
+    calls = [];
+    expect((await call("/api/maps/chargers-along", { body: { polyline: encodePolyline(line(54.9, 10.1, 10.2)) } })).status).toBe(200);
+    expect(calls.map((c) => c.url.hostname)).toEqual(["overpass.private.coffee"]);
+  });
+
+  it("thins a long list per stretch, not at the far end, keeping fast CCS stations and the ones asked for", () => {
+    const at = (km: number, i: number, kw: number | null, type = "type2") =>
+      ({ id: `n/${km}/${i}`, km_from_start: km, off_route_km: 1, kw, plugs: [{ type, count: 1, kw }] });
+    const list = Array.from({ length: 100 }, (_, k) => [at(k * 10, 0, 11), at(k * 10, 1, 150, "type2_combo"), at(k * 10, 2, 22), at(k * 10, 3, null)]).flat();
+    const out = thinAlong(list, 100, 1000, new Set(["n/990/3"]));
+    expect(out).toHaveLength(100);
+    expect(out.map((c) => c.km_from_start)).toEqual([...out.map((c) => c.km_from_start)].sort((a, b) => a - b));
+    expect(out.filter((c) => c.kw === 150).length).toBeGreaterThan(95);
+    expect(out.at(-1)!.km_from_start).toBe(990);
+    expect(out.some((c) => c.id === "n/990/3")).toBe(true);
+    expect(thinAlong(list.slice(0, 5), 100, 1000)).toHaveLength(5);
+  });
+
+  it("keeps a DC site next to an AC post as its own station, and adds missing plugs to a DC one", async () => {
+    const wa = line(47.6, -120.9, -120.7);
+    let ocmUrl: URL | null = null;
+    handlers["api.openchargemap.io"] = (url) => {
+      ocmUrl = url;
+      return Response.json([
+        { ID: 701, AddressInfo: { Title: "Fast", Latitude: 47.6002, Longitude: -120.85 }, Connections: [{ ConnectionType: { Title: "CCS (Type 1)" }, PowerKW: 350, Quantity: 4 }] },
+        { ID: 702, AddressInfo: { Title: "Twin", Latitude: 47.6002, Longitude: -120.8 }, Connections: [{ ConnectionType: { Title: "CCS (Type 1)" }, PowerKW: 150, Quantity: 2 }] },
+        { ID: 703, AddressInfo: { Title: "Outside", Latitude: 47.652, Longitude: -120.8 }, Connections: [{ ConnectionType: { Title: "CCS (Type 1)" }, PowerKW: 150 }] },
+      ]);
+    };
+    handlers["overpass-api.de"] = () => Response.json({ elements: [
+      el(41, 47.6, -120.85, { name: "Hotel AC", "socket:type1": "2" }),
+      el(42, 47.6, -120.8, { name: "Old DC", "socket:chademo": "1", "socket:chademo:output": "50 kW" }),
+    ] });
+    const r = await call("/api/maps/chargers-along", { body: { polyline: encodePolyline(wa), corridor_km: 5 }, env: { OPEN_CHARGE_MAP_KEY: "server-key" } });
+    // the one 5.8 km away is in the wider area OCM is asked for, not in the corridor
+    expect(r.body.chargers.map((c: any) => c.id).sort()).toEqual(["node/41", "node/42", "ocm/701"]);
+    expect(r.body.chargers.find((c: any) => c.id === "node/41").plugs.map((p: any) => p.type)).toEqual(["type1"]);
+    expect(r.body.chargers.find((c: any) => c.id === "node/42")).toMatchObject({ kw: 150, plugs: [{ type: "chademo" }, { type: "type1_combo" }] });
+    // OCM never gets the exact start and end
+    expect(ocmUrl!.searchParams.get("distance")).toBe("6");
+    for (const p of decodePolyline(ocmUrl!.searchParams.get("polyline")!, 5)) expect(Math.abs(p.lon * 100 - Math.round(p.lon * 100))).toBeLessThan(1e-6);
+  });
+
   it("keeps a station mapped as an area when its centre falls in another batch's tile", async () => {
     const long = line(57.1, 9.1, 13.3); // ~250 km: 18 tiles, two Overpass batches
     let queries = 0;
@@ -1056,11 +1138,11 @@ describe("query kinds", () => {
     for (const q of ["60563", "60563-1234", "K1A 0B1", "SW1A 1AA", "1012 AB", "10117"]) expect(classifyQuery(q)).toBe("postcode");
     for (const q of [
       "1320 N Route 59, Naperville", "1600 Amphitheatre Pkwy", "221B Baker Street", "Hauptstraße 5, Berlin", "Calle Mayor 10",
-      "Main Street", "Main St, Springfield", "Elm St & 5th Ave", "rue de Rivoli", "Unter den Linden 12",
+      "Main Street", "Main St, Springfield", "Elm St & 5th Ave", "rue de Rivoli", "Unter den Linden 12", "12 Hauptstraße", "5 Guys, Naperville",
     ]) expect(classifyQuery(q), q).toBe("address");
     for (const q of [
       "Costco", "Joe's Tire Shop", "starbucks", "Starbucks on Main Street", "the costco by the airport", "Walgreens pharmacy",
-      "Brandenburger Tor", "Mayo Clinic", "best pizza", "Tesla Supercharger Naperville",
+      "Brandenburger Tor", "Mayo Clinic", "best pizza", "Tesla Supercharger Naperville", "5 Guys", "7 Eleven", "24 Hour Fitness",
     ]) expect(classifyQuery(q), q).toBe("place");
   });
 });
@@ -1252,6 +1334,20 @@ describe("GET /api/maps/geocode: smart search", () => {
   }
   const candidate = (o: Record<string, unknown>) => ({ name: "Costco Wholesale", street: "1320 N Route 59", city: "Naperville", region: "IL", postcode: "60563", country: "US", phone: "(630) 579-3000", category: "warehouse store", confidence: 0.9, why: "Costco warehouse", verified: true, ...o });
 
+  it("answers a house number and street found nearby without a paid search, also without a street word", async () => {
+    const broadway = { lat: "41.76", lon: "-88.16", display_name: "1200, Broadway, Naperville", category: "building", type: "yes",
+      address: { house_number: "1200", road: "Broadway", city: "Naperville", state: "Illinois", country_code: "us" } };
+    placesHandler = () => Response.json({ candidates: [], far: false, note: "", ms: 1 });
+    handlers["nominatim.openstreetmap.org"] = nominatimFake({ backup: [broadway] });
+    const r = await call(`/api/maps/geocode?q=1200%20Broadway&near=${CAR}&lang=en-US`);
+    expect(r.body.results[0].address).toContain("1200 Broadway");
+    expect(placesRequests).toHaveLength(0);
+    // a name that starts with a number still gets it
+    handlers["nominatim.openstreetmap.org"] = nominatimFake({ backup: [{ ...costcoOsm, name: "Five Guys" }] });
+    await call(`/api/maps/geocode?q=5%20Guys&near=${CAR}&lang=en-US`);
+    expect(placesRequests).toHaveLength(1);
+  });
+
   it("asks the account server for the businesses, geocodes their addresses, merges Nominatim's hits and ranks by distance", async () => {
     handlers["nominatim.openstreetmap.org"] = nominatimFake({ backup: [costcoOsm, farCostco] });
     placesHandler = () =>
@@ -1348,6 +1444,30 @@ describe("GET /api/maps/geocode: smart search", () => {
     expect(placesRequests[0].body.query).toBe("Starbucks Main St");
   });
 
+  it("keeps an answer only briefly when an address couldn't be looked up", async () => {
+    const fake = nominatimFake();
+    handlers["nominatim.openstreetmap.org"] = (url) => (url.searchParams.get("street") ? new Response("busy", { status: 503 }) : fake(url));
+    placesHandler = () => Response.json({ candidates: [candidate({ name: "Menards", street: "77 New St" })], far: false, note: "" });
+    const r = await call(`/api/maps/geocode?q=menards&near=${CAR}`);
+    expect(r.body.mode).toBe("smart");
+    expect(r.body.results.map((x: any) => x.name)).toEqual(["Costco"]);
+    expect(r.headers.get("Cache-Control")).toBe("private, max-age=120");
+  });
+
+  it("tries the smart search when an address-looking search only finds other things far away", async () => {
+    handlers["nominatim.openstreetmap.org"] = nominatimFake({ backup: [{ ...farCostco, lat: "43.2" }] });
+    placesHandler = () => Response.json({ candidates: [candidate({ name: "7-Eleven" })], far: false, note: "" });
+    const r = await call(`/api/maps/geocode?q=7%20Eleven%20Ogden%20Ave&near=${CAR}`);
+    expect(r.body.results[0]).toMatchObject({ name: "7-Eleven", source: "smart" });
+    // the address itself, in another town, is the answer
+    placesRequests = [];
+    handlers["nominatim.openstreetmap.org"] = () => Response.json([{ lat: "46.7", lon: "-117.2", name: "", category: "building", type: "yes",
+      address: { house_number: "455", road: "South Grand Avenue", city: "Pullman", state: "Washington", country_code: "us" } }]);
+    const far = await call(`/api/maps/geocode?q=455%20S%20Grand%20Ave%20Pullman&near=${CAR}`);
+    expect(far.body.results[0]).toMatchObject({ far: true, source: "address" });
+    expect(placesRequests).toHaveLength(0);
+  });
+
   it("still counts against the car's daily search cap, and is off with MAPS_SMART false", async () => {
     handlers["nominatim.openstreetmap.org"] = nominatimFake();
     const capped = await call(`/api/maps/geocode?q=target%20store&near=${CAR}`, { env: { MAPS_GEOCODE_DAILY: "0" } });
@@ -1419,6 +1539,10 @@ describe("routing coverage", () => {
     expect(shouldFallBack(400, { error_code: 154 })).toBe(false); // too long
     expect(shouldFallBack(400, { error_code: 442 })).toBe(false); // no path between points that are on the graph
     expect(shouldFallBack(200, { trip: {} })).toBe(false);
+    // a refused key, a missing path, a web page instead of an answer
+    for (const s of [401, 403, 404]) expect(shouldFallBack(s, null)).toBe(true);
+    expect(shouldFallBack(200, null)).toBe(true);
+    expect(shouldFallBack(400, null)).toBe(true);
   });
 
   it("maps car locales to the narration languages Valhalla has", () => {
@@ -1478,6 +1602,38 @@ describe("routing coverage", () => {
     const eu = calls.filter((c) => c.url.hostname === "eu.example.org");
     expect(eu.map((c) => c.url.pathname)).toContain("/trace_attributes");
     expect(eu.every((c) => c.headers.get("X-Routing-Key") === "eu-key")).toBe(true);
+  });
+
+  it("doesn't wait again for a router that just didn't answer", async () => {
+    handlers["routing.example.org"] = () => { throw new Error("timeout"); };
+    handlers["valhalla1.openstreetmap.de"] = okValhalla(line(40.71, -74.0, -73.9));
+    handlers["api.open-meteo.com"] = okMeteo;
+    const e = { ROUTING_URL: OWN, ROUTING_COVERAGE: NA_COVERAGE };
+    const ask = (lon: number) => call("/api/maps/route", { body: { from: { lat: 40.717, lon: -74.02 }, to: { lat: 40.717, lon } }, env: e });
+    const hosts = () => calls.filter((c) => c.url.pathname === "/route").map((c) => c.url.hostname);
+    expect((await ask(-73.92)).body.routing).toBe("fallback");
+    expect(hosts()).toEqual(["routing.example.org", "valhalla1.openstreetmap.de"]);
+    calls = [];
+    expect((await ask(-73.93)).body.routing).toBe("fallback");
+    expect(hosts()).toEqual(["valhalla1.openstreetmap.de"]);
+    // when the other one is out too, ours gets another chance
+    calls = [];
+    handlers["valhalla1.openstreetmap.de"] = () => new Response("busy", { status: 503 });
+    handlers["routing.example.org"] = okValhalla(line(40.71, -74.0, -73.9));
+    expect((await ask(-73.94)).body.routing).toBe("primary");
+  });
+
+  it("goes on using our router when only its speed limits don't answer", async () => {
+    const ok = okValhalla(line(40.71, -74.0, -73.9));
+    handlers["routing.example.org"] = (url, body) => { if (url.pathname !== "/route") throw new Error("timeout"); return ok(url, body); };
+    handlers["valhalla1.openstreetmap.de"] = ok;
+    handlers["api.open-meteo.com"] = okMeteo;
+    const e = { ROUTING_URL: OWN, ROUTING_COVERAGE: NA_COVERAGE };
+    for (const lon of [-73.87, -73.88]) {
+      const r = await call("/api/maps/route", { body: { from: { lat: 40.717, lon: -74.02 }, to: { lat: 40.717, lon } }, env: e });
+      expect(r.body.routing).toBe("primary");
+    }
+    expect(calls.some((c) => c.url.hostname === "valhalla1.openstreetmap.de")).toBe(false);
   });
 
   it("asks the public router again when our server is down, and holds it to ROUTING_PUBLIC_DAILY", async () => {

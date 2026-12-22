@@ -104,9 +104,11 @@ their email when they gave one.
   alarm if none is set, and the Worker wakes the object once per isolate, so the alarm is set after a
   deploy even before a report is sent. The R2 clean-up lists in pages and deletes in batches with a
   budget; when it runs out it saves where it stopped and carries on 5 minutes later. A failed run is
-  retried an hour later. So a report is gone at most about a day after it turns 365 days old. Emailed copies (in `REPORT_TO`'s inbox, which may be
-  with an outside provider, and the sender's Sent folder in webmail) are not deleted automatically:
-  each email says the date by which it must be deleted, and the privacy policy promises it.
+  retried an hour later. So a report is gone at most about a day after it turns 365 days old. The copy
+  in `REPORT_TO`'s inbox, which may be with an outside provider, is not deleted automatically: each
+  email says the date by which it must be deleted, and the privacy policy promises it. The mail
+  Worker deletes the copy in the sender's Sent folder in webmail after 90 days
+  (`COPY_DAYS` in `mail/src/notify.ts`).
 - **Email:** through the mail Worker's `Notify` entry point (binding `NOTIFY`), which needs the
   mail Worker deployed with `replyTo`, `attachments` and `NOTICE_PER_DAY` support first
   (`mail/src/notify.ts`; an older one sends the email without the photos and Reply-To). It is sent
@@ -117,6 +119,8 @@ their email when they gave one.
   Mail errors are logged with every address blanked out, so `REPORT_TO` never reaches the logs.
   An email that didn't go out (mail service down, or the day's limit reached) is tried again by the
   Durable Object's alarm, from the stored report; what is still waiting is named in one email a day.
+  That only covers reports sent since this was added (December 2026). For older ones, look once in
+  `private/nova-reports/` for a `not-emailed.txt` and read the report next to it.
 - **Secret** (from `site/`, never in this repository):
   `npx wrangler secret put REPORT_TO`: the address the reports are emailed to. Not set: reports are
   stored but not emailed (the form still works).
@@ -126,14 +130,15 @@ their email when they gave one.
 - **Cached answers:** the roadmap, the community notes and `/latest` ask another service with a short
   time limit. The last good answer is kept in the edge cache for up to a
   day and served when that service fails or is slow (`kept()` in `src/worker.js`).
-- **workers.dev:** `ocean-live-site.<account>.workers.dev` serves only `/downloads/` (scripts can't get past
-  oceanlive.org's bot protection); every other path is a 404, so the site has one address.
+- **workers.dev:** `ocean-live-site.<account>.workers.dev` is for scripts, which can't get past
+  oceanlive.org's bot protection. The script answers only `/downloads/` there, so the forms, `/latest` and the
+  community pages are a 404; the static pages are still served from the assets.
 - **Preview:** `wrangler.preview.jsonc` has the var `PREVIEW` set to `"true"`. A preview Worker answers
   401 to everything until its secret is set (`npx wrangler secret put PREVIEW_KEY -c wrangler.preview.jsonc`);
   then open it once with `?key=<PREVIEW_KEY>`.
 - **`public/_headers`:** a block that sets its own `Cache-Control` must have a `! Cache-Control` line
-  first, or Cloudflare sends it joined with the one from `/*`. CSS and JS keep the short time of `/*`,
-  because their names never change.
+  first, or Cloudflare sends it joined with the one from `/*`. CSS, JS and the 3D models keep the
+  short time of `/*`, because their names never change.
 
 ## Working on it
 
@@ -142,7 +147,10 @@ From `site/`:
 - `node tools/serve.mjs [port] [host]`: serves `public/` with the same paths and headers (only for this
   computer unless you give a host such as `0.0.0.0`).
 - `node tools/build-all.mjs`: writes every generated page. Run it after changing a tool, the owner guide,
-  the changelog or the app's module list; `node tools/check-site.mjs` fails while a page is out of date.
+  the changelog or the app's module list (`Pids.kt`), and commit the pages it writes with the change.
+  `node tools/check-site.mjs` fails while a page is out of date. Cloudflare runs it before every live deploy of
+  the site, where a page that is only behind the guide, the changelog or `Pids.kt` is a `WARN` in the build log
+  and doesn't stop the deploy: the page then stays as it was until `build-all` is run and committed.
 - `node --test tools/*.test.mjs`: the tests of the Worker, the report form, the downloads and the pages.
 - `node tools/build-boards.mjs <nova-core.glb> <video-card.glb>`: the board models of `/inside`, from
   KiCad's export (see `driftwood/docs/inside`).

@@ -5,7 +5,7 @@
 
 bool nova_gear_decode(uint8_t bus, uint32_t id, const uint8_t *data, uint8_t len, enum nova_gear *out)
 {
-	if (CONFIG_NOVA_GEAR_BUS == 0 || bus != CONFIG_NOVA_GEAR_BUS || id != CONFIG_NOVA_GEAR_ID ||
+	if (CONFIG_NOVA_GEAR_BUS == 0 || bus + 1 != CONFIG_NOVA_GEAR_BUS || id != CONFIG_NOVA_GEAR_ID ||
 	    len <= CONFIG_NOVA_GEAR_BYTE) {
 		return false;
 	}

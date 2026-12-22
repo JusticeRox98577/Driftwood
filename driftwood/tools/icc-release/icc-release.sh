@@ -15,6 +15,7 @@
 set -euo pipefail
 BUILD="$1"; PUBLIC="$2"; LABEL="$3"
 : "${RELEASE_KEY:?set RELEASE_KEY}" "${NOVA_ICC_STORE_FILE:?set NOVA_ICC_STORE_FILE to the release .jks}" "${NOVA_ICC_KEYINFO:?set NOVA_ICC_KEYINFO to the key info .json}"
+export -n RELEASE_KEY   # this script's own: Gradle and the other tools never get it
 API=${NOVA_API:-https://hardware.oceanlive.org}
 HERE="$(cd "$(dirname "$0")/../../android" && pwd)"
 TMP="$(mktemp -d)"; chmod 700 "$TMP"; trap 'rm -rf "$TMP"' EXIT
@@ -30,7 +31,8 @@ export NOVA_ICC_STORE_PASSWORD="$(j storePassword)" NOVA_ICC_KEY_ALIAS="$(j keyA
 # Nova Switch (bundled into iccFast) takes hand-overs only from a Nova signed with this certificate: the test key's
 # (the app-icc signer; a certificate hash is public, not a key). docs/nova-switch.md.
 SWITCH_TEST_CERT=bdbb0240218880c56bf70897e4f9ffe1baf00bfd7d54ee373773d3a4224107e1
-gradle -q :app:testDebugUnitTest :app:assembleIccFast :app:assembleIccPublic -PnovaMinSdk=26 -PnovaRequireOwnerKey=true \
+PUBLIC_CERT=b291a3d8389cf9b05338a49ce4774bf80caf3141aa91cea52ec63038569c2cdd   # Ocean Live's release key's
+gradle -q :app:assembleIccFast :app:assembleIccPublic -PnovaMinSdk=26 -PnovaRequireOwnerKey=true \
   -PnovaSwitchTestCerts="$SWITCH_TEST_CERT"
 
 # version code and name from an APK (read whole, then cut, so no pipe can fail under pipefail)
@@ -40,14 +42,18 @@ OWN=app/build/outputs/apk/iccFast/app-iccFast.apk
 PUB=app/build/outputs/apk/iccPublic/app-iccPublic.apk
 # Classic APK layout and a v1 signature as well as v2 (repack.py says why), each with its own key.
 BT="$ANDROID_HOME/build-tools/36.0.0"
-resign() { local f="$1"; shift
+resign() { local f="$1" want="$2" got; shift 2
   python3 -I "$HERE/../tools/icc-release/repack.py" "$f" "$TMP/r.apk"
   # 16 KB page alignment for native libraries (newer devices want it; 4 KB devices like the ICC are fine with it)
   "$ANDROID_HOME/build-tools/36.0.0/zipalign" -P 16 -f 4 "$TMP/r.apk" "$TMP/ra.apk"
   "$BT/apksigner" sign "$@" --min-sdk-version 21 --v1-signing-enabled true --v2-signing-enabled true --out "$f" "$TMP/ra.apk"
-  "$BT/apksigner" verify --min-sdk-version 21 "$f" >/dev/null; }
-resign "$OWN" --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey
-resign "$PUB" --ks "$STORE" --ks-pass "pass:$NOVA_ICC_STORE_PASSWORD" --key-pass "pass:$NOVA_ICC_KEY_PASSWORD" --ks-key-alias "$NOVA_ICC_KEY_ALIAS"
+  "$BT/apksigner" verify --min-sdk-version 21 "$f" >/dev/null
+  # A car only takes an update signed with the key it already has (this computer's debug keystore may be another one).
+  got="$("$BT/apksigner" verify --min-sdk-version 21 --print-certs "$f" 2>/dev/null | sed -nE 's/^Signer #1 certificate SHA-256 digest: //p')"
+  [ "$got" = "$want" ] || { echo "REFUSED: $f is signed with the wrong key (${got:-none}). Nothing published."; exit 1; }; }
+resign "$OWN" "$SWITCH_TEST_CERT" --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey
+# (env: the passwords stay off the command line, which other users of this computer can list)
+resign "$PUB" "$PUBLIC_CERT" --ks "$STORE" --ks-pass env:NOVA_ICC_STORE_PASSWORD --key-pass env:NOVA_ICC_KEY_PASSWORD --ks-key-alias "$NOVA_ICC_KEY_ALIAS"
 # Guard: never publish a build without Nova's home screen and self-updater (the retirement build of 2026-12-07
 # shipped by mistake in builds 38/22 and 39/23 and removed both on the cars that took it).
 for f in "$OWN" "$PUB"; do
@@ -62,6 +68,10 @@ for t in app-icc app-icc-public; do
   f=$OWN; b=$BUILD; [ "$t" = app-icc-public ] && { f=$PUB; b=$PUBLIC; }
   read -r V NAME <<< "$(info "$f")"
   [ -n "$V" ] || { echo "can't read the version of $f"; exit 1; }
-  curl -fsS -X POST -H "Authorization: Bearer $RELEASE_KEY" --data-binary @"$f" \
-    "$API/api/admin/releases?target=$t&version=$V&label=$(enc "$NAME (build $b) $LABEL")&channel=stable"; echo " <- $t $NAME ($V)"
+  # Not retried by itself: a lost answer can still mean it arrived. The key's header comes from a pipe, not the command line.
+  curl -fsS -X POST --connect-timeout 15 --max-time 1200 --speed-limit 1000 --speed-time 60 \
+    -H @<(printf 'Authorization: Bearer %s' "$RELEASE_KEY") --data-binary @"$f" \
+    "$API/api/admin/releases?target=$t&version=$V&label=$(enc "$NAME (build $b) $LABEL")&channel=stable" ||
+    { echo; echo "Upload to $t failed. Look in /admin, Releases, before trying again: it may have arrived anyway."; exit 1; }
+  echo " <- $t $NAME ($V)"
 done

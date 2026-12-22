@@ -14,6 +14,8 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const SCOPE = "https://www.googleapis.com/auth/androidpublisher";
 const API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications";
 const TOKEN_KEY = "gplay:token";
+/** How long one call to Google may take. */
+const TIMEOUT_MS = 10_000;
 
 export interface PlayEnv {
   ASK_KV: KVNamespace;
@@ -63,7 +65,7 @@ export async function getPurchase(env: PlayEnv, sa: ServiceAccount, productId: s
   // 400: malformed token, 404: unknown, 410: gone (e.g. refunded long ago).
   if (res.status === 400 || res.status === 404 || res.status === 410) return null;
   if (!res.ok) throw new StoreUnavailable(`get ${res.status}`);
-  return (await res.json()) as ProductPurchase;
+  return readJson<ProductPurchase>(res);
 }
 
 export async function acknowledge(env: PlayEnv, sa: ServiceAccount, productId: string, purchaseToken: string): Promise<void> {
@@ -72,17 +74,24 @@ export async function acknowledge(env: PlayEnv, sa: ServiceAccount, productId: s
   if (!res.ok) throw new StoreUnavailable(`acknowledge ${res.status}`);
 }
 
+/** Google's JSON. An answer that breaks off or isn't JSON is Google's trouble, not the purchase's. */
+async function readJson<T>(res: Response): Promise<T> {
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new StoreUnavailable("json");
+  }
+}
+
 async function call(env: PlayEnv, sa: ServiceAccount, url: string, init: RequestInit): Promise<Response> {
   const f = env.GOOGLE_FETCH ?? fetch;
-  let token = await accessToken(env, sa);
+  const send = (token: string) =>
+    f(url, { ...init, headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
   let res: Response;
   try {
-    res = await f(url, { ...init, headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${token}` } });
-    if (res.status === 401) {
-      // The cached token was revoked or expired early: get a new one once.
-      token = await accessToken(env, sa, true);
-      res = await f(url, { ...init, headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${token}` } });
-    }
+    res = await send(await accessToken(env, sa));
+    // The cached token was revoked or expired early: get a new one once.
+    if (res.status === 401) res = await send(await accessToken(env, sa, true));
   } catch (e) {
     if (e instanceof StoreUnavailable) throw e;
     throw new StoreUnavailable("network");
@@ -92,7 +101,8 @@ async function call(env: PlayEnv, sa: ServiceAccount, url: string, init: Request
 
 async function accessToken(env: PlayEnv, sa: ServiceAccount, fresh = false): Promise<string> {
   if (!fresh) {
-    const hit = await env.ASK_KV.get<{ token: string; exp: number; sa: string }>(TOKEN_KEY, "json");
+    // Only a cache: when KV can't be read, a new token does.
+    const hit = await env.ASK_KV.get<{ token: string; exp: number; sa: string }>(TOKEN_KEY, "json").catch(() => null);
     if (hit && hit.sa === sa.client_email && hit.exp > Date.now() + 60_000) return hit.token;
   }
   const now = Math.floor(Date.now() / 1000);
@@ -113,17 +123,18 @@ async function accessToken(env: PlayEnv, sa: ServiceAccount, fresh = false): Pro
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }).toString(),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {
     throw new StoreUnavailable("network");
   }
   if (!res.ok) throw new StoreUnavailable(`token ${res.status}`);
-  const body = (await res.json()) as { access_token?: string; expires_in?: number };
+  const body = await readJson<{ access_token?: string; expires_in?: number }>(res);
   if (!body.access_token) throw new StoreUnavailable("token");
   const life = Math.max(120, Math.min(3600, body.expires_in ?? 3600));
   await env.ASK_KV.put(TOKEN_KEY, JSON.stringify({ token: body.access_token, exp: Date.now() + life * 1000, sa: sa.client_email }), {
     expirationTtl: Math.max(60, life - 60),
-  });
+  }).catch(() => undefined);
   return body.access_token;
 }
 

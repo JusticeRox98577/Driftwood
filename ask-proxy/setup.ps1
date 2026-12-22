@@ -19,7 +19,7 @@
 #
 # Options:
 #   -SkipApiKey      don't ask for ANTHROPIC_API_KEY (keep the one already set)
-#   -DtcFile <path>  fault code table to upload (default: the Ocean Link Pro table below)
+#   -DtcFile <path>  fault code table to upload (default: none; step 5 is skipped)
 #   -SkipDtc         don't upload the fault code table
 #   -SkipSmokeTest   don't send the test question (it costs about a cent)
 
@@ -266,6 +266,9 @@ try {
     Write-Step 5 'Fault code table'
     if ($SkipDtc) {
         Write-Info 'Skipped (-SkipDtc).'
+    } elseif (-not $DtcFile) {
+        # Test-Path stops with an error on an empty path.
+        Write-Info 'No fault code table given (-DtcFile). Answers still work, just without fault code descriptions.'
     } elseif (-not (Test-Path -LiteralPath $DtcFile)) {
         Write-Warn2 "Fault code table not found: $DtcFile"
         Write-Warn2 'Continuing without it. Answers still work, just without fault code descriptions.'

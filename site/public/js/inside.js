@@ -31,6 +31,7 @@ const HOT=[
 
 const canvas=document.getElementById('in-c'), stage=document.getElementById('in-stage'), cardEl=document.getElementById('in-card'), loadEl=document.getElementById('in-load'), tour=document.getElementById('in-tour');
 const STILL=new URLSearchParams(location.search).has('still'); // /inside?still is for making still pictures (__view, __show below)
+loadEl.querySelector('.in-late')?.remove(); // "If this stays, …" is for when this script can't run
 const coarse=matchMedia('(pointer: coarse)').matches, calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // the part's words on the card, and its button in the tour

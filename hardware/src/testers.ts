@@ -60,13 +60,14 @@ export async function pick(env: Env, email: string, now: number): Promise<Respon
   const link = `${env.SITE_URL}/invite#${token}`;
   const mail = invitation(p.name, link, total);
   const sent = await sendEmail(env, { to: p.email, label: "Driftwood beta", ...mail });
-  if (!sent.ok) return json({ error: sent.error }, 502);
-  // Only after the email went out, so a failed send doesn't take a board.
+  if (!sent.ok && !sent.maybeSent) return json({ error: sent.error }, 502);
+  // Only after the email went out, so a failed send doesn't take a board. One that may have gone out counts: its link works.
   await env.DB.prepare(
     "UPDATE responses SET pick = 'invited', pick_token_hash = ?2, picked_at = ?3, answered_at = NULL WHERE email = ?1",
   )
     .bind(p.email, await sha256(token), now)
     .run();
+  if (!sent.ok) return json({ error: sent.error }, 502);
   return json({ ok: true, resent: p.pick === "invited" });
 }
 

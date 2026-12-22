@@ -2,6 +2,7 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { describe, expect, it } from "vitest";
 import type { Env, MailService } from "../src/env";
 import worker from "../src/index";
+import { cleanup } from "../src/probe";
 
 const ORIGIN = "https://hardware.oceanlive.org";
 let sent: { text: string }[] = [];
@@ -53,6 +54,20 @@ describe("car probe reports", () => {
     expect((await post("hello")).status).toBe(400);
     expect((await post("")).status).toBe(400);
     expect((await call("/api/box/probe")).status).toBe(405);
+  });
+
+  it("lets the admin delete one, and drops old ones by itself", async () => {
+    const id = ((await (await post("Nova Car Probe report old", "3.3.3.3")).json()) as { id: string }).id;
+    const other = ((await (await post("Nova Car Probe report other", "3.3.3.3")).json()) as { id: string }).id;
+    const del = (cookie?: string) => call("/api/admin/probe/delete", { method: "POST", cookie, body: JSON.stringify({ id }), headers: { "Content-Type": "application/json" } });
+    expect((await del()).status).toBe(401);
+    const cookie = await signIn();
+    expect((await del(cookie)).status).toBe(200);
+    expect(await env.RELEASES!.head(`probe/${id}.txt`)).toBeNull();
+    await cleanup(testEnv(), Date.now() + 179 * 86400000);
+    expect(await env.RELEASES!.head(`probe/${other}.txt`)).not.toBeNull();
+    await cleanup(testEnv(), Date.now() + 181 * 86400000);
+    expect(await env.RELEASES!.head(`probe/${other}.txt`)).toBeNull();
   });
 
   it("limits each network to 40 an hour", async () => {

@@ -34,6 +34,7 @@ LOG_MODULE_REGISTER(nova_research, CONFIG_OL_LOG_LEVEL);
 static struct lr_map map;
 static struct lr_baud baud[4];
 static uint32_t win_f[4], win_e[4];
+static bool retry[4]; /* the last rate change failed: again at the next window */
 static bool frozen;
 
 static struct {
@@ -44,6 +45,7 @@ static struct {
 	int32_t next_back; /* the next sector to send, counted back from the newest (oldest first) */
 	uint32_t seq;      /* the newest sector's sequence when frozen */
 	uint32_t unix_at, up_at;
+	uint8_t fails; /* 4xx answers in a row */
 } cap;
 static uint32_t done_capture; /* the last capture sent in full (kept across restarts) */
 
@@ -70,7 +72,7 @@ static void set_rate(int i)
 {
 	const struct lr_rate *r = &lr_rates[baud[i].idx];
 
-	(void)can_domain_set_rate((uint8_t)(i + 1), r->nominal, r->data);
+	retry[i] = can_domain_set_rate((uint8_t)(i + 1), r->nominal, r->data) != 0;
 	win_f[i] = map.frames[i];
 	win_e[i] = map.errors[i];
 }
@@ -84,6 +86,10 @@ static void baud_fn(struct k_work *w)
 
 			win_f[i] = map.frames[i];
 			win_e[i] = map.errors[i];
+			if (retry[i]) {
+				set_rate(i);
+				continue;
+			}
 			if (lr_baud_step(&baud[i], df, de) == LR_BAUD_NEXT) {
 				LOG_INF("CAN%d: %u errors, %u frames: trying %u / %u bit/s", i + 1, de, df,
 					lr_rates[baud[i].idx].nominal, lr_rates[baud[i].idx].data);
@@ -108,9 +114,20 @@ void research_init(struct k_work_q *q)
 	LOG_INF("research build: ID map, log filter, bit rate detection; last capture sent %u", done_capture);
 }
 
+/* Give the capture up: log again. */
+static void capture_drop(const char *why)
+{
+	if (cap.active) {
+		LOG_WRN("capture %u dropped (%s); logging again", cap.id, why);
+	}
+	cap.active = false;
+	frozen = false;
+}
+
 void research_apply(const struct light_ci_reply *r, uint32_t unix_now)
 {
 	if (!r->research) {
+		capture_drop("no research board any more");
 		return;
 	}
 	for (int i = 0; i < 4; i++) {
@@ -129,6 +146,9 @@ void research_apply(const struct light_ci_reply *r, uint32_t unix_now)
 	if (r->capture > done_capture && !cap.active) {
 		const uint32_t seq = can_domain_log_seq();
 
+		if (seq == 0u) {
+			return; /* CAN is off or the log isn't running yet: start at a later check-in */
+		}
 		memset(&cap, 0, sizeof(cap));
 		cap.active = true;
 		cap.id = r->capture;
@@ -142,6 +162,9 @@ void research_apply(const struct light_ci_reply *r, uint32_t unix_now)
 	}
 }
 
+#define DROP_FAILS 5u /* 4xx answers in a row that end a capture */
+
+/* 0 = stored (HTTP 200); > 0 = the server's other HTTP status; < 0 = no answer. */
 static int post(const uint8_t uid[12], const char *kind, uint32_t capture, uint32_t seq, const uint8_t *body,
 		size_t len, uint32_t *bytes)
 {
@@ -165,9 +188,31 @@ static int post(const uint8_t uid[12], const char *kind, uint32_t capture, uint3
 	}
 	if (resp.status != 200) {
 		LOG_WRN("research upload %s: HTTP %d", kind, resp.status);
-		return -EIO;
+		return resp.status;
 	}
 	return 0;
+}
+
+/* A part of the capture: true if stored. The server refusing it for good (4xx) ends the capture, so the
+ * log isn't frozen for ever; no answer, 429 and 5xx: the same part again at the next check-in. */
+static bool post_capture(const uint8_t uid[12], const char *kind, uint32_t seq, const uint8_t *body, size_t len,
+			 uint32_t *bytes)
+{
+	const int rc = post(uid, kind, cap.id, seq, body, len, bytes);
+
+	if (rc == 0) {
+		cap.fails = 0;
+		return true;
+	}
+	if (rc == 403 || rc == 409) {
+		capture_drop("the server doesn't expect it"); /* asked for again: starts over with its meta */
+	} else if (rc >= 400 && rc < 500 && rc != 429 && ++cap.fails >= DROP_FAILS) {
+		/* never this one again: the server asks with a new number */
+		done_capture = cap.id;
+		(void)store_write(NVS_RESEARCH, &done_capture, sizeof(done_capture));
+		capture_drop("refused by the server");
+	}
+	return false;
 }
 
 uint32_t research_upload(int wdt_ci, const uint8_t uid[12])
@@ -193,7 +238,7 @@ uint32_t research_upload(int wdt_ci, const uint8_t uid[12])
 				 cap.id, cap.unix_at, cap.up_at, cap.seq, cap.total, baud[0].idx, baud[1].idx, baud[2].idx,
 				 baud[3].idx, baud[0].fixed, baud[1].fixed, baud[2].fixed, baud[3].fixed, APP_VERSION_STRING);
 
-		if (post(uid, "meta", cap.id, 0, buf, (size_t)m, &bytes) != 0) {
+		if (!post_capture(uid, "meta", 0, buf, (size_t)m, &bytes)) {
 			goto out;
 		}
 		cap.meta_sent = true;
@@ -209,13 +254,13 @@ uint32_t research_upload(int wdt_ci, const uint8_t uid[12])
 			cap.next_back--; /* never written (a new log), or not this round's: nothing to send */
 			continue;
 		}
-		if (rc < 0 || post(uid, "log", cap.id, seq, buf, SECTOR, &bytes) != 0) {
+		if (rc < 0 || !post_capture(uid, "log", seq, buf, SECTOR, &bytes)) {
 			goto out; /* the same sector again at the next check-in */
 		}
 		cap.next_back--;
 	}
 	if (cap.next_back < 0) {
-		if (post(uid, "end", cap.id, 0, NULL, 0, &bytes) == 0) {
+		if (post_capture(uid, "end", 0, NULL, 0, &bytes)) {
 			done_capture = cap.id;
 			(void)store_write(NVS_RESEARCH, &done_capture, sizeof(done_capture));
 			cap.active = false;

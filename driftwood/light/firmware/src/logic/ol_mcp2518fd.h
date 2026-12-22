@@ -235,7 +235,7 @@ OL_STATIC_ASSERT((OL_MCP_IOCON_SILENT & (OL_MCP_IOCON_PM0 | OL_MCP_IOCON_LAT0 | 
  * unchanged. A second guard (ol_mcp_tx_*_allowed) is consulted ONLY while the driver has a
  * transmit window open (ol_mcp_tx_begin .. ol_mcp_tx_end) and only for channels 1-3 (CH4's S and
  * TXD are tied high on the board: never). It additionally allows: CiCON with TXQEN / RTXAT (still
- * SERR2LOM, never STEF, ABAT, TXBWS), the Normal CAN FD / Normal CAN 2.0 mode requests, CiTXQCON,
+ * SERR2LOM, never STEF, ABAT, TXBWS), the Normal CAN FD mode request (never Normal CAN 2.0), CiTXQCON,
  * UINC|TXREQ or FRESET on the TXQ, message-RAM writes inside the TXQ only, and IOCON byte 1 with
  * LAT0 = 0 (S low). Byte 2 of IOCON stays refused (errata), XSTBYEN and PM0 = 0 stay refused.
  */

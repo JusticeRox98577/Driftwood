@@ -3,7 +3,7 @@ import { twistedEdwards } from "@noble/curves/abstract/edwards";
 import { ed25519 } from "@noble/curves/ed25519";
 import { blake2b } from "@noble/hashes/blake2b";
 import { beforeEach, describe, expect, it } from "vitest";
-import { hex, parseHello, unhex } from "../src/dev";
+import { cleanup, hex, parseHello, unhex } from "../src/dev";
 import type { Env, MailService } from "../src/env";
 import worker from "../src/index";
 
@@ -125,6 +125,44 @@ describe("developer access", () => {
     expect(readToken((await checkin(hello({ serial: 7, starts: 50, until: 50, lease: 50 }))).tokens[0]).until).toBe(100);
   });
 
+  it("adds at most a day's starts, and sends a lost lease again", async () => {
+    const cookie = await signIn();
+    await call("/api/admin/dev/register", { method: "POST", body: JSON.stringify({ cert: cert(7, 100) }), cookie });
+    const ask = async (starts: number, until: number) => (await checkin(hello({ serial: 7, starts, until, lease: 100 }))).tokens.map((t) => readToken(t).until);
+    expect(await ask(0, 0)).toEqual([100]);
+    // the answer got lost: the same lease again, not a longer one
+    expect(await ask(1, 0)).toEqual([100]);
+    expect(await ask(100, 100)).toEqual([200]);
+    expect(await ask(200, 200)).toEqual([]); // the third hundred that day
+    const list = (await (await call("/api/admin/dev", { cookie })).json()) as any;
+    expect(list.certs[0]).toMatchObject({ issued_until: 200, odd_30d: 1 });
+    await env.DB.prepare("UPDATE counters SET reset_at = 0 WHERE key = 'dev-lease:7'").run();
+    expect(await ask(200, 200)).toEqual([300]);
+  });
+
+  it("keeps a board with a short lease going through a long day of flashing", async () => {
+    const cookie = await signIn();
+    await call("/api/admin/dev/register", { method: "POST", body: JSON.stringify({ cert: cert(7, 20) }), cookie });
+    let until = 0;
+    let starts = 0;
+    // every start checks in, as the bootloader does; it starts nothing once the lease is used up
+    for (; starts < 150; starts++) {
+      const r = await checkin(hello({ serial: 7, starts, until, lease: 20 }));
+      if (r.tokens.length) until = readToken(r.tokens[0]).until;
+      if (starts >= until) break;
+    }
+    expect(starts).toBe(150);
+  });
+
+  it("drops old check-ins, but keeps each certificate's newest", async () => {
+    const cookie = await signIn();
+    await call("/api/admin/dev/register", { method: "POST", body: JSON.stringify({ cert: cert(7, 20) }), cookie });
+    for (const starts of [0, 1, 2]) await checkin(hello({ serial: 7, starts, until: 20, lease: 20 }));
+    await checkin(hello({ serial: 99, starts: 5, until: 20, lease: 20 }));
+    await cleanup(testEnv(), Date.now() + 91 * 86400000);
+    expect((await env.DB.prepare("SELECT serial, dev_starts FROM dev_checkins").all()).results).toEqual([{ serial: 7, dev_starts: 2 }]);
+  });
+
   it("sends a revocation once revoked, and never renews again", async () => {
     const cookie = await signIn();
     await call("/api/admin/dev/register", { method: "POST", body: JSON.stringify({ cert: cert(7, 20) }), cookie });
@@ -165,6 +203,12 @@ describe("Nova Light box codes", () => {
     expect((await call("/api/admin/boxes/key", { method: "POST", body: body("12ab"), cookie })).status).toBe(400);
     expect((await call("/api/admin/boxes/key", { method: "POST", body: body(phoneKey(5)), cookie })).status).toBe(200);
     expect((await env.DB.prepare("SELECT pub FROM box_keys WHERE uid = ?1").bind(uid).first<{ pub: string }>())!.pub).toBe(phoneKey(5));
+    // a box that already checks in without signing would be locked out by a key
+    const other = "5e0000000000000000000002";
+    await call("/api/box/checkin", { method: "POST", body: JSON.stringify({ uid: other }) });
+    const key = (force?: boolean) => call("/api/admin/boxes/key", { method: "POST", body: JSON.stringify({ uid: other, pub: phoneKey(5), force }), cookie });
+    expect((await key()).status).toBe(409);
+    expect((await key(true)).status).toBe(200);
     await env.DB.prepare("DELETE FROM box_keys").run();
   });
 
@@ -192,9 +236,20 @@ describe("Nova Light box codes", () => {
     expect((await claim("SHORT", phoneKey(6))).status).toBe(404);
     expect((await claim(made.code, "zz")).status).toBe(400);
 
-    // a new code (e.g. the box was sold): the old one stops working
+    // a new code (e.g. the box was sold): the old one stops working, and so do the phones paired with it
     const again = (await (await call("/api/admin/boxes/code", { method: "POST", body: JSON.stringify({ uid: LIGHT }), cookie })).json()) as any;
     expect(again.code).not.toBe(made.code);
     expect((await claim(made.code, phoneKey(7))).status).toBe(404);
+    expect((await claim(again.code, phoneKey(7))).body.slot).toBe(0);
+    // taking the phones off, or everything the box has reported
+    await call("/api/box/checkin", { method: "POST", body: JSON.stringify({ uid: LIGHT, kind: "light", v12: 12600 }) });
+    const forget = (what: string, c?: string) => call("/api/admin/boxes/forget", { method: "POST", body: JSON.stringify({ uid: LIGHT, what }), cookie: c });
+    expect((await forget("all")).status).toBe(401);
+    expect((await forget("some", cookie)).status).toBe(400);
+    expect(((await (await forget("phones", cookie)).json()) as any).phones).toBe(1);
+    const rows = async (t: string) => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE uid = ?1`).bind(LIGHT).first<{ n: number }>())!.n;
+    expect([await rows("phones"), await rows("boxes"), await rows("box_telemetry")]).toEqual([0, 1, 1]);
+    await forget("all", cookie);
+    expect([await rows("boxes"), await rows("box_telemetry"), await rows("box_codes")]).toEqual([0, 0, 1]);
   });
 });

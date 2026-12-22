@@ -12,12 +12,14 @@ row or a Questions item), turns the HTML into plain lines, then applies nova-hel
   - "dropLines":   lines to leave out (a line containing the text);
   - "addSections": whole sections for features the website doesn't cover yet, placed after a given section;
   - "addEntries":  entries added to the end of an existing section;
+  - "addLines":    lines added to the end of an entry the website has, for what only the car's Help needs to say;
   - "actions":     buttons on entries ("open the Voice settings", "Check for updates now"), with their labels.
 
 The result is android/app/src/main/assets/help/nova_help.json, which ui/HelpContent.kt reads. Run it again
 whenever the guide or the extra file changes, and commit both:
 
   python3 tools/help/make_help.py [path/to/driftwood-guide.html]
+  python3 tools/help/make_help.py --check      (writes nothing; fails when the committed JSON is not what this makes)
 
 Only the standard library is used.
 """
@@ -143,7 +145,7 @@ class Guide(HTMLParser):
 def clean(s):
     s = html.unescape(s)
     s = re.sub(r"\s+", " ", s).strip()
-    s = re.sub(r"\s+([.,;:)])", r"\1", s)
+    s = re.sub(r"\s+([,;:)]|\.(?!\w))", r"\1", s)  # not before a file type: "an unlocked .apkm"
     return s
 
 
@@ -269,6 +271,13 @@ def apply_extra(sections, extra):
         s = by_id.get(add["section"]) or sys.exit(f"make_help: no section {add['section']!r}")
         for e in add["entries"]:
             s["entries"].append(entry_from_extra(e))
+    for add in extra.get("addLines", []):
+        s = by_id.get(add["section"]) or sys.exit(f"make_help: no section {add['section']!r}")
+        e = next((e for e in s["entries"] if e["title"] == add["entry"]), None)
+        if e is None:
+            sys.exit(f"make_help: no entry {add['entry']!r} in {add['section']!r} for addLines")
+        e["lines"] += add["lines"]
+        e["actions"] += [a for a in add.get("actions", []) if a not in e["actions"]]
     for add in extra.get("addSections", []):
         sec = {"id": add["id"], "title": add["title"], "entries": [entry_from_extra(e) for e in add["entries"]]}
         after = add.get("after")
@@ -317,7 +326,10 @@ def default_guide():
 
 
 def main():
-    guide = sys.argv[1] if len(sys.argv) > 1 else default_guide()
+    args = sys.argv[1:]
+    check = "--check" in args
+    args = [a for a in args if a != "--check"]
+    guide = args[0] if args else default_guide()
     with open(guide, encoding="utf-8") as f:
         sections = parse(f.read())
     with open(EXTRA, encoding="utf-8") as f:
@@ -329,10 +341,17 @@ def main():
         "source": "oceanlive.org/driftwood-guide, with tools/help/nova-help-extra.json",
         "sections": sections,
     }
+    text = json.dumps(doc, ensure_ascii=False, indent=1) + "\n"
+    if check:
+        with open(OUT, encoding="utf-8") as f:
+            if f.read() != text:
+                sys.exit(f"make_help: {os.path.relpath(OUT, REPO)} is not what this script makes from the guide and "
+                         "nova-help-extra.json. Put hand edits in one of those two, then run it without --check.")
+        print("make_help: up to date")
+        return
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
-        json.dump(doc, f, ensure_ascii=False, indent=1)
-        f.write("\n")
+        f.write(text)
     n = sum(len(s["entries"]) for s in sections)
     print(f"make_help: {len(sections)} sections, {n} entries -> {os.path.relpath(OUT, REPO)}")
 

@@ -5,10 +5,11 @@ Paths below are relative to the repository root.
 
 
 Battery, 12V, trips and fault codes for the Fisker Ocean, read from the car through a
-Bluetooth OBD adapter. No tracking: your car talks to your phone. Version 3.4 has no account;
-from the next version you sign in once (Google or an email code). Data leaves your phone only
-when you sign in or manage your account, ask a question in "Any questions?", or send live data
-to A Better Route Planner if you set that up.
+Bluetooth OBD adapter. No tracking: your car talks to your phone. From version 3.4 you sign
+in once (Google or an email code, on iPhone also Sign in with Apple). Data leaves your phone only
+for the things you use: your account, "Any questions?", planning a trip for the car, a paired
+Driftwood Harbor or Buoy, the opt-in Security Access page, Fisker's fault descriptions, and live
+data to A Better Route Planner if you set that up. [PRIVACY.md](../PRIVACY.md) has the details.
 
 | Folder | What it is |
 | --- | --- |
@@ -22,7 +23,7 @@ to A Better Route Planner if you set that up.
 
 Both phone apps have the same features and decode the car the same way; their unit tests
 share the same expected values. Download the latest Android release from
-[Releases](https://github.com/JusticeRox98577/Fisker-Ocean-Apps/releases). The iPhone app is in a public TestFlight beta: [join it here](https://testflight.apple.com/join/5CEUXxa2). For the Google Play beta, join the [testers group](https://groups.google.com/g/Ocean-Live_Testing), then [opt in on Google Play](https://play.google.com/apps/testing/com.justicemw.oceanlive). Everything is also on [oceanlive.org](https://oceanlive.org).
+[oceanlive.org](https://oceanlive.org/releases). The iPhone app is in a public TestFlight beta: [join it here](https://testflight.apple.com/join/5CEUXxa2). For the Google Play beta, join the [testers group](https://groups.google.com/g/Ocean-Live_Testing), then [opt in on Google Play](https://play.google.com/apps/testing/com.justicemw.oceanlive). Everything is also on [oceanlive.org](https://oceanlive.org).
 
 ## What it does
 
@@ -62,15 +63,17 @@ share the same expected values. Download the latest Android release from
 
 Diagnostic requests keep the car's modules awake and drain the 12V battery, so Ocean Live
 stops talking to the car as soon as it stops answering (asleep), and after 10 minutes parked
-with the app in the background and no CarPlay or Android Auto. It reconnects only when you
-open the app or plug in the car screen. It never sends keep-alive messages.
+with the app in the background and no CarPlay or Android Auto. The Android app also stops after
+30 minutes parked with the app open. It reconnects only when you open the app or plug in the
+car screen. It never sends keep-alive messages.
 
 **Watch 12V while the car sleeps** (off by default) is the one exception. Every 30 minutes
 (or 5 or 10) the app briefly connects to the adapter, asks for the adapter's own voltage
 measurement (`ATRV`, which puts nothing on the car's network) and disconnects, so the adapter
 can sleep too. A vLinker FD+ uses about 51 mA awake and about 3 mA asleep (Vgate's figures).
 If your adapter can't be woken over Bluetooth, "Keep the adapter connected" works instead, at
-about 50 mA. Android runs these checks reliably; iPhone only allows occasional background
+about 50 mA. Android wakes the phone for these checks; while the phone itself is in deep sleep
+it can space them out to about 10 minutes or more. iPhone only allows occasional background
 checks.
 
 ## What you need
@@ -123,8 +126,9 @@ has its own tests; please add or update them with your change.
 
 See [PRIVACY.md](../PRIVACY.md). Short version: no tracking, and your car data stays on your phone
 except questions you ask in "Any questions?" (with your latest readings unless you turn that
-off; logged for research for 90 days) and optional ABRP data. Version 3.4 has no account; from
-the next version you sign in once, and the account holds your email address and a display name.
+off; logged for research for 90 days), optional ABRP data and, on the opt-in Security Access page,
+the VIN. Trips you plan and send to the car are kept on the server for at most 30 days. From version
+3.4 you sign in once, and the account holds your email address and a display name.
 
 ## License
 

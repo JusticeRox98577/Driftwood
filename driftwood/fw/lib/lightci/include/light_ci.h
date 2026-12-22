@@ -41,6 +41,11 @@ struct light_ci_status {
 	uint8_t alerts;   /* bit n = alert code n open */
 };
 
+/* Readings stored before the clock was known in this boot (OL_FL_NOCLOCK, this boot's number, a time
+ * that isn't in the future) get their Unix time and lose the flag, so the server keeps them. Older
+ * boots' stay as they are: nobody knows when those were. unix_off: Unix time - seconds since boot. */
+void light_ci_clock(ol_rec_t *recs, size_t n, uint8_t boot8, uint32_t up_s, int64_t unix_off);
+
 /* The request body. recs/rns: the readings to send (rns[i] is recs[i]'s record number, ascending).
  * Returns its length, or 0 if it does not fit in cap. */
 size_t light_ci_build(char *out, size_t cap, const struct light_ci_status *st, const ol_rec_t *recs,

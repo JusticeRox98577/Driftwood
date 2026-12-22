@@ -13,6 +13,10 @@
  * It goes through the same path as webmail: `from` must be a mailbox here, the same sending limits
  * apply, and a copy is kept in that mailbox's Sent folder. One recipient per email.
  *
+ * The copy doesn't stay: SECRET_COPY_DAYS for an email with a secret link (a reservation, an invitation, an admin
+ * sign-in), COPY_DAYS for the rest. In the copy a secret link is cut off after its "#", so nobody who gets into
+ * webmail can open someone's reservation with it. PRIVACY.md states both.
+ *
  * NOTICE_PER_DAY (wrangler.jsonc) can also give a sender its own daily cap, e.g. "nova@oceanlive.org=20"
  * for the site's report form, so a flood from one caller stops at its cap and leaves the rest of the shared
  * daily budget (SEND_PER_DAY) for the others, such as the hardware beta's sign-in emails.
@@ -28,6 +32,13 @@ import { canonicalAddress, isValidAddress, oneLine } from "./util";
 export const MAX_NOTICE_FILES = 5;
 const DAY_MS = 24 * 3600 * 1000;
 export const MAX_NOTICE_BYTES = 15 * 1024 * 1024;
+
+/** Days a copy stays in Sent. An unconfirmed reservation is deleted after 7 days, and so is the email about it. */
+export const SECRET_COPY_DAYS = 7;
+export const COPY_DAYS = 90;
+
+/** The links hardware/ puts a secret in (after the "#"): /reservation#<token>, /invite#<token>, /admin#login=<token>. */
+const SECRET_LINK = /(\/(?:reservation|invite|admin)\/?#(?:login=)?)[^\s]+/g;
 
 export interface NoticeAttachment {
   filename: string;
@@ -48,7 +59,8 @@ export interface Notice {
   attachments?: NoticeAttachment[];
 }
 
-export type NoticeResult = { ok: true } | { ok: false; error: string };
+/** maybeSent: Resend's answer never came, so the email may still arrive. A caller that puts a link in it keeps that link. */
+export type NoticeResult = { ok: true } | { ok: false; error: string; maybeSent?: true };
 
 export async function sendNotice(env: Env, notice: Notice, now = Date.now()): Promise<NoticeResult> {
   const from = canonicalAddress(String(notice?.from ?? ""));
@@ -94,16 +106,18 @@ export async function sendNotice(env: Env, notice: Notice, now = Date.now()): Pr
     return { ok: false, error: `${from} has sent its ${cap} notices for today.` };
   }
 
+  const copyText = text.slice(0, 50_000).replace(SECRET_LINK, "$1(removed from this copy)");
+  const secret = copyText !== text.slice(0, 50_000);
   const res = await sendMail(
     new Request("https://mail.oceanlive.org/api/send", { method: "POST", body: form }),
     env,
     { mailbox: from, csrf: "", tokenHash: "" },
     now,
-    { replyTo, files },
+    { replyTo, files, copyText, copyDays: secret ? SECRET_COPY_DAYS : COPY_DAYS },
   );
   if (res.ok) return { ok: true };
-  const out = (await res.json().catch(() => ({}))) as { error?: string };
-  return { ok: false, error: out.error || `Sending failed (${res.status}).` };
+  const out = (await res.json().catch(() => ({}))) as { error?: string; maybeSent?: boolean };
+  return { ok: false, error: out.error || `Sending failed (${res.status}).`, ...(out.maybeSent ? { maybeSent: true as const } : {}) };
 }
 
 /** "a@oceanlive.org=20, b@oceanlive.org=5" -> Map(address -> daily cap). Bad entries are ignored. */

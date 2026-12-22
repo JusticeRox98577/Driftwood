@@ -116,17 +116,6 @@ export function checkSigner(buf, what, cert = RELEASE_CERT) {
   if (other) die(`${what} is signed with another key (certificate SHA-256 ${other}, not Ocean Live's ${cert}). Phones that have the app could not update to it.`);
 }
 
-// Whether a build is older than the one a channel has, as Android sees it (it refuses to install an older one over
-// a newer one). The phone app's versionCode is its build number alone. Driftwood counts builds again for each
-// version (driftwood/android/app/build.gradle.kts), so there the version comes first.
-export function isOlder(channel, next, old) {
-  if (channel === "nova") {
-    const [a, b] = [next.version, old.version].map((v) => v.split(".").map(Number));
-    for (let i = 0; i < 4; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
-  }
-  return Number(next.build) < Number(old.build);
-}
-
 // The R2 key of one build's file, for example preview/b123-0123abcd/OceanLive-Android.apk.
 export function objectKey(channel, build, commit, key) {
   const k = `${channel}/b${Number(build)}-${commit.slice(0, 8).toLowerCase()}/${filesOf(channel)[key]}`;
@@ -188,11 +177,26 @@ export function cleanupKeys(old, next, channel) {
   return [...new Set(used(old))].filter((k) => !keep.has(k) && objectInChannel(k, channel));
 }
 
+// Whether a build is older than the one a channel offers. Phones only install a higher versionCode: for the phone and
+// watch apps that is the build number, for the launcher (nova), which counts builds again for each
+// version (driftwood/android/app/build.gradle.kts), the version first.
+export function isOlder(channel, next, old) {
+  if (channel === "nova") {
+    const a = next.version.split(".").map(Number);
+    const b = old.version.split(".").map(Number);
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
+    }
+  }
+  return Number(next.build) < old.build;
+}
+
 /**
  * Publishes one build to a channel and returns its new latest.json (null when nothing was written).
  * r2: { get(key) -> Buffer | null, put(key, buffer, contentType), delete(key) }; apks: { android, wear } Buffers.
- * onlyIfNew leaves a channel that R2 already has as it is. dryRun checks everything and touches no R2.
- * A build older than the channel's is refused unless allowOlder (someone means to go back).
+ * A build older than the one the channel offers is refused (a re-run of an old workflow run would put everyone back on
+ * it) unless allowOlder is set. onlyIfNew leaves a channel that R2 already has as it is. dryRun checks everything and
+ * touches no R2.
  */
 export async function publish({ r2, channel, apks, version, build, commit, date, names = {}, onlyIfNew = false, allowOlder = false, dryRun = false, log = console.log, warn = console.log }) {
   checkChannel(channel);
@@ -231,10 +235,9 @@ export async function publish({ r2, channel, apks, version, build, commit, date,
         warn(`${channel}: the latest.json in R2 is not valid (${e.message}); replacing it, without cleaning up its files`);
       }
     }
-  }
-
-  if (old && !allowOlder && isOlder(channel, { version, build }, old)) {
-    die(`${channel}: ${version} build ${build} is older than ${old.version} build ${old.build}, which oceanlive.org offers now. Everyone who has that one could not install it. Add --allow-older to go back on purpose.`);
+    if (old && !allowOlder && isOlder(channel, { version, build }, old)) {
+      die(`${channel}: ${version} build ${Number(build)} is older than ${old.version} build ${old.build}, the one oceanlive.org offers now: whoever has that one could not install it. Nothing published. To really go back to it, publish it by hand with --allow-older.`);
+    }
   }
 
   const info = {

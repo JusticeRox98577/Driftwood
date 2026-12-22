@@ -13,6 +13,7 @@
 //                                    an APK isn't signed with Ocean Live's release key, or the build is older than
 //                                    the channel's (--allow-older to go back on purpose)
 //   node site/tools/downloads.mjs publish --channel nova --nova <apk> --version <x.y.z> --build <n> --commit <sha>
+//                                    the same for the Driftwood launcher
 //   node site/tools/downloads.mjs seed [--base <origin>] [--skip <channel>]
 //                                    copy each channel R2 doesn't have yet from the downloads deployed in
 //                                    public/ the old way; --skip leaves a channel out (the Android workflow

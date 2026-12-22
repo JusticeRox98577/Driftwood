@@ -100,6 +100,33 @@ describe("energy and profile port", () => {
     expect(seasonalC(7, 46.7)).toBe(20);
     expect(seasonalC(7, -33)).toBe(0);
   });
+
+  it("uses the maneuver speeds where the edge speeds are missing (a failed piece of the trace)", () => {
+    const speeds = [{ km_from_start: 0, kmh: 125 }];
+    const r = { km: 250, min: 120, speeds };
+    const all = buildProfile({ ...r, edge_speeds: speeds });
+    const gap = buildProfile({ ...r, edge_speeds: [{ km_from_start: 0, kmh: null }, { km_from_start: 190, kmh: 125 }] });
+    expect(gap.map((s) => s.speedKmh)).toEqual(all.map((s) => s.speedKmh));
+    expect(gap.map((s) => s.cruiseKmh)).toEqual(all.map((s) => s.cruiseKmh));
+  });
+
+  it("takes a road without a limit as 130, like the car, and an unknown limit from the speed", () => {
+    const at = (kmh: number | null | "none") =>
+      buildProfile({ km: 10, min: 6, speeds: [{ km_from_start: 0, kmh: 100 }], speed_limits: [{ km_from_start: 0, kmh }] })[0].cruiseKmh;
+    expect(at("none")).toBe(135);
+    expect(at(null)).toBeCloseTo(108, 6);
+  });
+
+  it("fills unknown heights from the ones around them instead of sea level", () => {
+    const r = { km: 40, min: 24, speeds: [{ km_from_start: 0, kmh: 100 }] };
+    const flatHigh = (m: (number | null)[]) => buildProfile({ ...r, elevation: { step_km: 5, m } }).map((s) => s.dElevM);
+    expect(flatHigh([1600, 1600, null, null, null, 1600, 1600, 1600, null]).every((d) => d === 0)).toBe(true);
+    expect(flatHigh([null, null, 900, 900, 900, 900, 900, 900, 900]).every((d) => d === 0)).toBe(true);
+    expect(flatHigh(Array(9).fill(null)).every((d) => d === 0)).toBe(true);
+    const climb = flatHigh([100, null, null, 400, 400, 400, 400, 400, 400]);
+    expect(climb.reduce((t, d) => t + d, 0)).toBeCloseTo(300, 6);
+    expect(Math.min(...climb)).toBeGreaterThanOrEqual(0);
+  });
 });
 
 describe("chargers (CorridorChargers.kt)", () => {

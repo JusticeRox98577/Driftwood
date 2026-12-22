@@ -125,8 +125,44 @@ ZTEST(novacmd, test_pairing)
 	zassert_equal(nc_pair(&st, k), 3);
 	k[0] = 9;
 	zassert_equal(nc_pair(&st, k), -1, "four phones at most");
-	nc_unpair_all(&st);
+	nc_unpair_all(&st, NOW);
 	zassert_equal(nc_pair(&st, k), 0);
+}
+
+ZTEST(novacmd, test_counter_cannot_be_used_up)
+{
+	const uint32_t phone_now = (NOW - NC_COUNTER_T0) * 4u; /* as the phone apps count */
+	uint8_t c[NC_LEN];
+
+	/* one phone sends a counter from far in the future: refused, the others still work */
+	cmd(c, NC_LOCK, 0xFFFFFFFFu, NOW, 60, phone_sk, uid, 0);
+	zassert_equal(nc_check(&st, c, sizeof(c), uid, NOW, NULL), NC_E_EXPIRED);
+	zassert_equal(st.last_counter, 0);
+	cmd(c, NC_LOCK, phone_now, NOW, 60, phone_sk, uid, 0);
+	zassert_equal(nc_check(&st, c, sizeof(c), uid, NOW, NULL), NC_OK);
+	/* a phone whose clock is a minute ahead, then one counting on from there */
+	cmd(c, NC_LOCK, phone_now + 240u, NOW + 60, 60, phone_sk, uid, 0);
+	zassert_equal(nc_check(&st, c, sizeof(c), uid, NOW, NULL), NC_OK);
+	cmd(c, NC_LOCK, phone_now + 241u, NOW, 60, phone_sk, uid, 0);
+	zassert_equal(nc_check(&st, c, sizeof(c), uid, NOW, NULL), NC_OK);
+
+	/* a counter already spoilt (older firmware): counting on works, and unpairing brings it down */
+	st.last_counter = 4000000000u;
+	cmd(c, NC_LOCK, 4000000001u, NOW, 60, phone_sk, uid, 0);
+	zassert_equal(nc_check(&st, c, sizeof(c), uid, NOW, NULL), NC_OK);
+	st.last_counter = 0xFFFFFFFFu;
+	nc_unpair_all(&st, 0);
+	zassert_equal(st.last_counter, 0xFFFFFFFFu, "no network time: unknown, left alone");
+	nc_unpair_all(&st, NOW);
+	zassert_true(st.last_counter > phone_now + 240u, "commands already used stay used");
+	zassert_true(st.last_counter < 0xFFFFFF00u);
+	zassert_equal(nc_pair(&st, phone_pk), 0);
+	cmd(c, NC_LOCK, st.last_counter + 1u, NOW, 60, phone_sk, uid, 0);
+	zassert_equal(nc_check(&st, c, sizeof(c), uid, NOW, NULL), NC_OK);
+	/* an ordinary counter isn't touched */
+	st.last_counter = 77;
+	nc_unpair_all(&st, NOW);
+	zassert_equal(st.last_counter, 77);
 }
 
 ZTEST_SUITE(novacmd, NULL, setup, before, NULL, NULL);

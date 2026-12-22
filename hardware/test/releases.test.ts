@@ -19,6 +19,8 @@ async function call(path: string, init: RequestInit & { cookie?: string } = {}) 
   const headers = new Headers(init.headers);
   if (init.cookie) headers.set("Cookie", init.cookie);
   if (init.method === "POST") headers.set("Origin", ORIGIN);
+  // the platform sets Content-Length for real uploads; a Request made in a test doesn't
+  if (init.body instanceof Uint8Array) headers.set("Content-Length", String(init.body.length));
   const ctx = createExecutionContext();
   const res = await worker.fetch(new Request(`${ORIGIN}${path}`, { ...init, headers }), testEnv(), ctx);
   await waitOnExecutionContext(ctx);
@@ -175,7 +177,7 @@ describe("releases", () => {
     const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)))].map((b) => b.toString(16).padStart(2, "0")).join("");
     const withKey = (target: string, k = key) => { const ctx = createExecutionContext();
       return worker.fetch(new Request(`${ORIGIN}/api/admin/releases?target=${target}&version=21&label=t&channel=beta`,
-        { method: "POST", body: Uint8Array.from([0x50, 0x4b, 3, 4]), headers: { Authorization: `Bearer ${k}` } }), { ...testEnv(), RELEASE_KEY_SHA256: sha }, ctx); };
+        { method: "POST", body: Uint8Array.from([0x50, 0x4b, 3, 4]), headers: { Authorization: `Bearer ${k}`, "Content-Length": "4" } }), { ...testEnv(), RELEASE_KEY_SHA256: sha }, ctx); };
     expect((await withKey("app-icc")).status).toBe(200);
     expect((await withKey("app")).status).toBe(403);
     expect((await withKey("app-icc", "x".repeat(40))).status).toBe(401);
@@ -598,10 +600,44 @@ describe("releases", () => {
 
 describe("novaManifest", () => {
   const row = { id: 130, target: "app-icc-public", version: 10000036, label: "1.0.0 (build 36) Readable settings text", channel: "stable",
-    r2_key: "k", size: 8204966, sha256: "ab", payload_offset: null, payload_size: null, payload_props: null, notes: "", created_at: 5, retired: 0 };
+    r2_key: "k", size: 8204966, sha256: "ab", payload_offset: null, payload_size: null, payload_props: null, notes: "", created_at: 5, retired: 0, file_id: null };
   it("splits the label and names the signer", () => {
     const m = novaManifest(row, "beta", "https://hardware.oceanlive.org");
     expect([m.versionName, m.build, m.notes, m.channel, m.url]).toEqual(["1.0.0", 36, "Readable settings text", "beta", "https://hardware.oceanlive.org/api/updates/file/130"]);
     expect(m.signer).toBe("b291a3d8389cf9b05338a49ce4774bf80caf3141aa91cea52ec63038569c2cdd");
+  });
+
+  it("keeps what changed when the label is longer than the lists show", async () => {
+    const cookie = await signIn();
+    const what = "Navigation reads out street names, and the climate page got bigger buttons";
+    const apk = Uint8Array.from([0x50, 0x4b, 3, 4, 7]);
+    const up = await call(`/api/admin/releases?target=app-icc-public&version=10000900&label=${encodeURIComponent(`1.0.0 (build 900) ${what}`)}`,
+      { method: "POST", body: apk, cookie });
+    expect(up.status).toBe(200);
+    const m = (await (await call("/api/updates/manifest?target=app-icc-public")).json()) as any;
+    expect(m).toMatchObject({ versionName: "1.0.0", build: 900, notes: what, size: 5 });
+  });
+
+  it("serves a dev channel build only by the number its boards are told", async () => {
+    const cookie = await signIn();
+    const up = await call("/api/admin/releases?target=nrf-light&channel=dev", { method: "POST", body: nova(3, 0x00090000, 0, owner, 1000, "light 0.9"), cookie });
+    expect(up.status).toBe(200);
+    const { id } = (await up.json()) as { id: number };
+    expect((await call(`/api/updates/file/${id}`)).status).toBe(404);
+    const row = (await env.DB.prepare("SELECT file_id FROM releases WHERE id = ?1").bind(id).first<{ file_id: number }>())!;
+    expect(row.file_id).toBeGreaterThanOrEqual(2 ** 31);
+    expect(row.file_id).toBeLessThan(2 ** 32);
+    const f = await call(`/api/updates/file/${row.file_id}`);
+    expect(f.status).toBe(200);
+    expect(f.headers.get("Cache-Control")).toContain("no-store");
+  });
+
+  it("stores nothing from an upload that isn't what it says", async () => {
+    const cookie = await signIn();
+    const left = async () => (await env.RELEASES!.list({ prefix: "upload-tmp/" })).objects.length;
+    const short = await call("/api/admin/releases?target=app&version=77", { method: "POST", body: Uint8Array.from([1, 2, 3, 4]), cookie });
+    expect(short.status).toBe(400);
+    expect(await left()).toBe(0);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM releases WHERE target = 'app' AND version = 77").first<{ n: number }>())!.n).toBe(0);
   });
 });

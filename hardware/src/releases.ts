@@ -9,7 +9,8 @@
  *        ICC and for the Nova Box. Signed by CoastPlay's maintainer; uploaded here, or registered as an external
  *        https link to the maintainer's own download (then Nova fetches it from there and checks size and SHA-256).
  *        -> { update: null } or { update: { id, target, version, label, size, sha256, url, payload? } }
- *   GET  /api/updates/file/<id>         the file, with HTTP Range support (Android's update_engine streams)
+ *   GET  /api/updates/file/<id>         the file, with HTTP Range support (Android's update_engine streams). A dev
+ *        channel build is not found by its id, only by the random number in the check-in's answer (file_id).
  * app-icc is the owner's own test builds: once the secret OWNER_CHANNEL_KEY_SHA256 is set, check, manifest and file
  * answer for it only to requests whose X-Nova-Owner-Key header hashes to it (anyone else: no update, 404), and
  * those answers are never cached publicly. Without the secret, app-icc is served like every other target.
@@ -41,7 +42,8 @@ import { ed25519 } from "@noble/curves/ed25519";
 import { blake2b } from "@noble/hashes/blake2b";
 import { hex, unhex } from "./dev";
 import type { Env } from "./env";
-import { bump, json, sha256 as sha256Text } from "./util";
+import { keepAs, storeUpload } from "./r2file";
+import { bump, json, network, readBytes, sha256 as sha256Text } from "./util";
 
 const eddsa = twistedEdwards({ ...ed25519.CURVE, hash: (m: Uint8Array | string) => blake2b(m, { dkLen: 64 }) });
 export const TARGETS = ["supervisor", "card", "app", "app-icc", "app-icc-public", "android", "nrf-light", "nrf-nova",
@@ -58,6 +60,8 @@ type Target = (typeof TARGETS)[number];
 const FW_TARGET: Record<string, number> = { supervisor: 1, card: 2, "nrf-light": 3, "nrf-nova": 3 };
 const CHIP: Record<number, string> = { 1: "supervisor", 2: "video card", 3: "nRF9151" };
 const MAX_UPLOAD = 90 * 1024 * 1024;
+/** Firmware images are checked in memory (the signature covers all of it); the chips hold 2 MB at most. */
+const MAX_FIRMWARE = 8 * 1024 * 1024;
 
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
 const u16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
@@ -67,6 +71,8 @@ interface ReleaseRow {
   id: number; target: string; version: number; label: string; channel: string; r2_key: string; size: number;
   sha256: string; payload_offset: number | null; payload_size: number | null; payload_props: string | null;
   notes: string; created_at: number; retired: number;
+  /** dev channel: the number its file is fetched by, instead of the id */
+  file_id: number | null;
 }
 
 /** A .nova image (fw/lib/novaboot): owner-signed, for the named chip. Returns its version or an error. */
@@ -227,7 +233,7 @@ export async function recordDevice(env: Env, device: string, version: number, ke
     "UPDATE icc_devices SET version = ?2, key_ok = ?3, checks = checks + 1, last_seen = ?4 WHERE device = ?1",
   ).bind(device, v, keyOk ? 1 : 0, now).run();
   if ((known.meta?.changes ?? 0) > 0) return;
-  if (ip && (await bump(env.DB, `iccdev:${await sha256Text(`hardware:${ip}`)}`, 86400000, now)) > DEVICE_NEW_PER_NETWORK_DAY) return;
+  if (ip && (await bump(env.DB, `iccdev:${await sha256Text(`hardware:${network(ip)}`)}`, 86400000, now)) > DEVICE_NEW_PER_NETWORK_DAY) return;
   await env.DB.prepare(
     `INSERT INTO icc_devices (device, version, key_ok, checks, first_seen, last_seen) VALUES (?1, ?2, ?3, 1, ?4, ?4)
      ON CONFLICT(device) DO UPDATE SET version = excluded.version, key_ok = excluded.key_ok, checks = checks + 1,
@@ -329,7 +335,7 @@ export function novaManifest(r: ReleaseRow, channel: string, origin: string) {
     size: r.size,
     minSdk: t.minSdk,
     signer: t.signer,
-    notes: (m ? m[3] : "") || r.notes || "",
+    notes: r.notes || (m ? m[3] : "") || "",
     published: r.created_at,
   };
 }
@@ -371,12 +377,12 @@ function fileHeaders(r: { target: string; version: number; label: string }): Rec
 
 /** GET /api/updates/file/<id>, with Range. */
 export async function file(env: Env, req: Request, id: number): Promise<Response> {
-  const r = await env.DB.prepare("SELECT * FROM releases WHERE id = ?1").bind(id).first<ReleaseRow>();
+  const r = await env.DB.prepare("SELECT * FROM releases WHERE (id = ?1 AND file_id IS NULL) OR file_id = ?1").bind(id).first<ReleaseRow>();
   if (!r) return json({ error: "Not found." }, 404);
   const a = await privateAccess(env, req, r.target);
   // Exactly the answer for an id that doesn't exist (no-store, nothing else), so ids can't be told apart.
   if (a && !a.serve) return json({ error: "Not found." }, 404);
-  const access = !!a?.private;
+  const access = !!a?.private || r.channel === "dev";
   const own = access ? PRIVATE : {};
   const cache = access ? PRIVATE : { "Cache-Control": "public, max-age=31536000, immutable" };
   for (const prefix of [EXT, FOLLOW]) {
@@ -420,6 +426,9 @@ function meta(get: (k: string) => unknown) {
   return { channel, label: String(get("label") ?? "").slice(0, 40), notes: String(get("notes") ?? "").slice(0, 1000) };
 }
 
+/** A dev build's file number: the boards take 32 bits (light_ci.c); the upper half, far from any id. */
+const randomFileId = () => 0x80000000 + (crypto.getRandomValues(new Uint32Array(1))[0] >>> 1);
+
 /** POST /api/admin/releases?target=...  body: the file */
 export async function upload(env: Env, req: Request, now: number): Promise<Response> {
   if (!env.RELEASES) return json({ error: "The RELEASES bucket isn't set up." }, 500);
@@ -428,19 +437,25 @@ export async function upload(env: Env, req: Request, now: number): Promise<Respo
   if (!["supervisor", "card", "app", "app-icc", "app-icc-public", "nrf-light", "nrf-nova", ...COMPANION_TARGETS].includes(target)) {
     return json({ error: "Upload firmware or app files here; Android OTAs go through R2 (register)." }, 400);
   }
-  const len = Number(req.headers.get("Content-Length") ?? "0");
-  if (len > MAX_UPLOAD) return json({ error: "Too big to upload here." }, 413);
-  const data = await req.arrayBuffer();
-  if (data.byteLength > MAX_UPLOAD || data.byteLength === 0) return json({ error: "Empty or too big." }, 400);
-  const bytes = new Uint8Array(data);
   const m = meta((k) => url.searchParams.get(k));
+  if (target in NOVA_MANIFEST_TARGETS && !m.notes) {
+    // "1.0.0 (build 36) What changed": the label is cut short for the lists, so what changed goes into the notes too
+    m.notes = /^\d+\.\d+\.\d+ \(build \d+\)\s+(.*)$/s.exec(url.searchParams.get("label") ?? "")?.[1].trim().slice(0, 1000) ?? "";
+  }
   if (m.channel === "dev" && target !== "nrf-light") return json({ error: "The dev channel is only for Driftwood Buoy builds (dev TX boxes)." }, 400);
-  let version: number;
+  let version: number, size: number, sum: string;
+  const keyFor = () => `releases/${target}/${version}-${sum.slice(0, 12)}`;
   if (APP_TARGETS.has(target)) {
     version = Number(url.searchParams.get("version"));
     if (!Number.isInteger(version) || version <= 0) return json({ error: "Give the app's versionCode." }, 400);
-    if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return json({ error: "That isn't an APK." }, 400);
+    const s = await storeUpload(env.RELEASES, req, MAX_UPLOAD, [0x50, 0x4b], "That isn't an APK.");
+    if (s instanceof Response) return s;
+    ({ size, sha256: sum } = s);
+    await keepAs(env.RELEASES, s, keyFor());
   } else {
+    const bytes = await readBytes(req, MAX_FIRMWARE);
+    if (!bytes) return json({ error: "Too big for a firmware image." }, 413);
+    if (!bytes.length) return json({ error: "Empty." }, 400);
     const owner = unhex(env.OWNER_PUB);
     if (!owner || owner.length !== 32) return json({ error: "OWNER_PUB isn't set." }, 500);
     const v = checkNova(bytes, target, owner);
@@ -450,14 +465,15 @@ export async function upload(env: Env, req: Request, now: number): Promise<Respo
     }
     version = v;
     m.label = m.label || fwLabel(v);
+    size = bytes.length;
+    sum = await sha256(bytes.buffer as ArrayBuffer);
+    await env.RELEASES.put(keyFor(), bytes);
   }
-  const sum = await sha256(data);
-  const key = `releases/${target}/${version}-${sum.slice(0, 12)}`;
-  await env.RELEASES.put(key, data);
   const r = await env.DB.prepare(
-    `INSERT INTO releases (target, version, label, channel, r2_key, size, sha256, notes, created_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING id`,
-  ).bind(target, version, m.label || String(version), m.channel, key, data.byteLength, sum, m.notes, now).first<{ id: number }>();
+    `INSERT INTO releases (target, version, label, channel, r2_key, size, sha256, notes, created_at, file_id)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) RETURNING id`,
+  ).bind(target, version, m.label || String(version), m.channel, keyFor(), size, sum, m.notes, now,
+    m.channel === "dev" ? randomFileId() : null).first<{ id: number }>();
   return json({ ok: true, id: r?.id, version, label: m.label || String(version), ...(await followNote(env, target)) });
 }
 
@@ -564,14 +580,16 @@ async function registerExternal(env: Env, body: Record<string, unknown>, now: nu
   if (err) return json({ error: err }, 400);
   const m = meta((k) => body[k]);
   if (body.follow === true) {
-    // one followed link per target: it replaces the earlier ones
-    await env.DB.prepare("UPDATE releases SET retired = 1 WHERE target = ?1 AND r2_key LIKE 'follow:%'").bind(String(body.target)).run();
-    const r = await env.DB.prepare(
-      `INSERT INTO releases (target, version, label, channel, r2_key, size, sha256, notes, created_at)
-       VALUES (?1, 0, ?2, ?3, ?4, 0, ?5, ?6, ?7) RETURNING id`,
-    ).bind(String(body.target), m.label || "newest", m.channel, FOLLOW + new URL(String(body.url)).toString(),
-      String(body.signer).toLowerCase().replace(/:/g, ""), m.notes, now).first<{ id: number }>();
-    return json({ ok: true, id: r?.id, follow: true });
+    // one followed link per target: it replaces the earlier ones (both or neither, so there is always one)
+    const [, r] = await env.DB.batch<{ id: number }>([
+      env.DB.prepare("UPDATE releases SET retired = 1 WHERE target = ?1 AND r2_key LIKE 'follow:%'").bind(String(body.target)),
+      env.DB.prepare(
+        `INSERT INTO releases (target, version, label, channel, r2_key, size, sha256, notes, created_at)
+         VALUES (?1, 0, ?2, ?3, ?4, 0, ?5, ?6, ?7) RETURNING id`,
+      ).bind(String(body.target), m.label || "newest", m.channel, FOLLOW + new URL(String(body.url)).toString(),
+        String(body.signer).toLowerCase().replace(/:/g, ""), m.notes, now),
+    ]);
+    return json({ ok: true, id: r.results[0]?.id, follow: true });
   }
   const version = Number(body.version);
   const r = await env.DB.prepare(

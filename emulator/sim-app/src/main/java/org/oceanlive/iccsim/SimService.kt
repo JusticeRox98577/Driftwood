@@ -23,7 +23,9 @@ class SimService : Service() {
         super.onCreate()
         startForeground(1, notification())
         val car = SimHub.get(this)
-        server = BridgeServer(BridgeServer.PORT, car.protocol::handle, car.log::add).also { it.start() }
+        val bridge = BridgeServer(BridgeServer.PORT, car.protocol::handle, car.log::add).also { it.start() }
+        server = bridge
+        showBridge(bridge)
         val t = HandlerThread("sim-tick").also { it.start() }
         thread = t
         val h = Handler(t.looper)
@@ -34,6 +36,19 @@ class SimService : Service() {
                 h.postDelayed(this, TICK_MS)
             }
         })
+        // the port may be taken for a moment (an older copy still closing): keep trying, and say so meanwhile
+        h.post(object : Runnable {
+            override fun run() {
+                if (!bridge.running && server === bridge) { bridge.start(); showBridge(bridge) }
+                h.postDelayed(this, RETRY_MS)
+            }
+        })
+    }
+
+    /** The notification with the bridge's real state. */
+    private fun showBridge(b: BridgeServer) {
+        getSystemService(NotificationManager::class.java)
+            .notify(1, notification(if (b.running) "Bridge on 127.0.0.1:${BridgeServer.PORT}" else "Bridge not running: ${b.error ?: "stopped"}"))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
@@ -46,14 +61,14 @@ class SimService : Service() {
         super.onDestroy()
     }
 
-    private fun notification(): Notification {
+    private fun notification(text: String = "Bridge starting"): Notification {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Simulator", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, ControlActivity::class.java), 0)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_manage)
             .setContentTitle("ICC simulator running")
-            .setContentText("Bridge on 127.0.0.1:${BridgeServer.PORT}")
+            .setContentText(text)
             .setContentIntent(open)
             .build()
     }
@@ -61,6 +76,7 @@ class SimService : Service() {
     companion object {
         private const val CHANNEL = "sim"
         const val TICK_MS = 200L
+        private const val RETRY_MS = 3000L
         @Volatile var server: BridgeServer? = null; private set
 
         fun start(context: Context) {

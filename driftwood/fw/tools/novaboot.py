@@ -20,10 +20,15 @@ On the box (any Linux with the Nova link UART: the compute module, or a PC on th
     novaboot.py info   /dev/ttyNova                  device UID, slot state, certificate, version
     novaboot.py flash  /dev/ttyNova supervisor.nova  restart into the bootloader, upload, check, run
     novaboot.py unlock /dev/ttyNova alex-box1.cert   install a developer certificate
-    novaboot.py lock   /dev/ttyNova                  remove it: only owner-signed firmware runs again
+    novaboot.py lock   /dev/ttyNova                  remove it: only owner-signed firmware runs again (see below)
     novaboot.py deliver /dev/ttyNova revoke7.tok     hand a renewal / revocation token to the bootloader
     add --card to any of these to talk to the video card's bootloader instead (relayed by the supervisor):
     novaboot.py --card flash /dev/ttyNova card.nova
+    add --nrf for SuperNova's nRF9151, on its own UART to the compute module (SMARC SER2); flash takes the chip
+    from the image
+
+lock removes a certificate from the box, it does not revoke it: the developer can install the same certificate
+again. To take the access back for good, deliver an owner-signed revocation (token --revoke, above).
 
 docs/updates.md explains the scheme. Image layout: fw/lib/novaboot/include/novaboot.h.
 """
@@ -146,13 +151,15 @@ def code_from_bin(path, target=1):
 # ---- talking to the bootloader -------------------------------------------------------------------
 
 class Link:
-    """The supervisor's bootloader directly, or (card=True) the video card's through the supervisor."""
+    """The supervisor's bootloader directly (target 1), the video card's through the supervisor (card=True), or
+    the nRF9151's on its own UART (target 3)."""
 
-    def __init__(self, path, baud=921600, card=False):
+    def __init__(self, path, baud=921600, card=False, target=1):
         self.port = novamon.open_port(path, baud)
         self.buf = bytearray()
         self.seq = 0
         self.card = card
+        self.target = TARGETS['card'] if card else target
 
     def send(self, ftype, payload=b''):
         if self.card:
@@ -193,7 +200,7 @@ def hello(link, enter=True):
     """Find the bootloader: ask the running app to restart into it, then wait for its HELLO."""
     for attempt in range(10):
         if enter:
-            link.send(BOOT_ENTER, bytes([2 if link.card else 1]))
+            link.send(BOOT_ENTER, bytes([link.target]))   # each chip's firmware only listens to its own number
         t, p = link.recv({BL_HELLO}, 2.5 if link.card else 1.5)
         if t:
             ver, target = p[0], p[1]
@@ -232,6 +239,11 @@ def check(err, what):
 
 
 def flash(link, image):
+    if len(image) <= HDR_AREA or image[5] not in TARGETS.values():
+        sys.exit('not a Nova firmware image')
+    if (image[5] == TARGETS['card']) != link.card:
+        sys.exit("a video card image needs --card" if not link.card else 'this image is not for the video card')
+    link.target = image[5]
     info = hello(link)
     show(info)
     target = image[5]
@@ -255,7 +267,9 @@ def flash(link, image):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--card', action='store_true', help="the video card's bootloader (through the supervisor)")
+    chip = ap.add_mutually_exclusive_group()
+    chip.add_argument('--card', action='store_true', help="the video card's bootloader (through the supervisor)")
+    chip.add_argument('--nrf', action='store_true', help="the nRF9151's bootloader (SuperNova, on its own UART)")
     sub = ap.add_subparsers(dest='cmd', required=True)
     k = sub.add_parser('keygen'); k.add_argument('name')
     s = sub.add_parser('sign')
@@ -325,7 +339,7 @@ def main():
         open(a.out, 'wb').write(tok)
         print(f'{a.out}: {"revocation" if a.revoke else "renewal"} of certificate {a.serial} for {uid.hex()}')
     else:
-        link = Link(a.port, card=a.card)
+        link = Link(a.port, card=a.card, target=TARGETS['nrf'] if a.nrf else TARGETS['supervisor'])
         if a.cmd == 'info':
             show(hello(link))
             link.request(BL_RUN)
@@ -345,7 +359,9 @@ def main():
         elif a.cmd == 'lock':
             hello(link)
             check(link.request(BL_CERT_CLEAR)[0], 'lock')
-            print('locked: only owner-signed firmware runs')
+            print('certificate removed: only owner-signed firmware runs')
+            print('This does not revoke it: the same certificate can be installed again. To take the access back for '
+                  'good, deliver an owner-signed revocation (token --revoke).')
             link.request(BL_RUN)
 
 

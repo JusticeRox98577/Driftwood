@@ -1,6 +1,6 @@
 """Price reports/bom_jlc.csv at live LCSC breaks for 10 and 100 boards, split by block.
 
-Run with any Python 3 from hw/ (after make_bom.py):  python tools/price_bom.py
+Run with any Python 3 (after make_bom.py):  python3 light2/hw/tools/price_bom.py
 Uses the lcsc skill's search script (kicad-happy). Writes reports/bom_priced.csv.
 Each line is bought for N boards, rounded up to the first price break (LCSC's minimum),
 at the break price that quantity reaches. Parts without an LCSC code (nRF9151, pads) are
@@ -19,15 +19,18 @@ JLC = HW / "reports" / "bom_jlc.csv"
 OUT = HW / "reports" / "bom_priced.csv"
 SEARCH = Path(os.environ.get("KICAD_HAPPY", "kicad-happy")) / "skills/lcsc/scripts/search_lcsc.py"
 
-# Block F/G (CAN section) refs: shared CAN power/SPI/flash parts plus every 3-digit channel ref
-CAN_SHARED = {"Q4", "Q5", "U7", "R15", "R16", "R20", "C30", "C22", "C25", "C36", "R23", "R24", "TP8", "TP9"}
+# CAN section refs (gen_schematic.py): the 5V_CAN switch, the 3V3_CAN buck, the INT gate and the SPI series
+# resistors of both buses, plus every 3-digit channel ref (CH1-CH8). The U5 buck also feeds the Wi-Fi: core.
+CAN_SHARED = {"Q4", "Q5", "R15", "R16", "R20", "C30", "C22", "C49",
+              "U7", "L3", "R47", "R48", "R55", "C25", "C36", "C38", "C39",
+              "U11", "C27", "R23", "R24", "R25", "R29", "TP8", "TP9"}
 FLASH = {"U15", "C35", "C37", "R26", "R27", "R28"}
 
 
 def block(ref):
     if ref in FLASH:
         return "flash"
-    if ref in CAN_SHARED or re.fullmatch(r"[A-Z]+[1-4]\d\d", ref):
+    if ref in CAN_SHARED or re.fullmatch(r"[A-Z]+[1-8]\d\d", ref):
         return "can"
     return "core"
 

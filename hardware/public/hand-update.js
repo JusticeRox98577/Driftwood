@@ -109,8 +109,8 @@ form.addEventListener("submit", async (e) => {
   }
   setStatus("");
   $("thanks-line").textContent = r.emailed
-    ? "I've sent you a short confirmation email. I'll write again soon to agree a day, a time and a place to meet."
-    : "I'll email you soon to agree a day, a time and a place to meet. (The confirmation email didn't go out, but your request reached me.)";
+    ? "I've sent you a short confirmation email. I'll write again soon to agree a day and a time."
+    : "I'll email you soon to agree a day and a time. (The confirmation email didn't go out, but your request reached me.)";
   form.hidden = true;
   $("thanks").hidden = false;
   $("thanks").focus();

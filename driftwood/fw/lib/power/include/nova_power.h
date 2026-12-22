@@ -10,8 +10,11 @@
 #define NOVA_SLEEP_QUIET_MS 10000u    /* switched 12 V off and no CAN this long -> shut down */
 #define NOVA_BOOT_TIMEOUT_MS 90000u   /* no heartbeat this long after power-on -> reset the module */
 #define NOVA_RUN_LOST_MS 30000u       /* heartbeat lost this long while running -> reset the module */
-#define NOVA_SHUTDOWN_GRACE_MS 5000u  /* after the module acknowledges, time for the OS to halt */
-#define NOVA_SHUTDOWN_MAX_MS 30000u   /* never wait longer than this for the module */
+#define NOVA_SHUTDOWN_GRACE_MS 25000u /* after the module acknowledges, time for the OS to halt */
+#define NOVA_SHUTDOWN_MAX_MS 30000u   /* never wait longer than this for the acknowledgement */
+#define NOVA_MIN_OFF_MS 2000u         /* after a shutdown the rails stay off at least this long */
+#define NOVA_HEALTHY_MS 300000u       /* running with heartbeats this long: the reset count starts again */
+#define NOVA_TIME_AHEAD_MS 1000u      /* a time this little ahead of now_ms counts as now (another thread wrote it) */
 #define NOVA_PWRBTN_MS 200u           /* SMARC power button pulse */
 #define NOVA_RESET_MS 100u            /* SMARC reset pulse */
 #define NOVA_MAX_RESETS 3u
@@ -41,8 +44,10 @@ struct nova_power_out {
 struct nova_power {
 	enum nova_pstate state;
 	uint32_t entered_ms;
-	uint32_t pulse_until_ms;
+	uint32_t pulse_start_ms;
+	bool pulse_active;
 	bool pulse_is_reset;
+	bool min_off; /* SLEEP after a shutdown: NOVA_MIN_OFF_MS not over yet */
 	uint32_t ack_ms;
 	bool acked;
 	uint8_t resets;
@@ -50,6 +55,9 @@ struct nova_power {
 };
 
 void nova_power_init(struct nova_power *p, uint32_t now_ms);
+/* Instead of nova_power_init() when the supervisor restarted with the rails on (watchdog, firmware update): the
+ * module kept its power, so wait for its heartbeat without pressing the power button. */
+void nova_power_resume(struct nova_power *p, uint32_t now_ms);
 void nova_power_step(struct nova_power *p, const struct nova_power_in *in, uint32_t now_ms,
 		     struct nova_power_out *out);
 

@@ -4,6 +4,9 @@
  * same approval as remote diagnostics) can upload; the files are downloaded with the same car ID, which only the
  * owner sees (Nova's settings). Stored privately in the release bucket under backups/<id>/.
  *
+ * No released app uses this at the moment. A stored file is never replaced: the car ID is all it takes to upload, so
+ * whoever learns one must not be able to swap a backup for something else. (Taking a backup away: remote.ts, revoke.)
+ *
  *   POST /api/backup/start?id=&name=                    -> { upload }
  *   PUT  /api/backup/part?id=&name=&upload=&part=N      body: one part (5..95 MB, last may be smaller) -> { etag }
  *   POST /api/backup/finish?id=&name=&upload=           body: [{ part, etag }] -> { ok, size }
@@ -11,11 +14,14 @@
  *   GET  /api/backup/file?id=&name=                     the file
  */
 import type { Env } from "./env";
-import { json, plainHeaders } from "./util";
+import { json, plainHeaders, readJsonArray } from "./util";
 
 const ID = /^[0-9a-f]{32}$/;
 const NAME = /^[A-Za-z0-9._-]{1,120}\.apk$/;
 const MAX_PART = 95 * 1024 * 1024;
+/** Parts per file (about 1.1 GB; Fisker's app is about 300 MB) and bytes per car. */
+const MAX_PARTS = 12;
+const MAX_CAR = 4 * 1024 * 1024 * 1024;
 
 async function car(env: Env, url: URL): Promise<{ id: string; name: string } | Response> {
   const id = url.searchParams.get("id") ?? ""; const name = url.searchParams.get("name") ?? "";
@@ -32,13 +38,16 @@ export async function handle(env: Env, req: Request, url: URL): Promise<Response
   switch (url.pathname) {
     case "/api/backup/start": {
       if (req.method !== "POST") return json({ error: "POST" }, 405);
+      const stored = (await R.list({ prefix: `backups/${c.id}/` })).objects;
+      if (stored.some((o) => o.key === key)) return json({ error: "There is a backup with that name already." }, 409);
+      if (stored.reduce((sum, o) => sum + o.size, 0) >= MAX_CAR) return json({ error: "This car's backup space is full." }, 413);
       const up = await R.createMultipartUpload(key, { httpMetadata: { contentType: "application/vnd.android.package-archive" } });
       return json({ upload: up.uploadId });
     }
     case "/api/backup/part": {
       if (req.method !== "PUT") return json({ error: "PUT" }, 405);
       const n = Number(url.searchParams.get("part")); const upload = url.searchParams.get("upload") ?? "";
-      if (!Number.isInteger(n) || n < 1 || n > 100 || !upload) return json({ error: "part and upload, please." }, 400);
+      if (!Number.isInteger(n) || n < 1 || n > MAX_PARTS || !upload) return json({ error: "part and upload, please." }, 400);
       if (Number(req.headers.get("Content-Length") ?? "0") > MAX_PART) return json({ error: "Part too big." }, 413);
       const part = await R.resumeMultipartUpload(key, upload).uploadPart(n, req.body!);
       return json({ etag: part.etag });
@@ -46,8 +55,9 @@ export async function handle(env: Env, req: Request, url: URL): Promise<Response
     case "/api/backup/finish": {
       if (req.method !== "POST") return json({ error: "POST" }, 405);
       const upload = url.searchParams.get("upload") ?? "";
-      const parts = (await req.json().catch(() => null)) as { part: number; etag: string }[] | null;
-      if (!upload || !Array.isArray(parts) || parts.length === 0) return json({ error: "parts, please." }, 400);
+      const parts = (await readJsonArray(req)) as { part: number; etag: string }[] | null;
+      if (!upload || !parts?.length) return json({ error: "parts, please." }, 400);
+      if (await R.head(key)) return json({ error: "There is a backup with that name already." }, 409);
       const obj = await R.resumeMultipartUpload(key, upload).complete(parts.map((p) => ({ partNumber: p.part, etag: p.etag })));
       return json({ ok: true, size: obj.size });
     }

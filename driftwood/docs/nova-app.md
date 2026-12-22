@@ -200,7 +200,7 @@ with these settings:
 2. **Privileged app** in `/system/priv-app` with a privapp-permissions entry for
    `android.permission.SHUTDOWN`, `INSTALL_PACKAGES` (silent self-updates) and `ACCESS_UPDATE_ENGINE`
    (system updates; the app compiles against stand-ins in `android/stubs`), so the app can shut Android down when the supervisor asks. Without it the
-   supervisor still cuts power, 30 s later and less cleanly.
+   supervisor still cuts power, 25 s after the app's answer (30 s if the app doesn't answer), less cleanly.
 3. **Default home app**: Nova (the app declares the HOME category).
 4. **Display**: 1920 x 1080 on the DSI output at hdpi (240 dpi, 1280 x 720 dp), the size the screens are
    designed for. Rotation follows the Ocean's Revolve.
@@ -295,13 +295,13 @@ search box shows only in Park, like every other place Nova takes typing; while d
 shows.
 
 The text is `app/src/main/assets/help/nova_help.json`, made from the website's guide so there is one source of
-truth. Don't edit the JSON; change the guide (Fisker-Ocean-Apps, `site/public/nova-guide.html`) or
-`tools/help/nova-help-extra.json` (fixes and sections for features the website doesn't cover yet: Navigate,
+truth. Don't edit the JSON; change the guide (`site/public/driftwood-guide.html` at the root of this repository) or
+`tools/help/nova-help-extra.json` (fixes, more lines and sections for what the website doesn't cover: Navigate,
 profiles, "Hey Nova", natural voice, the music pause, the new mic test, installs only through Android's install
 screen), then run:
 
 ```sh
-python3 tools/help/make_help.py            # reads ../Fisker-Ocean-Apps/site/public/nova-guide.html by default
+python3 tools/help/make_help.py            # reads ../site/public/driftwood-guide.html by default
 ```
 
 The script stops if a fix in the extra file no longer matches the website, so a changed guide never ships a

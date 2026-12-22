@@ -13,7 +13,13 @@ Each input is read with no pull, with the RP2040's pull-up and with its pull-dow
 it by more than 1 V it is reported FLOATING (touching nothing, or an unpowered pin). A powered rail,
 or a pin with a strong pull such as the nRF's SWDIO pull-up or SWDCLK pull-down, stays put.
 
-Flash `pico-meter-1.0.uf2` (hold BOOT, plug in, copy to RPI-RP2), then on Windows:
+Build it with the [Pico SDK](https://github.com/raspberrypi/pico-sdk) (there is no ready-made file here), from this folder:
+
+```
+PICO_SDK_PATH=~/pico-sdk cmake -B build && cmake --build build
+```
+
+Flash `build/pico_meter.uf2` (hold BOOT, plug in, copy to RPI-RP2), then on Windows:
 `powershell -ExecutionPolicy Bypass -File read-meter.ps1`.
 
 Nova Light J4 check (Light on 12 V, meter GND to J4 pad 5 or J5 pin 2):

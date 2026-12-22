@@ -3,6 +3,7 @@ package org.oceanlive.nova
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /** A phone's public key in a pairing request (the server passes it on, so it is checked before anything uses it). */
 object PhoneKey {
@@ -11,13 +12,6 @@ object PhoneKey {
         if (hex == null || hex.length != 64 || !hex.all { it in '0'..'9' || it.lowercaseChar() in 'a'..'f' }) return null
         return ByteArray(32) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
     }
-
-    /**
-     * Pure: the short check of a key, shown here and in the Ocean Live app (NovaCommands.keyCheck there): the first 12
-     * hex digits of its SHA-256. The same on both screens: the key came from that phone, unchanged.
-     */
-    fun check(key: ByteArray): String =
-        java.security.MessageDigest.getInstance("SHA-256").digest(key).take(6).joinToString("") { "%02X".format(it) }.chunked(4).joinToString(" ")
 }
 
 /** hardware.oceanlive.org's SuperNova endpoints used by the car screen (pairing). Blocking: call off the UI thread. */
@@ -94,6 +88,19 @@ object BoxApi {
         }
         return why
     }
+
+    private const val CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // no 0/O, 1/I
+
+    /**
+     * What this screen and the phone both show before the owner approves. Each works it out itself (the phone: the
+     * Ocean Live app's NovaCommands.checkCode) from the pairing [code] and the phone's public key ([phonePub], hex), so
+     * a key swapped on the way, or another phone using the code, gives another one. 60 bits: too many to find a match.
+     */
+    fun checkCode(code: String, phonePub: String): String {
+        val h = MessageDigest.getInstance("SHA-256").digest("nova-pair:$code:${phonePub.lowercase()}".toByteArray())
+        return h.take(12).map { CODE_CHARS[it.toInt() and 31] }.joinToString("").chunked(4).joinToString("-")
+    }
+
     /** "novapair:<code>", what the phone scans. */
     fun qrText(code: String) = "novapair:$code"
 }

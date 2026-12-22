@@ -170,7 +170,7 @@ class BridgeProtocol(
             "LOCK" -> sim.setLocked(flag(2))
             "BODY" -> sim.bodyRequestsAct = flag(2)
             "ROAD" -> sim.setRoadDemo(flag(2))
-            "RESET" -> { store.reset(); sim.reset() }
+            "RESET" -> sim.reset()
             else -> err("unknown SIM command $what")
         }
         return "OK"

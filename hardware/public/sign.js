@@ -55,6 +55,7 @@ export async function loadDisclosure({ mode = "reserve", submitLabel = "Sign and
   let openedAt = 0;
   let reachedEnd = false;
   let tick = 0;
+  let hint = false; // the status line shows what's still missing (not an answer from the server)
   const readMs = () => readBefore + (openedAt ? Date.now() - openedAt : 0);
   const leftS = () => Math.max(0, Math.ceil((READ_MS - readMs()) / 1000));
   const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -140,8 +141,7 @@ export async function loadDisclosure({ mode = "reserve", submitLabel = "Sign and
     submit.textContent = !reachedEnd ? "Scroll to the end first"
       : leftS() > 0 ? `${submit.dataset.label} · ${mmss(leftS())}`
       : submit.dataset.label;
-    if (!need) setStatus(status, "");
-    else if (status.classList.contains("is-error")) setStatus(status, need, true); // keep a shown hint current
+    if (hint) setStatus(status, need, !!need); // keep a shown hint current; "Sending…" and the server's errors stay
   }
   function checkEnd() {
     if (body.scrollTop + body.clientHeight >= body.scrollHeight - 12) reachedEnd = true;
@@ -149,8 +149,12 @@ export async function loadDisclosure({ mode = "reserve", submitLabel = "Sign and
     checkReady();
   }
   body.addEventListener("scroll", checkEnd, { passive: true });
-  $("d-agree").addEventListener("change", checkReady);
-  $("d-name").addEventListener("input", checkReady);
+  for (const [id, ev] of [["d-agree", "change"], ["d-name", "input"]]) {
+    $(id).addEventListener(ev, () => {
+      if (!hint && !submit.disabled) setStatus(status, ""); // they're changing something: the last error is over
+      checkReady();
+    });
+  }
 
   function stopClock() {
     if (openedAt) readBefore += Date.now() - openedAt;
@@ -165,7 +169,8 @@ export async function loadDisclosure({ mode = "reserve", submitLabel = "Sign and
     $("d-sign").hidden = !signing;
     $("d-date").textContent = new Date().toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
     if (signing && !$("d-name").value) $("d-name").value = defaultName;
-    setStatus(status, "");
+    if (!submit.disabled) setStatus(status, "");
+    hint = false;
     showDialog(dialog);
     openedAt = Date.now();
     if (!reachedEnd) body.scrollTop = 0;
@@ -182,6 +187,7 @@ export async function loadDisclosure({ mode = "reserve", submitLabel = "Sign and
 
   submit.addEventListener("click", async () => {
     const need = missing();
+    hint = !!need;
     if (need) return setStatus(status, need, true);
     submit.disabled = true;
     setStatus(status, "Sending…");

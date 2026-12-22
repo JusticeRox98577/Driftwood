@@ -1,18 +1,20 @@
 package org.oceanlive.nova
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BoxApiTest {
-    @Test fun theApproveQuestionShowsAShortCheckOfThePhonesKey() {
-        fun check(hex: String?) = PhoneKey.parse(hex)?.let { PhoneKey.check(it) }
-        assertEquals("6668 7AAD F862", check("00".repeat(32)))           // SHA-256 of 32 zero bytes: 66687aadf862...
-        assertEquals(check("ab".repeat(32)), check("AB".repeat(32)))
-        assertNull(check(null))
-        assertNull(check("00"))
-        assertNull(check("zz".repeat(32)))
+    private val pub = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+
+    @Test fun checkCodeIsTheOneThePhoneShows() {
+        // the same example as the Ocean Live app's NovaTest.checkCodeIsTheOneTheCarShows
+        assertEquals("6D9V-3TQR-2NEQ", BoxApi.checkCode("ABCDEFGH", pub))
+        assertEquals("6D9V-3TQR-2NEQ", BoxApi.checkCode("ABCDEFGH", pub.uppercase()))
+        // another phone's key (or a swapped one), or another pairing, gives another code
+        assertNotEquals("6D9V-3TQR-2NEQ", BoxApi.checkCode("ABCDEFGH", pub.dropLast(1) + "b"))
+        assertNotEquals("6D9V-3TQR-2NEQ", BoxApi.checkCode("ABCDEFGJ", pub))
     }
 
     @Test fun aRefusedPairingSaysWhatItMeans() {

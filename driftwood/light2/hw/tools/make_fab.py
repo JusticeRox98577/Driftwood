@@ -1,8 +1,8 @@
 """Write the JLCPCB order set for the routed board into hw/fab/.
 
-Run with any Python 3 from hw/ (calls kicad-cli; close the board in KiCad first):
-    python tools/make_fab.py            # refuses unless DRC/ERC are clean
-    python tools/make_fab.py --draft    # writes hw/fab/DRAFT-not-for-order/ whatever DRC says
+Run with any Python 3 (calls kicad-cli from PATH, or the one KICAD_CLI names; close the board in KiCad first):
+    python3 light2/hw/tools/make_fab.py            # refuses unless DRC/ERC are clean
+    python3 light2/hw/tools/make_fab.py --draft    # writes hw/fab/DRAFT-not-for-order/ whatever DRC says
 
 Gate (all must hold, else no order set is written):
   * ERC (--severity-all): 0 errors.
@@ -10,13 +10,14 @@ Gate (all must hold, else no order set is written):
 Outputs (README.md in the folder is written by hand and left alone):
   gerbers/                              Gerbers (Protel names, X2, mask subtracted from silk) and
                                         Excellon drill (PTH/NPTH separate, mm, absolute) + maps
-  ocean-live-device-gerbers-drill.zip   the same files, the upload for JLCPCB
+  nova-light-2-gerbers-drill.zip        the same files, the upload for JLCPCB
   cpl_kicad.csv                         kicad-cli position file, top, mm, --exclude-dnp
   bom_jlcpcb.csv / cpl_jlcpcb.csv       tools/make_bom.py output (fitted parts with an LCSC code)
                                         through kicad-happy translate_bom_pnp.py
   parts_not_placed_by_jlc.csv           fitted parts without an LCSC code
-TX guard: the export fails if R105, R205 or R305 (the DNP TX-enable links) appears in the JLC
-BOM or either CPL, or if any BOM designator is missing from the CPL.
+Guards (DESIGN.md 12.4): the export fails if a DNP part or anything that looks like a CAN termination (a
+resistor on a CANn_P / CANn_N net, or of 120 or 60 ohm) reaches the JLC BOM or either CPL, or if any BOM
+designator is missing from the CPL.
 """
 import argparse
 import csv
@@ -26,18 +27,21 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
+from netlist_read import read_netlist
+
 HW = Path(__file__).resolve().parents[1]
-CLI = r"C:\Program Files\KiCad\10.0\bin\kicad-cli.exe"
+CLI = os.environ.get("KICAD_CLI", "kicad-cli")   # KiCad 10
 TRANSLATE = Path(os.environ.get("KICAD_HAPPY", "kicad-happy")) / "skills/bom/scripts/translate_bom_pnp.py"
-PCB = HW / "ocean-live-device.kicad_pcb"
-SCH = HW / "ocean-live-device.kicad_sch"
+PCB = HW / "nova-light-2.kicad_pcb"
+SCH = HW / "nova-light-2.kicad_sch"
 REPORTS = HW / "reports"
-TX_LINKS = {"R105", "R205", "R305"}
+ZIP = "nova-light-2-gerbers-drill.zip"
 LAYERS = "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts"
-GENERATED = ("gerbers", "ocean-live-device-gerbers-drill.zip", "cpl_kicad.csv", "bom_jlcpcb.csv",
+GENERATED = ("gerbers", ZIP, "cpl_kicad.csv", "bom_jlcpcb.csv",
              "cpl_jlcpcb.csv", "parts_not_placed_by_jlc.csv")
 # Why each fitted part without an LCSC code is not placed by JLC, and what to do instead.
 NOT_PLACED = {
@@ -68,6 +72,23 @@ def expand(designators):
         else:
             out.append(part)
     return out
+
+
+def is_termination(value):
+    """120 or 60 ohm in any usual spelling: 120, 120R, 121R 1%, 60.4R 0.25W"""
+    m = re.match(r"(\d+(?:\.\d+)?)\s*(?:R|ohm|Ω)?(?![\w.])", value.strip(), re.I)
+    return bool(m) and (114 <= float(m.group(1)) <= 126 or 57 <= float(m.group(1)) <= 63)
+
+
+def forbidden(comps, nets):
+    """refs that must not be ordered -> why"""
+    bad = {r: "DNP" for r, c in comps.items() if c["dnp"]}
+    for n in nets:
+        if re.fullmatch(r"/?CAN\d+_[PN]", n["name"]):
+            bad.update({r: f"resistor on {n['name']}" for r, _ in n["nodes"] if re.fullmatch(r"RN?\d+", r)})
+    bad.update({r: f"termination value {c['value']}" for r, c in comps.items()
+                if re.fullmatch(r"RN?\d+", r) and is_termination(c["value"])})
+    return bad
 
 
 def gate():
@@ -106,11 +127,11 @@ def main():
     gdir.mkdir()
 
     cli("pcb", "export", "gerbers", "-l", LAYERS, "--subtract-soldermask", "--check-zones",
-        "-o", str(gdir) + "\\", str(PCB))
+        "-o", f"{gdir}/", str(PCB))
     cli("pcb", "export", "drill", "--format", "excellon", "--excellon-separate-th", "--excellon-units", "mm",
-        "--drill-origin", "absolute", "--generate-map", "--map-format", "gerberx2", "-o", str(gdir) + "\\", str(PCB))
+        "--drill-origin", "absolute", "--generate-map", "--map-format", "gerberx2", "-o", f"{gdir}/", str(PCB))
     files = sorted(p for p in gdir.iterdir() if p.is_file())
-    with zipfile.ZipFile(out / "ocean-live-device-gerbers-drill.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(out / ZIP, "w", zipfile.ZIP_DEFLATED) as z:
         for p in files:
             z.write(p, p.name)
     cli("pcb", "export", "pos", "--format", "csv", "--units", "mm", "--side", "front", "--exclude-dnp",
@@ -133,9 +154,13 @@ def main():
                 for d in expand(row["Designator"])]
     cpl_refs = [row["Designator"] for row in csv.DictReader((out / "cpl_jlcpcb.csv").open(encoding="utf-8"))]
     raw_refs = [row["Ref"] for row in csv.DictReader((out / "cpl_kicad.csv").open(encoding="utf-8"))]
-    bad = TX_LINKS & (set(bom_refs) | set(cpl_refs) | set(raw_refs))
+    with tempfile.TemporaryDirectory() as tmp:
+        net = Path(tmp) / "board.net"
+        cli("sch", "export", "netlist", "-o", str(net), str(SCH))
+        never = forbidden(*read_netlist(net))
+    bad = {r: never[r] for r in set(bom_refs) | set(cpl_refs) | set(raw_refs) if r in never}
     if bad:
-        sys.exit(f"TX GUARD: {sorted(bad)} reached the JLC files")
+        sys.exit(f"GUARD: must not be ordered, but in the JLC files: {dict(sorted(bad.items()))}")
     if set(bom_refs) != set(cpl_refs) or len(bom_refs) != len(set(bom_refs)):
         sys.exit(f"BOM/CPL mismatch: only BOM {sorted(set(bom_refs) - set(cpl_refs))}, "
                  f"only CPL {sorted(set(cpl_refs) - set(bom_refs))}")

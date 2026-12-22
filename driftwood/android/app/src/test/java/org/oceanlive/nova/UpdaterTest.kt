@@ -17,8 +17,8 @@ import org.oceanlive.nova.update.isDowngrade
 import org.oceanlive.nova.update.nrfVersion
 
 class UpdaterTest {
-    private fun hello(target: Int, dev: Boolean) =
-        BootHello(target, "00", true, 0, 0x00010000, dev, 0, 0, 0, 0, ByteArray(35))
+    private fun hello(target: Int, dev: Boolean, valid: Boolean = true) =
+        BootHello(target, "00", valid, 0, 0x00010000, dev, 0, 0, 0, 0, ByteArray(35))
 
     private fun state(gear: Gear, supDev: Boolean = false, cardDev: Boolean = false) = NovaState(
         linkUp = true, vehicle = Vehicle(gear, 0, true), card = Card(1, 0, 0, 0),
@@ -34,16 +34,19 @@ class UpdaterTest {
         assertEquals("app", Policy.next(setOf("app"), state(Gear.P)))
     }
 
-    @Test fun anEmptySupervisorIsFlashedWithoutAGear() {
-        // an update cut short: only the bootloader answers, so no gear can ever come
-        val empty = NovaState(linkUp = true, bootHello = hello(1, false).copy(firmwareValid = false))
-        assertEquals("supervisor", Policy.next(setOf("supervisor", "app"), empty))
-        assertNull(Policy.next(setOf("card", "app"), empty))
+    /** A supervisor update was cut off: only the bootloader's HELLO is there, so no gear can ever come. */
+    @Test fun aSupervisorWithoutFirmwareIsRepairedWithoutAGear() {
+        val empty = NovaState(linkUp = true, bootHello = hello(1, dev = false, valid = false))
+        assertEquals("supervisor", Policy.next(setOf("card", "supervisor", "app"), empty))
+        assertNull(Policy.next(setOf("card", "app"), empty))                                       // nothing else without Park
         assertNull(Policy.next(setOf("supervisor"), empty.copy(vehicle = Vehicle(Gear.D, 0, true))))
         assertNull(Policy.next(setOf("supervisor"), empty.copy(vehicle = Vehicle(Gear.UNKNOWN, 0, true))))
+        // its firmware answers by now: the HELLO is an old one
+        val status = org.oceanlive.nova.link.Status.parse(ByteArray(6))!!
+        assertNull(Policy.next(setOf("supervisor"), empty.copy(status = status)))
         assertNull(Policy.next(setOf("supervisor"), empty.copy(linkUp = false)))
         assertNull(Policy.next(setOf("supervisor"), empty.copy(bootHello = hello(1, false))))      // its app runs: the gear will come
-        assertNull(Policy.next(setOf("supervisor"), empty.copy(bootHello = hello(1, true).copy(firmwareValid = false))))
+        assertNull(Policy.next(setOf("supervisor"), empty.copy(bootHello = hello(1, dev = true, valid = false))))
     }
 
     @Test fun theNrfsVersionComesFromWhatRunsThere() {
@@ -51,7 +54,7 @@ class UpdaterTest {
         assertNull(nrfVersion(NovaState(linkUp = true)))                                          // unknown: not asked for
         assertEquals(0x00020000L, nrfVersion(NovaState(nrf = status)))                            // it started before the app
         assertEquals(0x00010000L, nrfVersion(NovaState(bootHello = hello(3, false))))
-        assertEquals(0L, nrfVersion(NovaState(nrf = status, bootHello = hello(3, false).copy(firmwareValid = false))))
+        assertEquals(0L, nrfVersion(NovaState(nrf = status, bootHello = hello(3, dev = false, valid = false))))
         assertNull(nrfVersion(NovaState(nrf = status, bootHello = hello(3, true))))               // a developer's
     }
 

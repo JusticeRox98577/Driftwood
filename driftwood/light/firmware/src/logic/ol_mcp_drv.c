@@ -62,6 +62,7 @@ static int wr32(struct ol_mcp *m, uint16_t addr, uint32_t v)
 	if (!ol_mcp_write_allowed(addr, v) && !TX_OK32(m, addr, v)) {
 		ev(m, OL_MCP_EV_REFUSED_WRITE, addr, v);
 		m->fault = true;
+		m->refused = true;
 		return OL_MCP_EPERM;
 	}
 	ol_mcp_cmd(OL_MCP_INS_WRITE, addr, b);
@@ -76,6 +77,7 @@ static int wr8(struct ol_mcp *m, uint16_t addr, uint8_t v)
 	if (!ol_mcp_write8_allowed(addr, v) && !TX_OK8(m, addr, v)) {
 		ev(m, OL_MCP_EV_REFUSED_WRITE8, addr, v);
 		m->fault = true;
+		m->refused = true;
 		return OL_MCP_EPERM;
 	}
 	ol_mcp_cmd(OL_MCP_INS_WRITE, addr, b);
@@ -90,10 +92,11 @@ static int request_mode(struct ol_mcp *m, uint8_t mode)
 	int i, rc;
 
 	if (b == 0xFFu && TX_MODE_OK(m, mode)) {
-		b = mode; /* dev TX build, transmit window open: Normal FD / Normal 2.0 */
+		b = mode; /* dev TX build, transmit window open: Normal CAN FD */
 	}
 	if (b == 0xFFu) {
 		m->fault = true;
+		m->refused = true;
 		return OL_MCP_EPERM;
 	}
 	rc = wr8(m, OL_MCP_C1CON + 3u, b);
@@ -179,6 +182,13 @@ static int check_sctl(struct ol_mcp *m)
 		return rc;
 	}
 	if (!ol_mcp_iocon_drives_silent(io)) {
+		/* Once more: a single disturbed SPI read must not take the CAN side down. */
+		rc = rd32(m, OL_MCP_IOCON, &io);
+		if (rc != 0) {
+			return rc;
+		}
+	}
+	if (!ol_mcp_iocon_drives_silent(io)) {
 		ev(m, OL_MCP_EV_SCTL_NOT_SILENT, io, 3u);
 		release_sctl(m);
 		m->fault = true;
@@ -199,7 +209,6 @@ int ol_mcp_start(struct ol_mcp *m, const ol_mcp_bt_t *nbt, const ol_mcp_bt_t *db
 	m->fault = false;
 #if defined(CONFIG_OL_LIGHT_TX)
 	m->tx = false;
-	m->tx_mode = OL_MCP_RUN_MODE;
 #endif
 	if (nflt > 32u) {
 		nflt = 32u;
@@ -277,20 +286,30 @@ void ol_mcp_stop(struct ol_mcp *m)
 	m->up = false;
 }
 
+static bool mode_ok(const struct ol_mcp *m, uint32_t con)
+{
+#if defined(CONFIG_OL_LIGHT_TX)
+	if (m->tx && ol_mcp_opmod(con) == OL_MCP_MODE_NORMAL_FD) {
+		return true;
+	}
+#else
+	(void)m;
+#endif
+	return ol_mcp_opmod(con) == OL_MCP_RUN_MODE;
+}
+
 static int check_mode(struct ol_mcp *m)
 {
 	uint32_t con = 0;
 	int rc = rd32(m, OL_MCP_C1CON, &con);
 
+	if (rc == 0 && !mode_ok(m, con)) {
+		rc = rd32(m, OL_MCP_C1CON, &con); /* once more: see check_sctl */
+	}
 	if (rc != 0) {
 		return rc;
 	}
-#if defined(CONFIG_OL_LIGHT_TX)
-	if (m->tx && ol_mcp_opmod(con) == m->tx_mode) {
-		return 0;
-	}
-#endif
-	if (ol_mcp_opmod(con) != OL_MCP_RUN_MODE) {
+	if (!mode_ok(m, con)) {
 		ev(m, OL_MCP_EV_LEFT_LISTEN_ONLY, ol_mcp_opmod(con), 0);
 		m->fault = true;
 		return OL_MCP_EIO;
@@ -321,7 +340,7 @@ int ol_mcp_service(struct ol_mcp *m, bool want_data, ol_mcp_frame_cb cb, void *c
 			return rc;
 		}
 		if ((sta & OL_MCP_FIFOSTA_RXOVIF) != 0u) {
-			*bus_errors += 1u; /* frames lost: the host fell behind */
+			m->rx_lost++; /* frames lost: the host fell behind; the bus itself is fine */
 			(void)wr32(m, OL_MCP_FIFOSTA(OL_MCP_RX_FIFO), sta & ~OL_MCP_FIFOSTA_RXOVIF);
 		}
 		if ((sta & OL_MCP_FIFOSTA_TFNRFNIF) == 0u) {
@@ -396,6 +415,7 @@ static int wr_ram(struct ol_mcp *m, uint16_t addr, const uint8_t *d, size_t n)
 	if (!m->tx || n > OL_MCP_TXQ_OBJ_SIZE || !ol_mcp_tx_ram_allowed(m->ch, addr, n)) {
 		ev(m, OL_MCP_EV_REFUSED_WRITE, addr, (uint32_t)n);
 		m->fault = true;
+		m->refused = true;
 		return OL_MCP_EPERM;
 	}
 	ol_mcp_cmd(OL_MCP_INS_WRITE, addr, b);
@@ -438,7 +458,7 @@ static int tx_check(struct ol_mcp *m, ol_mcp_txstat_t *st)
 	return 0;
 }
 
-int ol_mcp_tx_begin(struct ol_mcp *m, bool fd, ol_mcp_txstat_t *st)
+int ol_mcp_tx_begin(struct ol_mcp *m, ol_mcp_txstat_t *st)
 {
 	int rc;
 
@@ -446,11 +466,10 @@ int ol_mcp_tx_begin(struct ol_mcp *m, bool fd, ol_mcp_txstat_t *st)
 		return OL_MCP_EPERM; /* not a fault: nothing was written */
 	}
 	m->tx = true;
-	m->tx_mode = fd ? OL_MCP_MODE_NORMAL_FD : OL_MCP_MODE_NORMAL_20;
 	rc = request_mode(m, OL_MCP_MODE_CONFIG);
 	rc = rc ? rc : wr32(m, OL_MCP_C1CON, OL_MCP_C1CON_TX);
 	rc = rc ? rc : wr32(m, OL_MCP_C1TXQCON, OL_MCP_TXQ_CFG);
-	rc = rc ? rc : request_mode(m, m->tx_mode);
+	rc = rc ? rc : request_mode(m, OL_MCP_MODE_NORMAL_FD);
 	rc = rc ? rc : tx_check(m, st);
 	/* S low last: the controller is in Normal mode with an empty TXQ. */
 	rc = rc ? rc : wr8(m, OL_MCP_IOCON + 1u, 0x00u);
@@ -460,7 +479,7 @@ int ol_mcp_tx_begin(struct ol_mcp *m, bool fd, ol_mcp_txstat_t *st)
 		return rc2 ? rc2 : rc;
 	}
 	m->bus->delay_us(m->bus->ctx, 10u); /* transceiver leaves silent mode */
-	ev(m, OL_MCP_EV_TX_OPEN, m->tx_mode, 0);
+	ev(m, OL_MCP_EV_TX_OPEN, OL_MCP_MODE_NORMAL_FD, 0);
 	return 0;
 }
 
@@ -473,9 +492,6 @@ int ol_mcp_tx_frame(struct ol_mcp *m, const ol_mcp_txf_t *f, uint32_t timeout_ms
 
 	if (!m->tx || m->fault) {
 		return OL_MCP_EPERM;
-	}
-	if ((f->flags & OL_MCP_TXF_FD) != 0u && m->tx_mode != OL_MCP_MODE_NORMAL_FD) {
-		return OL_MCP_EPERM; /* an FD frame in a CAN 2.0 window: the caller's plan is wrong */
 	}
 	n = ol_mcp_build_tx(f->id, (f->flags & OL_MCP_TXF_EXT) != 0u, (f->flags & OL_MCP_TXF_FD) != 0u,
 			    (f->flags & OL_MCP_TXF_BRS) != 0u, f->data, f->len, obj);

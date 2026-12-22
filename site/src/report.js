@@ -553,12 +553,18 @@ export async function handleReport(request, env, now = Date.now()) {
     });
   } catch (e) {
     console.error("nova report store failed", e instanceof Error ? e.message : e);
+    // Is it there after all? A retry may have stored it under this number while this try hung. Then nothing is
+    // deleted or given back, and its email is the retry's (or the alarm's).
+    const there = await isStored(env, number).catch(() => null);
+    if (there) return duplicate(number);
     // Nothing is kept of a report the sender is told wasn't saved, and it doesn't use up their limit. Then a
-    // retry with the same token stores it.
-    try {
-      await env.DOWNLOADS.delete([...photos.map((p) => prefix + p.name), prefix + "report.json"]);
-    } catch { /* the yearly clean-up gets what's left */ }
-    await release({ counted: true });
+    // retry with the same token stores it. When R2 can't say, nothing is touched: the retry finds out.
+    if (there === false) {
+      try {
+        await env.DOWNLOADS.delete([...photos.map((p) => prefix + p.name), prefix + "report.json"]);
+      } catch { /* the yearly clean-up gets what's left */ }
+      await release({ counted: true });
+    }
     return bad("Your report couldn't be saved. Please try again in a few minutes.", undefined, 503);
   }
 
@@ -569,8 +575,9 @@ export async function handleReport(request, env, now = Date.now()) {
       await env.DOWNLOADS.put(`${prefix}not-emailed.txt`, `${status}\n`, { httpMetadata: { contentType: "text/plain" } });
     } catch { /* the report itself is saved */ }
   }
-  // Tells the limits object whether its alarm still has to send this email (over the day's limit it already knows).
-  if (status !== "not_configured" && status !== "daily_email_limit") {
+  // Tells the limits object whether its alarm still has to send this email. Over the day's limit it already knows,
+  // but it may have forgotten a report that only this retry stored.
+  if (status !== "not_configured" && (status !== "daily_email_limit" || counted.duplicate)) {
     await limits(env, { op: status === "sent" ? "sent" : "unsent", number, now })
       .catch((e) => console.error("nova report email state not saved", number, e instanceof Error ? e.message : e));
   }

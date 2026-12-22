@@ -5,6 +5,8 @@ compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 # Older app builds use the workers.dev address, so it stays on.
 workers_dev = true
+# No address per version or branch: each would run old or unreleased code against the live database and secrets.
+preview_urls = false
 # api.oceanlive.org: the app API. account.oceanlive.org: the web account page.
 # admin.oceanlive.org: the admin page (Google sign-in only, admins only).
 routes = [
@@ -28,7 +30,8 @@ type = "Text"
 globs = ["**/*.md", "**/*?raw"]
 fallthrough = false
 
-# Counters (per device, per network, monthly spend) and the fault code table.
+# The fault code table, personal question limits, and caches. (Counters are in D1, table copilot_counters: KV can't
+# count atomically.)
 # The id stays a placeholder here: the Cloudflare build fills it in from the build variable
 # ASK_KV_ID (scripts/fill-ids.mjs). It is the id `npx wrangler kv namespace create ASK_KV` printed.
 [[kv_namespaces]]
@@ -43,6 +46,13 @@ binding = "LOG_DB"
 database_name = "ocean-live-ask-log"
 database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
 migrations_dir = "migrations"
+
+# Trips sent to the car are stored by the hardware Worker (hardware/src/trip.ts). Deleting an account asks its `Trips`
+# entrypoint to drop them. Deploy the hardware Worker first: the entrypoint must exist.
+[[services]]
+binding = "TRIPS"
+service = "ocean-live-hardware"
+entrypoint = "Trips"
 
 # Workers AI: speech-to-text for Nova's copilot (POST /copilot/stt, src/stt.ts, Whisper large v3 turbo) and Nova's
 # natural voice (POST /copilot/tts, src/tts.ts, Deepgram Aura 2).
@@ -72,8 +82,12 @@ GOOGLE_IOS_CLIENT_ID = ""
 # Email codes: the sender, on a domain verified in Resend. Email sign-in only shows once the
 # secret RESEND_API_KEY is also set.
 EMAIL_FROM = "Ocean Live <login@oceanlive.org>"
+# Sign-in emails per UTC day, across everyone. Resend's free plan sends 100 a day, shared with the other mail.
+SIGNIN_EMAILS_DAILY = "60"
 # The proxy stops answering once this many US dollars were spent in a calendar month (UTC).
 MONTHLY_CAP_USD = "10"
+# The part of it questions without an account (older app builds) may use, in US dollars. "0" stops them.
+ANON_MONTHLY_CAP_USD = "2"
 # "Any questions?" may search the web and read pages when the guide doesn't cover something (Anthropic's
 # web search and web fetch tools; the sources used are listed under the answer). "false" turns both off.
 # Signed-in accounts only: questions without an account (older app builds) never use web search or GitHub.
@@ -114,7 +128,7 @@ APPLE_APP_ID = ""
 REPORT_DAILY_LIMIT = "20"
 # Store review sign-in: with this address AND the secret REVIEW_CODE set, a code requested for this
 # address is not emailed; REVIEW_CODE is the code. Empty: off. This account never gets rewards or a balance.
-REVIEW_EMAIL = "appreview@oceanlive.org"
+REVIEW_EMAIL = ""
 # Admin page (admin.oceanlive.org): balance, badge and admin changes per admin per day.
 ADMIN_WRITE_LIMIT = "100"
 # Nova's voice copilot (POST /copilot, src/copilot.ts). "true" turns it on; it also needs the secret
@@ -161,6 +175,8 @@ COPILOT_TTS_IP_DAILY = "2000"
 # Characters sent to the model per calendar month (UTC), across accounts (cache hits don't count). Then 503
 # tts_unavailable until the next month and Nova uses its offline voice.
 COPILOT_TTS_MONTHLY_CHARS = "300000"
+# Characters sent to the model per account per UTC day, so one account can't use up everyone's month.
+COPILOT_TTS_DAILY_CHARS = "10000"
 # Nova's driver profiles saved to the account (GET/PUT/DELETE /nova/profile, src/profiles.ts): saves and deletes per
 # account per day (UTC). Any signed-in account; the profile's contents are never logged.
 NOVA_PROFILE_DAILY_WRITES = "120"
@@ -174,6 +190,9 @@ NOVA_PROFILE_DAILY_WRITES = "120"
 PLACES = "true"
 # Smart place searches per account per day (UTC).
 PLACES_DAILY = "60"
+# Claude cost of place searches per account per UTC day, US cents, so one account can't use up everyone's month. 50 is
+# about 4 to 10 searches, so in practice this limit comes before PLACES_DAILY. After it the car gets plain results.
+PLACES_DAILY_CENTS = "50"
 # Smart place searches per network per day, across accounts.
 PLACES_IP_DAILY = "200"
 # Claude cost of place searches per calendar month (UTC), US dollars, across accounts. Separate from MONTHLY_CAP_USD

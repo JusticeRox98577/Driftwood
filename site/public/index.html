@@ -106,7 +106,7 @@
       <h2 id="driftwood-title">The Ocean's screen, made calm.</h2>
       <p>Driftwood replaces the Ocean's home screen with its own. It runs on the car's centre screen, on Android AI boxes and Pulse units, and on Driftwood Harbor.</p>
     </div>
-    <div class="cards">
+    <div class="cards features">
       <article class="card reveal" data-i="1">
         <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="3"/><path d="M8 21h8"/><path d="M7 9h4M7 13h7"/></svg></span>
         <h3>Calm at a glance</h3>
@@ -115,12 +115,27 @@
       <article class="card reveal" data-i="2">
         <span class="card-icon sun" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18c3-5 5-12 8-12s5 7 8 12"/><path d="M12 10v2M12 15v2"/></svg></span>
         <h3>Made for the road</h3>
-        <p>Five spaces (Home, Drive, Media, Car and Apps), all usable while you drive. Video waits for Park.</p>
+        <p>Five spaces (Home, Drive, Media, Car and Apps), all usable while you drive. Video, games and web browsers wait for Park.</p>
       </article>
       <article class="card reveal" data-i="3">
         <span class="card-icon lagoon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></span>
-        <h3>Updates by itself</h3>
+        <h3>Finds its own updates</h3>
         <p>Driftwood checks for a new version about every 6 hours and installs it in Park, after one tap on Android's install screen.</p>
+      </article>
+      <article class="card reveal" data-i="1">
+        <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M12 14V8"/><path d="m9.5 10.5 2.5-2.5 2.5 2.5"/></svg></span>
+        <h3>Plan on your phone</h3>
+        <p>Plan a trip at <a href="https://hardware.oceanlive.org/plan">hardware.oceanlive.org/plan</a>, with stops and a Fastest or Eco route, and send it to the car. Needs a free Ocean Live sign-in; if it isn't on for your account, the page tells you.</p>
+      </article>
+      <article class="card reveal" data-i="2">
+        <span class="card-icon sun" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3 3 15 0 18c-3-3-3-15 0-18"/></svg></span>
+        <h3>North America and Europe</h3>
+        <p>Driftwood's own navigation shows the next turn, your battery on arrival and charging stops when you need them.</p>
+      </article>
+      <article class="card reveal" data-i="3">
+        <span class="card-icon lagoon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 21M16 3l4 18"/><path d="M12 4v3M12 11v3M12 18v3"/></svg></span>
+        <h3>Road view (beta)</h3>
+        <p>The lanes and cars that driver assist sees, drawn on the centre screen. For information only, and it needs an <a href="/driftwood#bridge">extra piece in the car</a>.</p>
       </article>
     </div>
     <div class="hero-ctas reveal">
@@ -310,7 +325,7 @@
           <li>Mostly reads: scanning and clearing never use security access, and the app never writes data</li>
           <li>Clearing codes and restarting modules always ask first</li>
           <li>Only while parked and not charging, re-checked before each module</li>
-          <li>No restarts for brakes, steering, airbags, drive motors, gateway or battery management</li>
+          <li>No restarts for brakes, steering, airbags, drive motors, gateway, battery management or driver assistance</li>
         </ul>
         <p><a href="/codes">How Ocean fault codes work, and the codes confirmed on Ocean cars</a></p>
               </div>
@@ -650,7 +665,7 @@
       </details>
       <details class="panel reveal">
         <summary>How do I install Driftwood on the car's screen?</summary>
-        <div class="panel-body"><p>With a Driftwood Shell, a small USB key that holds only the Driftwood Setup app. Plug it in next to the screen in Park, copy the setup app to the car and tap Install; Driftwood updates itself from then on. You can <a href="/driftwood-shell">make a key yourself</a> in about 30 seconds; the <a href="/driftwood-guide#install">guide</a> has every step.</p></div>
+        <div class="panel-body"><p>With a Driftwood Shell, a small USB key that holds only the Driftwood Setup app. Plug it in next to the screen in Park, copy the setup app to the car and tap Install; Driftwood finds its own updates from then on. You can <a href="/driftwood-shell">make a key yourself</a> in about 30 seconds; the <a href="/driftwood-guide#install">guide</a> has every step.</p></div>
       </details>
       <details class="panel reveal">
         <summary>I have a Driftwood test build (0.1.x). What happens?</summary>
@@ -658,7 +673,7 @@
       </details>
       <details class="panel reveal">
         <summary>Does Driftwood change my car?</summary>
-        <div class="panel-body"><p>No. Driftwood is an app on the screen: it reads car data and never writes anything to the car through the OBD adapter. Its climate buttons press the same buttons you would. Hold the floating Home button to get Fisker's own screen back at any time; the driver display and warning lights aren't touched.</p></div>
+        <div class="panel-body"><p>Not by itself. Driftwood is an app on the screen: it reads car data and never writes anything to the car through the OBD adapter. Its climate buttons press the same buttons you would. If your car has the optional <a href="/driftwood#bridge">vehicle-data bridge</a>, Driftwood can also set comfort things such as climate and the charge limit when you tap them. Hold the floating Home button to get Fisker's own screen back; the driver display and warning lights aren't touched.</p></div>
       </details>
       <details class="panel reveal">
         <summary>How do I report a Driftwood problem?</summary>
@@ -678,7 +693,7 @@
       </details>
       <details class="panel reveal">
         <summary>Can it change anything on my car?</summary>
-        <div class="panel-body"><p>It mostly reads. It never writes data and never runs routines, and only two actions change anything: clearing stored fault codes and restarting a module. Both ask you first, and only run while fresh readings show the car isn't moving and almost no power is flowing. Restart isn't offered for the brakes, steering, airbags, drive motors, gateway or battery management. Use them with the car in Park, unplugged and with the climate off. None of this uses security access. Newer versions have a separate, optional Security Access page that unlocks a module: it does nothing unless you accept its agreement and have an access token issued for your car, and it sends your VIN to Ocean Live's signing service (see the <a href="/privacy#security-access">privacy policy</a>). Values shown are not a dealer diagnosis.</p></div>
+        <div class="panel-body"><p>It mostly reads. It never writes data and never runs routines, and only two actions change anything: clearing stored fault codes and restarting a module. Both ask you first, and only run while fresh readings show the car isn't moving and almost no power is flowing. Restart isn't offered for the brakes, steering, airbags, drive motors, gateway, battery management or driver assistance. Use them with the car in Park, unplugged and with the climate off. None of this uses security access. Newer versions have a separate, optional Security Access page that unlocks a module: it does nothing unless you accept its agreement and have an access token issued for your car, and it sends your VIN to Ocean Live's signing service (see the <a href="/privacy#security-access">privacy policy</a>). Values shown are not a dealer diagnosis.</p></div>
       </details>
       <details class="panel reveal">
         <summary>What does "Any questions?" send, and to whom?</summary>

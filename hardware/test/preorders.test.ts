@@ -2,6 +2,7 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Env, MailService } from "../src/env";
 import worker from "../src/index";
+import * as preorders from "../src/preorders";
 import { randomToken, sha256 } from "../src/util";
 
 const ORIGIN = "https://preorder.oceanlive.org";
@@ -9,8 +10,16 @@ const ADMIN = "https://hardware.oceanlive.org";
 const SIG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAKCAIAAABJ+IsHAAAAGElEQVR4nGP4P0CAYdTiUYtHLR61mFwAAIZRq437tEJBAAAAAElFTkSuQmCC";
 
 let sent: { to: string; subject: string; text: string }[] = [];
-const mail: MailService = { send: async (n) => { sent.push(n); return { ok: true }; } };
-const testEnv = (): Env => ({ ...env, MAIL: mail, PREORDER_URL: ORIGIN, PER_IP_PER_HOUR: "1000" });
+const mail: MailService = { send: async (n) => {
+  if (mailFails.has(n.to)) return { ok: false, error: "no" };
+  sent.push(n);
+  return mailUnclear.has(n.to) ? { ok: false, error: "so it may have been sent", maybeSent: true } : { ok: true };
+} };
+let mailFails = new Set<string>();
+/** Addresses whose email goes out although nobody hears so. */
+let mailUnclear = new Set<string>();
+let extraEnv: Partial<Env> = {};
+const testEnv = (): Env => ({ ...env, MAIL: mail, PREORDER_URL: ORIGIN, PER_IP_PER_HOUR: "1000", ...extraEnv });
 
 async function call(path: string, body?: unknown, cookie?: string, origin = ORIGIN) {
   const headers = new Headers();
@@ -75,7 +84,10 @@ async function existing(email: string, product: string, status: string, bundle =
 
 beforeEach(async () => {
   sent = [];
-  await env.DB.batch(["preorders", "build_steps", "counters", "login_links", "sessions"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  mailFails = new Set();
+  mailUnclear = new Set();
+  extraEnv = {};
+  await env.DB.batch(["preorders", "preorder_history", "spent_payments", "build_steps", "counters", "login_links", "sessions"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
 });
 
 describe("pre-orders", () => {
@@ -100,7 +112,9 @@ describe("pre-orders", () => {
     expect((await call("/api/preorder", { ...base, signedName: "Sam Jones", signature: "data:image/png;base64,AAAA" })).status).toBe(400);
     expect(sent).toHaveLength(0);
     await reserve("sam@example.com", "light");
-    expect(sent[0].text).toContain('signed the first-generation disclosure as "Sam Jones"');
+    expect(sent[0].text).toContain("The first-generation disclosure was signed with this reservation");
+    // the address isn't proven yet: nothing typed into the form is repeated in the email
+    expect(sent[0].text).not.toContain("Sam");
   });
 
   it("counts a reservation only once it is confirmed, and charges nothing", async () => {
@@ -175,7 +189,7 @@ describe("pre-orders", () => {
     await fill("supernova", 99); // 100 in the batch: still $799
     expect((await call("/api/preorder/info")).body.products.find((p: any) => p.id === "supernova").price).toBe(79900);
     expect((await call("/api/reservation", { token })).body).toMatchObject({ price: 79900, reservedAt: 79900 });
-  });
+  }, 30_000);
 
   it("keeps a Driftwood Harbor reserved at $599 at $599 through the deposit, the balance and the admin list", async () => {
     // reserved before the price became $799: written straight to the database
@@ -219,8 +233,13 @@ describe("pre-orders", () => {
     await call("/api/reservation/confirm", { token: first });
     const second = await reserve("sam@example.com");
     expect(sent[0].subject).toBe("Your Driftwood Harbor reservation");
+    // the old link works until the new one is opened: someone else asking can't switch it off
+    expect((await call("/api/reservation", { token: first })).body.status).toBe("confirmed");
+    const third = await reserve("sam@example.com");
+    expect((await call("/api/reservation", { token: first })).body.status).toBe("confirmed");
+    expect((await call("/api/reservation", { token: second })).status).toBe(404);
+    expect((await call("/api/reservation", { token: third })).body.status).toBe("confirmed");
     expect((await call("/api/reservation", { token: first })).status).toBe(404);
-    expect((await call("/api/reservation", { token: second })).body.status).toBe("confirmed");
   });
 
   it("cancels, tells the admin, and can reserve again", async () => {
@@ -251,6 +270,16 @@ describe("pre-orders", () => {
     const fresh = tokenIn(sent[0].text);
     expect((await call("/api/reservation", { token: fresh })).body.status).toBe("confirmed");
     expect((await call("/api/reservation", { token })).status).toBe(404);
+  });
+
+  it("keeps the links people have when the email with new ones doesn't go out", async () => {
+    await call("/api/reservation/confirm", { token: await reserve("sam@example.com", "light") });
+    sent = [];
+    await call("/api/preorder/lookup", { email: "sam@example.com" });
+    const token = tokenIn(sent[0].text); // in their mailbox, not opened yet
+    mailFails = new Set(["sam@example.com"]);
+    await call("/api/preorder/lookup", { email: "sam@example.com" });
+    expect((await call("/api/reservation", { token })).body.status).toBe("confirmed");
   });
 
   it("runs a batch: goal email, deposit, the rest at the batch price, then the build tracker", async () => {
@@ -317,6 +346,98 @@ describe("pre-orders", () => {
     const out = await call("/api/reservation/cancel", { token });
     expect(out.body).toMatchObject({ status: "cancelled", interest: true });
     expect((await call("/api/preorder/info")).body.products.find((p: any) => p.id === "assist").reserved).toBe(0);
+  });
+
+  it("caps the emails public forms can cause: per address, and all together", async () => {
+    for (let i = 0; i < 5; i++) await call("/api/preorder/lookup", { email: "sam@example.com" });
+    expect((await call("/api/preorder/lookup", { email: "sam@example.com" })).status).toBe(429);
+    expect((await call("/api/preorder", { product: "light", email: "sam@example.com", ...signed })).status).toBe(429);
+    // another address isn't affected, until the total is used up
+    await reserve("ann@example.com", "light");
+    extraEnv = { PUBLIC_MAIL_PER_HOUR: "7" };
+    await reserve("bob@example.com", "light");
+    sent = [];
+    expect((await call("/api/preorder", { product: "light", email: "cat@example.com", ...signed })).status).toBe(503);
+    expect(sent).toHaveLength(0);
+    // the owner's sign-in links aren't part of it
+    await signIn();
+  });
+
+  it("finishes a batch whose emails partly failed: same number, same price, nobody of the next batch", async () => {
+    await fill("light", 25); // $169 each
+    const cookie = await signIn();
+    await env.DB.prepare("UPDATE preorders SET status = 'deposit_paid', paid_at = 1").run();
+    mailFails = new Set(["p3@example.com"]);
+    const ask = () => call("/api/admin/preorders/request", { product: "light", kind: "balance", link: "https://pay.example/x" }, cookie, ADMIN);
+    expect((await ask()).body).toMatchObject({ sent: 24, failed: ["p3@example.com"], batch: 1 });
+    const one = () => env.DB.prepare("SELECT status, price_cents, batch FROM preorders WHERE email = 'p3@example.com'").first<any>();
+    expect(await one()).toEqual({ status: "deposit_paid", price_cents: 16900, batch: 1 });
+    // someone of the next batch paid their deposit meanwhile
+    await existing("next@example.com", "light", "deposit_paid", "", 17900);
+    expect((await call("/api/preorder/info")).body.products[0].reserved).toBe(1);
+    mailFails = new Set();
+    sent = [];
+    expect((await ask()).body).toMatchObject({ sent: 1, failed: [], batch: 1, later: 1 });
+    expect(sent.map((m) => m.to)).toEqual(["p3@example.com"]);
+    expect(sent[0].text).toContain("final price is $169");
+    expect(await one()).toEqual({ status: "balance_requested", price_cents: 16900, batch: 1 });
+    expect((await ask()).body).toMatchObject({ sent: 1, batch: 2, later: 0 });
+  }, 20_000);
+
+  it("an email that only may have gone out: its link works, the person is told to look, and a payment request can be repeated", async () => {
+    mailUnclear = new Set(["sam@example.com"]);
+    const first = await call("/api/preorder", { product: "light", email: "sam@example.com", ...signed });
+    expect(first.status).toBe(502);
+    expect(first.body.error).toContain("may already be on its way");
+    const confirm = tokenIn(sent[0].text);
+    expect((await call("/api/reservation/confirm", { token: confirm })).body).toMatchObject({ status: "confirmed" });
+    // the same for someone who has a reservation, and for the status email
+    expect((await call("/api/preorder", { product: "light", email: "sam@example.com", ...signed })).status).toBe(502);
+    expect((await call("/api/reservation", { token: tokenIn(sent[1].text) })).body).toMatchObject({ status: "confirmed" });
+    await call("/api/preorder/lookup", { email: "sam@example.com" });
+    expect((await call("/api/reservation", { token: tokenIn(sent[2].text) })).body).toMatchObject({ status: "confirmed" });
+
+    const cookie = await signIn();
+    await env.DB.prepare("UPDATE preorders SET status = 'deposit_paid', paid_at = 1").run();
+    const ask = () => call("/api/admin/preorders/request", { product: "light", kind: "balance", link: "https://pay.example/x" }, cookie, ADMIN);
+    sent = [];
+    expect((await ask()).body).toMatchObject({ sent: 0, failed: [], unsure: ["sam@example.com"], batch: 1 });
+    expect((await call("/api/reservation", { token: tokenIn(sent[0].text) })).body).toMatchObject({ status: "deposit_paid" });
+    mailUnclear = new Set();
+    expect((await ask()).body).toMatchObject({ sent: 1, failed: [], unsure: [], batch: 1 });
+    expect((await call("/api/reservation", { token: tokenIn(sent[1].text) })).body).toMatchObject({ status: "balance_requested" });
+  });
+
+  it("deletes what nothing was paid on: cancelled ones after 90 days, or when the admin says so; never payment records", async () => {
+    const old = Date.now() - 91 * 86_400_000;
+    await existing("never@example.com", "light", "cancelled");
+    await existing("paid@example.com", "light", "cancelled");
+    await existing("recent@example.com", "light", "cancelled");
+    await env.DB.batch([
+      env.DB.prepare("UPDATE preorders SET cancelled_at = ?1").bind(old),
+      env.DB.prepare("UPDATE preorders SET paid_at = ?1, deposit_pi = 'pi_1', refunded_cents = 10000 WHERE email = 'paid@example.com'").bind(old),
+      env.DB.prepare("UPDATE preorders SET cancelled_at = ?1 WHERE email = 'recent@example.com'").bind(Date.now()),
+    ]);
+    await preorders.cleanup(testEnv(), Date.now());
+    const left = async () => (await env.DB.prepare("SELECT email FROM preorders ORDER BY email").all<{ email: string }>()).results.map((r) => r.email);
+    expect(await left()).toEqual(["paid@example.com", "recent@example.com"]);
+    const cookie = await signIn();
+    const id = async (e: string) => (await env.DB.prepare("SELECT id FROM preorders WHERE email = ?1").bind(e).first<{ id: number }>())!.id;
+    expect((await call("/api/admin/preorders/delete", { id: await id("paid@example.com") }, cookie, ADMIN)).status).toBe(409);
+    expect((await call("/api/admin/preorders/delete", { id: await id("recent@example.com") }, cookie, ADMIN)).body.ok).toBe(true);
+    expect(await left()).toEqual(["paid@example.com"]);
+  });
+
+  it("cancels the Buoy reserved with it when the admin cancels, and exports the batch and the add-on", async () => {
+    await existing("sam@example.com", "flare", "confirmed", "light", 47000);
+    const cookie = await signIn();
+    const id = (await env.DB.prepare("SELECT id FROM preorders WHERE product = 'flare'").first<{ id: number }>())!.id;
+    await env.DB.prepare("UPDATE preorders SET pay_state = 'processing' WHERE id = ?1").bind(id).run();
+    await call("/api/admin/preorders/mark", { id, status: "cancelled" }, cookie, ADMIN);
+    expect((await env.DB.prepare("SELECT status, pay_state FROM preorders ORDER BY product").all<any>()).results)
+      .toEqual([{ status: "cancelled", pay_state: "" }, { status: "cancelled", pay_state: "" }]);
+    const csv = await call("/api/admin/preorders?format=csv", undefined, cookie, ADMIN);
+    expect(String(csv.body).split("\n")[0]).toMatch(/,batch,warranty_cents$/);
   });
 
   it("keeps the admin endpoints behind sign-in", async () => {

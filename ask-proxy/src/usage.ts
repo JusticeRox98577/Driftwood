@@ -17,6 +17,8 @@
  * Days and months are UTC.
  */
 
+import { readCounters, spendKeys } from "./counters";
+
 export interface UsageEnv {
   ASK_KV: KVNamespace;
   /** The monthly spend cap the proxy stops at (US dollars). Default 10, like /ask. */
@@ -27,8 +29,9 @@ export const CHART_DAYS = 30;
 export const PAGE_SIZE = 50;
 /**
  * A hold (ledger note 'hold') is a paid question still being answered. One older than this never
- * settled (the Worker stopped, or the settle failed): its cents stay taken, so it counts as a charge.
- * /ask gives up on Claude well before this.
+ * settled (the Worker stopped, or the settle failed): its cents stay taken, so it counts as a charge
+ * until the daily cleanup gives it back (releaseStuckHolds in balance.ts). /ask gives up on Claude well
+ * before this.
  */
 export const STUCK_HOLD_MS = 10 * 60_000;
 
@@ -96,7 +99,9 @@ export async function usageSummary(env: UsageEnv, db: D1Database, now = new Date
   const one = (i: number) => (results[i].results[0] ?? {}) as Record<string, number>;
   const today = one(0) as unknown as Count;
   const month = one(1) as unknown as Count;
-  const spentMicros = parseInt((await env.ASK_KV.get(`spend:${r.month}`)) ?? "0", 10) || 0;
+  const keys = spendKeys(r.month);
+  const [counted] = await readCounters(db, [keys.spend]);
+  const spentMicros = counted + (parseInt((await env.ASK_KV.get(keys.oldSpend).catch(() => null)) ?? "0", 10) || 0);
 
   const perDay = new Map((results[8].results as { day: string; n: number; micros: number }[]).map((d) => [d.day, d]));
   return {
@@ -105,7 +110,7 @@ export async function usageSummary(env: UsageEnv, db: D1Database, now = new Date
     month: r.month,
     questions: { today: today.n, month: month.n },
     costMicros: { today: today.micros, month: month.micros },
-    // What the cap counts (KV, updated after every answer), next to the cap.
+    // What the cap counts (questions being answered right now with what is reserved for them), next to the cap.
     spend: { monthMicros: spentMicros, capMicros: Math.round(capUsd * 1_000_000) },
     accounts: { total: one(2).n ?? 0, newLast7Days: one(2).recent ?? 0 },
     paid: {

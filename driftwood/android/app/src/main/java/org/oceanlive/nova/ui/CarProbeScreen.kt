@@ -150,6 +150,7 @@ fun CarProbeSettings() {
         if (netReady) Button(onClick = {
             netSent = "Sending…"
             val r = net
+            // the answer holds the report's ID, to ask for it or to have it deleted
             scope.launch { netSent = withContext(Dispatchers.IO) { CarProbe.upload("Nova Car Probe report (network check)\n" + r) } }
         }, modifier = Modifier.padding(top = 8.dp)) { Text("Send result to Ocean Live") }
         if (netSent.isNotEmpty()) Text(netSent, color = if (netSent.startsWith("Uploaded")) NovaColors.Good else NovaColors.Muted, fontSize = NovaType.Secondary)

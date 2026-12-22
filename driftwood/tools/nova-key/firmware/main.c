@@ -31,6 +31,13 @@ static enum { IDLE, DATA, ZLP, RESP } phase;
 static uint32_t sent;
 static uint8_t ctrl[12];
 static bool halted;                          // a transfer was cancelled: both bulk pipes stall until the host clears them
+static uint32_t moved_ms;                    // when the current transfer last moved on
+
+// An unfinished transfer the host doesn't touch for this long is dropped by a replug (below).
+#define STUCK_MS 10000
+#define UNPLUGGED_MS 500
+
+static uint32_t now_ms(void) { return to_ms_since_boot(get_absolute_time()); }
 
 static void arm_rx(uint8_t rhport) { phase = IDLE; usbd_edpt_xfer(rhport, ep_out, rx, sizeof rx); }
 
@@ -42,18 +49,45 @@ static void abort_transfer(uint8_t rhport) {
     if (phase == IDLE || halted) return;     // idle: OUT is armed, nothing is queued
     halted = true;
     phase = IDLE;
+    moved_ms = now_ms();
     usbd_edpt_stall(rhport, ep_in);
     usbd_edpt_stall(rhport, ep_out);
 }
 
+// Set Interface: both pipes start over with fresh data toggles on both sides (USB 2.0, 9.1.1.5), whatever was going on.
+// Stall and clear drops a queued buffer and resets the toggle.
+static void restart_pipes(uint8_t rhport) {
+    usbd_edpt_stall(rhport, ep_in);
+    usbd_edpt_clear_stall(rhport, ep_in);
+    usbd_edpt_stall(rhport, ep_out);
+    usbd_edpt_clear_stall(rhport, ep_out);
+    halted = false;
+    arm_rx(rhport);
+}
+
+// The host stopped in the middle of a transfer without a cancel, or cancelled and never cleared the pipes (its MTP app
+// was killed). A new session's first command would wait for ever: the pipes can't be restarted from this side alone,
+// because the host keeps its data toggles. So do what helps by hand: unplug and plug in again. Not while the bus is
+// suspended: then the host reads nothing at all.
+static void unstick(void) {
+    if ((phase == IDLE && !halted) || !tud_ready()) { moved_ms = now_ms(); return; }
+    if (now_ms() - moved_ms < STUCK_MS) return;
+    tud_disconnect();
+    sleep_ms(UNPLUGGED_MS);
+    tud_connect();                           // the bus reset that follows clears the state (mtp_reset)
+    moved_ms = now_ms();
+}
+
 static void send_resp(uint8_t rhport) {
     phase = RESP;
+    moved_ms = now_ms();
     size_t n = mtp_resp_build(&reply, &cmd, tx);
     usbd_edpt_xfer(rhport, ep_in, tx, (uint16_t)n);
 }
 
 static void send_data(uint8_t rhport) {
     uint32_t total = mtp_data_total(&reply);
+    moved_ms = now_ms();
     if (sent < total) {
         size_t n = mtp_data_read(&reply, &cmd, sent, tx, sizeof tx);
         sent += (uint32_t)n;
@@ -102,7 +136,8 @@ static bool mtp_control(uint8_t rhport, uint8_t stage, tusb_control_request_t co
             halted = false;
             arm_rx(rhport);
         }
-        return false;
+        if (stage == CONTROL_STAGE_SETUP && req->bRequest == TUSB_REQ_SET_INTERFACE && req->wValue == 0) restart_pipes(rhport);
+        return false;                        // usbd answers
     }
     if (req->bmRequestType_bit.type != TUSB_REQ_TYPE_CLASS) return false;
     switch (req->bRequest) {
@@ -192,5 +227,5 @@ int main(void) {
     file = (mtp_file_t){ .name = KEY_FILE_NAME, .data = apk_start, .size = (uint32_t)(apk_end - apk_start),
                          .date = BUILD_DATE, .serial = serial };
     tud_init(0);
-    while (true) tud_task();
+    while (true) { tud_task(); unstick(); }
 }

@@ -19,6 +19,7 @@ static inline void nb_bkp_enable(void)
 
 static inline uint32_t nb_bkp_get(int n)
 {
+	nb_bkp_enable(); /* without its clock the TAMP block reads 0 */
 	return (&TAMP->BKP0R)[n];
 }
 

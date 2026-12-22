@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
+import worker from "../src/index";
 import { senderCaps, sendNotice } from "../src/notify";
 import { PNG_B64 } from "./fixtures";
 
@@ -38,6 +39,14 @@ describe("sendNotice (for other Workers)", () => {
     const e: Env = { ...env, RESEND_API_KEY: "test", RESEND_FETCH: resend as unknown as typeof fetch };
     const r = await sendNotice(e, { from: "justice@oceanlive.org", to: "a@example.com", subject: "x", text: "y" });
     expect(r).toEqual({ ok: false, error: "Resend didn't send it: domain not verified" });
+  });
+
+  it("says when nobody knows whether it went out", async () => {
+    for (const answer of [async () => { throw new Error("timed out"); }, async () => new Response("", { status: 504 })]) {
+      const e: Env = { ...env, RESEND_API_KEY: "test", RESEND_FETCH: vi.fn(answer) as unknown as typeof fetch };
+      const r = await sendNotice(e, { from: "justice@oceanlive.org", to: "a@example.com", subject: "x", text: "y" });
+      expect(r).toEqual({ ok: false, error: expect.stringContaining("so it may have been sent"), maybeSent: true });
+    }
   });
 
   it("sets Reply-To and attaches files when given", async () => {
@@ -97,5 +106,36 @@ describe("sendNotice (for other Workers)", () => {
     expect(resend).toHaveBeenCalledTimes(2);
     // A day later it can send again.
     expect(await sendNotice(e, base, now + 24 * 3600 * 1000 + 1)).toEqual({ ok: true });
+  });
+});
+
+describe("copies of notices", () => {
+  it("keeps secret links out of the copy and deletes it after 7 days; other copies stay 90 days", async () => {
+    const resend = mockResend();
+    const e: Env = { ...env, RESEND_API_KEY: "test", RESEND_FETCH: resend as unknown as typeof fetch };
+    const from = "justice@oceanlive.org";
+    const links = ["https://preorder.oceanlive.org/reservation#abc_DEF-123", "https://hardware.oceanlive.org/invite#tok9", "https://hardware.oceanlive.org/admin#login=adm1n"];
+    expect(await sendNotice(e, { from, to: "ada@example.com", subject: "Copy: links", text: `Your links:\n\n${links.join("\n\n")}\n\nJustice` })).toEqual({ ok: true });
+    expect(await sendNotice(e, { from, to: "ada@example.com", subject: "Copy: plain", text: "Order 12 shipped." })).toEqual({ ok: true });
+    const payload = JSON.parse(String(resend.mock.calls[0][1]?.body));
+    for (const l of links) expect(payload.text).toContain(l);
+
+    const row = (subject: string) =>
+      env.DB.prepare("SELECT id, snippet, created_at, expires_at FROM messages WHERE subject = ?1").bind(subject).first<{ id: string; snippet: string; created_at: number; expires_at: number }>();
+    const secret = (await row("Copy: links"))!;
+    const plain = (await row("Copy: plain"))!;
+    const copy = await (await env.STORE.get(`m/${secret.id}/body.txt`))!.text();
+    expect(copy).toContain("https://preorder.oceanlive.org/reservation#(removed from this copy)");
+    expect(`${copy} ${secret.snippet}`).not.toMatch(/abc_DEF|tok9|adm1n/);
+    expect(secret.expires_at - secret.created_at).toBe(7 * 24 * 3600 * 1000);
+    expect(plain.expires_at - plain.created_at).toBe(90 * 24 * 3600 * 1000);
+
+    await worker.scheduled({} as ScheduledController, env);
+    expect(await row("Copy: links")).not.toBeNull();
+    await env.DB.prepare("UPDATE messages SET expires_at = 1 WHERE id = ?1").bind(secret.id).run();
+    await worker.scheduled({} as ScheduledController, env);
+    expect(await row("Copy: links")).toBeNull();
+    expect(await env.STORE.head(`m/${secret.id}/body.txt`)).toBeNull();
+    expect(await row("Copy: plain")).not.toBeNull();
   });
 });

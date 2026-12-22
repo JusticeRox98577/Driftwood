@@ -204,7 +204,28 @@ novaboot sign --key C:\nova-keys\owner.key --target nrf --version 0.1.1 C:\nova-
 
 A bench board on its last firmware never needs the cable again after this.
 
-## 8. Your own board only: the research build
+## 8. Boards that leave your hands: close the debug port
+
+The very last step, after calibration and the first check-in, and **not on a bench board**: afterwards probe-rs can't
+attach any more. Only `probe-rs erase --allow-erase-all` opens the chip again, and that wipes everything (bootloader,
+firmware, calibration, device key). No firmware does this step for you. It writes 0 (Protected) to
+UICR.APPROTECT and UICR.SECUREAPPROTECT; both writes need the flash controller in write mode. The registers are
+from Nordic's nrf9120.h; **[verify the whole step on one board first]**.
+
+```powershell
+probe-rs write b32 --chip nRF9151_xxAA 0x50039504 1      # NVMC CONFIG: write enable
+probe-rs write b32 --chip nRF9151_xxAA 0x00FF802C 0      # UICR SECUREAPPROTECT = Protected
+probe-rs write b32 --chip nRF9151_xxAA 0x00FF8000 0      # UICR APPROTECT = Protected
+```
+
+Then take the 12 V away and give it back (the setting counts from the next start), and check both:
+
+* `probe-rs attach --chip nRF9151_xxAA ...` must now **fail** (chip locked).
+* The board must still check in: /admin shows a new check-in after the restart.
+
+A board where the probe still attaches must not be shipped.
+
+## 9. Your own board only: the research build
 
 To map the car's CAN networks (gear, doors, battery, speed) from your own car, there is a research
 build of the same firmware: `'-DEXTRA_CONF_FILE=light_research.conf'`. It only listens. How to build it,

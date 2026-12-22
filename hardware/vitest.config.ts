@@ -8,7 +8,7 @@ export default defineConfig(async () => {
       cloudflareTest({
         wrangler: { configPath: "./wrangler.jsonc" },
         miniflare: {
-          bindings: { TEST_MIGRATIONS: migrations, STATS_CACHE_SECONDS: "0" },
+          bindings: { TEST_MIGRATIONS: migrations, STATS_CACHE_SECONDS: "0", PUBLIC_MAIL_PER_HOUR: "1000", PUBLIC_MAIL_PER_DAY: "1000" },
           // A stand-in for the mail Worker, so the MAIL service binding resolves. Tests that send email
           // pass their own fake MAIL instead.
           workers: [

@@ -263,7 +263,29 @@ describe("own tiles", () => {
     expect(missing.body.code).toBe("tiles_unavailable");
     await useArchive(`big-${Date.now()}`);
     ignoreRange = true;
+    expect((await call("/api/maps/tiles/v1/0/0/0.mvt")).status).toBe(503); // just failed: not asked again yet
+    await forgetHeader();
+    await caches.default.delete(cacheUrl(testEnv(), `pmtiles/v1/${(await sha256(`${ROUTING}/tiles/na.pmtiles`)).slice(0, 16)}/last-etag`));
     expect((await call("/api/maps/tiles/v1/0/0/0.mvt")).status).toBe(502);
+  });
+
+  it("keeps serving cached tiles while our server is down, and says no to the others at once", async () => {
+    const v = etag.slice(1, -1);
+    expect((await call("/api/maps/tiles/v1/0/0/0.mvt")).body).toBe(`mvt ${v} 0/0/0`);
+    await forgetHeader();
+    archiveBytes = null;
+    calls = [];
+    const r = await call("/api/maps/tiles/v1/0/0/0.mvt");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("X-Cache")).toBe("hit");
+    expect(r.body).toBe(`mvt ${v} 0/0/0`);
+    expect(calls).toHaveLength(1);
+    expect((await call("/api/maps/tiles/v1/10/301/384.mvt")).status).toBe(503);
+    expect(calls).toHaveLength(1); // not asked again for a minute
+    // back again
+    await forgetHeader();
+    await useArchive(v);
+    expect((await call("/api/maps/tiles/v1/10/301/384.mvt")).status).toBe(200);
   });
 
   it("serves TileJSON with the gateway's own tile URL", async () => {

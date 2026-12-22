@@ -1,6 +1,6 @@
 /** The mail Worker's Notify entry point (mail/src/notify.ts). */
 export interface MailService {
-  send(notice: { from: string; to: string; subject: string; text: string; label?: string }): Promise<{ ok: true } | { ok: false; error: string }>;
+  send(notice: { from: string; to: string; subject: string; text: string; label?: string }): Promise<{ ok: true } | { ok: false; error: string; maybeSent?: true }>;
 }
 
 import type { MapsEnv } from "./maps";
@@ -20,6 +20,9 @@ export interface Env extends MapsEnv {
   BOARDS?: string;
   /** Sign-ups allowed per network per hour. */
   PER_IP_PER_HOUR?: string;
+  /** Emails public forms may cause, all together (mail.ts publicMail). Defaults 15 an hour and 90 a day. */
+  PUBLIC_MAIL_PER_HOUR?: string;
+  PUBLIC_MAIL_PER_DAY?: string;
   /** "true" closes the form. */
   CLOSED?: string;
   /** Release files (supervisor / card images, the Nova app, Android OTAs). */
@@ -38,6 +41,11 @@ export interface Env extends MapsEnv {
   STRIPE_WEBHOOK_SECRET?: string;
   /** Secret: SHA-256 (hex) of the key a build machine uses to upload app-icc releases (index.ts releaseKeyOk). */
   RELEASE_KEY_SHA256?: string;
+  /** Optional: SHA-256 (hex) of separate keys for the app signing keys (signing.ts), remote diagnostics (remote.ts)
+   * and reading the Inbox (send.ts). Without one, the release key opens that too. */
+  SIGNING_KEY_SHA256?: string;
+  REMOTE_KEY_SHA256?: string;
+  INBOX_KEY_SHA256?: string;
   /**
    * Secret: SHA-256 (hex) of the owner key that unlocks the app-icc update target (the owner's own test builds),
    * sent by those builds as X-Nova-Owner-Key (releases.ts ownerKeyOk). Unset: app-icc is served to everyone.

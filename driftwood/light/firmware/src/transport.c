@@ -166,7 +166,7 @@ int transport_exchange(const char *head, size_t head_len, const uint8_t *body, s
 		}
 		eof = (n == 0);
 		got += (size_t)n;
-		rc = ol_http_parse(rx, got, eof, resp);
+		rc = ol_http_parse(rx, got, rx_cap, eof, resp);
 		if (rc == OL_HTTP_DONE) {
 			*rx_len = got;
 			return 0;

@@ -150,19 +150,19 @@ static int hexval(uint8_t c)
  * whole body has arrived (buf untouched, so a partial response can be parsed
  * again later); pass 1 then decodes it in place.
  */
-static int dechunk_pass(uint8_t *buf, size_t len, size_t start, ol_http_resp_t *r, bool write);
+static int dechunk_pass(uint8_t *buf, size_t len, size_t cap, size_t start, ol_http_resp_t *r, bool write);
 
-static int dechunk(uint8_t *buf, size_t len, size_t start, ol_http_resp_t *r)
+static int dechunk(uint8_t *buf, size_t len, size_t cap, size_t start, ol_http_resp_t *r)
 {
-	int rc = dechunk_pass(buf, len, start, r, false);
+	int rc = dechunk_pass(buf, len, cap, start, r, false);
 
 	if (rc != OL_HTTP_DONE) {
 		return rc;
 	}
-	return dechunk_pass(buf, len, start, r, true);
+	return dechunk_pass(buf, len, cap, start, r, true);
 }
 
-static int dechunk_pass(uint8_t *buf, size_t len, size_t start, ol_http_resp_t *r, bool write)
+static int dechunk_pass(uint8_t *buf, size_t len, size_t cap, size_t start, ol_http_resp_t *r, bool write)
 {
 	size_t in = start, out = start;
 
@@ -180,7 +180,7 @@ static int dechunk_pass(uint8_t *buf, size_t len, size_t start, ol_http_resp_t *
 			if (h < 0) {
 				break; /* chunk extensions after ';' are ignored */
 			}
-			if (sz > (OL_HTTP_RESP_MAX >> 4)) {
+			if (sz > (cap >> 4)) {
 				return OL_HTTP_ERROR;
 			}
 			sz = (sz << 4) | (uint32_t)h;
@@ -221,7 +221,7 @@ static int dechunk_pass(uint8_t *buf, size_t len, size_t start, ol_http_resp_t *
 	}
 }
 
-int ol_http_parse(uint8_t *buf, size_t len, bool eof, ol_http_resp_t *r)
+int ol_http_parse(uint8_t *buf, size_t len, size_t cap, bool eof, ol_http_resp_t *r)
 {
 	size_t line_end, pos, hdr_end = 0, vo;
 	bool have_cl = false, chunked = false;
@@ -232,7 +232,7 @@ int ol_http_parse(uint8_t *buf, size_t len, bool eof, ol_http_resp_t *r)
 	memset(r, 0, sizeof(*r));
 	line_end = find_crlf(buf, len, 0);
 	if (line_end >= len) {
-		return (eof || len >= OL_HTTP_RESP_MAX) ? OL_HTTP_ERROR : OL_HTTP_MORE;
+		return (eof || len >= cap) ? OL_HTTP_ERROR : OL_HTTP_MORE;
 	}
 	/* "HTTP/1.x NNN reason" */
 	if (line_end < 12u || memcmp(buf, "HTTP/1.", 7) != 0 || buf[8] != ' ') {
@@ -251,7 +251,7 @@ int ol_http_parse(uint8_t *buf, size_t len, bool eof, ol_http_resp_t *r)
 		size_t e = find_crlf(buf, len, pos);
 
 		if (e >= len) {
-			return (eof || len >= OL_HTTP_RESP_MAX) ? OL_HTTP_ERROR : OL_HTTP_MORE;
+			return (eof || len >= cap) ? OL_HTTP_ERROR : OL_HTTP_MORE;
 		}
 		if (e == pos) {
 			hdr_end = e + 2u;
@@ -276,15 +276,15 @@ int ol_http_parse(uint8_t *buf, size_t len, bool eof, ol_http_resp_t *r)
 	}
 
 	if (chunked) {
-		int rc = dechunk(buf, len, hdr_end, r);
+		int rc = dechunk(buf, len, cap, hdr_end, r);
 
-		if (rc == OL_HTTP_MORE && (eof || len >= OL_HTTP_RESP_MAX)) {
+		if (rc == OL_HTTP_MORE && (eof || len >= cap)) {
 			return OL_HTTP_ERROR;
 		}
 		return rc;
 	}
 	if (have_cl) {
-		if (cl > OL_HTTP_RESP_MAX) {
+		if (cl > cap - hdr_end) {
 			return OL_HTTP_ERROR;
 		}
 		if (len - hdr_end < cl) {
@@ -303,7 +303,7 @@ int ol_http_parse(uint8_t *buf, size_t len, bool eof, ol_http_resp_t *r)
 		return OL_HTTP_DONE;
 	}
 	if (!eof) {
-		return len >= OL_HTTP_RESP_MAX ? OL_HTTP_ERROR : OL_HTTP_MORE;
+		return len >= cap ? OL_HTTP_ERROR : OL_HTTP_MORE;
 	}
 	r->body = buf + hdr_end;
 	r->body_len = len - hdr_end;

@@ -56,9 +56,13 @@ A download that breaks off is tried again after 15 seconds, 30 seconds, 1 minute
 stops, so a bad connection can't use up your mobile data, and the screen says so: close Send to car and open it again to
 retry.
 
-Any Driftwood car can ask for slots; slot creation is limited to 12 per car per hour, and for all cars together. Asking
-for a new link takes the unused one back (`DELETE /api/car/send/slot`), so an old photo of the screen opens nothing. A car
-proves who it is with its own Send to car secret: 256 random bits made on the car, sent in a header (never in a URL),
+The phone's page tries a part of a big file again by itself, and an upload that broke off can be started over with the
+same link while it hasn't expired.
+
+Any Driftwood car can ask for slots. Slot creation is limited to 12 per car, 20 per network and 300 for all cars together
+per hour, and every network to 240 other requests a minute. Asking for a new link takes the old one back
+(`DELETE /api/car/send/slot`), so an old photo of the screen opens nothing; only an upload already on its way may still
+finish. A car proves who it is with its own Send to car secret: 256 random bits made on the car, sent in a header (never in a URL),
 never shown on the screen and left out of Android's backups. The server only keeps a hash of it, and a car can only list,
 download and delete files under its own hash. The Library ID shown in Settings doesn't open anything here. Driftwood
 versions from before this secret can't use the server way any more: update Driftwood, or use the same Wi-Fi.

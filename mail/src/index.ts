@@ -42,10 +42,13 @@ import { fail, json, withApiHeaders } from "./util";
 
 export { Notify } from "./notify";
 
+/** Messages deleted for good per daily run. */
+const PURGE_PER_RUN = 100;
+
 const ID = "([0-9a-z]{19})";
 const ATT = "([0-9a-z]{19}-[0-9]{1,4})";
 
-async function api(req: Request, env: Env): Promise<Response> {
+async function api(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname;
   const method = req.method;
@@ -55,7 +58,7 @@ async function api(req: Request, env: Env): Promise<Response> {
   if (path === "/api/login" && method === "POST") return login(req, env);
 
   // Mailing list, public: matched by exact path and method, before the session check.
-  if (path === "/api/list/subscribe" && method === "POST") return subscribe(req, env);
+  if (path === "/api/list/subscribe" && method === "POST") return subscribe(req, env, Date.now(), ctx);
   if (path === "/api/list/confirm" && method === "POST") return confirm(req, env);
   if (path === "/api/list/unsubscribe" && method === "POST") return unsubscribe(req, env);
   if (path === "/api/list/unsubscribe" && method === "GET") return unsubscribePage(req, env);
@@ -107,11 +110,11 @@ async function api(req: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname.startsWith("/api/")) {
       try {
-        return withApiHeaders(await api(req, env));
+        return withApiHeaders(await api(req, env, ctx));
       } catch (e) {
         console.error("api error", e instanceof Error ? e.stack : e);
         return fail(500, "Something went wrong on the server. Try again.");
@@ -130,13 +133,26 @@ export default {
       env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?1").bind(now),
       env.DB.prepare("DELETE FROM counters WHERE reset_at <= ?1").bind(now),
     ]);
+    // First: the 7-day promise for unconfirmed sign-ups must not wait for a full Trash.
+    try {
+      await cleanupList(env, now);
+    } catch (e) {
+      console.error("mailing list clean-up failed", e instanceof Error ? e.message : e);
+    }
+    // Trash past its time, and copies of automatic emails (notify.ts) past theirs. A limited number per run (each one
+    // is several storage calls); the rest go the next day.
     const cutoff = now - num(env.TRASH_DAYS, 30) * 24 * 3600 * 1000;
     const { results } = await env.DB.prepare(
-      "SELECT id FROM messages WHERE folder = 'trash' AND trashed_at < ?1 LIMIT 500",
+      `SELECT id FROM messages WHERE (folder = 'trash' AND trashed_at < ?1) OR expires_at <= ?2 ORDER BY created_at LIMIT ${PURGE_PER_RUN}`,
     )
-      .bind(cutoff)
+      .bind(cutoff, now)
       .all<{ id: string }>();
-    for (const r of results) await purge(env, r.id);
-    await cleanupList(env, now);
+    for (const r of results) {
+      try {
+        await purge(env, r.id);
+      } catch (e) {
+        console.error("deleting a message failed", r.id, e instanceof Error ? e.message : e);
+      }
+    }
   },
 } satisfies ExportedHandler<Env>;

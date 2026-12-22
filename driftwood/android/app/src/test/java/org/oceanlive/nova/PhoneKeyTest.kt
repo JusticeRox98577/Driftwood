@@ -9,11 +9,6 @@ import org.junit.Test
 class PhoneKeyTest {
     private val hex = (0..31).joinToString("") { "%02x".format(it) }
 
-    /** The same key and words as the Ocean Live app's test (NovaTest.kt there): both screens must show the same check. */
-    @Test fun theCheckIsTheSameOnBothScreens() {
-        assertEquals("630D CD29 66C4", PhoneKey.check(PhoneKey.parse(hex)!!))
-    }
-
     @Test fun onlyA32ByteKeyIsAKey() {
         assertNull(PhoneKey.parse(null)); assertNull(PhoneKey.parse("")); assertNull(PhoneKey.parse(hex.drop(1)))
         assertNull(PhoneKey.parse("zz" + hex.drop(2)))

@@ -40,6 +40,17 @@ static bool fd_len_ok(uint8_t len)
 	       len == 64u;
 }
 
+/* Diagnostic addresses: requests to an ECU can clear codes, reset it or start a programming session,
+ * so no command ever sends one. 11-bit 0x700-0x7FF (UDS / OBD requests and answers, 0x7DF broadcast),
+ * 29-bit 0x18DAxxxx (physical) and 0x18DBxxxx (functional), ISO 15765-4 / ISO 14229. */
+static bool diag_id(uint32_t id, bool ext)
+{
+	if (!ext) {
+		return id >= 0x700UL;
+	}
+	return (id >> 16) == 0x18DAUL || (id >> 16) == 0x18DBUL;
+}
+
 int ltx_check_recs(const struct ltx_rec *r, uint8_t nrec)
 {
 	uint32_t frames = 0, ms = 0;
@@ -64,7 +75,7 @@ int ltx_check_recs(const struct ltx_rec *r, uint8_t nrec)
 		if (fd ? !fd_len_ok(r[i].len) : r[i].len > 8u) {
 			return LTX_E_FORMAT;
 		}
-		if (r[i].id > (ext ? 0x1FFFFFFFUL : 0x7FFUL)) {
+		if (r[i].id > (ext ? 0x1FFFFFFFUL : 0x7FFUL) || diag_id(r[i].id, ext)) {
 			return LTX_E_FORMAT;
 		}
 		if (r[i].repeat < 1u || r[i].repeat > LTX_MAX_FRAMES || r[i].period_ms > LTX_MAX_PLAN_MS) {
@@ -237,16 +248,6 @@ bool ltx_parse_pubkey(const char *hex, uint8_t pub[32])
 
 /* ---- the send plan ---- */
 
-static bool ch_has_fd(const struct ltx_cmd *c, uint8_t ch)
-{
-	for (uint8_t i = 0; i < c->nrec; i++) {
-		if (c->rec[i].ch == ch && (c->rec[i].flags & LTX_F_FD) != 0u) {
-			return true;
-		}
-	}
-	return false;
-}
-
 int ltx_run(const struct ltx_cmd *c, const struct ltx_ops *ops, struct ltx_result *res)
 {
 	const uint32_t t0 = ops->now_ms(ops->ctx);
@@ -270,7 +271,7 @@ int ltx_run(const struct ltx_cmd *c, const struct ltx_ops *ops, struct ltx_resul
 					break;
 				}
 			}
-			rc = ops->begin(ops->ctx, r->ch, ch_has_fd(c, r->ch), res);
+			rc = ops->begin(ops->ctx, r->ch, res);
 			if (rc != LTX_OK) {
 				/* begin closes the channel itself on failure */
 				break;

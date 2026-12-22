@@ -42,7 +42,8 @@ which Claude answers with what it has.
 For research into what owners ask and how good the answers are, each answered question is logged
 with its answer, the readings sent with it and the install ID (and the account, once signed in).
 Entries are deleted automatically after 90 days. IP addresses are never logged; the daily counters
-only keep salted hashes of them. [PRIVACY.md](../PRIVACY.md) has the details.
+(in D1, table `copilot_counters`, because KV can't count requests that come at the same moment) only
+keep salted hashes of them, and are deleted once the day is over. [PRIVACY.md](../PRIVACY.md) has the details.
 
 Owners can also share what they know in the chat: what a fault code meant, a fix that worked, a
 fact about the car, or feedback about the app. Claude passes it on for review; nothing is used in
@@ -56,12 +57,26 @@ providers' published keys (signature, issuer, audience, expiry, and the nonce wh
 one), and email codes expire after a few minutes and allow only a few tries. It then issues its own
 random session token. Only a SHA-256 hash of each token is stored.
 
-The apps keep the token and send it as `Authorization: Bearer <token>`. An email that Google or
-Apple says is verified links to an existing account with the same address.
+The apps keep the token and send it as `Authorization: Bearer <token>`. An email that Apple says is
+verified links to an existing account with the same address, and so does a Google one when Google
+itself proves it (a Gmail address, or one of the person's own Google Workspace). Anyone else whose
+address already has an account gets `409 email_code_required` and signs in with an email code. If the
+address has no account yet, the Google sign-in makes one without an email address, so signing in with
+an email code for that address (the car offers nothing else) makes a second, separate account.
+
+`POST /auth/email/start` answers with a random `request` ID. A client that sends it back with the
+code (`POST /auth/email/verify`, `{"email", "code", "request"}`) has its own five tries, which other
+people's wrong guesses can't use up. No app sends it yet (December 2026): without it each network (an
+IPv4 address or an IPv6 /48) has five tries at a code and all of them together 50.
+`SIGNIN_EMAILS_DAILY` caps the emails a day. `POST /auth/signout-all` ends every session of the
+account.
 
 Deleting an account removes the account, its sign-in methods, every session (so all devices are
 signed out), its logged questions and their reports, its balance, ledger and badges, what it shared in the chat that
 wasn't approved, its app feedback, its roadmap votes, its Nova driver profile, and any personal question limit.
+It also asks the hardware Worker to delete the trips the account sent to the car (service binding `TRIPS`, entrypoint
+`Trips` in `hardware/src/index.ts`; deploy that Worker first). If that fails, the account is deleted anyway and the
+trips go within 30 days.
 Only the hashed reference of a store reward it claimed is kept, so that purchase can't be claimed
 again. Car data is never on the
 server.
@@ -135,10 +150,10 @@ sends the recording; the text comes back and goes to `POST /copilot` as the ques
   an admin limit of 0 blocks it, `COPILOT` must be on too), plus its own limits counted in D1
   (`copilot_counters`): `COPILOT_STT_DAILY` requests per account per day (100),
   `COPILOT_STT_IP_DAILY` per network per day (400) and `COPILOT_STT_MONTHLY_MINUTES` of audio per
-  month across accounts (600, a hard cap). A refused request, or one whose model call failed outright,
-  gives its seconds back; after a timeout or a malformed reply they stay counted (the model ran and is billed).
+  month across accounts (600, a hard cap). A refused request counts nowhere, and one whose model call
+  failed outright gives its seconds back; after a timeout or a malformed reply they stay counted (the model ran and is billed).
 * **Privacy:** the audio and the text are never stored or logged. Each request writes one log line
-  (Workers Logs) with the account ID, the audio's length, the server's time and the status.
+  (Workers Logs) with a hash of the account ID, the audio's length, the server's time and the status.
 * **Off by default:** `COPILOT_STT = "false"` in `wrangler.toml`. Set it to `"true"` and deploy to
   turn it on. Tests mock Workers AI (`remoteBindings: false` in `vitest.config.ts`), so they need no
   Cloudflare login; `wrangler dev` always uses the real Workers AI and is billed for it.
@@ -161,18 +176,19 @@ or when the server says no, Nova speaks with its offline voice instead.
   `counters`, `not_configured`).
 * **Speech:** Cloudflare Workers AI, `@cf/deepgram/aura-2-en` (MP3), through the `[ai]` binding.
 * **Cache:** the same voice and text give the same audio, so a short reply's clip (80 characters
-  or fewer) is kept in the Workers Cache API for 30 days under the SHA-256 of model, voice and
-  text. Common replies ("Okay.", "Opening Media.") are made once. Longer texts (copilot answers)
-  are not kept, unless the request sends `"cache": true`; `"cache": false` keeps nothing.
+  or fewer, a short copilot answer included) is kept in the Workers Cache API for 30 days under the
+  SHA-256 of model, voice and text. Common replies ("Okay.", "Opening Media.") are made once. Longer
+  texts are not kept, unless the request sends `"cache": true`; `"cache": false` keeps nothing.
 * **Who and how much:** the copilot's rules (signed-in accounts, `COPILOT_ACCOUNTS`, an admin limit
   of 0 blocks it, `COPILOT` must be on too), plus its own limits in D1 (`copilot_counters`):
   `COPILOT_TTS_DAILY` requests per account per day (500, cache hits included),
-  `COPILOT_TTS_IP_DAILY` per network per day (2000) and `COPILOT_TTS_MONTHLY_CHARS` characters sent
-  to the model per month across accounts (300000, a hard cap; cache hits don't count). A refused
-  request or a failed call gives its characters back; after a timeout they stay counted.
+  `COPILOT_TTS_IP_DAILY` per network per day (2000), and characters sent to the model (cache hits
+  don't count): `COPILOT_TTS_DAILY_CHARS` per account per day (10000) and `COPILOT_TTS_MONTHLY_CHARS`
+  per month across accounts (300000, a hard cap). A request refused for a daily limit counts nowhere,
+  and a failed call gives its characters back; after a timeout they stay counted.
 * **Privacy:** the text is never stored or logged; only the audio of short replies sits in the
   cache, under a hash.
-  Each request writes one log line with the account ID, the text's length, cache hit or miss, the
+  Each request writes one log line with a hash of the account ID, the text's length, cache hit or miss, the
   server's time and the status.
 * **On:** `COPILOT_TTS = "true"` in `wrangler.toml`. Tests mock Workers AI.
 
@@ -211,8 +227,8 @@ the driver to another Ocean with Nova. Unlinked profiles never leave the car.
   `413 too_large`, `429 rate_limited {reason: "daily_limit"}`, `503 profiles_unavailable`.
 * **Limit:** `NOVA_PROFILE_DAILY_WRITES` saves and deletes per account per day (120), counted in
   `copilot_counters`; refused writes count too. Reads are not limited.
-* **Privacy:** the profile's contents are never logged. Each request writes one log line with the
-  account ID, method, size, version and status. Deleting the account deletes its profile.
+* **Privacy:** the profile's contents are never logged. Each request writes one log line with a
+  hash of the account ID, method, size, version and status. Deleting the account deletes its profile.
 
 ## Endpoints
 

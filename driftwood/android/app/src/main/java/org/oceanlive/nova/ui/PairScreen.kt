@@ -39,9 +39,9 @@ import org.oceanlive.nova.PhoneKey
 
 /**
  * Pairing a phone for SuperNova remote commands (docs/nrf.md): a code and QR code on the car screen; the
- * Ocean Live app scans it and sends its public key through the server; the owner compares the key's short check here with
- * the one on the phone and approves in the car; the key then goes to the nRF9151 over its UART and the nRF9151 answers
- * with the phone's slot.
+ * Ocean Live app scans it and sends its public key through the server; the phone and this screen show the same check code
+ * (BoxApi.checkCode) when that key arrived unchanged; the owner compares the two and approves here, in the car; the key
+ * then goes to the nRF9151 over its UART (never over the network) and the nRF9151 answers with the phone's slot.
  */
 @Composable
 fun PairDialog(onClose: () -> Unit) {
@@ -122,15 +122,17 @@ fun PairDialog(onClose: () -> Unit) {
                 }
                 Text(message, color = NovaColors.Muted)
                 val r = request
+                val p = pairing
                 if (saveFailed && !done) Button(onClick = { saving++ }) { Text("Retry") }
                 val key = remember(r) { PhoneKey.parse(r?.phonePub) }
                 if (r != null && !approved && !done && key == null)
                     Text("The phone's key didn't arrive intact. Close this and start again.", color = NovaColors.Warn, fontSize = NovaType.Secondary)
-                if (r != null && !approved && !done && key != null) {
+                if (r != null && p != null && !approved && !done && key != null) {
                     Text("Pair \u201c${r.phoneName ?: "a phone"}\u201d with this car?", fontSize = 20.sp)
                     Text("It will be able to lock, unlock and run the climate remotely.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-                    Text(PhoneKey.check(key), fontSize = 28.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                    Text("Approve only if the Ocean Live app on your phone shows these same characters. If it shows others, or none, refuse: update the app and pair again.",
+                    Text("Approve only if the phone shows this same check code:")
+                    Text(BoxApi.checkCode(p.code, r.phonePub.orEmpty()), fontSize = 28.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    Text("If it shows another one, or none, refuse: update the Ocean Live app and pair again.",
                         color = NovaColors.Muted, fontSize = NovaType.Secondary)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(onClick = {
@@ -142,7 +144,7 @@ fun PairDialog(onClose: () -> Unit) {
                         OutlinedButton(onClick = {
                             done = true
                             message = "Refused."
-                            pairing?.let { p -> Thread { runCatching { BoxApi.pairFinish(p, null) } }.start() }
+                            Thread { runCatching { BoxApi.pairFinish(p, null) } }.start()
                         }) { Text("Refuse") }
                     }
                 }

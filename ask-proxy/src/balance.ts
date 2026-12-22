@@ -9,13 +9,17 @@
 export const REWARD_CENTS = 500;
 export const EARLY_SUPPORTER = "early_supporter";
 
-/** The account's balance in cents (0 without a row, or when the tables aren't there yet). */
+/**
+ * The account's balance in cents (0 without a row, or when the tables aren't there yet). Throws when the database can't
+ * be read: an owner with credit must not be told they have none.
+ */
 export async function balanceOf(db: D1Database, accountId: string): Promise<number> {
   try {
     const row = await db.prepare("SELECT cents FROM balances WHERE account_id = ?").bind(accountId).first<{ cents: number }>();
     return row?.cents ?? 0;
-  } catch {
-    return 0;
+  } catch (e) {
+    if (e instanceof Error && /no such table/i.test(e.message)) return 0;
+    throw e;
   }
 }
 
@@ -94,7 +98,8 @@ export function centsFor(micros: number): number {
  * 'hold') in one transaction, only if the balance covers it and the account has had fewer than
  * `dailyLimit` paid questions since `dayStart` (counted from the ledger, so it is atomic too).
  * settleQuestion then charges the real cost and releaseHold gives the hold back when nothing was
- * answered. A hold that is never settled (the Worker stopped mid-question) stays as a charge.
+ * answered. A hold that is never settled (the Worker stopped mid-question) is given back by the daily
+ * cleanup (releaseStuckHolds).
  */
 export type HoldResult = "held" | "low_balance" | "paid_limit";
 
@@ -136,6 +141,16 @@ export async function releaseHold(db: D1Database, accountId: string, ref: string
     ).bind(ref, now, accountId, ref),
     db.prepare("DELETE FROM ledger WHERE ref = ? AND note = 'hold'").bind(ref),
   ]);
+}
+
+/** Gives back every hold written before `before` (ISO time): their questions stopped without settling them. */
+export async function releaseStuckHolds(db: D1Database, before: string): Promise<number> {
+  const rows = await db
+    .prepare("SELECT account_id, ref FROM ledger WHERE note = 'hold' AND kind = 'question' AND created < ? ORDER BY id LIMIT 200")
+    .bind(before)
+    .all<{ account_id: string; ref: string }>();
+  for (const h of rows.results) await releaseHold(db, h.account_id, h.ref);
+  return rows.results.length;
 }
 
 /**

@@ -144,10 +144,11 @@
  * "via"; asking for profile "fastest" and "eco" separately still gives two candidates. The profile is part of the cache
  * key. The answer echoes profile.
  *
- * Privacy: nothing is logged or stored. Positions only go to the upstreams above; the counters hold hashes.
+ * Privacy: requests aren't logged, and nothing says who asked for a cached answer (above). Positions only go to the
+ * upstreams above; the counters hold hashes. Trips an owner sends to the car are stored: trip.ts.
  * Map data © OpenStreetMap contributors (ODbL); every answer carries the attribution for Nova to show.
  */
-import { bump, bumpCapped, getCookie, json, sha256 } from "./util";
+import { bump, bumpCapped, getCookie, json, network, readText, sha256 } from "./util";
 import { ARCHIVE_PATH, ArchiveError, TILE_CLIENT_TTL, archiveHeader, parseTilePath, readTile, tileJson, type ArchiveDeps } from "./maptiles";
 import { STYLE_NAMES, TILES_ATTRIBUTION, oceanLiveStyle, styleVersion, type StyleName } from "./mapstyle";
 
@@ -296,6 +297,12 @@ export const TRACE_MAX_POINTS = 15_000;
 const TRACE_MAX_PIECES = 12;
 /** Seconds a route is cached when its speed limits or elevation are missing. */
 const DEGRADED_TTL = 60;
+/** Longest wait for our own router while another one can still answer in time. */
+const PRIMARY_ROUTER_MS = 9_000;
+/** Longest wait for a route's extras (speed limits, elevation): the route itself is already there. */
+const EXTRAS_MS = 7_000;
+/** Longest wait for the account server's answer about a session. */
+const ACCOUNT_TIMEOUT_MS = 5_000;
 
 // ── Small helpers ────────────────────────────────────────────────
 
@@ -475,6 +482,16 @@ async function upstream(
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Per isolate: a server that timed out or couldn't be reached isn't asked first again for a minute. */
+const downUntil = new Map<string, number>();
+const isDown = (url: string) => Date.now() < (downUntil.get(hostOf(url)) ?? 0);
+/** Notes a server as down when e is its silence (not its own answer, our gate, or a wait too short to mean anything). */
+function noteDown(url: string, e: unknown, gaveMs: number) {
+  if (e instanceof HttpError && e.extra.code === "upstream" && gaveMs >= 2500) downUntil.set(hostOf(url), Date.now() + MINUTE);
+}
+/** For tests: every server counts as up again. */
+export const forgetDown = () => downUntil.clear();
+
 const GATE_SQL = `INSERT INTO counters (key, count, reset_at) VALUES (?1, 1, ?2)
   ON CONFLICT(key) DO UPDATE SET count = count + 1, reset_at = ?2 WHERE counters.reset_at <= ?3
   RETURNING reset_at`;
@@ -597,20 +614,7 @@ export async function enforce(env: Env, checks: Check[], now: number): Promise<v
   }
 }
 
-/** IPv4 as is, IPv6 by its /64 (one household or phone), like ask-proxy's ipNetwork. */
-export function network(ip: string): string {
-  const s = ip.trim().toLowerCase().split("%")[0];
-  if (!s.includes(":")) return s;
-  const v4 = /::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(s);
-  if (v4) return v4[1];
-  const parts = s.split("::");
-  if (parts.length > 2) return s;
-  const head = parts[0] ? parts[0].split(":") : [];
-  const tail = parts.length === 2 && parts[1] ? parts[1].split(":") : [];
-  const groups = parts.length === 2 ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail] : head;
-  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return s;
-  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
-}
+export { network };
 
 export const netHash = async (req: Request) =>
   (await sha256(`hardware:maps:net:${network(req.headers.get("CF-Connecting-IP") ?? "unknown")}`)).slice(0, 32);
@@ -763,18 +767,22 @@ async function carAccount(req: Request, env: Env, ctx: ExecutionContext, net: st
     }
     const ask = new Request(`${base(env.ACCOUNTS_URL, DEFAULTS.ACCOUNTS_URL)}/account`, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "User-Agent": USER_AGENT },
+      signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS),
     });
+    const cantCheck = () => new HttpError(503, "Can't check the sign-in right now. Try again in a minute.", { code: "auth_unavailable" }, { "Retry-After": "60" });
     let res: Response;
     try {
       res = env.ACCOUNTS ? await env.ACCOUNTS.fetch(ask) : await fetch(ask);
     } catch {
-      throw new HttpError(503, "Can't check the sign-in right now. Try again in a minute.", { code: "auth_unavailable" });
+      throw cantCheck();
     }
     if (res.status === 401 || res.status === 404) id = null;
     else if (res.ok) {
       const body = (await res.json().catch(() => null)) as { id?: unknown } | null;
-      id = typeof body?.id === "string" && body.id ? body.id : null;
-    } else throw new HttpError(503, "Can't check the sign-in right now. Try again in a minute.", { code: "auth_unavailable" });
+      // an answer cut short says nothing about the session
+      if (!body) throw cantCheck();
+      id = typeof body.id === "string" && body.id ? body.id : null;
+    } else throw cantCheck();
     if (!id) await bump(env.DB, failKey, MINUTE, now);
     const ttl = id ? n(env.AUTH_CACHE_SECONDS, 300) : 60;
     if (ttl > 0) {
@@ -1192,13 +1200,14 @@ export function classifyQuery(q: string): QueryKind {
   const s = q.trim().replace(/\s+/g, " ");
   if (parseCoordinates(s)) return "coordinates";
   if (POSTCODES.some((r) => r.test(s))) return "postcode";
-  // a house number first: "1600 Amphitheatre Pkwy", "221B Baker Street", "12-14 rue X"
-  if (/^\d+[A-Za-z]?([-/]\d+[A-Za-z]?)?,?\s+\p{L}/u.test(s)) return "address";
+  const glued = /(strasse|straße|str\.|weg|allee|platz|gasse|straat|laan|gatan|vägen|veien|katu|vej|gade)\b/i.test(s);
+  // a house number first: "1600 Amphitheatre Pkwy", "221B Baker Street", "12-14 rue X"; without a street word or a
+  // town after a comma it can as well be a name ("5 Guys", "7 Eleven", "24 Hour Fitness")
+  if (/^\d+[A-Za-z]?([-/]\d+[A-Za-z]?)?,?\s+\p{L}/u.test(s) && (s.includes(",") || glued || STREET_WORDS.test(s.replace(/^\S+/, "")))) return "address";
   // or last, as in much of Europe: "Hauptstraße 5", "Calle Mayor 10, Madrid"
   if (/\p{L}{3,}\s+\d+[A-Za-z]?(\s*[-/]\s*\d+)?(,|$)/u.test(s) && STREET_WORDS.test(s.replace(/\d+/g, " "))) return "address";
   // "Unter den Linden 12", "Avenida da Liberdade 5, Lisboa": two or more words, then a house number
   if (/^(\p{L}[\p{L}'.-]*\s+){2,}\d+[A-Za-z]?(\s*[-/]\s*\d+)?(,|$)/u.test(s)) return "address";
-  const glued = /(strasse|straße|str\.|weg|allee|platz|gasse|straat|laan|gatan|vägen|veien|katu|vej|gade)\b/i.test(s);
   if (STREET_WORDS.test(s) || glued) {
     const words = s.split(/[\s,]+/).filter(Boolean).length;
     // "Main Street", "Main St, Springfield", "Elm St & 5th Ave"; not "Starbucks on Main Street"
@@ -1229,6 +1238,8 @@ interface SmartData {
   note: string;
   /** false: the smart search wasn't used (shortcut, limit, failure): never cached under the smart key. */
   smart: boolean;
+  /** A business was left out because its address couldn't be looked up (busy, failed, no time): kept only briefly. */
+  incomplete?: boolean;
   unavailable?: string;
 }
 
@@ -1269,25 +1280,29 @@ function candidateAddress(c: PlaceCandidate): string {
   return [c.street, c.city, [c.region, c.postcode].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 }
 
-/** A candidate's street address through Nominatim's structured search (cached like any search). */
-async function geocodeAddress(env: Env, ctx: ExecutionContext, c: PlaceCandidate, country: string, lang: string, deadline: Deadline): Promise<NominatimPlace | null> {
+/**
+ * A candidate's street address through Nominatim's structured search (cached like any search). incomplete: there was
+ * no time for the second try, so "not found" isn't sure (and isn't kept).
+ */
+async function geocodeAddress(env: Env, ctx: ExecutionContext, c: PlaceCandidate, country: string, lang: string, deadline: Deadline): Promise<{ row: NominatimPlace | null; incomplete?: boolean }> {
   const ttl = n(env.GEOCODE_CACHE_SECONDS, 7 * 24 * 3600);
   const cc = (c.country || country).toLowerCase();
-  const got = await cached(env, ctx, keys.structured(c.street, c.city, c.region, c.postcode, cc, lang), ttl, async () => {
+  const got = await cached<{ row: NominatimPlace | null; incomplete?: boolean }>(env, ctx, keys.structured(c.street, c.city, c.region, c.postcode, cc, lang), ttl, async () => {
     const params: Record<string, string> = { street: c.street, format: "jsonv2", limit: "1", addressdetails: "1", "accept-language": lang };
     if (c.city) params.city = c.city;
     if (c.region) params.state = c.region;
     if (c.postcode) params.postalcode = c.postcode;
     if (/^[a-z]{2}$/.test(cc)) params.countrycodes = cc;
     let rows = (await nominatim(env, "/search", params, deadline)) as NominatimPlace[];
-    if ((!Array.isArray(rows) || !rows.length) && c.postcode && deadline.left() > 6000) {
+    if ((!Array.isArray(rows) || !rows.length) && c.postcode) {
+      if (deadline.left() <= 6000) return { row: null, incomplete: true };
       // a postcode that doesn't match OSM's is the usual reason: once more without it
       delete params.postalcode;
       rows = (await nominatim(env, "/search", params, deadline)) as NominatimPlace[];
     }
     return { row: Array.isArray(rows) && rows.length ? rows[0] : null };
-  });
-  return got.data.row;
+  }, (d) => (d.incomplete ? 0 : ttl));
+  return got.data;
 }
 
 /** The account server's smart search for these candidates, or why not. */
@@ -1384,6 +1399,8 @@ async function smartSearch(env: Env, ctx: ExecutionContext, req: Request, q: str
       return { results: backup, note: "", smart: false, ...(unavailable ? { unavailable } : {}) };
     };
     if (backup.some((r) => isTownHit(q, r))) return plain();
+    // a house number and a street without a street word ("1200 Broadway"), found near the car: that is the answer
+    if (/^\d/.test(q) && backup.some((r) => !r.far && atHouseNumber(q, r))) return plain();
     // the gateway's own cap on smart searches per car per day (ask-proxy has its own, per account and network)
     const { day, toMidnight } = dayInfo(now);
     const over = await bumpCapped(env.DB, [{ key: `maps:d:a:${accountKey}:places:${day}`, windowMs: toMidnight, cap: n(env.MAPS_PLACES_DAILY, 60) }], now);
@@ -1405,13 +1422,19 @@ async function smartSearch(env: Env, ctx: ExecutionContext, req: Request, q: str
     if ("unavailable" in found) return plain(found.unavailable);
 
     const smart: Place[] = [];
+    let incomplete = false;
     for (const c of [...found.candidates].sort((a, b) => b.confidence - a.confidence)) {
-      if (deadline.left() < 2500) break;
+      if (deadline.left() < 2500) {
+        incomplete = true;
+        break;
+      }
       let row: NominatimPlace | null = null;
       try {
-        row = await geocodeAddress(env, ctx, c, area?.country ?? "", lang, deadline);
+        const g = await geocodeAddress(env, ctx, c, area?.country ?? "", lang, deadline);
+        row = g.row;
+        if (g.incomplete) incomplete = true;
       } catch {
-        row = null;
+        incomplete = true;
       }
       if (!row) continue;
       const p = place(row, null);
@@ -1433,8 +1456,9 @@ async function smartSearch(env: Env, ctx: ExecutionContext, req: Request, q: str
     if (!smart.length && backupError) throw backupError;
     const results = dedupePlaces([...smart, ...backup.map(({ km: _km, far: _far, ...p }) => p)]);
     // a failed backup is not cached: next time Nominatim gets another chance
-    return { results, note: found.note, smart: !backupError };
-  }, (d) => (d.smart ? ttl : 0));
+    return { results, note: found.note, smart: !backupError, ...(incomplete ? { incomplete } : {}) };
+    // two minutes for an incomplete one: soon tried again, but not paid for again by the next key press
+  }, (d) => (!d.smart ? 0 : d.incomplete ? Math.min(ttl, 120) : ttl));
   const d = got.data;
   return {
     data: {
@@ -1450,18 +1474,28 @@ async function smartSearch(env: Env, ctx: ExecutionContext, req: Request, q: str
   };
 }
 
-/** GET /api/maps/geocode: coordinates, postcodes and addresses through Nominatim, business-like queries smart. */
-async function geocode(env: Env, ctx: ExecutionContext, req: Request, q: string, near: LatLon | null, limit: number, lang: string, accountKey: string, now: number) {
+/**
+ * GET /api/maps/geocode: coordinates, postcodes and addresses through Nominatim, business-like queries smart. whole:
+ * the time for the request, sign-in included (the car waits 55 s), however many searches it takes.
+ */
+async function geocode(env: Env, ctx: ExecutionContext, req: Request, q: string, near: LatLon | null, limit: number, lang: string, accountKey: string, now: number, whole: Deadline) {
   const kind = classifyQuery(q);
   if (kind === "place" && near && env.MAPS_SMART !== "false") {
-    return smartSearch(env, ctx, req, q, near, limit, lang, accountKey, now, new Deadline(n(env.MAPS_SMART_DEADLINE_MS, 45_000)));
+    return smartSearch(env, ctx, req, q, near, limit, lang, accountKey, now, whole);
   }
-  const got = await search(env, ctx, q, near, limit, lang, new Deadline(n(env.MAPS_DEADLINE_MS, 25_000)));
-  // looked like an address but OpenStreetMap knows nothing by that name ("Starbucks Main St"): try the smart search
-  if (kind === "address" && near && env.MAPS_SMART !== "false" && !got.data.results.length) {
-    return smartSearch(env, ctx, req, q, near, limit, lang, accountKey, now, new Deadline(n(env.MAPS_SMART_DEADLINE_MS, 45_000)));
+  const got = await search(env, ctx, q, near, limit, lang, new Deadline(Math.min(n(env.MAPS_DEADLINE_MS, 25_000), whole.left())));
+  // looked like an address but OpenStreetMap knows nothing by that name ("Starbucks Main St"), or only far away and
+  // not at that house number: try the smart search
+  if (kind === "address" && near && env.MAPS_SMART !== "false" && !got.data.results.some((r) => !r.far || atHouseNumber(q, r))) {
+    return smartSearch(env, ctx, req, q, near, limit, lang, accountKey, now, whole);
   }
   return got;
+}
+
+/** The result is an address with the house number asked for, or none was asked for (a street in another town). */
+function atHouseNumber(q: string, r: Place): boolean {
+  const want = /(?:^|\s)(\d+[a-z]?)(?=[\s,]|$)/i.exec(q)?.[1];
+  return !want || new RegExp(`(^|\\s)${want}(?=[\\s,]|$)`, "i").test((r.address ?? "").split(",")[0]);
 }
 
 async function reverse(env: Env, ctx: ExecutionContext, p: LatLon, lang: string, deadline: Deadline) {
@@ -1783,15 +1817,22 @@ async function publicRoutingBudget(env: Env): Promise<boolean> {
   return (await bumpCapped(env.DB, [{ key: `maps:d:pubroute:${day}`, windowMs: toMidnight, cap: n(env.ROUTING_PUBLIC_DAILY, 1500) }], now)) < 0;
 }
 
-async function valhalla(env: Env, path: string, body: unknown, deadline: Deadline, rootIn?: string): Promise<{ status: number; data: any }> {
+async function valhalla(env: Env, path: string, body: unknown, deadline: Deadline, rootIn?: string, maxMs = 20_000): Promise<{ status: number; data: any }> {
   const root = rootIn ?? base(env.ROUTING_URL, DEFAULTS.ROUTING_URL);
   if (isPublicRouter(root) && !(await publicRoutingBudget(env))) {
     throw new HttpError(503, "The map service is busy today. Try again later.", { code: "busy" }, { "Retry-After": "3600" });
   }
   await gate(env, `routing:${hostOf(root)}`, routingInterval(env, root), deadline);
-  const res = await upstream(`${root}${path}`, { method: "POST", body: JSON.stringify(body), headers: routingHeaders(env, root), timeoutMs: 20_000, deadline });
-  const data = await res.json().catch(() => null);
-  return { status: res.status, data };
+  const gaveMs = Math.min(maxMs, deadline.left());
+  try {
+    const res = await upstream(`${root}${path}`, { method: "POST", body: JSON.stringify(body), headers: routingHeaders(env, root), timeoutMs: maxMs, deadline });
+    const data = await res.json().catch(() => null);
+    return { status: res.status, data };
+  } catch (e) {
+    // only the route itself says whether the server is up: speed limits and heights are extras, given less time
+    if (path === "/route") noteDown(root, e, gaveMs);
+    throw e;
+  }
 }
 
 /**
@@ -1837,7 +1878,7 @@ async function speedLimits(env: Env, points: LatLon[], deadline: Deadline, root?
   let partial = false;
   let worked = 0;
   for (const [i, [s, e]] of pieces.entries()) {
-    if (i >= TRACE_MAX_PIECES || deadline.left() < 3000) {
+    if (i >= TRACE_MAX_PIECES || deadline.left() < 1000) {
       partial = true;
       push(cum[s], null);
       pushSpeed(cum[s], null);
@@ -1870,12 +1911,15 @@ async function speedLimits(env: Env, points: LatLon[], deadline: Deadline, root?
   return worked ? { limits: out, speeds, partial } : null;
 }
 
+interface Elevation { step_km: number; m: (number | null)[] }
+
 /**
  * Elevation (m) every step_km along the line (MAPS_ELEVATION: Open-Meteo, our own Valhalla's /height, or off). root:
  * the router that planned this route; when that is the public FOSSGIS server, Open-Meteo answers instead (our own
- * server has no heights outside its graph, and the public one is kept to as few calls as possible).
+ * server has no heights outside its graph, and the public one is kept to as few calls as possible). null: not asked
+ * for (turned off, or the day's budget is used up: asking again soon wouldn't help); "failed": worth another try.
  */
-async function elevation(env: Env, points: LatLon[], deadline: Deadline, root?: string): Promise<{ step_km: number; m: (number | null)[] } | null> {
+async function elevation(env: Env, points: LatLon[], deadline: Deadline, root?: string): Promise<Elevation | null | "failed"> {
   let source = (env.MAPS_ELEVATION ?? "open-meteo").trim().toLowerCase();
   if (source === "valhalla" && root && isPublicRouter(root)) source = "open-meteo";
   if (points.length < 2 || source === "false" || source === "off") return null;
@@ -1886,7 +1930,7 @@ async function elevation(env: Env, points: LatLon[], deadline: Deadline, root?: 
   try {
     if (source === "valhalla") {
       const { status, data } = await valhalla(env, "/height", { range: false, shape: samples.map((p) => ({ lat: round(p.lat, 5), lon: round(p.lon, 5) })) }, deadline, root);
-      if (status !== 200 || !Array.isArray(data?.height) || data.height.length !== samples.length) return null;
+      if (status !== 200 || !Array.isArray(data?.height) || data.height.length !== samples.length) return "failed";
       return { step_km: step, m: clean(data.height) };
     }
     const batches: LatLon[][] = [];
@@ -1895,7 +1939,8 @@ async function elevation(env: Env, points: LatLon[], deadline: Deadline, root?: 
     const parts = await Promise.all(
       batches.map(async (b) => {
         const res = await upstream(
-          meteoUrl(env, "/v1/elevation", { latitude: b.map((p) => fix(p.lat, 5)).join(","), longitude: b.map((p) => fix(p.lon, 5)).join(",") }),
+          // 4 decimals (~11 m) are plenty for a 90 m height model
+          meteoUrl(env, "/v1/elevation", { latitude: b.map((p) => fix(p.lat, 4)).join(","), longitude: b.map((p) => fix(p.lon, 4)).join(",") }),
           { timeoutMs: 10_000, deadline },
         );
         if (!res.ok) throw new Error("elevation");
@@ -1906,16 +1951,22 @@ async function elevation(env: Env, points: LatLon[], deadline: Deadline, root?: 
     );
     return { step_km: step, m: parts.flat() };
   } catch {
-    return null;
+    return "failed";
   }
 }
 
 /** Valhalla's "there is no route" errors (others, like limits exceeded, are a bad request, not a missing road). */
 const NO_ROUTE_CODES = new Set([170, 171, 442, 443]);
 
+/** An answer that isn't Valhalla's: an outage, a refused key, a missing path, a web page instead of JSON. */
+function notAnswered(status: number, data: any): boolean {
+  if (status >= 500 || status === 429 || status === 401 || status === 403 || status === 404) return true;
+  return status === 200 ? !data?.trip : !Number.isFinite(Number(data?.error_code ?? NaN));
+}
+
 /** Whether a /route answer from the primary should be asked again of the fallback router. */
 export function shouldFallBack(status: number, data: unknown): boolean {
-  if (status >= 500 || status === 429) return true;
+  if (notAnswered(status, data)) return true;
   const code = Number((data as { error_code?: unknown } | null)?.error_code);
   // 171 "no suitable edges near location": a point off our graph (another continent, the edge of the extract)
   return status === 400 && (code === 171 || code === 170);
@@ -1923,25 +1974,29 @@ export function shouldFallBack(status: number, data: unknown): boolean {
 
 /** /route on the plan's primary router, then on its fallback when that fails; says which router answered. */
 async function routeCall(env: Env, plan: ReturnType<typeof chooseRouting>, deadline: Deadline, body: unknown): Promise<{ status: number; data: any; root: string }> {
-  let first: { status: number; data: any } | null = null;
+  const roots = plan.fallback ? [plan.primary, plan.fallback] : [plan.primary];
+  // one that just didn't answer isn't waited for again: the fallback goes first
+  const swapped = !!plan.fallback && isDown(plan.primary) && !isDown(plan.fallback);
+  if (swapped) roots.reverse();
+  let best: { status: number; data: any; root: string } | null = null;
   let err: unknown = null;
-  try {
-    first = await valhalla(env, "/route", body, deadline, plan.primary);
-  } catch (e) {
-    if (!(e instanceof HttpError) || e.status < 500) throw e;
-    err = e;
-  }
-  if (first && !shouldFallBack(first.status, first.data)) return { ...first, root: plan.primary };
-  if (plan.fallback && deadline.left() > 3000) {
+  for (const [i, root] of roots.entries()) {
+    if (i > 0 && deadline.left() <= 3000) break;
+    const maxMs = i === 0 && roots.length > 1 && !swapped ? PRIMARY_ROUTER_MS : undefined;
+    let got: { status: number; data: any };
     try {
-      const second = await valhalla(env, "/route", body, deadline, plan.fallback);
-      // the fallback's own "no route" is the answer; its outage isn't, when the primary said something better
-      if (!(second.status >= 500 && first)) return { ...second, root: plan.fallback };
+      got = await valhalla(env, "/route", body, deadline, root, maxMs);
     } catch (e) {
-      if (!first) throw e;
+      if (!(e instanceof HttpError) || e.status < 500) throw e;
+      err = e;
+      continue;
     }
+    const real = !notAnswered(got.status, got.data);
+    // the fallback's own "no route" is the answer; its outage isn't, when the primary said something better
+    if (!shouldFallBack(got.status, got.data) || (real && root === plan.fallback)) return { ...got, root };
+    if (!best || real) best = { ...got, root };
   }
-  if (first) return { ...first, root: plan.primary };
+  if (best) return best;
   throw err;
 }
 
@@ -2009,8 +2064,8 @@ export async function route(env: Env, ctx: ExecutionContext, body: Record<string
   const plan = chooseRouting(env, [from, ...via, to]);
   // speed limits are skipped only when the public router answered (a fallback server of our own still has them)
   const skipsSpeed = (d: { routing: string }) => d.routing === "fallback" && isPublicRouter(plan.fallback ?? plan.primary);
-  const degraded = (d: { speed_limits: unknown; speed_limits_partial: boolean; elevation: unknown; alternates: { elevation: unknown }[]; routing: string }) =>
-    (speed && !skipsSpeed(d) && (d.speed_limits === null || d.speed_limits_partial)) || d.elevation === null || d.alternates.some((a) => a.elevation === null);
+  const degraded = (d: { speed_limits: unknown; speed_limits_partial: boolean; elevation_failed: boolean; routing: string }) =>
+    (speed && !skipsSpeed(d) && (d.speed_limits === null || d.speed_limits_partial)) || d.elevation_failed;
   const got = await cached(env, ctx, key, ttl, async () => {
     const start: Record<string, unknown> = { lat: from.lat, lon: from.lon, type: "break" };
     if (heading !== null) Object.assign(start, { heading, heading_tolerance: 45 });
@@ -2042,13 +2097,16 @@ export async function route(env: Env, ctx: ExecutionContext, body: Record<string
     // on the public router as the fallback speed limits are skipped (each costs another gated call there: a 1000 km trip would take
     // ~15 s of its 1 request/s); the car then reads no limits, as with MAPS_SPEED_LIMITS "false"
     const wantSpeed = speed && (routing === "primary" || !isPublicRouter(root));
-    const [limits, elev, altElev] = await Promise.all([
-      wantSpeed ? speedLimits(env, main.points, deadline, root) : Promise.resolve(null),
-      elevation(env, main.points, deadline, root),
-      Promise.all(altTrips.map((t) => elevation(env, t.points, deadline, root))),
+    // the route is there: these get a few seconds, and it goes out without the ones that take longer
+    const extras = new Deadline(Math.min(EXTRAS_MS, deadline.left()));
+    const [limits, elev, ...altElev] = await Promise.all([
+      wantSpeed ? speedLimits(env, main.points, extras, root) : Promise.resolve(null),
+      elevation(env, main.points, extras, root),
+      ...altTrips.map((t) => elevation(env, t.points, extras, root)),
     ]);
+    const height = (e: Elevation | null | "failed") => (e === "failed" ? null : e);
     // each candidate with what the car needs to score its energy: polyline, maneuvers, legs, elevation, speeds
-    const alts = altTrips.map(({ points: _p, ...rest }, i) => ({ ...rest, speeds: maneuverSpeeds(rest.maneuvers), elevation: altElev[i] }));
+    const alts = altTrips.map(({ points: _p, ...rest }, i) => ({ ...rest, speeds: maneuverSpeeds(rest.maneuvers), elevation: height(altElev[i]) }));
     const { points: _points, ...rest } = main;
     return {
       units, profile, ...rest,
@@ -2056,7 +2114,7 @@ export async function route(env: Env, ctx: ExecutionContext, body: Record<string
       edge_speeds: limits?.speeds ?? null,
       speed_limits: limits?.limits ?? null,
       speed_limits_partial: limits?.partial ?? false,
-      elevation: elev, alternates: alts,
+      elevation: height(elev), elevation_failed: elev === "failed" || altElev.includes("failed"), alternates: alts,
       ...(alternates > 0 && via.length > 0 ? { alternates_skipped: "via" } : {}),
       routing,
       attribution: ATTRIBUTION,
@@ -2157,10 +2215,14 @@ export function charger(el: OverpassElement): Charger | null {
  */
 async function overpassTiles(env: Env, tiles: Tile[], deadline: Deadline): Promise<Map<string, Charger[]>> {
   const parts = tiles.map((t) => `nwr["amenity"="charging_station"](${t.lat},${t.lon},${t.lat + TILE_DEG},${t.lon + TILE_DEG});`).join("");
-  const urls = (env.OVERPASS_URLS?.trim() ? env.OVERPASS_URLS : DEFAULTS.OVERPASS_URLS).split(",").map((s) => s.trim()).filter(Boolean);
-  for (const url of urls) {
-    const timeoutMs = Math.min(n(env.OVERPASS_TIMEOUT_MS, 20_000), deadline.left() - 500);
-    if (timeoutMs < 3000) break;
+  const all = (env.OVERPASS_URLS?.trim() ? env.OVERPASS_URLS : DEFAULTS.OVERPASS_URLS).split(",").map((s) => s.trim()).filter(Boolean);
+  // servers that just didn't answer wait a minute, unless there's no other
+  const up = all.filter((u) => !isDown(u));
+  const urls = up.length ? up : all;
+  for (const [i, url] of urls.entries()) {
+    // each server gets its share of the time left, so a silent first one leaves enough for the next
+    const timeoutMs = Math.floor(Math.min(n(env.OVERPASS_TIMEOUT_MS, 20_000), (deadline.left() - 500) / (urls.length - i)));
+    if (timeoutMs < 3000 && (i === urls.length - 1 || deadline.left() < 3500)) break;
     const query = `[out:json][timeout:${Math.max(2, Math.floor(timeoutMs / 1000) - 1)}];(${parts});out center tags qt;`;
     let res: Response;
     try {
@@ -2172,13 +2234,17 @@ async function overpassTiles(env: Env, tiles: Tile[], deadline: Deadline): Promi
         timeoutMs,
         deadline,
       });
-    } catch {
+    } catch (e) {
+      noteDown(url, e, timeoutMs);
       continue;
     }
     if (!res.ok) continue;
     const data = (await res.json().catch(() => null)) as { elements?: OverpassElement[]; remark?: string } | null;
     // a timed-out query answers 200 with a remark and partial elements: try the next server
-    if (!data || !Array.isArray(data.elements) || /runtime error|timed out/i.test(data.remark ?? "")) continue;
+    if (!data || !Array.isArray(data.elements) || /runtime error|timed out/i.test(data.remark ?? "")) {
+      if (/timed out/i.test(data?.remark ?? "")) downUntil.set(hostOf(url), Date.now() + MINUTE);
+      continue;
+    }
     const out = new Map<string, Charger[]>(tiles.map((t) => [tileId(t), []]));
     const seen = new Set<string>();
     for (const el of data.elements) {
@@ -2303,18 +2369,21 @@ export function ocmCharger(p: any): Charger | null {
 }
 
 /**
- * Open Charge Map's DC sites within [corridorKm] of the line, when OPEN_CHARGE_MAP_KEY is set: one polyline query
- * (the line thinned to ~300 points, precision 5, as OCM reads it), cached a day. Never throws: state "off" (no key),
- * "failed" or the number of sites.
+ * Open Charge Map's DC sites near the line, when OPEN_CHARGE_MAP_KEY is set: one polyline query (the line thinned to
+ * ~300 points, precision 5, as OCM reads it), cached a day. OCM gets the points rounded to 0.01 degree (~1 km), never
+ * where the trip starts and ends, and a corridor 1 km wider to make up for it: the caller keeps only the sites within
+ * its own corridor of the real line. Never throws: state "off" (no key), "failed" or the number of sites.
  */
 async function ocmAlong(env: Env, ctx: ExecutionContext, points: LatLon[], km: number, corridorKm: number, deadline: Deadline):
     Promise<{ list: Charger[] | null; state: number | "off" | "failed" }> {
   const key = env.OPEN_CHARGE_MAP_KEY?.trim();
   if (!key) return { list: null, state: "off" };
   try {
-    const line = sampleAlong(points, Math.max(1, km / 300));
+    const line = sampleAlong(points, Math.max(1, km / 300)).map((p) => roundPoint(p, 2))
+      .filter((p, i, a) => !i || p.lat !== a[i - 1].lat || p.lon !== a[i - 1].lon);
+    if (line.length === 1) line.push(line[0]);
     const url = `${(env.OCM_URL?.trim() || DEFAULTS.OCM_URL).replace(/\/+$/, "")}/v3/poi?output=json&compact=false&verbose=false` +
-      `&maxresults=1000&levelid=3&distanceunit=KM&distance=${round(corridorKm, 1)}&polyline=${encodeURIComponent(encodePolyline(line, 5))}`;
+      `&maxresults=1000&levelid=3&distanceunit=KM&distance=${round(corridorKm + 1, 1)}&polyline=${encodeURIComponent(encodePolyline(line, 5))}`;
     const ttl = n(env.CHARGERS_CACHE_SECONDS, 24 * 3600);
     const cacheKey = cacheUrl(env, `chargers/ocm/v1/${(await sha256(url)).slice(0, 40)}`);
     const hit = ttl > 0 ? await caches.default.match(cacheKey) : undefined;
@@ -2336,6 +2405,33 @@ async function ocmAlong(env: Env, ctx: ExecutionContext, points: LatLon[], km: n
   } catch {
     return { list: null, state: "failed" };
   }
+}
+
+/** How useful a station is to the car: known fast charging with CCS, then either one, then the rest. */
+const worth = (c: { kw: number | null; plugs: { type: string }[] }) =>
+  ((c.kw ?? 0) >= 40 ? 2 : 0) + (c.plugs.some((p) => p.type === "type2_combo" || p.type === "type1_combo" || p.type === "ccs") ? 1 : 0);
+
+/**
+ * At most max of the stations found, sorted along the route. When there are more, every stretch keeps its best ones
+ * in turns, so the far end of a long trip isn't the part that's cut. keep: ids that always stay.
+ */
+export function thinAlong<T extends { id: string; kw: number | null; plugs: { type: string }[]; km_from_start: number; off_route_km: number }>(
+  list: T[], max: number, km: number, keep: ReadonlySet<string> = new Set(),
+): T[] {
+  const byKm = (a: T, b: T) => a.km_from_start - b.km_from_start;
+  if (list.length <= max) return [...list].sort(byKm);
+  const step = Math.min(25, Math.max(5, km / 40));
+  const best = [...list].sort((a, b) =>
+    Number(keep.has(b.id)) - Number(keep.has(a.id)) || worth(b) - worth(a) || (b.kw ?? 0) - (a.kw ?? 0) || a.off_route_km - b.off_route_km);
+  const taken = new Map<number, number>();
+  const turn = new Map<T, number>();
+  for (const c of best) {
+    const stretch = Math.floor(c.km_from_start / step);
+    const i = taken.get(stretch) ?? 0;
+    taken.set(stretch, i + 1);
+    turn.set(c, keep.has(c.id) ? -1 : i);
+  }
+  return best.sort((a, b) => turn.get(a)! - turn.get(b)!).slice(0, max).sort(byKm);
 }
 
 export async function chargersAlong(env: Env, ctx: ExecutionContext, body: Record<string, unknown>, deadline: Deadline) {
@@ -2408,11 +2504,13 @@ export async function chargersAlong(env: Env, ctx: ExecutionContext, body: Recor
   if (ocm.list?.length) {
     const osmAll = [...byTile.values()].flat();
     for (const o of ocm.list) {
-      const twin = osmAll.find((c) => haversineKm(c, o) * 1000 <= 60);
+      // OCM's are all DC sites: an AC post next door in OSM is another station
+      const twin = osmAll.find((c) => haversineKm(c, o) * 1000 <= 60 && dcCandidate(c));
       if (twin) {
         // the same site: OSM kept, OCM fills what it lacks
-        if (twin.kw === null) twin.kw = o.kw;
-        if (!twin.plugs.length) twin.plugs = o.plugs;
+        if (o.kw !== null && (twin.kw === null || o.kw > twin.kw)) twin.kw = o.kw;
+        const has = new Set(twin.plugs.map((p) => p.type));
+        twin.plugs = [...twin.plugs, ...o.plugs.filter((p) => !has.has(p.type))];
         if (!twin.operator) twin.operator = o.operator;
         continue;
       }
@@ -2446,11 +2544,10 @@ export async function chargersAlong(env: Env, ctx: ExecutionContext, body: Recor
       if (off <= corridor) found.push({ ...c, km_from_start: round(along, 2), off_route_km: round(off, 2) });
     }
   }
-  found.sort((a, b) => a.km_from_start - b.km_from_start);
   return {
     data: {
       corridor_km: corridor, min_kw: minKw, dc_only: dcOnly, count: found.length, truncated: found.length > MAX_CHARGERS, partial,
-      chargers: found.slice(0, MAX_CHARGERS),
+      chargers: thinAlong(found, MAX_CHARGERS, cum[cum.length - 1]),
       sources: { osm: partial ? (osmTiles ? "partial" : "failed") : "ok", ocm: ocm.state },
       attribution: ocm.list?.length ? `${ATTRIBUTION}; Open Charge Map (CC BY 4.0)` : ATTRIBUTION,
     },
@@ -2727,8 +2824,8 @@ export async function readBody(req: Request, max: number): Promise<Record<string
   if (!(req.headers.get("Content-Type") ?? "").toLowerCase().startsWith("application/json")) {
     throw new HttpError(415, "Send JSON.", { code: "bad_request" });
   }
-  const raw = await req.text();
-  if (raw.length > max) throw new HttpError(413, "That's too big.", { code: "too_big" });
+  const raw = await readText(req, max);
+  if (raw === null) throw new HttpError(413, "That's too big.", { code: "too_big" });
   try {
     const v = JSON.parse(raw);
     if (v && typeof v === "object" && !Array.isArray(v)) return v;
@@ -2786,8 +2883,10 @@ export async function handle(req: Request, env: Env, ctx: ExecutionContext, path
     if (!r) return json({ error: "Not found." }, 404);
     if (req.method !== r.method) return json({ error: `Use ${r.method}.` }, 405, { Allow: r.method });
 
-    const { accountKey } = await admit(req, env, ctx, r.kind, now);
+    // the time for the whole request, the sign-in check included
     const deadline = new Deadline(n(env.MAPS_DEADLINE_MS, 25_000));
+    const whole = new Deadline(n(env.MAPS_SMART_DEADLINE_MS, 45_000));
+    const { accountKey } = await admit(req, env, ctx, r.kind, now);
     const url = new URL(req.url);
 
     switch (path) {
@@ -2809,7 +2908,7 @@ export async function handle(req: Request, env: Env, ctx: ExecutionContext, path
         const limitRaw = url.searchParams.get("limit");
         const limit = limitRaw === null ? 5 : Math.min(5, Math.max(1, Math.floor(Number(limitRaw)) || 5));
         const lang = locale(url.searchParams.get("lang"));
-        const got = await geocode(env, ctx, req, q, near, limit, lang, accountKey, now);
+        const got = await geocode(env, ctx, req, q, near, limit, lang, accountKey, now, whole);
         return answer(got.data, got.hit, got.ttl);
       }
       case "/api/maps/reverse": {

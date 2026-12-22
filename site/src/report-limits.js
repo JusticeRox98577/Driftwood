@@ -35,7 +35,9 @@
 //       and, when email is true, counts the email and remembers the report as not emailed yet (table
 //       unsent). -> {limited} or {ok:true, email:true|false}
 //   {op:"sent", number}       its email went out: nothing left to do for it.
-//   {op:"unsent", number}     its email didn't go out: the alarm tries again, first in 15 minutes.
+//   {op:"unsent", number, now}
+//       its email didn't go out: the alarm tries again, first in 15 minutes. Also remembers a number the alarm
+//       had forgotten because the first try was never stored (a retry has stored it since).
 //   {op:"release", token, number, network, wide, counted, now}
 //       the report couldn't be stored: forget the token so a retry stores it, and give back what the report
 //       op counted. Only when the token was kept for that number, or, for a report without a token, when the
@@ -298,7 +300,11 @@ export class ReportLimits {
       const counted = rows(this.sql.exec("SELECT number FROM unsent WHERE number = ? AND counted = 1", number)).length > 0;
       if (req.op === "unsent") {
         if (counted) this.lower(`email:${dayOf(now)}`, now);
-        this.sql.exec("UPDATE unsent SET counted = 0, tries = tries + 1 WHERE number = ?", number);
+        this.sql.exec(
+          `INSERT INTO unsent (number, created, counted, tries) VALUES (?, ?, 0, 1)
+           ON CONFLICT(number) DO UPDATE SET counted = 0, tries = tries + 1`,
+          number, now,
+        );
         return { ok: true };
       }
       const kept = token ? rows(this.sql.exec("DELETE FROM tokens WHERE token = ? AND number = ? RETURNING number", token, number)).length > 0 : !!req.counted;

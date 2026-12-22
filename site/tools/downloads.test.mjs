@@ -139,6 +139,35 @@ test("publishing the same build again never overwrites the served file", async (
   assert.deepEqual(r2.objects.get("preview/latest.json"), before);
 });
 
+test("a build older than the one offered is refused before anything is written, unless asked for", async () => {
+  const r2 = memoryR2();
+  await publish({ ...build(3510, "stable"), r2 });
+  await publish({ ...build(3511, "stable"), r2 });
+  r2.calls.length = 0;
+  const before = Buffer.from(r2.objects.get("stable/latest.json"));
+  // An old workflow run started again, whatever its version says.
+  await assert.rejects(publish({ ...build(3510, "stable"), r2 }), /1\.5\.0 build 3510 is older than 1\.5\.0 build 3511.*Nothing published/s);
+  await assert.rejects(publish({ ...build(46, "stable"), version: "1.6.0", r2 }), /build 46 is older than/);
+  assert.deepEqual(r2.calls.filter((c) => c[0] !== "get"), []);
+  assert.deepEqual(r2.objects.get("stable/latest.json"), before);
+  // Each channel has its own newest build.
+  await publish({ ...build(3510, "preview"), r2 });
+  // Going back on purpose: the newer build becomes the previous one.
+  await publish({ ...build(3510, "stable"), r2, allowOlder: true });
+  assert.equal(latestOf(r2, "stable").build, 3510);
+  assert.equal(latestOf(r2, "stable").previous.android, "stable/b3511-abcdef01/OceanLive-Android.apk");
+});
+
+test("older: the launcher counts builds per version, the phone app across versions", () => {
+  const old = { version: "0.1.10", build: 510 };
+  assert.equal(isOlder("nova", { version: "0.2.0", build: "1" }, old), false);
+  assert.equal(isOlder("nova", { version: "0.1.9", build: "900" }, old), true);
+  assert.equal(isOlder("nova", { version: "0.1.10", build: "509" }, old), true);
+  assert.equal(isOlder("nova", { version: "0.1.10", build: "510" }, old), false);
+  assert.equal(isOlder("stable", { version: "0.2.0", build: "1" }, old), true);
+  assert.equal(isOlder("stable", { version: "0.1.0", build: "511" }, old), false);
+});
+
 test("an upload that doesn't read back the same leaves latest.json unchanged", async () => {
   const r2 = memoryR2();
   await publish({ ...build(1), r2 });

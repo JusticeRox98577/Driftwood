@@ -713,6 +713,34 @@ test("a retry of a report whose first try never got stored is stored, not answer
   assert.equal(env.sent.length, 1);
 });
 
+test("a first try that hangs and then fails doesn't delete what a retry has stored since", async () => {
+  const env = fakeEnv({ REPORT_DUPLICATE_WAIT_MS: "1" });
+  const put = env.DOWNLOADS.put;
+  let fail;
+  env.DOWNLOADS.put = (k, ...rest) => (k.endsWith("report.json") ? new Promise((_, no) => { fail = no; }) : put(k, ...rest));
+  const first = sendWith(env, {}, { ...GOOD, token: TOKEN });
+  while (!fail) await new Promise((r) => setTimeout(r, 5));
+  env.DOWNLOADS.put = put;
+  const { number } = await (await sendWith(env, {}, { ...GOOD, token: TOKEN })).json();
+  const stored = `${REPORTS_PREFIX}${number}/report.json`;
+  assert.ok(env.DOWNLOADS.objects.has(stored));
+  fail(new Error("R2 timed out"));
+  const late = await first;
+  assert.deepEqual([late.status, await late.json()], [200, { ok: true, number, emailed: false, duplicate: true }]);
+  assert.ok(env.DOWNLOADS.objects.has(stored), "the saved report is still there");
+  assert.equal(env.sent.length, 1);
+  assert.equal((await (await sendWith(env, {}, { ...GOOD, token: TOKEN })).json()).duplicate, true, "and its token is kept");
+
+  // R2 can't say whether it's there: nothing is deleted, and a retry finds out.
+  const env2 = fakeEnv({ REPORT_DUPLICATE_WAIT_MS: "1" });
+  const { head, put: put2 } = env2.DOWNLOADS;
+  env2.DOWNLOADS.put = async (k, ...rest) => { await put2(k, ...rest); env2.DOWNLOADS.head = async () => { throw new Error("R2 down"); }; throw new Error("answer lost"); };
+  assert.equal((await sendWith(env2, {}, { ...GOOD, token: TOKEN })).status, 503);
+  assert.equal(reportKeys(env2).length, 1);
+  Object.assign(env2.DOWNLOADS, { head, put: put2 });
+  assert.equal((await (await sendWith(env2, {}, { ...GOOD, token: TOKEN })).json()).duplicate, true);
+});
+
 test("a retry of a stored report gets its number even at the network's and the day's limit", async () => {
   const env = fakeEnv({ REPORTS_PER_IP_HOUR: "1", REPORTS_PER_DAY: "1" });
   const { number } = await (await sendWith(env, { "X-Report-Token": TOKEN }, { ...GOOD, token: TOKEN })).json();
@@ -864,6 +892,26 @@ test("a report cut off before its email is emailed by the alarm; one never store
   age(env);
   await env.REPORT_LIMITS.object.alarm();
   assert.equal(env.sent.length, 1);
+  assert.deepEqual(unsent(env), []);
+});
+
+test("a retry that stores a report the alarm had already forgotten is still emailed", async () => {
+  const env = mailEnv({ REPORT_DUPLICATE_WAIT_MS: "1" });
+  const put = env.DOWNLOADS.put;
+  env.DOWNLOADS.put = () => new Promise(() => {}); // the first try is cut off before it is stored
+  sendWith(env, {}, { ...GOOD, token: TOKEN });
+  while (!unsent(env).length) await new Promise((r) => setTimeout(r, 5));
+  age(env);
+  await env.REPORT_LIMITS.object.alarm();
+  assert.deepEqual(unsent(env), [], "nothing there to email yet");
+  env.DOWNLOADS.put = put;
+  const { number } = await (await sendWith(env, {}, { ...GOOD, token: TOKEN })).json();
+  assert.ok(env.DOWNLOADS.objects.has(`${REPORTS_PREFIX}${number}/report.json`));
+  assert.equal(unsent(env).length, 1);
+  assert.ok(env.REPORT_LIMITS.storage.alarm - Date.now() <= 15 * 60 * 1000);
+  age(env);
+  await env.REPORT_LIMITS.object.alarm();
+  assert.deepEqual(env.sent.map((m) => m.subject.match(/NR-\d+/)[0]), [number]);
   assert.deepEqual(unsent(env), []);
 });
 

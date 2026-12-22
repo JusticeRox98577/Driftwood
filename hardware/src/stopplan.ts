@@ -307,6 +307,8 @@ export function seasonalC(month: number, lat: number | null): number {
 // ── Route profile (Polyline.kt ProfileBuilder) ────────────────────
 
 export const MAX_CRUISE_KMH = 140;
+/** A road without a speed limit ("none"): the car's own figure (GatewayParse.kt NO_LIMIT_CRUISE_KMH). */
+export const NO_LIMIT_CRUISE_KMH = 130;
 export const ECO_TOP_SPEED_KMH = 105;
 
 export function cruiseKmh(vT: number, limit: number | null): number {
@@ -329,13 +331,13 @@ export interface Segment {
 }
 
 type Step = { km_from_start: number; kmh: number | null | "none" };
-/** The value of a step list ({km_from_start, kmh}) at km. */
-function stepAt(list: Step[] | null | undefined, km: number): number | null {
+/** The value of a step list ({km_from_start, kmh}) at km, null where it isn't known. noLimit: what "none" stands for. */
+function stepAt(list: Step[] | null | undefined, km: number, noLimit: number | null = null): number | null {
   if (!list?.length) return null;
   let v: number | null = null;
   for (const s of list) {
     if (s.km_from_start > km) break;
-    v = typeof s.kmh === "number" && s.kmh > 0 ? s.kmh : null;
+    v = s.kmh === "none" ? noLimit : typeof s.kmh === "number" && s.kmh > 0 ? s.kmh : null;
   }
   return v;
 }
@@ -349,14 +351,21 @@ export interface RouteForProfile {
   elevation?: { step_km: number; m: (number | null)[] } | null;
 }
 
-function elevAt(e: RouteForProfile["elevation"], km: number): number {
-  if (!e || !e.m.length || !(e.step_km > 0)) return 0;
+/** The heights, unknown ones filled from the one before (at the start: the first known one), as in RouteParse.fillGaps;
+ *  null when none is known. */
+function knownHeights(e: RouteForProfile["elevation"]): { step_km: number; m: number[] } | null {
+  if (!e || !(e.step_km > 0)) return null;
+  let last = e.m.find((x) => x !== null) ?? null;
+  if (last === null) return null;
+  return { step_km: e.step_km, m: e.m.map((x) => (last = x ?? last!)) };
+}
+
+function elevAt(e: { step_km: number; m: number[] } | null, km: number): number {
+  if (!e) return 0;
   const x = Math.min(e.m.length - 1, Math.max(0, km / e.step_km));
   const i = Math.min(e.m.length - 1, Math.floor(x));
   const j = Math.min(e.m.length - 1, i + 1);
-  const a = e.m[i] ?? e.m[j] ?? 0;
-  const b2 = e.m[j] ?? a;
-  return a + (b2 - a) * (x - i);
+  return e.m[i] + (e.m[j] - e.m[i]) * (x - i);
 }
 
 /** ~1 km segments with the router's speed scaled to its total time, the drag speed and the climb. */
@@ -364,23 +373,24 @@ export function buildProfile(r: RouteForProfile, topSpeedKmh = 0): Segment[] {
   const total = r.km;
   if (!(total > 0)) return [];
   const n = Math.max(1, Math.ceil(total - 0.05));
-  const speeds = r.edge_speeds?.length ? r.edge_speeds : r.speeds;
+  const heights = knownHeights(r.elevation);
   const segs: Segment[] = [];
   let timeH = 0;
   for (let i = 0; i < n; i++) {
     const a = i;
     const b = i === n - 1 ? total : Math.min(total, i + 1);
     const mid = (a + b) / 2;
-    const v = stepAt(speeds, mid) ?? 50;
+    // the edge speeds are missing where a piece of the trace failed: the maneuver's speed there (GatewayParse.route)
+    const v = stepAt(r.edge_speeds, mid) ?? stepAt(r.speeds, mid) ?? 50;
     const len = b - a;
     timeH += len / Math.min(200, Math.max(3, v));
-    segs.push({ startKm: a, lenKm: len, speedKmh: v, cruiseKmh: 0, dElevM: elevAt(r.elevation, b) - elevAt(r.elevation, a) });
+    segs.push({ startKm: a, lenKm: len, speedKmh: v, cruiseKmh: 0, dElevM: elevAt(heights, b) - elevAt(heights, a) });
   }
   const tScale = r.min > 0 && timeH > 0 ? Math.min(1.5, Math.max(0.7, r.min / 60 / timeH)) : 1;
   for (const s of segs) {
     const vT = Math.min(160, Math.max(5, s.speedKmh / tScale));
     s.speedKmh = vT;
-    const limit = stepAt(r.speed_limits, s.startKm + s.lenKm / 2);
+    const limit = stepAt(r.speed_limits, s.startKm + s.lenKm / 2, NO_LIMIT_CRUISE_KMH);
     let vE = Math.min(MAX_CRUISE_KMH, Math.max(5, cruiseKmh(vT, limit)));
     if (topSpeedKmh > 0) vE = Math.min(vE, topSpeedKmh);
     s.cruiseKmh = Math.max(vE, Math.min(vT, MAX_CRUISE_KMH));

@@ -144,7 +144,8 @@ struct nb_flash {
 	int (*write_slot)(void *ctx, uint32_t off, const uint8_t *data, uint32_t len);
 	int (*erase_cert)(void *ctx);
 	int (*write_cert)(void *ctx, const uint8_t *data, uint32_t len);
-	/* three state pages: 0 the lease token, 1 the developer start counter, 2 revoked serials */
+	/* three state pages: 0 the lease token (and the count while page 1 is renewed), 1 the developer start
+	 * counter, 2 revoked serials */
 	const uint8_t *state;
 	int (*erase_state)(void *ctx, uint32_t page);
 	int (*write_state)(void *ctx, uint32_t off, const uint8_t *data, uint32_t len);
@@ -158,6 +159,9 @@ struct nb_session {
 	const uint8_t *lease_pub; /* may be NULL: then only owner-signed tokens are accepted */
 	const uint8_t *uid;
 	bool active;          /* between BEGIN and END */
+	bool ended;           /* END was handled; end_err answers a repeated END until the next BEGIN */
+	uint8_t end_err;
+	uint8_t area[NB_HDR_LEN + NB_SIG_LEN]; /* header + signature, written to the slot at END */
 	uint32_t size;        /* code size from the header */
 	uint32_t next;        /* next code offset expected */
 	uint8_t pend[16];     /* bytes waiting for a full write unit */

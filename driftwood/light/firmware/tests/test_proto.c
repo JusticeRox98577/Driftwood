@@ -476,36 +476,79 @@ static void test_http(void)
 
 	n = strlen(r200);
 	memcpy(buf, r200, n);
-	CHECK_EQ(ol_http_parse(buf, n, false, &r), OL_HTTP_DONE);
+	CHECK_EQ(ol_http_parse(buf, n, sizeof(buf), false, &r), OL_HTTP_DONE);
 	CHECK_EQ(r.status, 200);
 	CHECK_EQ(r.body_len, 3);
 	CHECK(r.body != NULL && memcmp(r.body, "xyz", 3) == 0);
-	CHECK_EQ(ol_http_parse(buf, n - 1, false, &r), OL_HTTP_MORE);
-	CHECK_EQ(ol_http_parse(buf, n - 1, true, &r), OL_HTTP_ERROR);
-	CHECK_EQ(ol_http_parse(buf, 10, false, &r), OL_HTTP_MORE);
+	CHECK_EQ(ol_http_parse(buf, n - 1, sizeof(buf), false, &r), OL_HTTP_MORE);
+	CHECK_EQ(ol_http_parse(buf, n - 1, sizeof(buf), true, &r), OL_HTTP_ERROR);
+	CHECK_EQ(ol_http_parse(buf, 10, sizeof(buf), false, &r), OL_HTTP_MORE);
 
 	n = strlen(r429);
 	memcpy(buf, r429, n);
-	CHECK_EQ(ol_http_parse(buf, n, false, &r), OL_HTTP_DONE);
+	CHECK_EQ(ol_http_parse(buf, n, sizeof(buf), false, &r), OL_HTTP_DONE);
 	CHECK_EQ(r.status, 429);
 	CHECK(r.has_retry_after && r.retry_after == 120);
 
 	n = strlen(rch);
 	memcpy(buf, rch, n);
-	CHECK_EQ(ol_http_parse(buf, n - 2, false, &r), OL_HTTP_MORE);
-	CHECK_EQ(ol_http_parse(buf, n, false, &r), OL_HTTP_DONE);
+	CHECK_EQ(ol_http_parse(buf, n - 2, sizeof(buf), false, &r), OL_HTTP_MORE);
+	CHECK_EQ(ol_http_parse(buf, n, sizeof(buf), false, &r), OL_HTTP_DONE);
 	CHECK_EQ(r.body_len, 5);
 	CHECK(r.body != NULL && memcmp(r.body, "abcde", 5) == 0);
 
 	n = strlen(rclose);
 	memcpy(buf, rclose, n);
-	CHECK_EQ(ol_http_parse(buf, n, false, &r), OL_HTTP_MORE);
-	CHECK_EQ(ol_http_parse(buf, n, true, &r), OL_HTTP_DONE);
+	CHECK_EQ(ol_http_parse(buf, n, sizeof(buf), false, &r), OL_HTTP_MORE);
+	CHECK_EQ(ol_http_parse(buf, n, sizeof(buf), true, &r), OL_HTTP_DONE);
 	CHECK(r.conn_close);
 	CHECK_EQ(r.body_len, 4);
 
 	memcpy(buf, "HTTX/1.1 200 OK\r\n\r\n", 19);
-	CHECK_EQ(ol_http_parse(buf, 19, false, &r), OL_HTTP_ERROR);
+	CHECK_EQ(ol_http_parse(buf, 19, sizeof(buf), false, &r), OL_HTTP_ERROR);
+}
+
+/* A big answer (8 KB of an update), as a 206 with a length and chunked: the limit is
+ * the caller's buffer, not a fixed size. */
+static void test_http_big(void)
+{
+	static uint8_t buf[8192 + 1024], big[8192];
+	ol_http_resp_t r;
+	size_t h, n, i;
+
+	for (i = 0; i < sizeof(big); i++) {
+		big[i] = (uint8_t)(i * 7u + (i >> 8));
+	}
+	h = (size_t)snprintf((char *)buf, sizeof(buf),
+			     "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-8191/90000\r\n"
+			     "Content-Length: 8192\r\n\r\n");
+	memcpy(buf + h, big, sizeof(big));
+	n = h + sizeof(big);
+	for (i = 1; i < n; i += 700) {
+		CHECK_EQ(ol_http_parse(buf, i, sizeof(buf), false, &r), OL_HTTP_MORE);
+	}
+	CHECK_EQ(ol_http_parse(buf, n, sizeof(buf), false, &r), OL_HTTP_DONE);
+	CHECK_EQ(r.status, 206);
+	CHECK_EQ(r.body_len, 8192);
+	CHECK(memcmp(r.body, big, sizeof(big)) == 0);
+	/* a body that can't fit in the buffer is refused at once */
+	CHECK_EQ(ol_http_parse(buf, h, 8192, false, &r), OL_HTTP_ERROR);
+
+	h = (size_t)snprintf((char *)buf, sizeof(buf),
+			     "HTTP/1.1 206 Partial Content\r\nTransfer-Encoding: chunked\r\n\r\n1800\r\n");
+	memcpy(buf + h, big, 0x1800);
+	n = h + 0x1800u;
+	n += (size_t)snprintf((char *)buf + n, sizeof(buf) - n, "\r\n800\r\n");
+	memcpy(buf + n, big + 0x1800, 0x800);
+	n += 0x800u;
+	n += (size_t)snprintf((char *)buf + n, sizeof(buf) - n, "\r\n0\r\n\r\n");
+	CHECK_EQ(ol_http_parse(buf, n - 1u, sizeof(buf), false, &r), OL_HTTP_MORE);
+	CHECK_EQ(ol_http_parse(buf, n, sizeof(buf), false, &r), OL_HTTP_DONE);
+	CHECK_EQ(r.body_len, 8192);
+	CHECK(memcmp(r.body, big, sizeof(big)) == 0);
+	/* a chunk size beyond the buffer */
+	n = (size_t)snprintf((char *)buf, sizeof(buf), "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nFFFFFF\r\n");
+	CHECK_EQ(ol_http_parse(buf, n, sizeof(buf), false, &r), OL_HTTP_ERROR);
 }
 
 void test_proto(void)
@@ -516,4 +559,5 @@ void test_proto(void)
 	test_sizes();
 	test_down_bodies();
 	test_http();
+	test_http_big();
 }

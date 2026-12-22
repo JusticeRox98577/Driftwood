@@ -28,27 +28,32 @@
  *   Errors   401 signin_required, 429 rate_limited {reason: not_enabled|blocked|daily_limit|network},
  *            503 budget|not_configured|busy, 502 upstream {reason (timeout: the deadline passed)}, 400 bad_request.
  *
- * Limits (atomic counters in copilot_counters, like copilot.ts; UTC days): PLACES_DAILY searches per account,
- * PLACES_IP_DAILY per network, PLACES_MONTHLY_CAP_USD of Claude cost per calendar month across accounts (separate
- * from the copilot's and "Any questions?"'s caps). Each search reserves RESERVE_MICROS of the month before it calls
- * Claude and settles the real cost after (a refused search counts nowhere: its counters are given back). One search
- * is one call to Claude (plus at most MAX_CONTINUATIONS continuations of a paused web search turn, only while the
- * search has cost less than MAX_MICROS_PER_SEARCH and there is time left), at most MAX_SEARCHES web searches per call;
+ * Limits (atomic counters in copilot_counters, like copilot.ts; UTC days): PLACES_DAILY searches and
+ * PLACES_DAILY_CENTS of Claude cost per account, PLACES_IP_DAILY searches per network, PLACES_MONTHLY_CAP_USD of Claude
+ * cost per calendar month across accounts (separate from the copilot's and "Any questions?"'s caps; without the
+ * account's own cost limit, one account's searches could use up everyone's month). Each search reserves RESERVE_MICROS
+ * of the month and of the account's day before it calls Claude and settles the real cost after (a refused search counts
+ * nowhere: its counters are given back). One search is one call to Claude (plus at most MAX_CONTINUATIONS
+ * continuations of a paused web search turn, only while the search has cost less than MAX_MICROS_PER_SEARCH and there is time left), at most MAX_SEARCHES web searches per call;
  * typically 5 to 15 US cents (the search results are input tokens), at worst about 40. Every call has a deadline
  * (PLACES_DEADLINE_MS, or less when the gateway says it waits less) so the handler always settles and answers.
  *
  * Privacy: the query text is never logged or stored (it can name where the owner is going). One log line per
- * request: account, ms, cost, number of candidates, outcome. Positions only go to Anthropic, rounded.
+ * request: a salted hash of the account, ms, cost, number of candidates, outcome. The day's counters hold the same hash
+ * (or the network's) and are deleted once the day is over. Positions only go to Anthropic, rounded.
  */
 import Anthropic from "@anthropic-ai/sdk";
-import { bearer, clientNetwork, sessionAccount, sha256Hex } from "./auth";
-import { cost, echoBlocks, intVar, MODEL, numVar, type Env } from "./index";
+import { bearer, clientNetwork, placesAccount, sessionAccount, sha256Hex } from "./auth";
+import { countAll, settleCounters, type Add } from "./counters";
+import { cost, echoBlocks, intVar, isTimeout, MODEL, numVar, type Env } from "./index";
 
 export interface PlacesEnv {
   /** "true" turns POST /places/resolve on. Default off (404). */
   PLACES?: string;
   /** Smart place searches per account per UTC day. Default 60. */
   PLACES_DAILY?: string;
+  /** Claude cost of smart place searches per account per UTC day, US cents. Default 50. */
+  PLACES_DAILY_CENTS?: string;
   /** Smart place searches per network per UTC day, across accounts. Default 200. */
   PLACES_IP_DAILY?: string;
   /** Claude cost of place searches per calendar month (UTC), US dollars, across accounts. Default 10. */
@@ -75,6 +80,7 @@ const MIN_CALL_MS = 8_000;
 /** Confidence ceiling for a candidate whose source isn't among this search's results. */
 export const UNVERIFIED_MAX = 0.3;
 const DEFAULT_DAILY = 60;
+const DEFAULT_DAILY_CENTS = 50;
 const DEFAULT_IP_DAILY = 200;
 const DEFAULT_MONTHLY_USD = 10;
 const LANG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$/;
@@ -336,12 +342,6 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-const COUNTER_SQL =
-  "INSERT INTO copilot_counters (key, n, expires) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET n = n + excluded.n RETURNING n";
-
-/** Account counters' key prefix (deleted with the account, see auth.ts). */
-export const placesCounterKeys = (account: string) => [`p:a:${account}:`];
-
 /** The API refused structured output together with web search once in this isolate: later searches skip it. */
 let schemaRefused = false;
 /** For tests. */
@@ -355,7 +355,7 @@ function isFormatError(e: unknown): boolean {
   return /output[_ ]?(config|format)|structured[_ ]output|json[_ ]schema/i.test(String(e.message ?? ""));
 }
 
-/** One line per request; never the query. */
+/** One line per request; never the query, and the account only as its hash. */
 function logLine(account: string | null, ms: number, micros: number, count: number, outcome: string) {
   console.log(JSON.stringify({ event: "places", account, ms, micros, count, outcome }));
 }
@@ -385,7 +385,7 @@ export async function handlePlaces(request: Request, env: Env, ctx: ExecutionCon
   // Accounts only (the body is not read before the account is known).
   const account = await sessionAccount(request, env, bearer(request));
   if (!account) return done(json({ error: "signin_required" }, 401));
-  accountId = account.id;
+  accountId = await placesAccount(env, account.id);
   const limited = (reason: string) => json({ error: "rate_limited", reason }, 429);
   const allow = (env.COPILOT_ACCOUNTS ?? "")
     .split(",")
@@ -409,130 +409,126 @@ export async function handlePlaces(request: Request, env: Env, ctx: ExecutionCon
   // Limits: atomic D1 counters; the month's cost takes a reservation now and is settled after the call.
   const now = clock();
   const day = new Date(now).toISOString().slice(0, 10);
-  const dayEnds = new Date(Date.parse(`${day}T00:00:00Z`) + 2 * 86_400_000).toISOString();
+  const dayEnds = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString();
   const monthEnds = new Date(Date.parse(`${day}T00:00:00Z`) + 40 * 86_400_000).toISOString();
   const monthKey = `p:m:${day.slice(0, 7)}`;
   const ipKey = `p:ip:${(await sha256Hex(`${env.IP_SALT ?? ""}|${clientNetwork(request)}`)).slice(0, 24)}:${day}`;
-  let counted: D1Result<{ n: number }>[];
+  // (deleted with the account, see auth.ts)
+  const mine = `p:a:${accountId}:${day}`;
+  const reserved: Add[] = [
+    { key: mine, n: 1, expires: dayEnds },
+    { key: ipKey, n: 1, expires: dayEnds },
+    { key: monthKey, n: RESERVE_MICROS, expires: monthEnds },
+    { key: `${mine}:micros`, n: RESERVE_MICROS, expires: dayEnds },
+  ];
+  let counted: number[];
   try {
-    counted = await db.batch<{ n: number }>([
-      db.prepare(COUNTER_SQL).bind(`p:a:${account.id}:${day}`, 1, dayEnds),
-      db.prepare(COUNTER_SQL).bind(ipKey, 1, dayEnds),
-      db.prepare(COUNTER_SQL).bind(monthKey, RESERVE_MICROS, monthEnds),
-    ]);
+    counted = await countAll(db, reserved);
   } catch {
     return done(json({ error: "not_configured", reason: "counters" }, 503));
   }
-  const value = (i: number) => counted[i]?.results?.[0]?.n ?? 0;
-  const settle = async (add: number) => {
-    if (!add) return;
-    try {
-      await db.prepare(COUNTER_SQL).bind(monthKey, add, monthEnds).run();
-    } catch {
-      // Best effort: a failed write never fails the request.
-    }
-  };
-  // A refused search counts nowhere: the month's reservation and both search counters go back, so an account over
+  const [searches, fromNetwork, month, today] = counted;
+  // Best effort: a failed write never fails the request.
+  const settle = (add: number) => settleCounters(db, reserved.slice(2).map((c) => ({ ...c, n: add })));
+  // A refused search counts nowhere: the reservations and both search counters go back, so an account over
   // its limit doesn't use up its network's searches (cars on one carrier NAT share a network).
   const refuse = async (res: Response) => {
-    try {
-      await db.batch([
-        db.prepare(COUNTER_SQL).bind(`p:a:${account.id}:${day}`, -1, dayEnds),
-        db.prepare(COUNTER_SQL).bind(ipKey, -1, dayEnds),
-        db.prepare(COUNTER_SQL).bind(monthKey, -RESERVE_MICROS, monthEnds),
-      ]);
-    } catch {
-      // Best effort, like settle.
-    }
+    await settleCounters(db, reserved.map((c) => ({ ...c, n: -c.n })));
     return done(res);
   };
-  if (value(2) - RESERVE_MICROS >= Math.round(numVar(env.PLACES_MONTHLY_CAP_USD, DEFAULT_MONTHLY_USD) * 1_000_000)) return refuse(json({ error: "budget" }, 503));
-  if (value(0) > intVar(env.PLACES_DAILY, DEFAULT_DAILY)) return refuse(limited("daily_limit"));
-  if (value(1) > intVar(env.PLACES_IP_DAILY, DEFAULT_IP_DAILY)) return refuse(limited("network"));
+  if (month - RESERVE_MICROS >= Math.round(numVar(env.PLACES_MONTHLY_CAP_USD, DEFAULT_MONTHLY_USD) * 1_000_000)) return refuse(json({ error: "budget" }, 503));
+  if (searches > intVar(env.PLACES_DAILY, DEFAULT_DAILY)) return refuse(limited("daily_limit"));
+  if (today - RESERVE_MICROS >= intVar(env.PLACES_DAILY_CENTS, DEFAULT_DAILY_CENTS) * 10_000) return refuse(limited("daily_limit"));
+  if (fromNetwork > intVar(env.PLACES_IP_DAILY, DEFAULT_IP_DAILY)) return refuse(limited("network"));
 
-  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1, ...(env.ANTHROPIC_FETCH ? { fetch: env.ANTHROPIC_FETCH } : {}) });
-  const messages: Anthropic.Beta.BetaMessageParam[] = [placesMessage(body)];
-  const tools = [searchTool(body.area)];
-  // Structured output by default; if the API refuses the schema together with web search (a 400 about the format),
-  // one more try without it, where the prompt asks for the same JSON and parsePlaces reads it out of the text. The
-  // refusal is remembered for this isolate so later searches don't pay for the failing call again.
-  let structured = !schemaRefused;
-  // Code execution (if a response ever carries a container) must resume in the same one after a pause.
-  let containerId: string | undefined;
-  const ask = () =>
-    client.beta.messages.create(
-      {
-      model: MODEL,
-      max_tokens: PLACES_MAX_TOKENS,
-      thinking: { type: "adaptive" },
-      // Low effort for latency: the driver is waiting (parked) for the list.
-      output_config: structured ? { effort: "low", format: PLACES_FORMAT } : { effort: "low" },
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      system: structured
-        ? PLACES_SYSTEM
-        : `${PLACES_SYSTEM}\n\nAnswer with only a JSON object: {"candidates":[{"name","street","city","region","postcode","country","phone","category","confidence","why","source_url"}],"far":false,"note":""}.`,
-      // web search only; tool_choice stays auto (forced tool use is a 400 on this model).
-      tools,
-      messages,
-      ...(containerId ? { container: containerId } : {}),
-      },
-      // The whole call, retries included, ends at the deadline.
-      { signal: AbortSignal.timeout(Math.max(1, left())) },
-    );
+  // In ctx.waitUntil as well as for the answer: when the gateway gives up, the cost is still settled.
+  const work = (async (): Promise<Response> => {
+    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1, ...(env.ANTHROPIC_FETCH ? { fetch: env.ANTHROPIC_FETCH } : {}) });
+    const messages: Anthropic.Beta.BetaMessageParam[] = [placesMessage(body)];
+    const tools = [searchTool(body.area)];
+    // Structured output by default; if the API refuses the schema together with web search (a 400 about the format),
+    // one more try without it, where the prompt asks for the same JSON and parsePlaces reads it out of the text. The
+    // refusal is remembered for this isolate so later searches don't pay for the failing call again.
+    let structured = !schemaRefused;
+    // Code execution (if a response ever carries a container) must resume in the same one after a pause.
+    let containerId: string | undefined;
+    const ask = () =>
+      client.beta.messages.create(
+        {
+        model: MODEL,
+        max_tokens: PLACES_MAX_TOKENS,
+        thinking: { type: "adaptive" },
+        // Low effort for latency: the driver is waiting (parked) for the list.
+        output_config: structured ? { effort: "low", format: PLACES_FORMAT } : { effort: "low" },
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        system: structured
+          ? PLACES_SYSTEM
+          : `${PLACES_SYSTEM}\n\nAnswer with only a JSON object: {"candidates":[{"name","street","city","region","postcode","country","phone","category","confidence","why","source_url"}],"far":false,"note":""}.`,
+        // web search only; tool_choice stays auto (forced tool use is a 400 on this model).
+        tools,
+        messages,
+        ...(containerId ? { container: containerId } : {}),
+        },
+        // The whole call, retries included, ends at the deadline.
+        { signal: AbortSignal.timeout(Math.max(1, left())) },
+      );
 
-  let turn: Anthropic.Beta.BetaContentBlock[] = [];
-  let stop: string | null = null;
-  try {
-    let continuations = 0;
-    for (;;) {
-      let msg: Anthropic.Beta.BetaMessage;
-      try {
-        msg = await ask();
-      } catch (e) {
-        if (structured && turn.length === 0 && isFormatError(e) && left() > MIN_CALL_MS) {
-          structured = false;
-          schemaRefused = true;
+    let turn: Anthropic.Beta.BetaContentBlock[] = [];
+    let stop: string | null = null;
+    try {
+      let continuations = 0;
+      for (;;) {
+        let msg: Anthropic.Beta.BetaMessage;
+        try {
           msg = await ask();
-        } else throw e;
+        } catch (e) {
+          if (structured && turn.length === 0 && isFormatError(e) && left() > MIN_CALL_MS) {
+            structured = false;
+            schemaRefused = true;
+            msg = await ask();
+          } else throw e;
+        }
+        micros += cost(msg.usage);
+        containerId = msg.container?.id ?? containerId;
+        turn = [...turn, ...msg.content];
+        stop = msg.stop_reason;
+        // The server-side web search loop paused: send the turn back as it is (no new user message) to continue it,
+        // only while this search is still cheap enough and there is time for another call.
+        const affordable = micros < MAX_MICROS_PER_SEARCH && left() > MIN_CALL_MS;
+        if (stop === "pause_turn" && continuations < MAX_CONTINUATIONS && affordable) {
+          continuations++;
+          if (messages.length > 1) messages.pop();
+          messages.push({ role: "assistant", content: echoBlocks(turn) as unknown as Anthropic.Beta.BetaContentBlockParam[] });
+          continue;
+        }
+        break;
       }
-      micros += cost(msg.usage);
-      containerId = msg.container?.id ?? containerId;
-      turn = [...turn, ...msg.content];
-      stop = msg.stop_reason;
-      // The server-side web search loop paused: send the turn back as it is (no new user message) to continue it,
-      // only while this search is still cheap enough and there is time for another call.
-      const affordable = micros < MAX_MICROS_PER_SEARCH && left() > MIN_CALL_MS;
-      if (stop === "pause_turn" && continuations < MAX_CONTINUATIONS && affordable) {
-        continuations++;
-        if (messages.length > 1) messages.pop();
-        messages.push({ role: "assistant", content: echoBlocks(turn) as unknown as Anthropic.Beta.BetaContentBlockParam[] });
-        continue;
+    } catch (e) {
+      if (isTimeout(e)) {
+        // The deadline passed with a call in flight: Anthropic may still bill it, so the reservation stays counted.
+        ctx.waitUntil(settle(micros));
+        return done(json({ error: "upstream", reason: "timeout" }, 502), 0, "timeout");
       }
-      break;
-    }
-  } catch (e) {
-    if (e instanceof Anthropic.APIUserAbortError || e instanceof Anthropic.APIConnectionTimeoutError || (e as { name?: string })?.name === "TimeoutError") {
-      // The deadline passed with a call in flight: Anthropic may still bill it, so the reservation stays counted.
-      ctx.waitUntil(settle(micros));
-      return done(json({ error: "upstream", reason: "timeout" }, 502), 0, "timeout");
+      ctx.waitUntil(settle(micros - RESERVE_MICROS));
+      if (e instanceof Anthropic.RateLimitError) return done(json({ error: "busy" }, 503), 0, "busy");
+      if (e instanceof Anthropic.APIError) return done(json({ error: "upstream", status: e.status ?? 0 }, 502), 0, "upstream");
+      return done(json({ error: "upstream" }, 502), 0, "upstream");
     }
     ctx.waitUntil(settle(micros - RESERVE_MICROS));
-    if (e instanceof Anthropic.RateLimitError) return done(json({ error: "busy" }, 503), 0, "busy");
-    if (e instanceof Anthropic.APIError) return done(json({ error: "upstream", status: e.status ?? 0 }, 502), 0, "upstream");
-    return done(json({ error: "upstream" }, 502), 0, "upstream");
-  }
-  ctx.waitUntil(settle(micros - RESERVE_MICROS));
 
-  // Check stop_reason before reading the answer: a refusal or max_tokens can cut the JSON off.
-  if (stop === "refusal") return done(json({ candidates: [], far: false, note: "", declined: true, ms: elapsed() }), 0, "refusal");
-  if (stop !== "end_turn" && stop !== "stop_sequence") {
-    // max_tokens, a turn still paused after MAX_CONTINUATIONS, or anything new: try what is there, else no list.
-    const partial = parsePlaces(answerText(turn), resultUrls(turn));
-    if (!partial) return done(json({ error: "upstream", reason: stop ?? "unknown" }, 502), 0, stop ?? "unknown");
-    return done(json({ ...partial, ms: elapsed() }), partial.candidates.length, stop ?? "unknown");
-  }
-  const answer = parsePlaces(answerText(turn), resultUrls(turn));
-  if (!answer) return done(json({ error: "upstream", reason: "invalid" }, 502), 0, "invalid");
-  return done(json({ ...answer, ms: elapsed() }), answer.candidates.length, "ok");
+    // Check stop_reason before reading the answer: a refusal or max_tokens can cut the JSON off.
+    if (stop === "refusal") return done(json({ candidates: [], far: false, note: "", declined: true, ms: elapsed() }), 0, "refusal");
+    if (stop !== "end_turn" && stop !== "stop_sequence") {
+      // max_tokens, a turn still paused after MAX_CONTINUATIONS, or anything new: try what is there, else no list.
+      const partial = parsePlaces(answerText(turn), resultUrls(turn));
+      if (!partial) return done(json({ error: "upstream", reason: stop ?? "unknown" }, 502), 0, stop ?? "unknown");
+      return done(json({ ...partial, ms: elapsed() }), partial.candidates.length, stop ?? "unknown");
+    }
+    const answer = parsePlaces(answerText(turn), resultUrls(turn));
+    if (!answer) return done(json({ error: "upstream", reason: "invalid" }, 502), 0, "invalid");
+    return done(json({ ...answer, ms: elapsed() }), answer.candidates.length, "ok");
+  })();
+  ctx.waitUntil(work.catch(() => undefined));
+  return work;
 }

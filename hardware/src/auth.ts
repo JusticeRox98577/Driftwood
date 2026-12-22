@@ -8,16 +8,21 @@
  */
 import type { Env } from "./env";
 import { sendEmail } from "./mail";
-import { bump, getCookie, json, randomToken, readJson, sameOrigin, sha256, tokenFrom } from "./util";
+import { bump, bumpCapped, getCookie, json, netKey, randomToken, readJson, sameOrigin, sha256, tokenFrom } from "./util";
 
 export const COOKIE = "__Host-olhw";
 const LINK_MS = 15 * 60 * 1000;
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
-/** Sign-in emails per hour from one network, and in total. The per-network cap stops one visitor from
- * using up the total and locking the admin out for the hour. */
+const DAY = 24 * HOUR;
+/** Sign-in emails per hour from one network, and in total (also per day, so they can't use up the mail service's day).
+ * The totals are for networks nobody has signed in from: one that has (KNOWN_MS) counts apart, so strangers can't use
+ * up the total and lock the admin out. */
 const LINKS_PER_IP_PER_HOUR = 3;
 const LINKS_PER_HOUR = 10;
+const LINKS_PER_DAY = 30;
+const KNOWN_MS = 180 * DAY;
+const knownKey = (net: string) => `admin-known:${net}`;
 
 function cookie(value: string, maxAgeSec: number): string {
   return `${COOKIE}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSec}`;
@@ -36,13 +41,14 @@ export async function isSignedIn(req: Request, env: Env, now: number): Promise<b
 export async function requestLink(req: Request, env: Env, now: number): Promise<Response> {
   if (!sameOrigin(req)) return json({ error: "Not allowed." }, 403);
   const sent = { ok: true, to: maskEmail(env.ADMIN_EMAIL) };
-  const ip = req.headers.get("CF-Connecting-IP");
-  if (ip && (await bump(env.DB, `admin-links:${await sha256(`hardware:${ip}`)}`, HOUR, now)) > LINKS_PER_IP_PER_HOUR) {
-    return json({ error: "Too many sign-in emails this hour. Use the last one, or try again later." }, 429);
-  }
-  if ((await bump(env.DB, "admin-links", HOUR, now)) > LINKS_PER_HOUR) {
-    return json({ error: "Too many sign-in emails this hour. Use the last one, or try again later." }, 429);
-  }
+  const net = await netKey(req);
+  const known = net !== "" && (await env.DB.prepare("SELECT 1 AS ok FROM counters WHERE key = ?1 AND reset_at > ?2").bind(knownKey(net), now).first()) !== null;
+  const over = await bumpCapped(env.DB, [
+    ...(net ? [{ key: `admin-links:${net}`, windowMs: HOUR, cap: LINKS_PER_IP_PER_HOUR }] : []),
+    { key: known ? "admin-links:known" : "admin-links", windowMs: HOUR, cap: LINKS_PER_HOUR },
+    ...(known ? [] : [{ key: "admin-links:d", windowMs: DAY, cap: LINKS_PER_DAY }]),
+  ], now);
+  if (over >= 0) return json({ error: "Too many sign-in emails this hour. Use the last one, or try again later." }, 429);
   const token = randomToken();
   await env.DB.prepare("INSERT INTO login_links (token_hash, expires_at) VALUES (?1, ?2)")
     .bind(await sha256(token), now + LINK_MS)
@@ -73,6 +79,11 @@ export async function startSession(req: Request, env: Env, now: number): Promise
   await env.DB.prepare("INSERT INTO sessions (token_hash, expires_at) VALUES (?1, ?2)")
     .bind(await sha256(session), now + SESSION_MS)
     .run();
+  const net = await netKey(req);
+  if (net) {
+    await env.DB.prepare("INSERT INTO counters (key, count, reset_at) VALUES (?1, 1, ?2) ON CONFLICT(key) DO UPDATE SET reset_at = excluded.reset_at")
+      .bind(knownKey(net), now + KNOWN_MS).run();
+  }
   return json({ ok: true }, 200, { "Set-Cookie": cookie(session, SESSION_MS / 1000) });
 }
 

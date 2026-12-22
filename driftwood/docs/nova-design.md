@@ -164,8 +164,8 @@ Later (v2) an FPGA can overlay small Nova widgets on the stock UI. Not in v1.
   two contacts in series per wire).
 * The **supervisor MCU** watches the compute module. Missed heartbeat for 500 ms, or a boot that does not
   finish: VID_SEL low, relays release, factory picture.
-* The relays default to released at every power-up. Nova is shown only after the DS90UB941AS has locked to
-  the display.
+* The relays default to released at every power-up. Nova takes the display when the card's own side is ready.
+  If the DS90UB941AS doesn't lock to the display within 0.5 s, the relays release.
 
 ### 4.3 Rules the supervisor enforces (not Android)
 
@@ -454,7 +454,10 @@ commands.
 
 * Commands are signed on the owner's phone with a key created when the phone is paired in the
   car. The SuperNova verifies the signature, a timestamp and a counter before doing anything. The
-  Nova cloud only relays; a breach of the cloud cannot forge a command.
+  Nova cloud only relays; a breach of the cloud cannot forge a command from a paired phone.
+* The one weak moment is pairing: the phone's public key passes through the cloud, which could swap
+  it. So the phone and the car screen each show a check code they work out from that key, and the
+  owner approves only when both are the same.
 * Remote commands are off by default. Turning them on needs a confirmation on the car's
   screen, so someone with only the app account cannot enable them.
 * Rate limit (for example 10 per hour), and every command is shown in the app's history.

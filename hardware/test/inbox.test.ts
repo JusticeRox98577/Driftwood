@@ -44,4 +44,17 @@ describe("the Inbox", () => {
     expect(ok.status).toBe(200);
     expect(await env.RELEASES!.get(key)).toBeNull();
   });
+
+  it("counts uploads per network without storing the IP address", async () => {
+    const start = () => call("/api/send/start", {
+      method: "POST", body: JSON.stringify({ name: "log.txt", size: 5, from: "Test" }),
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.7" },
+    });
+    for (let i = 0; i < 20; i++) expect((await start()).status).toBe(200);
+    expect((await start()).status).toBe(429);
+    const { results } = await env.DB.prepare("SELECT * FROM counters").all();
+    const send = results.filter((r) => JSON.stringify(r).includes("send:"));
+    expect(send.length).toBe(1);
+    expect(JSON.stringify(results)).not.toContain("203.0.113.7");
+  });
 });

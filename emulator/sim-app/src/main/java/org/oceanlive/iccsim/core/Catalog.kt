@@ -64,7 +64,7 @@ data class SimParams(
     val markerWindowMs: Long = 1000,
     val bodyRequestsAct: Boolean = false,
     val seatHeatStatusCodes: List<Int> = listOf(4, 3, 2, 1),
-    val gearCodes: Map<String, Int> = mapOf("P" to 1, "R" to 2, "N" to 3, "D" to 4),
+    val gearCodes: Map<String, Int> = mapOf("P" to 1, "N" to 2, "R" to 3, "D" to 4),
     val windowRequestCodes: Map<String, Int> = mapOf("stop" to 0, "down" to 1, "up" to 2),
     val lockRequestCodes: Map<String, Int> = mapOf("lock" to 1, "unlock" to 2),
     val lockStatusCodes: Map<String, Int> = mapOf("locked" to 1, "unlocked" to 0),

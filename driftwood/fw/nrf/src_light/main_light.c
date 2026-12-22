@@ -10,9 +10,9 @@
  * app and the Nova screens already use (POST /api/box/checkin, fw/lib/lightci).
  *
  * Updates over LTE (docs/nrf.md): a check-in answer may offer a newer Light build. While the car is
- * awake (its DC-DC charges the 12 V), the Light downloads the signed .nova file in 8 KB pieces into its
- * staging area, its first piece (the header) last, so a half-done download is never mistaken for an
- * image. Once complete, at the next parked reading with at least 12.2 V, it restarts: the Nova bootloader
+ * awake (its DC-DC charges the 12 V), the Light downloads the signed .nova file 1 KB at a time (the modem's
+ * TLS takes at most about 2 KB a message) into its staging area, its first page (the header) last, so a
+ * half-done download is never mistaken for an image. Once complete, at the next parked reading with at least 12.2 V, it restarts: the Nova bootloader
  * checks the image and installs it (fw/lib/novaboot nb_stage_install). Two failed tries block that version.
  *
  * What the Light keeps from its design: it never transmits on a car bus, never wakes the car or keeps
@@ -78,7 +78,7 @@ LOG_MODULE_REGISTER(nova_light, CONFIG_OL_LOG_LEVEL);
 #else
 #define NVS_BUDGET_REC OL_NVS_BUDGET
 #endif
-#define NOVA_OTA_MAGIC 0x4E4C4F31u /* "NLO1" */
+#define NOVA_OTA_MAGIC 0x4E4C4F32u /* "NLO2" (1: another order of the pieces) */
 #if defined(CONFIG_OL_LIGHT_TX)
 /* A live poll on an attached PDN: a TLS handshake and one request, when the modem has no counter. */
 #define LIVE_TLS_BYTES 5000u
@@ -88,12 +88,15 @@ LOG_MODULE_REGISTER(nova_light, CONFIG_OL_LOG_LEVEL);
 #define CI_REPLY
 #endif
 
-#define OTA_CHUNK 8192u           /* bytes per download request */
-#define OTA_CHUNKS_PER_CHECKIN 16u
+#define OTA_REQ 1024u             /* bytes per download request: the modem's TLS takes about 2 KB with the headers */
+#define OTA_PAGE 4096u            /* a flash page: what is erased, written and remembered as done */
+#define OTA_PAGES_PER_CHECKIN 32u
+#define OTA_MAX_S 300u            /* ... or as many as fit in this time: measuring waits for the download */
 #define OTA_MIN_MV 12200          /* restart to install only with at least this much 12 V, parked */
 #define OTA_MAX_TRIES 2u
 #define NB_IMG_MAGIC 0x4D49564Eu  /* "NVIM", the first word of a .nova file */
 
+BUILD_ASSERT(OTA_PAGE % OTA_REQ == 0u, "a page is a whole number of requests");
 BUILD_ASSERT(CONFIG_OL_MAIN_WDT_S > 3600 + 120, "main watchdog must outlast the longest measure interval");
 BUILD_ASSERT(CONFIG_OL_FIRST_CONNECT_TIMEOUT_S + 120 < CONFIG_OL_CHECKIN_WDT_S &&
 		     CONFIG_OL_CONNECT_TIMEOUT_S <= CONFIG_OL_FIRST_CONNECT_TIMEOUT_S,
@@ -115,7 +118,7 @@ struct counters {
 struct ota {
 	uint32_t magic;
 	uint32_t id, version, size; /* the release being downloaded (0 = none) */
-	uint32_t done;              /* bytes stored: the body (after the first piece) first, then the first piece */
+	uint32_t done;              /* bytes stored: the body (after the first page) first, then the first page */
 	uint8_t ready, tries, pad[2];
 	uint32_t blocked;           /* a version that failed to install twice: never downloaded again */
 };
@@ -152,7 +155,8 @@ static uint32_t rns[LIGHT_CI_MAX_READINGS];
 static char body[LIGHT_CI_BODY_MAX];
 static uint8_t rx[OL_HTTP_RESP_MAX];
 static struct ota ota;
-static uint8_t dl_rx[OTA_CHUNK + 1024]; /* one piece + its response headers */
+static uint8_t dl_rx[OTA_REQ + 2048]; /* one answer: its headers (Cloudflare's: a few hundred bytes) and the piece */
+static uint8_t dl_page[OTA_PAGE] __aligned(4);
 
 static const struct gpio_dt_spec sim_det = GPIO_DT_SPEC_GET(OL_USER, sim_det_gpios);
 
@@ -173,6 +177,16 @@ static uint32_t unix_now(void)
 }
 
 static void ota_maybe_install(int32_t mv, bool measured);
+
+/* The oldest readings the server hasn't got yet, into recs / rns, with Unix times where those are known. None
+ * until the clock is set: this boot's would go without their times, and be acknowledged. The answer sets it. */
+static size_t readings(void)
+{
+	size_t n = ring_ok && clock_ok ? ol_ring_read(&ring, ring.tail_rn, recs, rns, LIGHT_CI_MAX_READINGS) : 0u;
+
+	light_ci_clock(recs, n, (uint8_t)(ctr.boot & 0xFFu), up_s(), clock_off);
+	return n;
+}
 
 /* ---------------- persistence ---------------- */
 
@@ -204,13 +218,13 @@ static void can_switch_off(void)
 	can_domain_power_off();
 }
 
-/* A misbehaving CAN controller latches the domain off until reboot. */
+/* A misbehaving CAN controller: the domain is off until the next wake, after repeated faults until reboot. */
 static void can_check_fault(uint32_t up)
 {
 	uint32_t secs = 0;
 
-	if (!can_latched && can_domain_take_fault()) {
-		can_latched = true;
+	if (can_domain_take_fault()) {
+		can_latched = can_domain_fault_latched();
 		if (ol_carsm_can_force_off(&car, up, &secs)) {
 			can_switch_off();
 		}
@@ -299,7 +313,8 @@ static void measure_fn(struct k_work *w)
 			can_domain_session_begin(ctr.sn_next++, up, unix_now());
 			(void)k_work_reschedule_for_queue(&wq, &canwatch_work, K_SECONDS(OL_CAN_WATCH_S));
 		} else {
-			can_latched = can_domain_take_fault();
+			(void)can_domain_take_fault();
+			can_latched = can_domain_fault_latched();
 			(void)ol_carsm_can_force_off(&car, up, &secs);
 		}
 	}
@@ -416,15 +431,15 @@ static void ota_forget(void)
 	ota_save();
 }
 
-/* Where the next piece goes: the body after the first piece, then the first piece (the header). */
+/* Which flash page comes next: the ones after the first page, then the first page (the header). */
 static void ota_next(uint32_t *off, uint32_t *len)
 {
-	const uint32_t first = MIN(OTA_CHUNK, ota.size);
+	const uint32_t first = MIN(OTA_PAGE, ota.size);
 	const uint32_t body = ota.size - first;
 
 	if (ota.done < body) {
 		*off = first + ota.done;
-		*len = MIN(OTA_CHUNK, body - ota.done);
+		*len = MIN(OTA_PAGE, body - ota.done);
 	} else {
 		*off = 0;
 		*len = first;
@@ -437,23 +452,62 @@ static bool ota_wanted(const struct light_ci_reply *r)
 	       r->update_size > 0x200u && r->update_size <= PM_NOVA_STAGING_SIZE;
 }
 
-/* A few pieces of the offered update, on a connection of their own. Returns the bytes moved. */
+/* One flash page of the update into dl_page, in requests small enough for the modem's TLS. Counts the bytes
+ * moved. False: stop here, the page is asked for again next time. */
+static bool ota_fetch(uint32_t off, uint32_t len, bool last, int wdt_ci, uint32_t *bytes)
+{
+	char head[256];
+
+	for (uint32_t got = 0; got < len;) {
+		const uint32_t want = MIN(OTA_REQ, len - got);
+		const bool end = last && got + want == len;
+		size_t hl, rx_len = 0;
+		ol_http_resp_t resp;
+		int rc = -ENOMEM;
+
+		hl = light_ci_get_head(head, sizeof(head), CONFIG_OL_API_HOST, ota.id, off + got, want, APP_VERSION_STRING,
+				       end);
+		if (hl > 0u) {
+			rc = transport_exchange(head, hl, NULL, 0, dl_rx, sizeof(dl_rx), &resp, &rx_len);
+		}
+		*bytes += hl + rx_len;
+		if (rc != 0) {
+			LOG_WRN("update download: %d", rc);
+			return false;
+		}
+		if (wdt_ci >= 0) {
+			(void)task_wdt_feed(wdt_ci);
+		}
+		if (resp.status != 206 || resp.body_len != want) {
+			LOG_WRN("update download: HTTP %d, %u bytes", resp.status, (unsigned)resp.body_len);
+			return false;
+		}
+		memcpy(&dl_page[got], resp.body, want);
+		got += want;
+		if (resp.conn_close && got < len) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/* Some of the offered update, on a connection of its own. Returns the bytes moved. */
 static uint32_t ota_download(const struct light_ci_reply *r, int wdt_ci)
 {
 	const struct flash_area *fa;
+	const uint32_t start = up_s();
 	uint32_t bytes = 0;
-	char head[256];
 
 	if (flash_area_open(PM_NOVA_STAGING_ID, &fa) != 0) {
 		return 0;
 	}
 	if (ota.id != r->update_id || ota.version != r->update_version || ota.size != r->update_size) {
-		/* a new offer: start over, and make sure no old header is left in the first piece */
+		/* a new offer: start over, and make sure no old header is left in the first page */
 		ota_forget();
 		ota.id = r->update_id;
 		ota.version = r->update_version;
 		ota.size = r->update_size;
-		if (flash_area_erase(fa, 0, ROUND_UP(MIN(OTA_CHUNK, ota.size), 4096u)) != 0) {
+		if (flash_area_erase(fa, 0, OTA_PAGE) != 0) {
 			flash_area_close(fa);
 			return 0;
 		}
@@ -464,40 +518,24 @@ static uint32_t ota_download(const struct light_ci_reply *r, int wdt_ci)
 		flash_area_close(fa);
 		return 0;
 	}
-	for (uint32_t k = 0; k < OTA_CHUNKS_PER_CHECKIN && ota.done < ota.size; k++) {
+	for (uint32_t k = 0; k < OTA_PAGES_PER_CHECKIN && ota.done < ota.size; k++) {
 		uint32_t off, len, wlen;
-		size_t hl, rx_len = 0;
-		ol_http_resp_t resp;
-		const bool last = k + 1u == OTA_CHUNKS_PER_CHECKIN;
+		const bool last = k + 1u == OTA_PAGES_PER_CHECKIN || up_s() - start >= OTA_MAX_S;
 
 		ota_next(&off, &len);
-		hl = light_ci_get_head(head, sizeof(head), CONFIG_OL_API_HOST, ota.id, off, len, APP_VERSION_STRING, last);
-		if (hl == 0u || transport_exchange(head, hl, NULL, 0, dl_rx, sizeof(dl_rx), &resp, &rx_len) != 0) {
-			bytes += hl + rx_len;
+		if (!ota_fetch(off, len, last, wdt_ci, &bytes)) {
 			break;
 		}
-		bytes += hl + rx_len;
-		if (wdt_ci >= 0) {
-			(void)task_wdt_feed(wdt_ci);
-		}
-		if (resp.status != 206 || resp.body_len != len) {
-			LOG_WRN("update download: HTTP %d, %u bytes", resp.status, (unsigned)resp.body_len);
-			break;
-		}
-		/* internal flash: erase 4 KB pages, write whole words (pad the last piece with 0xFF) */
+		/* internal flash: whole words (pad the last page with 0xFF) */
 		wlen = ROUND_UP(len, 4u);
-		if (resp.body + wlen > dl_rx + sizeof(dl_rx)) {
-			break;
-		}
-		memset((uint8_t *)resp.body + len, 0xFF, wlen - len);
-		if (flash_area_erase(fa, off, ROUND_UP(len, 4096u)) != 0 ||
-		    flash_area_write(fa, off, resp.body, wlen) != 0) {
+		memset(&dl_page[len], 0xFF, wlen - len);
+		if (flash_area_erase(fa, off, OTA_PAGE) != 0 || flash_area_write(fa, off, dl_page, wlen) != 0) {
 			LOG_ERR("staging write failed");
 			break;
 		}
 		ota.done += len;
 		ota_save();
-		if (resp.conn_close) {
+		if (last) {
 			break;
 		}
 	}
@@ -590,6 +628,7 @@ static ol_net_result_t do_checkin(bool keep_attached, uint32_t *retry_after)
 	bytes += CONN_OVERHEAD_BYTES;
 	rc = transport_open();
 	if (rc != 0) {
+		modem_conn_result(false);
 		LOG_WRN("HTTPS connection: %d", rc);
 		res = OL_NET_CONN_FAIL;
 		goto out;
@@ -604,10 +643,12 @@ static ol_net_result_t do_checkin(bool keep_attached, uint32_t *retry_after)
 			.budget_kb = ol_budget_kb(&budget),
 			.alerts = open_alerts(),
 		};
-		size_t n = ring_ok ? ol_ring_read(&ring, ring.tail_rn, recs, rns, LIGHT_CI_MAX_READINGS) : 0u;
+		size_t n = readings();
 		size_t len, rx_len = 0;
 		ol_http_resp_t resp;
 		CI_REPLY struct light_ci_reply reply;
+		const uint32_t tail0 = ring.tail_rn;
+		const bool had_clock = clock_ok;
 		const bool last = post + 1u == POSTS_PER_CHECKIN || ol_ring_pending(&ring) <= n;
 
 		memcpy(s.uid, uid, sizeof(uid));
@@ -628,6 +669,7 @@ static ol_net_result_t do_checkin(bool keep_attached, uint32_t *retry_after)
 		}
 		rc = transport_post((const uint8_t *)body, len, last, rx, sizeof(rx), &resp, &rx_len);
 		bytes += (uint32_t)(len + rx_len);
+		modem_conn_result(rc == 0);
 		if (rc != 0) {
 			LOG_WRN("post: %d", rc);
 			res = OL_NET_FAIL;
@@ -640,26 +682,29 @@ static ol_net_result_t do_checkin(bool keep_attached, uint32_t *retry_after)
 		if (res != OL_NET_OK) {
 			break;
 		}
-		if (light_ci_parse((const char *)resp.body, resp.body_len, &reply)) {
-			if (reply.has_time) {
-				clock_set(reply.time);
-			}
-			if (reply.has_update) {
-				offer = reply;
-			}
-			last_reply = reply;
+		if (!light_ci_parse((const char *)resp.body, resp.body_len, &reply)) {
+			LOG_WRN("HTTP 200 without a check-in answer");
+			res = OL_NET_FAIL;
+			break;
+		}
+		if (reply.has_time) {
+			clock_set(reply.time);
+		}
+		if (reply.has_update) {
+			offer = reply;
+		}
+		last_reply = reply;
 #if defined(CONFIG_OL_LIGHT_TX)
-			lighttx_on_reply(&reply);
+		lighttx_on_reply(&reply);
 #endif
-			/* Free only what the server says it stored, and only from this request. */
-			if (n > 0u && reply.has_ack && reply.ack >= rns[0] && reply.ack <= rns[n - 1u] &&
-			    ol_ring_ack(&ring, reply.ack)) {
-				ctr.rn_tail = ring.tail_rn;
-			}
+		/* Free only what the server says it stored, and only from this request. */
+		if (n > 0u && reply.has_ack && reply.ack >= rns[0] && reply.ack <= rns[n - 1u] &&
+		    ol_ring_ack(&ring, reply.ack)) {
+			ctr.rn_tail = ring.tail_rn;
 		}
 		ctr.unconfirmed = 0;
-		if (last || resp.conn_close) {
-			break;
+		if (last || resp.conn_close || (ring.tail_rn == tail0 && (had_clock || !clock_ok))) {
+			break; /* nothing acknowledged: the same readings again would change nothing */
 		}
 	}
 	transport_close();
@@ -741,6 +786,7 @@ static void live_fn(struct k_work *w)
 	kb_ok = modem_data_kb(&kb0);
 	bytes += LIVE_TLS_BYTES;
 	if (transport_open() != 0) {
+		modem_conn_result(false);
 		goto out;
 	}
 	{
@@ -753,7 +799,7 @@ static void live_fn(struct k_work *w)
 			.budget_kb = ol_budget_kb(&budget),
 			.alerts = open_alerts(),
 		};
-		size_t n = ring_ok ? ol_ring_read(&ring, ring.tail_rn, recs, rns, LIGHT_CI_MAX_READINGS) : 0u;
+		size_t n = readings();
 		size_t len, tl, rx_len = 0;
 		ol_http_resp_t resp;
 
@@ -763,6 +809,9 @@ static void live_fn(struct k_work *w)
 		len = tl > 0u ? tl : len;
 		rc = len > 0u ? transport_post((const uint8_t *)body, len, true, rx, sizeof(rx), &resp, &rx_len) : -EINVAL;
 		bytes += (uint32_t)(len + rx_len);
+		if (len > 0u) {
+			modem_conn_result(rc == 0);
+		}
 		if (rc == 0 && resp.status == 200 && light_ci_parse((const char *)resp.body, resp.body_len, &reply)) {
 			if (reply.has_time) {
 				clock_set(reply.time);
@@ -891,6 +940,15 @@ static bool tx_can_ready(void)
 {
 	return car.state == OL_CAR_AWAKE && car.can_on && can_domain_is_on() && !can_latched;
 }
+
+/* For a command's expiry: the network's time, never the server's (the server relays the commands, so its
+ * clock must not decide that an old one is still good). 0 = unknown: the command is refused. */
+static uint32_t tx_unix_now(void)
+{
+	uint32_t t = 0;
+
+	return modem_network_time(&t) ? t : 0u;
+}
 #endif
 
 /* ---------------- boot ---------------- */
@@ -970,7 +1028,7 @@ int main(void)
 	research_init(&wq);
 #endif
 #if defined(CONFIG_OL_LIGHT_TX)
-	lighttx_init(&wq, uid, tx_can_ready, unix_now);
+	lighttx_init(&wq, uid, tx_can_ready, tx_unix_now);
 #endif
 
 	if (device_is_ready(wdt) && task_wdt_init(wdt) == 0) {
