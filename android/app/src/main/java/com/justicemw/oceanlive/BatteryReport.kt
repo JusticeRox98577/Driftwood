@@ -66,9 +66,12 @@ object BatteryReports {
         parked: List<ParkedDrain>,
         scans: List<SavedScan>,
         dateText: (Long) -> String = ::defaultDate,
+        /** False shows only the last 4 characters of [vin]. */
+        includeVin: Boolean = true,
         describe: (SavedCode) -> String = { it.toDtc().info.title },
     ): BatteryReport {
         val snap = snapshot
+        val shownVin = if (includeVin) vin else vin?.let { Format.maskedVin(it) }
         val notMeasured = s.get(NOT_MEASURED)
         fun row(@StringRes label: Int, value: String?, tone: ReportTone? = null) =
             if (value == null) ReportRow(s.get(label), notMeasured, ReportTone.Missing) else ReportRow(s.get(label), value, tone ?: ReportTone.Normal)
@@ -104,7 +107,7 @@ object BatteryReports {
         val car = ReportSection(
             s.get(R.string.settings_car),
             listOf(
-                row(R.string.vin, vin),
+                row(R.string.vin, shownVin),
                 row(R.string.report_model, s.get(settings.model.label)),
                 row(R.string.rated_usable, rated.takeIf { it > 0 }?.let { Format.n(it, 1) + " kWh" }),
                 row(R.string.report_live_from, snap.time.takeIf { it > 0 }?.let(dateText)),
@@ -180,7 +183,7 @@ object BatteryReports {
             carLine = listOfNotNull(
                 "Fisker " + s.get(settings.model.label),
                 rated.takeIf { it > 0 }?.let { s.get(R.string.report_kwh_rated, Format.n(it, 1)) },
-                vin?.let { s.get(R.string.report_vin_short, it) },
+                shownVin?.let { s.get(R.string.report_vin_short, it) },
             ).joinToString(" · "),
             tiles = tiles,
             sections = listOf(car, health, cells, temps, electrical, drain, charging),

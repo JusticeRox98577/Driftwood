@@ -323,6 +323,10 @@
     <string name="faults_full_restart">reinicio completo</string>
     <string name="faults_share_report">Compartir informe</string>
     <string name="faults_share_title">Compartir informe de averías</string>
+    <string name="share_vin_title">¿Incluir el VIN?</string>
+    <string name="share_vin_body">Quien reciba el informe podrá leerlo. No lo incluyas si vas a publicar el informe: así solo aparecen sus últimos 4 caracteres.</string>
+    <string name="share_vin_without">No incluir</string>
+    <string name="share_vin_with">Incluir el VIN</string>
     <string name="faults_past_scans">Escaneos anteriores</string>
     <string name="faults_none_in_scan">No hay códigos de avería en este escaneo.</string>
     <string name="versions_title">Versiones de módulos</string>
@@ -781,11 +785,11 @@
     <string name="nova_demo_leave">Salir de la demostración</string>
     <string name="nova_lock">Bloquear</string>
     <string name="nova_unlock">Desbloquear</string>
+    <string name="nova_unlock_confirm">¿Desbloquear tu Ocean?</string>
     <string name="nova_climate_on">Clima encendido</string>
     <string name="nova_climate_off">Clima apagado</string>
     <string name="nova_sent">Enviado. El coche lo hará en su próxima conexión.</string>
     <string name="nova_forget">Olvidar este coche</string>
-    <string name="nova_unlock_confirm">¿Desbloquear tu Ocean?</string>
     <string name="nova_error">No se pudo conectar con el servidor: %1$s</string>
 
     <!-- start page: OBD or Nova -->

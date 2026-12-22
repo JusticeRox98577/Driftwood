@@ -54,5 +54,8 @@ object Format {
         else -> s.get(R.string.span_days, n(hours / 24, 1))
     }
 
+    /** A VIN with only its last 4 characters showing. */
+    fun maskedVin(vin: String): String = "…" + vin.takeLast(4)
+
     fun money(value: Double?, s: Settings): String? = value?.let { s.currency + n(it, 2) }
 }

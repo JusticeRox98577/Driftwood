@@ -323,6 +323,10 @@
     <string name="faults_full_restart">kompletter Neustart</string>
     <string name="faults_share_report">Bericht teilen</string>
     <string name="faults_share_title">Fehlerbericht teilen</string>
+    <string name="share_vin_title">FIN angeben?</string>
+    <string name="share_vin_body">Wer den Bericht bekommt, kann sie lesen. Lass die FIN weg, wenn du den Bericht öffentlich teilst: Dann stehen nur die letzten 4 Zeichen darin.</string>
+    <string name="share_vin_without">Weglassen</string>
+    <string name="share_vin_with">FIN angeben</string>
     <string name="faults_past_scans">Frühere Scans</string>
     <string name="faults_none_in_scan">Keine Fehlercodes in diesem Scan.</string>
     <string name="versions_title">Steuergeräte-Versionen</string>
@@ -762,11 +766,11 @@
     <string name="nova_demo_leave">Demo beenden</string>
     <string name="nova_lock">Verriegeln</string>
     <string name="nova_unlock">Entriegeln</string>
+    <string name="nova_unlock_confirm">Deinen Ocean entriegeln?</string>
     <string name="nova_climate_on">Klima an</string>
     <string name="nova_climate_off">Klima aus</string>
     <string name="nova_sent">Gesendet. Das Auto führt es beim nächsten Melden aus.</string>
     <string name="nova_forget">Dieses Auto vergessen</string>
-    <string name="nova_unlock_confirm">Deinen Ocean entriegeln?</string>
     <string name="nova_error">Server nicht erreichbar: %1$s</string>
 
     <!-- start page: OBD or Nova -->

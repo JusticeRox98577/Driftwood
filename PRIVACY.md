@@ -59,7 +59,9 @@ fault scan history, your settings and any fault code description lists you impor
 
 All of this is stored only in the app's private storage on your device. It is removed when
 you delete the app, and you can clear history in the app at any time. Files you choose to
-share (CSV exports, reports, fault reports) are shared only where you send them.
+share (CSV exports, reports, fault reports) are shared only where you send them. A battery or
+fault report can include your car's VIN; the Android app asks first, and shows only its last 4
+characters if you leave it out.
 
 ## Permissions
 

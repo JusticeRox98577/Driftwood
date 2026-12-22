@@ -75,7 +75,7 @@ ${docHero("Privacy policy", "Ocean Live privacy policy", "Last updated: 15 Decem
 
     <h2 id="stored">What the app reads and stores</h2>
     <p>Through your Bluetooth OBD adapter, Ocean Live reads your car's battery data (charge, voltages, current, temperatures, cell voltages, insulation resistance), the 12V battery voltage, the odometer, the VIN and stored fault codes. It keeps your drive, charge, 12V and fault scan history, your settings and any fault code description lists you import.</p>
-    <p>All of this is stored only in the app's private storage on your device. It is removed when you delete the app, and you can clear history in the app at any time. Files you choose to share (CSV exports, reports, fault reports) are shared only where you send them.</p>
+    <p>All of this is stored only in the app's private storage on your device. It is removed when you delete the app, and you can clear history in the app at any time. Files you choose to share (CSV exports, reports, fault reports) are shared only where you send them. A battery or fault report can include your car's VIN; the Android app asks first, and shows only its last 4 characters if you leave it out.</p>
 
     <h2 id="permissions">Permissions</h2>
     <ul>
