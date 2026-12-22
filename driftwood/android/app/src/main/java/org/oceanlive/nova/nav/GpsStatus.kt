@@ -47,6 +47,10 @@ object GpsStatus {
         all.filter { val a = it.ageMs; a != null && a >= 0 && a <= maxAgeMs }
             .minWithOrNull(compareBy<LastKnown>({ it.ageMs!! / 60_000L }, { it.accuracyM ?: Float.MAX_VALUE }, { it.ageMs!! }))
 
+    /** Pure: which of positions of these ages is the freshest (its index); one of unknown or impossible age only when there's no other. */
+    fun freshestOf(agesMs: List<Long?>): Int? =
+        agesMs.indices.minByOrNull { i -> agesMs[i]?.takeIf { it >= 0 } ?: Long.MAX_VALUE }
+
     /** A start position this old (null: unknown) isn't a fix of just now, so the screen says the start is approximate. */
     fun isApproximate(ageMs: Long?): Boolean = ageMs == null || ageMs < 0 || ageMs > FRESH_MS
 
@@ -98,7 +102,7 @@ object GpsStatus {
      * The state now; [hasFix]: a fix of just now is there (the session's or the live map's). A position seeded from
      * last-known doesn't count, so location switched off still shows.
      */
-    fun state(context: Context, hasFix: Boolean = (NavLocation.last ?: LiveMap.location.value)?.let { !isApproximate(ageMs(it)) } ?: false): GpsState =
+    fun state(context: Context, hasFix: Boolean = freshest(NavLocation.last, LiveMap.location.value)?.let { !isApproximate(ageMs(it)) } ?: false): GpsState =
         classify(
             fine = granted(context, Manifest.permission.ACCESS_FINE_LOCATION),
             coarse = granted(context, Manifest.permission.ACCESS_COARSE_LOCATION),
@@ -112,6 +116,9 @@ object GpsStatus {
         if (n > 0) return (SystemClock.elapsedRealtimeNanos() - n) / 1_000_000L
         return if (l.time > 0) System.currentTimeMillis() - l.time else null
     }
+
+    /** The most recently taken of [all] ([freshestOf]), or null when none is there. */
+    fun freshest(vararg all: Location?): Location? = all.filterNotNull().let { l -> freshestOf(l.map(::ageMs))?.let(l::get) }
 
     /** The best last-known position of the gps, network and passive providers (see [pickLastKnown]), or null. */
     @android.annotation.SuppressLint("MissingPermission")

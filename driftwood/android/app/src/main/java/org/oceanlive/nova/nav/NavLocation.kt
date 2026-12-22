@@ -34,15 +34,16 @@ object NavLocation {
         if (listener != null) return
         val app = context.applicationContext
         val lm = app.getSystemService(LocationManager::class.java) ?: return
-        LiveMap.start(app)   // turns GPS on if it's off and seeds the last position
-        if (last == null) last = LiveMap.location.value
+        LiveMap.start(app)
+        // where the car is now, not where it was when the GPS was last let go
+        last = GpsStatus.freshest(last, LiveMap.location.value, GpsStatus.lastKnown(app))
         val t = HandlerThread("nav-loc").also { it.start() }
         val l = object : LocationListener {
             override fun onLocationChanged(loc: Location) {
                 // ignore the network provider once GPS is giving fixes (it jumps around)
                 val prev = last
                 if (loc.provider == LocationManager.NETWORK_PROVIDER && prev != null && prev.provider == LocationManager.GPS_PROVIDER &&
-                    loc.time - prev.time < 10_000) return
+                    gpsFresh(prev.elapsedRealtimeNanos, loc.elapsedRealtimeNanos)) return
                 if (!loc.hasSpeed() && prev != null) {
                     val dt = (loc.elapsedRealtimeNanos - prev.elapsedRealtimeNanos) / 1_000_000L
                     NavGeo.speedFrom(prev.distanceTo(loc).toDouble(), dt)?.let { derivedSpeed = it }
@@ -57,6 +58,12 @@ object NavLocation {
         thread = t; listener = l
         register(lm, l, t)
     }
+
+    /**
+     * Pure: a GPS fix taken at [gpsNs] still counts at [nowNs]. Both by the boot clock: a fix's own time is the
+     * satellites' for GPS and the head unit's clock for the network, which can be hours apart.
+     */
+    internal fun gpsFresh(gpsNs: Long, nowNs: Long): Boolean = (nowNs - gpsNs) / 1_000_000L < 10_000L
 
     /** Asks both providers for updates; true when at least one took them (else no permission, or no provider). */
     @SuppressLint("MissingPermission")

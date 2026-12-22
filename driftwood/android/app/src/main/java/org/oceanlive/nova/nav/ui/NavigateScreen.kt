@@ -338,7 +338,7 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
         searching = true; searchError = null; searchNote = null; conflictNote = null; searchedFor = q; results = emptyList()
         searchJob = scope.launch {
             try {
-                val here = NavLocation.last ?: LiveMap.location.value
+                val here = org.oceanlive.nova.nav.GpsStatus.freshest(NavLocation.last, LiveMap.location.value)
                 // the list only: the driver taps one (Nova never routes to the first result by itself)
                 val found = NavApi.search(context, q, here?.latitude, here?.longitude)
                 if (!parkedNow) return@launch                    // the car moved off while it searched: no list
@@ -592,8 +592,7 @@ private fun OptionCard(o: org.oceanlive.nova.nav.RouteOption, picked: Boolean, i
         // Eco's saving assumes driving at most the eco costing's top speed: the title says so
         val eco = o.kind == org.oceanlive.nova.nav.OptionKind.ECO
         // only the eco costing's own route is capped at its top speed; an alternate of the fastest answer isn't
-        val capped = o.apiProfile == NavApi.PROFILE_ECO
-        Text(if (eco && capped) "Eco · max ${ecoTopSpeed(imperial)}" else if (eco) "Eco" else "Fastest", color = if (picked) NovaColors.Ink else NovaColors.Muted,
+        Text(if (eco && o.capped) "Eco · max ${ecoTopSpeed(imperial)}" else if (eco) "Eco" else "Fastest", color = if (picked) NovaColors.Ink else NovaColors.Muted,
             fontFamily = Body, fontSize = NovaType.Lead, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
             Stat(NavFormat.duration(o.minutes * 60), if (o.chargeMinutes > 0) "with charging" else NavFormat.distance(o.route.totalKm * 1000, imperial))

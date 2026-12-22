@@ -63,6 +63,17 @@ class GatewayParseTest {
         assertNotNull(JSONObject(nav.toJson().toString()).getJSONArray("maneuvers"))
     }
 
+    @Test fun aParsedReplyIsReadAsItIs() {
+        val o = JSONObject(routeReply())
+        val before = o.toString()
+        val (raw, nav) = GatewayParse.route(o)
+        val (raw2, nav2) = GatewayParse.route(before)
+        assertEquals(before, o.toString())
+        assertEquals(raw2.points, raw.points); assertEquals(raw2.edgeSpeedKmh.toList(), raw.edgeSpeedKmh.toList())
+        assertEquals(raw2.elevation!!.toList(), raw.elevation!!.toList()); assertEquals(raw2.timeS, raw.timeS, 0.0)
+        assertEquals(nav2.toJson().toString(), nav.toJson().toString())
+    }
+
     @Test fun incompleteRoutesAreMarked() {
         val (raw, nav) = GatewayParse.route(routeReply(elevation = "null", limits = "null"))
         assertNull(raw.elevation)

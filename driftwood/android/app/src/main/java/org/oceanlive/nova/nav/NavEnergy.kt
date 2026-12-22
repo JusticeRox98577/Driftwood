@@ -1,8 +1,10 @@
 package org.oceanlive.nova.nav
 
 import android.content.Context
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.CarKeys
@@ -35,7 +37,7 @@ enum class OptionKind { FASTEST, ECO }
 
 /**
  * One route the preview offers: the route to guide on, its energy profile (null when it couldn't be scored), the
- * gateway profile it came from (reroutes ask the same), and what the battery does on it.
+ * gateway profile asked for it from now on (through charging stops, reroutes), and what the battery does on it.
  */
 data class RouteOption(
     val kind: OptionKind,
@@ -60,6 +62,8 @@ data class RouteOption(
     val arrivalHighPct: Double? = null,
     /** Arrival % at the owner's cautious consumption (mean + z sd): what the reserve warning is judged on. */
     val cautiousPct: Double? = null,
+    /** The estimate assumes the eco costing's top speed (its own route; an alternate of the fastest answer isn't capped). */
+    val capped: Boolean = apiProfile == NavApi.PROFILE_ECO,
 ) {
     val minutes: Double get() = route.totalMin + chargeMinutes
 
@@ -121,7 +125,7 @@ object NavEnergy {
      * [topSpeedKmh]: the Eco route's top speed (its cruise speed is capped there, as its card says).
      */
     fun profileOf(o: JSONObject, cruiseCapKmh: Double = 0.0, speedFactor: Double = 1.0, topSpeedKmh: Double = 0.0): RouteProfile? = runCatching {
-        ProfileBuilder.build(GatewayParse.route(o.toString()).first, cruiseCapKmh = cruiseCapKmh, speedFactor = speedFactor, topSpeedKmh = topSpeedKmh)
+        ProfileBuilder.build(GatewayParse.route(o).first, cruiseCapKmh = cruiseCapKmh, speedFactor = speedFactor, topSpeedKmh = topSpeedKmh)
     }.getOrNull()
 
     /** The cruise cap of a gateway profile: Eco's top speed for "eco", none for the fastest. */
@@ -201,10 +205,13 @@ object NavEnergy {
             val cautious = e?.let { at(it.kwh + inp.cautiousZ * sd) }
             val level = cautious?.let { ReserveRule.level(it, inp.reservePct) } ?: ReserveLevel.OK
             val needs = soc != null && c.profile != null && needsCharging(c.profile, inp, soc, conds[i])
-            return RouteOption(kind, c.route, c.profile, c.apiProfile, kwh[i], arrival, level,
+            // an alternate of the fastest answer picked as Eco: its stops and reroutes are asked for as Eco all the same
+            val ask = if (kind == OptionKind.ECO) NavApi.PROFILE_ECO else NavApi.PROFILE_FASTEST
+            return RouteOption(kind, c.route, c.profile, ask, kwh[i], arrival, level,
                 if (arrival != null && cautious != null) warningText(level, arrival, cautious, inp.reservePct) else null,
                 delta = delta, needsCharging = needs,
-                arrivalLowPct = e?.let { at(it.kwh + sd) }, arrivalHighPct = e?.let { at(it.kwh - sd) }, cautiousPct = cautious)
+                arrivalLowPct = e?.let { at(it.kwh + sd) }, arrivalHighPct = e?.let { at(it.kwh - sd) }, cautiousPct = cautious,
+                capped = c.apiProfile == NavApi.PROFILE_ECO)
         }
         val out = arrayListOf(option(fastestIdx, OptionKind.FASTEST, null))
         if (d?.eco != null) out.add(option(d.eco, OptionKind.ECO, EcoRule.deltaText(d, inp.socPct != null)))
@@ -222,10 +229,22 @@ object NavEnergy {
         return socPct - need < inp.reservePct + 5
     }
 
+    /** An optional second route gets this much longer once the needed one is there. */
+    private const val OPTIONAL_WAIT_MS = 3_000L
+    /** The Eco request for a free-text destination, asked only after the fastest answer. */
+    private const val ECO_AFTER_MS = 6_000L
+
+    /** The optional [reply], or null (and it's cancelled) when it takes over [waitMs]: it never holds up a route that is ready. */
+    internal suspend fun <T : Any> optional(reply: Deferred<T?>, waitMs: Long = OPTIONAL_WAIT_MS): T? {
+        val got = withTimeoutOrNull(waitMs) { reply.await() }
+        if (got == null) reply.cancel()
+        return got
+    }
+
     /**
      * Fastest (with up to two alternates) and Eco from the gateway, scored. Eco is asked in parallel when the
      * destination is a point; after the fastest answer when it's free text (the gateway resolves it once). A failed
-     * Eco request just leaves Fastest. Throws [NavApi.NavError] when the fastest route fails.
+     * or slow Eco request just leaves Fastest. Throws [NavApi.NavError] when the fastest route fails.
      */
     suspend fun plan(c: Context, fromLat: Double, fromLon: Double, heading: Double?, to: NavPlace?, query: String?, imperial: Boolean,
                      inp0: EnergyInputs): Triple<List<RouteOption>, JSONObject, EnergyInputs> = coroutineScope {
@@ -233,11 +252,13 @@ object NavEnergy {
             runCatching { NavApi.routeReply(c, fromLat, fromLon, heading, to, null, imperial, profile = NavApi.PROFILE_ECO) }.getOrNull()
         } else null
         val fast = NavApi.routeReply(c, fromLat, fromLon, heading, to, query, imperial, alternates = 2)
-        val ecoReply = eco?.await() ?: if (to == null) {
+        val ecoReply = if (eco != null) optional(eco) else {
             val r = NavApi.parseRoute(fast)
-            runCatching { NavApi.routeReply(c, fromLat, fromLon, heading, NavPlace("", "", r.lat.last(), r.lon.last()), null, imperial,
-                profile = NavApi.PROFILE_ECO) }.getOrNull()
-        } else null
+            withTimeoutOrNull(ECO_AFTER_MS) {
+                runCatching { NavApi.routeReply(c, fromLat, fromLon, heading, NavPlace("", "", r.lat.last(), r.lon.last()), null, imperial,
+                    profile = NavApi.PROFILE_ECO) }.getOrNull()
+            }
+        }
         val cands = candidatesOf(fast, NavApi.PROFILE_FASTEST, inp0) +
             (ecoReply?.let { runCatching { candidatesOf(it, NavApi.PROFILE_ECO, inp0) }.getOrNull() } ?: emptyList())
         // the forecast along the trip (temperature and wind per segment, as the stop planner uses), once for all routes
@@ -262,16 +283,24 @@ object NavEnergy {
         val p = o.profile ?: return o.copy(needsCharging = false)
         val soc = inp.socPct ?: return o.copy(needsCharging = false)
         val plan = RoutePlanner.planStops(c, p, Place(dest.name.ifBlank { "Destination" }, dest.lat, dest.lon), soc)
-        if (!plan.feasible || plan.stops.isEmpty()) {
-            // the trip needs charging and no plan came: say so and why (the search note comes first), never a green estimate
-            return noPlan(o, plan.notes.take(2).joinToString(" ").ifBlank { null })
-        }
+        withoutStops(o, plan)?.let { return it }
         val picked = plan.stops.take(NavApi.MAX_VIA)
         val via = picked.map { NavPlace(it.charger.charger.name, "", it.charger.charger.lat, it.charger.charger.lon) }
         val reply = NavApi.routeReply(c, fromLat, fromLon, heading, dest, null, imperial, via = via, profile = o.apiProfile)
         val route = NavApi.parseRoute(reply)
         val vp = profileOf(reply, inp.cruiseCapKmh, inp.speedFactor, topSpeedOf(o.apiProfile))
         return applyPlan(o, plan, route, vp, inp, plan.stops.size > picked.size)
+    }
+
+    /**
+     * Pure: [o] when [plan] has no stops to route through, else null. A feasible plan without stops means the car
+     * arrives above the reserve without charging ([needsCharging] looks 5 % above it): [o] as it is. With no plan at
+     * all, the trip needs charging: it says so and why (the search note comes first), never a green estimate.
+     */
+    fun withoutStops(o: RouteOption, plan: PlanResult): RouteOption? = when {
+        !plan.feasible -> noPlan(o, plan.notes.take(2).joinToString(" ").ifBlank { null })
+        plan.stops.isEmpty() -> o.copy(needsCharging = false)
+        else -> null
     }
 
     /**
@@ -305,7 +334,7 @@ object NavEnergy {
         return o.copy(route = route, profile = vp ?: o.profile, stops = withArrivals, arrivalPct = arrival, reserve = level,
             warning = ReserveRule.text(level, arrival, inp.reservePct), arrivalLowPct = null, arrivalHighPct = null, cautiousPct = null,
             chargeMinutes = picked.sumOf { it.chargeMinutes } + picked.size * StopPlanner.STOP_OVERHEAD_MIN,
-            needsCharging = false, stopsNote = notes.joinToString(" ").ifBlank { null })
+            needsCharging = false, stopsNote = notes.joinToString(" ").ifBlank { null }, capped = o.apiProfile == NavApi.PROFILE_ECO)
     }
 
     /** A charging stop the owner picked on the phone: where it is, and its power when listed. */
@@ -314,8 +343,8 @@ object NavEnergy {
     /**
      * The route to [dest] through the owner's own charging stops [via] (a trip from the phone: the car never swaps
      * them), on [apiProfile]. For Eco, the fastest route through the same stops is asked too, and when Eco would take
-     * much longer (EcoRule's allowance, the route-time fix) the fastest is used with a note. The car works out how
-     * far to charge at each stop ([fixedOption]). Throws [NavApi.NavError] when the route fails.
+     * much longer (EcoRule's allowance, the route-time fix) the fastest is used with a note (a slow answer to that
+     * second question is not waited for). The car works out how far to charge at each stop ([fixedOption]). Throws [NavApi.NavError] when the route fails.
      */
     suspend fun fixedRoute(c: Context, fromLat: Double, fromLon: Double, heading: Double?, dest: NavPlace, via: List<FixedVia>,
                            apiProfile: String, imperial: Boolean, inp0: EnergyInputs): Pair<RouteOption, EnergyInputs> = coroutineScope {
@@ -327,7 +356,7 @@ object NavEnergy {
         var reply = first
         var profile = apiProfile
         var note: String? = null
-        val fast = fastAsync?.await()
+        val fast = fastAsync?.let { optional(it) }
         if (fast != null) {
             val ecoMin = runCatching { NavApi.parseRoute(first).totalMin }.getOrNull()
             val fastMin = runCatching { NavApi.parseRoute(fast).totalMin }.getOrNull()

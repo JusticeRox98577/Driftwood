@@ -480,32 +480,30 @@ object NavSession {
         _ui.update { it.copy(phase = NavPhase.IDLE, route = null, error = msg, signInNeeded = signIn, gps = null, gpsWaitMs = null) }
 
     /**
-     * Where to start the route. A fix of just now at once; no location access: at once, so the screen can offer it;
-     * location off: after a few seconds (the live map may be switching it on through the car's ADB). Otherwise, once
-     * [APPROX_AFTER_MS] have gone by, the best last-known position (under 30 min old) as an approximate start, so
-     * planning goes on; with none, up to [GpsStatus.FIX_WAIT_MS] for a fix, with progress on screen ([showWait]).
+     * Where to start the route. A fix of just now at once; no location access or location off: at once, so the screen
+     * can offer to change it. Otherwise, once [APPROX_AFTER_MS] have gone by, the best last-known position (under
+     * 30 min old) as an approximate start, so planning goes on; with none, up to [GpsStatus.FIX_WAIT_MS] for a fix,
+     * with progress on screen ([showWait]).
      */
     private suspend fun waitForPosition(c: Context, showWait: Boolean): StartFix {
         val t0 = SystemClock.elapsedRealtime()
         try {
             while (true) {
                 val waited = SystemClock.elapsedRealtime() - t0
-                val l = NavLocation.last ?: LiveMap.location.value
+                val l = GpsStatus.freshest(NavLocation.last, LiveMap.location.value)
                 val age = l?.let { GpsStatus.ageMs(it) }
                 if (l != null && !GpsStatus.isApproximate(age)) return StartFix(l, false, GpsState.OK)
                 val st = GpsStatus.state(c, hasFix = false)
-                if (st == GpsState.NO_PERMISSION) return StartFix(null, false, st)
-                if (st == GpsState.LOCATION_OFF && waited >= OFF_GRACE_MS) return StartFix(null, false, st)
-                // location off: the driver is told (after the grace) rather than started on an old position that
-                // then never updates
-                if (waited >= APPROX_AFTER_MS && st != GpsState.LOCATION_OFF) {
-                    val known = if (l != null && age != null && age in 0..GpsStatus.LAST_KNOWN_MAX_AGE_MS) l else GpsStatus.lastKnown(c)
+                // location off: the driver is told rather than started on an old position that then never updates
+                if (st == GpsState.NO_PERMISSION || st == GpsState.LOCATION_OFF) return StartFix(null, false, st)
+                if (waited >= APPROX_AFTER_MS) {
+                    val known = approximate(c, l)
                     if (known != null) return StartFix(known, true, GpsState.OK)
                 }
                 if (waited >= GpsStatus.FIX_WAIT_MS) {
                     // a position under 30 min old still beats no route at all; an older or undated one may be
                     // from before a reboot, somewhere else
-                    val known = if (l != null && age != null && age in 0..GpsStatus.LAST_KNOWN_MAX_AGE_MS) l else GpsStatus.lastKnown(c)
+                    val known = approximate(c, l)
                     return if (known != null) StartFix(known, true, GpsState.OK) else StartFix(null, false, GpsState.NO_FIX_YET)
                 }
                 if (showWait && waited >= 1000L && _ui.value.phase == NavPhase.PLANNING) _ui.update { it.copy(gpsWaitMs = waited) }
@@ -515,6 +513,10 @@ object NavSession {
             if (showWait && _ui.value.gpsWaitMs != null) _ui.update { it.copy(gpsWaitMs = null) }
         }
     }
+
+    /** The freshest position known, [l] or Android's last one, if it's recent enough to start from. */
+    private fun approximate(c: Context, l: android.location.Location?): android.location.Location? =
+        GpsStatus.freshest(l, GpsStatus.lastKnown(c))?.takeIf { (GpsStatus.ageMs(it) ?: -1L) in 0..GpsStatus.LAST_KNOWN_MAX_AGE_MS }
 
     /** The last plan asked for (place, query, maps-app offer), for [retry]. */
     @Volatile private var lastPlan: Triple<NavPlace?, String?, Pair<String, String>?>? = null
@@ -889,8 +891,6 @@ object NavSession {
     const val AUTO_START_MS = 5_000L
     /** ...or, when the trip needs charging, once its stops are planned (waiting at most this much longer). */
     private const val STOPS_WAIT_MS = 30_000L
-    /** Location off: how long planning waits for the live map to switch it on through the car's ADB first. */
-    private const val OFF_GRACE_MS = 4_000L
     /** No fix of just now after this long: the best last-known position starts the route (marked approximate). */
     private const val APPROX_AFTER_MS = 3_000L
     /** A one-off notice (a charging stop added, stops not planned) stays this long. */

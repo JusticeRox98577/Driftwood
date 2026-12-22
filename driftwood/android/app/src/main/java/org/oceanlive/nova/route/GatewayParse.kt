@@ -147,8 +147,10 @@ object GatewayParse {
      * each maneuver's km and minutes over its shape span (shape_index is already global across legs); elevation
      * nulls are filled. Throws on a reply that isn't a route (the caller then falls back).
      */
-    fun route(body: String): Pair<RawRoute, NavRoute> {
-        val o = JSONObject(body)
+    fun route(body: String): Pair<RawRoute, NavRoute> = route(JSONObject(body))
+
+    /** The same for a reply already parsed (it is only read). */
+    fun route(o: JSONObject): Pair<RawRoute, NavRoute> {
         val pts = Polyline.decode(o.optString("polyline"), 6)
         if (pts.size < 2) throw IOException("gateway route without a line")
         val speeds = FloatArray(pts.size - 1) { Float.NaN }
