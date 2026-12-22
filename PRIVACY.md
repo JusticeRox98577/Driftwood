@@ -75,7 +75,10 @@ Trips tab deletes the saved drives, charges, 12V readings, parked battery histor
 iPhone it deletes the saved drives and charges, and **Clear all car data** in Settings also the fault
 scans, the 12V log and the parked drain. On iPhone, the keys and tokens the app keeps in the Keychain
 (your sign-in, the ABRP token and key, the Security Access token and the key for a paired Driftwood
-box) can stay there after you delete the app: a new install deletes them without using them.
+box) can stay there after you delete the app: a new install deletes them without using them. If you back
+up your iPhone (iCloud or a computer), the backup can hold the app's settings, your business trip log
+and the parked drain; the saved drives, charges, 12V readings and fault scans are left out. The Android
+app is left out of backups.
 
 Files you choose to
 share (CSV exports, reports, fault reports) are shared only where you send them. A battery or fault
