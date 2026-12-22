@@ -82,4 +82,9 @@ class VoiceUiTextTest {
         assertTrue(VoiceUiText.replyMs("You can reach the Electrify America at Plaza in about 12 minutes; it has a cafe.", copilot = true) >=
             VoiceUiText.replyMs("You can reach the Electrify America at Plaza in about 12 minutes; it has a cafe."))
     }
+
+    @Test fun wakePhraseTextSaysWhatHappensAfterIt() {
+        assertFalse(VoiceUiText.WAKE_SUB.contains("Nothing is sent anywhere"))
+        assertTrue(VoiceUiText.WAKE_SUB.contains("copilot") && VoiceUiText.WAKE_SUB.contains("Ocean Live"))
+    }
 }

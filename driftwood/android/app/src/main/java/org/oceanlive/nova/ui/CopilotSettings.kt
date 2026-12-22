@@ -36,7 +36,7 @@ object CopilotText {
         "\"will I make it to Chicago with 20% left?\", \"why is my range lower today?\". Tap the mic and ask; " +
         "tap again or pause when you're done."
     const val PRIVACY = "Voice commands the car recognises clearly stay on the car: their audio is never sent. " +
-        "Anything else you say after tapping the mic (a question, or a command the car isn't sure of) is sent as audio " +
+        "Anything else you say after tapping the mic or \"Hey Nova\" (a question, or a command the car isn't sure of) is sent as audio " +
         "to Ocean Live's server to be turned into text using Cloudflare Workers AI, and is not stored (if the server " +
         "can't be reached, the car does it itself). The text of the question is sent to " +
         "Ocean Live's server and to Claude (Anthropic) to answer it, " +

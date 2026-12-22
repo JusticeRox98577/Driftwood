@@ -9,6 +9,29 @@ import android.media.AudioRecord
 import android.os.SystemClock
 import android.util.Log
 
+/** Reading a chunk without ever hanging in the car's audio layer. Pure, unit-tested. */
+internal object MicRead {
+    /** No sample for this long: the recorder has died (a live one hands out some every few hundredths of a second). */
+    const val STALL_MS = 2_000L
+
+    /**
+     * Calls [read] (offset, samples wanted; it never blocks) until [want] samples are in. Returns how many there are:
+     * fewer only when the recorder failed or stalled meanwhile, and a negative error when it gave none at all.
+     */
+    fun fill(want: Int, now: () -> Long, sleep: (Long) -> Unit, read: (Int, Int) -> Int): Int {
+        var got = 0
+        var heard = now()
+        while (got < want) {
+            val n = read(got, want - got)
+            if (n < 0) return if (got > 0) got else n
+            if (n > 0) { got += n; heard = now(); continue }
+            if (now() - heard >= STALL_MS) return if (got > 0) got else AudioRecord.ERROR
+            sleep(10)
+        }
+        return got
+    }
+}
+
 /**
  * An open microphone that always hands out 16 kHz mono, whatever config it was opened with (48 kHz is decimated).
  * Audio read while probing is pushed back and handed out first, so nothing the driver said is lost.
@@ -26,12 +49,17 @@ class MicStream internal constructor(private val rec: AudioRecord, val config: M
             if (n < a.size) queue.addFirst(a.copyOfRange(n, a.size))
             return n
         }
-        if (dec == null) return rec.read(out, 0, out.size)
+        if (dec == null) return fill(out, out.size)
         val want = out.size * 3
         if (raw.size < want) raw = ShortArray(want)
-        val n = rec.read(raw, 0, want)
+        val n = fill(raw, want)
         if (n <= 0) return n
         return dec.process(raw, n, out)
+    }
+
+    /** A whole chunk, as a blocking read gives; a recorder that hands out nothing any more is an error, not an endless wait. */
+    private fun fill(b: ShortArray, want: Int): Int = MicRead.fill(want, SystemClock::elapsedRealtime, SystemClock::sleep) { at, n ->
+        rec.read(b, at, n, AudioRecord.READ_NON_BLOCKING)
     }
 
     /** Hands [chunks] out again (in order) before reading the recorder. */

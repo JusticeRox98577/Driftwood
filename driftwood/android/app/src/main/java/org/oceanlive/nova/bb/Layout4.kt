@@ -422,15 +422,13 @@ class Layout4View(ctx: Context) : View(ctx) {
     private val histT = ArrayList<Long>(); private val histH = ArrayList<Double>()
     private val ch = FloatArray(5); private var chN = 0; private var chI = 0; private var sm = 0f; private var lastNote = 0L; private var target = 0f
     var onBend: ((Float) -> Unit)? = null
-    var onTick: (() -> Unit)? = null
     fun noteBend(h: Double?, laneDeg: Float?, kmh: Float, on: Boolean) {
         val now = android.os.SystemClock.uptimeMillis()
         if (h == null) { histT.clear(); histH.clear() } else {
             histT.add(now); histH.add(h)
             while (histT.size > 1 && now - histT[0] > 1600) { histT.removeAt(0); histH.removeAt(0) }
         }
-        var d = if (h != null && histH.isNotEmpty()) (h - histH[0]) * (3000.0 / 1600.0) else 0.0
-        if (d > 180) d -= 360; if (d < -180) d += 360
+        val d = if (h != null && histH.isNotEmpty()) headingBend(h, histH[0]) else 0.0
         val raw = if (on && kmh >= 5f) (laneDeg ?: d.toFloat()).coerceIn(-30f, 30f) else 0f
         ch[chI] = raw; chI = (chI + 1) % ch.size; if (chN < ch.size) chN++
         val srt = ch.copyOf(chN); java.util.Arrays.sort(srt)
@@ -472,8 +470,8 @@ class Layout4View(ctx: Context) : View(ctx) {
         if (Math.abs(st.bend - target) < 0.05f) st.bend = target else anim = true
         onBend?.invoke(st.bend)
         Layout4Art.drawPart(c, width.toFloat(), height.toFloat(), st, Layout4Art.M_ROAD)
-        onTick?.invoke()
-        if (anim) postInvalidateOnAnimation() else lastMs = 0L
+        // about 30 pictures a second, like the other layouts' road (every screen frame, with all the other objects redrawn too, cost a lot of power)
+        if (anim) postInvalidateDelayed(30) else lastMs = 0L
     }
 }
 
@@ -523,7 +521,6 @@ class Layout4Box(ctx: Context) : android.view.ViewGroup(ctx) {
     init {
         clipChildren = false; clipToPadding = false
         for (m in order) if (m < 0) addView(road) else { val v = L4Part(ctx, m, view.st); parts.add(v); addView(v) }
-        view.onTick = { refreshParts() }
     }
     fun partOf(m: Int): View = if (m == Layout4Art.M_ROAD) road else parts.first { it.mask == m }
     /** Redraws the objects, and hides the ones with nothing to show (an empty object cannot be picked up by mistake). */

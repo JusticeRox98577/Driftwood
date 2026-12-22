@@ -76,6 +76,35 @@ class ClusterLinkTest {
         assertEquals(dsi, ClusterDisplay.pick(listOf(main, d(3, "Wifi display", 1920, 1080), dsi)))
     }
 
+    @Test fun theChosenDisplayIsFoundAgainUnderAnotherId() {
+        fun d(id: Int, name: String, w: Int, h: Int, default: Boolean = false) = ClusterDisplay.Info(id, name, default, false, w, h)
+        val main = d(0, "Built-in Screen", 1920, 1080, default = true)
+        val cluster = d(2, "HDMI", 1920, 720); val climate = d(3, "HDMI", 1280, 400)
+        assertEquals(climate, ClusterDisplay.choose(listOf(main, cluster, climate), 3, climate.identity))
+        // numbered the other way round after a restart
+        val now = listOf(main, climate.copy(id = 2), cluster.copy(id = 3))
+        assertEquals(now[1], ClusterDisplay.choose(now, 3, climate.identity))
+        assertNull(ClusterDisplay.choose(listOf(main, cluster), 3, climate.identity))       // never another screen instead
+        assertEquals(cluster, ClusterDisplay.choose(listOf(main, cluster, climate), 2))     // picked in an older version
+        assertEquals(cluster, ClusterDisplay.choose(listOf(main, cluster, climate), -1))
+    }
+
+    @Test fun aShortLinkLossKeepsTheTrip() {
+        var t = 1_000_000_000L
+        Trips.feed(t, false, null, null)
+        repeat(121) { Trips.feed(t, true, 20.0, 100.0); t += 500 }
+        val km = Trips.stats().tripKm
+        assertTrue(km > 1.0)
+        repeat(10) { Trips.feed(t, false, null, null, known = false); t += 500 }
+        Trips.feed(t, true, 20.0, 100.0)
+        assertTrue(Trips.stats().tripKm >= km)
+        t += 3_600_000                                          // an hour without a word: another drive
+        Trips.feed(t, true, 20.0, 100.0)
+        assertEquals(0.0, Trips.stats().tripKm, 0.0)
+        t += 500; Trips.feed(t, false, null, null)              // the car was off
+        assertEquals(0.0, Trips.stats().tripKm, 0.0)
+    }
+
     @Test fun readsGoogleMapsGuidance() {
         val m = NavParse.parse("com.google.android.apps.maps", "350 ft", "Turn right onto Main St", null)!!
         assertEquals(Turn.RIGHT, m.turn)

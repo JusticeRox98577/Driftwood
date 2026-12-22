@@ -4,13 +4,41 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 
 /**
+ * Which addresses may see and control the box, for one run of the service: each is asked about once, an allowed one may
+ * connect again without a question, a blocked one gets none for the rest of the run. Only one is asked about at a
+ * time, so a device that keeps connecting can't push the owner's own question away. Pure, unit-tested.
+ */
+class ShowQuestion {
+    enum class Answer { YES, NO, ASK }
+
+    private val allowed = HashSet<String>()
+    private val blocked = HashSet<String>()
+    private var asking: String? = null
+
+    /** [ip] has connected. The same address connecting again while it is asked about takes the question over. */
+    @Synchronized fun arrived(ip: String): Answer {
+        if (ip in allowed) return Answer.YES
+        if (ip.isEmpty() || ip in blocked || (asking != null && asking != ip)) return Answer.NO
+        asking = ip
+        return Answer.ASK
+    }
+
+    /** The owner's answer about [ip]; null when none came (it may ask again). */
+    @Synchronized fun answered(ip: String, ok: Boolean?) {
+        if (ok == true) allowed += ip else if (ok == false) blocked += ip
+        if (asking == ip) asking = null
+    }
+}
+
+/**
  * Nova Link: an AI box shows its screen on the Ocean's ICC, Nova to Nova, over the local Wi-Fi.
  *
  * The box (CastService) listens on [PORT] and announces itself on the network as [SERVICE_TYPE]; the ICC
  * (BoxViewActivity) finds it, connects, and gets:
  *   "NVLK", width u16, height u16, then frames: length i32, flags i32 (1 = codec config), H.264 bytes.
  * The ICC sends touches back: kind u8 (1 down, 2 move, 3 up), x f32, y f32 (0..1 of the box's picture).
- * Plain TCP on the owner's own network (a phone hotspot or home Wi-Fi), like screen mirroring apps.
+ * Plain TCP on the owner's own network (a phone hotspot or home Wi-Fi), like screen mirroring apps. Not encrypted: the
+ * box asks its owner about every new address ([ShowQuestion]) before it sends or takes anything.
  */
 object CastProtocol {
     const val PORT = 7300
@@ -58,6 +86,22 @@ object CastProtocol {
         val x = (vx - box[0]) / box[2]; val y = (vy - box[1]) / box[3]
         return if (x in 0f..1f && y in 0f..1f) x to y else null
     }
+
+    /**
+     * Pure: a touch on the picture ([picW] x [picH]) as pixels of the box's screen ([screenW] x [screenH]). The picture
+     * shows the whole screen fitted into it, with bars at the sides once the box has been turned: a touch that starts
+     * on a bar is none (null); one that moves off the screen stays at its edge.
+     */
+    fun toScreen(t: Touch, picW: Int, picH: Int, screenW: Int, screenH: Int): Pair<Float, Float>? {
+        if (picW <= 0 || picH <= 0 || screenW <= 0 || screenH <= 0) return null
+        val b = fit(screenW, screenH, picW, picH)
+        val x = (t.x * picW - b[0]) / b[2]; val y = (t.y * picH - b[1]) / b[3]
+        if (t.kind == DOWN && (x < -EDGE || x > 1 + EDGE || y < -EDGE || y > 1 + EDGE)) return null
+        return (x * screenW).coerceIn(0f, screenW - 1f) to (y * screenH).coerceIn(0f, screenH - 1f)
+    }
+
+    /** Rounding of the picture's size (even numbers) may leave a bar of a pixel or two: still the screen's edge. */
+    private const val EDGE = .01f
 
     /** Pure: the size to encode at: the box's screen, scaled so the long side is at most [maxSide], even numbers. */
     fun encodeSize(w: Int, h: Int, maxSide: Int = 1280): Pair<Int, Int> {

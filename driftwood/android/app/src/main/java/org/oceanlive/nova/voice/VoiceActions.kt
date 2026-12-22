@@ -134,7 +134,11 @@ object VoiceTts {
     @Volatile private var tts: TextToSpeech? = null
     @Volatile private var ready = false
     private var pending: String? = null
-    private var failed = false
+    /** When no offline voice could be started, or 0. Tried again after [RETRY_MS]: one may have been installed since. */
+    private var failedAt = 0L
+    private val failed: Boolean get() = failedAt != 0L && SystemClock.elapsedRealtime() - failedAt < RETRY_MS
+    /** When the engine was last started again because it had died ([revive]). */
+    private var revivedAt = 0L
     /** onInit came before the constructor returned (Android does that when no engine can be bound). */
     private var earlyStatus: Int? = null
     /** From say() until the reply has been spoken (or dropped). */
@@ -142,6 +146,10 @@ object VoiceTts {
     private var duck: android.media.AudioFocusRequest? = null
     /** Utterances handed to the engine and not yet done or stopped (focus and busy end when none are left). */
     private val live = HashSet<String>()
+    /** By when the engine must be through with what it was given; silent past that, it has died ([overdue]). */
+    @Volatile private var deadline = 0L
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private val check = Runnable { overdue() }
     /** The navigation prompt being spoken (id and text), and the copilot reply being spoken (text). */
     private var navId: String? = null
     private var navText: String? = null
@@ -150,13 +158,18 @@ object VoiceTts {
     /** A navigation prompt cut off before its end (mic opened, Cancel): NavSession may say it again ([takeDroppedNav]). */
     private var droppedNav: String? = null
     /** The reply the natural voice is fetching or playing, and its CloudVoice generation. */
-    private var cloudReply: String? = null
+    @Volatile private var cloudReply: String? = null
     private var cloudGen = 0L
-    /** A natural-voice reply waiting for the navigation prompt to end (or cut off by one: said again after it). */
+    /** A reply waiting for the navigation prompt to end (or cut off by one: said again after it). */
     private var queuedReply: String? = null
 
     /** Whether replies are spoken at all (the UI may offer a switch). */
     @Volatile var enabled = true
+
+    private const val RETRY_MS = 60_000L
+
+    /** Pure: the longest the engine may take over [chars] characters: slow speech, and time to start on a busy car. */
+    fun atMostMs(chars: Int): Long = 10_000L + 150L * chars.coerceAtLeast(0)
 
     /** Pure: the engine package to speak with, or null for none (never a cloud or locked engine). */
     fun engineFor(current: String?, installed: Set<String>): String? {
@@ -192,8 +205,8 @@ object VoiceTts {
     fun takeDroppedNav(): String? = droppedNav.also { droppedNav = null }
 
     /**
-     * A reply: the natural voice when wanted (it waits behind a navigation prompt, then plays), else the offline voice
-     * (which queues behind a prompt itself, [SpeechQueue]).
+     * A reply: the natural voice when wanted, else the offline voice. Both wait until no navigation prompt is left
+     * ([SpeechQueue]).
      */
     @Synchronized
     private fun speakReply(app: Context, text: String) {
@@ -210,7 +223,7 @@ object VoiceTts {
         if (live.isNotEmpty()) { live.clear(); replyId = null; replyText = null; runCatching { tts?.stop() } }
         pending = null
         cloudReply = text
-        cloudGen = CloudVoice.speak(app, text, started = { duck(app) }, done = { cloudDone() },
+        cloudGen = CloudVoice.speak(app, text, started = { gen -> cloudStarted(app, gen) }, done = { cloudDone() },
             fallback = { gen, rest -> sayOfflineFor(app, rest, gen) })
     }
 
@@ -223,6 +236,10 @@ object VoiceTts {
         queuedReply = null
         speakReply(app, q)
     }
+
+    /** The natural voice starts to speak; a stop a moment before leaves the music alone. */
+    @Synchronized
+    private fun cloudStarted(app: Context, gen: Long) { if (CloudVoice.current(gen)) duck(app) }
 
     /** The natural voice spoke the whole reply. */
     @Synchronized
@@ -252,20 +269,66 @@ object VoiceTts {
         val t = tts
         busySince = SystemClock.elapsedRealtime()
         if (t != null && ready) { speakNow(context, t, text, nav); return }
-        // (not started yet: a reply waiting behind a prompt is dropped, the prompt matters more)
-        if (nav || pendingNav == null) { pending = text; pendingNav = if (nav) text else null }
+        // not started yet: the prompt goes first, the reply waits behind it
+        if (!nav && pendingNav != null) { queuedReply = text; return }
+        if (nav && pendingNav == null) pending?.let { queuedReply = it }
+        pending = text; pendingNav = if (nav) text else null
+        watch(text)
         if (t != null) return
         val app = context.applicationContext
         appRef = app
         val current = runCatching { android.provider.Settings.Secure.getString(app.contentResolver, "tts_default_synth") }.getOrNull()
         val installed = org.oceanlive.nova.icc.Grants.FREE_VOICES.filter { runCatching { app.packageManager.getPackageInfo(it, 0) }.isSuccess }.toSet()
         val engine = engineFor(current, installed)
-        if (engine == null) { failed = true; pending = null; pendingNav = null; busySince = 0L; return }    // no offline voice: text only
+        if (engine == null) { noVoice(); return }                                                           // no offline voice: text only
         earlyStatus = null
         val made = runCatching { TextToSpeech(app, { status -> onInit(status) }, engine) }.getOrNull()
-        if (made == null) { failed = true; pending = null; pendingNav = null; busySince = 0L; return }
+        if (made == null) { noVoice(); return }
         tts = made
         earlyStatus?.let { onInit(it) }
+    }
+
+    private fun noVoice() { failedAt = SystemClock.elapsedRealtime(); pending = null; pendingNav = null; busySince = 0L; deadline = 0L }
+
+    /** Expects [text] to be spoken in time, after whatever is still to be said. */
+    private fun watch(text: String) {
+        val now = SystemClock.elapsedRealtime()
+        deadline = maxOf(deadline, now) + atMostMs(text.length)
+        main.removeCallbacks(check); main.postDelayed(check, deadline - now + 100)
+    }
+
+    /**
+     * The engine never said it was done (its process died or hangs): without this the music would stay low and every
+     * later reply would wait. It is let go, the next words start a new one, and a waiting reply goes on.
+     */
+    @Synchronized
+    private fun overdue() {
+        if (live.isEmpty() && pending == null) return
+        val left = deadline - SystemClock.elapsedRealtime()
+        if (left > 0) { main.removeCallbacks(check); main.postDelayed(check, left + 100); return }
+        android.util.Log.w("NovaVoiceTts", "the offline voice doesn't answer: started anew next time")
+        letGo()
+        pending = null; pendingNav = null
+        startQueued()
+        if (live.isEmpty() && cloudReply == null && pending == null) finished()
+    }
+
+    /** Forgets the engine and everything it was saying (its late callbacks change nothing). */
+    private fun letGo() {
+        val dead = tts
+        tts = null; ready = false; live.clear(); deadline = 0L
+        navId = null; navText = null; replyId = null; replyText = null
+        if (dead != null) Thread({ runCatching { dead.shutdown() } }, "tts-shutdown").start()     // may wait for a process that hangs
+    }
+
+    /** The engine refused [text]: its process has died. Started again once; false when that was tried a moment ago. */
+    private fun revive(context: Context, text: String, nav: Boolean): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (revivedAt != 0L && now - revivedAt < RETRY_MS) return false
+        revivedAt = now
+        letGo()
+        speak(context, text, nav)
+        return true
     }
 
     @Volatile private var appRef: Context? = null
@@ -277,17 +340,18 @@ object VoiceTts {
         val t = tts ?: run { earlyStatus = status; return }
         earlyStatus = null
         if (status != TextToSpeech.SUCCESS) {
-            failed = true; runCatching { t.shutdown() }; tts = null; pending = null; pendingNav = null; busySince = 0L
-            startQueued()                                   // a natural-voice reply that waited for the prompt
+            runCatching { t.shutdown() }; tts = null; noVoice()
+            startQueued()                                   // a reply that waited for the prompt
             return
         }
+        failedAt = 0L
         runCatching {
             t.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             val loc = Locale.getDefault()
             if (t.isLanguageAvailable(loc) >= TextToSpeech.LANG_AVAILABLE) t.language = loc else t.language = Locale.US
             t.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) { appRef?.let { duck(it) } }
+                override fun onStart(utteranceId: String?) = startedNow(utteranceId)
                 override fun onDone(utteranceId: String?) = ended(utteranceId, cut = false)
                 @Deprecated("Deprecated in Java") override fun onError(utteranceId: String?) = ended(utteranceId, cut = false)
                 override fun onStop(utteranceId: String?, interrupted: Boolean) = ended(utteranceId, cut = true)
@@ -302,25 +366,31 @@ object VoiceTts {
 
     private var seq = 0L
 
+    /** An utterance starts: the music goes down, unless it was stopped a moment before. */
+    @Synchronized
+    private fun startedNow(id: String?) { if (id in live) appRef?.let { duck(it) } }
+
     @Synchronized
     private fun speakNow(context: Context, t: TextToSpeech, text: String, nav: Boolean) {
-        duck(context)
         val cutReply = if (nav) replyText else null
         val plan = SpeechQueue.plan(nav, navSpeaking = navId != null, replySpeaking = replyId != null)
+        if (plan.wait) { queuedReply = text; return }
+        duck(context)
         if (plan.flush) { live.clear(); navId = null; replyId = null; replyText = null }
         val id = "nova-voice-" + (++seq)
         if (nav) { navId = id; navText = text } else { replyId = id; replyText = text }
         val mode = if (plan.flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+        // the copilot reply the prompt cut off: said again, in full, after the prompt (and any prompt that follows it)
+        if (plan.replayReply && cutReply != null && queuedReply == null) queuedReply = cutReply
+        if (plan.flush) deadline = 0L
         val r = runCatching { t.speak(text, mode, Bundle(), id) }.getOrNull()
-        if (r != TextToSpeech.SUCCESS) { ended(id, cut = false); if (live.isEmpty()) finished(); return }
-        live.add(id)
-        // the copilot reply the prompt cut off: said again, in full, after the prompt
-        if (plan.replayReply && cutReply != null) {
-            val rid = "nova-voice-" + (++seq)
-            if (runCatching { t.speak(cutReply, TextToSpeech.QUEUE_ADD, Bundle(), rid) }.getOrNull() == TextToSpeech.SUCCESS) {
-                replyId = rid; replyText = cutReply; live.add(rid)
-            }
+        if (r != TextToSpeech.SUCCESS) {
+            if (revive(context, text, nav)) return
+            ended(id, cut = false); if (live.isEmpty() && cloudReply == null) finished()
+            return
         }
+        live.add(id)
+        watch(text)
     }
 
     /** One utterance is over ([cut]: stopped before its end). */
@@ -330,8 +400,9 @@ object VoiceTts {
         if (navOver) { if (cut) droppedNav = navText; navId = null; navText = null }
         if (id != null && id == replyId) { replyId = null; replyText = null }
         // (an utterance flushed by a newer one is no longer in live: its late callback changes nothing)
-        if (id != null && live.remove(id) && live.isEmpty() && cloudReply == null) finished()
-        if (navOver) startQueued()                          // a natural-voice reply that waited for (or was cut by) it
+        val was = id != null && live.remove(id)
+        if (navOver) startQueued()                          // a reply that waited for (or was cut by) it
+        if (was && live.isEmpty() && cloudReply == null && pending == null) finished()
     }
 
     /** Lowers other audio while speaking (music playing because "pause music while listening" is off). */
@@ -348,7 +419,7 @@ object VoiceTts {
 
     @Synchronized
     private fun finished() {
-        busySince = 0L
+        busySince = 0L; deadline = 0L
         val r = duck ?: return
         duck = null
         runCatching { appRef?.getSystemService(AudioManager::class.java)?.abandonAudioFocusRequest(r) }
@@ -367,15 +438,23 @@ object VoiceTts {
         finished()
     }
 
-    /** Whether a reply is still being spoken (or waiting for the engine to start; at most 25 s). */
-    fun busy(): Boolean = busySince != 0L && SystemClock.elapsedRealtime() - busySince < 25_000L
+    /**
+     * Whether a reply is still being spoken, however long it is (each voice gives up by itself when it hangs), or
+     * waits for its engine (at most 25 s).
+     */
+    fun busy(): Boolean {
+        val since = busySince
+        if (since == 0L) return false
+        val now = SystemClock.elapsedRealtime()
+        return now - since < 25_000L || now < deadline || cloudReply != null
+    }
 
     /** Whether it is speaking now (the engine should not listen to its own voice). */
     fun speaking(): Boolean = CloudVoice.playing || runCatching { tts?.isSpeaking == true }.getOrDefault(false)
 
     @Synchronized
     fun shutdown() {
-        CloudVoice.stop(); finished(); runCatching { tts?.shutdown() }; tts = null; ready = false; pending = null; pendingNav = null; failed = false
+        CloudVoice.stop(); finished(); runCatching { tts?.shutdown() }; tts = null; ready = false; pending = null; pendingNav = null; failedAt = 0L
         navId = null; navText = null; replyId = null; replyText = null; live.clear()
         cloudReply = null; queuedReply = null
     }
@@ -383,15 +462,16 @@ object VoiceTts {
 
 /**
  * Who goes first in Nova's voice (pure). A navigation prompt cuts off a copilot reply (the reply is then said again
- * after it) but never another prompt; a copilot reply waits behind a prompt, and replaces an older reply.
+ * after it) but never another prompt; a copilot reply waits until no prompt is left ([Plan.wait]: Driftwood keeps it,
+ * the engine's own queue would put it before a second prompt), and replaces an older reply.
  */
 object SpeechQueue {
-    data class Plan(val flush: Boolean, val replayReply: Boolean)
+    data class Plan(val flush: Boolean, val replayReply: Boolean, val wait: Boolean = false)
 
     fun plan(nav: Boolean, navSpeaking: Boolean, replySpeaking: Boolean): Plan = when {
         nav && navSpeaking -> Plan(flush = false, replayReply = false)       // two prompts: one after the other
         nav -> Plan(flush = true, replayReply = replySpeaking)
-        navSpeaking -> Plan(flush = false, replayReply = false)              // a reply waits for the prompt
+        navSpeaking -> Plan(flush = false, replayReply = false, wait = true) // a reply waits for the prompt
         else -> Plan(flush = true, replayReply = false)
     }
 }
@@ -584,14 +664,17 @@ object VoiceActions {
 
     private fun navigateToCharger(context: Context, fast: Boolean): String {
         val st = Chargers.state.value
+        val tab = tabShown(context, Tab.CHARGE)
+        /** [words] with the charger map in front; says so when the owner has hidden that tab. */
+        fun onTheMap(words: String): String = if (!tab) VoiceReplies.tabHiddenName("Charge") else { openTab(context, Tab.CHARGE, dcFast = fast); words }
         if (st.items.isEmpty()) {
             Chargers.refresh(context)
-            openTab(context, Tab.CHARGE, dcFast = fast)
+            if (tab) openTab(context, Tab.CHARGE, dcFast = fast)
             return VoiceReplies.chargersNotReady(st.status)
         }
         val pick = (if (fast) st.items.filter { it.charger.dcFast } else st.items).firstOrNull()
         if (pick == null) {
-            openTab(context, Tab.CHARGE, dcFast = false)
+            if (tab) openTab(context, Tab.CHARGE, dcFast = false)
             return VoiceReplies.noFastChargers()
         }
         val geo = Intent(Intent.ACTION_VIEW, Uri.parse(ChargerText.geoUri(pick.charger)))
@@ -599,18 +682,12 @@ object VoiceActions {
             ?.takeIf { it != "android" && it != context.packageName }   // "android" = the chooser
             ?: context.packageManager.queryIntentActivities(geo, 0).firstOrNull()?.activityInfo?.packageName?.takeIf { it != context.packageName }
         val units = units(context)
-        if (maps == null) {
-            openTab(context, Tab.CHARGE, dcFast = fast)
-            return VoiceReplies.navigating(pick, fast, units, maps = false)
-        }
-        if (!Driving.mayOpen(maps, Hub.state.value.vehicle)) {
-            openTab(context, Tab.CHARGE, dcFast = fast)
-            return VoiceReplies.navigatingInPark(pick, fast, units)
-        }
+        if (maps == null) return onTheMap(VoiceReplies.navigating(pick, fast, units, maps = false))
+        if (!Driving.mayOpen(maps, Hub.state.value.vehicle)) return onTheMap(VoiceReplies.navigatingInPark(pick, fast, units))
         // Tied to the app that was checked: no chooser, so no other (not allowed) app can open while driving.
         geo.setPackage(maps).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return if (runCatching { context.startActivity(geo) }.isSuccess) VoiceReplies.navigating(pick, fast, units, maps = true)
-        else { openTab(context, Tab.CHARGE, dcFast = fast); VoiceReplies.navigating(pick, fast, units, maps = false) }
+        else onTheMap(VoiceReplies.navigating(pick, fast, units, maps = false))
     }
 
     private fun status(context: Context, what: StatusKind): String {

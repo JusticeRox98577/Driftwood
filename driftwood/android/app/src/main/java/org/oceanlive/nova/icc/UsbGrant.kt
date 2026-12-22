@@ -41,9 +41,17 @@ object UsbGrant {
         }
     }
 
-    /** Pure: the shell command that grants [device] (or every device) to [uid], run from Nova's APK at [apk]. */
-    fun command(apk: String, uid: Int, device: String?): String =
-        "CLASSPATH=$apk app_process /system/bin ${UsbGrant::class.java.name} $uid" + (device?.let { " $it" } ?: "")
+    /** Pure: whether [name] is a USB device's name as Android gives it. Anything else never reaches the shell. */
+    fun validName(name: String): Boolean = Regex("/dev/bus/usb/\\d{3}/\\d{3}").matches(name)
+
+    /**
+     * Pure: the shell command that grants [device] (or every device) to [uid], run from Nova's APK at [apk]. Refuses a
+     * [device] that isn't a USB device's name.
+     */
+    fun command(apk: String, uid: Int, device: String?): String {
+        require(device == null || validName(device)) { "not a USB device" }
+        return "CLASSPATH=$apk app_process /system/bin ${UsbGrant::class.java.name} $uid" + (device?.let { " $it" } ?: "")
+    }
 
     /** Grants [device] to Nova through the car's ADB. Blocking (seconds); false when the car's ADB isn't there. */
     fun grantToNova(context: Context, device: String): Boolean =
@@ -55,6 +63,7 @@ object UsbGrant {
      * around USB changes (a phone plugged in), so this waits up to [waitMs] for it.
      */
     fun grant(context: Context, device: String, uid: Int, waitMs: Long): String {
+        if (!validName(device)) return "not a USB device"
         val out = runCatching {
             LocalAdb.exec(command(context.applicationInfo.sourceDir, uid, device), 20_000, waitMs = waitMs)
         }.getOrElse { "adb: ${it.message}" }

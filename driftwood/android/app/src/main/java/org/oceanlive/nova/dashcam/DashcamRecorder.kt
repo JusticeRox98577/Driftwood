@@ -12,6 +12,7 @@ import android.media.MediaRecorder
 import android.opengl.EGLSurface
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +32,15 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
     private val thread = HandlerThread("nova-dashcam").also { it.start() }
     private val handler = Handler(thread.looper)
     private val retry = Runnable { if (running) openCamera() }
+    /** An open camera that sends no pictures (its HAL hangs, or another user of the video input took it) is closed and tried again. */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (device == null) return
+            val quiet = SystemClock.elapsedRealtime() - lastFrameMs
+            if (quiet >= NO_PICTURE_MS) retryLater("No picture from the camera") else handler.postDelayed(this, NO_PICTURE_MS - quiet)
+        }
+    }
+    private var lastFrameMs = 0L
 
     private var running = false
     private var device: CameraDevice? = null
@@ -45,23 +55,30 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
     private var clipStarted = false
     private var size: Pair<Int, Int>? = null
     private var lastStartMs = 0L
-    /** Clips written since the dashcam started: never deleted by the loop, even if the clock was wrong. */
-    private val session_ = HashSet<String>()
-    /** The same names in the order they were made (the car's storage trims by this, not by the clock). */
+    /** Clips written since the dashcam started, in the order they were made (the loop is trimmed by this, not by the clock). */
     private val sessionOrder = ArrayList<String>()
 
     fun start() { handler.post { if (!running) { running = true; openCamera() } } }
 
-    fun stop() {
+    /** Stops, then shows [status] (null: leaves it): said after anything the recorder was still doing. */
+    fun stop(status: String? = null) {
         handler.post {
             running = false
             handler.removeCallbacks(retry)
             endClip(); closeCamera()
+            status?.let(::say)
         }
     }
 
     /** Stops for good. If the camera is still opening, the thread waits for it so the camera is always closed. */
-    fun quit() { stop(); handler.post { if (opening) quitPending = true else thread.quitSafely() } }
+    fun quit() {
+        synchronized(this) { gone = true }
+        stop(); handler.post { if (opening) quitPending = true else thread.quitSafely() }
+    }
+    /** After [quit] the status belongs to the service ("Off") or to the next recorder. */
+    private var gone = false
+    private fun say(status: String) = synchronized(this) { if (!gone) DashcamSettings.setStatus(status) }
+
     private var opening = false
     private var quitPending = false
     private fun openDone() { opening = false; if (quitPending) { closeCamera(); thread.quitSafely() } }
@@ -87,7 +104,7 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
     }
 
     private fun retryLater(why: String) {
-        DashcamSettings.setStatus(why)
+        if (running) say(why)
         endClip(); closeCamera()
         handler.removeCallbacks(retry)
         if (running) handler.postDelayed(retry, RETRY_MS)
@@ -95,7 +112,8 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
 
     @SuppressLint("MissingPermission")
     private fun openCamera() {
-        if (!running || device != null) return
+        // Still opening: that answer comes first (a second open would take the camera from it, and both would fail).
+        if (!running || device != null || opening) return
         val hasPerm = app.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val picked = DashcamPlan.pickCamera(if (hasPerm) cameras(app) else emptyList(), DashcamSettings.camera(app))
         DashcamPlan.blocker(true, runCatching { store.available() }.getOrDefault(false), hasPerm, picked != null)?.let { return retryLater(it) }
@@ -108,7 +126,7 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
         }
         size = DashcamPlan.pickSize(picked!!.sizes) ?: return retryLater("Camera ${picked.id} has no size to record")
         val m = app.getSystemService(CameraManager::class.java) ?: return retryLater("No camera service")
-        DashcamSettings.setStatus("Opening camera ${picked.id}…")
+        say("Opening camera ${picked.id}…")
         opening = true
         runCatching {
             m.openCamera(picked.id, object : CameraDevice.StateCallback() {
@@ -117,10 +135,20 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
                     if (running && !quitPending) startCamera() else closeCamera()
                     openDone()
                 }
-                override fun onDisconnected(d: CameraDevice) { d.close(); if (device === d) device = null; openDone(); retryLater("Camera disconnected") }
-                override fun onError(d: CameraDevice, error: Int) { d.close(); if (device === d) device = null; openDone(); retryLater("Camera error $error") }
+                override fun onDisconnected(d: CameraDevice) = lost(d, "Camera disconnected")
+                override fun onError(d: CameraDevice, error: Int) = lost(d, "Camera error $error")
             }, handler)
         }.onFailure { opening = false; retryLater("Can't open the camera: ${it.message}") }
+    }
+
+    /** The camera [d] is gone. One closed earlier must not stop the camera that is open now. */
+    private fun lost(d: CameraDevice, why: String) {
+        val current = device === d || (device == null && opening)
+        d.close()
+        if (!current) return
+        device = null
+        openDone()
+        retryLater(why)
     }
 
     private fun startClip() {
@@ -135,13 +163,13 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
         val name = DashcamPlan.clipName(start)
         val out = runCatching { store.create(name) }.getOrNull() ?: return retryLater("Can't write to ${store.label}")
         clip = out; clipStarted = false; clipName = name
-        session_ += name; sessionOrder += name
+        sessionOrder += name
         trimLoop(store.freeBytes(out.pfd))
         // The car's own storage is shared with Fisker's software: never record into its last INTERNAL_RESERVE_BYTES.
         val freeNow = store.freeBytes(out.pfd)
         if (DashcamPlan.tooFull(store.internal, freeNow, DashcamSettings.reserveBytes(app))) {
             runCatching { out.pfd.close() }; runCatching { store.delete(out.uri) }
-            clip = null; session_ -= name; sessionOrder -= name
+            clip = null; sessionOrder -= name
             return retryLater("Paused: the car's storage is nearly full (${(freeNow ?: 0) / 1_000_000} MB free)")
         }
         val g = gl ?: return retryLater("Camera closed")
@@ -151,13 +179,15 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
         recordingNow = true
         target = runCatching { g.windowSurface(enc.input) }.getOrElse { return retryLater("Can't draw into the encoder: ${it.message}") }
         clipStartNs = -1L
-        DashcamSettings.setStatus("Waiting for the camera's first frame…")
+        say("Waiting for the camera's first frame…")
     }
 
     /** Once the camera is open: the texture, then one repeating request into it for as long as the camera stays open. */
     private fun startCamera() {
         val d = device ?: return retryLater("Camera closed")
         val (w, h) = size ?: return retryLater("No size")
+        lastFrameMs = SystemClock.elapsedRealtime()
+        handler.removeCallbacks(watchdog); handler.postDelayed(watchdog, NO_PICTURE_MS)
         val g = runCatching { GlCamera(w, h) }.getOrElse { return retryLater("Graphics failed: ${it.message}") }
         gl = g
         g.texture.setOnFrameAvailableListener({ onFrame() }, handler)
@@ -171,7 +201,7 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
                     runCatching {
                         val req = d.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply { addTarget(surface) }.build()
                         s.setRepeatingRequest(req, null, handler)
-                    }.onSuccess { if (running) startClip() }.onFailure { retryLater("Can't start the camera: ${it.message}") }
+                    }.onSuccess { lastFrameMs = SystemClock.elapsedRealtime(); if (running) startClip() }.onFailure { retryLater("Can't start the camera: ${it.message}") }
                 }
                 override fun onConfigureFailed(s: CameraCaptureSession) { if (device === d) retryLater("Camera won't stream at ${w}x$h") }
             }, handler)
@@ -181,6 +211,7 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
     /** Each camera frame: into the texture, then into the current clip (if any); a new clip once this one is long enough. */
     private fun onFrame() {
         val g = gl ?: return
+        lastFrameMs = SystemClock.elapsedRealtime()
         val ts = runCatching { g.latch() }.getOrElse { return retryLater("Camera frame failed: ${it.message}") }
         val enc = encoder ?: return
         val t = target ?: return
@@ -190,7 +221,7 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
             .onFailure { return retryLater("Recording failed: ${it.message}") }
         if (!clipStarted && enc.samples > 0) {
             clipStarted = true
-            DashcamSettings.setStatus("Recording $clipName (${enc.width}x${enc.height})")
+            say("Recording $clipName (${enc.width}x${enc.height})")
         }
         if (now - clipStartNs >= DashcamSettings.clipMinutes(app) * 60_000L * 1_000_000L) nextClip()
     }
@@ -215,28 +246,23 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
             runCatching { c.pfd.close() }
             if (!good) {
                 runCatching { store.delete(c.uri) }
-                session_ -= clipName; sessionOrder.remove(clipName)   // a deleted clip never holds a protected slot
+                sessionOrder.remove(clipName)   // a deleted clip never holds a protected slot
             }
         }
     }
 
-    /** Deletes the oldest loop clips over the budget or when the stick runs low; never this session's clips. */
+    /** Deletes the oldest loop clips over the budget or when the storage runs low; never the clip being written or the one before. */
     private fun trimLoop(free: Long?) = runCatching {
         val budget = DashcamSettings.loopGb(app) * 1024L * 1024 * 1024
         val loop = store.list(saved = false)
-        // On a USB stick this drive's clips are never deleted (a wrong clock can't eat them). On the car's own
-        // storage the budget is small and shared, so this drive's clips count too, except the one being written and
-        // the one before (by the order they were made, not their names).
-        val gone = if (store.internal) DashcamPlan.toDeleteInternal(loop, sessionOrder, budget, free, DashcamSettings.reserveBytes(app))
-        else {
-            val older = loop.filter { it.name !in session_ }
-            val usedBySession = loop.filter { it.name in session_ }.sumOf { it.sizeBytes }
-            DashcamPlan.toDelete(older, budget - usedBySession, free, DashcamSettings.reserveBytes(app), keepNewest = 0)
-        }
+        // This drive's clips count too (a long drive would fill the stick and then stop recording), in the order they
+        // were made, not by their names: a wrong clock can't eat the newest ones.
+        val gone = DashcamPlan.toDeleteInOrder(loop, sessionOrder, budget, free, DashcamSettings.reserveBytes(app))
         if (gone.isNotEmpty()) store.deleteLoop(gone.map { it.name })
     }.onFailure { Log.i(TAG, "trim: ${it.message}") }
 
     private fun closeCamera() {
+        handler.removeCallbacks(watchdog)
         runCatching { session?.stopRepeating() }; runCatching { session?.close() }
         session = null
         runCatching { device?.close() }
@@ -248,6 +274,7 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
     companion object {
         private const val TAG = "Dashcam"
         private const val RETRY_MS = 15_000L
+        private const val NO_PICTURE_MS = 10_000L
 
         /** A clip is being written right now (Nova's after-compile restart waits for it to end, icc/Grants.kt). */
         @Volatile var recordingNow = false

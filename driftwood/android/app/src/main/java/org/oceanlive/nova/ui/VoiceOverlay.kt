@@ -117,6 +117,7 @@ object VoicePrefs {
     fun setEnabled(c: Context, on: Boolean) {
         enabledState.value = on
         p(c).edit().putBoolean("enabled", on).apply()
+        org.oceanlive.nova.voice.WakeListener.refresh()     // "Hey Nova" needs this switch too, and waits for the word
         if (!on) VoiceUi.close()
         else if (!org.oceanlive.nova.icc.Grants.micGranted(c)) {
             val app = c.applicationContext
@@ -152,7 +153,8 @@ object VoiceUiText {
         "The text is not stored; short common replies are kept there as audio so they play at once. Offline, Driftwood uses its offline voice."
     const val VOICE_SAMPLE = "Hi, I'm Driftwood. This is how I sound."
     const val WAKE_SUB = "Say \"Hey Nova\" instead of tapping the mic. Listens on the car only while the screen is on, " +
-        "and steps aside for calls, CarPlay and other apps using the microphone. Nothing is sent anywhere."
+        "and steps aside for calls, CarPlay and other apps using the microphone. Listening for the phrase sends nothing " +
+        "anywhere. What you say after it is handled like a tap on the mic: with the copilot on, a question may be sent to Ocean Live."
 
     /** The line under "Natural voice (online)": it needs the Ocean Live sign-in (Settings, Copilot). */
     fun naturalVoiceSub(signedIn: Boolean) = if (signedIn) "Replies spoken by a natural voice from Ocean Live's server."

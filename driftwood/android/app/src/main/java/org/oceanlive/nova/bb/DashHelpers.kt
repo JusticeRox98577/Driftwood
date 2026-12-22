@@ -118,8 +118,9 @@ class CropView(ctx: Context, private val bmp: Bitmap) : View(ctx) {
     }
 
     private fun clamp() {
-        tx = tx.coerceIn(frame.right - bmp.width * s, frame.left)
-        ty = ty.coerceIn(frame.bottom - bmp.height * s, frame.top)
+        // (rounding can put the far limit a hair past the near one, which coerceIn refuses with an exception)
+        tx = tx.coerceIn(minOf(frame.right - bmp.width * s, frame.left), frame.left)
+        ty = ty.coerceIn(minOf(frame.bottom - bmp.height * s, frame.top), frame.top)
     }
 
     override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
@@ -247,6 +248,13 @@ val CAR_PAINTS = listOf(
         "Horizon Grey" to 0xFF2F3038.toInt(), "Mariana" to 0xFF1D4F7E.toInt(), "Marine Layer" to 0xFFE0E1DA.toInt(), "Night Drive" to 0xFF1A1A1A.toInt(),
         "Red Planet" to 0xFF7F1510.toInt(), "Sea Grass" to 0xFF222B27.toInt(), "Silver Lining" to 0xFF9DB1C9.toInt(), "Solar Orange" to 0xFFC4502A.toInt(),
         "Stealth Green" to 0xFF161F1B.toInt(), "Sun Soaked" to 0xFFC9B0A3.toInt())
+
+/** Pure: the bend of the road from the heading now and 1.6 s ago, scaled to 3 s. The turn is taken the short way round (359° to 1° is 2°) before it is scaled. */
+fun headingBend(now: Double, before: Double): Double {
+    var d = (now - before) % 360.0
+    if (d > 180) d -= 360; if (d < -180) d += 360
+    return d * (3000.0 / 1600.0)
+}
 
 /** Process-wide: the startup preset has been put in place for this run of the app. */
 object StartupFlag { @Volatile var done = false }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9 and later refuse http:// to apps like this one unless they say otherwise. Many internet radio stations
+     (bb/Player.kt) stream over http only and can be on any host, so it is allowed in general, as it already is on the
+     car's own Android 8.1. Everything of Driftwood's own is https only, on every Android. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">oceanlive.org</domain>
+    </domain-config>
+</network-security-config>

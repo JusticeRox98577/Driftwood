@@ -119,4 +119,10 @@ class CloudTtsTest {
         assertEquals(0L, CloudTts.skipUntil(502, """{"error":"tts_unavailable","reason":"upstream"}""", now, utc))
         assertEquals(0L, CloudTts.skipUntil(null, null, now, utc))
     }
+
+    @Test fun evictsClipsNotUsedForLong() {
+        val clips = (1..5).map { CloudTts.Clip("c$it", 10, it.toLong()) }
+        assertEquals(listOf("c2", "c1"), CloudTts.evict(clips, usedSince = 3))
+        assertEquals(clips.map { it.name }.toSet(), CloudTts.evict(clips, usedSince = 100).toSet())
+    }
 }

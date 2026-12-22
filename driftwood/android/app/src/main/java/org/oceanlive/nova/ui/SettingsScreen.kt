@@ -540,14 +540,25 @@ fun DriveSidePicker() {
 fun NovaLinkPanel() {
     val context = LocalContext.current
     var status by remember { mutableStateOf(org.oceanlive.nova.cast.CastService.status) }
+    var running by remember { mutableStateOf(org.oceanlive.nova.cast.CastService.on) }
+    var asking by remember { mutableStateOf(org.oceanlive.nova.cast.CastService.asking) }
     var touch by remember { mutableStateOf(org.oceanlive.nova.cast.CastTouchService.on) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000)
-        status = org.oceanlive.nova.cast.CastService.status; touch = org.oceanlive.nova.cast.CastTouchService.on } }
+        status = org.oceanlive.nova.cast.CastService.status; touch = org.oceanlive.nova.cast.CastTouchService.on
+        running = org.oceanlive.nova.cast.CastService.on; asking = org.oceanlive.nova.cast.CastService.asking } }
     Text("Shows this box on the Ocean's screen, with Driftwood there too, over the same Wi-Fi (your phone's hotspot or home Wi-Fi). " +
         "On the car: Driftwood → Watch → AI box → Show here.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
     Text("Now: $status", fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
+    asking?.let { ip ->
+        Text("$ip on this Wi-Fi asks to show and control this box. Allow only your own car.",
+            color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { org.oceanlive.nova.cast.CastService.answer(context, true); asking = null }) { Text("Allow") }
+            OutlinedButton(onClick = { org.oceanlive.nova.cast.CastService.answer(context, false); asking = null }) { Text("Block") }
+        }
+    }
     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (status == "Off") Button(onClick = {
+        if (!running) Button(onClick = {
             context.startActivity(android.content.Intent(context, org.oceanlive.nova.cast.CastStartActivity::class.java)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }) { Text("Start") }

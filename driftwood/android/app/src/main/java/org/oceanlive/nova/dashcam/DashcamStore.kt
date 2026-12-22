@@ -115,7 +115,10 @@ class DashcamStore(context: Context) {
     /** Deletes every file in the car's Saved folder (the owner asked, after copying them off). */
     fun clearInternalSaved(): Int = internalDir(true)?.listFiles().orEmpty().count { it.isFile && it.delete() }
 
-    /** Deletes our loop clips on the car's storage (not Saved), once recording has moved to a USB stick. */
+    /** Bytes of loop clips on the car's storage. */
+    fun internalLoopBytes(): Long = internalDir(false)?.listFiles().orEmpty().filter { it.isFile && DashcamPlan.startOf(it.name) != null }.sumOf { it.length() }
+
+    /** Deletes our loop clips on the car's storage (not Saved): once recording has moved to a USB stick, or when the owner asks. */
     fun clearInternalLoop() {
         val d = File(File(app.getExternalFilesDir(null) ?: app.filesDir, BASE), LOOP)
         d.listFiles()?.forEach { f -> if (f.isFile && DashcamPlan.startOf(f.name) != null) runCatching { f.delete() } }
@@ -168,11 +171,23 @@ class DashcamStore(context: Context) {
         return n
     }
 
-    private fun copy(src: Uri, toDir: Uri, name: String): Boolean = runCatching {
-        val dst = DocumentsContract.createDocument(resolver, toDir, "video/mp4", name) ?: return false
-        resolver.openInputStream(src)!!.use { i -> resolver.openOutputStream(dst)!!.use { o -> i.copyTo(o, 1 shl 20) } }
-        DocumentsContract.deleteDocument(resolver, src)
-    }.getOrDefault(false)
+    /**
+     * Copies a clip into Saved under a temporary name, then gives it its own: a copy cut short (full stick, stick pulled)
+     * never looks like a saved clip. The loop's clip is deleted only once the copy is whole.
+     */
+    private fun copy(src: Uri, toDir: Uri, name: String): Boolean {
+        val part = runCatching { DocumentsContract.createDocument(resolver, toDir, "application/octet-stream", "$name.part") }.getOrNull() ?: return false
+        val ok = runCatching {
+            resolver.openInputStream(src)!!.use { i ->
+                resolver.openFileDescriptor(part, "w")!!.use { fd ->
+                    java.io.FileOutputStream(fd.fileDescriptor).let { o -> i.copyTo(o, 1 shl 20); o.fd.sync() }
+                }
+            }
+            DocumentsContract.renameDocument(resolver, part, name) != null
+        }.getOrDefault(false)
+        runCatching { DocumentsContract.deleteDocument(resolver, if (ok) src else part) }
+        return ok
+    }
 
     /** Free bytes on the stick, read from an open file on it (the roots list isn't open to apps). */
     fun freeBytes(open: ParcelFileDescriptor): Long? = runCatching {

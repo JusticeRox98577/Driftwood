@@ -227,4 +227,15 @@ class VoiceCommandsTest {
         // a real app with that name still wins over the alias
         assertEquals("Android Auto", VoiceCommands.matchApp("android auto", listOf("CoastPlay", "Android Auto")))
     }
+
+    @Test fun navigationTabChargingNeedsAndWarmth() {
+        for (q in listOf("open navigation", "open the map", "show the map")) assertEquals(q, OpenTab(VoiceTab.NAVIGATE), p(q))
+        for (q in listOf("i need to charge", "where can i charge", "is there a place to charge"))
+            assertTrue("$q -> ${p(q)}", p(q) is VoiceIntent.FindCharger)
+        // the cabin's temperature isn't the one outside
+        for (q in listOf("how hot is it in here", "what is the temperature in the car", "how cold is it inside"))
+            assertTrue("$q -> ${p(q)}", p(q) != VoiceIntent.Status(StatusKind.OUTSIDE_TEMP))
+        assertEquals(VoiceIntent.Status(StatusKind.OUTSIDE_TEMP), p("is it quite cold outside"))
+        assertEquals(VoiceIntent.Media(MediaAction.VOLUME_DOWN), p("quite"))      // a misheard "quiet", alone
+    }
 }

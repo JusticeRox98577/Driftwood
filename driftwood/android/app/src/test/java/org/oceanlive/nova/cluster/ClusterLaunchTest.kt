@@ -1,6 +1,8 @@
 package org.oceanlive.nova.cluster
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,5 +36,14 @@ class ClusterLaunchTest {
         val p = ClusterDisplay.PendingLaunch(3_000)
         p.begin(2, 1_000_000)
         assertFalse(p.pending(2, 5))
+    }
+
+    @Test fun aDisplayThatNeverTakesTheClusterIsLeftAlone() {
+        val p = ClusterDisplay.PendingLaunch(3_000)
+        p.begin(2, 0); val first = p.lookAfterMs()!!
+        p.begin(2, 5_000); assertTrue(p.lookAfterMs()!! > first)
+        p.begin(2, 20_000); assertNull(p.lookAfterMs())
+        p.fresh()                               // a display changed: tried again
+        p.begin(2, 60_000); assertEquals(first, p.lookAfterMs())
     }
 }

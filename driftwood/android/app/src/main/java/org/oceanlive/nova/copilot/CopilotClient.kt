@@ -103,6 +103,12 @@ object Copilot {
         load(c)
         _status.value = _status.value.copy(signedIn = false)
     }
+
+    /** After the owner signed out: the address goes too. */
+    internal fun forgetEmail(c: Context) {
+        p(c).edit().remove("email").apply()
+        _status.value = _status.value.copy(email = null)
+    }
 }
 
 /**
@@ -248,8 +254,12 @@ object CopilotClient {
     /** Ends the session on the server (best effort) and forgets the token. */
     suspend fun signOut(c: Context) = withContext(Dispatchers.IO) {
         val token = Copilot.token(c)
-        if (token != null) runCatching { post(c, "/auth/signout", "{}", token, 10_000) }
+        if (token != null) {
+            runCatching { post(c, "/auth/signout", "{}", token, 10_000) }
+            org.oceanlive.nova.profile.Profiles.copilotSignedOut(token)     // a profile linked "with the copilot" used the same one
+        }
         Copilot.forgetToken(c)
+        Copilot.forgetEmail(c)
         CopilotSession.reset()
     }
 }

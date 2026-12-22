@@ -142,6 +142,10 @@ class Prefs(context: Context) {
     var clusterDisplay: Int
         get() = p.getInt("clusterDisplay", -1)
         set(v) = p.edit().putInt("clusterDisplay", v).apply()
+    /** That display's name and size (cluster/ClusterDisplay.kt): Android may give it another id after a restart. */
+    var clusterDisplayIs: String
+        get() = p.getString("clusterDisplayIs", "") ?: ""
+        set(v) = p.edit().putString("clusterDisplayIs", v).apply()
 
     /** Driver display units: "mi" or "km" (cluster/Efficiency.kt Units). Until chosen: by the device's country. */
     var units: String

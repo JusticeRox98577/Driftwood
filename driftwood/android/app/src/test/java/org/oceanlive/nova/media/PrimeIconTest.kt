@@ -22,4 +22,11 @@ class PrimeIconTest {
         assertFalse(PrimeIcon.allowed("http://www.primevideo.com/favicon.ico"))
         assertFalse(PrimeIcon.allowed("https://evil.example/icon.png"))
     }
+
+    @Test fun followsRedirectsOnlyWithinAmazon() {
+        assertEquals("https://www.primevideo.com/offers", PrimeIcon.redirect("https://www.primevideo.com/", "/offers"))
+        assertEquals(null, PrimeIcon.redirect("https://www.primevideo.com/", "https://evil.example/icon.png"))
+        assertEquals(null, PrimeIcon.redirect("https://www.primevideo.com/", "http://www.primevideo.com/icon.png"))
+        assertEquals(null, PrimeIcon.redirect("https://www.primevideo.com/", null))
+    }
 }

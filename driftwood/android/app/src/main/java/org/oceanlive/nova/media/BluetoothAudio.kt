@@ -37,7 +37,17 @@ object BluetoothAudio {
     private val _status = MutableStateFlow("")
     val status: StateFlow<String> = _status.asStateFlow()
 
+    /** The browser in use: connected, still connecting, or suspended (Android reconnects that one by itself). */
     private var browser: MediaBrowser? = null
+    private var suspended = false
+    /** Play as soon as the browser that is connecting is ready. */
+    private var wantPlay = false
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private var tries = 0
+    private val retry = Runnable {
+        val c = appContext
+        if (c != null && _source.value == Source.BLUETOOTH && browser == null && connectedTo == null) connect(c, 0, playWhenReady = false)
+    }
     private var connectedTo: ComponentName? = null
     private var btItem: String? = null
     private val tree = StringBuilder()
@@ -50,7 +60,7 @@ object BluetoothAudio {
         appContext = context.applicationContext
         val s = runCatching { Source.valueOf(prefs(context).getString("mediaSource", "APPS")!!) }.getOrDefault(Source.APPS)
         _source.value = s
-        if (s == Source.BLUETOOTH && browser == null) connect(context, 0, playWhenReady = false)
+        if (s == Source.BLUETOOTH && browser == null) { tries = 0; connect(context, 0, playWhenReady = false) }
     }
 
     fun select(context: Context, s: Source) {
@@ -58,14 +68,52 @@ object BluetoothAudio {
         prefs(context).edit().putString("mediaSource", s.name).apply()
         _source.value = s
         if (s == Source.BLUETOOTH) {
-            if (browser?.isConnected == true) play() else connect(context, 0, playWhenReady = true)
+            tries = 0
+            when {
+                browser?.isConnected == true -> play()
+                browser != null && !suspended -> wantPlay = true        // still connecting: one connection is enough
+                else -> { dropBrowser(); connect(context, 0, playWhenReady = true) }
+            }
         } else {
             disconnect()
         }
     }
 
+    private fun dropBrowser() {
+        val b = browser
+        browser = null; suspended = false; wantPlay = false
+        runCatching { b?.disconnect() }
+    }
+
+    /** Pure: how long to wait before looking for the phone again after [tries] tries (null: no more by itself). */
+    fun retryDelayMs(tries: Int): Long? = longArrayOf(5_000, 10_000, 20_000, 30_000, 60_000, 60_000, 60_000, 120_000, 300_000).getOrNull(tries)
+
+    /** Nothing carries Bluetooth audio yet (the phone connects 10-30 s after the car starts): looked for again, less and less often. */
+    private fun retryLater() {
+        main.removeCallbacks(retry)
+        retryDelayMs(tries++)?.let { main.postDelayed(retry, it) }
+    }
+
+    /** The active media sessions changed (Media.kt): the phone's may be among them now. */
+    fun sessionsChanged() {
+        if (_source.value != Source.BLUETOOTH || browser != null || connectedTo != null) return
+        main.removeCallbacks(retry)
+        main.postDelayed(retry, 500)
+    }
+
+    /** The Bluetooth session shown has ended (the phone left, or Bluetooth went off). */
+    fun sessionLost() {
+        dropBrowser()
+        connectedTo = null; btItem = null
+        if (_source.value != Source.BLUETOOTH) return
+        _status.value = "Bluetooth audio disconnected"
+        tries = 0
+        retryLater()
+    }
+
     private fun connect(context: Context, index: Int, playWhenReady: Boolean) {
         val c = context.applicationContext
+        main.removeCallbacks(retry)
         if (index == 0) { tree.setLength(0); tree.append("Browser services: ").append(candidates(c).joinToString { it.flattenToShortString() }.ifEmpty { "none" }).append('\n') }
         val target = candidates(c).getOrNull(index) ?: run { useSession(c, playWhenReady); return }
         _status.value = "Connecting to Bluetooth audio…"
@@ -73,21 +121,32 @@ object BluetoothAudio {
         b = MediaBrowser(c, target, object : MediaBrowser.ConnectionCallback() {
             override fun onConnected() {
                 val br = b ?: return
+                if (browser !== br) { runCatching { br.disconnect() }; return }      // an older one
+                val play = playWhenReady && !suspended || wantPlay
+                suspended = false; wantPlay = false; tries = 0
                 connectedTo = target
                 val controller = MediaController(c, br.sessionToken)
                 Media.pin(c, controller, "Bluetooth")
                 _status.value = "Bluetooth audio connected"
                 tree.append("Connected: ").append(target.flattenToShortString()).append('\n'); btItem = null
-                explore(br, br.root, 0) { if (playWhenReady) play() }
+                explore(br, br.root, 0) { if (play && browser === br) play() }
             }
             override fun onConnectionFailed() {
+                if (browser !== b) return
                 tree.append("Refused: ").append(target.flattenToShortString()).append('\n')
-                browser = null; connect(c, index + 1, playWhenReady)
+                val play = playWhenReady || wantPlay
+                dropBrowser(); connect(c, index + 1, play)
             }
-            override fun onConnectionSuspended() { _status.value = "Bluetooth audio disconnected"; Media.pin(c, null, null); browser = null }
+            override fun onConnectionSuspended() {
+                if (browser !== b) return
+                // The service went away. The binding stays and Android connects this same browser again when it is back.
+                suspended = true; connectedTo = null; btItem = null
+                _status.value = "Bluetooth audio disconnected"
+                Media.pin(c, null, null)
+            }
         }, null)
-        browser = b
-        runCatching { b.connect() }.onFailure { browser = null; connect(c, index + 1, playWhenReady) }
+        browser = b; suspended = false; wantPlay = false
+        runCatching { b.connect() }.onFailure { dropBrowser(); connect(c, index + 1, playWhenReady) }
     }
 
     /**
@@ -99,8 +158,10 @@ object BluetoothAudio {
         if (session == null) {
             _status.value = "Bluetooth audio not found. Is the phone connected to the car?"
             tree.append("No Bluetooth media session either\n")
+            retryLater()
             return
         }
+        tries = 0
         connectedTo = ComponentName(session.packageName, "session")
         Media.pin(c, session, "Bluetooth")
         tree.append("Using the Bluetooth media session\n")
@@ -145,8 +206,9 @@ object BluetoothAudio {
     }
 
     fun disconnect() {
-        runCatching { browser?.disconnect() }
-        browser = null; connectedTo = null; btItem = null
+        main.removeCallbacks(retry)
+        dropBrowser()
+        connectedTo = null; btItem = null
         appContext?.let { Media.pin(it, null, null) }
         _status.value = ""
     }

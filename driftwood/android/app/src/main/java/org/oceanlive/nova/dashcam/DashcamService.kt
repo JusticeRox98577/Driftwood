@@ -29,7 +29,7 @@ class DashcamService : Service() {
     override fun onCreate() {
         super.onCreate()
         // Android 14+ refuses a camera foreground service without the camera permission: stop instead of crashing.
-        if (!runCatching { startInForeground() }.isSuccess) { DashcamSettings.setStatus("Can't run in the background"); stopSelf() }
+        if (!runCatching { startInForeground() }.isSuccess) { failed = true; DashcamSettings.setStatus("Can't run in the background"); stopSelf() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -42,7 +42,7 @@ class DashcamService : Service() {
         val r = recorder ?: DashcamRecorder(this, DashcamStore(this)).also { recorder = it }
         when (intent?.action) {
             ACTION_SAVE -> r.saveRecent()
-            ACTION_RESTART -> { runCatching { startInForeground() }; r.stop(); if (allowed) r.start() }
+            ACTION_RESTART -> { runCatching { startInForeground() }; if (allowed) { r.stop(); r.start() } else r.stop("Waiting for Drive") }
             else -> if (allowed) r.start() else DashcamSettings.setStatus("Waiting for Drive")
         }
         watchGear()
@@ -63,7 +63,7 @@ class DashcamService : Service() {
                 val ok = DashcamPlan.cameraAllowed(gear == org.oceanlive.nova.link.Gear.D, lastReverse, now)
                 if (ok != allowed) {
                     allowed = ok
-                    if (ok) { recorder?.start() } else { recorder?.stop(); DashcamSettings.setStatus("Waiting for Drive") }
+                    if (ok) { recorder?.start() } else recorder?.stop("Waiting for Drive")
                 }
                 kotlinx.coroutines.delay(250)
             }
@@ -73,8 +73,10 @@ class DashcamService : Service() {
     override fun onDestroy() {
         gearWatch?.cancel(); gearWatch = null; scope.cancel()
         recorder?.quit(); recorder = null
+        if (!failed) DashcamSettings.setStatus("Off")
         super.onDestroy()
     }
+    private var failed = false
 
     private fun startInForeground() {
         val nm = getSystemService(NotificationManager::class.java)

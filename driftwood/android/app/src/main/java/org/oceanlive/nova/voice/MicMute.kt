@@ -29,6 +29,8 @@ import android.util.Log
 object MicMute {
     private const val TAG = "NovaMicMute"
     const val POLL_MS = 200L
+    /** Pure: how long to the next look at the mute: often during a command, seldom once "Hey Nova" has listened for a while. */
+    fun pollMs(openForMs: Long): Long = if (openForMs < 20_000L) POLL_MS else 1_000L
     /** Android's audio modes, as constants the tests can use. */
     const val MODE_NORMAL = AudioManager.MODE_NORMAL
     const val MODE_RINGTONE = AudioManager.MODE_RINGTONE
@@ -203,6 +205,9 @@ object MicMute {
      */
     fun guard(c: Context, touch: Boolean = true): Guard = Guard(c.applicationContext, touch).also { it.begin() }
 
+    /** A mute still has to be put back ([restoreDeferred]). */
+    fun restorePending(): Boolean = synchronized(MicMute) { deferred }
+
     /**
      * Puts back a mute that was left off for another app ([Guard.close] with restore false), once that app has
      * stopped recording ([othersRecording] false) and no guard is open. Not if a call is on (the car handles it then)
@@ -245,9 +250,10 @@ object MicMute {
                     if (am == null || !touch) return
                     synchronized(lock) { check(first = true) }
                 }
+                val since = SystemClock.elapsedRealtime()
                 thread = Thread({
                     while (!stop) {
-                        try { Thread.sleep(POLL_MS) } catch (e: InterruptedException) { break }
+                        try { Thread.sleep(pollMs(SystemClock.elapsedRealtime() - since)) } catch (e: InterruptedException) { break }
                         synchronized(lock) { if (!stop) runCatching { check(first = false) } }
                     }
                 }, "nova-mic-unmute").apply { isDaemon = true; start() }

@@ -26,10 +26,22 @@ object AbrpLink {
 
     private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
     fun enabled(c: Context) = prefs(c).getBoolean("abrpOn", false)
-    fun token(c: Context) = prefs(c).getString("abrpToken", "").orEmpty()
-    fun apiKey(c: Context) = prefs(c).getString("abrpKey", "").orEmpty()
+
+    /** The two codes, in a file of their own that Android's backup leaves out (res/xml/backup_rules.xml). Moved there from "nova" once. */
+    @Synchronized private fun codes(c: Context): android.content.SharedPreferences {
+        val own = c.getSharedPreferences("abrp", Context.MODE_PRIVATE)
+        val old = prefs(c)
+        if (old.contains("abrpToken") || old.contains("abrpKey")) {
+            val moved = own.edit().putString("token", old.getString("abrpToken", "")).putString("key", old.getString("abrpKey", "")).commit()
+            if (moved) old.edit().remove("abrpToken").remove("abrpKey").apply()
+        }
+        return own
+    }
+    fun token(c: Context) = codes(c).getString("token", "").orEmpty()
+    fun apiKey(c: Context) = codes(c).getString("key", "").orEmpty()
     fun save(c: Context, on: Boolean, token: String, key: String) {
-        prefs(c).edit().putBoolean("abrpOn", on).putString("abrpToken", token.trim()).putString("abrpKey", key.trim()).apply()
+        prefs(c).edit().putBoolean("abrpOn", on).apply()
+        codes(c).edit().putString("token", token.trim()).putString("key", key.trim()).apply()
         if (on) start(c) else { running = false; generation.incrementAndGet(); worker?.interrupt(); worker = null; status = "Off" }
     }
 

@@ -1,6 +1,7 @@
 # Ocean Live privacy policy
 
-Last updated: 15 December 2026 (new section on Driftwood, the car-screen launcher; Nova is now called Driftwood)
+Last updated: 22 December 2026 (what Driftwood asks other services for: album art, internet radio,
+the Prime Video icon, the speech model; its natural voice and the dashcam)
 
 Ocean Live is an independent app for Fisker Ocean owners, made by Ocean Live LLC, a Washington
 company founded by an Ocean owner, Justice MontgomeryWalkup. Ocean Live LLC is responsible for the
@@ -395,7 +396,8 @@ have their own sections below.
 
 **What stays on the car.** The readings Driftwood gets from the car's own computer (the head unit) and
 from a Bluetooth OBD adapter, your trips and charging history, your places and routes, and what
-Driftwood shows on the driver display stay on the car. They are not sent to Ocean Live.
+Driftwood shows on the driver display stay on the car. They are not sent to Ocean Live, except the words
+of a reply that the natural voice speaks (see below).
 
 **Update checks.** Driftwood asks hardware.oceanlive.org for updates. Each check sends the Driftwood
 version and build number and which update channel it is on. Test builds (0.1.x) also send a one-way
@@ -414,7 +416,16 @@ before they are sent on: to about 1 km for charger, weather and business searche
 routes. The map server logs and stores nothing about you; its abuse counters hold only hashes. A search
 for a business name can also be looked up by Claude (Anthropic) with web search, with the position
 rounded to about 1 km. Karaoke lyrics come from LRCLIB, a free online lyrics library, which Driftwood
-asks for the song that is playing (its title and artist).
+asks for the song that is playing (its title, artist and length).
+
+**Album art, radio and app icons.** When the music that is playing comes without a cover, as it does
+over Bluetooth, Driftwood looks the cover up in Apple's iTunes Search: each new song's title and artist
+go to itunes.apple.com. Internet radio on the Battery dashboard asks radio-browser.info, a free public
+directory, for its station lists and for what you search; the stations' logos and the radio streams come
+straight from the stations' own servers, and some stream without encryption. The first time the Watch or
+Store tab shows the Prime Video tile, Driftwood fetches the tile's icon from primevideo.com (Amazon).
+These services see the car's internet address, as any website does. Nothing about you or the car is sent
+with these requests, and they don't go through Ocean Live.
 
 **Voice copilot (only if you turn it on and sign in).** When you ask the copilot something, the
 recording of what you said is sent to Ocean Live's server and turned into text there (on Cloudflare);
@@ -424,6 +435,18 @@ Cloudflare. The server logs the question text, the follow-ups, which tools were 
 with an ID for the device, the language and the Driftwood version, never the car's position, and
 deletes the log after 90 days or with your account.
 
+**Voice commands, "Hey Nova" and the natural voice.** Voice commands are recognised on the car. The
+speech model for that is downloaded once from alphacephei.com, the makers of Vosk, who see the car's
+internet address. "Hey Nova" is off until you switch it on: Driftwood then listens for that phrase while
+the screen is on, on the car, and sends nothing while it waits. What you say after the phrase is handled
+like a tap on the microphone button: with the copilot on, whatever isn't a clear command is sent to
+Ocean Live as described above, also when Driftwood only thought it heard the phrase. With the copilot on
+and signed in, the natural voice speaks Driftwood's replies: the words of each reply, which can include
+the battery level, the range or the name of a charger, go to Ocean Live's server and are turned into
+speech on Cloudflare. The words aren't logged. Short replies are kept as sound on the server for 30
+days, without your account, and replies are kept as sound on the car for up to 30 days. Switch off
+Natural voice or the copilot and the car speaks by itself.
+
 **Driver profiles (only if you link one to your account).** A driver profile you link to your Ocean
 Live account (look and layout, places and routes, media choices) is saved on the Ocean Live server so
 it follows you to another car and survives a reinstall. Profiles you don't link never leave the car.
@@ -432,13 +455,21 @@ You can remove a profile from your account in Driftwood; deleting your account d
 **A Better Route Planner.** If you enter your own ABRP token in Driftwood, it sends live data to ABRP
 like the phone app does; see [A Better Route Planner](#a-better-route-planner-optional).
 
+**Dashcam (only if you turn it on).** The dashcam records the car's camera while driving, without sound,
+to the car's own storage or a USB stick. The clips are never sent anywhere. The oldest ones are deleted
+as new ones come in; the ones you save stay until you delete them, and the loop can be deleted in
+Settings. Clips in the car's own storage can be read by other apps on the car that you gave access to
+its files.
+
 **Drive check reports (only if you send one).** If you tap Send report in Drive check, Driftwood sends
 a short technical report about how the car's screen is set up (no VIN, location or account data) to
 hardware.oceanlive.org, where only the developer can read it. To have one deleted, email
 justice@oceanlive.org with its ID.
 
 Who processes it: **Cloudflare** runs Ocean Live's servers; the map and data services above receive the
-rounded positions and search words; **Anthropic** receives copilot questions and business searches.
+rounded positions and search words; **Anthropic** receives copilot questions and business searches;
+**LRCLIB** and **Apple** receive the song that is playing; **radio-browser.info** and the radio stations
+receive what you look for and listen to; **Amazon** and **alphacephei.com** are asked for a file each.
 
 ## Mailing list (only if you sign up)
 
@@ -623,6 +654,10 @@ Ocean Live is meant for vehicle owners and is not directed at children.
 
 If this policy changes, the new version will be posted here with a new date.
 
+* 22 December 2026: named the services Driftwood asks for album art (Apple), internet radio
+  (radio-browser.info and the stations), the Prime Video icon (Amazon) and the speech model
+  (alphacephei.com), and the song length LRCLIB gets; described "Hey Nova", the natural voice and
+  the dashcam.
 * 15 December 2026: added the section on Driftwood, the car-screen launcher (update checks, maps,
   chargers and weather, the voice copilot, driver profiles, ABRP and Drive check reports), and added
   Driftwood driver profiles to what deleting your account deletes. Nova is now called Driftwood.

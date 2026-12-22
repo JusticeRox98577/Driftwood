@@ -69,7 +69,33 @@ object VoiceModel {
     fun modelDir(context: Context) = File(dir(context), "model")
     private fun partFile(context: Context) = File(dir(context), "model.zip.part")
 
-    fun isReady(context: Context): Boolean = File(modelDir(context), MARKER).exists()
+    /** The marker and folder last checked, so [isReady] stays cheap. */
+    @Volatile private var checked: Pair<Long, Boolean>? = null
+
+    fun isReady(context: Context): Boolean {
+        val marker = File(modelDir(context), MARKER)
+        val at = marker.lastModified()
+        if (at == 0L) return false
+        checked?.let { (t, ok) -> if (t == at) return ok }
+        return intact(modelDir(context)).also { checked = at to it }
+    }
+
+    /** Whether the installed files are all there: as many bytes as when they were installed (older installs didn't note it). */
+    fun intact(model: File): Boolean = runCatching {
+        val marker = File(model, MARKER)
+        val noted = marker.readText().trim().removePrefix("ok").trim()
+        val now = sizeOf(model) - marker.length()
+        if (noted.isEmpty()) now > 0 else noted.toLongOrNull() == now
+    }.getOrDefault(false)
+
+    /** Notes that the model in [model] is complete ([intact]). */
+    fun mark(model: File) {
+        val size = sizeOf(model)
+        FileOutputStream(File(model, MARKER)).use { it.write("ok $size\n".toByteArray()); it.fd.sync() }
+    }
+
+    /** The model can't be loaded: it counts as not installed, so Settings and the panel offer the download again. */
+    fun broken(context: Context) { File(modelDir(context), MARKER).delete() }
 
     /** Bytes already downloaded towards the next install (to show "resume"). */
     fun partialBytes(context: Context): Long = partFile(context).let { if (it.exists()) it.length() else 0L }
@@ -177,7 +203,7 @@ object VoiceModel {
             val root = findModelRoot(tmp) ?: throw Problem("The download is not a voice model. Try again.")
             target.deleteRecursively()
             if (!root.renameTo(target)) throw Problem("Could not move the voice model into place. Try again.")
-            File(target, MARKER).writeText("ok\n")
+            mark(target)
         } finally { tmp.deleteRecursively() }
     }
 
@@ -205,6 +231,7 @@ object VoiceModel {
                         if (total > maxBytes) throw Problem("The voice model unpacks to far more than expected, so it was not installed.")
                         out.write(buf, 0, n)
                     }
+                    out.fd.sync()                           // a power cut right after must not leave an empty file behind the marker
                 }
             }
         }

@@ -45,4 +45,19 @@ class MicPlanTest {
         assertTrue(MicReport.line(t).contains("timed out"))
         assertFalse(t.live)
     }
+
+    @Test fun readsAWholeChunkWithoutHanging() {
+        var t = 0L
+        val parts = ArrayDeque(listOf(0, 40, 0, 60))
+        assertEquals(100, MicRead.fill(100, { t }, { t += it }) { _, want -> minOf(want, parts.removeFirst()) })
+        // a recorder that has died hands out nothing for ever: an error after a while, never an endless wait
+        t = 0
+        assertTrue(MicRead.fill(100, { t }, { t += it }) { _, _ -> 0 } < 0)
+        assertTrue(t in MicRead.STALL_MS..MicRead.STALL_MS + 100)
+        // what came before a stall or an error is still handed out
+        t = 0
+        var first = true
+        assertEquals(30, MicRead.fill(100, { t }, { t += it }) { _, _ -> if (first) { first = false; 30 } else 0 })
+        assertEquals(-3, MicRead.fill(100, { t }, { t += it }) { _, _ -> -3 })
+    }
 }

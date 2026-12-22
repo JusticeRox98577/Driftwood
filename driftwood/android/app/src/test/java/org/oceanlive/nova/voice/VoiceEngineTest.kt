@@ -235,4 +235,24 @@ class VoiceModelTest {
     @Test(expected = java.io.IOException::class) fun unzipStopsOnZipSlip() {
         VoiceModel.unzip(ByteArrayInputStream(zip("../evil" to "x")), tmp())
     }
+
+    @Test fun aModelCutShortIsNotReady() {
+        val dir = tmp()
+        File(dir, "am").mkdirs()
+        val f = File(dir, "am/final.mdl").apply { writeText("x".repeat(100)) }
+        assertFalse(VoiceModel.intact(dir))                 // never finished
+        VoiceModel.mark(dir)
+        assertTrue(VoiceModel.intact(dir))
+        f.writeText("")                                     // what a power cut can leave behind
+        assertFalse(VoiceModel.intact(dir))
+        // installed by an older version, which noted no size
+        f.writeText("x"); File(dir, ".nova-ok").writeText("ok\n")
+        assertTrue(VoiceModel.intact(dir))
+    }
+
+    @Test fun theModelStaysWhenAnotherAppComesToTheFront() {
+        assertFalse(VoiceEngine.freesModel(20))             // TRIM_MEMORY_UI_HIDDEN
+        assertFalse(VoiceEngine.freesModel(5))
+        for (l in listOf(10, 15, 40, 60, 80)) assertTrue(VoiceEngine.freesModel(l))
+    }
 }

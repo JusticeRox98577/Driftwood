@@ -38,19 +38,24 @@ object BtDevices {
     private var sink: BluetoothProfile? = null
     private var handsFree: BluetoothProfile? = null
     private var receiver: BroadcastReceiver? = null
+    /**
+     * Profiles asked for already. Android keeps such a request: it connects when Bluetooth comes on or the profile's
+     * service comes (back) up, so each is asked for once per process, with one listener.
+     */
+    private val asked = HashSet<Int>()
+    private val listener = object : BluetoothProfile.ServiceListener {
+        override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+            if (profile == A2DP_SINK) sink = proxy else if (profile == HEADSET_CLIENT) handsFree = proxy
+            refresh()
+        }
+        override fun onServiceDisconnected(profile: Int) { if (profile == A2DP_SINK) sink = null else if (profile == HEADSET_CLIENT) handsFree = null }
+    }
 
     fun start(context: Context) {
         val c = context.applicationContext
         val a = adapter ?: run { _status.value = "This car has no Bluetooth adapter for Driftwood."; return }
-        val listener = object : BluetoothProfile.ServiceListener {
-            override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
-                if (profile == A2DP_SINK) sink = proxy else if (profile == HEADSET_CLIENT) handsFree = proxy
-                refresh()
-            }
-            override fun onServiceDisconnected(profile: Int) { if (profile == A2DP_SINK) sink = null else if (profile == HEADSET_CLIENT) handsFree = null }
-        }
-        if (sink == null) runCatching { a.getProfileProxy(c, listener, A2DP_SINK) }
-        if (handsFree == null) runCatching { a.getProfileProxy(c, listener, HEADSET_CLIENT) }
+        for (profile in listOf(A2DP_SINK, HEADSET_CLIENT))
+            if (profile !in asked && runCatching { a.getProfileProxy(c, listener, profile) }.getOrDefault(false)) asked += profile
         if (receiver == null) {
             receiver = object : BroadcastReceiver() {
                 override fun onReceive(ctx: Context, i: Intent) {
@@ -66,7 +71,10 @@ object BtDevices {
                             if (d?.bondState == BluetoothDevice.BOND_BONDED) {
                                 _found.value = _found.value.filter { it.address != d.address }
                                 _status.value = "Paired with ${d.name ?: d.address}"
-                                connect(d.address)
+                                // Only a phone (or another player) takes over the car's audio and calls: an OBD
+                                // adapter, keyboard or gamepad must not disconnect the phone that plays.
+                                if (playsAudio(runCatching { d.bluetoothClass?.majorDeviceClass }.getOrNull(),
+                                        runCatching { d.uuids }.getOrNull().orEmpty().map { it.uuid.toString() })) connect(d.address)
                                 if (pairingDone(pairingSince, System.currentTimeMillis())) {
                                     pairingSince = 0L
                                     org.oceanlive.nova.icc.BackButtonService.showNova("phone paired in Fisker's screen")
@@ -173,6 +181,14 @@ object BtDevices {
 
     /** Pure: whether a new bond finishes a pairing Nova sent the owner to Fisker's screen for (within 10 minutes). */
     fun pairingDone(since: Long, now: Long): Boolean = since > 0 && now - since in 0..10 * 60_000L
+
+    /** Pure: whether a device can play into the car: a phone, or one that offers an A2DP source or a hands-free gateway. */
+    fun playsAudio(majorClass: Int?, uuids: List<String>): Boolean =
+        majorClass == 0x0200 /* BluetoothClass.Device.Major.PHONE */ ||
+            uuids.any { u -> AUDIO_SOURCES.any { u.startsWith(it, ignoreCase = true) } }
+
+    /** Service ids: A2DP source, headset gateway, hands-free gateway. */
+    private val AUDIO_SOURCES = listOf("0000110a-", "00001112-", "0000111f-")
 
     /** Lets phones find the car for 2 minutes (Android asks to confirm). */
     fun makeVisible(context: Context) {

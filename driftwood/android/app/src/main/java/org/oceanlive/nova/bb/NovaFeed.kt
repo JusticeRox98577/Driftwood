@@ -27,6 +27,8 @@ class NovaFeed(private val trip: Trip = Trip()) {
         val linkUp: Boolean = false,
         val signals: Map<String, Double> = emptyMap(),
         val now: Long = System.currentTimeMillis(),
+        /** Settings, "Flip power direction": the battery's power and current are the other way round. */
+        val flipPower: Boolean = false,
     )
 
     /**
@@ -40,18 +42,23 @@ class NovaFeed(private val trip: Trip = Trip()) {
         internal var tripWh = 0.0
         internal var regenWh = 0.0
         internal var moveSecs = 0.0
+        /** Seconds counted, moving or not: the elapsed time goes with the distance and energy, which stand still while no dashboard counts. */
+        internal var secs = 0.0
         internal var tripStartMs = 0L
         internal var lastAt = -1L
     }
 
     /** "Trip reset" on the dashboard. */
     fun resetTrip(now: Long = System.currentTimeMillis()) = synchronized(trip) {
-        trip.tripKm = 0.0; trip.tripWh = 0.0; trip.regenWh = 0.0; trip.moveSecs = 0.0; trip.tripStartMs = now; trip.lastAt = -1L
+        trip.tripKm = 0.0; trip.tripWh = 0.0; trip.regenWh = 0.0; trip.moveSecs = 0.0; trip.secs = 0.0; trip.tripStartMs = now; trip.lastAt = -1L
     }
 
     /** The snapshot the dashboard shows: [pulse] (what the Pulse reader decoded, if anything) with Nova's values filled in. */
     fun merge(pulse: CanSnapshot, pulseLive: Boolean, n: Input): CanSnapshot {
         val obd = if (n.obdLive || (n.obd != null && n.now - n.obdAt < OBD_FRESH_MS)) n.obd else null
+        // speed, power, current and voltage change by the second: only from an adapter that is reading, and only just read
+        val quick = if (n.obdLive && n.now - n.obdAt < OBD_QUICK_MS) n.obd else null
+        val flip = if (n.flipPower) -1.0 else 1.0
         val sig = n.signals
         val v = if (n.linkUp) n.vehicle else null
 
@@ -59,10 +66,11 @@ class NovaFeed(private val trip: Trip = Trip()) {
         val soc = socPct?.let { Math.round(it).toInt().coerceIn(0, 100) }
         val tAvg = obd?.tempAvg ?: sig[CarKeys.HV_TEMP]
         // BatteryBuddy counts battery power and current as positive while DRAWING from the pack; Nova counts them positive INTO the pack
-        val kw = (obd?.powerKw ?: sig[CarKeys.POWER_KW])?.let { -it }
-        val amps = obd?.packA?.let { -it }
+        // (the wrong way round on some cars: the switch in Settings turns both, before the trip and regen are counted from them)
+        val kw = (quick?.powerKw ?: sig[CarKeys.POWER_KW])?.let { -it * flip }
+        val amps = quick?.packA?.let { -it * flip }
         // speed: Nova's supervisor, else the VCU's EFF7 over OBD (confirmed, about 3 % under GPS)
-        val speed = v?.speedKmh ?: obd?.speedKmh
+        val speed = v?.speedKmh ?: quick?.speedKmh
         val gear = when (v?.gear) { Gear.P -> 1; Gear.N -> 2; Gear.R -> 3; Gear.D -> 4; else -> null }
         val ready = v?.ignition
 
@@ -78,9 +86,9 @@ class NovaFeed(private val trip: Trip = Trip()) {
             socUsable = p.socUsable ?: soc,
             // the cells' average charge (BMS 2049, AverageCellSOC) next to the displayed one; likely but unconfirmed (obd/Pids.kt)
             socReal = p.socReal ?: obd?.socAvgCell?.let { Math.round(it).toInt().coerceIn(0, 100) },
-            packVolts = p.packVolts ?: obd?.packVolts,
-            packAmps = p.packAmps ?: amps,
-            packKw = p.packKw ?: kw,
+            packVolts = p.packVolts ?: quick?.packVolts,
+            packAmps = p.packAmps?.let { it * flip } ?: amps,
+            packKw = p.packKw?.let { it * flip } ?: kw,
             volts12 = p.volts12 ?: obd?.aux12v,
             // the range only if believable with this battery % ([RangeCheck]); an estimate is marked so it shows "≈"
             rangeKm = rangeKm,
@@ -94,12 +102,14 @@ class NovaFeed(private val trip: Trip = Trip()) {
             rightInd = p.rightInd || sig[CarKeys.TT_TURN_RIGHT] == 1.0 || sig[CarKeys.TT_HAZARD] == 1.0,
             highBeamOn = p.highBeamOn ?: sig[CarKeys.TT_HIGH_BEAM]?.let { it == 1.0 },
             hold = p.hold ?: sig[CarKeys.TT_AUTO_HOLD]?.let { it == 1.0 },
+            anyDoorOpen = sig[CarKeys.DOOR_OPEN]?.let { it == 1.0 },
             // the trip: the Pulse's own counters while it is reading, otherwise Nova's
             tripKm = if (pulseLive) p.tripKm else tripKm,
             tripKwh = if (pulseLive) p.tripKwh else tripWh / 1000.0,
             regenKwh = if (pulseLive) p.regenKwh else regenWh / 1000.0,
             tripMoveSecs = if (pulseLive) p.tripMoveSecs else moveSecs,
             tripStartMs = if (pulseLive) p.tripStartMs else (if (tripStartMs == 0L) n.now.also { tripStartMs = it } else tripStartMs),
+            tripSecs = if (pulseLive) null else secs,
         ) } }
     }
 
@@ -107,6 +117,7 @@ class NovaFeed(private val trip: Trip = Trip()) {
         val dt = if (lastAt < 0L) 0.0 else (now - lastAt) / 1000.0
         lastAt = now
         if (dt <= 0.0 || dt > 5.0) return@run       // a gap (the tab was hidden): nothing is guessed for it
+        secs += dt
         val moving = (speedKmh ?: 0.0) > 1.0
         if (moving) { tripKm += speedKmh!! * dt / 3600.0; moveSecs += dt }
         if (kw != null) {
@@ -119,6 +130,8 @@ class NovaFeed(private val trip: Trip = Trip()) {
     companion object {
         /** An OBD reading older than this is not shown once the adapter has gone (the car asleep). */
         const val OBD_FRESH_MS = 120_000L
+        /** The same for what changes by the second (speed, power): a round of readings takes a few seconds, the longest about ten. */
+        const val OBD_QUICK_MS = 12_000L
         /** Nova's one trip, for every dashboard in the process (it survives the dashboard being rebuilt). */
         val shared = Trip()
     }

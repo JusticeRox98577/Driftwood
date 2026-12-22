@@ -104,8 +104,11 @@ fun DashcamPanel() {
             "stays small and recording pauses if the car has under ${DashcamSettings.INTERNAL_RESERVE_BYTES / (1024L * 1024 * 1024)} GB " +
             "free. Uninstalling Driftwood deletes them.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
         var savedMb by remember { mutableStateOf(-1L) }
+        var loopMb by remember { mutableStateOf(-1L) }
         var confirmDelete by remember { mutableStateOf(false) }
         androidx.compose.runtime.LaunchedEffect(saved) { savedMb = withContext(Dispatchers.IO) { store.internalSavedBytes() / 1_000_000 } }
+        // Switched off, the loop stays on the car until it is deleted here.
+        androidx.compose.runtime.LaunchedEffect(on, status) { loopMb = if (on) -1L else withContext(Dispatchers.IO) { store.internalLoopBytes() / 1_000_000 } }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (on) OutlinedButton(onClick = { DashcamService.send(context, DashcamService.ACTION_SAVE); note = "" }) { Text("Save last minute") }
             if (savedMb > 0) OutlinedButton(onClick = {
@@ -116,6 +119,13 @@ fun DashcamPanel() {
                     savedMb = withContext(Dispatchers.IO) { store.internalSavedBytes() / 1_000_000 }
                 }
             }) { Text(if (confirmDelete) "Tap to confirm" else "Delete saved ($savedMb MB)") }
+            if (!on && loopMb > 0) OutlinedButton(onClick = {
+                scope.launch {
+                    withContext(Dispatchers.IO) { store.clearInternalLoop() }
+                    loopMb = withContext(Dispatchers.IO) { store.internalLoopBytes() / 1_000_000 }
+                    note = "The loop's clips are deleted. Saved clips are kept."
+                }
+            }) { Text("Delete the loop ($loopMb MB)") }
         }
     } else {
         Text(if (tree == null) "No USB stick chosen" else "USB stick: ${tree?.lastPathSegment ?: ""}",
