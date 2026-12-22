@@ -10,8 +10,8 @@
  *   GET  /api/apps/file?id=<library id>&package=<pkg>   the APK
  *   POST /api/admin/apps?package=&label=&version=       body: the APK (admin session or the release key)
  *   POST /api/admin/apps?package=&label=&version=&url=&size=&sha256=  no body: a link to the maker's own download.
- *                                                       sha256 (optional) is passed on to the car; the car app doesn't
- *                                                       check it yet
+ *                                                       sha256 (optional) is passed on to the car, which then installs
+ *                                                       only a file with that hash
  *   GET  /api/admin/apps/allow                          the approved library IDs (admin session)
  *   POST /api/admin/apps/allow { id, allow?: false }    approve a head unit's library ID, or take that back (admin session)
  */
