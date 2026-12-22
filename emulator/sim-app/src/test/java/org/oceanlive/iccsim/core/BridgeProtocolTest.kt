@@ -150,6 +150,28 @@ class BridgeProtocolTest {
         assertEquals("OK 1", car.cmd("GETI $lockSts"))
     }
 
+    /** A tick that comes in the middle of a reset must not put the old state back. */
+    @Test fun aTickDuringAResetDoesNotUndoIt() {
+        car.cmd("SIM SOC 30"); car.cmd("SIM LOCK 0"); car.cmd("SIM WINDOW fl 100"); car.run(5000)
+        var ticker: Thread? = null
+        car.store.onChange = { _, _, _ ->
+            if (ticker == null) ticker = Thread { car.sim.tick(200) }.also { it.start(); it.join(300) }
+        }
+        assertEquals("OK", car.cmd("SIM RESET"))
+        ticker!!.join(5000)
+        val state = car.cmd("SIM STATE")
+        assertTrue(state, state.contains("soc=60.0") && state.contains("locked=1") && state.contains("fl:0"))
+    }
+
+    @Test fun stateUsesADotInEveryLocale() {
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.GERMANY)
+            car.cmd("SIM SOC 42.5")
+            assertTrue(car.cmd("SIM STATE"), car.cmd("SIM STATE").contains("soc=42.5"))
+        } finally { java.util.Locale.setDefault(before) }
+    }
+
     @Test fun watchSeesAReset() {
         val fan = car.id("FISKER_BUS1_ICC_AIRVOLSET")
         car.cmd("SETI $fan 6")

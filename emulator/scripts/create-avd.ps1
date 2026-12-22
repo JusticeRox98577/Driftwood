@@ -33,19 +33,27 @@ function Find-Tool([string]$tool) {
 $SdkManager = Find-Tool "sdkmanager"
 $AvdManager = Find-Tool "avdmanager"
 
-$Image = "system-images;android-27;$Variant;x86_64"
+# Google publishes the API 27 google_apis image only as 32-bit x86, not x86_64
+$Abi = if ($GoogleApis) { "x86" } else { "x86_64" }
+if ($GoogleApis) { Write-Host "Note: the google_apis image is 32-bit x86 only: an app with x86_64 libraries alone won't install on it." }
+$Image = "system-images;android-27;$Variant;$Abi"
 Write-Host "Installing (if needed): emulator, platform-tools, $Image"
 "y`ny`ny`ny`ny`ny`ny`n" | & $SdkManager --licenses | Out-Null
 & $SdkManager --install "emulator" "platform-tools" $Image
+if ($LASTEXITCODE -ne 0) { throw "sdkmanager couldn't install $Image (see above)." }
 
 $AvdHome = if ($env:ANDROID_AVD_HOME) { $env:ANDROID_AVD_HOME } else { Join-Path $env:USERPROFILE ".android\avd" }
 $AvdDir = Join-Path $AvdHome "$Name.avd"
 if (Test-Path $AvdDir) {
-    if ($Force) { & $AvdManager delete avd -n $Name }
+    if ($Force) {
+        & $AvdManager delete avd -n $Name
+        if ($LASTEXITCODE -ne 0) { throw "avdmanager couldn't delete the old AVD $Name (is the emulator still running?)." }
+    }
     else { Write-Host "AVD $Name already exists (use -Force to make it again)."; exit 0 }
 }
 
 "no" | & $AvdManager create avd -n $Name -k $Image --force
+if ($LASTEXITCODE -ne 0) { throw "avdmanager couldn't create the AVD $Name (see above)." }
 
 $Cfg = Join-Path $AvdDir "config.ini"
 if (-not (Test-Path $Cfg)) { throw "AVD config not found at $Cfg" }

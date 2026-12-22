@@ -5,10 +5,11 @@ Paths below are relative to the repository root.
 
 
 Battery, 12V, trips and fault codes for the Fisker Ocean, read from the car through a
-Bluetooth OBD adapter. No tracking: your car talks to your phone. Version 3.4 has no account;
-from the next version you sign in once (Google or an email code). Data leaves your phone only
-when you sign in or manage your account, ask a question in "Any questions?", or send live data
-to A Better Route Planner if you set that up.
+Bluetooth OBD adapter. No tracking: your car talks to your phone. From version 3.4 you sign
+in once (Google or an email code, on iPhone also Sign in with Apple). Data leaves your phone only
+for the things you use: your account, "Any questions?", planning a trip for the car, a paired
+Driftwood Harbor or Buoy, the opt-in Security Access page, Fisker's fault descriptions, and live
+data to A Better Route Planner if you set that up. [PRIVACY.md](../PRIVACY.md) has the details.
 
 | Folder | What it is |
 | --- | --- |
@@ -22,7 +23,7 @@ to A Better Route Planner if you set that up.
 
 Both phone apps have the same features and decode the car the same way; their unit tests
 share the same expected values. Download the latest Android release from
-[Releases](https://github.com/JusticeRox98577/Fisker-Ocean-Apps/releases). The iPhone app is in a public TestFlight beta: [join it here](https://testflight.apple.com/join/5CEUXxa2). For the Google Play beta, join the [testers group](https://groups.google.com/g/Ocean-Live_Testing), then [opt in on Google Play](https://play.google.com/apps/testing/com.justicemw.oceanlive). Everything is also on [oceanlive.org](https://oceanlive.org).
+[oceanlive.org](https://oceanlive.org/releases). The iPhone app is in a public TestFlight beta: [join it here](https://testflight.apple.com/join/5CEUXxa2). For the Google Play beta, join the [testers group](https://groups.google.com/g/Ocean-Live_Testing), then [opt in on Google Play](https://play.google.com/apps/testing/com.justicemw.oceanlive). Everything is also on [oceanlive.org](https://oceanlive.org).
 
 ## What it does
 
@@ -104,8 +105,9 @@ voltage from OBD pin 16. Module software versions use the standard identificatio
 Fault codes use ReadDTCInformation (`19 02 FF`) on each module. Clearing sends
 ControlDTCSetting off (`85 02`), ClearDiagnosticInformation (`14 FF FF FF`), then
 ControlDTCSetting on (`85 01`); restarting sends ECUReset (`11 03`, or `11 01` for the
-telematics units). Nothing else is ever written to the car, and the app never uses
-security access.
+telematics units). Nothing else is ever written to the car, and none of this uses
+security access. (The separate, opt-in Security Access page does: see
+[SECURITY.md](../SECURITY.md#security-access-add-on-opt-in).)
 
 ## Feedback and contributing
 
@@ -122,8 +124,9 @@ has its own tests; please add or update them with your change.
 
 See [PRIVACY.md](../PRIVACY.md). Short version: no tracking, and your car data stays on your phone
 except questions you ask in "Any questions?" (with your latest readings unless you turn that
-off; logged for research for 90 days) and optional ABRP data. Version 3.4 has no account; from
-the next version you sign in once, and the account holds your email address and a display name.
+off; logged for research for 90 days), optional ABRP data and, on the opt-in Security Access page,
+the VIN. Trips you plan and send to the car are kept on the server for at most 30 days. From version
+3.4 you sign in once, and the account holds your email address and a display name.
 
 ## License
 

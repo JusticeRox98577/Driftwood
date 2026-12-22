@@ -11,6 +11,7 @@
 //   node site/tools/downloads.mjs publish --channel stable|preview --android <apk> --wear <apk> \
 //        --version <x.y.z> --build <n> --commit <sha>    upload a build and switch the channel to it
 //   node site/tools/downloads.mjs publish --channel nova --nova <apk> --version <x.y.z> --build <n> --commit <sha>
+//        a build older than the one the channel offers is refused; --allow-older publishes it anyway
 //   node site/tools/downloads.mjs seed [--base <origin>] [--skip <channel>]
 //                                    copy each channel R2 doesn't have yet from the downloads deployed in
 //                                    public/ the old way; --skip leaves a channel out (the Android workflow
@@ -134,6 +135,7 @@ try {
         commit: { type: "string" },
         base: { type: "string" },
         skip: { type: "string" },
+        "allow-older": { type: "boolean", default: false },
         "dry-run": { type: "boolean", default: false },
       },
     });
@@ -144,6 +146,7 @@ try {
   const [command, ...extra] = positionals;
   if (extra.length) die(`unexpected argument "${extra[0]}"`);
   const dryRun = opt["dry-run"];
+  if (opt["allow-older"] && command !== "publish") die("--allow-older is for publish only");
   const r2 = dryRun ? noR2 : wranglerR2(tmp);
   const tokenNote = () => {
     if (!dryRun && !process.env.CLOUDFLARE_API_TOKEN) console.log("CLOUDFLARE_API_TOKEN is not set: wrangler will use its own login, if any.");
@@ -166,6 +169,7 @@ try {
       version: opt.version,
       build: opt.build,
       commit: opt.commit,
+      allowOlder: opt["allow-older"],
       dryRun,
       warn,
     });

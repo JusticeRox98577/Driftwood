@@ -24,7 +24,9 @@ if(FILE_SUFFIX STREQUAL "light")
   target_include_directories(app PRIVATE ${NOVA_FW}/lib/lightres/include)
   # Owner-only DEV TX build (light_tx.conf, docs/light-tx-dev.md): signed CAN transmit on channels 1-3
   # of the owner's own test board. Nothing of it is compiled without CONFIG_OL_LIGHT_TX.
-  if(CONFIG_OL_LIGHT_TX AND NOT CONFIG_OL_LIGHT_TX_PUBKEY MATCHES "^[0-9a-fA-F]{64}$")
+  # (CMake regular expressions have no {64}, so the length is checked by itself)
+  string(LENGTH "${CONFIG_OL_LIGHT_TX_PUBKEY}" light_tx_pubkey_len)
+  if(CONFIG_OL_LIGHT_TX AND NOT (light_tx_pubkey_len EQUAL 64 AND CONFIG_OL_LIGHT_TX_PUBKEY MATCHES "^[0-9a-fA-F]+$"))
     message(FATAL_ERROR "OL_LIGHT_TX needs OL_LIGHT_TX_PUBKEY (64 hex chars): see docs/light-tx-dev.md, "
                         "e.g. a local fw/nrf/light_tx_key.conf (never committed) listed last in EXTRA_CONF_FILE")
   endif()

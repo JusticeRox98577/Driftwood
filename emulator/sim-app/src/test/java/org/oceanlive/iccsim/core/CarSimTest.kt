@@ -83,6 +83,22 @@ class CarSimTest {
         assertEquals("90", car.value("FISKER_BUS1_TBOX_SETCHRGENDSOC"))
     }
 
+    @Test fun airflowSetsBothSidesWithoutTheMarker() {
+        assertEquals("1", car.value("FISKER_BUS1_ECC_DRVRAIROUTLMOD"))
+        car.cmd("SETI ${car.id("FISKER_BUS1_ICC_DRVRBLOWMODREQ")} 3")
+        assertEquals("3", car.value("FISKER_BUS1_ECC_DRVRAIROUTLMOD"))
+        assertEquals("3", car.value("FISKER_BUS1_ECC_PASSAIROUTLMOD"))
+    }
+
+    @Test fun ambientLightingIsReportedByTheOverheadConsole() {
+        val bri = car.id("FISKER_BUS1_ICC_SETATMLAMPBRI")
+        assertEquals("OK", car.cmd("SETI $bri 4"))
+        assertEquals("OK", car.cmd("SETI ${car.id("FISKER_BUS1_ICC_ATMLAMPOPENCMD")} 1"))
+        assertEquals("1", car.value("FISKER_BUS1_OHC_FCTCRTSTS"))
+        assertEquals("4", car.value("FISKER_BUS1_OHC_CRTBRI"))
+        assertTrue(car.cmd("GETI $bri").startsWith("ERR "))         // write-only on the car
+    }
+
     // ---- windows ----
 
     @Test fun windowsMoveOverTimeOnTheirScales() {
@@ -103,6 +119,17 @@ class CarSimTest {
         car.cmd("SIM WINDOW ql 100")
         car.run(5000)
         assertEquals("0.0", car.value("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO"))     // fully down
+    }
+
+    @Test fun everyWindowReportsOpenAndClosed() {
+        for (w in CarSim.Window.entries) {
+            val sts = TestCar.bundled.roles.getValue("window.${w.key}.sts")
+            assertEquals("$w", "0", car.value(sts))
+            car.sim.setWindow(w, 100.0)
+            assertEquals(100.0, car.sim.windowTargetPct(w), 0.0)
+            car.run(5000)
+            assertEquals("$w", "1", car.value(sts))
+        }
     }
 
     @Test fun windowRequestsAreIgnoredLikeTheRealCarUnlessBodyRequestsAct() {
@@ -161,7 +188,17 @@ class CarSimTest {
         assertTrue(car.sim.plugged)
         car.run(60_000)
         assertTrue(car.sim.soc > afterDrive)
+        assertEquals("2", car.value("FISKER_BUS2_VCU_CHRGGUNSTRT"))     // the car's codes: 2 cable in, 1 not
+        car.sim.setPlugged(false)
         assertEquals("1", car.value("FISKER_BUS2_VCU_CHRGGUNSTRT"))
+    }
+
+    @Test fun gearCodesAreTheCars() {
+        for ((g, code) in listOf(CarSim.Gear.P to "1", CarSim.Gear.N to "2", CarSim.Gear.R to "3", CarSim.Gear.D to "4")) {
+            car.sim.setGear(g)
+            assertEquals(g.name, code, car.value("FISKER_BUS1_VCU_GEARSIG"))
+        }
+        assertEquals(TestCar.bundled.sim.gearCodes, SimParams().gearCodes)
     }
 
     @Test fun chargingStopsAtTheLimit() {

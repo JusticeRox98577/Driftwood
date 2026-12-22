@@ -8,6 +8,8 @@ Inputs (all plain data):
   --live-data  Driftwood's LiveData.kt (optional): units and labels, taken only from readings
                marked CONFIRMED or GUESS (tests on a car and this project's own analysis)
   --out        where to write the JSON
+  --allow-missing  a list of your own may lack some names this script knows; without this, a name that isn't in the
+               list is an error (it may be a typing mistake, and its role or pairing would silently be left out)
 
 The catalog says, for every property: id, hex, name, type, area, category, direction, access
 (read / write / read_write), whether a read is refused (write-only commands), a default value,
@@ -37,6 +39,9 @@ COMMAND_WORDS = re.compile(r"(CTRL|CMD|REQ|BTN|_REQ\d*|PULSE|TRIG)$")
 
 # Settings that are re-sent by the head unit (…SYNC) behave like settings: readable.
 
+# Write-only on the car although their names look like settings.
+WRITE_ONLY = {"FISKER_BUS1_ICC_SETATMLAMPBRI"}
+
 ECU_NAME = re.compile(r"^(FISKER_BUS[12])_([A-Z0-9]+?)_(.+)$")
 
 # ---- hand-made pairings: request -> status ---------------------------------------------
@@ -58,8 +63,13 @@ MANUAL_FEEDBACK = {
     "FISKER_BUS1_ICC_LEFRNTWINCTRL": ["FISKER_BUS1_BCM_LEFRNTWINSTS", "FISKER_BUS2_BCM_AP_FL_LEFRNTWINPOSNINFO"],
     "FISKER_BUS1_ICC_RIFRNTWINCTRL": ["FISKER_BUS1_BCM_RIFRNTWINSTS", "FISKER_BUS2_BCM_AP_FL_RIFRNTWINPOSNINFO"],
     "FISKER_BUS1_ICC_LEREWINCTRL": ["FISKER_BUS1_BCM_LEREWINSTS", "FISKER_BUS2_BCM_AP_FL_LEREWINPOSNINFO"],
-    "FISKER_BUS1_ICC_RIREWINCTRL": ["FISKER_BUS1_BCM_RIREWINSTS", "FISKER_BUS2_BCM_AP_FL_RIREWINPOSNINFO"],
+    "FISKER_BUS1_ICC_RIREWINCTRL": ["FISKER_BUS1_BCM_RIREWINST", "FISKER_BUS2_BCM_AP_FL_RIREWINPOSNINFO"],
     "FISKER_BUS1_ICC_CENTRLOCKCTRL": ["FISKER_BUS1_BCM_CENLOCKSWTSTS", "FISKER_BUS1_BCM_FRNTDRDOORLOCKSTS"],
+    # confirmed in a car: this one alone moves both sides
+    "FISKER_BUS1_ICC_DRVRBLOWMODREQ": ["FISKER_BUS1_ECC_DRVRAIROUTLMOD", "FISKER_BUS1_ECC_PASSAIROUTLMOD"],
+    # confirmed in a car: the overhead console reports the ambient lighting
+    "FISKER_BUS1_ICC_SETATMLAMPBRI": ["FISKER_BUS1_OHC_CRTBRI"],
+    "FISKER_BUS1_ICC_ATMLAMPOPENCMD": ["FISKER_BUS1_OHC_FCTCRTSTS"],
     "FISKER_BUS1_ICC_SETCHRGENDSOC": ["FISKER_BUS1_TBOX_SETCHRGENDSOC", "FISKER_BUS2_VCU_VEHCRTCHRGENDSOC"],
 }
 
@@ -123,7 +133,7 @@ ROLES = {
     "window.fl.sts": "FISKER_BUS1_BCM_LEFRNTWINSTS",
     "window.fr.sts": "FISKER_BUS1_BCM_RIFRNTWINSTS",
     "window.rl.sts": "FISKER_BUS1_BCM_LEREWINSTS",
-    "window.rr.sts": "FISKER_BUS1_BCM_RIREWINSTS",
+    "window.rr.sts": "FISKER_BUS1_BCM_RIREWINST",      # no last S in this one name
     "window.ql.sts": "FISKER_BUS2_BCM_AP_TL_LEREWINSTS",
     "window.qr.sts": "FISKER_BUS2_BCM_AP_TL_RIREWINSTS",
     "window.tailgate.sts": "FISKER_BUS2_BCM_AP_RW_WINSTS",
@@ -155,8 +165,8 @@ SIM = {
     "bodyRequestsAct": False,
     "seatHeatStatusCodes": [4, 3, 2, 1],
     "seatHeatStatusCodesNote": "guess: request level 0..3 -> status code (4 off, 3 low, 2 mid, 1 high)",
-    "gearCodes": {"P": 1, "R": 2, "N": 3, "D": 4},
-    "gearCodesNote": "guess: the gear signal's real codes are not known",
+    "gearCodes": {"P": 1, "N": 2, "R": 3, "D": 4},
+    "gearCodesNote": "confirmed in a car (it also has 5 = E and 6 = S, which this simulator doesn't use)",
     "windowRequestCodes": {"stop": 0, "down": 1, "up": 2},
     "windowRequestCodesNote": "guess: on the real car these requests are accepted but nothing moves",
     "lockRequestCodes": {"lock": 1, "unlock": 2},
@@ -191,6 +201,7 @@ DEFAULTS = {
     "FISKER_BUS2_BMS_BAT_HVMEASURE_V_PACK": 380.0,
     "FISKER_BUS2_VCU_DRVGMILG": 286,
     "FISKER_BUS2_VCU_DRVRNGVLD": 1,
+    "FISKER_BUS2_VCU_CHRGGUNSTRT": 1,          # 2 = cable in, 1 = not
     "FISKER_BUS2_VCU_VEHCRTCHRGENDSOC": 80,
     "FISKER_BUS1_TBOX_SETCHRGENDSOC": 80,
     "FISKER_BUS1_ECC_OUTDT": 12.0,
@@ -203,6 +214,8 @@ DEFAULTS = {
     "FISKER_BUS1_ICC_AIRVOLSET": 2,
     "FISKER_BUS1_ECC_ICCSYSSWTCMDFB": 1,
     "FISKER_BUS1_ECC_AUTOSTS": 1,
+    "FISKER_BUS1_ECC_DRVRAIROUTLMOD": 1,       # face
+    "FISKER_BUS1_ECC_PASSAIROUTLMOD": 1,
     "FISKER_BUS1_DSMC_DRVRSEATHEATGSTS": 4,
     "FISKER_BUS1_PSM_PASSSEATHEATGSTS": 4,
     "FISKER_BUS1_VCU_BATTVOLT": 12.6,
@@ -276,6 +289,7 @@ def main():
     ap.add_argument("--vhal-props")
     ap.add_argument("--live-data")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--allow-missing", action="store_true")
     a = ap.parse_args()
 
     rows = list(csv.DictReader(open(a.csv, encoding="utf-8")))
@@ -299,7 +313,7 @@ def main():
             print("warning: %s: hex %s does not match id %d" % (name, r["id_hex"], pid), file=sys.stderr)
         direction = DIRECTIONS.get(r["direction"], "hal")
         if direction == "request":
-            access = "write" if COMMAND_WORDS.search(name) else "read_write"
+            access = "write" if COMMAND_WORDS.search(name) or name in WRITE_ONLY else "read_write"
         elif direction == "hal":
             access = "read_write" if "_SET_" in name else "read"
         else:
@@ -332,7 +346,9 @@ def main():
                 p["default"] = 1 if name.endswith("VLD") else 0
         props.append(p)
 
-    missing = sorted({n for n in list(ROLES.values()) + [x for v in MANUAL_FEEDBACK.values() for x in v] + list(MANUAL_FEEDBACK)} - names)
+    missing = sorted({n for n in list(ROLES.values()) + [x for v in MANUAL_FEEDBACK.values() for x in v] + list(MANUAL_FEEDBACK) + list(WRITE_ONLY)} - names)
+    if missing and not a.allow_missing:
+        sys.exit("role/pairing names that are not in this property list (nothing written): " + ", ".join(missing))
     roles = {k: v for k, v in ROLES.items() if v in names}
     out = {
         "format": 1,

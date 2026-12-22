@@ -18,6 +18,7 @@ The result is android/app/src/main/assets/help/nova_help.json, which ui/HelpCont
 whenever the guide or the extra file changes, and commit both:
 
   python3 tools/help/make_help.py [path/to/driftwood-guide.html]
+  python3 tools/help/make_help.py --check      (writes nothing; fails when the committed JSON is not what this makes)
 
 Only the standard library is used.
 """
@@ -317,7 +318,10 @@ def default_guide():
 
 
 def main():
-    guide = sys.argv[1] if len(sys.argv) > 1 else default_guide()
+    args = sys.argv[1:]
+    check = "--check" in args
+    args = [a for a in args if a != "--check"]
+    guide = args[0] if args else default_guide()
     with open(guide, encoding="utf-8") as f:
         sections = parse(f.read())
     with open(EXTRA, encoding="utf-8") as f:
@@ -329,10 +333,17 @@ def main():
         "source": "oceanlive.org/driftwood-guide, with tools/help/nova-help-extra.json",
         "sections": sections,
     }
+    text = json.dumps(doc, ensure_ascii=False, indent=1) + "\n"
+    if check:
+        with open(OUT, encoding="utf-8") as f:
+            if f.read() != text:
+                sys.exit(f"make_help: {os.path.relpath(OUT, REPO)} is not what this script makes from the guide and "
+                         "nova-help-extra.json. Put hand edits in one of those two, then run it without --check.")
+        print("make_help: up to date")
+        return
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
-        json.dump(doc, f, ensure_ascii=False, indent=1)
-        f.write("\n")
+        f.write(text)
     n = sum(len(s["entries"]) for s in sections)
     print(f"make_help: {len(sections)} sections, {n} entries -> {os.path.relpath(OUT, REPO)}")
 
