@@ -87,6 +87,8 @@ object PoliteHttp {
             conn.setRequestProperty("Referer", "https://hardware.oceanlive.org")
             conn.setRequestProperty("Accept", "application/json")
             for ((k, v) in headers) conn.setRequestProperty(k, v)
+            // Android would send an API key on to whatever host a redirect names: a 3xx is a failure then
+            if (headers.keys.any { it.equals("X-API-Key", ignoreCase = true) }) conn.instanceFollowRedirects = false
             if (body != null) {
                 conn.requestMethod = "POST"
                 conn.doOutput = true

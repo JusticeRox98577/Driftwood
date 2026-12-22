@@ -108,9 +108,9 @@ fun ChargersScreen(modifier: Modifier = Modifier) {
         if (list.size > shown) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) { Toggle("Show more", false) { shown += PAGE } }
         }
-        if (!st.live) Text("Live charger status: add an Open Charge Map key in Settings, Chargers.",
+        if (!st.live) Text(if (st.ocm) "Live charger status isn't available right now." else "Live charger status: add an Open Charge Map key in Settings, Chargers.",
             color = NovaColors.Dim, fontFamily = Body, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 16.dp))
-        Text("Charger data © OpenStreetMap contributors" + (if (st.live) ", Open Charge Map" else ""),
+        Text("Charger data © OpenStreetMap contributors" + (if (st.ocm) ", Open Charge Map" else ""),
             color = NovaColors.Dim, fontFamily = Body, fontSize = NovaType.Caption, modifier = Modifier.padding(top = 16.dp))
     }
 }
@@ -138,7 +138,8 @@ private fun StatusLine(st: ChargersState) {
         st.status == ChargersState.Status.ERROR -> "Offline, and no saved chargers for this area yet."
         st.offline -> "Offline - showing saved results" + (st.savedAt?.let { " from ${ChargerText.age(it, System.currentTimeMillis())}" } ?: "")
         st.status == ChargersState.Status.READY ->
-            "${st.items.size} within ${st.radiusKm.roundToInt()} km" + (st.savedAt?.let { " · updated ${ChargerText.age(it, System.currentTimeMillis())}" } ?: "")
+            (if (st.partial) "${st.items.size} found; some beyond ${st.radiusKm.roundToInt()} km are missing"
+             else "${st.items.size} within ${st.radiusKm.roundToInt()} km") + (st.savedAt?.let { " · updated ${ChargerText.age(it, System.currentTimeMillis())}" } ?: "")
         else -> ""
     }
     val bad = st.status == ChargersState.Status.NO_LOCATION || st.status == ChargersState.Status.ERROR || st.offline

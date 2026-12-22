@@ -16,6 +16,8 @@ import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.car.V12Health
 import org.oceanlive.nova.charge.Chargers
 import org.oceanlive.nova.charge.ChargersState
+import org.oceanlive.nova.charge.Geo
+import org.oceanlive.nova.charge.LatLon
 import org.oceanlive.nova.charge.NearCharger
 import org.oceanlive.nova.cluster.Units
 import org.oceanlive.nova.media.Media
@@ -87,7 +89,9 @@ object VoiceReplies {
         else -> "I'm looking for chargers. Ask again in a moment."
     }
 
-    fun noFastChargers() = "There are no fast chargers nearby. Say \"find a charger\" to see all of them."
+    fun noFastChargers() = "There's no fast charger nearby that fits the car. Say \"find a charger\" to see all of them."
+
+    fun noChargers() = "I didn't find a charger nearby that fits the car. The charger map shows all of them."
 
     fun battery(soc: Double?, charging: Boolean): String =
         if (soc == null) "I don't have the battery level right now."
@@ -589,10 +593,18 @@ object VoiceActions {
             openTab(context, Tab.CHARGE, dcFast = fast)
             return VoiceReplies.chargersNotReady(st.status)
         }
-        val pick = (if (fast) st.items.filter { it.charger.dcFast } else st.items).firstOrNull()
+        // The list stays from when it was loaded: from somewhere else (or yesterday) its "nearest" isn't, so load it again.
+        val at = org.oceanlive.nova.nav.LiveMap.location.value?.let { LatLon(it.latitude, it.longitude) } ?: st.here
+        if (at != null && st.outdated(at, System.currentTimeMillis())) {
+            Chargers.refresh(context)
+            openTab(context, Tab.CHARGE, dcFast = fast)
+            return VoiceReplies.chargersNotReady(if (st.status == ChargersState.Status.READY) ChargersState.Status.LOADING else st.status)
+        }
+        val near = if (at != null) Geo.sortByDistance(st.items.map { it.charger }, at) else st.items
+        val pick = near.firstOrNull { it.charger.fits(fast) }
         if (pick == null) {
             openTab(context, Tab.CHARGE, dcFast = false)
-            return VoiceReplies.noFastChargers()
+            return if (fast) VoiceReplies.noFastChargers() else VoiceReplies.noChargers()
         }
         val geo = Intent(Intent.ACTION_VIEW, Uri.parse(ChargerText.geoUri(pick.charger)))
         val maps = context.packageManager.resolveActivity(geo, 0)?.activityInfo?.packageName
