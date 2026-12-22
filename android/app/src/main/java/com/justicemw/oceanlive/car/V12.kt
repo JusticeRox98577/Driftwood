@@ -267,12 +267,14 @@ data class V12Stats(
     }
 }
 
+/** How much time one bucket of [thinForGraph] covers. */
+fun graphBucketMs(from: Long, to: Long, maxPoints: Int = 600): Long = ((to - from) / (maxPoints / 2).coerceAtLeast(1)).coerceAtLeast(1)
+
 /** For the graph: at most about [maxPoints] readings, keeping each bucket's lowest and highest. */
 fun thinForGraph(samples: List<V12Sample>, from: Long, to: Long, maxPoints: Int = 600): List<V12Sample> {
     val range = samples.filter { it.time in from..to }
     if (range.size <= maxPoints) return range
-    val buckets = (maxPoints / 2).coerceAtLeast(1)
-    val width = ((to - from) / buckets).coerceAtLeast(1)
+    val width = graphBucketMs(from, to, maxPoints)
     val out = mutableListOf<V12Sample>()
     range.groupBy { (it.time - from) / width }.toSortedMap().values.forEach { group ->
         val lo = group.minBy { it.volts }

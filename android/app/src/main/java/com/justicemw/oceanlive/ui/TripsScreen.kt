@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -104,14 +105,23 @@ fun TripsScreen(history: List<HistoryEntry>, settings: Settings, onExport: () ->
     }
     var lastDay = ""
     val dayFmt = SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEMMMd"), Locale.getDefault())
+    // The rows aren't lazy (the whole tab scrolls), so a long history starts with the newest ones only.
+    var showAll by remember(filter) { mutableStateOf(false) }
+    val newest = list.take(MAX_ROWS)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        list.take(200).forEach { e ->
+        (if (showAll) newest else newest.take(ROWS_SHOWN)).forEach { e ->
             val day = dayFmt.format(Date(e.start))
             if (day != lastDay) {
                 lastDay = day
                 Text(day, color = Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
             }
-            EntryRow(e, settings, onDelete)
+            // Keyed, so an opened row stays with its entry when another one is added or deleted.
+            key(e.start, e.kind) { EntryRow(e, settings, onDelete) }
+        }
+        if (newest.size > ROWS_SHOWN) {
+            TextButton(onClick = { showAll = !showAll }) {
+                Text(if (showAll) stringResource(R.string.show_fewer) else stringResource(R.string.show_all, newest.size), color = Aqua, fontSize = 13.sp)
+            }
         }
     }
 
@@ -132,6 +142,9 @@ fun TripsScreen(history: List<HistoryEntry>, settings: Settings, onExport: () ->
         )
     }
 }
+
+private const val ROWS_SHOWN = 25
+private const val MAX_ROWS = 200
 
 @Composable
 private fun RegenTile(totals: Pair<Double, Double>, modifier: Modifier) {

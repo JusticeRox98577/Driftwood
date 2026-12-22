@@ -13,6 +13,7 @@ import com.justicemw.oceanlive.car.V12Stats
 import com.justicemw.oceanlive.car.V12Watch
 import com.justicemw.oceanlive.car.WakeDetector
 import com.justicemw.oceanlive.car.thinForGraph
+import com.justicemw.oceanlive.ui.V12Chart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -236,6 +237,32 @@ class V12Test {
         assertTrue(pts.any { it.volts == 11.9 })
         assertTrue(pts.any { it.resting })
         assertEquals(pts.sortedBy { it.time }, pts)
+    }
+
+    @Test fun longRangesKeepTheLineAndTheAsleepDots() {
+        // One hour of driving a day, read every minute; checked every 30 minutes the rest of the time.
+        val day = 24 * hour
+        val end = t0 + 90 * day
+        val all = (0 until 90L).flatMap { d ->
+            val start = t0 + d * day
+            (0 until 60L).map { s(start + it * min, 13.5 + (it % 5) * 0.01, V12Mode.Driving) } +
+                (3L until 48L).map { s(start + it * 30 * min, 12.6 + (it % 9) * 0.01, V12Mode.Asleep) }
+        }
+        for (days in listOf(7, 30, 90)) {
+            val from = end - days * day
+            val pts = thinForGraph(all, from, end)
+            val joined = pts.zipWithNext().sumOf { (a, b) ->
+                val gap = b.time - a.time
+                val asleep = a.mode == V12Mode.Asleep && b.mode == V12Mode.Asleep
+                if (gap <= V12Chart.joinGapMs(asleep, from, end)) gap else 0L
+            }
+            assertTrue("$days days: ${joined * 100 / (end - from)}% of the line", joined > (end - from) * 9 / 10)
+            assertTrue("$days days: asleep dots", V12Chart.asleepDots(pts).size in 100..400)
+        }
+        // A real gap still shows.
+        assertTrue(V12Chart.joinGapMs(asleep = false, end - 90 * day, end) < day)
+        assertEquals(15 * min, V12Chart.joinGapMs(asleep = false, end - day, end))
+        assertEquals(70 * min, V12Chart.joinGapMs(asleep = true, end - 7 * day, end))
     }
 
     // ── Watching while the car sleeps ─────────────────────────
