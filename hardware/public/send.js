@@ -68,8 +68,14 @@ async function api(url, opts) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Gives up an upload, so it no longer counts towards the day's limit. True once the server has heard. */
+const giveUp = (q) => fetch(`/api/send/abort?${q}`, { method: "POST", signal: AbortSignal.timeout ? AbortSignal.timeout(10_000) : undefined })
+  .then((res) => res.ok, () => false);
+
 async function sendOne(x, from, note) {
   const f = x.file;
+  // an earlier try the server hasn't heard the end of (the connection was gone): first that, or this file counts twice today
+  if (x.open && (await giveUp(x.open))) x.open = "";
   const start = await api("/api/send/start", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: f.name, size: f.size, from, note }),
@@ -144,7 +150,7 @@ async function sendOne(x, from, note) {
   } catch (err) {
     stopped = true;
     for (const xhr of active) xhr.abort();
-    fetch(`/api/send/abort?${q}`, { method: "POST" }).catch(() => {});
+    if (!(await giveUp(q))) x.open = q;
     throw err;
   }
 }

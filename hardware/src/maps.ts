@@ -1399,6 +1399,8 @@ async function smartSearch(env: Env, ctx: ExecutionContext, req: Request, q: str
       return { results: backup, note: "", smart: false, ...(unavailable ? { unavailable } : {}) };
     };
     if (backup.some((r) => isTownHit(q, r))) return plain();
+    // a house number and a street without a street word ("1200 Broadway"), found near the car: that is the answer
+    if (/^\d/.test(q) && backup.some((r) => !r.far && atHouseNumber(q, r))) return plain();
     // the gateway's own cap on smart searches per car per day (ask-proxy has its own, per account and network)
     const { day, toMidnight } = dayInfo(now);
     const over = await bumpCapped(env.DB, [{ key: `maps:d:a:${accountKey}:places:${day}`, windowMs: toMidnight, cap: n(env.MAPS_PLACES_DAILY, 60) }], now);
@@ -1827,7 +1829,8 @@ async function valhalla(env: Env, path: string, body: unknown, deadline: Deadlin
     const data = await res.json().catch(() => null);
     return { status: res.status, data };
   } catch (e) {
-    noteDown(root, e, gaveMs);
+    // only the route itself says whether the server is up: speed limits and heights are extras, given less time
+    if (path === "/route") noteDown(root, e, gaveMs);
     throw e;
   }
 }

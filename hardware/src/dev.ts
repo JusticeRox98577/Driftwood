@@ -23,9 +23,10 @@ import { bumpCapped, json } from "./util";
 const eddsa = twistedEdwards({ ...ed25519.CURVE, hash: (m: Uint8Array | string) => blake2b(m, { dkLen: 64 }) });
 
 const DAY_MS = 86400000;
-/** Leases that move a certificate forward, a day. Its HELLO isn't signed, so nothing stops someone from counting
- * starts that never happened; this keeps that from buying weeks of leases in minutes. */
-const RENEWALS_PER_DAY = 2;
+/** Developer starts a certificate's leases may add in a day (two whole leases, when that is more). Its HELLO isn't signed,
+ * so nothing stops someone from counting starts that never happened; this keeps that from buying weeks of leases in
+ * minutes. Every boot of developer firmware is a start, so it has to fit a long day of flashing. */
+const STARTS_PER_DAY = 200;
 
 const CERT_MAGIC = 0x4344564e;
 const TOKEN_MAGIC = 0x544c564e;
@@ -133,16 +134,17 @@ export async function checkin(env: Env, body: Record<string, unknown>, now: numb
       const possible = !cert.issued_until || h.devStarts <= cert.issued_until;
       // renew when half the lease is used (or it ran out)
       const left = (until: number) => (until > h.devStarts ? until - h.devStarts : 0);
+      const until = h.devStarts + cert.lease;
       let kind = "";
       if (possible && left(h.leaseUntil) * 2 <= cert.lease) {
         if (cert.issued_until > h.leaseUntil && left(cert.issued_until) * 2 > cert.lease) {
           // the last lease never got there (its answer was lost): the same one again
           tokens.push(makeToken(seed, TOKEN_RENEW, cert.serial, uid, cert.issued_until, issued));
           kind = "again";
-        } else if ((await bumpCapped(env.DB, [{ key: `dev-lease:${cert.serial}`, windowMs: DAY_MS, cap: RENEWALS_PER_DAY }], now)) >= 0) {
+        } else if ((await bumpCapped(env.DB, [{ key: `dev-lease:${cert.serial}`, windowMs: DAY_MS, cap: Math.max(STARTS_PER_DAY, 2 * cert.lease),
+          by: cert.issued_until ? until - cert.issued_until : cert.lease }], now)) >= 0) {
           kind = "held";
         } else {
-          const until = h.devStarts + cert.lease;
           await env.DB.prepare("UPDATE dev_certs SET issued_until = MAX(issued_until, ?2) WHERE serial = ?1").bind(cert.serial, until).run();
           tokens.push(makeToken(seed, TOKEN_RENEW, cert.serial, uid, until, issued));
           kind = "renew";

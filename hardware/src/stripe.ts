@@ -26,8 +26,9 @@ export function form(params: Record<string, unknown>, prefix = "", out = new URL
   return out;
 }
 
-/** code: Stripe's error code, when it gave one. unreachable: no answer came, so the request may or may not have been
- * carried out; only then does sending it again with the same idempotency key make sense. */
+/** code: Stripe's error code, when it gave one. unreachable: the request may or may not have been carried out, because no
+ * answer came, Stripe answered 5xx (it can have done it all the same) or the same request is still running (409). It must
+ * only ever be sent again with the same idempotency key: with a new one, a refund could go out twice. */
 export type StripeResult = { ok: true; data: Record<string, any> } | { ok: false; error: string; status: number; code?: string; unreachable?: true };
 
 const TIMEOUT_MS = 15_000;
@@ -50,7 +51,8 @@ async function call(env: Env, method: "GET" | "POST", path: string, params: Reco
       return { ok: true, data };
     }
     console.error("stripe error", res.status, data?.error?.type, data?.error?.code, data?.error?.message);
-    return { ok: false, error: data?.error?.message || `Stripe answered ${res.status}.`, status: res.status, code: String(data?.error?.code ?? "") };
+    return { ok: false, error: data?.error?.message || `Stripe answered ${res.status}.`, status: res.status, code: String(data?.error?.code ?? ""),
+      ...(res.status >= 500 || res.status === 409 ? { unreachable: true as const } : {}) };
   } catch (e) {
     console.error("stripe unreachable", e instanceof Error ? e.message : e);
     return { ok: false, error: "Couldn't reach the payment provider. Please try again in a minute.", status: 502, unreachable: true };
@@ -109,7 +111,7 @@ export async function expire(env: Env, id: string): Promise<StripeResult> {
 /**
  * Refunds a payment (all of it, or `amount` cents). The key stops a double-click refunding twice. `tries`: how often
  * Stripe has refused this refund before. Stripe answers a repeated key with what it said the first time, so each
- * refusal gets a new key; after no answer at all the count stays, and the same key is sent again.
+ * refusal gets a new key; when it isn't known what came of it (unreachable), the count stays and the same key is sent again.
  */
 export async function refund(env: Env, paymentIntent: string, amount: number | null, key: string, tries = 0): Promise<StripeResult> {
   return call(env, "POST", "refunds", { payment_intent: paymentIntent, ...(amount ? { amount } : {}) }, tries > 0 ? `${key}-r${tries}` : key);
@@ -152,6 +154,12 @@ export async function signWebhook(secret: string, body: string, now: number): Pr
 export async function session(env: Env, id: string): Promise<StripeResult> {
   if (!/^cs_(test|live)_[A-Za-z0-9]+$/.test(id)) return { ok: false, error: "Not a Checkout page id.", status: 400 };
   return call(env, "GET", `checkout/sessions/${id}`);
+}
+
+/** Whether a payment was given back in full (by hand in Stripe, say). null: Stripe didn't say. */
+export async function refundedInFull(env: Env, paymentIntent: string): Promise<boolean | null> {
+  const x = await call(env, "GET", `payment_intents/${encodeURIComponent(paymentIntent)}`, { expand: ["latest_charge"] });
+  return x.ok ? x.data.latest_charge?.refunded === true : null;
 }
 
 /** For /admin: which Stripe account and mode the key belongs to, and its latest Checkout pages. */

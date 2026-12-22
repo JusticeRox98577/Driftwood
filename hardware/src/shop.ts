@@ -257,6 +257,7 @@ async function settle(env: Env, type: string, s: Record<string, any>, now: numbe
   if (!paid) return null;
   if (o.status === "paid") return o.id; // recorded already; an email about it may be missing
   if (o.status === "shipped") return null;
+  if (o.status === "cancelled" && o.payment_intent) return null; // paid and given back (cleanup)
 
   const ship = shippingOf(s);
   const email = String(s.customer_details?.email ?? s.customer_email ?? "");
@@ -324,6 +325,20 @@ const STATUS_LINE: Record<Order["status"], string> = {
 };
 
 /**
+ * An old checkout Stripe says was paid may have been refunded there by hand since: then it's no order to ship any more,
+ * and is recorded as cancelled with its payment. True when it was, or when Stripe didn't say (ask again later).
+ */
+async function givenBack(env: Env, o: Order, s: Record<string, any>, now: number): Promise<boolean> {
+  if (now - o.created_at < 2 * DAY || s.payment_status !== "paid" || typeof s.payment_intent !== "string") return false;
+  const back = await stripe.refundedInFull(env, s.payment_intent);
+  if (back) {
+    await env.DB.prepare("UPDATE shop_orders SET status = 'cancelled', payment_intent = ?2, stock_note = 'Paid, and refunded in full in Stripe.' WHERE id = ?1 AND status IN ('pending', 'cancelled')")
+      .bind(o.id, s.payment_intent).run();
+  }
+  return back !== false;
+}
+
+/**
  * GET /api/shop/order?id=&session=: the buyer back from Stripe. Only with the order's own Checkout page
  * id; Stripe is asked how the payment went first, so the page is right even before the webhook.
  */
@@ -337,13 +352,14 @@ export async function order(env: Env, ctx: ExecutionContext, url: URL, now: numb
   if ((o.status === "pending" || o.status === "cancelled") && stripe.stripeOn(env)) {
     const s = await stripe.session(env, session);
     if (s.ok && s.data.metadata?.kind === "shop" && String(s.data.metadata?.order) === String(id)) {
-      if (s.data.status === "complete") await applySession(env, ctx, "checkout.session.completed", { ...s.data, id: session }, now);
-      else if (s.data.status === "expired") await applySession(env, ctx, "checkout.session.expired", { ...s.data, id: session }, now);
+      if (s.data.status === "complete") {
+        if (!(await givenBack(env, o, s.data, now))) await applySession(env, ctx, "checkout.session.completed", { ...s.data, id: session }, now);
+      } else if (s.data.status === "expired") await applySession(env, ctx, "checkout.session.expired", { ...s.data, id: session }, now);
       o = (await env.DB.prepare("SELECT * FROM shop_orders WHERE id = ?1").bind(id).first<Order>()) ?? o;
     }
   }
   return json({
-    id: o.id, status: o.status, line: STATUS_LINE[o.status],
+    id: o.id, status: o.status, line: o.status === "cancelled" && o.payment_intent ? "This order was refunded." : STATUS_LINE[o.status],
     items: JSON.parse(o.items) as Line[],
     subtotal: o.subtotal_cents, shipping: o.shipping_cents, total: o.total_cents,
     tracking: o.status === "shipped" ? o.tracking : "", shippedAt: o.shipped_at,
@@ -407,6 +423,7 @@ export async function cleanup(env: Env, now: number): Promise<void> {
       if (!stripe.stripeOn(env)) break; // nobody to ask: they wait
       const s = await stripe.session(env, o.stripe_session);
       if (s.ok && s.data.status === "complete") {
+        if (await givenBack(env, o, s.data, now)) continue; // no answer: tomorrow again
         const id = await settle(env, "checkout.session.completed", { ...s.data, id: o.stripe_session }, now);
         if (id) await notify(env, id, now);
         continue;

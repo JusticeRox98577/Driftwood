@@ -1334,6 +1334,20 @@ describe("GET /api/maps/geocode: smart search", () => {
   }
   const candidate = (o: Record<string, unknown>) => ({ name: "Costco Wholesale", street: "1320 N Route 59", city: "Naperville", region: "IL", postcode: "60563", country: "US", phone: "(630) 579-3000", category: "warehouse store", confidence: 0.9, why: "Costco warehouse", verified: true, ...o });
 
+  it("answers a house number and street found nearby without a paid search, also without a street word", async () => {
+    const broadway = { lat: "41.76", lon: "-88.16", display_name: "1200, Broadway, Naperville", category: "building", type: "yes",
+      address: { house_number: "1200", road: "Broadway", city: "Naperville", state: "Illinois", country_code: "us" } };
+    placesHandler = () => Response.json({ candidates: [], far: false, note: "", ms: 1 });
+    handlers["nominatim.openstreetmap.org"] = nominatimFake({ backup: [broadway] });
+    const r = await call(`/api/maps/geocode?q=1200%20Broadway&near=${CAR}&lang=en-US`);
+    expect(r.body.results[0].address).toContain("1200 Broadway");
+    expect(placesRequests).toHaveLength(0);
+    // a name that starts with a number still gets it
+    handlers["nominatim.openstreetmap.org"] = nominatimFake({ backup: [{ ...costcoOsm, name: "Five Guys" }] });
+    await call(`/api/maps/geocode?q=5%20Guys&near=${CAR}&lang=en-US`);
+    expect(placesRequests).toHaveLength(1);
+  });
+
   it("asks the account server for the businesses, geocodes their addresses, merges Nominatim's hits and ranks by distance", async () => {
     handlers["nominatim.openstreetmap.org"] = nominatimFake({ backup: [costcoOsm, farCostco] });
     placesHandler = () =>
@@ -1607,6 +1621,19 @@ describe("routing coverage", () => {
     handlers["valhalla1.openstreetmap.de"] = () => new Response("busy", { status: 503 });
     handlers["routing.example.org"] = okValhalla(line(40.71, -74.0, -73.9));
     expect((await ask(-73.94)).body.routing).toBe("primary");
+  });
+
+  it("goes on using our router when only its speed limits don't answer", async () => {
+    const ok = okValhalla(line(40.71, -74.0, -73.9));
+    handlers["routing.example.org"] = (url, body) => { if (url.pathname !== "/route") throw new Error("timeout"); return ok(url, body); };
+    handlers["valhalla1.openstreetmap.de"] = ok;
+    handlers["api.open-meteo.com"] = okMeteo;
+    const e = { ROUTING_URL: OWN, ROUTING_COVERAGE: NA_COVERAGE };
+    for (const lon of [-73.87, -73.88]) {
+      const r = await call("/api/maps/route", { body: { from: { lat: 40.717, lon: -74.02 }, to: { lat: 40.717, lon } }, env: e });
+      expect(r.body.routing).toBe("primary");
+    }
+    expect(calls.some((c) => c.url.hostname === "valhalla1.openstreetmap.de")).toBe(false);
   });
 
   it("asks the public router again when our server is down, and holds it to ROUTING_PUBLIC_DAILY", async () => {

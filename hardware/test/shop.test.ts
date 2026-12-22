@@ -20,6 +20,8 @@ const testEnv = (): Env => ({ ...env, MAIL: mail, PREORDER_URL: ORIGIN, PER_IP_P
 let stripeCalls: { path: string; body: URLSearchParams; key: string | null }[] = [];
 /** What the fake Stripe says about a Checkout page when asked (GET checkout/sessions/<id>). */
 let sessions: Record<string, Record<string, unknown>> = {};
+/** Payments given back in full by hand in Stripe. */
+let refunded: string[] = [];
 let made = 0;
 
 async function call(path: string, body?: unknown, cookie?: string, origin = ORIGIN) {
@@ -87,6 +89,7 @@ beforeEach(async () => {
   sent = [];
   stripeCalls = [];
   sessions = {};
+  refunded = [];
   made = 0;
   stripeKey = "sk_test_x";
   mailDown = () => false;
@@ -106,6 +109,7 @@ beforeEach(async () => {
       const one = sessions[path.split("/")[2]];
       return one ? Response.json(one) : Response.json({ error: { message: "No such checkout.session" } }, { status: 404 });
     }
+    if (path.startsWith("payment_intents/")) return Response.json({ id: path.split("/")[1], latest_charge: { refunded: refunded.includes(path.split("/")[1]) } });
     return Response.json({ error: { message: "not faked" } }, { status: 404 });
   });
 });
@@ -338,6 +342,26 @@ describe("the shop's daily job", () => {
     await cleanup(testEnv(), Date.now() + 31 * DAY);
     expect(await orderRow(expired)).toBeNull();
     expect((await orderRow(paid)).status).toBe("paid");
+  });
+
+  it("doesn't bring back an old order that was refunded by hand in Stripe", async () => {
+    await setStock("lead-can", 4);
+    const [daily, opened] = [await buy([{ sku: "lead-can", qty: 1 }]), await buy([{ sku: "lead-can", qty: 1 }])];
+    for (const id of [daily, opened]) {
+      sessions[`cs_test_${id}`] = paidSession(id, { amount_total: 2200 });
+      refunded.push(`pi_shop_${id}`);
+    }
+    await env.DB.prepare("UPDATE shop_orders SET created_at = ?1").bind(Date.now() - 3 * DAY).run();
+    // the buyer opens the old page before the daily job gets to it
+    expect((await call(`/api/shop/order?id=${opened}&session=cs_test_${opened}`)).body).toMatchObject({ status: "cancelled", line: "This order was refunded." });
+    await cleanup(testEnv(), Date.now());
+    for (const id of [daily, opened]) expect(await orderRow(id)).toMatchObject({ status: "cancelled", payment_intent: `pi_shop_${id}` });
+    expect(sent).toHaveLength(0);
+    expect(await stockOf("lead-can")).toBe(4);
+    // it stays that way, and the record stays too
+    await hook(evt("checkout.session.completed", paidSession(daily, { amount_total: 2200 })));
+    await cleanup(testEnv(), Date.now() + 40 * DAY);
+    expect((await orderRow(daily)).status).toBe("cancelled");
   });
 
   it("sends the emails that didn't go out, and only those", async () => {

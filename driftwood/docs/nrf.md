@@ -92,9 +92,9 @@ same open item as SuperNova), settings from the server (the Light's defaults app
 for the board's device ID; `POST /api/box/claim`), up to four phones.
 
 **Server limit to watch:** every 1NCE SIM reaches the internet through a few shared NAT addresses, and
-hardware.oceanlive.org allows 600 `/api/box/*` requests an hour per address. At the Light's default
-schedule that is roughly 2,000 Lights per address; raise it (or key it by device) before the fleet
-gets near that.
+hardware.oceanlive.org allows 6,000 check-ins an hour per address (900 an hour per box) and 600 other
+`/api/box/*` requests. At the Light's default schedule that is roughly 20,000 Lights per address; raise it
+(in `hardware/src/index.ts`) before the fleet gets near that.
 
 ## What the SuperNova build does
 

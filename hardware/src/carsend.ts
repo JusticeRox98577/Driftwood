@@ -25,7 +25,7 @@
  *   POST /api/car/send/up/<token>/abort           (phone) gives up an upload that didn't finish: the link takes a new
  *                                                 one while it hasn't expired
  *
- * Files older than KEEP_MS are no longer listed, and deleted when the car asks for a slot or by the daily job (cleanup),
+ * Files older than KEEP_MS are no longer listed, and deleted when the car asks for a slot or by the hourly job (cleanup),
  * which also deletes old slots and ends their unfinished uploads.
  */
 import type { Env } from "./env";
@@ -38,7 +38,7 @@ export const FINISH_GRACE_MS = 30 * 60 * 1000;       // an upload started in tim
 export const MAX_FILE = 200 * 1024 * 1024;           // 200 MB per file
 export const PART = 50 * 1024 * 1024;                // parts for files over SINGLE_MAX (a Worker takes ~100 MB per request)
 export const SINGLE_MAX = 90 * 1024 * 1024;          // one-request uploads up to this
-export const KEEP_MS = 24 * 60 * 60 * 1000;          // nothing stays longer than a day
+export const KEEP_MS = 22 * 60 * 60 * 1000;          // the hourly clean-up deletes files older than this: gone within a day
 export const SLOTS_PER_HOUR = 12;                    // per car
 export const NET_SLOTS_PER_HOUR = 20;                // per network
 export const ALL_SLOTS_PER_HOUR = 300;               // every car together

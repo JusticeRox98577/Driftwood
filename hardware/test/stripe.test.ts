@@ -20,6 +20,8 @@ let stripeCalls: { path: string; body: URLSearchParams; key: string | null }[] =
 let refundFails = false;
 /** The fake Stripe can't be reached for refunds. */
 let refundDown = false;
+/** Answers a refund in place of the fake Stripe (null: the usual answer). */
+let refundAnswer: (key: string) => Response | null = () => null;
 /** What the fake Stripe says about a Checkout page when asked (GET checkout/sessions/<id>). */
 let sessions: Record<string, Record<string, unknown>> = {};
 let pages = 0;
@@ -101,6 +103,7 @@ beforeEach(async () => {
   stripeCalls = [];
   refundFails = false;
   refundDown = false;
+  refundAnswer = () => null;
   sessions = {};
   pages = 0;
   await env.DB.batch(["preorders", "preorder_history", "spent_payments", "late_refunds", "build_steps", "counters", "login_links", "sessions", "stripe_events"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
@@ -129,6 +132,8 @@ beforeEach(async () => {
     }
     if (path === "refunds") {
       if (refundDown) throw new Error("connection lost");
+      const special = refundAnswer(headers.get("Idempotency-Key") ?? "");
+      if (special) return special;
       return refundFails ? Response.json({ error: { message: "No such payment" } }, { status: 400 }) : Response.json({ id: "re_1", status: "succeeded" });
     }
     return Response.json({ error: { message: "not faked" } }, { status: 404 });
@@ -360,7 +365,7 @@ describe("paying through Stripe", () => {
     await hook(evt("checkout.session.completed", session(id, "deposit", 10000, { payment_status: "unpaid" })));
     await call("/api/reservation/cancel", { token });
     // an earlier run got as far as its claim
-    await env.DB.prepare("INSERT INTO late_refunds (pi, reservation, amount, at) VALUES (?1, ?2, 10000, 1)").bind(`pi_deposit_${id}`, id).run();
+    await env.DB.prepare("INSERT INTO late_refunds (pi, reservation, amount, at) VALUES (?1, ?2, 10000, ?3)").bind(`pi_deposit_${id}`, id, Date.now()).run();
     refundFails = true;
     await hook(evt("checkout.session.async_payment_succeeded", session(id, "deposit", 10000, { payment_status: "paid" })));
     expect((await status(id)).refunded_cents).toBe(0);
@@ -369,6 +374,120 @@ describe("paying through Stripe", () => {
     expect((await status(id)).refunded_cents).toBe(10000);
     const key = `late-${id}-pi_deposit_${id}`;
     expect(stripeCalls.filter((c) => c.path === "refunds").map((c) => c.key)).toEqual([key, `${key}-r1`]);
+  });
+
+  /** A Stripe that carries out a refund and then answers 500, and says the same again for the same key. */
+  const paidOut = () => {
+    const keys = new Set<string>();
+    refundAnswer = (key) => { keys.add(key); return Response.json({ error: { message: "An unknown error occurred" } }, { status: 500 }); };
+    return keys;
+  };
+
+  it("doesn't take a server error at Stripe for a refusal: the money goes out once", async () => {
+    const { id, token, cookie } = await depositAsked();
+    await hook(evt("checkout.session.completed", session(id, "deposit", 10000, { payment_status: "paid" })));
+    const keys = paidOut();
+    const answer = await call("/api/admin/preorders/refund", { id }, cookie, ADMIN);
+    expect(answer.status).toBe(502);
+    expect(answer.body.error).toContain("may have been refunded");
+    await call("/api/admin/preorders/refund", { id }, cookie, ADMIN);
+    expect(keys.size).toBe(1);
+    // the same for a cancellation's own refund, and for the daily job after it
+    const own = paidOut();
+    await call("/api/reservation/cancel", { token });
+    await preorders.cleanup(testEnv(), Date.now() + 3_600_000);
+    expect(own.size).toBe(1);
+    expect((await status(id)).refunded_cents).toBe(0);
+    refundAnswer = () => Response.json({ error: { message: "Charge has already been refunded.", code: "charge_already_refunded" } }, { status: 400 });
+    await preorders.cleanup(testEnv(), Date.now() + 3_600_000);
+    expect((await status(id)).refunded_cents).toBe(10000);
+  });
+
+  it("leaves a refund that another run is doing right now to that run", async () => {
+    const { id, token } = await depositAsked();
+    await hook(evt("checkout.session.completed", session(id, "deposit", 10000, { payment_status: "paid" })));
+    refundAnswer = () => Response.json({ error: { message: "Keys for idempotent requests can only be used once at a time.", code: "idempotency_key_in_use" } }, { status: 409 });
+    sent = [];
+    await call("/api/reservation/cancel", { token });
+    expect(sent.filter((m) => m.to === env.ADMIN_EMAIL)).toHaveLength(0); // no "refund it by hand"
+    // that run died: the daily job finishes it with the same key
+    refundAnswer = () => null;
+    await preorders.cleanup(testEnv(), Date.now() + 3_600_000);
+    expect((await status(id)).refunded_cents).toBe(10000);
+    expect(sent.filter((m) => m.to === env.ADMIN_EMAIL && m.text.includes("refunded through Stripe automatically"))).toHaveLength(1);
+    expect(new Set(stripeCalls.filter((c) => c.path === "refunds").map((c) => c.key)).size).toBe(1);
+  });
+
+  it("keeps trying to give back a payment that came after a cancellation, shows it, and never deletes its record", async () => {
+    const { id, token, cookie } = await depositAsked();
+    await hook(evt("checkout.session.completed", session(id, "deposit", 10000, { payment_status: "unpaid" })));
+    const cancelled = await call("/api/reservation/cancel", { token });
+    expect(cancelled.body).toMatchObject({ paid: 0, clearing: true });
+    refundFails = true;
+    sent = [];
+    await hook(evt("checkout.session.async_payment_succeeded", session(id, "deposit", 10000, { payment_status: "paid" })));
+    expect(sent.find((m) => m.to === env.ADMIN_EMAIL)!.text).toContain("refund it in Stripe");
+    expect((await call("/api/reservation", { token })).body).toMatchObject({ paid: 10000, refunded: 0, clearing: false });
+    await env.DB.prepare("UPDATE preorders SET deposit_pi = NULL WHERE id = ?1").bind(id).run(); // as when they paid on a page left open
+    const inList = async () => (await call("/api/admin/preorders", undefined, cookie, ADMIN)).body.preorders.find((r: any) => r.id === id);
+    expect((await inList()).late).toEqual([{ pi: `pi_deposit_${id}`, amount: 10000, refundedAt: null }]);
+    expect((await call("/api/admin/preorders/delete", { id }, cookie, ADMIN)).status).toBe(409);
+    // the daily job tries again: quietly while it's refused, with an email once it's done
+    sent = [];
+    await preorders.cleanup(testEnv(), Date.now() + 3_600_000);
+    expect(sent).toHaveLength(0);
+    refundFails = false;
+    await preorders.cleanup(testEnv(), Date.now() + 3_600_000);
+    expect(sent.map((m) => m.to)).toEqual([env.ADMIN_EMAIL]);
+    expect(await status(id)).toMatchObject({ status: "cancelled", refunded_cents: 10000 });
+    expect((await call("/api/reservation", { token })).body).toMatchObject({ paid: 10000, refunded: 10000 });
+    await preorders.cleanup(testEnv(), Date.now() + 100 * 86400000);
+    expect((await inList()).late[0].refundedAt).toBeGreaterThan(0);
+    expect(stripeCalls.filter((c) => c.path === "refunds")).toHaveLength(3);
+  });
+
+  it("doesn't count a payment from before a cancellation for the reservation after it, and tells the admin once", async () => {
+    const { id, token } = await depositAsked();
+    await hook(evt("checkout.session.completed", session(id, "deposit", 10000, { payment_status: "unpaid" })));
+    await call("/api/reservation/cancel", { token });
+    refundFails = true;
+    const paid = session(id, "deposit", 10000, { payment_status: "paid" });
+    await hook(evt("checkout.session.async_payment_succeeded", paid));
+    await call("/api/reservation/confirm", { token });
+    await env.DB.prepare("UPDATE preorders SET status = 'deposit_requested' WHERE id = ?1").bind(id).run();
+    sent = [];
+    for (let i = 0; i < 2; i++) await hook(evt("checkout.session.completed", paid));
+    expect(await status(id)).toMatchObject({ status: "deposit_requested", deposit_pi: null });
+    expect(sent.map((m) => m.to)).toEqual([env.ADMIN_EMAIL]);
+  });
+
+  it("lets them pay again after a bounce, whichever of Stripe's events comes first", async () => {
+    const { id, token } = await depositAsked();
+    expect((await call("/api/reservation/pay", { token, method: "bank" })).status).toBe(200);
+    const pending = session(id, "deposit", 10000, { payment_status: "unpaid" });
+    Object.assign(sessions.cs_test_1, { status: "complete", ...pending });
+    // on its way, or already bounced? Not known here yet: no second page
+    expect((await call("/api/reservation/pay", { token, method: "card" })).status).toBe(409);
+    sent = [];
+    await hook(evt("checkout.session.async_payment_failed", pending));
+    expect(await status(id)).toMatchObject({ pay_state: "failed", deposit_pi: null });
+    expect(sent.filter((m) => m.to === "sam@example.com")).toHaveLength(1);
+    await hook(evt("checkout.session.completed", pending));
+    const token2 = tokenIn(sent.find((m) => m.to === "sam@example.com")!.text);
+    expect((await call("/api/reservation/pay", { token: token2, method: "card" })).status).toBe(200);
+    // that one was paid, and Stripe's event isn't here yet: not a second time, though the first one bounced
+    Object.assign(sessions.cs_test_2, { status: "complete", payment_status: "paid", payment_intent: `pi_second_${id}` });
+    expect((await call("/api/reservation/pay", { token: token2, method: "card" })).status).toBe(409);
+  });
+
+  it("forgets a bank payment that bounced after they cancelled", async () => {
+    const { id, token } = await depositAsked();
+    const pending = session(id, "deposit", 10000, { payment_status: "unpaid" });
+    await hook(evt("checkout.session.completed", pending));
+    await call("/api/reservation/cancel", { token });
+    await hook(evt("checkout.session.async_payment_failed", pending));
+    expect(await status(id)).toMatchObject({ status: "cancelled", deposit_pi: null });
+    expect((await call("/api/reservation", { token })).body).toMatchObject({ paid: 0, clearing: false });
   });
 
   it("says nothing is left to refund when the admin refunded the deposit before they cancelled", async () => {

@@ -452,6 +452,15 @@ function preRow(r, names) {
     });
     li.append(line);
   }
+  for (const l of r.late) {
+    const line = el("p", "facts", `${usd(l.amount)} arrived after they cancelled: ${l.refundedAt ? `given back ${when(l.refundedAt)}` : "not given back yet"} · `);
+    const a = el("a", "", "see it in Stripe");
+    a.href = `https://dashboard.stripe.com/payments/${encodeURIComponent(l.pi)}`;
+    a.target = "_blank";
+    a.rel = "noopener";
+    line.append(a);
+    li.append(line);
+  }
   if (r.signedName) {
     const sig = el("p", "facts", `Signed the disclosure (v${r.signedVersion}) as "${r.signedName}", ${when(r.signedAt)} · `);
     const a = el("a", "", "see signature");
@@ -504,7 +513,7 @@ function preRow(r, names) {
   }
   if (r.status === "cancelled") button("Back to reserved", "confirmed");
   // one that was paid on is a payment record, and stays
-  if (!r.paidAt && !r.balancePaidAt && !r.depositPi && !r.balancePi) {
+  if (!r.paidAt && !r.balancePaidAt && !r.depositPi && !r.balancePi && !r.late.length) {
     const b = el("button", "btn btn-small btn-ghost btn-danger", "Delete");
     b.type = "button";
     b.addEventListener("click", async () => {
@@ -1596,7 +1605,7 @@ const START_CHECK = ["may start", "no image", "wrong chip", "too big", "bad sign
   "", "flash error", "", "revoked", "lease ran out", "bad token"];
 
 // what a check-in was answered with (dev.ts dev_checkins.token)
-const DEV_SENT = { renew: "sent a new lease", again: "sent the same lease again", held: "no lease: renewed too often", jump: "no lease: its numbers don't fit",
+const DEV_SENT = { renew: "sent a new lease", again: "sent the same lease again", held: "no lease: more than its starts for today", jump: "no lease: its numbers don't fit",
   revoke: "sent the revocation", "no-key": "the revocation can't be sent: LEASE_KEY isn't set" };
 
 async function loadDev() {

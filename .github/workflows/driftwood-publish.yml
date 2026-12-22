@@ -44,6 +44,7 @@ jobs:
       - name: Build and publish
         env:
           RELEASE_KEY: ${{ secrets.DRIFTWOOD_RELEASE_KEY }}
+          SIGNING_KEY: ${{ secrets.DRIFTWOOD_SIGNING_KEY }}   # only once the server has SIGNING_KEY_SHA256; else empty
           NOVA_API: ${{ secrets.DRIFTWOOD_API }}
           WHAT: ${{ inputs.what }}
           WHICH: ${{ inputs.which }}

@@ -585,21 +585,23 @@ export default {
     }
   },
 
-  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+  async scheduled(event: ScheduledController, env: Env): Promise<void> {
+    // Every hour: files sent to a car, which must not stay longer than a day (carsend.ts). The rest once a day, at 03:41 UTC.
+    const daily = !event.scheduledTime || new Date(event.scheduledTime).getUTCHours() === 3;
     // Each cleanup on its own: one that fails (a missing table, say) doesn't stop the others.
-    const jobs: [string, () => Promise<void>][] = [
+    const jobs: [string, () => Promise<void>][] = [["car send", () => carsend.cleanup(env, Date.now())]];
+    if (daily) jobs.push(
       ["counters", () => cleanup(env.DB, Date.now())],
       ["box", () => box.cleanup(env, Date.now())],
       ["dev", () => devCleanup(env, Date.now())],
       ["probe", () => probe.cleanup(env, Date.now())],
       ["remote", () => remote.cleanup(env, Date.now())],
       ["send", () => send.cleanup(env, Date.now())],
-      ["carsend", () => carsend.cleanup(env, Date.now())],
       ["preorders", () => preorders.cleanup(env, Date.now())],
       ["shop", () => shop.cleanup(env, Date.now())],
       ["releases", () => releases.cleanup(env, Date.now())],
       ["trips", () => trip.cleanup(env, Date.now())],
-    ];
+    );
     for (const [name, job] of jobs) {
       try { await job(); } catch (e) { console.error(`scheduled cleanup ${name} failed: ${e instanceof Error ? e.message : String(e)}`); }
     }

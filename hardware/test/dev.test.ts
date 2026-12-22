@@ -125,19 +125,33 @@ describe("developer access", () => {
     expect(readToken((await checkin(hello({ serial: 7, starts: 50, until: 50, lease: 50 }))).tokens[0]).until).toBe(100);
   });
 
-  it("moves a lease forward at most twice a day, and sends a lost one again", async () => {
+  it("adds at most a day's starts, and sends a lost lease again", async () => {
     const cookie = await signIn();
-    await call("/api/admin/dev/register", { method: "POST", body: JSON.stringify({ cert: cert(7, 50) }), cookie });
-    const ask = async (starts: number, until: number) => (await checkin(hello({ serial: 7, starts, until, lease: 50 }))).tokens.map((t) => readToken(t).until);
-    expect(await ask(0, 0)).toEqual([50]);
+    await call("/api/admin/dev/register", { method: "POST", body: JSON.stringify({ cert: cert(7, 100) }), cookie });
+    const ask = async (starts: number, until: number) => (await checkin(hello({ serial: 7, starts, until, lease: 100 }))).tokens.map((t) => readToken(t).until);
+    expect(await ask(0, 0)).toEqual([100]);
     // the answer got lost: the same lease again, not a longer one
-    expect(await ask(1, 0)).toEqual([50]);
-    expect(await ask(50, 50)).toEqual([100]);
-    expect(await ask(100, 100)).toEqual([]); // the third step that day
+    expect(await ask(1, 0)).toEqual([100]);
+    expect(await ask(100, 100)).toEqual([200]);
+    expect(await ask(200, 200)).toEqual([]); // the third hundred that day
     const list = (await (await call("/api/admin/dev", { cookie })).json()) as any;
-    expect(list.certs[0]).toMatchObject({ issued_until: 100, odd_30d: 1 });
+    expect(list.certs[0]).toMatchObject({ issued_until: 200, odd_30d: 1 });
     await env.DB.prepare("UPDATE counters SET reset_at = 0 WHERE key = 'dev-lease:7'").run();
-    expect(await ask(100, 100)).toEqual([150]);
+    expect(await ask(200, 200)).toEqual([300]);
+  });
+
+  it("keeps a board with a short lease going through a long day of flashing", async () => {
+    const cookie = await signIn();
+    await call("/api/admin/dev/register", { method: "POST", body: JSON.stringify({ cert: cert(7, 20) }), cookie });
+    let until = 0;
+    let starts = 0;
+    // every start checks in, as the bootloader does; it starts nothing once the lease is used up
+    for (; starts < 150; starts++) {
+      const r = await checkin(hello({ serial: 7, starts, until, lease: 20 }));
+      if (r.tokens.length) until = readToken(r.tokens[0]).until;
+      if (starts >= until) break;
+    }
+    expect(starts).toBe(150);
   });
 
   it("drops old check-ins, but keeps each certificate's newest", async () => {

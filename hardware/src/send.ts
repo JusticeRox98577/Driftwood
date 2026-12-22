@@ -19,14 +19,14 @@
  * most LINK_MAX_HOURS, and can't be stretched to another file or a later time.
  *
  * Limits: 20 files per network per hour; MAX_FILE per file; NET_PER_DAY per network and ALL_PER_DAY in all, counted by
- * the size each upload says it has, which its parts must then add up to. The owner gets an email once a day's uploads
+ * the size each upload says it has, which its parts must then add up to (one that is given up counts no more). The owner gets an email once a day's uploads
  * pass NOTICE_AT. The upload id R2 hands out is the only way to add parts to an upload, so nobody can write into
  * someone else's. Files stay until the owner deletes them in the Inbox; uploads nobody finished go after UNFINISHED_MS.
  */
 import type { Env } from "./env";
 import { sendEmail } from "./mail";
 import { deleteAll, objectResponse, oldKeys } from "./r2file";
-import { bump, bumpCapped, json, netKey, plainHeaders, readJson, readJsonArray, sameOrigin } from "./util";
+import { bump, bumpCapped, json, netKey, plainHeaders, readJson, readJsonArray, sameOrigin, unbump } from "./util";
 
 export const PART = 64 * 1024 * 1024;               // 64 MB parts
 export const MAX_FILE = 50 * 1024 * 1024 * 1024;     // 50 GB per file (800 parts)
@@ -56,12 +56,23 @@ function hex16(): string {
   return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-/** An upload on its way: inbox-up/<the 16 hex digits of its key>. */
-interface Upload { key: string; upload: string; size: number }
+/** An upload on its way: inbox-up/<the 16 hex digits of its key>. at: when it started, and counted towards the daily limits. */
+interface Upload { key: string; upload: string; size: number; at: number }
 const upKey = (key: string) => `inbox-up/${key.split("/")[1]}`;
 async function readUpload(R: R2Bucket, key: string, upload: string): Promise<Upload | null> {
   const u = await (await R.get(upKey(key)))?.json<Upload>().catch(() => null);
   return u && u.key === key && u.upload === upload ? u : null;
+}
+
+const megabytes = (size: number) => Math.ceil(size / 1048576);
+/** What an upload uses of the daily limits. */
+const daily = (net: string, size: number) => [
+  { key: `send-mb:${net}`, windowMs: DAY, cap: NET_PER_DAY, by: megabytes(size) },
+  { key: "send-mb", windowMs: DAY, cap: ALL_PER_DAY, by: megabytes(size) },
+];
+/** An upload that came to nothing doesn't use up the daily limits. Once for each, also when it is given up twice at once. */
+async function uncount(env: Env, req: Request, u: Upload, now: number): Promise<void> {
+  if ((await bump(env.DB, `send-undo:${u.key.split("/")[1]}`, DAY, now)) === 1) await unbump(env.DB, daily((await netKey(req)) || "unknown", u.size), u.at);
 }
 
 export async function handle(env: Env, req: Request, url: URL, now: number): Promise<Response> {
@@ -79,11 +90,7 @@ export async function handle(env: Env, req: Request, url: URL, now: number): Pro
     if (size > MAX_FILE) return json({ error: "Files can be up to 50 GB each." }, 413);
     const from = clip(b.from, 100);
     if (!from) return json({ error: "Your name or Discord name, please, so we know who sent it." }, 400);
-    const mb = Math.ceil(size / 1048576);
-    const over = await bumpCapped(env.DB, [
-      { key: `send-mb:${net}`, windowMs: DAY, cap: NET_PER_DAY, by: mb },
-      { key: "send-mb", windowMs: DAY, cap: ALL_PER_DAY, by: mb },
-    ], now);
+    const over = await bumpCapped(env.DB, daily(net, size), now);
     if (over >= 0) return json({ error: over === 0 ? "That's a lot for one day: send the rest tomorrow." : "We've received a lot of files today. Please try again tomorrow." }, 429);
     await noticeTotal(env, now);
     const key = `inbox/${hex16()}/${safeName(b.name)}`;
@@ -91,7 +98,7 @@ export async function handle(env: Env, req: Request, url: URL, now: number): Pro
       httpMetadata: { contentType: "application/octet-stream" },
       customMetadata: { from, note: clip(b.note, 1000), size: String(size), at: String(now) },
     });
-    await R.put(upKey(key), JSON.stringify({ key, upload: up.uploadId, size } satisfies Upload));
+    await R.put(upKey(key), JSON.stringify({ key, upload: up.uploadId, size, at: now } satisfies Upload));
     return json({ key, upload: up.uploadId, partSize: PART });
   }
   const key = url.searchParams.get("key") ?? "";
@@ -132,6 +139,7 @@ export async function handle(env: Env, req: Request, url: URL, now: number): Pro
       }
       if (u && size !== u.size) {
         await deleteAll(R, [key, upKey(key)]);
+        await uncount(env, req, u, now);
         return json({ error: "The upload didn't arrive whole. Try sending it again." }, 400);
       }
       await R.delete(upKey(key));
@@ -141,7 +149,11 @@ export async function handle(env: Env, req: Request, url: URL, now: number): Pro
       if (req.method !== "POST") return json({ error: "POST" }, 405);
       const u = await readUpload(R, key, upload);
       await R.resumeMultipartUpload(key, upload).abort().catch(() => {});
-      if (u) await R.delete(upKey(key));
+      if (u) {
+        await R.delete(upKey(key));
+        // not when it was put together after all (the last step's answer got lost): then the file is here and counts
+        if (!(await R.head(key))) await uncount(env, req, u, now);
+      }
       return json({ ok: true });
     }
   }

@@ -265,6 +265,16 @@ describe("pre-orders", () => {
     expect((await call("/api/reservation", { token })).status).toBe(404);
   });
 
+  it("keeps the links people have when the email with new ones doesn't go out", async () => {
+    await call("/api/reservation/confirm", { token: await reserve("sam@example.com", "light") });
+    sent = [];
+    await call("/api/preorder/lookup", { email: "sam@example.com" });
+    const token = tokenIn(sent[0].text); // in their mailbox, not opened yet
+    mailFails = new Set(["sam@example.com"]);
+    await call("/api/preorder/lookup", { email: "sam@example.com" });
+    expect((await call("/api/reservation", { token })).body.status).toBe("confirmed");
+  });
+
   it("runs a batch: goal email, deposit, the rest at the batch price, then the build tracker", async () => {
     await fill("supernova", 10);
     expect(sent.some((m) => m.to === env.ADMIN_EMAIL && m.subject.includes("10 confirmed"))).toBe(true);

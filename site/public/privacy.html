@@ -93,13 +93,13 @@
       <li><a href="#abrp">ABRP</a></li>
       <li><a href="#watches">Watches, widgets and car screens</a></li>
       <li><a href="#driftwood">Driftwood</a></li>
-      <li><a href="#driftwood-boxes">Driftwood Harbor and Buoy</a></li>
+      <li><a href="#boxes">Driftwood Harbor and Buoy</a></li>
       <li><a href="#mailing-list">Mailing list</a></li>
       <li><a href="#nova-beta">Driftwood hardware beta</a></li>
       <li><a href="#preorders">Driftwood pre-orders</a></li>
-      <li><a href="#parts">Parts shop</a></li>
+      <li><a href="#shop">Parts shop</a></li>
       <li><a href="#car-data-upgrade">Car data upgrades</a></li>
-      <li><a href="#send-files">Files you send</a></li>
+      <li><a href="#files">Files you send</a></li>
       <li><a href="#nova-reports">Driftwood reports</a></li>
       <li><a href="#children">Children</a></li>
       <li><a href="#changes">Changes</a></li>
@@ -240,7 +240,7 @@
     <p><strong>Drive check reports (only if you send one).</strong> If you tap Send report in Drive check, Driftwood sends a short technical report about how the car's screen is set up (no VIN, location or account data) to hardware.oceanlive.org, where only the developer can read it. Reports are deleted automatically after 180 days. To have one deleted sooner, email <a href="mailto:justice@oceanlive.org">justice@oceanlive.org</a> with its ID.</p>
     <p>Who processes it: <strong>Cloudflare</strong> runs Ocean Live's servers; the map and data services above receive the rounded positions and search words, and OpenFreeMap the map requests; <strong>Anthropic</strong> receives copilot questions and business searches.</p>
 
-    <h2 id="driftwood-boxes">Driftwood Harbor and Buoy (only if you have one)</h2>
+    <h2 id="boxes">Driftwood Harbor and Buoy (only if you have one)</h2>
     <p>The Driftwood Harbor and the Driftwood Buoy have their own cellular connection and check in with Ocean Live's server at hardware.oceanlive.org: the Harbor about every minute while the car is on and every 15 minutes while it is parked, the Buoy less often.</p>
     <p>What is sent and stored: the unit's ID, its firmware version and signal strength, the 12 V battery voltage, and whether the car is on. The Harbor also sends the car's position, gear and speed. The Buoy doesn't send a position. For phones you pair with it, the server keeps the name the phone gave and its public key, and for remote commands you send, the signed command and its result.</p>
     <p>Who can see it: the developer, and the phones paired with the unit, which show the car's last check-in.</p>
@@ -286,14 +286,14 @@
     <h2 id="preorders">Driftwood pre-orders (only if you reserve)</h2>
     <p>At <a href="https://preorder.oceanlive.org/">preorder.oceanlive.org</a> you can reserve Driftwood hardware (the Driftwood Buoy or the Driftwood Harbor) from Ocean Live LLC. Reserving is free and takes no payment details. It is separate from the app, your account, the mailing list and the beta sign-up.</p>
     <p>What is stored, in the same Cloudflare D1 database as the beta sign-up, which only the developer can read: your email address, which product you reserved, the price and deposit when you reserved, whatever else you choose to fill in (your name, state, which Ocean you have, your notes), the state of your reservation (waiting for confirmation, reserved, deposit asked for or paid, the rest asked for or paid, cancelled), when each of those happened, its build batch, and a hash of the code in your reservation link. Before reserving you sign the first-generation disclosure: the name you type, the signature you draw (as an image), when you signed and which version of the disclosure, are kept with your reservation as the record of what you agreed to.</p>
-    <p>To limit abuse, the server counts reservations and link tries per network for an hour, stored only as a hash of the IP address and deleted within a day.</p>
+    <p>To limit abuse, the server counts reservations and link tries per network for an hour, stored only as a hash of the IP address and deleted within a day. It also counts how many emails the forms on preorder.oceanlive.org and hardware.oceanlive.org sent to an address that day, stored only as a hash of the address and deleted within two days.</p>
     <p>What everyone can see: how many people have reserved each product, its current price, and each batch's build progress. Never who.</p>
     <p>Why: to know when enough people have reserved a product to build it, to email you about your reservation (the confirmation, the deposit request when the batch is built, and shipping), and to keep a record of the order. Never sold or shared, and never used for anything else.</p>
     <p>Who processes it: <strong>Cloudflare</strong> stores it and runs the server, and the emails are delivered by <strong>Resend</strong>, with a copy in the developer's mailbox on the Ocean Live mail server. When you pay a deposit or the rest of the price, <strong>Stripe</strong> handles your payment details (card or bank account) on its own payment page; Ocean Live never sees your card or account number, only that you paid, how much, and Stripe's payment reference. The pre-order pages set no cookies.</p>
     <p>How long: a reservation you never confirm is deleted after 7 days. One you cancel without ever having paid is deleted, with its signature, 90 days after you cancel it. Others are kept while your order is open, and afterwards for as long as the law requires for business records. Email <a href="mailto:justice@oceanlive.org">justice@oceanlive.org</a> to have yours deleted, or to ask what is held.</p>
     <p>The legal basis in the EU and UK is taking steps at your request before entering into a contract, and then performing it.</p>
 
-    <h2 id="parts">Parts shop (only if you order)</h2>
+    <h2 id="shop">Parts shop (only if you order)</h2>
     <p>What is stored when you order parts at preorder.oceanlive.org/parts: what you ordered and what it cost, your name, email address and postal address (which Stripe passes on once you have paid), Stripe's payment reference, when you ordered and paid, and the tracking note when it ships. It is in the same Cloudflare D1 database as the pre-orders, which only the developer can read, and is emailed to the developer.</p>
     <p>Why: to send you your parts, to email you a receipt and the tracking note, and to keep a record of the sale. Never sold, and shared only with the carrier that delivers the parcel.</p>
     <p>Who processes it: <strong>Stripe</strong> takes the payment on its own page (Ocean Live never sees your card number), <strong>Cloudflare</strong> stores the order, and <strong>Resend</strong> delivers the emails, with a copy in the developer's mailbox on the Ocean Live mail server.</p>
@@ -306,7 +306,7 @@
     <p>How long: requests are not deleted automatically. They are kept until the developer deletes them; email <a href="mailto:justice@oceanlive.org">justice@oceanlive.org</a> to have yours deleted at any time, or to ask what is held.</p>
     <p>The legal basis in the EU and UK is taking steps at your request.</p>
 
-    <h2 id="send-files">Files you send to Ocean Live (only if you send one)</h2>
+    <h2 id="files">Files you send to Ocean Live (only if you send one)</h2>
     <p>What is stored when you send files at hardware.oceanlive.org/send: the files, their names and sizes, the name you gave and your note. They are stored privately in Cloudflare R2, and only the developer can open them, or someone helping who is given a link that works for 48 hours at most. Car logs and screen recordings can show where you have been, so look through them before you send them.</p>
     <p>Why: to find problems and improve Driftwood. Never sold, and never used for anything else.</p>
     <p>How long: files are not deleted automatically. They are kept until the developer deletes them; an upload you didn't finish is deleted after 7 days. Email <a href="mailto:justice@oceanlive.org">justice@oceanlive.org</a> to have yours deleted at any time.</p>

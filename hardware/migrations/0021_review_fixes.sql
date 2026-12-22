@@ -1,8 +1,8 @@
 -- Fixes from the December 2026 review (src/preorders.ts, shop.ts, dev.ts, releases.ts).
 
--- Reservation links: a new link only replaces the old one once it has been opened, so someone who asks for a
--- link to another person's address can't switch off the one that person has. token_opened: the newest link was
--- opened (links made before this column count as opened).
+-- Reservation links: a new link only replaces the one that was opened last once it is opened itself, so someone who
+-- asks for a link to another person's address can't switch off the one that person uses. A link that was never opened
+-- is replaced at once. token_opened: the newest link was opened (links made before this column count as opened).
 ALTER TABLE preorders ADD COLUMN prev_token_hash TEXT;
 ALTER TABLE preorders ADD COLUMN token_opened INTEGER NOT NULL DEFAULT 1;
 CREATE INDEX preorders_prev_token ON preorders (prev_token_hash) WHERE prev_token_hash IS NOT NULL;
@@ -15,8 +15,8 @@ ALTER TABLE preorders ADD COLUMN refund_due INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE preorders ADD COLUMN cancel_from TEXT NOT NULL DEFAULT '';
 ALTER TABLE preorders ADD COLUMN refund_tries INTEGER NOT NULL DEFAULT 0;
 
--- A payment after a cancellation: when its refund was done (a claim without it is finished by the next event),
--- and how often Stripe refused it. Rows from before this column count as done.
+-- A payment after a cancellation: when its refund was done (a claim without it is finished by the next event or the
+-- daily job), and how often Stripe refused it. Rows from before this column count as done.
 ALTER TABLE late_refunds ADD COLUMN refunded_at INTEGER;
 ALTER TABLE late_refunds ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
 UPDATE late_refunds SET refunded_at = at;
@@ -29,6 +29,12 @@ CREATE TABLE spent_payments (
   why TEXT NOT NULL,
   at INTEGER NOT NULL
 ) WITHOUT ROWID;
+-- bank payments that bounced before this table was there: still stored as their reservation's payment until now
+INSERT OR IGNORE INTO spent_payments (pi, reservation, why, at)
+  SELECT CASE status WHEN 'deposit_requested' THEN deposit_pi ELSE balance_pi END, id, 'failed', CAST(strftime('%s', 'now') AS INTEGER) * 1000
+  FROM preorders WHERE pay_state = 'failed' AND CASE status WHEN 'deposit_requested' THEN deposit_pi WHEN 'balance_requested' THEN balance_pi END IS NOT NULL;
+UPDATE preorders SET deposit_pi = NULL WHERE pay_state = 'failed' AND status = 'deposit_requested';
+UPDATE preorders SET balance_pi = NULL WHERE pay_state = 'failed' AND status = 'balance_requested';
 
 -- A paid reservation that starts over (reserved or confirmed again after a cancellation): its old payment and
 -- signature record, kept for the books. The old row itself is reused for the new reservation.
@@ -59,6 +65,9 @@ CREATE TABLE preorder_history (
 -- before this column count as both), so a repeated webhook or the daily job can send what an earlier one didn't.
 ALTER TABLE shop_orders ADD COLUMN notified INTEGER NOT NULL DEFAULT 0;
 UPDATE shop_orders SET notified = 3 WHERE status IN ('paid', 'shipped');
+-- The daily job used to cancel an old checkout without asking Stripe how it ended, and cancelled ones are now deleted
+-- after 30 days. So every one goes back to pending once: the job asks Stripe and settles it (paid, refunded or expired).
+UPDATE shop_orders SET status = 'pending' WHERE status = 'cancelled' AND payment_intent IS NULL AND stripe_session IS NOT NULL;
 
 -- Developer certificates: the start count the newest lease sent for each runs to, so forged check-ins can't walk a
 -- lease forward and a lost answer gets the same lease again.

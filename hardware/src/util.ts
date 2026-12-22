@@ -173,6 +173,12 @@ export async function bumpCapped(db: D1Database, counters: { key: string; window
   return over;
 }
 
+/** Takes back what bumpCapped counted at `at` for something that didn't happen after all, unless that window is over. */
+export async function unbump(db: D1Database, counters: { key: string; windowMs: number; by: number }[], at: number): Promise<void> {
+  // a window that began after `at` never counted it
+  await db.batch(counters.map((c) => db.prepare("UPDATE counters SET count = MAX(0, count - ?2) WHERE key = ?1 AND reset_at <= ?3").bind(c.key, c.by, at + c.windowMs)));
+}
+
 /** Drops expired counters, sign-in links and sessions. */
 export async function cleanup(db: D1Database, now: number): Promise<void> {
   await db.batch([

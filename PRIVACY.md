@@ -609,7 +609,9 @@ disclosure: the name you type, the signature you draw (as an image), when you si
 version of the disclosure, are kept with your reservation as the record of what you agreed to.
 
 To limit abuse, the server counts reservations and link tries per network for an hour, stored
-only as a hash of the IP address and deleted within a day.
+only as a hash of the IP address and deleted within a day. It also counts how many emails the
+forms on preorder.oceanlive.org and hardware.oceanlive.org sent to an address that day, stored
+only as a hash of the address and deleted within two days.
 
 What everyone can see: how many people have reserved each product, its current price, and each
 batch's build progress. Never who.

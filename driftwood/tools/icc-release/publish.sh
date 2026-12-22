@@ -6,6 +6,7 @@
 #
 # Needs only RELEASE_KEY (the hardware.oceanlive.org upload key). The signing keys and the owner key are read from
 # the server's private signing store with it (GET /api/admin/signing), so nothing secret lives in this repository.
+# While the server has a separate key for that store (SIGNING_KEY_SHA256), also set SIGNING_KEY to that key.
 #
 #   RELEASE_KEY=<upload key> ./publish.sh "<what changed>" [both|owner|public]
 #
@@ -23,7 +24,7 @@ BT="$ANDROID_HOME/build-tools/36.0.0"; AAPT2="$ANDROID_HOME/build-tools/34.0.0/a
 GRADLE_OFFLINE=${GRADLE_OFFLINE:-}   # set to --offline on a machine without network
 TMP="$(mktemp -d)"; chmod 700 "$TMP"; trap 'rm -rf "$TMP"' EXIT
 
-key() { curl -fsS -H "Authorization: Bearer $RELEASE_KEY" "$API/api/admin/signing?name=$1" -o "$TMP/$1"; }
+key() { curl -fsS -H "Authorization: Bearer ${SIGNING_KEY:-$RELEASE_KEY}" "$API/api/admin/signing?name=$1" -o "$TMP/$1"; }
 key nova-icc-release.jks; key nova-icc-release.json
 j() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$TMP/nova-icc-release.json" "$1"; }
 export NOVA_ICC_STORE_FILE="$TMP/nova-icc-release.jks"

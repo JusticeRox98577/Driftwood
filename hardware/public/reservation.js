@@ -90,9 +90,14 @@ function showInterest(r) {
 
 /** What happened to the money of a cancelled reservation. */
 function refundLine(r) {
-  if (!r.paid) return "Nothing was charged.";
-  if (r.refunded >= r.paid) return `Your ${money(r.paid)} was sent back to the account or card you paid with. That can take 5 to 10 business days to show.`;
-  return `You paid ${money(r.paid)}${r.refunded ? `, and ${money(r.refunded)} of it was sent back so far` : ""}. The ${r.refunded ? "rest" : "refund"} is on its way; if you don't have it in 10 business days, write to support@oceanlive.org.`;
+  const clearing = r.clearing ? "A bank payment was still on its way when you cancelled. If it goes through, it's refunded automatically." : "";
+  if (!r.paid) return clearing || "Nothing was charged.";
+  let text;
+  if (r.refunded >= r.paid) text = `Your ${money(r.paid)} was sent back to the account or card you paid with. That can take 5 to 10 business days to show.`;
+  // paid in full: the refund is worked out by hand, and can be less than what was paid (as in the disclosure they signed)
+  else if (r.paidInFull) text = `You paid ${money(r.paid)}${r.refunded ? `, and ${money(r.refunded)} of it was sent back` : ". Your refund is worked out by hand"}. Once the parts are ordered, a refund is less the cost of the parts already bought for your unit. Questions about it: support@oceanlive.org.`;
+  else text = `You paid ${money(r.paid)}${r.refunded ? `, and ${money(r.refunded)} of it was sent back so far` : ""}. The ${r.refunded ? "rest" : "refund"} is on its way; if you don't have it in 10 business days, write to support@oceanlive.org.`;
+  return clearing ? `${text} ${clearing}` : text;
 }
 
 function show(r) {

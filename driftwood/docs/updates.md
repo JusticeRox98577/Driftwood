@@ -117,7 +117,7 @@ Flash, the same on the supervisor and the video card (both STM32G0B1, 128 KB):
   lease not used up; a developer start is counted; the securable area is locked; the app starts.
 * **Lease tokens:** 96 bytes: renew (certificate serial, device, "starts allowed until N") or revoke,
   signed by the lease key (or the owner key). Only newer renewals are kept. The server renews when half
-  the lease is used. If a box can't reach the server, the developer's firmware stops starting when the
+  the lease is used, up to 200 developer starts a day per certificate (two whole leases, if that is more). If a box can't reach the server, the developer's firmware stops starting when the
   lease runs out (the box then shows the factory picture and waits for a renewal; your firmware can be
   put back with `flash` at any time).
 * **Updating:** the tool sends BOOT_ENTER over the Nova link; the app sets a flag that survives a reset

@@ -76,6 +76,43 @@ describe("send: uploads", () => {
     expect(results.some((r) => r.key.includes("192.0.2"))).toBe(false);
   });
 
+  it("doesn't count uploads that were given up towards the day, and takes each back only once", async () => {
+    const gb = 1024 ** 3;
+    const used = async () => (await env.DB.prepare("SELECT count FROM counters WHERE key = 'send-mb'").first<{ count: number }>())!.count / 1024;
+    const give = (s: { key: string; upload: string }) => call(`/api/send/abort?key=${encodeURIComponent(s.key)}&upload=${encodeURIComponent(s.upload)}`, "POST");
+    const { body: first } = await start(40 * gb);
+    expect((await start(40 * gb)).status).toBe(429);
+    await Promise.all([give(first), give(first)]);
+    await give(first);
+    expect(await used()).toBe(0);
+    expect((await start(40 * gb)).status).toBe(200); // the same file again
+    // one that arrived counts, also when the browser gives it up because the last answer got lost
+    const { body: s } = await start(5);
+    const q = `key=${encodeURIComponent(s.key)}&upload=${encodeURIComponent(s.upload)}`;
+    const part = await call(`/api/send/part?${q}&part=1`, "PUT", "hello");
+    await call(`/api/send/finish?${q}`, "POST", JSON.stringify([{ part: 1, etag: part.body.etag }]));
+    const before = await used();
+    await give(s);
+    expect(await used()).toBe(before);
+    expect(await env.RELEASES!.head(s.key)).not.toBeNull();
+    // what was counted on a day that is over isn't taken off today's
+    const { body: old } = await start(10 * gb);
+    await env.DB.prepare("UPDATE counters SET reset_at = reset_at + 86400000 WHERE key = 'send-mb'").run();
+    const today = await used();
+    await give(old);
+    expect(await used()).toBe(today);
+  });
+
+  it("runs the daily clean-up only once a day, though the clean-up itself runs every hour", async () => {
+    const at = async (hour: number) => {
+      await worker.scheduled!({ scheduledTime: Date.UTC(2026, 0, 1, hour, 41) } as ScheduledController, testEnv());
+      return env.DB.prepare("SELECT count FROM counters WHERE key = 'old'").first();
+    };
+    await env.DB.prepare("INSERT INTO counters (key, count, reset_at) VALUES ('old', 1, 1)").run();
+    expect(await at(4)).not.toBeNull();
+    expect(await at(3)).toBeNull();
+  });
+
   it("drops uploads nobody finished after a week", async () => {
     await start(5);
     await cleanup(testEnv(), Date.now() + 6 * 86400000);
