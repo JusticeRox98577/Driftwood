@@ -33,8 +33,9 @@
 #define KEY_STRINGS { NULL, KEY_MANUFACTURER, KEY_PRODUCT, NULL, KEY_ITF_NAME }
 
 // Device release. Windows remembers per VID/PID/release whether it already asked for the OS descriptor, so this went
-// up from 0x0100 (the keys without it) to make Windows ask again.
-#define KEY_BCD_DEVICE 0x0101
+// up from 0x0100 (the keys without it) to make Windows ask again. 1.02: the key whose Driftwood Setup falls back to
+// oceanlive.org/latest (same USB interface and descriptors as 1.01).
+#define KEY_BCD_DEVICE 0x0102
 
 // Microsoft OS 1.0 descriptors: string 0xEE "MSFT100" names the vendor request code; the vendor request with
 // wIndex 4 returns the extended compatible ID, "MTP" for interface 0.

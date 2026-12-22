@@ -15,7 +15,7 @@ You need: the car in **Park**, the car **online** (Wi-Fi or its own connection),
 isn't there, or it's listed but won't open, unplug, wait 5 seconds and plug it in again (any USB port works).
 **A window asks which app to open it with, or nothing happens at all, on a key from before?** That key still has
 the old firmware: re-flash it with `driftwood-shell.uf2` (see README.md, "Flashing a key").
-**Download fails?** Check the car is online, then tap **Try again**.
+**Download fails?** Check the car is online, then tap **Try again**. Driftwood itself can also be downloaded on any device at **oceanlive.org/latest**.
 
 The key only holds the small Driftwood Setup app and never changes anything on the car by itself. Driftwood updates itself
 from then on.

@@ -37,8 +37,8 @@ for a, d in blocks.items():
 img = bytes(img)
 print(f"{uf2.name}: {len(raw) // 512} blocks, {len(img)} bytes of flash from 0x{base:08x}")
 
-dev = bytes([18, 1, 0x00, 0x02, 0, 0, 0, 64]) + struct.pack("<HHH", 0x1209, 0x0001, 0x0101) + bytes([1, 2, 3, 1])
-check(img.count(dev) == 1, "device descriptor: USB 2.0, class 0 (per interface), 1209:0001, release 1.01")
+dev = bytes([18, 1, 0x00, 0x02, 0, 0, 0, 64]) + struct.pack("<HHH", 0x1209, 0x0001, 0x0102) + bytes([1, 2, 3, 1])
+check(img.count(dev) == 1, "device descriptor: USB 2.0, class 0 (per interface), 1209:0001, release 1.02")
 
 cfg = bytes([9, 2, 39, 0, 1, 1, 0, 0x80, 50,
              9, 4, 0, 0, 3, 0xFF, 0xFF, 0x00, 4,

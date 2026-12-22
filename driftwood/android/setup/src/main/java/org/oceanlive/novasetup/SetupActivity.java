@@ -41,6 +41,8 @@ import java.util.Locale;
  * One screen: "Install Nova". Downloads the newest public Nova for the Ocean's screen, checks the file's SHA-256
  * against the server's and its signing certificate against Ocean Live's release key (pinned here), then hands it to
  * Android's own install screen. Nothing is installed without that screen.
+ * If the update API can't be reached or read, it falls back to oceanlive.org/latest (LatestLink): no SHA-256 there, so
+ * the release-key check (and the package name) alone decide, and anything else is refused.
  */
 public class SetupActivity extends Activity {
     static final String BASE = "https://hardware.oceanlive.org";
@@ -57,6 +59,8 @@ public class SetupActivity extends Activity {
     private TextView sizeLine;
     private LinearLayout progress;
     private Button button;
+    /** "Or download it on any device: oceanlive.org/latest", while Driftwood isn't installed. */
+    private TextView manual;
     private volatile boolean busy;
     private volatile boolean downloading;
     /** The last install session, and Android's confirm screen for it (from InstallResult) while it waits for the owner. */
@@ -121,11 +125,18 @@ public class SetupActivity extends Activity {
         progress.addView(bar, new LinearLayout.LayoutParams(dp(520), dp(14)));
         progress.addView(sizeLine, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         button = makeButton();
+        manual = new TextView(this);
+        manual.setText("Or download it on any device: " + LatestLink.SHOWN);
+        manual.setTextSize(18);
+        manual.setTextColor(MUTED);
+        manual.setGravity(Gravity.CENTER);
+        manual.setPadding(0, dp(20), 0, 0);
         card.addView(logo, new LinearLayout.LayoutParams(dp(96), dp(96)));
         card.addView(title);
         card.addView(status, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         card.addView(progress, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         card.addView(button, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(72)));
+        card.addView(manual, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         root.addView(card, new LinearLayout.LayoutParams(Math.min(dp(760), getResources().getDisplayMetrics().widthPixels - dp(64)),
             LinearLayout.LayoutParams.WRAP_CONTENT));
         setContentView(root);
@@ -225,7 +236,9 @@ public class SetupActivity extends Activity {
 
     void refresh() {
         progress.setVisibility(View.GONE);
-        if (novaInstalled()) {
+        boolean installed = novaInstalled();
+        manual.setVisibility(installed ? View.GONE : View.VISIBLE);
+        if (installed) {
             status.setText("Driftwood is installed. Tap Open Driftwood to finish setting up: it makes itself the home screen. " +
                 "If Android asks which home app to use, pick Driftwood. You can unplug the key.");
             button.setText("Open Driftwood");
@@ -266,58 +279,100 @@ public class SetupActivity extends Activity {
     }
 
     private void run() {
+        File f = new File(getCacheDir(), "nova.apk");
         try {
-            say("Asking Ocean Live for the newest Driftwood…");
-            JSONObject u = new JSONObject(get(BASE + "/api/updates?target=" + TARGET + "&have=0&channel=stable")).optJSONObject("update");
-            if (u == null) { failed("No Driftwood release was offered. Try again later."); return; }
-            String url = u.getString("url");
-            if (!url.startsWith("https://")) url = BASE + url;
-            long size = u.getLong("size");
-            String sha = u.optString("sha256");
-            String label = u.optString("label", "Driftwood");
-
-            File f = new File(getCacheDir(), "nova.apk");
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            say("Downloading " + label + "…");
-            showBar(0, size, null);
-            HttpURLConnection c = open(url);
-            long got = 0;
-            // the bar's total: the server's size, else the download's own length, else unknown (indeterminate bar)
-            long total = size > 0 ? size : c.getContentLength();
-            try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(f)) {
-                byte[] buf = new byte[64 * 1024];
-                int n, lastPct = -1;
-                long started = System.currentTimeMillis(), lastShown = 0;
-                while ((n = in.read(buf)) > 0) {
-                    out.write(buf, 0, n);
-                    md.update(buf, 0, n);
-                    got += n;
-                    long now = System.currentTimeMillis();
-                    int pct = total > 0 ? (int) Math.min(100, got * 100 / total) : -1;
-                    if (now - lastShown >= 200 || (total > 0 && got >= total)) {
-                        lastShown = now;
-                        double rate = now - started > 500 ? got * 1000.0 / (now - started) : 0;
-                        showBar(got, total, sizeText(got, total, rate));
-                        if (pct != lastPct) { lastPct = pct; say(pct >= 0 ? "Downloading " + label + "… " + pct + "%" : "Downloading " + label + "…"); }
-                    }
-                }
-            } finally { c.disconnect(); }
-            if (size > 0 && got != size) { failed("The download was cut off. Try again."); return; }
-            if (!sha.isEmpty() && !sha.equalsIgnoreCase(hex(md.digest()))) { failed("The download didn't match. Try again."); return; }
-
-            say("Checking it's from Ocean Live…");
-            showBar(-1, -1, null);
-            String why = checkSigner(f);
+            String why;
+            try {
+                why = fromUpdates(f);
+            } catch (Exception e) {
+                // the update API couldn't be reached or read: the public link instead
+                why = fromLatest(f);
+            }
             if (why != null) { f.delete(); failed(why); return; }
 
             say("Opening Android's install screen…");
             install(f);
             hideBar();
         } catch (Exception e) {
+            f.delete();
             failed("Couldn't download Driftwood: " + e.getMessage() + "\nIs the car online?");
         } finally {
             downloading = false;
         }
+    }
+
+    /**
+     * The usual way: the update API names the newest public Driftwood with its size and SHA-256. Null when [f] then
+     * holds it, checked; a message when the file was refused. Throws when the API can't be reached or read (or the
+     * download breaks), so run() tries oceanlive.org/latest.
+     */
+    private String fromUpdates(File f) throws Exception {
+        say("Asking Ocean Live for the newest Driftwood…");
+        JSONObject u = new JSONObject(get(BASE + "/api/updates?target=" + TARGET + "&have=0&channel=stable")).optJSONObject("update");
+        if (u == null) throw new Exception("no Driftwood release was offered");
+        String url = u.getString("url");
+        if (!url.startsWith("https://")) url = BASE + url;
+        long size = u.getLong("size");
+        String sha = u.optString("sha256");
+        String label = u.optString("label", "Driftwood");
+
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        say("Downloading " + label + "…");
+        showBar(0, size, null);
+        HttpURLConnection c = open(url);
+        long got = save(c, f, size, label, md);
+        if (size > 0 && got != size) return "The download was cut off. Try again.";
+        if (!sha.isEmpty() && !sha.equalsIgnoreCase(hex(md.digest()))) return "The download didn't match. Try again.";
+        return signed(f);
+    }
+
+    /**
+     * The fallback: oceanlive.org/latest, which redirects to the newest public Driftwood on hardware.oceanlive.org.
+     * It gives no SHA-256, so the release-key check is the gate. Null when [f] holds it, checked; else why not.
+     */
+    private String fromLatest(File f) throws Exception {
+        say("Downloading Driftwood from " + LatestLink.SHOWN + "…");
+        showBar(-1, -1, null);
+        HttpURLConnection c = openLatest();
+        long length = c.getContentLength();
+        long got = save(c, f, -1, "Driftwood", null);
+        if (length > 0 && got != length) return "The download was cut off. Try again.";
+        return signed(f);
+    }
+
+    /** Null when [f] is Driftwood signed with Ocean Live's release key, else why not. */
+    private String signed(File f) throws Exception {
+        say("Checking it's from Ocean Live…");
+        showBar(-1, -1, null);
+        return checkSigner(f);
+    }
+
+    /**
+     * Saves [c]'s body to [f] (closing [c]), with the bar and percentage; [md] (if any) sees every byte. The bar's
+     * total is [size] if known, else the download's own length, else unknown (indeterminate bar). Returns the bytes read.
+     */
+    private long save(HttpURLConnection c, File f, long size, String label, MessageDigest md) throws Exception {
+        long got = 0;
+        long total = size > 0 ? size : c.getContentLength();
+        try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(f)) {
+            byte[] buf = new byte[64 * 1024];
+            int n, lastPct = -1;
+            long started = System.currentTimeMillis(), lastShown = 0;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                if (md != null) md.update(buf, 0, n);
+                got += n;
+                long now = System.currentTimeMillis();
+                int pct = total > 0 ? (int) Math.min(100, got * 100 / total) : -1;
+                if (now - lastShown >= 200 || (total > 0 && got >= total)) {
+                    lastShown = now;
+                    double rate = now - started > 500 ? got * 1000.0 / (now - started) : 0;
+                    showBar(got, total, sizeText(got, total, rate));
+                    if (pct != lastPct) { lastPct = pct; say(pct >= 0 ? "Downloading " + label + "… " + pct + "%" : "Downloading " + label + "…"); }
+                }
+            }
+        } finally { c.disconnect(); }
+        return got;
     }
 
     /** Null when [f] is Nova signed with Ocean Live's release key, else why not. */
@@ -398,6 +453,26 @@ public class SetupActivity extends Activity {
             return c;
         }
         throw new Exception("too many redirects");
+    }
+
+    /** oceanlive.org/latest: https on Ocean Live's own hosts only, at most LatestLink.MAX_HOPS redirects. */
+    private static HttpURLConnection openLatest() throws Exception {
+        URL u = LatestLink.start();
+        for (int hops = 0; ; hops++) {
+            HttpURLConnection c = (HttpURLConnection) u.openConnection();
+            c.setConnectTimeout(20_000);
+            c.setReadTimeout(60_000);
+            c.setInstanceFollowRedirects(false);
+            int code = c.getResponseCode();
+            if (code >= 300 && code < 400) {
+                String location = c.getHeaderField("Location");
+                c.disconnect();
+                u = LatestLink.next(u, location, hops);
+                continue;
+            }
+            if (code != 200) { c.disconnect(); throw new Exception("HTTP " + code); }
+            return c;
+        }
     }
 
     static String hex(byte[] b) {

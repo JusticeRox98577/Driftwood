@@ -16,6 +16,11 @@ A Waveshare RP2040-Zero that installs Driftwood (the launcher, formerly Nova) on
   newest public Driftwood (`app-icc-public` from hardware.oceanlive.org), checks its SHA-256 and that it is signed with
   Ocean Live's release key (pinned in the app), and opens the install screen again for Driftwood
   ("Install Driftwood", then "Open Driftwood" in Driftwood Setup).
+- **Fallback (release 1.02):** if the update API can't be reached or read, Driftwood Setup downloads
+  `https://oceanlive.org/latest` instead (it redirects to the newest public Driftwood on hardware.oceanlive.org; https
+  only, Ocean Live's hosts only, at most 3 redirects). That link gives no SHA-256, so the pinned release-key check and the
+  package name `org.oceanlive.nova` decide alone; anything else is refused. The Setup screen also shows
+  "Or download it on any device: oceanlive.org/latest" for a manual download.
 - Driftwood itself (8 MB) doesn't fit in the key's 2 MB, and this way a key never goes out of date.
 - **Ports:** any outside USB port works. On the Ocean every port is a host port; there is no "right" one.
 

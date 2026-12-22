@@ -10,12 +10,16 @@ android {
         applicationId = "org.oceanlive.novasetup"
         minSdk = 26
         targetSdk = 27      // the Ocean's ICC runs Android 8.1
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"   // 1.1: falls back to oceanlive.org/latest
     }
     buildTypes {
         release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     lint { checkReleaseBuilds = false; abortOnError = false }
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")   // LatestLink (plain JVM tests; nothing ships in the APK)
 }
