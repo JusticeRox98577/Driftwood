@@ -183,22 +183,28 @@ gradle.taskGraph.whenReady {
 /** Pure: whether a build type is one of the ICC-only builds (x86_64 only). */
 fun iccOnly(buildType: String?): Boolean = buildType == "iccFast" || buildType == "iccPublic"
 
-// The owner's test build shows the release it previews (Driftwood 2.0.0); its versionCode keeps the 0.1.1 count
-// above, so the owner's car (and the app-icc channel's ordering) carries on from build 88 unchanged.
+// Driftwood's version, for both car builds. Every update that is more than a small fix gets a higher one, by its size:
+// 2.1.1 for a round of fixes, 2.2.0 for new features or screens, 3.0.0 for a redesign or a big rework. The build
+// counts go on; they don't start again.
+val driftwoodVersion = "2.1.0"
+
+// The owner's test build shows that version; its versionCode keeps the 0.1.1 count above, so the owner's car (and the
+// app-icc channel's ordering) carries on unchanged.
 androidComponents {
     onVariants(selector().withBuildType("iccFast")) { variant ->
-        variant.outputs.forEach { out -> out.versionName.set("2.0.0") }
+        variant.outputs.forEach { out -> out.versionName.set(driftwoodVersion) }
     }
 }
 
-// The public ICC build is Driftwood 2.0.0 with its own build count (the owner's car stays on the 0.1.x count). Its
-// versionCode is made the same way and stays above every public 1.0.0 build (up to 10000999): 2.0.0 build 1 -> 20000001.
+// The public ICC build has its own build count (the owner's car stays on the 0.1.x count). Its versionCode is made
+// from the version the same way: 2.0.0 build 44 -> 20000044, 2.1.0 build 45 -> 20100045.
 androidComponents {
     onVariants(selector().withBuildType("iccPublic")) { variant ->
         val build = System.getenv("PUBLIC_BUILD_NUMBER")?.toIntOrNull() ?: 1
+        val (maj, min, pat) = driftwoodVersion.split(".").map { it.toInt() }
         variant.outputs.forEach { out ->
-            out.versionName.set("2.0.0")
-            out.versionCode.set((2 * 10000 + 0 * 100 + 0) * 1000 + build)
+            out.versionName.set(driftwoodVersion)
+            out.versionCode.set((maj * 10000 + min * 100 + pat) * 1000 + build)
         }
     }
 }
