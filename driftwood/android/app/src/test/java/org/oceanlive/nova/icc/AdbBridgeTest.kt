@@ -16,6 +16,28 @@ class AdbBridgeTest {
         assertNull(AdbBridge.parse("a b"))
     }
 
+    @Test fun endsByTheTimeSavedWhenItWasSwitchedOn() {
+        val t = 1_800_000_000_000L
+        assertEquals(AdbBridge.MAX_ON_MS, AdbBridge.leftMs(t + AdbBridge.MAX_ON_MS, t))
+        assertEquals(5_000L, AdbBridge.leftMs(t + 5_000, t))                       // also after a restart of the car
+        assertEquals(0L, AdbBridge.leftMs(t, t))
+        assertEquals(0L, AdbBridge.leftMs(0, t))                                   // never saved
+        assertEquals(0L, AdbBridge.leftMs(t + AdbBridge.MAX_ON_MS + 60_000, t))    // the clock was set back since
+        // remote diagnostics: the same rule; its commands only while they are fresh by the server's clock
+        assertEquals(0L, RemoteDiag.leftMs(0, t))
+        assertEquals(60_000L, RemoteDiag.leftMs(t + 60_000, t))
+        assertEquals(true, RemoteDiag.fresh("$t", t + 60_000))
+        assertEquals(false, RemoteDiag.fresh("$t", t + 3_600_000))
+        assertEquals(false, RemoteDiag.fresh("$t", t - 3_600_000))
+        assertEquals(false, RemoteDiag.fresh("x", t))
+    }
+
+    @Test fun aShortOrSilentLinkCountsAsAFailure() {
+        assertEquals(true, AdbBridge.linkWorked(joined = true, ms = AdbBridge.SHORT_LINK_MS))
+        assertEquals(false, AdbBridge.linkWorked(joined = true, ms = 500))
+        assertEquals(false, AdbBridge.linkWorked(joined = false, ms = 60_000))
+    }
+
     @Test fun waitsLongerAfterEachFailureUpToAMinute() {
         assertEquals(2000L, AdbBridge.backoffMs(0))
         assertEquals(4000L, AdbBridge.backoffMs(1))

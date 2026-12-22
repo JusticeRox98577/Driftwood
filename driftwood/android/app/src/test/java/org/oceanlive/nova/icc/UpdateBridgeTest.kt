@@ -66,12 +66,40 @@ class UpdateBridgeTest {
             UsbGrant.command("/data/app/nova/base.apk", 10123, "/dev/bus/usb/001/002"))
     }
 
-    @Test fun phoneVendors() {
-        assertTrue(UsbGrant.phoneVendor(0x05ac)); assertTrue(UsbGrant.phoneVendor(0x18d1))
-        assertFalse(UsbGrant.phoneVendor(0x0781))
-        assertTrue(UsbGrant.looksLikePhone(0x04e8, listOf(6, 0xff)))      // a Samsung in MTP mode
-        assertFalse(UsbGrant.looksLikePhone(0x0781, listOf(8)))            // a USB stick
-        assertFalse(UsbGrant.looksLikePhone(0x046d, listOf(3)))            // a keyboard
+    @Test fun phonesByTheirInterfacesNotByAnyVendorOne() {
+        val vendor = UsbGrant.Face(0xff)
+        assertTrue(UsbGrant.looksLikePhone(0x05ac, 0x12a8, listOf(vendor)))                             // an iPhone
+        assertTrue(UsbGrant.looksLikePhone(0x04e8, 0x6860, listOf(UsbGrant.Face(6, 1, 1), vendor)))     // a Samsung in MTP mode
+        assertTrue(UsbGrant.looksLikePhone(0x2a70, 0x9011, listOf(UsbGrant.Face(0xff, 0x42, 1))))       // a phone with only ADB
+        assertTrue(UsbGrant.looksLikePhone(0x1004, 0x631c, listOf(UsbGrant.Face(0xff, 0xff, 0, "MTP")))) // an older phone's MTP
+        assertFalse(UsbGrant.looksLikePhone(0x0781, 0x5581, listOf(UsbGrant.Face(8, 6, 0x50))))         // a USB stick
+        assertFalse(UsbGrant.looksLikePhone(0x046d, 0xc31c, listOf(UsbGrant.Face(3))))                  // a keyboard
+        assertFalse(UsbGrant.looksLikePhone(0x1a86, 0x7523, listOf(vendor)))                            // a serial / CAN adapter
+        assertFalse(UsbGrant.looksLikePhone(0x18d1, 0x9999, listOf(vendor)))                            // Google's vendor id alone
+        assertFalse(UsbGrant.looksLikePhone(0x0e8d, 0x2028, listOf(UsbGrant.Face(0xff, 0x42, 1))))      // the car's own MediaTek box
+    }
+
+    /** A stream that sends [first] and then nothing more, until it is closed. */
+    private class Stalls(first: ByteArray) : java.io.InputStream() {
+        private val head = java.io.ByteArrayInputStream(first)
+        private val closed = java.util.concurrent.CountDownLatch(1)
+        override fun read(): Int = head.read().let { if (it >= 0) it else { closed.await(); throw java.io.IOException("closed") } }
+        override fun read(b: ByteArray, off: Int, len: Int): Int =
+            head.read(b, off, len).let { if (it > 0) it else { closed.await(); throw java.io.IOException("closed") } }
+        override fun close() { closed.countDown() }
+    }
+
+    @Test fun copiesWithItsHashAndEndsACallerThatSendsNothingMore() {
+        val f = java.io.File.createTempFile("relay", ".apk")
+        try {
+            assertEquals(3L to "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                UpdateBridge.copyStream("abc".byteInputStream(), f))
+            assertEquals("abc", f.readText())
+            val at = System.nanoTime()
+            val e = runCatching { UpdateBridge.copyStream(Stalls("abc".toByteArray()), f, deadlineMs = 200) }.exceptionOrNull()
+            assertEquals("too slow", UpdateBridge.copyFailure(e!!))
+            assertTrue((System.nanoTime() - at) / 1_000_000 < 10_000)
+        } finally { f.delete() }
     }
 
     @Test fun onlyIPhonesAndAccessoryModePhonesAreGrantedWithoutAsking() {
@@ -85,7 +113,7 @@ class UpdateBridgeTest {
         assertFalse(UsbGrant.autoGrant(0x0e8d, 0x2028))                     // the car's own MediaTek box
         assertFalse(UsbGrant.autoGrant(0x0781, 0x5581))                     // a USB stick
         // CoastPlay may still ask for an MTP phone itself
-        assertTrue(UsbGrant.looksLikePhone(0x18d1, listOf(6, 0xff)))
+        assertTrue(UsbGrant.looksLikePhone(0x18d1, 0x4ee1, listOf(UsbGrant.Face(6, 1, 1))))
     }
 
     @Test fun anUnknownGearIsNotAKnownCarState() {

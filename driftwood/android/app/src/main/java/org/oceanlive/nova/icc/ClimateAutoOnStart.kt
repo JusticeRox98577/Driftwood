@@ -287,9 +287,9 @@ object ClimateAutoOnStart {
     /** True while BackButtonService must not react to window changes (the run, and a moment after it). */
     fun busy(): Boolean = running || SystemClock.elapsedRealtime() < quietUntil
 
-    private var svcRef: WeakReference<AccessibilityService>? = null
-    private var launchFisker: (() -> Unit)? = null
-    private var restoreScreen: ((before: String?, openedPanel: Boolean) -> String)? = null
+    @Volatile private var svcRef: WeakReference<AccessibilityService>? = null
+    @Volatile private var launchFisker: (() -> Unit)? = null
+    @Volatile private var restoreScreen: ((before: String?, openedPanel: Boolean) -> String)? = null
     private val _status = MutableStateFlow<String?>(null)
     /** The last plain result for Settings (navigation details go to DriveLog only). */
     val status: StateFlow<String?> = _status
@@ -304,12 +304,22 @@ object ClimateAutoOnStart {
         svcRef = WeakReference(svc); launchFisker = launch; restoreScreen = restore
     }
 
+    /** [svc] is going: its [attach] ends (the two callbacks hold on to it), unless a newer service already took over. */
+    fun detach(svc: AccessibilityService) {
+        if (svcRef?.get() !== svc) return
+        svcRef = null; launchFisker = null; restoreScreen = null
+    }
+
+    /** How long the run at car start waits for another run in Fisker's app to end. */
+    private const val BUSY_WAIT_MS = 60_000L
+
     /**
      * BackButtonService just started (the car started): runs once if switched on, learned and parked. [next] runs
      * after it (the FiPilot shortcut) and returns true when it took the screen; it also runs when climate is skipped.
      */
     fun atStart(svc: AccessibilityService, next: (() -> Boolean)?) {
         val started = SystemClock.elapsedRealtime()
+        var busySince = 0L
         val check = object : Runnable {
             override fun run() {
                 if (svcRef?.get() !== svc) return
@@ -320,8 +330,14 @@ object ClimateAutoOnStart {
                     is StartCheck.WaitForGear -> main.postDelayed(this, 1_000)
                     is StartCheck.Skip -> { c.why?.let { log(it); setStatus(svc, it) }; next?.invoke() }
                     is StartCheck.Run -> {
-                        boot?.let { prefs(svc).edit().putString(KEY_BOOT, it).apply() }
-                        run(ownerRun = false, next = next)
+                        val now = SystemClock.elapsedRealtime()
+                        if (busySince == 0L) busySince = now
+                        when {
+                            // done for this car start only once it really ran
+                            run(ownerRun = false, next = next) -> boot?.let { prefs(svc).edit().putString(KEY_BOOT, it).apply() }
+                            now - busySince < BUSY_WAIT_MS -> main.postDelayed(this, 2_000)
+                            else -> { log("not run at start: Driftwood stayed busy in Fisker's app"); next?.invoke() }
+                        }
                     }
                 }
             }
@@ -352,9 +368,10 @@ object ClimateAutoOnStart {
         prefs(c).edit().putString(KEY_LAST, line).apply()
     }
 
-    private fun run(ownerRun: Boolean, next: (() -> Boolean)?) {
-        val svc = svcRef?.get() ?: return
-        if (running || FiPilotShortcut.running || FiskerClimateOpen.running || FiskerCameraTap.running) return
+    /** Returns whether it started (or already said why it can't); false: another run is going, or no service. */
+    private fun run(ownerRun: Boolean, next: (() -> Boolean)?): Boolean {
+        val svc = svcRef?.get() ?: return false
+        if (running || FiPilotShortcut.running || FiskerClimateOpen.running || FiskerCameraTap.running) return false
         syncVersion(svc)
         val ok = runCatching { svc.getString(android.R.string.ok) }.getOrNull()
         val L = Labels(
@@ -370,7 +387,7 @@ object ClimateAutoOnStart {
                 "setting may stop working until Driftwood is updated."
             log("stopped: climate strings missing"); setStatus(svc, why)
             next?.invoke()
-            return
+            return true
         }
         _running.value = true
         val before = BackButtonService.frontPackage
@@ -392,6 +409,7 @@ object ClimateAutoOnStart {
         val start = SystemClock.elapsedRealtime()
         var phaseStart = start
         if (before != FISKER) launchFisker?.invoke()
+        val worker = AutomationThread.handler       // the looks and presses; the screen changes go back to the main thread
 
         fun finish(outcome: String, kind: StopKind?, detail: String?) {
             if (done) return
@@ -418,7 +436,7 @@ object ClimateAutoOnStart {
                 }, 800)
                 return
             }
-            restoreScreen?.invoke(before, openedPanel)?.let { log("-> $it") }
+            main.post { restoreScreen?.invoke(before, openedPanel)?.let { log("-> $it") } }
         }
 
         val tick = object : Runnable {
@@ -437,7 +455,7 @@ object ClimateAutoOnStart {
                     val look = runCatching { look(svc, L, before, looks, bag) }.getOrNull()
                     looks++; looksInPhase++
                     if (look == null) {
-                        if (timedOut) finish("couldn't read the screen", StopKind.RESTORE, null) else main.postDelayed(this, 500)
+                        if (timedOut) finish("couldn't read the screen", StopKind.RESTORE, null) else worker.postDelayed(this, 500)
                         return
                     }
                     var readable = learn(svc).readable
@@ -451,18 +469,18 @@ object ClimateAutoOnStart {
                         readable = l.readable
                     }
                     when (val act = decide(phase, look.seen, readable, timedOut, looksInPhase)) {
-                        is Act.Wait -> main.postDelayed(this, 500)
+                        is Act.Wait -> worker.postDelayed(this, 500)
                         is Act.TapMenu -> {
                             if (tap(look.menuNode, L.forbidden, bag)) {
                                 log("pressed Climate (found by ${if (look.menuById) "view id" else "label"})")
                                 phase = Phase.MENU_TAPPED; phaseStart = now; looksInPhase = 0; openedPanel = true
-                                main.postDelayed(this, 700)
+                                worker.postDelayed(this, 700)
                             } else finish("the Climate button didn't take the press", StopKind.RESTORE, look.where)
                         }
                         is Act.TapAuto -> {
                             log("AUTO reads off (${look.autoDump}): pressing it once")
                             if (tap(look.autoNode, L.forbidden, bag)) {
-                                phase = Phase.AUTO_TAPPED; phaseStart = now; looksInPhase = 0; main.postDelayed(this, 700)
+                                phase = Phase.AUTO_TAPPED; phaseStart = now; looksInPhase = 0; worker.postDelayed(this, 700)
                             } else finish("AUTO didn't take the press, so Driftwood left it", StopKind.RESTORE, look.autoDump)
                         }
                         is Act.Finish -> {
@@ -477,7 +495,8 @@ object ClimateAutoOnStart {
                 }
             }
         }
-        main.postDelayed(tick, if (before == FISKER) 300 else 1_200)
+        worker.postDelayed(tick, if (before == FISKER) 300 else 1_200)
+        return true
     }
 
     private fun fiskerActive(svc: AccessibilityService): Boolean {
@@ -587,7 +606,8 @@ object ClimateAutoOnStart {
             val others = under.filter { it !in ownSubtree && it != target && (!it.text.isNullOrBlank() || !it.contentDescription.isNullOrBlank() || it.isClickable) }
             if (others.isNotEmpty()) { log("refused: the tappable parent holds other controls"); return false }
         }
-        return target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        // the searches above can take a while: Park is asked again right before the press
+        return Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle) && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
     private fun bootId(): String? =

@@ -44,10 +44,23 @@ object CoastPlaySwap {
     fun setEnabled(context: Context, on: Boolean) =
         context.getSharedPreferences("nova", Context.MODE_PRIVATE).edit().putBoolean("coastSwap", on).apply()
 
-    /** The installed CoastPlay package, or null. */
-    fun installed(pm: PackageManager): String? = PACKAGES.firstOrNull { p ->
+    /** Whatever is installed under CoastPlay's name, whoever made it (the installer: one CoastPlay per car). */
+    fun present(pm: PackageManager): String? = PACKAGES.firstOrNull { p ->
         runCatching { pm.getPackageInfo(p, 0) }.isSuccess
     }
+
+    /** The installed CoastPlay ([genuine]), or null: an app that only took its name never gets the screen while driving. */
+    fun installed(pm: PackageManager): String? = PACKAGES.firstOrNull { genuine(pm, it) }
+
+    /** Whether [pkg] is installed and signed by CoastPlay's maintainer (his test build by anyone, in a debug Driftwood). */
+    fun genuine(pm: PackageManager, pkg: String): Boolean {
+        val uid = runCatching { pm.getApplicationInfo(pkg, 0).uid }.getOrNull() ?: return false
+        return genuineOf(pkg, CarDataProvider.allowedUid(pm, uid), org.oceanlive.nova.BuildConfig.DEBUG)
+    }
+
+    /** Pure: see [genuine]. [maintainer]: signed with the maintainer's certificate. */
+    fun genuineOf(pkg: String, maintainer: Boolean, debug: Boolean): Boolean =
+        pkg in PACKAGES && (maintainer || (debug && pkg == "com.coastplay.hudtest"))
 
     /** Whether this CoastPlay can show its own window while driving (it has a receiver for [SHOW]). */
     fun canDrive(pm: PackageManager, pkg: String): Boolean =
@@ -107,6 +120,14 @@ object CoastPlaySwap {
     fun shouldDriveWindow(newLock: Boolean, lastFrontPkg: String?, canDrive: Boolean, reverse: Boolean): Boolean =
         newLock && lastFrontPkg != null && lastFrontPkg in PACKAGES && canDrive && !reverse
 
+    /**
+     * Pure: whether only a window can show now, no app: a gear other than P is read, the car moves, or its driving lock
+     * is up ([lockUp]). At once, without the hold of DriveConfirm: just out of Park, CoastPlay must get its window. An
+     * unknown gear alone (this ICC often can't read P) is not driving: apps open as in Park then.
+     */
+    fun onlyWindowsShow(gear: org.oceanlive.nova.link.Gear?, speedCentiKmh: Int?, lockUp: Boolean): Boolean =
+        gear != org.oceanlive.nova.link.Gear.P && (lockUp || org.oceanlive.nova.car.Driving.knownDriving(gear, speedCentiKmh))
+
     /** What Nova does when the car's driving lock comes up over CoastPlay (see [lockStep]). */
     enum class LockStep {
         /** Not a new lock over CoastPlay: nothing. */
@@ -141,6 +162,13 @@ object CoastPlaySwap {
     /** Pure: out of Reverse while driving, CoastPlay's drive window comes back if it stepped aside for the camera. */
     fun coastBackAfterReverse(reverse: Boolean, afterReverse: Boolean, parked: Boolean, fiskerChosen: Boolean): Boolean =
         !reverse && afterReverse && !parked && !fiskerChosen
+
+    /**
+     * Pure: out of Reverse straight into Park with CoastPlay chosen: its drive window went for the camera and doesn't
+     * come back in Park, so CoastPlay opens as an app, as it does when the car parks from Drive.
+     */
+    fun coastAppAfterReverse(reverse: Boolean, afterReverse: Boolean, parked: Boolean, coastChosen: Boolean, fiskerChosen: Boolean): Boolean =
+        !reverse && afterReverse && parked && coastChosen && !fiskerChosen
 
     /** How often SHOW repeats while CoastPlay's window is up, counted from its answer. */
     const val HEARTBEAT_MS = 3_000L
@@ -188,8 +216,8 @@ object CoastPlaySwap {
      * Returns false when [pkg] is not CoastPlay, and the caller opens it as before.
      */
     fun openFromNova(context: Context, pkg: String): Boolean {
-        if (pkg !in PACKAGES) return false
         val pm = context.packageManager
+        if (pkg !in PACKAGES || !genuine(pm, pkg)) return false
         val v = org.oceanlive.nova.Hub.state.value.vehicle
         val r = route(pkg, BackButtonService.isRunning(), canDrive(pm, pkg),
             org.oceanlive.nova.car.Driving.parked(v), v?.gear == org.oceanlive.nova.link.Gear.R)

@@ -28,8 +28,13 @@ object CoastPlayInstall {
     const val BETA_PREF = "coastplayBeta"
     const val BETA_URL = "https://fiskercharm.com/download/CoastPlay-beta.apk"
     fun beta(context: Context) = context.getSharedPreferences("nova", Context.MODE_PRIVATE).getBoolean(BETA_PREF, false)
-    fun setBeta(context: Context, on: Boolean) =
-        context.getSharedPreferences("nova", Context.MODE_PRIVATE).edit().putBoolean(BETA_PREF, on).apply()
+    fun setBeta(context: Context, on: Boolean) {
+        // another link from now on: the old one's "not newer" says nothing about it
+        val p = prefs(context)
+        val e = p.edit().putBoolean(BETA_PREF, on)
+        p.all.keys.filter { it.startsWith(NOT_NEWER_PREFIX) }.forEach { e.remove(it) }
+        e.apply()
+    }
 
     /** The release to fetch: the server's, or with beta on its followed beta link (pinned to the maintainer). */
     fun withChannel(context: Context, rel: org.oceanlive.nova.update.Release): org.oceanlive.nova.update.Release =
@@ -48,7 +53,7 @@ object CoastPlayInstall {
 
     /** The installed CoastPlay's versionCode, 0 when none is installed. */
     fun installedVersion(pm: PackageManager): Long {
-        val pkg = CoastPlaySwap.installed(pm) ?: return 0
+        val pkg = CoastPlaySwap.present(pm) ?: return 0
         return runCatching { versionOf(pm.getPackageInfo(pkg, 0)) }.getOrDefault(0)
     }
 
@@ -184,8 +189,8 @@ object CoastPlayInstall {
 
     /**
      * Pure: whether the USB devices ([vendorId] to [productId]) show a phone in a projection session: an Apple device,
-     * or a phone in AOA mode. Not "looks like a phone" in general (UsbGrant's class-0xff rule matches the car's own
-     * MediaTek mirroring box, 0x0e8d:0x2028).
+     * or a phone in AOA mode. Not "looks like a phone" in general (UsbGrant also accepts MTP and ADB phones, which may
+     * only be charging).
      */
     fun usbProjection(devices: List<Pair<Int, Int>>): Boolean =
         devices.any { (v, p) -> v == APPLE_VID || (v == GOOGLE_VID && p in AOA_PIDS) }
@@ -264,7 +269,7 @@ object CoastPlayInstall {
 
     /** Pure: what the car has installed, for a refusal that depends on it ([carDependent]). */
     fun carState(installedPkg: String?, installed: Long) = "${installedPkg.orEmpty()}:$installed"
-    private fun carState(pm: PackageManager) = carState(CoastPlaySwap.installed(pm), installedVersion(pm))
+    private fun carState(pm: PackageManager) = carState(CoastPlaySwap.present(pm), installedVersion(pm))
 
     /**
      * Pure: what to remember for a refused offer or file [key]. A refusal that depends on the car is remembered with
@@ -276,7 +281,7 @@ object CoastPlayInstall {
     fun isRefused(key: String, stored: String?, carState: String) = stored != null && (stored == key || stored == "$key#$carState")
 
     /** The installed package the coastplay targets update (release builds only), or null with none installed. */
-    fun updatable(pm: PackageManager): Boolean = CoastPlaySwap.installed(pm).let { it == null || it == "com.coastplay" }
+    fun updatable(pm: PackageManager): Boolean = CoastPlaySwap.present(pm).let { it == null || it == "com.coastplay" }
 
     /**
      * Installs [file] (blocking) with Android's install screen, on the ICC and the Nova Box alike. [whyNot] is asked
@@ -288,7 +293,7 @@ object CoastPlayInstall {
         val info = archiveInfo(pm, file)       // parsed once: a followed download was already read when it came in
         @Suppress("DEPRECATION")
         val certs = info?.signatures?.map { certSha256(it.toByteArray()) }.orEmpty()
-        val why = refusal(info?.packageName, CoastPlaySwap.installed(pm))
+        val why = refusal(info?.packageName, CoastPlaySwap.present(pm))
             ?: buildRefusal(certs, info?.let { versionOf(it) } ?: 0, rel.version, installedVersion(pm), rel.follow)
         if (why != null) {
             rememberRefused(context, rel, why)
@@ -306,7 +311,7 @@ object CoastPlayInstall {
         runCatching { org.oceanlive.nova.update.Updater.installWithAndroid(context, file, pkg, auto = auto) }
             .getOrElse { return Outcome.Later("the installer didn't open: ${it.message}") }
         if (rel.follow) {
-            val e = prefs(context).edit().putString(followPref(rel.target), rel.followKey)
+            val e = prefs(context).edit().putString(followPref(rel.target), askedKey(rel.followKey, versionOf(info)))
             // the same file again at the link (a host whose date or tag changes every time) is known by its content
             downloadedSha(context, rel.target, file)?.let { e.putString(followAskedShaPref(rel.target), "$it|${versionOf(info)}") }
             e.apply()
@@ -320,8 +325,13 @@ object CoastPlayInstall {
     private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
     private fun followPref(target: String) = "coastFollow:$target"
     private fun followRefusedPref(target: String) = "coastFollowRefused:$target"
-    private fun notNewerPref(target: String) = "coastFollowNotNewer:$target"
-    private const val FOLLOW_QUIET_MS = 24L * 3600 * 1000
+    private const val NOT_NEWER_PREFIX = "coastFollowNotNewer:"
+    private fun notNewerPref(target: String) = NOT_NEWER_PREFIX + target
+    const val FOLLOW_QUIET_MS = 24L * 3600 * 1000
+    /** When a download of the link was last started (wall clock), however it ended. */
+    private fun followTriedPref(target: String) = "coastFollowTriedAt:$target"
+    /** After a download that failed, the next one nobody asked for waits this long (each can be hundreds of MB). */
+    const val FOLLOW_RETRY_MS = 3600_000L
     /** The download that came in last ("file name|sha256"), the build an install screen was opened for ("sha256|version"),
      *  a refused one by content ([refusedKey] of its sha256), and when the link was last downloaded (wall clock). */
     private fun followShaPref(target: String) = "coastFollowSha:$target"
@@ -367,26 +377,38 @@ object CoastPlayInstall {
         prefs(context).all.filterKeys { it.startsWith(WAITING_PREFIX) }.values.mapNotNull { waitingName(it as? String) }.toSet()
     }.getOrDefault(emptySet())
 
-    /** What a check of the followed link does: keep the download that waits, nothing (up to date), or download. */
-    enum class FollowStep { KEEP_WAITING, NOTHING, DOWNLOAD }
+    /** What a check of the followed link does: keep the download that waits, nothing (up to date), download, or download later. */
+    enum class FollowStep { KEEP_WAITING, NOTHING, DOWNLOAD, LATER }
 
     /**
      * Pure: what a check of the followed link does, from the link's [key] now, the download waiting for Park
      * ([waitingKey], [waitingThere]: its file is there), whether the build at the link needs nothing ([skip]: the one
      * installed, or refused), a "not newer" answer less than a day ago ([quiet]), and whether a download is due
      * ([fetchDue], see [followFetchDue]). A gate that holds a new download back never drops the one that waits: a link
-     * whose headers change on every request no longer matches the waiting one's key.
+     * whose headers change on every request no longer matches the waiting one's key. [brokeOff]: only the wait after a
+     * download that broke off holds it back ([FOLLOW_RETRY_MS]): there is a build to get, so that is never "up to date".
      */
-    fun followStep(key: String, waitingKey: String?, waitingThere: Boolean, skip: Boolean, quiet: Boolean, fetchDue: Boolean): FollowStep = when {
+    fun followStep(key: String, waitingKey: String?, waitingThere: Boolean, skip: Boolean, quiet: Boolean, fetchDue: Boolean,
+                   brokeOff: Boolean = false): FollowStep = when {
         waitingThere && waitingKey == key -> FollowStep.KEEP_WAITING
         skip -> FollowStep.NOTHING
-        quiet || !fetchDue -> if (waitingThere) FollowStep.KEEP_WAITING else FollowStep.NOTHING
+        quiet || !fetchDue -> if (waitingThere) FollowStep.KEEP_WAITING else if (brokeOff && !quiet) FollowStep.LATER else FollowStep.NOTHING
         else -> FollowStep.DOWNLOAD
     }
 
-    /** Pure: whether the followed link may be downloaded now: the owner asked ([force]), or [FOLLOW_MIN_MS] since the last download. */
-    fun followFetchDue(nowWall: Long, lastFetchWall: Long, force: Boolean): Boolean =
-        force || lastFetchWall <= 0 || nowWall - lastFetchWall !in 0 until FOLLOW_MIN_MS
+    /**
+     * Pure: whether the followed link may be downloaded now: the owner asked ([force]), or [FOLLOW_MIN_MS] since the
+     * last download and [FOLLOW_RETRY_MS] since the last try ([lastTryWall]: one that failed counts too).
+     */
+    fun followFetchDue(nowWall: Long, lastFetchWall: Long, force: Boolean, lastTryWall: Long = 0): Boolean = force ||
+        ((lastFetchWall <= 0 || nowWall - lastFetchWall !in 0 until FOLLOW_MIN_MS) &&
+            (lastTryWall <= 0 || nowWall - lastTryWall !in 0 until FOLLOW_RETRY_MS))
+
+    /** Pure: a "not newer" answer less than a day old ([notNewerAt], wall clock) holds the next look, unless the owner asked. */
+    fun followQuiet(nowWall: Long, notNewerAt: Long, force: Boolean): Boolean = !force && nowWall - notNewerAt in 0 until FOLLOW_QUIET_MS
+
+    /** Pure: what to save for the build an install screen was opened for: the link's [key] and the build's [version]. */
+    fun askedKey(key: String, version: Long): String = "$version@$key"
 
     /**
      * Pure: whether a download with content [sha] is a build already dealt with, so it isn't parsed or offered again:
@@ -451,12 +473,16 @@ object CoastPlayInstall {
     }
 
     /**
-     * Pure: whether the build at the link ([key]) needs no download: it is the one installed from the link (and
-     * CoastPlay is still there), or one refused before ([refusedKey], see [isRefused]) and still refused with the car's
-     * installed CoastPlay as it is now ([carState]).
+     * Pure: whether the build at the link ([key]) needs no download: it is the one an install screen was opened for
+     * ([asked], from [askedKey]) and CoastPlay has at least that version now (Cancel on that screen, or leaving it,
+     * installs nothing: the build is offered again), or one refused before ([refusedKey], see [isRefused]) and still
+     * refused with the car's installed CoastPlay as it is now ([carState]).
      */
-    fun skipFollowed(key: String, installedKey: String?, refusedKey: String?, installed: Long, carState: String): Boolean =
-        isRefused(key, refusedKey, carState) || (key == installedKey && installed > 0)
+    fun skipFollowed(key: String, asked: String?, refusedKey: String?, installed: Long, carState: String): Boolean {
+        if (isRefused(key, refusedKey, carState)) return true
+        val version = asked?.substringBefore('@', "")?.toLongOrNull() ?: return false   // none, or saved without a version before
+        return asked.substringAfter('@') == key && installed > 0 && installed >= version
+    }
 
     /** Pure: what identifies one build at the link without downloading it (its date and size). */
     fun followKey(lastModified: String?, length: Long, etag: String?): String = "${etag.orEmpty()}|${lastModified.orEmpty()}|$length"
@@ -486,20 +512,24 @@ object CoastPlayInstall {
         // the download waiting for Park: in memory, or (after a restart) the one saved for it
         val held = waiting?.takeIf { it.second.exists() } ?: restoreWaiting(context, rel, dir, installedNow)
         val now = System.currentTimeMillis()
+        val fetched = p.getLong(followFetchedPref(rel.target), 0)
+        val fetchDue = followFetchDue(now, fetched, force, p.getLong(followTriedPref(rel.target), 0))
         val step = followStep(key, held?.first?.followKey, held != null,
             skip = skipFollowed(key, p.getString(followPref(rel.target), null), p.getString(followRefusedPref(rel.target), null),
                 installedNow, carState(context.packageManager)),
             // a host whose date or tag changes for the same file: after a "not newer" answer, look again a day later at most
-            quiet = now - p.getLong(notNewerPref(rel.target), 0) in 0 until FOLLOW_QUIET_MS,
+            quiet = followQuiet(now, p.getLong(notNewerPref(rel.target), 0), force),
             // a "new" build at every look (headers that change on every request): one download per FOLLOW_MIN_MS at most
-            fetchDue = followFetchDue(now, p.getLong(followFetchedPref(rel.target), 0), force))
+            fetchDue = fetchDue, brokeOff = !fetchDue && followFetchDue(now, fetched, force))
         when (step) {
             FollowStep.KEEP_WAITING -> return held
             FollowStep.NOTHING -> { forgetWaiting(context, rel.target); return null }   // the caller deletes what waited
+            FollowStep.LATER -> error("the last download didn't finish")      // a failed check: it comes back within the hour, not in 6 h
             FollowStep.DOWNLOAD -> {}
         }
         // one file per build at the link, so a newer download never replaces one an install is reading
         val file = File(dir, "${rel.target}-follow-${Integer.toHexString(key.hashCode())}.apk")
+        p.edit().putLong(followTriedPref(rel.target), now).apply()       // before it starts: a try that fails counts
         val c = open(rel.url, "GET")
         if (c.contentLengthLong > FOLLOW_MAX) { c.disconnect(); error("the download is too big") }
         val length = c.contentLengthLong                    // -1 when the host doesn't say: the bar has no end
@@ -528,12 +558,15 @@ object CoastPlayInstall {
         if (knownBuild(sha, p.getString(followAskedShaPref(rel.target), null), installedVersion(pm),
                 p.getString(followRefusedShaPref(rel.target), null), carState(pm))) {
             file.delete()
+            // known by its content: remembered by the link's key too, so the next check needs no download
+            p.getString(followAskedShaPref(rel.target), null)?.split('|')?.takeIf { it.size == 2 && it[0] == sha }?.get(1)?.toLongOrNull()
+                ?.let { p.edit().putString(followPref(rel.target), askedKey(key, it)).apply() }
             android.util.Log.i("CoastPlayInstall", "followed link: the same build as before, nothing new")
             card?.done("Up to date ✓")
             return null
         }
         val info = archiveInfo(pm, file)
-        val why = refusal(info?.packageName, CoastPlaySwap.installed(pm))
+        val why = refusal(info?.packageName, CoastPlaySwap.present(pm))
             ?: followRefusal(info!!, rel.signer, installedVersion(pm))
         if (why != null) {
             file.delete()
@@ -587,8 +620,11 @@ object CoastPlayInstall {
         error("too many redirects")
     }
 
-    /** Grants CoastPlay's runtime permissions and its overlay; each one on its own, failures only logged. */
-    fun grant(context: Context, pkg: String) {
+    /**
+     * Grants CoastPlay's runtime permissions and its overlay; each one on its own, failures only logged. False when the
+     * car's ADB wasn't there for them.
+     */
+    fun grant(context: Context, pkg: String): Boolean {
         val pm = context.packageManager
         val requested = runCatching { pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS).requestedPermissions?.toList() }
             .getOrNull().orEmpty()
@@ -599,7 +635,23 @@ object CoastPlayInstall {
             }.getOrDefault(false)
         }
         for (cmd in grantCommands(pkg, requested, dangerous)) {
-            runCatching { LocalAdb.exec(cmd, 20_000) }.onFailure { android.util.Log.i("CoastPlayInstall", "$cmd: ${it.message}") }
+            val e = runCatching { LocalAdb.exec(cmd, 20_000) }.exceptionOrNull() ?: continue
+            android.util.Log.i("CoastPlayInstall", "$cmd: ${e.message}")
+            if (e is java.net.ConnectException || !LocalAdb.available()) return false      // no ADB: the rest would wait and fail too
         }
+        return true
     }
+
+    /**
+     * "Display over other apps" for a CoastPlay that got its permissions before: only while nobody chose it (Android's
+     * default is off). Switched off in Android's Settings it stays off.
+     */
+    fun grantOverlayUnlessOff(pkg: String) {
+        val mode = runCatching { LocalAdb.exec("appops get $pkg SYSTEM_ALERT_WINDOW", 20_000) }.getOrNull() ?: return
+        if (overlayUndecided(mode)) runCatching { LocalAdb.exec("appops set $pkg SYSTEM_ALERT_WINDOW allow", 20_000) }
+    }
+
+    /** Pure: whether `appops get` ([out]) says nobody allowed or refused the overlay yet ("No operations.", "default"). */
+    fun overlayUndecided(out: String): Boolean =
+        out.contains("No operations") || Regex("SYSTEM_ALERT_WINDOW:\\s*default").containsMatchIn(out)
 }

@@ -13,6 +13,19 @@ class DriveConfirmTest {
         return r.mapIndexed { i, (g, v) -> s = DriveConfirm.step(s, g, v, i * stepMs); s.driving }
     }
 
+    /** A safe start: the plain cover stays over a video through a gear reading that flickers, and goes in Park at once. */
+    @Test fun thePlainCoverStaysUntilParkIsRead() {
+        fun cover(wanted: Boolean = false, up: Boolean = true, blocked: Boolean = true, parked: Boolean = false, reverse: Boolean = false, ms: Long = 0) =
+            DriveConfirm.plainCover(wanted, up, blocked, parked, reverse, ms)
+        assertTrue(cover(wanted = true, up = false))
+        assertTrue(cover(ms = DriveConfirm.COVER_KEEP_MS))
+        assertFalse(cover(ms = DriveConfirm.COVER_KEEP_MS + 1))
+        assertFalse(cover(up = false))
+        assertFalse(cover(parked = true))
+        assertFalse(cover(reverse = true))                             // never over the camera
+        assertFalse(cover(blocked = false))                            // another app in front
+    }
+
     @Test fun onlyRealEvidenceCounts() {
         assertTrue(DriveConfirm.evidence(Gear.D, 0))
         assertTrue(DriveConfirm.evidence(Gear.UNKNOWN, 3_01))

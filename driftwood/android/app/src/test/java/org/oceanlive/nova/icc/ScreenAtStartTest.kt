@@ -15,6 +15,12 @@ import org.oceanlive.nova.icc.ScreenRotation.Orientation
 
 /** "Screen at start": target choice, settle detection, Park gating, the turn limit, the move-back retry. */
 class ScreenAtStartTest {
+    @Test fun looksSeldomWithNothingToDoButStillNoticesAWake() {
+        assertEquals(ScreenAtStart.POLL_MS, ScreenAtStart.nextLookMs(true))
+        assertEquals(ScreenAtStart.IDLE_MS, ScreenAtStart.nextLookMs(false))
+        assertTrue(ScreenAtStart.IDLE_MS * 2 < AmbientLight.WAKE_GAP_MS)
+    }
+
     private val L = Orientation.LANDSCAPE
 
     /** Runs [s] through readings [pos] every 500 ms from [from] (Park, bridge up unless given), collecting the steps. */

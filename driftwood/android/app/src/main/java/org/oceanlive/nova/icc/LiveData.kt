@@ -119,6 +119,8 @@ object LiveCatalog {
         Reading("FISKER_BUS2_VCU_CHRGGUNSTRT", Group.CHARGING, "Charge cable", "", G,
             Mapped(mapOf(0 to "Not plugged in", 1 to "Not plugged in", 2 to "Plugged in", 3 to "V2V adapter", 4 to "V2L adapter"),
                 mapOf(0 to 0.0, 1 to 0.0, 2 to 1.0, 3 to 0.0, 4 to 0.0)), NORMAL),
+        // on a DC charger the reading above can stay at "not plugged in": the car's charge-connection lamp says it too (see resolve)
+        Reading(ChargeStartStop.CONNECT_LAMP, Group.CHARGING, "Charger connected", "", G, OnOff("Yes", "No", nonZero = true), NORMAL, listed = false),
 
         // ---- range and trip ----
         Reading("FISKER_BUS2_VCU_DRVGMILG", Group.ENERGY, "Range", "km", F, Num(0, { it >= 0 && it < 6553.5 }), NORMAL),
@@ -316,8 +318,9 @@ object LiveCatalog {
 
     /**
      * Pure: what depends on more than one reading: the range only while the car says it is valid, the outside
-     * temperature and the particles only with their valid flags, the clock's hour and minute in one row, the date's
-     * day, month and year in one, and the trip average worked out from the trip's energy and distance.
+     * temperature and the particles only with their valid flags, the charge cable also from the connection lamp (DC),
+     * the clock's hour and minute in one row, the date's day, month and year in one, and the trip average worked out
+     * from the trip's energy and distance.
      */
     fun resolve(values: Map<String, LiveCarData.Value>): Map<String, LiveCarData.Value> {
         val out = values.toMutableMap()
@@ -326,6 +329,11 @@ object LiveCatalog {
         if (RANGE in out && flag(RANGE_VALID) != 1.0) invalidate(RANGE)
         if (OUTSIDE in out && flag(OUTSIDE_VALID) != 1.0) invalidate(OUTSIDE)
         if (PARTICLES in out && flag(PARTICLES_VALID) != 1.0) invalidate(PARTICLES)
+        // "not plugged in" only while the lamp doesn't say otherwise; an adapter (V2V, V2L) stays what it is
+        out[CABLE]?.let { c ->
+            val code = c.raw.trim().toDoubleOrNull()
+            if ((code == 0.0 || code == 1.0) && flag(ChargeStartStop.CONNECT_LAMP) == 1.0) out[CABLE] = c.copy(number = 1.0, text = "Plugged in")
+        }
         out[CLOCK_HR]?.let { h ->
             val hr = h.number; val min = values[CLOCK_MIN]?.number
             out[CLOCK_HR] = if (hr == null || min == null) h.copy(number = null, text = DASH)
@@ -406,6 +414,8 @@ object LiveCarData {
         private var subscribers = 0
         private var releasedAt = Long.MIN_VALUE / 2
         private var running = false
+        /** Counts the loops started: an older one that ends late never says "stopped" for a newer one. */
+        private var loopGen = 0
         /** Raw readings (each converted on its own); [values] is them after [LiveCatalog.resolve]. */
         private var raw: Map<String, Value> = emptyMap()
         private var tick = 0L
@@ -418,17 +428,19 @@ object LiveCarData {
         /** One more screen watching; close the handle to let go (closing twice counts once). */
         fun subscribe(): AutoCloseable {
             var start = false
+            var gen = 0
             synchronized(lock) {
                 subscribers++
                 if (!running) {
                     running = true; start = true
+                    gen = ++loopGen
                     tick = 0; tried.clear()
                     val n = now()
                     raw = raw.filter { (name, v) -> n - v.at <= staleMs(name) }
                     publish()
                 }
             }
-            if (start) launch(Runnable { loop() })
+            if (start) launch(Runnable { loop(gen) })
             val closed = AtomicBoolean(false)
             return AutoCloseable { if (closed.compareAndSet(false, true)) release() }
         }
@@ -454,17 +466,21 @@ object LiveCarData {
         }
 
         /** The loop the background thread runs: a poll each tick while wanted, then it stops. */
-        internal fun loop() {
+        internal fun loop(gen: Int = synchronized(lock) { loopGen }) {
             try {
                 while (true) {
-                    synchronized(lock) { if (!wanted()) return }
+                    // "not wanted" and "stopped" in one step: a screen that comes in between starts a new loop
+                    synchronized(lock) {
+                        if (gen != loopGen) return
+                        if (!wanted()) { running = false; return }
+                    }
                     val t0 = now()
                     runCatching { pollOnce() }
                     sleep((tickMs - (now() - t0)).coerceAtLeast(0L))
                 }
             } finally {
                 // also when the thread is interrupted (sleep throws): a later subscribe() starts a new loop
-                synchronized(lock) { running = false }
+                synchronized(lock) { if (gen == loopGen) running = false }
             }
         }
 

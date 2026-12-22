@@ -399,9 +399,9 @@ object CarButtons {
         else -> listOf(ClimateControl.Temp.PASSENGER)
     }
 
-    /** Pure: the words shown after a temperature change ("Driver 21.5°", "Both 22.0°" when linked). */
-    fun tempNote(targets: List<ClimateControl.Temp>, celsius: Double): String {
+    /** Pure: the words shown after a temperature change, in the unit the strip shows ("Driver 21.5°", "Both 72°" when linked). */
+    fun tempNote(targets: List<ClimateControl.Temp>, celsius: Double, fahrenheit: Boolean): String {
         val who = if (targets.size > 1) "Both" else targets.firstOrNull()?.label ?: "Temperature"
-        return "$who ${ClimateControl.tempText(celsius)}°"
+        return "$who ${ClimateControl.tempDisplay(celsius, fahrenheit)}"
     }
 }

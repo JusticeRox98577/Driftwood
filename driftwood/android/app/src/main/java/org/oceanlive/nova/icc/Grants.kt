@@ -14,8 +14,10 @@ import org.oceanlive.nova.perf.PerfMath
 /**
  * Keeps the permissions Nova was given through ADB. An update can drop them (seen on the Ocean's ICC:
  * READ_LOGS gone after 11 -> 12), and then the battery values from Fisker's log stop. At start, if the
- * head unit's ADB answers and READ_LOGS is missing, Nova grants them again and restarts once (a new
- * permission's group only applies to a fresh process). At most once per app version, so it can't loop.
+ * head unit's ADB answers and READ_LOGS is missing, Nova grants them again and restarts once, parked and left alone (a
+ * new permission's group only applies to a fresh process). At most once per app version, so it can't loop. The first
+ * time it gives itself everything the tour's "Setting up" page names; after that only what the car data needs, so what
+ * the owner switched off (location, notification access) stays off.
  */
 object Grants {
     private const val TAG = "Grants"
@@ -41,18 +43,27 @@ object Grants {
             app.checkSelfPermission("android.permission.READ_LOGS") == PackageManager.PERMISSION_GRANTED
         if (!granted) return "Android didn't grant it. " + out.lineSequence().firstOrNull().orEmpty().take(150) +
             " | Android lists: " + listed.ifEmpty { "nothing" }.take(150)
+        // the whole list was given now: from here on [ensure] only puts back what the car data needs
+        app.getSharedPreferences("grants", Context.MODE_PRIVATE).let { p -> if (!p.contains("tried")) p.edit().putString("tried", "set-up").commit() }
         restart(app)
         return null
     }
 
-    private fun commands(pkg: String) = listOf(
+    /** Pure: what the car data and the car's settings need: put back whenever an update dropped them. */
+    fun carDataCommands(pkg: String) = listOf(
         "pm grant $pkg android.permission.READ_LOGS",
         "pm grant $pkg android.permission.DUMP",
         "pm grant $pkg android.permission.WRITE_SECURE_SETTINGS",
+    )
+
+    /**
+     * Pure: everything the set-up gives Driftwood, once (the tour's "Setting up" page says so; "Try again" there asks
+     * for it too). The phone's call state isn't here: it comes with the microphone ([grantMic]).
+     */
+    fun commands(pkg: String) = carDataCommands(pkg) + listOf(
         "pm grant $pkg android.permission.PACKAGE_USAGE_STATS",
         "pm grant $pkg android.permission.ACCESS_FINE_LOCATION",
         "pm grant $pkg android.permission.ACCESS_COARSE_LOCATION",
-        "pm grant $pkg $PHONE",
         "cmd notification allow_listener $pkg/org.oceanlive.nova.media.MediaListener",
     )
 
@@ -139,9 +150,15 @@ object Grants {
         if (prefs.getString("tried", null) == version) return
         thread(name = "grants", isDaemon = true) {
             if (!LocalAdb.available()) return@thread
+            val first = !prefs.contains("tried")
             prefs.edit().putString("tried", version).commit()
-            commands(app.packageName).forEach { c -> runCatching { LocalAdb.exec(c, 20_000) }.onFailure { Log.i(TAG, "$c: ${it.message}") } }
-            restart(app)
+            (if (first) commands(app.packageName) else carDataCommands(app.packageName))
+                .forEach { c -> runCatching { LocalAdb.exec(c, 20_000) }.onFailure { Log.i(TAG, "$c: ${it.message}") } }
+            // refused: a restart would change nothing
+            if (app.checkSelfPermission("android.permission.READ_LOGS") != PackageManager.PERMISSION_GRANTED) {
+                Log.i(TAG, "READ_LOGS still not granted: no restart"); return@thread
+            }
+            restartWhenSafe(app, "permissions: restarting once so they apply")
         }
     }
 
@@ -150,26 +167,37 @@ object Grants {
      * (`am kill` per third-party app, which Android only does where it is safe: nothing on screen or playing).
      * Never Fisker's, Harman's, TomTom's, Bluetooth or Android's own processes: the old `am kill-all` closed Fisker's
      * navigation and voice services too, which made Fisker's app crash and the car's Bluetooth restart (owner's car,
-     * 2026-12-08). Settings, Nova while driving, can turn it off.
+     * 2026-12-08), nor the apps the owner starts with the car ([keepRunning]). Settings, Nova while driving, can turn it
+     * off. The gear often comes a while after the start: waits for it up to [FREE_GEAR_WAIT_MS]; still unknown: not done.
      */
     fun freeMemoryOnStart(context: Context) {
-        val p = context.applicationContext.getSharedPreferences("nova", Context.MODE_PRIVATE)
-        if (!p.getBoolean("freeMemoryOnStart", true)) return
-        val parked = org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
-        val boot = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()
-        if (!shouldFreeMemory(parked, p.getLong("freedBoot", 0), boot)) return
-        p.edit().putLong("freedBoot", boot).apply()
+        val app = context.applicationContext
+        val p = app.getSharedPreferences("nova", Context.MODE_PRIVATE)
+        if (!p.getBoolean("freeMemoryOnStart", true) || p.getString("freedBootId", null) == BootId.now) return
         thread(name = "free-memory", isDaemon = true) {
-            if (runCatching { LocalAdb.available() }.getOrDefault(false)) runCatching { LocalAdb.exec(freeMemoryCommand(context.packageName), 60_000) }
+            val until = android.os.SystemClock.elapsedRealtime() + FREE_GEAR_WAIT_MS
+            while (!gearKnown() && android.os.SystemClock.elapsedRealtime() < until) Thread.sleep(2_000)
+            if (!shouldFreeMemory(parkedNow(), p.getString("freedBootId", null), BootId.now)) return@thread
+            p.edit().putString("freedBootId", BootId.now).apply()
+            if (runCatching { LocalAdb.available() }.getOrDefault(false))
+                runCatching { LocalAdb.exec(freeMemoryCommand(app.packageName, keepRunning(app)), 60_000) }
         }
     }
 
-    /** Pure: in Park, and not yet done since this car start ([lastBoot] within 10 s of [boot] is the same start). */
-    fun shouldFreeMemory(parked: Boolean, lastBoot: Long, boot: Long): Boolean = parked && kotlin.math.abs(boot - lastBoot) > 10_000
+    private const val FREE_GEAR_WAIT_MS = 120_000L
 
-    /** Pure: the shell command: `am kill` for every app the owner installed, except Nova and the voice (eSpeak). */
-    fun freeMemoryCommand(nova: String): String =
-        "for p in \$(pm list packages -3 | cut -d: -f2); do case \"\$p\" in $nova|com.reecedunn.espeak) ;; *) am kill \"\$p\";; esac; done"
+    /** The apps the owner starts with the car (icc/StartWithCar.kt): meant to keep running. */
+    fun keepRunning(context: Context): Set<String> =
+        runCatching { StartWithCar.load(context).let { c -> c.entries.filter { it.on }.map { it.pkg } + listOfNotNull(c.front) }.toSet() }.getOrDefault(emptySet())
+
+    /** Pure: in Park, and not yet done since this car start ([lastBoot], [boot]: Android's boot ids). */
+    fun shouldFreeMemory(parked: Boolean, lastBoot: String?, boot: String): Boolean = parked && lastBoot != boot
+
+    /** Pure: the shell command: `am kill` for every app the owner installed, except Nova, the voice (eSpeak) and [keep]. */
+    fun freeMemoryCommand(nova: String, keep: Set<String> = emptySet()): String {
+        val skip = (listOf(nova, "com.reecedunn.espeak") + keep.filter { BackgroundClose.safePackage(it) }).distinct().joinToString("|")
+        return "for p in \$(pm list packages -3 | cut -d: -f2); do case \"\$p\" in $skip) ;; *) am kill \"\$p\";; esac; done"
+    }
 
     /** Where the detached compile writes its output on the head unit (shell user's temp folder). */
     private const val COMPILE_LOG = "/data/local/tmp/nova-compile.txt"
@@ -224,7 +252,7 @@ object Grants {
                 if (!result.done) return@thread
                 p.edit().putInt("compiledVersion", version).apply()
                 // nothing new to load when Android had already compiled it before this process started
-                if (result.ran) restartWhenSafe(app)
+                if (result.ran) restartWhenSafe(app, "compile: restarting once to use the compiled code")
             } finally { compiling = false }
         }
     }
@@ -288,7 +316,7 @@ object Grants {
      * Restarts Nova once, at the first moment [CompilePolicy.mayRestart] allows (checked every 30 s, given up after
      * 12 hours: by then the car has normally been switched off and Nova started fresh anyway).
      */
-    private fun restartWhenSafe(app: Context) {
+    private fun restartWhenSafe(app: Context, why: String) {
         val until = android.os.SystemClock.elapsedRealtime() + 12 * 3600_000L
         while (android.os.SystemClock.elapsedRealtime() < until) {
             Thread.sleep(30_000)
@@ -305,8 +333,8 @@ object Grants {
                 audioPlaying = org.oceanlive.nova.bb.InApp.playing,
             )
             if (ok) {
-                DriveLog.add("compile: restarting once to use the compiled code")
-                Log.i(TAG, "restarting to use the compiled code")
+                DriveLog.add(why)
+                Log.i(TAG, why)
                 restart(app)
                 return
             }

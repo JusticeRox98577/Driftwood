@@ -71,8 +71,11 @@ fun AdbSettings() {
         busy = true; output = "$label…"
         scope.launch {
             val text = withContext(Dispatchers.IO) {
+                LocalAdb.forgetAbsent()                      // asked by the owner: really try, even if adbd was missing just now
                 commands.joinToString("\n") { c ->
-                    "$ $c\n" + runCatching { LocalAdb.exec(c) }.getOrElse { "(failed: ${it.javaClass.simpleName}: ${it.message})\n" }
+                    "$ $c\n" + runCatching { LocalAdb.exec(c) }.getOrElse {
+                        ((it as? LocalAdb.StreamTimeout)?.partial ?: "") + "(failed: ${it.javaClass.simpleName}: ${it.message})\n"
+                    }
                 }
             }
             output = text
@@ -87,15 +90,31 @@ fun AdbSettings() {
     Group("Remote diagnostics") {
         var on by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.enabled(context)) }
         var st by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.status) }
-        LaunchedEffect(on) { while (true) { st = org.oceanlive.nova.icc.RemoteDiag.status; kotlinx.coroutines.delay(1000) } }
+        var maySet by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.maySet(context)) }
+        LaunchedEffect(on) { while (true) {
+            st = org.oceanlive.nova.icc.RemoteDiag.status
+            if (on && !org.oceanlive.nova.icc.RemoteDiag.enabled(context)) { on = false; maySet = false }   // its time was up
+            kotlinx.coroutines.delay(1000)
+        } }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Let Ocean Live run checks on this car remotely", fontSize = NovaType.Body)
                 Text("Driftwood asks hardware.oceanlive.org for a command every 20 s, runs it through this car's ADB and sends back the " +
-                    "output. Only this car (once approved), only while this is on, and only Ocean Live's release key can send commands.",
+                    "output. Only this car (once approved), only while this is on, and only Ocean Live's release key can send commands. " +
+                    "Shell commands run only in Park; reading car data works while driving, too. Each command shows on the screen " +
+                    "and in the Drive log. Switches itself off after 4 hours.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
-            NovaSwitch(checked = on, onCheckedChange = { on = it; org.oceanlive.nova.icc.RemoteDiag.setEnabled(context, it) })
+            NovaSwitch(checked = on, onCheckedChange = { on = it; if (!it) maySet = false; org.oceanlive.nova.icc.RemoteDiag.setEnabled(context, it) })
+        }
+        if (on) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Let it change car settings, too", fontSize = NovaType.Body)
+                Text("Off: it can't change the car's own settings (climate, lights and the like), but its shell commands can still change " +
+                    "Android settings and apps on this screen. On: it can also change what Driftwood's own Set button can, in Park, " +
+                    "without asking here each time.", color = NovaColors.Warn, fontSize = NovaType.Secondary)
+            }
+            NovaSwitch(checked = maySet, onCheckedChange = { maySet = it; org.oceanlive.nova.icc.RemoteDiag.setMaySet(context, it) })
         }
         Text(st, fontSize = NovaType.Secondary, color = NovaColors.Muted, modifier = Modifier.padding(top = 6.dp))
         if (org.oceanlive.nova.icc.RemoteDiag.last.isNotEmpty())
@@ -417,7 +436,7 @@ fun AdbSettings() {
             Button(enabled = !busy, onClick = {
                 run("free memory", false,
                     "grep -E 'MemTotal|MemAvailable' /proc/meminfo",
-                    org.oceanlive.nova.icc.Grants.freeMemoryCommand(context.packageName),
+                    org.oceanlive.nova.icc.Grants.freeMemoryCommand(context.packageName, org.oceanlive.nova.icc.Grants.keepRunning(context)),
                     "sleep 2; grep -E 'MemAvailable' /proc/meminfo",
                     "dumpsys meminfo | grep -A12 'Total PSS by process' | tail -11")
             }) { Text("Free memory") }
@@ -453,7 +472,8 @@ fun AdbSettings() {
                 Button(enabled = !busy && (have == null || have < a.version), onClick = {
                     busy = true; output = "Starting ${a.label}…"
                     scope.launch {
-                        output = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.AppInstaller.fromUrl(context, a.url) { s -> output = s } }
+                        output = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.AppInstaller.fromUrl(context, a.url,
+                            org.oceanlive.nova.icc.AppInstaller.Target(pkg = a.pkg, sha256 = a.sha256)) { s -> output = s } }
                         busy = false; loadLibrary()
                     }
                 }) { Text(when { have == null -> "Install"; have < a.version -> "Update"; else -> "Installed" }) }
@@ -463,7 +483,7 @@ fun AdbSettings() {
     }
 
     Group("Install an app") {
-        Text("From a download link (the APK itself, not the web page) or a file on a USB stick. Android's install screen opens in Park: tap Install.",
+        Text("From an https download link (the APK itself, not the web page) or a file on a USB stick. Android's install screen opens in Park: tap Install.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         var link by remember { mutableStateOf("") }
         OutlinedTextField(value = link, onValueChange = { link = it.trim() }, label = { Text("Download link") }, singleLine = true,
@@ -473,7 +493,7 @@ fun AdbSettings() {
                 output = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.AppInstaller.fromUri(context, uri) { s -> output = s } }; busy = false } }
         }
         Row(Modifier.padding(top = 6.dp)) {
-            Button(enabled = !busy && link.startsWith("http"), onClick = {
+            Button(enabled = !busy && link.startsWith("https://", ignoreCase = true), onClick = {
                 busy = true; output = "Starting…"
                 scope.launch { output = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.AppInstaller.fromUrl(context, link) { s -> output = s } }; busy = false }
             }) { Text("Download and install") }
@@ -526,7 +546,8 @@ fun AdbSettings() {
             Column(Modifier.weight(1f)) {
                 Text("Reconnect automatically", fontSize = NovaType.Body)
                 Text("Driftwood remembers the address that worked on each Wi-Fi and connects by itself when the car is on that " +
-                    "Wi-Fi again (also after a restart), retrying until the Wi-Fi goes. On once a connection has worked.",
+                    "Wi-Fi again (also after a restart), retrying until the Wi-Fi goes. The computer isn't checked: whoever has " +
+                    "that address on that Wi-Fi gets this car's ADB, so switch it on only for your own network.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 reverseSaved.forEach { (ssid, addr) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {

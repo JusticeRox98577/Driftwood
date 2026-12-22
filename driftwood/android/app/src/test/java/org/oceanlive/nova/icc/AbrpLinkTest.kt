@@ -1,6 +1,7 @@
 package org.oceanlive.nova.icc
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.oceanlive.nova.car.CarKeys
@@ -20,5 +21,22 @@ class AbrpLinkTest {
         val estimate = AbrpLink.record(mapOf(CarKeys.SOC to 50.0, CarKeys.RANGE_KM to 80.0, CarKeys.RANGE_ESTIMATED to 1.0), null, null, 0)!!
         assertEquals(false, estimate.has("est_battery_range"))   // only the car's own range is sent
         assertNull(AbrpLink.record(emptyMap(), 10.0, null, 0))
+        assertFalse(r.has("lat") || r.has("lon"))                          // no position without the owner's switch
+    }
+
+    @Test fun theBodyCarriesTheTokenAndTheRecordFormEncoded() {
+        val b = AbrpLink.body("a b&c", org.json.JSONObject().put("soc", 50))
+        assertEquals("token=a+b%26c&tlm=%7B%22soc%22%3A50%7D", b)
+    }
+
+    @Test fun onlyAStatusOfOkIsSuccess() {
+        assertNull(AbrpLink.refused(200, "{\"status\":\"ok\",\"result\":null}"))
+        assertNull(AbrpLink.refused(200, "{\"status\": \"OK\"}"))
+        assertEquals("ABRP answered 200 Token invalid", AbrpLink.refused(200, "{\"status\":\"error\",\"error\":\"Token invalid\"}"))
+        assertEquals("ABRP answered 200 token not ok", AbrpLink.refused(200, "{\"status\":\"token not ok\"}"))
+        assertEquals("ABRP answered 200 <html>lookup failed", AbrpLink.refused(200, "<html>lookup failed"))
+        assertEquals("ABRP answered 401 {}", AbrpLink.refused(401, "{}"))
+        assertEquals("ABRP answered 500", AbrpLink.refused(500, ""))
+        assertEquals("ABRP answered 403 ok", AbrpLink.refused(403, "{\"status\":\"ok\"}"))
     }
 }

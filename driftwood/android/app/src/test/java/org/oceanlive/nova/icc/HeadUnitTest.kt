@@ -168,10 +168,110 @@ class HeadUnitLogTest {
         assertEquals(emptyMap<String, Double>(), HeadUnit.parseLog("D/FiskerAudioMgrServiceLiveDataApi( 3660): event=getVolumeMute(#21D)"))
     }
 
-    @org.junit.Test fun findsTheLastLogTime() {
-        val t = "12-07 09:20:01.100 I/FSR( 1): a\n12-07 09:22:50.123 D/Fisker( 2): b\n"
-        org.junit.Assert.assertEquals("12-07 09:22:50.123", HeadUnit.lastTime(t))
-        org.junit.Assert.assertEquals(null, HeadUnit.lastTime(""))
+    /** The log is read again from when the last good read started, a little earlier; never from "now" after a clock change. */
+    @org.junit.Test fun readsTheLogOnFromTheLastGoodRead() {
+        assertEquals(1_000_000L - 2_000, HeadUnit.readFrom(1_000_000, 50_000, 1_060_000, 110_000))
+        // the clock was set forward by an hour in between: the time by today's clock would skip nothing, the earlier one counts
+        assertEquals(1_000_000L - 2_000, HeadUnit.readFrom(1_000_000, 50_000, 1_060_000 + 3_600_000, 110_000))
+        // set back by an hour: the lines since carry the earlier time
+        assertEquals(1_000_000L - 3_600_000 - 2_000, HeadUnit.readFrom(1_000_000, 50_000, 1_060_000 - 3_600_000, 110_000))
+        assertEquals(listOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L, 60_000L), (1..6).map { HeadUnit.logRetryMs(it) })
+    }
+
+    /** Only the car maker's own software may say which gear the car is in: any app can write a line to the log. */
+    @org.junit.Test fun aGearLineCountsOnlyFromTheCarsOwnSoftware() {
+        val makers = { uid: Int -> uid == 1000 || uid == 10043 }
+        val real = "12-14 08:01:02.345 D/FiskerVehicleVHALServiceBase(10043: 3660): event=onGearSignalChanged(gear_P), context=Global"
+        assertEquals(true, HeadUnit.gearLineTrusted(real, uids = true, trusted = makers))
+        // the same text from another app's uid
+        assertEquals(false, HeadUnit.gearLineTrusted(real.replace("10043", "10101"), uids = true, trusted = makers))
+        assertEquals(false, HeadUnit.gearLineTrusted(real.replace("10043: ", " "), uids = true, trusted = makers))   // no writer given
+        // a tag that pretends to be the car's line, with a made-up writer in it
+        assertEquals(false, HeadUnit.gearLineTrusted(
+            "12-14 08:01:02.345 D/FiskerVehicleVHALServiceBase(10043: 1): event=onGearSignalChanged(gear_P), context=Global(10101: 77): x", true, makers))
+        // another line that only mentions the signal
+        assertEquals(false, HeadUnit.gearLineTrusted(
+            "12-14 08:01:02.345 D/MyApp   (10043: 3660): event=onGearSignalChanged(gear_P), context=Global", true, makers))
+        assertEquals(true, HeadUnit.gearLineTrusted(
+            "12-14 08:01:02.345 I/FSR     ( 1000: 3730): FiskerSystemUiHost: ota-timer-gear-change: vhal-update: vhal gear position: gear_P, in park?: true", true, makers))
+        // a logcat that can't write uids: the form only
+        assertEquals(true, HeadUnit.gearLineTrusted(real.replace("10043: ", " "), uids = false, trusted = makers))
+        assertEquals(1000, HeadUnit.uidOf("system"))
+        assertEquals(0, HeadUnit.uidOf("root"))
+        assertEquals(2000, HeadUnit.uidOf("shell"))
+        assertEquals(10007, HeadUnit.uidOf("u0_a7"))
+        assertEquals(1010043, HeadUnit.uidOf("u10_a43"))
+        assertEquals(10043, HeadUnit.uidOf("10043"))
+        assertEquals(null, HeadUnit.uidOf(""))
+        // an app's isolated process, and any other name of a user's own: never the car's
+        for (n in listOf("u0_i3", "u0_i0", "u10_i")) assertEquals(n, HeadUnit.OTHER_UID, HeadUnit.uidOf(n))
+        assertEquals(false, HeadUnit.gearLineTrusted(real.replace("10043", "u0_i3"), uids = true, trusted = makers))
+        assertEquals(true, HeadUnit.gearLineTrusted(real.replace("10043", "radio"), uids = true, trusted = makers))
+        assertEquals(true, HeadUnit.writesUids("--------- beginning of main\n$real\n"))
+        assertEquals(false, HeadUnit.writesUids(real.replace("10043: ", " ")))
+    }
+
+    /** Driftwood's own notes about its commands are not the car's answers. */
+    @org.junit.Test fun ownLogLinesNeverReadAsTheCars() {
+        assertEquals(false, HeadUnit.fromFisker("12-14 08:01:02.345 I/VhalBridge(10101: 77): write FISKER_BUS1_ICC_ITPMSRESETSIG=1 (Fisker) gear=P -> OK"))
+        assertEquals(false, HeadUnit.fromFisker("12-14 08:01:02.345 I/Other(10101: 77): Fisker TPMS warning cleared", ownUid = 10101))
+        assertEquals(true, HeadUnit.fromFisker("12-14 08:01:02.345 I/FSR     ( 1000: 3730): TPMS warning cleared", ownUid = 10101))
+        assertEquals(false, HeadUnit.fromFisker("12-14 08:01:02.345 I/Chrome  (10050: 3730): something else", ownUid = 10101))
+    }
+
+    @org.junit.Test fun theGearLinesAgeAndTheSensorsChange() {
+        // a line written 5 s ago, read now
+        assertEquals(95_000L, HeadUnit.lineSinceBootMs(1_000_000, 1_005_000, 100_000))
+        assertEquals(100_000L, HeadUnit.lineSinceBootMs(null, 1_005_000, 100_000))
+        assertEquals(1L, HeadUnit.lineSinceBootMs(1_000, 1_005_000, 100_000))              // from before this start
+        assertEquals(false, HeadUnit.gearChanged(Int.MIN_VALUE, 101))                       // the first reading is no change
+        assertEquals(true, HeadUnit.gearChanged(101, 100))
+        assertEquals(false, HeadUnit.gearChanged(101, 101))
+        assertEquals(false, HeadUnit.gearChanged(101, null))                                // a failed one neither
+    }
+
+    /** Started in Park, the car service has no gear to give (its log says P): the first one it gives is the shift out of Park. */
+    @org.junit.Test fun theFirstGearAfterNoneIsAShift() {
+        val logP = 20_000L                                                                  // when the log's P was written, since boot
+        fun gear(noneFor: Long, changedAt: Long) = HeadUnit.bestGear(HeadUnit.gearOf(100), Gear.P, 0,
+            HeadUnit.sensorNewer(if (HeadUnit.gearChanged(Int.MIN_VALUE, 100, noneFor)) changedAt else 0L, logP))
+        assertEquals(Gear.D, gear(noneFor = 3_000, changedAt = 60_000))
+        assertEquals(Gear.P, gear(noneFor = 0, changedAt = 60_000))                         // an old D, there from the start
+        assertEquals(Gear.P, gear(noneFor = 500, changedAt = 60_000))                       // one late first answer
+        // the car service restarted in Park: the same D as before it is a new one
+        assertEquals(true, HeadUnit.gearChanged(100, 100, HeadUnit.NO_GEAR_MS))
+        assertEquals(false, HeadUnit.gearChanged(100, null, HeadUnit.NO_GEAR_MS))
+    }
+
+    /** The log's own order says which gear line is the newest, whatever the clock did in between. */
+    @org.junit.Test fun theLastGearLineOfTheLogCounts() {
+        fun line(time: String, gear: String) = "12-14 $time D/FiskerVehicleVHALServiceBase(10043: 3660): event=onGearSignalChanged($gear), context=Global"
+        fun wall(time: String) = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).parse("2026-12-14 $time")!!.time
+        val all = { _: String -> true }
+        fun read(seen: LinkedHashSet<String>, last: Long, now: String, sinceBoot: Long, vararg lines: String) =
+            HeadUnit.gearAfter(sequenceOf(*lines), seen, last, wall(now), sinceBoot, all)
+        val hour = 3_600_000L
+        // P at 10:50, then the clock was set back an hour, then D: one read finds both
+        val p = line("10:50:00.000", "gear_P"); val d = line("09:56:00.000", "D_gear")
+        assertEquals(Gear.D to 5 * hour - 120_000, read(LinkedHashSet(), 0, "09:58:00.000", 5 * hour, p, d))
+        // or two reads: the P from the future is no newer than the start, and the D after it still counts
+        val seen = LinkedHashSet<String>()
+        assertEquals(Gear.P to 1L, read(seen, 0, "09:55:00.000", 5 * hour, p))
+        assertEquals(Gear.D to 5 * hour - 4_000, read(seen, 1, "09:56:04.000", 5 * hour, p, d))
+        // the clock was set forward between a line and its read: its old time doesn't make it old
+        val q = line("08:00:05.000", "gear_P")
+        assertEquals(Gear.P to 40_000L, read(LinkedHashSet(setOf(d)), 40_000, "09:00:10.000", 50_000, q))
+        // lines read before, read again after a failed read: nothing new, so a later change of the Car API still counts
+        assertEquals(null, read(seen, 5 * hour, "09:59:00.000", 5 * hour + 180_000, p, d))
+        // an ordinary line has its own time; one that isn't trusted, or says nothing about the gear, is passed over
+        assertEquals(Gear.R to 95_000L, HeadUnit.gearAfter(
+            sequenceOf(line("12:00:00.000", "R_gear"), "12-14 12:00:01.000 D/FSR(1000: 1): x", line("12:00:02.000", "gear_P")),
+            LinkedHashSet(), 0, wall("12:00:05.000"), 100_000) { "gear_P" !in it })
+        // only the latest lines are remembered
+        val many = LinkedHashSet<String>()
+        read(many, 0, "12:00:00.000", hour, *Array(700) { line("11:%02d:%02d.000".format(it / 60, it % 60), "gear_P") })
+        assertEquals(500, many.size)
+        assertEquals(true, line("11:11:39.000", "gear_P") in many)
     }
 
     @org.junit.Test fun readsTheTireWarningAndIgnition() {

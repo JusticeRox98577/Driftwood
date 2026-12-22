@@ -209,7 +209,7 @@ fun SettingsScreen() {
             var key by rememberDraft(a.apiKey(context))
             var st by remember { mutableStateOf(a.status) }
             LaunchedEffect(on) { while (true) { st = a.status; kotlinx.coroutines.delay(2000) } }
-            Text("Sends the car's battery %, speed, position and power to A Better Routeplanner, so it plans with real data. " +
+            Text("Sends the car's battery %, speed, power, odometer and temperatures to A Better Routeplanner, so it plans with real data. " +
                 "Your token: ABRP, car settings, Live data, Generic.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
             androidx.compose.material3.OutlinedTextField(value = token, onValueChange = { token = it }, singleLine = true,
                 label = { Text("Your ABRP token") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
@@ -218,6 +218,15 @@ fun SettingsScreen() {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Send live data", fontSize = 20.sp, modifier = Modifier.weight(1f))
                 NovaSwitch(checked = on, onCheckedChange = { on = it; a.save(context, it, token, key) })
+            }
+            var where by remember { mutableStateOf(a.sharesLocation(context)) }
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Share location with ABRP", fontSize = 20.sp)
+                    Text("Sends where the car is, too, so ABRP can follow the trip. Off: ABRP doesn't get the position.",
+                        color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                }
+                NovaSwitch(checked = where, onCheckedChange = { where = it; a.setSharesLocation(context, it) })
             }
             if (on) OutlinedButton(onClick = { a.save(context, true, token, key) }) { Text("Save codes") }
             Text(st, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))

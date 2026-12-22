@@ -72,14 +72,14 @@ object InstallSessions {
     fun stopStaleInstaller(budgetMs: Long = 5_000) {
         if (Looper.myLooper() == Looper.getMainLooper()) return
         // too late once the new session is on its way: a force-stop then would close the NEW install screen. The check of
-        // the gate and the force-stop happen while holding LocalAdb's lock (its exec is @Synchronized on it, re-entrant),
-        // so a force-stop queued behind another adb caller can't go out after the caller has moved on.
+        // the gate and the force-stop happen while holding LocalAdb's lock (LocalAdb.locked, which its exec takes too), so
+        // a force-stop queued behind another adb caller can't go out after the caller has moved on.
         val gate = java.util.concurrent.atomic.AtomicInteger(IDLE)
         val adb = org.oceanlive.nova.icc.LocalAdb
         val t = Thread({
             runCatching {
                 val dump = adb.exec(DUMP_CMD, 3_000, limit = 256 * 1024, waitMs = 2_000, retry = false)
-                if (installerHasTask(dump)) synchronized(adb) {
+                if (installerHasTask(dump)) adb.locked {
                     if (gate.compareAndSet(IDLE, SENDING)) {
                         adb.exec("am force-stop $INSTALLER", 3_000, waitMs = 1_000, retry = false)
                         Log.i(Updater.TAG, "stopped a stale install screen")

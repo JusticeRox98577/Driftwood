@@ -142,14 +142,38 @@ class SteeringAdjustTest {
     private var onRead: () -> Unit = {}
     private var stopSignal: End? = null
 
+    /** What the engine noted about the 0 still owed to the car, with how many writes had gone out by then. */
+    private val owed = mutableListOf<Pair<Boolean, Int>>()
+
     private val engine = SteeringAdjustEngine(
         read = { onRead(); car },
         write = { v -> writes += clock to v; writeOk(v) },
         gear = { gear }, demo = { demo }, mainThread = { main },
         now = { clock }, sleep = { clock += it }, log = { logs += it },
+        owed = { owed += it to writes.size },
     )
 
     private fun values() = writes.map { it.second }
+
+    @Test fun theOwedZeroIsNotedBeforeTheOneAndForgottenOnlyOnceItGotThrough() {
+        engine.run({ End.DONE })
+        assertEquals(listOf(1, 0), values())
+        assertEquals(listOf(true to 0, false to 2), owed)
+        // the bridge goes away before the 0: still owed
+        owed.clear(); writes.clear(); writeOk = { it == 1 }
+        val o = engine.run({ End.DONE }) as Outcome.Ended
+        assertFalse(o.offSent)
+        assertEquals(listOf(true to 0), owed)
+        // the 1's reply was lost but the 0 got through
+        owed.clear(); writes.clear(); writeOk = { it == 0 }
+        assertEquals(Outcome.WriteFailed(true), engine.run({ End.DONE }))
+        assertEquals(listOf(true to 0, false to 2), owed)
+        // refused (not in Park): nothing sent, nothing owed
+        owed.clear(); writes.clear(); gear = Gear.D
+        engine.run({ End.DONE })
+        assertTrue(owed.isEmpty() && writes.isEmpty())
+        assertEquals(listOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L, 60_000L), (0..5).map { SteeringAdjust.owedRetryMs(it) })
+    }
 
     @Test fun timesOutAfterSixtySecondsAndWritesZeroOnce() {
         val o = engine.run({ stopSignal }) as Outcome.Ended

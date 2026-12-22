@@ -102,4 +102,15 @@ object DriveConfirm {
     fun coverVideo(driving: Boolean, frontPkg: String?, overlayShowing: Boolean, reverse: Boolean,
                    kinds: Map<String, AppKinds.Kind>? = AppKinds.cache, updaterAllowed: Boolean = Driving.updaterWhileDriving): Boolean =
         driving && !overlayShowing && !reverse && blockedWhileDriving(frontPkg, kinds, updaterAllowed)
+
+    /** How long the plain cover stays after driving was last confirmed (a gear reading that flickers), unless P is read. */
+    const val COVER_KEEP_MS = 10_000L
+
+    /**
+     * Pure: whether the plain black cover (safe start: Nova's own window, which normally covers the app, stays away
+     * then) is up: it comes when [wanted] ([coverVideo]) and stays while the app it covers is still in front
+     * ([blocked]) until P is read, the camera shows ([reverse]) or driving wasn't confirmed for [COVER_KEEP_MS].
+     */
+    fun plainCover(wanted: Boolean, up: Boolean, blocked: Boolean, parked: Boolean, reverse: Boolean, sinceDrivingMs: Long): Boolean =
+        wanted || (up && blocked && !parked && !reverse && sinceDrivingMs in 0..COVER_KEEP_MS)
 }

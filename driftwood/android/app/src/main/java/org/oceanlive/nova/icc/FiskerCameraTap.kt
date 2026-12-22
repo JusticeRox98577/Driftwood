@@ -6,6 +6,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import org.oceanlive.nova.car.Driving
@@ -131,7 +132,7 @@ object FiskerCameraTap {
         running = true
         DriveLog.add("dock ${t.what}: open Fisker's home screen, tap at $x,$y")
         open()
-        val start = System.currentTimeMillis()
+        val start = SystemClock.elapsedRealtime()       // not the clock: the car may set it meanwhile
         var frontLooks = 0
         var restore: (() -> Unit)? = null
         var done = false
@@ -145,16 +146,19 @@ object FiskerCameraTap {
         val tick = object : Runnable {
             override fun run() {
                 if (done) return
-                val look = look(svc, env, x, y, w.toLong() * h)
-                frontLooks = if (look.front) frontLooks + 1 else 0
-                when (step(parked(), frontLooks, look.clear, System.currentTimeMillis() - start > BUDGET_MS)) {
-                    Step.STOP_NOT_PARKED -> end("stopped: not in Park")
-                    Step.GIVE_UP -> end(if (frontLooks == 0) "gave up: Fisker's app didn't come to the front" else "gave up: the spot wasn't clear")
-                    Step.WAIT -> main.postDelayed(this, LOOK_MS)
-                    Step.TAP -> {
-                        restore = runCatching { hide(x, y) }.getOrNull()
-                        // the buttons' windows need a moment to stop taking touches; then Park and the screen once more
-                        main.postDelayed({ tap(svc, env, x, y, w.toLong() * h, ::end) }, 150)
+                val self = this
+                look(svc, env, x, y, w.toLong() * h) { look ->
+                    if (done) return@look
+                    frontLooks = if (look.front) frontLooks + 1 else 0
+                    when (step(parked(), frontLooks, look.clear, SystemClock.elapsedRealtime() - start > BUDGET_MS)) {
+                        Step.STOP_NOT_PARKED -> end("stopped: not in Park")
+                        Step.GIVE_UP -> end(if (frontLooks == 0) "gave up: Fisker's app didn't come to the front" else "gave up: the spot wasn't clear")
+                        Step.WAIT -> main.postDelayed(self, LOOK_MS)
+                        Step.TAP -> {
+                            restore = runCatching { hide(x, y) }.getOrNull()
+                            // the buttons' windows need a moment to stop taking touches; then Park and the screen once more
+                            main.postDelayed({ if (!done) tap(svc, env, x, y, w.toLong() * h, { done }, ::end) }, 150)
+                        }
                     }
                 }
             }
@@ -165,10 +169,18 @@ object FiskerCameraTap {
         return true
     }
 
-    private fun tap(svc: AccessibilityService, env: Env, x: Int, y: Int, area: Long, end: (String) -> Unit) {
-        if (!parked()) { end("stopped: not in Park"); return }
-        val look = look(svc, env, x, y, area)
-        if (!look.front || !look.clear) { end("stopped: Fisker's home screen went"); return }
+    private fun tap(svc: AccessibilityService, env: Env, x: Int, y: Int, area: Long, over: () -> Boolean, end: (String) -> Unit) {
+        look(svc, env, x, y, area) { look ->
+            when {
+                over() -> {}                                   // out of time: the floating buttons are back over the spot
+                !parked() -> end("stopped: not in Park")
+                !look.front || !look.clear -> end("stopped: Fisker's home screen went")
+                else -> send(svc, x, y, end)
+            }
+        }
+    }
+
+    private fun send(svc: AccessibilityService, x: Int, y: Int, end: (String) -> Unit) {
         val p = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
         val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, 60)).build()
         val sent = runCatching {
@@ -185,11 +197,19 @@ object FiskerCameraTap {
 
     /**
      * Fisker's app is the active app window showing its home screen ([isHomeClass]), and the spot is clear (see
-     * [covered], [isMine], [spotTaken]).
+     * [covered], [isMine], [spotTaken]). Asked on the main thread, searched on [AutomationThread], [then] on the main
+     * thread again.
      */
-    private fun look(svc: AccessibilityService, env: Env, x: Int, y: Int, area: Long): Look {
-        if (!isHomeClass(runCatching { env.fiskerClass() }.getOrNull())) return Look(false, false)
-        val mine = runCatching { env.mine() }.getOrDefault(emptyList())
+    private fun look(svc: AccessibilityService, env: Env, x: Int, y: Int, area: Long, then: (Look) -> Unit) {
+        val home = isHomeClass(runCatching { env.fiskerClass() }.getOrNull())
+        val mine = runCatching { env.mine() }.getOrDefault(emptyList())          // the buttons' views: main thread only
+        AutomationThread.handler.post {
+            val look = if (!home) Look(false, false) else runCatching { search(svc, mine, x, y, area) }.getOrDefault(Look(false, false))
+            main.post { then(look) }
+        }
+    }
+
+    private fun search(svc: AccessibilityService, mine: List<Box>, x: Int, y: Int, area: Long): Look {
         val windows = runCatching { svc.windows }.getOrNull().orEmpty()
         try {
             var fisker: AccessibilityWindowInfo? = null

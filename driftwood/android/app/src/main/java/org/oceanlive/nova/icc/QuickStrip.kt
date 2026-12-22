@@ -101,6 +101,8 @@ object QuickStrip {
     private var owner: Owner? = null
     private var controller: QsController? = null
     private var stepAside = false
+    /** Counts the steps aside, so an old one's timer never ends a newer one. */
+    private var stepAsides = 0
     /** Played-again touches Android cancelled since the last that completed. */
     private var cancelsInARow = 0
     /** A replay failed: no strip until the service restarts. */
@@ -287,8 +289,10 @@ object QuickStrip {
         stepAside = true
         lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         runCatching { wm.updateViewLayout(v, lp) }
+        // for this touch only: a later touch's step aside is not ended by this one's timer
+        val mine = ++stepAsides
         val back = Runnable {
-            if (!stepAside) return@Runnable
+            if (!stepAside || mine != stepAsides) return@Runnable
             stepAside = false
             lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
             if (strip === v) runCatching { wm.updateViewLayout(v, lp) }

@@ -85,17 +85,34 @@ class StreamTestActivity : Activity() {
             true
         }
         surface.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) { Thread({ run(host, port, holder) }, "stream-test").start() }
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                // the screen came back (the app was left for a moment): the test starts again, never with old frames
+                val mine = ++turn
+                queue.clear(); error = ""; running = true
+                Thread({ run(host, port, holder, mine) }, "stream-test").start()
+            }
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
-            override fun surfaceDestroyed(holder: SurfaceHolder) { running = false }
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                running = false; turn++
+                val s = socket; socket = null; out = null
+                if (s != null) Thread({ runCatching { s.close() } }, "stream-close").start()   // ends the reader's wait at once
+            }
         })
         tick()
     }
 
-    private fun run(host: String, port: Int, holder: SurfaceHolder) {
+    /** Counts the runs (one per surface): an older one that ends late touches nothing of a newer one. */
+    @Volatile private var turn = 0
+    private fun on(mine: Int) = running && turn == mine
+
+    private fun run(host: String, port: Int, holder: SurfaceHolder, mine: Int) {
         var codec: MediaCodec? = null
+        var s: Socket? = null
+        var decoder: Thread? = null
         try {
-            val s = Socket().apply { tcpNoDelay = true; connect(InetSocketAddress(host, port), 8000) }
+            s = Socket()
+            s.tcpNoDelay = true; s.connect(InetSocketAddress(host, port), 8000)
+            if (!on(mine)) return
             socket = s
             out = DataOutputStream(s.getOutputStream())
             val input = DataInputStream(s.getInputStream().buffered(256 * 1024))
@@ -112,8 +129,8 @@ class StreamTestActivity : Activity() {
             }
             c.configure(fmt, holder.surface, null, 0)
             c.start()
-            Thread({ decode(c) }, "stream-decode").start()
-            while (running) {
+            decoder = Thread({ decode(c, mine) }, "stream-decode").apply { start() }
+            while (on(mine)) {
                 val len = input.readInt(); val frame = input.readInt(); val tag = input.readInt()
                 if (len <= 0 || len > 4 * 1024 * 1024) error("Bad frame size $len")
                 val data = ByteArray(len).also { input.readFully(it) }
@@ -121,18 +138,19 @@ class StreamTestActivity : Activity() {
                 if (!queue.offer(Au(frame, tag, data))) { queue.clear(); queue.offer(Au(frame, tag, data)) }
             }
         } catch (e: Exception) {
-            if (running) error = "${e.javaClass.simpleName}: ${e.message}"
+            if (on(mine)) error = "${e.javaClass.simpleName}: ${e.message}"
         } finally {
-            running = false
-            runCatching { socket?.close() }
+            if (turn == mine) running = false
+            runCatching { s?.close() }
+            runCatching { decoder?.join(500) }      // done with the decoder before it goes
             runCatching { codec?.stop() }; runCatching { codec?.release() }
         }
     }
 
-    private fun decode(c: MediaCodec) {
+    private fun decode(c: MediaCodec, mine: Int) {
         val info = MediaCodec.BufferInfo()
         try {
-            while (running) {
+            while (on(mine)) {
                 queue.poll(4, TimeUnit.MILLISECONDS)?.let { u ->
                     val i = c.dequeueInputBuffer(20_000)
                     if (i >= 0) {
@@ -154,8 +172,7 @@ class StreamTestActivity : Activity() {
                 }
             }
         } catch (e: Exception) {
-            if (running) error = "Decoder: ${e.javaClass.simpleName}: ${e.message}"
-            running = false
+            if (on(mine)) { error = "Decoder: ${e.javaClass.simpleName}: ${e.message}"; running = false }
         }
     }
 

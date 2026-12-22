@@ -43,22 +43,30 @@ object LocalAdb {
      * abandoned (CLSE), the shared connection stays. Closing the connection is what makes this car's adbd restart,
      * and every other adb link to it (CoastPlay's wheel keys) drops with it.
      */
-    class StreamTimeout(message: String) : java.io.IOException(message)
+    class StreamTimeout(message: String, /** What the command had printed until then. */ val partial: String = "") : java.io.IOException(message)
 
-    private fun read(inp: DataInputStream): Packet {
+    /** Pure: a failed command as text: what it printed until then ([StreamTimeout]), and why it ended. */
+    fun failedText(e: Throwable): String {
+        val partial = (e as? StreamTimeout)?.partial.orEmpty()
+        return partial + (if (partial.isEmpty() || partial.endsWith("\n")) "" else "\n") + "(failed: ${e.message})"
+    }
+
+    /** One packet. [rest] runs after its first byte (sets the time-out for the rest of the packet). */
+    private fun read(l: Link, inp: DataInputStream, rest: () -> Unit = {}): Packet {
         val h = ByteArray(24)
         // the first byte alone: a time-out here is between packets (the connection is still in step); a time-out
         // later in the packet leaves it out of step, so that one is an ordinary failure that closes the connection
         val first = inp.read()
         if (first < 0) throw java.io.EOFException("adbd closed the connection")
         h[0] = first.toByte()
+        rest()
         try { inp.readFully(h, 1, 23) } catch (e: java.net.SocketTimeoutException) { throw java.io.IOException("cut in the middle of a packet", e) }
         val b = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN)
         val cmd = b.int; val a0 = b.int; val a1 = b.int; val len = b.int
         b.int                                                    // checksum: newer adbd leave it 0, so not checked
         val magic = b.int
         // a broken connection (a packet cut in the middle) reads garbage: stop there instead of allocating it
-        if (!headerOk(cmd, magic, len, maxOf(maxData, 256 * 1024))) throw java.io.IOException("bad packet from adbd")
+        if (!headerOk(cmd, magic, len, maxOf(l.maxData, 256 * 1024))) throw java.io.IOException("bad packet from adbd")
         val data = ByteArray(len)
         if (len > 0) try { inp.readFully(data) } catch (e: java.net.SocketTimeoutException) { throw java.io.IOException("cut in the middle of a packet", e) }
         return Packet(cmd, a0, a1, data)
@@ -72,42 +80,50 @@ object LocalAdb {
     // link to it (CoastPlay's wheel keys) drops. So the connection is only closed when it is really broken: a command
     // that times out abandons just its own stream (StreamTimeout). Driftwood never restarts adbd or changes its port
     // (no tcpip, setprop or stop/start anywhere); when Driftwood's process ends, Android closes this connection.
-    private var sock: Socket? = null
-    private var inp: DataInputStream? = null
-    private var out: OutputStream? = null
-    private var nextId = 1
-    /** The largest packet body adbd takes (it says so in its hello); every WRTE Nova sends fits in it. */
-    private var maxData = 4096
-
-    private fun close() {
-        runCatching { sock?.close() }
-        sock = null; inp = null; out = null
+    // The one exception is the log reader's own connection ([logExec], HeadUnit), also kept open for good: the gear it
+    // reads goes stale after 30 s, and one long command on the shared connection (a file copy, a clean-up) holds
+    // everybody else up for longer than that.
+    private class Link {
+        var sock: Socket? = null
+        var inp: DataInputStream? = null
+        var out: OutputStream? = null
+        var nextId = 1
+        /** The largest packet body adbd takes (it says so in its hello); every WRTE Nova sends fits in it. */
+        var maxData = 4096
+        /** Whether adbd answered the last command's OPEN: until then the command can't have run. */
+        var opened = false
+        fun close() {
+            runCatching { sock?.close() }
+            sock = null; inp = null; out = null
+        }
     }
+    private val shared = Link()
+    private val log = Link()
 
     /** Connects (retrying while adbd restarts, up to [waitMs]) and says hello. */
-    private fun connect(waitMs: Long) {
-        if (sock?.isClosed == false) return
-        val until = System.currentTimeMillis() + waitMs
-        var last: Throwable? = null
+    private fun connect(l: Link, waitMs: Long) {
+        if (l.sock?.isClosed == false) return
+        val until = nowMs() + waitMs                     // monotonic: a clock set at start neither ends nor stretches the wait
         while (true) {
+            val s = Socket()
             try {
-                val s = Socket()
                 s.connect(InetSocketAddress("127.0.0.1", PORT), 2000)
                 val o = s.getOutputStream()
                 val i = DataInputStream(s.getInputStream().buffered())
                 s.soTimeout = 5000
                 send(o, CNXN, 0x01000000, 256 * 1024, "host::nova\u0000".toByteArray())
-                val hello = read(i)
-                if (hello.cmd == AUTH) { s.close(); throw IllegalStateException("adbd wants a key (the car would ask to Allow)") }
-                if (hello.cmd != CNXN) { s.close(); throw IllegalStateException("unexpected reply 0x" + Integer.toHexString(hello.cmd)) }
-                maxData = hello.arg1.coerceIn(4096, 256 * 1024)
-                sock = s; inp = i; out = o
+                val hello = read(l, i)
+                if (hello.cmd == AUTH) throw IllegalStateException("adbd wants a key (the car would ask to Allow)")
+                if (hello.cmd != CNXN) throw IllegalStateException("unexpected reply 0x" + Integer.toHexString(hello.cmd))
+                l.maxData = hello.arg1.coerceIn(4096, 256 * 1024)
+                l.sock = s; l.inp = i; l.out = o
                 absentUntil = 0L
                 return
             } catch (e: java.io.IOException) {
-                last = e
-                if (System.currentTimeMillis() > until) throw last
+                if (nowMs() > until) throw e
                 Thread.sleep(1000)
+            } finally {
+                if (l.sock !== s) runCatching { s.close() }      // a failed hello never leaves its socket open
             }
         }
     }
@@ -122,7 +138,7 @@ object LocalAdb {
 
     private fun nowMs() = System.nanoTime() / 1_000_000
 
-    /** Pure: whether a failed exec that waited [waitMs] for adbd shows there is no adbd (refused for the whole wait). */
+    /** Pure: whether a failed exec that really waited [waitMs] for adbd shows there is no adbd (refused for the whole wait). */
     fun showsAbsent(e: Throwable, waitMs: Long): Boolean =
         waitMs >= ABSENT_PROOF_MS && generateSequence(e) { it.cause }.take(5).any { it is java.net.ConnectException }
 
@@ -138,6 +154,12 @@ object LocalAdb {
         return runCatching { exec("echo ok", 5000, waitMs = 12_000).trim() == "ok" }.getOrDefault(false)
     }
 
+    /** [available] for the log reader: over its own connection, so it never waits behind another command. */
+    fun logAvailable(): Boolean {
+        if (knownAbsent()) return false
+        return runCatching { logExec("echo ok", 5000, waitMs = 12_000).trim() == "ok" }.getOrDefault(false)
+    }
+
     /**
      * Whether adbd answers right now: one short try (about 1.5 s on a car with no local adbd, instead of
      * [available]'s 12 s twice), for a button the driver is waiting on.
@@ -149,47 +171,72 @@ object LocalAdb {
 
     /**
      * Runs [command] with sh as the shell user and returns its output (stdout and stderr). A broken connection is
-     * retried once on a new one, unless [retry] is false (a command that mustn't run twice).
+     * retried once on a new one, unless [retry] is false (a command that mustn't run twice; it's still sent once more
+     * when the kept connection turned out dead before adbd took the command: it can't have run then). [timeoutMs] is
+     * how long the command may say nothing; [totalMs] how long it may take altogether, so one that never stops printing
+     * ("logcat", "top") can't hold every other command up for good ([StreamTimeout], with what it printed). Output past
+     * [limit] ends the command. A car known to have no adbd ([knownAbsent]) fails at once.
      */
-    @Synchronized
-    fun exec(command: String, timeoutMs: Int = 60_000, limit: Int = 8 * 1024 * 1024, waitMs: Long = 15_000, retry: Boolean = true): String {
+    fun exec(command: String, timeoutMs: Int = 60_000, limit: Int = 8 * 1024 * 1024, waitMs: Long = 15_000, retry: Boolean = true,
+             totalMs: Long = timeoutMs * 2L): String = execOn(shared, command, timeoutMs, limit, waitMs, retry, totalMs)
+
+    /** Runs [block] while no other caller's [exec] or [push] can run (they wait); [exec] inside it is fine. */
+    fun <T> locked(block: () -> T): T = synchronized(shared) { block() }
+
+    /** [exec] over the log reader's own connection (HeadUnit). */
+    fun logExec(command: String, timeoutMs: Int, waitMs: Long = 15_000): String =
+        execOn(log, command, timeoutMs, 8 * 1024 * 1024, waitMs, true, timeoutMs * 2L)
+
+    private fun execOn(l: Link, command: String, timeoutMs: Int, limit: Int, waitMs: Long, retry: Boolean, totalMs: Long): String = synchronized(l) {
         for (attempt in 0..1) {
+            if (knownAbsent()) throw java.net.ConnectException("this car's ADB isn't answering")
+            val kept = l.sock?.isClosed == false
+            l.opened = false
+            val from = nowMs()
             try {
-                connect(waitMs)
-                return stream(command, timeoutMs, limit)
+                connect(l, waitMs)
+                return stream(l, command, timeoutMs, limit, totalMs)
             } catch (e: StreamTimeout) {
                 throw e                                          // the connection is fine: kept, and the command not run twice
             } catch (e: java.io.IOException) {
-                close()
-                if (showsAbsent(e, waitMs)) { absentUntil = nowMs() + ABSENT_TTL_MS; throw e }   // no point retrying
-                if (attempt == 1 || !retry) throw e
+                l.close()
+                if (showsAbsent(e, nowMs() - from)) { absentUntil = nowMs() + ABSENT_TTL_MS; throw e }   // no point retrying
+                if (attempt == 1 || !(retry || (kept && !l.opened))) throw e
             } catch (e: Throwable) {
-                close()                                          // never keep a connection stopped mid-packet
+                l.close()                                        // never keep a connection stopped mid-packet
                 throw e
             }
         }
         error("unreachable")
     }
 
-    private fun stream(command: String, timeoutMs: Int, limit: Int): String {
-        val s = sock!!; val i = inp!!; val o = out!!
+    private fun stream(l: Link, command: String, timeoutMs: Int, limit: Int, totalMs: Long): String {
+        val s = l.sock!!; val i = l.inp!!; val o = l.out!!
+        val end = nowMs() + totalMs
+        val local = l.nextId++
         s.soTimeout = timeoutMs
-        val local = nextId++
         send(o, OPEN, local, 0, "shell:$command\u0000".toByteArray())
         val result = ByteArrayOutputStream()
         var remote = 0
+        fun cut(why: String): Nothing {
+            // between packets: drop this stream only (its late packets are skipped by the next command, as below) and
+            // keep the connection
+            runCatching { send(o, CLSE, local, remote) }
+            throw StreamTimeout("$why: $command".take(200), result.toString("UTF-8"))
+        }
         while (true) {
-            val p = try { read(i) } catch (e: java.net.SocketTimeoutException) {
-                // nothing more within the time-out, between packets: drop this stream only (its late packets are
-                // skipped by the next command, as below) and keep the connection
-                runCatching { send(o, CLSE, local, remote) }
-                throw StreamTimeout("no answer within $timeoutMs ms: $command".take(200))
+            val left = end - nowMs()
+            if (left <= 0) cut("not finished within $totalMs ms")
+            s.soTimeout = minOf(timeoutMs.toLong(), left).toInt().coerceAtLeast(1)
+            val p = try { read(l, i) { s.soTimeout = timeoutMs } } catch (e: java.net.SocketTimeoutException) {
+                cut(if (left <= timeoutMs) "not finished within $totalMs ms" else "no answer within $timeoutMs ms")
             }
             if (p.arg1 != local && p.cmd != CNXN) continue          // a late packet of an earlier stream
             when (p.cmd) {
-                OKAY -> remote = p.arg0
+                OKAY -> { remote = p.arg0; l.opened = true }
                 WRTE -> {
-                    if (result.size() < limit) result.write(p.data)
+                    result.write(p.data)
+                    if (result.size() >= limit) { runCatching { send(o, CLSE, local, remote) }; break }   // enough: end the command
                     send(o, OKAY, local, p.arg0)
                 }
                 CLSE -> { runCatching { send(o, CLSE, local, remote) }; break }
@@ -207,31 +254,31 @@ object LocalAdb {
      * denied", "No space left on device") when it refuses. A connection that breaks is tried once more from the start
      * (adbd replaces the file).
      */
-    @Synchronized
-    fun push(file: java.io.File, remote: String, mode: Int = 0x81A4, timeoutMs: Int = 120_000, progress: (Long) -> Unit = {}) {
+    fun push(file: java.io.File, remote: String, mode: Int = 0x81A4, timeoutMs: Int = 120_000, progress: (Long) -> Unit = {}): Unit = synchronized(shared) {
         for (attempt in 0..1) {
             try {
-                connect(15_000)
+                connect(shared, 15_000)
                 pushOn(file, remote, mode, timeoutMs, progress)
                 return
             } catch (e: java.io.IOException) {
-                close()
+                shared.close()
                 if (attempt == 1) throw e
             } catch (e: Throwable) {
-                close()                                          // the sync stream is in an unknown state: start over next time
+                shared.close()                                   // the sync stream is in an unknown state: start over next time
                 throw e
             }
         }
     }
 
     private fun pushOn(file: java.io.File, remote: String, mode: Int, timeoutMs: Int, progress: (Long) -> Unit) {
-        val s = sock!!; val i = inp!!; val o = out!!
+        val l = shared
+        val s = l.sock!!; val i = l.inp!!; val o = l.out!!
         s.soTimeout = timeoutMs
-        val local = nextId++
+        val local = l.nextId++
         send(o, OPEN, local, 0, "sync:\u0000".toByteArray())
         var remoteId = 0
         while (remoteId == 0) {
-            val p = read(i)
+            val p = read(l, i)
             if (p.arg1 != local) continue
             when (p.cmd) {
                 OKAY -> remoteId = p.arg0
@@ -243,7 +290,7 @@ object LocalAdb {
         fun write(bytes: ByteArray) {
             send(o, WRTE, local, remoteId, bytes)
             while (true) {
-                val p = read(i)
+                val p = read(l, i)
                 if (p.arg1 != local) continue
                 when (p.cmd) {
                     OKAY -> return
@@ -257,7 +304,7 @@ object LocalAdb {
             }
         }
         write(syncHeader("SEND", "$remote,$mode".toByteArray()))
-        val chunk = minOf(SYNC_DATA_MAX, maxData - 8)
+        val chunk = minOf(SYNC_DATA_MAX, l.maxData - 8)
         var total = 0L
         file.inputStream().use { fin ->
             val buf = ByteArray(chunk)
@@ -276,7 +323,7 @@ object LocalAdb {
             val (ok, why) = syncStatus(reply.toByteArray())
             if (ok == true) break
             if (ok == false) throw IllegalStateException(why)
-            val p = read(i)
+            val p = read(l, i)
             if (p.arg1 != local) continue
             when (p.cmd) {
                 WRTE -> { reply.write(p.data); send(o, OKAY, local, p.arg0) }
@@ -315,8 +362,36 @@ object LocalAdb {
     }
 
     /** For tests that share the one connection: drops it, so the next command connects again. */
-    @Synchronized
-    internal fun resetForTest() { close(); absentUntil = 0L }
+    internal fun resetForTest() {
+        synchronized(shared) { shared.close() }
+        synchronized(log) { log.close() }
+        absentUntil = 0L
+    }
+
+    // ---------------------------------------------------------------- the bridges' open sessions
+
+    /**
+     * The sockets one bridge run has open. Switching the bridge off, its time limit or a new run closes them all, so
+     * no computer keeps its shell on the car after that; a socket that turns up later is closed at once.
+     */
+    internal class Sockets {
+        private val open = HashSet<Socket>()
+        private var closed = false
+        /** Keeps [s] to be closed by [closeAll]; false (and [s] closed) when that already happened. */
+        fun add(s: Socket): Boolean {
+            val kept = synchronized(open) { if (closed) false else { open.add(s); true } }
+            if (!kept) runCatching { s.close() }
+            return kept
+        }
+        /** Closes [s] and forgets it. */
+        fun drop(s: Socket) { synchronized(open) { open.remove(s) }; runCatching { s.close() } }
+        fun closeAll() { synchronized(open) { closed = true }; dropAll() }
+        /** Closes what is open now; later ones are still taken (the car left the network for a moment). */
+        fun dropAll() { synchronized(open) { open.toList().also { open.clear() } }.forEach { runCatching { it.close() } } }
+    }
+
+    /** Time since boot for the bridges' limits: a clock set while a bridge is on must not move its end. */
+    private fun sinceBoot(): Long = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(nowMs())
 
     // ---------------------------------------------------------------- the reverse bridge
 
@@ -336,95 +411,134 @@ object LocalAdb {
      * connections): Nova connects out to [host]:[port], where tools/icc-adb-relay.py waits, and joins that
      * connection to adbd. On the computer, `adb connect 127.0.0.1:5555`. One spare connection is kept
      * waiting so a new adb session finds one, and it keeps retrying while it runs. Stops after [minutes]
-     * (null: until stopped, for [auto]). [onConnected] runs each time the computer answers.
+     * (null: until stopped, for [auto]), and stopping ends the sessions too. [onConnected] runs each time the computer
+     * sends its first bytes. While [here] says the car isn't on the network it was started for, it doesn't dial.
      */
-    fun startReverse(host: String, port: Int = 7001, minutes: Int? = 30, auto: Boolean = false, onConnected: (() -> Unit)? = null) {
+    @Synchronized
+    fun startReverse(host: String, port: Int = 7001, minutes: Int? = 30, auto: Boolean = false, here: () -> Boolean = { true }, onConnected: (() -> Unit)? = null) {
         val gen = ++reverseGen                      // a new start replaces a running one
+        reverseSockets.closeAll()
+        val sockets = Sockets().also { reverseSockets = it }
         reverseOn = true; reverseAuto = auto; reverseTarget = "$host:$port"
         reverseStatus = "Connecting to $host:$port…"
-        val until = minutes?.let { System.currentTimeMillis() + it * 60_000L } ?: Long.MAX_VALUE
-        fun live() = reverseOn && gen == reverseGen && System.currentTimeMillis() < until
+        val until = minutes?.let { sinceBoot() + it * 60_000L } ?: Long.MAX_VALUE
+        fun live() = reverseOn && gen == reverseGen && sinceBoot() < until
         thread(name = "adb-reverse", isDaemon = true) {
             var wait = 3000L
             while (live()) {
+                if (!runCatching(here).getOrDefault(false)) {
+                    reverseStatus = "Waiting for the network it was started on"
+                    Thread.sleep(3000); continue
+                }
+                val pc = Socket()
                 try {
-                    val pc = Socket()
+                    if (!sockets.add(pc)) break
+                    pc.keepAlive = true
                     pc.connect(InetSocketAddress(host, port), 3000)
                     reverseStatus = "Connected to $host:$port: waiting for adb there"
-                    wait = 3000L
-                    runCatching { onConnected?.invoke() }
                     // Join to adbd only once the computer sends the first bytes (its adb's hello).
                     val first = ByteArray(4096)
-                    pc.soTimeout = 0
-                    val n = pc.getInputStream().read(first)
-                    if (n <= 0 || !live()) { pc.close(); continue }
+                    val n = firstBytes(pc, first, ::live)
+                    // closed without a word (another program on that port, the relay stopping): the wait below grows
+                    if (n <= 0 || !live()) throw java.io.IOException("closed before adb said anything")
+                    wait = 3000L
+                    runCatching { onConnected?.invoke() }
                     var up: Socket? = null
-                    val deadline = System.currentTimeMillis() + 15_000
-                    while (up == null) {
+                    val deadline = nowMs() + 15_000
+                    while (up == null && live()) {
                         up = runCatching { Socket("127.0.0.1", PORT) }.getOrNull()
-                        if (up == null) { if (System.currentTimeMillis() > deadline) break; Thread.sleep(1000) }
+                        if (up == null) { if (nowMs() > deadline) break; Thread.sleep(1000) }
                     }
-                    if (up == null) { pc.close(); reverseStatus = "adbd isn't answering on the car"; continue }
+                    if (up == null) { sockets.drop(pc); reverseStatus = "adbd isn't answering on the car"; continue }
+                    // switched off meanwhile: add() closed it, and nothing is joined
+                    if (!sockets.add(up) || !live()) { sockets.drop(up); sockets.drop(pc); break }
                     up.getOutputStream().write(first, 0, n)
                     reverseStatus = "Connected: adb session running ($host:$port)"
-                    pipe(pc, up); pipe(up, pc)
+                    pipe(pc, up, sockets); pipe(up, pc, sockets)
                 } catch (e: Throwable) {
+                    sockets.drop(pc)
                     if (!live()) break
                     reverseStatus = "Retrying… can't reach $host:$port yet (is icc-adb-relay.py running?)"
                     Thread.sleep(wait); wait = (wait * 2).coerceAtMost(30_000L)
                 }
             }
-            if (gen == reverseGen) { reverseOn = false; reverseAuto = false; reverseTarget = ""; reverseStatus = "Reverse bridge off" }
+            endReverse(gen)
+        }
+        // the time limit ends the sessions already joined as well, not just new ones
+        if (minutes != null) thread(name = "adb-reverse-limit", isDaemon = true) {
+            while (live()) Thread.sleep((until - sinceBoot()).coerceIn(1L, 5_000L))
+            endReverse(gen)
         }
     }
 
-    fun stopReverse() { reverseOn = false; reverseGen++; reverseAuto = false; reverseTarget = ""; reverseStatus = "Reverse bridge off" }
+    @Volatile private var reverseSockets = Sockets()
+
+    /** The first bytes from [s] into [buf], however long they take, or -1 once it closed or [live] says stop. */
+    private fun firstBytes(s: Socket, buf: ByteArray, live: () -> Boolean): Int {
+        s.soTimeout = 30_000
+        while (live()) {
+            try { return s.getInputStream().read(buf).also { s.soTimeout = 0 } } catch (_: java.net.SocketTimeoutException) { }
+        }
+        return -1
+    }
+
+    /** Ends run [gen], unless a newer one took over (that one closed its sockets already). */
+    @Synchronized private fun endReverse(gen: Int) { if (gen == reverseGen) stopReverse() }
+
+    @Synchronized fun stopReverse() {
+        reverseOn = false; reverseGen++; reverseAuto = false; reverseTarget = ""; reverseStatus = "Reverse bridge off"
+        reverseSockets.closeAll()
+    }
     val reverseRunning: Boolean get() = reverseOn
 
     // ---------------------------------------------------------------- the Wi-Fi bridge
 
     @Volatile private var server: ServerSocket? = null
-    @Volatile var bridgeUntil: Long = 0L
-        private set
+    @Volatile private var bridgeSockets = Sockets()
     const val BRIDGE_PORT = 5556
 
     /** Opens [BRIDGE_PORT] on every address and passes each connection to 127.0.0.1:9250, so a computer
      *  on the same Wi-Fi can `adb connect <car>:5556`. Anyone on that network can then use it too, so it
-     *  closes by itself after [minutes]. */
+     *  closes by itself after [minutes], with every session it carries. */
+    @Synchronized
     fun startBridge(minutes: Int = 30) {
         stopBridge()
         val ss = ServerSocket()
         ss.reuseAddress = true
         ss.bind(InetSocketAddress(InetAddress.getByName("0.0.0.0"), BRIDGE_PORT))
-        server = ss
-        bridgeUntil = System.currentTimeMillis() + minutes * 60_000L
+        val sockets = Sockets()
+        server = ss; bridgeSockets = sockets
+        val until = sinceBoot() + minutes * 60_000L
         thread(name = "adb-bridge", isDaemon = true) {
             while (!ss.isClosed) {
                 val client = runCatching { ss.accept() }.getOrNull() ?: break
+                if (!sockets.add(client)) break
                 thread(isDaemon = true) {
                     runCatching {
                         val up = Socket("127.0.0.1", PORT)
-                        pipe(client, up); pipe(up, client)
-                    }.onFailure { runCatching { client.close() } }
+                        if (sockets.add(up)) { pipe(client, up, sockets); pipe(up, client, sockets) }
+                    }.onFailure { sockets.drop(client) }
                 }
             }
         }
         thread(isDaemon = true) {
-            while (server === ss && System.currentTimeMillis() < bridgeUntil) Thread.sleep(5000)
-            if (server === ss) stopBridge()
+            while (server === ss && sinceBoot() < until) Thread.sleep((until - sinceBoot()).coerceIn(1L, 5_000L))
+            synchronized(this) { if (server === ss) stopBridge() }
         }
     }
 
+    /** Closes the listener and every session it accepted. */
+    @Synchronized
     fun stopBridge() {
         runCatching { server?.close() }
         server = null
-        bridgeUntil = 0L
+        bridgeSockets.closeAll()
     }
 
     val bridgeOn: Boolean get() = server?.isClosed == false
 
-    private fun pipe(a: Socket, b: Socket) = thread(isDaemon = true) {
+    private fun pipe(a: Socket, b: Socket, sockets: Sockets) = thread(isDaemon = true) {
         runCatching { a.getInputStream().copyTo(b.getOutputStream()) }
-        runCatching { a.close() }; runCatching { b.close() }
+        sockets.drop(a); sockets.drop(b)
     }
 }

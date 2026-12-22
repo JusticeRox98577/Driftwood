@@ -95,7 +95,7 @@ fun WatchScreen() {
             val r = withContext(Dispatchers.IO) {
                 val app = Store.load(context).getOrNull()?.apps?.firstOrNull { it.pkg == pkg }
                     ?: return@withContext "$name isn't in Driftwood's store right now."
-                AppInstaller.fromUrl(context, app.url) { s -> scope.launch { status = "$name: $s" } }
+                AppInstaller.fromUrl(context, app.url, AppInstaller.Target(pkg = app.pkg, sha256 = app.sha256)) { s -> scope.launch { status = "$name: $s" } }
             }
             busy = null; tick++; status = r
             if (isInstalled(context, pkg)) { status = ""; after() }

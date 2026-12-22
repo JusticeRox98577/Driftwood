@@ -308,6 +308,17 @@ class FiskerLauncherTest {
         assertEquals("Bring back Fisker's launcher", FiskerLauncher.buttonText(Command.BRING_BACK))
     }
 
+    @Test fun aSwitchedOffLauncherIsNotThereAndHasNoButton() {
+        val installed = android.content.pm.ApplicationInfo.FLAG_INSTALLED
+        assertEquals(State.DISABLED, FiskerLauncher.stateFromFlags(installed or 1, installed or 1, enabled = false))
+        assertEquals(State.REMOVED, FiskerLauncher.stateFromFlags(null, installed or 1, enabled = false))
+        val line = "package:${FiskerLauncher.PACKAGE}"
+        assertEquals(State.DISABLED, FiskerLauncher.stateFromPmList("$line\n", "$line\n", enabled = ""))
+        assertEquals(State.INSTALLED, FiskerLauncher.stateFromPmList("$line\n", "$line\n", enabled = "$line\n"))
+        assertNull(FiskerLauncher.commandFor(State.DISABLED))
+        assertTrue(FiskerLauncher.stateText(State.DISABLED).contains("disabled"))
+    }
+
     @Test fun stateFromPackageManagerAndPm() {
         val installed = android.content.pm.ApplicationInfo.FLAG_INSTALLED
         assertEquals(State.INSTALLED, FiskerLauncher.stateFromFlags(installed or 1, installed or 1))

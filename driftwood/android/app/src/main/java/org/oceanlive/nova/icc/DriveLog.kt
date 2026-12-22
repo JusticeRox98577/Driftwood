@@ -11,7 +11,7 @@ import java.util.Locale
  * the Drive check page. Kept in a small file so it survives Nova restarting. Holds app and screen names only.
  */
 object DriveLog {
-    private const val MAX = 120
+    const val MAX = 120
     private val lines = ArrayDeque<String>()
     @Volatile private var file: File? = null
     private val stamp = SimpleDateFormat("HH:mm:ss", Locale.US)
@@ -33,9 +33,8 @@ object DriveLog {
     }
 
     fun add(text: String) {
-        val line = "${stamp.format(Date())} $text"
         synchronized(lines) {
-            lines.addLast(line)
+            lines.addLast("${stamp.format(Date())} $text")      // in the lock: SimpleDateFormat isn't thread-safe
             while (lines.size > MAX) lines.removeFirst()
         }
         if (file == null || writeQueued.getAndSet(true)) return

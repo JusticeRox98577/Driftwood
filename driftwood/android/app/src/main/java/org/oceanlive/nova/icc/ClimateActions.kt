@@ -82,9 +82,9 @@ object ClimateActions {
             ClimatePages.onOff(r.getOrNull(5)))
     }
 
-    /** Runs [steps] in order; the first error's message, or null when all went through. */
-    private fun runSteps(steps: List<MaxAc.Step>): String? {
-        for (s in steps) {
+    /** Runs [steps] in order: how many went through, and the first error's message (null: all did). */
+    private fun runSteps(steps: List<MaxAc.Step>): Pair<Int, String?> {
+        for ((i, s) in steps.withIndex()) {
             val r = runCatching {
                 when (s) {
                     is MaxAc.Step.Toggle -> VhalBridge.writeClimate(s.control, 1)
@@ -92,9 +92,9 @@ object ClimateActions {
                     is MaxAc.Step.Temp -> ClimateControl.setTemp(s.t, s.celsius)
                 }
             }.getOrElse { VhalBridge.Result.Err(it.message ?: "failed") }
-            if (r is VhalBridge.Result.Err) return r.message
+            if (r is VhalBridge.Result.Err) return i to r.message
         }
-        return null
+        return steps.size to null
     }
 
     /**
@@ -105,25 +105,35 @@ object ClimateActions {
      */
     fun pressMaxAc(note: (String) -> Unit) = run {
         val prior = maxState.value
-        val p = MaxAc.press(prior, snapshot(), SystemClock.elapsedRealtime())
+        val now = snapshot()
+        val at = SystemClock.elapsedRealtime()
+        val base = prior.base(now, at)
+        val p = MaxAc.press(prior, now, at)
+        // the car's readings lag from the last command on, not from the press
+        fun since() = SystemClock.elapsedRealtime()
         when (p) {
             is MaxAc.Press.Refuse -> note(p.why)
             is MaxAc.Press.Engage -> {
-                val err = runSteps(p.steps)
-                if (err == null) { maxState.value = p.state; note("MAX A/C on"); return@run }
+                val (done, err) = runSteps(p.steps)
+                if (err == null) { maxState.value = p.state.copy(since = since()); note("MAX A/C on"); return@run }
                 val saved = p.state.saved!!
-                val back = runSteps(MaxAc.plan(snapshot(), saved))
-                if (back == null) { maxState.value = MaxAc.State(); note("MAX A/C: $err (climate put back)") }
-                else {
-                    maxState.value = MaxAc.failed(p, prior, SystemClock.elapsedRealtime())
+                // from what was sent: the car may still read the values from before
+                val from = MaxAc.reached(base, p.steps, done)
+                val back = MaxAc.plan(from, saved)
+                val (undone, backErr) = runSteps(back)
+                if (backErr == null) {
+                    maxState.value = MaxAc.State(since = since(), sent = MaxAc.after(from, back))
+                    note("MAX A/C: $err (climate put back${MaxAc.restoredNote(saved)})")
+                } else {
+                    maxState.value = MaxAc.failed(p, prior, since(), MaxAc.reached(from, back, undone))
                     note("MAX A/C: $err; press again to put the climate back")
                 }
             }
             is MaxAc.Press.Restore -> {
-                val err = runSteps(p.steps)
-                if (err == null) { maxState.value = p.state; note("Climate put back") }
+                val (done, err) = runSteps(p.steps)
+                if (err == null) { maxState.value = p.state.copy(since = since()); note("Climate put back" + MaxAc.restoredNote(prior.saved)) }
                 else {
-                    maxState.value = MaxAc.failed(p, prior, SystemClock.elapsedRealtime())
+                    maxState.value = MaxAc.failed(p, prior, since(), MaxAc.reached(base, p.steps, done))
                     note("MAX A/C: $err; press again to finish putting the climate back")
                 }
             }

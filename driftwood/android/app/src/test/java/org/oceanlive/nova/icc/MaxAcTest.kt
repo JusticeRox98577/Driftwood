@@ -87,6 +87,40 @@ class MaxAcTest {
         assertEquals(restoring.copy(hold = true), MaxAc.failed(r, restoring, 6_000))
     }
 
+    @Test fun aFanThatWasOffGoesBackAsTheLowestLevel() {
+        val off = before.copy(fan = 0)
+        val atMax = Snapshot(true, true, 7, 18.0, 18.0, false)
+        assertTrue(Step.Fan(MaxAc.LOWEST_FAN) in MaxAc.plan(atMax, off))
+        assertTrue(MaxAc.plan(off, off).isEmpty())
+        assertTrue(MaxAc.restoredNote(off).isNotEmpty())
+        assertEquals("", MaxAc.restoredNote(before))
+    }
+
+    /** The car's readings lag: a second press within the grace plans from what was sent, not from the old readings. */
+    @Test fun aQuickSecondPressPlansFromWhatWasSent() {
+        val engage = MaxAc.press(MaxAc.State(), before, 1_000) as MaxAc.Press.Engage
+        assertEquals(Snapshot(true, true, 7, 18.0, 18.0, false), engage.state.sent)
+        val restore = MaxAc.press(engage.state, before, 2_000) as MaxAc.Press.Restore      // still reads the old climate
+        assertEquals(listOf(Step.Toggle(Control.AC), Step.Toggle(Control.RECIRC), Step.Fan(3),
+            Step.Temp(ClimateControl.Temp.DRIVER, 22.0), Step.Temp(ClimateControl.Temp.PASSENGER, 21.5),
+            Step.Toggle(Control.AUTO)), restore.steps)
+        // and engaging again right after it remembers the owner's climate, not the MAX still read
+        val again = MaxAc.press(restore.state, Snapshot(true, true, 7, 18.0, 18.0, false), 3_000) as MaxAc.Press.Engage
+        assertEquals(before, again.state.saved)
+        // later the readings count
+        val late = MaxAc.press(MaxAc.State(null, 3_000, sent = before), before.copy(fan = 5), 3_000 + MaxAc.GRACE_MS + 1) as MaxAc.Press.Engage
+        assertEquals(5, late.state.saved!!.fan)
+    }
+
+    @Test fun aRunThatFailedPartwayIsUndoneFromWhereItGot() {
+        val steps = MaxAc.plan(before, MaxAc.TARGET)               // AUTO, A/C, recirculation, fan, both temperatures
+        assertEquals(before.copy(auto = false), MaxAc.reached(before, steps, 1))                       // the A/C toggle failed: not counted
+        assertEquals(before.copy(auto = false, ac = true, recirc = true, fan = 7), MaxAc.reached(before, steps, 3))   // the fan may have arrived
+        val held = MaxAc.failed(MaxAc.press(MaxAc.State(), before, 1_000), MaxAc.State(), 2_000, sent = MaxAc.reached(before, steps, 1))
+        val p = MaxAc.press(held, before, 2_500) as MaxAc.Press.Restore
+        assertEquals(listOf<Step>(Step.Toggle(Control.AUTO)), p.steps)
+    }
+
     @Test fun atMax() {
         assertTrue(MaxAc.atMax(Snapshot(true, true, 7, 18.0, 17.5, false)))
         assertFalse(MaxAc.atMax(Snapshot(true, true, 6, 18.0, 18.0, false)))

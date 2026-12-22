@@ -2,8 +2,7 @@ package org.oceanlive.nova.icc
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.os.Handler
-import android.os.Looper
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import org.oceanlive.nova.car.Driving
 
@@ -20,7 +19,6 @@ object FiskerClimateOpen {
     @Volatile var running = false
         private set
 
-    private val main by lazy { Handler(Looper.getMainLooper()) }
     private const val BUDGET_MS = 6_000L
 
     /** Pure: one look at Fisker's screen. */
@@ -53,7 +51,8 @@ object FiskerClimateOpen {
         val oldFlags = oldInfo?.flags
         runCatching { oldInfo?.let { it.flags = it.flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS; svc.serviceInfo = it } }
         open()
-        val start = System.currentTimeMillis()
+        val start = SystemClock.elapsedRealtime()       // not the clock: the car may set it meanwhile
+        val worker = AutomationThread.handler
         var tapped = false
         fun end(why: String) {
             running = false
@@ -67,7 +66,7 @@ object FiskerClimateOpen {
                     val front = root?.packageName?.toString() == ClimateAutoOnStart.FISKER
                     val panelUp = root != null && front && (byId(root, ClimateAutoOnStart.ID_AUTO) != null || byText(root, panel) != null)
                     val menuNode = if (root != null && front) byId(root, ClimateAutoOnStart.ID_MENU_CLIMATE) ?: byText(root, menu) else null
-                    when (step(parked(), front, panelUp, menuNode != null, tapped, System.currentTimeMillis() - start > BUDGET_MS)) {
+                    when (step(parked(), front, panelUp, menuNode != null, tapped, SystemClock.elapsedRealtime() - start > BUDGET_MS)) {
                         Step.DONE -> { end("climate screen showing"); return }
                         Step.STOP -> { end(if (!parked()) "stopped: not in Park" else "gave up: no Climate button"); return }
                         Step.TAP_MENU -> {
@@ -79,10 +78,10 @@ object FiskerClimateOpen {
                 } finally {
                     runCatching { root?.recycle() }
                 }
-                main.postDelayed(this, 500)
+                worker.postDelayed(this, 500)
             }
         }
-        main.postDelayed(tick, 900)
+        worker.postDelayed(tick, 900)
         return true
     }
 
@@ -106,7 +105,7 @@ object FiskerClimateOpen {
         var x: AccessibilityNodeInfo? = n
         repeat(6) {
             val cur = x ?: return false
-            if (cur.isClickable) return cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (cur.isClickable) return parked() && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)   // the walk up can take a while
             x = cur.parent
         }
         return false

@@ -143,6 +143,20 @@ class SideCameraTest {
         }
     }
 
+    /** The bridge is there but the view request got no answer in time: the view may be open, so it is closed outside Park. */
+    @Test fun aViewRequestWithoutAReplyIsClosedOutsidePark() = withCar { car ->
+        val real = VhalBridge.transport
+        VhalBridge.transport = VhalBridge.Transport { l -> if (l == "$view 3") { car.sent += l; throw VhalBridge.NoReplyException() } else real.exchange(l) }
+        assertTrue(car.tap(Side.RIGHT).contains(VhalBridge.NO_REPLY)); assertTrue(VhalBridge.unanswered(VhalBridge.NO_REPLY))
+        assertEquals(Side.RIGHT, SideCamera.showing)
+        VhalBridge.transport = real; car.sent.clear()
+        repeat(3) { SideCamera.look() }
+        assertTrue("stays open in Park", car.sets.isEmpty())
+        VhalBridge.gear = { Gear.D }; car.values[GatedWrites.GEAR_SIG] = "4"
+        repeat(2) { SideCamera.look() }
+        assertEquals(listOf("$view 0"), car.sets); assertNull(SideCamera.showing)
+    }
+
     /** Without the bridge (most cars) the message says so, whatever else can't be read then, and nothing is tried or logged. */
     @Test fun withoutTheBridgeATapSaysSo() = withCar { car ->
         VhalBridge.transport = VhalBridge.Transport { throw java.io.IOException("refused") }

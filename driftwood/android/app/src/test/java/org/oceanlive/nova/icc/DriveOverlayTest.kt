@@ -22,6 +22,14 @@ class DriveOverlayTest {
         assertFalse(DriveOverlay.endsOverlay("com.tomtom.ivi.fisker.product.fiskerapp", "com.tomtom.ivi.fisker.product.fiskerapp.SafetyLockBlockingActivity"))
     }
 
+    /** What the car's own app opens by itself while driving must not take Nova's window off the driving lock. */
+    @Test fun theCarsOwnSmallScreensDontEndTheOverlay() {
+        val f = "com.tomtom.ivi.fisker.product.fiskerapp"
+        assertFalse(DriveOverlay.endsOverlay(f, "$f.buttonbar.ButtonBarActivity"))
+        assertFalse(DriveOverlay.endsOverlay(f, "com.tomtom.ivi.platform.framework.api.product.debugpermissions.SetupActivity"))
+        assertTrue(DriveOverlay.endsOverlay("com.example", "com.example.SetupActivity"))            // another app's own set-up screen
+    }
+
     @Test fun spotsFiskersHomeComingUpByItself() {
         val f = "com.tomtom.ivi.fisker.product.fiskerapp"
         assertTrue(DriveOverlay.fiskerHomeUnasked(f, "$f.FiskerActivity", fiskerChosen = false))

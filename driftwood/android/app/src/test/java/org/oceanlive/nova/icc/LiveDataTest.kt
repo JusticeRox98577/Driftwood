@@ -410,6 +410,45 @@ class LiveDataTest {
         h.close(); again.close()
     }
 
+    @Test fun anOldLoopNeverStopsANewerOne() {
+        val f = Fake()
+        val h = f.engine.subscribe()
+        f.onSleep = { throw InterruptedException() }
+        runCatching { f.engine.loop(1) }
+        assertFalse(f.engine.isRunning)
+        f.onSleep = {}
+        val again = f.engine.subscribe()                           // the second loop
+        f.reads.clear()
+        f.engine.loop(1)                                           // the first one, late: nothing to do, and the new one still counts as running
+        assertTrue(f.engine.isRunning)
+        assertTrue(f.reads.isEmpty())
+        h.close(); again.close()
+        f.engine.loop(2)
+        assertFalse(f.engine.isRunning)
+    }
+
+    /** On a DC charger the cable reading can stay at "not plugged in" while the car's connection lamp is on. */
+    @Test fun theChargeCableAlsoCountsByTheConnectionLamp() {
+        fun cable(code: String, lamp: String?): String? {
+            val f = Fake()
+            f.reply = { p ->
+                when (p.name) {
+                    LiveCatalog.CABLE -> VhalBridge.Result.Ok(code)
+                    ChargeStartStop.CONNECT_LAMP -> lamp?.let { VhalBridge.Result.Ok(it) } ?: VhalBridge.Result.Err("x")
+                    else -> VhalBridge.Result.Ok("1")
+                }
+            }
+            f.engine.pollOnce()
+            return f.engine.values.value[LiveCatalog.CABLE]?.text
+        }
+        assertEquals("Plugged in", cable("1", "1"))
+        assertEquals("Plugged in", cable("0", "2"))
+        assertEquals("Plugged in", cable("2", "0"))
+        assertEquals("Not plugged in", cable("1", "0"))
+        assertEquals("Not plugged in", cable("1", null))
+        assertEquals("V2L adapter", cable("4", "1"))
+    }
+
     @Test fun startsWithTheFirstSubscriberOnly() {
         val f = Fake()
         assertFalse(f.engine.isRunning)

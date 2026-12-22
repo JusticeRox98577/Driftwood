@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.oceanlive.nova.icc.CoastPlaySwap.Front
 import org.oceanlive.nova.icc.CoastPlaySwap.Route
+import org.oceanlive.nova.link.Gear
 
 class CoastPlaySwapTest {
     @Test fun tapGoesToTheOtherApp() {
@@ -48,6 +49,16 @@ class CoastPlaySwapTest {
         assertTrue(CoastPlaySwap.novaMayTakeFront("com.tomtom.ivi.fisker.product.fiskerapp"))
         assertTrue(CoastPlaySwap.novaMayTakeFront("org.oceanlive.nova"))
         assertTrue(CoastPlaySwap.novaMayTakeFront(null))
+    }
+
+    /** Just out of Park (driving isn't confirmed yet, no lock): a gear that is read counts at once, an unread one doesn't. */
+    @Test fun aGearThatIsReadLetsOnlyWindowsShow() {
+        for (g in listOf(Gear.D, Gear.R, Gear.N)) assertTrue("$g", CoastPlaySwap.onlyWindowsShow(g, 0, lockUp = false))
+        assertFalse(CoastPlaySwap.onlyWindowsShow(Gear.UNKNOWN, 0, lockUp = false))
+        assertFalse(CoastPlaySwap.onlyWindowsShow(null, null, lockUp = false))
+        assertTrue(CoastPlaySwap.onlyWindowsShow(Gear.UNKNOWN, 0, lockUp = true))       // the car's lock is up
+        assertTrue(CoastPlaySwap.onlyWindowsShow(Gear.UNKNOWN, 400, lockUp = false))    // it moves
+        for (lock in listOf(true, false)) for (kmh in listOf(0, 20)) assertFalse(CoastPlaySwap.onlyWindowsShow(Gear.P, kmh, lock))
     }
 
     @Test fun openingCoastPlayFromNovaGoesTheSwapWayWhenItCanDrive() {
@@ -122,6 +133,21 @@ class CoastPlaySwapTest {
         assertFalse(CoastPlaySwap.coastBackAfterReverse(reverse = false, afterReverse = false, parked = false, fiskerChosen = false))
         assertFalse(CoastPlaySwap.coastBackAfterReverse(reverse = false, afterReverse = true, parked = true, fiskerChosen = false))
         assertFalse(CoastPlaySwap.coastBackAfterReverse(reverse = false, afterReverse = true, parked = false, fiskerChosen = true))
+        // straight into Park: no drive window there, CoastPlay opens as an app
+        assertTrue(CoastPlaySwap.coastAppAfterReverse(reverse = false, afterReverse = true, parked = true, coastChosen = true, fiskerChosen = false))
+        assertFalse(CoastPlaySwap.coastAppAfterReverse(reverse = false, afterReverse = true, parked = false, coastChosen = true, fiskerChosen = false))
+        assertFalse(CoastPlaySwap.coastAppAfterReverse(reverse = true, afterReverse = true, parked = true, coastChosen = true, fiskerChosen = false))
+        assertFalse(CoastPlaySwap.coastAppAfterReverse(reverse = false, afterReverse = true, parked = true, coastChosen = false, fiskerChosen = false))
+        assertFalse(CoastPlaySwap.coastAppAfterReverse(reverse = false, afterReverse = true, parked = true, coastChosen = true, fiskerChosen = true))
+    }
+
+    @Test fun onlyTheMaintainersCoastPlayCounts() {
+        assertTrue(CoastPlaySwap.genuineOf("com.coastplay", maintainer = true, debug = false))
+        assertFalse(CoastPlaySwap.genuineOf("com.coastplay", maintainer = false, debug = false))     // another app with its name
+        assertFalse(CoastPlaySwap.genuineOf("com.coastplay", maintainer = false, debug = true))
+        assertTrue(CoastPlaySwap.genuineOf("com.coastplay.hudtest", maintainer = false, debug = true))
+        assertFalse(CoastPlaySwap.genuineOf("com.coastplay.hudtest", maintainer = false, debug = false))
+        assertFalse(CoastPlaySwap.genuineOf("com.other", maintainer = true, debug = true))
     }
 
     @Test fun showWatchdogAsksAgainOnlyWhenTheChainBroke() {

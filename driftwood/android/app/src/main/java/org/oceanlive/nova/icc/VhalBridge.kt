@@ -66,6 +66,8 @@ object VhalBridge {
     const val NOT_AVAILABLE = "bridge not available"
     /** The bridge closed the connection without a reply line. */
     const val NO_RESPONSE = "no response"
+    /** The bridge is there but this request got no answer in time (a write may still have reached the car). */
+    const val NO_REPLY = "no reply from the car"
     /** How long [FiskerLauncher]'s command may take to answer, and how many reply lines are kept. */
     const val REPLY_TIMEOUT_MS = 20_000
     /** Once the first reply line is in: how long to wait for each next one before taking the reply as complete. */
@@ -98,7 +100,7 @@ object VhalBridge {
      * the same. Not so for a refusal of Driftwood's own or the bridge's ERR.
      */
     fun unanswered(message: String): Boolean =
-        message == NOT_AVAILABLE || message == NO_RESPONSE || message.startsWith("unexpected reply")
+        message == NOT_AVAILABLE || message == NO_RESPONSE || message == NO_REPLY || message.startsWith("unexpected reply")
 
     /**
      * Pure: whether an ERR means "this bridge doesn't know GETG/SETG" (then the typed command with area 0 is used).
@@ -438,7 +440,11 @@ object VhalBridge {
             synchronized(asking) {
                 fresh()?.let { return it }          // another thread just asked
                 val t = now()
-                val v = runCatching(check).getOrDefault(false)
+                val v = try { check() } catch (e: InterruptedException) {
+                    // our thread is asked to stop, which says nothing about the bridge: nothing kept, the caller sees it
+                    Thread.currentThread().interrupt()
+                    return false
+                } catch (e: Exception) { false }
                 answer = Answer(v, t)
                 return v
             }
@@ -448,6 +454,8 @@ object VhalBridge {
         fun cached(): Boolean? = answer?.value
         /** A request just failed to connect: count the bridge as gone until the next probe. */
         fun down() { answer = Answer(false, now()) }
+        /** Connected, but no reply came: [cached] keeps the last answer, and the next [available] asks the bridge itself. */
+        fun doubt() { answer = answer?.let { Answer(it.value, now() - maxOf(ttlMs, downTtlMs)) } }
         /**
          * A request just got a reply: the bridge is there. A "down" (or no answer yet) turns "up" at once; an "up" keeps
          * its time (the bridge is still asked every [ttlMs]).
@@ -501,6 +509,10 @@ object VhalBridge {
         val size: Int get() = lines.size
     }
 
+    /** Connected and sent, then no reply line in time: a [NoReplyException] (a connect that times out stays as it is). */
+    private inline fun <T> reading(read: () -> T): T =
+        try { read() } catch (e: java.net.SocketTimeoutException) { throw NoReplyException() }
+
     private val socketTransport = object : Transport {
         override fun exchange(line: String): String? = Socket().use { s ->
             s.connect(InetSocketAddress(HOST, PORT), TIMEOUT_MS)
@@ -509,7 +521,7 @@ object VhalBridge {
             val out = s.getOutputStream()
             out.write((line + "\n").toByteArray(Charsets.US_ASCII))
             out.flush()
-            BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8)).readLine()
+            reading { BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8)).readLine() }
         }
 
         override fun exchangeAll(lines: List<String>): List<String?> = Socket().use { s ->
@@ -524,7 +536,7 @@ object VhalBridge {
             val r = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8), 256)
             val replies = ArrayList<String?>(lines.size)
             for (i in lines.indices) {
-                val l = r.readLine()
+                val l = reading { r.readLine() }
                 replies.add(l)
                 if (l == null) break                       // closed early: the rest count as "no response"
             }
@@ -550,11 +562,14 @@ object VhalBridge {
             val out = s.getOutputStream()
             out.write(batch.bytes)
             out.flush()
-            readLinesInto(s.getInputStream(), replies)
+            reading { readLinesInto(s.getInputStream(), replies) }
         }
     }
 
-    /** The SH line was sent but no reply line came within [REPLY_TIMEOUT_MS]: it may have run (not a bridge failure). */
+    /**
+     * The command was sent but no reply line came in time ([TIMEOUT_MS]; the SH line: [REPLY_TIMEOUT_MS]): it may have
+     * run (not a bridge failure).
+     */
     class NoReplyException : java.io.IOException("sent, no reply in time")
 
     /**
@@ -650,15 +665,22 @@ object VhalBridge {
     /** Asks again at the next [available] (the Developer tools' "Check again"). */
     fun recheck() = probe.forget()
 
-    /** One request, paced; a connection failure marks the bridge as gone (until the next probe). */
+    /**
+     * A request failed with [e]: no connection (or a broken one) marks the bridge as gone until the next probe; only a
+     * missing reply doesn't (a slow property, or the car's own service busy), it says so and has the bridge itself
+     * asked before the next request.
+     */
+    private fun failed(e: Exception): Result.Err =
+        if (e is NoReplyException) { probe.doubt(); Result.Err(NO_REPLY) } else { probe.down(); Result.Err(NOT_AVAILABLE) }
+
+    /** One request, paced; see [failed] for one that doesn't go through. */
     private fun send(line: String): Result {
         val wait = pacer.reserve()
         if (wait > 0) sleep(wait)
         return try {
             parse(transport.exchange(line)).also { probe.up() }
         } catch (e: Exception) {
-            probe.down()
-            Result.Err(NOT_AVAILABLE)
+            failed(e)
         }
     }
 
@@ -706,7 +728,7 @@ object VhalBridge {
      * buttons (icc/CarButtons.kt), polled many times a second. Read-only, same rules as [read]: exact VhalProps
      * entries only (else the whole batch is refused and nothing is sent), never on the main thread, only while the
      * bridge answers. Returns one result per prop, in order; a failed connection marks the bridge gone and gives
-     * [NOT_AVAILABLE] for every entry.
+     * [NOT_AVAILABLE] for every entry, a missing reply [NO_REPLY].
      */
     fun readBatch(props: List<VhalProps.Prop>): List<Result> {
         val cmds = batchCommands(props) ?: run {
@@ -723,8 +745,8 @@ object VhalBridge {
         val replies = try {
             transport.exchangeAll(cmds).also { probe.up() }
         } catch (e: Exception) {
-            probe.down()
-            return props.map { Result.Err(NOT_AVAILABLE) }
+            val f = failed(e)
+            return props.map { f }
         }
         return props.indices.map { parse(replies.getOrNull(it)) }
     }
@@ -779,7 +801,7 @@ object VhalBridge {
             transport.exchangeInto(batch, replies)
             probe.up()
         } catch (e: Exception) {
-            probe.down()
+            failed(e)
             return BATCH_NOT_READ
         }
         var ok = 0
@@ -847,8 +869,8 @@ object VhalBridge {
         val replies = try {
             transport.exchangeAll(cmds).also { probe.up() }
         } catch (e: Exception) {
-            probe.down()
-            return props.map { Result.Err(NOT_AVAILABLE) }
+            val f = failed(e)
+            return props.map { f }
         }
         return props.indices.map { parse(replies.getOrNull(it)) }
     }
@@ -881,20 +903,29 @@ object VhalBridge {
      */
     fun writeProp(p: VhalProps.Prop, raw: String): Result = synchronized(writeLock) {
         val g = gear()
-        val why = WriteRules.checkProp(p, raw, g, pendingRestore[p.name])
-            // the any-gear releases: never in Demo, except steering adjust's 0 (it only ends the mode) and an armed write-back
-            // (it only gives the car back what it had: Demo switched on meanwhile must not leave its chimes off)
-            ?: if (g != Gear.P && demo() && !steerAdjustOff(p, raw) && !armedRestore(p, raw)) "not in Demo" else null
+        val why = whyNot(p, raw, g)
         if (why != null) {
             logOnce("writep:${p.name}:$why", "write refused: ${p.name}=$raw: $why")
             return Result.Err("refused: $why")
         }
         notNow(p.name)?.let { return it }
+        // asking the bridge may have taken seconds: the same check once more, with the gear as it is now
+        whyNot(p, raw, gear())?.let { why2 ->
+            logOnce("writep:${p.name}:$why2", "write refused: ${p.name}=$raw: $why2")
+            return Result.Err("refused: $why2")
+        }
         val v = WriteRules.value(p, raw)!!
         val r = send(WriteRules.propCommand(p, v))
         log("write ${p.name}=$v gear=${g?.letter} -> ${r.text()}")
         r
     }
+
+    /** [writeProp]'s check in gear [g] (null: may be sent), the same one before the bridge is asked and right before sending. */
+    private fun whyNot(p: VhalProps.Prop, raw: String, g: Gear?): String? =
+        WriteRules.checkProp(p, raw, g, pendingRestore[p.name])
+            // the any-gear releases: never in Demo, except steering adjust's 0 (it only ends the mode) and an armed write-back
+            // (it only gives the car back what it had: Demo switched on meanwhile must not leave its chimes off)
+            ?: if (g != Gear.P && demo() && !steerAdjustOff(p, raw) && !armedRestore(p, raw)) "not in Demo" else null
 
     /** Steering adjust's 0: it only ends adjust mode, so it may go out in Demo too (Demo turned on mid-session). */
     private fun steerAdjustOff(p: VhalProps.Prop, raw: String): Boolean =
@@ -1154,6 +1185,12 @@ object VhalBridge {
         if (!available()) return FiskerLauncher.Outcome.BridgeDown
         val wait = pacer.reserve()
         if (wait > 0) sleep(wait)
+        // asking the bridge may have taken seconds: still in Park?
+        val still = gear()
+        if (still != Gear.P) {
+            logOnce("sh-gear:${still?.letter}", "fisker launcher refused: gear ${still?.letter ?: "unknown"}")
+            return FiskerLauncher.Outcome.Refused("Only in Park")
+        }
         val reply = try {
             transport.exchangeReply(c.line)
         } catch (e: NoReplyException) {
@@ -1218,7 +1255,8 @@ object VhalCatalog {
         val rows = withValues(props, values)
         append(header).append(" (").append(rows.size).append(" read)").append('\n')
         for (p in rows) {
-            val v = values.getValue(p.name)
+            // the copy is for sharing: what identifies the car, its keys or phones stays out
+            val v = if (VhalPrivate.hidden(p.name)) VhalPrivate.HIDDEN else values.getValue(p.name)
             append(p.name).append(' ').append(p.hex).append(' ').append(p.t).append(' ').append(p.category)
                 .append(" = ").append(v).append('\n')
         }

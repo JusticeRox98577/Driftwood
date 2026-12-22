@@ -84,7 +84,8 @@ object AmpVolume {
         var current: Int? = null
         if (!fresh) {
             val r = runCatching(read).getOrNull()
-            if (r is VhalBridge.Result.Err && r.message == VhalBridge.NOT_AVAILABLE) return Step.Failed("bridge not answering")
+            if (r is VhalBridge.Result.Err && (r.message == VhalBridge.NOT_AVAILABLE || r.message == VhalBridge.NO_REPLY))
+                return Step.Failed("bridge not answering")
             current = reading((r as? VhalBridge.Result.Ok)?.value)
         }
         val plan = plan(current, pending, pendingAgeMs, dir)

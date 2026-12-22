@@ -128,6 +128,9 @@ object DriveCheck {
     }
 }
 
+/** How many of the Drive log's lines the page lists. */
+private const val SHOWN_LINES = 40
+
 @Composable
 fun DriveCheckPage(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -164,9 +167,13 @@ fun DriveCheckPage(onBack: () -> Unit) {
                 scope.launch { sent = withContext(Dispatchers.IO) { CarProbe.upload(DriveCheck.report(context, adb)) } }
             }) { Text("Send report") }
         }
+        Text("Send report sends this to Ocean Live: the checks above, the last ${DriveLog.MAX} lines of the recent screen changes " +
+            "(the newest $SHOWN_LINES are below) with the names of the apps that were opened, the times, the gear and any remote " +
+            "diagnostics commands, and the Driftwood and Android versions and screen model. No VIN, location or account data.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
         if (sent.isNotEmpty()) Text("$sent  (give this ID to Ocean Live)", fontSize = NovaType.Body, modifier = Modifier.padding(top = 8.dp))
         Text("Recent screen changes", fontSize = 20.sp, modifier = Modifier.padding(top = 20.dp))
-        DriveLog.recent().takeLast(40).reversed().forEach {
+        DriveLog.recent().takeLast(SHOWN_LINES).reversed().forEach {
             Text(it, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 2.dp))
         }
     }

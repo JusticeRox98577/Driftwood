@@ -75,10 +75,33 @@ class CoastPlayInstallTest {
     }
 
     @Test fun followedBuildsAreDownloadedOncePerChange() {
-        assertTrue(CoastPlayInstall.skipFollowed("k1", "k1", null, 5, "com.coastplay:5"))
-        assertTrue(!CoastPlayInstall.skipFollowed("k1", "k1", null, 0, ":0"))   // uninstalled since: fetch again
-        assertTrue(CoastPlayInstall.skipFollowed("k2", "k1", "k2", 0, ":0"))   // refused for the file, even with nothing installed
-        assertTrue(!CoastPlayInstall.skipFollowed("k3", "k1", "k2", 5, "com.coastplay:5"))
+        val asked = CoastPlayInstall.askedKey("k1", 5)
+        assertTrue(CoastPlayInstall.skipFollowed("k1", asked, null, 5, "com.coastplay:5"))
+        assertTrue(!CoastPlayInstall.skipFollowed("k1", asked, null, 0, ":0"))   // uninstalled since: fetch again
+        assertTrue(!CoastPlayInstall.skipFollowed("k1", asked, null, 4, "com.coastplay:4"))   // the owner cancelled: still the old version
+        assertTrue(CoastPlayInstall.skipFollowed("k2", asked, "k2", 0, ":0"))   // refused for the file, even with nothing installed
+        assertTrue(!CoastPlayInstall.skipFollowed("k3", asked, "k2", 5, "com.coastplay:5"))
+        assertTrue(!CoastPlayInstall.skipFollowed("k1", "k1", null, 5, "com.coastplay:5"))    // saved before versions were kept
+    }
+
+    @Test fun aFailedOrNotNewerFollowIsNotTriedAgainAtOnce() {
+        val h = 3600_000L; val t = 1_800_000_000_000L
+        assertTrue(CoastPlayInstall.followFetchDue(t, 0, force = false, lastTryWall = 0))
+        assertTrue(!CoastPlayInstall.followFetchDue(t, 0, force = false, lastTryWall = t - 60_000))       // failed a minute ago
+        assertTrue(CoastPlayInstall.followFetchDue(t, 0, force = false, lastTryWall = t - 2 * h))
+        assertTrue(CoastPlayInstall.followFetchDue(t, t, force = true, lastTryWall = t))                  // the owner asked
+        assertTrue(CoastPlayInstall.followQuiet(t, t - h, force = false))
+        assertTrue(!CoastPlayInstall.followQuiet(t, t - h, force = true))
+        assertTrue(!CoastPlayInstall.followQuiet(t, t - CoastPlayInstall.FOLLOW_QUIET_MS, force = false))
+        assertTrue(!CoastPlayInstall.followQuiet(t, t + h, force = false))                                // the clock was set back
+        assertTrue(!CoastPlayInstall.followQuiet(t, 0, force = false))
+    }
+
+    @Test fun theOwnersOverlayChoiceIsKept() {
+        assertTrue(CoastPlayInstall.overlayUndecided("No operations."))
+        assertTrue(CoastPlayInstall.overlayUndecided("SYSTEM_ALERT_WINDOW: default"))
+        assertTrue(!CoastPlayInstall.overlayUndecided("SYSTEM_ALERT_WINDOW: deny; rejectTime=+1m"))
+        assertTrue(!CoastPlayInstall.overlayUndecided("SYSTEM_ALERT_WINDOW: allow"))
     }
 
     @Test fun aRefusalForTheCarsStateEndsWhenThatChanges() {
@@ -231,6 +254,24 @@ class CoastPlayInstallTest {
         // gate open and a new build: downloaded
         assertEquals(CoastPlayInstall.FollowStep.DOWNLOAD, step("e2|d2|10", "e1|d1|10", there = true, due = true))
         assertEquals(CoastPlayInstall.FollowStep.DOWNLOAD, step("e2|d2|10", null, there = false, due = true))
+    }
+
+    /** A download that broke off is tried again within the hour, and until then the check says so, not "up to date". */
+    @Test fun aDownloadThatBrokeOffIsNotUpToDate() {
+        fun step(skip: Boolean = false, quiet: Boolean = false, there: Boolean = false, due: Boolean = false, brokeOff: Boolean = true) =
+            CoastPlayInstall.followStep("e2", if (there) "e1" else null, there, skip, quiet, due, brokeOff)
+        assertEquals(CoastPlayInstall.FollowStep.LATER, step())
+        assertEquals(CoastPlayInstall.FollowStep.NOTHING, step(skip = true))                    // installed already
+        assertEquals(CoastPlayInstall.FollowStep.NOTHING, step(quiet = true))                   // not newer
+        assertEquals(CoastPlayInstall.FollowStep.KEEP_WAITING, step(there = true))
+        assertEquals(CoastPlayInstall.FollowStep.NOTHING, step(brokeOff = false))               // downloaded less than 6 h ago
+        assertEquals(CoastPlayInstall.FollowStep.DOWNLOAD, step(due = true, brokeOff = false))
+        // as failed checks they come 5, 20 and 50 min after the download broke off; the first past the hour downloads
+        val failed = listOf(org.oceanlive.nova.update.CheckResult.Failed("the last download didn't finish"))
+        var at = 0L; var n = 1
+        while (!CoastPlayInstall.followFetchDue(1_000_000_000L + at, 0, force = false, lastTryWall = 1_000_000_000L))
+            at += org.oceanlive.nova.update.nextCheckDelay(failed, n++)
+        assertEquals(110 * 60_000L, at)
     }
 
     @Test fun aWaitingDownloadSurvivesARestartInsideSixHours() {

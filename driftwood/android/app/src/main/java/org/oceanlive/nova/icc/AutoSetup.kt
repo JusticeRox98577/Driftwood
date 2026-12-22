@@ -7,7 +7,9 @@ import kotlin.concurrent.thread
 /**
  * Sets a car up without the owner having to do anything (it runs with the start-up chores, 30 s after Nova opens):
  * the voice map apps need (eSpeak, from Nova's store, made the default), the floating Back/Home buttons, and music
- * access. Each item is done once and remembered, so anything the owner switches off later stays off. Making Nova
+ * access. Each item is done once and remembered, so anything the owner switches off later stays off (a voice whose
+ * install screen was shown counts too: the owner may have declined it). The voice goes last: it can wait a long time
+ * for Park. Making Nova
  * the home screen stays the owner's choice (the tour). Needs the car's own ADB; without it, it waits for next time.
  */
 object AutoSetup {
@@ -18,7 +20,10 @@ object AutoSetup {
     fun todo(done: Set<String>, on: Map<String, Boolean>): List<String> =
         ITEMS.filter { it !in done && on[it] != true }
 
-    val ITEMS = listOf("voice", "backButton", "media")
+    val ITEMS = listOf("backButton", "media", "voice")
+
+    /** Pure: whether [item] is done for good after an attempt that ended with [err] (null: it worked). */
+    fun finished(item: String, err: String?): Boolean = err == null || (item == "voice" && err == AppInstaller.OPENED)
 
     @Volatile private var running = false
 
@@ -48,7 +53,7 @@ object AutoSetup {
                             else -> null
                         }
                     }.getOrElse { it.message ?: "failed" }
-                    if (err == null) p.edit().putBoolean(item, true).apply() else Log.i(TAG, "$item: $err")
+                    if (finished(item, err)) p.edit().putBoolean(item, true).apply() else Log.i(TAG, "$item: $err")
                 }
                 Grants.ensureVoice(app)   // the default voice, whichever free one is there
             } finally { running = false }

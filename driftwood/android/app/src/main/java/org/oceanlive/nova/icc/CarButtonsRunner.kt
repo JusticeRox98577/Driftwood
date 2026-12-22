@@ -136,10 +136,17 @@ object CarButtonsRunner {
         // a "not answering" cached earlier in this process (the bridge was down, then re-started) is not trusted:
         // the poller's first tick asks the bridge itself
         runCatching { VhalBridge.recheck() }
-        thread = Thread({ loop(c) }, "car-buttons").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1; start() }
+        // whether Fisker's launcher (which acts on the same buttons) is shown: the defaults wait for the answer
+        if (ClimateOverlay.launcher.value == null) runCatching { ClimateOverlay.refreshLauncher(c) }
+        val gen = ++generation
+        thread = Thread({ loop(c, gen) }, "car-buttons").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1; start() }
     }
 
+    /** Counts the pollers: one from before a [stop] that missed its interrupt ends by itself, never two at once. */
+    @Volatile private var generation = 0
+
     @Synchronized fun stop() {
+        generation++
         thread?.interrupt(); thread = null
         statusState.value = "Stopped"
     }
@@ -151,7 +158,7 @@ object CarButtonsRunner {
         return CarButtons.carOn(interactive, ignition)
     }
 
-    private fun loop(c: Context) {
+    private fun loop(c: Context, gen: Int) {
         val n = CarButtons.BUTTONS.size
         val raw = IntArray(n)
         val replies = arrayOfNulls<String>(n)
@@ -161,14 +168,16 @@ object CarButtonsRunner {
         var lastActiveAt: Long? = null
         val sink = CarButtons.Sink { b, dir, action, repeat -> fire(c, b, dir, action, repeat) }
         try {
-            while (!Thread.currentThread().isInterrupted) {
+            while (!Thread.currentThread().isInterrupted && gen == generation) {
                 if (!enabled(c)) { statusState.value = "Off"; engine.reset(); publishHeld(0); Thread.sleep(2_000); continue }
                 // Fisker's launcher (and its input service) shown: it acts on these same buttons, so by default
                 // Driftwood leaves them to it (both acting would double each step and turn the screen twice). The owner
                 // switching "Use the car's buttons" in Settings saves the choice, and then Driftwood acts as well.
                 if (!FiskerLauncher.defaultMayAct(prefs(c).contains(CarButtons.ENABLED_KEY), ClimateOverlay.launcher.value)) {
-                    statusState.value = "Left to Fisker's launcher while it is shown (switch Use the car's buttons off and on to use them anyway)"
-                    engine.reset(); publishHeld(0); Thread.sleep(2_000); continue
+                    val notYet = ClimateOverlay.launcher.value == null
+                    statusState.value = if (notYet) "Looking for Fisker's launcher"
+                        else "Left to Fisker's launcher while it is shown (switch Use the car's buttons off and on to use them anyway)"
+                    engine.reset(); publishHeld(0); Thread.sleep(if (notYet) 250 else 2_000); continue
                 }
                 if (!carOn(c)) {
                     statusState.value = "Car off: paused"; engine.reset(); publishHeld(0); lastActiveAt = null
@@ -205,7 +214,7 @@ object CarButtonsRunner {
         } catch (_: InterruptedException) {
         } catch (e: Throwable) {
             runCatching { android.util.Log.w(TAG, "car buttons stopped", e) }
-            statusState.value = "Stopped (error)"
+            if (gen == generation) statusState.value = "Stopped (error)"
         }
     }
 
@@ -537,7 +546,7 @@ object CarButtonsRunner {
             pendingTemp = null; pendingTempSide = null      // the next step rereads the car
         }
         val text = when {
-            err == null -> CarButtons.tempNote(targets, target)
+            err == null -> CarButtons.tempNote(targets, target, fahrenheit)
             else -> "${first.label} temperature: $err"
         }
         ClimateOverlay.flash(text, app, refresh = !repeat)

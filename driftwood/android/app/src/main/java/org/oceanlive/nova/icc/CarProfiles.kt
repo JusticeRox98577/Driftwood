@@ -429,7 +429,8 @@ object CarProfiles {
         try {
             if (!VhalBridge.available()) return Report(p.name, emptyList(), "The car's climate isn't reachable")
             val items = CarProfilePlanner.run(p.climate, bridgeIo)
-            log("applied \"${p.name}\" ($why): " + items.joinToString { it.text }.ifEmpty { "nothing to do" })
+            // its place in the list, not its name: the owner may have typed a person's, and the Drive log can be sent in
+            log("applied profile ${_profiles.value.indexOfFirst { it.name == p.name } + 1} ($why): " + items.joinToString { it.text }.ifEmpty { "nothing to do" })
             return Report(p.name, items)
         } finally {
             applying.set(false)
