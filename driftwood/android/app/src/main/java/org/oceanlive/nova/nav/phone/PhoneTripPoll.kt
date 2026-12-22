@@ -12,6 +12,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import org.oceanlive.nova.nav.NavPhase
 import org.oceanlive.nova.route.MapGateway
@@ -30,9 +32,9 @@ import kotlin.concurrent.thread
  * started by itself ([org.oceanlive.nova.nav.NavSession.startPhoneTrip]: the owner's choice, no tap, replacing a
  * running trip with Undo). Status goes back to the server: started, done, or dismissed (Undo).
  *
- * Off with prefs "nova"/"phoneTrips" = false. Needs Driftwood's own navigation here (Navigate in the dock, signed in:
- * [org.oceanlive.nova.nav.NavHandoff.available]); otherwise the trip is left for another car. A generation counter
- * (as in icc/RemoteDiag) ends a poller from before a stop/start.
+ * Off with "Trips from your phone" in Settings, Copilot (prefs "nova"/"phoneTrips" = false). Needs Driftwood's own
+ * navigation here (Navigate in the dock, signed in: [org.oceanlive.nova.nav.NavHandoff.available]); otherwise the trip
+ * is left for another car. A generation counter (as in icc/RemoteDiag) ends a poller from before a stop/start.
  */
 object PhoneTripPoll {
     private const val PREFS = "nova"
@@ -51,11 +53,12 @@ object PhoneTripPoll {
     @Volatile var status = "Off"; private set
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     /** Status reports go out one at a time, in order, so each uses the newest ETag of its trip. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val reports = Dispatchers.IO.limitedParallelism(1)
+    private val reports = OneByOne(scope)
     /** The newest ETag the server gave for each trip this car reported on (id -> "<id>.<version>"). */
     private val latest = ConcurrentHashMap<String, String>()
     private var receiver: BroadcastReceiver? = null
+    /** A trip whose claim got no answer (or a server error): the server may have given it to this car, and then never offers it again. */
+    @Volatile private var unanswered: PhoneTrip? = null
 
     fun enabled(c: Context): Boolean = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, true)
 
@@ -72,6 +75,7 @@ object PhoneTripPoll {
         generation.incrementAndGet()
         worker?.interrupt()
         worker = null
+        unanswered = null
         synchronized(wakeLock) { wakeUp = true; wakeLock.notifyAll() }
         status = "Off"
     }
@@ -143,6 +147,7 @@ object PhoneTripPoll {
     private suspend fun pollOnce(app: Context, live: () -> Boolean): Int {
         val seen = seen(app)
         val r = MapGateway.callConditional(app, "GET", "/api/maps/trip/latest", ifNoneMatch = seen)
+        if (r.status == 204 || r.status == 304) unanswered?.let { return takeUnanswered(app, it, r.status, live) }
         if (r.status != 200) return r.status
         val trip = PhoneTrip.parse(r.body) ?: return r.status       // malformed: ignored (the server checks too)
         if (!live()) return r.status
@@ -153,16 +158,40 @@ object PhoneTripPoll {
             else -> Unit
         }
         // claim it first: with two cars, only the first gets it (the other's If-Match is stale: 409)
-        val claim = MapGateway.callConditional(app, "POST", "/api/maps/trip/${trip.id}/state",
-            body = JSONObject().put("state", "picked_up").put("device", DEVICE).toString(), ifMatch = trip.etag)
+        val claim = try {
+            MapGateway.callConditional(app, "POST", "/api/maps/trip/${trip.id}/state",
+                body = JSONObject().put("state", "picked_up").put("device", DEVICE).toString(), ifMatch = trip.etag)
+        } catch (e: java.io.IOException) { unanswered = trip; throw e }
+        unanswered = if (PhoneTripRules.claimUnsure(claim.status)) trip else null
         // marked seen only once the server answered for good: a 429 or 5xx leaves it for the next poll to try again
         if (PhoneTripRules.claimSettled(claim.status)) setSeen(app, trip.etag)
-        if (claim.status == 409) return r.status                    // another car took it, or it changed: the next poll sees
+        // 409: another car took it, or it changed; 404: deleted meanwhile (trips themselves still work). The next poll sees
+        if (claim.status == 409 || claim.status == 404) return r.status
         if (claim.status !in 200..299) return claim.status          // 429 / 5xx: backs off, then tries again
-        val etag = claim.etag ?: "${trip.id}.${trip.version + 1}"
-        latest[trip.id] = PhoneTripRules.newerEtag(etag, latest[trip.id])
-        android.os.Handler(android.os.Looper.getMainLooper()).post { nav.startPhoneTrip(app, trip, etag) }
+        startClaimed(app, trip, claim.etag ?: "${trip.id}.${trip.version + 1}")
         return r.status
+    }
+
+    private fun startClaimed(app: Context, trip: PhoneTrip, etag: String) {
+        latest[trip.id] = PhoneTripRules.newerEtag(etag, latest[trip.id])
+        android.os.Handler(android.os.Looper.getMainLooper()).post { org.oceanlive.nova.nav.NavSession.startPhoneTrip(app, trip, etag) }
+    }
+
+    /**
+     * The claim on [trip] got no answer (or a server error) and the server has no trip waiting any more: asks for that trip, and starts it
+     * when the claim did go through. Returns the poll's status ([polled]), or why asking failed (then tried again).
+     */
+    private suspend fun takeUnanswered(app: Context, trip: PhoneTrip, polled: Int, live: () -> Boolean): Int {
+        val r = MapGateway.callConditional(app, "GET", "/api/maps/trip/${trip.id}")
+        if (!live()) return polled
+        if (r.status != 200 && r.status != 404) return r.status
+        unanswered = null
+        val now = if (r.status == 200) PhoneTrip.parse(r.body) else null
+        if (now != null && PhoneTripRules.claimWentThrough(trip, now, PhoneTrip.takenBy(r.body))) {
+            setSeen(app, trip.etag)
+            startClaimed(app, now, now.etag)
+        }
+        return polled
     }
 
     /**
@@ -173,7 +202,7 @@ object PhoneTripPoll {
      */
     fun report(context: Context, id: String, etag: String, state: String, onEtag: (String) -> Unit = {}) {
         val app = context.applicationContext
-        scope.launch(reports) {
+        reports.launch {
             var tag = PhoneTripRules.newerEtag(etag, latest[id])
             var conflictRetried = false
             var attempt = 0
@@ -202,6 +231,14 @@ object PhoneTripPoll {
                 attempt++
             }
         }
+    }
+
+    /** Jobs that wait on the network, one after the other in the order they were given (the next starts when one is over). */
+    internal class OneByOne(private val scope: CoroutineScope) {
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val inOrder = Dispatchers.IO.limitedParallelism(1)
+        private val busy = Mutex()
+        fun launch(job: suspend () -> Unit) { scope.launch(inOrder) { busy.withLock { job() } } }
     }
 
     private fun online(c: Context): Boolean = runCatching {

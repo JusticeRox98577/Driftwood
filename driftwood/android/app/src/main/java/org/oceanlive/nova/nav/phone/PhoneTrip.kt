@@ -60,6 +60,12 @@ data class PhoneTrip(
             parse(o.optJSONObject("trip")?.takeIf { it.has("id") } ?: o)
         }.getOrNull()
 
+        /** Pure: the device label the server stored with the trip in [text] when a car took it, or null. */
+        fun takenBy(text: String?): String? = runCatching {
+            val o = JSONObject(text ?: return null).getJSONObject("trip")
+            if (o.isNull("taken_by")) null else o.optString("taken_by")
+        }.getOrNull()
+
         fun parse(o: JSONObject): PhoneTrip? = runCatching { parseOrThrow(o) }.getOrNull()
 
         private class Bad : Exception()
