@@ -68,6 +68,12 @@ class VoiceUiTextTest {
         assertEquals("“Play”", VoiceUiText.quote(" play "))
     }
 
+    /** The note beside the copilot switch names what its tools send (CopilotCarAndroid.carStatus, battery12v, trips). */
+    @Test fun copilotNoteNamesCarReadingsAndTrips() {
+        for (w in listOf("battery", "range", "gear", "speed", "12 V", "trips and charging history", "start times", "distances", "charge levels", "charging cost"))
+            assertTrue(w, CopilotText.PRIVACY.contains(w))
+    }
+
     @Test fun copilotHintsAndPrivacy() {
         assertEquals(VoiceUiText.TAP_TO_CANCEL, VoiceUiText.hint(VoiceState.Idle, null, copilotThinking = true))
         assertEquals(VoiceUiText.TAP_TO_ANSWER, VoiceUiText.hint(VoiceState.Idle, "Which charger, the first or the second?", followUpOpen = true))

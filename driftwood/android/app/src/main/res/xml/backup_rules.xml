@@ -1,10 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android backup (adb backup, Android 11 and older rules; data_extraction_rules.xml for Android 12 and newer):
-     everything as before, except secrets: the Open Charge Map key (charge/Chargers.kt), the copilot's Ocean Live
-     session token (copilot/CopilotClient.kt) and the driver profiles, which hold a linked profile's session token
-     (profile/ProfileStore.kt). -->
+     everything as before, except secrets and what the privacy policy says stays on the car.
+     Secrets: the Open Charge Map key (charge/Chargers.kt), the copilot's Ocean Live session token
+     (copilot/CopilotClient.kt), "nova" with the library ID (icc/AppLibrary.kt) and the ABRP token and key
+     (icc/AbrpLink.kt), the Send to car secret (send/ServerSend.kt), the ADB key (cast/AdbClient.kt) and the driver
+     profiles, which hold a linked profile's session token (profile/ProfileStore.kt).
+     On the car only: favourite and recent places (route/RoutePrefs.kt) and the trip and charging history
+     (car/TripLog.kt). A test (BackupRulesTest) keeps both files the same. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="chargers.xml" />
     <exclude domain="sharedpref" path="copilot.xml" />
+    <exclude domain="sharedpref" path="nova.xml" />
+    <exclude domain="sharedpref" path="send_secret.xml" />
+    <exclude domain="sharedpref" path="nova_route.xml" />
     <exclude domain="file" path="profiles/" />
+    <exclude domain="file" path="adbkey/" />
+    <exclude domain="file" path="trips.json" />
+    <exclude domain="file" path="trips_open.json" />
 </full-backup-content>
