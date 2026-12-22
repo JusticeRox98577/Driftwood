@@ -6,9 +6,10 @@
  *   env.MAIL.send({ from: "justice@oceanlive.org", to: "someone@example.com", subject, text, label? })
  *
  * The text is sent as is, plus the branded HTML version every oceanlive.org email gets (src/letter.ts).
- * Optional: `replyTo` (one address replies go to) and `attachments` (at most MAX_NOTICE_FILES files,
- * MAX_NOTICE_BYTES together). The site's Nova report form (site/src/report.js) uses both. An older
- * caller that sends neither is unchanged.
+ * Optional: `replyTo` (one address replies go to), `attachments` (at most MAX_NOTICE_FILES files,
+ * MAX_NOTICE_BYTES together) and `id` (sent again with the same one, an email that may have gone out isn't
+ * delivered twice). The site's Nova report form (site/src/report.js) uses all three. An older caller that
+ * sends none is unchanged.
  *
  * It goes through the same path as webmail: `from` must be a mailbox here, the same sending limits
  * apply, and a copy is kept in that mailbox's Sent folder. One recipient per email.
@@ -57,6 +58,8 @@ export interface Notice {
   replyTo?: string;
   /** Files to attach (optional). */
   attachments?: NoticeAttachment[];
+  /** This email's own id, 19 of 0-9 and a-z, for a caller that may send it again (optional; see draftId in src/send.ts). */
+  id?: string;
 }
 
 /** maybeSent: Resend's answer never came, so the email may still arrive. A caller that puts a link in it keeps that link. */
@@ -100,6 +103,7 @@ export async function sendNotice(env: Env, notice: Notice, now = Date.now()): Pr
   form.set("subject", subject.slice(0, 300));
   form.set("text", text.slice(0, 50_000));
   if (notice.label) form.set("label", String(notice.label).slice(0, 40));
+  if (notice.id) form.set("draftId", String(notice.id));
 
   const cap = senderCaps(env.NOTICE_PER_DAY).get(from);
   if (cap !== undefined && (await bump(env.DB, `notice:${from}:day`, DAY_MS, now)) > cap) {

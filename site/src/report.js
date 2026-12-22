@@ -29,7 +29,8 @@
 // REPORT_FROM (a mailbox in webmail, default nova@oceanlive.org) to the secret REPORT_TO. The owner's
 // address is only ever in that secret, never in this repository. No REPORT_TO (or no NOTIFY binding, or
 // the mail Worker refuses): the report is still stored, and the reporter still gets the number. An email
-// that didn't go out is sent again by the ReportLimits object's alarm (resendReport).
+// that didn't go out is sent again by the ReportLimits object's alarm (resendReport), always with the same id
+// (emailId), so one that went out after all isn't delivered twice.
 //
 // src/worker.js keeps the work going when the visitor's connection drops (ctx.waitUntil). A retry only gets
 // the first try's number as "already here" once that report really is in the bucket.
@@ -315,7 +316,14 @@ function emailTo(env) {
   return to && isValidEmail(to) ? to : "";
 }
 
-async function sendReport(env, report, number, photos, deleteAfter) {
+/**
+ * The email's id for the mail Worker (19 of 0-9 and a-z, like its own ids): the same for every try of one report, so
+ * an email that did go out, although its answer got lost, isn't delivered again by the alarm.
+ */
+export const emailId = (number, created) =>
+  Date.parse(created).toString(36).padStart(9, "0") + number.replace(/\D/g, "").padStart(10, "0");
+
+async function sendReport(env, report, number, photos, created, deleteAfter) {
   const to = emailTo(env);
   if (!to) return "not_configured";
   if (!env.NOTIFY || typeof env.NOTIFY.send !== "function") return "no_mail_service";
@@ -327,6 +335,7 @@ async function sendReport(env, report, number, photos, deleteAfter) {
       subject,
       text,
       label: "Driftwood report",
+      id: emailId(number, created),
       ...(report.email ? { replyTo: report.email } : {}),
       ...(photos.length ? { attachments: photos.map((p) => ({ filename: p.name, contentType: p.type, content: p.bytes })) } : {}),
     });
@@ -353,7 +362,7 @@ export async function resendReport(env, number) {
     const o = await env.DOWNLOADS.get(prefix + p.name);
     if (o) photos.push({ name: p.name, type: p.type, bytes: new Uint8Array(await o.arrayBuffer()) });
   }
-  const status = await sendReport(env, report, number, photos, report.delete_after);
+  const status = await sendReport(env, report, number, photos, report.created, report.delete_after);
   if (status === "sent") await env.DOWNLOADS.delete(`${prefix}not-emailed.txt`).catch(() => {});
   return status;
 }
@@ -568,7 +577,7 @@ export async function handleReport(request, env, now = Date.now()) {
     return bad("Your report couldn't be saved. Please try again in a few minutes.", undefined, 503);
   }
 
-  const status = emailTo(env) && !counted.email ? "daily_email_limit" : await sendReport(env, report, number, photos, deleteAfter);
+  const status = emailTo(env) && !counted.email ? "daily_email_limit" : await sendReport(env, report, number, photos, created, deleteAfter);
   if (status !== "sent") {
     // Kept with the report, so a report that wasn't emailed is easy to find in the bucket.
     try {

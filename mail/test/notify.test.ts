@@ -49,6 +49,19 @@ describe("sendNotice (for other Workers)", () => {
     }
   });
 
+  it("sends an email with its own id once, however often the caller tries again", async () => {
+    const notice = { from: "justice@oceanlive.org", to: "owner@example.com", subject: "Report NR-123456", text: "y", id: "0mhreport0000123456" };
+    const lost = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit): Promise<Response> => { throw new Error("timed out"); });
+    expect(await sendNotice({ ...env, RESEND_API_KEY: "test", RESEND_FETCH: lost as unknown as typeof fetch }, notice)).toMatchObject({ ok: false, maybeSent: true });
+    const resend = mockResend();
+    const e: Env = { ...env, RESEND_API_KEY: "test", RESEND_FETCH: resend as unknown as typeof fetch };
+    for (let i = 0; i < 2; i++) expect(await sendNotice(e, notice)).toEqual({ ok: true });
+    expect(resend).toHaveBeenCalledTimes(1);
+    const sent = (f: typeof lost | typeof resend) => ({ key: (f.mock.calls[0][1]!.headers as Record<string, string>)["Idempotency-Key"], body: f.mock.calls[0][1]!.body });
+    expect(sent(resend)).toEqual(sent(lost)); // Resend knows the second try by its key, and only with the same body
+    expect(sent(resend).key).toBe(notice.id);
+  });
+
   it("sets Reply-To and attaches files when given", async () => {
     const resend = mockResend();
     const e: Env = { ...env, RESEND_API_KEY: "test", RESEND_FETCH: resend as unknown as typeof fetch };

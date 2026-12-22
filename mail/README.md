@@ -25,8 +25,9 @@ in.
 - **Sending for other Workers:** the `Notify` entry point (`src/notify.ts`), reached only over a service
   binding, sends one email from a mailbox here through the same path as webmail (same limits, copy in
   Sent). The hardware beta (`hardware/`) uses it for sign-in links and tester invitations, and the
-  site (`site/`) for the Nova report form, which also passes `replyTo` (the reporter's address) and
-  `attachments` (their photos; at most 5 files, 15 MB together). `NOTICE_PER_DAY` (in `wrangler.jsonc`)
+  site (`site/`) for the Nova report form, which also passes `replyTo` (the reporter's address),
+  `attachments` (their photos; at most 5 files, 15 MB together) and `id` (the same for every try of one email, so
+  one that may have gone out isn't delivered twice). `NOTICE_PER_DAY` (in `wrangler.jsonc`)
   gives a sender its own daily cap inside `SEND_PER_DAY` (`nova@oceanlive.org=20` for the report form),
   so a flood of form reports can't use up the budget the hardware sign-in emails need. These copies
   delete themselves: after 7 days when the email had a secret link (which is cut out of the copy), after

@@ -878,6 +878,27 @@ test("an email the mail service refused is sent again by the alarm, 15 minutes l
   assert.equal(env.sent.length, 1, "never twice");
 });
 
+test("every try of one report's email has the same id and content, so one that went out after all isn't doubled", async () => {
+  const env = mailEnv();
+  const tries = [];
+  const good = env.NOTIFY.send;
+  env.NOTIFY.send = async (n) => { tries.push(n); return { ok: false, error: "No answer from Resend, so it may have been sent.", maybeSent: true }; };
+  const { number } = await (await send(env, { ...GOOD, email: "driver@example.com" }, [JPEG])).json();
+  age(env);
+  await env.REPORT_LIMITS.object.alarm();
+  env.NOTIFY.send = good;
+  await env.REPORT_LIMITS.object.alarm();
+  tries.push(env.sent[0]);
+  assert.equal(tries.length, 3);
+  for (const n of tries) {
+    assert.match(n.id, /^[0-9a-z]{19}$/); // what the mail Worker takes (mail/src/send.ts)
+    assert.ok(n.id.endsWith(number.replace("NR-", "")));
+    assert.deepEqual(n, tries[0]);
+  }
+  await send(env, GOOD);
+  assert.notEqual(env.sent[1].id, tries[0].id);
+});
+
 test("a report cut off before its email is emailed by the alarm; one never stored is forgotten", async () => {
   const env = mailEnv();
   let sends = 0;
