@@ -44,4 +44,14 @@ class DockTabsTest {
         assertEquals(Tab.NAVIGATE, DockTabs.firstShown(tabs, Tab.ROUTE, Tab.NAVIGATE))
         assertEquals(null, DockTabs.firstShown(tabs, Tab.ROUTE, Tab.CHARGE))
     }
+
+    @Test fun appsOffersAHiddenStoreBackOnlyWhereThereIsOne() {
+        val icc = DockTabs.platformTabs(false, org.oceanlive.nova.Platform.ICC)
+        assertFalse(DockTabs.isHidden(Tab.STORE, icc, DockTabs.filter(icc, emptySet())))
+        assertFalse(DockTabs.isHidden(Tab.STORE, icc, DockTabs.filter(icc, setOf("WATCH"))))
+        assertTrue(DockTabs.isHidden(Tab.STORE, icc, DockTabs.filter(icc, setOf("WATCH", "STORE"))))
+        // an AI box and the Nova hardware have no Store of ours: nothing to bring back
+        for (p in listOf(DockTabs.platformTabs(false, org.oceanlive.nova.Platform.AI_BOX), DockTabs.platformTabs(true, org.oceanlive.nova.Platform.ICC)))
+            assertFalse(DockTabs.isHidden(Tab.STORE, p, DockTabs.filter(p, setOf("STORE"))))
+    }
 }

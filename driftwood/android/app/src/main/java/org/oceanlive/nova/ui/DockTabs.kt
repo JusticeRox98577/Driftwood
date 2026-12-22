@@ -33,6 +33,9 @@ object DockTabs {
 
     private var flow: MutableStateFlow<Set<String>>? = null
 
+    /** Pure: this device has [tab], but it was hidden here (or by the driver's profile): [tabs] are the ones shown. */
+    fun isHidden(tab: Tab, platformTabs: Collection<Tab>, tabs: Collection<Tab>): Boolean = tab in platformTabs && tab !in tabs
+
     /** Pure: the first of [wanted] this dock shows (the owner may have hidden some), or null. */
     fun firstShown(tabs: Collection<Tab>, vararg wanted: Tab): Tab? = wanted.firstOrNull { it in tabs }
 

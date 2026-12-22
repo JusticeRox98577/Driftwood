@@ -176,7 +176,7 @@ object AppSearch {
 /** A settings row in Apps: its name, the value now, and the Settings section it opens. */
 private data class SettingsRow(val name: String, val value: String, val group: String?)
 
-/** The Store card and the settings rows on the right of Apps. */
+/** The Store card (or, when the Store is hidden, a row that brings it back) and the settings rows on the right of Apps. */
 @Composable
 private fun SettingsColumn(modifier: Modifier) {
     val context = LocalContext.current
@@ -201,6 +201,18 @@ private fun SettingsColumn(modifier: Modifier) {
                     .background(if (look.scenery) SUNSHINE else NovaColors.Cyan, PillShape).padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
                     Text("Open Store", fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Body, color = if (look.scenery) INK else NovaColors.OnCyan)
                 }
+            }
+        } else if (DockTabs.isHidden(Tab.STORE, platformTabs, tabs)) {
+            // Hidden in Settings (Dock tabs), or by the look an Ocean Live account brought in when a profile was linked:
+            // say so and give the way back here, or the Store just seems to be gone.
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 72.dp).press { DockTabs.setShown(context, Tab.STORE, true) }
+                    .glass(rounded(22.dp)).padding(horizontal = 22.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Store is hidden", fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = NovaColors.Ink, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text("Tap to show", fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Secondary, color = NovaColors.Cyan, maxLines = 1)
             }
         }
         Text("Settings", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = NovaColors.Ink,
