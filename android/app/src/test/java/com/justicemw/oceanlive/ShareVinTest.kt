@@ -2,6 +2,8 @@ package com.justicemw.oceanlive
 
 import com.justicemw.oceanlive.car.CarState
 import com.justicemw.oceanlive.car.FaultScan
+import com.justicemw.oceanlive.car.SavedCode
+import com.justicemw.oceanlive.car.SavedScan
 import com.justicemw.oceanlive.car.Settings
 import com.justicemw.oceanlive.car.Snapshot
 import com.justicemw.oceanlive.ui.faultReport
@@ -29,5 +31,16 @@ class ShareVinTest {
         assertFalse(text(false).contains(vin))
         assertTrue(text(false).contains("VIN …0123"))
         assertTrue(text(true).contains("VIN $vin"))
+    }
+
+    // The app doesn't ask when it hasn't read a VIN on this connection, but earlier scans still carry one.
+    @Test fun batteryReportNeverShowsAnEarlierScansVin() {
+        val scans = listOf(SavedScan(1_699_000_000_000L, vin, mapOf("BMS" to "ok"), listOf(SavedCode("BMS", "P0A1B00", 0x09))))
+        for (current in listOf(null, "VCF1ZBU20PG000456")) {
+            val text = BatteryReports.build(
+                EnStrings, 1_700_000_000_000L, current, Snapshot(), Settings(), emptyList(), emptyList(), scans, { "D" }, false, { "" },
+            ).toString()
+            assertFalse(text, text.contains(vin))
+        }
     }
 }
