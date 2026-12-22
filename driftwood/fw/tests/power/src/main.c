@@ -180,10 +180,13 @@ ZTEST(power, test_input_newer_than_the_loop_time)
 ZTEST(power, test_driver_returns_to_a_silent_module)
 {
 	to_run();
+	in.can_seen = true;
+	in.last_can_ms = now; /* the car goes quiet now: SHUTDOWN in 10 s */
 	in.sw12_on = false;
 	run_for(NOVA_SLEEP_QUIET_MS + 20);
 	zassert_equal(p.state, NOVA_P_SHUTDOWN);
 	run_for(NOVA_SHUTDOWN_MAX_MS - 5000); /* no heartbeat since the last one, 35 s ago, and no ack */
+	zassert_equal(p.state, NOVA_P_SHUTDOWN, "the driver comes back before the rails go off");
 	in.sw12_on = true;
 	run_for(10);
 	zassert_equal(p.state, NOVA_P_BOOT, "a full boot time");

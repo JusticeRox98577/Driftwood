@@ -314,7 +314,8 @@ bool can_domain_log_wipe_pending(void)
 }
 
 #if defined(CONFIG_OL_DISCOVERY_LOG)
-/* Start logging. The record tells a later build without the log that there are frames to erase. */
+/* Start logging. The record tells a later build without the log that there are frames to erase (and so does no
+ * record at all: builds from before it existed). */
 static void log_mount(void)
 {
 	uint8_t used = 0;
@@ -337,10 +338,11 @@ static void nor_power_up(void)
 	}
 #if !defined(CONFIG_OL_DISCOVERY_LOG)
 	{
-		uint8_t used = 0;
+		uint8_t used;
 
-		/* An earlier build kept CAN frames on this board: this one keeps none, so erase them. */
-		if (store_read(OL_NVS_DLOG_USED, &used, sizeof(used)) == (int)sizeof(used) && used != 0u) {
+		/* This build keeps no CAN frames. An earlier one with the log may have left some, and the ones from
+		 * before this record existed left no trace of it: erase, once, unless it says the flash is empty. */
+		if (store_read(OL_NVS_DLOG_USED, &used, sizeof(used)) != (int)sizeof(used) || used != 0u) {
 			nor_wipe_pending = true;
 		}
 	}
@@ -499,7 +501,11 @@ uint32_t can_domain_take_activity(void)
 		ol_dlog_reset(&dlog);
 		log_mount();
 #else
-		(void)store_delete(OL_NVS_DLOG_USED);
+		{
+			const uint8_t used = 0;
+
+			(void)store_write(OL_NVS_DLOG_USED, &used, sizeof(used));
+		}
 #endif
 	}
 	(void)k_work_submit_to_queue(wq, &drain_work);

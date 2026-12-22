@@ -102,6 +102,7 @@ struct nl_card {
 	uint8_t dip;
 	uint32_t icc_pclk_khz;
 	uint8_t icc_mode;
+	uint8_t fault; /* the card's FAULT register: bit0 serdes set-up failed or lost, bit1 their I2C bus is stuck */
 };
 
 /* Tap discovery on cable #28 (video card). Live tap traffic arrives as CAN_FRAMES records with

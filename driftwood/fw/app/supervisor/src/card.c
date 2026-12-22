@@ -13,6 +13,7 @@
 #define CARD_ID 0x4E
 
 #define REG_DSI_CLK_MHZ 0x0A
+#define REG_FAULT 0x0C
 #define REG_CONTROL 0x10
 #define CTL_REINIT 0x01
 
@@ -54,9 +55,9 @@ static void bus_failed(uint32_t started)
 	}
 }
 
-static bool card_read(struct nl_card *out)
+static bool card_read(struct nl_card *out, uint16_t *dsi_mhz)
 {
-	uint8_t r[10];
+	uint8_t r[13];
 	uint32_t t0 = k_uptime_get_32();
 
 	if (i2c_burst_read(bus, CARD_ADDR, 0x00, r, sizeof(r))) {
@@ -70,14 +71,25 @@ static bool card_read(struct nl_card *out)
 	out->dip = r[3];
 	out->icc_pclk_khz = sys_get_le32(&r[4]);
 	out->icc_mode = r[8];
+	*dsi_mhz = sys_get_le16(&r[REG_DSI_CLK_MHZ]);
+	out->fault = r[REG_FAULT];
 	return true;
 }
 
-static bool card_poll(void)
+/* A card with another DSI clock than card_setup() gave it has restarted by itself (its watchdog, an update):
+ * it is not used until it is set up again. */
+static void card_poll(bool *set_up)
 {
 	struct nl_card c = {0};
-	bool ok = card_read(&c) || card_read(&c); /* one disturbed read is not a lost card */
+	uint16_t dsi_mhz = CONFIG_NOVA_DSI_CLK_MHZ;
+	bool ok = false;
 
+	for (int i = 0; i < 2 && !ok; i++) { /* one disturbed read is not a lost card */
+		ok = card_read(&c, &dsi_mhz) && dsi_mhz == CONFIG_NOVA_DSI_CLK_MHZ;
+	}
+	if (dsi_mhz != CONFIG_NOVA_DSI_CLK_MHZ) {
+		*set_up = false;
+	}
 	if (ok) {
 		k_spinlock_key_t k = k_spin_lock(&lock);
 
@@ -86,7 +98,6 @@ static bool card_poll(void)
 		k_spin_unlock(&lock, k);
 	}
 	atomic_set(&nova_in.card_ok, ok);
-	return ok;
 }
 
 /* The compute module's DSI output runs now (RUN = its app sends heartbeats): tell the card its clock and
@@ -94,10 +105,15 @@ static bool card_poll(void)
 static bool card_setup(void)
 {
 	uint8_t clk[3] = {REG_DSI_CLK_MHZ};
+	uint32_t t0 = k_uptime_get_32();
 
 	sys_put_le16(CONFIG_NOVA_DSI_CLK_MHZ, &clk[1]);
-	return i2c_write(bus, clk, sizeof(clk), CARD_ADDR) == 0 &&
-	       i2c_reg_write_byte(bus, CARD_ADDR, REG_CONTROL, CTL_REINIT) == 0;
+	if (i2c_write(bus, clk, sizeof(clk), CARD_ADDR) ||
+	    i2c_reg_write_byte(bus, CARD_ADDR, REG_CONTROL, CTL_REINIT)) {
+		bus_failed(t0);
+		return false;
+	}
+	return true;
 }
 
 /* ---- tap discovery on cable #28 (card registers 0x20-0xFF, docs/software.md) ------------------ */
@@ -168,8 +184,12 @@ static void card_thread(void *a, void *b, void *c)
 			next_poll = now + POLL_MS;
 			if (atomic_get(&nova_in.card_reset)) {
 				atomic_set(&nova_in.card_ok, 0);
-			} else if (card_poll() && !set_up) {
+			} else if (!set_up) {
+				/* first, and its state counts only from the next poll on: "ready" from before the
+				 * set-up would switch the display over and straight back */
 				set_up = card_setup();
+			} else {
+				card_poll(&set_up);
 			}
 		}
 		if (atomic_get(&nova_in.card_ok)) {

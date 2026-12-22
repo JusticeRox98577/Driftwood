@@ -257,14 +257,15 @@ int nl_vehicle_put(const struct nl_vehicle *m, uint8_t *p, size_t cap)
 
 int nl_card_put(const struct nl_card *m, uint8_t *p, size_t cap)
 {
-	if (cap < 7) {
+	if (cap < 8) {
 		return -1;
 	}
 	p[0] = m->flags;
 	p[1] = m->dip;
 	put_u32(&p[2], m->icc_pclk_khz);
 	p[6] = m->icc_mode;
-	return 7;
+	p[7] = m->fault; /* not sent by older supervisors */
+	return 8;
 }
 
 int nl_tap_put(const struct nl_tap *m, uint8_t *p, size_t cap)

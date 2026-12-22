@@ -45,6 +45,9 @@ jobs:
       - name: Nova link monitor self-test
         run: python3 Driftwood/driftwood/fw/tools/novamon.py --selftest
 
+      - name: Bootloader waiting times (fw/boot/src/main.c on the host)
+        run: python3 Driftwood/driftwood/fw/boot/tests/run_host.py
+
       - name: Light research capture reader self-test (against the firmware's own log writer)
         run: python3 Driftwood/driftwood/fw/tools/lightres.py selftest
 

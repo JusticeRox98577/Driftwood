@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20.0)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(test_takeover)
-target_sources(app PRIVATE src/main.c ../../lib/takeover/takeover.c)
-target_include_directories(app PRIVATE ../../lib/takeover/include)
+target_sources(app PRIVATE src/main.c ../../lib/takeover/takeover.c ../../lib/safety/safety.c)
+target_include_directories(app PRIVATE ../../lib/takeover/include ../../lib/safety/include)

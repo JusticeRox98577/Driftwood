@@ -147,6 +147,9 @@ int main(void)
 			init_at = k_uptime_get_32();
 		}
 
+		/* switches 1-3 count at the next set-up, switch 4 at once */
+		dip = (uint8_t)((dip & ~DIP_TAKEOVER_OFF) | (read_dip() & DIP_TAKEOVER_OFF));
+
 		bool takeover_off = dip & DIP_TAKEOVER_OFF;
 		struct nova_takeover_in ti = {.init_ok = init_ok,
 					      .off = takeover_off,
@@ -157,8 +160,9 @@ int main(void)
 
 		ready = nova_takeover_step(&takeover, &ti, k_uptime_get_32());
 
+		const bool link = nova_takeover_link(&takeover, st.ser_link);
 		uint8_t status = (ready ? ST_READY : 0) | (st.des_lock ? ST_DES_LOCK : 0) |
-				 (st.ser_link ? ST_SER_LOCK : 0) | (takeover_off ? ST_DIP_OFF : 0);
+				 (link ? ST_SER_LOCK : 0) | (takeover_off ? ST_DIP_OFF : 0);
 
 		int line_mv = tap_a_mv(); /* negative: no reading */
 		struct nova_wake_in wi = {.ready = ready,
@@ -187,7 +191,7 @@ int main(void)
 			gpio_pin_set_dt(&wake_en, 1);
 		}
 		wake_on = wake_now;
-		gpio_pin_set_dt(&vid_lock, st.ser_link);
+		gpio_pin_set_dt(&vid_lock, link);
 		gpio_pin_set_dt(&led, led_state(ready, status & ST_RELAYS));
 
 		card_regs[REG_DIP] = dip;
@@ -196,7 +200,7 @@ int main(void)
 		/* raw DS90UB948 frequency count until calibrated against a known pixel clock [verify] */
 		sys_put_le32(st.freq_count, (uint8_t *)&card_regs[REG_ICC_PCLK]);
 		card_regs[REG_ICC_MODE] = st.des_lock ? (st.des_dual ? 2 : 1) : 0;
-		card_regs[REG_DSP_MODE] = st.ser_link ? ((dip & DIP_SINGLE) ? 1 : 2) : 0;
+		card_regs[REG_DSP_MODE] = link ? ((dip & DIP_SINGLE) ? 1 : 2) : 0;
 
 		/* CARD_INT_N low from a status change until the supervisor reads STATUS */
 		if (status != last_status) {

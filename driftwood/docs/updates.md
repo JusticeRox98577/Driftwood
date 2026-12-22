@@ -136,9 +136,10 @@ Flash, the same on the supervisor and the video card (both STM32G0B1, 128 KB):
   and restarts. The bootloader sees the flag and waits: HELLO twice a second, then BEGIN (header,
   erases the slot), DATA (256 bytes at a time, each acknowledged), END (signature check: a failed image
   is erased at once), RUN. An interrupted update leaves no valid image, so the bootloader just waits
-  for the next attempt: **it can't brick the box.** An upload that stops for 10 s is given up, and a new
-  BOOT_ENTER starts over at once. With a valid image installed and no message for 3 minutes the
-  bootloader starts it again (asked for an update that never came).
+  for the next attempt: **it can't brick the box.** An upload that stops for 90 s is given up, and a new
+  BOOT_ENTER starts over at once. With a valid image installed and no update message for 3 minutes the
+  bootloader starts it again (asked for an update that never came); the Nova app's heartbeats don't count.
+  `python3 fw/boot/tests/run_host.py` checks these times on a PC.
 * **Power during an update:** the 5 V rail switches off whenever the MCU resets (pull-up on SUP_5V_OFF).
   The app keeps a "rails on" flag in a backup register; the bootloader's first instruction turns the
   rails back on when it is set, so the compute module never loses power mid-update. With no valid
@@ -202,8 +203,9 @@ signing of system updates, separate from the Nova keys).
 | **SuperNova build** | the nRF9151 inside SuperNova | `nrf-nova` |
 | **Light build** | a Nova Light board | `nrf-light` |
 
-Same Nova firmware (docs/nrf.md), different pins and features, so a board only ever installs its own
-build. Only a SuperNova has its nRF9151 on the Nova app's link, so the Nova app installs `nrf-nova`
+Same Nova firmware (docs/nrf.md), different pins and features. The server and the Nova app offer each board
+only its own build. The bootloader doesn't check this: it takes any owner-signed image for chip 3, so upload
+each build with its own button. Only a SuperNova has its nRF9151 on the Nova app's link, so the Nova app installs `nrf-nova`
 (`NrfLine` in `android/.../update/Updater.kt`). Flare and Quasar pair with a separate Nova Light,
 which is not on their link.
 

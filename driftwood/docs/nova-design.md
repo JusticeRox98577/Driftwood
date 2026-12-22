@@ -164,8 +164,8 @@ Later (v2) an FPGA can overlay small Nova widgets on the stock UI. Not in v1.
   two contacts in series per wire).
 * The **supervisor MCU** watches the compute module. Missed heartbeat for 500 ms, or a boot that does not
   finish: VID_SEL low, relays release, factory picture.
-* The relays default to released at every power-up. Nova is shown only after the DS90UB941AS has locked to
-  the display.
+* The relays default to released at every power-up. Nova takes the display when the card's own side is ready.
+  If the DS90UB941AS doesn't lock to the display within 0.5 s, the relays release.
 
 ### 4.3 Rules the supervisor enforces (not Android)
 

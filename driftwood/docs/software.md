@@ -1,7 +1,7 @@
 # Nova software
 
 Status (Nov 2026): **supervisor and card firmware build for the real boards; the core logic is unit tested
-(126 tests in 11 suites). The card holds the display wake line (cable #28) at 12 V while Nova has the screen, and watches what the ICC does on it (tap discovery, below).** The Nova app's first version builds and is tested (docs/nova-app.md). Not yet: touch
+(131 tests in 11 suites). The card holds the display wake line (cable #28) at 12 V while Nova has the screen, and watches what the ICC does on it (tap discovery, below).** The Nova app's first version builds and is tested (docs/nova-app.md). Not yet: touch
 decoding + USB HID on the card (waits for the tap result), the nRF9151 link.
 
 Build (from the folder that holds the Driftwood checkout, Zephyr SDK or arm-none-eabi-gcc installed):
@@ -85,9 +85,13 @@ after. Evaluated every 20 ms by the card.
 | Input | CARD_READY |
 | --- | --- |
 | Both FPD-Link chips set up, DIP 4 off, DSI pixel clock present | High |
-| Set-up failed or lost, a new set-up asked for, DIP 4 on | Low at once |
-| Relays on, but no display link within 0.5 s | Low, tried again after 3 s |
-| Display link or pixel clock gone for 3 readings (60 ms) | Low, tried again after 3 s |
+| Set-up failed or lost, a new set-up asked for, DIP 4 on (read all the time) | Low at once. If the display was on the card: tried again after a pause |
+| Relays on, but no display link within 0.5 s | Low, tried again after a pause |
+| Display link or pixel clock gone for 3 readings (60 ms) | Low, tried again after a pause |
+
+The pause is 3 s, then 6, 12, ... up to 60 s; 3 s again once a display link has held for 10 s. One or two bad
+readings of the display link never reach the supervisor: the card's STATUS keeps saying it is locked until
+CARD_READY goes low.
 
 A set-up that fails (a chip doesn't answer, or its I2C bus is held low) is tried again after 0.5 s, 1 s, ... 10 s,
 and the card notices a chip that lost its set-up (a dip of its supply).
@@ -153,7 +157,7 @@ ignored, so either side can be newer. Max payload 512 bytes.
 | 0x10 | sup->SMARC | CAN_FRAMES | count u8, then per frame: bus u8, flags u8 (bit0 extended, bit1 FD, bit2 BRS, bit3 serial bytes), id u32, ts_ms u32, dlc u8, data[len(dlc)]. Bus 0-3 = the car buses; 4 = tap CAN frames; 5 = tap serial bytes (id = tap line, dlc = byte count) |
 | 0x11 | SMARC->sup | CAN_FILTER | bus u8 (0-3, as in CAN_FRAMES), count u8, then id u32 / mask u32 pairs (frames forwarded to the SMARC) |
 | 0x20 | sup->SMARC | VEHICLE | gear u8 (P/R/N/D/unknown), speed 0.01 km/h u16, ignition u8 |
-| 0x21 | sup->SMARC | CARD | flags u8 (the card's STATUS register: ready, des lock, ser lock, relays, DIP off, and bits 5-7 the wake line: driven, reads high, fault), dip u8, ICC pixel clock kHz u32, ICC link mode u8 |
+| 0x21 | sup->SMARC | CARD | flags u8 (the card's STATUS register: ready, des lock, ser lock, relays, DIP off, and bits 5-7 the wake line: driven, reads high, fault), dip u8, ICC pixel clock kHz u32, ICC link mode u8, fault u8 (the card's FAULT register) |
 | 0x22 | sup->SMARC | TAP | tap discovery result, 27 bytes (`struct nl_tap`): state, kind, line, flags (bit4 live data was lost since the last result, bit5 a CAN bit rate could not be set), rate u32, resting mV u16 x3, confidence, kind per line x3, CAN FD data rate u32, count u32, PWM duty. Every 500 ms once discovery has started |
 | 0x23 | SMARC->sup | TAP_CTL | u8: bit0 run discovery again, bit1 stream every tap frame (default: only frames whose data changed) |
 | 0x30 | sup->SMARC | SHUTDOWN_REQ | reason u8, seconds from the acknowledgement until power off u8 (25) |
@@ -178,8 +182,8 @@ Register map (8-bit registers, multi-byte little-endian, 256 registers):
 | 0x04-0x07 | ICC_PCLK | R | ICC pixel clock from the DS90UB948 FREQUENCY_COUNTER; raw count until calibrated against a known clock on the bench **[verify]** |
 | 0x08 | ICC_MODE | R | 0 none, 1 single link, 2 dual link |
 | 0x09 | DSP_MODE | R | display link: 0 none, 1 single, 2 dual, 3 backward compatible (UB926/928) |
-| 0x0A-0x0B | DSI_CLK_MHZ | R/W (written by the supervisor when the compute module runs, `CONFIG_NOVA_DSI_CLK_MHZ`) | the SMARC's DSI clock in MHz (default 446 = 1080p60, 24 bpp, 4 lanes); sets the DS90UB941AS skip timing |
-| 0x0C | FAULT | R | bit0 serdes set-up failed or lost (tried again), bit1 the serdes I2C bus is held low |
+| 0x0A-0x0B | DSI_CLK_MHZ | R/W (written by the supervisor when the compute module runs, `CONFIG_NOVA_DSI_CLK_MHZ`) | the SMARC's DSI clock in MHz (default 446 = 1080p60, 24 bpp, 4 lanes); sets the DS90UB941AS skip timing. A card that restarted on its own says the default again: the supervisor then sets it up again |
+| 0x0C | FAULT | R | bit0 serdes set-up failed or lost (tried again), bit1 the serdes I2C bus is held low. Sent on in the CARD message; `fw/tools/novamon.py` shows it |
 | 0x10 | CONTROL | W | bit0 run the serdes set-up again (the supervisor sends it when the compute module starts to run; needed again when its DSI output changes) |
 | 0x20-0x3A | TAP | R | tap discovery result, same 27 bytes as the TAP message |
 | 0x3C | TAP_CONTROL | W | bit0 run discovery again, bit1 stream every frame, bit2 page taken (the card loads the next page) |

@@ -116,7 +116,10 @@ static void install_staged(const uint8_t uid[NB_UID_LEN])
 
 /* ---- messages from the host ------------------------------------------------------------------ */
 
-#define SESSION_QUIET_MS 10000u /* an upload that stops half way is given up after this long without a message */
+/* An upload that stops half way is given up after this long without a message. Longer than the hosts wait before
+ * they say a lost message again (Flasher.kt: END after 20, 40, 60 and 80 s); a host that starts over doesn't
+ * wait for it, BOOT_ENTER ends the old upload at once. */
+#define SESSION_QUIET_MS 90000u
 /* no host: look again whether the app can start, first after START_TRY_MS, then less and less often */
 #if DT_NODE_EXISTS(DT_NODELABEL(staging_partition))
 #define START_TRY_MS 60000u /* no host here at all: the staged update is the only repair */
@@ -126,7 +129,7 @@ static void install_staged(const uint8_t uid[NB_UID_LEN])
 #define START_TRY_MAX_MS 3600000u
 
 static struct nb_session sess;
-static uint32_t last_rx_ms;
+static uint32_t last_rx_ms; /* the last bootloader message */
 static bool enter_req; /* BOOT_ENTER heard */
 
 void bl_on_message(uint8_t type, const uint8_t *p, size_t len)
@@ -134,8 +137,14 @@ void bl_on_message(uint8_t type, const uint8_t *p, size_t len)
 	uint8_t reply[8];
 	size_t n;
 
+	if (type < NB_BOOT_ENTER || type > NB_BL_TOKEN) {
+		return; /* the Nova app's heartbeats (10 a second) and the like: nobody is updating this chip */
+	}
 	last_rx_ms = k_uptime_get_32();
 	if (type == NB_BOOT_ENTER) {
+		/* a host starting over (its last upload died): drop that one here, in the order of the messages,
+		 * since its new BEGIN can already be waiting behind this one */
+		sess.active = false;
 		enter_req = true;
 		reply[0] = type;
 		reply[1] = 0;
@@ -212,10 +221,8 @@ int main(void)
 		uint32_t now = k_uptime_get_32();
 
 		if (enter_req) {
-			/* a host starting over (its last upload died): drop that one and answer with a HELLO now */
 			enter_req = false;
-			sess.active = false;
-			last_hello = now - 500;
+			last_hello = now - 500; /* answer with a HELLO now */
 		}
 		if (sess.active && now - last_rx_ms >= SESSION_QUIET_MS) {
 			sess.active = false; /* the HELLOs below say that we are here */

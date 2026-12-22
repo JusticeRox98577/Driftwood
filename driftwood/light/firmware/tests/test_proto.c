@@ -508,7 +508,7 @@ static void test_http(void)
 	CHECK_EQ(ol_http_parse(buf, 19, sizeof(buf), false, &r), OL_HTTP_ERROR);
 }
 
-/* One 8 KB piece of an update (the Nova Light build), as a 206 with a length and chunked: the limit is
+/* A big answer (8 KB of an update), as a 206 with a length and chunked: the limit is
  * the caller's buffer, not a fixed size. */
 static void test_http_big(void)
 {

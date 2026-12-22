@@ -104,8 +104,8 @@ ZTEST(tapscan, test_uart_20000_is_not_19200)
 	struct wave w;
 	struct tap_line_result r;
 
+	/* clean edges: 2 us of jitter on the shortest pulse would read as 20833 and hide the wrong answer */
 	w_init(&w, 20000, 1);
-	w.jitter = 64 * 2;
 	w_hold(&w, 1, 30);
 	for (int i = 0; i < 40; i++) {
 		w_byte(&w, (uint8_t)(i * 37 + 5), 1);

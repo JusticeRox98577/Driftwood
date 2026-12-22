@@ -44,7 +44,7 @@ object Uart {
 object Power {
     /**
      * Needs android.permission.SHUTDOWN, which only a privileged app in the Nova system image has
-     * (docs/nova-app.md). Without it the supervisor still cuts power after its 30 s limit.
+     * (docs/nova-app.md). Without it the supervisor still cuts power, 25 s after the app's answer.
      */
     fun shutdown(context: Context, seconds: Int) {
         Handler(Looper.getMainLooper()).postDelayed({

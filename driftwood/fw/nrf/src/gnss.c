@@ -1,12 +1,13 @@
 /* GNSS, between LTE activity (the modem shares the radio): a fix every CONFIG_NOVA_GNSS_INTERVAL_S while
- * the car is on; one more after it is switched off (where it is parked), then the receiver stays off. */
+ * the car is on; one more after it is switched off (where it is parked), then the receiver stays off. While the
+ * supervisor is silent nobody knows whether the car moves: one fix, which gets old like any other. */
 #include <nrf_modem_gnss.h>
 
 #include "nova_nrf.h"
 
 #define FIX_RETRY_S 120
 
-static enum { G_NONE, G_DRIVING, G_PARKED } mode;
+static enum { G_NONE, G_DRIVING, G_PARKED, G_UNKNOWN } mode;
 static bool fix_parked; /* the last fix was taken after the car was switched off: the car is still there */
 
 static void gnss_handler(int event)
@@ -34,7 +35,7 @@ int gnss_start(void)
 
 void gnss_update(bool ignition)
 {
-	const int want = ignition ? G_DRIVING : G_PARKED;
+	const int want = !nova_sup_fresh() ? G_UNKNOWN : ignition ? G_DRIVING : G_PARKED;
 	int err;
 
 	if ((int)mode == want) {

@@ -23,7 +23,7 @@ enum {
 	OL_NVS_BUDGET = 5,        /* ol_budget_t */
 	OL_NVS_HW = 6,            /* uint32_t hardware revision, factory */
 	OL_NVS_APN = 7,           /* uint8_t index of the APN that last registered (modem.c) */
-	OL_NVS_DLOG_USED = 8,     /* uint8_t 1: a build with the discovery log wrote CAN frames to the log flash */
+	OL_NVS_DLOG_USED = 8,     /* uint8_t 1: a build with the discovery log wrote CAN frames to the log flash, 0: erased */
 	OL_NVS_EVENT_BASE = 0x100, /* + (ern % OL_EVQ_CAP): one event per record */
 	OL_NVS_SESSION_BASE = 0x200 /* + (sn % OL_SSQ_CAP) */
 };

@@ -989,6 +989,11 @@ object NrfLine {
 object Policy {
     /** The next thing to install now, or null. Video card first, then the supervisor, then the app. */
     fun next(ready: Set<String>, s: NovaState, nrf: NovaState = NovaState()): String? {
+        // The supervisor waits in its bootloader without firmware (an update was cut off, and this app has restarted
+        // since): nothing can report the gear, so don't wait for Park. The bootloader holds the factory picture and
+        // CAN transmit off, whatever the car does.
+        val h = s.bootHello
+        if ("supervisor" in ready && s.linkUp && s.vehicle == null && h != null && !h.firmwareValid && !h.developerFirmware) return "supervisor"
         val parked = s.vehicle?.gear == Gear.P
         if (!parked || !s.linkUp) return null
         // the supervisor relays the card's update, so do the card while the supervisor is the known one

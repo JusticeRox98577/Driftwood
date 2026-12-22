@@ -8,6 +8,18 @@ ZTEST(novalink, test_crc_check_value)
 	zassert_equal(nl_crc16((const uint8_t *)"123456789", 9, 0xFFFF), 0x29B1);
 }
 
+ZTEST(novalink, test_card)
+{
+	/* the fault byte is the last one: receivers that only know the first seven still read those */
+	static const uint8_t want[8] = {0x4F, 0x02, 0x04, 0x03, 0x02, 0x01, 0x02, 0x03};
+	const struct nl_card c = {.flags = 0x4F, .dip = 2, .icc_pclk_khz = 0x01020304, .icc_mode = 2, .fault = 3};
+	uint8_t p[8];
+
+	zassert_equal(nl_card_put(&c, p, 7), -1);
+	zassert_equal(nl_card_put(&c, p, sizeof(p)), 8);
+	zassert_mem_equal(p, want, sizeof(want));
+}
+
 static void cobs_roundtrip(const uint8_t *in, size_t len)
 {
 	uint8_t enc[700], dec[700];

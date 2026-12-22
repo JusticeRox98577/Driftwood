@@ -122,7 +122,7 @@ advertises, so the bridge must cap its DPCD link rate (section 3) and the board 
                        (SW12)                         (novalink:           v       v        v
                                                       data + heartbeat  VIDEO CARD (rev B): DS90UB941AS DSI0,
                                                       only, no TX)      card STM32: USB HID touch (new fw),
-                                                           |            CARD_READY = link & PCLK & timing
+                                                           |            CARD_READY = PCLK & timing
                                                            |            window & VIDEO_VALID (new)
                                                            v                       |
                                                 Supervisor: allow-list, gate,      v

@@ -13,8 +13,8 @@ import org.oceanlive.nova.update.Policy
 import org.oceanlive.nova.update.Release
 
 class UpdaterTest {
-    private fun hello(target: Int, dev: Boolean) =
-        BootHello(target, "00", true, 0, 0x00010000, dev, 0, 0, 0, 0, ByteArray(35))
+    private fun hello(target: Int, dev: Boolean, valid: Boolean = true) =
+        BootHello(target, "00", valid, 0, 0x00010000, dev, 0, 0, 0, 0, ByteArray(35))
 
     private fun state(gear: Gear, supDev: Boolean = false, cardDev: Boolean = false) = NovaState(
         linkUp = true, vehicle = Vehicle(gear, 0, true), card = Card(1, 0, 0, 0),
@@ -28,6 +28,17 @@ class UpdaterTest {
         assertEquals("card", Policy.next(all, state(Gear.P)))
         assertEquals("supervisor", Policy.next(setOf("supervisor", "app"), state(Gear.P)))
         assertEquals("app", Policy.next(setOf("app"), state(Gear.P)))
+    }
+
+    /** A supervisor update was cut off and the app has restarted since: only the bootloader's HELLO is there, no gear. */
+    @Test fun aSupervisorWithoutFirmwareIsRepairedWithoutAGear() {
+        val waiting = NovaState(linkUp = true, bootHello = hello(1, dev = false, valid = false))
+        assertEquals("supervisor", Policy.next(setOf("card", "supervisor", "app"), waiting))
+        assertNull(Policy.next(setOf("card", "app"), waiting))                                   // nothing else without Park
+        assertNull(Policy.next(setOf("supervisor"), waiting.copy(linkUp = false)))
+        assertNull(Policy.next(setOf("supervisor"), waiting.copy(bootHello = hello(1, false))))   // it has firmware: wait for the gear
+        assertNull(Policy.next(setOf("supervisor"), waiting.copy(bootHello = hello(1, dev = true, valid = false))))
+        assertNull(Policy.next(setOf("supervisor"), state(Gear.D).copy(bootHello = hello(1, dev = false, valid = false))))
     }
 
     @Test fun neverReplacesADevelopersFirmware() {
