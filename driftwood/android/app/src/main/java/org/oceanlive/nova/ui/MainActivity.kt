@@ -156,6 +156,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         started = true
+        org.oceanlive.nova.nav.LiveMap.hold(this, "home", true)
         // after the first frame: connecting to an adapter is no reason to hold up the start (and is quick later)
         org.oceanlive.nova.perf.Perf.afterFirstFrame { if (started) org.oceanlive.nova.obd.Obd.setForeground(true) }
     }
@@ -172,6 +173,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         started = false
+        org.oceanlive.nova.nav.LiveMap.hold(this, "home", false)
         org.oceanlive.nova.obd.Obd.setForeground(false)
         super.onStop()
     }

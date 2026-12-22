@@ -27,11 +27,17 @@ object LiveMap {
     val location: StateFlow<Location?> = _location.asStateFlow()
     private var listening = false
     private var listener: LocationListener? = null
-    private var adbTriedAt = -120_000L
+    /** Who needs every fix, counted: "home" (Driftwood's own screen), "overlay" (Driftwood over the car's driving lock,
+     *  which stops that screen: icc/DriveOverlay.kt) and "abrp" (live data being sent). */
+    private val holders = HashMap<String, Int>()
 
     /**
-     * Starts GPS updates (Driftwood has location permission on the ICC when the car's ADB granted it; turns location
-     * on through ADB if it's off). When Android refuses them (no permission yet), the next call tries again.
+     * Starts GPS updates (Driftwood has location permission on the ICC when the car's ADB granted it). Location
+     * switched off stays off: only the owner turns it on (Navigate's "Turn on location", [enableGpsOverAdb]), and the
+     * updates then come by themselves. When Android refuses them (no permission yet), the next call tries again.
+     *
+     * Every 2 s while someone needs them ([hold]), else every 30 s: enough for the readers that look once (chargers
+     * nearby, the copilot, the map's day and night), and the GPS can rest in between.
      */
     @SuppressLint("MissingPermission")
     @Synchronized
@@ -45,11 +51,6 @@ object LiveMap {
             override fun onProviderEnabled(p: String) {}
             override fun onProviderDisabled(p: String) {}
         }.also { this.listener = it }
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (now - adbTriedAt > 60_000L && runCatching { org.oceanlive.nova.Platform.isIcc(app) }.getOrDefault(false) && !runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) {
-            adbTriedAt = now
-            kotlin.concurrent.thread(isDaemon = true) { enableGpsOverAdb(app) }
-        }
         var any = false
         for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             try {
@@ -58,13 +59,23 @@ object LiveMap {
                     val age = GpsStatus.ageMs(l)
                     if (_location.value == null && age != null && age in 0..GpsStatus.LAST_KNOWN_MAX_AGE_MS) _location.value = l
                 }
-                lm.requestLocationUpdates(p, 2000L, 5f, listener, Looper.getMainLooper())
+                if (holders.isEmpty()) lm.requestLocationUpdates(p, 30_000L, 0f, listener, Looper.getMainLooper())
+                else lm.requestLocationUpdates(p, 2000L, 5f, listener, Looper.getMainLooper())
                 any = true
             } catch (e: SecurityException) { GpsStatus.logRefused("LiveMap $p", e) }
             catch (e: Exception) { /* no such provider on this device */ }
         }
         if (_location.value == null) GpsStatus.lastKnown(app)?.let { _location.value = it }
         listening = any
+    }
+
+    /** [who] needs every fix ([on]) or no longer does. Changes the rate of running updates only; never starts them. */
+    @Synchronized
+    fun hold(context: Context, who: String, on: Boolean) {
+        val before = holders.isEmpty()
+        val n = (holders[who] ?: 0) + (if (on) 1 else -1)
+        if (n > 0) holders[who] = n else holders.remove(who)
+        if (listening && holders.isEmpty() != before) refresh(context)
     }
 
     /** Registers again (after location access was granted or location switched on). */
@@ -77,7 +88,8 @@ object LiveMap {
     }
 
     /**
-     * Switches the GPS provider on through the car's ADB (blocking: off the main thread). True when it's on now.
+     * Switches the head unit's GPS on, for every app, through the car's ADB: only when the owner asked for it
+     * (Navigate's "Turn on location"). Blocking: off the main thread. True when it's on now.
      * Only on a head unit whose ADB answers; elsewhere false straight away.
      */
     fun enableGpsOverAdb(context: Context): Boolean {

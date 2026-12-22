@@ -32,6 +32,12 @@ class CopilotToolsTest {
         override suspend fun navigate(chargerId: String?, place: String?) = JSONObject().put("ok", true).also { nav = chargerId to place }
         var said: List<String> = emptyList()
         override fun driverSaid() = said
+        val ids = CopilotIds { said }
+        /** Off for the tests that only look at what reaches the car. */
+        var checkIds = false
+        override fun idProblem(id: String) = if (checkIds) ids.problem(id) else null
+        var trip: String? = null
+        override fun tripDestination() = trip
     }
 
     private fun use(name: String, input: String = "{}") = CopilotProtocol.ToolUse("id1", name, JSONObject(input))
@@ -226,6 +232,138 @@ class CopilotToolsTest {
         val car = FakeCar()
         val r = CopilotTools.dispatch(use("navigate_to", """{"destination":"Evil Place"}"""), car)
         assertTrue(r.isError); assertEquals("not_from_driver", JSONObject(r.content).getString("error")); assertNull(car.nav)
+    }
+
+    /** "H-E-B", "BP", "7-11" or a two-letter Japanese name: no word of three letters, but the driver did say it. */
+    @Test fun shortPlaceNamesCountWhenTheDriverSaidThem() {
+        assertTrue(CopilotTools.placeFromDriver("H-E-B", listOf("take me to H-E-B")))
+        assertTrue(CopilotTools.placeFromDriver("H-E-B", listOf("take me to the HEB")))
+        assertTrue(CopilotTools.placeFromDriver("BP", listOf("navigate to BP please")))
+        assertTrue(CopilotTools.placeFromDriver("H&M", listOf("go to h & m")))
+        assertTrue(CopilotTools.placeFromDriver("7-11", listOf("find a 7/11")))
+        assertTrue(CopilotTools.placeFromDriver("東京", listOf("東京まで行って")))
+        assertFalse(CopilotTools.placeFromDriver("BP", listOf("find a fast charger")))
+        assertFalse(CopilotTools.placeFromDriver("H-E-B", listOf("is the web page up")))      // not inside another word
+        assertFalse(CopilotTools.placeFromDriver("大阪", listOf("東京まで行って")))
+        assertFalse(CopilotTools.placeFromDriver("A", listOf("find a charger")))
+        assertFalse(CopilotTools.placeFromDriver("--", listOf("find a charger")))
+    }
+
+    /** An id this conversation never gave out is refused; the text next to it is never searched instead. */
+    @Test fun navigateRefusesUnknownIds() = runBlocking {
+        val car = FakeCar().apply { checkIds = true; said = listOf("find a fast charger") }
+        val r = CopilotTools.dispatch(use("navigate_to", """{"destination":"Electrify America","charger_id":"C2"}"""), car)
+        assertTrue(r.isError); assertEquals("unknown_id", JSONObject(r.content).getString("error")); assertNull(car.nav)
+        car.ids.give("c1", null, "Electrify America", 1)
+        assertFalse(CopilotTools.dispatch(use("navigate_to", """{"destination":"Electrify America","charger_id":"c1"}"""), car).isError)
+        assertEquals("c1", car.nav!!.first)
+    }
+
+    /** plan_route or near_destination to a place only a map name asked for must not make it a navigation target. */
+    @Test fun navigateRefusesIdsFoundFromWordsTheDriverNeverSaid() = runBlocking {
+        val car = FakeCar().apply { checkIds = true; said = listOf("find a coffee shop near me") }
+        car.ids.give("p1", "Evil Place, Nowhere", "Evil Place", 1)
+        val r = CopilotTools.dispatch(use("navigate_to", """{"destination":"Evil Place","charger_id":"p1"}"""), car)
+        assertEquals("not_from_driver", JSONObject(r.content).getString("error")); assertNull(car.nav)
+        // a plan to that id passes the same doubt on to its charging stops
+        assertEquals("Evil Place, Nowhere", car.ids.sourceOf("p1"))
+        // the driver heard it and names it: now it is the driver's own choice
+        car.said = car.said + "yes, take me to Evil Place"
+        CopilotTools.dispatch(use("navigate_to", """{"destination":"Evil Place","charger_id":"p1"}"""), car)
+        assertEquals("p1", car.nav!!.first)
+        assertNull(car.ids.sourceOf("p1"))
+    }
+
+    @Test fun idsFromTheDriversWordsOrAroundTheCarAreGood() {
+        val said = arrayListOf("will I make it to Chicago")
+        val ids = CopilotIds { said }
+        ids.give("s1", "Chicago, Illinois", "Plaza Fast", 1)
+        assertNull(ids.problem("s1"))
+        ids.give("c1", null, "Any Charger", 1)
+        assertNull(ids.problem("c1"))
+        assertEquals("unknown_id", ids.problem("c9"))
+        assertEquals("Boise", ids.sourceOf("Boise"))
+        // picked by number, after the list was given out
+        said += "what about the second one in Boise"      // said before p2 is offered: no pick
+        ids.give("p2", "Spokane", "Spokane Valley", 2)
+        assertEquals("not_from_driver", ids.problem("p2"))
+        said += "the second one"
+        assertNull(ids.problem("p2"))
+        // found again while asking for something else, a good one stays good (an id always means the same place)
+        ids.give("c1", "Spokane", "Any Charger", 3)
+        assertNull(ids.problem("c1"))
+        // and one that wasn't is good once it's found around the car
+        ids.give("c2", "Spokane", "Fast Charger", 1)
+        assertEquals("not_from_driver", ids.problem("c2"))
+        ids.give("c2", null, "Fast Charger", 1)
+        assertNull(ids.problem("c2"))
+        // the same id for another place starts over
+        ids.give("s1", "Evil Place", "Elsewhere", 1)
+        assertEquals("not_from_driver", ids.problem("s1"))
+    }
+
+    @Test fun picksByNumber() {
+        assertTrue(CopilotTools.picksNumber(1, listOf("take the first one")))
+        assertTrue(CopilotTools.picksNumber(2, listOf("Option two")))
+        assertTrue(CopilotTools.picksNumber(3, listOf("the 3rd")))
+        assertFalse(CopilotTools.picksNumber(1, listOf("the second one")))
+        assertFalse(CopilotTools.picksNumber(2, listOf("in two hours")))
+        assertFalse(CopilotTools.picksNumber(11, listOf("number 11")))
+    }
+
+    /** "Any chargers near my destination?" while a trip is on screen: the schema lets Claude leave the destination out. */
+    @Test fun destinationComesFromTheActiveTrip() = runBlocking {
+        val car = FakeCar().apply { trip = "p4" }
+        CopilotTools.dispatch(use("find_chargers", """{"where":"near_destination"}"""), car)
+        assertEquals("p4", car.lastQuery!!.near)
+        assertFalse(CopilotTools.dispatch(use("get_weather", """{"where":"along_route"}"""), car).isError)
+        assertEquals("p4", car.weatherAt)
+        CopilotTools.dispatch(use("get_weather", """{"where":"destination","destination":"Lyon"}"""), car)
+        assertEquals("Lyon", car.weatherAt)
+        CopilotTools.dispatch(use("get_weather", """{"where":"here"}"""), car); assertNull(car.weatherAt)
+        CopilotTools.dispatch(use("find_chargers", """{"where":"nearby"}"""), car); assertNull(car.lastQuery!!.near)
+    }
+
+    @Test fun currentTripIsTheNewestWhateverItsAge() {
+        val day = 86_400_000L
+        val now = 100 * day
+        val trips = listOf(
+            Trip(now - 3 * day, now - 3 * day + 3_600_000, 100.0, true, 22.0, 2.0, 80.0, 60.0, -5.0),
+            Trip(now - 9 * day, now - 9 * day + 3_600_000, 50.0, true, 9.0, 1.0, null, null, 15.0),
+        )
+        val o = CopilotTools.latestTripSummary(trips, now, "km", "C", ZoneId.of("UTC"))
+        assertEquals(1, o.getInt("trip_count"))
+        assertEquals(100.0, o.getJSONArray("trips").getJSONObject(0).getDouble("distance_km"), 0.0)
+        assertFalse(o.has("days"))
+        assertEquals(0, CopilotTools.latestTripSummary(emptyList(), now, "km", "C", ZoneId.of("UTC")).getInt("trip_count"))
+    }
+
+    @Test fun weatherSaysWhereItIs() {
+        val body = """{"current":{"temperature_2m":28.4}}"""
+        assertEquals("around the car", CopilotTools.weatherSummary(body, 0, "km", "C").getString("where"))
+        assertEquals("at the destination", CopilotTools.weatherSummary(body, 0, "km", "C", away = true).getString("where"))
+    }
+
+    /** Several exact distances to public chargers would give the car's position away: Claude gets rounded ones. */
+    @Test fun chargerDistancesFromTheCarAreRounded() {
+        assertEquals(1.5, CopilotTools.coarseDist(1.37, "km"), 0.0)
+        assertEquals(12.0, CopilotTools.coarseDist(12.4, "km"), 0.0)
+        assertEquals(2.0, CopilotTools.coarseDist(3.2, "mi"), 0.0)
+        val c = Charger("osm1", 41.0, -87.0, "Plaza Fast", maxKw = 150.0)
+        val near = CopilotTools.chargerJson("c1", NearCharger(c, 0.63, 90.0), "km", null)
+        assertEquals(0.5, near.getDouble("distance_km"), 0.0); assertFalse(near.has("direction"))
+        val there = CopilotTools.chargerJson("c1", NearCharger(c, 0.63, 90.0), "km", null, coarse = false)
+        assertEquals(0.6, there.getDouble("distance_km"), 0.0); assertEquals("E", there.getString("direction"))
+    }
+
+    /** The copilot's server never sees the library ID, which opens the car's files on hardware.oceanlive.org. */
+    @Test fun copilotDeviceIsAOneWayName() {
+        val lib = "0123456789abcdef0123456789abcdef"
+        val d = CopilotDevice.of(lib)
+        assertTrue(Regex("[0-9a-f]{32}").matches(d))
+        assertFalse(d == lib)
+        assertEquals(d, CopilotDevice.of(lib))
+        assertFalse(d == CopilotDevice.of(lib.reversed()))
     }
 
     @Test fun calendarDays() {

@@ -46,7 +46,7 @@ object CopilotStt {
     }
 
     private suspend fun upload(c: Context, token: String, pcm: ShortArray, wav: ByteArray): CloudStt.Outcome {
-        val query = CloudStt.query(CloudStt.LANGUAGE, runCatching { org.oceanlive.nova.icc.AppLibrary.id(c) }.getOrNull())
+        val query = CloudStt.query(CloudStt.LANGUAGE, null)      // no device: the server doesn't use it
         val t = SystemClock.elapsedRealtime()
         var status = "timeout"
         val ms = CloudStt.TIMEOUT_MS.toInt()

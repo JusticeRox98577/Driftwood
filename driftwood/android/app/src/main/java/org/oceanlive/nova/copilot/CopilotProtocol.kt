@@ -9,8 +9,8 @@ import org.json.JSONObject
  * The protocol is stateless on the server: every request carries the question, the context and every later turn,
  * append-only, with the assistant content exactly as the server returned it (the signed `state` covers a hash of it,
  * so a changed block is refused with 409 stale_state). /copilot itself carries text only (a question's audio is
- * transcribed separately by /copilot/stt, see CopilotStt) and no position is ever sent:
- * tool results name chargers by an opaque id ("c1"), never by coordinates.
+ * transcribed separately by /copilot/stt, see CopilotStt) and no coordinates are ever sent:
+ * tool results name chargers by an opaque id ("c1") with a rounded distance ([CopilotTools.coarseDist]).
  */
 object CopilotProtocol {
     const val VERSION = 1

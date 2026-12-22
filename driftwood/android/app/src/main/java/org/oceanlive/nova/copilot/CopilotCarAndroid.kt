@@ -37,11 +37,12 @@ import kotlin.math.roundToInt
  * touches the car: no CAN, no car controls. Runs on Dispatchers.IO (CopilotLoop runs the tools there).
  *
  * One instance per conversation: it remembers which charger each id ("c1") stands for, so navigate_to can resolve
- * it without a position ever leaving the car. Amenity lookups go to Overpass, and weather to Open-Meteo with the
- * position rounded (0.1°), through route/PoliteHttp (one shared per-host rate limit and backoff with the route
- * planner) and the planner's disk cache. With Ocean Live sign-in, routing and weather go through Ocean Live's map
- * gateway (route/MapGateway.kt), which keeps no logs; positions rounded (weather to 0.01°). Positions never go to
- * the copilot server.
+ * it without a position ever leaving the car, and where each id came from ([CopilotIds]). Amenity lookups go to
+ * Overpass, and weather to Open-Meteo with the position rounded (0.1°), through route/PoliteHttp (one shared per-host
+ * rate limit and backoff with the route planner) and the planner's disk cache. With Ocean Live sign-in, routing and
+ * weather go through Ocean Live's map gateway (route/MapGateway.kt), which keeps no logs; positions rounded (weather
+ * to 0.01°). The car's coordinates never go to the copilot server, and distances to chargers go to it rounded
+ * ([CopilotTools.coarseDist]).
  *
  * Tools run in parallel (CopilotLoop), so the id maps are guarded by [idLock]. Third-party text (map names, hours,
  * place labels) goes through [CopilotTools.untrusted] before it reaches Claude.
@@ -58,6 +59,23 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
     /** CopilotSession: the driver's question or follow-up, for navigate_to's check ([CopilotCar.driverSaid]). */
     fun noteDriverText(text: String) { said.add(text) }
     override fun driverSaid(): List<String> = said.toList()
+
+    /** Where the ids came from: navigate_to goes only to ones found from something the driver asked for. */
+    private val origins = CopilotIds { said.toList() }
+    override fun idProblem(id: String): String? = origins.problem(id)
+
+    /** Notes the ids in [list] (a tool result's) as found by searching for [from] (null: no search). */
+    private fun given(list: JSONArray, from: String?) {
+        for (i in 0 until list.length()) list.getJSONObject(i).let { origins.give(it.getString("id"), from, it.optString("name"), i + 1) }
+    }
+
+    override fun tripDestination(): String? {
+        val ui = org.oceanlive.nova.nav.NavSession.ui.value
+        if (ui.phase != org.oceanlive.nova.nav.NavPhase.PREVIEW && ui.phase != org.oceanlive.nova.nav.NavPhase.GUIDING) return null
+        val d = ui.destination?.takeIf { it.lat.isFinite() && it.lon.isFinite() } ?: return null
+        val p = org.oceanlive.nova.route.Place(d.name.ifBlank { "the destination" }, d.lat, d.lon)
+        return placeId(p).also { origins.give(it, null, p.name, 1) }
+    }
 
     private fun routeCache() = org.oceanlive.nova.route.RoutePlanner.cache(app)
 
@@ -117,6 +135,9 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
             .put("day", period)
     }
 
+    override fun latestTrip(): JSONObject =
+        CopilotTools.latestTripSummary(TripLog.trips.value, System.currentTimeMillis(), units(), temp())
+
     override suspend fun chargers(q: CopilotCar.ChargerQuery): JSONObject {
         if (q.near != null) return chargersNear(q)
         val dl = Deadline.inMs(CHARGERS_BUDGET_MS)
@@ -174,6 +195,7 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
         }
         val arr = JSONArray()
         for (nc in list.take(q.limit)) arr.put(CopilotTools.chargerJson(idFor(nc.charger), nc, units, pois?.get(nc.charger.id)))
+        given(arr, null)
         return out.put("chargers", arr).put("count", arr.length())
     }
 
@@ -183,7 +205,8 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
      */
     private suspend fun chargersNear(q: CopilotCar.ChargerQuery): JSONObject {
         val dl = Deadline.inMs(NEAR_BUDGET_MS)
-        val place = try { org.oceanlive.nova.route.RoutePlanner.resolve(app, q.near!!, dl.ms(8_000, keep = 8_000)) }
+        val known = placeById(q.near!!)
+        val place = known ?: try { org.oceanlive.nova.route.RoutePlanner.resolve(app, q.near, dl.ms(8_000, keep = 8_000)) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Throwable) { return JSONObject().put("error", "not_found").put("message", "Couldn't find \"${CopilotTools.untrusted(q.near, 60)}\".") }
         val at = LatLon(place.lat, place.lon)
@@ -211,7 +234,9 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
             else cands.filter { pois[it.charger.id].orEmpty().isNotEmpty() }.let { if (it.isEmpty()) out.put("note_amenity", "None has ${q.amenity} within 300 m.") else shown = it }
         }
         val arr = JSONArray()
-        for (nc in shown.take(q.limit)) arr.put(CopilotTools.chargerJson(idFor(nc.charger), nc, units(), pois?.get(nc.charger.id)))
+        // a place the car knows (the trip's destination) is as private as the car's position: rounded distances too
+        for (nc in shown.take(q.limit)) arr.put(CopilotTools.chargerJson(idFor(nc.charger), nc, units(), pois?.get(nc.charger.id), coarse = known != null))
+        given(arr, origins.sourceOf(q.near))
         return out.put("chargers", arr).put("count", arr.length())
     }
 
@@ -265,7 +290,7 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
         // Inside CopilotTools.timeoutMs (here 10 s, a destination 15 s), with room to answer.
         val dl = Deadline.inMs(if (destination != null) 14_000L else 9_000L)
         val at = if (destination != null) {
-            val p = try { org.oceanlive.nova.route.RoutePlanner.resolve(app, destination, dl.ms(8_000, keep = 5_000)) }
+            val p = placeById(destination) ?: try { org.oceanlive.nova.route.RoutePlanner.resolve(app, destination, dl.ms(8_000, keep = 5_000)) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Throwable) { return JSONObject().put("error", "not_found").put("message", "Couldn't find \"${CopilotTools.untrusted(destination, 60)}\".") }
             label = CopilotTools.untrusted(org.oceanlive.nova.route.RoutePlanner.label(p), 60)
@@ -282,7 +307,7 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
                 org.oceanlive.nova.route.MapGateway.call(app, org.oceanlive.nova.route.GatewayParse.Kind.WEATHER, path, timeoutMs = dl.ms(6_000, keep = 3_000))
                     .also { b -> withContext(Dispatchers.IO) { cache.put(RouteCache.Kind.WEATHER, "gw|$path", b) } }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
-            val summary = gw?.let { runCatching { CopilotTools.weatherSummary(org.oceanlive.nova.route.GatewayParse.weatherAsOpenMeteo(it), hours, u, t) }.getOrNull() }
+            val summary = gw?.let { runCatching { CopilotTools.weatherSummary(org.oceanlive.nova.route.GatewayParse.weatherAsOpenMeteo(it), hours, u, t, away = destination != null) }.getOrNull() }
             if (summary != null) return summary.apply { put("place", label ?: "where the car is") }
         }
         val lat = (at.lat * 10).roundToInt() / 10.0
@@ -296,7 +321,7 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
             return JSONObject().put("error", "offline").put("message", "Couldn't reach the weather service.")
         }
-        return CopilotTools.weatherSummary(body, hours, u, t).apply { put("place", label ?: "where the car is") }
+        return CopilotTools.weatherSummary(body, hours, u, t, away = destination != null).apply { put("place", label ?: "where the car is") }
     }
 
     override suspend fun planRoute(destination: String, arriveMinPct: Int?, startPct: Int?): JSONObject {
@@ -331,6 +356,7 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
                 .put("arrive_pct", s.arriveSocPct.roundToInt()).put("leave_pct", s.departSocPct.roundToInt())
                 .put("charge_minutes", s.chargeMinutes).apply { s.maxKw?.let { put("max_kw", it.roundToInt()) } })
         }
+        given(stops, origins.sourceOf(destination))
         o.put("charging_stops", stops)
         p.confidence?.let { o.put("confidence", it) }
         p.note?.let { o.put("note", CopilotTools.untrusted(it, 400)) }
@@ -348,7 +374,7 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
             charger != null -> open(CopilotTools.untrusted(charger.name) ?: "charger", ChargerText.geoUri(charger), charger.lat, charger.lon, null)
             stop != null -> stop.let { (name, at) -> open(CopilotTools.untrusted(name) ?: "charger", geoUri(name, at), at.lat, at.lon, null) }
             picked != null -> open(CopilotTools.untrusted(picked.name) ?: "place", geoUri(picked.name, picked.pos), picked.lat, picked.lon, null)
-            chargerId != null && place == null -> JSONObject().put("error", "unknown_id")
+            chargerId != null -> JSONObject().put("error", "unknown_id")
                 .put("message", "No charger, stop or place $chargerId in this conversation; call find_chargers, plan_route or navigate_to with the destination first.")
             else -> {
                 // The driver's words are searched on the car first; Nova goes only where they clearly point (one
@@ -454,7 +480,8 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
             is CopilotPlaces.Pick.Go -> Resolved.Found(found[pick.index], cands[pick.index].km)
             is CopilotPlaces.Pick.Ask -> {
                 val byCand = cands.zip(found).toMap()
-                Resolved.Answer(CopilotPlaces.askJson(text, pick.reason, cands, here, units(), tool) { c -> placeId(byCand.getValue(c)) })
+                Resolved.Answer(CopilotPlaces.askJson(text, pick.reason, cands, here, units(), tool) { c -> placeId(byCand.getValue(c)) }
+                    .also { given(it.getJSONArray("candidates"), text) })
             }
             CopilotPlaces.Pick.None -> Resolved.Answer(JSONObject().put("error", "not_found")
                 .put("message", "Couldn't find \"${CopilotTools.untrusted(text, 60)}\". Ask the driver for the street or town."))

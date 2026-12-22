@@ -245,7 +245,7 @@ object CopilotClient {
 
     /** Checks the code and keeps the session token. Returns null when signed in, else a problem to show. */
     suspend fun verifyEmail(c: Context, email: String, code: String): String? = withContext(Dispatchers.IO) {
-        val device = org.oceanlive.nova.icc.AppLibrary.id(c)
+        val device = CopilotDevice.id(c)
         val body = JSONObject().put("email", email.trim()).put("code", code.filter { it.isDigit() }).put("device", device).toString()
         runCatching {
             val reply = JSONObject(post(c, "/auth/email/verify", body, null, 20_000))

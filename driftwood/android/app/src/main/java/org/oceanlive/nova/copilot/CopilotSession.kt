@@ -140,7 +140,7 @@ object CopilotSession {
         val l = loop?.takeIf { it.canFollowUp && now - lastAnswerAt < FOLLOW_UP_MS }
         val follow = l != null
         val cr = car?.takeIf { follow } ?: CopilotCarAndroid(app).also { car = it }
-        val lp = l ?: CopilotLoop(CopilotClient.transport(app), { u -> CopilotTools.dispatch(u, cr) }, org.oceanlive.nova.icc.AppLibrary.id(app),
+        val lp = l ?: CopilotLoop(CopilotClient.transport(app), { u -> CopilotTools.dispatch(u, cr) }, CopilotDevice.id(app),
             onRound = { r, uses -> if (r > 0) _ui.value = _ui.value.copy(activity = activityOf(uses)) }).also { loop = it }
         cr.noteDriverText(question)
         _ui.value = Ui(Phase.THINKING, question, "Thinking…", at = now)
