@@ -93,7 +93,9 @@ object VoiceReplies {
 
     fun noFastChargers() = "There's no fast charger nearby that fits the car. Say \"find a charger\" to see all of them."
 
-    fun noChargers() = "I didn't find a charger nearby that fits the car. The charger map shows all of them."
+    /** [onMap]: the charger map opens with it; not when the owner has hidden the Charge tab. */
+    fun noChargers(onMap: Boolean) = "I didn't find a charger nearby that fits the car. " +
+        if (onMap) "The charger map shows all of them." else tabHiddenName("Charge")
 
     fun battery(soc: Double?, charging: Boolean): String =
         if (soc == null) "I don't have the battery level right now."
@@ -568,7 +570,7 @@ object VoiceActions {
     fun opensScreen(intent: VoiceIntent): Boolean = intent is VoiceIntent.OpenTab || intent is VoiceIntent.OpenApp ||
         intent is VoiceIntent.FindCharger || intent is VoiceIntent.NavigateToCharger
 
-    private fun inReverse() = Hub.state.value.vehicle?.gear == org.oceanlive.nova.link.Gear.R
+    private fun inReverse() = Driving.reversing(Hub.state.value.vehicle)
 
     /** Whether this device has [tab] at all, before the owner's choice. */
     private fun tabOffered(context: Context, tab: Tab): Boolean =
@@ -702,7 +704,7 @@ object VoiceActions {
         val pick = near.firstOrNull { it.charger.fits(fast) }
         if (pick == null) {
             if (tab) openTab(context, Tab.CHARGE, dcFast = false)
-            return if (fast) VoiceReplies.noFastChargers() else VoiceReplies.noChargers()
+            return if (fast) VoiceReplies.noFastChargers() else VoiceReplies.noChargers(onMap = tab)
         }
         val geo = Intent(Intent.ACTION_VIEW, Uri.parse(ChargerText.geoUri(pick.charger)))
         val maps = context.packageManager.resolveActivity(geo, 0)?.activityInfo?.packageName

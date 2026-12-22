@@ -232,6 +232,31 @@ class CarMergerTest {
         } finally { CarFeed.setCombined(false) }
     }
 
+    @Test fun theDemoCarHidesTheRealCarButNotItsReverse() {
+        fun gear(raw: Int) = HeadUnit.toState(1f, raw, 0)
+        try {
+            CarFeed.setCombined(false)
+            CarFeed.headUnit(gear(100), huSig, 0)                        // the real car in D, then Demo is switched on
+            val before = CarFeed.lastHeadUnitVehicle()
+            Demo.setForPreview(true)
+            Hub.setState(Demo.sampleState(0.0)); Hub.setSignals(Demo.sampleSignals(0.0))
+            CarFeed.expire(CarFeed.HEAD_UNIT_LOST_MS)                    // the watch of before leaves the Demo car alone
+            CarFeed.headUnit(gear(102), huSig, 1_000)
+            assertEquals(Gear.P, Hub.state.value.vehicle!!.gear)         // the screens stay the Demo car's
+            assertEquals(Demo.sampleSignals(0.0), Hub.signals.value)
+            assertEquals(before, CarFeed.lastHeadUnitVehicle())          // and nothing else goes by the real reading
+            assertTrue(CarFeed.reverseBehindDemo(1_000))
+            assertTrue(CarFeed.reverseBehindDemo(999 + CarFeed.HEAD_UNIT_LOST_MS))
+            assertFalse(CarFeed.reverseBehindDemo(1_000 + CarFeed.HEAD_UNIT_LOST_MS))      // no reading any more: not known
+            for (raw in listOf(100, 101, 0)) { CarFeed.headUnit(gear(raw), huSig, 2_000); assertFalse(CarFeed.reverseBehindDemo(2_000)) }
+            CarFeed.headUnit(gear(102), huSig, 3_000)
+            Demo.setForPreview(false)
+            assertFalse(CarFeed.reverseBehindDemo(3_000))                // the real car on the screens: its own gear says it
+            CarFeed.headUnit(gear(102), huSig, 3_500)
+            assertEquals(Gear.R, Hub.state.value.vehicle!!.gear)
+        } finally { Demo.setForPreview(false); CarFeed.setCombined(false) }
+    }
+
     @Test fun staleFieldsArePassedThroughWithTheCarsOwnDataAlone() {
         CarFeed.setCombined(false)
         CarFeed.headUnit(huState, huSig, 0, stale = setOf(CarKeys.SOC))

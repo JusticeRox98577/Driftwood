@@ -116,6 +116,18 @@ object InApp {
         try { (c.getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocus(focusListener) } catch (e: Exception) { }
     }
 
+    /** Whether it plays or will by itself: loading, reconnecting a station, or paused only while a call or a voice command lasts. */
+    val active: Boolean get() = playing || want || resumeOnGain
+
+    /** Stops until somebody taps Play (camping mode's "quiet"): also a sound that would come by itself ([active]). */
+    fun silence() {
+        if (mode == EXTERNAL) return
+        req++                                  // a file still being read, or a station's next try, doesn't start any more
+        if (mode == RADIO && active && !playing) stations.getOrNull(stationAt)?.let { artist = infoOf(it) }      // not "Reconnecting" for good
+        resumeOnGain = false
+        pauseNow()
+    }
+
     private fun pauseNow() {
         want = false
         if (mode == RADIO) { release(); changed(); return }

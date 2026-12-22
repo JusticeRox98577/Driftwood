@@ -21,7 +21,6 @@ import org.oceanlive.nova.charge.Chargers
 import org.oceanlive.nova.charge.ChargersState
 import org.oceanlive.nova.charge.Geo
 import org.oceanlive.nova.charge.LatLon
-import org.oceanlive.nova.link.Gear
 import org.oceanlive.nova.obd.Obd
 import org.oceanlive.nova.route.RoutePlannerApi
 import org.oceanlive.nova.ui.ChargerText
@@ -80,7 +79,7 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
     private fun routeCache() = org.oceanlive.nova.route.RoutePlanner.cache(app)
 
     private fun units() = if (Prefs(app).units == "km") "km" else "mi"
-    private fun temp() = if (org.oceanlive.nova.cluster.Units.fahrenheit(org.oceanlive.nova.cluster.ClusterConfig.settings.value.units)) "F" else "C"
+    private fun temp() = if (org.oceanlive.nova.cluster.Units.fahrenheit(org.oceanlive.nova.cluster.Units.of(Prefs(app).units))) "F" else "C"
     private fun vehicle() = Hub.state.value.vehicle
 
     private fun here(): LatLon? = org.oceanlive.nova.nav.LiveMap.location.value?.let { LatLon(it.latitude, it.longitude) }
@@ -366,7 +365,7 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
 
     override suspend fun navigate(chargerId: String?, place: String?): JSONObject {
         val v = vehicle()
-        if (v?.gear == Gear.R) return JSONObject().put("error", "in_reverse").put("message", "Not while reversing.")
+        if (org.oceanlive.nova.car.Driving.reversing(v)) return JSONObject().put("error", "in_reverse").put("message", "Not while reversing.")
         val charger = chargerId?.let { synchronized(idLock) { ids[it] } }
         val stop = chargerId?.let { synchronized(idLock) { stopIds[it] } }
         val picked = chargerId?.let { placeById(it) }

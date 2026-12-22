@@ -92,9 +92,10 @@ class CarSourceTest {
         // One reader: the other is let go first (the adapter disconnects so the car can sleep), the merge goes off.
         assertEquals(listOf("hu off", "combined false", "obd on"), switchTo(Source.OBD))
         assertEquals(listOf("obd off", "combined false", "hu on"), switchTo(Source.HEAD_UNIT))
-        // Nova hardware and the demo car: unchanged, neither reader.
+        // Nova hardware: neither reader.
         assertEquals(listOf("obd off", "hu off", "combined false"), switchTo(Source.NOVA))
-        assertEquals(listOf("obd off", "hu off", "combined false"), switchTo(Source.DEMO))
+        // The demo car: the head unit is read on, for Reverse only (CarFeed.reverseBehindDemo).
+        assertEquals(listOf("obd off", "combined false", "hu on"), switchTo(Source.DEMO))
     }
 
     @Test fun obdAutoConnectGateKeepsTheSleepRules() {

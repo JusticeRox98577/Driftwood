@@ -223,7 +223,8 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
             .onFailure { return retryLater("Recording failed: ${it.message}") }
         if (!clipStarted && enc.samples > 0) {
             clipStarted = true
-            say("Recording $clipName (${enc.width}x${enc.height})")            // recording to the stick works: only now does the old loop on the car's storage go
+            say("Recording $clipName (${enc.width}x${enc.height})")
+            // recording to the stick works: only now does the old loop on the car's storage go
             if (store.internal) loopCleared = false
             else if (!loopCleared) { loopCleared = true; kotlin.concurrent.thread(isDaemon = true, name = "dashcam-clear") { runCatching { store.clearInternalLoop() } } }
         }

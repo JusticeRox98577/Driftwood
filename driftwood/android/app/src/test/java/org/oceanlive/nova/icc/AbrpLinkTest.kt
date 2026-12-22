@@ -26,6 +26,13 @@ class AbrpLinkTest {
         assertFalse(r.has("lat") || r.has("lon"))                          // no position without the owner's switch
     }
 
+    /** The location runs at its fast rate only while the position is sent. */
+    @Test fun withoutThePositionTheLocationMayRest() {
+        val c = java.io.File("src/main/java/org/oceanlive/nova/icc/AbrpLink.kt").readText()
+        assertEquals(1, Regex("""LiveMap\.hold\(""").findAll(c).count())
+        assertTrue("hold(position(app) && token.isNotEmpty() && key.isNotEmpty())" in c && "finally { hold(false) }" in c)
+    }
+
     @Test fun thePositionStaysOnForWhoAlreadyUsedTheLinkAndStartsOffForOthers() {
         val inUse = SecretPrefsTest.Fake("abrpOn" to true)
         assertTrue(AbrpLink.position(inUse, "token"))

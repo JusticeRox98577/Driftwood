@@ -160,6 +160,19 @@ object CarFeed {
     /** The head unit's last real vehicle reading and its [android.os.SystemClock.elapsedRealtime] time (VhalBridge's Park rule). */
     fun lastHeadUnitVehicle(): Pair<org.oceanlive.nova.link.Vehicle?, Long?> = headUnitVehicle.let { it?.first to it?.second }
 
+    /** Demo on: the real car's gear as the head unit last read it, and when ([clock]). Never shown: see [reverseBehindDemo]. */
+    @Volatile private var behindDemo: Pair<org.oceanlive.nova.link.Gear, Long>? = null
+
+    /**
+     * Whether the real car is in Reverse while the screens show the Demo car's P: the camera must stay free then too
+     * (car/Driving.reversing). The rest of the real reading stays unused with Demo on, its P above all. [now]: tests.
+     */
+    fun reverseBehindDemo(now: Long? = null): Boolean {
+        if (!Demo.on.value) return false
+        val (gear, at) = behindDemo ?: return false
+        return gear == org.oceanlive.nova.link.Gear.R && (now ?: clock()) - at in 0 until HEAD_UNIT_LOST_MS
+    }
+
     /** The head unit is read twice a second: this long without a reading and its gear is no longer known. */
     const val HEAD_UNIT_LOST_MS = 5_000L
 
@@ -183,6 +196,7 @@ object CarFeed {
             val at = headUnitAt ?: return
             if (now - at in 0 until HEAD_UNIT_LOST_MS) return
             headUnitAt = null
+            if (Demo.on.value) return                    // the screens show the Demo car now
             if (combined) publish(merger.headUnit(NovaState(), emptyMap(), now), NovaState(), emptyMap())
             else Hub.setState(Hub.state.value.copy(linkUp = false, vehicle = null, status = null))
         }
@@ -195,6 +209,7 @@ object CarFeed {
 
     /** The head unit's reading; [stale]: see [CarMerger.headUnit] (ignored unless merging: alone, it shows all it has). */
     fun headUnit(state: NovaState, signals: Map<String, Double>, now: Long = clock(), stale: Set<String> = emptySet()) {
+        if (Demo.on.value) { behindDemo = state.vehicle?.let { it.gear to now }; return }     // read for the camera only
         headUnitVehicle = state.vehicle?.takeIf { state.linkUp }?.let { it to now }
         // Merge and write under one lock: the head unit (main thread) and the adapter (its own thread) never
         // overwrite a newer merge with an older one.

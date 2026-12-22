@@ -162,6 +162,15 @@ class CampingModeTest {
         assertEquals(listOf("CHIP", "DARK", "PROMPT"), CampingWindows.Level.entries.map { it.name })
     }
 
+    /** Quiet also ends what would come back by itself: a station that is reconnecting, or a pause for a call. */
+    @Test fun quietStopsTheRadioForGood() {
+        val quiet = code("icc/CampingMode.kt").substringAfter("private fun quietSelf(").substringBefore("private fun warn(")
+        assertTrue(quiet.contains("InApp.silence()")); assertFalse(quiet.contains("playing"))
+        val silence = code("bb/Player.kt").substringAfter("fun silence()").substringBefore("private fun pauseNow()")
+        assertTrue(silence.contains("req++") && silence.contains("resumeOnGain = false") && silence.contains("pauseNow()"))
+        assertTrue(code("bb/Player.kt").substringAfter("private fun pauseNow()").trimStart(' ', '{', '\n').startsWith("want = false"))
+    }
+
     /** Nobody relies on a 12 V stop that isn't there. */
     @Test fun a12VBatteryThatCantBeReadIsSaid() {
         assertTrue(L.HINT_NO_V12.contains("isn't watching it"))

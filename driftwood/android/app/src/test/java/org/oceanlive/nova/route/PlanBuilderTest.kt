@@ -56,6 +56,21 @@ class PlanBuilderTest {
         assertTrue(windy.notes.any { "headwind" in it && "cold" in it })
     }
 
+    /** Miles don't mean °F: the notes follow the one rule for temperatures (Units.fahrenheit). */
+    @Test fun notesTakeTheTemperatureUnitByItself() {
+        val p = RouteTestData.profile(200, 110f)
+        val cold = RouteEnergy.assign(p, listOf(WeatherPoint(45.0, 5.0, longArrayOf(0L), floatArrayOf(-5f), floatArrayOf(40f), floatArrayOf(90f))), listOf(0.0), 0L, null)
+        fun notes(o: PlanOptions, wx: SegmentWeather = cold, weather: Boolean = true) = PlanBuilder.build(LatLon(45.0, 5.0), dest, p, wx, fit,
+            ChargeCurve.OCEAN_DEFAULT, emptyList(), 90.0, o, hasWeather = weather, seasonalTempC = 3.0).notes.joinToString(" ")
+        val uk = PlanOptions(metric = false, fahrenheit = false)
+        assertTrue(notes(uk), "cold (-5 °C)" in notes(uk) && "mph" in notes(uk))
+        assertTrue("cold (23 °F)" in notes(PlanOptions(metric = false)))
+        assertTrue("cold (-5 °C)" in notes(PlanOptions(metric = true)))
+        val none = SegmentWeather.none(p.size)
+        assertTrue("typical 3 °C" in notes(uk, none, weather = false))
+        assertTrue("typical 37 °F" in notes(PlanOptions(), none, weather = false))
+    }
+
     @Test fun infeasibleSaysWhere() {
         val p = RouteTestData.profile(900, 110f)
         val r = PlanBuilder.build(LatLon(45.0, 5.0), dest, p, SegmentWeather.none(p.size), fit, ChargeCurve.OCEAN_DEFAULT,

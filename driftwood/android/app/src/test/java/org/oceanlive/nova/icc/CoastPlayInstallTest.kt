@@ -315,6 +315,13 @@ class CoastPlayInstallTest {
         assertTrue(!CoastPlayInstall.knownBuild(sha, "junk", 120, null, "com.coastplay:120"))
     }
 
+    /** Too little free space is no download that broke off: the next check says so again and may start at once. */
+    @Test fun aDownloadThatNeverStartedIsNoTry() {
+        val c = java.io.File("src/main/java/org/oceanlive/nova/icc/CoastPlayInstall.kt").readText().substringAfter("fun fetchFollowed(")
+        assertTrue(c.indexOf("not enough free space") in 1 until c.indexOf("putLong(followTriedPref"))
+        assertTrue(c.indexOf("putLong(followTriedPref") < c.indexOf("c.inputStream"))
+    }
+
     @Test fun fileShaIsTheContentsSha256() {
         val f = java.io.File.createTempFile("coast", ".apk")
         try {

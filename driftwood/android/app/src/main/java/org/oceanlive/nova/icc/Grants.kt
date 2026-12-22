@@ -344,7 +344,7 @@ object Grants {
                 guiding = org.oceanlive.nova.nav.NavSession.ui.value.guidance != null,
                 voiceOpen = org.oceanlive.nova.ui.VoiceUi.panel.value.open,
                 installing = org.oceanlive.nova.update.InstallCenter.jobs.value.isNotEmpty(),
-                audioPlaying = org.oceanlive.nova.bb.InApp.playing,
+                audioPlaying = org.oceanlive.nova.bb.InApp.active,
                 staying = CampingMode.active || DogMode.active,
             )
             if (ok) {

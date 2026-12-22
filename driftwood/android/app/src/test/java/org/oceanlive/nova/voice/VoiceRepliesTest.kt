@@ -52,7 +52,11 @@ class VoiceRepliesTest {
         assertTrue(VoiceReplies.chargersNotReady(ChargersState.Status.LOADING).contains("looking"))
         assertTrue(VoiceReplies.chargersNotReady(ChargersState.Status.NO_LOCATION).contains("where the car is"))
         assertTrue(VoiceReplies.noFastChargers().contains("no fast charger"))
-        assertFalse(VoiceReplies.noChargers().contains("fast"))
+        assertFalse(VoiceReplies.noChargers(onMap = true).contains("fast"))
+        assertTrue(VoiceReplies.noChargers(onMap = true).contains("charger map"))
+        // the Charge tab is hidden, so no map opened
+        assertFalse(VoiceReplies.noChargers(onMap = false).contains("map"))
+        assertTrue(VoiceReplies.noChargers(onMap = false).endsWith(VoiceReplies.tabHiddenName("Charge")))
     }
 
     @Test fun tabsAndApps() {

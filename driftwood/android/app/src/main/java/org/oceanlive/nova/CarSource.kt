@@ -12,7 +12,7 @@ import org.oceanlive.nova.obd.ObdStatus
 enum class Source {
     /** The Nova supervisor (CAN through the Nova link). Only on a box with Nova hardware. */
     NOVA,
-    /** Sample data, labelled "Demo car" (Demo.kt). */
+    /** Sample data, labelled "Demo car" (Demo.kt). On a head unit with the Car API the real gear is still read, for Reverse only. */
     DEMO,
     /** A Bluetooth OBD adapter in the car's OBD port, read-only (obd/Obd.kt). Only without Nova hardware. */
     OBD,
@@ -83,6 +83,8 @@ object CarSource {
         if (initialised) return
         initialised = true
         Obd.init(context)
+        // the owner's units for the first screens too (until read, they are only the country's)
+        runCatching { org.oceanlive.nova.cluster.ClusterConfig.load(context) }
         val p = Prefs(context)
         apply(context, resolve(Demo.hardwarePresent(context), p.source, p.demo, org.oceanlive.nova.icc.HeadUnit.available(),
             box = Platform.isBox(context), obdSaved = p.obdAddress != null), remember = false)
@@ -139,14 +141,15 @@ object CarSource {
     internal fun switchReaders(source: Source, r: Readers) {
         // Stop the old source before the new one writes to Hub.
         if (!source.readsObd) r.obdOff()
-        if (!source.readsHeadUnit) r.headUnitOff()
+        // (with the Demo car it stays on: only whether the car is in Reverse is used, CarFeed.reverseBehindDemo)
+        if (!source.readsHeadUnit && source != Source.DEMO) r.headUnitOff()
         r.combined(source == Source.HEAD_UNIT_OBD)
     }
 
     /** After the switch: starts the readers [source] uses (starting one that already runs only republishes it). */
     internal fun startReaders(source: Source, r: Readers) {
         if (source.readsObd) r.obdOn()
-        if (source.readsHeadUnit) r.headUnitOn()
+        if (source.readsHeadUnit || source == Source.DEMO) r.headUnitOn()
     }
 
     private fun apply(context: Context, source: Source, remember: Boolean) {

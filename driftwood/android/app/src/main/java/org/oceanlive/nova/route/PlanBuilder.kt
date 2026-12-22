@@ -11,6 +11,8 @@ data class PlanOptions(
     /** Plan for mean consumption + z sd. */
     val cautiousZ: Double = 0.5,
     val metric: Boolean = false,
+    /** The notes' temperatures: °F or °C (Units.fahrenheit; not simply the miles' countries: the UK reads °C). */
+    val fahrenheit: Boolean = !metric,
 )
 
 /**
@@ -98,11 +100,11 @@ object PlanBuilder {
         if (out.feasible) stops.filter { it.charger.powerUnknown }.forEach {
             notes.add("${it.charger.charger.name}: power not listed, planned at ${CorridorChargers.MAYBE_DC_KW.toInt()} kW.")
         }
-        RouteEnergy.weatherNote(profile, wx, opts.metric)?.let { notes.add(it) }
+        RouteEnergy.weatherNote(profile, wx, opts.metric, opts.fahrenheit)?.let { notes.add(it) }
         if (!profile.hasElevation) notes.add("No elevation data: hills are not counted.")
         if (!hasWeather) notes.add(seasonalTempC?.let { t ->
             "No weather forecast or outside temperature: planned for a typical " +
-                (if (opts.metric) "${Math.round(t)} °C" else "${Math.round(t * 9 / 5 + 32)} °F") + " for the season."
+                RouteEnergy.degrees(t, opts.fahrenheit) + " for the season."
         } ?: "No weather forecast: planned at the car's outside temperature.")
         if (fit.level == FitLevel.PRIOR) notes.add("Using typical Ocean consumption until Driftwood has logged a few of your trips.")
         notes.addAll(extraNotes)

@@ -220,7 +220,8 @@ object RoutePlanner : RoutePlannerApi {
 
         val metric = ClusterConfig.settings.value.units == Units.KM
         val reserve = maxOf(prefs.reservePct.toDouble(), reserveOverride ?: 0.0).coerceAtMost(90.0)
-        val opts = PlanOptions(reserve, prefs.stopMinPct.toDouble(), prefs.minChargerKw.toDouble(), prefs.cautiousZ.toDouble(), metric)
+        val opts = PlanOptions(reserve, prefs.stopMinPct.toDouble(), prefs.minChargerKw.toDouble(), prefs.cautiousZ.toDouble(), metric,
+            Units.fahrenheit(ClusterConfig.settings.value.units))
 
         // Trips well within range need no charger search: judged with the fitted model and the weather (cautious
         // consumption), not a fixed Wh/km, so a cold or windy trip that needs a stop still gets its chargers.
@@ -262,7 +263,8 @@ object RoutePlanner : RoutePlannerApi {
             val carC = Hub.signals.value[CarKeys.OUTSIDE_C]?.takeIf { it.isFinite() && it in -50.0..60.0 }
             val seasonal = if (carC == null) seasonalC(profile.start.lat) else null
             val metric = ClusterConfig.settings.value.units == Units.KM
-            val opts = PlanOptions(prefs.reservePct.toDouble(), prefs.stopMinPct.toDouble(), prefs.minChargerKw.toDouble(), prefs.cautiousZ.toDouble(), metric)
+            val opts = PlanOptions(prefs.reservePct.toDouble(), prefs.stopMinPct.toDouble(), prefs.minChargerKw.toDouble(), prefs.cautiousZ.toDouble(), metric,
+                Units.fahrenheit(ClusterConfig.settings.value.units))
             // the forecast and the charger search at the same time: a slow forecast must not starve the chargers
             val (wxGot, got) = kotlinx.coroutines.coroutineScope {
                 val w = async { WeatherAlong.fetch(app, profile, System.currentTimeMillis() / 1000, cache, prefs, carC ?: seasonal, dl) }

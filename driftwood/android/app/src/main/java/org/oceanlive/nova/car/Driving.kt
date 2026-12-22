@@ -19,6 +19,12 @@ object Driving {
     fun parked(v: Vehicle?, sampleGear: Boolean): Boolean = v != null && v.gear == Gear.P && !sampleGear
 
     /**
+     * Whether the car is in Reverse: its camera shows, and no window of Driftwood's may lie over it. With Demo on, [v] is
+     * the Demo car's (always P), so the real gear is asked as well (CarFeed.reverseBehindDemo).
+     */
+    fun reversing(v: Vehicle?): Boolean = v?.gear == Gear.R || org.oceanlive.nova.CarFeed.reverseBehindDemo()
+
+    /**
      * Pure: whether the car is known to be driving, for installs (Android's Install screen, which the car's driving
      * lock covers outside Park): a known gear other than P is read (D, R, N), or a speed above 0. An unknown gear
      * (null, or no reading: UNKNOWN) with the speed 0 or unknown isn't: this ICC may never read P, so a missing

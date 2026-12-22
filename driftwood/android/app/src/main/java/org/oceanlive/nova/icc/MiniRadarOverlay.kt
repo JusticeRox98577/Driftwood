@@ -208,7 +208,7 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
         // drive overlay (an accessibility window above this one: it would draw and poll unseen all drive long) or in
         // Reverse (the camera shows)
         val hide = org.oceanlive.nova.update.NovaFront.activityResumed || DriveOverlay.showing ||
-            org.oceanlive.nova.Hub.state.value.vehicle?.gear == org.oceanlive.nova.link.Gear.R
+            org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)
         if (hide != hiddenNow) {
             hiddenNow = hide
             visibility = if (hide) INVISIBLE else VISIBLE

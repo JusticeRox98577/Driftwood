@@ -109,9 +109,12 @@ object AbrpLink {
         val mine = generation.incrementAndGet()
         fun live() = running && generation.get() == mine
         worker = thread(name = "abrp", isDaemon = true) {
-            org.oceanlive.nova.nav.LiveMap.hold(app, "abrp", true)
+            // every location fix only while the position is really sent (the owner's switch may change meanwhile)
+            var held = false
+            fun hold(on: Boolean) { if (on != held) { held = on; org.oceanlive.nova.nav.LiveMap.hold(app, "abrp", on) } }
             try { while (live() && enabled(app)) {
                 val token = token(app); val key = apiKey(app)
+                hold(position(app) && token.isNotEmpty() && key.isNotEmpty())
                 val driving = (Hub.state.value.vehicle?.speedCentiKmh ?: 0) > 100
                 if (token.isEmpty() || key.isEmpty()) status = "Needs your ABRP token and Driftwood's Iternio API key"
                 else runCatching {
@@ -135,7 +138,7 @@ object AbrpLink {
                         ?: "Sending: ${rec.optDouble("soc").toInt()}% at ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())}"
                 }.onFailure { status = "Can't reach ABRP: ${it.message}" }
                 try { Thread.sleep(if (driving) 10_000 else 60_000) } catch (_: InterruptedException) { break }
-            } } finally { org.oceanlive.nova.nav.LiveMap.hold(app, "abrp", false) }
+            } } finally { hold(false) }
             // only the current sender clears the flag (an old one ending must not let a third one start)
             if (generation.get() == mine) running = false
         }

@@ -87,8 +87,10 @@ object RouteEnergy {
     /** Segment boundaries in km (size n + 1). */
     fun boundariesKm(p: RouteProfile): DoubleArray = DoubleArray(p.size + 1) { if (it < p.size) p.startKm[it] else p.totalKm }
 
+    fun degrees(c: Double, fahrenheit: Boolean): String = if (fahrenheit) "${Math.round(c * 9 / 5 + 32)} °F" else "${Math.round(c)} °C"
+
     /** One line about the weather on the way, when it matters (cold, heat, a strong head or tail wind). */
-    fun weatherNote(p: RouteProfile, wx: SegmentWeather, metric: Boolean): String? {
+    fun weatherNote(p: RouteProfile, wx: SegmentWeather, metric: Boolean, fahrenheit: Boolean = !metric): String? {
         var tSum = 0.0; var tKm = 0.0; var hSum = 0.0; var km = 0.0
         for (i in 0 until p.size) {
             val l = p.lenKm[i].toDouble()
@@ -98,8 +100,8 @@ object RouteEnergy {
         val parts = ArrayList<String>()
         if (tKm > 0) {
             val t = tSum / tKm
-            if (t < 5) parts.add("cold (" + (if (metric) "${Math.round(t)} °C" else "${Math.round(t * 9 / 5 + 32)} °F") + ")")
-            else if (t > 30) parts.add("hot (" + (if (metric) "${Math.round(t)} °C" else "${Math.round(t * 9 / 5 + 32)} °F") + ")")
+            if (t < 5) parts.add("cold (" + degrees(t, fahrenheit) + ")")
+            else if (t > 30) parts.add("hot (" + degrees(t, fahrenheit) + ")")
         }
         if (km > 0) {
             val h = hSum / km

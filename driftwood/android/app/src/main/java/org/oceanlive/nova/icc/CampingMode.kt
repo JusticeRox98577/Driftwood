@@ -596,7 +596,7 @@ object CampingMode {
         runCatching { org.oceanlive.nova.voice.VoiceTts.quiet = on }
         if (on) {
             runCatching { org.oceanlive.nova.voice.VoiceTts.stop() }
-            main.post { runCatching { org.oceanlive.nova.bb.InApp.let { if (it.playing) it.toggle() } } }
+            main.post { runCatching { org.oceanlive.nova.bb.InApp.silence() } }     // also a station that is reconnecting
         }
     }
 

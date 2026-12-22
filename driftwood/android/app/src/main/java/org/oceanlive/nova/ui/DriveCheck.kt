@@ -135,6 +135,7 @@ object DriveCheck {
 
 /** How many of the Drive log's last lines the page lists (the report has all it keeps: DriveLog.MAX). */
 private const val SHOWN_LINES = 40
+
 @Composable
 fun DriveCheckPage(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -155,8 +156,7 @@ fun DriveCheckPage(onBack: () -> Unit) {
         OutlinedButton(onClick = onBack, modifier = Modifier.padding(top = 12.dp)) { Text("‹  Back to settings") }
         Text("Drive check", fontSize = 26.sp, modifier = Modifier.padding(top = 12.dp))
         Text("What Driftwood needs to stay on screen when you leave Park. Drive once, come back here and send the report if " +
-            "something doesn't work. The report holds the checks and up to ${DriveLog.MAX} of the last screen changes (the newest $SHOWN_LINES are " +
-            "shown below), with the apps' names, times, gear and speed. No location, VIN or account.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            "something doesn't work.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
         items.forEach { i ->
             Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 Text(DriveCheck.mark(i.ok), fontSize = 20.sp, color = if (i.ok == false) NovaColors.Warn else NovaColors.Cyan,
@@ -178,8 +178,8 @@ fun DriveCheckPage(onBack: () -> Unit) {
                 scope.launch { sent = withContext(Dispatchers.IO) { CarProbe.upload(DriveCheck.report(context, adb)) } }
             }) { Text("Send report") }
         }
-        Text("Send report sends this to Ocean Live: the checks above, the last ${DriveLog.MAX} lines of the recent screen changes " +
-            "(the newest $SHOWN_LINES are below) with the names of the apps that were opened, the times, the gear and any remote " +
+        Text("Send report sends this to Ocean Live: the checks above, up to ${DriveLog.MAX} lines of the recent screen changes " +
+            "(the newest $SHOWN_LINES are below) with the names of the apps that were opened, the times, the gear, the speed and any remote " +
             "diagnostics commands, and the Driftwood and Android versions and screen model. No VIN, location or account data.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
         if (sent.isNotEmpty()) Text(if (sent.startsWith("Uploaded")) "$sent  (give this ID to Ocean Live)" else sent, fontSize = NovaType.Body, modifier = Modifier.padding(top = 8.dp))

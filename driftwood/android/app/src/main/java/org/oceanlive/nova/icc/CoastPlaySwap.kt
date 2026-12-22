@@ -220,7 +220,7 @@ object CoastPlaySwap {
         if (pkg !in PACKAGES || !genuine(pm, pkg)) return false
         val v = org.oceanlive.nova.Hub.state.value.vehicle
         val r = route(pkg, BackButtonService.isRunning(), canDrive(pm, pkg),
-            org.oceanlive.nova.car.Driving.parked(v), v?.gear == org.oceanlive.nova.link.Gear.R)
+            org.oceanlive.nova.car.Driving.parked(v), org.oceanlive.nova.car.Driving.reversing(v))
         if (r == Route.SWAP && BackButtonService.openCoastPlay(pkg)) return true
         // on the main screen (display 0), named: this also runs from the climate display strip's page 2
         pm.getLaunchIntentForPackage(pkg)?.let { org.oceanlive.nova.ui.startOnMainDisplay(context, it) }

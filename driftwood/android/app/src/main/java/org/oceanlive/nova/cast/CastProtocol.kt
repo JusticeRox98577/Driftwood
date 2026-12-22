@@ -15,9 +15,12 @@ class ShowQuestion {
     private val blocked = HashSet<String>()
     private var asking: String? = null
 
-    /** [ip] has connected. The same address connecting again while it is asked about takes the question over. */
-    @Synchronized fun arrived(ip: String): Answer {
-        if (ip in allowed) return Answer.YES
+    /**
+     * [ip] has connected. The same address connecting again while it is asked about takes the question over. [free]: it
+     * takes the screen from nobody; an allowed one that would is asked about again, by the same rule.
+     */
+    @Synchronized fun arrived(ip: String, free: Boolean = true): Answer {
+        if (ip in allowed && free) return Answer.YES
         if (ip.isEmpty() || ip in blocked || (asking != null && asking != ip)) return Answer.NO
         asking = ip
         return Answer.ASK

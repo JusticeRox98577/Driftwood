@@ -68,6 +68,22 @@ class CastProtocolTest {
         assertEquals(ShowQuestion.Answer.YES, q.arrived("192.168.1.20"))
     }
 
+    @Test fun aSecondCarsQuestionIsNotPushedAwayEither() {
+        val q = ShowQuestion()
+        for (car in listOf("192.168.1.20", "192.168.1.30")) { q.arrived(car); q.answered(car, true) }
+        // both allowed and one is shown: the other is asked about, and while it is, a third device isn't
+        assertEquals(ShowQuestion.Answer.ASK, q.arrived("192.168.1.30", free = false))
+        assertEquals(ShowQuestion.Answer.NO, q.arrived("192.168.1.66"))
+        q.answered("192.168.1.30", null)                                     // no answer: still an allowed one
+        assertEquals(ShowQuestion.Answer.YES, q.arrived("192.168.1.30"))
+        // the other way round: the third device's question stays until it is answered, and then the next may ask
+        assertEquals(ShowQuestion.Answer.ASK, q.arrived("192.168.1.66"))
+        assertEquals(ShowQuestion.Answer.NO, q.arrived("192.168.1.30", free = false))
+        assertEquals(ShowQuestion.Answer.YES, q.arrived("192.168.1.20"))     // the one being shown comes back at once
+        q.answered("192.168.1.66", false)
+        assertEquals(ShowQuestion.Answer.ASK, q.arrived("192.168.1.30", free = false))
+    }
+
     @Test fun triesTheBoxAgainLessOften() {
         assertEquals(2_000L, BoxViewActivity.retryMs(0)); assertEquals(4_000L, BoxViewActivity.retryMs(1))
         assertEquals(15_000L, BoxViewActivity.retryMs(3)); assertEquals(15_000L, BoxViewActivity.retryMs(99))

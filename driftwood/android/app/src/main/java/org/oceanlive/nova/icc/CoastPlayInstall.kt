@@ -537,11 +537,11 @@ object CoastPlayInstall {
         }
         // one file per build at the link, so a newer download never replaces one an install is reading
         val file = File(dir, "${rel.target}-follow-${Integer.toHexString(key.hashCode())}.apk")
-        p.edit().putLong(followTriedPref(rel.target), now).apply()       // before it starts: a try that fails counts
         val c = open(rel.url, "GET")
         if (c.contentLengthLong > FOLLOW_MAX) { c.disconnect(); error("the download is too big") }
         val length = c.contentLengthLong                    // -1 when the host doesn't say: the bar has no end
         if (length > 0 && !org.oceanlive.nova.update.downloadFits(dir.usableSpace, length)) { c.disconnect(); error("not enough free space in the car") }
+        p.edit().putLong(followTriedPref(rel.target), now).apply()       // it starts now: a download that breaks off counts
         val card = job?.invoke()?.also { it.downloading(0, length) }
         val tmp = File(file.path + ".part")
         conn(c)

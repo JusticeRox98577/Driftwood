@@ -23,6 +23,21 @@ class DrivingUpdaterTest {
         assertFalse(Driving.mayOpen("com.fisker.other", moving, updaterAllowed = true))
     }
 
+    /** Every window over the camera asks [Driving.reversing], which also knows the real Reverse behind the Demo car. */
+    @Test fun windowsAskOnePlaceForReverse() {
+        val r = org.oceanlive.nova.link.Vehicle(Gear.R, 200, true)
+        assertTrue(Driving.reversing(r))
+        for (g in listOf(Gear.P, Gear.N, Gear.D, Gear.UNKNOWN)) assertFalse(Driving.reversing(r.copy(gear = g)))
+        assertFalse(Driving.reversing(null))
+        val src = java.io.File("src/main/java/org/oceanlive/nova")
+        for (f in listOf("icc/BackButtonService.kt", "icc/CoastPlaySwap.kt", "icc/QuickStrip.kt", "icc/MiniRadarOverlay.kt",
+                "ui/VoiceOverlay.kt", "voice/VoiceActions.kt")) {
+            val c = src.resolve(f).readText()
+            assertTrue(f, "Driving.reversing(" in c)
+            assertFalse(f, Regex("""\bGear\.R\b""").containsMatchIn(c))
+        }
+    }
+
     @Test fun theDemoCarsParkIsNoPark() {
         val p = org.oceanlive.nova.link.Vehicle(org.oceanlive.nova.link.Gear.P, 0, true)
         assertTrue(Driving.parked(p, sampleGear = false))

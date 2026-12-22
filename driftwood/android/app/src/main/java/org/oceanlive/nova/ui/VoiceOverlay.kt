@@ -312,7 +312,7 @@ object VoiceUi {
     private var work: Job? = null
     private var micAsked = false
 
-    private fun inReverse() = org.oceanlive.nova.Hub.state.value.vehicle?.gear == org.oceanlive.nova.link.Gear.R
+    private fun inReverse() = org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)
 
     /** Starts following the engine (idempotent): the panel then also opens when listening starts from elsewhere. */
     fun watch(context: Context) {
@@ -323,7 +323,7 @@ object VoiceUi {
         // Reverse: the camera comes first, the panel closes at once
         gearWatch = scope.launch {
             org.oceanlive.nova.Hub.state.collect { st ->
-                if (st.vehicle?.gear == org.oceanlive.nova.link.Gear.R && _panel.value.open) close()
+                if (org.oceanlive.nova.car.Driving.reversing(st.vehicle) && _panel.value.open) close()
             }
         }
         // the app list for the grammar, read once ahead, so the mic opens quickly on the first tap

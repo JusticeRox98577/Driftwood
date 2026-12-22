@@ -157,9 +157,9 @@ class CastService : Service() {
             // One that drops at once, or sends nothing useful, must not take the others (or Driftwood) down.
             runCatching {
                 val from = s.inetAddress.hostAddress.orEmpty()
-                when (mayShow.arrived(from)) {
-                    // one allowed before, while another is shown: asked again, or the two would throw each other out
-                    ShowQuestion.Answer.YES -> if (synchronized(lock) { mayTakeOver(client != null, client?.from, from) }) admit(s) else ask(s)
+                // one allowed before, while another is shown: asked again, or the two would throw each other out
+                when (mayShow.arrived(from, free = synchronized(lock) { mayTakeOver(client != null, client?.from, from) })) {
+                    ShowQuestion.Answer.YES -> admit(s)
                     ShowQuestion.Answer.NO -> s.close()
                     ShowQuestion.Answer.ASK -> ask(s)
                 }

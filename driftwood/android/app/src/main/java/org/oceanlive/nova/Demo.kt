@@ -21,7 +21,8 @@ import kotlin.math.sin
  *
  * Demo data only ever goes to the screens (Hub). The link service keeps its real state for everything
  * that acts (updates, flashing, power), and its car data is ignored while demo mode is on. The Demo car's
- * gear never opens what waits for Park ([gearIsSample]): the real car may be moving.
+ * gear never opens what waits for Park ([gearIsSample]): the real car may be moving. On the car's own head unit the
+ * real gear is still read, so that nothing of Driftwood's covers the camera in Reverse (car/Driving.reversing).
  */
 object Demo {
     private val _on = MutableStateFlow(false)

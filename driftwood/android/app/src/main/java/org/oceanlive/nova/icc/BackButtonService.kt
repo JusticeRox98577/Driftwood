@@ -836,7 +836,7 @@ class BackButtonService : AccessibilityService() {
         }
     }
 
-    private fun reversing() = org.oceanlive.nova.Hub.state.value.vehicle?.gear == org.oceanlive.nova.link.Gear.R
+    private fun reversing() = org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)
 
     /** The CoastPlay update notice, above Nova's window and the lock (an accessibility overlay; a toast would be under). */
     private fun showCoastNotice(): Boolean {
@@ -957,7 +957,7 @@ class BackButtonService : AccessibilityService() {
             // KNOWN drive state counts as driving: an unknown gear (this ICC often can't read P) used to float Nova's
             // window here, which then stayed over the next app the owner opened in Park.
             else when (DriveOverlay.fiskerHomeReaction(drivingKnown(), floating(), DriveOverlay.replacesHome(this), lastPkg == packageName,
-                    org.oceanlive.nova.Hub.state.value.vehicle?.gear == org.oceanlive.nova.link.Gear.R)) {
+                    reversing())) {
                 DriveOverlay.HomeReaction.OVERLAY -> showOverlay()   // driving, or always on top: nothing switches
                 // From Nova, this is the strip's Home button: holding it rotates the screen in Fisker's app, so wait
                 // for that; at car start (nothing in front yet) Nova takes over at once
@@ -1043,7 +1043,7 @@ class BackButtonService : AccessibilityService() {
     private var rotationWatch: Runnable = Runnable {}
 
     private fun showOverlay() {
-        if (org.oceanlive.nova.Hub.state.value.vehicle?.gear == org.oceanlive.nova.link.Gear.R) {
+        if (reversing()) {
             // the camera must show: never over it, whoever asks; back once out of Reverse (alwaysWatch)
             if (!reversedAway) DriveLog.add("-> Drive overlay: not up (Reverse, the camera shows)")
             reversedAway = true
@@ -1123,7 +1123,7 @@ class BackButtonService : AccessibilityService() {
         override fun run() {
             if (destroyed) return
             val v = org.oceanlive.nova.Hub.state.value.vehicle
-            val reverse = v?.gear == org.oceanlive.nova.link.Gear.R
+            val reverse = org.oceanlive.nova.car.Driving.reversing(v)
             val parkedNow = org.oceanlive.nova.car.Driving.parked(v)
             if (parkedNow) lastParkedAt = android.os.SystemClock.elapsedRealtime()
             if (alwaysPaused && pausedParked && !parkedNow && v != null) { alwaysPaused = false; pausedParked = false }   // left Park: floating again
@@ -1283,9 +1283,10 @@ class BackButtonService : AccessibilityService() {
         main.removeCallbacks(addAgain)
         if (destroyed) return
         val wm = getSystemService(WindowManager::class.java) ?: return
-        var failed: Throwable? = null
-        for (v in buttons + listOfNotNull(noticeView)) if (v.parent == null) runCatching { wm.addView(v, v.layoutParams) }.onFailure { failed = it }
-        CampingWindows.again()                                    // above the buttons, also when one was only put back by a later try
+        var failed: Throwable? = null; var added = false
+        for (v in buttons + listOfNotNull(noticeView)) if (v.parent == null) runCatching { wm.addView(v, v.layoutParams) }.onSuccess { added = true }.onFailure { failed = it }
+        // above the buttons, also when one was only put back by a later try; a try that adds nothing leaves them (they'd flicker)
+        if (added || raiseTries == 0) CampingWindows.again()
         val e = failed ?: run { if (raiseTries > 0) DriveLog.add("floating buttons: back up"); return }
         if (raiseTries == 0) DriveLog.add("floating buttons: couldn't be put back (${e.javaClass.simpleName}), trying again")
         if (raiseTries++ < RAISE_TRIES) main.postDelayed(addAgain, 1_000) else DriveLog.add("floating buttons: gave up putting them back")

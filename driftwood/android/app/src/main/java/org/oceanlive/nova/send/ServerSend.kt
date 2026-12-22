@@ -169,7 +169,8 @@ object ServerSend {
                 429 -> error("Too many links this hour. Try again later, or use the car's Wi-Fi.")
                 else -> error("The server answered ${c.responseCode}.")
             }
-        }    }
+        }
+    }
 
     /**
      * Takes back a link that a new one replaced, so nobody who saw the old code can still send with it. Best effort (it

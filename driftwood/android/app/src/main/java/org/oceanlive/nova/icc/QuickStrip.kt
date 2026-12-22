@@ -120,7 +120,7 @@ object QuickStrip {
         // Reverse: the sheet and the strip go the moment R is engaged, not at the next tick (the camera must show)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { sc ->
             sc.launch {
-                org.oceanlive.nova.Hub.state.map { it.vehicle?.gear == org.oceanlive.nova.link.Gear.R }.distinctUntilChanged().collect { r ->
+                org.oceanlive.nova.Hub.state.map { org.oceanlive.nova.car.Driving.reversing(it.vehicle) }.distinctUntilChanged().collect { r ->
                     if (r) { hideSheet(); removeStrip() }
                 }
             }
@@ -163,8 +163,7 @@ object QuickStrip {
     private val tick = object : Runnable {
         override fun run() {
             val s = service ?: return
-            val gear = org.oceanlive.nova.Hub.state.value.vehicle?.gear
-            val reverse = gear == org.oceanlive.nova.link.Gear.R
+            val reverse = org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)
             // the camera must show: never over it
             if (reverse && sheet != null) hideSheet()
             val gestures = canGesture(s)
