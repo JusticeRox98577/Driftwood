@@ -11,6 +11,8 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
+import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.location.LocationManagerCompat
@@ -19,6 +21,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.justicemw.oceanlive.OceanService
 import com.justicemw.oceanlive.OceanWidget
+import com.justicemw.oceanlive.WatchAlarm
 import com.justicemw.oceanlive.WatchLink
 import com.justicemw.oceanlive.bluetoothPermissions
 import com.justicemw.oceanlive.obd.Did
@@ -43,11 +46,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -113,7 +118,15 @@ data class FaultScan(
     val error: String? = null,
     /** New and cleared codes compared with the scan before this one. */
     val diff: ScanDiff = ScanDiff(),
-)
+) {
+    /**
+     * The modules worth asking for their versions: those that answered the bus in this scan (a refusal
+     * or an unreadable list counts), or every module when there was no finished scan or none answered.
+     */
+    val modulesHeard: List<Ecu> get() =
+        (if (finishedAt == null) emptyList() else Ecus.scanList.filter { (modules[it.code] ?: "no answer") != "no answer" })
+            .ifEmpty { Ecus.scanList }
+}
 
 data class VersionRun(
     val running: Boolean = false,
@@ -166,18 +179,29 @@ object Car {
     private val tracker = Tracker()
     /** Odometer and power readings from this connection, checked before clearing codes or restarting a module. */
     private val evidence = ChangeEvidence()
-    private var lastAbrp = 0L
+    private val abrpPacer = AbrpPacer()
     private var lastWidget = 0L
     private var parkedMark: ParkedMark? = null
     private var lastMarkSave = 0L
     private val idleTimer = IdleTimer()
-    private var reconnects = 0
+    private val reconnects = ReconnectBudget()
+    /**
+     * Nothing read yet since the user connected or the car woke up. Values from before may be hours old
+     * or another car's, so they don't carry over; a reconnect after a short drop keeps them.
+     */
+    private var newSession = true
+    /** Commands in a row the adapter gave no reply to at all, not even "NO DATA". */
+    private var silentCommands = 0
     /** An app screen is showing (any activity started). */
     private var inForeground = false
     /** An Android Auto screen is connected. */
     private var carScreen = false
     /** The user tapped Disconnect; don't auto-connect again until they connect by hand. */
     private var userStopped = false
+
+    /** One lane for the history and fault scan files, so saves never overlap or finish out of order. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val historyIo = Dispatchers.IO.limitedParallelism(1)
 
     // 12V history and watching the 12V while the car sleeps.
     private val v12Recorder = V12Recorder()
@@ -271,6 +295,8 @@ object Car {
 
             override fun onStop(owner: LifecycleOwner) {
                 inForeground = false
+                // Nobody is looking at the list, and searching uses a lot of battery.
+                if (_state.value.status == Status.Scanning) endSearch()
             }
         })
     }
@@ -292,6 +318,7 @@ object Car {
         val s = _settings.value
         val status = _state.value.status
         if (!s.autoStart || s.adapterAddress == null || userStopped || (status != Status.Idle && status != Status.Error)) return
+        if (!transport.bluetoothOn) return
         val granted = bluetoothPermissions().filter { it != Manifest.permission.POST_NOTIFICATIONS }
             .all { ContextCompat.checkSelfPermission(app, it) == PackageManager.PERMISSION_GRANTED }
         if (granted) connectSaved()
@@ -352,10 +379,23 @@ object Car {
                 }
             },
         )
+        job = scope.launch {
+            delay(SCAN_MS)
+            endSearch()
+        }
+    }
+
+    /** The search ran long enough, or the app was left: stops it and says so. */
+    private fun endSearch() {
+        stopJob()
+        if (_state.value.status != Status.Scanning) return
+        // As with Location off: the next app open shouldn't connect instead of searching.
+        userStopped = true
+        _state.update { it.copy(status = Status.Error, message = app.getString(R.string.scan_ended)) }
     }
 
     fun cancelScan() {
-        transport.stopScan()
+        stopJob()
         _state.update { it.copy(status = Status.Idle) }
     }
 
@@ -386,14 +426,23 @@ object Car {
 
     private fun startSession(address: String, name: String, saved: Boolean) {
         stopJob()
+        endSessions()
         wantConnected = true
         userStopped = false
-        reconnects = 0
+        newSession = true
+        reconnects.reset()
+        abrpPacer.reset()
         idleTimer.reset()
-        evidence.reset()
         // Watch mode may still hold the adapter; a different adapter needs a fresh link.
         if (address != _settings.value.adapterAddress) transport.disconnect()
         updateSettings { it.copy(adapterAddress = address, adapterName = name) }
+        if (!transport.bluetoothOn) {
+            // Checked before the service starts: there is nothing for it to do.
+            wantConnected = false
+            _state.update { it.copy(status = Status.Error, message = app.getString(R.string.elm_no_bluetooth), resting = false, adapterName = name, movedAdapter = null) }
+            OceanService.stop(app)
+            return
+        }
         _state.update { it.copy(status = Status.Connecting, message = null, resting = false, adapterName = name, movedAdapter = null) }
         OceanService.start(app)
         job = scope.launch { runSession(address, firstAttempt = true, savedAdapter = saved) }
@@ -413,7 +462,7 @@ object Car {
     fun forgetAdapter() {
         disconnect()
         updateSettings { it.copy(adapterAddress = null, adapterName = null) }
-        _state.update { it.copy(adapterName = null) }
+        _state.update { it.copy(adapterName = null, vin = null) }
     }
 
     private fun stopJob() {
@@ -438,39 +487,62 @@ object Car {
                 bus.withLock {
                     transport.initialize()
                     selectedEcu = null
+                    silentCommands = 0
                 }
                 // A new connection: clearing or restarting waits for fresh readings from this one.
                 evidence.reset()
                 v12Recorder.startSession()
-                alerts.resetHealth()
+                if (newSession) {
+                    alerts.resetHealth()
+                    // The adapter may be in another car now.
+                    _state.update { it.copy(vin = null) }
+                } else if (PollPolicy.gapTooLong(_state.value.lastUpdate, System.currentTimeMillis())) {
+                    endSessions()
+                }
                 first = false
                 _state.update { it.copy(status = Status.Live, message = null) }
-                if (_state.value.vin == null) readVin()
+                readVin()
                 poll()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException && e !is TimeoutCancellationException) throw e
                 if (!wantConnected) return
-                if (e is StopReading && V12Watch.shouldWatch(_settings.value.watch12v, userStopped)) {
+                // The adapter dropped while the car was answering: a few short tries, then give up.
+                val dropped = !first && e !is StopReading
+                val wait = if (dropped) reconnects.next() else null
+                val gaveUp = dropped && wait == null
+                if ((e is StopReading || gaveUp) && V12Watch.shouldWatch(_settings.value.watch12v, userStopped)) {
                     // Stop talking to the car and only ask the adapter for the 12V now and then.
+                    if (gaveUp) transport.disconnect()
                     endSessions()
-                    if (!watch12v(address)) {
+                    if (!watch12v(address, carAwake = gaveUp)) {
                         if (wantConnected) {
                             transport.disconnect()
-                            rest(e.message ?: app.getString(SleepPolicy.ASLEEP_MESSAGE))
+                            rest((e as? StopReading)?.message ?: app.getString(SleepPolicy.ASLEEP_MESSAGE))
                         }
                         return
                     }
                     // The car woke up by itself: read it again as normal.
                     first = false
-                    reconnects = 0
+                    newSession = true
+                    reconnects.reset()
                     idleTimer.reset()
                     _state.update {
                         it.copy(status = Status.Connecting, message = app.getString(R.string.msg_car_woke), watchedAt = null, watchUnreachable = false, nextCheckAt = null)
                     }
                     continue
                 }
-                // Release the adapter straight away. endSessions saves the parked-drain mark too.
+                // Release the adapter straight away.
                 transport.disconnect()
+                if (wait != null) {
+                    // Back in a moment: the drive or charge stays open, so a short drop doesn't split it.
+                    evidence.reset()
+                    saveParkedMark()
+                    _state.update { it.copy(status = Status.Reconnecting, message = e.message) }
+                    refreshWidget(force = true)
+                    delay(wait)
+                    continue
+                }
+                // endSessions saves the parked-drain mark too.
                 endSessions()
                 if (e is StopReading) {
                     rest(e.message ?: app.getString(SleepPolicy.ASLEEP_MESSAGE))
@@ -487,18 +559,11 @@ object Car {
                     if (failure == ConnectFailure.Unreachable && savedAdapter) lookForMovedAdapter(address)
                     return
                 }
-                // The adapter dropped while the car was answering: a few short tries, then give up.
-                val wait = SleepPolicy.reconnectDelay(++reconnects)
-                if (wait == null) {
-                    wantConnected = false
-                    _state.update { it.copy(status = Status.Error, message = app.getString(SleepPolicy.GAVE_UP_MESSAGE), abrpStatus = null) }
-                    OceanService.stop(app)
-                    refreshWidget(force = true)
-                    return
-                }
-                _state.update { it.copy(status = Status.Reconnecting, message = e.message) }
+                wantConnected = false
+                _state.update { it.copy(status = Status.Error, message = app.getString(SleepPolicy.GAVE_UP_MESSAGE), abrpStatus = null) }
+                OceanService.stop(app)
                 refreshWidget(force = true)
-                delay(wait)
+                return
             }
         }
     }
@@ -545,6 +610,9 @@ object Car {
     /** Thrown from the poll loop to end the session without reconnecting. */
     private class StopReading(message: String) : Exception(message)
 
+    /** The adapter stopped answering with its link still open: a reconnect, unlike [StopReading], often brings it back. */
+    private class AdapterSilent(message: String) : Exception(message)
+
     private fun onLost(reason: String) {
         evidence.reset()
         if (!wantConnected) return
@@ -555,21 +623,39 @@ object Car {
 
     // ── Polling ─────────────────────────────────────────────────
 
-    private suspend fun query(command: String, timeoutMs: Long = 4_000): String? = try {
-        transport.send(command, timeoutMs)
-    } catch (_: TimeoutCancellationException) {
-        null
+    private suspend fun query(command: String, timeoutMs: Long = 4_000): String? {
+        // A line break would end the command and start another one.
+        require(command.none { it.isISOControl() }) { "Not one command" }
+        return try {
+            transport.send(command, timeoutMs).also { silentCommands = 0 }
+        } catch (_: TimeoutCancellationException) {
+            silentCommands++
+            null
+        }
     }
 
-    private suspend fun selectEcu(ecu: Ecu) {
-        if (selectedEcu == ecu) return
-        query("ATSH${ecu.request}")
-        query("ATCRA${ecu.response}")
+    /**
+     * Throws [AdapterSilent] when the adapter itself has hung: a few commands in a row without any reply, and
+     * none to ATI either (adapter-local, nothing goes to the car). A sleeping car still gets "NO DATA" from it.
+     */
+    private suspend fun checkAdapter() {
+        if (PollPolicy.adapterSilent(silentCommands) && query("ATI") == null) throw AdapterSilent(app.getString(R.string.connect_no_answer))
+    }
+
+    /**
+     * Points the adapter at [ecu]. False when it didn't confirm that: nothing may be sent then,
+     * as it could reach the module that was addressed before.
+     */
+    private suspend fun selectEcu(ecu: Ecu): Boolean {
+        if (selectedEcu == ecu) return true
+        selectedEcu = null
+        if (!Elm.accepted(query("ATSH${ecu.request}")) || !Elm.accepted(query("ATCRA${ecu.response}"))) return false
         selectedEcu = ecu
+        return true
     }
 
     private suspend fun read(did: Did): Pair<Boolean, Double?> {
-        selectEcu(did.ecu)
+        if (!selectEcu(did.ecu)) return false to null
         val reply = query(did.command) ?: return false to null
         // The adapter itself says "NO DATA" when the car is asleep; that isn't the car answering.
         return Elm.carAnswered(reply) to Elm.read(reply, did)
@@ -578,6 +664,8 @@ object Car {
     private suspend fun poll() {
         var misses = 0
         var cycle = 0
+        val slowValues = SlowValues()
+        var last = if (newSession) Snapshot() else _state.value.snapshot
         while (scope.isActive && wantConnected) {
             var answered = false
             var fresh12v = false
@@ -586,13 +674,14 @@ object Car {
             var odoAt = 0L
             var packVAt = 0L
             var packAAt = 0L
-            var snap = _state.value.snapshot
+            var snap = last
             val flip = _settings.value.flipCurrent
             bus.withLock {
                 val dids = if (cycle % 5 == 0) Pids.fast + (Pids.slow - Pids.aux12v) + Pids.odometer else Pids.fast
                 for (did in dids) {
                     val (got, value) = read(did)
                     val readAt = System.currentTimeMillis()
+                    checkAdapter()
                     if (got) answered = true
                     if (did == Pids.packV) packVAt = readAt
                     if (did == Pids.packA) packAAt = readAt
@@ -601,8 +690,9 @@ object Car {
                         freshOdo = value
                         odoAt = readAt
                     }
-                    // Keep slow values between their reads; fast ones go blank if the car stops answering.
-                    if (v != null || did in Pids.fast) snap = snap.withValue(did.key, v)
+                    // Keep slow values between their reads, but not for long; fast ones go blank if the car stops answering.
+                    val blank = did in Pids.fast || slowValues.expired(did.key, v != null)
+                    if (v != null || blank) snap = snap.withValue(did.key, v)
                 }
                 if (cycle % 5 == 0) {
                     // 12V: the BMS's own reading of the 12V terminal, else the adapter's supply voltage (OBD pin 16).
@@ -621,6 +711,7 @@ object Car {
 
             if (answered) {
                 misses = 0
+                last = snap
                 // Only readings taken in this cycle count as evidence (pack values go blank when not answered).
                 // Power is as old as the older of its two readings.
                 snap.powerKw?.let { evidence.power(it, minOf(packVAt, packAAt)) }
@@ -641,7 +732,8 @@ object Car {
     }
 
     private fun onReading(snap: Snapshot) {
-        reconnects = 0
+        newSession = false
+        reconnects.onReading(snap.time)
         val finished = tracker.update(snap)
         trackParked(snap)
         _state.update {
@@ -650,7 +742,7 @@ object Car {
                 currentCharge = tracker.currentCharge, currentDrive = tracker.currentDrive,
             )
         }
-        finished.forEach { addHistory(it) }
+        finished.forEach { addHistory(it, stopped = true) }
         val settings = _settings.value
         alerts.check(snap, tracker.mode, settings)
         maybeSendAbrp(snap, settings)
@@ -670,10 +762,20 @@ object Car {
             // Keeps the file to 90 days while the app stays running for a long time.
             val kept = V12Log.trim(all, time)
             _v12.value = kept
-            scope.launch(v12Io) { v12Store.save(kept) }
+            saveV12(kept)
         } else {
             _v12.value = all
             scope.launch(v12Io) { v12Store.append(sample) }
+        }
+    }
+
+    private fun saveV12(samples: List<V12Sample>) {
+        scope.launch(v12Io) {
+            try {
+                v12Store.save(samples)
+            } catch (e: Exception) {
+                Log.w(TAG, "12V readings not saved", e) // storage full: never worth ending the drive over
+            }
         }
     }
 
@@ -689,13 +791,14 @@ object Car {
      *
      * Returns true when the car woke up by itself (13.0 V or more twice in a row) and full
      * reading may start again (at most once every [V12Watch.AUTO_RESUME_MIN_MS]), false when
-     * watching ended another way (the setting turned off).
+     * watching ended another way (the setting turned off). [carAwake]: the adapter was lost while
+     * the car was still answering, so the status says so until a reading shows it asleep.
      */
-    private suspend fun watch12v(address: String): Boolean {
+    private suspend fun watch12v(address: String, carAwake: Boolean): Boolean {
         wakeDetector.enter()
         while (watchPoke.tryReceive().isSuccess) Unit
         watchForce = false
-        _state.update { it.copy(status = Status.Watching, message = null, resting = false, abrpStatus = null, watchUnreachable = false, nextCheckAt = null, watchAwake = false) }
+        _state.update { it.copy(status = Status.Watching, message = null, resting = false, abrpStatus = null, watchUnreachable = false, nextCheckAt = null, watchAwake = carAwake) }
         refreshWidget(force = true)
         var lastLinkTry = 0L
         var quickMisses = 0
@@ -824,26 +927,47 @@ object Car {
     private suspend fun watchWait(ms: Long, needLink: Boolean) {
         var until = System.currentTimeMillis() + ms
         _state.update { it.copy(nextCheckAt = until) }
-        while (true) {
-            val left = until - System.currentTimeMillis()
-            if (left <= 0) return
-            val poked = withTimeoutOrNull(left) { watchPoke.receive() } != null
-            if (!poked) return
-            if (!wantConnected || !_settings.value.watch12v) return
-            val quick = V12Watch.method(_settings.value.watchKeepConnected) == V12Method.Quick
-            if (watchForce) {
-                watchForce = false
-                // A link that is open but no longer wanted is let go (or a kept link made) straight away.
-                // With quick checks and the link already closed, a new interval only moves the next
-                // check: no extra Bluetooth connect, however often the setting is changed.
-                if (!quick || transport.connected) return
-                if (!wakeDetector.confirming) {
-                    until = V12Watch.quickDue(lastWatchRead, _settings.value.watchEveryMin)
-                    _state.update { it.copy(nextCheckAt = until) }
+        // The wait below stands still while the phone's processor sleeps; the alarm wakes it in time.
+        WatchAlarm.schedule(app, until)
+        try {
+            while (true) {
+                val left = until - System.currentTimeMillis()
+                if (left <= 0) return
+                val poked = withTimeoutOrNull(left) { watchPoke.receive() } != null
+                if (!poked) return
+                if (!wantConnected || !_settings.value.watch12v) return
+                val quick = V12Watch.method(_settings.value.watchKeepConnected) == V12Method.Quick
+                if (watchForce) {
+                    watchForce = false
+                    // A link that is open but no longer wanted is let go (or a kept link made) straight away.
+                    // With quick checks and the link already closed, a new interval only moves the next
+                    // check: no extra Bluetooth connect, however often the setting is changed.
+                    if (!quick || transport.connected) return
+                    if (!wakeDetector.confirming) {
+                        until = V12Watch.quickDue(lastWatchRead, _settings.value.watchEveryMin)
+                        _state.update { it.copy(nextCheckAt = until) }
+                        WatchAlarm.schedule(app, until)
+                    }
+                    continue
                 }
-                continue
+                if (!needLink && (quick || transport.connected) && System.currentTimeMillis() - lastWatchRead >= V12Watch.MIN_SPACING_MS) return
             }
-            if (!needLink && (quick || transport.connected) && System.currentTimeMillis() - lastWatchRead >= V12Watch.MIN_SPACING_MS) return
+        } finally {
+            WatchAlarm.cancel(app)
+        }
+    }
+
+    /**
+     * The alarm for the next 12V check went off. Calls [done] once the check is over (at the latest after
+     * [ALARM_HOLD_MS]): the phone may go back to sleep from then on.
+     */
+    fun onWatchAlarm(done: () -> Unit) {
+        if (_state.value.status == Status.Watching) watchPoke.trySend(Unit)
+        scope.launch {
+            withTimeoutOrNull(ALARM_HOLD_MS) {
+                _state.first { it.status != Status.Watching || (it.nextCheckAt ?: 0L) > System.currentTimeMillis() }
+            }
+            done()
         }
     }
 
@@ -885,13 +1009,15 @@ object Car {
      */
     private fun trackParked(snap: Snapshot) {
         val soc = snap.soc ?: return
+        // Not every module may have answered yet: keep the mark until the odometer has.
+        if (ParkedDrains.waitForOdometer(parkedMark, snap.odometerKm, snap.time)) return
         val chargingNow = tracker.mode == Mode.Charging || (snap.powerKw ?: 0.0) > Tracker.CHARGE_START_KW
         ParkedDrains.measure(parkedMark, soc, snap.odometerKm, snap.time, chargingNow)?.let { drain ->
             val list = ParkedDrains.add(_parked.value, drain)
             _parked.value = list
             Settings.prefs(app).edit { putString(PARKED_HISTORY, ParkedDrains.encode(list)) }
         }
-        parkedMark = ParkedMark(snap.time, soc, snap.odometerKm, tracker.mode == Mode.Charging)
+        parkedMark = ParkedMark(snap.time, soc, snap.odometerKm ?: parkedMark?.odometerKm, tracker.mode == Mode.Charging)
         // Saved now and then, so it survives the app being closed without a goodbye.
         if (snap.time - lastMarkSave >= 60_000) saveParkedMark()
     }
@@ -902,34 +1028,73 @@ object Car {
         Settings.prefs(app).edit { putString(PARKED_MARK, ParkedDrains.encodeMark(mark)) }
     }
 
-    private fun addHistory(entry: HistoryEntry) {
-        if (entry.kind == EntryKind.Charge) alerts.chargingStopped(entry, _settings.value)
+    /** [stopped]: the readings showed it end. False when only the reading ended: the car may still be charging. */
+    private fun addHistory(entry: HistoryEntry, stopped: Boolean) {
+        if (stopped && entry.kind == EntryKind.Charge) alerts.chargingStopped(entry, _settings.value)
         val keep = when (entry.kind) {
             EntryKind.Drive -> (entry.distanceKm ?: 0.0) >= 0.3
             EntryKind.Charge -> entry.kwh >= 0.2
         }
         if (!keep) return
-        val list = ChargeCurve.trim(_history.value + entry)
-        _history.value = list
-        scope.launch(Dispatchers.IO) { store.save(list) }
+        _history.value = ChargeCurve.trim(_history.value + entry)
+        saveHistory()
+    }
+
+    /** Saves the history as it is when the file is written, so an older list can never win. */
+    private fun saveHistory() {
+        scope.launch(historyIo) {
+            try {
+                store.save(_history.value)
+            } catch (e: Exception) {
+                Log.w(TAG, "History not saved", e) // storage full: never worth ending the drive over
+            }
+        }
+    }
+
+    /** As [saveHistory], for the fault scans. */
+    private fun savePastScans() {
+        scope.launch(historyIo) {
+            try {
+                faultStore.save(_pastScans.value)
+            } catch (e: Exception) {
+                Log.w(TAG, "Fault scans not saved", e)
+            }
+        }
     }
 
     private fun endSessions() {
         evidence.reset()
         saveParkedMark()
-        tracker.flush(System.currentTimeMillis()).forEach { addHistory(it) }
+        // They ended with the last reading, not now: a few reconnects may have been tried since.
+        tracker.flush(_state.value.lastUpdate ?: System.currentTimeMillis()).forEach { addHistory(it, stopped = false) }
         _state.update { it.copy(mode = Mode.Parked, currentCharge = null, currentDrive = null) }
     }
 
+    /** Everything kept about the car's past: drives, charges, 12V readings, parked history, fault scans and shared reports. */
     fun clearHistory() {
         _history.value = emptyList()
-        scope.launch(Dispatchers.IO) { store.save(emptyList()) }
+        saveHistory()
+        _pastScans.value = emptyList()
+        savePastScans()
+        pending12v.clear()
+        _v12.value = emptyList()
+        saveV12(emptyList())
+        _v12Misses.value = emptyList()
+        _parked.value = emptyList()
+        parkedMark = null
+        Settings.prefs(app).edit {
+            remove(V12_MISSES)
+            remove(PARKED_HISTORY)
+            remove(PARKED_MARK)
+        }
+        scope.launch(historyIo) {
+            for (dir in listOf("share", "reports")) java.io.File(app.cacheDir, dir).deleteRecursively()
+        }
     }
 
     fun deleteHistory(entry: HistoryEntry) {
-        val list = _history.value - entry
-        _history.value = list
-        scope.launch(Dispatchers.IO) { store.save(list) }
+        _history.value = _history.value - entry
+        saveHistory()
     }
 
     private fun maybeSendAbrp(snap: Snapshot, settings: Settings) {
@@ -937,13 +1102,14 @@ object Car {
             if (_state.value.abrpStatus != null) _state.update { it.copy(abrpStatus = null) }
             return
         }
-        val now = System.currentTimeMillis()
-        if (now - lastAbrp < settings.abrpEverySec * 1000L) return
-        lastAbrp = now
+        val account = settings.abrpToken + " " + settings.abrpKey
+        if (!abrpPacer.start(System.currentTimeMillis(), settings.abrpEverySec * 1000L, account)) return
         val tlm = Abrp.telemetry(snap, tracker.mode, tracker.currentCharge?.fast == true, settings, location)
         scope.launch {
-            val error = Abrp.send(tlm, settings, app.strings())
-            _state.update { it.copy(abrpStatus = error ?: app.getString(R.string.abrp_sent)) }
+            val result = Abrp.send(tlm, settings, app.strings())
+            abrpPacer.finished(result, account)
+            // The session may have ended while it was being sent.
+            if (_state.value.connected) _state.update { it.copy(abrpStatus = result.error ?: app.getString(R.string.abrp_sent)) }
         }
     }
 
@@ -959,7 +1125,7 @@ object Car {
     private suspend fun readVin() {
         bus.withLock {
             for (ecu in listOf(Ecus.VCU, Ecus.BCM, Ecus.BMS)) {
-                selectEcu(ecu)
+                if (!selectEcu(ecu)) continue
                 val vin = query("22F190")?.let { Elm.vin(it) }
                 if (vin != null) {
                     _state.update { it.copy(vin = vin) }
@@ -981,16 +1147,8 @@ object Car {
                     val modules = linkedMapOf<String, String>()
                     Ecus.scanList.forEachIndexed { index, ecu ->
                         _faults.update { it.copy(progress = index, current = ecu.displayName(app.strings())) }
-                        selectEcu(ecu)
-                        var result: DtcReadResult = DtcReadResult.NoAnswer
-                        for (attempt in 1..3) {
-                            val reply = query(Dtcs.READ_ALL, 6_000)
-                            result = if (reply == null) DtcReadResult.Garbled else Dtcs.parse(reply, ecu)
-                            val retry = result is DtcReadResult.Garbled ||
-                                (result is DtcReadResult.Ok && !result.complete) ||
-                                (result is DtcReadResult.Refused && result.nrc == 0x78)
-                            if (!retry) break
-                        }
+                        val result = readCodes(ecu)
+                        checkAdapter() // a hung adapter ends the scan: the modules left didn't fail to answer
                         modules[ecu.code] = when (val r = result) {
                             is DtcReadResult.Ok -> {
                                 codes.addAll(r.codes)
@@ -1007,9 +1165,8 @@ object Car {
                     val saved = FaultHistory.snapshot(now, _state.value.vin, modules.toMap(), codes.toList())
                     val past = _pastScans.value
                     val diff = FaultHistory.diff(FaultHistory.previous(past, saved), saved)
-                    val list = FaultHistory.append(past, saved)
-                    _pastScans.value = list
-                    scope.launch(Dispatchers.IO) { try { faultStore.save(list) } catch (_: Exception) {} }
+                    _pastScans.value = FaultHistory.append(past, saved)
+                    savePastScans()
                     _faults.update { it.copy(running = false, progress = it.total, current = null, finishedAt = now, diff = diff) }
                 }
             } catch (e: Exception) {
@@ -1018,17 +1175,28 @@ object Car {
         }
     }
 
+    /** Reads a module's codes. Asks up to 3 times when the reply is garbled, cut short or only "busy". */
+    private suspend fun readCodes(ecu: Ecu): DtcReadResult {
+        var result: DtcReadResult = DtcReadResult.Garbled
+        for (attempt in 1..3) {
+            val reply = if (selectEcu(ecu)) query(Dtcs.READ_ALL, 6_000) else null
+            result = if (reply == null) DtcReadResult.Garbled else Dtcs.parse(reply, ecu)
+            val retry = result is DtcReadResult.Garbled ||
+                (result is DtcReadResult.Ok && !result.complete) ||
+                (result is DtcReadResult.Refused && result.nrc == 0x78)
+            if (!retry) break
+        }
+        return result
+    }
+
     /**
      * Reads the software version, software number and part number (standard UDS identification
      * values, service 22) from each module. Read-only. Uses the modules that answered the last
-     * fault scan, or every module if there wasn't one.
+     * fault scan, or every module if there wasn't one or none did.
      */
     fun readVersions() {
         if (_versions.value.running || _faults.value.running || _action.value.running || !_state.value.connected) return
-        val scan = _faults.value
-        val ecus = if (scan.finishedAt != null) {
-            Ecus.scanList.filter { scan.modules[it.code] == "ok" || scan.modules[it.code] == "incomplete" }
-        } else Ecus.scanList
+        val ecus = _faults.value.modulesHeard
         _versions.value = VersionRun(running = true, total = ecus.size)
         scope.launch {
             val found = mutableListOf<ModuleVersion>()
@@ -1037,8 +1205,8 @@ object Car {
                     query("ATST96")
                     ecus.forEachIndexed { index, ecu ->
                         _versions.update { it.copy(progress = index, current = ecu.displayName(app.strings())) }
-                        selectEcu(ecu)
-                        val first = query("22${Ident.SOFTWARE_VERSION}", 3_000)
+                        val first = if (selectEcu(ecu)) query("22${Ident.SOFTWARE_VERSION}", 3_000) else null
+                        checkAdapter()
                         // A module that doesn't answer at all is skipped so a silent one costs one timeout, not three.
                         if (first == null || Elm.parse(first).bytes.isEmpty()) return@forEachIndexed
                         val v = ModuleVersion(
@@ -1148,7 +1316,11 @@ object Car {
                         }
                         if (stop != null) break
                         _action.update { it.copy(current = ecu.displayName(app.strings()), done = index) }
-                        selectEcu(ecu)
+                        if (!selectEcu(ecu)) {
+                            // The adapter didn't take this module's address: a request could reach another one.
+                            stop = ChangeBlock.NoAnswer
+                            break
+                        }
                         query(Uds.EXTENDED_SESSION) // some modules refuse this and still accept the request
                         val result = when (action) {
                             CarAction.Clear -> {
@@ -1192,14 +1364,12 @@ object Car {
         return Uds.result(reply, service)
     }
 
-    /** Reads the module's codes again and updates the scan results. Returns the count, or null if no answer. */
+    /** Reads the module's codes again and updates the scan results. Returns the count, or null if there was no full answer. */
     private suspend fun recheck(ecu: Ecu): Int? {
-        val reply = query(Dtcs.READ_ALL, 6_000) ?: return null
-        val r = Dtcs.parse(reply, ecu)
-        val codes = when (r) {
-            is DtcReadResult.Ok -> r.codes
-            else -> return null // silent or garbled: don't guess, keep the old list
-        }
+        val r = readCodes(ecu)
+        // Silent, garbled or cut short: don't guess, keep the old list.
+        if (r !is DtcReadResult.Ok || !r.complete) return null
+        val codes = r.codes
         _faults.update { f ->
             if (f.finishedAt == null) f else f.copy(codes = f.codes.filterNot { it.ecu == ecu } + codes)
         }
@@ -1217,6 +1387,13 @@ object Car {
     private val fiskerFile get() = java.io.File(app.filesDir, "dtc-fisker.json")
     private val _fiskerDescriptions = MutableStateFlow(FiskerDescriptions.State())
     val fiskerDescriptions: StateFlow<FiskerDescriptions.State> = _fiskerDescriptions.asStateFlow()
+
+    /** Writes beside [f] first, so a full phone never leaves a half-written list or loses the old one. */
+    private fun replaceFile(f: java.io.File, text: String) {
+        val tmp = java.io.File(f.parentFile, f.name + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(f)) throw java.io.IOException("Could not replace ${f.name}")
+    }
 
     private fun readList(f: java.io.File): Map<String, DtcDetail> = try {
         if (f.exists()) DtcCatalog.parseImport(f.readText()) else emptyMap()
@@ -1247,7 +1424,7 @@ object Car {
                 val r = FiskerDescriptions.fetch()
                 if (r is FiskerDescriptions.Fetch.Loaded) {
                     try {
-                        fiskerFile.writeText(DtcCatalog.toJson(r.map))
+                        replaceFile(fiskerFile, DtcCatalog.toJson(r.map))
                         applyDescriptions(readList(descriptionsFile), r.map)
                     } catch (_: Exception) {
                         return@withContext FiskerDescriptions.Fetch.Failed
@@ -1259,7 +1436,7 @@ object Car {
         }
     }
 
-    /** Adds descriptions from a CSV or JSON file to the saved list. Returns how many were read, or null if none. */
+    /** Adds descriptions from a CSV or JSON file to the saved list. Returns how many were read, or null if none (or they couldn't be saved). */
     fun importDescriptions(text: String): Int? {
         val parsed = try { DtcCatalog.parseImport(text) } catch (_: Exception) { emptyMap() }
         if (parsed.isEmpty()) return null
@@ -1267,7 +1444,12 @@ object Car {
             if (descriptionsFile.exists()) DtcCatalog.parseImport(descriptionsFile.readText()) else emptyMap()
         } catch (_: Exception) { emptyMap() }
         val merged = DtcCatalog.mergeAll(existing, parsed)
-        descriptionsFile.writeText(DtcCatalog.toJson(merged))
+        try {
+            replaceFile(descriptionsFile, DtcCatalog.toJson(merged))
+        } catch (e: Exception) {
+            Log.w(TAG, "Descriptions not saved", e)
+            return null
+        }
         applyDescriptions(merged, readFisker())
         return parsed.size
     }
@@ -1295,7 +1477,8 @@ object Car {
      * Unlocks UDS SecurityAccess on [ecu] at [level] (1/2/3): requests a seed, has the
      * access-controlled signing service sign it, and sends the key back. Owner-gated feature; the
      * private key is computed server-side and never stored in the app. Reuses the same Park/unplugged
-     * guard as clearing codes, since unlocking security precedes privileged operations.
+     * guard as clearing codes, since unlocking security precedes privileged operations: checked before
+     * anything is sent, and again from fresh readings before the module is asked and before the key goes out.
      */
     fun unlockSecurity(ecu: Ecu, level: Int) {
         if (_security.value.running || _action.value.running || _faults.value.running || _versions.value.running) return
@@ -1309,41 +1492,20 @@ object Car {
                     token.isBlank() -> SecurityOutcome.ServerError(0, "Enter your signing token first.")
                     vin.isNullOrBlank() -> SecurityOutcome.ServerError(0, "Connect and read the VIN first.")
                     changeBlock() != null -> SecurityOutcome.Blocked(app.getString(changeBlock()!!))
-                    else -> bus.withLock {
-                        if (!_state.value.connected) return@withLock SecurityOutcome.NoAnswer
-                        query("ATST96")
-                        selectEcu(ecu)
-                        query(Uds.EXTENDED_SESSION)
-                        val reqSub = 2 * level - 1
-                        val keySub = 2 * level
-                        val seedReply = query("27" + "%02X".format(reqSub), 8_000)
-                        val seed = securitySeed(seedReply, reqSub)
-                        val result = when {
-                            seed == null -> (Uds.result(seedReply, 0x27) as? UdsResult.Refused)
-                                ?.let { SecurityOutcome.Refused(it.nrc) } ?: SecurityOutcome.NoSeed
-                            seed.all { it == 0 } -> SecurityOutcome.AlreadyUnlocked
-                            else -> {
-                                _security.update { it.copy(step = "Signing…") }
-                                val seedHex = seed.joinToString("") { "%02x".format(it) }
-                                when (val s = SeedKeySigner.sign(ecu.code, level, seedHex, vin, token)) {
-                                    is SeedKeySigner.Result.Ok -> {
-                                        _security.update { it.copy(step = "Sending key…") }
-                                        val keyReply = query("27" + "%02X".format(keySub) + s.keyHex, 8_000)
-                                        when (val kr = Uds.result(keyReply, 0x27)) {
-                                            UdsResult.Done -> SecurityOutcome.Unlocked
-                                            is UdsResult.Refused -> SecurityOutcome.Refused(kr.nrc)
-                                            else -> SecurityOutcome.NoAnswer
-                                        }
-                                    }
-                                    is SeedKeySigner.Result.Error -> SecurityOutcome.ServerError(s.code, s.message)
-                                    SeedKeySigner.Result.Network -> SecurityOutcome.Network
-                                }
-                            }
+                    else -> {
+                        val startKm = evidence.latestOdometer
+                        val session = evidence.session
+                        bus.withLock {
+                            // The connection may have dropped or started again while waiting for the bus.
+                            if (startKm == null || evidence.session != session || !_state.value.connected) return@withLock SecurityOutcome.NoAnswer
+                            freshCheck(startKm)?.let { return@withLock SecurityOutcome.Blocked(app.getString(it.text)) }
+                            query("ATST96")
+                            val result = if (selectEcu(ecu)) seedAndKey(ecu, level, vin, token, startKm) else SecurityOutcome.NoAnswer
+                            // Always drop back to the default session afterwards, unlocked or not.
+                            if (selectEcu(ecu)) query(Uds.DEFAULT_SESSION)
+                            query("ATST20")
+                            result
                         }
-                        // Always drop back to the default session afterwards, unlocked or not.
-                        query(Uds.DEFAULT_SESSION)
-                        query("ATST20")
-                        result
                     }
                 }
             } catch (e: Exception) {
@@ -1351,6 +1513,41 @@ object Car {
                 SecurityOutcome.NoAnswer
             }
             _security.update { it.copy(running = false, step = null, outcome = outcome) }
+        }
+    }
+
+    /** Seed, signature, key, with [ecu] already addressed and the bus held. */
+    private suspend fun seedAndKey(ecu: Ecu, level: Int, vin: String, token: String, startKm: Double): SecurityOutcome {
+        query(Uds.EXTENDED_SESSION)
+        val reqSub = 2 * level - 1
+        val keySub = 2 * level
+        val seedReply = query("27" + "%02X".format(reqSub), 8_000)
+        val seedAt = SystemClock.elapsedRealtime()
+        val seed = securitySeed(seedReply, reqSub)
+            ?: return (Uds.result(seedReply, 0x27) as? UdsResult.Refused)?.let { SecurityOutcome.Refused(it.nrc) } ?: SecurityOutcome.NoSeed
+        if (seed.all { it == 0 }) return SecurityOutcome.AlreadyUnlocked
+        _security.update { it.copy(step = "Signing…") }
+        val seedHex = seed.joinToString("") { "%02x".format(it) }
+        // On its own, so a slow server can't hold the bus: a late answer is dropped, never sent on.
+        val signing = scope.async { SeedKeySigner.sign(ecu.code, level, seedHex, vin, token) }
+        val signed = withTimeoutOrNull(SIGN_LIMIT_MS) { signing.await() }
+        if (signed == null) signing.cancel()
+        val key = when (signed) {
+            is SeedKeySigner.Result.Ok -> signed.keyHex
+            is SeedKeySigner.Result.Error -> return SecurityOutcome.ServerError(signed.code, signed.message)
+            SeedKeySigner.Result.Network, null -> return SecurityOutcome.Network
+        }
+        // Signing took a moment: the car must still be standing still and unplugged.
+        freshCheck(startKm)?.let { return SecurityOutcome.Blocked(app.getString(it.text)) }
+        if (!selectEcu(ecu)) return SecurityOutcome.NoAnswer
+        // Too late: the module has left its session, and a refused key would count towards its lockout.
+        if (SystemClock.elapsedRealtime() - seedAt > KEY_LIMIT_MS) return SecurityOutcome.Network
+        _security.update { it.copy(step = "Sending key…") }
+        val keyReply = query("27" + "%02X".format(keySub) + key, 8_000)
+        return when (val kr = Uds.result(keyReply, 0x27)) {
+            UdsResult.Done -> SecurityOutcome.Unlocked
+            is UdsResult.Refused -> SecurityOutcome.Refused(kr.nrc)
+            else -> SecurityOutcome.NoAnswer
         }
     }
 
@@ -1366,8 +1563,16 @@ object Car {
         return listOf("obd", "elm", "vlink", "vgate", "obdlink", "ios-vlink", "android-vlink", "konnwei", "veepeak", "carista").any { it in n }
     }
 
+    private const val TAG = "Car"
     private const val PARKED_MARK = "parked_mark"
     private const val PARKED_HISTORY = "parked_history"
     private const val V12_MISSES = "v12_misses"
     private const val POLL_MS = 2_000L
+    /** A search for adapters stops by itself after this long. */
+    private const val SCAN_MS = 60_000L
+    /** A 12V check is over well within this ([V12Watch.QUICK_TIMEOUT_MS]); the phone isn't kept awake longer. */
+    private const val ALARM_HOLD_MS = 25_000L
+    /** Longest wait for a signed key, and from seed to key. The module drops its session after about 5 s. */
+    private const val SIGN_LIMIT_MS = 4_000L
+    private const val KEY_LIMIT_MS = 5_000L
 }

@@ -118,9 +118,10 @@ fun TripsScreen(history: List<HistoryEntry>, settings: Settings, onExport: () ->
     if (history.isNotEmpty()) {
         Spacer(Modifier.height(20.dp))
         GradientButton(stringResource(R.string.trips_export), onExport)
-        Spacer(Modifier.height(10.dp))
-        GhostButton(stringResource(R.string.trips_clear), { confirmClear = true }, color = Bad)
     }
+    // Always there: it also clears 12V readings and fault scans, which can exist without any drives.
+    Spacer(Modifier.height(10.dp))
+    GhostButton(stringResource(R.string.trips_clear), { confirmClear = true }, color = Bad)
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },

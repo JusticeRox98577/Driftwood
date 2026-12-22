@@ -98,6 +98,7 @@
     <string name="scan_hint">Make sure the adapter is plugged in and the car is on.</string>
     <string name="scan_hint_asleep">If it\'s asleep, press its button or replug it, and close other apps that use it.</string>
     <string name="scan_failed">Couldn\'t search for adapters (error %1$d). Turn Bluetooth off and on, then try again.</string>
+    <string name="scan_ended">The search stopped to save battery. Search again when you\'re ready.</string>
     <string name="scan_location_off">Turn on Location to search for adapters. Android 11 and older need it for Bluetooth searches.</string>
     <string name="battery_health">Battery health</string>
     <string name="battery_measured_capacity">Measured capacity</string>
@@ -159,7 +160,7 @@
     <string name="trips_export">Export CSV</string>
     <string name="trips_clear">Clear history</string>
     <string name="trips_clear_title">Clear all history?</string>
-    <string name="trips_clear_body">This deletes every saved drive and charge, including the data used to measure battery capacity. It can\'t be undone.</string>
+    <string name="trips_clear_body">This deletes every saved drive and charge (also the data used to measure battery capacity), the 12V readings, the parked battery history and all saved fault scans from this phone. It can\'t be undone.</string>
     <string name="trips_dc_charge">DC charge</string>
     <string name="trips_charge">Charge</string>
     <string name="trips_drive">Drive</string>

@@ -96,6 +96,7 @@
     <string name="scan_hint">Achte darauf, dass der Adapter steckt und das Auto an ist.</string>
     <string name="scan_hint_asleep">Wenn er schläft, drück seine Taste oder steck ihn neu ein und schließ andere Apps, die ihn nutzen.</string>
     <string name="scan_failed">Suche nach Adaptern nicht möglich (Fehler %1$d). Schalte Bluetooth aus und wieder ein und versuch es dann noch einmal.</string>
+    <string name="scan_ended">Die Suche wurde beendet, um Akku zu sparen. Such erneut, wenn du bereit bist.</string>
     <string name="scan_location_off">Schalte den Standort ein, um nach Adaptern zu suchen. Android 11 und älter braucht ihn für die Bluetooth-Suche.</string>
     <string name="battery_health">Batteriezustand</string>
     <string name="battery_measured_capacity">Gemessene Kapazität</string>
@@ -157,7 +158,7 @@
     <string name="trips_export">CSV exportieren</string>
     <string name="trips_clear">Verlauf löschen</string>
     <string name="trips_clear_title">Gesamten Verlauf löschen?</string>
-    <string name="trips_clear_body">Damit werden alle gespeicherten Fahrten und Ladevorgänge gelöscht, auch die Daten zur Messung der Batteriekapazität. Das lässt sich nicht rückgängig machen.</string>
+    <string name="trips_clear_body">Damit werden alle gespeicherten Fahrten und Ladevorgänge (auch die Daten zur Messung der Batteriekapazität), die 12-V-Werte, der Batterieverlauf im Stand und alle gespeicherten Fehlerscans von diesem Handy gelöscht. Das lässt sich nicht rückgängig machen.</string>
     <string name="trips_dc_charge">DC-Ladung</string>
     <string name="trips_charge">Ladung</string>
     <string name="trips_drive">Fahrt</string>
