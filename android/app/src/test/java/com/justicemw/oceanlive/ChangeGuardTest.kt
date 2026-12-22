@@ -104,7 +104,11 @@ class ChangeGuardTest {
     }
 
     @Test fun restartNeverOfferedForSafetyCriticalModules() {
-        val critical = setOf("ESP", "IBOOSTER", "EPS", "EPS2", "ACU", "VCU", "MCU_F", "MCU_R", "GW", "BMS")
+        val critical = setOf(
+            "ESP", "IBOOSTER", "EPS", "EPS2", "ACU", "VCU", "MCU_F", "MCU_R", "GW", "BMS",
+            // Driver assistance (its controller, camera and radars) and the steering column.
+            "HYDRA", "FCM", "MRR", "CMRR_FL", "CMRR_FR", "CMRR_RL", "CMRR_RR", "CIM",
+        )
         val byCode = Ecus.scanList.associateBy { it.code }
         for (code in critical) {
             val ecu = byCode.getValue(code)
