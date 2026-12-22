@@ -112,16 +112,15 @@ hardware.oceanlive.org allows 6,000 check-ins an hour per address (900 an hour p
 ## Remote commands
 
 1. **Pairing** happens in the car: the phone's public key reaches the Nova screen through the server, the owner
-   checks that the car and the phone show the same 12 characters (the start of the key's SHA-256) and approves,
-   and the screen sends the key to the nRF9151 over the compute module's UART; the nRF9151 never takes a key
-   over the network. Open: `pair/start` must be signed with the device key, which the nRF9151 can't do for the
-   screen yet, so pairing from the car's screen is refused (403) until it can. Up to 4 phones. On the server, only the
-   screen that started a pairing can see who is asking and record the answer: `pair/start` gives it a
-   secret (never shown) that `pair/poll` and `pair/finish` need. A phone sending the same request again
-   (for example after losing track of it) just gets the answer again; another phone can't take a used code.
-   The phone's key passes through the server on its way to the car screen, so both show a check code
-   (12 letters and digits from SHA-256 over the pairing code and the key). The owner approves only when they
-   are the same: then the key wasn't swapped and it is their own phone that asked.
+   checks that the car and the phone show the same check code and approves, and the screen sends the key to the
+   nRF9151 over the compute module's UART; the nRF9151 never takes a key over the network. Each side works the check
+   code out itself (12 letters and digits from SHA-256 over the pairing code and the key), so the same code on both
+   means the key wasn't swapped on the way and it is the owner's own phone that asked. Open: `pair/start` must be
+   signed with the device key, which the nRF9151 can't do for the screen yet, so pairing from the car's screen is
+   refused (403) until it can. Up to 4 phones. On the server, only the screen that started a pairing can see who is
+   asking and record the answer: `pair/start` gives it a secret (never shown) that `pair/poll` and `pair/finish`
+   need. A phone sending the same request again (for example after losing track of it) just gets the answer again;
+   another phone can't take a used code.
 2. The phone signs a command (lock, unlock, climate on / off, lights) for this device's ID, with a
    counter and a validity window (at most 5 minutes), with **standard Ed25519** (RFC 8032), which
    Android and iOS have built in. The cloud only carries it.
