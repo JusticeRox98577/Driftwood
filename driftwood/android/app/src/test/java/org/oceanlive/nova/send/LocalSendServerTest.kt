@@ -302,6 +302,25 @@ class LocalSendServerTest {
         assertEquals(1, server.session.count)
     }
 
+    @Test fun aFileTheCarCantWriteIsSaidAndTakesNoPlace() {
+        // the folder can't be made (a file is in its place), so no file in it can be opened
+        val blocker = File(dir, "blocker").apply { writeText("x") }
+        val broken = object : File(blocker, "Download") { override fun getUsableSpace(): Long = 100_000_000 }
+        val s = LocalSendServer({ broken }, listOf(byteArrayOf(127, 0, 0, 1)), clock = { now }, keepFree = 0)
+        assertTrue(s.start())
+        try {
+            val body = "--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.bin\"\r\n\r\nx\r\n--b--\r\n".toByteArray()
+            repeat(SendLimits.MAX_FILES + 1) {                          // the last one would be a 429 if a failure took a place
+                val e = runCatching {
+                    s.handle(SendRequestHead("POST", "/s/${s.session.token}", mapOf("content-type" to "multipart/form-data; boundary=b",
+                        "content-length" to body.size.toString())), java.io.ByteArrayInputStream(body), ByteArrayOutputStream())
+                }.exceptionOrNull() as SendHttpException
+                assertEquals(500, e.status); assertTrue(e.message!!.contains("a.bin"))
+            }
+        } finally { s.stop("test") }
+        assertEquals(0L, SendSpace.promised)
+    }
+
     @Test fun stopsWritingWhenTheCarFillsUpMeanwhile() {
         var looks = 0
         // room at the start and at the first byte; then something else takes it

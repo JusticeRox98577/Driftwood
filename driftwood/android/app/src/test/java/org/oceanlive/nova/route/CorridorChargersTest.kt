@@ -53,6 +53,16 @@ class CorridorChargersTest {
         assertFalse(CorridorChargers.chunkKey(chunks[0]) == CorridorChargers.chunkKey(chunks[1]))
     }
 
+    @Test fun aRoadThatComesBackKeepsItsWholeLine() {
+        // 20 km north, the same road back, then on to the south
+        val pts = listOf(LatLon(45.0, 5.0), LatLon(45.18, 5.0), LatLon(45.0, 5.0), LatLon(44.6, 5.0))
+        val there = ProfileBuilder.build(RawRoute(pts, floatArrayOf(80f, 80f, 80f), null, 1.0, 0.0, 0.0, "test"))
+        val line = CorridorChargers.chunks(there).single()
+        // no jump from the far end to where the new road starts: the points stay about 5 km apart
+        assertTrue(line.zipWithNext { a, b -> Math.abs(a.lat - b.lat) * 111.2 }.all { it in 1.0..8.0 })
+        assertEquals(45.18, line.maxOf { it.lat }, 0.03)
+    }
+
     @Test fun theSearchLineIsRoundedToAboutAKilometreAndTheSearchIsWiderForIt() {
         val from = LatLon(45.123456, 5.123456); val to = LatLon(45.124, 5.124)
         val short = ProfileBuilder.build(RawRoute(listOf(from, to), floatArrayOf(50f), null, 1.0, 0.0, 0.0, "test"))

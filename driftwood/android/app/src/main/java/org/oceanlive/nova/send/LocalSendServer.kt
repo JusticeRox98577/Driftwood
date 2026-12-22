@@ -3,6 +3,7 @@ package org.oceanlive.nova.send
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.OutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -228,7 +229,8 @@ class LocalSendServer(
                 reserved = true
                 name = SendNames.sanitize(rawName)
                 tmp = File(d, SendParts.name())
-                return RoomOutput(FileOutputStream(tmp!!), d, hold)
+                val file = try { FileOutputStream(tmp!!) } catch (_: IOException) { close(false, 0); throw notSaved(name) }
+                return RoomOutput(file, name, d, hold)
             }
             override fun close(ok: Boolean, bytes: Long) {
                 val t = tmp ?: return
@@ -249,12 +251,18 @@ class LocalSendServer(
         val body = LiveInput(BoundedInput(inp, len), live = { running }, onRead = { session.touch(clock()) })
         val n = try { MultipartReader(body, boundary).readAll(sink) } finally { got.forEach { runCatching { onReceived(it) } } }
         if (n == 0) throw SendHttpException(400, "No file came")
-        if (failed.isNotEmpty()) throw SendHttpException(500, "The car couldn't save ${failed.joinToString(", ")}")
+        if (failed.isNotEmpty()) throw notSaved(failed.joinToString(", "))
         if (empty.isNotEmpty()) throw SendHttpException(422, "Empty, not saved: ${empty.joinToString(", ")}")
     }
 
-    /** A file being written into [d]: counts it off [hold] and stops (507) when less than [keepFree] is left meanwhile. */
-    private inner class RoomOutput(private val file: OutputStream, private val d: File, private val hold: SendSpace.Hold) : OutputStream() {
+    private fun notSaved(names: String) = SendHttpException(500, "The car couldn't save $names")
+
+    /**
+     * The file [name] being written into [d]: counts it off [hold], stops (507) when less than [keepFree] is left
+     * meanwhile, and says so (500) when the car can't write it.
+     */
+    private inner class RoomOutput(private val file: OutputStream, private val name: String, private val d: File,
+                                   private val hold: SendSpace.Hold) : OutputStream() {
         private var unchecked = SendLimits.RECHECK_BYTES    // looked at before the first byte too
         override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
         override fun write(b: ByteArray, off: Int, len: Int) {
@@ -262,7 +270,7 @@ class LocalSendServer(
                 if (d.usableSpace < keepFree) throw SendHttpException(507, NO_ROOM)
                 unchecked = 0
             }
-            file.write(b, off, len)
+            try { file.write(b, off, len) } catch (_: IOException) { throw notSaved(name) }
             unchecked += len
             hold.wrote(len.toLong())
         }

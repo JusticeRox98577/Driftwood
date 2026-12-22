@@ -48,7 +48,7 @@ class RouteParseTest {
         val l = JSONObject(RouteParse.valhallaRequest(from, to)).getJSONArray("locations")
         assertEquals(41.1235, l.getJSONObject(0).getDouble("lat"), 1e-9); assertEquals(-87.6543, l.getJSONObject(0).getDouble("lon"), 1e-9)
         assertEquals(42.9877, l.getJSONObject(1).getDouble("lat"), 1e-9); assertEquals(-85.1234, l.getJSONObject(1).getDouble("lon"), 1e-9)
-        assertTrue(RouteParse.osrmPath(from, to).startsWith("/route/v1/driving/-87.654300,41.123500;-85.123400,42.987700?"))
+        assertTrue(RouteParse.osrmPath(from, to).startsWith("/route/v1/driving/-87.6543,41.1235;-85.1234,42.9877?"))
     }
 
     @Test fun osrmReply() {
@@ -63,7 +63,7 @@ class RouteParseTest {
         assertNull(raw.elevation)
         assertEquals(2.36, raw.distanceKm, 1e-9)
         try { RouteParse.osrm("""{"code":"NoRoute"}"""); fail() } catch (e: RouteException) { assertEquals("no_route", e.code) }
-        assertTrue(RouteParse.osrmPath(LatLon(45.0, 5.0), LatLon(46.0, 6.0)).startsWith("/route/v1/driving/5.000000,45.000000;6.000000,46.000000?"))
+        assertTrue(RouteParse.osrmPath(LatLon(45.0, 5.0), LatLon(46.0, 6.0)).startsWith("/route/v1/driving/5.0000,45.0000;6.0000,46.0000?"))
     }
 
     @Test fun nominatimReply() {

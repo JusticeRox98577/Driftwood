@@ -38,7 +38,8 @@ object CorridorChargers {
             var km = a
             while (km < b) { val i = p.indexAt(km); pts.add(round(LatLon(p.lat[i], p.lon[i]))); km += stepKm }
             pts.add(round(if (b >= total) p.end else p.indexAt(b).let { LatLon(p.lat[it], p.lon[it]) }))
-            out.add(pts.distinct().let { if (it.size < 2) listOf(it[0], it[0]) else it })
+            // (only repeats in a row go: a road that comes back past the same spot keeps its way on from there)
+            out.add(pts.filterIndexed { i, q -> i == 0 || q != pts[i - 1] }.let { if (it.size < 2) listOf(it[0], it[0]) else it })
             a = b
         }
         return out

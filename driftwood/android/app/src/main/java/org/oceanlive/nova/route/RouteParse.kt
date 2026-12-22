@@ -19,7 +19,7 @@ object RouteParse {
         .toString()
 
     private fun loc(p: LatLon) = JSONObject().put("lat", round4(p.lat)).put("lon", round4(p.lon))
-    /** The public routers get the ends to about 11 m (PRIVACY.md), as the route cache key has them. */
+    /** About 11 m: all a router needs, and no more than PRIVACY.md says is sent, on the public routers too. */
     private fun round4(v: Double) = Math.round(v * 1e4) / 1e4
 
     /** A Valhalla /route reply. Legs are joined. Throws [RouteException] on an error reply or no route. */
@@ -76,8 +76,8 @@ object RouteParse {
     // ---------------- OSRM ----------------
 
     fun osrmPath(from: LatLon, to: LatLon): String = String.format(Locale.US,
-        "/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=polyline6&annotations=distance,duration&steps=false",
-        round4(from.lon), round4(from.lat), round4(to.lon), round4(to.lat))
+        "/route/v1/driving/%.4f,%.4f;%.4f,%.4f?overview=full&geometries=polyline6&annotations=distance,duration&steps=false",
+        from.lon, from.lat, to.lon, to.lat)
 
     /** An OSRM /route reply (overview=full, polyline6, annotations distance+duration). No elevation. */
     fun osrm(body: String): RawRoute {
