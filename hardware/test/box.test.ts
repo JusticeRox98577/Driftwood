@@ -84,6 +84,45 @@ describe("SuperNova boxes", () => {
     await pair();
   });
 
+  it("ends a phone's access once the car says it was unpaired", async () => {
+    const car = { uid: UID, fw: 65536, fix: 1, lat: 512345678, lon: -1141234567, counter: 0, cmd: [0, 0] };
+    const see = async (key: Uint8Array, slot: number) => {
+      const t = Math.floor(Date.now() / 1000);
+      const sig = hex(ed25519.sign(new TextEncoder().encode(`nova-status:${UID}:${t}`), key));
+      return (await call(`/api/box/status?uid=${UID}&slot=${slot}&t=${t}&sig=${sig}`)).status;
+    };
+    const paired = (slot: number, key: Uint8Array, at: number) =>
+      env.DB.prepare("INSERT OR REPLACE INTO phones (uid, slot, pub, name, paired_at) VALUES (?1, ?2, ?3, 'x', ?4)")
+        .bind(UID, slot, hex(ed25519.getPublicKey(key)), at).run();
+    await paired(0, phone, 0);
+    await paired(1, stranger, 0);
+    // both still paired, or a check-in that doesn't say: nothing changes
+    expect((await call("/api/box/checkin", { ...car, phones: 2, t: tick() }, device)).status).toBe(200);
+    expect((await call("/api/box/checkin", { ...car, t: tick() }, device)).status).toBe(200);
+    // someone else can't unpair them
+    expect((await call("/api/box/checkin", { ...car, phones: 0 })).status).toBe(401);
+    expect([await see(phone, 0), await see(stranger, 1)]).toEqual([200, 200]);
+    // "Unpair all" in the car, then one new phone, in slot 0: the old phone in slot 1 is out
+    const fresh = new Uint8Array(32).fill(10);
+    await paired(0, fresh, 0);
+    await call("/api/box/checkin", { ...car, phones: 1, t: tick() }, device);
+    expect([await see(fresh, 0), await see(phone, 0), await see(stranger, 1)]).toEqual([200, 403, 403]);
+    // paired after the check-in was made: it isn't in the count yet
+    const t = tick();
+    await paired(1, phone, t * 1000 + 500);
+    await call("/api/box/checkin", { ...car, phones: 1, t }, device);
+    expect(await see(phone, 1)).toBe(200);
+    // all of them unpaired
+    await call("/api/box/checkin", { ...car, phones: 0, t: tick() }, device);
+    expect([await see(fresh, 0), await see(phone, 1)]).toEqual([403, 403]);
+  });
+
+  it("keeps a Nova Light's phones: its check-ins always say 0", async () => {
+    await env.DB.prepare("INSERT INTO phones (uid, slot, pub, name, paired_at) VALUES (?1, 0, 'aa', 'x', 0)").bind(UID).run();
+    expect((await call("/api/box/checkin", { uid: UID, kind: "light", fw: 1, phones: 0, t: tick() }, device)).status).toBe(200);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM phones WHERE uid = ?1").bind(UID).first<{ n: number }>())!.n).toBe(1);
+  });
+
   it("starts a pairing only for the car itself: knowing the uid isn't enough", async () => {
     // someone who read the uid off the board or a check-in
     expect((await call("/api/box/pair/start", { uid: UID })).status).toBe(403);
@@ -128,6 +167,40 @@ describe("SuperNova boxes", () => {
     expect(st.body.commands[0]).toMatchObject({ action: 1, result: 3 });
     const bad = hex(ed25519.sign(new TextEncoder().encode(`nova-status:${UID}:${t}`), stranger));
     expect((await call(`/api/box/status?uid=${UID}&slot=0&t=${t}&sig=${bad}`)).status).toBe(403);
+  });
+
+  it("refuses a command from a phone whose clock is ahead", async () => {
+    await pair();
+    const now = Math.floor(Date.now() / 1000);
+    const byTime = (now - 1_700_000_000) * 4;
+    const year = 365 * 86400;
+    for (const cmd of [command(phone, 1, byTime + 4 * year, now + year), command(phone, 1, byTime + 4 * year, now), command(phone, 1, byTime, now + year),
+      command(phone, 1, byTime + 4 * 120, now + 120)]) { // the car refuses one dated 2 minutes ahead
+      const r = await call("/api/box/command", { uid: UID, cmd });
+      expect([r.status, r.body.error]).toEqual([400, "Check the phone's clock."]);
+    }
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM commands").first<{ n: number }>())!.n).toBe(0);
+    // a minute ahead is fine, and so is a counter a little ahead (several commands in a row)
+    expect((await call("/api/box/command", { uid: UID, cmd: command(phone, 1, byTime + 300, now + 60) })).status).toBe(200);
+  });
+
+  it("lets a phone unpair itself, and only itself", async () => {
+    await pair();
+    const unpair = (key: Uint8Array, slot = 0, t = Math.floor(Date.now() / 1000), text = "nova-unpair") =>
+      call("/api/box/unpair", { uid: UID, slot, t, sig: hex(ed25519.sign(new TextEncoder().encode(`${text}:${UID}:${t}`), key)) });
+    expect((await unpair(stranger)).status).toBe(403);
+    expect((await unpair(phone, 1)).status).toBe(403);
+    expect((await unpair(phone, 0, undefined, "nova-status")).status).toBe(403); // a status signature isn't enough
+    expect((await unpair(phone, 0, Math.floor(Date.now() / 1000) - 1000)).status).toBe(401);
+    expect((await call("/api/box/unpair", { uid: UID, slot: 0 })).status).toBe(400);
+    expect((await call("/api/box/unpair")).status).toBe(405);
+    const phones = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM phones WHERE uid = ?1").bind(UID).first<{ n: number }>())!.n;
+    expect(await phones()).toBe(1);
+    expect((await unpair(phone)).status).toBe(200);
+    expect(await phones()).toBe(0);
+    // it can't read or command the car any more
+    expect((await call("/api/box/command", { uid: UID, cmd: command(phone, 1, 10, Math.floor(Date.now() / 1000)) })).status).toBe(403);
+    expect((await unpair(phone)).status).toBe(403);
   });
 
   it("keeps a Nova Light's 12 V readings, acknowledges them and never sends it commands", async () => {
@@ -228,8 +301,13 @@ describe("SuperNova boxes", () => {
     const now = Math.floor(Date.now() / 1000);
     const send = (cmd: string) => call("/api/box/command", { uid: UID, cmd });
     expect((await send(command(phone, 1, 10, now, 0, UID, 301))).body.error).toContain("5 minutes");
-    expect((await send(command(phone, 1, 10, now + 90))).body.error).toContain("future");
-    expect((await send(command(phone, 1, 0xffffffff, now))).body.error).toContain("out of range");
+    expect((await send(command(phone, 1, 10, now + 90))).body.error).toBe("Check the phone's clock.");
+    expect((await send(command(phone, 1, 0xffffffff, now))).body.error).toBe("Check the phone's clock.");
+    // the car takes the phones' numbers (4 a second) up to a minute and 1000 ahead: neither more nor less here
+    const byTime = (now - 1_700_000_000) * 4;
+    expect((await send(command(phone, 1, byTime + 1300, now))).status).toBe(400);
+    expect((await send(command(phone, 1, byTime + 1100, now))).status).toBe(200);
+    await env.DB.prepare("DELETE FROM commands").run();
     for (let c = 1; c <= 6; c++) expect((await send(command(phone, 1, (now - 1_700_000_000) * 4 + c, now))).status).toBe(200);
     const waiting = async () => (await call("/api/box/checkin", { uid: UID, counter: 0, phones: 1, t: tick() }, device)).body.commands as string[];
     const got = await waiting();

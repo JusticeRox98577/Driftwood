@@ -10,6 +10,8 @@
  *        -> { commands: [hex] }   signed commands for this car that are still valid and not used yet
  *   Once the box has a device key its check-ins must be signed; without one, a check-in can't report a
  *   command's result (anyone who knows the uid could send it).
+ *   A signed SuperNova check-in's phones (how many the car knows) also ends the access of the phones that were
+ *   unpaired in the car.
  *   A Nova Light (kind "light") adds { state, budget, alerts, rn: [first, last], r: [[t, mV, flags], ...] }:
  *   its stored 12 V readings, kept as telemetry; the answer adds { ack: last, t: server time } and its
  *   commands list is always empty (the customer Light build is listen-only). When a newer Light build is
@@ -29,6 +31,8 @@
  *   POST /api/box/pair/request { code, phonePub, phoneName } -> { uid }
  *   GET  /api/box/pair/status?code=         -> { status, slot, uid }
  *   POST /api/box/command { uid, cmd }       a command signed on the phone (standard Ed25519)
+ *   POST /api/box/unpair { uid, slot, t, sig }   "Forget this car": ends this phone's access and frees its slot;
+ *                                           sig = Ed25519 over "nova-unpair:<uid>:<t>"
  *   GET  /api/box/status?uid&slot&t&sig     the car's last check-in; sig = Ed25519 over "nova-status:<uid>:<t>"
  *   POST /api/box/claim { code, phonePub, phoneName } -> { uid, slot }
  *        a Nova Light (no screen): the code printed inside its box pairs the phone at once
@@ -39,13 +43,16 @@
  *        Nothing on the box signs with one yet (see setBoxKey), so pairing a phone with a SuperNova isn't
  *        possible until its firmware does.
  *   POST /api/admin/boxes/forget { uid, what: "phones" | "all" }   removes the box's phones and their commands
- *        from this server, or everything it has reported as well
+ *        from this server (a Nova Light has no screen to do that on: for a new owner, or when its four slots hold
+ *        phones that are gone), or everything it has reported as well
  *
  * What is kept: check-ins only of boxes this server knows (a code, a key, or marked in /admin). A device ID nobody
  * registered shows up in /admin so it can be registered, without its position, a few a day at most.
  *
  * The cloud carries commands; it can't make one (only the phone's key can), and the car checks every
- * command again. Pairing needs the code on the car screen and a tap on Approve in the car.
+ * command again. Pairing needs the code on the car screen and a tap on Approve in the car. The phone's key does
+ * pass through here while pairing, so the phone and the car screen each show a check code they work out from that
+ * key: the owner approves only when both are the same. That comparison is what keeps a swapped key out.
  */
 import { ed25519 } from "@noble/curves/ed25519";
 import { hex, unhex } from "./dev";
@@ -63,8 +70,8 @@ const CHECKINS_PER_HOUR = 900;
 const NEW_PER_NET = 5, NEW_PER_DAY = 50, NEW_KEPT_MS = 7 * DAY;
 /** A box's last position is dropped after this long without a check-in. */
 const POSITION_KEPT_MS = 30 * DAY;
-/** What the car accepts (fw/lib/novacmd novacmd.h: NC_MAX_AGE_S, NC_CLOCK_SLACK_S). */
-const CMD_MAX_S = 300, CMD_SLACK_S = 60;
+/** What the car accepts (fw/lib/novacmd novacmd.h: NC_MAX_AGE_S, NC_CLOCK_SLACK_S, NC_COUNTER_T0, NC_COUNTER_STEP). */
+const CMD_MAX_S = 300, CMD_SLACK_S = 60, CMD_T0 = 1_700_000_000, CMD_STEP = 1000;
 /** Commands waiting per phone: the newest ones. */
 const CMD_WAITING = 4;
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I
@@ -159,9 +166,11 @@ export async function checkin(env: Env, b: Record<string, unknown>, now: number,
     // the result of the last command the car acted on (only from the box itself)
     ...(auth !== "none" ? [env.DB.prepare("UPDATE commands SET result = ?3 WHERE uid = ?1 AND counter = ?2 AND result IS NULL")
       .bind(uid, counter, cmd[1] ?? 0)] : []),
-    // "unpair all" in the car: its phones go here too (not one paired while this check-in was on its way)
-    ...(auth !== "none" && !light && phonesInCar === 0
-      ? [env.DB.prepare("DELETE FROM phones WHERE uid = ?1 AND paired_at < ?2").bind(uid, now - PAIR_MS)] : []),
+    // Phones unpaired in the car lose their access here too. The car fills its slots from 0 up and only ever empties
+    // all of them ("Unpair all phones"), so the slots it still uses are 0 to phones - 1. A phone paired after this
+    // check-in was made isn't in its count yet: left alone. A Light has no slots of its own (its phones is always 0).
+    ...(auth !== "none" && !light && Number.isInteger(b.phones) ? [
+      env.DB.prepare("DELETE FROM phones WHERE uid = ?1 AND slot >= ?2 AND paired_at < ?3").bind(uid, b.phones, Math.min(num(b.t) * 1000, now))] : []),
   ]);
   if (light) {
     // a dev TX board (devtx.ts) follows the dev channel only; every other box the stable channel only
@@ -397,12 +406,13 @@ export async function command(env: Env, b: Record<string, unknown>, now: number)
   if (!key || !ed25519.verify(c.slice(40), c.slice(0, 40), key)) return json({ error: "Not signed by a phone paired with this car." }, 403);
   const counter = u32(c, 20), issued = u32(c, 24), expires = u32(c, 28), nowS = Math.floor(now / 1000);
   if (expires <= nowS) return json({ error: "The command has expired." }, 400);
-  // the car's own rules: it would refuse these, after they had held up the others
-  if (issued > nowS + CMD_SLACK_S) return json({ error: "The command is dated in the future. Check the phone's clock." }, 400);
+  // The car's own rules: it would refuse these after the phone was told "sent", and after they had held up the others.
+  // It keeps one counter for all its phones (they count 4 a second), so one from a clock that is ahead would also
+  // shut the other phones out.
+  if (issued > nowS + CMD_SLACK_S || counter > (nowS + CMD_SLACK_S - CMD_T0) * 4 + CMD_STEP) {
+    return json({ error: "Check the phone's clock." }, 400);
+  }
   if (expires < issued || expires - issued > CMD_MAX_S) return json({ error: "A command is valid for at most 5 minutes." }, 400);
-  // the apps count (now - 1,700,000,000 s) * 4 upwards: two years of slack for a phone whose clock was wrong once,
-  // but not the end of the 32-bit range, after which no phone could command this car again
-  if (counter > (nowS - 1_700_000_000 + 2 * 365 * 86400) * 4) return json({ error: "The command's counter is out of range." }, 400);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO commands (uid, cmd, action, counter, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
       .bind(b.uid, hex(c), c[5], counter, now, expires * 1000),
@@ -411,6 +421,17 @@ export async function command(env: Env, b: Record<string, unknown>, now: number)
          (SELECT id FROM commands WHERE uid = ?1 AND result IS NULL AND expires_at > ?2 AND ${CMD_SLOT} = ?3 ORDER BY id DESC LIMIT ${CMD_WAITING})`,
     ).bind(b.uid, now, c[32]),
   ]);
+  return json({ ok: true });
+}
+
+/** The phone's "Forget this car": deletes its row, so its slot is free again and it can't read the car any more. */
+export async function unpair(env: Env, b: Record<string, unknown>, now: number): Promise<Response> {
+  const sig = unhex(b.sig);
+  if (!uidOk(b.uid) || !Number.isInteger(b.slot) || !Number.isInteger(b.t) || !sig || sig.length !== 64) return json({ error: "uid, slot, t, sig" }, 400);
+  if (Math.abs(now / 1000 - (b.t as number)) > 300) return json({ error: "Check the phone's clock." }, 401);
+  const key = await phoneKey(env, b.uid, b.slot as number);
+  if (!key || !ed25519.verify(sig, new TextEncoder().encode(`nova-unpair:${b.uid}:${b.t}`), key)) return json({ error: "Not a paired phone." }, 403);
+  await env.DB.prepare("DELETE FROM phones WHERE uid = ?1 AND slot = ?2 AND pub = ?3").bind(b.uid, b.slot, hex(key)).run();
   return json({ ok: true });
 }
 

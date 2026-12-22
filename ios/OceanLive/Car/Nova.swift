@@ -14,8 +14,22 @@ enum NovaCommands {
     static let lights = 5
     static let lifeSeconds: UInt32 = 120
 
-    /// Counters only go up, across phones too: 4 per second since 2023-11-14 (fits until 2057).
-    static func counter(now: Int64, last: Int64) -> Int64 { max(last + 1, (now - 1_700_000_000) * 4) }
+    /// Counters only go up, across phones too: 4 per second since 2023-11-14 (fits until 2057). A `last` far
+    /// ahead of that came from a wrong clock and is ignored: the car (fw/lib/novacmd, NC_COUNTER_STEP) and the server
+    /// refuse the counters after it.
+    static func counter(now: Int64, last: Int64) -> Int64 {
+        let byTime = (now - 1_700_000_000) * 4
+        return last - byTime > 1000 ? byTime : max(last + 1, byTime)
+    }
+
+    /// What the phone and the car screen both show while pairing. Each works it out itself from the pairing code and
+    /// the phone's public key, so a key swapped on the way, or another phone using the code, gives another one.
+    static func checkCode(code: String, publicKey: Data) -> String {
+        let chars = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") // no 0/O, 1/I
+        let digest = SHA256.hash(data: Data("nova-pair:\(code):\(hex(publicKey))".utf8))
+        let c = digest.prefix(12).map { chars[Int($0 & 31)] }
+        return [c[0..<4], c[4..<8], c[8..<12]].map { String($0) }.joined(separator: "-")
+    }
 
     /// The 40-byte body the car checks (fw/lib/novacmd layout); the signature is appended by `build`.
     static func body(uid: Data, slot: Int, action: Int, counter: UInt32, now: UInt32, arg: UInt16 = 0) -> Data {
@@ -232,6 +246,12 @@ final class NovaPhone: ObservableObject {
     private func setPending(_ c: String?) {
         if let c { defaults.set(c, forKey: "nova.pendingCode") } else { defaults.removeObject(forKey: "nova.pendingCode") }
         pendingCode = c
+    }
+
+    /// The check code for the pairing this iPhone waits on: the car screen must show the same one.
+    var pairingCheck: String? {
+        guard let code = pendingCode, let k = try? key() else { return nil }
+        return NovaCommands.checkCode(code: code, publicKey: k.publicKey.rawRepresentation)
     }
 
     /// Stop waiting on the code (the car screen can start a new one).

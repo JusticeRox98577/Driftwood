@@ -288,8 +288,8 @@ async function loadBoxes() {
       `${b.linked} phone${b.linked === 1 ? "" : "s"} linked on this server`,
     ].filter(Boolean).join(" · ")));
     if (light) {
-      // the research build is for the owner's own board only (the Research tab)
       const actions = el("div", "actions");
+      // the research build is for the owner's own board only (the Research tab)
       if (b.research) {
         actions.append(el("span", "small muted", "Research board: see the Research tab."));
       } else {

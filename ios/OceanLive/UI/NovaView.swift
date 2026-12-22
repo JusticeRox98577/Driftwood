@@ -147,6 +147,11 @@ struct NovaView: View {
                     ProgressView().tint(Theme.aqua)
                     Text("Waiting for approval on the car screen…").font(.ds(size: 14)).foregroundStyle(Theme.text)
                 }
+                if let check = phone.pairingCheck {
+                    Text("The car screen shows a check code. Approve there only if it's the same as this one:")
+                        .font(.ds(size: 14)).foregroundStyle(Theme.text)
+                    Text(verbatim: check).font(.ds(size: 22, design: .monospaced)).foregroundStyle(Theme.text)
+                }
                 GhostButton(title: String(localized: "Cancel"), color: Theme.dim) { phone.cancelPairing() }
             }
         }

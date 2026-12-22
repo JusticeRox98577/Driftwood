@@ -63,15 +63,17 @@ share the same expected values. Download the latest Android release from
 
 Diagnostic requests keep the car's modules awake and drain the 12V battery, so Ocean Live
 stops talking to the car as soon as it stops answering (asleep), and after 10 minutes parked
-with the app in the background and no CarPlay or Android Auto. It reconnects only when you
-open the app or plug in the car screen. It never sends keep-alive messages.
+with the app in the background and no CarPlay or Android Auto. The Android app also stops after
+30 minutes parked with the app open. It reconnects only when you open the app or plug in the
+car screen. It never sends keep-alive messages.
 
 **Watch 12V while the car sleeps** (off by default) is the one exception. Every 30 minutes
 (or 5 or 10) the app briefly connects to the adapter, asks for the adapter's own voltage
 measurement (`ATRV`, which puts nothing on the car's network) and disconnects, so the adapter
 can sleep too. A vLinker FD+ uses about 51 mA awake and about 3 mA asleep (Vgate's figures).
 If your adapter can't be woken over Bluetooth, "Keep the adapter connected" works instead, at
-about 50 mA. Android runs these checks reliably; iPhone only allows occasional background
+about 50 mA. Android wakes the phone for these checks; while the phone itself is in deep sleep
+it can space them out to about 10 minutes or more. iPhone only allows occasional background
 checks.
 
 ## What you need

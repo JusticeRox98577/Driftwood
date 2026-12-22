@@ -100,7 +100,7 @@ ${mods.length ? `
 // ── Modules: an index and one page per module ──
 const restartText = {
   offered: `Ocean Live offers <strong>Restart</strong> for this module, only while the car is parked safely (see <a href="/codes#clearing">clearing codes and restarting</a>). A restart is not a repair.`,
-  safety: `Ocean Live never offers <strong>Restart</strong> for this module, whatever state the car is in: it is one of the brakes, steering, airbags, drive, gateway or high-voltage battery modules. Clearing its codes is still possible.`,
+  safety: `Ocean Live never offers <strong>Restart</strong> for this module, whatever state the car is in: it is one of the brakes, steering, airbags, drive, gateway, high-voltage battery or driver assistance modules. Clearing its codes is still possible.`,
   unsupported: `This module doesn't support a restart, so Ocean Live doesn't offer one. Clearing its codes is still possible.`,
 };
 const BMS_NOTE = guideBullet("What some readings mean", "Readings come from the battery management module");

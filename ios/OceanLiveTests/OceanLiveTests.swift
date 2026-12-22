@@ -1787,6 +1787,15 @@ final class NovaTests: XCTestCase {
         let a = NovaCommands.counter(now: 1_795_000_000, last: 0)
         XCTAssertEqual(a, (1_795_000_000 - 1_700_000_000) * 4)
         XCTAssertEqual(NovaCommands.counter(now: 1_795_000_000, last: a), a + 1)
+        // left by a clock that was a year ahead: ignored
+        XCTAssertEqual(NovaCommands.counter(now: 1_795_000_000, last: a + 4 * 365 * 86_400), a)
+    }
+
+    func testCheckCodeIsTheOneTheCarShows() {
+        // the same example as the car's BoxApiTest and the Android app's NovaTest
+        let pub = NovaCommands.unhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")!
+        XCTAssertEqual(NovaCommands.checkCode(code: "ABCDEFGH", publicKey: pub), "6D9V-3TQR-2NEQ")
+        XCTAssertNotEqual(NovaCommands.checkCode(code: "ABCDEFGJ", publicKey: pub), "6D9V-3TQR-2NEQ")
     }
 
     func testNovaStringsAreTranslated() {

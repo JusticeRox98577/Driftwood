@@ -70,8 +70,12 @@ voltage, the odometer, the VIN and stored fault codes. It keeps your drive, char
 fault scan history, your settings and any fault code description lists you import.
 
 All of this is stored only in the app's private storage on your device. It is removed when
-you delete the app, and you can clear history in the app at any time. Files you choose to
-share (CSV exports, reports, fault reports) are shared only where you send them.
+you delete the app. You can clear history in the app at any time: on Android, **Clear history** on the
+Trips tab deletes the saved drives, charges, 12V readings, parked battery history and fault scans; on
+iPhone it deletes the saved drives and charges. Files you choose to
+share (CSV exports, reports, fault reports) are shared only where you send them. A battery or fault
+report can include your car's VIN; the Android app asks first, and shows only its last 4 characters if
+you leave it out.
 What leaves the phone, and when, is in [the short version](#the-short-version) above: for example a
 trip you plan (see [Plan a trip](#plan-a-trip-only-if-you-use-it)) or, on the optional Security
 Access page, the VIN (see [Security Access](#security-access-only-if-you-are-given-access)).
@@ -416,14 +420,16 @@ where you are), the destination, the charging stops, and the charge you start wi
 Live's map server at hardware.oceanlive.org. It looks up places, the route, the weather and
 chargers with the services listed under [Driftwood, maps](#driftwood-the-car-screen-launcher), and
 rounds positions the same way before it passes them on; they never learn who asks. When you search
-for a place, the other end of the trip goes along (rounded to about 11 m), so nearby places come
-first. A search for a business name can also be looked up by Claude (Anthropic) with web search,
+for a place, the other end of the trip goes along (rounded to about 11 m; it can be your location), so
+nearby places come first. To choose a map, only where the trip starts to the nearest whole degree (about
+100 km) goes along. A trip you only plan isn't stored. A search for a business name can also be looked up by Claude (Anthropic) with web search,
 with the position rounded to about 1 km and the name of the town or region.
 
 **When you send a trip.** The server keeps its name, the start, destination and stops (their names
 and exact positions), the charge you start with and want to keep, the distance and time, and
-whether a car has picked it up, started it or finished it. If the web page starts from "My
-location", that position is used to work out the route and isn't stored with the trip. It is stored under a one-way hash of
+whether a car has picked it up, started it or finished it. If you start from "My location", that
+position is used to work out the route. The Android app also sends it as the trip's start, so it is
+stored with the trip; the web page leaves it out. A trip is stored under a one-way hash of
 your account ID, in a Cloudflare D1 database that only the developer can read. Only your 5 newest
 trips are kept, and none longer than 30 days.
 
@@ -455,8 +461,8 @@ app that sends your VIN.
 Every request is logged with the account the token belongs to, the VIN, the module, the level and
 the time, to see that a token is used only for the car it was given for, and to block it when it
 isn't. The token is kept in the app's private storage on your phone. The log isn't part of your
-Ocean Live account, so deleting the account doesn't delete it: to have it deleted, or to ask what
-is held, email justice@oceanlive.org. The legal basis in the EU and UK is the developer's
+Ocean Live account, so deleting the account doesn't delete it, and it has no set end date: to have it
+deleted, or to ask what is held, email justice@oceanlive.org. The legal basis in the EU and UK is the developer's
 legitimate interest in keeping this from being misused.
 
 ## Driftwood Harbor and Buoy (only if you have one)
@@ -471,14 +477,14 @@ They report to hardware.oceanlive.org by themselves, also when the app is closed
   firmware version. It has no GPS, so no position.
 * **Pairing a phone:** the phone's public key and its name (make and model), so the car screen can
   show who is asking. The private key never leaves the phone.
-* **Remote commands:** what you sent (such as lock, unlock or climate), when, and what the car
+* **Remote commands:** what you sent (lock, unlock, climate or lights), when, and what the car
   answered.
 
 How long: the history of check-ins (positions, speed, voltage) and the commands are deleted after 30
 days, and pairing codes about a day after they expire. A Harbor's last position is deleted when the
 box hasn't checked in for 30 days. The box's other last readings are kept while you have it. A
-paired phone's key and name are kept until you unpair all phones in the car, another phone takes its
-place, or you ask for them to be deleted.
+paired phone's key and name are kept until you choose "Forget this car" in the Android app, unpair all
+phones in the car, another phone takes its place, or you ask for them to be deleted.
 
 Who can see it: the phones paired with the box, in the app, and the developer. **Cloudflare** runs
 the server and its database. It is never sold or shared.
@@ -916,8 +922,10 @@ If this policy changes, the new version will be posted here with a new date.
   deletes them, and so do emails to the developer about a beta answer, a cancellation or a payment).
   Diagnostic reports are deleted after 180 days, answers of remote diagnostics after 30 days, a
   Harbor's last position after 30 days without a check-in, cancelled reservations that were never
-  paid after 90 days and unpaid parts orders after 30 days. Deleting your account deletes your trips
-  too.
+    paid after 90 days and unpaid parts orders after 30 days. Deleting your account deletes your trips
+  too. On Android, Clear history also deletes the 12V readings, parked battery history and fault scans,
+  "Forget this car" also deletes the phone from the server, and the app asks before a report shows your
+  VIN.
   Place searches are noted under a hash instead of the account ID. Added "Sign out everywhere", new
   limits against code guessing, and which Google addresses open an existing account.
 * 15 December 2026: added the section on Driftwood, the car-screen launcher (update checks, maps,

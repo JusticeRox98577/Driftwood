@@ -11,10 +11,38 @@ on:
 permissions:
   contents: read
 
+# Actions are pinned to a commit (the version is in the comment), because a tag can be moved to other code.
 jobs:
+  # On its own, so test code and its libraries never run where the signing key is.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: android-test-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+    env:
+      OCEAN_ASK_URL: ${{ vars.OCEAN_ASK_URL }}
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: true # the build job uses this cache, so nothing the tests ran may write to it
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest
+
   # Reads the repository only: this job runs Gradle and its plugins next to the upload key, so it gets no token that
   # can write. The GitHub release is made by the small release job below.
   build:
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # On the build job, not the workflow, so a newer run never cancels a publish in progress.
@@ -61,8 +89,6 @@ jobs:
           echo "SHORT=${VERSION%.0}" >> "$GITHUB_ENV"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "short=${VERSION%.0}" >> "$GITHUB_OUTPUT"
-      - name: Unit tests
-        run: ./gradlew testDebugUnitTest
       - name: Build and sign with the upload key
         id: sign
         # Only the owner's upload key signs Ocean Live. Without the key secrets this is a
@@ -129,7 +155,8 @@ jobs:
             android/OceanLive-${{ env.SHORT }}-Play.aab
             android/OceanLive-${{ env.SHORT }}-Wear-Play.aab
 
-  # The GitHub release of a manual run: the only job that may write to the repository, and it runs nothing but gh.
+  # The GitHub release of a manual run: the only job that may write to the repository, and it runs nothing but gh. It
+  # takes the APKs the build job made, and CHANGELOG.md for the release notes.
   release:
     name: Publish GitHub release
     needs: build
@@ -164,7 +191,7 @@ jobs:
             echo
             echo "Files: OceanLive-$SHORT-Android.apk (phone) and OceanLive-$SHORT-Wear.apk (Wear OS), both signed with the official Ocean Live key."
             echo
-            echo "No ads and no tracking. The app needs a free Ocean Live account. Questions you ask in Any questions? are answered by our server and kept for 90 days. Everything that is sent and stored, to whom and for how long: https://oceanlive.org/privacy. Built from $GITHUB_SHA."
+            echo "No ads and no tracking. You sign in once with a free Ocean Live account (your email). Some features use the internet, such as Plan a trip, Any questions? and ABRP live data. What is sent and stored, to whom and for how long: https://oceanlive.org/privacy. Built from $GITHUB_SHA."
           } >> "$RUNNER_TEMP/notes.md"
           # --target: the tag goes on the commit these files were built from, not on whatever main is by now.
           gh release create "v$VERSION-build-$BUILD" \

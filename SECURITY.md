@@ -82,9 +82,10 @@ actions unless you have unlocked it.
 Before the built-in actions, and again before each module, the app needs fresh readings from the
 current connection: the odometer hasn't changed and almost no power is going in or out of the
 battery (under 1 kW either way). If the connection drops, it starts over. Restart isn't offered
-at all for the brakes, steering, airbags, drive motors, gateway or battery management. The app
-can't read the gear or the charge port, so this is a safeguard, not a guarantee: only use these
-actions with the car in Park, unplugged and with the climate off.
+at all for the brakes, steering, airbags, drive motors, gateway, battery management or driver
+assistance (its controller, camera and radars). The app can't read the gear or the charge port, so
+this is a safeguard, not a guarantee: only use these actions with the car in Park, unplugged and
+with the climate off.
 
 ## What counts
 

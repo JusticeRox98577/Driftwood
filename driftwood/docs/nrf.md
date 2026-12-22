@@ -116,6 +116,9 @@ hardware.oceanlive.org allows 6,000 check-ins an hour per address (900 an hour p
    screen that started a pairing can see who is asking and record the answer: `pair/start` gives it a
    secret (never shown) that `pair/poll` and `pair/finish` need. A phone sending the same request again
    (for example after losing track of it) just gets the answer again; another phone can't take a used code.
+   The phone's key passes through the server on its way to the car screen, so both show a check code
+   (12 letters and digits from SHA-256 over the pairing code and the key). The owner approves only when they
+   are the same: then the key wasn't swapped and it is their own phone that asked.
 2. The phone signs a command (lock, unlock, climate on / off, lights) for this device's ID, with a
    counter and a validity window (at most 5 minutes), with **standard Ed25519** (RFC 8032), which
    Android and iOS have built in. The cloud only carries it.
@@ -127,6 +130,11 @@ hardware.oceanlive.org allows 6,000 check-ins an hour per address (900 an hour p
 5. The supervisor's gate (`nova_tx_gate`): Park, not moving, 12 V >= 12.0 V, frames configured for that
    action on this car. Only then would it raise TX_EN_SUP and transmit. A one-shot on the board ends
    transmit after ~2.2 s whatever either firmware does.
+
+**Unpair all phones** on the car screen empties the slots on the nRF9151. Its next signed check-in says how many
+phones it still knows, and the server then drops the others, so they can't read the car's status any more.
+The firmware doesn't sign its check-ins yet (Device identity, above), so until it does nothing is dropped: the server
+refuses unsigned check-ins from a box whose device key is registered, and an unsigned one never unpairs a phone.
 
 ## Flash (1 MB)
 

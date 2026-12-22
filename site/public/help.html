@@ -149,7 +149,7 @@
     <ul>
       <li><strong>Car</strong>: your model and usable battery in kWh, used for range and charge time estimates.</li>
       <li><strong>Charging cost</strong>: currency symbol, home price and DC fast price per kWh.</li>
-      <li><strong>Units and screen</strong>: miles, Fahrenheit, and keeping the screen on while connected.</li>
+      <li><strong>Units and screen</strong>: miles, Fahrenheit, and keeping the screen on (on Android while driving or charging, on iPhone while connected).</li>
       <li><strong>Adapter</strong>: connect automatically, the saved adapter, and the 12V watch (see <a href="#sleep">12V and car sleep</a>).</li>
       <li><strong>Alerts</strong>: charge alerts (at a high level, at a low level, when charging stops) and <strong>Battery warnings</strong> (12V low, uneven cells, hot pack). They work while the app is connected, also in the background; 12V warnings while the car sleeps need the 12V watch. Your phone must allow notifications.</li>
       <li><strong>ABRP</strong>: to send live data to A Better Route Planner, paste the ABRP generic token (in ABRP: open the car, Live data, Generic) and a free telemetry API key from ABRP. Both are needed. <strong>Include phone location</strong> is optional. ABRP only gets data while the app is connected.</li>
@@ -166,7 +166,7 @@
     </ul>
 
     <h2 id="sleep">12V and car sleep</h2>
-    <p>The Ocean's 12V battery runs its computers, locks and contactors. If it goes flat, the car can't start its high-voltage system. Every diagnostic request wakes modules on the car's network, and a car kept awake drains its 12V, so Ocean Live stops talking to the car as soon as it stops answering, and after 10 minutes parked with the app in the background (unless CarPlay or Android Auto is showing it). It never sends keep-alive messages. Messages like "The car is asleep. Ocean Live stopped reading so it can sleep" are normal; opening the app connects again.</p>
+    <p>The Ocean's 12V battery runs its computers, locks and contactors. If it goes flat, the car can't start its high-voltage system. Every diagnostic request wakes modules on the car's network, and a car kept awake drains its 12V, so Ocean Live stops talking to the car as soon as it stops answering, and after 10 minutes parked with the app in the background (unless CarPlay or Android Auto is showing it). On Android it also stops after 30 minutes parked with the app open. It never sends keep-alive messages. Messages like "The car is asleep. Ocean Live stopped reading so it can sleep" are normal; opening the app connects again.</p>
     <p><strong>Watch 12V while the car sleeps</strong> (in <span class="path"><span>Settings</span><i>→</i><span>Adapter</span></span>, off by default) asks only the adapter for its own supply voltage every 30 minutes (or 5 or 10), which puts nothing on the car's network, then disconnects so the adapter sleeps too. On iPhone, iOS only allows occasional background checks, so readings are less regular than on Android.</p>
     <ul>
       <li>12.4 V or more at rest (after the car has slept) is healthy.</li>
@@ -210,7 +210,7 @@
       <li>A vLinker MC+ gets a new Bluetooth address each time it's plugged in, so pick it again in <strong>Find adapter</strong>. Newer versions of Ocean Live notice it nearby and ask before using it.</li>
       <li>If the adapter connects but doesn't answer, unplug it for a few seconds, plug it back in, then tap <strong>Connect</strong>.</li>
       <li>"This doesn't look like an OBD adapter" means a different Bluetooth device was picked.</li>
-      <li>"The car was parked with the app closed for 10 minutes" is normal: the app stops on purpose so the 12V doesn't drain. Opening the app (or plugging in the car screen) connects again.</li>
+      <li>"The car has been parked for a while" (on iPhone: "The car has been parked for 10 minutes") is normal: the app stops on purpose so the 12V doesn't drain. Opening the app (or plugging in the car screen) connects again.</li>
     </ul>
     <h3 id="other-problems">Other messages</h3>
     <ul>
