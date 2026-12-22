@@ -213,15 +213,18 @@ object NavSession {
      */
     fun plan(context: Context, place: NavPlace?, query: String? = null, external: Pair<String, String>? = null, autoStart: Boolean = false) {
         val c = context.applicationContext; app = c
+        // (under the lock to the end: the voice countdown can't start the old preview halfway through)
+        synchronized(phoneLock) { planLocked(c, place, query, external, autoStart) }
+    }
+
+    private fun planLocked(c: Context, place: NavPlace?, query: String?, external: Pair<String, String>?, autoStart: Boolean) {
         lastPlan = Ask.Plan(place, query, external)
-        synchronized(phoneLock) {
-            planJob?.cancel(); phoneRetryJob?.cancel(); cancelAutoStart()
-            // the driver's own trip: an Undo still on offer for a phone trip is over (it must not wipe this one)
-            dropPlanning(c)
-            settleUndo(c)
-            undoJob?.cancel(); undoJob = null
-            _ui.update { if (it.phoneNote != null) it.copy(phoneNote = null) else it }
-        }
+        planJob?.cancel(); phoneRetryJob?.cancel(); cancelAutoStart()
+        // the driver's own trip: an Undo still on offer for a phone trip is over (it must not wipe this one)
+        dropPlanning(c)
+        settleUndo(c)
+        undoJob?.cancel(); undoJob = null
+        _ui.update { if (it.phoneNote != null) it.copy(phoneNote = null) else it }
         if (!NavApi.signedIn(c)) {
             if (_ui.value.phase == NavPhase.GUIDING) { _ui.update { it.copy(notice = NavApi.SIGN_IN) }; return }
             _ui.update { NavUi(error = NavApi.SIGN_IN, signInNeeded = true, muted = it.muted, external = external) }
@@ -240,8 +243,11 @@ object NavSession {
                 val start = waitForPosition(c, showWait = !replacing)
                 val here = start.loc
                 if (here == null) {
-                    fail(c, replacing, GpsStatus.message(start.state) ?: "Waiting for GPS. Try again in a moment.")
-                    if (!(replacing && _ui.value.phase == NavPhase.GUIDING)) _ui.update { it.copy(gps = start.state, gpsWaitMs = null) }
+                    synchronized(phoneLock) {
+                        if (!kotlin.coroutines.coroutineContext.isActive) return@launch      // a newer plan's state isn't touched
+                        fail(c, replacing, GpsStatus.message(start.state) ?: "Waiting for GPS. Try again in a moment.")
+                        if (!(replacing && _ui.value.phase == NavPhase.GUIDING)) _ui.update { it.copy(gps = start.state, gpsWaitMs = null) }
+                    }
                     return@launch
                 }
                 val heading = if (here.hasBearing() && here.hasSpeed() && here.speed > 2f) here.bearing.toDouble() else null
@@ -273,15 +279,20 @@ object NavSession {
                         // a trip that needs charging waits (a little) for its stops, so it starts on the route through them
                         var waited = 0L
                         while (_ui.value.findingStops && waited < STOPS_WAIT_MS) { delay(500); waited += 500 }
-                        val u = _ui.value
-                        if (u.phase == NavPhase.PREVIEW && planSeq.get() == seq && u.autoStartAt != null) start(c)
+                        synchronized(phoneLock) {
+                            val u = _ui.value
+                            if (u.phase == NavPhase.PREVIEW && planSeq.get() == seq && u.autoStartAt != null) start(c) else Unit
+                        }
                     }
                     if (handOver) start(c) else Unit
                 }
-            } catch (e: NavApi.NavError) {
-                fail(c, replacing, e.message ?: "Couldn't plan the route.", e.signIn)
             } catch (e: java.io.IOException) {
-                fail(c, replacing, "No connection to the map service.")
+                val nav = e as? NavApi.NavError
+                synchronized(phoneLock) {
+                    if (kotlin.coroutines.coroutineContext.isActive)
+                        fail(c, replacing, if (nav == null) "No connection to the map service." else nav.message ?: "Couldn't plan the route.", nav?.signIn == true)
+                    else Unit                                                               // a newer plan's state isn't touched
+                }
             } finally {
                 // (a newer plan may have taken over: its own flag stays)
                 if (replacing && planJob === kotlin.coroutines.coroutineContext[Job]) _ui.update { it.copy(replanning = false) }
@@ -341,7 +352,7 @@ object NavSession {
                 NavPhase.PREVIEW -> Unit
                 NavPhase.GUIDING -> {
                     val o = done.getOrNull(u.selected)
-                    _ui.update { it.copy(options = done, findingStops = false) }
+                    _ui.update { if (planSeq.get() == seq) it.copy(options = done, findingStops = false) else it }
                     if (o != null && o.stops.isNotEmpty()) {
                         // the car has moved on since the preview was planned: the route through the stops starts where
                         // it is now (a route from the old start would begin behind the car and reroute at once)
@@ -350,10 +361,13 @@ object NavSession {
                         val (r, prof, st) = routed ?: Triple(o.route, o.profile, o.stops)
                         rerouteJob?.cancel()                    // its answer would drop the stops
                         withContext(engineThread) { install(r, prof, st, keepFactor = true) }
-                        org.oceanlive.nova.icc.IccClusterNav.routeChanged()
-                        rerouteNotice = null
                         val line = if (st.size == 1) "Charging stop added: ${st[0].name}" else "${st.size} charging stops added, first: ${st[0].name}"
-                        _ui.update { it.copy(route = r, routeRev = it.routeRev + 1, stops = st, rerouting = false, notice = line) }
+                        synchronized(phoneLock) {
+                            if (planSeq.get() != seq || _ui.value.phase != NavPhase.GUIDING) return@launch       // ended or replaced meanwhile
+                            org.oceanlive.nova.icc.IccClusterNav.routeChanged()
+                            rerouteNotice = null
+                            _ui.update { it.copy(route = r, routeRev = it.routeRev + 1, stops = st, rerouting = false, notice = line) }
+                        }
                         clearNoticeLater(line)
                         say(c, if (st.size == 1) "A charging stop was added to the route." else "${st.size} charging stops were added to the route.")
                     } else if (o?.stopsNote != null) {
@@ -774,10 +788,14 @@ object NavSession {
                 val start = waitForPosition(c, showWait = !replacing)
                 val here = start.loc
                 if (here == null) {
-                    // no fix yet: again later. No location access, or location off: when that's fixed ([retry])
-                    failFixed(c, ask, tried, replacing, GpsStatus.message(start.state) ?: "Waiting for GPS.",
-                        if (start.state == GpsState.NO_FIX_YET) Next.TRY_AGAIN else Next.WAIT)
-                    if (!(replacing && _ui.value.phase == NavPhase.GUIDING)) _ui.update { it.copy(gps = start.state, gpsWaitMs = null) }
+                    // no fix yet: again later. No location access, or location off: when that's fixed ([retry], from the
+                    // search screen's card; while a trip is guiding there is no card, so again later too)
+                    synchronized(phoneLock) {
+                        val guiding = replacing && _ui.value.phase == NavPhase.GUIDING
+                        if (failFixed(c, ask, tried, replacing, GpsStatus.message(start.state) ?: "Waiting for GPS.",
+                                if (start.state == GpsState.NO_FIX_YET || guiding) Next.TRY_AGAIN else Next.WAIT) && !guiding)
+                            _ui.update { it.copy(gps = start.state, gpsWaitMs = null) }
+                    }
                     return@launch
                 }
                 val heading = if (here.hasBearing() && here.hasSpeed() && here.speed > 2f) here.bearing.toDouble() else null
@@ -837,14 +855,15 @@ object NavSession {
     /**
      * A phone trip's route failed. The car has claimed it, so no poll brings it again: it is planned again by itself when
      * that can help, else the server is told the car dropped it, so the phone doesn't go on showing it as picked up.
+     * False: the trip was dropped meanwhile (Undo, another trip), and nothing was done.
      */
-    private suspend fun failFixed(c: Context, ask: Ask.Phone, tried: Int, replacing: Boolean, msg: String, next: Next, signIn: Boolean = false) {
+    private fun CoroutineScope.failFixed(c: Context, ask: Ask.Phone, tried: Int, replacing: Boolean, msg: String, next: Next, signIn: Boolean = false): Boolean {
         synchronized(phoneLock) {
-            if (!kotlin.coroutines.coroutineContext.isActive || planningRef !== ask.ref) return    // dropped meanwhile (Undo, another trip)
+            if (!isActive || planningRef !== ask.ref) return false
             fail(c, replacing, if (next == Next.TRY_AGAIN) "$msg $TRY_AGAIN" else msg, signIn, tell = tried == 0)
             if (next == Next.TRY_AGAIN) planAgainLater(c, ask, tried)
             if (next == Next.GIVE_UP) { lastPlan = null; dropPlanning(c) }
-            Unit
+            return true
         }
     }
 
@@ -923,7 +942,7 @@ object NavSession {
         }
         // back on the route for a while: the next time the car leaves it, that is news again
         if (gate.seen(f.timeMs, s.matched && !s.offRoute)) announcedReroute = false
-        if (s.offRoute) reroute(c, f) else {
+        if (s.offRoute) reroute(c, f, trip) else {
             releaseDisplay()
             rerouteNotice?.let { n ->
                 if (!_ui.value.rerouting) { rerouteNotice = null; _ui.update { if (it.notice == n) it.copy(notice = null) else it } }
@@ -935,8 +954,12 @@ object NavSession {
         if (displayHeld) { displayHeld = false; org.oceanlive.nova.icc.IccClusterNav.holdForReroute(false) }
     }
 
-    private fun reroute(c: Context, f: Fix) {
-        if (rerouteJob?.isActive == true) return
+    /** Whether [trip] is still the one guiding, in [u]. */
+    private fun guiding(trip: Long, u: NavUi) = trip == clusterTrip && u.phase == NavPhase.GUIDING
+
+    /** A new route for [trip] from where the car is; dropped when that trip has ended or made way for another meanwhile. */
+    private fun reroute(c: Context, f: Fix, trip: Long) {
+        if (rerouteJob?.isActive == true || !guiding(trip, _ui.value)) return
         val now = f.timeMs
         if (!gate.mayAsk(now)) {
             if (gate.lost > 1 && !displayHeld) { displayHeld = true; org.oceanlive.nova.icc.IccClusterNav.holdForReroute(true) }
@@ -947,7 +970,7 @@ object NavSession {
         val dest = _ui.value.destination ?: return
         val raw = NavLocation.last
         rerouteNotice = REROUTING
-        _ui.update { it.copy(rerouting = true, notice = REROUTING) }
+        _ui.update { if (guiding(trip, it)) it.copy(rerouting = true, notice = REROUTING) else it }
         // the old route's distance is wrong now: the driver display holds (and clears after 15 s); the reroute lets go of it
         displayHeld = false
         org.oceanlive.nova.icc.IccClusterNav.holdForReroute(true)
@@ -967,19 +990,20 @@ object NavSession {
                 val profile = NavEnergy.profileOf(reply, inp?.cruiseCapKmh ?: 0.0, inp?.speedFactor ?: 1.0, NavEnergy.topSpeedOf(profileName))
                 val moved = ahead.take(NavApi.MAX_VIA).mapIndexed { k, st -> st.copy(alongM = r.legEndM.getOrElse(k) { Double.NaN }) }
                 withContext(engineThread) {
+                    if (!guiding(trip, _ui.value)) throw kotlinx.coroutines.CancellationException("the trip is over")
                     install(r, profile, moved, keepFactor = true, rerouted = true)
                     // released before any fix on the new route offers its snapshot, so that one goes out at once
                     org.oceanlive.nova.icc.IccClusterNav.holdForReroute(false)
                 }
                 rerouteNotice = null
-                _ui.update { it.copy(route = r, routeRev = it.routeRev + 1, rerouting = false, notice = null, stops = moved) }
+                _ui.update { if (guiding(trip, it)) it.copy(route = r, routeRev = it.routeRev + 1, rerouting = false, notice = null, stops = moved) else it }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 val tell = kotlinx.coroutines.withContext(engineThread) { gate.failed() }
                 val (shown, spoken) = rerouteFailure(e)
                 if (tell) say(c, spoken)
                 rerouteNotice = shown
-                _ui.update { it.copy(rerouting = false, notice = shown) }
+                _ui.update { if (guiding(trip, it)) it.copy(rerouting = false, notice = shown) else it }
             }
             } finally {
                 // new route installed (its next snapshot goes out in full), failed (the old one goes on) or cancelled
