@@ -65,6 +65,21 @@ class UpdateCheckTest {
         }
     }
 
+    @Test fun installCoastPlayNowSaysWhatCoastPlaysOwnCheckFound() {
+        assertEquals("CoastPlay is up to date", coastCheckStatus(CheckResult.UpToDate))
+        assertEquals("CoastPlay check failed: HTTP 502", coastCheckStatus(CheckResult.Failed("HTTP 502")))
+        // no room for the download: never "up to date"
+        assertEquals("CoastPlay wasn't downloaded: not enough free space", coastCheckStatus(CheckResult.Refused("not enough free space")))
+        assertEquals("CoastPlay download cancelled", coastCheckStatus(CheckResult.Cancelled))
+    }
+
+    @Test fun anInstallThatWaitedBehindALongCheckIsDecidedAgain() {
+        assertTrue(decisionHolds(1_000, 1_000))
+        assertTrue(decisionHolds(1_000, 1_000 + Updater.DECISION_FRESH_MS))
+        assertFalse(decisionHolds(1_000, 1_001 + Updater.DECISION_FRESH_MS))   // the car may drive by now
+        assertFalse(decisionHolds(2_000, 1_000))
+    }
+
     @Test fun theBoxSaysUpToDateOrWhyNot() {
         assertEquals("Up to date", boxCheckStatus(listOf(CheckResult.UpToDate, CheckResult.UpToDate), Updater.CHECK_MS))
         assertEquals("Update check failed: x. Trying again in 5 min", boxCheckStatus(listOf(CheckResult.UpToDate, CheckResult.Failed("x")), 5 * min))

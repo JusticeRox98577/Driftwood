@@ -279,6 +279,7 @@ class NovaService : Service() {
             firmware = "nova-app ${BuildConfigInfo.version(this)}",
             onState = Hub::setNrfState,
             onBootHello = { h -> dev.maybeCheckIn(session.state, h, force = true) },
+            linkTimeoutMs = Session.NRF_LINK_TIMEOUT_MS,
         )
         nrf.wantsNova = false // the nRF9151 has no say over the screen
         session.wantsNova = prefs.novaAtStart

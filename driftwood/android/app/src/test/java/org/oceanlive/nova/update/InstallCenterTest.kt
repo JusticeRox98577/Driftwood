@@ -63,6 +63,20 @@ class InstallCenterTest {
         assertEquals(InstallPhase.Queued, board.job("a")!!.phase)
     }
 
+    @Test fun aDeclinedInstallAfterATapOnTheReadyCardStillOffersRetry() {
+        var again = 0
+        val retry: () -> Unit = { again++ }
+        board.start("App", InstallKind.NOVA_APP, id = "n", retry = retry)
+        val kept = board.job("n")!!.retry
+        board.ready("n") { board.phase("n", InstallPhase.WaitingForYou, kept) }   // Updater.openConfirm
+        board.retry("n")                                                          // the Install tap
+        assertEquals(InstallPhase.WaitingForYou, board.job("n")!!.phase)
+        board.fail("n", "declined")                                               // InstallResult knows no retry
+        assertNotNull(board.job("n")!!.retry)
+        board.retry("n")
+        assertEquals(1, again)
+    }
+
     @Test fun cancelGoesAwayOnceTheDownloadIsChecked() {
         var cancelled = 0
         val job = board.start("App", InstallKind.STORE_APP, id = "s", cancel = { cancelled++ })

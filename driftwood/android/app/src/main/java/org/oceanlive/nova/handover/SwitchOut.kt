@@ -151,12 +151,15 @@ object SwitchOut {
 
     /** What the card does now (gear and speed from Nova's own car data). */
     fun card(context: Context, s: State = _state.value, now: Long = System.currentTimeMillis()): SwitchCard {
-        val v = Hub.state.value.vehicle
+        val v = realVehicle(Hub.state.value.vehicle)
         return SwitchDecision.card(BuildConfig.NOVA_ICC_TEST, systemApp(context), s.offer != null, v?.gear, v?.speedCentiKmh, s.laterUntil, now,
             s.ownerOverride)
     }
 
-    private fun parked(): Boolean = Hub.state.value.vehicle.let { SwitchDecision.parked(it?.gear, it?.speedCentiKmh) }
+    private fun parked(): Boolean = realVehicle(Hub.state.value.vehicle).let { SwitchDecision.parked(it?.gear, it?.speedCentiKmh) }
+
+    /** [v], or nothing while it is only the Demo car: its Park says nothing about the real one (Demo.gearIsSample). */
+    internal fun realVehicle(v: org.oceanlive.nova.link.Vehicle?): org.oceanlive.nova.link.Vehicle? = v.takeUnless { org.oceanlive.nova.Demo.gearIsSample }
 
     /** "Later": the card comes back the next day. */
     fun later(context: Context) {

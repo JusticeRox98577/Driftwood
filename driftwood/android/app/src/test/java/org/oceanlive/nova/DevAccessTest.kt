@@ -70,6 +70,39 @@ class DevAccessTest {
         assertFalse(sent.any { it.type == Msg.BOOT_ENTER })
     }
 
+    @Test fun aRefusedRevocationComesAgainButDoesntRestartTheChipForEver() {
+        val sent = ArrayList<Int>()
+        val s = Session(send = { b -> sent += Frame.decode(b, b.size - 1)!!.type }, firmware = "t")
+        s.hears(Msg.BL_HELLO, hello(7, 1, 20), 0)
+        val refused = answer.copyOf().also { it[1] = 9 }
+        for (i in 1..10) {                                    // the server sends it at every check-in
+            val t = i * 100_000L
+            s.deliverTokens(listOf(token(2, serial = 7)))
+            s.tick(t)
+            if (sent.count { it == Msg.BOOT_ENTER } < i) break
+            s.hears(Msg.BL_HELLO, hello(7, 1 + i, 20), t + 100)
+            s.hears(Msg.BL_RESULT, refused, t + 200)
+            assertEquals("not kept as given", 0, s.tokensPending)
+        }
+        assertEquals(Session.REVOKE_ROUNDS, sent.count { it == Msg.BOOT_ENTER })
+        assertEquals(Session.REVOKE_ROUNDS, sent.count { it == Msg.BL_TOKEN })
+    }
+
+    @Test fun aRevocationThatWasNeverAnsweredComesAgain() {
+        val sent = ArrayList<Int>()
+        val s = Session(send = { b -> sent += Frame.decode(b, b.size - 1)!!.type }, firmware = "t")
+        s.hears(Msg.BL_HELLO, hello(7, 1, 20), 0)
+        s.deliverTokens(listOf(token(2, serial = 7)))
+        for (i in 1..4) s.hears(Msg.BL_HELLO, hello(7, 1, 20), i * 500L)
+        assertEquals(0, s.tokensPending)
+        s.deliverTokens(listOf(token(2, serial = 7)))         // the next check-in
+        assertEquals(1, s.tokensPending)
+        s.hears(Msg.BL_HELLO, hello(7, 2, 20), 100_000)
+        s.hears(Msg.BL_RESULT, answer, 100_100)               // taken now
+        s.deliverTokens(listOf(token(2, serial = 7)))
+        assertEquals(0, s.tokensPending)
+    }
+
     @Test fun anOlderCertificatesRevocationWaitsForTheNextStart() {
         val sent = ArrayList<Int>()
         val s = Session(send = { b -> sent += Frame.decode(b, b.size - 1)!!.type }, firmware = "t")

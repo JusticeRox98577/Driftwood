@@ -17,8 +17,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Fills [AppKinds.cache] off the main thread: once at process start (DriftwoodApp) and again whenever an app is
  * installed, updated or removed (a receiver registered here, at runtime), a moment after the last of a run of such
- * changes. Not before the box is unlocked after a restart: until then Android answers with only the few apps that run
- * locked, and every other app would look uninstalled (and be covered). Reads only: PackageManager's list of
+ * changes. Not before the box is unlocked after a restart: until then Android leaves most browsers out of the web-link
+ * query, so they would count as ordinary apps and open at any speed. Reads only: PackageManager's list of
  * installed apps, each one's declared category (API 26+) and which apps answer a plain web link (browsers).
  * A read that fails is tried again a few times and leaves the cache as it was (null at first: the old Park-only rule).
  */

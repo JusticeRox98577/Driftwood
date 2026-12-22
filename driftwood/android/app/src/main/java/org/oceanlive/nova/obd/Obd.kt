@@ -11,7 +11,8 @@
 // Changes here: plain-text messages; readings go to Hub (through ObdMapping and CarFeed) while the OBD source, or the
 // ICC's "Both" (head unit + adapter, merged in CarFeed), is chosen;
 // "in the foreground" is the launcher being on screen (MainActivity onStart/onStop); there is no Android
-// Auto screen, so carScreen is always false; NovaService keeps the process alive instead of OceanService.
+// Auto screen, so carScreen only means "in gear" (from the head unit, in "Both"); NovaService keeps the process
+// alive instead of OceanService.
 package org.oceanlive.nova.obd
 
 import android.annotation.SuppressLint
@@ -66,7 +67,24 @@ data class ObdState(
     val needsPermission: Boolean = false,
     /** Bluetooth is switched off on the box. */
     val bluetoothOff: Boolean = false,
-)
+    /** The last battery % this adapter's car gave, when (elapsed realtime), and whether it was driving: for [recentSoc]. */
+    val lastSoc: Double? = null,
+    val lastSocAt: Long = 0,
+    val lastSocDriving: Boolean = false,
+) {
+    /**
+     * Pure: the battery % for planning a trip: the live one, else the last one read. The readings end with the session
+     * (the adapter lets go so the car can sleep), but a parked car's battery is still what it was, and a guess is worse.
+     * [now] is the elapsed realtime. Never for the screens or Hub: those show live values only.
+     */
+    fun recentSoc(now: Long): Double? = snapshot.soc
+        ?: lastSoc?.takeIf { now - lastSocAt in 0..(if (lastSocDriving) SOC_KEEP_DRIVING_MS else SOC_KEEP_PARKED_MS) }
+
+    companion object {
+        const val SOC_KEEP_PARKED_MS = 12 * 60 * 60_000L
+        const val SOC_KEEP_DRIVING_MS = 10 * 60_000L
+    }
+}
 
 /**
  * Car data from a Bluetooth LE OBD adapter (vLinker and the like) on a box without Nova hardware.
@@ -108,6 +126,10 @@ object Obd {
 
     private val _state = MutableStateFlow(ObdState())
     val state: StateFlow<ObdState> = _state.asStateFlow()
+
+    /** The battery % now, or the last one read a while ago (ObdState.recentSoc). */
+    fun recentSoc(): Double? = _state.value.recentSoc(android.os.SystemClock.elapsedRealtime())
+
     private val _found = MutableStateFlow<List<FoundAdapter>>(emptyList())
     val found: StateFlow<List<FoundAdapter>> = _found.asStateFlow()
 
@@ -236,6 +258,16 @@ object Obd {
     fun scan() {
         if (!initialized) return
         refreshChecks()
+        // what a search needs, first: one that can't run must not end the reading that does
+        if (missingPermissions().isNotEmpty()) return
+        if (!transport.bluetoothOn) return
+        if (Build.VERSION.SDK_INT <= 30 && !locationOn()) {
+            _state.update {
+                if (wantConnected || it.resting) it.copy(message = AdapterHelp.SCAN_LOCATION_OFF)
+                else it.copy(status = ObdStatus.Error, message = AdapterHelp.SCAN_LOCATION_OFF, movedAdapter = null)
+            }
+            return
+        }
         stopJob()
         transport.disconnect()
         if (wantConnected) {
@@ -245,13 +277,6 @@ object Obd {
             publish()                                      // the last readings go: nothing reads the car now
         }
         _found.value = emptyList()
-        if (missingPermissions().isNotEmpty()) return
-        if (!transport.bluetoothOn) return
-        if (Build.VERSION.SDK_INT <= 30 && !locationOn()) {
-            userStopped = true
-            _state.update { it.copy(status = ObdStatus.Error, message = AdapterHelp.SCAN_LOCATION_OFF, resting = false, movedAdapter = null) }
-            return
-        }
         _state.update { it.copy(status = ObdStatus.Scanning, message = null, resting = false, movedAdapter = null) }
         publish()
         synchronized(scanSeen) { scanSeen.clear() }
@@ -270,6 +295,8 @@ object Obd {
             onFailed = { code ->
                 scope.launch {
                     if (_state.value.status == ObdStatus.Scanning) {
+                        // the search had let go of the saved adapter: back to it, like after any other search
+                        if (_state.value.adapterAddress != null) { endScan(AdapterHelp.scanFailed(code)); return@launch }
                         scanJob?.cancel()
                         userStopped = true
                         _state.update { it.copy(status = ObdStatus.Error, message = AdapterHelp.scanFailed(code)) }
@@ -290,14 +317,15 @@ object Obd {
 
     private fun endScan(message: String?) {
         if (!initialized) return
+        if (_state.value.status != ObdStatus.Scanning) return   // (a look for a moved adapter, 8 s, may run: not the driver's search)
         transport.stopScan()
-        if (_state.value.status != ObdStatus.Scanning) return
         val ended = scanJob
         scanJob = null
         showFound()
         _state.update { it.copy(status = ObdStatus.Idle, message = message) }
         publish()
         autoConnect()                                      // the search had let go of the saved adapter (never after Disconnect)
+        if (message != null) _state.update { it.copy(message = message) }   // connecting cleared it: how the search ended is still news
         ended?.cancel()
     }
 
@@ -334,7 +362,7 @@ object Obd {
         if (address != _state.value.adapterAddress) transport.disconnect()
         Prefs(app).apply { obdAddress = address; obdName = name }
         _state.update { it.copy(status = ObdStatus.Connecting, message = null, resting = false, adapterName = name, adapterAddress = address, movedAdapter = null,
-            snapshot = Snapshot(), lastUpdate = 0) }
+            snapshot = Snapshot(), lastUpdate = 0, lastSoc = if (address == it.adapterAddress) it.lastSoc else null) }
         publish()
         job = scope.launch { runSession(address, firstAttempt = true, savedAdapter = saved, auto = auto) }
     }
@@ -353,7 +381,7 @@ object Obd {
     fun forgetAdapter() {
         disconnect()
         Prefs(app).apply { obdAddress = null; obdName = null }
-        _state.update { it.copy(adapterName = null, adapterAddress = null) }
+        _state.update { it.copy(adapterName = null, adapterAddress = null, lastSoc = null) }
         publish()
     }
 
@@ -593,7 +621,9 @@ object Obd {
             if (answered) {
                 misses = 0
                 onReading(snap)
-                if (idleTimer.shouldStop(tracker.mode, inForeground, carScreen = false, now = android.os.SystemClock.elapsedRealtime())) {
+                // the adapter's own data counts a car standing at a light as parked; the head unit's gear ("Both") knows better
+                val inGear = alongsideHeadUnit && ReconnectPolicy.drivenOff(Hub.state.value.vehicle)
+                if (idleTimer.shouldStop(tracker.mode, inForeground, carScreen = inGear, now = android.os.SystemClock.elapsedRealtime())) {
                     throw StopReading(SleepPolicy.PARKED_MESSAGE)
                 }
             } else if (SleepPolicy.carAsleep(++misses)) {
@@ -610,7 +640,11 @@ object Obd {
         val mono = android.os.SystemClock.elapsedRealtime()
         lastAnswerAt = mono
         tracker.update(snap, mono)
-        _state.update { it.copy(snapshot = snap, lastUpdate = snap.time, mode = tracker.mode) }
+        _state.update {
+            it.copy(snapshot = snap, lastUpdate = snap.time, mode = tracker.mode, lastSoc = snap.soc ?: it.lastSoc,
+                lastSocAt = if (snap.soc != null) mono else it.lastSocAt,
+                lastSocDriving = if (snap.soc != null) tracker.mode == Mode.Driving else it.lastSocDriving)
+        }
         publish()
     }
 

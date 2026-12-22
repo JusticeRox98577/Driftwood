@@ -92,6 +92,29 @@ class ReconnectPolicyTest {
         assertFalse(ReconnectPolicy.drivenOff(null))
     }
 
+    @Test fun theLastBatteryReadingOutlivesTheSessionForPlanning() {
+        val h = 60 * 60_000L
+        assertNull(ObdState().recentSoc(5 * h))
+        // the car sleeps, the adapter let go: the snapshot is gone, the battery isn't
+        val parked = ObdState(lastSoc = 64.0, lastSocAt = h)
+        assertEquals(64.0, parked.recentSoc(h)!!, 0.0)
+        assertEquals(64.0, parked.recentSoc(13 * h)!!, 0.0)
+        assertNull(parked.recentSoc(13 * h + 1))
+        // lost while driving: soon wrong
+        val driving = parked.copy(lastSocDriving = true)
+        assertEquals(64.0, driving.recentSoc(h + 10 * 60_000L)!!, 0.0)
+        assertNull(driving.recentSoc(2 * h))
+        // a live reading always wins
+        assertEquals(50.0, parked.copy(snapshot = Snapshot(soc = 50.0)).recentSoc(2 * h)!!, 0.0)
+    }
+
+    @Test fun aLateAnswerIsWaitedForUntilItCantComeAnyMore() {
+        // the survey gives up after 0.6 s: a slow module's answer must not be taken for the next question's
+        assertEquals(4_400L, ElmTransport.lateWaitMs(DidSurvey.TIMEOUT_MS))
+        assertEquals(1_000L, ElmTransport.lateWaitMs(4_000))          // a normal reading: as before
+        assertEquals(1_000L, ElmTransport.lateWaitMs(6_000))
+    }
+
     @Test fun aWholeDriveWithAnAdapterThatWakesLate() {
         // The ICC starts with the car; the vLinker answers only on the fifth try. Every try is retried, the waits follow
         // the ladder, and nothing gives up while the screen is on.

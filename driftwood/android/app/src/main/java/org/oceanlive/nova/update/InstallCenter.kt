@@ -170,18 +170,18 @@ open class InstallBoard(
         }
     }
 
-    /** Moves a running job to [phase] (Done/Failed go through [done]/[fail]). */
-    fun phase(id: String, phase: InstallPhase) {
+    /** Moves a running job to [phase] (Done/Failed go through [done]/[fail]). [retry]: kept for a later fail(), like start()'s. */
+    fun phase(id: String, phase: InstallPhase, retry: (() -> Unit)? = null) {
         when (phase) {
             is InstallPhase.Done -> return done(id, phase.message)
-            is InstallPhase.Failed -> return fail(id, phase.message)
+            is InstallPhase.Failed -> return fail(id, phase.message, retry)
             is InstallPhase.Downloading -> return progress(id, phase.bytes, phase.total)
             else -> Unit
         }
         val now = clock()
         edit(id) { j ->
             if (j.phase.finished || j.phase == phase) null
-            else j.copy(phase = phase, updatedAt = now, cancel = j.cancel?.takeIf { phase.cancellable })
+            else j.copy(phase = phase, updatedAt = now, retry = retry ?: j.retry, cancel = j.cancel?.takeIf { phase.cancellable })
         }
     }
 

@@ -369,7 +369,7 @@ fun SettingsScreen() {
                 Column(Modifier.weight(1f)) {
                     Text("Install and update CoastPlay", fontSize = 20.sp)
                     Text("CarPlay and Android Auto, as a separate app next to Driftwood. Installs and updates in Park, " +
-                        "when a build is available.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                        "when a build is available, also from fiskercharm.com, CoastPlay's own site.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
                 NovaSwitch(checked = coast, onCheckedChange = { coast = it; org.oceanlive.nova.icc.CoastPlayInstall.setEnabled(context, it) })
             }
@@ -515,6 +515,9 @@ private fun HardwareSettings(prefs: Prefs) {
                 OutlinedButton(onClick = { pairing = true }) { Text("Pair a phone") }
                 OutlinedButton(onClick = { Hub.command(NovaService.Command.Pair(ByteArray(0))) }) { Text("Unpair all phones") }
             }
+            Text("Unpairing stops the phones' commands. A phone can still see the car's check-ins, its position too, until you ask " +
+                "for it to be deleted: justice@oceanlive.org.",
+                color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
             if (pairing) PairDialog { pairing = false }
         }
     }

@@ -1129,7 +1129,8 @@ class BackButtonService : AccessibilityService() {
                 }
             } else if (want && !DriveOverlay.showing && android.os.SystemClock.elapsedRealtime() >= alwaysRetryAt) {
                 showOverlay()                              // after a failure, again only every ALWAYS_RETRY_MS
-            } else if (org.oceanlive.nova.car.DriveConfirm.coverVideo(drivingNow, lastPkg, DriveOverlay.showing, reverse) &&
+            // (with Demo on the gear is the sample car's: the real one may be moving, so Nova covers as if it were)
+            } else if (org.oceanlive.nova.car.DriveConfirm.coverVideo(drivingNow || org.oceanlive.nova.Demo.gearIsSample, lastPkg, DriveOverlay.showing, reverse) &&
                 !coastChosen && android.os.SystemClock.elapsedRealtime() >= alwaysRetryAt) {
                 // NO VIDEO WHILE DRIVING, Nova's own guard on top of the car's lock: a video app in front while the car
                 // is KNOWN to move (never on an unknown or flickering reading) goes under Nova's window; its audio goes on

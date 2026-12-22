@@ -1,6 +1,6 @@
 # Ocean Live privacy policy
 
-Last updated: 22 December 2026 (Driftwood: Harbor check-ins, OBD survey reports, CoastPlay beta and more on update checks)
+Last updated: 22 December 2026 (Driftwood: Harbor check-ins, OBD survey reports, CoastPlay downloads and more on update checks)
 
 Ocean Live is an independent app for Fisker Ocean owners, made by Ocean Live LLC, a Washington
 company founded by an Ocean owner, Justice MontgomeryWalkup. Ocean Live LLC is responsible for the
@@ -410,9 +410,10 @@ car are kept longer, for as long as that car uses test builds. To stop one netwo
 of devices, a counter keyed by a one-way hash of the network address is kept for one day. Only the
 developer can see them.
 
-**CoastPlay beta (only if you turn it on).** With "CoastPlay beta" on in Settings, Driftwood asks
-fiskercharm.com, the website of CoastPlay's developer, for the beta builds and downloads them there.
-Like any website, it sees your network address. Nothing about you or the car is sent with it.
+**CoastPlay.** Unless you turn off "Install and update CoastPlay" in Settings, Driftwood may check for
+and download CoastPlay at fiskercharm.com, the website of CoastPlay's developer; with "CoastPlay beta"
+on, it always does. Like any website, it sees your network address. Nothing else about you or the car
+is sent with it.
 
 **Maps, chargers, weather and lyrics.** To search places, plan routes, find chargers along a route and
 show the weather, Driftwood sends the positions and search words it needs to Ocean Live's map server at
@@ -461,7 +462,8 @@ phones you pair can see the car and lock it, unlock it or start the climate. Whe
 its name and public key are stored with the device ID. The check-ins are kept for 30 days and remote
 commands for 30 days after they expire; the last check-in with the last known position, and the
 paired phones, are kept until you ask for them to be deleted (email justice@oceanlive.org). Only the
-phones you paired and the developer can see them.
+phones you paired and the developer can see them. Unpairing in the car stops a phone's commands, but it
+can still see these check-ins until you ask for it to be deleted.
 
 **Developer boards (only with a developer certificate).** A Harbor set up for a developer also
 checks in when one of its chips starts and every 6 hours: the chip's device ID and firmware version,
@@ -657,8 +659,8 @@ Ocean Live is meant for vehicle owners and is not directed at children.
 If this policy changes, the new version will be posted here with a new date.
 
 * 22 December 2026: in the Driftwood section, added the check-ins of a Driftwood Harbor and of
-  developer boards, phone pairing, OBD survey reports, the CoastPlay beta download, and the versions
-  an update check sends.
+  developer boards, phone pairing, OBD survey reports, CoastPlay downloads from its developer's site, and
+  the versions an update check sends.
 * 15 December 2026: added the section on Driftwood, the car-screen launcher (update checks, maps,
   chargers and weather, the voice copilot, driver profiles, ABRP and Drive check reports), and added
   Driftwood driver profiles to what deleting your account deletes. Nova is now called Driftwood.

@@ -587,6 +587,7 @@ object CoastPlayInstall {
             val c = u.openConnection() as java.net.HttpURLConnection
             c.instanceFollowRedirects = false
             c.requestMethod = method
+            c.setRequestProperty("User-Agent", "Driftwood")   // Android's own names the screen's model and build (PRIVACY.md)
             c.connectTimeout = 20_000; c.readTimeout = 60_000
             val code = c.responseCode
             if (code in 300..399) { link = java.net.URL(u, c.getHeaderField("Location")).toString(); c.disconnect(); return@repeat }

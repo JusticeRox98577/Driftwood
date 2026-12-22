@@ -108,7 +108,6 @@ class Updater(private val context: Context, private val role: String = "box", pr
     }
     @Volatile private var busy: String? = null
     @Volatile private var androidStarted = false
-    @Volatile private var lastError: String? = null
     @Volatile private var coastNotBefore = 0L
     /** After an Install screen was opened (declined, abandoned), the next one waits [APP_RETRY_MS]. */
     @Volatile private var promptNotBefore = 0L
@@ -210,13 +209,23 @@ class Updater(private val context: Context, private val role: String = "box", pr
                 if (!NovaFront.mayOpenInstaller(appTapped, NovaFront.now(context))) { holdForTap("app", rel); return }
                 appTappedAt = 0L
                 promptNotBefore = now + APP_RETRY_MS
-                busy = decision; io.execute { installReady(decision, auto = true) }
+                busy = decision; io.execute { installReady(decision, auto = true, decidedAt = now) }
             }
         }
     }
 
-    /** Runs on [io], maybe after a check that was still going: installs the Nova app download that waits now, not the one the tick saw. */
-    private fun installReady(target: String, auto: Boolean) {
+    /**
+     * Runs on [io], maybe after a check that was still going: installs the Nova app download that waits now, not the one
+     * the tick saw. [decidedAt]: when the tick decided it (gear, speed, what's in front). A check can take minutes and the
+     * car may drive by then, so an old decision isn't carried out: the next tick decides again.
+     */
+    private fun installReady(target: String, auto: Boolean, decidedAt: Long) {
+        if (!decisionHolds(decidedAt, SystemClock.elapsedRealtime())) {
+            promptNotBefore = 0L                                  // no install screen was opened: no wait before the next one
+            busy = null
+            onTick?.invoke()
+            return
+        }
         val (rel, file) = ready[target]?.takeIf { it.second.exists() } ?: run {
             busy = null
             promptNotBefore = 0L
@@ -273,7 +282,7 @@ class Updater(private val context: Context, private val role: String = "box", pr
                     }
                     manual && ready[coast] == null -> {
                         coastNow = false
-                        status(lastError?.let { "CoastPlay check failed: $it" } ?: "CoastPlay is up to date")
+                        status(coastCheckStatus(results[coast]))
                     }
                     manual -> {}   // ready: the install below says what happens
                     // every check ends in a clear line: up to date, downloaded (and how it installs), failed or cancelled
@@ -334,6 +343,8 @@ class Updater(private val context: Context, private val role: String = "box", pr
             sessionAt = 0L                                         // used: the next install looks again
             busy = coast
             io.execute {
+                // waited behind a long check: the car may drive by now, so the next tick decides again (see installReady)
+                if (!decisionHolds(now, SystemClock.elapsedRealtime())) { busy = null; onTick?.invoke(); return@execute }
                 var keep = false
                 var keepFile = false
                 var job: InstallBoard.Handle? = null
@@ -410,7 +421,7 @@ class Updater(private val context: Context, private val role: String = "box", pr
         if (step == AppInstallStep.PROMPT) promptNotBefore = now + APP_RETRY_MS   // a declined screen isn't reopened every minute
         appTappedAt = 0L
         busy = target
-        io.execute { installReady(target, auto = !tapped) }
+        io.execute { installReady(target, auto = !tapped, decidedAt = now) }
     }
 
     /**
@@ -543,7 +554,6 @@ class Updater(private val context: Context, private val role: String = "box", pr
      * [lookOnly] targets are only looked for (automatic updates off): nothing is downloaded.
      */
     private fun check(have: Map<String, Long>, lookOnly: Set<String> = emptySet()): Map<String, CheckResult> {
-        lastError = null
         // per target: one target's failure must not fail another's "Checking…" card
         val results = LinkedHashMap<String, CheckResult>()
         for ((target, version) in have) {
@@ -567,7 +577,6 @@ class Updater(private val context: Context, private val role: String = "box", pr
                 // a Cancel disconnects the download, so its read fails with an IOException: still a cancel
                 val cancelled = e is java.util.concurrent.CancellationException || cancelDownload == target
                 val err = if (cancelled) "download cancelled" else e.message ?: e.javaClass.simpleName
-                lastError = err
                 Log.i(TAG, "update check for $target: ${e.message}")
                 if (cancelled) {
                     // the card (removed by the Cancel) comes back saying so and when Nova tries again, with Retry
@@ -980,6 +989,8 @@ class Updater(private val context: Context, private val role: String = "box", pr
         const val EXTRA_AUTO = "org.oceanlive.nova.installAuto"
         /** A session look younger than this decides CoastPlay's install without looking again. */
         const val SESSION_FRESH_MS = 90_000L
+        /** An install starts only while the tick that decided it (gear, speed, what's in front) is this young. */
+        const val DECISION_FRESH_MS = 30_000L
         /** An Install tap on a ready card counts as the owner's for this long. */
         const val TAP_FRESH_MS = 120_000L
         /** An install screen held for the owner's tap (another app was in front): its session, and the card's own Retry. */
@@ -1000,7 +1011,8 @@ class Updater(private val context: Context, private val role: String = "box", pr
         private fun openConfirm(context: Context, confirm: Intent, job: String?, retry: (() -> Unit)?): Boolean {
             val e = runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.exceptionOrNull()
             if (job != null) {
-                if (e == null) InstallCenter.phase(job, InstallPhase.WaitingForYou)
+                // (the card's Install tap took its action away: with [retry] back, a declined install offers Retry)
+                if (e == null) InstallCenter.phase(job, InstallPhase.WaitingForYou, retry)
                 else InstallCenter.fail(job, "Android's install screen didn't open", retry)
             }
             if (e != null) Log.w(TAG, "install screen", e)
@@ -1120,6 +1132,9 @@ object Policy {
         return null
     }
 }
+
+/** Pure: whether an install decided at [decidedAt] may still start at [now] (elapsedRealtime), see [Updater.DECISION_FRESH_MS]. */
+internal fun decisionHolds(decidedAt: Long, now: Long): Boolean = now - decidedAt in 0..Updater.DECISION_FRESH_MS
 
 /** Pure: whether [offered] would put an older (or the same) firmware on a chip that runs [installed] (0: it has no working one). */
 fun isDowngrade(target: String, installed: Long, offered: Long): Boolean =
@@ -1335,6 +1350,14 @@ fun afterCheckStatus(app: CheckResult?, coast: CheckResult?, retryInMs: Long): S
         CheckResult.Cancelled -> "Driftwood app download cancelled; next try in ${waitText(retryInMs)} (Retry on the card downloads it now)"
         CheckResult.UpToDate, null -> coastWaiting ?: if (app == null) "Checked for updates" else "No update: this is the newest Driftwood app"
     }
+}
+
+/** Pure: the status line when "Install CoastPlay now" ends with nothing to install, from CoastPlay's own result [coast]. */
+internal fun coastCheckStatus(coast: CheckResult?): String = when (coast) {
+    is CheckResult.Failed -> "CoastPlay check failed: ${coast.why}"
+    is CheckResult.Refused -> "CoastPlay wasn't downloaded: ${coast.why}"
+    CheckResult.Cancelled -> "CoastPlay download cancelled"
+    else -> "CoastPlay is up to date"
 }
 
 /** Pure: the status line after a check on a box with Nova hardware: null when the downloads already said it. */

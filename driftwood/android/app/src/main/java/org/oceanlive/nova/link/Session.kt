@@ -33,7 +33,8 @@ data class NovaState(
  * Rules (docs/software.md): a heartbeat every 100 ms carries whether the app wants Nova on screen; the
  * supervisor drops to the factory picture by itself if heartbeats stop for 500 ms, so a hung app is safe.
  * On SHUTDOWN_REQ the app asks Android to shut down and acknowledges only once Android really does ([shuttingDownNow]):
- * the supervisor cuts power 5 s after the acknowledgement, and waits up to 30 s without one.
+ * the supervisor cuts power the seconds it names in SHUTDOWN_REQ after the acknowledgement, and waits up to 30 s
+ * without one.
  */
 class Session(
     private val send: (ByteArray) -> Unit,
@@ -42,22 +43,27 @@ class Session(
     private val onCan: (List<CanFrame>) -> Unit = {},
     private val onShutdown: (seconds: Int) -> Unit = {},
     private val onBootHello: (BootHello) -> Unit = {},
+    /** Nothing heard for this long: the link counts as lost. */
+    private val linkTimeoutMs: Long = LINK_TIMEOUT_MS,
 ) {
     companion object {
         const val HEARTBEAT_MS = 100L
         const val LINK_TIMEOUT_MS = 1000L
+        /** The nRF9151's own link: it reports every 2 s (NRF_STATUS), and nothing else goes over it by itself. */
+        const val NRF_LINK_TIMEOUT_MS = 5_000L
         const val HELLO_MS = 2000L
         /** Waiting this long between asks to restart the supervisor for pending tokens. */
         const val ENTER_RETRY_MS = 30_000L
         /** A token goes out again at the bootloader's next HELLO until its answer comes, at most this often. */
         const val TOKEN_SENDS = 3
+        /** A revocation the chip refused, or never answered, is taken from the server again at most this often (each
+         *  time restarts the chip); then not until the app starts again. */
+        const val REVOKE_ROUNDS = 3
         /** Two bootloader HELLOs this close together: it is waiting, not starting the app by itself. */
         const val BOOT_WAIT_MS = 2_000L
         const val RUN_RETRY_MS = 1_000L
         /** The frame counters (diagnostics) alone don't make a new state more often than this. */
         const val COUNTERS_MS = 1_000L
-        /** RUN reported this long after the last SHUTDOWN_REQ: the driver came back, the shutdown is off. */
-        const val SHUTDOWN_OFF_MS = 1_500L
         /** The driver display counts as alive while its UI drew a frame this recently. */
         const val CLUSTER_STALE_MS = 400L
     }
@@ -71,8 +77,10 @@ class Session(
         var enters = 0
         var lastBootHello = Long.MIN_VALUE / 2
         var lastRun = Long.MIN_VALUE / 2
-        /** Certificate serials whose revocation this chip has been given: the server sends them at every check-in. */
+        /** Certificate serials whose revocation this chip has taken: the server sends them at every check-in. */
         val revoked = HashSet<Long>()
+        /** How often a serial's revocation was refused or not answered. */
+        val refused = HashMap<Long, Int>()
     }
     private val pending = mapOf(Msg.TARGET_SUPERVISOR to Pending(), Msg.TARGET_CARD to Pending(), Msg.TARGET_NRF to Pending())
 
@@ -135,7 +143,7 @@ class Session(
         val waiting = nowMs - p.lastBootHello <= BOOT_WAIT_MS
         p.lastBootHello = nowMs
         p.enters = 0
-        for (t in p.tokens.filter { it.sends >= TOKEN_SENDS }) tokenDone(p, t)   // never answered: not for ever
+        for (t in p.tokens.filter { it.sends >= TOKEN_SENDS }) tokenDone(p, t, taken = false)   // never answered: not for ever
         if (p.tokens.isEmpty()) {
             // Left waiting by a lost RUN or an update that stopped, with nothing wrong: start the app.
             if (waiting && flasher == null && h.firmwareValid && h.startCheck == 0 && nowMs - p.lastRun >= RUN_RETRY_MS) {
@@ -149,16 +157,22 @@ class Session(
         if (flasher?.target != h.target) toBootloader(h.target, Msg.BL_RUN)
     }
 
-    /** The bootloader's answer to a token: they are answered in the order they were sent. Refused counts too: it won't change its mind. */
+    /** The bootloader's answer to a token (type, error, ...): they are answered in the order they were sent. */
     private fun tokenAnswered(target: Int, result: ByteArray) {
-        if (result.isEmpty() || (result[0].toInt() and 0xFF) != Msg.BL_TOKEN) return
+        if (result.size < 2 || (result[0].toInt() and 0xFF) != Msg.BL_TOKEN) return
         val p = pending[target] ?: return
-        p.tokens.firstOrNull { it.sends > 0 }?.let { tokenDone(p, it) }
+        p.tokens.firstOrNull { it.sends > 0 }?.let { tokenDone(p, it, taken = result[1].toInt() == 0) }
     }
 
-    private fun tokenDone(p: Pending, t: Token) {
+    /** [t] isn't sent any more. A revocation the chip didn't take ([taken] false) comes again with the next check-in. */
+    private fun tokenDone(p: Pending, t: Token, taken: Boolean) {
         p.tokens.remove(t)
-        if (isRevocation(t.bytes)) p.revoked += tokenSerial(t.bytes)
+        if (isRevocation(t.bytes)) {
+            val serial = tokenSerial(t.bytes)
+            val n = (p.refused[serial] ?: 0) + if (taken) 0 else 1
+            p.refused[serial] = n
+            if (taken || n >= REVOKE_ROUNDS) p.revoked += serial
+        }
         if (p.tokens.none { isRevocation(it.bytes) }) p.urgent = false
     }
 
@@ -189,7 +203,8 @@ class Session(
     private var lastHello = Long.MIN_VALUE / 2
     private var lastCounters = Long.MIN_VALUE / 2
     @Volatile private var shuttingDown = false
-    private var lastShutdownReq = 0L
+    /** When the supervisor's bootloader last said HELLO with nothing from the supervisor's own firmware since. */
+    private var bootHeard = Long.MIN_VALUE / 2
     private var nowMs = 0L
     private val reader = FrameReader(::frame)
 
@@ -220,7 +235,7 @@ class Session(
     /** Whether the supervisor still wants the shutdown it asked for (it takes it back when the driver returns). */
     val shutdownWanted: Boolean get() = shuttingDown
 
-    /** Android has begun to shut down and everything is saved: now the supervisor may count down to cutting the power. */
+    /** Android has begun to shut down (not finished: the seconds the supervisor waits after this cover the rest). */
     fun shuttingDownNow() { if (shuttingDown) out(Msg.SHUTDOWN_ACK) }
 
     private fun shutdownOff(s: NovaState): NovaState { shuttingDown = false; return s.copy(shutdownIn = null) }
@@ -236,6 +251,7 @@ class Session(
 
     private fun frame(f: Frame.Decoded) {
         lastRx = nowMs
+        if (f.type == Msg.BL_HELLO) bootHeard = nowMs else if (f.type != Msg.BL_RESULT) bootHeard = Long.MIN_VALUE / 2
         var s = state.copy(linkUp = true)
         when (f.type) {
             Msg.HELLO -> if (f.payload.size >= 2) {
@@ -244,7 +260,9 @@ class Session(
             }
             Msg.STATUS -> Status.parse(f.payload)?.let {
                 s = s.copy(status = it)
-                if (shuttingDown && it.power == PowerState.RUN && nowMs - lastShutdownReq >= SHUTDOWN_OFF_MS) s = shutdownOff(s)
+                // the supervisor sends SHUTDOWN_REQ before the status of the same step, so a RUN after it is newer: the
+                // driver came back
+                if (shuttingDown && it.power == PowerState.RUN) s = shutdownOff(s)
             }
             Msg.VEHICLE -> Vehicle.parse(f.payload)?.let { s = s.copy(vehicle = it) }
             Msg.CARD -> Card.parse(f.payload)?.let { s = s.copy(card = it) }
@@ -277,8 +295,7 @@ class Session(
             }
             Msg.SHUTDOWN_REQ -> {
                 val seconds = if (f.payload.size >= 2) f.payload[1].toInt() and 0xFF else 5
-                // not acknowledged yet: the power goes 5 s after that, long before Android has shut down
-                lastShutdownReq = nowMs
+                // not acknowledged yet: the power goes [seconds] after that, and Android has yet to begin
                 if (!shuttingDown) {
                     shuttingDown = true
                     onShutdown(seconds)
@@ -294,21 +311,24 @@ class Session(
     fun tick(now: Long) {
         nowMs = now
         flasher?.tick(now)
-        if (now - lastHeartbeat >= HEARTBEAT_MS) {
+        // Only its bootloader answers (no working firmware): no heartbeats. It switches the box off after 10 quiet minutes
+        // with the ignition off, and anything it hears starts those over, so they would keep the box on for good.
+        val inBootloader = now - bootHeard <= BOOT_WAIT_MS
+        if (!inBootloader && now - lastHeartbeat >= HEARTBEAT_MS) {
             lastHeartbeat = now
             out(Msg.HEARTBEAT, Build.heartbeat(now, wantsNova && !shuttingDown, if (shuttingDown) 2 else 1))
         }
         // keep sending while wanted, and once more after, so "not alive" reaches the supervisor at once
-        if ((clusterWanted || clusterSentAlive) && now - lastClusterBeat >= HEARTBEAT_MS) {
+        if (!inBootloader && (clusterWanted || clusterSentAlive) && now - lastClusterBeat >= HEARTBEAT_MS) {
             lastClusterBeat = now
             clusterSentAlive = clusterAlive(now)
             out(Msg.CLUSTER_HEARTBEAT, Build.clusterHeartbeat(now, clusterSentAlive))
         }
-        if (state.supervisorVersion == null && now - lastHello >= HELLO_MS) {
+        if (!inBootloader && state.supervisorVersion == null && now - lastHello >= HELLO_MS) {
             lastHello = now
             out(Msg.HELLO, Build.hello(firmware))
         }
-        if (state.linkUp && now - lastRx > LINK_TIMEOUT_MS) linkLost()
+        if (state.linkUp && now - lastRx > linkTimeoutMs) linkLost()
         for ((target, p) in pending) {
             // the nRF9151 has no say over the screen (its link carries no STATUS): its restart disturbs nothing
             if (p.tokens.isNotEmpty() && flasher == null && now - p.lastEnter >= ENTER_RETRY_MS shl p.enters.coerceAtMost(7) &&

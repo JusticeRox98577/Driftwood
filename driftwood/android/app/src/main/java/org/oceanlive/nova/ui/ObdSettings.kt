@@ -223,8 +223,7 @@ private fun AdapterPicker() {
         }
         val list = (paired + found.filterNot { f -> paired.any { it.address == f.address } })
         for (a in list) AdapterRow(a, chosen = a.address == state.adapterAddress) {
-            Obd.cancelScan()
-            Obd.connect(a.address, a.name)
+            Obd.connect(a.address, a.name)     // ends the search too (cancelScan first would connect the saved adapter in between)
         }
         if (list.isEmpty() && !scanning) {
             Text("Bluetooth LE adapters such as vLinker MC+ or OBDLink CX work. Classic-only (SPP) adapters don't.",

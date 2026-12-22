@@ -201,6 +201,7 @@ object RoutePlanner : RoutePlannerApi {
         val notes = ArrayList<String>()
         val signals = Hub.signals.value
         val soc = startSocOverride ?: signals[CarKeys.SOC] ?: Obd.state.value.snapshot.soc
+            ?: Obd.recentSoc()?.also { notes.add("Battery level from the car's last reading: ${Math.round(it)} %.") }
             ?: 80.0.also { notes.add("Battery level unknown: planned from 80 %.") }
         val carC = signals[CarKeys.OUTSIDE_C]?.takeIf { it.isFinite() && it in -50.0..60.0 }
         // no forecast and no sensor (this car reads none): a cautious seasonal value, never a neutral 18 °C

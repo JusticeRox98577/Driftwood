@@ -94,10 +94,10 @@ data class EnergyInputs(
  * Eco and the route through charging stops, and the planner for the stops. The arithmetic is in nav/energy (pure).
  */
 object NavEnergy {
-    /** The car's battery % (head unit, else the OBD adapter), guarded: null when it can't be right. */
-    fun carSoc(): Double? = TripEnergy.validSoc(Hub.signals.value[CarKeys.SOC]) ?: TripEnergy.validSoc(Obd.state.value.snapshot.soc)
+    /** The car's battery % for planning (head unit, else the OBD adapter, also its last reading), guarded: null when it can't be right. */
+    fun carSoc(): Double? = TripEnergy.validSoc(Hub.signals.value[CarKeys.SOC]) ?: TripEnergy.validSoc(Obd.recentSoc())
 
-    /** The car's battery % and its source (TripEnergy.SOC_HEAD / SOC_OBD), staying on [prefer] while it answers. */
+    /** The car's battery % and its source (TripEnergy.SOC_HEAD / SOC_OBD), staying on [prefer] while it answers. Live only: it measures the drive. */
     fun carSocSourced(prefer: Int): Pair<Double, Int>? =
         TripEnergy.pickSoc(Hub.signals.value[CarKeys.SOC], Obd.state.value.snapshot.soc, prefer)
 

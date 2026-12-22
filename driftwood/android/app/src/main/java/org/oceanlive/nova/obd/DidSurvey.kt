@@ -25,8 +25,9 @@ object DidSurvey {
 
     /**
      * How long to wait for each answer. The adapter gives up after about 130 ms (ATST20), but long multi-frame replies
-     * and the BLE round trip add to that; a reply that comes after this lands in the next command's buffer. Unsupported
-     * DIDs still answer at once (NRC 31), so a longer wait barely changes the total time.
+     * and the BLE round trip add to that; for a reply that comes after this the next command waits, and drops it
+     * (ElmTransport.lateWaitMs). Unsupported DIDs still answer at once (NRC 31), so a longer wait barely changes the
+     * total time.
      */
     const val TIMEOUT_MS = 600L
 
