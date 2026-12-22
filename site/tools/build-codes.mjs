@@ -3,10 +3,10 @@
 // Ocean codes, the modules the app scans and the failure-type suffixes.
 // The full fault code table is never published; this tool never reads it.
 // Usage (from site/): node tools/build-codes.mjs, then node tools/build-pages.mjs
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { writeOut } from "./site-layout.mjs";
 
 const GUIDE = new URL("../../ask-proxy/knowledge/ocean-guide.md", import.meta.url);
-const OUT = new URL("../public/data/ocean-codes.json", import.meta.url);
 
 const md = readFileSync(GUIDE, "utf8").replace(/\r\n?/g, "\n");
 
@@ -58,6 +58,5 @@ const suffixes = Object.fromEntries([...oneLine(section("Common failure-type suf
 if (Object.keys(suffixes).length < 10) throw new Error("too few suffixes parsed");
 
 const data = { source: "ask-proxy/knowledge/ocean-guide.md", systems, suffixes, codes, modules };
-mkdirSync(new URL(".", OUT), { recursive: true });
-writeFileSync(OUT, JSON.stringify(data, null, 1) + "\n");
+writeOut("data/ocean-codes.json", JSON.stringify(data, null, 1) + "\n");
 console.log(`wrote data/ocean-codes.json: ${codes.length} rows, ${modules.length} module groups, ${Object.keys(suffixes).length} suffixes`);

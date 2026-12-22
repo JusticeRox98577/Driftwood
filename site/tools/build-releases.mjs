@@ -3,7 +3,7 @@
 // section is shown on /releases as what's coming next. Run whenever CHANGELOG.md changes.
 // Usage (from site/): node tools/build-releases.mjs
 import { readFileSync } from "node:fs";
-import { REPO, esc, page, docHero, docPage, crumbs } from "./site-layout.mjs";
+import { REPO, esc, firstWords, page, docHero, docPage, crumbs } from "./site-layout.mjs";
 
 const changelog = readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8").replace(/\r\n?/g, "\n");
 
@@ -33,7 +33,7 @@ const inline = (s) => esc(s)
   .replace(/`([^`]+)`/g, "<code>$1</code>")
   .replace(/\boceanlive\.org\/(help|codes|news|privacy|preregistration-terms|calculators|releases|roadmap|about|press|glossary|modules|site-index)\b/g, '<a href="/$1">oceanlive.org/$1</a>');
 const list = (bullets) => `<ul class="release-notes">\n${bullets.map((b) => `      <li>${inline(b)}</li>`).join("\n")}\n    </ul>`;
-const summary = (bullets) => esc(bullets[0].replace(/\*\*|`/g, "").split(/[:.]/)[0]).slice(0, 120);
+const summary = (bullets) => firstWords(bullets[0]);
 
 const getIt = `<h2 id="get">Get it</h2>
     <ul>
@@ -102,7 +102,7 @@ releases.forEach((r, i) => {
   page({
     file: `releases/${slug(r.title)}.html`,
     title: `Ocean Live ${r.title} · Releases`,
-    description: `What changed in Ocean Live ${r.title} for the Fisker Ocean: ${summary(r.bullets)}.`,
+    description: `What changed in Ocean Live ${r.title} for the Fisker Ocean: ${summary(r.bullets).replace(/([^…])$/, "$1.")}`,
     canonical: `https://oceanlive.org/releases/${slug(r.title)}`,
     body: docPage(docHero("Release", `Ocean Live ${r.title}`, i === 0 ? "The latest release." : `An earlier release. The latest is <a href="/releases/${slug(latest)}">${latest}</a>.`), `
     ${crumbs([["/", "Home"], ["/releases", "Releases"], [null, r.title]])}${oldNames}

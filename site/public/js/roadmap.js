@@ -9,8 +9,10 @@ async function load() {
   if (!root) return;
   const status = root.querySelector(".roadmap-status");
   let items;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 8000); // the answer's body too
   try {
-    const res = await fetch("/api/roadmap", { credentials: "omit", headers: { Accept: "application/json" } });
+    const res = await fetch("/api/roadmap", { credentials: "same-origin", headers: { Accept: "application/json" }, signal: stop.signal });
     if (!res.ok) throw new Error(String(res.status));
     const data = await res.json();
     if (!data || !Array.isArray(data.items)) throw new Error("bad data");
@@ -19,6 +21,8 @@ async function load() {
     status.textContent = "The roadmap isn't available right now. Try again later, or see what's already out on Releases.";
     status.classList.add("is-error");
     return;
+  } finally {
+    clearTimeout(timer);
   }
   const valid = items.filter((i) => i && typeof i.title === "string" && STATUSES.includes(i.status));
   if (!valid.length) {

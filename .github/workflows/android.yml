@@ -26,6 +26,7 @@ jobs:
       apks: ${{ steps.sign.outputs.apks }}
       version: ${{ steps.version.outputs.version }}
       short: ${{ steps.version.outputs.short }}
+      build: ${{ steps.version.outputs.build }}
     env:
       # "Any questions?" proxy address (repository variable; the app server is in ask-proxy/). Empty hides the button.
       OCEAN_ASK_URL: ${{ vars.OCEAN_ASK_URL }}
@@ -42,8 +43,14 @@ jobs:
       - name: Set build number and version
         id: version
         # The version comes from the app (versionName), so file and release names follow it.
+        # The build number is Android's versionCode, and must be above every build people have: up to 3045 from
+        # this workflow in the old repository (3000 + its run number; the count starts again in this one) and 3400
+        # for a build made on a computer (app/build.gradle.kts). ios.yml counts the same way. The release's name
+        # and oceanlive.org's latest.json use the same number.
         run: |
-          echo "BUILD_NUMBER=$((3000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          BUILD_NUMBER=$((3500 + GITHUB_RUN_NUMBER))
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "build=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
           VERSION=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
           test -n "$VERSION" || { echo "versionName not found in app/build.gradle.kts"; exit 1; }
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
@@ -62,8 +69,6 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_ALIAS || '' }}
           ANDROID_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_PASSWORD || '' }}
           RELEASE: ${{ github.event_name == 'workflow_dispatch' }}
-          # Optional repository variable: the upload certificate's SHA-256, so a wrong key fails the build.
-          EXPECTED_CERT: ${{ vars.ANDROID_CERT_SHA256 }}
         run: |
           if [ "$RELEASE" = "true" ] && [ "$GITHUB_REF" != "refs/heads/main" ] && [[ "$GITHUB_REF" != refs/tags/release-* ]]; then
             echo "Releases are only built from main or a release-x.y.z tag."; exit 1
@@ -87,15 +92,15 @@ jobs:
             # The watch app goes to Play as its own bundle (Wear OS form factor), same key.
             cp wear/build/outputs/bundle/release/wear-release.aab OceanLive-$SHORT-Wear-Play.aab
           fi
-          # Show which certificate signed the APKs, so a wrong key is obvious in the log.
+          # Signed with the upload key everyone's app has (its public certificate is in site/tools/downloads-lib.mjs),
+          # or nobody could update.
+          WANT=$(sed -n 's/^export const RELEASE_CERT = "\([0-9a-f]\{64\}\)";$/\1/p' ../site/tools/downloads-lib.mjs)
+          test -n "$WANT" || { echo "RELEASE_CERT not found in site/tools/downloads-lib.mjs"; exit 1; }
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           for f in OceanLive-$SHORT-Android.apk OceanLive-$SHORT-Wear.apk; do
             echo "== $f"; "$APKSIGNER" verify --print-certs "$f" | grep -E "certificate (DN|SHA-256)"
-            if [ -n "$EXPECTED_CERT" ]; then
-              GOT=$("$APKSIGNER" verify --print-certs "$f" | grep -m1 "certificate SHA-256" | awk '{print $NF}')
-              WANT=$(printf '%s' "$EXPECTED_CERT" | tr -d ': ' | tr 'A-F' 'a-f')
-              [ "$GOT" = "$WANT" ] || { echo "$f is not signed with the expected certificate."; exit 1; }
-            fi
+            GOT=$("$APKSIGNER" verify --print-certs "$f" | grep -m1 "certificate SHA-256" | awk '{print $NF}')
+            [ "$GOT" = "$WANT" ] || { echo "::error::$f is not signed with the expected certificate."; exit 1; }
           done
           echo "apks=true" >> "$GITHUB_OUTPUT"
       - name: Remove the signing key
@@ -128,11 +133,11 @@ jobs:
             echo
             echo "Files: OceanLive-$SHORT-Android.apk (phone) and OceanLive-$SHORT-Wear.apk (Wear OS), both signed with the official Ocean Live key."
             echo
-            echo "No account and no tracking. The only network use is questions you ask in Any questions? and optional ABRP live data. Built from ${{ github.sha }}."
+            echo "No ads and no tracking. The app needs a free Ocean Live account. Questions you ask in Any questions? are answered by our server and kept for 90 days. Everything that is sent and stored: https://oceanlive.org/privacy. Built from ${{ github.sha }}."
           } >> "$RUNNER_TEMP/notes.md"
-          gh release create "v$VERSION-build-${{ github.run_number }}" $FILES \
+          gh release create "v$VERSION-build-$BUILD_NUMBER" $FILES \
             --latest \
-            --title "Ocean Live $SHORT (build ${{ github.run_number }})" \
+            --title "Ocean Live $SHORT (build $BUILD_NUMBER)" \
             --notes-file "$RUNNER_TEMP/notes.md"
 
   # The signed APKs on oceanlive.org: a manual release run updates the public download
@@ -176,6 +181,7 @@ jobs:
           CHANNEL: ${{ github.event_name == 'workflow_dispatch' && 'stable' || 'preview' }}
           VERSION: ${{ needs.build.outputs.version }}
           SHORT: ${{ needs.build.outputs.short }}
+          BUILD: ${{ needs.build.outputs.build }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             if [ "$CHANNEL" = "stable" ]; then
@@ -191,11 +197,11 @@ jobs:
           node site/tools/downloads.mjs publish --channel "$CHANNEL" \
             --android "$RUNNER_TEMP/apks/OceanLive-$SHORT-Android.apk" \
             --wear "$RUNNER_TEMP/apks/OceanLive-$SHORT-Wear.apk" \
-            --version "$VERSION" --build "$GITHUB_RUN_NUMBER" --commit "$GITHUB_SHA"
+            --version "$VERSION" --build "$BUILD" --commit "$GITHUB_SHA"
           DIR=downloads/
           if [ "$CHANNEL" = "preview" ]; then DIR=downloads/preview/; fi
           {
-            echo "Published Ocean Live $SHORT (build $GITHUB_RUN_NUMBER) to the $CHANNEL channel:"
+            echo "Published Ocean Live $SHORT (build $BUILD) to the $CHANNEL channel:"
             echo
             echo "* https://oceanlive.org/${DIR}OceanLive-Android.apk"
             echo "* https://oceanlive.org/${DIR}OceanLive-Wear.apk"

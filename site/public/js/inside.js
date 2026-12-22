@@ -1,9 +1,12 @@
 // Inside Driftwood Harbor: the Driftwood Core and video card in 3D, with the part models from the KiCad boards.
-// The boards come from /models/nova-core.glb and /models/video-card.glb; parts with no library
-// model are drawn here from their datasheet sizes. Built by Oceanlive-nova docs/inside.
+// The boards come from /models/nova-core.glb and /models/video-card.glb (made small by tools/build-boards.mjs);
+// parts with no library model are drawn here from their datasheet sizes. The first version was made by
+// driftwood/docs/inside; since then this file is edited here.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 const glowTex=(c)=>{const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t};
 const P={"c:H1":[110,149.87,106.652,146.524,6.693,6.693],"c:H2":[184,149.87,180.652,146.524,6.693,6.693],"c:H3":[110,115.87,106.652,112.524,6.693,6.693],"c:H4":[184,115.87,180.652,112.524,6.693,6.693],"c:H5":[205.5,150.25,202.152,146.904,6.693,6.693],"c:J1":[119,245,109.855,240.675,18.29,17.26],"c:J4":[106,162,100.955,156.555,92.09,10.49],"c:J6":[205.5,110,194.155,103.455,22.69,10.19],"c:J7":[215.5,162,208.155,154.055,14.69,15.49],"c:J10":[214,237.383,206.655,229.438,14.69,15.49],"c:J11":[176,177.925,166.685,175.69,18.63,4.47],"c:F1":[106,205.5,102.975,200.855,6.05,9.29],"c:U801":[215,201.191,208.655,195.346,12.69,11.69],"v:J1":[176,177.93,166.155,175.495,19.69,4.87],"v:J2":[208.6,180,206.755,173.455,11.49,13.09],"v:J3":[208.6,212,206.755,205.455,11.49,13.09]};
 const OX=163,OZ=178,T=1.6;
@@ -25,25 +28,53 @@ const HOT=[
  {id:'hsd',keys:['v:J2','v:J3'],k:'Video card',t:'Screen cable, in and out',s:'Automotive HSD connectors',p:'The cable from the car plugs into one, the cable to the center screen into the other. Same plugs the car already uses.',mark:null},
  {id:'sw',keys:['v:SW1'],k:'Video card',t:'The off switch',s:'On the board',p:'Switches the takeover off completely. With it off, the card only passes the car\'s picture through.',mark:null}
 ];
-const keyToHot={}; HOT.forEach(h=>h.keys.forEach(k=>keyToHot[k]=h));
 
-const canvas=document.getElementById('in-c'), stage=document.getElementById('in-stage');
-const R=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,preserveDrawingBuffer:true});
-R.setPixelRatio(Math.min(devicePixelRatio||1,2));
+const canvas=document.getElementById('in-c'), stage=document.getElementById('in-stage'), cardEl=document.getElementById('in-card'), loadEl=document.getElementById('in-load'), tour=document.getElementById('in-tour');
+const STILL=new URLSearchParams(location.search).has('still'); // /inside?still is for making still pictures (__view, __show below)
+const coarse=matchMedia('(pointer: coarse)').matches, calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// the part's words on the card, and its button in the tour
+function words(h){tour.querySelectorAll('button').forEach(b=>b.classList.toggle('on',!!h&&b.dataset.id===h.id));
+  if(!h){cardEl.classList.remove('on');return}
+  document.getElementById('in-k').textContent=h.k;document.getElementById('in-t').textContent=h.t;document.getElementById('in-s').textContent=h.s;document.getElementById('in-p').textContent=h.p;cardEl.classList.add('on')}
+let show=words; // show(part or null, whether to move to it); the 3D view has its own below
+HOT.forEach(h=>{const b=document.createElement('button');b.textContent=h.t;b.dataset.id=h.id;b.onclick=()=>{show(h,true);stage.scrollIntoView({behavior:calm?'auto':'smooth',block:'nearest'})};tour.appendChild(b)});
+document.getElementById('in-close').onclick=()=>show(null);
+
+let R=null;
+try{R=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,preserveDrawingBuffer:STILL})}catch(e){console.error(e)}
+if(R)start();else pictures();
+
+// No WebGL here (switched off, or a very old device): the boards as pictures. The tour still tells what each part is.
+function pictures(){
+  stage.classList.add('in-flat');canvas.remove();
+  const row=document.createElement('div');row.className='in-pics';
+  [['core-top','The top of the Driftwood Core board'],['card-top','The top of the video card']].forEach(([f,alt])=>{const i=new Image();i.src='/img/inside/'+f+'.jpg';i.alt=alt;row.append(i)});
+  const p=document.createElement('p');p.textContent="This browser can't show the 3D boards, so here they are as pictures.";
+  loadEl.replaceChildren(row,p);
+}
+
+function start(){
+R.setPixelRatio(Math.min(devicePixelRatio||1,coarse?1.5:2));
 R.toneMapping=THREE.ACESFilmicToneMapping; R.toneMappingExposure=1.0;
 const scene=new THREE.Scene();
 const cam=new THREE.PerspectiveCamera(32,1,2,4000);
 const HOME=new THREE.Vector3(150,190,230); cam.position.copy(HOME);
-const ctl=new OrbitControls(cam,canvas); ctl.enableDamping=true; ctl.dampingFactor=.08; ctl.minDistance=35; ctl.maxDistance=700; ctl.target.set(0,4,0); ctl.autoRotate=true; ctl.autoRotateSpeed=.7;
+const ctl=new OrbitControls(cam,canvas); ctl.enableDamping=true; ctl.dampingFactor=.08; ctl.minDistance=35; ctl.maxDistance=700; ctl.target.set(0,4,0); ctl.autoRotateSpeed=.7;
 
-// soft studio reflections, built here so metal parts look like metal
-(function(){
+// soft studio reflections, built here so metal parts look like metal (and again when the browser gives the
+// graphics back after taking them away: this picture is only on the graphics card)
+let env=null;
+function reflections(){
   const s=new THREE.Scene(); s.background=new THREE.Color(0x03070e);
   const g=new THREE.BoxGeometry(1,1,1);
   const lamp=(c,i,x,y,z,sx,sy,sz)=>{const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(i)}));m.position.set(x,y,z);m.scale.set(sx,sy,sz);s.add(m)};
   lamp(0xffffff,2.2,0,60,0,60,2,60); lamp(0x9fefff,1.6,-80,10,20,2,40,60); lamp(0xfff0dd,1.4,80,20,-30,2,30,50); lamp(0x5CE1E6,.9,0,5,-90,100,24,2); lamp(0x16304f,.5,0,-60,0,200,2,200);
-  const pm=new THREE.PMREMGenerator(R); scene.environment=pm.fromScene(s,0.04).texture; pm.dispose(); scene.environmentIntensity=2.4;
-})();
+  const pm=new THREE.PMREMGenerator(R),made=pm.fromScene(s,0.04); scene.environment=made.texture; pm.dispose(); scene.environmentIntensity=2.4;
+  g.dispose(); s.children.forEach(m=>m.material.dispose()); if(env)env.dispose(); env=made;
+}
+reflections();
+canvas.addEventListener('webglcontextrestored',()=>{reflections();wake()});
 scene.add(new THREE.HemisphereLight(0xcfe9ff,0x0a1830,1.1));
 const sun=new THREE.DirectionalLight(0xffffff,2.8); sun.position.set(120,220,90); scene.add(sun);
 const rim=new THREE.DirectionalLight(0x5CE1E6,1.6); rim.position.set(-160,60,-140); scene.add(rim);
@@ -68,7 +99,8 @@ const M={
  tan:new THREE.MeshStandardMaterial({color:0xb08a5a,roughness:.6}),
  zinc:new THREE.MeshStandardMaterial({color:0x9aa3ad,roughness:.45,metalness:.9}),
  blue:new THREE.MeshStandardMaterial({color:0x2f63c9,roughness:.5}),
- green:new THREE.MeshStandardMaterial({color:0x1f3a2a,roughness:.6})
+ green:new THREE.MeshStandardMaterial({color:0x1f3a2a,roughness:.6}),
+ hole:new THREE.MeshStandardMaterial({color:0x050608,roughness:.9})
 };
 function label(text,w,h,fg,bg,font){ // a printed marking as a texture
   const c=document.createElement('canvas'),s=24;c.width=Math.round(w*s);c.height=Math.round(h*s);const x=c.getContext('2d');
@@ -99,7 +131,7 @@ function drawn(){
   b=court('c:J6',.8); box(c,null,b[0],b[1]+3.2,b[2],5.6,T,3.2,M.black);
   // power plug, fuse, SIMs, card socket, LTE-M chip
   b=court('c:J1',.6); box(c,null,b[0]+1,b[1]+3,b[2]-2,b[3]-3.6,T,9.6,M.black);
-  for(let i=0;i<3;i++)for(let j=0;j<2;j++)box(c,null,b[0]+3.1+i*3.6,b[1]+b[3]-.65,2.6,.2,T+1.2+j*4.1,2.9,M.chip).material=new THREE.MeshStandardMaterial({color:0x050608,roughness:.9});
+  for(let i=0;i<3;i++)for(let j=0;j<2;j++)box(c,null,b[0]+3.1+i*3.6,b[1]+b[3]-.65,2.6,.2,T+1.2+j*4.1,2.9,M.hole);
   b=court('c:F1',.5); box(c,null,b[0],b[1]+.4,b[2],b[3]-.8,T,.9,M.green); box(c,null,b[0],b[1],b[2],.9,T,.95,M.steel); box(c,null,b[0],b[1]+b[3]-.9,b[2],.9,T,.95,M.steel);
   ['J7','J10'].forEach(k=>{b=court('c:'+k,1.1);box(c,'c:'+k,b[0],b[1],b[2],b[3],T,1.35,M.steel);box(c,'c:'+k,b[0]+1.5,b[1]+b[3]-.3,b[2]-3,.8,T+.25,.7,M.black)});
   b=court('c:J11',.5); box(c,null,b[0]+1,b[1]+.6,b[2]-2,b[3]-1.2,T,1.5,M.cream);
@@ -137,91 +169,133 @@ function drawn(){
   const v=G.card;
   b=court('v:J1',.6); box(v,null,b[0]+1,b[1]+.5,b[2]-2,b[3]-1,-2.6,2.6,M.cream);
   ['J2','J3'].forEach((k,i)=>{b=court('v:'+k,.5); box(v,'v:'+k,b[0],b[1]+.8,7.2,b[3]-1.6,T,8.6,M.zinc); box(v,'v:'+k,b[0]+7.2,b[1]+1.3,b[2]-7.2,b[3]-2.6,T+.6,7.4,i?M.black:M.blue);
-    box(v,'v:'+k,b[0]+b[2]-.05,b[1]+2.6,.2,b[3]-5.2,T+2,4.6,new THREE.MeshStandardMaterial({color:0x06080a,roughness:.9}))});
+    box(v,'v:'+k,b[0]+b[2]-.05,b[1]+2.6,.2,b[3]-5.2,T+2,4.6,M.hole)});
+}
+// The drawn parts are hundreds of little boxes: one mesh for each part and material, so a frame is a few draws.
+function merge(g){
+  const sets=new Map();
+  g.children.forEach(m=>{if(!m.isMesh||m.userData.decal)return;const k=(m.userData.key||'')+' '+m.material.uuid;if(!sets.has(k))sets.set(k,[]);sets.get(k).push(m)});
+  for(const set of sets.values()){if(set.length<2)continue;
+    const one=new THREE.Mesh(mergeGeometries(set.map(m=>{m.updateMatrix();return m.geometry.applyMatrix4(m.matrix)})),set[0].material);
+    if(set[0].userData.key)one.userData.key=set[0].userData.key;
+    set.forEach(m=>{g.remove(m);m.geometry.dispose()});g.add(one)}
 }
 
-function plane(g,url,w,h,cx,cz,y,up,done){
-  new THREE.TextureLoader().load(url,t=>{t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=R.capabilities.getMaxAnisotropy();
+// Loading: each picture and model is a job. What fails can be tried again, and never leaves a stage that looks finished.
+let left=0,total=0;const failed=[],loading=[...loadEl.childNodes],prog=document.getElementById('in-prog');
+function job(run){left++;total++;run(ok=>{left--;if(!ok)failed.push(run);prog.style.width=(100*(total-left)/total)+'%';if(!left)loaded()})}
+function loaded(){
+  if(!failed.length){loadEl.style.opacity=0;if(STILL)window.__ready=true;if(ctl.autoRotate)spin(true);return}
+  const p=document.createElement('p'),b=document.createElement('button'),box=document.createElement('div');
+  p.textContent="Part of the model didn't load.";p.setAttribute('role','status');b.className='in-pill';b.textContent='Try again';box.className='in-failed';box.append(p,b);
+  b.onclick=()=>{const again=failed.splice(0);total=0;prog.style.width='0';loadEl.classList.remove('in-part');loadEl.replaceChildren(...loading);again.forEach(job)};
+  loadEl.classList.add('in-part');loadEl.replaceChildren(box);
+}
+
+function plane(g,url,w,h,cx,cz,y,up){
+  job(done=>new THREE.TextureLoader().load(url,t=>{t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=R.capabilities.getMaxAnisotropy();
     const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map:t,roughness:.62,metalness:0,envMapIntensity:.5,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
-    m.rotation.x=up?-Math.PI/2:Math.PI/2;m.position.set(cx,y,cz);g.add(m);done()},undefined,done);
+    m.rotation.x=up?-Math.PI/2:Math.PI/2;m.position.set(cx,y,cz);g.add(m);wake();done(true)},undefined,()=>done(false)));
 }
-let pending=0,total=0; const prog=document.getElementById('in-prog');
-function step(){pending--;prog.style.width=(100*(total-pending)/total)+'%';if(pending<=0){document.getElementById('in-load').style.opacity=0;window.__ready=true}}
-function job(){pending++;total++;return step}
 
-function loadBoard(url,g,pref,marks){
-  const done=job();
-  {
-    new GLTFLoader().load(url,gl=>{
+function loadBoard(url,g,pref){
+  job(done=>new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(url,gl=>{
       const s=gl.scene;s.scale.setScalar(1000);s.position.set(-OX,0,-OZ);g.add(s);s.updateMatrixWorld(true);
       s.traverse(o=>{if(o.isMesh&&o.material){o.material.envMapIntensity=1}});
-      // every named part knows which board it is on
-      const kids=(s.children.length===1&&!s.children[0].isMesh&&s.children[0].children.length>5)?s.children[0].children:s.children;
+      // every part that the page can point at has its name in the model, and knows which board it is on
+      const kids=s.children;
       kids.forEach(o=>{if(o.name){o.userData.key=pref+o.name}});
       // printed markings on the chips that matter
       HOT.forEach(h=>{if(!h.mark)return;h.keys.forEach(k=>{if(k.slice(0,2)!==pref)return;const o=kids.find(q=>q.userData.key===k);if(!o)return;
         const bb=new THREE.Box3().setFromObject(o),c=bb.getCenter(new THREE.Vector3()),sz=bb.getSize(new THREE.Vector3());const lead=k.endsWith('U201')&&pref==='c:'||k.endsWith('U401')?3.6:2.2;
         decal(g,h.mark,c.x,bb.max.y-g.position.y,c.z,sz.x-lead,Math.min(sz.z-lead,(sz.x-lead)*.62),'#aab3bd')})});
-      done();
-    },undefined,e=>{console.error(e);done()});
-  }
+      // a part picked in the tour before its board was here
+      const late=sel&&!boxesOf(sel).length;measure();if(late&&boxesOf(sel).length)show(sel,true);
+      wake();done(true);
+    },undefined,e=>{console.error(e);done(false)}));
 }
-
-drawn();
-plane(G.core,'/img/inside/core-top.jpg',126,156,0,0,T+.012,true,job());
-plane(G.core,'/img/inside/core-bot.jpg',126,156,0,0,-.012,false,job());
-plane(G.card,'/img/inside/card-top.jpg',72,56,X(182),Z(198),T+.012,true,job());
-plane(G.card,'/img/inside/card-bot.jpg',72,56,X(182),Z(198),-.012,false,job());
-loadBoard('/models/nova-core.glb',G.core,'c:');
-loadBoard('/models/video-card.glb',G.card,'v:');
 
 // pull apart
 const ex=document.getElementById('in-ex'); let exNow=0,exGoal=0;
-ex.addEventListener('input',()=>{exGoal=+ex.value});
+ex.addEventListener('input',()=>{exGoal=+ex.value;wake()});
 function place(){for(const k in G)G[k].position.y=(G[k].userData.base||0)+LIFT[k]*exNow}
-place();
 
-// picking
+// picking: against a box around each part (measured once, on its board; the boards only move up and down), and
+// around the two bare boards, so a part under a board isn't picked through it
 const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();
-const hl=new THREE.Group();scene.add(hl);
-function hotOf(o){while(o){if(o.userData&&o.userData.key&&keyToHot[o.userData.key])return keyToHot[o.userData.key];o=o.parent}return null}
-function objsOf(h){const a=[];root.traverse(o=>{if(o.userData.key&&h.keys.includes(o.userData.key))a.push(o)});return a}
-function pick(ev){const r=canvas.getBoundingClientRect();mouse.set((ev.clientX-r.left)/r.width*2-1,-(ev.clientY-r.top)/r.height*2+1);ray.setFromCamera(mouse,cam);
-  const hits=ray.intersectObjects(root.children,true);for(const h of hits){if(h.object.userData.decal)continue;return hotOf(h.object)}return null}
+const boards=[{g:G.core,box:new THREE.Box3(new THREE.Vector3(-63,0,-78),new THREE.Vector3(63,T,78))},
+  {g:G.card,box:new THREE.Box3(new THREE.Vector3(X(182)-36,0,Z(198)-28),new THREE.Vector3(X(182)+36,T,Z(198)+28))}];
+let parts=[]; // {h, g, box} for each key of each part that is here
+function measure(){
+  const found={};
+  Object.values(G).forEach(g=>g.traverse(o=>{const k=o.userData.key;if(!k)return;const f=found[k]||(found[k]={g,box:new THREE.Box3()});f.box.expandByObject(o)}));
+  parts=[];
+  HOT.forEach(h=>h.keys.forEach(k=>{const f=found[k];if(!f||f.box.isEmpty())return;f.g.updateWorldMatrix(true,false);f.box.translate(new THREE.Vector3(0,-f.g.position.y,0));parts.push({h,g:f.g,box:f.box})}));
+}
+const now=f=>{const b=f.box.clone();b.min.y+=f.g.position.y;b.max.y+=f.g.position.y;return b}; // where it is right now
+const boxesOf=h=>parts.filter(f=>f.h===h).map(now);
+const at=new THREE.Vector3();
+function pick(x,y){const r=canvas.getBoundingClientRect();mouse.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);cam.updateMatrixWorld();ray.setFromCamera(mouse,cam);
+  let best=null,near=Infinity;for(const f of [...boards,...parts]){if(!ray.ray.intersectBox(now(f),at))continue;const d=at.distanceTo(ray.ray.origin);if(d<near){near=d;best=f.h||null}}return best}
 let sel=null,hover=null;
-function outline(h){while(hl.children.length)hl.remove(hl.children[0]);if(!h)return;
-  const groups={};objsOf(h).forEach(o=>{const k=o.userData.key;(groups[k]=groups[k]||new THREE.Box3()).expandByObject(o)});
-  Object.values(groups).forEach(b=>{b.expandByScalar(.5);const x=new THREE.Box3Helper(b,0x5CE1E6);x.material.depthTest=false;x.material.transparent=true;x.material.opacity=.95;hl.add(x)})}
-const cardEl=document.getElementById('in-card');
+// the outlines are made once and moved: a part has as many as it has chips
+const hl=[];
+function outline(h){const bs=h?boxesOf(h):[];
+  while(hl.length<bs.length){const x=new THREE.Box3Helper(new THREE.Box3(),0x5CE1E6);x.material.depthTest=false;x.material.transparent=true;x.material.opacity=.95;hl.push(x);scene.add(x)}
+  hl.forEach((x,i)=>{x.visible=i<bs.length;if(x.visible)x.box.copy(bs[i]).expandByScalar(.5)});wake()}
 let fly=null;
-function show(h,move){sel=h;document.querySelectorAll('#in-tour button').forEach(b=>b.classList.toggle('on',h&&b.dataset.id===h.id));
-  if(!h){cardEl.classList.remove('on');outline(hover);return}
-  document.getElementById('in-k').textContent=h.k;document.getElementById('in-t').textContent=h.t;document.getElementById('in-s').textContent=h.s;document.getElementById('in-p').textContent=h.p;cardEl.classList.add('on');
-  outline(h);ctl.autoRotate=false;spinB.setAttribute('aria-pressed','false');
-  if(move){const b=new THREE.Box3();objsOf(h).forEach(o=>b.expandByObject(o));const c=b.getCenter(new THREE.Vector3()),s=b.getSize(new THREE.Vector3()).length();
+function flyTo(p1,q1){fly={t:calm?1:0,p0:cam.position.clone(),q0:ctl.target.clone(),p1,q1};wake()}
+show=function(h,move){sel=h;words(h);
+  if(!h){outline(hover);return}
+  outline(h);spin(false);
+  const b=new THREE.Box3();boxesOf(h).forEach(x=>b.union(x));
+  if(move&&!b.isEmpty()){const c=b.getCenter(new THREE.Vector3()),s=b.getSize(new THREE.Vector3()).length();
     const dir=cam.position.clone().sub(ctl.target).normalize();if(dir.y<.45){dir.y=.6;dir.normalize()}
-    fly={t:0,p0:cam.position.clone(),q0:ctl.target.clone(),p1:c.clone().add(dir.multiplyScalar(Math.max(70,s*2.6))),q1:c}}}
-let down=null;
+    flyTo(c.clone().add(dir.multiplyScalar(Math.max(70,s*2.6))),c)}};
+let down=null,over=null;
 canvas.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
-canvas.addEventListener('pointerup',e=>{if(!down)return;const d=Math.hypot(e.clientX-down[0],e.clientY-down[1]);down=null;if(d>6)return;const h=pick(e);show(h,!!h)});
-canvas.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||down)return;const h=pick(e);if(h!==hover){hover=h;canvas.classList.toggle('in-hot',!!h);outline(sel||h)}});
-document.getElementById('in-close').onclick=()=>show(null);
-const spinB=document.getElementById('in-spin');
-spinB.onclick=()=>{ctl.autoRotate=!ctl.autoRotate;spinB.setAttribute('aria-pressed',ctl.autoRotate)};
-ctl.addEventListener('start',()=>{fly=null});
-document.getElementById('in-home').onclick=()=>{show(null);exGoal=0;ex.value=0;fly={t:0,p0:cam.position.clone(),q0:ctl.target.clone(),p1:HOME.clone(),q1:new THREE.Vector3(0,4,0)}};
-document.getElementById('in-flip').onclick=()=>{show(null);const under=cam.position.y>0;fly={t:0,p0:cam.position.clone(),q0:ctl.target.clone(),p1:new THREE.Vector3(120,under?-210:190,210),q1:new THREE.Vector3(0,4,0)}};
-const tour=document.getElementById('in-tour');
-HOT.forEach(h=>{const b=document.createElement('button');b.textContent=h.t;b.dataset.id=h.id;b.onclick=()=>{show(h,true);stage.scrollIntoView({behavior:'smooth',block:'nearest'})};tour.appendChild(b)});
+canvas.addEventListener('pointercancel',()=>{down=null});
+canvas.addEventListener('pointerup',e=>{if(!down)return;const d=Math.hypot(e.clientX-down[0],e.clientY-down[1]);down=null;if(d>6)return;const h=pick(e.clientX,e.clientY);show(h,!!h)});
+canvas.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||down)return;
+  if(!over)requestAnimationFrame(()=>{const [x,y]=over;over=null;if(down)return;const h=pick(x,y);if(h!==hover){hover=h;canvas.classList.toggle('in-hot',!!h);outline(sel||h)}}); // once per frame
+  over=[e.clientX,e.clientY]});
 
-function size(){const w=stage.clientWidth,h=stage.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<600?44:32;cam.updateProjectionMatrix()}
-new ResizeObserver(size).observe(stage);size();
+// It turns by itself at first, and stops a while after the last touch: a page left open mustn't keep a phone busy.
+const spinB=document.getElementById('in-spin'); let spinEnd=0;
+function spin(on,ms=20000){ctl.autoRotate=on;spinB.setAttribute('aria-pressed',String(on));spinEnd=performance.now()+ms;if(on)wake()}
+spinB.onclick=()=>spin(!ctl.autoRotate,60000);
+ctl.addEventListener('start',()=>{fly=null;if(ctl.autoRotate)spinEnd=Math.max(spinEnd,performance.now()+20000)});
+document.getElementById('in-home').onclick=()=>{show(null);exGoal=0;ex.value=0;flyTo(HOME.clone(),new THREE.Vector3(0,4,0))};
+document.getElementById('in-flip').onclick=()=>{show(null);const under=cam.position.y>0;flyTo(new THREE.Vector3(120,under?-210:190,210),new THREE.Vector3(0,4,0))};
+
+// A frame is drawn only when something changed: wake() asks for one, and movement asks for the next. None while
+// the stage is off the screen (and the browser runs none in a tab that is out of sight).
+let frame=0,dirty=false,seen=true;
+function wake(){dirty=true;if(!frame&&seen)frame=requestAnimationFrame(tick)}
+new IntersectionObserver(es=>{seen=es[es.length-1].isIntersecting;if(seen)wake()}).observe(stage);
+ctl.addEventListener('change',wake);
 const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
-function tick(){requestAnimationFrame(tick);
-  if(Math.abs(exGoal-exNow)>.0005){exNow+=(exGoal-exNow)*.12;place();if(sel)outline(sel)}
-  if(fly){fly.t=Math.min(1,fly.t+.022);const k=ease(fly.t);cam.position.lerpVectors(fly.p0,fly.p1,k);ctl.target.lerpVectors(fly.q0,fly.q1,k);if(fly.t>=1)fly=null}
-  ctl.update();R.render(scene,cam)}
-tick();
-// for making still pictures
-window.__view=(p,t,e,spin)=>{cam.position.set(p[0],p[1],p[2]);ctl.target.set(t[0],t[1],t[2]);exNow=exGoal=e||0;ex.value=exNow;place();ctl.autoRotate=!!spin;ctl.update()};
+function tick(t){frame=0;if(!seen||!dirty)return;dirty=false;
+  if(Math.abs(exGoal-exNow)>.0005){exNow+=(exGoal-exNow)*.12;place();outline(sel||hover)}
+  if(fly){fly.t=Math.min(1,fly.t+.022);const k=ease(fly.t);cam.position.lerpVectors(fly.p0,fly.p1,k);ctl.target.lerpVectors(fly.q0,fly.q1,k);if(fly.t>=1)fly=null;wake()}
+  if(ctl.autoRotate&&t>spinEnd)spin(false);
+  ctl.update();R.render(scene,cam)} // update() says 'change' while it is still gliding or turning
+function size(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;R.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<600?44:32;cam.updateProjectionMatrix();wake()}
+new ResizeObserver(size).observe(stage);size();
+
+drawn();
+Object.values(G).forEach(merge);
+place();measure();
+plane(G.core,'/img/inside/core-top.jpg',126,156,0,0,T+.012,true);
+plane(G.core,'/img/inside/core-bot.jpg',126,156,0,0,-.012,false);
+plane(G.card,'/img/inside/card-top.jpg',72,56,X(182),Z(198),T+.012,true);
+plane(G.card,'/img/inside/card-bot.jpg',72,56,X(182),Z(198),-.012,false);
+loadBoard('/models/nova-core.glb',G.core,'c:');
+loadBoard('/models/video-card.glb',G.card,'v:');
+spin(!calm);
+
+if(STILL){ // for making still pictures
+window.__view=(p,t,e,turn)=>{cam.position.set(p[0],p[1],p[2]);ctl.target.set(t[0],t[1],t[2]);exNow=exGoal=e||0;ex.value=exNow;place();spin(!!turn,3600000);ctl.update();wake()};
 window.__show=id=>show(HOT.find(h=>h.id===id)||null,false);
+}
+}

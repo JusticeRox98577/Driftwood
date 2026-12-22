@@ -104,8 +104,9 @@ voltage from OBD pin 16. Module software versions use the standard identificatio
 Fault codes use ReadDTCInformation (`19 02 FF`) on each module. Clearing sends
 ControlDTCSetting off (`85 02`), ClearDiagnosticInformation (`14 FF FF FF`), then
 ControlDTCSetting on (`85 01`); restarting sends ECUReset (`11 03`, or `11 01` for the
-telematics units). Nothing else is ever written to the car, and the app never uses
-security access.
+telematics units). Nothing else is ever written to the car, and none of this uses
+security access. (The separate, opt-in Security Access page does: see
+[SECURITY.md](../SECURITY.md#security-access-add-on-opt-in).)
 
 ## Feedback and contributing
 

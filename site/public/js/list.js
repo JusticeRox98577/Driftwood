@@ -8,6 +8,7 @@ const API = {
   unsubscribe: "/api/list/unsubscribe",
 };
 const LANGS = ["en", "de", "fr", "es", "nl"];
+const TIMEOUT_MS = 20 * 1000;
 const OFFLINE = "Couldn't reach oceanlive.org. Check your connection and try again.";
 
 function pageLang() {
@@ -21,19 +22,24 @@ function pageLang() {
 // POSTs JSON and returns {ok:true} or {error:"..."} (the server's message when it sent one).
 async function post(url, data) {
   let res;
+  let body = null;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
   try {
     res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
-      credentials: "omit",
+      credentials: "same-origin",
       cache: "no-store",
+      signal: stop.signal,
     });
+    try { body = await res.json(); } catch { if (stop.signal.aborted) return { error: OFFLINE }; /* else not JSON */ }
   } catch {
     return { error: OFFLINE };
+  } finally {
+    clearTimeout(timer);
   }
-  let body = null;
-  try { body = await res.json(); } catch { /* not JSON */ }
   if (res.ok && body && body.ok) return { ok: true };
   if (body && typeof body.error === "string" && body.error) return { error: body.error };
   if (res.status === 429) return { error: "Too many tries. Please wait a while and try again." };
@@ -83,7 +89,10 @@ function initSubscribe(form) {
       email.focus();
     }
   });
-  form.classList.add("is-ready");
+  // The page's HTML has the button off and says the form is loading, until here.
+  button.disabled = false;
+  status.classList.remove("is-loading");
+  say(status, "");
 }
 
 // Confirm and unsubscribe pages: the token comes in the fragment (#t=…), so it never reaches a

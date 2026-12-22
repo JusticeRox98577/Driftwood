@@ -5,6 +5,8 @@
 import { existsSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 
 export const PUB = new URL("../public/", import.meta.url);
+// The build tools in the order they run (build-all.mjs); check-site.mjs checks what each of them writes.
+export const BUILD_TOOLS = ["build-codes", "build-pages", "build-reference", "build-releases", "build-more", "build-shell", "build-index"];
 export const REPO = "https://github.com/JusticeRox98577/Fisker-Ocean-Apps";
 export const GUIDE_URL = `${REPO}/blob/main/ask-proxy/knowledge/ocean-guide.md`;
 export const ACCOUNT = "https://account.oceanlive.org/";
@@ -103,20 +105,24 @@ ${footer}
 </html>
 `;
   // Always LF, whatever line endings the checkout (or index.html) has, so pages never end up mixed.
-  const out = html.replace(/\r\n?/g, "\n");
-  // PAGES_CHECK=1: write nothing, only say (and exit 1) when a page in public/ differs from what this would write,
-  // so a page edited by hand can't be quietly undone by the next build (tools/check-site.mjs runs this).
+  writeOut(file, html.replace(/\r\n?/g, "\n"));
+}
+
+// Writes one built file in public/. PAGES_CHECK=1: write nothing, only say (and exit 1) when the file in public/
+// differs from what this would write, so a page edited by hand can't be quietly undone by the next build, and a
+// change to a tool or its sources can't be committed without its pages (tools/check-site.mjs runs this).
+export function writeOut(file, out) {
+  const target = new URL(file, PUB);
   if (process.env.PAGES_CHECK) {
-    const target = new URL(file, PUB);
     if (!existsSync(target) || readFileSync(target, "utf8") !== out) {
-      console.log(`STALE ${file}: public/ differs from what the build tools write; port the change into the tool`);
+      console.log(`STALE ${file}: public/ differs from what the build tools write; run tools/build-all.mjs (a change made in public/ by hand belongs in the tool)`);
       process.exitCode = 1;
     }
     return;
   }
-  mkdirSync(new URL(".", new URL(file, PUB)), { recursive: true });
-  writeFileSync(new URL(file, PUB), out);
-  console.log("wrote", file, html.length, "bytes");
+  mkdirSync(new URL(".", target), { recursive: true });
+  writeFileSync(target, out);
+  console.log("wrote", file, out.length, "bytes");
 }
 
 // The top of a document page: a short beach, with the title on a Shell panel.
@@ -213,5 +219,45 @@ export function scannedModules() {
   if (out.length < 30) throw new Error(`only ${out.length} modules parsed from Pids.kt`);
   return out;
 }
+
+// The module each confirmed code names, by its short name in the app. Written out, not guessed from the wording:
+// "HV coolant heater B (HV battery heater may not work)" is about a heater (BTC), not the battery module, and
+// "Cockpit controller" is the ICC ("Cockpit and screens" in the app). Heater H, the cabin's, is the app's
+// "HV coolant heater (A)", WTC (Pids.kt). A code from no particular module has an empty list.
+// tools/build-reference.mjs stops when a confirmed code isn't here.
+export const CODE_MODULES = {
+  U15AD87: ["EPS"],
+  U1613F1: [],
+  U199701: ["WTC"],
+  U199702: ["BTC"],
+  U201162: [], U201262: [],
+  B20FE16: ["TRM"],
+  B208896: ["OHC"],
+  B178854: [],
+  C21A531: ["FCM"], C21A586: ["FCM"],
+  U114281: ["ECC"], U1142F1: ["ECC"],
+  U114381: ["ESP"], U1143F1: ["ESP"],
+  U114581: ["ICC"], U1145F1: ["ICC"],
+};
+
+// Whether a module is in the guide's "should go to a qualified shop" sentence, "Airbag (ACU), brake (ESP,
+// IBOOSTER), ...". A name there covers its variants: MCU is MCU_F and MCU_R, EPS is EPS2 (the backup steering) too.
+export function inShopList(id, sentence) {
+  const ids = new Set([...sentence.matchAll(/\(([A-Z0-9_, ]+)\)/g)].flatMap((m) => m[1].split(/,\s*/)));
+  return ids.has(id) || ids.has(id.replace(/_.*$/, "")) || ids.has(id.replace(/\d+$/, ""));
+}
+
+// The first sentence (or the label before a colon) of a changelog entry, as plain text of at most `max` characters
+// that ends at a word: "Faults: the list..." keeps what comes after such a short label. Escaped last, so an
+// entity is never cut in half.
+export function firstWords(bullet, max = 120) {
+  const plain = bullet.replace(/\*\*|`/g, "").trim();
+  const [first, ...rest] = plain.split(/([:.])(?=\s|$)/);
+  let s = first;
+  if (first.length < 20 && rest[0] === ":" && rest[1]) s = `${first}:${rest[1]}`;
+  if (s.length > max) s = s.slice(0, max + 1).replace(/\s+\S*$/, "").replace(/[\s,;:(]+$/, "") + "…";
+  return esc(s.trim());
+}
+
 export const moduleSlug = (id) => id.toLowerCase().replace(/_/g, "-");
 export const codeSlug = (code) => code.toLowerCase();

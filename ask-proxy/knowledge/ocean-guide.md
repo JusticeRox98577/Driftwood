@@ -242,7 +242,7 @@ Android Auto and CarPlay.
 * **Pack temperatures:** a cold pack limits charging and regen; a hot pack limits power.
 * **Power and current** are positive while energy flows into the pack (charging, regen).
 * Readings come from the battery management module (BMS) with standard diagnostic requests.
-  The app never uses security access.
+  Reading them never uses security access.
 
 ## Fault codes
 

@@ -9,7 +9,7 @@ async function init() {
   if (!form || !table) return;
   let data;
   try {
-    const res = await fetch("/data/ocean-codes.json", { credentials: "omit" });
+    const res = await fetch("/data/ocean-codes.json", { credentials: "same-origin" });
     if (!res.ok) throw new Error(String(res.status));
     data = await res.json();
   } catch {
