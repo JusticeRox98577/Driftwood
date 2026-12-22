@@ -297,8 +297,8 @@ trip server can't be reached at that moment, they go by themselves within 30 day
 stay, with nothing linking them to you; see [Sharing what you know](#sharing-what-you-know)), and
 its balance, ledger and badges (unused credit is lost; only the hashed store reference of a claimed
 reward stays, see Balance and rewards). Car data read by the phone app or by Driftwood is not
-affected: it stays on your phone or car. What a Driftwood Harbor or Buoy sent, and the Security
-Access log, are not part of the account either (see their sections). An email-code entry for your address (see Email codes) is removed too. The
+affected: it stays on your phone or car. What a Driftwood Harbor or Buoy sent is not part of the
+account either (see its section). An email-code entry for your address (see Email codes) is removed too. The
 short-lived counters above expire on their own within about a day. You can also delete it on
 the account website (below). See https://oceanlive.org/delete-account.
 
@@ -469,12 +469,11 @@ your access token, your car's VIN, which module and access level you chose, and 
 number (seed) the module gave, and gets back the key for that module. This is the only part of the
 app that sends your VIN.
 
-Every request is logged with the account the token belongs to, the VIN, the module, the level and
-the time, to see that a token is used only for the car it was given for, and to block it when it
-isn't. The token is kept in the app's private storage on your phone. The log isn't part of your
-Ocean Live account, so deleting the account doesn't delete it, and it has no set end date: to have it
-deleted, or to ask what is held, email justice@oceanlive.org. The legal basis in the EU and UK is the developer's
-legitimate interest in keeping this from being misused.
+The signing service uses this to work out its answer and keeps no record of the request. The
+agreement allows requests to be logged (the account, the VIN, the module, the level and the time) to
+stop misuse; if that starts, this page will say so first. The token is kept in the app's private
+storage on your phone. To ask what is held, email justice@oceanlive.org. The legal basis in the EU
+and UK is performance of a contract (the access you ask for).
 
 ## Driftwood Harbor and Buoy (only if you have one)
 

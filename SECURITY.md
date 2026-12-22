@@ -67,8 +67,8 @@ main path:
   (see `legal/security-access-eula.md`).
 * The keys are never in the app. The page reads the module's seed, sends it with your VIN and a
   per-account token to an access-controlled signing service (`sign.oceanlive.org`), and sends
-  back the key it returns. The service grants access per account and per VIN, logs every request,
-  and can revoke it.
+  back the key it returns. The service answers only requests with a valid access token, and keeps
+  no record of them.
 * Unlocking SecurityAccess only unlocks it — the app still does not write data (2E) or run
   routines (31) itself. But unlocking is a precursor to privileged operations, so treat it with
   care and only on a car you own or are authorized to service.
