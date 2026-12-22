@@ -104,13 +104,16 @@ class Alerts(private val context: Context) {
     fun resetHealth() = memory.newDay(LocalDate.now())
 
     private fun health(warning: HealthWarning, title: String, body: String) {
-        if (memory.healthDue(warning, LocalDate.now())) notify(warning.id, title, body)
+        // Without permission nothing was shown, so it doesn't count as today's warning.
+        if (allowed && memory.healthDue(warning, LocalDate.now())) notify(warning.id, title, body)
     }
 
+    private val allowed: Boolean
+        get() = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
     private fun notify(id: Int, title: String, body: String) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
+        if (!allowed) return
         val n = NotificationCompat.Builder(context, CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_ocean)
             .setContentTitle(title)

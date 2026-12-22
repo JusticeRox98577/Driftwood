@@ -247,7 +247,8 @@ object Accounts {
         val r = call("POST", "/rewards/play", JSONObject().put("productId", productId).put("purchaseToken", purchaseToken), token)
         if (r?.code == 401) { sessionEnded(context, token); return Balance.Claim.Later }
         val result = Balance.claimResult(r?.code, r?.json)
-        if (result is Balance.Claim.Added) updateBalance(context, result.balanceCents, result.badges)
+        // Not when another account signed in meanwhile: this is the first one's balance.
+        if (result is Balance.Claim.Added && token == this.token) updateBalance(context, result.balanceCents, result.badges)
         return result
     }
 
