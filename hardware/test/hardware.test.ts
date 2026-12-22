@@ -281,6 +281,19 @@ describe("picking testers", () => {
     expect((await allRows(env.DB))[0]).toMatchObject({ pick: "accepted", signedName: "Sam Jones" });
   });
 
+  it("an invitation that only may have gone out counts, so its link works", async () => {
+    const cookie = await signIn();
+    await post(good);
+    const sent: Sent[] = [];
+    const service: MailService = { send: async (n) => { sent.push(n); return { ok: false, error: "No answer, so it may have been sent.", maybeSent: true }; } };
+    const { res } = await call("/api/admin/pick", { method: "POST", body: JSON.stringify({ email: good.email }), cookie }, { service, sent });
+    expect(res.status).toBe(502);
+    expect((await allRows(env.DB))[0].pick).toBe("invited");
+    const token = sent[0].text.match(/\/invite#([A-Za-z0-9_-]+)/)![1];
+    const info = await call("/api/invite", { method: "POST", body: JSON.stringify({ token }) });
+    expect(await info.res.json()).toMatchObject({ status: "invited" });
+  });
+
   it("never invites more people than there are boards; a no frees one", async () => {
     const cookie = await signIn();
     for (let i = 0; i < 5; i++) await post({ ...good, email: `p${i}@example.com` });

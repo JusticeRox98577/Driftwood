@@ -10,8 +10,14 @@ const ADMIN = "https://hardware.oceanlive.org";
 const SIG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAKCAIAAABJ+IsHAAAAGElEQVR4nGP4P0CAYdTiUYtHLR61mFwAAIZRq437tEJBAAAAAElFTkSuQmCC";
 
 let sent: { to: string; subject: string; text: string }[] = [];
-const mail: MailService = { send: async (n) => { if (mailFails.has(n.to)) return { ok: false, error: "no" }; sent.push(n); return { ok: true }; } };
+const mail: MailService = { send: async (n) => {
+  if (mailFails.has(n.to)) return { ok: false, error: "no" };
+  sent.push(n);
+  return mailUnclear.has(n.to) ? { ok: false, error: "so it may have been sent", maybeSent: true } : { ok: true };
+} };
 let mailFails = new Set<string>();
+/** Addresses whose email goes out although nobody hears so. */
+let mailUnclear = new Set<string>();
 let extraEnv: Partial<Env> = {};
 const testEnv = (): Env => ({ ...env, MAIL: mail, PREORDER_URL: ORIGIN, PER_IP_PER_HOUR: "1000", ...extraEnv });
 
@@ -79,6 +85,7 @@ async function existing(email: string, product: string, status: string, bundle =
 beforeEach(async () => {
   sent = [];
   mailFails = new Set();
+  mailUnclear = new Set();
   extraEnv = {};
   await env.DB.batch(["preorders", "preorder_history", "spent_payments", "build_steps", "counters", "login_links", "sessions"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
 });
@@ -376,6 +383,30 @@ describe("pre-orders", () => {
     expect(await one()).toEqual({ status: "balance_requested", price_cents: 16900, batch: 1 });
     expect((await ask()).body).toMatchObject({ sent: 1, batch: 2, later: 0 });
   }, 20_000);
+
+  it("an email that only may have gone out: its link works, the person is told to look, and a payment request can be repeated", async () => {
+    mailUnclear = new Set(["sam@example.com"]);
+    const first = await call("/api/preorder", { product: "light", email: "sam@example.com", ...signed });
+    expect(first.status).toBe(502);
+    expect(first.body.error).toContain("may already be on its way");
+    const confirm = tokenIn(sent[0].text);
+    expect((await call("/api/reservation/confirm", { token: confirm })).body).toMatchObject({ status: "confirmed" });
+    // the same for someone who has a reservation, and for the status email
+    expect((await call("/api/preorder", { product: "light", email: "sam@example.com", ...signed })).status).toBe(502);
+    expect((await call("/api/reservation", { token: tokenIn(sent[1].text) })).body).toMatchObject({ status: "confirmed" });
+    await call("/api/preorder/lookup", { email: "sam@example.com" });
+    expect((await call("/api/reservation", { token: tokenIn(sent[2].text) })).body).toMatchObject({ status: "confirmed" });
+
+    const cookie = await signIn();
+    await env.DB.prepare("UPDATE preorders SET status = 'deposit_paid', paid_at = 1").run();
+    const ask = () => call("/api/admin/preorders/request", { product: "light", kind: "balance", link: "https://pay.example/x" }, cookie, ADMIN);
+    sent = [];
+    expect((await ask()).body).toMatchObject({ sent: 0, failed: [], unsure: ["sam@example.com"], batch: 1 });
+    expect((await call("/api/reservation", { token: tokenIn(sent[0].text) })).body).toMatchObject({ status: "deposit_paid" });
+    mailUnclear = new Set();
+    expect((await ask()).body).toMatchObject({ sent: 1, failed: [], unsure: [], batch: 1 });
+    expect((await call("/api/reservation", { token: tokenIn(sent[1].text) })).body).toMatchObject({ status: "balance_requested" });
+  });
 
   it("deletes what nothing was paid on: cancelled ones after 90 days, or when the admin says so; never payment records", async () => {
     const old = Date.now() - 91 * 86_400_000;

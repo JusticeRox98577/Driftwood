@@ -68,6 +68,8 @@ function show(section) {
 // ── Sign-in ────────────────────────────────────────────────────
 
 let pendingEmail = "";
+/** The ID of that code request, sent back with the code. */
+let pendingRequest;
 
 async function start() {
   fillSelects();
@@ -171,6 +173,7 @@ $("emailForm").addEventListener("submit", async (e) => {
   $("emailGo").disabled = false;
   if (!res.ok) return say(errorText(res.status, res.body));
   pendingEmail = email;
+  pendingRequest = res.body.request;
   $("codeSent").textContent = `We sent a 6-digit code to ${email}. It can take a minute to arrive.`;
   $("emailForm").hidden = true;
   $("codeForm").hidden = false;
@@ -183,7 +186,7 @@ $("codeForm").addEventListener("submit", async (e) => {
   const code = $("code").value.replace(/\D/g, "");
   if (code.length !== 6) return say("Enter the 6-digit code from the email.");
   $("codeGo").disabled = true;
-  const res = await api.verifyEmail(pendingEmail, code);
+  const res = await api.verifyEmail(pendingEmail, code, pendingRequest);
   $("codeGo").disabled = false;
   afterSignIn(res);
 });

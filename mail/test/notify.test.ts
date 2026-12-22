@@ -41,6 +41,14 @@ describe("sendNotice (for other Workers)", () => {
     expect(r).toEqual({ ok: false, error: "Resend didn't send it: domain not verified" });
   });
 
+  it("says when nobody knows whether it went out", async () => {
+    for (const answer of [async () => { throw new Error("timed out"); }, async () => new Response("", { status: 504 })]) {
+      const e: Env = { ...env, RESEND_API_KEY: "test", RESEND_FETCH: vi.fn(answer) as unknown as typeof fetch };
+      const r = await sendNotice(e, { from: "justice@oceanlive.org", to: "a@example.com", subject: "x", text: "y" });
+      expect(r).toEqual({ ok: false, error: expect.stringContaining("so it may have been sent"), maybeSent: true });
+    }
+  });
+
   it("sets Reply-To and attaches files when given", async () => {
     const resend = mockResend();
     const e: Env = { ...env, RESEND_API_KEY: "test", RESEND_FETCH: resend as unknown as typeof fetch };

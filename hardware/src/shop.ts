@@ -302,6 +302,7 @@ async function notify(env: Env, id: number, now: number): Promise<void> {
   const send = async (bit: number, to: string, m: { subject: string; text: string }) => {
     if (o.notified & bit) return;
     const r = to ? await sendEmail(env, { label: LABEL, to, ...m }) : { ok: true as const };
+    // one that only may have gone out is sent again: a second copy is better than an order nobody hears about
     if (r.ok) await env.DB.prepare("UPDATE shop_orders SET notified = notified | ?2 WHERE id = ?1").bind(id, bit).run();
     else console.error(`parts order ${id}: email not sent`, r.error);
   };

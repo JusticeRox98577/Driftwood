@@ -59,7 +59,8 @@ export interface Notice {
   attachments?: NoticeAttachment[];
 }
 
-export type NoticeResult = { ok: true } | { ok: false; error: string };
+/** maybeSent: Resend's answer never came, so the email may still arrive. A caller that puts a link in it keeps that link. */
+export type NoticeResult = { ok: true } | { ok: false; error: string; maybeSent?: true };
 
 export async function sendNotice(env: Env, notice: Notice, now = Date.now()): Promise<NoticeResult> {
   const from = canonicalAddress(String(notice?.from ?? ""));
@@ -115,8 +116,8 @@ export async function sendNotice(env: Env, notice: Notice, now = Date.now()): Pr
     { replyTo, files, copyText, copyDays: secret ? SECRET_COPY_DAYS : COPY_DAYS },
   );
   if (res.ok) return { ok: true };
-  const out = (await res.json().catch(() => ({}))) as { error?: string };
-  return { ok: false, error: out.error || `Sending failed (${res.status}).` };
+  const out = (await res.json().catch(() => ({}))) as { error?: string; maybeSent?: boolean };
+  return { ok: false, error: out.error || `Sending failed (${res.status}).`, ...(out.maybeSent ? { maybeSent: true as const } : {}) };
 }
 
 /** "a@oceanlive.org=20, b@oceanlive.org=5" -> Map(address -> daily cap). Bad entries are ignored. */

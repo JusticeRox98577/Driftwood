@@ -106,8 +106,8 @@ const ID = /^[A-Za-z0-9_-]{22}$/;
 export const CHARGER_ID = /^(?:(?:node|way|relation)\/\d{1,15}|ocm\/\d{1,12})$/;
 const DEVICE = /^[A-Za-z0-9 _-]{1,24}$/;
 const HOUR = 3600_000;
-/** Longest wait for the account server (sign-in, /me). */
-const ACCOUNT_MS = 10_000;
+/** Longest wait for the account server (sign-in, /me): it waits 10 s for the sign-in email itself, the page 15 s for us. */
+const ACCOUNT_MS = 13_000;
 /** Chargers along the route given to the page at most (thinned per stretch above that). */
 const MAX_CHARGERS = 300;
 const COOKIE_MAX_AGE = 30 * 24 * 3600;
@@ -410,7 +410,11 @@ async function signin(req: Request, env: Env, path: string, now: number): Promis
       const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
       if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(email)) bad("Enter your email address.");
       const res = await askAccounts(env, req, "/auth/email/start", { body: { email } });
-      if (res.ok) return json({ ok: true });
+      if (res.ok) {
+        // the page sends this ID back with the code: strangers' wrong tries then don't use up this device's
+        const id = ((await res.json().catch(() => null)) as { request?: unknown } | null)?.request;
+        return json({ ok: true, ...(typeof id === "string" ? { request: id } : {}) });
+      }
       if (res.status === 400) return json({ error: "Enter your email address.", code: "bad_email" }, 400);
       if (res.status === 429) return json({ error: "Too many codes asked for. Wait an hour and try again.", code: "rate_limited" }, 429);
       if (res.status === 503) return json({ error: "Email sign-in isn't available right now.", code: "method_unavailable" }, 503);
@@ -420,7 +424,8 @@ async function signin(req: Request, env: Env, path: string, now: number): Promis
       const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
       const code = typeof body.code === "string" ? body.code.replace(/\D/g, "") : "";
       if (!email || code.length !== 6) bad("Enter the 6-digit code from the email.");
-      return finishSignIn(env, req, await askAccounts(env, req, "/auth/email/verify", { body: { email, code } }));
+      const request = typeof body.request === "string" && body.request.length <= 64 ? body.request : undefined;
+      return finishSignIn(env, req, await askAccounts(env, req, "/auth/email/verify", { body: { email, code, ...(request ? { request } : {}) } }));
     }
     case "/api/maps/signin/google": {
       if (env.PLAN_GOOGLE !== "true") return json({ error: "Google sign-in isn't set up for this page.", code: "method_unavailable" }, 503);

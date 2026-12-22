@@ -296,6 +296,8 @@ describe("api", () => {
     expect(seen.at(-1)!.url).toBe("/api/maps/geocode?q=Othello%20WA&limit=5&near=46.7333,-117.1800");
     await api.setState("abc", '"abc.3"', "dismissed");
     expect(JSON.parse(seen.at(-1)!.init.body)).toEqual({ state: "dismissed", device: "phone" });
+    await api.verifyEmail("owner@example.com", "123456", "request-id-0123456789ab");
+    expect(JSON.parse(seen.at(-1)!.init.body)).toEqual({ email: "owner@example.com", code: "123456", request: "request-id-0123456789ab" });
   });
 });
 

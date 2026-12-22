@@ -31,7 +31,7 @@ const accounts = {
         return Response.json({ email: true, google: true, googleWebClientId: "test-client.apps.googleusercontent.com" });
       case "/auth/email/start":
         if (body?.email === "limit@example.com") return Response.json({ error: "rate_limited" }, { status: 429 });
-        return Response.json({ ok: true });
+        return Response.json({ ok: true, request: "request-id-0123456789ab" });
       case "/auth/email/verify":
         if (body?.code !== "123456") return Response.json({ error: "wrong_code" }, { status: 401 });
         if (body.email === "new@example.com") return Response.json({ error: "no_account" }, { status: 404 });
@@ -416,7 +416,7 @@ describe("web sign-in", () => {
 
   it("emails a code through the account server, only from the page", async () => {
     const r = await call("/api/maps/signin/start", { ...page, body: { email: " Owner@Example.com " } });
-    expect(r.body).toEqual({ ok: true });
+    expect(r.body).toEqual({ ok: true, request: "request-id-0123456789ab" });
     const c = accountCalls.find((x) => x.path === "/auth/email/start")!;
     expect(c.body).toEqual({ email: "owner@example.com" });
     expect(c.ip).toBe("198.51.100.9");
@@ -435,6 +435,13 @@ describe("web sign-in", () => {
     expect(w.status).toBe(401);
     expect(w.body.code).toBe("wrong_code");
     expect(w.headers.get("Set-Cookie")).toBeNull();
+    expect(accountCalls.find((c) => c.path === "/auth/email/verify")!.body).toEqual({ email: "owner@example.com", code: "123456" });
+  });
+
+  it("passes on the ID of the code request, so strangers can't use up this device's tries", async () => {
+    await call("/api/maps/signin/verify", { ...page, body: { email: "owner@example.com", code: "123456", request: "request-id-0123456789ab" } });
+    await call("/api/maps/signin/verify", { ...page, body: { email: "owner@example.com", code: "123456", request: "x".repeat(65) } });
+    expect(accountCalls.filter((c) => c.path === "/auth/email/verify").map((c) => c.body.request)).toEqual(["request-id-0123456789ab", undefined]);
   });
 
   it("never makes an account: asks the account server for its web rules, and says to use the app first", async () => {

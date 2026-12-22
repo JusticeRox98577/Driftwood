@@ -62,7 +62,8 @@ export function createApi(fetchFn) {
     config: () => call("GET", "/api/maps/signin/config"),
     me: () => call("GET", "/api/maps/me"),
     startEmail: (email) => call("POST", "/api/maps/signin/start", { body: { email } }),
-    verifyEmail: (email, code) => call("POST", "/api/maps/signin/verify", { body: { email, code } }),
+    /** request: the ID startEmail answered with, so the code's tries are this device's own. */
+    verifyEmail: (email, code, request) => call("POST", "/api/maps/signin/verify", { body: { email, code, request } }),
     google: (credential, nonce) => call("POST", "/api/maps/signin/google", { body: { credential, nonce } }),
     signOut: () => call("POST", "/api/maps/signout", { body: {} }),
     /** near: about where the map will be (rounded to a degree), as our own tiles don't cover the whole world. */

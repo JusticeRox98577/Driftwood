@@ -261,7 +261,7 @@ async function act(button, what, r, question) {
 
 // ---- Driftwood boxes (Driftwood Harbor and Driftwood Buoy) ---------------------------------------------------------------------------
 
-const TX = ["sent", "not parked", "12 V low", "not set up for this car yet", "gate not raised", "not a Driftwood Harbor"];
+const TX = ["sent", "not parked", "12 V low", "not set up for this car yet", "gate not raised", "not a Driftwood Harbor", "no answer inside the box"];
 async function loadBoxes() {
   const out = await call("/api/admin/boxes");
   if (loadFailed(out, "boxes", loadBoxes)) return;
@@ -370,8 +370,9 @@ function payBox(p, kind, n) {
     send.disabled = false;
     if (r.error) return say($("dash-status"), r.error, "error");
     const missed = r.failed.length ? ` Not sent to: ${r.failed.join(", ")}.` : "";
+    const unsure = r.unsure?.length ? ` The email service gave no clear answer for: ${r.unsure.join(", ")}. They may have got the email, but only count as asked once you ask again.` : "";
     const later = r.later ? ` ${r.later} more ${r.later === 1 ? "is" : "are"} for the next batch: ask again for ${r.later === 1 ? "that one" : "those"}.` : "";
-    say($("dash-status"), `Sent to ${r.sent}.${r.batch ? ` This is batch ${r.batch}.` : ""}${later}${missed}`, missed ? "error" : "ok");
+    say($("dash-status"), `Sent to ${r.sent}.${r.batch ? ` This is batch ${r.batch}.` : ""}${later}${missed}${unsure}`, missed || unsure ? "error" : "ok");
     loadPreorders();
   });
   wrap.append(link, send);

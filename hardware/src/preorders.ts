@@ -40,7 +40,7 @@
  */
 import type { Env } from "./env";
 import { EMAIL, line, text } from "./form";
-import { publicMail, sendEmail } from "./mail";
+import { mayArrive, publicMail, sendEmail } from "./mail";
 import * as shop from "./shop";
 import * as stripe from "./stripe";
 import { bump, json, plainHeaders, randomToken, readText, sha256 } from "./util";
@@ -250,9 +250,9 @@ async function sendLinks(env: Env, email: string): Promise<void> {
     subject: "Your Driftwood order status",
     text: `Hi,\n\nHere's the status of your Driftwood ${results.length === 1 ? "reservation" : "reservations"} (use these links from now on: ones in earlier emails may stop working):\n\n${lines.join("\n\n")}\n\nJustice\nOcean Live LLC`,
   });
-  // only once they are on their way: when the email fails, the links people have go on working
-  if (sent.ok) await env.DB.batch(updates);
-  else console.error("status links not sent", sent.error);
+  // only once they are (or may be) on their way: when the email fails, the links people have go on working
+  if (mayArrive(sent)) await env.DB.batch(updates);
+  if (!sent.ok) console.error("status links not sent", sent.error);
 }
 
 /** The price for a batch of n reservations. */
@@ -495,6 +495,9 @@ export function signature(v: unknown): Uint8Array | null {
   }
 }
 
+/** Shown when an email with a link may or may not have gone out. The link in it works. */
+const MAYBE_SENT = "The email service didn't answer, so the email may already be on its way. Check your inbox and your spam folder. Nothing after a few minutes? Try again.";
+
 /** POST /api/preorder. The answer is the same whether or not the address already has a reservation. */
 export async function reserve(env: Env, body: Record<string, unknown>, now: number): Promise<Response> {
   if (!open(env)) return json({ error: "Pre-orders are closed for now." }, 403);
@@ -528,9 +531,9 @@ export async function reserve(env: Env, body: Record<string, unknown>, now: numb
   if (active) {
     // Already reserved: send a fresh link, change nothing else.
     const sent = await sendEmail(env, { label: "Driftwood pre-order", to: email, ...alreadyEmail(p, link(env, token)) });
-    if (!sent.ok) return json({ error: "Couldn't send the email. Please try again in a few minutes." }, 502);
+    if (!mayArrive(sent)) return json({ error: "Couldn't send the email. Please try again in a few minutes." }, 502);
     await env.DB.prepare(`UPDATE preorders SET ${newLink("?3")} WHERE email = ?1 AND product = ?2`).bind(email, id, hash).run();
-    return json({ ok: true });
+    return sent.ok ? json({ ok: true }) : json({ error: MAYBE_SENT }, 502);
   }
   const site = env.PREORDER_URL || env.SITE_URL;
   const n = await counts(env.DB);
@@ -538,7 +541,7 @@ export async function reserve(env: Env, body: Record<string, unknown>, now: numb
   const lightPrice = tierPrice(PRODUCTS.light, Math.max(1, n.light ?? 0)) - LIGHT_BUNDLE_OFF;
   const mail = p.interest ? interestEmail(p, link(env, token)) : confirmEmail(p, price, lightPrice, link(env, token), bundle, site);
   const sent = await sendEmail(env, { label: "Driftwood pre-order", to: email, ...mail });
-  if (!sent.ok) return json({ error: "Couldn't send the email. Please try again in a few minutes." }, 502);
+  if (!mayArrive(sent)) return json({ error: "Couldn't send the email. Please try again in a few minutes." }, 502);
   if (old?.status === "cancelled") await oldPaymentsNotice(env, await finishCancel(env, old));
   const upsert = `INSERT INTO preorders (product, email, name, region, car, notes, status, token_hash, price_cents, deposit_cents, created_at, bundle,
        sig_name, sig_png, sig_at, sig_version, token_opened)
@@ -569,7 +572,7 @@ export async function reserve(env: Env, body: Record<string, unknown>, now: numb
     }
   }
   await env.DB.batch(writes);
-  return json({ ok: true });
+  return sent.ok ? json({ ok: true }) : json({ error: MAYBE_SENT }, 502);
 }
 
 /** The Light reserved together with a Flare or Quasar follows it: confirmed or cancelled with it. */
@@ -923,12 +926,18 @@ export async function requestPayments(env: Env, body: Record<string, unknown>, n
   }
   let sent = 0;
   const failed: string[] = [];
+  const unsure: string[] = []; // may have arrived: its link works, and asking again reaches them once more
   for (const r of results) {
     // a fresh manage link for each email (the person's old link stops working once they open it)
     const token = randomToken();
     const mail = await sendEmail(env, { label: "Driftwood pre-order", to: r.email, ...payEmail(kind, p, r, pay, link(env, token)) });
-    if (!mail.ok) {
+    if (!mayArrive(mail)) {
       failed.push(r.email);
+      continue;
+    }
+    if (!mail.ok) {
+      await env.DB.prepare(`UPDATE preorders SET ${newLink("?2")} WHERE id = ?1`).bind(r.id, await sha256(token)).run();
+      unsure.push(r.email);
       continue;
     }
     // not if they cancelled in the meantime
@@ -937,7 +946,7 @@ export async function requestPayments(env: Env, body: Record<string, unknown>, n
     sent++;
   }
   // later: people of the next batch, not asked yet because this finished an earlier one
-  return json({ ok: true, sent, failed, batch, later: all.length - results.length });
+  return json({ ok: true, sent, failed, unsure, batch, later: all.length - results.length });
 }
 
 // Marked paid by hand: a Stripe payment stored while it was clearing isn't what paid it, so it's let go of (if it
