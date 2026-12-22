@@ -24,11 +24,13 @@ static volatile bool in_ready;            /* a whole message waits for the main 
 static uint8_t out[3 + 64];               /* the answer being read */
 static volatile uint32_t out_len, out_pos;
 static volatile bool result_unread;       /* keep a RESULT until it has been read once */
+static volatile bool reading_result;      /* the read going on started with a RESULT, not with "busy" */
 
 static int write_requested(struct i2c_target_config *c)
 {
 	ARG_UNUSED(c);
 	in_pos = 0;
+	reading_result = false;
 	return 0;
 }
 
@@ -49,6 +51,7 @@ static int read_requested(struct i2c_target_config *c, uint8_t *v)
 	ARG_UNUSED(c);
 	out_pos = 0;
 	*v = in_ready ? 0 : out[out_pos]; /* busy while a message is being handled */
+	reading_result = *v == NB_BL_RESULT;
 	out_pos++;
 	return 0;
 }
@@ -68,9 +71,10 @@ static int stop(struct i2c_target_config *c)
 		in_len = in_pos;
 		in_ready = true;
 		out[0] = 0; /* busy until answered */
-	} else if (in_pos == 0 && out_pos > 1 && out[0] == NB_BL_RESULT) {
-		result_unread = false;
+	} else if (in_pos == 0 && reading_result && out_pos > 1) {
+		result_unread = false; /* the answer itself was read (it can be ready in the middle of a "busy" read) */
 	}
+	reading_result = false;
 	in_pos = 0;
 	return 0;
 }

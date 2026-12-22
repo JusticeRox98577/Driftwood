@@ -99,6 +99,23 @@ ZTEST(tapscan, test_uart_19200)
 	zassert_equal(framing, 0);
 }
 
+ZTEST(tapscan, test_uart_20000_is_not_19200)
+{
+	struct wave w;
+	struct tap_line_result r;
+
+	w_init(&w, 20000, 1);
+	w.jitter = 64 * 2;
+	w_hold(&w, 1, 30);
+	for (int i = 0; i < 40; i++) {
+		w_byte(&w, (uint8_t)(i * 37 + 5), 1);
+	}
+	w_end(&w, 50);
+	tap_analyze(&w.c, &r);
+	zassert_equal(r.kind, TAP_K_UART);
+	zassert_equal(r.rate, 20000, "rate %u", r.rate);
+}
+
 ZTEST(tapscan, test_uart_inverted)
 {
 	struct wave w;
@@ -200,12 +217,28 @@ ZTEST(tapscan, test_snap)
 	zassert_equal(tap_snap_rate(10300), 10417);
 	zassert_equal(tap_snap_rate(495000), 500000);
 	zassert_equal(tap_snap_rate(700000), 700000);
+	/* 19200 and 20000 are both within 5 %: the nearest one */
+	zassert_equal(tap_snap_rate(20000), 20000);
+	zassert_equal(tap_snap_rate(19900), 20000);
+	zassert_equal(tap_snap_rate(19300), 19200);
+}
+
+ZTEST(tapscan, test_decode_without_a_rate)
+{
+	struct wave w;
+	uint8_t out[4];
+
+	/* a line whose rate was never found (0): nothing decoded, no division by zero */
+	w_init(&w, 9600, 1);
+	w_byte(&w, 0x55, 1);
+	w_end(&w, 10);
+	zassert_equal(tap_uart_decode(&w.c, 0, true, out, sizeof(out), NULL), 0);
 }
 
 ZTEST(tapscan, test_can_best)
 {
 	struct tap_can_try t[] = {
-		{500000, 0, 0, 120}, {250000, 0, 0, 0}, {125000, 0, 0, 96}, {1000000, 0, 0, 127},
+		{500000, 0, 0, 120, 0}, {250000, 0, 0, 0, 0}, {125000, 0, 0, 96, 0}, {1000000, 0, 0, 127, 0},
 	};
 
 	zassert_equal(tap_can_best(t, 4), -1);

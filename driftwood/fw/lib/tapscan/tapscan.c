@@ -13,17 +13,21 @@ static const uint32_t serial_rates[] = {
 const uint32_t tap_can_rates[] = {500000, 250000, 125000, 1000000, 83333, 100000, 50000, 33333};
 const size_t tap_can_rates_n = sizeof(tap_can_rates) / sizeof(tap_can_rates[0]);
 
+/* the nearest usual rate, if it is within 5 % */
 uint32_t tap_snap_rate(uint32_t bps)
 {
+	uint32_t best = bps, best_d = UINT32_MAX;
+
 	for (size_t i = 0; i < sizeof(serial_rates) / sizeof(serial_rates[0]); i++) {
 		uint32_t r = serial_rates[i];
 		uint32_t d = bps > r ? bps - r : r - bps;
 
-		if ((uint64_t)d * 100u <= (uint64_t)r * 5u) {
-			return r;
+		if ((uint64_t)d * 100u <= (uint64_t)r * 5u && d < best_d) {
+			best = r;
+			best_d = d;
 		}
 	}
-	return bps;
+	return best;
 }
 
 static uint32_t to_ns(const struct tap_capture *c, uint32_t ticks)
@@ -201,6 +205,7 @@ void tap_analyze(const struct tap_capture *c, struct tap_line_result *r)
 
 	/* serial: every pulse is a whole number of bits, except gaps between bytes (idle level, long) */
 	size_t ok = 0, counted = 0, run = 0;
+	uint64_t ok_ns = 0, ok_bits = 0;
 	bool after_break = false;
 
 	for (size_t i = 0; i < np; i++) {
@@ -221,6 +226,8 @@ void tap_analyze(const struct tap_capture *c, struct tap_line_result *r)
 		counted++;
 		if (fits && k <= 10) {
 			ok++;
+			ok_ns += d[i];
+			ok_bits += k;
 		}
 		/* LIN: break, delimiter (1-4 bits), then the 0x55 sync = 9 single-bit pulses from the start bit */
 		if (after_break) {
@@ -238,7 +245,9 @@ void tap_analyze(const struct tap_capture *c, struct tap_line_result *r)
 	r->confidence = counted ? (uint8_t)(ok * 100u / counted) : 0;
 	if (r->confidence >= 80) {
 		r->kind = r->lin_break ? TAP_K_LIN : TAP_K_UART;
-		r->rate = tap_snap_rate((uint32_t)((1000000000ull + unit / 2) / unit));
+		/* over all the bits: a late interrupt on one edge makes one pulse longer and the next one shorter, so
+		 * this is much closer than the length of a single bit (19200 and 20000 are 4 % apart) */
+		r->rate = tap_snap_rate((uint32_t)((1000000000ull * ok_bits + ok_ns / 2) / ok_ns));
 	} else {
 		r->kind = TAP_K_UNKNOWN;
 	}
@@ -247,7 +256,7 @@ void tap_analyze(const struct tap_capture *c, struct tap_line_result *r)
 int tap_uart_decode(const struct tap_capture *c, uint32_t baud, bool idle_high, uint8_t *out, size_t cap,
 		    uint32_t *framing)
 {
-	uint64_t bit = ((uint64_t)c->hz << 8) / baud; /* ticks per bit, 24.8 fixed point */
+	uint64_t bit; /* ticks per bit, 24.8 fixed point */
 	uint8_t idle = idle_high ? 1 : 0;
 	size_t e = 0;
 	int count = 0;
@@ -258,6 +267,7 @@ int tap_uart_decode(const struct tap_capture *c, uint32_t baud, bool idle_high, 
 	if (!baud || !c->hz) {
 		return 0;
 	}
+	bit = ((uint64_t)c->hz << 8) / baud;
 	while (e < c->n && (size_t)count < cap) {
 		uint32_t t0 = c->t[e];
 

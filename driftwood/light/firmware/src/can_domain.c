@@ -101,7 +101,16 @@ static struct gpio_callback int_cb;
 static ol_mcp_bus_t mcp_bus[4];
 static struct ol_mcp mcp[4];
 static bool dom_on;
-static bool fault;
+/* A controller misbehaved (unexpected mode, silent pin not silent). The domain goes off at once; the
+ * next power-up is a fresh start (the controllers lost their supply in between). It stays off until
+ * reboot after CAN_FAULT_MAX faults, after a refused register write (a bug here, not a glitch) and
+ * after a transmit window that could not be proven closed. */
+#define CAN_FAULT_MAX 3u
+static bool fault;       /* set while handling one: cleared by the next fresh start */
+static bool fault_new;   /* not yet reported by can_domain_take_fault */
+static bool fault_latch; /* off until reboot */
+static uint8_t faults;
+static uint32_t lost_seen[4];
 static uint32_t activity;
 static ol_sess_acc_t sess;
 #if defined(CONFIG_OL_RESEARCH)
@@ -156,6 +165,21 @@ static void int_isr(const struct device *port, struct gpio_callback *cb, gpio_po
 	}
 }
 
+/* After a fault: count it, decide whether the next wake may try again, everything off. */
+static void fault_off(const char *when)
+{
+	if (faults < UINT8_MAX) {
+		faults++;
+	}
+	fault_new = true;
+	fault_latch = fault_latch || faults >= CAN_FAULT_MAX;
+	for (int i = 0; i < 4; i++) {
+		fault_latch = fault_latch || mcp[i].refused;
+	}
+	LOG_ERR("CAN controller fault %s: CAN domain off until %s", when, fault_latch ? "reboot" : "the next wake");
+	can_domain_power_off();
+}
+
 static void on_frame(void *ctx, uint8_t ch, const ol_can_frame_t *f)
 {
 	ARG_UNUSED(ctx);
@@ -196,6 +220,9 @@ static void drain_fn(struct k_work *w)
 #if defined(CONFIG_OL_DISCOVERY_LOG)
 		want = dlog_ready;
 #endif
+#if defined(CONFIG_OL_RESEARCH)
+		want = want || research_frame_hook != NULL; /* the ID map needs the data bytes too */
+#endif
 		if (!mcp[i].up) {
 			continue;
 		}
@@ -217,8 +244,7 @@ static void drain_fn(struct k_work *w)
 		}
 	}
 	if (fault) {
-		LOG_ERR("CAN controller fault: CAN domain off until reboot");
-		can_domain_power_off();
+		fault_off("while listening");
 		return;
 	}
 	if (again) {
@@ -263,9 +289,15 @@ bool can_domain_is_on(void)
 
 bool can_domain_take_fault(void)
 {
-	bool f = fault;
+	const bool f = fault_new;
 
+	fault_new = false;
 	return f;
+}
+
+bool can_domain_fault_latched(void)
+{
+	return fault_latch;
 }
 
 void can_domain_request_log_wipe(void)
@@ -281,6 +313,20 @@ bool can_domain_log_wipe_pending(void)
 	return nor_wipe_pending;
 }
 
+#if defined(CONFIG_OL_DISCOVERY_LOG)
+/* Start logging. The record tells a later build without the log that there are frames to erase. */
+static void log_mount(void)
+{
+	uint8_t used = 0;
+
+	if (store_read(OL_NVS_DLOG_USED, &used, sizeof(used)) != (int)sizeof(used) || used == 0u) {
+		used = 1;
+		(void)store_write(OL_NVS_DLOG_USED, &used, sizeof(used));
+	}
+	dlog_ready = ol_dlog_mount(&dlog, nor_flash()) == 0;
+}
+#endif
+
 static void nor_power_up(void)
 {
 #if defined(CONFIG_OL_DISCOVERY_LOG)
@@ -289,6 +335,16 @@ static void nor_power_up(void)
 	if (nor_init(&flash_cs) != 0) {
 		return;
 	}
+#if !defined(CONFIG_OL_DISCOVERY_LOG)
+	{
+		uint8_t used = 0;
+
+		/* An earlier build kept CAN frames on this board: this one keeps none, so erase them. */
+		if (store_read(OL_NVS_DLOG_USED, &used, sizeof(used)) == (int)sizeof(used) && used != 0u) {
+			nor_wipe_pending = true;
+		}
+	}
+#endif
 	if (nor_wipe_pending) {
 		/* Erase the whole chip (tens of seconds; polled from
 		 * can_domain_take_activity, logging stays off meanwhile). */
@@ -296,7 +352,7 @@ static void nor_power_up(void)
 		return;
 	}
 #if defined(CONFIG_OL_DISCOVERY_LOG)
-	dlog_ready = ol_dlog_mount(&dlog, nor_flash()) == 0;
+	log_mount();
 #endif
 }
 
@@ -325,12 +381,13 @@ int can_domain_power_on(void)
 	if (!IS_ENABLED(CONFIG_OL_VARIANT_CAN)) {
 		return -ENOTSUP;
 	}
-	if (fault) {
-		return -EIO; /* latched until reboot */
+	if (fault_latch) {
+		return -EIO; /* until reboot */
 	}
 	if (dom_on) {
 		return 0;
 	}
+	fault = false; /* a fresh start: the controllers were unpowered since the fault */
 	rc = gpio_pin_set_dt(&pwr_en, 1);
 	if (rc != 0) {
 		return rc;
@@ -357,8 +414,7 @@ int can_domain_power_on(void)
 		}
 	}
 	if (fault) {
-		LOG_ERR("CAN controller fault during start: CAN domain off until reboot");
-		can_domain_power_off();
+		fault_off("during start");
 		return -EIO;
 	}
 	for (i = 0; i < 4; i++) {
@@ -426,9 +482,13 @@ uint32_t can_domain_take_activity(void)
 			ol_sess_errors(&sess, mcp[i].ch, errs);
 		}
 		activity += errs + ok;
+		if (mcp[i].rx_lost != lost_seen[i]) {
+			LOG_WRN("CAN%u: %u received frames lost here (FIFO full)", mcp[i].ch, mcp[i].rx_lost);
+			lost_seen[i] = mcp[i].rx_lost;
+		}
 	}
 	if (fault) {
-		can_domain_power_off();
+		fault_off("in the periodic check");
 		return 0;
 	}
 	if (nor_erasing && !nor_busy()) {
@@ -437,7 +497,9 @@ uint32_t can_domain_take_activity(void)
 		LOG_INF("log flash erased");
 #if defined(CONFIG_OL_DISCOVERY_LOG)
 		ol_dlog_reset(&dlog);
-		dlog_ready = ol_dlog_mount(&dlog, nor_flash()) == 0;
+		log_mount();
+#else
+		(void)store_delete(OL_NVS_DLOG_USED);
 #endif
 	}
 	(void)k_work_submit_to_queue(wq, &drain_work);
@@ -489,12 +551,13 @@ int can_domain_set_rate(uint8_t ch, uint32_t nominal, uint32_t data)
 	mcp[i].up = false;
 	rc = start_channel(i);
 	if (fault) {
-		LOG_ERR("CAN controller fault during restart: CAN domain off until reboot");
-		can_domain_power_off();
+		fault_off("during a restart");
 		return -EIO;
 	}
 	if (mcp[i].up) {
 		(void)gpio_pin_interrupt_configure_dt(&irq[i], GPIO_INT_EDGE_TO_ACTIVE);
+		/* INT may have gone active before its edge interrupt was on: look once */
+		(void)k_work_submit_to_queue(wq, &drain_work);
 	}
 	LOG_INF("CAN%d: %u / %u bit/s", ch, nominal, data);
 	return rc;
@@ -551,12 +614,13 @@ static void tx_fault_check(int i)
 {
 	if (mcp[i].fault) {
 		fault = true;
-		LOG_ERR("CAN%d: not silent after transmit: CAN domain off until reboot", i + 1);
-		can_domain_power_off();
+		fault_latch = true;
+		LOG_ERR("CAN%d: not silent after transmit", i + 1);
+		fault_off("after a transmit window");
 	}
 }
 
-int can_domain_tx_begin(uint8_t ch, bool fd, ol_mcp_txstat_t *st)
+int can_domain_tx_begin(uint8_t ch, ol_mcp_txstat_t *st)
 {
 	const int i = tx_idx(ch);
 	int rc;
@@ -567,7 +631,7 @@ int can_domain_tx_begin(uint8_t ch, bool fd, ol_mcp_txstat_t *st)
 	if (!dom_on || fault || !mcp[i].up) {
 		return -ENODEV;
 	}
-	rc = ol_mcp_tx_begin(&mcp[i], fd, st);
+	rc = ol_mcp_tx_begin(&mcp[i], st);
 	tx_fault_check(i);
 	return rc;
 }

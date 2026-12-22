@@ -2,7 +2,7 @@
 
 Status (Nov 2026): **bootloaders for the supervisor and the video card, signed images, developer
 certificates with leases and remote revocation, usage check-ins (server + /admin + Nova app) and the
-update tool are done and tested** (fw/lib/novaboot 8 tests, server 4, app 4, plus tool-made images, certificates and tokens
+update tool are done and tested** (fw/lib/novaboot 17 tests, server 4, app 4, plus tool-made images, certificates and tokens
 checked by the C code). Not yet run on a real board.
 Self-updates over the internet (server, /admin Releases, the Nova app's updater for both chips, the app
 and Android) are done and tested too. The nRF9151 (SuperNova) has the bootloader and the new Nova firmware too.
@@ -16,7 +16,8 @@ and Android) are done and tested too. The nRF9151 (SuperNova) has the bootloader
 * To let **certain people run their own firmware**, you give them a **developer certificate**: you
   sign their public key together with **one box's unique chip ID**. That box then also accepts images
   they sign. Nobody else's box does, and the certificate can't be moved to another box.
-* **Locking a box again** removes the certificate; it runs only your firmware from then on.
+* **Locking a box again** (`lock`) removes the certificate; it runs only your firmware from then on. It does not
+  revoke the certificate: whoever still has it can install it again. To take access back for good, revoke it.
 * **Leases and remote revocation:** a certificate can carry a lease (say 20 starts of the developer's
   firmware). The box then needs a renewal from your server to keep going; the server only renews
   active certificates. **Revoking** one in /admin makes the server send a signed revocation instead:
@@ -67,11 +68,14 @@ novaboot.py unlock /dev/ttyNova alex-box.cert         # Alex can now: sign --key
 #   the box checks in, gets its first lease renewal, and starts Alex's builds
 
 # taking it back
-#   remotely: /admin -> Revoke. Reaches the box at its next check-in (see "Limits" below)
-#   on the box: novaboot.py lock /dev/ttyNova
+#   remotely:   /admin -> Revoke. Reaches the box at its next check-in (see "Limits" below)
+#   on the box: novaboot.py lock /dev/ttyNova        # only removes it: Alex can install it again
 #   offline:    novaboot.py token --key owner.key --revoke --serial 7 --uid <UID> r.tok
-#               novaboot.py deliver /dev/ttyNova r.tok
+#               novaboot.py deliver /dev/ttyNova r.tok    # refuses certificate 7 on this box for good
 ```
+
+`--card` in front of `info`, `flash`, `unlock`, `lock` or `deliver` talks to the video card's bootloader, `--nrf` to
+SuperNova's nRF9151 on its own UART (SMARC SER2).
 
 Stop the Nova app first when using the tool on the compute module: only one program can own the UART.
 
@@ -92,8 +96,16 @@ After that, every update goes over the Nova link. Then set two option bytes on p
 * **SEC_SIZE = 22 pages** (the first 44 KB: bootloader + its pages) as the **securable area**. The
   bootloader locks it (SEC_PROT) just before starting any firmware, so neither your firmware nor a
   developer's can change the certificate, the lease, the start counter or the revoked list.
-  **Without this, a developer's firmware could reset its own lease.** [verify on the STM32G0 reference
-  manual and on a board before the first developer certificate]
+  **Without this, a developer's firmware could reset its own lease.** A board with SEC_SIZE set never
+  starts firmware with the area open: if SEC_PROT doesn't take, the bootloader resets instead, so check
+  right after setting it that the firmware still starts. [verify on a board before the first developer
+  certificate]
+
+**nRF9151 (SuperNova, Nova Light), the last step on a board that leaves your hands:** close the debug port. Nothing
+in the firmware does it: until this step anyone with a probe can read the settings (paired phones, counters)
+and write any image. Not on bench boards: afterwards only a full erase (`probe-rs erase --allow-erase-all`,
+which also removes the bootloader, the calibration and the pairings) opens it again. Commands and the check:
+[light-bringup.md](light-bringup.md), section 8.
 
 ## How it works
 
@@ -124,12 +136,15 @@ Flash, the same on the supervisor and the video card (both STM32G0B1, 128 KB):
   and restarts. The bootloader sees the flag and waits: HELLO twice a second, then BEGIN (header,
   erases the slot), DATA (256 bytes at a time, each acknowledged), END (signature check: a failed image
   is erased at once), RUN. An interrupted update leaves no valid image, so the bootloader just waits
-  for the next attempt: **it can't brick the box.**
+  for the next attempt: **it can't brick the box.** An upload that stops for 10 s is given up, and a new
+  BOOT_ENTER starts over at once. With a valid image installed and no message for 3 minutes the
+  bootloader starts it again (asked for an update that never came).
 * **Power during an update:** the 5 V rail switches off whenever the MCU resets (pull-up on SUP_5V_OFF).
   The app keeps a "rails on" flag in a backup register; the bootloader's first instruction turns the
   rails back on when it is set, so the compute module never loses power mid-update. With no valid
   image and the module off, the bootloader powers it and presses its power button. If nobody updates
-  for 10 minutes with the car off, it switches the rails off again to protect the 12 V battery.
+  for 10 minutes with the car off, it switches the rails off again to protect the 12 V battery, and
+  powers and presses again when the car is switched on.
 * **Safety:** the bootloader holds the takeover lines low (factory picture) and CAN transmit off the
   whole time. The hardware relays default to the factory picture as well.
 * **Start-up time:** checking the signature takes roughly a second on this chip at every start. The
@@ -196,7 +211,8 @@ Both are owner-signed `.nova` images for chip 3 (`novaboot.py sign --target nrf`
 `merged.hex`; the header area is 0x200 on this chip). The Nova app updates SuperNova's nRF9151 over its
 own UART (SMARC SER2), the same steps as the supervisor. Developer certificates and leases work on it
 unchanged. A Nova Light has no compute module: it downloads its updates itself over LTE into a
-staging area, and its bootloader installs them (docs/nrf.md, "Updates over LTE").
+staging area, and its bootloader installs them (docs/nrf.md, "Updates over LTE"). An install that failed half way is
+tried again after a minute, then 2, 4, ... up to an hour apart: there is no host to repair it.
 
 **Bootloader:** `fw/boot` with `board_nrf.c` (built with the nRF Connect SDK, docs/nrf.md). Before
 starting the image it locks the boot area (bootloader + its pages, 64 KB) with the SPU: no read, write
@@ -219,7 +235,8 @@ controls the chip until the next reset. So:
   and from your Android app. The server can't tell a real box from someone replaying its check-ins, so
   treat the counts as what the box says, not proof.
 * Certificates made with `--lease 0` never expire and can only be revoked on the box itself
-  (`lock` or `deliver`). Use a lease for everyone outside your own bench.
+  (`deliver` with a revocation; `lock` only removes it until it is installed again). Use a lease for
+  everyone outside your own bench.
 
 ## What a developer certificate does not do
 

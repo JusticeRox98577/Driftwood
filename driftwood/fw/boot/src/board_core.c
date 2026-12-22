@@ -42,6 +42,19 @@ static void rails(bool on)
 	nb_bkp_set(1, on ? NB_FLAG_RAILS_ON : 0);
 }
 
+/* The module was off: press its power button (SMARC_PWRBTN_N, PA15) for 300 ms once its supplies are up */
+static void press_power(void)
+{
+	RCC->IOPENR |= RCC_IOPENR_GPIOAEN;
+	k_msleep(100);
+	bl_feed_watchdog();
+	GPIOA->BRR = BIT(15);
+	GPIOA->MODER = (GPIOA->MODER & ~(3u << 30)) | (1u << 30);
+	k_msleep(300);
+	GPIOA->BSRR = BIT(15);
+	bl_feed_watchdog();
+}
+
 static bool ignition_on(void)
 {
 	/* SW12_DET_N (PC15) low = switched 12 V present */
@@ -70,13 +83,7 @@ void bl_board_recovery(void)
 	GPIOD->MODER = (GPIOD->MODER & ~(3u << 6)) | (1u << 6);
 	rails(true);
 	if (!was_on) {
-		/* the module was off: press its power button (SMARC_PWRBTN_N, PA15) for 300 ms */
-		RCC->IOPENR |= RCC_IOPENR_GPIOAEN;
-		k_msleep(100);
-		GPIOA->BRR = BIT(15);
-		GPIOA->MODER = (GPIOA->MODER & ~(3u << 30)) | (1u << 30);
-		k_msleep(300);
-		GPIOA->BSRR = BIT(15);
+		press_power();
 	}
 }
 
@@ -90,6 +97,7 @@ void bl_board_idle(uint32_t now, uint32_t *last_rx_ms)
 			k_msleep(200);
 		}
 		rails(true);
+		press_power();
 		*last_rx_ms = k_uptime_get_32();
 	}
 }

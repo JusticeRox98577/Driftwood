@@ -16,11 +16,13 @@ config NOVA_CAN_DATA_BITRATE
 	depends on NOVA_CAN_FD
 
 config NOVA_GEAR_BUS
-	int "Bus (1-4) carrying the gear signal, 0 = not configured"
+	int "Channel (CAN1-CAN4 on the board: 1-4) carrying the gear signal, 0 = not configured"
 	default 0
+	range 0 4
 	help
 	  Until the Ocean's gear frame is identified on the car, leave 0: the supervisor then never
 	  sees a valid gear and always shows the factory picture (fail safe).
+	  The Nova link counts the same channels from 0: CAN1 is bus 0 in CAN_FRAMES and CAN_FILTER.
 
 config NOVA_GEAR_ID
 	hex "CAN identifier of the gear frame"
@@ -49,6 +51,12 @@ config NOVA_GEAR_VAL_N
 config NOVA_GEAR_VAL_D
 	hex "Masked value for Drive"
 	default 0x4
+
+config NOVA_DSI_CLK_MHZ
+	int "DSI clock of the compute module's display output (MHz)"
+	default 446
+	help
+	  Sent to the video card for its skip timing. 446 = 1080p60, 24 bpp, 4 lanes.
 
 config NOVA_BENCH_MODE
 	bool "Bench mode: pretend the car is in Park (NEVER in a car)"

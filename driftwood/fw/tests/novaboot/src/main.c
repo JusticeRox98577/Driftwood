@@ -37,9 +37,32 @@ static int write_slot(void *c, uint32_t off, const uint8_t *d, uint32_t len)
 }
 static int erase_cert(void *c) { memset(certpage, 0xFF, PAGE); return 0; }
 static int write_cert(void *c, const uint8_t *d, uint32_t len) { memcpy(certpage, d, len); return 0; }
-static int erase_state(void *c, uint32_t page) { memset(state + page * PAGE, 0xFF, PAGE); return 0; }
+static int state_ops_left = -1; /* simulate power loss: state page erases and writes fail from here on */
+
+static bool power_lost(void)
+{
+	if (state_ops_left == 0) {
+		return true;
+	}
+	if (state_ops_left > 0) {
+		state_ops_left--;
+	}
+	return false;
+}
+
+static int erase_state(void *c, uint32_t page)
+{
+	if (power_lost()) {
+		return -5;
+	}
+	memset(state + page * PAGE, 0xFF, PAGE);
+	return 0;
+}
 static int write_state(void *c, uint32_t off, const uint8_t *d, uint32_t len)
 {
+	if (power_lost()) {
+		return -5;
+	}
 	for (uint32_t i = 0; i < len; i++) {
 		if (state[off + i] != 0xFF) {
 			return -2;
@@ -153,6 +176,7 @@ static void before(void *f)
 	memset(certpage, 0xFF, sizeof(certpage));
 	memset(state, 0xFF, sizeof(state));
 	cert_lease = 0;
+	state_ops_left = -1;
 	nb_session_init(&s, &fl, NB_T_SUPERVISOR, root_pk, lease_pk, uid);
 }
 
@@ -339,6 +363,65 @@ ZTEST(novaboot, test_start_counter_carries_over_a_full_page)
 		zassert_equal(nb_may_start(&s, true), NB_OK, "start %d", i);
 	}
 	zassert_equal(nb_dev_starts(&fl), 600);
+}
+
+ZTEST(novaboot, test_start_counter_survives_power_loss_while_renewed)
+{
+	uint8_t tok[NB_TOKEN_LEN];
+
+	/* the renewal of a full counter page is: save the count, erase, base count, this start */
+	for (int ops = 0; ops <= 4; ops++) {
+		before(NULL);
+		cert_lease = 1;
+		dev_box();
+		make_token(tok, NB_TOKEN_RENEW, 7, 1000, lease_sk, uid);
+		zassert_equal(send(&s, NB_BL_TOKEN, tok, sizeof(tok), NULL), NB_OK);
+		for (int i = 0; i < PAGE / 8 - 1; i++) {
+			zassert_equal(nb_may_start(&s, true), NB_OK);
+		}
+		zassert_equal(nb_dev_starts(&fl), PAGE / 8 - 1);
+		state_ops_left = ops;
+		zassert_equal(nb_may_start(&s, true), ops < 4 ? NB_E_FLASH : NB_OK, "ops %d", ops);
+		state_ops_left = -1;
+		zassert_equal(nb_dev_starts(&fl), PAGE / 8 - 1 + (ops == 4), "nothing forgotten, ops %d", ops);
+		/* and it goes on counting from there, also after the token page is erased for a renewal */
+		zassert_equal(nb_may_start(&s, true), NB_OK);
+		make_token(tok, NB_TOKEN_RENEW, 7, 2000, lease_sk, uid);
+		zassert_equal(send(&s, NB_BL_TOKEN, tok, sizeof(tok), NULL), NB_OK);
+		zassert_equal(nb_dev_starts(&fl), PAGE / 8 + (ops == 4), "ops %d", ops);
+	}
+}
+
+ZTEST(novaboot, test_end_can_be_repeated)
+{
+	uint8_t area[128];
+	uint32_t next;
+
+	/* the reply to END got lost: the host asks again and gets the same answer */
+	make_area(area, NB_T_SUPERVISOR, NB_SIGNER_ROOT, 0, root_sk);
+	zassert_equal(upload(&s, area, 256, -1), NB_OK);
+	zassert_equal(send(&s, NB_BL_END, NULL, 0, &next), NB_OK);
+	zassert_equal(next, sizeof(code));
+	zassert_equal(send(&s, NB_BL_RUN, NULL, 0, NULL), NB_OK);
+	zassert_equal(upload(&s, area, 256, 100), NB_E_SIG);
+	zassert_equal(send(&s, NB_BL_END, NULL, 0, NULL), NB_E_SIG);
+	/* a new BEGIN forgets it */
+	zassert_equal(send(&s, NB_BL_BEGIN, area, 128, NULL), NB_OK);
+	zassert_equal(send(&s, NB_BL_END, NULL, 0, NULL), NB_E_SEQUENCE);
+}
+
+ZTEST(novaboot, test_interrupted_update_leaves_no_header)
+{
+	uint8_t area[128], msg[4 + 256] = {0};
+
+	make_area(area, NB_T_SUPERVISOR, NB_SIGNER_ROOT, 0, root_sk);
+	zassert_equal(send(&s, NB_BL_BEGIN, area, 128, NULL), NB_OK);
+	memcpy(msg + 4, code, 256);
+	zassert_equal(send(&s, NB_BL_DATA, msg, sizeof(msg), NULL), NB_OK);
+	/* power lost here: the next start sees no image, and never reads the half-written code */
+	zassert_equal(slot[0], 0xFF);
+	nb_session_init(&s, &fl, NB_T_SUPERVISOR, root_pk, lease_pk, uid);
+	zassert_equal(nb_may_start(&s, false), NB_E_MAGIC);
 }
 
 /* ---- staged updates (Nova Light over LTE) ---- */

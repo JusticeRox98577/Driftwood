@@ -136,6 +136,27 @@ ZTEST(novalink, test_tap_roundtrip)
 	zassert_equal(b.flags, 0x03);
 }
 
+ZTEST(novalink, test_status_roundtrip)
+{
+	struct nl_status a = {.power_state = 2, .vid_sel = true, .reason = 0, .v12_mv = 12640, .card_flags = 0x2F,
+			      .can_up = 0x0B};
+	struct nl_status b;
+	uint8_t p[7];
+
+	zassert_equal(nl_status_put(&a, p, sizeof(p)), 7);
+	zassert_equal(nl_status_put(&a, p, 6), -1);
+	zassert_true(nl_status_parse(p, sizeof(p), &b));
+	zassert_equal(b.power_state, 2);
+	zassert_true(b.vid_sel);
+	zassert_equal(b.v12_mv, 12640);
+	zassert_equal(b.card_flags, 0x2F);
+	zassert_equal(b.can_up, 0x0B);
+	/* a supervisor from before can_up */
+	zassert_true(nl_status_parse(p, 6, &b));
+	zassert_equal(b.can_up, 0);
+	zassert_false(nl_status_parse(p, 5, &b));
+}
+
 ZTEST(novalink, test_nrf_status_roundtrip)
 {
 	struct nl_nrf_status a = {.fw_version = 0x00010002, .lte = 2, .rsrp_dbm = -97, .gnss_fix = 1,

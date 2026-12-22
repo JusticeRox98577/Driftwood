@@ -218,7 +218,7 @@ int nl_heartbeat_put(const struct nl_heartbeat *m, uint8_t *p, size_t cap)
 
 int nl_status_put(const struct nl_status *m, uint8_t *p, size_t cap)
 {
-	if (cap < 6) {
+	if (cap < 7) {
 		return -1;
 	}
 	p[0] = m->power_state;
@@ -226,7 +226,8 @@ int nl_status_put(const struct nl_status *m, uint8_t *p, size_t cap)
 	p[2] = m->reason;
 	put_u16(&p[3], m->v12_mv);
 	p[5] = m->card_flags;
-	return 6;
+	p[6] = m->can_up;
+	return 7;
 }
 
 bool nl_status_parse(const uint8_t *p, size_t len, struct nl_status *out)
@@ -239,6 +240,7 @@ bool nl_status_parse(const uint8_t *p, size_t len, struct nl_status *out)
 	out->reason = p[2];
 	out->v12_mv = get_u16(&p[3]);
 	out->card_flags = p[5];
+	out->can_up = len > 6 ? p[6] : 0; /* not sent by older supervisors */
 	return true;
 }
 

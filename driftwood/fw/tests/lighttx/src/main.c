@@ -381,7 +381,7 @@ ZTEST(lighttx, test_lengths_and_ids)
 	make(&x, LTX_RAW, 0, 5, &r, 1);
 	zassert_equal(verify(&x, 0, &c), LTX_E_FORMAT);
 	r.flags = 0;
-	r.id = 0x7FF;
+	r.id = 0x6FF;
 	make(&x, LTX_RAW, 0, 5, &r, 1);
 	zassert_equal(verify(&x, 0, &c), LTX_OK);
 	r.id = 0x800;
@@ -396,6 +396,40 @@ ZTEST(lighttx, test_lengths_and_ids)
 	r.id = 0x20000000;
 	make(&x, LTX_RAW, 0, 5, &r, 1);
 	zassert_equal(verify(&x, 0, &c), LTX_E_FORMAT);
+}
+
+/* Diagnostic requests (UDS / OBD) can clear codes, reset an ECU or start its programming mode: refused in
+ * a raw command, in a preset to store and in a stored preset. */
+ZTEST(lighttx, test_diagnostic_ids_refused)
+{
+	struct blob x;
+	struct ltx_cmd c;
+	struct rec_in r = R1;
+	static const uint32_t std_bad[] = {0x700, 0x7DF, 0x7E0, 0x7FF};
+	static const uint32_t ext_bad[] = {0x18DA0000, 0x18DAF110, 0x18DB33F1, 0x18DBFFFF};
+	static const uint32_t ext_ok[] = {0x7DF, 0x18D9FFFF, 0x18DC0000, 0x1ABCDE0};
+
+	r.flags = 0;
+	for (size_t i = 0; i < sizeof(std_bad) / sizeof(std_bad[0]); i++) {
+		r.id = std_bad[i];
+		make(&x, LTX_RAW, 0, 5, &r, 1);
+		zassert_equal(verify(&x, 0, &c), LTX_E_FORMAT);
+	}
+	r.flags = LTX_F_EXT;
+	for (size_t i = 0; i < sizeof(ext_bad) / sizeof(ext_bad[0]); i++) {
+		r.id = ext_bad[i];
+		make(&x, LTX_SET_PRESET, LTX_PRESET_LOCK, 5, &r, 1);
+		zassert_equal(verify(&x, 0, &c), LTX_E_FORMAT);
+	}
+	for (size_t i = 0; i < sizeof(ext_ok) / sizeof(ext_ok[0]); i++) {
+		r.id = ext_ok[i];
+		make(&x, LTX_RAW, 0, 5, &r, 1);
+		zassert_equal(verify(&x, 0, &c), LTX_OK);
+	}
+	/* a preset stored by an older build: refused when it runs */
+	c.rec[0].id = 0x7E0;
+	c.rec[0].flags = 0;
+	zassert_equal(ltx_check_recs(c.rec, c.nrec), LTX_E_FORMAT);
 }
 
 ZTEST(lighttx, test_caps)
@@ -497,7 +531,7 @@ ZTEST(lighttx, test_pubkey)
 
 struct fake {
 	uint32_t ms;
-	int events[64][4]; /* op (1 begin, 2 send, 3 end, 4 sleep), ch/id, fd/len, ms */
+	int events[64][4]; /* op (1 begin, 2 send, 3 end, 4 sleep), ch/id, len, ms */
 	int n;
 	int fail_send_at;  /* this send (0-based) fails with fail_code */
 	int fail_code;
@@ -520,14 +554,14 @@ static void ev(struct fake *f, int op, int a, int b)
 	}
 }
 
-static int f_begin(void *ctx, uint8_t ch, bool fd, struct ltx_result *res)
+static int f_begin(void *ctx, uint8_t ch, struct ltx_result *res)
 {
 	struct fake *f = ctx;
 
 	(void)res;
 	f->bad += f->open != 0;
 	f->open = ch;
-	ev(f, 1, ch, fd);
+	ev(f, 1, ch, 0);
 	return LTX_OK;
 }
 
@@ -605,9 +639,9 @@ ZTEST(lighttx, test_run_order)
 	zassert_equal(res.code, LTX_OK);
 	zassert_equal(res.sent, 6);
 	zassert_equal(res.flags & LTX_RF_ABORTED, 0);
-	/* begin ch1 (FD: one of its records is FD), 0x10, sleep 100, 0x10, 0x11, end ch1,
-	 * begin ch3 (classic), 0x30, sleep 20, 0x30, sleep 20, 0x30, end ch3 */
-	static const int want[][3] = {{1, 1, 1}, {2, 0x10, 8}, {4, 100, 0}, {2, 0x10, 8}, {2, 0x11, 12}, {3, 1, 0},
+	/* begin ch1 (classic and FD records in the same window), 0x10, sleep 100, 0x10, 0x11, end ch1,
+	 * begin ch3, 0x30, sleep 20, 0x30, sleep 20, 0x30, end ch3 */
+	static const int want[][3] = {{1, 1, 0}, {2, 0x10, 8}, {4, 100, 0}, {2, 0x10, 8}, {2, 0x11, 12}, {3, 1, 0},
 				      {1, 3, 0}, {2, 0x30, 1}, {4, 20, 0},  {2, 0x30, 1}, {4, 20, 0},   {2, 0x30, 1},
 				      {3, 3, 0}};
 	zassert_equal(f.n, (int)(sizeof(want) / sizeof(want[0])));

@@ -80,7 +80,9 @@ static void enter(void)
 {
 	static const uint8_t target = 2;
 
-	atomic_set(&nova_in.card_reset_until, (atomic_val_t)(k_uptime_get_32() + 20));
+	atomic_set(&nova_in.card_reset_ms, (atomic_val_t)k_uptime_get_32());
+	atomic_set(&nova_in.card_reset, 1); /* the control loop pulses the line */
+	atomic_set(&nova_in.card_ok, 0);    /* its app is gone: listen for the bootloader */
 	k_msleep(60);
 	/* the card bootloader listens for 1 s after its HELLO */
 	for (uint32_t t0 = k_uptime_get_32(); (uint32_t)(k_uptime_get_32() - t0) < 900;) {
@@ -104,6 +106,9 @@ static void relay_thread(void *a, void *b, void *c)
 	ARG_UNUSED(c);
 	for (;;) {
 		if (k_msgq_get(&card_bl_q, &r, K_MSEC(100)) == 0) {
+			if (atomic_get(&nova_in.power) == NOVA_P_SLEEP) {
+				continue; /* the card has no power */
+			}
 			if (r.d[0] == T_BOOT_ENTER) {
 				enter();
 			} else if (bl_write(r.d[0], &r.d[1], r.len - 1) == 0) {
@@ -112,7 +117,8 @@ static void relay_thread(void *a, void *b, void *c)
 			continue;
 		}
 		/* card app silent: is its bootloader there? pass its HELLO on */
-		if (!atomic_get(&nova_in.card_ok) && i2c_read(bus, h, sizeof(h), BL_ADDR) == 0 && h[0] == T_HELLO) {
+		if (atomic_get(&nova_in.power) != NOVA_P_SLEEP && !atomic_get(&nova_in.card_ok) &&
+		    i2c_read(bus, h, sizeof(h), BL_ADDR) == 0 && h[0] == T_HELLO) {
 			uint32_t n = MIN((uint32_t)(h[1] | (h[2] << 8)), sizeof(h) - 3);
 
 			/* when it changes, and once a second so a tool that starts listening later hears it */

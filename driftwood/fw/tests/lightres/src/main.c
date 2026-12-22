@@ -33,6 +33,19 @@ ZTEST(lightres, test_filter_keeps_changes_and_a_heartbeat)
 	zassert_equal(m.frames[1], 1);
 }
 
+ZTEST(lightres, test_filter_never_loses_the_last_change)
+{
+	zassert_true(frame(1, 0x100, 1, 0));
+	/* a door opens 20 ms later and the frame then stays the same: too soon to log, but not forgotten */
+	zassert_false(frame(1, 0x100, 2, 20));
+	zassert_false(frame(1, 0x100, 2, 40));
+	zassert_true(frame(1, 0x100, 2, 60), "still different from the last logged frame");
+	zassert_false(frame(1, 0x100, 2, 200), "logged: now it is unchanged");
+	/* changed and back again within the 50 ms: nothing new */
+	zassert_false(frame(1, 0x100, 3, 70));
+	zassert_false(frame(1, 0x100, 2, 130));
+}
+
 ZTEST(lightres, test_map_records_ranges_and_changing_bytes)
 {
 	frame(1, 0x200, 10, 0);
@@ -110,6 +123,19 @@ ZTEST(lightres, test_bit_rate_detection)
 		lr_baud_step(&b, 0, 5);
 	}
 	zassert_true(b.idx < LR_RATES, "wraps through the list");
+
+	/* one or two bad windows (the car waking) don't lose a rate that worked */
+	struct lr_baud held = {.idx = 2, .locked = true};
+
+	zassert_equal(lr_baud_step(&held, 10, 20), LR_BAUD_KEEP);
+	zassert_equal(lr_baud_step(&held, 0, 5), LR_BAUD_KEEP);
+	zassert_equal(lr_baud_step(&held, 300, 1), LR_BAUD_KEEP, "good again: counted from the start");
+	zassert_equal(lr_baud_step(&held, 0, 5), LR_BAUD_KEEP);
+	zassert_equal(lr_baud_step(&held, 0, 5), LR_BAUD_KEEP);
+	zassert_equal(held.idx, 2);
+	zassert_equal(lr_baud_step(&held, 0, 5), LR_BAUD_NEXT, "three in a row: the rate really changed");
+	zassert_equal(held.idx, 3);
+	zassert_false(held.locked);
 
 	struct lr_baud fixed = {.idx = 3, .fixed = true};
 

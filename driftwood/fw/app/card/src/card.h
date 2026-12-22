@@ -18,6 +18,7 @@ enum card_reg {
 	REG_ICC_MODE = 0x08,
 	REG_DSP_MODE = 0x09,
 	REG_DSI_CLK_MHZ = 0x0A, /* 2 bytes, written by the supervisor: SMARC DSI clock */
+	REG_FAULT = 0x0C,       /* FAULT_* bits */
 	REG_CONTROL = 0x10,
 	REG_TAP = 0x20,           /* NL_TAP_LEN bytes in the struct nl_tap layout (novalink.h), read-only */
 	REG_TAP_CONTROL = 0x3C,   /* W: NL_TAPC_* bits, plus TAPC_PAGE_DONE */
@@ -35,6 +36,9 @@ enum card_reg {
 #define ST_DIP_OFF 0x10
 /* bits 5-7: the display wake line on cable #28, NOVA_WAKE_ST_* in fw/lib/wake/include/nova_wake.h
  * (0x20 the card drives 12 V, 0x40 the line reads high, 0x80 driven but it stays low) */
+
+#define FAULT_SERDES_SETUP 0x01 /* the DS90UB948 / DS90UB941AS set-up failed or was lost; tried again */
+#define FAULT_SERDES_BUS 0x02   /* their I2C bus is held low */
 
 #define CTL_REINIT 0x01
 
@@ -54,13 +58,16 @@ extern volatile bool tap_rescan_req;
 
 /* serdes.c */
 struct serdes_state {
-	bool des_ok, ser_ok;      /* initialisation succeeded */
 	bool des_lock, des_dual;  /* ICC link */
 	bool ser_link, ser_pclk;  /* display link, DSI pixel clock present */
 	uint8_t freq_count;       /* DS90UB948 FREQUENCY_COUNTER, raw */
 };
 int serdes_init(uint8_t dip, uint16_t dsi_clk_mhz);
-void serdes_poll(struct serdes_state *s);
+bool serdes_poll(struct serdes_state *s);
+bool serdes_bus_stuck(void);
+
+/* main.c */
+void card_feed_watchdog(void);
 
 /* tap.c: discovery and live view on the cable #28 tap (docs/software.md, "Tap discovery") */
 int tap_start(void);

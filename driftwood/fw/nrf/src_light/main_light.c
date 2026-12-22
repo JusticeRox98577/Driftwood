@@ -94,6 +94,7 @@ LOG_MODULE_REGISTER(nova_light, CONFIG_OL_LOG_LEVEL);
 #define OTA_MAX_TRIES 2u
 #define NB_IMG_MAGIC 0x4D49564Eu  /* "NVIM", the first word of a .nova file */
 
+BUILD_ASSERT(OTA_CHUNK % 4096u == 0u, "a piece is erased and written as whole flash pages");
 BUILD_ASSERT(CONFIG_OL_MAIN_WDT_S > 3600 + 120, "main watchdog must outlast the longest measure interval");
 BUILD_ASSERT(CONFIG_OL_FIRST_CONNECT_TIMEOUT_S + 120 < CONFIG_OL_CHECKIN_WDT_S &&
 		     CONFIG_OL_CONNECT_TIMEOUT_S <= CONFIG_OL_FIRST_CONNECT_TIMEOUT_S,
@@ -152,7 +153,7 @@ static uint32_t rns[LIGHT_CI_MAX_READINGS];
 static char body[LIGHT_CI_BODY_MAX];
 static uint8_t rx[OL_HTTP_RESP_MAX];
 static struct ota ota;
-static uint8_t dl_rx[OTA_CHUNK + 1024]; /* one piece + its response headers */
+static uint8_t dl_rx[OTA_CHUNK + 1024]; /* one piece + its response headers (Cloudflare's: a few hundred bytes) */
 
 static const struct gpio_dt_spec sim_det = GPIO_DT_SPEC_GET(OL_USER, sim_det_gpios);
 
@@ -173,6 +174,17 @@ static uint32_t unix_now(void)
 }
 
 static void ota_maybe_install(int32_t mv, bool measured);
+
+/* The oldest readings the server hasn't got yet, into recs / rns, with Unix times where those are known. */
+static size_t readings(void)
+{
+	size_t n = ring_ok ? ol_ring_read(&ring, ring.tail_rn, recs, rns, LIGHT_CI_MAX_READINGS) : 0u;
+
+	if (clock_ok) {
+		light_ci_clock(recs, n, (uint8_t)(ctr.boot & 0xFFu), up_s(), clock_off);
+	}
+	return n;
+}
 
 /* ---------------- persistence ---------------- */
 
@@ -204,13 +216,13 @@ static void can_switch_off(void)
 	can_domain_power_off();
 }
 
-/* A misbehaving CAN controller latches the domain off until reboot. */
+/* A misbehaving CAN controller: the domain is off until the next wake, after repeated faults until reboot. */
 static void can_check_fault(uint32_t up)
 {
 	uint32_t secs = 0;
 
-	if (!can_latched && can_domain_take_fault()) {
-		can_latched = true;
+	if (can_domain_take_fault()) {
+		can_latched = can_domain_fault_latched();
 		if (ol_carsm_can_force_off(&car, up, &secs)) {
 			can_switch_off();
 		}
@@ -299,7 +311,8 @@ static void measure_fn(struct k_work *w)
 			can_domain_session_begin(ctr.sn_next++, up, unix_now());
 			(void)k_work_reschedule_for_queue(&wq, &canwatch_work, K_SECONDS(OL_CAN_WATCH_S));
 		} else {
-			can_latched = can_domain_take_fault();
+			(void)can_domain_take_fault();
+			can_latched = can_domain_fault_latched();
 			(void)ol_carsm_can_force_off(&car, up, &secs);
 		}
 	}
@@ -590,6 +603,7 @@ static ol_net_result_t do_checkin(bool keep_attached, uint32_t *retry_after)
 	bytes += CONN_OVERHEAD_BYTES;
 	rc = transport_open();
 	if (rc != 0) {
+		modem_conn_result(false);
 		LOG_WRN("HTTPS connection: %d", rc);
 		res = OL_NET_CONN_FAIL;
 		goto out;
@@ -604,10 +618,11 @@ static ol_net_result_t do_checkin(bool keep_attached, uint32_t *retry_after)
 			.budget_kb = ol_budget_kb(&budget),
 			.alerts = open_alerts(),
 		};
-		size_t n = ring_ok ? ol_ring_read(&ring, ring.tail_rn, recs, rns, LIGHT_CI_MAX_READINGS) : 0u;
+		size_t n = readings();
 		size_t len, rx_len = 0;
 		ol_http_resp_t resp;
 		CI_REPLY struct light_ci_reply reply;
+		const uint32_t tail0 = ring.tail_rn;
 		const bool last = post + 1u == POSTS_PER_CHECKIN || ol_ring_pending(&ring) <= n;
 
 		memcpy(s.uid, uid, sizeof(uid));
@@ -628,6 +643,7 @@ static ol_net_result_t do_checkin(bool keep_attached, uint32_t *retry_after)
 		}
 		rc = transport_post((const uint8_t *)body, len, last, rx, sizeof(rx), &resp, &rx_len);
 		bytes += (uint32_t)(len + rx_len);
+		modem_conn_result(rc == 0);
 		if (rc != 0) {
 			LOG_WRN("post: %d", rc);
 			res = OL_NET_FAIL;
@@ -640,26 +656,29 @@ static ol_net_result_t do_checkin(bool keep_attached, uint32_t *retry_after)
 		if (res != OL_NET_OK) {
 			break;
 		}
-		if (light_ci_parse((const char *)resp.body, resp.body_len, &reply)) {
-			if (reply.has_time) {
-				clock_set(reply.time);
-			}
-			if (reply.has_update) {
-				offer = reply;
-			}
-			last_reply = reply;
+		if (!light_ci_parse((const char *)resp.body, resp.body_len, &reply)) {
+			LOG_WRN("HTTP 200 without a check-in answer");
+			res = OL_NET_FAIL;
+			break;
+		}
+		if (reply.has_time) {
+			clock_set(reply.time);
+		}
+		if (reply.has_update) {
+			offer = reply;
+		}
+		last_reply = reply;
 #if defined(CONFIG_OL_LIGHT_TX)
-			lighttx_on_reply(&reply);
+		lighttx_on_reply(&reply);
 #endif
-			/* Free only what the server says it stored, and only from this request. */
-			if (n > 0u && reply.has_ack && reply.ack >= rns[0] && reply.ack <= rns[n - 1u] &&
-			    ol_ring_ack(&ring, reply.ack)) {
-				ctr.rn_tail = ring.tail_rn;
-			}
+		/* Free only what the server says it stored, and only from this request. */
+		if (n > 0u && reply.has_ack && reply.ack >= rns[0] && reply.ack <= rns[n - 1u] &&
+		    ol_ring_ack(&ring, reply.ack)) {
+			ctr.rn_tail = ring.tail_rn;
 		}
 		ctr.unconfirmed = 0;
-		if (last || resp.conn_close) {
-			break;
+		if (last || resp.conn_close || ring.tail_rn == tail0) {
+			break; /* nothing acknowledged: the same readings again would change nothing */
 		}
 	}
 	transport_close();
@@ -741,6 +760,7 @@ static void live_fn(struct k_work *w)
 	kb_ok = modem_data_kb(&kb0);
 	bytes += LIVE_TLS_BYTES;
 	if (transport_open() != 0) {
+		modem_conn_result(false);
 		goto out;
 	}
 	{
@@ -753,7 +773,7 @@ static void live_fn(struct k_work *w)
 			.budget_kb = ol_budget_kb(&budget),
 			.alerts = open_alerts(),
 		};
-		size_t n = ring_ok ? ol_ring_read(&ring, ring.tail_rn, recs, rns, LIGHT_CI_MAX_READINGS) : 0u;
+		size_t n = readings();
 		size_t len, tl, rx_len = 0;
 		ol_http_resp_t resp;
 
@@ -763,6 +783,9 @@ static void live_fn(struct k_work *w)
 		len = tl > 0u ? tl : len;
 		rc = len > 0u ? transport_post((const uint8_t *)body, len, true, rx, sizeof(rx), &resp, &rx_len) : -EINVAL;
 		bytes += (uint32_t)(len + rx_len);
+		if (len > 0u) {
+			modem_conn_result(rc == 0);
+		}
 		if (rc == 0 && resp.status == 200 && light_ci_parse((const char *)resp.body, resp.body_len, &reply)) {
 			if (reply.has_time) {
 				clock_set(reply.time);
@@ -891,6 +914,15 @@ static bool tx_can_ready(void)
 {
 	return car.state == OL_CAR_AWAKE && car.can_on && can_domain_is_on() && !can_latched;
 }
+
+/* For a command's expiry: the network's time, never the server's (the server relays the commands, so its
+ * clock must not decide that an old one is still good). 0 = unknown: the command is refused. */
+static uint32_t tx_unix_now(void)
+{
+	uint32_t t = 0;
+
+	return modem_network_time(&t) ? t : 0u;
+}
 #endif
 
 /* ---------------- boot ---------------- */
@@ -970,7 +1002,7 @@ int main(void)
 	research_init(&wq);
 #endif
 #if defined(CONFIG_OL_LIGHT_TX)
-	lighttx_init(&wq, uid, tx_can_ready, unix_now);
+	lighttx_init(&wq, uid, tx_can_ready, tx_unix_now);
 #endif
 
 	if (device_is_ready(wdt) && task_wdt_init(wdt) == 0) {

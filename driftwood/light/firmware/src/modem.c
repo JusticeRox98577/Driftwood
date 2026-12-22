@@ -71,6 +71,12 @@ static uint8_t apn_saved; /* as stored in NVS (the one that last registered) */
 static bool apn_verified; /* apn_saved has registered on this device (NVS record present) */
 static bool apn_set;      /* the modem's context 0 holds apns[apn_idx] */
 static uint8_t reg_fails; /* check-ins without registration in a row, this boot */
+static uint8_t conn_fails; /* attempts to reach the server that failed while registered, in a row */
+static int64_t reattach_at; /* uptime ms of the last forced re-attach, 0 = none yet */
+#define OL_CONN_FAILS 2u /* ... that many: the PDN is dead, attach anew */
+#define OL_REATTACH_MIN_MS (3600 * 1000LL) /* 1NCE No-Harm: no attach loop */
+static bool modem_up;       /* the modem library runs and the modem is set up */
+static atomic_t modem_fault; /* the modem crashed: modem_recover */
 
 /* Once an APN has registered on this device, a coverage gap must not flip it: only this many
  * failed registrations in a row (several days with the no-network back-off; for example a
@@ -79,6 +85,8 @@ static uint8_t reg_fails; /* check-ins without registration in a row, this boot 
 
 static void lost_fn(struct k_work *w);
 static K_WORK_DELAYABLE_DEFINE(lost_work, lost_fn);
+static void fault_fn(struct k_work *w);
+static K_WORK_DEFINE(fault_work, fault_fn);
 
 static size_t apn_count(void)
 {
@@ -153,7 +161,49 @@ static void lost_fn(struct k_work *w)
 	}
 }
 
+/* The modem firmware crashed (CONFIG_NRF_MODEM_LIB_ON_FAULT_APPLICATION_SPECIFIC). Interrupt context. */
+void nrf_modem_fault_handler(struct nrf_modem_fault_info *info)
+{
+	ARG_UNUSED(info);
+	atomic_set(&modem_fault, 1);
+	if (wq != NULL) {
+		(void)k_work_submit_to_queue(wq, &fault_work);
+	}
+}
+
+static int modem_setup(void);
+
+/* Restart the modem after a crash, or after a start-up that failed. On the application work queue. */
+static int modem_recover(void)
+{
+	LOG_ERR("modem %s: restarting it", modem_up ? "crashed" : "not running");
+	transport_close();
+	(void)nrf_modem_lib_shutdown();
+	modem_up = false;
+	radio_on = false;
+	apn_set = false;
+	atomic_set(&registered, 0);
+	atomic_set(&rrc_connected, 0);
+	atomic_set(&psm_granted, 0);
+	atomic_set(&modem_fault, 0);
+	return modem_setup();
+}
+
+static void fault_fn(struct k_work *w)
+{
+	ARG_UNUSED(w);
+	if (atomic_get(&modem_fault)) {
+		(void)modem_recover(); /* if it fails: again at the next check-in (modem_connect) */
+	}
+}
+
 int modem_init(struct k_work_q *q)
+{
+	wq = q;
+	return modem_setup();
+}
+
+static int modem_setup(void)
 {
 	int rc = nrf_modem_lib_init();
 
@@ -161,7 +211,7 @@ int modem_init(struct k_work_q *q)
 		LOG_ERR("nrf_modem_lib_init: %d", rc);
 		return rc;
 	}
-	wq = q;
+	modem_up = true;
 	lte_lc_register_handler(lte_handler);
 #if defined(CONFIG_OL_NBIOT_FALLBACK)
 	/* LTE-M first; NB-IoT only where no LTE-M cell is found (1NCE has no LTE-M in some EU countries). */
@@ -201,6 +251,12 @@ int modem_connect(k_timeout_t timeout)
 {
 	int rc;
 
+	if (!modem_up || atomic_get(&modem_fault)) {
+		rc = modem_recover();
+		if (rc != 0) {
+			return rc;
+		}
+	}
 	if (atomic_get(&registered)) {
 		return 0;
 	}
@@ -250,8 +306,24 @@ bool modem_ever_registered(void)
 	return ever_registered;
 }
 
+void modem_conn_result(bool ok)
+{
+	if (ok) {
+		conn_fails = 0;
+	} else if (conn_fails < UINT8_MAX) {
+		conn_fails++;
+	}
+}
+
 bool modem_idle(bool keep_attached)
 {
+	if (radio_on && conn_fails >= OL_CONN_FAILS &&
+	    (reattach_at == 0 || k_uptime_get() - reattach_at >= OL_REATTACH_MIN_MS)) {
+		LOG_WRN("registered, but %u connections in a row failed: detaching", conn_fails);
+		conn_fails = 0;
+		reattach_at = k_uptime_get();
+		radio_off();
+	}
 	if (radio_on && !atomic_get(&registered)) {
 		/* Not registered: stop searching, flight mode (CFUN=4) until the next check-in (D5.4). */
 		radio_off();

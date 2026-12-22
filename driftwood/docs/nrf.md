@@ -97,10 +97,10 @@ gets near that.
 
 | Link | Where | What |
 | --- | --- | --- |
-| Compute module | UARTE0, P0.26 RX / P0.27 TX = SMARC SER2, 921600, Nova link | NRF_STATUS every 2 s (LTE, signal, GNSS, network time, last check-in, paired phones, last command); phone pairing (NRF_PAIR -> NRF_PAIR_RESULT with the device ID); BOOT_ENTER (restart into the Nova bootloader for an update) |
-| Supervisor | UARTE1, P0.28 RX / P0.29 TX = supervisor USART2, 115200, Nova link | car state in (STATUS, VEHICLE, 10x a second); checked remote commands out (TX_REQ); the gate's answer back (TX_RESULT) |
-| LTE-M + GNSS | the modem | stays registered with power saving while parked; a GNSS fix every 5 min |
-| Cloud | HTTPS to hardware.oceanlive.org `/api/box/checkin` (server CA in the modem, sec tag 42) | telemetry up (location, signal, gear, speed, ignition, 12 V); remote commands down. Every 15 min parked, every minute with the car on |
+| Compute module | UARTE0, P0.26 RX / P0.27 TX = SMARC SER2, 921600, Nova link | NRF_STATUS every 2 s (LTE, signal, GNSS, network time, last check-in, paired phones, last command); phone pairing (NRF_PAIR -> NRF_PAIR_RESULT with the device ID); BOOT_ENTER (restart into the Nova bootloader for an update). Suspended while the supervisor says the compute module is off |
+| Supervisor | UARTE1, P0.28 RX / P0.29 TX = supervisor USART2, 115200, Nova link | car state in (STATUS, VEHICLE, 10x a second, once a minute while the car sleeps; older than 150 s counts as unknown); checked remote commands out (TX_REQ); the gate's answer back (TX_RESULT) |
+| LTE-M + GNSS | the modem | stays registered with power saving while parked; without a network it stops searching after 10 min and tries again after 1, 2, 4, then every 6 h, or when the car is switched on. A GNSS fix every 5 min with the car on, and one more when it is switched off. A crashed modem is restarted |
+| Cloud | HTTPS to hardware.oceanlive.org `/api/box/checkin` (server CA in the modem, sec tag 42) | telemetry up (location, signal, gear, speed, ignition, 12 V); remote commands down. Every 15 min parked, every minute with the car on, and at once when the car is switched on or off or the network comes back |
 
 ## Remote commands
 
@@ -113,7 +113,8 @@ gets near that.
    counter and a validity window (at most 5 minutes), with **standard Ed25519** (RFC 8032), which
    Android and iOS have built in. The cloud only carries it.
 3. The nRF9151 checks it (`fw/lib/novacmd`): a paired phone, this device, counter above the last one
-   (saved before acting, so a reset can't make it usable again), fresh by network time.
+   (saved before acting, so a reset can't make it usable again; if it can't be saved, the command is refused),
+   fresh by network time.
 4. It raises its half of the hardware transmit gate (TX_EN_NRF, 2.5 s) and sends TX_REQ to the
    supervisor.
 5. The supervisor's gate (`nova_tx_gate`): Park, not moving, 12 V >= 12.0 V, frames configured for that

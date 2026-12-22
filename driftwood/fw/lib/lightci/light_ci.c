@@ -29,6 +29,18 @@ static void put(struct out *o, const char *fmt, ...)
 	o->len += (size_t)n;
 }
 
+void light_ci_clock(ol_rec_t *recs, size_t n, uint8_t boot8, uint32_t up_s, int64_t unix_off)
+{
+	for (size_t i = 0; i < n; i++) {
+		ol_rec_t *r = &recs[i];
+
+		if ((r->fl & OL_FL_NOCLOCK) != 0u && r->boot8 == boot8 && r->t <= up_s) {
+			r->t = (uint32_t)((int64_t)r->t + unix_off);
+			r->fl &= (uint8_t)~OL_FL_NOCLOCK;
+		}
+	}
+}
+
 size_t light_ci_build(char *out, size_t cap, const struct light_ci_status *st, const ol_rec_t *recs,
 		      const uint32_t *rns, size_t n)
 {

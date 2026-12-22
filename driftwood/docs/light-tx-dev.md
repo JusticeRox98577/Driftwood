@@ -22,6 +22,10 @@ off, none of the transmit code below is compiled.
 Restrictions are kept to a minimum on purpose: there is no list of allowed message IDs. These are what
 remain:
 
+* **No diagnostic requests.** The firmware refuses the identifiers used for diagnosis (11-bit 0x700 and up,
+  29-bit 0x18DAxxxx and 0x18DBxxxx) with result 2: they reach control units on every network through the
+  gateway, also those that are not wired to the box.
+
 * **Only your key.** Every command is signed in your browser with your **dev command key**. Its public
   key is built into the firmware. The server only stores and passes commands on. It cannot make a
   command or change one, and neither can anyone who gets into the server.
@@ -30,7 +34,8 @@ remain:
   default 5 minutes after you make it, and never more than an hour after.
 * **Channels 1-3 only.** Channel 4 has no TX link on the board, and the firmware refuses it as well.
   The channels stay silent and listen-only. A channel leaves that state only while it sends one
-  command, then goes back. If the firmware can't prove the channel is silent and listening again, it
+  command (in Normal CAN FD mode, which sends classic frames too, so it never disturbs other units' CAN FD
+  frames), then goes back. If the firmware can't prove the channel is silent and listening again, it
   switches the whole CAN side off until the board restarts.
 * **It stops on errors.** A command stops, and the channel goes back to listen-only, on bus-off, on a
   transmit error count of 96 or more (error warning), or on a frame that isn't sent within 50 ms
@@ -180,7 +185,7 @@ channel. Switch dev TX off to stop all three.
    | --- | --- |
    | 0 | done |
    | 1 | bad signature (wrong key, or the board was built with another key) |
-   | 2 | bad format |
+   | 2 | bad format, or a diagnostic identifier |
    | 3 | counter already used |
    | 4 | expired, or the board's clock isn't set yet |
    | 5 | made for another board |

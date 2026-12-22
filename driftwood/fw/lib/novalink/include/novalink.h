@@ -79,10 +79,11 @@ struct nl_status {
 	uint8_t reason;
 	uint16_t v12_mv;
 	uint8_t card_flags;
+	uint8_t can_up; /* bits 0-3: the CAN controllers (buses 0-3) that are listening */
 };
 
 struct nl_can_frame {
-	uint8_t bus;
+	uint8_t bus;   /* 0-3 = the car buses, then NL_BUS_TAP_* */
 	uint8_t flags; /* bit0 extended id, bit1 CAN FD, bit2 bit-rate switch */
 	uint32_t id;
 	uint32_t ts_ms;
@@ -120,7 +121,8 @@ struct nl_tap {
 	uint8_t state;        /* 0 off, 1 levels, 2 timing, 3 CAN sweep, 4 live, 5 nothing found */
 	uint8_t kind;         /* enum tap_kind (fw/lib/tapscan) of the best answer */
 	uint8_t line;         /* 0 TAP_A, 1 TAP_B, 2 TAP_C, 3 CAN pair (B = CAN-H, C = CAN-L) */
-	uint8_t flags;        /* bit0 idle high, bit1 CAN FD, bit2 LIN break seen, bit3 every frame streamed */
+	uint8_t flags;        /* bit0 idle high, bit1 CAN FD, bit2 LIN break seen, bit3 every frame streamed,
+			       * bit4 live data was lost since the result, bit5 a CAN rate could not be set */
 	uint32_t rate;        /* bit/s, or Hz for PWM */
 	uint16_t mv[3];       /* resting voltage on A, B, C (clamped at about 3.3 V) */
 	uint8_t confidence;   /* 0..100 */
@@ -140,6 +142,7 @@ enum nl_tx_result {
 	NL_TX_NOT_CONFIGURED = 3,  /* no CAN frames for this action on this car yet */
 	NL_TX_NO_GATE = 4,         /* the nRF9151's half of the gate wasn't raised */
 	NL_TX_NOT_FITTED = 5,      /* not a SuperNova */
+	NL_TX_NO_ANSWER = 6,       /* the supervisor didn't answer (said by the nRF9151) */
 };
 
 #define NL_NRF_STATUS_LEN 31u

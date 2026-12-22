@@ -25,14 +25,37 @@
 
 static const struct device *const bus = DEVICE_DT_GET(DT_ALIAS(serdes_i2c));
 
+#define BRIDGE_CTL_SET 0x8C  /* what serdes_init leaves in SER_BRIDGE_CTL; after a chip reset it reads differently */
+
+/* A chip that isn't there answers with a NACK at once. A transfer that fails after this long timed out: a
+ * chip holds the bus (the driver waits 500 ms). */
+#define STUCK_MS 100
+static bool bus_stuck;
+
+/* after every transfer: each can take half the watchdog's time */
+static int done(int err, uint32_t started)
+{
+	card_feed_watchdog();
+	bus_stuck = err && k_uptime_get_32() - started >= STUCK_MS;
+	if (bus_stuck) {
+		(void)i2c_recover_bus(bus);
+		card_feed_watchdog();
+	}
+	return err;
+}
+
 static int wr(uint8_t dev, uint8_t reg, uint8_t val)
 {
-	return i2c_reg_write_byte(bus, dev, reg, val);
+	uint32_t t0 = k_uptime_get_32();
+
+	return done(i2c_reg_write_byte(bus, dev, reg, val), t0);
 }
 
 static int rd(uint8_t dev, uint8_t reg, uint8_t *val)
 {
-	return i2c_reg_read_byte(bus, dev, reg, val);
+	uint32_t t0 = k_uptime_get_32();
+
+	return done(i2c_reg_read_byte(bus, dev, reg, val), t0);
 }
 
 static int rmw(uint8_t dev, uint8_t reg, uint8_t mask, uint8_t val)
@@ -57,8 +80,23 @@ static uint8_t tskip_reg(uint16_t dsi_clk_mhz)
 	return (uint8_t)(t << 1);
 }
 
+/* Stops at the first transfer that fails: the caller tries the whole sequence again later. */
 int serdes_init(uint8_t dip, uint16_t dsi_clk_mhz)
 {
+	const struct {
+		uint8_t reg, val;
+	} ser[] = {
+		{SER_BRIDGE_CTL, BRIDGE_CTL_SET},
+		{SER_DSI_PAGE, 0x04},         /* DSI port 0 indirect registers */
+		{SER_DSI_ADDR, 0x05},         /* DPHY_SKIP_TIMING */
+		{SER_DSI_DATA, tskip_reg(dsi_clk_mhz)},
+		{SER_DSI_PAGE, 0x10},         /* internal DSI clock settings (TI 10.2 step 5) */
+		{SER_DSI_ADDR, 0x86},
+		{SER_DSI_DATA, 0x0A},
+		{SER_DSI_ADDR, 0x94},
+		{SER_DSI_DATA, 0x0A},
+		{SER_RESET_CTL, 0x00},        /* enable DSI */
+	};
 	int err;
 
 	if (!device_is_ready(bus)) {
@@ -66,45 +104,54 @@ int serdes_init(uint8_t dip, uint16_t dsi_clk_mhz)
 	}
 	/* ICC side: cable type and back-channel speed (defaults: STP, 5 Mbps, works with every 92x/94x) */
 	err = rmw(DES, DES_RX_MODE, 0x18, (uint8_t)(((dip & DIP_COAX) ? 0x08 : 0) | ((dip & DIP_BC20) ? 0x10 : 0)));
-	err |= wr(DES, DES_FREQ_COUNTER, 0xFF);
+	err = err ? err : wr(DES, DES_FREQ_COUNTER, 0xFF);
 
 	/* display side, TI sequence B (DSI may already be running): reset, keep DSI off, configure */
-	err |= wr(SER, SER_RESET_CTL, 0x02 | 0x08);
+	err = err ? err : wr(SER, SER_RESET_CTL, 0x02 | 0x08);
+	if (err) {
+		return err;
+	}
 	k_msleep(2);
-	err |= wr(SER, SER_RESET_CTL, 0x08);
-	err |= rmw(SER, SER_DUAL_CTL1, 0x87,
-		   (uint8_t)(((dip & DIP_COAX) ? 0x80 : 0) | ((dip & DIP_SINGLE) ? 0x01 : 0x00)));
-	err |= wr(SER, SER_BRIDGE_CTL, 0x8C);
-	err |= wr(SER, SER_DSI_PAGE, 0x04);          /* DSI port 0 indirect registers */
-	err |= wr(SER, SER_DSI_ADDR, 0x05);          /* DPHY_SKIP_TIMING */
-	err |= wr(SER, SER_DSI_DATA, tskip_reg(dsi_clk_mhz));
-	err |= wr(SER, SER_DSI_PAGE, 0x10);          /* internal DSI clock settings (TI 10.2 step 5) */
-	err |= wr(SER, SER_DSI_ADDR, 0x86);
-	err |= wr(SER, SER_DSI_DATA, 0x0A);
-	err |= wr(SER, SER_DSI_ADDR, 0x94);
-	err |= wr(SER, SER_DSI_DATA, 0x0A);
-	err |= wr(SER, SER_RESET_CTL, 0x00);         /* enable DSI */
-	return err ? -EIO : 0;
+	err = wr(SER, SER_RESET_CTL, 0x08);
+	err = err ? err : rmw(SER, SER_DUAL_CTL1, 0x87,
+			      (uint8_t)(((dip & DIP_COAX) ? 0x80 : 0) | ((dip & DIP_SINGLE) ? 0x01 : 0x00)));
+	for (size_t i = 0; !err && i < ARRAY_SIZE(ser); i++) {
+		err = wr(SER, ser[i].reg, ser[i].val);
+	}
+	return err;
 }
 
-void serdes_poll(struct serdes_state *s)
+/* true when every register could be read and the 941AS still has its set-up; everything that couldn't be read
+ * counts as down. A stuck bus ends the round: the next transfers would only wait as well. */
+bool serdes_poll(struct serdes_state *s)
 {
 	uint8_t v;
+	bool ok = true;
 
+	s->des_lock = s->des_dual = s->ser_link = s->ser_pclk = false;
 	if (rd(DES, DES_GENERAL_STATUS, &v) == 0) {
 		s->des_lock = v & 0x01;
 		s->des_dual = v & 0x10;
 	} else {
-		s->des_lock = s->des_dual = false;
+		ok = false;
 	}
-	if (rd(DES, DES_FREQ_COUNTER, &v) == 0) {
+	if (!bus_stuck && rd(DES, DES_FREQ_COUNTER, &v) == 0) {
 		s->freq_count = v;
 		(void)wr(DES, DES_FREQ_COUNTER, 0xFF); /* start the next count */
 	}
-	if (rd(SER, SER_GENERAL_STS, &v) == 0) {
+	if (!bus_stuck && rd(SER, SER_GENERAL_STS, &v) == 0) {
 		s->ser_link = v & 0x01;
 		s->ser_pclk = v & 0x04;
 	} else {
-		s->ser_link = s->ser_pclk = false;
+		ok = false;
 	}
+	if (ok) {
+		ok = rd(SER, SER_BRIDGE_CTL, &v) == 0 && v == BRIDGE_CTL_SET;
+	}
+	return ok;
+}
+
+bool serdes_bus_stuck(void)
+{
+	return bus_stuck;
 }

@@ -60,6 +60,7 @@ struct tap_can_try {
 	uint32_t data_bitrate; /* 0 = classic only */
 	uint32_t frames;       /* frames received without error */
 	uint32_t errors;       /* receive error counter rise / error frames seen */
+	uint32_t fd_frames;    /* of the frames, those in CAN FD format */
 };
 
 /* index of the setting that best receives the bus, or -1 if none received anything */

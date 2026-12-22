@@ -165,7 +165,7 @@ Decision:
 2. **Server:** refuses to create a release at or below `0.0.x` (factory images use 0.0.x), and never offers a version that is not above the device's running version.
 3. **MCUboot, only if bench test B4 passes** before MCUboot is frozen: `CONFIG_MCUBOOT_DOWNGRADE_PREVENTION=y` and `CONFIG_MCUBOOT_DOWNGRADE_PREVENTION_SECURITY_COUNTER=y`, with a security counter in every image (`--security-counter` through `CONFIG_MCUBOOT_EXTRA_IMGTOOL_ARGS`). The counter is a "security epoch": it starts at 1 and goes up only when an older image must be locked out for a security reason, not with every release. If B4 fails, MCUboot ships without it and points 1 and 2 carry the rule.
 
-Residual risk: someone with SWD access could write an old image. APPROTECT is closed at the factory, and opening it erases the whole chip.
+Residual risk: someone with SWD access could write an old image. APPROTECT must be closed by hand as the last factory step (no firmware does it; driftwood/docs/light-bringup.md, section 8); until then the port is open. Opening it again erases the whole chip.
 
 ### 3.4 MCUboot and the CAN domain
 

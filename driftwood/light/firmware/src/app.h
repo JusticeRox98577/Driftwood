@@ -23,6 +23,7 @@ enum {
 	OL_NVS_BUDGET = 5,        /* ol_budget_t */
 	OL_NVS_HW = 6,            /* uint32_t hardware revision, factory */
 	OL_NVS_APN = 7,           /* uint8_t index of the APN that last registered (modem.c) */
+	OL_NVS_DLOG_USED = 8,     /* uint8_t 1: a build with the discovery log wrote CAN frames to the log flash */
 	OL_NVS_EVENT_BASE = 0x100, /* + (ern % OL_EVQ_CAP): one event per record */
 	OL_NVS_SESSION_BASE = 0x200 /* + (sn % OL_SSQ_CAP) */
 };
@@ -73,7 +74,8 @@ int can_domain_power_on(void);      /* only ever called from the AWAKE path */
 void can_domain_power_off(void);
 bool can_domain_is_on(void);
 uint32_t can_domain_take_activity(void); /* frames + bus errors since the last call */
-bool can_domain_take_fault(void);   /* a controller misbehaved: the caller latches CAN off */
+bool can_domain_take_fault(void);   /* a controller misbehaved since the last call: the domain is off now */
+bool can_domain_fault_latched(void); /* ... too often, or in a way that is no glitch: off until reboot */
 void can_domain_request_log_wipe(void); /* erase the log flash at the next power-up (release) */
 bool can_domain_log_wipe_pending(void);
 /* Session summary hooks (provisional, P3.3). */
@@ -97,7 +99,7 @@ uint32_t can_domain_log_seq(void);
 #include "ol_mcp_drv.h" /* ol_mcp_txf_t, ol_mcp_txstat_t */
 /* Owner-only dev TX build (driftwood/docs/light-tx-dev.md): one signed command, CH1-3 only.
  * Never powers the domain on (-ENODEV when it is off); ch 4 / 0 -> -EPERM. */
-int can_domain_tx_begin(uint8_t ch, bool fd, ol_mcp_txstat_t *st);
+int can_domain_tx_begin(uint8_t ch, ol_mcp_txstat_t *st);
 int can_domain_tx_frame(uint8_t ch, const ol_mcp_txf_t *f, ol_mcp_txstat_t *st);
 int can_domain_tx_end(uint8_t ch, ol_mcp_txstat_t *st); /* always after a begin */
 #endif
@@ -107,6 +109,9 @@ int can_domain_tx_end(uint8_t ch, ol_mcp_txstat_t *st); /* always after a begin 
 int modem_init(struct k_work_q *q);       /* q: the application work queue (all radio control runs there) */
 int modem_connect(k_timeout_t timeout);   /* wait for registration (starts it if needed); -ETIMEDOUT = no network */
 bool modem_ever_registered(void);         /* registered at least once since boot */
+/* After each attempt to reach the server while registered: true = any HTTP answer. Failures in a row mean
+ * a dead PDN: modem_idle then detaches, so the next check-in attaches anew (at most once an hour). */
+void modem_conn_result(bool ok);
 /*
  * After a check-in (or when the car stops being awake): stay in PSM; else, if
  * keep_attached (ol_keep_attached: car awake, next check-in within 2 h), keep

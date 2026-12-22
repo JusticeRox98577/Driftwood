@@ -70,7 +70,8 @@ bool lr_frame(struct lr_map *m, uint8_t ch, uint32_t id, bool ext, bool fd, bool
 		return false;
 	}
 	c = crc32(data, len);
-	changed = e->count == 0u || c != e->crc;
+	/* compared with the last logged frame: a change that came too soon after it is logged when its 50 ms are over */
+	changed = !e->logged || c != e->crc;
 	if (e->count > 0u) {
 		for (uint8_t i = 0; i < n8; i++) {
 			if (data[i] != e->prev[i]) {
@@ -90,7 +91,6 @@ bool lr_frame(struct lr_map *m, uint8_t ch, uint32_t id, bool ext, bool fd, bool
 	e->count++;
 	e->dlc = dlc;
 	e->flags |= (uint8_t)((fd ? 1u : 0u) | (brs ? 2u : 0u));
-	e->crc = c;
 	if (!e->logged) {
 		log = true;
 	} else if (changed) {
@@ -100,6 +100,7 @@ bool lr_frame(struct lr_map *m, uint8_t ch, uint32_t id, bool ext, bool fd, bool
 	}
 	if (log) {
 		e->logged = true;
+		e->crc = c;
 		e->last_log_ms = now_ms;
 	}
 	return log;
@@ -163,13 +164,18 @@ enum lr_baud_action lr_baud_step(struct lr_baud *b, uint32_t frames, uint32_t er
 	if (frames > 0u && errors * 4u < frames) {
 		b->locked = true;
 		b->tries = 0;
+		b->bad = 0;
 		return LR_BAUD_KEEP;
 	}
 	if (errors == 0u && frames == 0u) {
 		return LR_BAUD_KEEP; /* idle bus: nothing to learn */
 	}
+	if (b->locked && ++b->bad < LR_BAUD_BAD) {
+		return LR_BAUD_KEEP; /* the rate worked before: a noisy moment (the car waking or sleeping), not a new rate */
+	}
 	/* errors (alone, or more than a quarter of the frames): the wrong rate */
 	b->locked = false;
+	b->bad = 0;
 	b->idx = (uint8_t)((b->idx + 1u) % LR_RATES);
 	b->tries++;
 	return LR_BAUD_NEXT;

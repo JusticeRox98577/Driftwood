@@ -35,6 +35,8 @@ typedef struct {
 	uint8_t lat_after_reset; /* IOCON byte 1 after reset (the latches are 'x' in the datasheet) */
 	int osc_ready_after;     /* OSC reads before OSCRDY is set; -1 = never */
 	bool mode_stuck;         /* REQOP is ignored */
+	bool glitch_mode;        /* the next CiCON read returns all ones once */
+	uint16_t glitch_read;    /* the next read starting at this address returns all ones once (0 = none) */
 	uint8_t listen_gives;    /* != 0: a Listen Only request ends in this OPMOD */
 	uint8_t opmod_after_reset;
 	bool pin_forced_low;     /* pin 9 / S shorted low outside the controller */
@@ -305,7 +307,16 @@ static int fk_xfer(void *ctx, const uint8_t *tx, size_t ntx, uint8_t *rx, size_t
 			}
 		}
 		for (i = 0; i < nrx; i++) {
-			rx[i] = f->miso_ones ? 0xFFu : fk_read_byte(f, (uint16_t)(a + i));
+			rx[i] = (f->miso_ones || (f->glitch_read != 0u && a == f->glitch_read))
+					? 0xFFu
+					: fk_read_byte(f, (uint16_t)(a + i));
+		}
+		if (f->glitch_read != 0u && a == f->glitch_read) {
+			f->glitch_read = 0;
+		}
+		if (f->glitch_mode && a == OL_MCP_C1CON) {
+			memset(rx, 0xFF, nrx);
+			f->glitch_mode = false;
 		}
 		if (a == OL_MCP_OSC) {
 			f->osc_reads++;
@@ -392,6 +403,7 @@ static const ol_mcp_filter_t accept_all = {0, 0, false, true};
 
 static int start(struct ol_mcp *m)
 {
+	memset(m, 0, sizeof(*m));
 	m->bus = &fk_bus;
 	m->ch = 1;
 	return ol_mcp_start(m, &nbt, &dbt, &accept_all, 1);
@@ -711,6 +723,19 @@ static void test_stop_and_poll(void)
 	CHECK_EQ(count_writes(mark, 0, 0xFFF), 0);
 	CHECK_EQ(fk.ev_count[OL_MCP_EV_LEFT_LISTEN_ONLY], 1);
 
+	/* One disturbed read of IOCON: read again, no fault. (C1CON is address 0: glitch_mode below.) */
+	fk_init(true, 0);
+	CHECK_EQ(start(&m), 0);
+	fk.glitch_read = FK_IOCON;
+	CHECK_EQ(ol_mcp_poll_diag(&m, &errs, &ok), 0);
+	CHECK_EQ(fk.glitch_read, 0);
+	CHECK(!m.fault && m.up);
+	CHECK_EQ(fk_drive(&fk), 1);
+	fk.glitch_mode = true;
+	CHECK_EQ(ol_mcp_poll_diag(&m, &errs, &ok), 0);
+	CHECK(!fk.glitch_mode);
+	CHECK(!m.fault && m.up);
+
 	/* Pin 9 pulled low while listening: the periodic check sees GPIO0 = 0. */
 	fk_init(true, 0);
 	CHECK_EQ(start(&m), 0);
@@ -786,6 +811,15 @@ static void test_service(void)
 	CHECK_EQ(fk.log[find_read(mark, (uint16_t)(OL_MCP_RAM_START + 0x40u + 12u))].n, 8);
 	CHECK(fk.ram_reads >= 4);
 	CHECK_EQ(fk.ram_odd_reads, 0);
+	/* The FIFO overflowed: frames were lost here, which is no bus error (autobaud counts those). */
+	errs = 0;
+	fk.mem[OL_MCP_FIFOSTA(OL_MCP_RX_FIFO)] |= (uint8_t)OL_MCP_FIFOSTA_RXOVIF;
+	wr_le32(fk.mem + OL_MCP_C1INT, OL_MCP_INT_ENABLES);
+	mark = (int)m.rx_lost;
+	CHECK_EQ(ol_mcp_service(&m, true, on_frame, NULL, &errs), 0);
+	CHECK_EQ(errs, 0);
+	CHECK_EQ(m.rx_lost, (uint32_t)mark + 1u);
+	CHECK_EQ(fk.mem[OL_MCP_FIFOSTA(OL_MCP_RX_FIFO)] & OL_MCP_FIFOSTA_RXOVIF, 0);
 	/* Mode-change interrupt with the controller out of Listen Only: fault. */
 	wr_le32(fk.mem + OL_MCP_C1INT, OL_MCP_INT_ENABLES | OL_MCP_INT_MODIF);
 	fk_set_opmod(&fk, OL_MCP_MODE_CONFIG);
@@ -815,11 +849,12 @@ static void test_tx_guard(void)
 
 		CHECK_EQ(ol_mcp_tx_write_allowed(ch, OL_MCP_C1CON, OL_MCP_C1CON_TX), ok);
 		CHECK_EQ(ol_mcp_tx_write8_allowed(ch, OL_MCP_C1CON + 3u, OL_MCP_MODE_NORMAL_FD), ok);
-		CHECK_EQ(ol_mcp_tx_write8_allowed(ch, OL_MCP_C1CON + 3u, OL_MCP_MODE_NORMAL_20), ok);
+		CHECK(!ol_mcp_tx_write8_allowed(ch, OL_MCP_C1CON + 3u, OL_MCP_MODE_NORMAL_20)); /* breaks FD buses */
 		CHECK_EQ(ol_mcp_tx_write8_allowed(ch, OL_MCP_IOCON + 1u, 0x00u), ok);
 		CHECK_EQ(ol_mcp_tx_write8_allowed(ch, OL_MCP_C1TXQCON + 1u, OL_MCP_TXQ_B1_SEND), ok);
 		CHECK_EQ(ol_mcp_tx_ram_allowed(ch, OL_MCP_RAM_START, 72u), ok);
 		CHECK_EQ(ol_mcp_tx_mode_allowed(ch, OL_MCP_MODE_NORMAL_FD), ok);
+		CHECK(!ol_mcp_tx_mode_allowed(ch, OL_MCP_MODE_NORMAL_20));
 	}
 	/* Still never: Restricted (7), loopbacks (2, 5), ABAT, TXBWS, STEF, no SERR2LOM, CiCON outside Config. */
 	CHECK(!ol_mcp_tx_write8_allowed(1, OL_MCP_C1CON + 3u, 7u));
@@ -885,17 +920,17 @@ static void test_tx_window(void)
 	/* CH4 (and anything not 1-3): refused before any write; not a fault. */
 	m.ch = 4;
 	mark = fk.nlog;
-	CHECK_EQ(ol_mcp_tx_begin(&m, false, &st), OL_MCP_EPERM);
+	CHECK_EQ(ol_mcp_tx_begin(&m, &st), OL_MCP_EPERM);
 	CHECK_EQ(count_writes(mark, 0, 0xFFF), 0);
 	CHECK(!m.fault && !m.tx);
 	m.ch = 0;
-	CHECK_EQ(ol_mcp_tx_begin(&m, false, &st), OL_MCP_EPERM);
+	CHECK_EQ(ol_mcp_tx_begin(&m, &st), OL_MCP_EPERM);
 	m.ch = 1;
 
-	/* A classic frame: Normal CAN 2.0, S low only inside the window, back to silent Listen Only. */
-	CHECK_EQ(ol_mcp_tx_begin(&m, false, &st), 0);
+	/* A classic frame: Normal CAN FD (never CAN 2.0), S low only inside the window, back to silent Listen Only. */
+	CHECK_EQ(ol_mcp_tx_begin(&m, &st), 0);
 	CHECK(m.tx);
-	CHECK_EQ(fk_opmod(&fk), OL_MCP_MODE_NORMAL_20);
+	CHECK_EQ(fk_opmod(&fk), OL_MCP_MODE_NORMAL_FD);
 	CHECK_EQ(fk_s(&fk), 0);
 	CHECK((rd_le32(fk.mem + OL_MCP_C1CON) & OL_MCP_CON_TXQEN) != 0u);
 	CHECK((rd_le32(fk.mem + OL_MCP_C1CON) & OL_MCP_CON_RTXAT) != 0u);
@@ -908,10 +943,7 @@ static void test_tx_window(void)
 	CHECK_EQ(rd_le32(fk.last_obj + 4), 8);
 	CHECK_EQ(fk.last_obj[8], 0xA1);
 	CHECK_EQ(fk.last_obj[15], 0x18);
-	/* an FD frame in a CAN 2.0 window is refused (the plan opens FD windows for FD records) */
-	f.flags = OL_MCP_TXF_FD;
-	CHECK(ol_mcp_tx_frame(&m, &f, 50, &st) < 0);
-	f.flags = 0;
+	CHECK_EQ(rd_le32(fk.last_obj + 4) & OL_MCP_T1_FDF, 0); /* still sent as a classic frame */
 	CHECK_EQ(ol_mcp_tx_end(&m, &st), 0);
 	CHECK(!m.tx && !m.fault && m.up);
 	CHECK_EQ(fk_opmod(&fk), OL_MCP_MODE_LISTEN_ONLY);
@@ -931,11 +963,11 @@ static void test_tx_window(void)
 	CHECK(ol_mcp_tx_frame(&m, &f, 50, &st) < 0);
 	CHECK_EQ(count_writes(mark, 0, 0xFFF), 0);
 
-	/* FD with BRS: Normal CAN FD, BRSDIS cleared only in the window. */
+	/* FD with BRS: the same window, BRSDIS cleared only in it. */
 	f.flags = OL_MCP_TXF_FD | OL_MCP_TXF_BRS | OL_MCP_TXF_EXT;
 	f.id = 0x1ABCDE;
 	f.len = 64;
-	CHECK_EQ(ol_mcp_tx_begin(&m, true, &st), 0);
+	CHECK_EQ(ol_mcp_tx_begin(&m, &st), 0);
 	CHECK_EQ(fk_opmod(&fk), OL_MCP_MODE_NORMAL_FD);
 	CHECK_EQ(rd_le32(fk.mem + OL_MCP_C1CON) & OL_MCP_CON_BRSDIS, 0);
 	CHECK_EQ(ol_mcp_tx_frame(&m, &f, 50, &st), 0);
@@ -949,20 +981,20 @@ static void test_tx_window(void)
 
 	/* No ACK: attempts used up -> timeout code; the window still closes cleanly. */
 	fk.tx_answer = 1;
-	CHECK_EQ(ol_mcp_tx_begin(&m, false, &st), 0);
+	CHECK_EQ(ol_mcp_tx_begin(&m, &st), 0);
 	CHECK_EQ(ol_mcp_tx_frame(&m, &f, 50, &st), OL_MCP_ETXTIMEOUT);
 	CHECK_EQ(ol_mcp_tx_end(&m, &st), 0);
 	CHECK_EQ(fk_s(&fk), 1);
 	/* Never leaves: timeout after the polls. */
 	fk.tx_answer = 2;
-	CHECK_EQ(ol_mcp_tx_begin(&m, false, &st), 0);
+	CHECK_EQ(ol_mcp_tx_begin(&m, &st), 0);
 	CHECK_EQ(ol_mcp_tx_frame(&m, &f, 5, &st), OL_MCP_ETXTIMEOUT);
 	CHECK_EQ(ol_mcp_tx_end(&m, &st), 0);
 	CHECK_EQ(fk_opmod(&fk), OL_MCP_MODE_LISTEN_ONLY);
 	fk.tx_answer = 0;
 
 	/* TEC high, then bus-off: refused before the frame is queued, statistics kept. */
-	CHECK_EQ(ol_mcp_tx_begin(&m, false, &st), 0);
+	CHECK_EQ(ol_mcp_tx_begin(&m, &st), 0);
 	wr_le32(fk.mem + OL_MCP_C1TREC, (100u << 8) | 3u);
 	mark = fk.tx_on_bus;
 	CHECK_EQ(ol_mcp_tx_frame(&m, &f, 50, &st), OL_MCP_ETEC);
@@ -978,14 +1010,14 @@ static void test_tx_window(void)
 	/* Bus-off already at begin: never goes low. */
 	wr_le32(fk.mem + OL_MCP_C1TREC, OL_MCP_TREC_TXBO);
 	mark = fk.low_events;
-	CHECK_EQ(ol_mcp_tx_begin(&m, false, &st), OL_MCP_EBUSOFF);
+	CHECK_EQ(ol_mcp_tx_begin(&m, &st), OL_MCP_EBUSOFF);
 	CHECK_EQ(fk.low_events, mark);
 	CHECK(!m.tx && !m.fault);
 	CHECK_EQ(fk_opmod(&fk), OL_MCP_MODE_LISTEN_ONLY);
 	wr_le32(fk.mem + OL_MCP_C1TREC, 0);
 
 	/* The controller won't leave Normal mode at the end: a fault, S left to Rn07 (silent). */
-	CHECK_EQ(ol_mcp_tx_begin(&m, false, &st), 0);
+	CHECK_EQ(ol_mcp_tx_begin(&m, &st), 0);
 	fk.mode_stuck = true;
 	CHECK(ol_mcp_tx_end(&m, &st) < 0);
 	CHECK(m.fault && !m.tx && !m.up);
@@ -995,7 +1027,7 @@ static void test_tx_window(void)
 
 	/* A faulted controller can't open a window. */
 	mark = fk.nlog;
-	CHECK_EQ(ol_mcp_tx_begin(&m, false, &st), OL_MCP_EPERM);
+	CHECK_EQ(ol_mcp_tx_begin(&m, &st), OL_MCP_EPERM);
 	CHECK_EQ(count_writes(mark, 0, 0xFFF), 0);
 }
 #endif

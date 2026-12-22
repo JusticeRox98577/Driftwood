@@ -40,6 +40,27 @@ ZTEST(lightci, test_readings)
 	zassert_not_null(strstr(b, "\"rn\":[41,42],\"r\":[[1795000000,12610,2],[1795000300,12600,2]]}"));
 }
 
+ZTEST(lightci, test_clock_fixes_this_boots_readings)
+{
+	/* booted 100 s ago as boot 7; the clock is known now */
+	ol_rec_t r[4] = {
+		{.t = 1795000000u, .mv = 12600, .fl = 2, .boot8 = 7},              /* had the clock */
+		{.t = 40, .mv = 12610, .fl = 2 | OL_FL_NOCLOCK, .boot8 = 7},       /* this boot, before the clock */
+		{.t = 40, .mv = 12620, .fl = 2 | OL_FL_NOCLOCK, .boot8 = 6},       /* an older boot */
+		{.t = 101, .mv = 12630, .fl = 2 | OL_FL_NOCLOCK, .boot8 = 7},      /* later than now: not this boot */
+	};
+
+	light_ci_clock(r, 4, 7, 100, (int64_t)1795000900 - 100);
+	zassert_equal(r[0].t, 1795000000u);
+	zassert_equal(r[0].fl, 2);
+	zassert_equal(r[1].t, 1795000840u);
+	zassert_equal(r[1].fl, 2);
+	zassert_equal(r[2].t, 40u);
+	zassert_equal(r[2].fl, 2 | OL_FL_NOCLOCK);
+	zassert_equal(r[3].t, 101u);
+	zassert_equal(r[3].fl, 2 | OL_FL_NOCLOCK);
+}
+
 ZTEST(lightci, test_too_small_is_refused)
 {
 	char b[64];
