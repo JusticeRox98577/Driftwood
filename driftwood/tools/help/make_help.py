@@ -145,7 +145,7 @@ class Guide(HTMLParser):
 def clean(s):
     s = html.unescape(s)
     s = re.sub(r"\s+", " ", s).strip()
-    s = re.sub(r"\s+([.,;:)])", r"\1", s)
+    s = re.sub(r"\s+([,;:)]|\.(?!\w))", r"\1", s)  # not before a file type: "an unlocked .apkm"
     return s
 
 

@@ -173,8 +173,8 @@
      ]
     },
     {
-     "id": "who-s-driving",
-     "title": "Who's driving",
+     "id": "drivers-and-profiles",
+     "title": "Drivers and profiles",
      "lines": [
       "Each driver can have a profile with their own look, dock, units, places and route planner settings. Tap the driver at the top to switch. Add, rename or link drivers while parked. A profile linked to an Ocean Live account is saved there and follows the driver to another Ocean with Driftwood; the others stay on this car."
      ],
@@ -690,7 +690,7 @@
      "lines": [
       "• A small store of open-source apps that run on the car. Views: Your library, Browse (with search and categories) and Updates.",
       "• Installs run one at a time. Android's install screen asks you to tap Install.",
-      "• Install from file lets you pick an APK, or an app bundle (.apks,.xapk, or an unlocked.apkm), and check its name and version first. Park only."
+      "• Install from file lets you pick an APK, or an app bundle (.apks, .xapk, or an unlocked .apkm), and check its name and version first. Park only."
      ],
      "actions": [
       {
@@ -1194,7 +1194,7 @@
      "id": "profiles",
      "title": "Profiles",
      "lines": [
-      "Drivers: See Who's driving."
+      "Drivers: See Drivers and profiles."
      ],
      "actions": [
       {
