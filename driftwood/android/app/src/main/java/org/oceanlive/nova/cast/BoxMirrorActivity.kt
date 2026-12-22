@@ -207,6 +207,7 @@ class BoxMirrorActivity : Activity() {
 
     /** Gone from the screen (Home, screen off): closed, so it never comes back as a dead picture or keeps streaming unseen. */
     override fun onStop() {
+        parkOnly.stop()
         super.onStop()
         if (!isChangingConfigurations) finish()
     }
@@ -223,10 +224,5 @@ class BoxMirrorActivity : Activity() {
         super.onStart()
         parkOnly.start()
         if (!begun && !isFinishing) begin()
-    }
-
-    override fun onStop() {
-        parkOnly.stop()
-        super.onStop()
     }
 }

@@ -221,13 +221,14 @@ object CompilePolicy {
      * Whether Nova may restart itself now so the freshly compiled code is used (Android only loads it in a new process).
      * Only at a quiet moment (Home blinks back within seconds; nothing is cut off): parked, Nova on screen but untouched for [IDLE_MS], and nothing that a restart
      * would cut off (the dashcam recording, the driving overlay, guidance, the voice panel, an install, Nova's own
-     * radio or music playing).
+     * radio or music playing, camping or dog mode: [staying], someone sleeps or waits in the car).
      */
     fun mayRestart(
         parked: Boolean, novaInFront: Boolean, idleMs: Long, dashcamRecording: Boolean, overlayShowing: Boolean,
         guiding: Boolean, voiceOpen: Boolean, installing: Boolean, audioPlaying: Boolean = false,
+        staying: Boolean = false,
     ): Boolean = parked && novaInFront && idleMs >= IDLE_MS && !dashcamRecording && !overlayShowing && !guiding && !voiceOpen &&
-        !installing && !audioPlaying
+        !installing && !audioPlaying && !staying
 }
 
 /**

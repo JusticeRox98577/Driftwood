@@ -155,7 +155,7 @@ fun DriveCheckPage(onBack: () -> Unit) {
         OutlinedButton(onClick = onBack, modifier = Modifier.padding(top = 12.dp)) { Text("‹  Back to settings") }
         Text("Drive check", fontSize = 26.sp, modifier = Modifier.padding(top = 12.dp))
         Text("What Driftwood needs to stay on screen when you leave Park. Drive once, come back here and send the report if " +
-            "something doesn't work. The report holds the checks and up to ${DriveLog.MAX} of the last screen changes (the newest $SHOWN are " +
+            "something doesn't work. The report holds the checks and up to ${DriveLog.MAX} of the last screen changes (the newest $SHOWN_LINES are " +
             "shown below), with the apps' names, times, gear and speed. No location, VIN or account.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
         items.forEach { i ->
             Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {

@@ -80,7 +80,7 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
     private fun routeCache() = org.oceanlive.nova.route.RoutePlanner.cache(app)
 
     private fun units() = if (Prefs(app).units == "km") "km" else "mi"
-    private fun temp() = if (units() == "mi") "F" else "C"
+    private fun temp() = if (org.oceanlive.nova.cluster.Units.fahrenheit(org.oceanlive.nova.cluster.ClusterConfig.settings.value.units)) "F" else "C"
     private fun vehicle() = Hub.state.value.vehicle
 
     private fun here(): LatLon? = org.oceanlive.nova.nav.LiveMap.location.value?.let { LatLon(it.latitude, it.longitude) }

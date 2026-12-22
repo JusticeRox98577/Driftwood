@@ -345,6 +345,7 @@ object Grants {
                 voiceOpen = org.oceanlive.nova.ui.VoiceUi.panel.value.open,
                 installing = org.oceanlive.nova.update.InstallCenter.jobs.value.isNotEmpty(),
                 audioPlaying = org.oceanlive.nova.bb.InApp.playing,
+                staying = CampingMode.active || DogMode.active,
             )
             if (ok) {
                 DriveLog.add(why)

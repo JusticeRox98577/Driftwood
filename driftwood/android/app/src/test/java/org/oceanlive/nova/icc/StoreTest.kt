@@ -37,16 +37,17 @@ class StoreTest {
         val f = java.io.File.createTempFile("catalog", ".json")
         try {
             var asked = 0
+            val now = System.currentTimeMillis()
             f.writeText(json.take(100))
-            assertEquals(3, Store.load(f, refresh = false) { asked++; it.writeText(json) }.getOrThrow().apps.size)
+            assertEquals(3, Store.load(f, refresh = false, now = now) { asked++; it.writeText(json) }.apps.size)
             assertEquals(1, asked)
-            assertEquals(3, Store.load(f, refresh = false) { asked++ }.getOrThrow().apps.size)      // fresh and whole: no download
+            assertEquals(3, Store.load(f, refresh = false, now = now) { asked++ }.apps.size)      // fresh and whole: no download
             assertEquals(1, asked)
             // offline with an old copy: the old copy
             f.setLastModified(1_000)
-            assertEquals(3, Store.load(f, refresh = false) { throw java.io.IOException("offline") }.getOrThrow().apps.size)
+            assertEquals(3, Store.load(f, refresh = false, now = now) { throw java.io.IOException("offline") }.apps.size)
             // a broken answer from the server is an error, not an endless loop
-            assertEquals(true, Store.load(f, refresh = true) { it.writeText("{") }.isFailure)
+            assertEquals(true, runCatching { Store.load(f, refresh = true, now = now) { it.writeText("{") } }.isFailure)
         } finally { f.delete() }
     }
 

@@ -239,6 +239,7 @@ class BoxViewActivity : Activity() {
 
     /** Gone from the screen (Home, screen off): closed, so it never comes back as a dead picture. */
     override fun onStop() {
+        parkOnly.stop()
         super.onStop()
         if (!isChangingConfigurations) finish()
     }
@@ -254,11 +255,6 @@ class BoxViewActivity : Activity() {
     override fun onStart() {
         super.onStart()
         parkOnly.start()
-    }
-
-    override fun onStop() {
-        parkOnly.stop()
-        super.onStop()
     }
 
     companion object {

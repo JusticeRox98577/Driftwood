@@ -150,8 +150,9 @@ class PerfMathTest {
         assertTrue(CompilePolicy.stillNow(parked = false, gearKnown = false, speedKmh = 1.0))
         assertFalse(CompilePolicy.stillNow(parked = false, gearKnown = true, speedKmh = 0.0))
         fun restart(parked: Boolean = true, front: Boolean = true, idle: Long = 200_000, cam: Boolean = false, overlay: Boolean = false,
-                    guiding: Boolean = false, voice: Boolean = false, install: Boolean = false, audio: Boolean = false) =
-            CompilePolicy.mayRestart(parked, front, idle, cam, overlay, guiding, voice, install, audio)
+                    guiding: Boolean = false, voice: Boolean = false, install: Boolean = false, audio: Boolean = false,
+                    staying: Boolean = false) =
+            CompilePolicy.mayRestart(parked, front, idle, cam, overlay, guiding, voice, install, audio, staying)
         assertTrue(restart())
         assertFalse(restart(parked = false))
         assertFalse(restart(front = false))
@@ -162,6 +163,7 @@ class PerfMathTest {
         assertFalse(restart(audio = true))           // Nova's own radio or music would be cut off
         assertFalse(restart(voice = true))
         assertFalse(restart(install = true))
+        assertFalse(restart(staying = true))         // camping or dog mode: a restart would end it
     }
 
     @Test fun startWorkWaitsForTheFirstFrame() {
