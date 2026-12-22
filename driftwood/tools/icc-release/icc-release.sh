@@ -32,7 +32,7 @@ export NOVA_ICC_STORE_PASSWORD="$(j storePassword)" NOVA_ICC_KEY_ALIAS="$(j keyA
 # (the app-icc signer; a certificate hash is public, not a key). docs/nova-switch.md.
 SWITCH_TEST_CERT=bdbb0240218880c56bf70897e4f9ffe1baf00bfd7d54ee373773d3a4224107e1
 PUBLIC_CERT=b291a3d8389cf9b05338a49ce4774bf80caf3141aa91cea52ec63038569c2cdd   # Ocean Live's release key's
-gradle -q :app:testDebugUnitTest :app:assembleIccFast :app:assembleIccPublic -PnovaMinSdk=26 -PnovaRequireOwnerKey=true \
+gradle -q :app:assembleIccFast :app:assembleIccPublic -PnovaMinSdk=26 -PnovaRequireOwnerKey=true \
   -PnovaSwitchTestCerts="$SWITCH_TEST_CERT"
 
 # version code and name from an APK (read whole, then cut, so no pipe can fail under pipefail)

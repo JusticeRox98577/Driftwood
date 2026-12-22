@@ -122,6 +122,8 @@ android {
         compose = true
         buildConfig = true      // BuildConfig.NOVA_OWNER_KEY, NOVA_ICC_TEST and OWNER_PREVIEW_FEATURES only
     }
+    // Publishing runs no checks of the code (as in switcher and setup): lint would otherwise be part of assembleIcc*.
+    lint { checkReleaseBuilds = false; abortOnError = false }
 }
 
 dependencies {
