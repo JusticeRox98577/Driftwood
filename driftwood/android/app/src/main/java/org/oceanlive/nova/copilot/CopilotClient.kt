@@ -69,7 +69,7 @@ object Copilot {
         load(c)
         p(c).edit().putBoolean("enabled", on).apply()
         _status.value = _status.value.copy(enabled = on)
-        if (!on) CopilotSession.reset()
+        if (!on) { CopilotSession.reset(); org.oceanlive.nova.voice.CloudVoice.clearCache(c) }     // the natural voice needs the copilot: its clips go too
     }
 
     private val LEGACY_SLOW_CPU_KEYS = listOf("slow_cpu", "slowCpu", "slow_cpu_paused")

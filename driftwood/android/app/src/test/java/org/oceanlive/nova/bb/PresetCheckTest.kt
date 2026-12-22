@@ -69,10 +69,13 @@ class PresetCheckTest {
         assertEquals(listOf(2_000L, 5_000L, 15_000L, 30_000L), generateSequence(0) { it + 1 }.map { Radio.retryMs(it) }.takeWhile { it != null }.toList())
     }
 
-    @Test fun stationsPreferEncryptedAddresses() {
-        val l = Radio.parse("""[{"name":"A","url":"https://a/s","url_resolved":"http://a/s2"},{"name":"B","url":"http://b/s","url_resolved":"http://b/s2"},
-            {"name":"C","url":"http://c/s","url_resolved":""},{"name":"","url":"http://d"}]""")
-        assertEquals(listOf("https://a/s", "http://b/s2", "http://c/s"), l.map { it.url })
+    @Test fun stationsPlayTheStreamAndNotThePlaylist() {
+        val l = Radio.parse("""[{"name":"A","url":"https://a/tunein/a.pls","url_resolved":"http://a:8000/stream"},
+            {"name":"B","url":"http://b/s","url_resolved":"https://b/s2"},{"name":"C","url":"http://c/s","url_resolved":""},{"name":"","url":"http://d"}]""")
+        assertEquals(listOf("http://a:8000/stream", "https://b/s2", "http://c/s"), l.map { it.url })
+    }
+
+    @Test fun logosAreAskedForEncryptedOnly() {
         assertEquals("https://x/l.png", Radio.secure("http://x/l.png"))
         assertNull(Radio.secure("ftp://x"))
         assertNull(Radio.secure("data:image/png;base64,AA"))

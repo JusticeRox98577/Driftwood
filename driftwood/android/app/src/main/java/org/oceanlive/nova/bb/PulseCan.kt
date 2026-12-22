@@ -282,7 +282,8 @@ object EventLog {
         try { io.execute { write(f, line); flushSoon() } } catch (e: Exception) { /* ignore */ }
     }
 
-    @Synchronized private fun stamp(): String = fmt.format(java.util.Date())
+    // (a lock of its own: whoever logs a line must not wait for the file being read or trimmed)
+    private fun stamp(): String = synchronized(fmt) { fmt.format(java.util.Date()) }
 
     @Synchronized private fun write(f: java.io.File, line: String) {
         try { java.io.FileOutputStream(f, true).use { o -> o.write(line.toByteArray()) } } catch (e: Exception) { /* ignore */ }

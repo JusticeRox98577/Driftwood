@@ -115,13 +115,15 @@ class DashcamStore(context: Context) {
     /** Deletes every file in the car's Saved folder (the owner asked, after copying them off). */
     fun clearInternalSaved(): Int = internalDir(true)?.listFiles().orEmpty().count { it.isFile && it.delete() }
 
+    /** The car's Loop folder, not made if missing. */
+    private fun loopDir() = File(File(app.getExternalFilesDir(null) ?: app.filesDir, BASE), LOOP)
+
     /** Bytes of loop clips on the car's storage. */
-    fun internalLoopBytes(): Long = internalDir(false)?.listFiles().orEmpty().filter { it.isFile && DashcamPlan.startOf(it.name) != null }.sumOf { it.length() }
+    fun internalLoopBytes(): Long = loopDir().listFiles().orEmpty().filter { it.isFile && DashcamPlan.startOf(it.name) != null }.sumOf { it.length() }
 
     /** Deletes our loop clips on the car's storage (not Saved): once recording has moved to a USB stick, or when the owner asks. */
     fun clearInternalLoop() {
-        val d = File(File(app.getExternalFilesDir(null) ?: app.filesDir, BASE), LOOP)
-        d.listFiles()?.forEach { f -> if (f.isFile && DashcamPlan.startOf(f.name) != null) runCatching { f.delete() } }
+        loopDir().listFiles()?.forEach { f -> if (f.isFile && DashcamPlan.startOf(f.name) != null) runCatching { f.delete() } }
     }
 
     /** Free bytes on the car's storage, from the folder (no clip open yet). */

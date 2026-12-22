@@ -318,6 +318,7 @@ object InApp {
     }
 
     fun toggle() {
+        resumeOnGain = false                    // Play or Pause tapped: from here on it is the user's choice, not the call's
         when {
             playing -> pauseNow()
             mode == RADIO && stations.isNotEmpty() -> loadStation()
@@ -373,8 +374,8 @@ object Radio {
             val name = o.optString("name").trim()
             var url = o.optString("url_resolved").trim()
             val listed = o.optString("url").trim()
-            // the address the directory followed to its end, unless only the listed one is encrypted
-            if (url.isEmpty() || (!url.startsWith("https://", true) && listed.startsWith("https://", true))) url = listed
+            // the stream itself, as the directory found it: the listed address is often a playlist (.pls, .m3u), which the player can't open
+            if (url.isEmpty()) url = listed
             if (name.isEmpty() || url.isEmpty() || !seen.add(name.lowercase())) continue
             val bits = ArrayList<String>()
             val cc = o.optString("countrycode").trim(); if (cc.isNotEmpty()) bits.add(cc)

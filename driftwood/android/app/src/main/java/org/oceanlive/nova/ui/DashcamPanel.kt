@@ -36,6 +36,25 @@ import org.oceanlive.nova.dashcam.DashcamService
 import org.oceanlive.nova.dashcam.DashcamSettings
 import org.oceanlive.nova.dashcam.DashcamStore
 
+/**
+ * With Developer options off the dashcam is off and its settings are gone, but the loop it recorded to the car's own
+ * storage stays: this keeps the button that deletes it, for as long as there is something to delete.
+ */
+@Composable
+fun DashcamLeftover() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val store = remember { DashcamStore(context) }
+    var loopMb by remember { mutableStateOf(0L) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { loopMb = withContext(Dispatchers.IO) { store.internalLoopBytes() / 1_000_000 } }
+    if (loopMb > 0) Group("Dashcam (test)") {
+        Text("The dashcam is off, but the clips of its loop are still in the car's own storage.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        OutlinedButton(onClick = {
+            scope.launch { loopMb = withContext(Dispatchers.IO) { store.clearInternalLoop(); store.internalLoopBytes() / 1_000_000 } }
+        }, modifier = Modifier.padding(top = 8.dp)) { Text("Delete the loop ($loopMb MB)") }
+    }
+}
+
 /** Settings, "Dashcam": records the car's camera to a USB stick in a loop (dashcam/). ICC only. */
 @Composable
 fun DashcamPanel() {

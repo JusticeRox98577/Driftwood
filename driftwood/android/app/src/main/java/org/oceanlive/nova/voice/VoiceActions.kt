@@ -80,6 +80,8 @@ object VoiceReplies {
     }
 
     fun tabHiddenName(name: String) = "$name is hidden from the dock. Turn it on in Settings, Dock."
+    /** A tab this device doesn't have at all (ui/DockTabs.kt platformTabs). */
+    fun tabNotHere(t: VoiceIntent.OpenTab) = "${VoiceCommands.tabName(t)} isn't available on this screen."
 
     fun chargersNotReady(status: ChargersState.Status): String = when (status) {
         ChargersState.Status.NO_LOCATION -> "I don't know where the car is yet, so I can't find chargers."
@@ -123,7 +125,7 @@ object VoiceReplies {
 /**
  * Speaks Nova's replies: the one speak entry point (command confirmations, copilot answers, navigation prompts).
  *
- * With "Natural voice (online)" on and the car signed in to Ocean Live, the reply's text goes to Ocean Live's server and
+ * With "Natural voice (online)" on and the copilot on and signed in, the reply's text goes to Ocean Live's server and
  * comes back as natural speech (CloudVoice, CloudTts.kt; cached on the car). Otherwise, or when that takes over 4 s or
  * fails, the offline voice speaks: eSpeak / RHVoice when installed (icc/Grants.kt FREE_VOICES), or the default engine
  * only when it is one of those open voices. The car maker's own engine is a cloud voice of theirs, so it is never used:
@@ -288,7 +290,10 @@ object VoiceTts {
         earlyStatus?.let { onInit(it) }
     }
 
-    private fun noVoice() { failedAt = SystemClock.elapsedRealtime(); pending = null; pendingNav = null; busySince = 0L; deadline = 0L }
+    private fun noVoice() {
+        failedAt = SystemClock.elapsedRealtime(); pending = null; pendingNav = null; busySince = 0L; deadline = 0L
+        if (live.isEmpty() && cloudReply == null) finished()        // the music comes back up: a natural-voice reply that broke off had lowered it
+    }
 
     /** Expects [text] to be spoken in time, after whatever is still to be said. */
     private fun watch(text: String) {
@@ -559,6 +564,10 @@ object VoiceActions {
 
     private fun inReverse() = Hub.state.value.vehicle?.gear == org.oceanlive.nova.link.Gear.R
 
+    /** Whether this device has [tab] at all, before the owner's choice. */
+    private fun tabOffered(context: Context, tab: Tab): Boolean =
+        tab in org.oceanlive.nova.ui.DockTabs.platformTabs(org.oceanlive.nova.Demo.hardwarePresent(context), org.oceanlive.nova.Platform.get(context))
+
     /** Whether [tab] is in the dock right now (the owner may hide tabs in Settings, Dock). */
     private fun tabShown(context: Context, tab: Tab): Boolean =
         org.oceanlive.nova.ui.DockTabs.filter(listOf(tab), org.oceanlive.nova.ui.DockTabs.flow(context).value).isNotEmpty()
@@ -566,8 +575,12 @@ object VoiceActions {
     private fun act(context: Context, intent: VoiceIntent): String = if (opensScreen(intent) && inReverse()) VoiceReplies.IN_REVERSE else when (intent) {
         is VoiceIntent.OpenTab -> {
             val tab = Tab.valueOf(intent.tab.name)
-            if (!tabShown(context, tab)) VoiceReplies.tabHidden(intent)
-            else { openTab(context, tab, page = intent.page); VoiceReplies.openTab(intent) }
+            when {
+                // an AI box has no Navigate tab: "open the map" opens its maps app
+                !tabOffered(context, tab) -> if (tab == Tab.NAVIGATE) openApp(context, VoiceIntent.OpenApp("maps")) else VoiceReplies.tabNotHere(intent)
+                !tabShown(context, tab) -> VoiceReplies.tabHidden(intent)
+                else -> { openTab(context, tab, page = intent.page); VoiceReplies.openTab(intent) }
+            }
         }
         is VoiceIntent.OpenApp -> openApp(context, intent)
         is VoiceIntent.Media -> media(context, intent.action)

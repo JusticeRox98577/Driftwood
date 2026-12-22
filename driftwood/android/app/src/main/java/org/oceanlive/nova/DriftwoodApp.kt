@@ -22,5 +22,7 @@ class DriftwoodApp : Application() {
         LaunchRaceGuard.ensure()
         // the installed apps' kinds for the driving rule (car/Driving.kt), read off the main thread
         try { org.oceanlive.nova.car.AppKindsLoader.start(this) } catch (_: Throwable) {}
+        // spoken replies kept on the car: the ones not played for a month go
+        try { Thread({ org.oceanlive.nova.voice.CloudVoice.trimOld(this) }, "tts-trim").apply { isDaemon = true }.start() } catch (_: Throwable) {}
     }
 }

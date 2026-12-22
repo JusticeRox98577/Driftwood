@@ -239,6 +239,7 @@ class MediaWatcher(private val ctx: Context, private val ui: Handler, private va
             ArtFrom.WEB -> {
                 val conn = java.net.URL(uri).openConnection() as java.net.HttpURLConnection
                 conn.connectTimeout = 6000; conn.readTimeout = 8000; conn.instanceFollowRedirects = true
+                conn.setRequestProperty("User-Agent", "NovaBatteryDashboard/1.0")      // Android's own names the head unit's model and build
                 conn.inputStream
             }
             ArtFrom.CONTENT -> ctx.contentResolver.openInputStream(Uri.parse(uri))

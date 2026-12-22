@@ -447,6 +447,8 @@ class Layout4View(ctx: Context) : View(ctx) {
         }
         invalidate()
     }
+    /** The next picture while something moves. One only: a draw asked for from outside takes its place, it doesn't start a second row of them. */
+    private val frame = Runnable { invalidate() }
     override fun onDraw(c: Canvas) {
         val now = android.os.SystemClock.uptimeMillis()
         val dt = if (lastMs == 0L) 0f else ((now - lastMs) / 1000f).coerceIn(0f, 0.1f)
@@ -471,7 +473,8 @@ class Layout4View(ctx: Context) : View(ctx) {
         onBend?.invoke(st.bend)
         Layout4Art.drawPart(c, width.toFloat(), height.toFloat(), st, Layout4Art.M_ROAD)
         // about 30 pictures a second, like the other layouts' road (every screen frame, with all the other objects redrawn too, cost a lot of power)
-        if (anim) postInvalidateDelayed(30) else lastMs = 0L
+        removeCallbacks(frame)
+        if (anim) postDelayed(frame, 30) else lastMs = 0L
     }
 }
 

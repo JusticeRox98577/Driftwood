@@ -29,7 +29,8 @@ import java.util.concurrent.Executors
 
 /**
  * On the ICC: finds the AI boxes running Nova Link on the same Wi-Fi (or takes the address given as "host"), lets the
- * owner pick one (the one picked is connected by itself next time, while it has the same name and address), shows its
+ * owner pick one (the one picked is connected by itself next time, while it has the same name and address, until the
+ * owner taps "Choose another box"), shows its
  * screen full size with this unit's hardware decoder, and sends taps and swipes back. The car's own driving
  * lock covers this screen while driving, as it does every app but Nova's home screen.
  */
@@ -58,14 +59,17 @@ class BoxViewActivity : Activity() {
             setTextColor(Color.WHITE); textSize = 20f; gravity = Gravity.CENTER; setPadding(40, 40, 40, 40)
             text = LOOKING
         }
-        val close = Button(this).apply { text = "Close"; setOnClickListener { finish() } }
+        val top = LinearLayout(this).apply {
+            addView(Button(context).apply { text = "Choose another box"; setOnClickListener { chooseAgain() } })
+            addView(Button(context).apply { text = "Close"; setOnClickListener { finish() } })
+        }
         choices = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 40, 40, 80) }
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(surface, FrameLayout.LayoutParams(1, 1))
             addView(label, FrameLayout.LayoutParams(-1, -1))
             addView(choices, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-            addView(close, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+            addView(top, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
         }
         setContentView(root)
         surface.setOnTouchListener { _, e -> touch(e); true }
@@ -134,6 +138,16 @@ class BoxViewActivity : Activity() {
         stopDiscovery()
         choices.removeAllViews()
         connect(f)
+    }
+
+    /** The wrong box was tapped, or there are two: this one is let go and forgotten, and the list starts again. */
+    private fun chooseAgain() {
+        session?.end(); session = null
+        prefs().edit().remove("linkBoxName").remove("linkBoxHost").apply()
+        stopDiscovery()
+        found.clear(); choices.removeAllViews()
+        label.visibility = View.VISIBLE; label.text = LOOKING
+        discover()
     }
 
     private fun stopDiscovery() { discovery?.let { l -> runCatching { nsd?.stopServiceDiscovery(l) } }; discovery = null }

@@ -25,8 +25,8 @@ import java.security.MessageDigest
 /**
  * Pure parts of Nova's natural voice (POST /copilot/tts on the Ocean Live API; unit-tested in CloudTtsTest). No android.*.
  *
- * With "Natural voice (online)" on (Settings, Voice; default on) and the car signed in to Ocean Live (the copilot's
- * sign-in), a reply Nova is about to say is sent as text to Ocean Live's server, which speaks it with Cloudflare Workers
+ * With "Natural voice (online)" on (Settings, Voice; default on) and the copilot on and signed in to Ocean Live
+ * ([CloudVoice.wanted]), a reply Nova is about to say is sent as text to Ocean Live's server, which speaks it with Cloudflare Workers
  * AI and sends an MP3 back (the text is not stored there; short replies are cached as audio under a hash). Nova keeps
  * the clips on disk ([evict]: 200 clips, 20 MB, least recently used out), so "Okay." and "Opening Media." are spoken at
  * once the next time. A long reply (a copilot answer) is split into sentences ([parts]): the first is spoken as soon
@@ -286,9 +286,15 @@ object CloudVoice {
 
     private val cacheLock = Any()
 
-    /** Deletes the clips kept on the car (signed out, or the natural voice switched off). One still being fetched is not kept either ([fetch]). */
+    /** Deletes the clips kept on the car (signed out, or the copilot or the natural voice switched off). One still being fetched is not kept either ([fetch]). */
     fun clearCache(c: Context) = synchronized(cacheLock) {
         runCatching { File(c.cacheDir, "tts").listFiles().orEmpty().forEach { it.delete() } }
+        Unit
+    }
+
+    /** At start-up: clips not played for [CloudTts.MAX_AGE_MS] go, also when no new one is ever fetched again. Blocking. */
+    fun trimOld(c: Context) = synchronized(cacheLock) {
+        runCatching { trim(File(c.cacheDir, "tts")) }
         Unit
     }
 
@@ -314,7 +320,7 @@ object CloudVoice {
         return runCatching {
             synchronized(cacheLock) {
                 // Signed out or switched off while it was on its way: nothing is kept (clearCache has run).
-                if (!enabled(c) || org.oceanlive.nova.copilot.Copilot.token(c) != token) return false
+                if (!enabled(c) || !org.oceanlive.nova.copilot.Copilot.ready(c) || org.oceanlive.nova.copilot.Copilot.token(c) != token) return false
                 val tmp = File(file.parentFile, file.name + ".part")
                 tmp.writeBytes(out.bytes)
                 if (!tmp.renameTo(file)) { tmp.delete(); error("rename") }

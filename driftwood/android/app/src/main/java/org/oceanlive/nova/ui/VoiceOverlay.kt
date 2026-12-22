@@ -156,9 +156,9 @@ object VoiceUiText {
         "and steps aside for calls, CarPlay and other apps using the microphone. Listening for the phrase sends nothing " +
         "anywhere. What you say after it is handled like a tap on the mic: with the copilot on, a question may be sent to Ocean Live."
 
-    /** The line under "Natural voice (online)": it needs the Ocean Live sign-in (Settings, Copilot). */
-    fun naturalVoiceSub(signedIn: Boolean) = if (signedIn) "Replies spoken by a natural voice from Ocean Live's server."
-        else "Needs the Ocean Live sign-in (Settings, Copilot). Until then Driftwood uses its offline voice."
+    /** The line under "Natural voice (online)": it needs the copilot, switched on and signed in (Settings, Copilot). */
+    fun naturalVoiceSub(copilotReady: Boolean) = if (copilotReady) "Replies spoken by a natural voice from Ocean Live's server."
+        else "Needs the copilot switched on and signed in (Settings, Copilot). Until then Driftwood uses its offline voice."
 
     /** What "Hey Nova" is doing, under its switch. */
     fun wakeStatus(voiceOn: Boolean, modelReady: Boolean, armed: Boolean) = when {

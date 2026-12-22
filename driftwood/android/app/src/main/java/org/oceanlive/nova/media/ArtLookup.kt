@@ -118,6 +118,7 @@ object ArtLookup {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 8000; c.readTimeout = 10000
+            c.setRequestProperty("User-Agent", "Nova (oceanlive.org)")      // Android's own names the head unit's model and build
             if (c.responseCode != 200) throw java.io.IOException("HTTP ${c.responseCode}")
             return org.oceanlive.nova.bb.readCapped(c.inputStream, MAX_ANSWER)
         } finally { c.disconnect() }

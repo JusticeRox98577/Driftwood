@@ -1540,6 +1540,8 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             text = "Speedometer Adjustment"; isAllCaps = false
             setOnClickListener { showSpeedAdjust() }
         }, 8)
+        // Nova port: only where the doors can be read: today the car's own computer gives them for display only, not to this dashboard
+        if (canSnap.doorBits != null || canSnap.anyDoorOpen != null) {
         box.add(CheckBox(this).apply {
             text = "Lower the music while a door or the trunk is open (back to normal 2 s after they close)"; isChecked = prefs().getBoolean("duckDoors", true)
             setOnCheckedChangeListener { _, on -> prefs().edit().putBoolean("duckDoors", on).apply() }
@@ -1560,6 +1562,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
             text = "Warning: turn this on in only one app at a time. If another app (for example Coastplay) also lowers the music when a door opens and has it on at the same time, the two will fight over the volume."
             textSize = 12f; setTextColor(Color.parseColor("#FFB74D"))
         }, 4)
+        }
         box.add(TextView(this).apply { text = "CLIMATE OPTIONS"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6AA8FF")) }, 30)
         // Nova port: the climate-control (CAN transmit) option is removed; Nova never sends anything to the car
         box.add(TextView(this).apply { text = "The Climate screen shows the car's climate state only. Its controls are not available in Driftwood: Driftwood never sends anything to the car."; textSize = 13f; setTextColor(Color.parseColor("#FFB74D")) }, 4)

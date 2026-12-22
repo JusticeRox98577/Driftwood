@@ -349,9 +349,10 @@ object VoiceCommands {
         "place to charge", "somewhere to charge", "charging spot", "ev station", "fast charge", "fast charging", "dc charging",
         "rapid charging", "public charging",
     )
-    /** Looking for a place to charge: not a question about the battery, although "charge" is in it. */
-    private val NEED_CHARGE = arrayOf("where can i charge", "where do i charge", "where to charge", "i need to charge", "i need a charge",
-        "need charging", "find charging")
+    /** Asking for a place to charge: not a question about the battery, although "charge" is in it. */
+    private val WHERE_TO_CHARGE = arrayOf("where can i charge", "where do i charge", "where to charge", "find charging")
+    /** The same, or saying that it is time to. As a question ("do I need to charge") these are about the battery. */
+    private val NEED_CHARGE = arrayOf(*WHERE_TO_CHARGE, "i need to charge", "i need a charge", "need charging")
     private val FAST_WORDS = arrayOf("fast", "dc", "rapid", "quick", "supercharger", "superchargers", "high", "hpc", "ccs", "fastest", "quickest")
     private val STRONG_NAV = arrayOf("navigate", "directions", "direction", "route", "drive", "guide", "steer", "head")
     private val WEAK_NAV = arrayOf("take me to", "bring me to", "get me to", "go to", "lead me to", "how do i get to", "head to", "drive me to", "way to")
@@ -434,7 +435,7 @@ object VoiceCommands {
         if (t.exactly("lower", "softer", "volume", "quieter please")) return VoiceIntent.Media(MediaAction.VOLUME_DOWN)
 
         // --- status questions (before car controls: "what is the outside temperature" isn't setting anything)
-        val placeToCharge = t.phrase(*NEED_CHARGE) || t.phrase(*CHARGER_PHRASES)
+        val placeToCharge = t.phrase(*WHERE_TO_CHARGE) || t.phrase(*CHARGER_PHRASES)
         statusOf(t)?.takeUnless { it == StatusKind.BATTERY && placeToCharge }?.let { return VoiceIntent.Status(it) }
 
         // --- car and climate controls (not offered by voice in v1)

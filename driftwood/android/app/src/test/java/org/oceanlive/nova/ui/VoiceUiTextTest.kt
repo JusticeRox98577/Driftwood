@@ -78,7 +78,7 @@ class VoiceUiTextTest {
         assertEquals(VoiceUiText.PRIVACY_SPOKEN, VoiceUiText.privacy(false, naturalVoice = true))
         assertTrue(VoiceUiText.privacy(true, naturalVoice = true).contains("copilot"))
         assertTrue(VoiceUiText.wakeStatus(voiceOn = true, modelReady = true, armed = true).contains("Hey Nova"))
-        assertTrue(VoiceUiText.naturalVoiceSub(false).contains("sign-in"))
+        assertTrue(VoiceUiText.naturalVoiceSub(false).contains("copilot switched on and signed in"))
         assertTrue(VoiceUiText.replyMs("You can reach the Electrify America at Plaza in about 12 minutes; it has a cafe.", copilot = true) >=
             VoiceUiText.replyMs("You can reach the Electrify America at Plaza in about 12 minutes; it has a cafe."))
     }

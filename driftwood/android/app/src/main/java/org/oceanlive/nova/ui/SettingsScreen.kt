@@ -436,7 +436,12 @@ fun SettingsScreen() {
                 Text("Developer options", fontSize = 20.sp)
                 Text("ADB tools, car checks, tests and uploads.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
-            NovaSwitch(checked = dev, onCheckedChange = { dev = it; devPrefs.edit().putBoolean("devMode", it).apply() })
+            NovaSwitch(checked = dev, onCheckedChange = {
+                dev = it; devPrefs.edit().putBoolean("devMode", it).apply()
+                // the dashcam records only while this is on (DashcamSettings.enabled): it follows at once, not after a restart
+                if (it) org.oceanlive.nova.dashcam.DashcamService.startIfEnabled(context)
+                else org.oceanlive.nova.dashcam.DashcamService.send(context, org.oceanlive.nova.dashcam.DashcamService.ACTION_STOP)
+            })
         }
         }
 
@@ -445,7 +450,7 @@ fun SettingsScreen() {
         // camera system (reverse and 360 views), so it stays off for everyone else (dashcam/DashcamService.kt).
         if (icc && dev) Group("Dashcam (test)") {
             DashcamPanel()
-        }
+        } else if (icc) DashcamLeftover()
 
         if (icc && dev) Group("Developer tools") {
             Text("ADB tools, car checks, tests and uploads.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
