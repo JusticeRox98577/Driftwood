@@ -10,9 +10,10 @@
 #
 #   scripts/start.sh [--tz Europe/Amsterdam] [--no-boot] [--adb-tcp] [--wipe] [--headless] [--apk path/to/driftwood.apk]
 #
-# --no-boot: the emulator is already running (just set it up; ANDROID_SERIAL picks one of several). --apk: also install that APK (for example a debug build
-# of Driftwood). Overlay displays (Settings > Developer options > Simulate secondary displays) are what API 27 has;
-# they show as floating windows on top of the main screen.
+# When icc-sim is already running it is set up again as it is. --no-boot: never start one (just set up the running one;
+# ANDROID_SERIAL picks one of several). --apk: also install that APK (for example a debug build of Driftwood).
+# Overlay displays (Settings > Developer options > Simulate secondary displays) are what API 27 has; they show as
+# floating windows on top of the main screen.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -33,7 +34,7 @@ while [ $# -gt 0 ]; do
     --wipe) WIPE=1 ;;
     --headless) HEADLESS=1 ;;
     --apk) [ $# -ge 2 ] || { echo "--apk needs a file" >&2; exit 2; }; EXTRA_APK="$2"; shift ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -52,6 +53,7 @@ EMULATOR="$SDK/emulator/emulator"; [ -x "$EMULATOR" ] || EMULATOR="$(command -v 
 # Prints the end of the emulator's log (when this script started one) and stops.
 LOG=""
 EMU_PID=""
+SERIAL=""
 give_up() {
   echo "$1" >&2
   if [ -n "$LOG" ] && [ -s "$LOG" ]; then echo "The end of $LOG:" >&2; tail -n 15 "$LOG" >&2; fi
@@ -60,6 +62,15 @@ give_up() {
 # Stops when the emulator this script started has gone away (for example: no such AVD, no KVM, already running)
 check_emulator() { [ -z "$EMU_PID" ] || kill -0 "$EMU_PID" 2>/dev/null || give_up "The emulator stopped."; }
 
+if [ "$BOOT" = 1 ]; then
+  # the same AVD can't run twice: use the one that is open
+  SERIAL="$(find_icc_sim)"
+  if [ -n "$SERIAL" ]; then
+    [ "$WIPE" = 0 ] || { echo "$NAME is already running: close it first, then run this with --wipe again." >&2; exit 1; }
+    echo "$NAME is already running: using it."
+    BOOT=0
+  fi
+fi
 if [ "$BOOT" = 1 ]; then
   [ -n "$EMULATOR" ] || { echo "emulator not found (sdkmanager --install emulator)" >&2; exit 1; }
   # a console port of its own, so its serial is known (another emulator may be running)
@@ -81,7 +92,7 @@ fi
 
 # Every adb call names the emulator (-s), so a phone, or the extra 127.0.0.1:19250 entry left by --adb-tcp,
 # doesn't make adb fail with "more than one device", and a phone is never changed.
-[ "$BOOT" = 1 ] || pick_running_emulator || exit 1
+[ -n "$SERIAL" ] || pick_running_emulator || exit 1
 echo "Device: $SERIAL"
 ADB=("$ADB_BIN" -s "$SERIAL")
 echo "Waiting for the emulator to finish starting (5 minutes at most)..."

@@ -25,11 +25,17 @@
   {"find": "Climate strip: Driftwood's strip and its swap button.", "with": "Climate strip: Driftwood's own strip on the climate display."},
   {"find": "on it again (how).", "with": "on it again (see oceanlive.org/driftwood-shell)."},
   {"find": "Something wrong? Use the Driftwood report form.", "with": "Something wrong? Use the Driftwood report form at oceanlive.org/driftwood/report."},
-  {"find": "with the Driftwood report form: reports go", "with": "with the Driftwood report form at oceanlive.org/driftwood/report: reports go"}
+  {"find": "email me the ID at justice@oceanlive.org. Or tell us about a problem or idea with the Driftwood report form: reports go", "with": "send the ID with the report form at oceanlive.org/driftwood/report. Use the same form for any problem or idea: reports go"},
+  {"find": "or email me (justice@oceanlive.org).", "with": "or ask for one with the report form at oceanlive.org/driftwood/report."},
+  {"find": "(email me (justice@oceanlive.org) for it; see Privacy)", "with": "(ask for it with the report form at oceanlive.org/driftwood/report; see Privacy)"},
+  {"find": "Tiles for A/C, front defrost, rear defrost, link driver and passenger, passenger unlink and mute. Tapping a tile presses that button on the strip below the screen. They are buttons, not switches: Driftwood can't read the climate state, so Fisker's strip shows the result.", "with": "Both temperatures and the fan with − and +, A/C, AUTO, recirculation, MAX A/C, front and rear defrost, wheel and seat heating, and where the air goes. The controls show what the car reports."},
+  {"find": "Temperature: the temperature here and the one pinned in the dock are the same. On the centre screen alone, Driftwood only saves the value you set (\"Saved\"); the car's own buttons set the cabin temperature until the car has Driftwood Harbor. Fan speed stays on the car's buttons too.", "with": "It needs the car's climate bridge; without it the page says so, and you use the car's own buttons. The temperatures and the fan are also on Driftwood's climate strip. The − and + on the Climate card in Car → Status only save a value (\"Saved\"): they don't change the car."},
+  {"find": "Not with Driftwood on the centre screen alone. The temperature in the dock and in Car → Climate is saved, but the car's own buttons set it until your car has Driftwood Harbor, Ocean Live's Driftwood hardware. Fan speed stays on the car's buttons too.", "with": "Yes, when the car's climate bridge is available: on Driftwood's climate strip (the climate display) and in Car → Climate. Without it, use the car's own buttons."}
  ],
 
  "dropLines": [
-  "Update while driving (off)"
+  "Update while driving (off)",
+  "The cabin temperature is pinned at the bottom of the dock"
  ],
 
  "addSections": [

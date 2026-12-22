@@ -410,7 +410,8 @@ Live's map server at hardware.oceanlive.org. It looks up places, the route, the 
 chargers with the services listed under [Driftwood, maps](#driftwood-the-car-screen-launcher), and
 rounds positions the same way before it passes them on; they never learn who asks. When you search
 for a place, the other end of the trip goes along (rounded to about 11 m), so nearby places come
-first.
+first. A search for a business name can also be looked up by Claude (Anthropic) with web search,
+with the position rounded to about 1 km and the name of the town or region.
 
 **When you send a trip.** The server keeps its name, the start, destination and stops (their names
 and exact positions), the charge you start with and want to keep, the distance and time, and
@@ -525,20 +526,25 @@ for you are those of [trips you send from your phone](#plan-a-trip-only-if-you-u
 **When the car asks those services itself.** If you're not signed in, or Ocean Live's map server
 can't be reached, Driftwood asks public services directly: Nominatim for places, the FOSSGIS
 Valhalla server (valhalla1.openstreetmap.de) or the OSRM demo server (router.project-osrm.org) for
-routes, Open-Meteo for elevation, and the Overpass servers overpass-api.de and overpass.kumi.systems
-for chargers along the route. Some things are always asked directly, also when you're signed in: the
-chargers around the car (from the same Overpass servers), the weather along a planned route
-(Open-Meteo, first) and, if you enter your own key, charger details from Open Charge Map. These
-services then see the car's IP address. The start of a route is rounded to about 100 m, the
-destination is sent exactly, positions for weather and chargers nearby are rounded to about 1 km,
-and points along a route to between 11 m and 100 m.
+routes, Open-Meteo for elevation, and the Overpass servers overpass-api.de and
+overpass.kumi.systems for chargers along the route. Some things are always asked directly, also
+when you're signed in: the chargers around the car, and the chargers near a destination and the
+places near chargers that you ask the copilot about (from the same Overpass servers), the weather
+along a planned route (Open-Meteo, first) and, if you enter your own key, charger details from
+Open Charge Map. These services then see the car's IP address. The start of a route is rounded to
+about 100 m, the destination is sent exactly, positions for weather and chargers nearby are
+rounded to about 1 km, and points along a route to between 11 m and 100 m.
+
+**Downloads from other sites.** Some downloads come straight from their makers, who then see the
+car's IP address: the offline speech model (alphacephei.com), apps from the Store (F-Droid) and
+CoastPlay when its build comes from its maintainer's own site (fiskercharm.com).
 
 **The map itself** comes from Ocean Live's server, or from OpenFreeMap (tiles.openfreemap.org)
 where Ocean Live has no map or its server can't be reached. Whoever sends it sees the car's IP
 address and which area is shown.
 
 **Business searches.** A search for a business name can also be looked up by Claude (Anthropic)
-with web search, with the position rounded to about 1 km.
+with web search, with the position rounded to about 1 km and the name of the town or region.
 
 **Lyrics and cover art.** Karaoke lyrics come from LRCLIB, a free online lyrics library, and when a
 song that is playing has no cover, Driftwood looks for one with Apple's iTunes Search. Both get the
@@ -546,10 +552,12 @@ song's title and artist, and see the car's IP address. Internet radio in the Bat
 from radio-browser.info, a free station directory, which gets what you search for; the station you
 play then sees the car's IP address too.
 
-**Voice copilot (only if you turn it on and sign in).** When you ask the copilot something, the
-recording of what you said is sent to Ocean Live's server and turned into text there (on
-Cloudflare); the recording is not kept. The text goes to Claude, made by Anthropic, as described
-in ["Any questions?"](#any-questions-only-when-you-use-it), with your units, the local time, your
+**Voice copilot (only if you turn it on and sign in).** When you ask the copilot something, or say
+a command the car doesn't recognise clearly, the recording of what you said is sent to Ocean
+Live's server and turned into text there (on Cloudflare); the recording is not kept. Commands the
+car recognises clearly stay on the car. Unless the text turns out to be a command, it goes to
+Claude, made by Anthropic, as described in
+["Any questions?"](#any-questions-only-when-you-use-it), with your units, the local time, your
 language and whether you're driving. The reply can be turned into speech on Cloudflare.
 
 To answer, Claude can ask the car for more, and Driftwood then sends it through Ocean Live's
@@ -595,21 +603,23 @@ a link or looks for files.
 
 **Drive check reports (only if you send one).** If you tap Send report in Drive check, Driftwood
 sends a technical report to hardware.oceanlive.org, where only the developer can read it: the
-Driftwood and Android versions, the state of the settings Driftwood needs to work while driving, and
-up to the last 120 lines of its own log with the time of each. Those lines name the apps and screens
-that were opened (by their package names), and can hold the gear, the speed, and what Driftwood did
-for charging, tires, climate, lights and seats. There is no VIN, position or account in it. How long
-it is kept is described below.
+Driftwood and Android versions, the state of the settings Driftwood needs to work while driving,
+and up to the last 120 lines of its own log with the time of each. Those lines name the apps and
+screens that were opened (by their package names), and can hold the gear, the speed, what
+Driftwood did for charging, tires, climate, lights and seats, the name of a driver profile that
+was applied and which key fob the car reported. There is no VIN, position or account in it. How
+long it is kept is described below.
 
-**Other diagnostic reports (only if you start one).** Driftwood's Settings have tests for finding a
-problem: the car probe, checks of the network, display, media and performance, a survey of the
-values the car's modules answer over the OBD adapter, crash and car control logs and, with Developer
-options on, commands you run yourself. A report can hold the head unit's software, settings and
-system properties, the names of installed apps, log lines and the car's readings. The survey leaves
-out the VIN and serial numbers; most others aren't checked for them, so one could be in a log line.
-Most reports are sent only when you tap their send or upload button; the car probe, and any button
-that says it uploads, sends its report as soon as it is done. They go to hardware.oceanlive.org too,
-where only the developer can read them.
+**Other diagnostic reports (only if you start one).** Driftwood's Settings have tests for finding
+a problem: the car probe, checks of the network, display, media and performance, a survey of the
+values the car's modules answer over the OBD adapter, crash and car control logs and, with
+Developer options on, commands you run yourself. A report can hold the head unit's software,
+settings and system properties, the names of installed apps, log lines and the car's readings. The
+survey leaves out the VIN and serial numbers; most others aren't checked for them, so one could be
+in a log line. Most reports are sent only when you tap their send or upload button; the car probe,
+the network check (this screen's network addresses and the computer's address you typed) and any
+button that says it uploads send their report as soon as it is done. They go to
+hardware.oceanlive.org too, where only the developer can read them.
 
 **Remote diagnostics (only if you switch it on, on a car the developer approved).** While it is on,
 the car asks hardware.oceanlive.org for commands, runs them with the car's own maintenance access
@@ -617,9 +627,9 @@ the car asks hardware.oceanlive.org for commands, runs them with the car's own m
 such as logs, settings and the names of apps. Only the developer can send the commands and read the
 answers. Switch it off in Driftwood's Settings, Developer options, at any time.
 
-All of these reports and answers, Drive check too, are kept until the developer deletes them; there
-is no automatic end date yet. To have one deleted, email justice@oceanlive.org with the ID shown
-after it was sent.
+All of these reports and answers, Drive check too, are kept until the developer deletes them;
+there is no automatic end date yet. To have one deleted, email justice@oceanlive.org with the ID
+shown after it was sent, or the day and time you sent it.
 
 Who processes it: **Cloudflare** runs Ocean Live's servers and stores what is kept there; the map,
 weather, charger, lyrics and cover services named above receive what is described there;
@@ -778,9 +788,9 @@ Both are kept in the same Cloudflare D1 database as the beta sign-up, which only
 read. They are used only to ship your order or to arrange and do the upgrade, and to email you
 about it; never sold or shared, and never used for anything else. The emails are delivered by
 **Resend**, with a copy in the developer's mailbox on the Ocean Live mail server, and the
-developer gets each request by email too. To limit abuse, the server counts upgrade requests per
-network for an hour and confirmation emails per address for a day, stored only as hashes. The
-pages set no cookies.
+developer gets each request by email too. To limit abuse, the server counts checkouts, order
+lookups and upgrade requests per network for an hour and confirmation emails per address for a
+day, stored only as hashes. The pages set no cookies.
 
 How long: orders are kept for as long as the law requires for business records. An upgrade request
 is kept until the upgrade is done or cancelled and no longer needed to help you with it; there is

@@ -17,7 +17,9 @@ mask() {
     s/^(\S*(?:android_id|bluetooth_name|bluetooth_address|device_name|owner_info|serial|vin|account|email|phone|token|secret|password|ssid)\S*=).*/$1<removed>/i;
     s/^(Serial\s*: ).*/$1<removed>/;  s/(serialno=)\S+/$1<removed>/gi;
     s/^\S+(\s+(?:device|recovery)\s.*transport_id:)/<serial>$1/;
-    s/(SSID[:=]\s*)(?:"[^"]*"|[^,;\s]+)/$1<removed>/g;
+    s/(SSID\s*[:=]?\s*)(?:"[^"]*"|\x27.*\x27)/$1<removed>/gi;
+    s/(SSID\s*[:=](?>\s*))(?!<removed>)(?:[^\r\n]+?(?=, BSSID)|[^,;\r\n]+)/$1<removed>/gi;
+    s/(extra: )"[^"]*"/$1<removed>/gi;  s/"[^"]*"(?=-?(?:WPA|WEP|SAE|NONE))/<removed>/g;
     s/(?<![A-Za-z0-9])[A-HJ-NPR-Z0-9]{17}(?![A-Za-z0-9])/<17 characters>/g;
     s/(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:])/<mac>/g;  s/(inet6 )\S+/$1<removed>/g;
     s/-?\d{1,3}\.\d{4,}(\s*,\s*|\s+)-?\d{1,3}\.\d{4,}/<coordinates>/g;  s/((?:lat|lon|lng)(?:itude|gitude)?["=: ]{1,4})-?\d+\.\d+/$1<removed>/gi;

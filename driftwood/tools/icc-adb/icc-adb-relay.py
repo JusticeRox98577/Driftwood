@@ -24,6 +24,7 @@ import time
 
 ADB_PORT = 15555
 WAIT_S = 30
+HOLD = 20       # refused connections kept open at once, see car_listener
 cars: "list[socket.socket]" = []        # the car's waiting connections, oldest first
 ready = threading.Condition()
 
@@ -96,10 +97,16 @@ def take_car(timeout):
 
 def car_listener(srv, car, port):
     refused = set()
+    held = []       # refused connections, oldest first
     while True:
         c, (ip, _) = srv.accept()
         if ip != car:
-            c.close()
+            # Kept open, never read and never joined to adb: Nova connects again the moment a connection closes, so
+            # closing at once would keep a car that isn't let in yet connecting thousands of times a second.
+            keepalive(c)
+            held.append(c)
+            if len(held) > HOLD:
+                close(held.pop(0))
             if ip not in refused and len(refused) < 50:
                 refused.add(ip)
                 print(f"refused a connection from {ip}. If that is your car, start this again with: {port} {ip}")

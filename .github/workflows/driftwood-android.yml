@@ -1,6 +1,6 @@
 name: Driftwood app (car)
 
-# The last two paths outside driftwood/android are files its tests read (CopilotTest, RoadPropsTest).
+# The last two paths outside driftwood/android are files its tests read (CopilotToolsTest, RoadPropsTest).
 on:
   push:
     branches: [main]

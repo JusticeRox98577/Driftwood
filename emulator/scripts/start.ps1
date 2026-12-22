@@ -3,7 +3,8 @@
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\start.ps1 [-Tz UTC] [-NoBoot] [-Wipe] [-Apk path\to\app.apk]
 #
-# -NoBoot: the emulator is already running (just set it up; $env:ANDROID_SERIAL picks one of several).
+# When icc-sim is already running it is set up again as it is. -NoBoot: never start one (just set up the running one;
+# $env:ANDROID_SERIAL picks one of several).
 param(
     [string]$Tz = "UTC",
     [switch]$NoBoot,
@@ -20,6 +21,7 @@ if (-not $Sdk) { $Sdk = Join-Path $env:LOCALAPPDATA "Android\Sdk" }
 $AdbExe = Join-Path $Sdk "platform-tools\adb.exe"
 $Emulator = Join-Path $Sdk "emulator\emulator.exe"
 if (-not (Test-Path $AdbExe)) { throw "adb not found under $Sdk" }
+$env:ANDROID_HOME = $Sdk        # Gradle needs it below
 
 # Every adb call names the emulator (-s), so a phone that is plugged in too is never changed.
 $Serial = ""
@@ -41,15 +43,27 @@ function Get-Emulators {
     & $AdbExe devices | ForEach-Object { if ($_ -match '^(emulator-\d+|127\.0\.0\.1:19250)\s+device\b') { $Matches[1] } }
 }
 
+# The running "icc-sim" emulator's serials (127.0.0.1:19250 is that one too: start.sh --adb-tcp makes it).
+function Get-IccSim {
+    Get-Emulators | Where-Object { $_ -eq "127.0.0.1:19250" -or (Read-Adb $_ @("emu", "avd", "name")) -eq $Name }
+}
+
 $Proc = $null
-if ($NoBoot) {
+$open = @()
+if (-not $NoBoot) { $open = @(Get-IccSim) }
+if ($open.Count -gt 0) {
+    # the same AVD can't run twice: use the one that is open
+    if ($Wipe) { throw "$Name is already running: close it first, then run this with -Wipe again." }
+    Write-Host "$Name is already running: using it."
+    $Serial = $open[0]
+} elseif ($NoBoot) {
     if ($env:ANDROID_SERIAL) {
         $Serial = $env:ANDROID_SERIAL
         $qemu = (Read-Adb $Serial @("shell", "getprop", "ro.kernel.qemu")) + (Read-Adb $Serial @("shell", "getprop", "ro.boot.qemu"))
         if ($qemu -notmatch "1") { throw "ANDROID_SERIAL=$Serial is not a running emulator: nothing done." }
     } else {
         $running = @(Get-Emulators)
-        $ours = @($running | Where-Object { (Read-Adb $_ @("emu", "avd", "name")) -eq $Name })
+        $ours = @(Get-IccSim)
         if ($ours.Count -gt 0) { $Serial = $ours[0] }
         elseif ($running.Count -eq 1) { $Serial = $running[0] }
         else { throw "No running $Name emulator found (or several others): start it, or set ANDROID_SERIAL to one from ""adb devices""." }

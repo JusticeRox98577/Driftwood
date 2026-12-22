@@ -178,10 +178,11 @@ echo "APKs copied: $COUNT (list: local/meta/apks.txt)"
 # ---- the property list ----
 if [ -n "$PROPS" ]; then
   [ "$PROPS" -ef "$OUT/props/catalog.json" ] || rm -f "$OUT/props/catalog.json"       # an older list's, in case this one can't be made into a catalog
-  cp "$PROPS" "$OUT/props/"
+  # (-ef: the list may already be the one in local/props, and cp fails on copying a file onto itself)
+  [ "$PROPS" -ef "$OUT/props/$(basename "$PROPS")" ] || cp "$PROPS" "$OUT/props/"
   case "$PROPS" in
     *.json)
-      cp "$PROPS" "$OUT/props/catalog.json" ;;
+      [ "$PROPS" -ef "$OUT/props/catalog.json" ] || cp "$PROPS" "$OUT/props/catalog.json" ;;
     *.csv)
       if head -1 "$PROPS" | grep -q 'id_decimal'; then
         python3 -I "$KIT/tools/gen_catalog.py" --csv "$PROPS" --allow-missing --out "$OUT/props/catalog.json"

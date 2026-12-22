@@ -51,12 +51,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # This run builds the commit it was started on, also when it waited in the queue or is re-run later, and main's
+          # newest test run says nothing about an older commit. So only main as it is now.
+          HEAD=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$HEAD" != "$GITHUB_SHA" ]; then
+            echo "::error::Nothing published: main has moved on since this run was started. Start a new run (Run workflow) instead of re-running this one."; exit 1
+          fi
           # The newest test run on main (it runs for every push that changes the app).
           RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/driftwood-android.yml/runs?branch=main&event=push&per_page=1" \
             --jq '.workflow_runs[0] | "\(.status) \(.conclusion) \(.html_url)"')
           case "$RUN" in
             "completed success "*) echo "Tests passed: ${RUN##* }" ;;
-            *) echo "::error::Nothing published: main's newest \"Driftwood app (car)\" run hasn't passed (${RUN:-none found}). Wait for it or fix it, or run this again with \"Publish even if main's tests haven't passed\"."; exit 1 ;;
+            *) echo "::error::Nothing published: main's newest \"Driftwood app (car)\" run hasn't passed (${RUN:-none found}). Wait for it or fix it, then start a new run (Run workflow; don't re-run this one), or start one with \"Publish even if main's tests haven't passed\"."; exit 1 ;;
           esac
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

@@ -32,6 +32,7 @@ class BridgeServerTest {
     @Test fun anIdleConnectionClosesAndDoesNotBlockOthers() {
         val idle = (1..6).map { connect() }
         connect().use { s ->
+            s.soTimeout = 1000      // less than an idle connection's time, so waiting for one of those to end fails here
             s.getOutputStream().write("GETI 5\n".toByteArray())
             assertEquals("OK GETI 5", s.getInputStream().bufferedReader().readLine())
         }

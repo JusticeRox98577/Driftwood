@@ -31,8 +31,8 @@ collect a read-only snapshot of the system. **The scripts only read; they change
 
 ## Before you send it
 The scripts take serial numbers, the VIN, MAC addresses, network names, email addresses and coordinates out of the text
-files. They can't know everything the car's log holds, so look through the folder yourself, `16-logcat.txt` and the
-screenshot `18-screen.png` above all, and delete what you don't want to share. Then zip it and send it **privately**,
+files. They can't know everything the car's log holds (a Wi-Fi or Bluetooth name can still be in it), so look through the
+folder yourself, `16-logcat.txt` and the screenshot `18-screen.png` above all, and delete what you don't want to share. Then zip it and send it **privately**,
 to the person who asked for it. Never attach it to a public issue or post it in a group.
 
 ## Don't (yet)

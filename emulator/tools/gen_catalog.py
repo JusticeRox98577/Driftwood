@@ -166,7 +166,7 @@ SIM = {
     "seatHeatStatusCodes": [4, 3, 2, 1],
     "seatHeatStatusCodesNote": "guess: request level 0..3 -> status code (4 off, 3 low, 2 mid, 1 high)",
     "gearCodes": {"P": 1, "N": 2, "R": 3, "D": 4},
-    "gearCodesNote": "confirmed in a car (it also has 5 = E and 6 = S, which this simulator doesn't use)",
+    "gearCodesNote": "confirmed in a car (it also has 6 = E and 7 = S, which this simulator doesn't use; 5 is reserved)",
     "windowRequestCodes": {"stop": 0, "down": 1, "up": 2},
     "windowRequestCodesNote": "guess: on the real car these requests are accepted but nothing moves",
     "lockRequestCodes": {"lock": 1, "unlock": 2},

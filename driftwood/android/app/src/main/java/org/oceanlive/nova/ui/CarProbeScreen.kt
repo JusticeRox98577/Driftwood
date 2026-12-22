@@ -142,9 +142,10 @@ fun CarProbeSettings() {
             scope.launch {
                 val r = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.NetCheck.run(target) }
                 net = r
-                withContext(Dispatchers.IO) { CarProbe.upload("Nova Car Probe report (network check)\n" + r) }
+                val sent = withContext(Dispatchers.IO) { CarProbe.upload("Nova Car Probe report (network check)\n" + r) }
+                net = r.trimEnd() + "\n\n" + sent          // the report's ID, to ask for or to have it deleted
             }
-        }, modifier = Modifier.padding(top = 8.dp)) { Text("Run network check") }
+        }, modifier = Modifier.padding(top = 8.dp)) { Text("Run network check (uploads)") }
         if (net.isNotEmpty()) SelectionContainer {
             Text(net, fontFamily = FontFamily.Monospace, fontSize = NovaType.Label, color = NovaColors.Ink, modifier = Modifier.padding(top = 6.dp))
         }

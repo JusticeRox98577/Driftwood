@@ -171,7 +171,10 @@ jobs:
             --target "$GITHUB_SHA" \
             --latest \
             --title "Ocean Live $SHORT (build $BUILD)" \
-            --notes-file "$RUNNER_TEMP/notes.md"
+            --notes-file "$RUNNER_TEMP/notes.md" || {
+            echo "::error::GitHub didn't make the release (see above). If main moved on during the build and this commit changes a workflow file, GitHub refuses to tag it: start a new run from main, or put a release-x.y.z tag on this commit and run it from that tag."
+            exit 1
+          }
 
   # The signed APKs on oceanlive.org: a manual release run updates the public download
   # (/downloads/), a push to main updates the unlisted preview (/downloads/preview/). They are

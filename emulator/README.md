@@ -25,8 +25,8 @@ It is not the car's software and does not contain any of it. See [What is not in
   scripts use `system-images;android-28;default;arm64-v8a` instead: Android 8.1's arm64 image hangs and crashes on
   Apple chips. If Android 9 doesn't boot either, try `scripts/create-avd.sh --force --api 30`. The simulator and the
   bridge behave the same on any of these; only the Android version differs from the car. The `google_apis` image
-  works too (`create-avd.sh --google-apis`), but it doesn't allow `adb root`, which a few setup steps use, and for API 27
-  Google publishes it as 32-bit x86 only, so an app with x86_64 libraries alone won't install on it.
+  works too (`create-avd.sh --google-apis`), but it doesn't allow `adb root`, which a few setup steps use, and for API 27 on
+  Intel and AMD computers it exists only as 32-bit x86, so an app with x86_64 libraries alone won't install on it.
 - Hardware acceleration: KVM on Linux, WHPX on Windows, Hypervisor.framework on Macs (Intel or Apple chip).
 - A JDK 17 to 27 to build the simulator app. Android Studio's bundled JDK is fine, and `scripts/build.sh` finds it.
 - For the scripts: bash 3.2 or later (Linux, macOS, Git Bash or WSL) or PowerShell on Windows; `nc` is handy for talking to
@@ -49,7 +49,8 @@ scripts/start.sh
   bundled one works).
 - `start.sh` boots the emulator, adds the displays, installs and starts the simulator. It builds the app first
   (quick when nothing changed), so the emulator always gets the version in this folder. It stops with a message when
-  the emulator goes away, doesn't finish starting in 5 minutes, or the bridge doesn't answer.
+  the emulator goes away, doesn't finish starting in 5 minutes, or the bridge doesn't answer. Run it again while the
+  emulator is open to update the simulator app in it.
 
 Windows (PowerShell): `scripts\create-avd.ps1`, then `scripts\start.ps1`.
 

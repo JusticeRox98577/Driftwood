@@ -9,16 +9,27 @@ is_emulator() {
   return 1
 }
 
-# find_emulator: prints the serial of the running "icc-sim" emulator, else of the only emulator that is running.
-# (127.0.0.1:19250 is an emulator after start.sh --adb-tcp.) Prints nothing when there is none, or several others.
-find_emulator() {
-  local s name only="" n=0
-  for s in $("$ADB_BIN" devices | awk '$2 == "device" && ($1 ~ /^emulator-/ || $1 == "127.0.0.1:19250") { print $1 }'); do
+running_emulators() {
+  "$ADB_BIN" devices | awk '$2 == "device" && ($1 ~ /^emulator-/ || $1 == "127.0.0.1:19250") { print $1 }'
+}
+
+# find_icc_sim: prints the serial of the running "icc-sim" emulator, or nothing. 127.0.0.1:19250 is that one too:
+# start.sh --adb-tcp makes it, and the emulator's own name can't be asked there.
+find_icc_sim() {
+  local s name
+  for s in $(running_emulators); do
     name="$("$ADB_BIN" -s "$s" emu avd name 2>/dev/null </dev/null | tr -d '\r' | head -1 || true)"
-    if [ "$name" = "$AVD_NAME" ]; then echo "$s"; return 0; fi
-    only="$s"; n=$((n + 1))
+    if [ "$name" = "$AVD_NAME" ] || [ "$s" = "127.0.0.1:19250" ]; then echo "$s"; return 0; fi
   done
-  if [ "$n" = 1 ]; then echo "$only"; fi
+}
+
+# find_emulator: prints the serial of the running "icc-sim" emulator, else of the only emulator that is running.
+# Prints nothing when there is none, or several others.
+find_emulator() {
+  local s
+  s="$(find_icc_sim)"
+  [ -n "$s" ] || s="$(running_emulators)"
+  case "$s" in *[[:space:]]*) ;; *) echo "$s" ;; esac
 }
 
 # pick_running_emulator: sets SERIAL to $ANDROID_SERIAL (it must be an emulator) or to what find_emulator finds

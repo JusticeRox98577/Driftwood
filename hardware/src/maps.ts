@@ -1895,7 +1895,8 @@ async function elevation(env: Env, points: LatLon[], deadline: Deadline, root?: 
     const parts = await Promise.all(
       batches.map(async (b) => {
         const res = await upstream(
-          meteoUrl(env, "/v1/elevation", { latitude: b.map((p) => fix(p.lat, 5)).join(","), longitude: b.map((p) => fix(p.lon, 5)).join(",") }),
+          // 4 decimals (~11 m) are plenty for a 90 m height model
+          meteoUrl(env, "/v1/elevation", { latitude: b.map((p) => fix(p.lat, 4)).join(","), longitude: b.map((p) => fix(p.lon, 4)).join(",") }),
           { timeoutMs: 10_000, deadline },
         );
         if (!res.ok) throw new Error("elevation");

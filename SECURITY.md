@@ -28,9 +28,9 @@ newest release. Play Store and TestFlight installs are not affected.
 ## Reporting a vulnerability
 
 Report it privately through GitHub:
-**[Report a vulnerability](https://github.com/JusticeRox98577/Driftwood/security/advisories/new)**
-(the Security tab, then "Report a vulnerability"). If GitHub doesn't show you that form, email
-justice@oceanlive.org instead.
+**[Report a vulnerability](https://github.com/JusticeRox98577/Fisker-Ocean-Apps/security/advisories/new)**.
+That form is in the phone apps' older repository for now; use it for everything on this page, Driftwood
+too. If GitHub doesn't show you the form, email justice@oceanlive.org instead.
 
 Please don't open a public issue for a security problem.
 

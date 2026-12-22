@@ -357,7 +357,8 @@ object LocalAdb {
                     val first = ByteArray(4096)
                     pc.soTimeout = 0
                     val n = pc.getInputStream().read(first)
-                    if (n <= 0 || !live()) { pc.close(); continue }
+                    // closed there without a word (an older relay that doesn't let this car in): not again at once
+                    if (n <= 0 || !live()) { pc.close(); if (live()) Thread.sleep(wait); continue }
                     var up: Socket? = null
                     val deadline = System.currentTimeMillis() + 15_000
                     while (up == null) {

@@ -28,7 +28,7 @@ import threading
 import time
 
 AUD = b"\x00\x00\x00\x01\x09"
-IDLE_S = 0.004      # ffmpeg writes a frame in one go: this long without more of it, and the frame is complete
+IDLE_S = 0.004      # ffmpeg writes a small frame in one go: this long without more of it, and the frame is complete
 
 
 def frames(w, h, fps, state):
@@ -164,8 +164,9 @@ def serve(conn, a, w, h):
         out, buf, t0 = ff.stdout.fileno(), b"", time.monotonic()
         while state["alive"]:
             # The next frame's delimiter only comes a frame time later: a frame is sent as soon as ffmpeg goes quiet,
-            # or every tap would look one frame slower than it is.
-            if buf and not select.select([out], [], [], IDLE_S)[0]:
+            # or every tap would look one frame slower than it is. Not with --screen: its frames are big enough for ffmpeg
+            # to write them in parts, a busy computer can pause between two of those, and taps aren't timed there.
+            if buf and not a.screen and not select.select([out], [], [], IDLE_S)[0]:
                 send(buf)
                 buf = b""
             d = os.read(out, 65536)
