@@ -97,6 +97,8 @@
     // Smart place search for business names (maps.ts "Place search"): asks the account server (PLACES_API binding,
     // ask-proxy POST /places/resolve, Claude + web search, about 5 to 15 cents each) for the actual businesses near the car.
     // "false" sends every search to Nominatim. MAPS_PLACES_DAILY: smart searches per car per day (cache misses only).
+    // The account server also stops at PLACES_DAILY_CENTS per account per day (ask-proxy/wrangler.toml, 50 cents), which
+    // is about 4 to 10 searches, so that comes first. After it the car gets the plain results, not an error.
     "MAPS_SMART": "true",
     "MAPS_PLACES_DAILY": "60",
     // Trips from the phone (src/trip.ts): plan in the Ocean Live app or on the web page, Driftwood picks it up and

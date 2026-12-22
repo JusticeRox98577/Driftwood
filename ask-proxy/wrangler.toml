@@ -190,7 +190,8 @@ NOVA_PROFILE_DAILY_WRITES = "120"
 PLACES = "true"
 # Smart place searches per account per day (UTC).
 PLACES_DAILY = "60"
-# Claude cost of place searches per account per UTC day, US cents, so one account can't use up everyone's month.
+# Claude cost of place searches per account per UTC day, US cents, so one account can't use up everyone's month. 50 is
+# about 4 to 10 searches, so in practice this limit comes before PLACES_DAILY. After it the car gets plain results.
 PLACES_DAILY_CENTS = "50"
 # Smart place searches per network per day, across accounts.
 PLACES_IP_DAILY = "200"

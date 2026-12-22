@@ -77,8 +77,8 @@ jobs:
         # The build number is Android's versionCode (Wear: 100000 more), and phones and Play only take a higher one than
         # people have: up to 3045 from this workflow in the old repository (3000 + its run number; the count started
         # again at 1 in this one) and 3400 for a build made on a computer (app/build.gradle.kts). So count from 3500.
-        # Never lower this base, and raise it if the workflow ever moves again. ios.yml counts the same way. The
-        # release's name and oceanlive.org's latest.json use the same number.
+        # Never lower this base, and raise it if the workflow ever moves again. (ios.yml has a base of its own, 4000.)
+        # The release's name and oceanlive.org's latest.json use the same number.
         run: |
           BUILD_NUMBER=$((3500 + GITHUB_RUN_NUMBER))
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"

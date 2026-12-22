@@ -324,10 +324,10 @@ header comment has every endpoint and the trip JSON). Same sign-in and `MAPS_ACC
 Owner steps: apply migration `0020_trips.sql` (the deploy command does it). `TRIPS` is `"true"` in `wrangler.jsonc`.
 Google sign-in on the page stays hidden until you add `https://hardware.oceanlive.org` under "Authorized JavaScript
 origins" of the Google Cloud OAuth client the account server uses (its `GOOGLE_WEB_CLIENT_ID`, the "Web application"
-client) and then set `PLAN_GOOGLE` to `"true"` in `wrangler.jsonc`. No new secrets. Deploy the account server
-(`ask-proxy/`) before or with this Worker: the page's sign-in asks it for its web rules (header `X-Ocean-No-Create`:
-no new accounts, 30-day sessions), and an older account server ignores that header. An email with no Ocean Live
-account gets "Make your account in the Ocean Live app first."
+client) and then set `PLAN_GOOGLE` to `"true"` in `wrangler.jsonc`. No new secrets. Deploy this Worker before the
+account server (`ask-proxy/`; see "First deploy"). The page's sign-in asks the account server for its web rules (header
+`X-Ocean-No-Create`: no new accounts, 30-day sessions), which it has known since the first version of this page. An
+email with no Ocean Live account gets "Make your account in the Ocean Live app first."
 
 ## First deploy
 

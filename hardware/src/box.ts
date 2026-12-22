@@ -407,6 +407,7 @@ export async function command(env: Env, b: Record<string, unknown>, now: number)
   const counter = u32(c, 20), issued = u32(c, 24), expires = u32(c, 28), nowS = Math.floor(now / 1000);
   if (expires <= nowS) return json({ error: "The command has expired." }, 400);
   // The car's own rules: it would refuse these after the phone was told "sent", and after they had held up the others.
+  // One case is stricter here: the car also takes a counter up to CMD_STEP above the last one it used.
   // It keeps one counter for all its phones (they count 4 a second), so one from a clock that is ahead would also
   // shut the other phones out.
   if (issued > nowS + CMD_SLACK_S || counter > (nowS + CMD_SLACK_S - CMD_T0) * 4 + CMD_STEP) {
