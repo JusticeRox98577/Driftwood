@@ -14775,6 +14775,34 @@
         }
       }
     },
+    "The car screen shows a check code. Approve there only if it's the same as this one:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Autobildschirm zeigt einen Prüfcode. Bestätige dort nur, wenn er mit diesem übereinstimmt:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La pantalla del coche muestra un código de comprobación. Aprueba allí solo si es igual que este:"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’écran de la voiture affiche un code de contrôle. N’approuvez là-bas que s’il est identique à celui-ci :"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het autoscherm toont een controlecode. Keur daar alleen goed als die gelijk is aan deze:"
+          }
+        }
+      }
+    },
     "Waiting for approval. Once it's approved, the tip goes through on its own.": {
       "localizations": {
         "de": {
@@ -20441,34 +20469,6 @@
         }
       }
     },
-    "Approve it only if the car screen shows %@ after the phone's name. Another code there is another phone.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bestätige nur, wenn der Bildschirm im Auto %@ hinter dem Namen des Handys zeigt. Ein anderer Code dort ist ein anderes Handy."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Acéptalo solo si la pantalla del coche muestra %@ después del nombre del teléfono. Otro código ahí es otro teléfono."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "N’acceptez que si l’écran de la voiture affiche %@ après le nom du téléphone. Un autre code désigne un autre téléphone."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keur alleen goed als het autoscherm %@ achter de naam van de telefoon toont. Een andere code daar is een andere telefoon."
-          }
-        }
-      }
-    },
     "Cancelled. If the car screen still asks about this phone, refuse it.": {
       "localizations": {
         "de": {
@@ -21197,30 +21197,30 @@
         }
       }
     },
-    "Your account was not deleted, because you were no longer signed in. Sign in again, then delete it in Settings.": {
+    "You were already signed out, so your account wasn't deleted just now. If an earlier try got no answer, it may already be gone. Sign in again to check, and delete it in Settings if it's still there.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Konto wurde nicht gelöscht, weil du nicht mehr angemeldet warst. Melde dich erneut an und lösche es dann in den Einstellungen."
+            "value": "Du warst bereits abgemeldet, daher wurde dein Konto gerade nicht gelöscht. Falls ein früherer Versuch keine Antwort bekam, ist es vielleicht schon weg. Melde dich erneut an, um nachzusehen, und lösche es in den Einstellungen, falls es noch da ist."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu cuenta no se eliminó porque ya no tenías la sesión iniciada. Vuelve a iniciar sesión y elimínala en Ajustes."
+            "value": "Ya no tenías la sesión iniciada, así que tu cuenta no se ha eliminado ahora. Si un intento anterior quedó sin respuesta, puede que ya no exista. Vuelve a iniciar sesión para comprobarlo y elimínala en Ajustes si sigue ahí."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Votre compte n’a pas été supprimé, car vous n’étiez plus connecté. Reconnectez-vous, puis supprimez-le dans Réglages."
+            "value": "Vous étiez déjà déconnecté, votre compte n’a donc pas été supprimé à l’instant. Si un essai précédent est resté sans réponse, il a peut-être déjà été supprimé. Reconnectez-vous pour vérifier et supprimez-le dans Réglages s’il existe encore."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Je account is niet verwijderd, omdat je niet meer was ingelogd. Log opnieuw in en verwijder het dan in Instellingen."
+            "value": "Je was al uitgelogd, dus je account is zojuist niet verwijderd. Kreeg een eerdere poging geen antwoord, dan is het misschien al weg. Log opnieuw in om dat te controleren en verwijder het in Instellingen als het er nog is."
           }
         }
       }

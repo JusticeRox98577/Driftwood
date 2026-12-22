@@ -26,8 +26,9 @@ enum PrivateFile {
         case .missing: return []
         case .unreadable: return nil
         case .data(let data):
-            if let list = try? JSONDecoder().decode([T].self, from: data) { return list }
-            return moveAside(url) ? [] : nil
+            guard let list = try? JSONDecoder().decode([T].self, from: data) else { return moveAside(url) ? [] : nil }
+            keepOutOfBackups(url) // a file from an older version isn't marked yet
+            return list
         }
     }
 
@@ -38,6 +39,13 @@ enum PrivateFile {
         guard (try? FileManager.default.moveItem(at: url, to: aside)) != nil else { return false }
         keepOutOfBackups(aside)
         return true
+    }
+
+    /// Deletes the damaged copies of this file that were moved aside.
+    static func removeAside(_ url: URL) {
+        let start = url.deletingPathExtension().lastPathComponent + ".corrupt-"
+        let files = (try? FileManager.default.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent.hasPrefix(start) { try? FileManager.default.removeItem(at: file) }
     }
 
     /// Replaces the file. The car's data stays on this iPhone, so it is kept out of backups (as on Android); every
@@ -157,19 +165,24 @@ struct ChargeTargetAlert {
 
     private var sent = false
     private var charging = false
+    /// This charge was seen below the level, so reaching it still counts when that happens while the link is down.
+    private var below = false
 
     mutating func check(soc: Double, mode: Mode, target: Int) -> Bool {
         let level = Double(target)
         if mode == .driving || soc < level - Self.rearmBelow { sent = false }
+        if mode == .driving { below = false }
         guard mode == .charging else {
             charging = false
             return false
         }
-        // A charge that starts at or above the level (also one picked up again after a drop) doesn't reach it.
-        if !charging && soc >= level { sent = true }
+        if soc < level { below = true }
+        // A charge that starts at or above the level doesn't reach it.
+        if !charging && soc >= level && !below { sent = true }
         charging = true
         guard soc >= level, !sent else { return false }
         sent = true
+        below = false
         return true
     }
 }
@@ -250,7 +263,7 @@ final class Alerts {
         notify("health-12v-asleep", title, body)
     }
 
-    /// Called when the owner or the app opening starts a connection, so health warnings can fire again for a new day.
+    /// Called when a new connection starts (not after a short drop), so health warnings can fire again for a new day.
     func resetHealth() { healthSent.removeAll() }
 
     private func health(_ key: String, _ title: String, _ body: String) {
@@ -346,7 +359,7 @@ enum Abrp {
 }
 
 /// When to send to ABRP: one request at a time, longer waits after failures, and nothing more once ABRP has refused
-/// the token or key until one of them changes. Pure, so it can be unit tested.
+/// the token or key until one of them changes or the next connection. Pure, so it can be unit tested.
 struct AbrpPacing {
     static let maxWaitMs: Int64 = 5 * 60_000
 
@@ -364,6 +377,10 @@ struct AbrpPacing {
         sending = true
         return true
     }
+
+    /// A new connection to the car: a refused token or key gets one more try, so a passing refusal doesn't last and
+    /// a lasting one shows again.
+    mutating func newConnection() { refused = nil }
 
     mutating func finished(_ outcome: Abrp.Outcome, token: String, key: String) {
         sending = false

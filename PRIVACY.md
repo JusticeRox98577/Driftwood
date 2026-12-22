@@ -412,9 +412,9 @@ deleted on request. Phones paired with the box can see the latest one; otherwise
 developer can.
 
 When you pair the app with a box, the server stores the phone's public key and a name for it
-(on iPhone usually just "iPhone" and six characters that tell it from other phones). The key
-that signs your commands never leaves the phone. Each command you send (lock, unlock, climate,
-lights) is stored with its time and result until 30 days after it expires.
+(on iPhone usually just "iPhone"). The key that signs your commands never leaves the phone.
+Each command you send (lock, unlock, climate, lights) is stored with its time and result until
+30 days after it expires.
 
 "Forget this car" deletes the phone's key and its pairing on the phone, not what the server
 holds. Boxes aren't linked to Ocean Live accounts, so deleting your account doesn't delete it
@@ -462,7 +462,9 @@ show the weather, Driftwood sends the positions and search words it needs to Oce
 hardware.oceanlive.org, which passes them on to the map and data services it uses (OpenStreetMap's
 Nominatim and Overpass, a Valhalla routing server, Open Charge Map and Open-Meteo). Positions are rounded
 before they are sent on: to about 1 km for charger, weather and business searches, and to about 11 m for
-routes. The map server logs and stores nothing about you; its abuse counters hold only hashes. A search
+routes. The map server keeps no log of what you look up. It keeps answers for a while (up to
+7 days) without anything about you, and stores only the trips you send to the car (see
+[Planning a trip](#planning-a-trip-only-when-you-use-it)). Its abuse counters hold only hashes. A search
 for a business name can also be looked up by Claude (Anthropic) with web search, with the position
 rounded to about 1 km. Karaoke lyrics come from LRCLIB, a free online lyrics library, which Driftwood
 asks for the song that is playing (its title and artist).

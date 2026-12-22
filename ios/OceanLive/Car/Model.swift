@@ -314,7 +314,8 @@ final class Tracker {
                 c.samples = samples
                 currentCharge = c
             }
-            if var d = currentDrive {
+            // Not for a drive that began right after the pause: what it used meanwhile isn't known.
+            if !afterGap, var d = currentDrive {
                 d.end = now
                 d.socEnd = s.soc ?? d.socEnd
                 d.kwh -= p * hours

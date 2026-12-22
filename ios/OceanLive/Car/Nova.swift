@@ -45,9 +45,13 @@ enum NovaCommands {
         try key.signature(for: Data("nova-status:\(uidHex):\(t)".utf8))
     }
 
-    /// Six characters that tell this phone's public key apart from another's, for the approval in the car.
-    static func fingerprint(_ publicKey: Data) -> String {
-        hex(Data(SHA256.hash(data: publicKey).prefix(3))).uppercased()
+    /// What the phone and the car screen both show while pairing. Each works it out itself from the pairing code and
+    /// the phone's public key, so a key swapped on the way, or another phone using the code, gives another one.
+    static func checkCode(code: String, publicKey: Data) -> String {
+        let chars = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") // no 0/O, 1/I
+        let digest = SHA256.hash(data: Data("nova-pair:\(code):\(hex(publicKey))".utf8))
+        let c = digest.prefix(12).map { chars[Int($0 & 31)] }
+        return [c[0..<4], c[4..<8], c[8..<12]].map { String($0) }.joined(separator: "-")
     }
 
     static func hex(_ d: Data) -> String { d.map { String(format: "%02x", $0) }.joined() }
@@ -119,14 +123,14 @@ final class NovaPhone: ObservableObject {
 
         enum Reach { case online, asleep, offline }
 
-        /// How recent the last check-in must be to count as on schedule. A SuperNova checks in every minute or so
-        /// while it has signal. A Light does it every 15 minutes with the car awake, and hours apart while it is
-        /// parked: up to 6 in data saver.
+        /// How recent the last check-in must be to count as on schedule. A SuperNova checks in every minute with the
+        /// car on, and every 15 minutes while it is parked. A Light does it every 15 minutes with the car awake (every
+        /// hour in data saver), and hours apart while it is parked: up to 6 in data saver.
         func reach(now: Date = Date()) -> Reach {
             guard let lastSeen else { return .offline }
             let age = now.timeIntervalSince(lastSeen)
-            guard isLight else { return age < 180 ? .online : .offline }
-            if lightState == 2 { return age < 35 * 60 ? .online : .offline }
+            guard isLight else { return age < (ignition ? 180 : 35 * 60) ? .online : .offline }
+            if lightState == 2 { return age < 65 * 60 ? .online : .offline }
             return age < 6.5 * 3600 ? .asleep : .offline
         }
 
@@ -162,8 +166,8 @@ final class NovaPhone: ObservableObject {
     @Published var status: Status?
     /// The code this phone sent and is waiting on (kept across launches, so a wait is never lost).
     @Published private(set) var pendingCode: String?
-    /// While a code is pending: what tells this phone from another one in the car's approval prompt.
-    @Published private(set) var fingerprint: String?
+    /// The check code for the pairing this iPhone waits on: the car screen must show the same one.
+    @Published private(set) var pairingCheck: String?
 
     /// Showing a made-up Nova Light (sample data, nothing sent anywhere) instead of a paired car.
     @Published private(set) var demo: Bool
@@ -175,7 +179,7 @@ final class NovaPhone: ObservableObject {
         uid = defaults.string(forKey: "nova.uid")
         slot = defaults.object(forKey: "nova.slot") as? Int ?? -1
         pendingCode = defaults.string(forKey: "nova.pendingCode")
-        if pendingCode != nil { fingerprint = savedFingerprint() }
+        pairingCheck = checkCode(for: pendingCode)
     }
 
     /// The phone's key. Only pairing makes one: a paired phone without it (moved to a new iPhone, where the key
@@ -202,15 +206,9 @@ final class NovaPhone: ObservableObject {
         return try Curve25519.Signing.PrivateKey(rawRepresentation: raw)
     }
 
-    private func savedFingerprint() -> String? {
-        guard let k = try? savedKey() else { return nil }
-        return NovaCommands.fingerprint(k.publicKey.rawRepresentation)
-    }
-
-    /// The phone's name with its fingerprint, which the car shows when it asks to pair: iOS only gives apps the
-    /// name "iPhone", the same for every phone.
-    private func phoneName(_ k: Curve25519.Signing.PrivateKey) -> String {
-        "\(UIDevice.current.name.prefix(30)) (\(NovaCommands.fingerprint(k.publicKey.rawRepresentation)))"
+    private func checkCode(for code: String?) -> String? {
+        guard let code, let k = try? savedKey() else { return nil }
+        return NovaCommands.checkCode(code: code, publicKey: k.publicKey.rawRepresentation)
     }
 
     enum NovaError: LocalizedError {
@@ -258,7 +256,7 @@ final class NovaPhone: ObservableObject {
         let j = try await call("/api/box/claim", body: [
             "code": Self.cleanCode(code),
             "phonePub": NovaCommands.hex(k.publicKey.rawRepresentation),
-            "phoneName": phoneName(k),
+            "phoneName": String(UIDevice.current.name.prefix(40)),
         ])
         guard let u = j["uid"] as? String, let s = (j["slot"] as? NSNumber)?.intValue else {
             throw NovaError.message("The server's answer wasn't understood.")
@@ -277,7 +275,7 @@ final class NovaPhone: ObservableObject {
         _ = try await call("/api/box/pair/request", body: [
             "code": c,
             "phonePub": NovaCommands.hex(k.publicKey.rawRepresentation),
-            "phoneName": phoneName(k),
+            "phoneName": String(UIDevice.current.name.prefix(40)),
         ])
         setPending(c)
     }
@@ -285,7 +283,7 @@ final class NovaPhone: ObservableObject {
     private func setPending(_ c: String?) {
         if let c { defaults.set(c, forKey: "nova.pendingCode") } else { defaults.removeObject(forKey: "nova.pendingCode") }
         pendingCode = c
-        fingerprint = c == nil ? nil : savedFingerprint()
+        pairingCheck = checkCode(for: c)
     }
 
     /// Stop waiting on the code (the car screen can start a new one). The server can't take the request back, so
@@ -366,7 +364,7 @@ final class NovaPhone: ObservableObject {
         for k in ["nova.uid", "nova.slot", "nova.pendingCode", "nova.demo"] { defaults.removeObject(forKey: k) }
         demo = false
         pendingCode = nil
-        fingerprint = nil
+        pairingCheck = nil
         uid = nil
         slot = -1
         status = nil

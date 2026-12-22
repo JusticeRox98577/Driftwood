@@ -94,7 +94,10 @@ struct RootView: View {
             // On screen means unlocked: read the saved session if the Keychain was locked at launch.
             if phase == .active { accounts.retryKeychain() }
             // Remember the last reading in case iPhone ends the app while it's in the background.
-            if phase == .background { car.saveProgress() }
+            if phase == .background {
+                car.saveProgress()
+                car.leaveScan()
+            }
         }
     }
 }

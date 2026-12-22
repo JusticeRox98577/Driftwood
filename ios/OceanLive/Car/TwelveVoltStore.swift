@@ -10,7 +10,9 @@ enum V12Store {
 
     struct Saved {
         var samples: [V12Sample]
-        /// The file still holds readings that are too old (or from a wrong clock): save the list again.
+        /// Readings from after now: not shown, but they stay in the file.
+        var ahead: [V12Sample]
+        /// The file still holds readings that are too old: save the list again.
         var needsTrim: Bool
     }
 
@@ -18,13 +20,18 @@ enum V12Store {
     /// (before the first unlock since the iPhone started): then nothing may be written over it.
     static func load(now: Int64 = nowMs()) -> Saved? {
         switch PrivateFile.read(file) {
-        case .missing: return Saved(samples: [], needsTrim: false)
+        case .missing: return Saved(samples: [], ahead: [], needsTrim: false)
         case .unreadable: return nil
         case .data(let data):
             let all = V12Log.decode(String(decoding: data, as: UTF8.self))
-            let kept = V12Log.capped(all, now: now)
-            return Saved(samples: kept, needsTrim: kept.count != all.count)
+            PrivateFile.keepOutOfBackups(file) // a file from an older version isn't marked yet
+            return saved(all, now: now)
         }
+    }
+
+    static func saved(_ all: [V12Sample], now: Int64) -> Saved {
+        let kept = V12Log.capped(all, now: now), ahead = V12Log.ahead(all, now: now)
+        return Saved(samples: kept, ahead: ahead, needsTrim: kept.count + ahead.count != all.count)
     }
 
     static func save(_ samples: [V12Sample]) {

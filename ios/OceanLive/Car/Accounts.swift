@@ -503,7 +503,7 @@ final class Accounts: ObservableObject {
 
     /// Deletes the account on the server, and the trips sent to the car, which are on another server and can't be
     /// reached without the account. Signs out here once the server confirms, or when it no longer knows the session:
-    /// then nothing was deleted, and the sign-in screen says so.
+    /// the sign-in had ended, or an earlier try got through and only its answer was lost. The sign-in screen says so.
     func delete() async -> AuthProblem? {
         guard let token else { return .failed }
         if let problem = await Self.deleteTrips(TripAPI(token: token)) { return problem }
@@ -511,7 +511,7 @@ final class Accounts: ObservableObject {
         guard r.status == 200 || r.status == 401 else { return .failed }
         ended(token)
         if r.status == 401 {
-            notice = String(localized: "Your account was not deleted, because you were no longer signed in. Sign in again, then delete it in Settings.")
+            notice = String(localized: "You were already signed out, so your account wasn't deleted just now. If an earlier try got no answer, it may already be gone. Sign in again to check, and delete it in Settings if it's still there.")
         }
         return nil
     }

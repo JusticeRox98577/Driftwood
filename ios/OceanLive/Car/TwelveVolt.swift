@@ -132,7 +132,13 @@ enum V12Log {
         return out
     }
 
-    /// The last 90 days, without readings from a clock that was ahead.
+    /// Readings from after now: their clock was ahead, or today's is behind. Which one can't be told, so they are left
+    /// out but never deleted.
+    static func ahead(_ samples: [V12Sample], now: Int64) -> [V12Sample] {
+        samples.filter { $0.time > now + clockSlackMs }
+    }
+
+    /// The last 90 days, without the readings from after now.
     static func capped(_ samples: [V12Sample], now: Int64) -> [V12Sample] {
         let from = now - keepMs, to = now + clockSlackMs
         return samples.filter { $0.time >= from && $0.time <= to }

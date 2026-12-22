@@ -91,8 +91,7 @@ struct Settings: Codable, Equatable {
         var s: Settings
         let defaults = UserDefaults.standard
         // Must come before anything reads the Keychain or saves settings on a new install.
-        _ = SecretStore.clearLeftovers(existing: ["settings", "adapter_id", "nova.uid", "nova.pendingCode"]
-            .contains { defaults.object(forKey: $0) != nil })
+        _ = SecretStore.clearLeftovers()
         if let data = defaults.data(forKey: key), let saved = try? JSONDecoder().decode(Settings.self, from: data) {
             s = saved
         } else {
@@ -124,7 +123,7 @@ struct Settings: Codable, Equatable {
 
     /// The token and key in the Keychain, or nil when it can't be read yet or still holds an earlier install's.
     private static func readSecrets() -> (token: String, key: String)? {
-        guard SecretStore.clearLeftovers(existing: false),
+        guard SecretStore.clearLeftovers(),
               let token = SecretStore.get(SecretStore.tokenAccount),
               let key = SecretStore.get(SecretStore.keyAccount) else { return nil }
         secretsLoaded = true

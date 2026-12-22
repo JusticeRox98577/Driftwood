@@ -124,6 +124,8 @@ final class Car: ObservableObject {
     @Published private(set) var drains: [ParkedDrain] = []
     /// Saved 12V readings, last 90 days, oldest first.
     @Published private(set) var v12: [V12Sample] = []
+    /// Saved readings from after now (a clock was wrong): not shown, but kept in the file.
+    private var v12Ahead: [V12Sample] = []
     /// Quick checks that couldn't reach the adapter during the latest night of watching.
     @Published private(set) var v12Missed = 0
     /// Live state of a Security Access (UDS 0x27) unlock attempt.
@@ -294,8 +296,9 @@ final class Car: ObservableObject {
             v12Loaded = true
             let added = v12
             v12 = saved.samples + added
+            v12Ahead = saved.ahead
             if saved.needsTrim {
-                V12Store.save(v12)
+                V12Store.save(v12 + v12Ahead)
             } else {
                 added.forEach { V12Store.append($0) }
             }
@@ -398,6 +401,12 @@ final class Car: ObservableObject {
         stopTask()
         state.status = .idle
         resumeWatch()
+    }
+
+    /// The app left the screen with the adapter list still open. If the list interrupted watching the 12V, watching
+    /// carries on: nobody may come back to close the list before morning. Otherwise the list stays.
+    func leaveScan() {
+        if state.status == .scanning && watchedAdapter != nil { cancelScan() }
     }
 
     /// Before a scan or a connect ends watch mode: remember which adapter was being watched.
@@ -536,6 +545,7 @@ final class Car: ObservableObject {
                 if first {
                     // Not after a short drop, or a 12V or battery warning would come again with every reconnect.
                     alerts.resetHealth()
+                    abrp.newConnection()
                     Alerts.requestIfNeeded(settings)
                 }
                 parkedCheckPending = true
@@ -812,8 +822,9 @@ final class Car: ObservableObject {
         if v12Loaded {
             if let oldest = list.first, now - oldest.time > V12Log.keepMs + 86_400_000 {
                 // Trim the file about once a day.
+                v12Ahead += V12Log.ahead(list, now: now)
                 list = V12Log.capped(list, now: now)
-                V12Store.save(list)
+                V12Store.save(list + v12Ahead)
             } else {
                 V12Store.append(sample)
             }
@@ -1114,6 +1125,9 @@ final class Car: ObservableObject {
         endWatch()
         wantConnected = true
         userStopped = false
+        // A new connection hours after the last one, not a reconnect after a short drop.
+        alerts.resetHealth()
+        abrp.newConnection()
         state.status = .connecting
         state.stopped = nil
         updateLocation()
@@ -1223,6 +1237,7 @@ final class Car: ObservableObject {
         historyLoaded = true // the owner wants it gone, also if it couldn't be read
         history = []
         HistoryStore.save([])
+        PrivateFile.removeAside(PrivateFile.url("history.json"))
     }
 
     /// Deletes everything the app keeps about the car: drives and charges, fault scans (with their VIN), the 12V log
@@ -1235,6 +1250,7 @@ final class Car: ObservableObject {
         scansLoaded = true
         pastScans = []
         FaultHistoryStore.save([])
+        for name in ["open-session.json", "fault-scans.json"] { PrivateFile.removeAside(PrivateFile.url(name)) }
         if !faults.running && !versions.running && !action.running {
             faults = FaultScan()
             versions = VersionRead()
@@ -1242,6 +1258,7 @@ final class Car: ObservableObject {
         }
         v12Loaded = true
         v12 = []
+        v12Ahead = []
         V12Store.save([])
         v12Missed = 0
         V12Store.saveMissed(inRow: 0, total: 0)

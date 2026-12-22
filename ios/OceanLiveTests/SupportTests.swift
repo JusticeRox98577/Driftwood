@@ -13,6 +13,21 @@ final class ChargeTargetAlertTests: XCTestCase {
         XCTAssertFalse(a.check(soc: 83, mode: .charging, target: 80))
     }
 
+    func testFiresWhenTheLevelIsPassedWhileTheLinkIsDown() {
+        var a = ChargeTargetAlert()
+        XCTAssertFalse(a.check(soc: 79, mode: .charging, target: 80))
+        // The link dropped. Back again, the car reads as parked until charging is certain.
+        XCTAssertFalse(a.check(soc: 79, mode: .parked, target: 80))
+        XCTAssertFalse(a.check(soc: 81, mode: .parked, target: 80))
+        XCTAssertTrue(a.check(soc: 81, mode: .charging, target: 80))
+        XCTAssertFalse(a.check(soc: 90, mode: .charging, target: 80))
+        // Driven off below the level: the next charge starts above it.
+        XCTAssertFalse(a.check(soc: 76, mode: .parked, target: 80))
+        XCTAssertFalse(a.check(soc: 78, mode: .charging, target: 80))
+        XCTAssertFalse(a.check(soc: 78, mode: .driving, target: 80))
+        XCTAssertFalse(a.check(soc: 85, mode: .charging, target: 80))
+    }
+
     func testNotForAChargeThatStartsAboveTheLevel() {
         var a = ChargeTargetAlert()
         XCTAssertFalse(a.check(soc: 85, mode: .charging, target: 80))
@@ -71,6 +86,18 @@ final class AbrpPacingTests: XCTestCase {
         XCTAssertFalse(p.start(now: t0 + 3_600_000, everyMs: 5000, token: "t", key: "k"))
         XCTAssertTrue(p.start(now: t0 + 3_600_000, everyMs: 5000, token: "new", key: "k"))
     }
+
+    func testTriesARefusedTokenOnceMoreOnTheNextConnection() {
+        var p = AbrpPacing()
+        XCTAssertTrue(p.start(now: t0, everyMs: 5000, token: "t", key: "k"))
+        // A connection that starts while a request is on its way doesn't send a second one.
+        p.newConnection()
+        XCTAssertFalse(p.start(now: t0 + 5000, everyMs: 5000, token: "t", key: "k"))
+        p.finished(.rejected("ABRP rejected the token or API key"), token: "t", key: "k")
+        XCTAssertFalse(p.start(now: t0 + 10_000, everyMs: 5000, token: "t", key: "k"))
+        p.newConnection()
+        XCTAssertTrue(p.start(now: t0 + 15_000, everyMs: 5000, token: "t", key: "k"))
+    }
 }
 
 /// Files with the car's data, and what an earlier run left open.
@@ -112,6 +139,22 @@ final class PrivateFileTests: XCTestCase {
         XCTAssertEqual(PrivateFile.list(Int.self, from: file), [1, 2])
     }
 
+    func testAnOlderVersionsFileLeavesBackupsOnceRead() throws {
+        let file = dir.appendingPathComponent("list.json")
+        try Data("[1]".utf8).write(to: file)
+        XCTAssertEqual(PrivateFile.list(Int.self, from: file), [1])
+        let values = try URL(fileURLWithPath: file.path).resourceValues(forKeys: [.isExcludedFromBackupKey])
+        XCTAssertEqual(values.isExcludedFromBackup, true)
+    }
+
+    func testDamagedCopiesAreDeletedWithTheRest() throws {
+        for name in ["fault-scans.corrupt-1.json", "fault-scans.corrupt-2.json", "fault-scans.json", "business-log.corrupt-3.json"] {
+            try Data("x".utf8).write(to: dir.appendingPathComponent(name))
+        }
+        PrivateFile.removeAside(dir.appendingPathComponent("fault-scans.json"))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted(), ["business-log.corrupt-3.json", "fault-scans.json"])
+    }
+
     func testOpenSessionIsRecoveredOnce() {
         let drive = HistoryEntry(kind: .Drive, start: 0, end: 600_000, kwh: 2, distanceKm: 8)
         let short = HistoryEntry(kind: .Drive, start: 700_000, end: 710_000, kwh: 0.1, distanceKm: 0.4)
@@ -136,14 +179,74 @@ final class SecurityAccessSettingsTests: XCTestCase {
         let old = try JSONDecoder().decode(Settings.self, from: Data(#"{"eulaAccepted":true}"#.utf8))
         XCTAssertFalse(old.eulaAccepted(version: "2026-12-17", account: "a"))
     }
+}
 
-    func testAnUpdateKeepsTheKeychain() throws {
-        let name = "OceanLiveTests.secrets"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
-        defaults.removePersistentDomain(forName: name)
-        XCTAssertTrue(SecretStore.clearLeftovers(existing: true, defaults: defaults))
-        // Settled: the next launch looks no further.
-        XCTAssertTrue(SecretStore.clearLeftovers(existing: false, defaults: defaults))
-        defaults.removePersistentDomain(forName: name)
+/// What an earlier install left in the Keychain.
+final class SecretLeftoversTests: XCTestCase {
+    /// Stands in for the Keychain: what is in it can't be read or deleted before the first unlock.
+    private final class Keychain {
+        var items = [SecretStore.novaKeyAccount: "key", SecretStore.tokenAccount: "token"]
+        var locked = false
+        func read(_ account: String) -> String? { items[account].map { locked ? nil : $0 } ?? "" }
+        func delete(_ account: String) -> Bool {
+            if locked && items[account] != nil { return false }
+            items[account] = nil
+            return true
+        }
+    }
+
+    private let suite = "OceanLiveTests.secrets"
+    private var defaults: UserDefaults!
+    private var keychain: Keychain!
+
+    override func setUpWithError() throws {
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        keychain = Keychain()
+    }
+
+    override func tearDown() { defaults.removePersistentDomain(forName: suite) }
+
+    /// One run of the app.
+    private func launch() -> SecretLeftovers {
+        SecretLeftovers(defaults: defaults, read: keychain.read, delete: keychain.delete)
+    }
+
+    func testAnUpdateKeepsTheKeychain() {
+        defaults.set("adapter", forKey: "adapter_id")
+        var update = launch()
+        XCTAssertTrue(update.clear())
+        // Settled: later launches look no further.
+        defaults.removeObject(forKey: "adapter_id")
+        var next = launch()
+        XCTAssertTrue(next.clear())
+        XCTAssertEqual(keychain.items.count, 2)
+    }
+
+    func testANewInstallDeletesWhatAnEarlierOneLeft() {
+        var first = launch()
+        XCTAssertTrue(first.clear())
+        XCTAssertTrue(keychain.items.isEmpty)
+        keychain.items = [SecretStore.tokenAccount: "new"]
+        XCTAssertTrue(first.clear())
+        var next = launch()
+        XCTAssertTrue(next.clear())
+        XCTAssertEqual(keychain.items, [SecretStore.tokenAccount: "new"])
+    }
+
+    /// Before the first unlock since the iPhone started, the settings read as empty as well: no sign of a new install.
+    func testALaunchBeforeTheFirstUnlockDeletesNothing() {
+        keychain.locked = true
+        var early = launch()
+        XCTAssertFalse(early.clear())
+        XCTAssertFalse(early.clear())
+        keychain.locked = false
+        // The settings may still read as empty in this run.
+        XCTAssertTrue(early.clear())
+        XCTAssertEqual(keychain.items.count, 2)
+        defaults.set(Data(), forKey: "settings")
+        var next = launch()
+        XCTAssertTrue(next.clear())
+        XCTAssertEqual(keychain.items.count, 2)
     }
 }

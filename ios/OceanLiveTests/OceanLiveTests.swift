@@ -206,6 +206,22 @@ final class TrackerTests: XCTestCase {
         XCTAssertEqual(tr.currentCharge!.kwh, after, accuracy: 0.0001)
     }
 
+    func testADriveThatStartsAfterAPauseWhileChargingStartsAtZero() {
+        let tr = Tracker()
+        var t: Int64 = 0
+        for _ in 0..<30 { _ = tr.update(snap(t, 50, 25, 1000)); t += 2000 }
+        XCTAssertEqual(tr.mode, .charging)
+        // A fault scan held the adapter for 5 minutes; by then the car had been unplugged and driven off.
+        t += 5 * 60_000
+        let finished = tr.update(snap(t, 50, -50, 1000.4))
+        XCTAssertEqual(finished.map(\.kind), [.Charge])
+        XCTAssertEqual(tr.mode, .driving)
+        XCTAssertEqual(tr.currentDrive!.kwh, 0, accuracy: 0.0001)
+        // From here on it counts: 20 kW for 2 s.
+        _ = tr.update(snap(t + 2000, 50, -50, 1000.41))
+        XCTAssertEqual(tr.currentDrive!.kwh, 20.0 * 2 / 3600, accuracy: 0.0001)
+    }
+
     func testDriveEndsWhenTheCarLastMoved() {
         let tr = Tracker()
         var t: Int64 = 0
@@ -1406,6 +1422,23 @@ final class TwelveVoltTests: XCTestCase {
         XCTAssertFalse(V12Log.shouldKeep(s(t0, 12.9), after: s(t0 + minute, 12.6)), "a small step back is no new reading")
         XCTAssertEqual(V12Log.capped([s(t0 - hour, 12.5), future], now: t0).map(\.volts), [12.5])
     }
+
+    /// The iPhone's clock is a month behind while the app opens: that must not cost the last month's readings.
+    func testAClockThatIsBehindDeletesNothing() {
+        let day = 24 * hour
+        let log = [s(t0 - 40 * day, 12.5), s(t0 - 20 * day, 12.4), s(t0, 12.6)]
+        let behind = V12Store.saved(log, now: t0 - 30 * day)
+        XCTAssertEqual(behind.samples, [log[0]])
+        XCTAssertEqual(behind.ahead, [log[1], log[2]])
+        XCTAssertFalse(behind.needsTrim, "nothing is too old, so the file stays as it is")
+        // Too old does get trimmed, and what is saved then still holds the readings from after now.
+        let old = V12Store.saved([s(t0 - 130 * day, 12.7)] + log, now: t0 - 30 * day)
+        XCTAssertTrue(old.needsTrim)
+        XCTAssertEqual(V12Log.decode(V12Log.encode(old.samples + old.ahead)), log)
+        let right = V12Store.saved(log, now: t0)
+        XCTAssertEqual(right.samples, log)
+        XCTAssertEqual(right.ahead, [])
+    }
 }
 
 final class BatteryReportTests: XCTestCase {
@@ -2046,26 +2079,34 @@ final class NovaTests: XCTestCase {
         XCTAssertEqual(de.localizedString(forKey: "Pair this phone", value: nil, table: nil), "Dieses Handy koppeln")
     }
 
-    func testFingerprintTellsPhonesApart() throws {
-        let key = try XCTUnwrap(NovaCommands.unhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"))
-        XCTAssertEqual(NovaCommands.fingerprint(key), "21FE31")
-        XCTAssertNotEqual(NovaCommands.fingerprint(Curve25519.Signing.PrivateKey().publicKey.rawRepresentation), "21FE31")
+    func testCheckCodeIsTheOneTheCarShows() throws {
+        // the same example as the car's BoxApiTest and the Android app's NovaTest
+        let pub = try XCTUnwrap(NovaCommands.unhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"))
+        let other = try XCTUnwrap(NovaCommands.unhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511b"))
+        XCTAssertEqual(NovaCommands.checkCode(code: "ABCDEFGH", publicKey: pub), "6D9V-3TQR-2NEQ")
+        XCTAssertNotEqual(NovaCommands.checkCode(code: "ABCDEFGH", publicKey: other), "6D9V-3TQR-2NEQ")
+        XCTAssertNotEqual(NovaCommands.checkCode(code: "ABCDEFGJ", publicKey: pub), "6D9V-3TQR-2NEQ")
     }
 
     func testReachFollowsTheCheckInSchedule() {
         let now = Date(timeIntervalSince1970: 1_795_000_000)
-        func status(light: Bool, state: Int = 1, minutesAgo: Double?) -> NovaPhone.Status {
+        func status(light: Bool, state: Int = 1, ignition: Bool = false, minutesAgo: Double?) -> NovaPhone.Status {
             var s = NovaPhone.Status.demoLight(now: now)
             s.isLight = light
             s.lightState = state
+            s.ignition = ignition
             s.lastSeen = minutesAgo.map { now.addingTimeInterval(-$0 * 60) }
             return s
         }
-        XCTAssertEqual(status(light: false, minutesAgo: 2).reach(now: now), .online)
-        XCTAssertEqual(status(light: false, minutesAgo: 4).reach(now: now), .offline)
-        // Awake: every 15 minutes. Parked: hours apart.
+        // A SuperNova: every minute with the car on, every 15 minutes parked.
+        XCTAssertEqual(status(light: false, ignition: true, minutesAgo: 2).reach(now: now), .online)
+        XCTAssertEqual(status(light: false, ignition: true, minutesAgo: 4).reach(now: now), .offline)
+        XCTAssertEqual(status(light: false, minutesAgo: 16).reach(now: now), .online)
+        XCTAssertEqual(status(light: false, minutesAgo: 40).reach(now: now), .offline)
+        // A Light with the car awake: every 15 minutes, or every hour in data saver. Parked: hours apart.
         XCTAssertEqual(status(light: true, state: 2, minutesAgo: 20).reach(now: now), .online)
-        XCTAssertEqual(status(light: true, state: 2, minutesAgo: 40).reach(now: now), .offline)
+        XCTAssertEqual(status(light: true, state: 2, minutesAgo: 61).reach(now: now), .online)
+        XCTAssertEqual(status(light: true, state: 2, minutesAgo: 70).reach(now: now), .offline)
         XCTAssertEqual(status(light: true, minutesAgo: 5 * 60).reach(now: now), .asleep)
         XCTAssertEqual(status(light: true, minutesAgo: 7 * 60).reach(now: now), .offline)
         XCTAssertEqual(status(light: true, minutesAgo: nil).reach(now: now), .offline)

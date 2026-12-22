@@ -16,7 +16,7 @@ jobs:
       - name: Only made-up VINs in the repository
         run: |
           # The made-up VINs the tests use. Never add a real car's VIN here.
-          allowed='VCF1ZBU20PG000123|VCF1ZBU27PG000123|VCF1ZBU27PG000001|VCF1ZBU27PG001234|VCF1ABC12PG001234'
+          allowed='VCF1ZBU20PG000123|VCF1ZBU20PG000456|VCF1ZBE23PG000001|VCF1ZBU27PG000123|VCF1ZBU27PG000001|VCF1ZBU27PG001234|VCF1ABC12PG001234'
           # Only the file names: this log is public too.
           files=$(git grep -IoE 'VCF[0-9A-HJ-NPR-Z]{14}' | grep -vE ":($allowed)\$" | cut -d: -f1 | sort -u || true)
           if [ -n "$files" ]; then
