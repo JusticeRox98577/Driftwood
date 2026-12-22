@@ -44,4 +44,23 @@ class ForegroundTypesTest {
         assertTrue(PhoneFixes.use(gps = false, now = 1_001 + PhoneFixes.GPS_QUIET_MS, lastGpsAt = 1_000)) // e.g. in a garage
         assertTrue(PhoneFixes.use(gps = true, now = 6_000, lastGpsAt = 1_000))
     }
+
+    @Test fun aStopWhileStartingWaitsUntilTheServiceIsUp() {
+        val gate = StartGate()
+        assertTrue(gate.mayStopNow()) // not running: nothing to wait for
+        gate.starting()
+        assertFalse(gate.mayStopNow())
+        assertTrue(gate.started()) // now it stops itself
+        assertTrue(gate.mayStopNow())
+    }
+
+    @Test fun aNewStartCancelsAWaitingStop() {
+        val gate = StartGate()
+        gate.starting()
+        gate.mayStopNow()
+        gate.starting()
+        assertFalse(gate.started())
+        assertTrue(gate.mayStopNow())
+        assertFalse(gate.started())
+    }
 }

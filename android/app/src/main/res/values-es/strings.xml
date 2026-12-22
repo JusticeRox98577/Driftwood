@@ -103,6 +103,7 @@
     <string name="scan_hint">Asegúrate de que el adaptador está conectado y el coche encendido.</string>
     <string name="scan_hint_asleep">Si está dormido, pulsa su botón o vuelve a enchufarlo, y cierra otras apps que lo usen.</string>
     <string name="scan_failed">No se pudo buscar adaptadores (error %1$d). Desactiva y vuelve a activar el Bluetooth e inténtalo de nuevo.</string>
+    <string name="scan_ended">La búsqueda se detuvo para ahorrar batería. Vuelve a buscar cuando quieras.</string>
     <string name="scan_location_off">Activa la ubicación para buscar adaptadores. Android 11 y anteriores la necesitan para buscar por Bluetooth.</string>
     <string name="battery_health">Salud de la batería</string>
     <string name="battery_measured_capacity">Capacidad medida</string>
@@ -164,7 +165,7 @@
     <string name="trips_export">Exportar CSV</string>
     <string name="trips_clear">Borrar historial</string>
     <string name="trips_clear_title">¿Borrar todo el historial?</string>
-    <string name="trips_clear_body">Esto borra todos los viajes y cargas guardados, incluidos los datos para medir la capacidad de la batería. No se puede deshacer.</string>
+    <string name="trips_clear_body">Esto borra de este móvil todos los viajes y cargas guardados (también los datos para medir la capacidad de la batería), las lecturas de 12 V, el historial de batería aparcado y todos los escaneos de averías guardados. No se puede deshacer.</string>
     <string name="trips_dc_charge">Carga DC</string>
     <string name="trips_charge">Carga</string>
     <string name="trips_drive">Viaje</string>

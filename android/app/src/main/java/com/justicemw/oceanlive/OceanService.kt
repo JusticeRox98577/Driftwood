@@ -88,6 +88,11 @@ class OceanService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Asked to stop while Android was still starting it (see stop).
+        if (gate.started()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         // No intent: Android closed the app and has now started the service again by itself.
         if (intent == null) restartedByAndroid()
         else if (intent.action == APP_OPENED) {
@@ -219,10 +224,12 @@ class OceanService : Service() {
         private const val ID = 100
         private const val TAG = "OceanService"
         private const val APP_OPENED = "app_opened"
+        private val gate = StartGate()
 
         fun start(context: Context) {
             try {
                 ContextCompat.startForegroundService(context, Intent(context, OceanService::class.java))
+                gate.starting()
             } catch (_: Exception) {
             }
         }
@@ -238,8 +245,12 @@ class OceanService : Service() {
             }
         }
 
+        /**
+         * Stops the service. Android kills the app if a service is stopped between startForegroundService
+         * and its notification showing, so then it stops itself as soon as it is up instead.
+         */
         fun stop(context: Context) {
-            context.stopService(Intent(context, OceanService::class.java))
+            if (gate.mayStopNow()) context.stopService(Intent(context, OceanService::class.java))
         }
     }
 }
@@ -282,6 +293,30 @@ class UpdateReceiver : android.content.BroadcastReceiver() {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         Car.init(context)
         if (!Car.resumeWatch()) Car.reportWatchCutOff()
+    }
+}
+
+/** Puts off a stop that comes while the service is still starting. Pure, so it can be tested; main thread only. */
+internal class StartGate {
+    private var starting = false
+    private var stopWhenUp = false
+
+    /** Android accepted a start; the service isn't up yet. */
+    fun starting() {
+        starting = true
+        stopWhenUp = false
+    }
+
+    /** False while the service is starting: it is told to stop once it is up. */
+    fun mayStopNow(): Boolean {
+        if (starting) stopWhenUp = true
+        return !starting
+    }
+
+    /** The service is up. True when it should stop straight away. */
+    fun started(): Boolean {
+        starting = false
+        return stopWhenUp.also { stopWhenUp = false }
     }
 }
 

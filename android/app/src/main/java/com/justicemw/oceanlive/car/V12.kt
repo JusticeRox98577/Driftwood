@@ -396,15 +396,19 @@ data class NightChecks(val method: V12Method?, val unreachable: Int)
  * Spots the car waking up by itself: two readings in a row at 13.0 V or more
  * (the DC-DC is charging the 12V). Only armed after a reading under 13.0 V, so
  * a car that was still awake when watching began, or a 12V charger on the
- * battery, never sets it off.
+ * battery, never sets it off. The one exception is a lost adapter, see [enter].
  */
 class WakeDetector {
     private var armed = false
     private var highs = 0
 
-    /** Watch mode started: wait for the car to be seen asleep before looking for a wake-up. */
-    fun enter() {
-        armed = false
+    /**
+     * Watch mode started: wait for the car to be seen asleep before looking for a wake-up. With [lostAwake]
+     * (the adapter dropped while the car was still answering) it looks straight away: reading ended because
+     * of the link, not the car, and the car may never be seen asleep if the phone was away overnight.
+     */
+    fun enter(lostAwake: Boolean = false) {
+        armed = lostAwake
         highs = 0
     }
 

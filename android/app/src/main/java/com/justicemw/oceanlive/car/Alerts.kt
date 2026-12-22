@@ -103,7 +103,10 @@ class Alerts(private val context: Context) {
         notify(3, context.getString(R.string.alert_stopped_title), body)
     }
 
-    /** Called on each new connection. Reconnecting repeats nothing: each health warning comes at most once a day. */
+    /**
+     * Called when a new session starts (not on a reconnect after a short drop). Connecting again repeats
+     * nothing: each health warning comes at most once a day.
+     */
     fun resetHealth() = memory.newDay(LocalDate.now())
 
     private fun health(warning: HealthWarning, title: String, body: String) {

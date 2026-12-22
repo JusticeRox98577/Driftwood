@@ -58,7 +58,9 @@ voltage, the odometer, the VIN and stored fault codes. It keeps your drive, char
 fault scan history, your settings and any fault code description lists you import.
 
 All of this is stored only in the app's private storage on your device. It is removed when
-you delete the app, and you can clear history in the app at any time. Files you choose to
+you delete the app. You can clear history in the app at any time: on Android, **Clear history**
+on the Trips tab deletes the saved drives, charges, 12V readings, parked battery history and
+fault scans; on iPhone it deletes the saved drives and charges. Files you choose to
 share (CSV exports, reports, fault reports) are shared only where you send them.
 
 ## Permissions

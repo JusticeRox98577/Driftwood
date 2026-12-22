@@ -372,6 +372,20 @@ class V12Test {
         assertTrue(w.add(13.4))
     }
 
+    @Test fun anAdapterLostWhileAwakeComesBackWithoutSeeingTheCarAsleep() {
+        val w = WakeDetector()
+        w.enter(lostAwake = true)
+        // Out of reach overnight, then back in the running car.
+        assertFalse(w.add(null))
+        assertFalse(w.add(14.1))
+        assertTrue(w.confirming)
+        assertTrue(w.add(14.1))
+        // The next normal start of watching waits for the car to sleep again.
+        w.enter()
+        assertFalse(w.add(14.1))
+        assertFalse(w.add(14.1))
+    }
+
     @Test fun carStillAwakeWhenWatchingStartsIsNotAWakeUp() {
         val w = WakeDetector()
         w.enter()

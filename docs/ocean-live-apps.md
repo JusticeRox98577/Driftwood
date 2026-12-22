@@ -70,7 +70,8 @@ open the app or plug in the car screen. It never sends keep-alive messages.
 measurement (`ATRV`, which puts nothing on the car's network) and disconnects, so the adapter
 can sleep too. A vLinker FD+ uses about 51 mA awake and about 3 mA asleep (Vgate's figures).
 If your adapter can't be woken over Bluetooth, "Keep the adapter connected" works instead, at
-about 50 mA. Android runs these checks reliably; iPhone only allows occasional background
+about 50 mA. Android wakes the phone for these checks; while the phone itself is in deep sleep
+it can space them out to about 10 minutes or more. iPhone only allows occasional background
 checks.
 
 ## What you need

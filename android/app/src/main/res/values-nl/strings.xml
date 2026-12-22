@@ -103,6 +103,7 @@
     <string name="scan_hint">Zorg dat de adapter erin zit en de auto aan staat.</string>
     <string name="scan_hint_asleep">Slaapt hij, druk dan op de knop of steek hem opnieuw in, en sluit andere apps die hem gebruiken.</string>
     <string name="scan_failed">Kon niet naar adapters zoeken (fout %1$d). Zet Bluetooth uit en weer aan en probeer het opnieuw.</string>
+    <string name="scan_ended">Het zoeken is gestopt om de batterij te sparen. Zoek opnieuw als je klaar bent.</string>
     <string name="scan_location_off">Zet Locatie aan om naar adapters te zoeken. Android 11 en ouder hebben dat nodig om via Bluetooth te zoeken.</string>
     <string name="battery_health">Accugezondheid</string>
     <string name="battery_measured_capacity">Gemeten capaciteit</string>
@@ -164,7 +165,7 @@
     <string name="trips_export">CSV exporteren</string>
     <string name="trips_clear">Geschiedenis wissen</string>
     <string name="trips_clear_title">Alle geschiedenis wissen?</string>
-    <string name="trips_clear_body">Hiermee worden alle opgeslagen ritten en laadsessies gewist, ook de gegevens om de accucapaciteit te meten. Dit kan niet ongedaan worden gemaakt.</string>
+    <string name="trips_clear_body">Hiermee worden alle opgeslagen ritten en laadsessies (ook de gegevens om de accucapaciteit te meten), de 12V-metingen, de accugeschiedenis tijdens parkeren en alle opgeslagen storingsscans van deze telefoon gewist. Dit kan niet ongedaan worden gemaakt.</string>
     <string name="trips_dc_charge">DC-laadsessie</string>
     <string name="trips_charge">Laadsessie</string>
     <string name="trips_drive">Rit</string>

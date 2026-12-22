@@ -103,6 +103,7 @@
     <string name="scan_hint">Vérifiez que l\'adaptateur est branché et que la voiture est allumée.</string>
     <string name="scan_hint_asleep">S\'il est en veille, appuyez sur son bouton ou rebranchez-le, et fermez les autres apps qui l\'utilisent.</string>
     <string name="scan_failed">Impossible de rechercher des adaptateurs (erreur %1$d). Désactivez puis réactivez le Bluetooth, puis réessayez.</string>
+    <string name="scan_ended">La recherche s\'est arrêtée pour économiser la batterie. Relancez-la quand vous êtes prêt.</string>
     <string name="scan_location_off">Activez la localisation pour rechercher des adaptateurs. Android 11 et les versions antérieures en ont besoin pour les recherches Bluetooth.</string>
     <string name="battery_health">Santé de la batterie</string>
     <string name="battery_measured_capacity">Capacité mesurée</string>
@@ -164,7 +165,7 @@
     <string name="trips_export">Exporter en CSV</string>
     <string name="trips_clear">Effacer l\'historique</string>
     <string name="trips_clear_title">Effacer tout l\'historique ?</string>
-    <string name="trips_clear_body">Cela supprime tous les trajets et charges enregistrés, y compris les données servant à mesurer la capacité de la batterie. Action irréversible.</string>
+    <string name="trips_clear_body">Cela supprime de ce téléphone tous les trajets et charges enregistrés (y compris les données servant à mesurer la capacité de la batterie), les relevés 12 V, l\'historique de batterie à l\'arrêt et toutes les analyses de défauts enregistrées. Action irréversible.</string>
     <string name="trips_dc_charge">Charge DC</string>
     <string name="trips_charge">Charge</string>
     <string name="trips_drive">Trajet</string>
