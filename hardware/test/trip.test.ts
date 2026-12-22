@@ -1,7 +1,7 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
-import worker from "../src/index";
+import worker, { Trips } from "../src/index";
 import { encodePolyline, haversineKm, type LatLon } from "../src/maps";
 import { CHARGER_ID, KEEP_MS, cleanup, parseTag, routeChunks, tripAccountKey, validateTrip } from "../src/trip";
 
@@ -366,6 +366,16 @@ describe("edit, delete, isolation, retention", () => {
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM trips").first<{ n: number }>())!.n).toBe(0);
   });
 
+  it("drops an account's trips when the account server says it was deleted", async () => {
+    await send();
+    await send({ token: OTHER });
+    const trips = new Trips(createExecutionContext(), testEnv());
+    expect(await trips.forget("acct-1")).toEqual({ ok: true, deleted: 1 });
+    expect(await trips.forget("")).toEqual({ ok: false, deleted: 0 });
+    expect((await call("/api/maps/trips")).body.trips).toEqual([]);
+    expect((await call("/api/maps/trips", { token: OTHER })).body.trips).toHaveLength(1);
+  });
+
   it("refuses bodies over 16 KB and bad trips", async () => {
     const big = await send({ raw: JSON.stringify({ ...TRIP, name: "x".repeat(17 * 1024) }) });
     expect(big.status).toBe(413);
@@ -573,6 +583,44 @@ describe("POST /api/maps/trip/suggest", () => {
     expect(low.body.feasible).toBe(false);
     expect(low.body.notes[0]).toContain("These stops aren't enough");
   });
+
+  it("goes on with the fastest route when only the Eco one can't be had", async () => {
+    const works = valhalla([]);
+    handlers["valhalla1.openstreetmap.de"] = (url, body) =>
+      (JSON.parse(body).costing_options?.auto ? new Response("no", { status: 400 }) : works(url, body));
+    handlers["overpass-api.de"] = () => Response.json({ elements });
+    const r = await call("/api/maps/trip/suggest", { body: { origin, destination: { lat: 46.8, lon: -113.25 }, profile: "eco", start_soc_pct: 70, temp_c: 15 } });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ profile: "eco", profile_used: "fastest" });
+    expect(r.body.notes[0]).toContain("Eco route isn't available");
+    expect(r.body.stops.length).toBeGreaterThan(0);
+  });
+
+  it("says when a trip needs more stops than it can hold, and lists chargers up to the far end", async () => {
+    handlers["valhalla1.openstreetmap.de"] = valhalla([]);
+    // a 150 kW charger every 5 km; the map server answers with those in the box asked for
+    handlers["overpass-api.de"] = (_url, body) => {
+      const boxes = [...new URLSearchParams(body).get("data")!.matchAll(/\((-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)\)/g)].map((m) => m.slice(1).map(Number));
+      const out = [];
+      for (let i = 0; i < 480; i++) {
+        const lon = -122 + i * 0.065;
+        if (!boxes.some(([s, w, n2, e]) => lon >= w && lon < e && 46.805 >= s && 46.805 < n2)) continue;
+        out.push(el(20_000 + i, lon, { name: `Fast ${i}`, "socket:type1_combo": "4", "socket:type1_combo:output": "150 kW" }));
+      }
+      return Response.json({ elements: out });
+    };
+    const to = { lat: 46.8, lon: -91 };
+    const r = await call("/api/maps/trip/suggest", { body: { origin: { lat: 46.8, lon: -122 }, destination: to, start_soc_pct: 80, temp_c: 15 } });
+    expect(r.status).toBe(200);
+    expect(r.body.stops.length).toBeGreaterThan(5);
+    expect(r.body).toMatchObject({ feasible: false, too_many_stops: true, chargers_cut: true });
+    expect(r.body.notes[0]).toBe(`This trip needs ${r.body.stops.length} charging stops, and a trip can hold 5. Split it into two trips.`);
+    expect(r.body.chargers).toHaveLength(300);
+    expect(r.body.chargers.at(-1).km_from_start).toBeGreaterThan(r.body.route.km - 50);
+    const ids = new Set(r.body.chargers.map((c: any) => c.charger_id));
+    for (const st of r.body.stops) expect(ids.has(st.charger_id)).toBe(true);
+    expect(r.body.notes.some((x: string) => x.startsWith("There are "))).toBe(true);
+  }, 30_000);
 
   it("checks its input and needs sign-in", async () => {
     expect((await call("/api/maps/trip/suggest", { body: { origin, destination }, token: null })).status).toBe(401);

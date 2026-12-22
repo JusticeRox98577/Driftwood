@@ -18,9 +18,14 @@ import { twistedEdwards } from "@noble/curves/abstract/edwards";
 import { ed25519 } from "@noble/curves/ed25519";
 import { blake2b } from "@noble/hashes/blake2b";
 import type { Env } from "./env";
-import { json } from "./util";
+import { bumpCapped, json } from "./util";
 
 const eddsa = twistedEdwards({ ...ed25519.CURVE, hash: (m: Uint8Array | string) => blake2b(m, { dkLen: 64 }) });
+
+const DAY_MS = 86400000;
+/** Leases that move a certificate forward, a day. Its HELLO isn't signed, so nothing stops someone from counting
+ * starts that never happened; this keeps that from buying weeks of leases in minutes. */
+const RENEWALS_PER_DAY = 2;
 
 const CERT_MAGIC = 0x4344564e;
 const TOKEN_MAGIC = 0x544c564e;
@@ -95,6 +100,8 @@ function leaseSeed(env: Env): Uint8Array | null {
 interface CertRow {
   serial: number; uid: string; holder: string; dev_pub: string; targets: number; lease: number; status: string;
   notes: string; registered_at: number; revoked_at: number | null; revoke_reason: string;
+  /** the start count the newest lease sent for it runs to (0: none yet) */
+  issued_until: number;
 }
 
 /** POST /api/dev/checkin */
@@ -115,7 +122,7 @@ export async function checkin(env: Env, body: Record<string, unknown>, now: numb
   const { results: revoked } = await env.DB.prepare("SELECT serial FROM dev_certs WHERE uid = ?1 AND status = 'revoked'")
     .bind(h.uid).all<{ serial: number }>();
   if (seed) for (const r of revoked) tokens.push(makeToken(seed, TOKEN_REVOKE, r.serial, uid, 0, issued));
-  if (revoked.length) sent = "revoke";
+  if (revoked.length) sent = seed ? "revoke" : "no-key";
 
   if (h.serial && seed) {
     const cert = await env.DB.prepare("SELECT * FROM dev_certs WHERE serial = ?1").bind(h.serial).first<CertRow>();
@@ -123,16 +130,25 @@ export async function checkin(env: Env, body: Record<string, unknown>, now: numb
       // The HELLO isn't signed, so its start count can't be taken on trust: a box can't have counted past
       // the last lease sent to it (starts at that renewal + lease), so a renewal is only made from a count
       // up to there. Otherwise a forged HELLO far ahead would buy a lease that outlives a revocation.
-      const last = await env.DB.prepare(
-        "SELECT MAX(dev_starts) AS starts FROM dev_checkins WHERE serial = ?1 AND token LIKE '%renew'",
-      ).bind(cert.serial).first<{ starts: number | null }>();
-      const possible = last?.starts == null || h.devStarts <= last.starts + cert.lease;
+      const possible = !cert.issued_until || h.devStarts <= cert.issued_until;
       // renew when half the lease is used (or it ran out)
-      const left = h.leaseUntil > h.devStarts ? h.leaseUntil - h.devStarts : 0;
-      if (possible && left * 2 <= cert.lease) {
-        tokens.push(makeToken(seed, TOKEN_RENEW, cert.serial, uid, h.devStarts + cert.lease, issued));
-        sent = sent ? `${sent}+renew` : "renew";
-      }
+      const left = (until: number) => (until > h.devStarts ? until - h.devStarts : 0);
+      let kind = "";
+      if (possible && left(h.leaseUntil) * 2 <= cert.lease) {
+        if (cert.issued_until > h.leaseUntil && left(cert.issued_until) * 2 > cert.lease) {
+          // the last lease never got there (its answer was lost): the same one again
+          tokens.push(makeToken(seed, TOKEN_RENEW, cert.serial, uid, cert.issued_until, issued));
+          kind = "again";
+        } else if ((await bumpCapped(env.DB, [{ key: `dev-lease:${cert.serial}`, windowMs: DAY_MS, cap: RENEWALS_PER_DAY }], now)) >= 0) {
+          kind = "held";
+        } else {
+          const until = h.devStarts + cert.lease;
+          await env.DB.prepare("UPDATE dev_certs SET issued_until = MAX(issued_until, ?2) WHERE serial = ?1").bind(cert.serial, until).run();
+          tokens.push(makeToken(seed, TOKEN_RENEW, cert.serial, uid, until, issued));
+          kind = "renew";
+        }
+      } else if (!possible) kind = "jump";
+      if (kind) sent = sent ? `${sent}+${kind}` : kind;
     }
   }
 
@@ -148,7 +164,6 @@ export async function checkin(env: Env, body: Record<string, unknown>, now: numb
 
 /** GET /api/admin/dev: every certificate with a usage summary. */
 export async function listCerts(env: Env, now: number): Promise<Response> {
-  const DAY = 86400000;
   const { results } = await env.DB.prepare(
     `SELECT c.*,
        (SELECT MAX(at) FROM dev_checkins k WHERE k.serial = c.serial) AS last_seen,
@@ -159,9 +174,10 @@ export async function listCerts(env: Env, now: number): Promise<Response> {
        (SELECT fw_version FROM dev_checkins k WHERE k.serial = c.serial ORDER BY at DESC LIMIT 1) AS fw_version,
        (SELECT signer FROM dev_checkins k WHERE k.serial = c.serial ORDER BY at DESC LIMIT 1) AS signer,
        (SELECT app_version FROM dev_checkins k WHERE k.serial = c.serial ORDER BY at DESC LIMIT 1) AS app_version,
+       (SELECT COUNT(*) FROM dev_checkins k WHERE k.serial = c.serial AND k.at > ?1 AND (k.token LIKE '%held' OR k.token LIKE '%jump')) AS odd_30d,
        (SELECT COUNT(DISTINCT fw_version) FROM dev_checkins k WHERE k.serial = c.serial AND k.signer = 1) AS dev_builds
      FROM dev_certs c ORDER BY c.registered_at DESC`,
-  ).bind(now - 30 * DAY).all();
+  ).bind(now - 30 * DAY_MS).all();
   return json({ certs: results, ownerKeySet: !!unhex(env.OWNER_PUB)?.length, leaseKeySet: !!leaseSeed(env) });
 }
 
@@ -195,4 +211,12 @@ export async function revoke(env: Env, body: Record<string, unknown>, now: numbe
   ).bind(serial, now, String(body.reason ?? "").slice(0, 300)).run();
   if (!r.meta.changes) return json({ error: "No active certificate with that serial." }, 404);
   return json({ ok: true });
+}
+
+/** Daily: check-ins older than 90 days, except each certificate's newest one (shown in /admin). */
+export async function cleanup(env: Env, now: number): Promise<void> {
+  await env.DB.prepare(
+    `DELETE FROM dev_checkins WHERE at < ?1 AND id NOT IN
+       (SELECT MAX(id) FROM dev_checkins WHERE serial IN (SELECT serial FROM dev_certs) GROUP BY serial)`,
+  ).bind(now - 90 * DAY_MS).run();
 }

@@ -7,8 +7,9 @@
 export const MAX_FEATURES = 5;
 const MAX_PRODUCTS = 10;
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
-// A plain address check; the real proof is that the address answers when you write to it.
-export const EMAIL = /^[^\s@"<>]{1,64}@[^\s@"<>]+\.[^\s@"<>.]{2,}$/;
+// A plain address check; the real proof is that the address answers when you write to it. No ? & # % in the domain:
+// they never belong there, and in a mailto: link they would add a subject or more recipients.
+export const EMAIL = /^[^\s@"<>]{1,64}@[^\s@"<>?&#%]+\.[^\s@"<>.?&#%]{2,}$/;
 
 export interface SignUp {
   email: string;

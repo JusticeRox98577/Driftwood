@@ -178,7 +178,7 @@ $("again").addEventListener("click", () => {
 // ---- the disclosure and signature (sign.js) ---------------------------------------------------------
 
 let disclosure = null;
-const disclosureReady = loadDisclosure({
+const getDisclosure = () => loadDisclosure({
   mode: "reserve",
   submitLabel: "Sign and reserve",
   onSign: async ({ signedName, signature }) => {
@@ -203,11 +203,20 @@ const disclosureReady = loadDisclosure({
     loadInfo();
     return null;
   },
-}).then((d) => (disclosure = d)).catch((e) => setStatus(status, e.message, true));
+}).then((d) => { disclosure = d; return null; }).catch((e) => e);
+let disclosureReady = getDisclosure();
 
 async function openDisclosure(signing) {
-  await disclosureReady;
-  if (disclosure) disclosure.open(signing, $("p-name").value);
+  // one that didn't load is asked for again; two quick presses share the same try
+  const mine = disclosureReady;
+  let failed = await mine;
+  if (failed) {
+    if (disclosureReady === mine) disclosureReady = getDisclosure();
+    failed = await disclosureReady;
+  }
+  if (failed) return setStatus(status, failed.message, true);
+  if (signing) setStatus(status, "");
+  disclosure.open(signing, $("p-name").value);
 }
 $("read-disclosure").addEventListener("click", () => openDisclosure(false));
 

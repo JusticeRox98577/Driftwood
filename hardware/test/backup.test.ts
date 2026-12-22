@@ -29,6 +29,8 @@ describe("app backups", () => {
     expect(f.length).toBe(first.length + 2);
     expect([...f.slice(-2)]).toEqual([7, 8]);
     expect((await call(`/api/backup/file?id=${"f".repeat(32)}&name=fisker-1.apk`)).status).toBe(403);
+    // whoever learns the car ID can't replace it
+    expect((await call(`/api/backup/start?id=${CAR}&name=fisker-1.apk`, { method: "POST" })).status).toBe(409);
   });
 
   it("only takes .apk names", async () => {

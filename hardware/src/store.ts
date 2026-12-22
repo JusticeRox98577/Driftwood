@@ -45,7 +45,10 @@ interface DbRow {
   sig_version: string;
 }
 
-/** Saves an answer. Signing up again with the same address replaces the earlier answer. */
+/**
+ * Saves an answer. Signing up again with the same address replaces the earlier answer, until that person is picked:
+ * the form doesn't prove whose address it is, so from then on it changes nothing (they write to the owner instead).
+ */
 export async function saveSignUp(db: D1Database, s: SignUp, now: number): Promise<void> {
   await db
     .prepare(
@@ -54,7 +57,8 @@ export async function saveSignUp(db: D1Database, s: SignUp, now: number): Promis
        ON CONFLICT(email) DO UPDATE SET
          name = excluded.name, region = excluded.region, car = excluded.car, phone = excluded.phone,
          products = excluded.products, features = excluded.features, other_feature = excluded.other_feature,
-         install = excluded.install, notes = excluded.notes, updated_at = excluded.updated_at`,
+         install = excluded.install, notes = excluded.notes, updated_at = excluded.updated_at
+       WHERE responses.pick = ''`,
     )
     .bind(
       s.email, s.name, s.region, s.car, s.phone,

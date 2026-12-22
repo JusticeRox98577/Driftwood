@@ -103,7 +103,7 @@ fi
 
 # ── DNS check (warning only) ───────────────────────────────────
 my_ip=$(curl -fsS -4 -m 10 https://ifconfig.co 2>/dev/null || true)
-dns_ip=$(dig +short A "$ROUTING_DOMAIN" | tail -1)
+dns_ip=$(dig +short +time=5 +tries=2 A "$ROUTING_DOMAIN" | tail -1 || true)   # dig fails when no DNS server answers
 if [[ -n "$my_ip" && "$dns_ip" != "$my_ip" ]]; then
   printf '\nWARNING: %s resolves to "%s" but this server is %s.\n' "$ROUTING_DOMAIN" "$dns_ip" "$my_ip"
   printf 'Caddy cannot get a certificate until the A record points here (and is "DNS only" in Cloudflare).\n'
@@ -111,17 +111,19 @@ if [[ -n "$my_ip" && "$dns_ip" != "$my_ip" ]]; then
 fi
 # A stale AAAA record breaks the certificate too (Let's Encrypt prefers IPv6).
 my_ip6=$(curl -fsS -6 -m 10 https://ifconfig.co 2>/dev/null || true)
-dns_ip6=$(dig +short AAAA "$ROUTING_DOMAIN" | tail -1)
+dns_ip6=$(dig +short +time=5 +tries=2 AAAA "$ROUTING_DOMAIN" | tail -1 || true)
 if [[ -n "$dns_ip6" && "$dns_ip6" != "$my_ip6" ]]; then
   printf '\nWARNING: %s has an AAAA record "%s" that is not this server (%s).\n' "$ROUTING_DOMAIN" "$dns_ip6" "${my_ip6:-no IPv6}"
   printf 'Delete it or point it here, or Caddy may not get a certificate.\n'
 fi
 
 # ── first build + start ────────────────────────────────────────
-chmod +x update.sh tiles.sh
+chmod +x update.sh tiles.sh health.sh
 mkdir -p data/tiles/current
 if [[ -s data/live/valhalla_tiles.tar ]]; then
   say "a graph is already live; starting the services"
+  # a changed Caddyfile only reaches Caddy when its container is made again (docker-compose.yml, CADDYFILE_SHA)
+  CADDYFILE_SHA=$(sha256sum Caddyfile | cut -c1-16); export CADDYFILE_SHA
   docker compose up -d
 else
   say "building the first graph for $REGION. This takes a while; progress is printed below."
@@ -144,6 +146,8 @@ cat > /etc/cron.d/valhalla-update <<EOF
 # Ocean Live routing: rebuild the graph from the latest OpenStreetMap data every week, then refresh the map
 # tiles (tiles.sh does nothing unless TILES=yes in .env).
 17 9 * * 0 root $KIT_DIR/update.sh >> /var/log/valhalla-update.log 2>&1; $KIT_DIR/tiles.sh --if-enabled >> /var/log/valhalla-tiles.log 2>&1
+# Restart the router when it hangs (Docker restarts only a container that exits).
+*/5 * * * * root $KIT_DIR/health.sh >> /var/log/valhalla-update.log 2>&1
 EOF
 chmod 644 /etc/cron.d/valhalla-update
 cat > /etc/logrotate.d/valhalla-update <<'EOF'

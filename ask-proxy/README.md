@@ -62,6 +62,9 @@ Apple says is verified links to an existing account with the same address.
 Deleting an account removes the account, its sign-in methods, every session (so all devices are
 signed out), its logged questions and their reports, its balance, ledger and badges, what it shared in the chat that
 wasn't approved, its app feedback, its roadmap votes, its Nova driver profile, and any personal question limit.
+It also asks the hardware Worker to delete the trips the account sent to the car (service binding `TRIPS`, entrypoint
+`Trips` in `hardware/src/index.ts`; deploy that Worker first). If that fails, the account is deleted anyway and the
+trips go within 30 days.
 Only the hashed reference of a store reward it claimed is kept, so that purchase can't be claimed
 again. Car data is never on the
 server.

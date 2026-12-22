@@ -16,9 +16,9 @@
  */
 import type { Env } from "./env";
 import { EMAIL, line, text } from "./form";
-import { sendEmail } from "./mail";
+import { publicMail, sendEmail } from "./mail";
 import { num } from "./env";
-import { bump, json, plainHeaders, sha256 } from "./util";
+import { bump, bumpCapped, json, netKey, plainHeaders, sha256 } from "./util";
 
 // EDIT: what the page and the confirmation email say about the visit. Change any of these and deploy;
 // the page (public/hand-update.html) reads them from /api/hand-update/info. Plain friendly words, no em dashes.
@@ -55,6 +55,8 @@ const LABEL = "Driftwood car data upgrade";
 const CONFIRMS_PER_EMAIL_PER_DAY = 3;
 /** Confirmation emails per day across all addresses, so rotating networks can't turn the form into a mailer. */
 const CONFIRMS_PER_DAY = 50;
+/** One email to the owner per request, up to this many a day; after that a single one says more are waiting. */
+const NOTICES_PER_DAY = 20;
 
 export interface HandRequest {
   name: string;
@@ -149,8 +151,8 @@ export async function reserve(env: Env, ctx: ExecutionContext, req: Request, bod
   if (!checked.ok) return json({ error: checked.error }, 400);
   const r = checked.value;
 
-  const ip = req.headers.get("CF-Connecting-IP");
-  if (ip && (await bump(env.DB, `hand:${await sha256(`hardware:${ip}`)}`, HOUR, now)) > num(env.PER_IP_PER_HOUR, 5)) {
+  const net = await netKey(req);
+  if (net && (await bump(env.DB, `hand:${net}`, HOUR, now)) > num(env.PER_IP_PER_HOUR, 5)) {
     return json({ error: "Too many requests from this network. Please try again in an hour." }, 429);
   }
 
@@ -160,21 +162,33 @@ export async function reserve(env: Env, ctx: ExecutionContext, req: Request, bod
   ).bind(now, r.name, r.email, r.area, r.times, r.need, r.notes, r.version, r.heard).first<{ id: number }>();
   const id = row?.id ?? 0;
 
-  // The owner always hears about it (in the background: the visitor doesn't wait for it).
-  ctx.waitUntil(sendEmail(env, { label: LABEL, to: env.ADMIN_EMAIL, ...ownerEmail(r, id, env) })
+  // The owner hears about it (in the background: the visitor doesn't wait for it).
+  ctx.waitUntil(tellOwner(env, r, id, now)
     .then((x) => { if (!x.ok) console.error("hand update notice not sent", x.error); }));
 
   // The visitor gets a short confirmation, a few per address per day at most.
   let emailed = false;
   if (
-    (await bump(env.DB, `hand-mail:${await sha256(`hardware:${r.email}`)}`, DAY, now)) <= CONFIRMS_PER_EMAIL_PER_DAY &&
-    (await bump(env.DB, "hand-mail:all", DAY, now)) <= CONFIRMS_PER_DAY
+    (await bumpCapped(env.DB, [
+      { key: `hand-mail:${await sha256(`hardware:${r.email}`)}`, windowMs: DAY, cap: CONFIRMS_PER_EMAIL_PER_DAY },
+      { key: "hand-mail:all", windowMs: DAY, cap: CONFIRMS_PER_DAY },
+    ], now)) < 0 && (await publicMail(env, r.email, now)) === "ok"
   ) {
     const sent = await sendEmail(env, { label: LABEL, to: r.email, ...visitorEmail(r) });
     emailed = sent.ok;
     if (!sent.ok) console.error("hand update confirmation not sent", sent.error);
   }
   return json({ ok: true, emailed });
+}
+
+/** The request itself is stored either way; past the caps (a flood of the form) one email a day says so, and the mail
+ * service keeps room for the sign-in link needed to look at them. */
+async function tellOwner(env: Env, r: HandRequest, id: number, now: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  const within = (await bumpCapped(env.DB, [{ key: "hand-notice", windowMs: DAY, cap: NOTICES_PER_DAY }], now)) < 0 && (await publicMail(env, null, now)) === "ok";
+  if (within) return sendEmail(env, { label: LABEL, to: env.ADMIN_EMAIL, ...ownerEmail(r, id, env) });
+  if ((await bump(env.DB, "hand-notice:more", DAY, now)) > 1) return { ok: true };
+  return sendEmail(env, { label: LABEL, to: env.ADMIN_EMAIL, subject: "Car data upgrade: more requests are waiting",
+    text: `A lot of requests came in today, so not every one is emailed any more. They're all in the admin page:\n\n${env.SITE_URL}/admin` });
 }
 
 interface Row {

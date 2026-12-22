@@ -1,11 +1,11 @@
 // The trip planner page (/plan, made by src/plan.ts). Sign in, pick a start and a destination, Fastest or Eco, get
 // the charging stops the car's own planner would pick (POST /api/maps/trip/suggest), swap/add/remove them, and send
 // the trip to the car. Every bit of server text goes into the page with textContent, never as HTML.
-import { createApi, errorText } from "./lib/api.js";
+import { createApi, errorText, retryDelay } from "./lib/api.js";
 import * as fmt from "./lib/format.js";
 import { decode } from "./lib/polyline6.js";
-import { MAX_STOPS, addStop, chargerRows, removeStop, swapStop } from "./lib/stops.js";
-import { buildTrip, etag, stateFromSaved, suggestBody } from "./lib/trip.js";
+import { MAX_STOPS, addStop, chargerRows, removeStop, swapStop, withListKm } from "./lib/stops.js";
+import { buildTrip, etag, inputsKey, stateFromSaved, suggestBody } from "./lib/trip.js";
 import { bounds, chargerPoints, endPoints, routeLine } from "./lib/geo.js";
 
 const api = createApi((u, o) => window.fetch(u, o));
@@ -44,9 +44,11 @@ const S = {
   stops: [],
   chargers: [],
   result: null,        // the last suggester answer
+  planned: "",         // the inputs it was made for (inputsKey): it can only be sent while they are still the same
   custom: false,       // the owner changed the suggested stops
   swapIndex: -1,       // the stop being swapped, or -1
   editing: null,       // {id, version} of the saved trip being changed
+  editingTrip: "",     // that trip as the server had it when it was opened or sent (JSON)
   sent: null,          // {id, version, status} of the trip being watched
 };
 let units = store("plan.units") === "mi" || store("plan.units") === "km" ? store("plan.units") : fmt.defaultUnits(navigator.language);
@@ -95,7 +97,10 @@ function signedIn(email, enabled) {
 function signedOut(text) {
   $("who").textContent = "";
   $("signout").hidden = true;
+  stopPlanning();
+  S.sent = null;
   stopWatching();
+  showStatus();
   show("signin");
   setupSignin();
   if (text) say(text);
@@ -228,7 +233,8 @@ function locate() {
         S.origin = S.here;
         $("fromNow").textContent = "Starting from where you are now.";
         // a saved trip opened before the location was known: route it now
-        if (S.custom && S.destination && !S.result) plan(true, true);
+        if (S.custom && S.destination && !S.result && !working) plan(true);
+        else routeInputsChanged();
       }
       updateGo();
     },
@@ -244,7 +250,7 @@ function useMine() {
   S.mine = true;
   radio("fromMine", "fromOther");
   $("fromForm").hidden = true;
-  $("fromResults").replaceChildren();
+  clearResults($("fromResults"));
   if (S.here) {
     S.origin = S.here;
     $("fromNow").textContent = "Starting from where you are now.";
@@ -264,7 +270,7 @@ function useOther(keepText) {
     S.origin = null;
     if (!keepText) $("fromNow").textContent = "";
   }
-  updateGo();
+  routeInputsChanged();
 }
 
 $("fromMine").addEventListener("click", useMine);
@@ -273,13 +279,23 @@ $("fromOther").addEventListener("click", () => {
   $("fromQ").focus();
 });
 
+// the newest search per list: an older one that answers late is ignored
+const searches = new Map();
+function clearResults(list) {
+  searches.set(list, (searches.get(list) || 0) + 1);
+  list.replaceChildren();
+}
+
 async function search(input, list, onPick) {
   say("");
   const q = input.value.trim();
   if (q.length < 2) return say("Type at least 2 letters.");
-  list.replaceChildren(el("li", "muted", "Searching…"));
+  clearResults(list);
+  const mine = searches.get(list);
+  list.append(el("li", "muted", "Searching…"));
   const near = S.origin || S.here;
   const res = await api.search(q, near);
+  if (searches.get(list) !== mine) return;
   list.replaceChildren();
   if (!res.ok) return failed(res);
   const results = Array.isArray(res.body.results) ? res.body.results : [];
@@ -293,7 +309,7 @@ async function search(input, list, onPick) {
     const detail = [p.address || (p.label !== p.name ? p.label : ""), typeof p.km === "number" ? dist(p.km) + " away" : ""].filter(Boolean).join(" · ");
     if (detail) b.append(el("span", "detail", detail));
     b.addEventListener("click", () => {
-      list.replaceChildren();
+      clearResults(list);
       onPick({ name: String(p.name || p.label || "Place"), lat: Number(p.lat), lon: Number(p.lon) });
     });
     li.append(b);
@@ -334,6 +350,11 @@ $("toForm").addEventListener("submit", (e) => {
     S.destination = p;
     $("toQ").value = "";
     showDestination();
+    // the stops of a trip that isn't planned yet were for the place before
+    if (!S.result && !working) {
+      forgetPlan();
+      render();
+    }
     routeInputsChanged();
   });
 });
@@ -364,54 +385,111 @@ $("soc").addEventListener("change", () => { S.startSoc = Number($("soc").value);
 $("reserve").addEventListener("change", () => { S.reserve = Number($("reserve").value); batteryChanged(); });
 
 function updateGo() {
-  $("go").disabled = !(S.origin && S.destination);
+  $("go").disabled = working || !(S.origin && S.destination);
 }
 
 /** Start, destination or route type changed: the old stops don't fit the new route, so ask for new suggestions. */
 function routeInputsChanged() {
-  updateGo();
-  if (S.result && S.origin && S.destination) plan(false);
+  // an opened trip that isn't planned yet: its stops stay, but the chargers listed are for another route
+  if (!S.result && !working) S.chargers = [];
+  replan(false);
 }
 
 /** Battery numbers changed: keep the owner's own stops if they chose them, else suggest again. */
 function batteryChanged() {
-  if (S.result && S.origin && S.destination) plan(S.custom);
+  replan(S.custom && !suggesting);
 }
 
-$("go").addEventListener("click", () => plan(false));
+/** An input changed. Plans again if there is a plan on the page or one is being made; without one, the button does. */
+function replan(withStops) {
+  const there = S.result || working;
+  if (!S.origin || !S.destination) stopPlanning();
+  else if (there && !working && S.planned === inputsKey(S)) { /* back to what the plan was made for */ }
+  else if (there) return planSoon(withStops);
+  updateGo();
+  renderSend();
+}
+
+// the stops of an opened trip stay; "Suggest again" is the button for new ones
+$("go").addEventListener("click", () => plan(S.custom && S.stops.length > 0));
 $("resuggest").addEventListener("click", () => plan(false));
 
 // ── Planning ───────────────────────────────────────────────────
 
-let seq = 0;
+let working = false;   // a plan is being made, or about to be
+let suggesting = false; // that plan is for new stops: the ones on the page may be for another route
+let running = null;    // the AbortController of the request
+let planTimer = 0;
 
-async function plan(withStops, includeChargers) {
-  if (!S.origin || !S.destination) return;
-  say("");
-  const my = ++seq;
+function dropRequest() {
+  clearTimeout(planTimer);
+  if (running) running.abort();
+  running = null;
+}
+
+/** Ends the plan being made without an answer. The one on the page, if any, stays. */
+function stopPlanning() {
+  dropRequest();
+  if (!working) return;
+  working = suggesting = false;
+  render();
+}
+
+function forgetPlan() {
+  S.result = null;
+  S.planned = "";
+  S.stops = [];
+  S.chargers = [];
+  S.custom = false;
+  S.swapIndex = -1;
+}
+
+function showWorking(withStops) {
+  working = true;
+  suggesting = !withStops;
   $("result").hidden = false;
   $("summary").replaceChildren(el("p", "working", withStops ? "Working out the route through your stops…" : "Finding the route and chargers. This can take up to a minute…"));
   $("go").disabled = true;
-  $("send").disabled = true;
-  const res = await api.suggest(suggestBody(S, withStops, includeChargers));
-  if (my !== seq) return;
+  renderSend();
+}
+
+/** Plans in a moment: several quick changes (the battery with the arrow keys) make one request. */
+function planSoon(withStops) {
+  say("");
+  dropRequest();
+  showWorking(withStops);
+  planTimer = setTimeout(() => plan(withStops), 600);
+}
+
+async function plan(throughStops) {
+  if (!S.origin || !S.destination) return;
+  const withStops = throughStops && S.stops.length <= MAX_STOPS;
+  say("");
+  dropRequest();
+  showWorking(withStops);
+  const mine = new AbortController();
+  running = mine;
+  const key = inputsKey(S);
+  const res = await api.suggest(suggestBody(S, withStops, !withStops || !S.chargers.length), mine.signal);
+  if (running !== mine) return;
+  running = null;
+  working = suggesting = false;
   updateGo();
-  $("send").disabled = false;
   if (!res.ok) {
-    $("summary").replaceChildren();
-    if (!S.result) $("result").hidden = true;
-    else render();
+    // what's on the page is for the inputs before: it must not go to the car. The owner's own stops stay for another try.
+    S.result = null;
+    if (!withStops) forgetPlan();
+    render();
     return failed(res);
   }
   const r = res.body;
   S.result = r;
-  if (!withStops) {
-    S.custom = false;
-    S.stops = Array.isArray(r.stops) ? r.stops : [];
-  } else {
-    S.stops = Array.isArray(r.stops) ? r.stops : S.stops;
-  }
-  if (Array.isArray(r.chargers) && (r.chargers.length || !withStops)) S.chargers = r.chargers;
+  S.planned = key;
+  const fresh = Array.isArray(r.chargers) && (r.chargers.length > 0 || !withStops);
+  if (fresh) S.chargers = r.chargers;
+  if (!withStops) S.custom = false;
+  if (Array.isArray(r.stops)) S.stops = withListKm(r.stops, S.chargers, fresh ? null : S.stops);
+  else if (!withStops) S.stops = [];
   S.swapIndex = -1;
   render();
 }
@@ -419,15 +497,27 @@ async function plan(withStops, includeChargers) {
 /** The owner changed the stops: show them at once, then re-route through them. */
 function stopsChanged(next) {
   if (next.error) return say(next.error);
+  if (suggesting) return say("Wait for the new route first.");
   say("");
   S.stops = next.stops;
   S.custom = true;
+  S.planned = ""; // the result is for the stops before
   S.swapIndex = -1;
   render();
+  const over = S.stops.length - MAX_STOPS;
+  if (over > 0) {
+    // a long trip's suggestion has more stops than a trip holds: nothing to route until enough are gone
+    stopPlanning();
+    return say(`A trip can have up to ${MAX_STOPS} charging stops. Remove ${over} more, or split it into two trips.`);
+  }
   plan(true);
 }
 
+/** The plan on the page is for what the page says, and fits in a trip. */
+const canSend = () => !working && !!S.result && S.planned === inputsKey(S) && S.stops.length <= MAX_STOPS;
+
 function render() {
+  $("result").hidden = !(S.result || working || S.stops.length || S.sent);
   renderSummary();
   renderStops();
   renderChargers();
@@ -451,7 +541,8 @@ function renderSummary() {
   if (typeof r.est_arrival_pct === "number") facts.append(el("li", r.feasible ? "" : "warn", `Arrive with about ${fmt.pct(r.est_arrival_pct)}`));
   facts.append(el("li", "", r.profile_used === "eco" ? "Eco route" : "Fastest route"));
   box.append(facts);
-  if (!r.feasible) box.append(el("p", "warn", "This plan doesn't have enough charging. See the note below."));
+  if (r.too_many_stops) box.append(el("p", "warn", "This trip needs more charging stops than one trip can hold. See the note below."));
+  else if (!r.feasible) box.append(el("p", "warn", "This plan doesn't have enough charging. See the note below."));
   for (const n of Array.isArray(r.notes) ? r.notes : []) $("notes").append(el("li", "", n));
 }
 
@@ -517,6 +608,7 @@ function renderChargers() {
   if (swapping) $("swapText").textContent = `Pick a charger to use instead of stop ${S.swapIndex + 1} (${swapping.name || "Charger"}).`;
   const list = $("chargers");
   list.replaceChildren();
+  if (!S.result && !S.chargers.length) return;
   const rows = chargerRows(S.chargers, S.stops, { fastOnly: $("fastOnly").checked });
   if (!rows.length) {
     list.append(el("li", "muted", S.chargers.length ? "No fast chargers listed. Untick “Only fast chargers” to see all." : "No chargers listed along this route."));
@@ -542,23 +634,27 @@ $("fastOnly").addEventListener("change", renderChargers);
 
 let map = null;
 let mapReady = false;
-let mapFailed = false;
+let mapFailed = false;    // no map library, or it can't start here
+let mapLoading = false;
+let mapFallback = null;   // the style to use when our own tiles don't answer (or don't cover the place)
 
 async function ensureMap() {
-  if (map || mapFailed) return;
+  if (map || mapFailed || mapLoading) return;
   if (!window.maplibregl) {
     mapFailed = true;
     $("map").hidden = true;
     return;
   }
-  const t = await api.tiles();
+  mapLoading = true;
+  const t = await api.tiles(S.destination);
+  mapLoading = false;
   const styles = t.ok && t.body.styles ? t.body.styles : {};
   const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   const style = styles[dark ? "oceanlive-dark" : "oceanlive-light"] || styles["oceanlive-dark"] || (t.ok && t.body.style_url) || null;
-  if (!style || map) {
-    if (!style) { mapFailed = true; $("map").hidden = true; }
-    return;
-  }
+  // no answer: hidden for now, tried again with the next plan
+  $("map").hidden = !style;
+  if (!style) return;
+  if (typeof t.body.fallback_style_url === "string" && t.body.fallback_style_url !== style) mapFallback = t.body.fallback_style_url;
   try {
     map = new window.maplibregl.Map({ container: "map", style, center: [-98, 39], zoom: 3, attributionControl: { compact: true }, cooperativeGestures: true, dragRotate: false, pitchWithRotate: false });
   } catch {
@@ -568,7 +664,22 @@ async function ensureMap() {
   }
   map.touchZoomRotate.disableRotation();
   map.addControl(new window.maplibregl.NavigationControl({ showCompass: false }), "top-right");
-  map.on("load", () => {
+  map.on("error", (e) => {
+    const err = e && e.error;
+    if (!mapFallback || !err || !(err.status >= 400) || !String(err.url || "").includes("/api/maps/")) return;
+    const next = mapFallback;
+    mapFallback = null;
+    mapReady = false;
+    map.setStyle(next, { diff: false });
+  });
+  for (const layer of ["chargers", "stops"]) {
+    map.on("click", layer, (e) => {
+      const f = e.features && e.features[0];
+      if (f) pickOnMap(Number(f.properties.i), Number(f.properties.stop));
+    });
+  }
+  // at the start, and again after a change of style (which drops every source and layer)
+  map.on("style.load", () => {
     map.addSource("route", { type: "geojson", data: routeLine([]) });
     map.addSource("chargers", { type: "geojson", data: chargerPoints([], []) });
     map.addSource("ends", { type: "geojson", data: endPoints(null, null) });
@@ -586,12 +697,6 @@ async function ensureMap() {
     } catch { /* no numbers */ }
     map.addLayer({ id: "ends", type: "circle", source: "ends",
       paint: { "circle-radius": 8, "circle-color": ["case", ["==", ["get", "kind"], "start"], "#ffffff", "#0b4f6c"], "circle-stroke-color": ["case", ["==", ["get", "kind"], "start"], "#0b4f6c", "#ffffff"], "circle-stroke-width": 3 } });
-    for (const layer of ["chargers", "stops"]) {
-      map.on("click", layer, (e) => {
-        const f = e.features && e.features[0];
-        if (f) pickOnMap(Number(f.properties.i), Number(f.properties.stop));
-      });
-    }
     mapReady = true;
     renderMap();
   });
@@ -612,10 +717,10 @@ function pickOnMap(i, stop) {
 
 let lastFit = "";
 function renderMap() {
-  ensureMap();
+  if (S.result) ensureMap();
   $("mapPick").hidden = true;
-  if (!map || !mapReady || !S.result) return;
-  const points = decode(String(S.result.route?.polyline || ""));
+  if (!map || !mapReady) return;
+  const points = decode(String(S.result?.route?.polyline || ""));
   map.getSource("route").setData(routeLine(points));
   map.getSource("chargers").setData(chargerPoints(S.chargers, S.stops));
   map.getSource("ends").setData(endPoints(S.origin, S.destination));
@@ -629,24 +734,38 @@ function renderMap() {
 
 // ── Send, live status, recent trips ─────────────────────────────
 
+let sending = false;
+
 function renderSend() {
+  $("send").disabled = sending || !canSend();
   $("send").textContent = S.editing ? "Send changes to car" : "Send to car";
   $("newTrip").hidden = !S.editing;
   $("plannerTitle").textContent = S.editing ? "Change trip" : "New trip";
 }
 
+/** The trip being changed, as the server has it now: a new version of the same trip (the car took it) is taken over. */
+function refreshEditing(saved) {
+  if (S.editing && S.editing.id === saved.id && JSON.stringify(saved.trip) === S.editingTrip) S.editing.version = saved.version;
+}
+
 $("send").addEventListener("click", async () => {
-  if (!S.result || !S.destination) return;
+  if (sending || !canSend()) return;
   say("");
   const trip = buildTrip(S, S.result);
-  $("send").disabled = true;
+  sending = true;
+  renderSend();
   const res = S.editing ? await api.update(S.editing.id, etag(S.editing.id, S.editing.version), trip) : await api.send(trip);
-  $("send").disabled = false;
+  sending = false;
+  renderSend();
   if (!res.ok) {
     if (res.body?.code === "version_conflict" && res.body.trip) {
-      openSaved(res.body.trip);
-      say(errorText(409, res.body));
-      return;
+      // the owner's changes stay on the page; sending again replaces the copy they were just told about
+      if (S.editing && S.editing.id === res.body.trip.id) {
+        S.editing.version = res.body.trip.version;
+        S.editingTrip = JSON.stringify(res.body.trip.trip);
+      }
+      loadTrips();
+      return say(errorText(409, res.body));
     }
     if (res.status === 404 && S.editing) {
       S.editing = null;
@@ -657,6 +776,7 @@ $("send").addEventListener("click", async () => {
   }
   const t = res.body.trip;
   S.editing = { id: t.id, version: t.version };
+  S.editingTrip = JSON.stringify(t.trip);
   renderSend();
   watch(t);
   loadTrips();
@@ -669,6 +789,7 @@ $("newTrip").addEventListener("click", () => {
 
 let watchTimer = 0;
 let watchUntil = 0;
+let watchFails = 0;   // checks in a row without an answer
 
 function showStatus() {
   const t = S.sent;
@@ -679,6 +800,7 @@ function showStatus() {
   if (t.status === "picked_up") text = "Your car has it and is starting it. To stop it, stop it on the car.";
   if (t.status === "started") text = "Your car started this trip. To stop it, stop it on the car.";
   if (t.status === "gone") text = "This trip was deleted.";
+  if (watchFails) text = `Can't check on this trip right now. Last known: ${text}`;
   $("statusText").textContent = text;
   // only while no car has it: once the car has the trip, it is stopped on the car
   $("cancelTrip").hidden = t.status !== "ready";
@@ -687,6 +809,7 @@ function showStatus() {
 function watch(t) {
   S.sent = { id: t.id, version: t.version, status: t.status };
   watchUntil = Date.now() + 20 * 60 * 1000;
+  watchFails = 0;
   showStatus();
   schedule(4000);
 }
@@ -708,22 +831,33 @@ async function poll() {
   if (document.hidden) return; // resumed by visibilitychange
   const res = await api.trip(t.id, etag(t.id, t.version));
   if (S.sent !== t) return;
+  // signed out, or trips turned off for the account: nothing to watch any more
+  if (res.status === 401 || res.body?.code === "not_enabled") {
+    S.sent = null;
+    showStatus();
+    return failed(res);
+  }
+  const unsure = watchFails > 0;
+  const answered = (res.status === 200 && res.body?.trip) || res.status === 304 || res.status === 404;
+  watchFails = answered ? 0 : watchFails + 1;
   if (res.status === 200 && res.body?.trip) {
     const v = res.body.trip;
     t.version = v.version;
     t.status = v.status;
-    if (S.editing && S.editing.id === v.id) S.editing.version = v.version;
-    showStatus();
+    refreshEditing(v);
     loadTrips();
   } else if (res.status === 404) {
     t.status = "gone";
-    showStatus();
   }
-  schedule(5000);
+  // the line is read out when it changes, so only then
+  if (res.status !== 304 || unsure) showStatus();
+  schedule(answered ? 5000 : retryDelay(watchFails, res.retryAfter));
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && S.sent) schedule(0);
+  if (document.hidden) return;
+  if (S.sent) schedule(0);
+  if (S.editing) loadTrips();
 });
 
 $("cancelTrip").addEventListener("click", async () => {
@@ -733,7 +867,7 @@ $("cancelTrip").addEventListener("click", async () => {
   if (res.ok) {
     t.version = res.body.trip.version;
     t.status = res.body.trip.status;
-    if (S.editing && S.editing.id === t.id) S.editing.version = t.version;
+    refreshEditing(res.body.trip);
     showStatus();
     loadTrips();
   } else if (res.status === 409 && res.body?.trip) {
@@ -753,6 +887,7 @@ async function loadTrips() {
   list.replaceChildren();
   const now = Date.now();
   for (const saved of trips) {
+    refreshEditing(saved);
     const t = saved.trip || {};
     const li = el("li", S.editing && S.editing.id === saved.id ? "current" : "");
     const body = el("div", "body");
@@ -775,11 +910,11 @@ async function loadTrips() {
 
 /** A saved trip into the planner, to change and send again. */
 function openSaved(saved) {
+  stopPlanning();
+  forgetPlan();
   Object.assign(S, stateFromSaved(saved));
+  S.editingTrip = JSON.stringify(saved.trip);
   S.custom = true;
-  S.result = null;
-  S.chargers = [];
-  S.swapIndex = -1;
   if (S.origin) {
     S.mine = false;
     radio("fromOther", "fromMine");
@@ -787,13 +922,14 @@ function openSaved(saved) {
     $("fromQ").value = S.origin.name;
     $("fromNow").textContent = `Starting from ${S.origin.name}.`;
   } else {
+    S.here = null; // where the phone is now, not when the page was loaded
     useMine();
   }
   showDestination();
   setProfile(S.profile);
   setSelect("soc", S.startSoc);
   setSelect("reserve", S.reserve);
-  renderSend();
+  render();
   updateGo();
   // keep showing the live status only when this is the trip being watched
   if (!S.sent || S.sent.id !== saved.id) {
@@ -801,7 +937,7 @@ function openSaved(saved) {
     stopWatching();
     showStatus();
   }
-  plan(true, true);
+  plan(true);
 }
 
 async function deleteSaved(saved) {

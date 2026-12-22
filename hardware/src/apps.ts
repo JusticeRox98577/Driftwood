@@ -9,15 +9,19 @@
  *   GET  /api/apps?id=<library id>                      -> { apps: [{ package, label, version, size, sha256, url }] }
  *   GET  /api/apps/file?id=<library id>&package=<pkg>   the APK
  *   POST /api/admin/apps?package=&label=&version=       body: the APK (admin session or the release key)
- *   POST /api/admin/apps?package=&label=&version=&url=&size=  no body: a link to the maker's own download
- *   POST /api/admin/apps/allow { id }                   approve a head unit's library ID (admin session)
+ *   POST /api/admin/apps?package=&label=&version=&url=&size=&sha256=  no body: a link to the maker's own download.
+ *                                                       sha256 (optional) is passed on to the car; the car app doesn't
+ *                                                       check it yet
+ *   GET  /api/admin/apps/allow                          the approved library IDs (admin session)
+ *   POST /api/admin/apps/allow { id, allow?: false }    approve a head unit's library ID, or take that back (admin session)
  */
 import type { Env } from "./env";
-import { json, plainHeaders } from "./util";
+import { keepAs, objectResponse, storeUpload } from "./r2file";
+import { json } from "./util";
 
 const ID = /^[0-9a-f]{32}$/;
 const PKG = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/;
-const MAX = 200 * 1024 * 1024;
+const MAX = 90 * 1024 * 1024; // a Worker takes about 100 MB per request
 
 async function allowed(env: Env, id: string | null): Promise<boolean> {
   if (!id || !ID.test(id) || !env.RELEASES) return false;
@@ -28,8 +32,14 @@ export async function list(env: Env, url: URL): Promise<Response> {
   const id = url.searchParams.get("id");
   if (!id || !ID.test(id) || !env.RELEASES) return json({ error: "A library ID is 32 hex digits." }, 400);
   const approved = await allowed(env, id);
-  const res = await env.RELEASES.list({ prefix: "apps/", include: ["customMetadata"] } as R2ListOptions);
-  const apps = res.objects.filter((o) => approved || !!o.customMetadata?.link).map((o) => ({
+  const objects: R2Object[] = [];
+  let cursor: string | undefined;
+  do {
+    const res = await env.RELEASES.list({ prefix: "apps/", include: ["customMetadata"], ...(cursor ? { cursor } : {}) } as R2ListOptions);
+    objects.push(...res.objects);
+    cursor = res.truncated ? res.cursor : undefined;
+  } while (cursor);
+  const apps = objects.filter((o) => approved || !!o.customMetadata?.link).map((o) => ({
     package: o.customMetadata?.package ?? "",
     label: o.customMetadata?.label ?? "",
     version: Number(o.customMetadata?.version ?? 0),
@@ -40,13 +50,12 @@ export async function list(env: Env, url: URL): Promise<Response> {
   return json({ apps });
 }
 
-export async function file(env: Env, url: URL): Promise<Response> {
+export async function file(env: Env, req: Request, url: URL): Promise<Response> {
   if (!(await allowed(env, url.searchParams.get("id")))) return json({ error: "This library ID isn't approved." }, 403);
   const pkg = url.searchParams.get("package") ?? "";
   if (!PKG.test(pkg)) return json({ error: "No such app." }, 404);
-  const obj = await env.RELEASES!.get(`apps/${pkg}.apk`);
-  if (!obj) return json({ error: "No such app." }, 404);
-  return new Response(obj.body, { headers: plainHeaders({ "Content-Type": "application/vnd.android.package-archive", "Content-Length": String(obj.size) }) });
+  return (await objectResponse(env.RELEASES!, `apps/${pkg}.apk`, req, { "Content-Type": "application/vnd.android.package-archive" }))
+    ?? json({ error: "No such app." }, 404);
 }
 
 export async function upload(env: Env, req: Request, url: URL): Promise<Response> {
@@ -55,25 +64,32 @@ export async function upload(env: Env, req: Request, url: URL): Promise<Response
   const label = (url.searchParams.get("label") ?? pkg).slice(0, 60);
   const version = Number(url.searchParams.get("version"));
   if (!PKG.test(pkg) || !Number.isInteger(version) || version <= 0) return json({ error: "package and version (versionCode), please." }, 400);
-  if (Number(req.headers.get("Content-Length") ?? "0") > MAX) return json({ error: "Too big." }, 413);
   // A link entry: the app comes from its maker's own download (https only), nothing is stored but the link.
   const link = url.searchParams.get("url");
   if (link) {
     if (!/^https:\/\/[^\s]+$/.test(link)) return json({ error: "The link must be https." }, 400);
     const size = String(Math.max(0, Math.floor(Number(url.searchParams.get("size")) || 0)));   // the download's size, for the list
-    await env.RELEASES.put(`apps/${pkg}.apk`, "", { customMetadata: { package: pkg, label, version: String(version), sha256: "", link, size } });
+    const sha256 = (url.searchParams.get("sha256") ?? "").toLowerCase();
+    if (sha256 && !/^[0-9a-f]{64}$/.test(sha256)) return json({ error: "sha256 is 64 hex digits." }, 400);
+    await env.RELEASES.put(`apps/${pkg}.apk`, "", { customMetadata: { package: pkg, label, version: String(version), sha256, link, size } });
     return json({ ok: true, package: pkg, version, link });
   }
-  const data = new Uint8Array(await req.arrayBuffer());
-  if (data.length < 4 || data[0] !== 0x50 || data[1] !== 0x4b) return json({ error: "That isn't an APK." }, 400);
-  const sum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  await env.RELEASES.put(`apps/${pkg}.apk`, data, { customMetadata: { package: pkg, label, version: String(version), sha256: sum } });
-  return json({ ok: true, package: pkg, version, size: data.length });
+  const s = await storeUpload(env.RELEASES, req, MAX, [0x50, 0x4b], "That isn't an APK.");
+  if (s instanceof Response) return s;
+  await keepAs(env.RELEASES, s, `apps/${pkg}.apk`, { customMetadata: { package: pkg, label, version: String(version), sha256: s.sha256 } });
+  return json({ ok: true, package: pkg, version, size: s.size });
 }
 
 export async function allow(env: Env, body: unknown): Promise<Response> {
   const id = (body as { id?: unknown })?.id;
   if (typeof id !== "string" || !ID.test(id) || !env.RELEASES) return json({ error: "A library ID is 32 hex digits." }, 400);
-  await env.RELEASES.put(`apps-allow/${id}`, "1");
+  if ((body as { allow?: unknown }).allow === false) await env.RELEASES.delete(`apps-allow/${id}`);
+  else await env.RELEASES.put(`apps-allow/${id}`, "1");
   return json({ ok: true });
+}
+
+export async function approvals(env: Env): Promise<Response> {
+  if (!env.RELEASES) return json({ ids: [] });
+  const res = await env.RELEASES.list({ prefix: "apps-allow/" });
+  return json({ ids: res.objects.map((o) => ({ id: o.key.slice("apps-allow/".length), approved: o.uploaded.toISOString() })) });
 }

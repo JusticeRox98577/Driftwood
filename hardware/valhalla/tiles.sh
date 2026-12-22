@@ -76,15 +76,21 @@ mkdir -p "$NEXT" "$CUR" "$PREV"
 
 # ── go-pmtiles ─────────────────────────────────────────────────
 # Docker sees the kit folder at the same path, so file names work the same with or without Docker.
+# At most PMTILES_LIMIT: a download on a dead connection would otherwise keep the lock below for good.
 pmtiles() {
+  local limit="${PMTILES_LIMIT:-4h}" name rc=0
   if [[ -n "$PMTILES_BIN" ]]; then
-    nice -n 10 ionice -c 3 "$PMTILES_BIN" "$@"
+    timeout -k 60 "$limit" nice -n 10 ionice -c 3 "$PMTILES_BIN" "$@"
   else
+    name="valhalla-pmtiles-$$-$RANDOM"
     # 8 GB: the North America extract keeps ~50M directory entries in memory (well over 2 GB). It never runs during a
     # routing build (the locks below), so the 16 GB box has room.
-    docker run --rm --cpus 2 --cpu-shares 256 --memory 8g \
+    timeout -k 60 "$limit" docker run --rm --name "$name" --cpus 2 --cpu-shares 256 --memory 8g \
       -v "$T:$T" -v "$TILES_REGION:$TILES_REGION:ro" -w "$T" \
-      "$PMTILES_IMAGE" "$@"
+      "$PMTILES_IMAGE" "$@" || rc=$?
+    # timeout ends the docker command, not always the container
+    if (( rc == 124 || rc == 137 )); then docker rm -f "$name" >/dev/null 2>&1 || true; fi
+    return "$rc"
   fi
 }
 
@@ -172,7 +178,7 @@ fi
 # ── 2. Size and disk ───────────────────────────────────────────
 log "estimating the size (reads the planet's directories, ~2 min)"
 # A dry run that fails (out of memory, no network, image problem) means the real extract would fail too: stop here.
-DRY_OUT=$(pmtiles extract "$SRC" "$NEXT/$FILE" --region="$TILES_REGION" --maxzoom="$TILES_MAXZOOM" --dry-run 2>&1) \
+DRY_OUT=$(PMTILES_LIMIT=20m pmtiles extract "$SRC" "$NEXT/$FILE" --region="$TILES_REGION" --maxzoom="$TILES_MAXZOOM" --dry-run 2>&1) \
   || die "the dry run failed (live tiles untouched): $(printf '%s' "$DRY_OUT" | tail -3 | tr '\n' ' ')"
 EST_LINE=$(printf '%s\n' "$DRY_OUT" | grep -o 'archive size of .*' | tail -1 || true)
 EST=$(to_bytes "${EST_LINE:-}")
@@ -257,7 +263,9 @@ fi
 
 # ── 6. Served? ─────────────────────────────────────────────────
 # Caddy picks up compose/Caddyfile changes here (a no-op when nothing changed; the router itself isn't restarted).
+# The checksum makes Compose see a changed Caddyfile (docker-compose.yml).
 if [[ -z "$PMTILES_BIN" ]]; then
+  CADDYFILE_SHA=$(sha256sum Caddyfile | cut -c1-16); export CADDYFILE_SHA
   docker compose up -d --no-deps caddy >/dev/null 2>&1 || log "WARNING: could not start Caddy"
 fi
 if [[ -n "${ROUTING_DOMAIN:-}" && -n "${ROUTING_KEY:-}" ]]; then

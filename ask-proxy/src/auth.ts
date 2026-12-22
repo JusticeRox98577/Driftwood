@@ -19,6 +19,8 @@ import { deleteAccountRoadmap } from "./roadmap";
 
 export interface AuthEnv {
   LOG_DB?: D1Database;
+  /** The hardware Worker's `Trips` entrypoint: trips sent to the car are stored there, not here. */
+  TRIPS?: { forget(accountId: string): Promise<unknown> };
   ASK_KV: KVNamespace;
   IP_SALT?: string;
   /** Comma-separated: the iPhone app's bundle ID(s) Apple identity tokens are issued for. */
@@ -288,6 +290,9 @@ async function accountInfo(db: D1Database, a: Account) {
  * Removes the account, its sign-ins, sessions, pending email codes, logged questions and their reports, balance, ledger, badges,
  * pending and rejected knowledge suggestions, app feedback, roadmap votes, Nova driver profile and any hand-set question limit. Only the hashed references of store rewards it claimed stay (reward_claims),
  * so the same store purchase can't be claimed again.
+ *
+ * The trips it sent to a car are on the hardware Worker: that one is asked to drop them. If it can't be reached the
+ * account still goes, and the trips go within their 30 days (hardware/src/trip.ts KEEP_MS).
  */
 async function deleteAccount(env: AuthEnv, id: string) {
   const db = env.LOG_DB!;
@@ -324,6 +329,7 @@ async function deleteAccount(env: AuthEnv, id: string) {
     db.prepare("DELETE FROM accounts WHERE id = ?").bind(id),
   ]);
   await env.ASK_KV.delete(`limit:${id}`);
+  await env.TRIPS?.forget(id).catch((e) => console.error("trips of a deleted account not removed", e instanceof Error ? e.message : ""));
 }
 
 // ── Email codes ─────────────────────────────────────────────────

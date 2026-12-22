@@ -16,6 +16,8 @@
  *   - the header (first 16 KB, with the root directory) for an hour, leaf directories and metadata for 7 days (keyed
  *     by the file's ETag, so they can never mix two versions), all in caches.default, plus in memory per isolate
  *   - every tile answer for 7 days at the edge, keyed by z/x/y and the ETag; cars get Cache-Control max-age 1 day
+ *   - the file's ETag is kept for 7 days: while our server doesn't answer, tiles the edge cache has are still served,
+ *     and others get 503 at once (for a minute after each failure), so the car switches to OpenFreeMap without waiting
  *   - when tiles.sh swaps in a new file its ETag changes: the next read sees a different ETag, drops the cached
  *     header and starts over with the new file (old tile answers simply stop being asked for)
  *
@@ -68,6 +70,9 @@ export class ArchiveError extends Error {
 const layout = new Map<string, { start: number; end: number }>();
 
 const hex = async (s: string, n = 16) => (await sha256(s)).slice(0, n);
+
+/** Where the ETag of the archive's last header is kept, for when the archive can't be asked. */
+const lastTagKey = async (d: ArchiveDeps) => d.cacheKey(`pmtiles/v1/${await hex(d.url)}/last-etag`);
 
 /**
  * A PMTiles Source over HTTP Range requests, with the header and directories kept in the Workers Cache API.
@@ -131,6 +136,10 @@ export class RangeSource implements Source {
         headers: { "Content-Type": "application/octet-stream", "Cache-Control": `public, max-age=${ttl}`, "X-Archive-Etag": tag },
       });
       this.d.ctx.waitUntil(caches.default.put(key, copy).catch(() => {}));
+      if (isHeader) {
+        const last = new Response(tag, { headers: { "Content-Type": "text/plain", "Cache-Control": `public, max-age=${PART_TTL}` } });
+        this.d.ctx.waitUntil(caches.default.put(await lastTagKey(this.d), last).catch(() => {}));
+      }
     }
     return { data, etag: tag };
   }
@@ -179,8 +188,9 @@ export function archive(d: ArchiveDeps): PMTiles {
   return new PMTiles(source, memory);
 }
 
-/** Per isolate: after a failed check, the archive counts as down for a minute (no upstream call meanwhile). */
+/** Per isolate: after a failed read, the archive counts as down for a minute (no upstream call meanwhile). */
 const downUntil = new Map<string, number>();
+const DOWN_MS = 60_000;
 
 /** Header (with ETag) or null when the archive is missing / unreachable. */
 export async function archiveHeader(d: ArchiveDeps) {
@@ -188,7 +198,7 @@ export async function archiveHeader(d: ArchiveDeps) {
   try {
     return await archive(d).getHeader();
   } catch {
-    downUntil.set(d.url, Date.now() + 60_000);
+    downUntil.set(d.url, Date.now() + DOWN_MS);
     return null;
   }
 }
@@ -201,24 +211,37 @@ export type TileResult = { status: 200; data: ArrayBuffer; hit: boolean } | { st
  */
 export async function readTile(d: ArchiveDeps, z: number, x: number, y: number, onMiss?: () => Promise<void>): Promise<TileResult> {
   const p = archive(d);
-  let header;
-  try {
-    header = await p.getHeader();
-  } catch (e) {
-    throw e instanceof ArchiveError ? e : new ArchiveError(502, "tile archive unreadable");
+  let header: Awaited<ReturnType<typeof p.getHeader>> | null = null;
+  let tag: string | undefined;
+  let failure = new ArchiveError(503, "tile archive didn't answer a moment ago");
+  if (Date.now() >= (downUntil.get(d.url) ?? 0)) {
+    try {
+      header = await p.getHeader();
+      tag = header.etag ?? "none";
+    } catch (e) {
+      failure = e instanceof ArchiveError ? e : new ArchiveError(502, "tile archive unreadable");
+      downUntil.set(d.url, Date.now() + DOWN_MS);
+    }
   }
-  const key = d.cacheKey(`tiles/v1/${await hex(header.etag ?? "none")}/${z}/${x}/${y}`);
+  // the archive can't be asked: the tiles cached from its last known version are still good
+  if (!header) tag = await (await caches.default.match(await lastTagKey(d)))?.text();
+  if (!tag) throw failure;
+  const key = d.cacheKey(`tiles/v1/${await hex(tag)}/${z}/${x}/${y}`);
   const hit = await caches.default.match(key);
   if (hit) {
     if (hit.headers.get("X-Empty") === "1") return { status: 204, hit: true };
     return { status: 200, data: await hit.arrayBuffer(), hit: true };
   }
+  if (!header) throw failure;
   if (onMiss) await onMiss();
   let tile: RangeResponse | undefined;
   try {
     tile = z < header.minZoom || z > header.maxZoom ? undefined : await p.getZxy(z, x, y);
   } catch (e) {
-    if (e instanceof ArchiveError) throw e;
+    if (e instanceof ArchiveError) {
+      downUntil.set(d.url, Date.now() + DOWN_MS);
+      throw e;
+    }
     if (e instanceof EtagMismatch) throw new ArchiveError(503, "tile archive is being replaced");
     throw new ArchiveError(502, "tile archive unreadable");
   }

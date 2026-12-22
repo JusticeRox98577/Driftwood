@@ -219,8 +219,16 @@ describe("web sign-in with an email code", () => {
     expect((await s.call(`${WEB}/account`, { headers: { Cookie: cookie } })).status).toBe(401);
   });
 
+  it("deletes the account even when the trips on the hardware Worker can't be reached", async () => {
+    const s = server({ TRIPS: { forget: async () => { throw new Error("down"); } } });
+    const { cookie, body } = await webSignIn(s, "web7@example.com");
+    expect((await s.call(`${WEB}/account`, { method: "DELETE", headers: { Origin: WEB, Cookie: cookie } })).status).toBe(200);
+    expect(await env.LOG_DB!.prepare("SELECT 1 FROM accounts WHERE id = ?").bind(body.account.id).first()).toBeNull();
+  });
+
   it("deletes the account, its sessions on every device and its questions", async () => {
-    const s = server();
+    const forgotten: string[] = [];
+    const s = server({ TRIPS: { forget: async (id: string) => forgotten.push(id) } });
     const email = "web6@example.com";
     const app = await appSignIn(s, email);
     const { cookie, body } = await webSignIn(s, email);
@@ -236,6 +244,8 @@ describe("web sign-in with an email code", () => {
       const n = await db.prepare(`SELECT COUNT(*) AS n FROM ${table} = ?`).bind(body.account.id).first<{ n: number }>();
       expect(n!.n, table).toBe(0);
     }
+    // the trips it sent to a car, on the hardware Worker
+    expect(forgotten).toEqual([body.account.id]);
     // The phone's bearer session went with it.
     expect((await s.call(`${API}/account`, { headers: { Authorization: `Bearer ${app.body.token}` } })).status).toBe(401);
   });

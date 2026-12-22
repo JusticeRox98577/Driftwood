@@ -43,8 +43,14 @@ set -a; . ./.env; set +a
 DC=(docker compose)
 DCB=(docker compose --profile build)
 
+# A changed Caddyfile only reaches Caddy when its container is made again (docker-compose.yml).
+CADDYFILE_SHA=$(sha256sum Caddyfile | cut -c1-16); export CADDYFILE_SHA
+
+swapping=0
 cleanup() {
   "${DCB[@]}" rm -sf verify >/dev/null 2>&1 || true
+  # a failed build leaves tens of GB: not until next week, the disk is needed (tiles.sh runs next)
+  (( swapping )) || rm -rf data/next
 }
 trap cleanup EXIT
 
@@ -69,10 +75,24 @@ if (( total > 0 && free < total * 4 )); then
   die "not enough disk: extract is $((total / 1024**3)) GB, need ~$((total * 4 / 1024**3)) GB free, have $((free / 1024**3)) GB"
 fi
 
+# Several GB: a transfer that stalls (under 10 kB/s for 2 minutes) or breaks goes on where it stopped.
+fetch() {  # $1 = URL, $2 = file
+  local try rc
+  for try in 1 2 3 4 5 6; do
+    rc=0
+    curl -fL -C - --connect-timeout 30 --speed-limit 10000 --speed-time 120 -sS -o "$2" "$1" || rc=$?
+    (( rc == 0 )) && return 0
+    (( rc == 33 )) && rm -f "$2"   # the server can't resume: from the start
+    log "WARNING: download attempt $try stopped (curl $rc)"
+    (( try == 6 )) || sleep 30
+  done
+  return 1
+}
+
 for url in $TILE_URLS; do
   f="data/next/$(basename "$url")"
   log "downloading $url"
-  curl -fL --retry 5 --retry-delay 30 --connect-timeout 30 -sS -o "$f" "$url" || die "download failed: $url"
+  fetch "$url" "$f" || die "download failed: $url"
   if md5=$(curl -fsSL --retry 3 "$url.md5" 2>/dev/null | awk '{print $1}') && [[ -n "$md5" ]]; then
     got=$(md5sum "$f" | awk '{print $1}')
     [[ "$got" == "$md5" ]] || die "MD5 mismatch for $f (expected $md5, got $got)"
@@ -139,6 +159,7 @@ route_ok verify || die "test route $VERIFY_FROM -> $VERIFY_TO failed on the new 
 
 # ── 4. Swap ────────────────────────────────────────────────────
 log "swapping the new graph in"
+swapping=1
 [[ -d data/live ]] && mv data/live data/previous
 mv data/next data/live
 "${DC[@]}" up -d --force-recreate --no-deps valhalla

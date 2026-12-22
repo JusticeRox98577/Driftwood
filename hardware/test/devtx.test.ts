@@ -201,6 +201,13 @@ describe("dev TX boxes", () => {
     expect(got.commands.map((c: any) => [c.counter, c.code, c.sent, c.tec, c.rec, c.flags])).toEqual([[2, 9, 1, 120, 3, 4], [1, 0, 0, 0, 0, 0]]);
     expect(got.commands[1]).toMatchObject({ kind: 2, preset: 2, note: "unlock" });
     expect(got.commands[1].delivered_at).toBeGreaterThan(0);
+    // a counter nobody queued isn't believed (it would keep every later command out), nor a result for a command never sent
+    const c9 = build({ kind: 2, preset: 1, counter: 9, uid: UID });
+    const q9 = await post("/queue", { uid: UID, blob: c9 });
+    await checkin({ tx: { last: 0xffffffff, lkb: 3, res: [[9, 0, 1, 0, 0, 0]] } });
+    expect((await info()).box.last_counter).toBe(9);
+    expect((await info()).commands[0]).toMatchObject({ counter: 9, result_at: null });
+    await env.DB.batch([env.DB.prepare("UPDATE dev_tx_boxes SET last_counter = 2"), env.DB.prepare("DELETE FROM tx_commands WHERE id = ?1").bind(q9.body.id)]);
     // a counter the board has used is stale
     expect((await post("/queue", { uid: UID, blob: build({ kind: 2, preset: 1, counter: 2 }) })).status).toBe(409);
 

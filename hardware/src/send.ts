@@ -2,7 +2,8 @@
  * "Send files to Ocean Live" (public/send.html): anyone can send the owner large files (car logs, videos, dumps),
  * up to MAX_FILE each, in parts, since a Worker takes at most 100 MB per request. Files are private: only the
  * signed-in admin can list, download or delete them (Admin, Inbox). Stored in the release bucket under
- * inbox/<16 hex>/<name>, with who sent it and their note as custom metadata.
+ * inbox/<16 hex>/<name>, with who sent it and their note as custom metadata; while it is on its way, an upload has a
+ * record inbox-up/<16 hex> with its id, key and size.
  *
  *   POST /api/send/start   { name, size, from, note }      -> { key, upload, partSize }
  *   PUT  /api/send/part?key=&upload=&part=N   body: one part (partSize, the last may be smaller) -> { etag }
@@ -17,15 +18,24 @@
  * A link is an HMAC of "dl|key|exp" under RELEASE_KEY_SHA256 (a server-only secret), so it opens one file, for at
  * most LINK_MAX_HOURS, and can't be stretched to another file or a later time.
  *
- * Limits: 20 files per address per hour; MAX_FILE per file. The upload id R2 hands out is the only way to add
- * parts to an upload, so nobody can write into someone else's.
+ * Limits: 20 files per network per hour; MAX_FILE per file; NET_PER_DAY per network and ALL_PER_DAY in all, counted by
+ * the size each upload says it has, which its parts must then add up to. The owner gets an email once a day's uploads
+ * pass NOTICE_AT. The upload id R2 hands out is the only way to add parts to an upload, so nobody can write into
+ * someone else's. Files stay until the owner deletes them in the Inbox; uploads nobody finished go after UNFINISHED_MS.
  */
 import type { Env } from "./env";
-import { bump, json, plainHeaders, readJson } from "./util";
+import { sendEmail } from "./mail";
+import { deleteAll, objectResponse, oldKeys } from "./r2file";
+import { bump, bumpCapped, json, netKey, plainHeaders, readJson, readJsonArray, sameOrigin } from "./util";
 
 export const PART = 64 * 1024 * 1024;               // 64 MB parts
 export const MAX_FILE = 50 * 1024 * 1024 * 1024;     // 50 GB per file (800 parts)
 const PER_HOUR = 20;
+const DAY = 24 * 3600_000;
+/** Bytes a day, counted in MB. */
+const GB = 1024;
+export const NET_PER_DAY = 60 * GB, ALL_PER_DAY = 200 * GB, NOTICE_AT = 100 * GB;
+const UNFINISHED_MS = 7 * DAY;
 export const LINK_MAX_HOURS = 48;
 const KEY = /^inbox\/[0-9a-f]{16}\/[A-Za-z0-9 ._()+-]{1,150}$/;
 
@@ -46,25 +56,42 @@ function hex16(): string {
   return [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
+/** An upload on its way: inbox-up/<the 16 hex digits of its key>. */
+interface Upload { key: string; upload: string; size: number }
+const upKey = (key: string) => `inbox-up/${key.split("/")[1]}`;
+async function readUpload(R: R2Bucket, key: string, upload: string): Promise<Upload | null> {
+  const u = await (await R.get(upKey(key)))?.json<Upload>().catch(() => null);
+  return u && u.key === key && u.upload === upload ? u : null;
+}
+
 export async function handle(env: Env, req: Request, url: URL, now: number): Promise<Response> {
   const R = env.RELEASES;
   if (!R) return json({ error: "Uploads aren't available right now." }, 503);
   if (url.pathname === "/api/send/start") {
     if (req.method !== "POST") return json({ error: "POST" }, 405);
-    const ip = req.headers.get("CF-Connecting-IP") ?? "unknown";
-    if ((await bump(env.DB, `send:${ip}`, 3600_000, now)) > PER_HOUR) return json({ error: "That's a lot of files: try again in an hour." }, 429);
-    const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!b) return json({ error: "A file, please." }, 400);
+    if (!sameOrigin(req)) return json({ error: "Not allowed." }, 403);
+    const net = (await netKey(req)) || "unknown";
+    if ((await bump(env.DB, `send:${net}`, 3600_000, now)) > PER_HOUR) return json({ error: "That's a lot of files: try again in an hour." }, 429);
+    const b = await readJson(req);
+    if (!b || b === "too-big") return json({ error: "A file, please." }, 400);
     const size = Number(b.size);
-    if (!Number.isFinite(size) || size <= 0) return json({ error: "That file is empty." }, 400);
+    if (!Number.isInteger(size) || size <= 0) return json({ error: "That file is empty." }, 400);
     if (size > MAX_FILE) return json({ error: "Files can be up to 50 GB each." }, 413);
     const from = clip(b.from, 100);
     if (!from) return json({ error: "Your name or Discord name, please, so we know who sent it." }, 400);
+    const mb = Math.ceil(size / 1048576);
+    const over = await bumpCapped(env.DB, [
+      { key: `send-mb:${net}`, windowMs: DAY, cap: NET_PER_DAY, by: mb },
+      { key: "send-mb", windowMs: DAY, cap: ALL_PER_DAY, by: mb },
+    ], now);
+    if (over >= 0) return json({ error: over === 0 ? "That's a lot for one day: send the rest tomorrow." : "We've received a lot of files today. Please try again tomorrow." }, 429);
+    await noticeTotal(env, now);
     const key = `inbox/${hex16()}/${safeName(b.name)}`;
     const up = await R.createMultipartUpload(key, {
       httpMetadata: { contentType: "application/octet-stream" },
       customMetadata: { from, note: clip(b.note, 1000), size: String(size), at: String(now) },
     });
+    await R.put(upKey(key), JSON.stringify({ key, upload: up.uploadId, size } satisfies Upload));
     return json({ key, upload: up.uploadId, partSize: PART });
   }
   const key = url.searchParams.get("key") ?? "";
@@ -75,7 +102,12 @@ export async function handle(env: Env, req: Request, url: URL, now: number): Pro
       if (req.method !== "PUT") return json({ error: "PUT" }, 405);
       const n = Number(url.searchParams.get("part"));
       if (!Number.isInteger(n) || n < 1 || n > Math.ceil(MAX_FILE / PART)) return json({ error: "Bad part number." }, 400);
-      if (Number(req.headers.get("Content-Length") ?? "0") > PART || !req.body) return json({ error: "Part too big." }, 413);
+      const u = await readUpload(R, key, upload);
+      if (!u) return json({ error: "That upload isn't open any more. Start again." }, 404);
+      const count = Math.ceil(u.size / PART);
+      if (n > count) return json({ error: "Bad part number." }, 400);
+      const want = n < count ? PART : u.size - PART * (count - 1);
+      if (Number(req.headers.get("Content-Length") ?? "") !== want || !req.body) return json({ error: `Part ${n} must be ${want} bytes.` }, 400);
       try {
         const part = await R.resumeMultipartUpload(key, upload).uploadPart(n, req.body);
         return json({ etag: part.etag });
@@ -85,23 +117,56 @@ export async function handle(env: Env, req: Request, url: URL, now: number): Pro
     }
     case "/api/send/finish": {
       if (req.method !== "POST") return json({ error: "POST" }, 405);
-      const parts = (await req.json().catch(() => null)) as { part: number; etag: string }[] | null;
-      if (!Array.isArray(parts) || parts.length === 0) return json({ error: "parts, please." }, 400);
+      const parts = (await readJsonArray(req)) as { part: number; etag: string }[] | null;
+      if (!parts?.length || parts.some((p) => !p || typeof p !== "object")) return json({ error: "parts, please." }, 400);
+      const u = await readUpload(R, key, upload);
+      let size: number | undefined;
       try {
-        const obj = await R.resumeMultipartUpload(key, upload)
-          .complete(parts.map((p) => ({ partNumber: Number(p.part), etag: String(p.etag) })));
-        return json({ ok: true, size: obj.size });
+        size = (await R.resumeMultipartUpload(key, upload)
+          .complete(parts.map((p) => ({ partNumber: Number(p.part), etag: String(p.etag) })))).size;
       } catch {
-        return json({ error: "The upload couldn't be put together. Try sending it again." }, 409);
+        // put together by an earlier try whose answer got lost (the record is deleted last)?
+        const head = await R.head(key);
+        if (head && Number(head.customMetadata?.size) === head.size) size = head.size;
+        else return json({ error: "The upload couldn't be put together. Try again." }, 409);
       }
+      if (u && size !== u.size) {
+        await deleteAll(R, [key, upKey(key)]);
+        return json({ error: "The upload didn't arrive whole. Try sending it again." }, 400);
+      }
+      await R.delete(upKey(key));
+      return json({ ok: true, size });
     }
     case "/api/send/abort": {
       if (req.method !== "POST") return json({ error: "POST" }, 405);
+      const u = await readUpload(R, key, upload);
       await R.resumeMultipartUpload(key, upload).abort().catch(() => {});
+      if (u) await R.delete(upKey(key));
       return json({ ok: true });
     }
   }
   return json({ error: "Not found." }, 404);
+}
+
+/** One email a day once a day's uploads pass NOTICE_AT: storage costs money, and this page is open to everyone. */
+async function noticeTotal(env: Env, now: number): Promise<void> {
+  const row = await env.DB.prepare("SELECT count FROM counters WHERE key = 'send-mb' AND reset_at > ?1").bind(now).first<{ count: number }>();
+  if ((row?.count ?? 0) < NOTICE_AT || (await bump(env.DB, "send-notice", DAY, now)) > 1) return;
+  const r = await sendEmail(env, { label: "Driftwood", to: env.ADMIN_EMAIL, subject: "A lot of files are coming in",
+    text: `More than ${NOTICE_AT / GB} GB of uploads were started today on the send page (it stops at ${ALL_PER_DAY / GB} GB a day). They're in the Inbox:\n\n${env.SITE_URL}/admin` });
+  if (!r.ok) console.error("upload notice not sent", r.error);
+}
+
+/** Daily: uploads nobody finished. The files themselves stay until the owner deletes them. */
+export async function cleanup(env: Env, now: number): Promise<void> {
+  const R = env.RELEASES;
+  if (!R) return;
+  const old = await oldKeys(R, "inbox-up/", now - UNFINISHED_MS);
+  for (const k of old) {
+    const u = await (await R.get(k))?.json<Upload>().catch(() => null);
+    if (u) await R.resumeMultipartUpload(u.key, u.upload).abort().catch(() => {});
+  }
+  await deleteAll(R, [...old, ...(await oldKeys(R, "upload-tmp/", now - DAY))]); // (and what r2file.ts left behind)
 }
 
 /** The admin side (the caller has checked the session). */
@@ -179,25 +244,7 @@ export async function download(env: Env, req: Request, url: URL, now: number): P
   if (exp * 1000 < now) return json({ error: "This link has expired." }, 410);
   const R = env.RELEASES;
   if (!R) return json({ error: "No bucket." }, 503);
-  const head = await R.head(key);
-  if (!head) return json({ error: "No such file." }, 404);
   const name = key.split("/").pop()!.replace(/"/g, "_");
-  const base = { "Content-Type": "application/octet-stream", "Accept-Ranges": "bytes", "Content-Disposition": `attachment; filename="${name}"` };
-  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("Range") ?? "");
-  let start = 0, end = head.size - 1, partial = false;
-  if (m && (m[1] || m[2])) {
-    if (m[1]) { start = Number(m[1]); if (m[2]) end = Math.min(Number(m[2]), head.size - 1); }
-    else { start = Math.max(0, head.size - Number(m[2])); }
-    if (start > end || start >= head.size) {
-      return new Response(null, { status: 416, headers: plainHeaders({ "Content-Range": `bytes */${head.size}` }) });
-    }
-    partial = true;
-  }
-  const len = end - start + 1;
-  const headers = plainHeaders({ ...base, "Content-Length": String(len),
-    ...(partial ? { "Content-Range": `bytes ${start}-${end}/${head.size}` } : {}) });
-  if (req.method === "HEAD") return new Response(null, { status: partial ? 206 : 200, headers });
-  const obj = await R.get(key, partial ? { range: { offset: start, length: len } } : undefined);
-  if (!obj) return json({ error: "No such file." }, 404);
-  return new Response(obj.body, { status: partial ? 206 : 200, headers });
+  return (await objectResponse(R, key, req, { "Content-Type": "application/octet-stream", "Content-Disposition": `attachment; filename="${name}"` }))
+    ?? json({ error: "No such file." }, 404);
 }

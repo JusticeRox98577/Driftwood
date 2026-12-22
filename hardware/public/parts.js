@@ -170,6 +170,14 @@ $("checkout").addEventListener("click", async () => {
   if (out && out.error) load(); // stock may have changed
 });
 
+// The browser's Back button from Stripe can bring this page back exactly as it was left: opening the checkout.
+window.addEventListener("pageshow", (e) => {
+  if (!e.persisted) return;
+  say($("cart-status"), "");
+  renderCart(); // enables the button again
+  load(); // stock may have changed
+});
+
 /** Back from Stripe: how the payment went. */
 async function showResult() {
   const order = query.get("order");

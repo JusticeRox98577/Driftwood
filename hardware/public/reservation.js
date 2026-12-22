@@ -88,6 +88,13 @@ function showInterest(r) {
   $("r-view").hidden = false;
 }
 
+/** What happened to the money of a cancelled reservation. */
+function refundLine(r) {
+  if (!r.paid) return "Nothing was charged.";
+  if (r.refunded >= r.paid) return `Your ${money(r.paid)} was sent back to the account or card you paid with. That can take 5 to 10 business days to show.`;
+  return `You paid ${money(r.paid)}${r.refunded ? `, and ${money(r.refunded)} of it was sent back so far` : ""}. The ${r.refunded ? "rest" : "refund"} is on its way; if you don't have it in 10 business days, write to support@oceanlive.org.`;
+}
+
 function show(r) {
   // the 3 years of hardware and support: in the $799 price, or bought as the add-on (the server says which)
   $("r-warranty").hidden = !r.warranty;
@@ -96,16 +103,18 @@ function show(r) {
   const left = Math.max(0, r.goal - r.reserved);
   title.textContent = cancelled ? `Your ${r.productName} reservation is cancelled` : `You've reserved a ${r.productName}`;
   let text = LINES[r.status] || "";
-  if (cancelled) text = "Nothing was charged. You can reserve again below.";
+  if (cancelled) text = `${refundLine(r)} You can reserve again below.`;
   if (r.status === "confirmed") {
     text = left > 0
       ? `You're number ${r.position} in line. ${left} more ${left === 1 ? "reservation" : "reservations"} and this batch gets built.`
       : `You're number ${r.position} in line. This batch has enough reservations: watch your email for the deposit link.`;
   }
   $("r-line").textContent = text;
+  const closed = r.status === "balance_requested" || r.status === "paid";
+  // the count is of the batch that's still filling up, so it says nothing once this one's batch is closed
+  $("r-bar").closest(".progress").hidden = closed || !!r.batch;
   $("r-bar").style.width = `${Math.min(100, (100 * r.reserved) / r.goal)}%`;
   $("r-count").textContent = `${r.reserved} of ${r.goal} reserved`;
-  const closed = r.status === "balance_requested" || r.status === "paid";
   const next = (r.tiers || []).find(([from]) => from > r.reserved);
   const off = r.bundleOff || 0;
   const facts = [
@@ -118,6 +127,7 @@ function show(r) {
     `Refundable deposit at ${r.goal} reservations: ${money(r.deposit)}. The rest is due right before the parts are ordered.`,
     r.status === "paid" ? "Paid in full."
       : ["deposit_paid", "balance_requested"].includes(r.status) ? "Deposit paid. You can cancel and get it back until you've paid in full."
+      : cancelled ? refundLine(r)
       : "Nothing has been charged.",
   ].filter(Boolean);
   $("r-facts").replaceChildren(...facts.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
@@ -179,6 +189,14 @@ async function payWith(method) {
   for (const b of buttons) b.disabled = false;
   fail(r.error || "Couldn't start the payment. Please try again.");
 }
+// The browser's Back button from Stripe can bring this page back exactly as it was left, with every button off.
+window.addEventListener("pageshow", async (e) => {
+  if (!e.persisted) return;
+  for (const b of document.querySelectorAll("#r-view button")) b.disabled = false;
+  status.textContent = "";
+  const r = await ask();
+  if (!r.error) show(r);
+});
 $("r-pay-bank").addEventListener("click", () => payWith("bank"));
 $("r-pay-card").addEventListener("click", () => payWith("card"));
 

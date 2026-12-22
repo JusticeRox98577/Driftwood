@@ -26,7 +26,11 @@ export function form(params: Record<string, unknown>, prefix = "", out = new URL
   return out;
 }
 
-export type StripeResult = { ok: true; data: Record<string, any> } | { ok: false; error: string; status: number };
+/** code: Stripe's error code, when it gave one. unreachable: no answer came, so the request may or may not have been
+ * carried out; only then does sending it again with the same idempotency key make sense. */
+export type StripeResult = { ok: true; data: Record<string, any> } | { ok: false; error: string; status: number; code?: string; unreachable?: true };
+
+const TIMEOUT_MS = 15_000;
 
 async function call(env: Env, method: "GET" | "POST", path: string, params: Record<string, unknown> = {}, idempotencyKey?: string): Promise<StripeResult> {
   if (!env.STRIPE_SECRET_KEY) return { ok: false, error: "Payments aren't set up yet.", status: 503 };
@@ -39,14 +43,17 @@ async function call(env: Env, method: "GET" | "POST", path: string, params: Reco
     body = form(params).toString();
   } else if (Object.keys(params).length) url += `?${form(params)}`;
   try {
-    const res = await fetch(url, { method, headers, body });
-    const data = (await res.json().catch(() => ({}))) as Record<string, any>;
-    if (res.ok) return { ok: true, data };
+    const res = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const data = (await res.json().catch(() => null)) as Record<string, any> | null;
+    if (res.ok) {
+      if (!data) throw new Error("the answer was cut off"); // Stripe always sends JSON
+      return { ok: true, data };
+    }
     console.error("stripe error", res.status, data?.error?.type, data?.error?.code, data?.error?.message);
-    return { ok: false, error: data?.error?.message || `Stripe answered ${res.status}.`, status: res.status };
+    return { ok: false, error: data?.error?.message || `Stripe answered ${res.status}.`, status: res.status, code: String(data?.error?.code ?? "") };
   } catch (e) {
     console.error("stripe unreachable", e instanceof Error ? e.message : e);
-    return { ok: false, error: "Couldn't reach the payment provider. Please try again in a minute.", status: 502 };
+    return { ok: false, error: "Couldn't reach the payment provider. Please try again in a minute.", status: 502, unreachable: true };
   }
 }
 
@@ -99,9 +106,13 @@ export async function expire(env: Env, id: string): Promise<StripeResult> {
   return call(env, "POST", `checkout/sessions/${id}/expire`);
 }
 
-/** Refunds a payment (all of it, or `amount` cents). The key stops a double-click refunding twice. */
-export async function refund(env: Env, paymentIntent: string, amount: number | null, key: string): Promise<StripeResult> {
-  return call(env, "POST", "refunds", { payment_intent: paymentIntent, ...(amount ? { amount } : {}) }, key);
+/**
+ * Refunds a payment (all of it, or `amount` cents). The key stops a double-click refunding twice. `tries`: how often
+ * Stripe has refused this refund before. Stripe answers a repeated key with what it said the first time, so each
+ * refusal gets a new key; after no answer at all the count stays, and the same key is sent again.
+ */
+export async function refund(env: Env, paymentIntent: string, amount: number | null, key: string, tries = 0): Promise<StripeResult> {
+  return call(env, "POST", "refunds", { payment_intent: paymentIntent, ...(amount ? { amount } : {}) }, tries > 0 ? `${key}-r${tries}` : key);
 }
 
 const enc = new TextEncoder();

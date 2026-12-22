@@ -1,10 +1,12 @@
 // Send files to Ocean Live (src/send.ts). Each file goes up in parts (the server says how big), 4 at a time,
-// each part retried up to 5 times, so a dropped connection only repeats one part.
+// each part retried up to 5 times, so a dropped connection only repeats one part. A part that stops moving for
+// STALL_MS counts as dropped too.
 document.documentElement.classList.replace("no-js", "js");
 
 const $ = (id) => document.getElementById(id);
 const MAX = 50 * 1024 ** 3;
 const PARALLEL = 4;
+const STALL_MS = 60_000;
 let files = [];
 let busy = false;
 
@@ -87,44 +89,64 @@ async function sendOne(x, from, note) {
     const left = rate ? Math.round((f.size - done) / rate) : 0;
     x.info.textContent = `${fmt(done)} of ${fmt(f.size)}${rate ? ` · ${fmt(rate)}/s · ${left > 90 ? `${Math.round(left / 60)} min` : `${left} s`} left` : ""}`;
   };
+  const active = new Set(); // the parts on their way
+  let stopped = false; // one part failed for good: the rest stops too
   // one part with XMLHttpRequest, so its progress can be shown
   const putPart = (i) => new Promise((resolve, reject) => {
     const blob = f.slice(i * partSize, Math.min(f.size, (i + 1) * partSize));
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", `/api/send/part?${q}&part=${i + 1}`);
-    xhr.upload.onprogress = (e) => { sent[i] = e.loaded; show(); };
+    let quiet;
+    const awake = () => { clearTimeout(quiet); quiet = setTimeout(() => xhr.abort(), STALL_MS); };
+    xhr.upload.onprogress = (e) => { if (stopped) return; awake(); sent[i] = e.loaded; show(); };
+    xhr.onloadend = () => { clearTimeout(quiet); active.delete(xhr); };
+    xhr.onabort = () => reject(new Error("Connection stalled"));
     xhr.onload = () => {
       let out = null;
       try { out = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
-      if (xhr.status === 200 && out && out.etag) { sent[i] = blob.size; show(); resolve(out.etag); }
+      if (xhr.status === 200 && out && out.etag) { sent[i] = blob.size; if (!stopped) show(); resolve(out.etag); }
       else reject(new Error((out && out.error) || `Server error ${xhr.status}`));
     };
     xhr.onerror = () => reject(new Error("Connection dropped"));
+    active.add(xhr);
+    awake();
     xhr.send(blob);
   });
   let next = 0;
   const worker = async () => {
-    while (next < count) {
+    while (!stopped && next < count) {
       const i = next++;
       for (let attempt = 1; ; attempt++) {
         try { etags[i] = await putPart(i); break; } catch (err) {
           sent[i] = 0;
-          if (attempt >= 5) throw err;
+          if (stopped || attempt >= 5) throw err;
           await sleep(1500 * attempt);
+          if (stopped) throw err;
         }
       }
     }
   };
   try {
     await Promise.all(Array.from({ length: Math.min(PARALLEL, count) }, worker));
+    // everything is there: only the last step is left, so it gets a few tries of its own
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await api(`/api/send/finish?${q}`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout ? AbortSignal.timeout(STALL_MS) : undefined,
+          body: JSON.stringify(etags.map((etag, i) => ({ part: i + 1, etag }))),
+        });
+        break;
+      } catch (err) {
+        if (attempt >= 4) throw err;
+        await sleep(2000 * attempt);
+      }
+    }
   } catch (err) {
+    stopped = true;
+    for (const xhr of active) xhr.abort();
     fetch(`/api/send/abort?${q}`, { method: "POST" }).catch(() => {});
     throw err;
   }
-  await api(`/api/send/finish?${q}`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(etags.map((etag, i) => ({ part: i + 1, etag }))),
-  });
 }
 
 $("send-form").addEventListener("submit", async (e) => {

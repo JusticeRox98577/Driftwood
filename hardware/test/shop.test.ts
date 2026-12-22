@@ -2,6 +2,7 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env, MailService } from "../src/env";
 import worker from "../src/index";
+import { cleanup } from "../src/shop";
 import { signWebhook } from "../src/stripe";
 
 const ORIGIN = "https://preorder.oceanlive.org";
@@ -10,7 +11,8 @@ const WHSEC = "whsec_test_secret";
 const SIG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAKCAIAAABJ+IsHAAAAGElEQVR4nGP4P0CAYdTiUYtHLR61mFwAAIZRq437tEJBAAAAAElFTkSuQmCC";
 
 let sent: { to: string; subject: string; text: string }[] = [];
-const mail: MailService = { send: async (n) => { sent.push(n); return { ok: true }; } };
+let mailDown = (_to: string) => false;
+const mail: MailService = { send: async (n) => { if (mailDown(n.to)) return { ok: false, error: "down" }; sent.push(n); return { ok: true }; } };
 let stripeKey: string | undefined = "sk_test_x";
 const testEnv = (): Env => ({ ...env, MAIL: mail, PREORDER_URL: ORIGIN, PER_IP_PER_HOUR: "1000", STRIPE_SECRET_KEY: stripeKey, STRIPE_WEBHOOK_SECRET: WHSEC });
 
@@ -87,6 +89,7 @@ beforeEach(async () => {
   sessions = {};
   made = 0;
   stripeKey = "sk_test_x";
+  mailDown = () => false;
   await env.DB.batch(["shop_orders", "shop_stock", "preorders", "counters", "login_links", "sessions", "stripe_events"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new URL(typeof input === "string" ? input : (input as Request).url);
@@ -274,9 +277,14 @@ describe("the shop's webhook", () => {
     await hook(evt("checkout.session.expired", paidSession(id, { status: "expired", payment_status: "unpaid" })));
     expect((await orderRow(id)).status).toBe("cancelled");
     expect(await stockOf("lead-power")).toBe(2);
-    // a payment can't revive it, and another order's page doesn't count
-    await hook(evt("checkout.session.completed", paidSession(id)));
-    expect((await orderRow(id)).status).toBe("cancelled");
+    expect(sent).toHaveLength(0);
+    // Stripe says it was paid after all: the money is there, so the order counts, and the admin is told
+    await hook(evt("checkout.session.completed", paidSession(id, { amount_total: 2600 })));
+    expect(await orderRow(id)).toMatchObject({ status: "paid", stock_note: "This order was cancelled here before Stripe reported the payment." });
+    expect(await stockOf("lead-power")).toBe(1);
+    expect(sent.find((m) => m.to === env.ADMIN_EMAIL)!.text).toContain("cancelled here before");
+    // another order's page doesn't count
+    sent = [];
     const other = await buy([{ sku: "lead-power", qty: 1 }]);
     await hook(evt("checkout.session.completed", paidSession(other, { id: "cs_test_someoneelse" })));
     expect((await orderRow(other)).status).toBe("pending");
@@ -307,6 +315,57 @@ describe("the shop's webhook", () => {
       metadata: { reservation: String(row!.id), kind: "deposit", amount: "10000", product: "light" },
     }));
     expect(await env.DB.prepare("SELECT status, deposit_pi FROM preorders WHERE id = ?1").bind(row!.id).first()).toEqual({ status: "deposit_paid", deposit_pi: "pi_dep" });
+  });
+});
+
+describe("the shop's daily job", () => {
+  const DAY = 86400000;
+  it("asks Stripe before it gives up on a checkout", async () => {
+    await setStock("lead-can", 4);
+    const [paid, expired, silent, gone] = [await buy([{ sku: "lead-can", qty: 1 }]), await buy([{ sku: "lead-can", qty: 1 }]),
+      await buy([{ sku: "lead-can", qty: 1 }]), await buy([{ sku: "lead-can", qty: 1 }])];
+    sessions[`cs_test_${paid}`] = paidSession(paid, { amount_total: 2200 });
+    sessions[`cs_test_${expired}`] = { ...paidSession(expired), status: "expired", payment_status: "unpaid" };
+    sessions[`cs_test_${silent}`] = { ...paidSession(silent), status: "open", payment_status: "unpaid" };
+    await cleanup(testEnv(), Date.now() + DAY);
+    expect((await orderRow(paid)).status).toBe("pending"); // still early
+    await cleanup(testEnv(), Date.now() + 3 * DAY);
+    expect([(await orderRow(paid)).status, (await orderRow(expired)).status, (await orderRow(silent)).status, (await orderRow(gone)).status])
+      .toEqual(["paid", "cancelled", "pending", "cancelled"]);
+    expect(await stockOf("lead-can")).toBe(3);
+    expect(sent.map((m) => m.to).sort()).toEqual(["buyer@example.com", env.ADMIN_EMAIL].sort());
+    // what nobody paid goes after a month; what was paid stays
+    await cleanup(testEnv(), Date.now() + 31 * DAY);
+    expect(await orderRow(expired)).toBeNull();
+    expect((await orderRow(paid)).status).toBe("paid");
+  });
+
+  it("sends the emails that didn't go out, and only those", async () => {
+    await setStock("lead-can", 2);
+    const id = await buy([{ sku: "lead-can", qty: 1 }]);
+    mailDown = (to) => to === "buyer@example.com";
+    await hook(evt("checkout.session.completed", paidSession(id, { amount_total: 2200 })));
+    expect(sent.map((m) => m.to)).toEqual([env.ADMIN_EMAIL]);
+    mailDown = () => false;
+    sent = [];
+    await cleanup(testEnv(), Date.now() + 60_000);
+    expect(sent.map((m) => m.to)).toEqual(["buyer@example.com"]);
+    await cleanup(testEnv(), Date.now() + 120_000);
+    expect(sent).toHaveLength(1);
+    expect(await stockOf("lead-can")).toBe(1);
+  });
+
+  it("lists every order still to ship, however many came after it", async () => {
+    await setStock("lead-can", 2);
+    const id = await buy([{ sku: "lead-can", qty: 1 }]);
+    await hook(evt("checkout.session.completed", paidSession(id, { amount_total: 2200 })));
+    await env.DB.prepare(
+      `INSERT INTO shop_orders (created_at, items, subtotal_cents, shipping_cents, total_cents, status)
+       WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 310) SELECT 1, '[]', 0, 0, 0, 'cancelled' FROM n`,
+    ).run();
+    const list = (await call("/api/admin/shop", undefined, await signIn(), ADMIN)).body;
+    expect(list.orders).toHaveLength(301);
+    expect(list.orders.at(-1)).toMatchObject({ id, status: "paid" });
   });
 });
 

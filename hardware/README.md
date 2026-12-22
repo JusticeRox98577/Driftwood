@@ -311,6 +311,7 @@ header comment has every endpoint and the trip JSON). Same sign-in and `MAPS_ACC
 - `POST /api/maps/trip` sends a trip; `GET /api/maps/trip/latest` is the car's poll (ETag, 304, 204 when nothing is
   waiting); `POST /api/maps/trip/{id}/state` is "picked_up", "started", "done" or "dismissed"; `GET /api/maps/trips`,
   `GET`/`PUT`/`DELETE /api/maps/trip/{id}` for the phone. The newest 5 trips per account are kept, at most 30 days.
+  The account server deletes them with the account through the `Trips` entrypoint (service binding only, `src/index.ts`).
 - The web page signs in with `POST /api/maps/signin/start` and `/verify` (an emailed code from the account server)
   or `/signin/google`, and gets a host-only cookie. `GET /api/maps/me`, `POST /api/maps/signout`.
 - The page itself is `https://hardware.oceanlive.org/plan` (`src/plan.ts` makes it with a fresh script nonce and a
@@ -341,12 +342,28 @@ account gets "Make your account in the Ocean Live app first."
    Worker has no key of its own. Each email is sent from `MAIL_FROM` (justice@oceanlive.org), and a
    copy is kept in that mailbox's Sent folder in webmail.
 
+Migration `0021_review_fixes.sql` must be applied before the code that uses it runs (`npm run cf:deploy` applies
+migrations first). Deploy this Worker before the account server (`ask-proxy/`), whose `TRIPS` binding needs the
+`Trips` entrypoint.
+
+Emails that anyone can cause by filling in a form (confirmations, links, notices to the owner) share one budget, so a
+flood can't use up the mail service: `PUBLIC_MAIL_PER_HOUR` (15) and `PUBLIC_MAIL_PER_DAY` (90), optional vars.
+
+Deleting things on request, in `/admin` or by hand (signed in): `POST /api/admin/preorders/delete` (a reservation; not
+one with payments), `POST /api/admin/boxes/forget` (everything about a box), `POST /api/admin/probe/delete` (a car probe
+report). `GET /api/admin/apps/allow` lists the cars approved for the app library. With the release key (or
+`REMOTE_KEY_SHA256`'s): `GET` and `DELETE /api/admin/remote/allow` list the cars approved for remote diagnostics and
+take one off.
+
 ## Secrets
 
 Set with `npx wrangler secret put <NAME>`; none are in `wrangler.jsonc` or in git.
 
 - `LEASE_KEY`: signs developer lease renewals and revocations (contents of lease.key).
 - `RELEASE_KEY_SHA256`: SHA-256 (hex) of the key a build machine uses to upload the ICC builds of the Nova app.
+- `SIGNING_KEY_SHA256`, `REMOTE_KEY_SHA256`, `INBOX_KEY_SHA256` (optional): SHA-256 (hex) of separate keys for the app
+  signing keys (`src/signing.ts`), remote diagnostics and reading the Inbox. While one is set, the release key no longer
+  works for that purpose, so a leaked build key can't reach it.
 - `OWNER_CHANNEL_KEY_SHA256`: SHA-256 (hex) of the owner key. While it is set, the `app-icc` update target
   (the owner's own test builds) answers only requests whose `X-Nova-Owner-Key` header is that key: anyone else
   gets no update and 404 for its manifest and files (the same 404 as an id that doesn't exist), and those answers

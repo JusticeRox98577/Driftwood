@@ -17,6 +17,7 @@
  *                                          their reservation page to pay; without, it carries the pasted link
  *   POST /api/admin/preorders/refund       { id, amount? }  refunds through Stripe (default: all that's left)
  *   POST /api/admin/preorders/mark         { id, status: confirmed | deposit_paid | paid | cancelled }
+ *   POST /api/admin/preorders/delete       { id }  deletes a reservation nothing was ever paid on
  *   GET  /api/admin/preorders/signature    ?id=  the signed disclosure's drawn signature (PNG)
  *   POST /api/admin/preorders/step         { product, batch, step, done }  tick a build step on or off
  *   GET  /api/preorder/build               each product's latest batch and its build steps (public)
@@ -39,10 +40,10 @@
  */
 import type { Env } from "./env";
 import { EMAIL, line, text } from "./form";
-import { sendEmail } from "./mail";
+import { publicMail, sendEmail } from "./mail";
 import * as shop from "./shop";
 import * as stripe from "./stripe";
-import { json, plainHeaders, randomToken, sha256 } from "./util";
+import { json, plainHeaders, randomToken, readText, sha256 } from "./util";
 
 export interface Product {
   name: string;
@@ -210,31 +211,46 @@ export async function setStep(env: Env, body: Record<string, unknown>, now: numb
   return json({ ok: true });
 }
 
+const tooManyEmails = () => json({ error: "That address was sent several emails today already. Use the newest one, or try again tomorrow." }, 429);
+const mailBusy = () => json({ error: "A lot of people are using this form right now. Please try again in an hour." }, 503);
+
+/** SET for a new link (its hash is ?token): the one that was opened last keeps working until the new one is opened, so
+ * nobody can switch off a person's link by asking for another to their address. */
+const newLink = (token: string) => `prev_token_hash = CASE WHEN token_opened = 1 THEN token_hash ELSE prev_token_hash END, token_hash = ${token}, token_opened = 0`;
+
 // EDIT: the email with the status links.
-/** POST /api/preorder/lookup { email }: emails fresh links to every reservation for that address. Same
- * answer whether or not there are any, so it can't be used to find out who reserved. */
-export async function lookup(env: Env, body: Record<string, unknown>): Promise<Response> {
+/** POST /api/preorder/lookup { email }: emails fresh links to every reservation for that address. The answer (and
+ * how long it takes: the looking up and the sending happen after it) is the same whether or not there are any, so it
+ * can't be used to find out who reserved. */
+export async function lookup(env: Env, ctx: ExecutionContext, body: Record<string, unknown>, now: number): Promise<Response> {
   if (String(body.website ?? "").trim()) return json({ ok: true });
   const email = line(body.email, 254).toLowerCase();
   if (!EMAIL.test(email)) return json({ error: "Enter a valid email address." }, 400);
+  // counted whether or not the address has a reservation, so this answer tells nothing either
+  const may = await publicMail(env, email, now);
+  if (may !== "ok") return may === "address" ? tooManyEmails() : mailBusy();
+  ctx.waitUntil(sendLinks(env, email).catch((e) => console.error("status links not sent", e instanceof Error ? e.message : e)));
+  return json({ ok: true });
+}
+
+async function sendLinks(env: Env, email: string): Promise<void> {
   const { results } = await env.DB.prepare("SELECT id, product, bundle, status FROM preorders WHERE email = ?1 AND status != 'unconfirmed' ORDER BY id")
     .bind(email).all<{ id: number; product: string; bundle: string; status: string }>();
-  if (!results.length) return json({ ok: true });
+  if (!results.length) return;
   const lines: string[] = [];
   const updates = [];
   for (const r of results) {
     const token = randomToken();
-    updates.push(env.DB.prepare("UPDATE preorders SET token_hash = ?2 WHERE id = ?1").bind(r.id, await sha256(token)));
+    updates.push(env.DB.prepare(`UPDATE preorders SET ${newLink("?2")} WHERE id = ?1`).bind(r.id, await sha256(token)));
     lines.push(`${PRODUCTS[r.product]?.name ?? r.product}${r.status === "cancelled" ? " (cancelled)" : ""}:\n${link(env, token)}`);
   }
+  await env.DB.batch(updates);
   const sent = await sendEmail(env, { label: "Driftwood pre-order",
     to: email,
     subject: "Your Driftwood order status",
-    text: `Hi,\n\nHere's the status of your Driftwood ${results.length === 1 ? "reservation" : "reservations"} (these links replace any older ones):\n\n${lines.join("\n\n")}\n\nJustice\nOcean Live LLC`,
+    text: `Hi,\n\nHere's the status of your Driftwood ${results.length === 1 ? "reservation" : "reservations"} (once you open one of these links, older ones for the same reservation stop working):\n\n${lines.join("\n\n")}\n\nJustice\nOcean Live LLC`,
   });
-  if (!sent.ok) return json({ error: "Couldn't send the email. Please try again in a few minutes." }, 502);
-  await env.DB.batch(updates);
-  return json({ ok: true });
+  if (!sent.ok) console.error("status links not sent", sent.error);
 }
 
 /** The price for a batch of n reservations. */
@@ -246,19 +262,25 @@ export function tierPrice(p: Product, n: number): number {
 
 /** What one reservation costs now: its batch's price (Light in a bundle: $50 less), never more than
  * the price when it was made. Closed batches (balance asked for) keep the price they closed at. */
-function current(r: { product: string; bundle: string; price_cents: number; status: string }, n: Record<string, number>): number {
+function current(r: { product: string; bundle: string; price_cents: number; status: string; batch: number | null }, n: Record<string, number>): number {
   const p = PRODUCTS[r.product];
-  if (!p || r.status === "balance_requested" || r.status === "paid") return r.price_cents;
+  if (!p || r.batch !== null || r.status === "balance_requested" || r.status === "paid") return r.price_cents;
   const now = tierPrice(p, Math.max(1, n[r.product] ?? 0)) - (r.product === "light" && isBundled(r.bundle) ? LIGHT_BUNDLE_OFF : 0);
   return Math.min(r.price_cents, now);
 }
 const isBundled = (b: string) => b !== "" && b !== "light" && b !== "has-light";
 
 /** Statuses in a product's open batch: they count towards its goal and its volume price. A batch closes
- * when the rest of the price is asked for; later reservations start the next batch. */
+ * when the rest of the price is asked for (each of its reservations gets its number then); later reservations start
+ * the next batch. */
 const COUNTED = ["confirmed", "deposit_requested", "deposit_paid"];
-const COUNTED_SQL = COUNTED.map((s) => `'${s}'`).join(", ");
+const COUNTED_SQL = `status IN (${COUNTED.map((s) => `'${s}'`).join(", ")}) AND batch IS NULL`;
+const inOpenBatch = (r: Row) => COUNTED.includes(r.status) && r.batch === null;
 const UNCONFIRMED_DAYS = 7;
+/** How long a cancelled reservation nothing was ever paid on is kept (PRIVACY.md says so too). */
+const CANCELLED_DAYS = 90;
+/** How long handled Stripe events are remembered. Stripe retries one for up to 3 days. */
+const EVENT_DAYS = 90;
 const DAY = 24 * 60 * 60 * 1000;
 
 const dollars = (cents: number) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
@@ -297,10 +319,42 @@ interface Row {
   warranty_cents: number;
   /** The latest Stripe Checkout page made for it (expired before a new one is made). */
   checkout_session: string | null;
+  /** 1 once the newest link was opened; until then the one opened before it (prev_token_hash) works too. */
+  token_hash: string | null;
+  token_opened: number;
+  /** After a cancellation, until it's done: the deposit still to refund, and the status it was cancelled from
+   * ("processing": a bank payment was clearing) while the admin hasn't been told. */
+  refund_due: number;
+  cancel_from: string;
+  /** Refunds Stripe refused so far (stripe.ts refund). */
+  refund_tries: number;
 }
 
+/** Everything about a reservation except the drawn signature, which only signatureImage() needs. */
+const COLS = "id, product, email, name, region, car, notes, status, price_cents, deposit_cents, created_at, confirmed_at, deposit_requested_at, paid_at, " +
+  "cancelled_at, bundle, sig_name, sig_at, sig_version, balance_requested_at, balance_paid_at, batch, pay_state, deposit_pi, balance_pi, refunded_cents, " +
+  "warranty_cents, checkout_session, token_hash, token_opened, refund_due, cancel_from, refund_tries";
+const byId = (db: D1Database, id: number) => db.prepare(`SELECT ${COLS} FROM preorders WHERE id = ?1`).bind(id).first<Row>();
+
 /** A reservation starting over (reserved or confirmed again after a cancellation): no payments of its own yet. */
-const FRESH_PAYMENTS = "refunded_cents = 0, deposit_pi = NULL, balance_pi = NULL, pay_state = '', warranty_cents = 0, batch = NULL, checkout_session = NULL";
+const FRESH_PAYMENTS = "refunded_cents = 0, deposit_pi = NULL, balance_pi = NULL, pay_state = '', warranty_cents = 0, batch = NULL, checkout_session = NULL, " +
+  "refund_due = 0, cancel_from = '', refund_tries = 0";
+
+/** What to write before a reservation starts over: its payments never count again (Stripe goes on answering "paid" for
+ * their old Checkout pages), and a paid one's payment and signature record is kept (preorder_history). */
+function keepOld(env: Env, where: string, args: (string | number)[], now: number): D1PreparedStatement[] {
+  const at = `?${args.length + 1}`;
+  const run = (sql: string) => env.DB.prepare(sql).bind(...args, now);
+  return [
+    run(`INSERT OR REPLACE INTO spent_payments (pi, reservation, why, at) SELECT deposit_pi, id, 'used', ${at} FROM preorders WHERE ${where} AND deposit_pi IS NOT NULL AND paid_at IS NOT NULL`),
+    run(`INSERT OR REPLACE INTO spent_payments (pi, reservation, why, at) SELECT balance_pi, id, 'used', ${at} FROM preorders WHERE ${where} AND balance_pi IS NOT NULL AND balance_paid_at IS NOT NULL`),
+    run(`INSERT INTO preorder_history (reservation, product, email, name, status, price_cents, deposit_cents, warranty_cents, refunded_cents, deposit_pi, balance_pi,
+        paid_at, balance_paid_at, cancelled_at, sig_name, sig_png, sig_at, sig_version, archived_at)
+      SELECT id, product, email, name, status, price_cents, deposit_cents, warranty_cents, refunded_cents, deposit_pi, balance_pi,
+        paid_at, balance_paid_at, cancelled_at, sig_name, sig_png, sig_at, sig_version, ${at}
+      FROM preorders WHERE ${where} AND (paid_at IS NOT NULL OR balance_paid_at IS NOT NULL OR deposit_pi IS NOT NULL OR balance_pi IS NOT NULL)`),
+  ];
+}
 
 /** Money paid through Stripe for this reservation and not refunded yet, US cents. */
 function unrefunded(r: Row): number {
@@ -343,7 +397,7 @@ function canAddWarranty(r: Row): boolean {
 
 async function counts(db: D1Database): Promise<Record<string, number>> {
   const { results } = await db
-    .prepare(`SELECT product, COUNT(*) AS n FROM preorders WHERE status IN (${COUNTED_SQL}) GROUP BY product`)
+    .prepare(`SELECT product, COUNT(*) AS n FROM preorders WHERE ${COUNTED_SQL} GROUP BY product`)
     .all<{ product: string; n: number }>();
   const out: Record<string, number> = {};
   for (const id of Object.keys(PRODUCTS)) out[id] = 0;
@@ -369,7 +423,9 @@ function link(env: Env, token: string): string {
 }
 
 // EDIT: the emails.
-function confirmEmail(p: Product, price: number, lightPrice: number, name: string, url: string, bundle: string, signed: string, site: string): { subject: string; text: string } {
+// These three go to an address nobody has proven is theirs, so they repeat nothing that was typed into the form (no
+// name): the form can't be used to send someone else's message.
+function confirmEmail(p: Product, price: number, lightPrice: number, url: string, bundle: string, site: string): { subject: string; text: string } {
   const light = PRODUCTS.light;
   const extra = bundle === "light"
     ? `It works together with a Driftwood Buoy, so a Driftwood Buoy is reserved with it at the bundle price of ${dollars(lightPrice)} ` +
@@ -381,7 +437,7 @@ function confirmEmail(p: Product, price: number, lightPrice: number, name: strin
   return {
     subject: `Confirm your ${p.name} reservation`,
     text:
-      `${name ? `Hi ${name},` : "Hi,"}\n\n` +
+      `Hi,\n\n` +
       `Thanks for reserving a ${p.name}, ${p.blurb}. Please confirm it here:\n\n${url}\n\n` + extra +
       (p.tiers.length > 1
         ? `Your price right now is ${dollars(price)}. The more people reserve, the cheaper it gets for everyone: if your batch's price drops after you reserve, you pay the lower price, and you never pay more than ${dollars(price)}.\n\n`
@@ -389,18 +445,18 @@ function confirmEmail(p: Product, price: number, lightPrice: number, name: strin
       `Nothing is charged now. Once ${p.goal} people have confirmed a ${p.name} reservation, I'll email you a link to pay a refundable ${dollars(p.deposit)} deposit. ` +
       `The rest of the price is due right before I order the parts and start building your batch, and I'll email you for it then. ` +
       `You can cancel and get your deposit back at any time until you've paid in full.\n\n` +
-      `You signed the first-generation disclosure as "${signed}" (version ${DISCLOSURE_VERSION}). You can read it again at ${site}/#disclosure.\n\n` +
+      `The first-generation disclosure was signed with this reservation (version ${DISCLOSURE_VERSION}). You can read it again at ${site}/#disclosure.\n\n` +
       `Keep this email: the same link shows your place in line and lets you cancel at any time. ` +
       `If you didn't ask for this, ignore it and the reservation is deleted in ${UNCONFIRMED_DAYS} days.\n\n` +
       `Justice\nOcean Live LLC`,
   };
 }
 
-function interestEmail(p: Product, name: string, url: string): { subject: string; text: string } {
+function interestEmail(p: Product, url: string): { subject: string; text: string } {
   return {
     subject: `Confirm: ${p.name} interest list`,
     text:
-      `${name ? `Hi ${name},` : "Hi,"}\n\n` +
+      `Hi,\n\n` +
       `Thanks for your interest in ${p.name}, ${p.blurb}. Please confirm here:\n\n${url}\n\n` +
       `This is an interest list, not a pre-order. It's very early research: nothing is designed yet, it may never become a product, ` +
       `and anything that helps steer or brake would have to be proven safe first. Joining tells me how many people want it. ` +
@@ -411,12 +467,12 @@ function interestEmail(p: Product, name: string, url: string): { subject: string
   };
 }
 
-function alreadyEmail(p: Product, name: string, url: string): { subject: string; text: string } {
+function alreadyEmail(p: Product, url: string): { subject: string; text: string } {
   return {
     subject: `Your ${p.name} reservation`,
     text:
-      `${name ? `Hi ${name},` : "Hi,"}\n\n` +
-      `You already have a ${p.name} reservation, so nothing changed. Here's a fresh link to see it or cancel it (the old link no longer works):\n\n${url}\n\n` +
+      `Hi,\n\n` +
+      `You already have a ${p.name} reservation, so nothing changed. Here's a fresh link to see it or cancel it (once you open it, the old link stops working):\n\n${url}\n\n` +
       `Justice\nOcean Live LLC`,
   };
 }
@@ -459,37 +515,41 @@ export async function reserve(env: Env, body: Record<string, unknown>, now: numb
 
   const token = randomToken();
   const hash = await sha256(token);
-  const old = await env.DB.prepare("SELECT * FROM preorders WHERE email = ?1 AND product = ?2")
+  const may = await publicMail(env, email, now);
+  if (may !== "ok") return may === "address" ? tooManyEmails() : mailBusy();
+  const old = await env.DB.prepare(`SELECT ${COLS} FROM preorders WHERE email = ?1 AND product = ?2`)
     .bind(email, id).first<Row>();
   const active = !!old && old.status !== "unconfirmed" && old.status !== "cancelled";
 
   if (active) {
     // Already reserved: send a fresh link, change nothing else.
-    const sent = await sendEmail(env, { label: "Driftwood pre-order", to: email, ...alreadyEmail(p, name, link(env, token)) });
+    const sent = await sendEmail(env, { label: "Driftwood pre-order", to: email, ...alreadyEmail(p, link(env, token)) });
     if (!sent.ok) return json({ error: "Couldn't send the email. Please try again in a few minutes." }, 502);
-    await env.DB.prepare("UPDATE preorders SET token_hash = ?3 WHERE email = ?1 AND product = ?2").bind(email, id, hash).run();
+    await env.DB.prepare(`UPDATE preorders SET ${newLink("?3")} WHERE email = ?1 AND product = ?2`).bind(email, id, hash).run();
     return json({ ok: true });
   }
   const site = env.PREORDER_URL || env.SITE_URL;
   const n = await counts(env.DB);
   const price = tierPrice(p, Math.max(1, n[id] ?? 0));
   const lightPrice = tierPrice(PRODUCTS.light, Math.max(1, n.light ?? 0)) - LIGHT_BUNDLE_OFF;
-  const mail = p.interest ? interestEmail(p, name, link(env, token)) : confirmEmail(p, price, lightPrice, name, link(env, token), bundle, signed, site);
+  const mail = p.interest ? interestEmail(p, link(env, token)) : confirmEmail(p, price, lightPrice, link(env, token), bundle, site);
   const sent = await sendEmail(env, { label: "Driftwood pre-order", to: email, ...mail });
   if (!sent.ok) return json({ error: "Couldn't send the email. Please try again in a few minutes." }, 502);
-  if (old?.status === "cancelled") await oldPaymentsNotice(env, old);
+  if (old?.status === "cancelled") await oldPaymentsNotice(env, await finishCancel(env, old));
   const upsert = `INSERT INTO preorders (product, email, name, region, car, notes, status, token_hash, price_cents, deposit_cents, created_at, bundle,
-       sig_name, sig_png, sig_at, sig_version)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'unconfirmed', ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?10, ?14)
+       sig_name, sig_png, sig_at, sig_version, token_opened)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'unconfirmed', ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?10, ?14, 0)
      ON CONFLICT(email, product) DO UPDATE SET
        name = excluded.name, region = excluded.region, car = excluded.car, notes = excluded.notes,
-       status = 'unconfirmed', token_hash = excluded.token_hash, price_cents = excluded.price_cents,
+       status = 'unconfirmed', token_hash = excluded.token_hash, prev_token_hash = NULL, token_opened = 0, price_cents = excluded.price_cents,
        deposit_cents = excluded.deposit_cents, created_at = excluded.created_at, bundle = excluded.bundle,
        sig_name = excluded.sig_name, sig_png = excluded.sig_png, sig_at = excluded.sig_at, sig_version = excluded.sig_version,
        confirmed_at = NULL, deposit_requested_at = NULL, paid_at = NULL, cancelled_at = NULL,
        balance_requested_at = NULL, balance_paid_at = NULL, ${FRESH_PAYMENTS}`;
   const sig = [signed, png, p.interest ? "" : DISCLOSURE_VERSION] as const;
-  const writes = [env.DB.prepare(upsert).bind(id, email, name, region, car, notes, hash, price, p.deposit, now, bundle, ...sig)];
+  const starting = "email = ?1 AND product = ?2 AND status = 'cancelled'";
+  const writes = [...keepOld(env, starting, [email, id], now),
+    env.DB.prepare(upsert).bind(id, email, name, region, car, notes, hash, price, p.deposit, now, bundle, ...sig)];
   if (bundle === "light") {
     const light = PRODUCTS.light;
     const own = await env.DB.prepare("SELECT status FROM preorders WHERE email = ?1 AND product = 'light'").bind(email).first<{ status: string }>();
@@ -500,7 +560,8 @@ export async function reserve(env: Env, body: Record<string, unknown>, now: numb
       ).bind(email, id, lightPrice));
     } else {
       // A Light that rides on this reservation: confirmed and cancelled with it, no link of its own until its batch.
-      writes.push(env.DB.prepare(upsert).bind("light", email, name, region, car, "", null, lightPrice, light.deposit, now, id, ...sig));
+      writes.push(...keepOld(env, starting, [email, "light"], now),
+        env.DB.prepare(upsert).bind("light", email, name, region, car, "", null, lightPrice, light.deposit, now, id, ...sig));
     }
   }
   await env.DB.batch(writes);
@@ -509,7 +570,7 @@ export async function reserve(env: Env, body: Record<string, unknown>, now: numb
 
 /** The Light reserved together with a Flare or Quasar follows it: confirmed or cancelled with it. */
 async function followLight(db: D1Database, r: Row, status: "confirmed" | "cancelled", now: number): Promise<void> {
-  if (r.bundle !== "light") return;
+  if (r.bundle !== "light" || r.product === "light") return;
   if (status === "confirmed") {
     await db.prepare(
       "UPDATE preorders SET status = 'confirmed', confirmed_at = ?3, cancelled_at = NULL WHERE email = ?1 AND product = 'light' AND bundle = ?2 AND status IN ('unconfirmed', 'cancelled')",
@@ -523,7 +584,13 @@ async function followLight(db: D1Database, r: Row, status: "confirmed" | "cancel
 
 async function byToken(db: D1Database, token: string): Promise<Row | null> {
   if (!token) return null;
-  return db.prepare("SELECT * FROM preorders WHERE token_hash = ?1").bind(await sha256(token)).first<Row>();
+  const hash = await sha256(token);
+  const r = await db.prepare(`SELECT ${COLS} FROM preorders WHERE token_hash = ?1 OR prev_token_hash = ?1`).bind(hash).first<Row>();
+  // the newest link is opened: from now on it's the only one
+  if (r && r.token_hash === hash && !r.token_opened) {
+    await db.prepare("UPDATE preorders SET token_opened = 1, prev_token_hash = NULL WHERE id = ?1 AND token_hash = ?2").bind(r.id, hash).run();
+  }
+  return r;
 }
 
 const badLink = () => json({ error: "This link isn't valid any more. Use the newest email about your reservation, or reserve again." }, 404);
@@ -533,9 +600,9 @@ async function view(db: D1Database, r: Row, online = false): Promise<Record<stri
   const all = await counts(db);
   const n = all[r.product] ?? 0;
   let position = 0;
-  if (COUNTED.includes(r.status) && r.confirmed_at !== null) {
+  if (inOpenBatch(r) && r.confirmed_at !== null) {
     const ahead = await db
-      .prepare(`SELECT COUNT(*) AS n FROM preorders WHERE product = ?1 AND status IN (${COUNTED_SQL}) AND (confirmed_at < ?2 OR (confirmed_at = ?2 AND id < ?3))`)
+      .prepare(`SELECT COUNT(*) AS n FROM preorders WHERE product = ?1 AND ${COUNTED_SQL} AND (confirmed_at < ?2 OR (confirmed_at = ?2 AND id < ?3))`)
       .bind(r.product, r.confirmed_at, r.id)
       .first<{ n: number }>();
     position = (ahead?.n ?? 0) + 1;
@@ -549,6 +616,8 @@ async function view(db: D1Database, r: Row, online = false): Promise<Record<stri
     batch: r.batch, build: await stepsFor(db, r.product, r.batch),
     // paying from this page (Stripe): what's owed now, and a bank payment that's clearing or failed
     owed: online ? owed(r) : null, payState: r.pay_state ?? "", refunded: r.refunded_cents ?? 0,
+    // everything paid on it (also after a cancellation)
+    paid: (r.paid_at !== null ? r.deposit_cents : 0) + (r.balance_paid_at !== null ? r.price_cents - r.deposit_cents + (r.warranty_cents ?? 0) : 0),
     // the 3-year hardware and support: included or bought; or offered (its price) at the balance on this page
     warranty: hasWarranty(r),
     warrantyOffer: online && owed(r)?.kind === "balance" && canAddWarranty(r) ? WARRANTY_ADDON_CENTS : 0,
@@ -586,7 +655,7 @@ export async function show(env: Env, ctx: ExecutionContext, token: string, sessi
     // only this reservation's own payment page counts
     if (s.ok && String(s.data.metadata?.reservation) === String(r.id) && s.data.status === "complete") {
       await applySession(env, ctx, "checkout.session.completed", s.data, now);
-      r = (await env.DB.prepare("SELECT * FROM preorders WHERE id = ?1").bind(r.id).first<Row>()) ?? r;
+      r = (await byId(env.DB, r.id)) ?? r;
     }
   }
   return json(await view(env.DB, r, stripe.stripeOn(env)));
@@ -604,69 +673,101 @@ export async function confirm(env: Env, ctx: ExecutionContext, token: string, no
   if (r.status === "unconfirmed" || r.status === "cancelled") {
     const before = await counts(env.DB);
     // back from a cancellation: it starts over, without the old payments and refunds
-    if (r.status === "cancelled") await oldPaymentsNotice(env, r);
-    await env.DB.prepare(`UPDATE preorders SET status = 'confirmed', confirmed_at = ?2, cancelled_at = NULL, paid_at = NULL,
-        deposit_requested_at = NULL, balance_requested_at = NULL, balance_paid_at = NULL, ${FRESH_PAYMENTS} WHERE id = ?1`).bind(r.id, now).run();
+    if (r.status === "cancelled") await oldPaymentsNotice(env, await finishCancel(env, r));
+    await env.DB.batch([...keepOld(env, "id = ?1 AND status = 'cancelled'", [r.id], now),
+      env.DB.prepare(`UPDATE preorders SET status = 'confirmed', confirmed_at = ?2, cancelled_at = NULL, paid_at = NULL,
+        deposit_requested_at = NULL, balance_requested_at = NULL, balance_paid_at = NULL, ${FRESH_PAYMENTS}
+        WHERE id = ?1 AND status IN ('unconfirmed', 'cancelled')`).bind(r.id, now)]);
     await followLight(env.DB, r, "confirmed", now);
-    r.status = "confirmed";
-    r.confirmed_at = now;
     await goalNotice(env, ctx, before);
   }
-  return json(await view(env.DB, r, stripe.stripeOn(env)));
+  return json(await view(env.DB, (await byId(env.DB, r.id)) ?? r, stripe.stripeOn(env)));
 }
 
 /**
  * POST /api/reservation/cancel { token }. A deposit paid through Stripe is refunded automatically while
  * the price isn't paid in full; after that (parts may be bought) the admin refunds by hand, less parts.
+ * What's left to do (the refund, telling the admin) is stored with the cancellation and done by finishCancel(), so
+ * if this run dies half way, pressing Cancel again or the daily job finishes it.
  */
 export async function cancel(env: Env, ctx: ExecutionContext, token: string, now: number): Promise<Response> {
-  const r = await byToken(env.DB, token);
+  let r = await byToken(env.DB, token);
   if (!r) return badLink();
-  if (r.status !== "cancelled") {
-    await env.DB.prepare("UPDATE preorders SET status = 'cancelled', cancelled_at = ?2, pay_state = '' WHERE id = ?1").bind(r.id, now).run();
-    await followLight(env.DB, r, "cancelled", now);
-    const p = PRODUCTS[r.product];
-    const who = r.name ? `${r.name} (${r.email})` : r.email;
+  for (let i = 0; i < 3 && r.status !== "cancelled"; i++) {
     const depositIn = ["deposit_paid", "balance_requested"].includes(r.status);
-    let refunded = "";
-    if (depositIn && r.deposit_pi && stripe.stripeOn(env)) {
-      const back = r.deposit_cents - (r.refunded_cents ?? 0);
-      if (back > 0) {
-        const x = await stripe.refund(env, r.deposit_pi, back, `cancel-${r.id}-${r.deposit_pi}`);
-        if (x.ok) {
-          await env.DB.prepare("UPDATE preorders SET refunded_cents = refunded_cents + ?2 WHERE id = ?1").bind(r.id, back).run();
-          r.refunded_cents = (r.refunded_cents ?? 0) + back;
-          refunded = `The ${dollars(back)} deposit was refunded through Stripe automatically.`;
-        } else refunded = `The automatic refund failed (${x.error}): refund ${dollars(back)} by hand in Stripe.`;
-      }
-    }
-    ctx.waitUntil(
-      sendEmail(env, { label: "Driftwood pre-order",
-        to: env.ADMIN_EMAIL,
-        subject: `${p?.name ?? r.product}: ${who} cancelled${r.status === "paid" || (depositIn && !refunded.startsWith("The $")) ? " (refund due)" : ""}`,
-        text: r.status === "paid"
-          ? `${who} cancelled their ${p?.name ?? r.product} after paying in full. Refund ${dollars(r.price_cents + (r.warranty_cents ?? 0))}${r.warranty_cents ? ` (including the ${dollars(r.warranty_cents)} 3-year add-on)` : ""}, less the cost of any parts already bought for their unit, from the Pre-orders section of ${env.SITE_URL}/admin (or in Stripe).`
-          : depositIn
-          ? `${who} cancelled their ${p?.name ?? r.product} reservation after paying the deposit. ${refunded || `Refund ${dollars(r.deposit_cents)} in the payment provider.`}`
-          : r.pay_state === "processing"
-          ? `${who} cancelled their ${p?.name ?? r.product} reservation while a bank payment was clearing. If it clears, it's refunded automatically.`
-          : `${who} cancelled their ${p?.name ?? r.product} reservation${r.bundle === "light" ? " (and the Driftwood Buoy reserved with it)" : ""}. Nothing to refund.`,
-      }).then((x) => { if (!x.ok) console.error("cancel notice not sent", x.error); }),
-    );
-    r.status = "cancelled";
+    const due: number = depositIn && r.deposit_pi && stripe.stripeOn(env) ? Math.max(0, r.deposit_cents - (r.refunded_cents ?? 0)) : 0;
+    // only from the status just read: a payment recorded meanwhile changes what's due, so it's read again
+    const done = await env.DB.prepare(`UPDATE preorders SET status = 'cancelled', cancelled_at = ?2, pay_state = '', refund_due = ?3, cancel_from = ?4
+        WHERE id = ?1 AND status = ?5 AND pay_state = ?6`)
+      .bind(r.id, now, due, !depositIn && r.pay_state === "processing" ? "processing" : r.status, r.status, r.pay_state).run();
+    if (done.meta?.changes) await followLight(env.DB, r, "cancelled", now);
+    r = (await byId(env.DB, r.id)) ?? r;
   }
-  return json(await view(env.DB, r, stripe.stripeOn(env)));
+  if (r.status !== "cancelled") return json({ error: "Your reservation is changing right now. Please try again in a minute." }, 409);
+  // in the background too, so it's carried through when the page is closed before the answer
+  const job = finishCancel(env, r);
+  ctx.waitUntil(job);
+  return json(await view(env.DB, await job, stripe.stripeOn(env)));
+}
+
+/** Does what a cancellation still has to do: refunds the deposit, then tells the admin. Safe to run again. */
+async function finishCancel(env: Env, r: Row): Promise<Row> {
+  let refunded = "";
+  let by = "";
+  let again = false;
+  if (r.refund_due > 0 && r.deposit_pi && stripe.stripeOn(env)) {
+    const back = r.refund_due;
+    const x = await stripe.refund(env, r.deposit_pi, back, `cancel-${r.id}-${r.deposit_pi}`, r.refund_tries);
+    if (x.ok || x.code === "charge_already_refunded") {
+      // counted once, however often this runs
+      await env.DB.prepare("UPDATE preorders SET refunded_cents = refunded_cents + ?2, refund_due = 0 WHERE id = ?1 AND refund_due = ?2").bind(r.id, back).run();
+      refunded = `The ${dollars(back)} deposit was refunded through Stripe automatically.`;
+    } else {
+      // no answer: it may have worked, so the daily job asks again with the same key. A refusal: the admin does it.
+      again = !!x.unreachable;
+      if (!again) await env.DB.prepare("UPDATE preorders SET refund_due = 0, refund_tries = refund_tries + 1 WHERE id = ?1").bind(r.id).run();
+      by = again ? `Stripe didn't answer when the ${dollars(back)} deposit was to be refunded; it's tried again every day.`
+        : `The automatic refund failed (${x.error}): refund ${dollars(back)} by hand in Stripe.`;
+    }
+  }
+  if (r.cancel_from) {
+    const p = PRODUCTS[r.product];
+    const what = p?.name ?? r.product;
+    const who = r.name ? `${r.name} (${r.email})` : r.email;
+    const from = r.cancel_from;
+    const depositIn = ["deposit_paid", "balance_requested"].includes(from);
+    const paid = from === "paid" ? r.price_cents + (r.warranty_cents ?? 0) : depositIn ? r.deposit_cents : 0;
+    const left = Math.max(0, paid - (r.refunded_cents ?? 0));
+    const due = left > 0 && !refunded;
+    const before = r.refunded_cents > 0 ? ` (${dollars(r.refunded_cents)} was refunded before)` : "";
+    const x = await sendEmail(env, { label: "Driftwood pre-order",
+      to: env.ADMIN_EMAIL,
+      subject: `${what}: ${who} cancelled${due ? " (refund due)" : ""}`,
+      text: paid && !left
+        ? `${who} cancelled their ${what}${from === "paid" ? " after paying in full" : " reservation after paying the deposit"}. Everything they paid was already refunded: nothing left to do.`
+        : from === "paid"
+        ? `${who} cancelled their ${what} after paying in full. Refund ${dollars(left)}${before}${r.warranty_cents ? ` (including the ${dollars(r.warranty_cents)} 3-year add-on)` : ""}, less the cost of any parts already bought for their unit, from the Pre-orders section of ${env.SITE_URL}/admin (or in Stripe).`
+        : depositIn
+        ? `${who} cancelled their ${what} reservation after paying the deposit. ${refunded || by || `Refund ${dollars(left)}${before} in the payment provider.`}`
+        : from === "processing"
+        ? `${who} cancelled their ${what} reservation while a bank payment was clearing. If it clears, it's refunded automatically.`
+        : `${who} cancelled their ${what} reservation${r.bundle === "light" ? " (and the Driftwood Buoy reserved with it)" : ""}. Nothing to refund.`,
+    });
+    // while the refund is still tried, how it ends is told too
+    if (x.ok && !again) await env.DB.prepare("UPDATE preorders SET cancel_from = '' WHERE id = ?1 AND status = 'cancelled'").bind(r.id).run();
+    if (!x.ok) console.error("cancel notice not sent", x.error);
+  }
+  return (await byId(env.DB, r.id)) ?? r;
 }
 
 /** GET /api/admin/preorders */
 export async function list(env: Env, url: URL, now: number): Promise<Response> {
-  const { results } = await env.DB.prepare("SELECT * FROM preorders ORDER BY product, COALESCE(confirmed_at, created_at)").all<Row & { sig_png?: unknown }>();
-  for (const r of results) delete r.sig_png;
+  const { results } = await env.DB.prepare(`SELECT ${COLS} FROM preorders ORDER BY product, COALESCE(confirmed_at, created_at)`).all<Row>();
   const n = await counts(env.DB);
   if (url.searchParams.get("format") === "csv") {
     const cols = ["id", "product", "status", "email", "name", "region", "car", "notes", "price_cents", "deposit_cents",
       "created_at", "confirmed_at", "deposit_requested_at", "paid_at", "balance_requested_at", "balance_paid_at", "cancelled_at", "bundle",
-      "sig_name", "sig_at", "sig_version", "pay_state", "deposit_pi", "balance_pi", "refunded_cents"] as const;
+      "sig_name", "sig_at", "sig_version", "pay_state", "deposit_pi", "balance_pi", "refunded_cents", "batch", "warranty_cents"] as const;
     const cell = (v: unknown) => {
       let s = v === null || v === undefined ? "" : String(v);
       if (/^[=+\-@]/.test(s)) s = "'" + s; // no formulas when opened in a spreadsheet
@@ -781,35 +882,49 @@ export async function requestPayments(env: Env, body: Record<string, unknown>, n
   const from = kind === "deposit" ? "confirmed" : "deposit_paid";
   const to = kind === "deposit" ? "deposit_requested" : "balance_requested";
   const at = kind === "deposit" ? "deposit_requested_at" : "balance_requested_at";
-  const { results } = await env.DB.prepare("SELECT * FROM preorders WHERE product = ?1 AND status = ?2 ORDER BY confirmed_at")
-    .bind(id, from).all<Row>();
-  const n = await counts(env.DB);
-  // Everyone pays their batch's current price; asking for the rest closes the batch at it, with a number.
-  for (const r of results) r.price_cents = current(r, n);
-  const batch = kind === "balance"
-    ? ((await env.DB.prepare("SELECT MAX(batch) AS b FROM preorders WHERE product = ?1").bind(id).first<{ b: number | null }>())?.b ?? 0) + 1
-    : null;
+  const all = (await env.DB.prepare(`SELECT ${COLS} FROM preorders WHERE product = ?1 AND status = ?2 ORDER BY confirmed_at`)
+    .bind(id, from).all<Row>()).results;
+  // Everyone pays their batch's current price; asking for the rest closes the batch at it, with a number. Both are
+  // stored on the whole batch before the first email, so when some emails fail, asking again reaches exactly the ones
+  // left over, in the same batch at the same price (and nobody of the next batch).
+  const unsent = kind === "balance" ? all.filter((r) => r.batch !== null) : [];
+  const results = unsent.length ? unsent : all;
+  let batch: number | null = unsent.length ? unsent[0].batch : null;
+  if (!unsent.length) {
+    const n = await counts(env.DB);
+    for (const r of results) r.price_cents = current(r, n);
+    if (kind === "balance" && results.length) {
+      const next = ((await env.DB.prepare("SELECT MAX(batch) AS b FROM preorders WHERE product = ?1").bind(id).first<{ b: number | null }>())?.b ?? 0) + 1;
+      batch = next;
+      await env.DB.batch(results.map((r) => env.DB.prepare("UPDATE preorders SET price_cents = ?2, batch = ?3 WHERE id = ?1 AND status = 'deposit_paid' AND batch IS NULL")
+        .bind(r.id, r.price_cents, next)));
+    }
+  }
   let sent = 0;
   const failed: string[] = [];
   for (const r of results) {
-    // a fresh manage link for each email (the person's old link stops working)
+    // a fresh manage link for each email (the person's old link stops working once they open it)
     const token = randomToken();
     const mail = await sendEmail(env, { label: "Driftwood pre-order", to: r.email, ...payEmail(kind, p, r, pay, link(env, token)) });
     if (!mail.ok) {
       failed.push(r.email);
       continue;
     }
-    await env.DB.prepare(`UPDATE preorders SET status = ?4, ${at} = ?2, token_hash = ?3, pay_state = ''${kind === "balance" ? ", price_cents = ?5, batch = ?6" : ""} WHERE id = ?1`)
-      .bind(...[r.id, now, await sha256(token), to, ...(kind === "balance" ? [r.price_cents, batch] : [])]).run();
+    // not if they cancelled in the meantime
+    await env.DB.prepare(`UPDATE preorders SET status = ?4, ${at} = ?2, ${newLink("?3")}, pay_state = '' WHERE id = ?1 AND status = ?5`)
+      .bind(r.id, now, await sha256(token), to, from).run();
     sent++;
   }
-  return json({ ok: true, sent, failed, batch });
+  // later: people of the next batch, not asked yet because this finished an earlier one
+  return json({ ok: true, sent, failed, batch, later: all.length - results.length });
 }
 
+// Marked paid by hand: a Stripe payment stored while it was clearing isn't what paid it, so it's let go of (if it
+// still clears, applySession tells the admin about it instead of taking it for this one).
 const MARKS: Record<string, string> = {
-  deposit_paid: "status = 'deposit_paid', paid_at = ?2",
-  paid: "status = 'paid', balance_paid_at = ?2",
-  cancelled: "status = 'cancelled', cancelled_at = ?2",
+  deposit_paid: "status = 'deposit_paid', deposit_pi = CASE WHEN paid_at IS NULL THEN NULL ELSE deposit_pi END, paid_at = ?2, pay_state = ''",
+  paid: "status = 'paid', balance_pi = CASE WHEN balance_paid_at IS NULL THEN NULL ELSE balance_pi END, balance_paid_at = ?2, pay_state = ''",
+  cancelled: "status = 'cancelled', cancelled_at = ?2, pay_state = ''",
   confirmed: `status = 'confirmed', confirmed_at = COALESCE(confirmed_at, ?2), paid_at = NULL, balance_paid_at = NULL, cancelled_at = NULL, ${FRESH_PAYMENTS}`,
 };
 
@@ -818,7 +933,7 @@ export async function mark(env: Env, body: Record<string, unknown>, now: number)
   const id = Number(body.id);
   const set = MARKS[String(body.status ?? "")];
   if (!Number.isInteger(id) || !set) return json({ error: "Bad request." }, 400);
-  const r = await env.DB.prepare("SELECT * FROM preorders WHERE id = ?1").bind(id).first<Row>();
+  const r = await byId(env.DB, id);
   if (!r) return json({ error: "No such reservation." }, 404);
   // paid outside Stripe with the 3-year add-on (the pasted-link fallback): recorded by hand
   const addon = body.warranty === true;
@@ -827,10 +942,26 @@ export async function mark(env: Env, body: Record<string, unknown>, now: number)
   if (body.status === "confirmed" && unrefunded(r) > 0) {
     return json({ error: `Refund the ${dollars(unrefunded(r))} paid through Stripe first (Refund), then mark it confirmed.` }, 409);
   }
-  await env.DB.prepare(`UPDATE preorders SET ${set}${addon ? ", warranty_cents = ?3" : ""} WHERE id = ?1`)
-    .bind(...[id, now, ...(addon ? [WARRANTY_ADDON_CENTS] : [])]).run();
+  await env.DB.batch([...(body.status === "confirmed" ? keepOld(env, "id = ?1", [id], now) : []),
+    env.DB.prepare(`UPDATE preorders SET ${set}${addon ? ", warranty_cents = ?3" : ""} WHERE id = ?1`)
+      .bind(...[id, now, ...(addon ? [WARRANTY_ADDON_CENTS] : [])])]);
+  // a Light reserved with it goes along, as when they do it themselves
+  if (body.status === "cancelled") await followLight(env.DB, r, "cancelled", now);
+  if (body.status === "confirmed" && (r.status === "unconfirmed" || r.status === "cancelled")) await followLight(env.DB, r, "confirmed", now);
   return json({ ok: true });
 }
+
+/** POST /api/admin/preorders/delete { id }: deletes a reservation, with its signature. Never one that was paid on:
+ * payment records are kept. */
+export async function remove(env: Env, body: Record<string, unknown>): Promise<Response> {
+  const id = Number(body.id);
+  const r = Number.isInteger(id) ? await byId(env.DB, id) : null;
+  if (!r) return json({ error: "No such reservation." }, 404);
+  const done = await env.DB.prepare(`DELETE FROM preorders WHERE id = ?1 AND ${NEVER_PAID}`).bind(id).run();
+  if (!done.meta?.changes) return json({ error: "Something was paid on this reservation (or a payment is clearing), so its record has to be kept. Cancel it instead." }, 409);
+  return json({ ok: true });
+}
+const NEVER_PAID = "paid_at IS NULL AND balance_paid_at IS NULL AND deposit_pi IS NULL AND balance_pi IS NULL AND refund_due = 0";
 
 // ---- Stripe ----------------------------------------------------------------------------------------
 
@@ -882,7 +1013,14 @@ export async function pay(env: Env, token: string, method: unknown, addWarranty:
     cancelUrl: `${site}/reservation?paid=0`,
   });
   if (!s.ok) return json({ error: s.status === 503 ? s.error : "Couldn't start the payment. Please try again in a minute." }, 502);
-  await env.DB.prepare("UPDATE preorders SET checkout_session = ?2 WHERE id = ?1").bind(r.id, String(s.data.id ?? "") || null).run();
+  // two pages asked for at the same moment: only the one stored first may be paid, the other is closed again
+  const kept = await env.DB.prepare("UPDATE preorders SET checkout_session = ?2 WHERE id = ?1 AND checkout_session IS ?3 AND status = ?4")
+    .bind(r.id, String(s.data.id ?? "") || null, r.checkout_session, r.status).run();
+  if (!kept.meta?.changes) {
+    const x = await stripe.expire(env, String(s.data.id ?? ""));
+    if (!x.ok) console.error("second payment page not closed", x.error);
+    return json({ error: "Your payment page is already being opened. Please try again in a minute." }, 409);
+  }
   return json({ url: s.data.url });
 }
 
@@ -914,12 +1052,24 @@ function receivedEmail(kind: Kind, p: Product | undefined, r: Row, amount: numbe
 async function applySession(env: Env, ctx: ExecutionContext, type: string, s: Record<string, any>, now: number): Promise<void> {
   const meta = (s.metadata ?? {}) as Record<string, string>;
   const kind = meta.kind === "balance" ? "balance" : meta.kind === "deposit" ? "deposit" : null;
-  const r = kind ? await env.DB.prepare("SELECT * FROM preorders WHERE id = ?1").bind(Number(meta.reservation)).first<Row>() : null;
+  const r = kind ? await byId(env.DB, Number(meta.reservation)) : null;
   const pi = typeof s.payment_intent === "string" ? s.payment_intent : null;
   const admin = (subject: string, text: string) =>
     ctx.waitUntil(sendEmail(env, { label: "Driftwood pre-order", to: env.ADMIN_EMAIL, subject, text })
       .then((x) => { if (!x.ok) console.error("stripe notice not sent", x.error); }));
 
+  // Stripe keeps answering "paid" for an old page, also after the payment was refunded: a payment whose reservation
+  // has started over since, or that was given back after a cancellation, never counts again
+  const spent = pi ? (await env.DB.prepare(`SELECT why FROM spent_payments WHERE pi = ?1
+      UNION ALL SELECT 'used' FROM late_refunds WHERE pi = ?1 AND refunded_at IS NOT NULL`).bind(pi).all<{ why: string }>()).results.map((x) => x.why) : [];
+  if (spent.includes("used")) return;
+  // a bank payment that bounced: a late or repeated event about it changes nothing (only money that did arrive does)
+  const bounced = () => env.DB.prepare("INSERT OR IGNORE INTO spent_payments (pi, reservation, why, at) VALUES (?1, ?2, 'failed', ?3)").bind(pi, r?.id ?? 0, now);
+  if (spent.includes("failed") && s.payment_status !== "paid" && type !== "checkout.session.async_payment_succeeded") return;
+
+  if (!r && kind && pi && (type === "checkout.session.async_payment_succeeded" || (type === "checkout.session.completed" && s.payment_status === "paid"))) {
+    admin("A payment for a reservation that isn't there", `${dollars(Number(s.amount_total ?? 0))} for a ${kind} arrived, but reservation ${meta.reservation} was deleted. Refund it in Stripe (${pi}).`);
+  }
   if (r && kind) {
     const p = PRODUCTS[r.product];
     const who = r.name ? `${r.name} (${r.email})` : r.email;
@@ -953,11 +1103,21 @@ async function applySession(env: Env, ctx: ExecutionContext, type: string, s: Re
       } else if (r.status === "cancelled" && pi) {
         // they cancelled while a bank payment was clearing (or paid on a page left open): give it straight back,
         // once (the webhook and their return from Stripe both get here)
-        const claim = await env.DB.prepare("INSERT OR IGNORE INTO late_refunds (pi, reservation, amount, at) VALUES (?1, ?2, ?3, ?4)")
+        // (a claim without refunded_at is one an earlier run didn't finish: carried on with, same idempotency key)
+        await env.DB.prepare("INSERT OR IGNORE INTO late_refunds (pi, reservation, amount, at) VALUES (?1, ?2, ?3, ?4)")
           .bind(pi, r.id, amount, now).run();
-        if (!(claim.meta?.changes ?? 0)) return;
-        const back = await stripe.refund(env, pi, null, `late-${r.id}-${pi}`);
-        if (back.ok) await env.DB.prepare("UPDATE preorders SET refunded_cents = refunded_cents + ?2, pay_state = '' WHERE id = ?1").bind(r.id, amount).run();
+        const claim = await env.DB.prepare("SELECT tries FROM late_refunds WHERE pi = ?1").bind(pi).first<{ tries: number }>();
+        const x = await stripe.refund(env, pi, null, `late-${r.id}-${pi}`, claim?.tries ?? 0);
+        const back = x.ok || x.code === "charge_already_refunded" ? { ok: true as const } : x;
+        if (back.ok) {
+          // counted and closed together, by whichever run gets there first; the other one says nothing
+          const [, closed] = await env.DB.batch([
+            env.DB.prepare(`UPDATE preorders SET refunded_cents = refunded_cents + ?2, pay_state = ''
+              WHERE id = ?1 AND EXISTS (SELECT 1 FROM late_refunds WHERE pi = ?3 AND refunded_at IS NULL)`).bind(r.id, amount, pi),
+            env.DB.prepare("UPDATE late_refunds SET refunded_at = ?2 WHERE pi = ?1 AND refunded_at IS NULL").bind(pi, now),
+          ]);
+          if (!closed.meta?.changes) return;
+        } else if (!back.unreachable) await env.DB.prepare("UPDATE late_refunds SET tries = tries + 1 WHERE pi = ?1").bind(pi).run();
         admin(`${p?.name ?? r.product}: payment from ${who} after they cancelled`,
           back.ok ? `${dollars(amount)} arrived after the cancellation and was refunded automatically.` : `${dollars(amount)} arrived after the cancellation. The automatic refund failed (${back.error}): refund it in Stripe (${pi}).`);
       } else {
@@ -966,11 +1126,16 @@ async function applySession(env: Env, ctx: ExecutionContext, type: string, s: Re
     } else if (type === "checkout.session.async_payment_failed" &&
       !(r.status === AWAITING[kind] && (r as unknown as Record<string, unknown>)[PI_COL[kind]] === pi)) {
       // paid another way meanwhile, cancelled, or not the payment this reservation is waiting for: nothing to ask
+      if (pi) await bounced().run();
       admin(`${p?.name ?? r.product}: bank payment from ${who} failed`, `The ${kind} (${dollars(amount)}, ${pi}) bounced while the reservation is "${r.status}". Nothing was asked of them.`);
     } else if (type === "checkout.session.async_payment_failed") {
       // the bank payment bounced: they can try again from their page (a fresh link, as with every email)
       const token = randomToken();
-      await env.DB.prepare("UPDATE preorders SET pay_state = 'failed', token_hash = ?2 WHERE id = ?1").bind(r.id, await sha256(token)).run();
+      // nothing was paid with it, so it isn't this reservation's payment any more
+      await env.DB.batch([
+        env.DB.prepare(`UPDATE preorders SET pay_state = 'failed', ${PI_COL[kind]} = NULL, ${newLink("?2")} WHERE id = ?1`).bind(r.id, await sha256(token)),
+        ...(pi ? [bounced()] : []),
+      ]);
       const hi = r.name ? `Hi ${r.name},` : "Hi,";
       ctx.waitUntil(sendEmail(env, { label: "Driftwood pre-order", to: r.email,
         subject: `Your ${p?.name ?? r.product}: the bank payment didn't go through`,
@@ -984,8 +1149,8 @@ async function applySession(env: Env, ctx: ExecutionContext, type: string, s: Re
 
 /** POST /api/stripe/webhook: Stripe's events about the Checkout pages made by pay() and by the parts shop. */
 export async function webhook(env: Env, ctx: ExecutionContext, req: Request, now: number): Promise<Response> {
-  const body = await req.text();
-  if (body.length > 256 * 1024) return json({ error: "Too big." }, 413);
+  const body = await readText(req, 256 * 1024);
+  if (body === null) return json({ error: "Too big." }, 413);
   if (!(await stripe.verifyWebhook(env.STRIPE_WEBHOOK_SECRET ?? "", req.headers.get("Stripe-Signature"), body, now))) {
     return json({ error: "Bad signature." }, 400);
   }
@@ -1013,9 +1178,9 @@ export async function webhook(env: Env, ctx: ExecutionContext, req: Request, now
  */
 export async function refundAdmin(env: Env, body: Record<string, unknown>): Promise<Response> {
   if (!stripe.stripeOn(env)) return json({ error: "Stripe isn't set up: refund in the payment provider." }, 503);
-  const r = await env.DB.prepare("SELECT * FROM preorders WHERE id = ?1").bind(Number(body.id)).first<Row>();
+  const r = await byId(env.DB, Number(body.id));
   if (!r) return json({ error: "No such reservation." }, 404);
-  const dep = r.deposit_pi ? r.deposit_cents : 0;
+  const dep = r.deposit_pi && r.paid_at !== null ? r.deposit_cents : 0;
   // the balance payment: the rest of the price, plus the 3-year add-on when it was bought with it
   const bal = r.balance_pi && r.balance_paid_at !== null ? r.price_cents - r.deposit_cents + (r.warranty_cents ?? 0) : 0;
   const done = r.refunded_cents ?? 0;
@@ -1029,15 +1194,18 @@ export async function refundAdmin(env: Env, body: Record<string, unknown>): Prom
   if (balLeft > 0) parts.push([r.balance_pi!, Math.min(want, balLeft)]);
   if (want > balLeft) parts.push([r.deposit_pi!, want - balLeft]);
   let given = 0;
+  // the admin does it from here on: nothing is refunded by itself after this (refund_due)
+  const record = (refused: boolean) => env.DB.prepare("UPDATE preorders SET refunded_cents = refunded_cents + ?2, refund_due = CASE WHEN ?2 > 0 THEN 0 ELSE refund_due END, refund_tries = refund_tries + ?3 WHERE id = ?1")
+    .bind(r.id, given, refused ? 1 : 0).run();
   for (const [pi, amount] of parts) {
-    const x = await stripe.refund(env, pi, amount, `admin-${r.id}-${done + given}-${amount}`);
+    const x = await stripe.refund(env, pi, amount, `admin-${r.id}-${done + given}-${amount}`, r.refund_tries);
     if (!x.ok) {
-      if (given) await env.DB.prepare("UPDATE preorders SET refunded_cents = refunded_cents + ?2 WHERE id = ?1").bind(r.id, given).run();
+      await record(!x.unreachable);
       return json({ error: `Refunded ${dollars(given)}, then Stripe said: ${x.error}` }, 502);
     }
     given += amount;
   }
-  await env.DB.prepare("UPDATE preorders SET refunded_cents = refunded_cents + ?2 WHERE id = ?1").bind(r.id, given).run();
+  await record(false);
   return json({ ok: true, refunded: given, total: done + given });
 }
 
@@ -1050,7 +1218,15 @@ export async function signatureImage(env: Env, url: URL): Promise<Response> {
   return new Response(new Uint8Array(r.sig_png as ArrayLike<number>), { headers: plainHeaders({ "Content-Type": "image/png", "Content-Security-Policy": "default-src 'none'" }) });
 }
 
-/** Daily: unconfirmed reservations older than a week are deleted. */
+/** Daily: unconfirmed reservations older than a week are deleted, and cancelled ones nothing was ever paid on after
+ * CANCELLED_DAYS (their signature with them); cancellations that weren't finished are. */
 export async function cleanup(env: Env, now: number): Promise<void> {
-  await env.DB.prepare("DELETE FROM preorders WHERE status = 'unconfirmed' AND created_at < ?1").bind(now - UNCONFIRMED_DAYS * DAY).run();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM preorders WHERE status = 'unconfirmed' AND created_at < ?1").bind(now - UNCONFIRMED_DAYS * DAY),
+    env.DB.prepare(`DELETE FROM preorders WHERE status = 'cancelled' AND cancelled_at < ?1 AND ${NEVER_PAID}`).bind(now - CANCELLED_DAYS * DAY),
+    env.DB.prepare("DELETE FROM stripe_events WHERE at < ?1").bind(now - EVENT_DAYS * DAY),
+  ]);
+  const { results } = await env.DB.prepare(`SELECT ${COLS} FROM preorders WHERE status = 'cancelled' AND (refund_due > 0 OR cancel_from != '') AND cancelled_at < ?1 LIMIT 50`)
+    .bind(now - 10 * 60 * 1000).all<Row>();
+  for (const r of results) await finishCancel(env, r);
 }

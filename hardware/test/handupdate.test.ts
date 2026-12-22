@@ -189,7 +189,11 @@ describe("emails can't carry someone else's message", () => {
   it("caps confirmations across all addresses per day", async () => {
     for (let i = 0; i < 52; i++) await call("/api/hand-update", { body: { ...good, email: `v${i}@example.com` }, ip: `10.1.${i}.1` });
     expect(sent.filter((m) => m.to !== env.ADMIN_EMAIL)).toHaveLength(50);
-    expect(sent.filter((m) => m.to === env.ADMIN_EMAIL)).toHaveLength(52);
+    // the owner hears about the first 20 one by one, then once that more are waiting: the mail service has room left
+    const owner = sent.filter((m) => m.to === env.ADMIN_EMAIL);
+    expect(owner).toHaveLength(21);
+    expect(owner[20].subject).toContain("more requests are waiting");
+    expect(await rows()).toHaveLength(52);
   });
 });
 

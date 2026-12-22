@@ -15,6 +15,8 @@ What you get on one rented Linux server:
 - **Weekly map update.** Every Sunday the server downloads the latest map, builds a new graph next to the
   live one, test-routes it, and only then swaps it in. A failed build never goes live; a new graph that
   fails after the swap is rolled back automatically.
+- **Self-repair.** Every 5 minutes `health.sh` looks at Docker's health check and restarts a Valhalla that has stopped
+  answering (never one that started less than 15 minutes ago).
 - **Health check** at `https://<your-name>/health` (no key needed): 200 when routing works, 502 when not.
 - **Map tiles (optional, `--tiles`).** North America's vector map as one file, so Nova's map comes from Ocean Live
   instead of a public tile service. See [Map tiles](#map-tiles-optional) below.
@@ -26,6 +28,7 @@ What you get on one rented Linux server:
 | `setup.sh` | The one script you run. Installs Docker, firewall, swap, writes `.env` with a new key, builds the first graph, starts everything, installs the weekly update. Safe to run again. |
 | `update.sh` | Download, build, test, swap, roll back if needed. Run weekly by cron; you can run it by hand. |
 | `tiles.sh` | Map tiles (optional): downloads North America's vector tiles into one PMTiles file, checks it, swaps it in, keeps the last one for rollback. Run weekly after `update.sh` when `TILES=yes`. |
+| `health.sh` | Restarts Valhalla when its health check fails. Run every 5 minutes by cron; it writes to the weekly update's log, only when it does something. |
 | `tiles-region.geojson` | The area `tiles.sh` keeps: Canada, USA (with Alaska, Hawaii, Puerto Rico), Mexico. |
 | `docker-compose.yml` | The services: `valhalla` (serves), `caddy` (HTTPS + key check), `builder` and `verify` (used by `update.sh` only). |
 | `Caddyfile` | HTTPS, the `X-Routing-Key` check, the allowed paths, `/health`, the tile file at `/tiles/na.pmtiles`. No access log (requests contain trip start and end points). |
@@ -189,6 +192,8 @@ serves the tile file too), downloads the tiles and adds them to the weekly run. 
 | Logs | `docker compose logs -f --tail 100 valhalla` (or `caddy`) |
 | Weekly update log | `less /var/log/valhalla-update.log` |
 | Update the map now | `sudo ./update.sh` (in `tmux`; the live router keeps serving during the build) |
+| Apply a changed `Caddyfile` | `docker compose up -d --no-deps --force-recreate caddy` (`update.sh`, `tiles.sh` and `setup.sh` do it by themselves) |
+| Get a newer version of this kit | `cd /opt/ocean && git pull && cd hardware/valhalla && sudo ./setup.sh` (keeps `.env`, the key and the graph, and installs new cron lines such as the one for `health.sh`) |
 | Restart | `docker compose restart` |
 | Change the region | `sudo ./setup.sh "" "" canada` (keeps domain, email and key), then `sudo ./update.sh` |
 | Turn on elevation | set `BUILD_ELEVATION=True` in `.env`, then `sudo ./update.sh` |

@@ -13,6 +13,10 @@ Still missing before a command moves anything:
   needs a push path (e.g. LwM2M / CoAP with the modem's eDRX paging) — later.
 * **Device identity:** check-ins aren't signed by the car yet (anyone who knows a device ID could post
   fake telemetry for it; commands stay safe, they are signed by the phone and checked by the car).
+  Until the firmware signs them (`X-Nova-Sig`, see `hardware/src/box.ts`), **pairing a phone with a SuperNova doesn't
+  work against the server**: `pair/start` needs that signature. Don't register a device key in /admin either: from
+  then on the server refuses every unsigned check-in of that box. The Light pairs with its printed code and isn't
+  affected.
   A modem-held device key comes with the factory provisioning.
 
 One firmware, two builds (fw/nrf):

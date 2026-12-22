@@ -20,6 +20,16 @@ export default defineConfig(async () => {
         remoteBindings: false,
         miniflare: {
           bindings: { TEST_MIGRATIONS: migrations, EMAIL_FROM: "Ocean Live <login@oceanlive.org>" },
+          // A stand-in for the hardware Worker, so the TRIPS service binding resolves. Tests pass their own.
+          workers: [
+            {
+              name: "ocean-live-hardware",
+              modules: true,
+              script: `import { WorkerEntrypoint } from "cloudflare:workers";
+                export class Trips extends WorkerEntrypoint { async forget() { return { ok: true, deleted: 0 }; } }
+                export default { fetch() { return new Response("stand-in"); } };`,
+            },
+          ],
         },
       }),
     ],

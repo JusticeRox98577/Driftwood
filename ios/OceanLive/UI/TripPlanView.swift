@@ -307,6 +307,11 @@ final class TripPlanModel: ObservableObject {
 
     func send() {
         guard let to = destination, let r = result else { return }
+        // a long trip's suggestion can have more stops than a trip holds: never send only the first ones
+        if stops.count > TripPlan.maxStops {
+            message = Self.refusedText(.tooMany)
+            return
+        }
         let trip = TripPlan.buildTrip(origin: origin, destination: to, profileUsed: r.profileUsed, stops: stops,
                                       startSoc: startSoc, reserve: reserve, plannedKm: r.routeKm, plannedMin: r.routeMin)
         let editing = sent
