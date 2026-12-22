@@ -1,6 +1,7 @@
 # Ocean Live privacy policy
 
-Last updated: 15 December 2026 (new section on Driftwood, the car-screen launcher; Nova is now called Driftwood)
+Last updated: 22 December 2026 (what the voice copilot sends, how long copies of emails are kept,
+and signing out everywhere)
 
 Ocean Live is an independent app for Fisker Ocean owners, made by Ocean Live LLC, a Washington
 company founded by an Ocean owner, Justice MontgomeryWalkup. Ocean Live LLC is responsible for the
@@ -30,10 +31,11 @@ hardware beta sign-up and the Driftwood report form.
   fill in (your email address, your top five features and any details you add) so the
   developer can plan Driftwood and pick testers. Only the developer can read it; the page shows
   totals only. See [Driftwood hardware beta](#driftwood-hardware-beta-only-if-you-sign-up).
-* Driftwood, the launcher on the car's center screen, keeps what it reads from the car on the car.
-  It sends data only for the features that need it (updates, maps, charger and weather lookups, the
-  voice copilot, saved driver profiles, ABRP if you set it up, and a Drive check report if you send
-  one). See [Driftwood](#driftwood-the-car-screen-launcher).
+* Driftwood, the launcher on the car's center screen, keeps what it reads from the car on the car,
+  except what a feature you use needs. It sends data only for the features that need it (updates,
+  maps, charger and weather lookups, the voice copilot with the car readings it needs to answer you,
+  saved driver profiles, ABRP if you set it up, and a Drive check report if you send one). See
+  [Driftwood](#driftwood-the-car-screen-launcher).
 * A Driftwood report sent on oceanlive.org/driftwood/report goes privately to the Ocean Live team only
   (stored, and emailed with its photos), and is deleted after 12 months. See
   [Driftwood reports](#driftwood-reports-only-if-you-send-one).
@@ -220,23 +222,28 @@ research log, which only the developer can read (and admins, through the admin p
   email code, or by Apple, which may give a private relay address instead), a display name
   (from Google or Apple at first; you can change it in the app), and when the account was
   created and last used.
-* **Sign-in methods:** for each method you have used, the provider (Google, Apple or email)
-  and that provider's ID for you (for email, the address). Signing in with another method
-  that has the same verified email address uses the same account.
-* **Sessions:** after you sign in, the server gives the app a random session token and keeps
-  only a SHA-256 hash of it, with when it was created and last used. A session lasts 365 days
-  from its last use. Signing out deletes it (if your phone is offline at that moment, the
-  session simply expires).
+* **Sign-in methods:** for each method you have used, the provider (Google, Apple or email) and that
+  provider's ID for you (for email, the address). Signing in with another method that has the same
+  verified email address uses the same account. With Google that works for Gmail and Google
+  Workspace addresses; if any other address already has an account, you sign in with an email code
+  instead.
+* **Sessions:** after you sign in, the server gives the app a random session token and keeps only a
+  SHA-256 hash of it, with when it was created and last used. A session lasts 365 days from its last
+  use. Signing out deletes it (if your phone is offline at that moment, the session simply expires).
+  "Sign out everywhere" on the account website deletes all of them: every phone, browser and car
+  screen is signed out.
 * **Your questions:** questions you ask while signed in are linked to your account, and when
   you sign in, the questions this install asked before are linked to it too. They are still
   deleted after 90 days (see Research log), together with any report you made about them.
-* **Email codes:** when you ask for a code, the server keeps your email address with a hash of
-  the code. The code works for 10 minutes and allows 5 tries. The entry is kept until you
-  use the code or, if unused, removed within a day after it expires; deleting your account
-  also removes it. To limit abuse, the server counts code requests for an hour per email
-  address and per network, stored only as hashes. The sign-in email loads its banner and the
-  app icon from oceanlive.org, so opening it with images shown sends a request to Cloudflare
-  (your IP address and the time), as a visit to the website would.
+* **Email codes:** when you ask for a code, the server keeps your email address with a hash of the
+  code. The code works for 10 minutes and allows 5 tries. A hash of a random ID shows which device
+  asked for it, so that someone else's wrong guesses don't use up your tries. The entry is kept
+  until you use the code or, if unused, removed within a day after it expires; deleting your account
+  also removes it. To limit abuse, the server counts code requests per email address for an hour,
+  and code requests, wrong codes and sign-ins per network for up to a day, stored only as hashes.
+  The sign-in email loads its banner and the app icon from oceanlive.org, so opening it with images
+  shown sends a request to Cloudflare (your IP address and the time), as a visit to the website
+  would.
 
 Who processes it:
 
@@ -269,9 +276,9 @@ counters it is the developer's legitimate interest.
 
 ### The account website
 
-You can also manage your account without the app at https://account.oceanlive.org: sign in
-with a 6-digit email code (or with Google, when it's offered there; Sign in with Apple isn't)
-to see your account and its sign-in methods, rename it, sign out or delete it. It uses the
+You can also manage your account without the app at https://account.oceanlive.org: sign in with a
+6-digit email code (or with Google, when it's offered there; Sign in with Apple isn't) to see your
+account and its sign-in methods, rename it, sign out (there or everywhere) or delete it. It uses the
 same account, the same server and the same processors as the app, described above.
 
 Signing in there sets one cookie. It is strictly necessary: it only keeps you signed in, holds
@@ -360,15 +367,15 @@ can sometimes be matched to that account; and what someone writes in a question 
 who they are. When an admin marks a report as dealt with, their email address is
 kept with the report and in the log of admin actions.
 
-For admins only, the server stores: their Google email address and who added them and when;
-for each sign-in, a hash of a random session token, kept for 12 hours; and the log of their
-actions. Signing in there sets one strictly necessary cookie, sent only to admin.oceanlive.org,
-that keeps the admin signed in. The page loads Google's sign-in button from Google. Removing an
 Admins also review what owners share in "Any questions?" and the app feedback (see [Sharing
 what you know](#sharing-what-you-know)), and write the public roadmap, where they see vote
 counts but not who voted. The admin's email address is kept with each review, and in the log of
 admin actions.
 
+For admins only, the server stores: their Google email address and who added them and when;
+for each sign-in, a hash of a random session token, kept for 12 hours; and the log of their
+actions. Signing in there sets one strictly necessary cookie, sent only to admin.oceanlive.org,
+that keeps the admin signed in. The page loads Google's sign-in button from Google. Removing an
 admin deletes their sessions straight away. The legal basis in the EU and UK is the developer's
 legitimate interest in running the service and keeping a record of who changed what.
 
@@ -393,9 +400,12 @@ what it sends; the [Driftwood hardware beta](#driftwood-hardware-beta-only-if-yo
 [pre-orders](#driftwood-pre-orders-only-if-you-reserve) and [reports](#driftwood-reports-only-if-you-send-one)
 have their own sections below.
 
-**What stays on the car.** The readings Driftwood gets from the car's own computer (the head unit) and
-from a Bluetooth OBD adapter, your trips and charging history, your places and routes, and what
-Driftwood shows on the driver display stay on the car. They are not sent to Ocean Live.
+**What stays on the car.** The readings Driftwood gets from the car's own computer (the head unit)
+and from a Bluetooth OBD adapter, your trips and charging history, your places and routes, and what
+Driftwood shows on the driver display stay on the car. They are not sent to Ocean Live, except by
+these features, each only when you use it: the voice copilot (the readings, trips and charging
+history it needs to answer your question), a driver profile you link to your account (places and
+routes), ABRP, and routes and searches on the map (all below).
 
 **Update checks.** Driftwood asks hardware.oceanlive.org for updates. Each check sends the Driftwood
 version and build number and which update channel it is on. Test builds (0.1.x) also send a one-way
@@ -406,23 +416,36 @@ for the developer's own car are kept longer, for as long as that car uses test b
 network from adding lots of devices, a counter keyed by a one-way hash of the network address is
 kept for one day. Only the developer can see them.
 
-**Maps, chargers, weather and lyrics.** To search places, plan routes, find chargers along a route and
-show the weather, Driftwood sends the positions and search words it needs to Ocean Live's map server at
-hardware.oceanlive.org, which passes them on to the map and data services it uses (OpenStreetMap's
-Nominatim and Overpass, a Valhalla routing server, Open Charge Map and Open-Meteo). Positions are rounded
-before they are sent on: to about 1 km for charger, weather and business searches, and to about 11 m for
-routes. The map server logs and stores nothing about you; its abuse counters hold only hashes. A search
-for a business name can also be looked up by Claude (Anthropic) with web search, with the position
-rounded to about 1 km. Karaoke lyrics come from LRCLIB, a free online lyrics library, which Driftwood
-asks for the song that is playing (its title and artist).
+**Maps, chargers, weather and lyrics.** To search places, plan routes, find chargers along a route
+and show the weather, Driftwood sends the positions and search words it needs to Ocean Live's map
+server at hardware.oceanlive.org, which passes them on to the map and data services it uses
+(OpenStreetMap's Nominatim and Overpass, a Valhalla routing server, Open Charge Map and Open-Meteo).
+Positions are rounded before they are sent on: to about 1 km for charger, weather and business
+searches, and to about 11 m for routes. The map server logs and stores nothing about you; its abuse
+counters hold only hashes. A search for a business name can also be looked up by Claude (Anthropic)
+with web search, with the position rounded to about 1 km. For such a search the server writes one
+log line with a hash of your account ID, how long it took, what it cost, how many places it found
+and how it ended, never the words or the position; the counters behind its daily limits hold only
+hashes too, and are deleted within about a day. Karaoke lyrics come from LRCLIB, a free online
+lyrics library, which Driftwood asks for the song that is playing (its title and artist).
 
 **Voice copilot (only if you turn it on and sign in).** When you ask the copilot something, the
-recording of what you said is sent to Ocean Live's server and turned into text there (on Cloudflare);
-the recording is not kept. The text goes to Claude, made by Anthropic, as described in
+recording of what you said is sent to Ocean Live's server and turned into text there (on
+Cloudflare); the recording is not kept. The text goes to Claude, made by Anthropic, as described in
 ["Any questions?"](#any-questions-only-when-you-use-it), and the reply can be turned into speech on
-Cloudflare. The server logs the question text, the follow-ups, which tools were used and the cost,
-with an ID for the device, the language and the Driftwood version, never the car's position, and
-deletes the log after 90 days or with your account.
+Cloudflare. The text of a reply isn't stored; the audio of short replies (up to 80 characters, like
+"Okay.") is kept for up to 30 days under a hash, without anything that says who heard it, so that it
+plays at once the next time anyone gets the same reply. To answer, the copilot can ask Driftwood for
+what the question needs, and Driftwood then sends it to Ocean Live's server and on to Claude: the
+battery (charge, range, temperature, charging), the 12V battery, the gear, speed and drive mode, the
+outside temperature, your trips and charging sessions of up to the last 30 days (when, how far, how
+long, how much energy; not where) with averages over all your logged trips, the weather, chargers
+and places near you, near a destination or along a route (their names, distances and directions),
+and a planned route with its stops. Your exact GPS position isn't sent, but the names and distances
+of nearby places show roughly where you are. The server doesn't log these readings and results. It
+logs the question text, the follow-ups, which tools were used, how long the answer was (not its
+text) and the cost, with an ID for the device, the language and the Driftwood version, and deletes
+the log after 90 days or with your account.
 
 **Driver profiles (only if you link one to your account).** A driver profile you link to your Ocean
 Live account (look and layout, places and routes, media choices) is saved on the Ocean Live server so
@@ -437,8 +460,9 @@ a short technical report about how the car's screen is set up (no VIN, location 
 hardware.oceanlive.org, where only the developer can read it. To have one deleted, email
 justice@oceanlive.org with its ID.
 
-Who processes it: **Cloudflare** runs Ocean Live's servers; the map and data services above receive the
-rounded positions and search words; **Anthropic** receives copilot questions and business searches.
+Who processes it: **Cloudflare** runs Ocean Live's servers; the map and data services above receive
+the rounded positions and search words; **Anthropic** receives copilot questions, the readings and
+results needed to answer them, and business searches.
 
 ## Mailing list (only if you sign up)
 
@@ -525,11 +549,11 @@ email address or answers.
 Why: to plan Driftwood (which features matter most) and to pick beta testers and email them about the
 beta. Your answers are never sold or shared, and never used for anything else.
 
-Who processes it: **Cloudflare** stores it and runs the server. If you are picked, the
-invitation email is delivered by **Resend**, so it receives your email address and that email,
-and a copy is kept in the developer's mailbox on the Ocean Live mail server. The sign-up page
-sets no cookies. (Its admin page, for the developer only, sets one strictly necessary sign-in
-cookie.)
+Who processes it: **Cloudflare** stores it and runs the server. If you are picked, the invitation
+email is delivered by **Resend**, so it receives your email address and that email, and a copy
+without your personal link is kept in the developer's mailbox on the Ocean Live mail server for 7
+days. The sign-up page sets no cookies. (Its admin page, for the developer only, sets one strictly
+necessary sign-in cookie.)
 
 How long: until the Driftwood beta is over, or until you ask for it to be deleted, whichever comes
 first. Email justice@oceanlive.org to have your answer deleted, or to ask what is held.
@@ -563,10 +587,11 @@ reservation (the confirmation, the deposit request when the batch is built, and 
 keep a record of the order. Never sold or shared, and never used for anything else.
 
 Who processes it: **Cloudflare** stores it and runs the server, and the emails are delivered by
-**Resend**, with a copy in the developer's mailbox on the Ocean Live mail server. When you pay a
-deposit or the rest of the price, **Stripe** handles your payment details (card or bank account)
-on its own payment page; Ocean Live never sees your card or account number, only that you paid,
-how much, and Stripe's payment reference. The pre-order pages set no cookies.
+**Resend**, with a copy in the developer's mailbox on the Ocean Live mail server for up to 90 days
+(7 days, and without the link, for an email that holds your personal link). When you pay a deposit
+or the rest of the price, **Stripe** handles your payment details (card or bank account) on its own
+payment page; Ocean Live never sees your card or account number, only that you paid, how much, and
+Stripe's payment reference. The pre-order pages set no cookies.
 
 How long: a reservation you never confirm is deleted after 7 days. Others are kept while your
 order is open, and afterwards for as long as the law requires for business records. Email
@@ -602,9 +627,9 @@ Why: to find and fix problems in Driftwood, to plan what comes next, and to reac
 email, if you gave one) with questions about your report. Never sold or shared, and never used for
 anything else.
 
-Who processes it: **Cloudflare** runs the website and stores the report, and the email is
-delivered by **Resend** to the team's mailbox (see above), with a copy in the sending mailbox on
-the Ocean Live mail server. The form sets no cookies.
+Who processes it: **Cloudflare** runs the website and stores the report, and the email is delivered
+by **Resend** to the team's mailbox (see above), with a copy in the sending mailbox on the Ocean
+Live mail server, deleted automatically after 90 days. The form sets no cookies.
 
 How long: stored reports and their photos are deleted automatically 12 months after they were
 sent. The emailed copies are deleted from the team's mailboxes by hand, at the latest after the
@@ -623,6 +648,11 @@ Ocean Live is meant for vehicle owners and is not directed at children.
 
 If this policy changes, the new version will be posted here with a new date.
 
+* 22 December 2026: described in full what the voice copilot sends and what is logged, and that the
+  audio of short replies is kept for up to 30 days; copies of automatic emails are now deleted after
+  7 or 90 days (copies made before this change stay until the developer deletes them); place
+  searches are noted under a hash instead of the account ID; added "Sign out everywhere", new limits
+  against code guessing, and which Google addresses open an existing account.
 * 15 December 2026: added the section on Driftwood, the car-screen launcher (update checks, maps,
   chargers and weather, the voice copilot, driver profiles, ABRP and Drive check reports), and added
   Driftwood driver profiles to what deleting your account deletes. Nova is now called Driftwood.
