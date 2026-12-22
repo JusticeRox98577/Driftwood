@@ -531,6 +531,13 @@ routes); ABRP if you set it up; reports you send and remote diagnostics you swit
 a Driftwood Harbor's own check-ins. Trips you send to the car from your phone go through Ocean
 Live's server too.
 
+**Trips for CoastPlay and CoastPilot.** When CoastPlay is installed, Driftwood shares your trips,
+charging sessions and 12V battery readings with it on the car, and records new trips with their
+route. This is on when CoastPlay is installed; turn it off in Settings, Trips. CoastPlay's phone app,
+CoastPilot, can show them on phones you allow in CoastPlay. This sharing sends nothing to Ocean Live. Turning
+it off, or removing CoastPlay, stops the sharing and deletes the saved routes from Driftwood; copies
+already on a phone are not deleted by this.
+
 **Notifications.** If you give Driftwood notification access (for what's playing, or for
 turn-by-turn from Google Maps and Waze), it also lists the notifications of your other apps, with
 their title and text, in its quick settings. They are read on the car only, never saved and never

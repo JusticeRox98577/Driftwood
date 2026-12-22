@@ -322,6 +322,13 @@
             android:exported="false"
             android:foregroundServiceType="camera" />
 
+        <!-- Finished trips, charging sessions and 12 V readings for CoastPlay to read, only for its maintainer-signed
+             builds and only once the owner switched it on (icc/HistoryProvider.kt). -->
+        <provider
+            android:name=".icc.HistoryProvider"
+            android:authorities="org.oceanlive.nova.history"
+            android:exported="true" />
+
         <!-- Read-only car data for CoastPlay, only for its maintainer-signed builds (icc/CarDataProvider.kt). -->
         <provider
             android:name=".icc.CarDataProvider"

@@ -363,6 +363,10 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                     HomeHint(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 110.dp), icc = true,
                         tourShowing = tour == true)
             }
+            // Trips are shared with CoastPlay by themselves: said once, in the real Driftwood only (TripsSharedHint.kt)
+            if (LocalDialogsAllowed.current && !LocalInspectionMode.current)
+                TripsSharedHint(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 150.dp),
+                    tourShowing = platform == org.oceanlive.nova.Platform.ICC && Tour.flow(context).collectAsState().value != false)
             // The owner's test build on a car that isn't his (the update server says so): the move to public Nova, in Park only.
             if (!LocalInspectionMode.current) org.oceanlive.nova.handover.SwitchCardHost()
             // May 4 with Galaxy showing: the greeting card, once a year, in Park only, in the real Driftwood only

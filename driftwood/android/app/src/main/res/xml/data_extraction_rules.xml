@@ -14,6 +14,7 @@
         <exclude domain="sharedpref" path="secrets.xml" />
         <exclude domain="sharedpref" path="abrp.xml" />
         <exclude domain="sharedpref" path="reverse_bridge.xml" />
+        <exclude domain="sharedpref" path="history_share.xml" />
         <exclude domain="file" path="profiles/" />
         <exclude domain="file" path="adbkey/" />
         <exclude domain="file" path="trips.json" />
@@ -36,6 +37,7 @@
         <exclude domain="sharedpref" path="secrets.xml" />
         <exclude domain="sharedpref" path="abrp.xml" />
         <exclude domain="sharedpref" path="reverse_bridge.xml" />
+        <exclude domain="sharedpref" path="history_share.xml" />
         <exclude domain="file" path="profiles/" />
         <exclude domain="file" path="adbkey/" />
         <exclude domain="file" path="trips.json" />
