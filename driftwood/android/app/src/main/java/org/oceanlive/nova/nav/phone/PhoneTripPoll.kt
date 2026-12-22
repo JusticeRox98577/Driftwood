@@ -57,7 +57,7 @@ object PhoneTripPoll {
     /** The newest ETag the server gave for each trip this car reported on (id -> "<id>.<version>"). */
     private val latest = ConcurrentHashMap<String, String>()
     private var receiver: BroadcastReceiver? = null
-    /** A trip whose claim got no answer: the server may have given it to this car, and then never offers it again. */
+    /** A trip whose claim got no answer (or a server error): the server may have given it to this car, and then never offers it again. */
     @Volatile private var unanswered: PhoneTrip? = null
 
     fun enabled(c: Context): Boolean = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, true)
@@ -162,7 +162,7 @@ object PhoneTripPoll {
             MapGateway.callConditional(app, "POST", "/api/maps/trip/${trip.id}/state",
                 body = JSONObject().put("state", "picked_up").put("device", DEVICE).toString(), ifMatch = trip.etag)
         } catch (e: java.io.IOException) { unanswered = trip; throw e }
-        unanswered = null
+        unanswered = if (PhoneTripRules.claimUnsure(claim.status)) trip else null
         // marked seen only once the server answered for good: a 429 or 5xx leaves it for the next poll to try again
         if (PhoneTripRules.claimSettled(claim.status)) setSeen(app, trip.etag)
         // 409: another car took it, or it changed; 404: deleted meanwhile (trips themselves still work). The next poll sees
@@ -178,7 +178,7 @@ object PhoneTripPoll {
     }
 
     /**
-     * The claim on [trip] got no answer and the server has no trip waiting any more: asks for that trip, and starts it
+     * The claim on [trip] got no answer (or a server error) and the server has no trip waiting any more: asks for that trip, and starts it
      * when the claim did go through. Returns the poll's status ([polled]), or why asking failed (then tried again).
      */
     private suspend fun takeUnanswered(app: Context, trip: PhoneTrip, polled: Int, live: () -> Boolean): Int {

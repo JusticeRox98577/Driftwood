@@ -129,7 +129,7 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
     private var wantNight: Boolean? = null
     /** The last [overview] asked for before the map was there: done as soon as it is. */
     private var pendingView: (() -> Unit)? = null
-    /** The last [showCar], drawn again on each new style (a parked car may get no other fix for a long time). */
+    /** The last [showCar], done again on each new style: arrow and camera (a parked car may get no other fix for a long time). */
     private var lastCar: (() -> Unit)? = null
 
     init {
@@ -385,7 +385,7 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
 
     /** Moves the car arrow, and the camera when following: heading-up, car low on the screen, zoom by speed. */
     fun showCar(lat: Double, lon: Double, bearing: Double?, speedMps: Double, follow: Boolean) {
-        lastCar = { showCar(lat, lon, bearing, speedMps, follow = false) }
+        lastCar = { showCar(lat, lon, bearing, speedMps, follow) }
         val s = style ?: return
         val src = s.getSourceAs<GeoJsonSource>(CAR_SRC) ?: return
         movePuck(src, lat, lon, bearing ?: puckBearing, glide = follow)   // standing still, a fix has no bearing: the last one

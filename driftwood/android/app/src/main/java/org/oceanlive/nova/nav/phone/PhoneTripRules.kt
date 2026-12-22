@@ -81,6 +81,9 @@ object PhoneTripRules {
      */
     fun claimSettled(status: Int): Boolean = status in 200..299 || status == 409 || status == 404
 
+    /** Pure: a server error can come after the claim was stored (the database answered too late), so it may have worked. */
+    fun claimUnsure(status: Int): Boolean = status >= 500
+
     /**
      * Pure: the car's claim on [claimed] got no answer; [now] is the trip on the server and [takenBy] the device that
      * took it: did the claim go through? The next version, taken by a car and not started by one yet.

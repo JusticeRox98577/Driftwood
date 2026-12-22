@@ -33,6 +33,12 @@ class PhoneTripRulesTest {
         assertTrue(PhoneTripRules.claimSettled(404))                             // deleted on the phone meanwhile
     }
 
+    /** A server error says nothing about the claim: the trip is asked for, like after a lost answer. */
+    @Test fun aServerErrorLeavesTheClaimOpen() {
+        for (code in listOf(500, 502, 503, 524)) assertTrue(PhoneTripRules.claimUnsure(code))
+        for (code in listOf(200, 401, 403, 404, 409, 429)) assertFalse(PhoneTripRules.claimUnsure(code))
+    }
+
     /** The claim's answer was lost on the way: the trip on the server says whether it went through. */
     @Test fun aLostClaimIsRecognised() {
         fun now(version: Int, status: String, id: String = trip().id) = trip(version).copy(id = id, status = status)
