@@ -801,6 +801,7 @@
     <string name="plan_from">Départ</string>
     <string name="plan_from_mine">Ma position</string>
     <string name="plan_from_mine_found">Départ depuis l’endroit où se trouve ton téléphone.</string>
+    <string name="plan_locating">Recherche de ta position…</string>
     <string name="plan_from_other">Ailleurs</string>
     <string name="plan_to">Arrivée</string>
     <string name="plan_search_hint">Lieu ou adresse</string>
@@ -872,6 +873,7 @@
     <string name="plan_open">Ouvrir</string>
     <string name="plan_delete">Supprimer</string>
     <string name="plan_err_offline">Pas de connexion. Vérifie ton réseau et réessaie.</string>
+    <string name="plan_change_undone">Ta dernière modification a été annulée.</string>
     <string name="plan_err_signin">Reconnecte-toi à Ocean Live.</string>
     <string name="plan_err_not_enabled">La planification de trajets n’est pas encore activée pour ce compte.</string>
     <string name="plan_err_conflict">Ce trajet a été modifié ailleurs. La dernière version est chargée.</string>

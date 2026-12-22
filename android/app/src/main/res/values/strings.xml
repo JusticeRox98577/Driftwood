@@ -790,6 +790,7 @@
     <string name="plan_from">From</string>
     <string name="plan_from_mine">My location</string>
     <string name="plan_from_mine_found">Starting from where your phone is now.</string>
+    <string name="plan_locating">Finding your location…</string>
     <string name="plan_from_other">Somewhere else</string>
     <string name="plan_to">To</string>
     <string name="plan_search_hint">Place or address</string>
@@ -861,6 +862,7 @@
     <string name="plan_open">Open</string>
     <string name="plan_delete">Delete</string>
     <string name="plan_err_offline">No connection. Check your signal and try again.</string>
+    <string name="plan_change_undone">Your last change was undone.</string>
     <string name="plan_err_signin">Please sign in to Ocean Live again.</string>
     <string name="plan_err_not_enabled">Trip planning isn\'t turned on for this account yet.</string>
     <string name="plan_err_conflict">This trip was changed somewhere else. The latest copy is loaded.</string>

@@ -801,6 +801,7 @@
     <string name="plan_from">Desde</string>
     <string name="plan_from_mine">Mi ubicación</string>
     <string name="plan_from_mine_found">Salida desde donde está ahora tu teléfono.</string>
+    <string name="plan_locating">Buscando tu ubicación…</string>
     <string name="plan_from_other">Otro lugar</string>
     <string name="plan_to">Hasta</string>
     <string name="plan_search_hint">Lugar o dirección</string>
@@ -872,6 +873,7 @@
     <string name="plan_open">Abrir</string>
     <string name="plan_delete">Eliminar</string>
     <string name="plan_err_offline">Sin conexión. Revisa tu cobertura e inténtalo de nuevo.</string>
+    <string name="plan_change_undone">Se ha deshecho tu último cambio.</string>
     <string name="plan_err_signin">Vuelve a iniciar sesión en Ocean Live.</string>
     <string name="plan_err_not_enabled">La planificación de viajes aún no está activada para esta cuenta.</string>
     <string name="plan_err_conflict">Este viaje se cambió en otro sitio. Se ha cargado la última versión.</string>

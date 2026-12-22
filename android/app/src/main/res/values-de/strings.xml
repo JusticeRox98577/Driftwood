@@ -782,6 +782,7 @@
     <string name="plan_from">Von</string>
     <string name="plan_from_mine">Mein Standort</string>
     <string name="plan_from_mine_found">Start dort, wo dein Handy gerade ist.</string>
+    <string name="plan_locating">Dein Standort wird gesucht…</string>
     <string name="plan_from_other">Woanders</string>
     <string name="plan_to">Nach</string>
     <string name="plan_search_hint">Ort oder Adresse</string>
@@ -853,6 +854,7 @@
     <string name="plan_open">Öffnen</string>
     <string name="plan_delete">Löschen</string>
     <string name="plan_err_offline">Keine Verbindung. Prüfe dein Netz und versuche es erneut.</string>
+    <string name="plan_change_undone">Deine letzte Änderung wurde rückgängig gemacht.</string>
     <string name="plan_err_signin">Bitte melde dich erneut bei Ocean Live an.</string>
     <string name="plan_err_not_enabled">Fahrtplanung ist für dieses Konto noch nicht eingeschaltet.</string>
     <string name="plan_err_conflict">Diese Fahrt wurde woanders geändert. Die neueste Fassung ist geladen.</string>

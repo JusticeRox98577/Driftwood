@@ -209,6 +209,19 @@ class TripPlanTest {
         assertEquals(152.0, t.plannedMin!!, 0.0)
     }
 
+    @Test fun theSentTripFollowsTheServersList() {
+        fun trip(id: String, version: Int, status: String) = TripPlan.parseSaved(JSONObject(
+            """{"id":"$id","version":$version,"status":"$status","trip":{"v":1,"destination":{"name":"Othello","lat":46.83,"lon":-119.17}}}""",
+        ))!!
+        val sent = trip("A", 2, "ready")
+        val taken = trip("A", 3, "started")
+        assertEquals(taken, TripPlan.newest(sent, listOf(trip("B", 9, "done"), taken)))
+        // An older answer (from before the last send), or a list without it, changes nothing.
+        assertEquals(sent, TripPlan.newest(sent, listOf(trip("A", 1, "picked_up"))))
+        assertEquals(sent, TripPlan.newest(sent, listOf(trip("B", 9, "done"))))
+        assertNull(TripPlan.newest(null, listOf(taken)))
+    }
+
     @Test fun statusRules() {
         assertEquals(TripStatus.Unknown, TripStatus.of("taken"))
         assertEquals(TripStatus.Unknown, TripStatus.of(""))

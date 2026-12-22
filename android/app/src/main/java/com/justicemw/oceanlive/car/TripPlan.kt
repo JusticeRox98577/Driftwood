@@ -351,6 +351,10 @@ object TripPlan {
 
     fun parseSavedList(o: JSONObject): List<SavedTrip> = list(o.optJSONArray("trips"), ::parseSaved)
 
+    /** [sent] as the server's [list] has it now, when that is a newer version (the car took it, or it was changed). */
+    fun newest(sent: SavedTrip?, list: List<SavedTrip>): SavedTrip? =
+        sent?.let { s -> list.firstOrNull { it.id == s.id && it.version > s.version } ?: s }
+
     /** Geocoder results ({results: [{name, label, address, lat, lon, km}]}) as places plus a detail line. */
     fun parsePlaces(o: JSONObject): List<Pair<Place, String?>> = list(o.optJSONArray("results")) { r ->
         val p = place(JSONObject().put("name", r.str("name") ?: r.str("label") ?: "Place").put("lat", r.opt("lat")).put("lon", r.opt("lon")), "Place")
