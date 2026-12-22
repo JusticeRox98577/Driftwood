@@ -86,7 +86,7 @@ object MapTheme {
      * The time is the satellites' when there is a fix ([clockMs]): a head unit whose wall clock is off by hours (its
      * clock set to local time with the zone left at UTC, or a zone that isn't the car's) would otherwise put the sun
      * in the wrong place and show the day map at night. Each change of the answer is logged (tag NavMap) with what
-     * decided it.
+     * decided it, but never the position: a log can end up in a public bug report.
      */
     fun nightNow(c: Context): Boolean {
         val loc = org.oceanlive.nova.nav.NavLocation.last ?: org.oceanlive.nova.nav.LiveMap.location.value
@@ -111,7 +111,6 @@ object MapTheme {
             lastAnswer = night
             runCatching {
                 android.util.Log.i("NavMap", "map theme ${if (night) "night" else "day"}: mode=$mode position=$source " +
-                    "lat=${lat?.let { "%.2f".format(java.util.Locale.US, it) }} lon=${lon?.let { "%.2f".format(java.util.Locale.US, it) }} " +
                     "time=${java.time.Instant.ofEpochMilli(now)} wall=${java.time.Instant.ofEpochMilli(wall)} tz=${TimeZone.getDefault().id}")
             }
         }
