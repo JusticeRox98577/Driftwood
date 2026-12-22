@@ -241,7 +241,7 @@ object PhoneTripPoll {
         fun launch(job: suspend () -> Unit) { scope.launch(inOrder) { busy.withLock { job() } } }
     }
 
-    private fun online(c: Context): Boolean = runCatching {
+    internal fun online(c: Context): Boolean = runCatching {
         val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
         @Suppress("DEPRECATION")
         cm.activeNetworkInfo?.isConnected == true

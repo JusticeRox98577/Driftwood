@@ -265,6 +265,40 @@ class RerouteGateTest {
         g.succeeded()
         assertEquals(0, g.fails)
     }
+
+    @Test fun reroutesThatDontHelpComeFurtherApart() {
+        val g = RerouteGate()
+        fun gapAfter(now: Long): Long { g.asked(now); g.succeeded(); return (0L..300L).first { g.mayAsk(now + it * 1000) } }
+        assertEquals(10L, gapAfter(0))
+        assertEquals(30L, gapAfter(1_000_000))
+        assertEquals(60L, gapAfter(2_000_000))
+        assertEquals(120L, gapAfter(3_000_000))
+        assertEquals(120L, gapAfter(4_000_000))
+        // a moment on the route isn't enough; 10 s in a row are
+        assertFalse(g.seen(5_000_000, true)); assertFalse(g.seen(5_005_000, true)); assertFalse(g.seen(5_006_000, false))
+        assertFalse(g.seen(5_007_000, true)); assertEquals(5, g.lost)
+        assertTrue(g.seen(5_017_000, true)); assertEquals(0, g.lost)
+        assertEquals(10L, gapAfter(6_000_000))
+        g.succeeded(); g.reset()
+        assertEquals(0, g.lost)
+    }
+
+    @Test fun anHourOnARoadTheMapDoesntHave() {
+        // each new route starts on the known road 400 m to the west; the car goes on north, away from it
+        val (lat, lon, c) = TestRoutes.shape(listOf(Triple(1.0, 0.0, 1000.0), Triple(-1.0, 0.0, 1000.0)))
+        val route = NavRoute.fromGateway(JSONObject().put("polyline", TestRoutes.encode(lat, lon)).put("km", 2.0).put("min", 2)
+            .put("maneuvers", JSONArray().put(TestRoutes.maneuver("start", 0, 2.0, 2.0, "Drive north.")).put(TestRoutes.maneuver("destination", c[2], 0.0, 0.0, "Arrived."))))
+        val gate = RerouteGate()
+        var g = Guidance(route, 0)
+        var asked = 0
+        for (t in 0..3600) {
+            val s = g.update(fix(t * 15.0, 400.0, t.toDouble(), 15.0, 0.0))
+            val now = t * 1000L
+            gate.seen(now, s.matched && !s.offRoute)
+            if (s.offRoute && gate.mayAsk(now)) { gate.asked(now); gate.succeeded(); g = Guidance(route, now); asked++ }
+        }
+        assertTrue("asked $asked", asked in 5..40)            // was about 240
+    }
 }
 
 class PromptSchedulerTest {

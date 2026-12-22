@@ -196,6 +196,71 @@ class TripEnergyTest {
         assertEquals(f, after.factor, 0.02)
     }
 
+    /**
+     * Drives [p] from [fromKm] to [toKm] at its planned speed with exactly the model's consumption, one fix a second, the
+     * battery % whole as the car gives it; ([startMs], [startSoc]) at [fromKm]. Returns the time and the battery % after.
+     */
+    private fun driveBySecond(la: LiveArrival, p: org.oceanlive.nova.route.RouteProfile, fromKm: Double, toKm: Double, startSoc: Double, startMs: Long): Pair<Long, Double> {
+        val v = p.cruiseKmh[0].toDouble()
+        var km = fromKm; var t = startMs; var soc = startSoc
+        while (km < toKm) {
+            km = minOf(toKm, km + v / 3600); t += 1000
+            soc = startSoc - TripEnergy.pct(TripEnergy.energyKwh(p, cond, fromKm, km), cond.usableKwh)
+            la.update(km, Math.round(soc).toDouble(), null, v, t)
+        }
+        return t to soc
+    }
+
+    @Test fun aChargeInSmallStepsRestartsTheMeasurement() {
+        val p = RouteTestData.profile(400, 100f)
+        val la = LiveArrival(p, cond)
+        la.update(0.0, 80.0, null, 0.0, 0)
+        var (t, soc) = driveBySecond(la, p, 0.0, 150.0, 80.0, 0)
+        val learnt = la.factor
+        assertEquals(1.0, learnt, 0.05)
+        // a fast charger: 1 % every 30 s, one fix a second, to 80 %, then 5 minutes parked
+        while (soc < 80.0) { soc = minOf(80.0, soc + 1.0 / 30); t += 1000; la.update(150.0, Math.round(soc).toDouble(), null, 0.0, t) }
+        assertEquals("while charging nothing is learnt", learnt, la.factor, 0.02)
+        repeat(300) { t += 1000; la.update(150.0, 80.0, null, 0.0, t) }
+        assertEquals("the measurement starts where the charge ended", 0.0, la.update(150.0, 80.0, null, 0.0, t + 1000)!!.drivenKm, 1e-9)
+        // 200 km on with the model's own consumption: the estimate still agrees with it (it read ~0.6 before)
+        val (t2, end) = driveBySecond(la, p, 150.0, 350.0, 80.0, t + 1000)
+        assertEquals(1.0, la.factor, 0.05)
+        val e = la.update(350.0, Math.round(end).toDouble(), null, 100.0, t2 + 1000)!!
+        assertEquals(end - TripEnergy.pct(TripEnergy.energyKwh(p, cond, 350.0, p.totalKm), cond.usableKwh), e.arrivalPct, 2.0)
+    }
+
+    @Test fun aRiseOnADescentIsNotAChargeUntilItIsMoreThanTwoPercent() {
+        val p = RouteTestData.profile(100, 100f)
+        val la = LiveArrival(p, cond)
+        la.update(0.0, 60.0, null, 0.0, 0)
+        la.update(10.0, 58.0, null, 100.0, 360_000)
+        assertEquals(12.0, la.update(12.0, 59.0, null, 100.0, 432_000)!!.drivenKm, 1e-9)
+        assertEquals(14.0, la.update(14.0, 60.0, null, 100.0, 504_000)!!.drivenKm, 1e-9)
+        assertEquals(0.0, la.update(16.0, 61.0, null, 100.0, 576_000)!!.drivenKm, 1e-9)          // 3 % above the lowest
+    }
+
+    @Test fun aGpsGapDoesNotReadAsDrivingFasterThanPlanned() {
+        val p = RouteTestData.profile(200, 100f)
+        fun arrival(gap: (LiveArrival, Double, Long) -> Unit): Double {
+            val la = LiveArrival(p, cond)
+            val v = p.cruiseKmh[0].toDouble()
+            fun soc(km: Double) = 80.0 - TripEnergy.pct(TripEnergy.energyKwh(p, cond, 0.0, km), cond.usableKwh)
+            var km = 0.0; var t = 0L
+            // 10 minutes at the planned speed, 5 minutes in a tunnel at the same speed, then on
+            while (t <= 600_000) { la.update(km, soc(km), null, v, t); km += v / 3600; t += 1000 }
+            gap(la, km, t)
+            km += v * 300 / 3600; t += 300_000
+            var last = 0.0
+            repeat(5) { last = la.update(km, soc(km), null, v, t)!!.arrivalPct; km += v / 3600; t += 1000 }
+            return last
+        }
+        val expected = 80.0 - TripEnergy.pct(TripEnergy.energyKwh(p, cond), cond.usableKwh)
+        assertEquals("no fixes at all", expected, arrival { _, _, _ -> }, 0.3)
+        // poor fixes that don't move the car along the route
+        assertEquals("poor fixes", expected, arrival { la, km, t -> for (k in 1 until 300) la.update(km, null, null, 100.0, t + k * 1000L) }, 0.3)
+    }
+
     @Test fun carriedFactorAndProjection() {
         val p = RouteTestData.profile(200, 100f)
         val la = LiveArrival(p, cond, prior = 1.2)
