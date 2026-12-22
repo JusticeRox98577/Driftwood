@@ -2,7 +2,6 @@ package org.oceanlive.nova.ui
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -28,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,8 +40,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.icc.ApkFile
@@ -79,6 +80,7 @@ class SendToCarActivity : ComponentActivity() {
     private var remoteSlot: ServerSend.Slot? = null
     /** The owner tapped Open/Install: the local server waits [TRIP_GRACE_MS] for them to come back instead of stopping. */
     private var trip = false
+    private var asking = false                                // a server link is on its way
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val stopAfterTrip = Runnable { stopLocal("closed") }
 
@@ -100,7 +102,7 @@ class SendToCarActivity : ComponentActivity() {
         setContent { NovaTheme {
             val used by ServerSend.usedTokens.collectAsState()
             androidx.compose.runtime.LaunchedEffect(used) { checkRemote() }
-            androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(10_000); checkRemote() } }
+            WhileShown { while (true) { kotlinx.coroutines.delay(10_000); checkRemote() } }
             SendToCarScreen(local.value, localNote.value, remote.value, remoteNote.value,
                 onRestartLocal = { restartLocal() }, onServerLink = { serverLink() }, onClose = { finish() },
                 otherAddress = if (localOthers.value > 0) ({ nextAddress() }) else null,
@@ -110,7 +112,8 @@ class SendToCarActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        ReceivedFiles.refresh(this)
+        val app = applicationContext
+        thread(isDaemon = true, name = "send-to-car-list") { ReceivedFiles.refresh(app) }   // looks at each file
         handler.removeCallbacks(stopAfterTrip)
         trip = false
         startLocal()
@@ -187,23 +190,39 @@ class SendToCarActivity : ComponentActivity() {
 
     private fun restartLocal() { stopLocal("closed"); startLocal() }
 
+    /** Asks for a server link. The one on screen stays when that fails, and is cancelled on the server when it works. */
     private fun serverLink() {
+        if (asking) return
+        asking = true
         remoteNote.value = "Asking the server…"
         val app = applicationContext
+        val old = remoteSlot
         thread(isDaemon = true, name = "send-to-car-slot") {
-            ServerSend.slot(app).onSuccess { slot ->
-                remoteSlot = slot
-                remote.value = slot.url
-                remoteNote.value = "Works from anywhere with internet, for 30 minutes, for one file up to 200 MB. The file is kept on " +
-                    "Ocean Live's server only until the car has it (at most a day)."
-                ServerSend.startPolling(app)
-            }.onFailure { remoteSlot = null; remote.value = null; remoteNote.value = it.message ?: "Couldn't get a link." }
+            val got = ServerSend.slot(app)
+            handler.post {
+                asking = false
+                got.onSuccess { slot ->
+                    remoteSlot = slot
+                    remote.value = slot.url
+                    remoteNote.value = REMOTE_NOTE
+                }.onFailure {
+                    val why = it.message ?: "Couldn't get a link."
+                    val live = remoteSlot != null && remoteSlot == old &&
+                        ServerSendRules.slotLive(old!!.token, old.expiresAt, System.currentTimeMillis(), ServerSend.usedTokens.value)
+                    if (!live) { remoteSlot = null; remote.value = null }
+                    remoteNote.value = if (live) "$why The link above still works." else why
+                }
+            }
+            got.onSuccess { ServerSend.startPolling(app); if (old != null) ServerSend.cancel(app, old) }
         }
     }
 
     companion object {
         /** How long the local server waits for the owner to come back from Open/Install. */
         const val TRIP_GRACE_MS = 3 * 60_000L
+
+        private const val REMOTE_NOTE = "Works from anywhere with internet, for 30 minutes, for one file up to 200 MB. The file is kept on " +
+            "Ocean Live's server only until the car has it (at most a day)."
 
         fun open(context: Context) {
             runCatching {
@@ -213,13 +232,6 @@ class SendToCarActivity : ComponentActivity() {
         }
     }
 }
-
-private fun qrBitmap(text: String): Bitmap? = runCatching {
-    val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 400, 400)
-    Bitmap.createBitmap(m.width, m.height, Bitmap.Config.RGB_565).apply {
-        for (x in 0 until m.width) for (y in 0 until m.height) setPixel(x, y, if (m[x, y]) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
-    }
-}.getOrNull()
 
 /** Pure: the code under a QR, in groups of four so it can be read out or typed ("1a2b 3c4d ..."). */
 internal fun groupedCode(token: String): String = token.chunked(4).joinToString(" ")
@@ -237,6 +249,7 @@ private fun SendToCarScreen(
     var confirm by remember { mutableStateOf<ReceivedFile?>(null) }
     var note by remember { mutableStateOf("") }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Box(Modifier.fillMaxSize().background(NovaColors.Deep)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -280,7 +293,15 @@ private fun SendToCarScreen(
                             thread(isDaemon = true, name = "send-to-car-install") { AppInstaller.fromUri(app, uri) {} }
                         }
                     }
-                } else SendButton("Open", primary = true) { onTrip(); note = if (ReceivedFiles.open(context, f)) "" else "No app on the car opens ${f.name}." }
+                } else {
+                    // moving pictures, photos and web pages wait for Park whatever app shows them (car/Driving.kt)
+                    val wait = f.parkOnly && !parked
+                    SendButton(if (wait) "Open in Park" else "Open", primary = true, enabled = !wait) {
+                        val why = ReceivedFiles.open(context, f)
+                        if (why == null) onTrip()             // only now: the local server stays on for a real trip
+                        note = why.orEmpty()
+                    }
+                }
                 SendButton("Delete", primary = false) { confirm = f }
             }
         }
@@ -289,7 +310,11 @@ private fun SendToCarScreen(
                 onDismissRequest = { confirm = null },
                 title = { Text("Delete ${f.name}?") },
                 text = { Text("It is removed from the car's Downloads.") },
-                confirmButton = { TextButton(onClick = { ReceivedFiles.delete(context, f); confirm = null }) { Text("Delete") } },
+                confirmButton = { TextButton(onClick = {
+                    confirm = null
+                    val app = context.applicationContext
+                    scope.launch { if (!withContext(Dispatchers.IO) { ReceivedFiles.delete(app, f) }) note = "Couldn't delete ${f.name}." }
+                }) { Text("Delete") } },
                 dismissButton = { TextButton(onClick = { confirm = null }) { Text("Keep") } },
             )
         }
@@ -304,9 +329,11 @@ private fun SendCard(title: String, sub: String, link: String?, note: String, mo
         Text(title, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = NovaColors.Ink)
         Text(sub, fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
         if (link != null) {
-            val bmp = remember(link) { qrBitmap(link)?.asImageBitmap() }
-            if (bmp != null) Box(Modifier.background(androidx.compose.ui.graphics.Color.White, rounded(16.dp)).padding(12.dp)) {
-                Image(bmp, contentDescription = "QR code for sending a file to the car", modifier = Modifier.size(240.dp))
+            val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, link) {
+                value = withContext(Dispatchers.Default) { qr(link, 400)?.asImageBitmap() }
+            }
+            Box(Modifier.background(androidx.compose.ui.graphics.Color.White, rounded(16.dp)).padding(12.dp).size(240.dp)) {
+                bmp?.let { Image(it, contentDescription = "QR code for sending a file to the car", modifier = Modifier.size(240.dp)) }
             }
             val token = link.substringAfterLast('/')
             Text(link.substringBeforeLast('/') + "/", fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted, maxLines = 1,

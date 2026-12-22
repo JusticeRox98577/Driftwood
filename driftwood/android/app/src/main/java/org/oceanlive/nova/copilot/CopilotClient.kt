@@ -96,12 +96,15 @@ object Copilot {
         _status.value = _status.value.copy(signedIn = true, email = email)
     }
 
-    /** Forgets the token (after sign-out, or when the server says it is no longer valid). */
-    internal fun forgetToken(c: Context) {
-        p(c).edit().remove("token").apply()
+    /**
+     * Forgets the token (after sign-out, or when the server says it is no longer valid). [andEmail]: the owner signed
+     * out, so the address goes too (the car may be lent or sold); an expired sign-in keeps it for signing in again.
+     */
+    internal fun forgetToken(c: Context, andEmail: Boolean = false) {
+        p(c).edit().remove("token").apply { if (andEmail) remove("email") }.apply()
         org.oceanlive.nova.voice.CloudVoice.clearCache(c)    // the natural voice's clips go with the sign-in
         load(c)
-        _status.value = _status.value.copy(signedIn = false)
+        _status.value = _status.value.let { it.copy(signedIn = false, email = if (andEmail) null else it.email) }
     }
 }
 
@@ -245,11 +248,16 @@ object CopilotClient {
         }.exceptionOrNull()?.let(::authProblem)
     }
 
-    /** Ends the session on the server (best effort) and forgets the token. */
-    suspend fun signOut(c: Context) = withContext(Dispatchers.IO) {
+    /**
+     * Ends the session on the server and forgets the token and the address here, whatever the server says. False when the
+     * server couldn't be told: the session is then still valid there.
+     */
+    suspend fun signOut(c: Context): Boolean = withContext(Dispatchers.IO) {
         val token = Copilot.token(c)
-        if (token != null) runCatching { post(c, "/auth/signout", "{}", token, 10_000) }
-        Copilot.forgetToken(c)
+        val ended = token == null || runCatching { post(c, "/auth/signout", "{}", token, 10_000) }
+            .fold({ true }, { it is HttpError && it.code == 401 })          // 401: it wasn't valid any more
+        Copilot.forgetToken(c, andEmail = true)
         CopilotSession.reset()
+        ended
     }
 }

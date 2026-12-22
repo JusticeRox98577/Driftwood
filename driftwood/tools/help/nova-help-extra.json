@@ -14,7 +14,7 @@
   {"find": "Automatic updates wait for Park unless Update while driving is on; ", "with": "Automatic updates wait while the car is driving, and open Android's install screen only while Driftwood is in front; "},
   {"find": "Several switches: See Updates and CoastPlay.", "with": "Install updates by themselves, Beta updates, the CoastPlay switches and Check for updates now: see Updates and CoastPlay."},
   {"find": "Driftwood checks about every 6 hours. In Park, Android's install screen asks you to tap Install.", "with": "Driftwood checks about every 6 hours. Android's install screen asks you to tap Install; if another app is in front, an \"Update ready – tap to install\" card waits for you instead."},
-  {"find": "No. The microphone opens only when you tap the mic and closes when you finish.", "with": "No. The microphone opens only when you tap the mic and closes when you finish, unless you turn on \"Hey Nova\" (Settings → Voice), which listens on the car while the screen is on and sends nothing anywhere."},
+  {"find": "No. The microphone opens only when you tap the mic and closes when you finish.", "with": "No. The microphone opens only when you tap the mic and closes when you finish, unless you turn on \"Hey Nova\" (Settings → Voice), which listens for those words on the car while the screen is on. What you say after them is handled like a tap on the mic."},
   {"find": "No. Driftwood plans trips and finds chargers, then opens your maps app, such as", "with": "Yes: the Navigate tab has Driftwood's own turn-by-turn, with arrival battery and charging stops. Driftwood can also open another maps app, such as"},
   {"find": "Streaming in Firefox: Prime Video (turn on \"Desktop site\" if it asks for the app), Netflix", "with": "Prime Video: full screen, like the app (see Prime Video below). Streaming in Firefox: Netflix"}
  ],
@@ -139,7 +139,7 @@
   {"section": "voice", "entries": [
    {"title": "\"Hey Nova\"", "lines": [
     "Turn on Settings → Voice → Listen for \"Hey Nova\" to start a command by saying \"Hey Nova\" instead of tapping the mic. It's off until you turn it on.",
-    "It listens on the car only while the screen is on, and steps aside for calls, CarPlay and other apps using the microphone. Nothing is sent anywhere.",
+    "It listens on the car only while the screen is on, and steps aside for calls, CarPlay and other apps using the microphone. Listening for it happens on the car and nothing is sent. What you say after \"Hey Nova\" is handled like a tap on the mic: with the copilot on, anything that isn't a clear command is sent as audio to Ocean Live to be turned into text.",
     "A dot on the mic button shows it's listening. It needs voice commands on and the voice model downloaded."],
     "actions": ["settings:Voice"]},
    {"title": "Natural voice", "lines": [

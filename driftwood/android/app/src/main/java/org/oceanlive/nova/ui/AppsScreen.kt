@@ -73,6 +73,7 @@ fun AppsScreen() {
     val context = LocalContext.current
     val s by Hub.state.collectAsState()
     val pm = context.packageManager
+    val toast = LocalToast.current
     // the list (with each label resolved once) is read off the main thread; the last list is shown at once on a later
     // visit while a fresh one loads (an app installed or removed since then appears when it is ready)
     val loaded: List<AppsList.Entry>? by androidx.compose.runtime.produceState(AppsList.last) {
@@ -107,9 +108,9 @@ fun AppsScreen() {
                         val pkg = app.activityInfo.packageName
                         AppTile(entry.label, AppsList.icon(pm, app),
                             NovaColors.Tiles.let { it[i % it.size] }, Driving.mayOpen(pkg, s.vehicle), i) {
-                            // CoastPlay comes up like Nova does while driving (its drive window, CoastPlaySwap.openFromNova)
-                            if (!org.oceanlive.nova.icc.CoastPlaySwap.openFromNova(context, pkg))
-                                pm.getLaunchIntentForPackage(pkg)?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            // CoastPlay comes up like Nova does while driving (its drive window, CoastPlaySwap.openFromNova);
+                            // any other tile opens its own screen (an app may have two icons)
+                            OpenApp.launch(context, pkg, entry.label, android.content.ComponentName(pkg, app.activityInfo.name))?.let(toast)
                         }
                     }
                 }
@@ -185,6 +186,8 @@ private fun SettingsColumn(modifier: Modifier) {
     val platform = LocalPlatform.current
     val icc = platform == org.oceanlive.nova.Platform.ICC
     val platformTabs = DockTabs.platformTabs(hardware, platform)
+    val cluster = org.oceanlive.nova.cluster.ClusterDisplay.present.collectAsState().value != null ||
+        org.oceanlive.nova.CarSource.current.collectAsState().value == org.oceanlive.nova.Source.DEMO
     val look = LocalNovaLook.current
     val version = remember { org.oceanlive.nova.BuildConfigInfo.version(context) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -212,7 +215,7 @@ private fun SettingsColumn(modifier: Modifier) {
             SettingsRow("Updates", "Version $version", "Updates"),
             SettingsRow("Send to car", "A file from your phone", "send"),
             SettingsRow("All settings", "", null),
-        ).filter { it.group == null || it.group == "help" || it.group == "send" || SettingsSections.shown(it.group, hardware, icc, platformTabs) }
+        ).filter { it.group == null || it.group == "help" || it.group == "send" || SettingsSections.shown(it.group, hardware, icc, platformTabs, cluster) }
         for (r in rows) Row(
             Modifier.fillMaxWidth().heightIn(min = 72.dp).press {
                 when (r.group) {

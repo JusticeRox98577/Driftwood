@@ -102,10 +102,19 @@ object ServerSend {
                 // never trust a later time than the slot's own 30 minutes
                 Slot(token, url, minOf(ServerSendRules.expiresAt(j.optString("expires", ""), fallback), fallback))
             }
-            403 -> error("Sending through the server works only on cars approved for it (car ID ${id(context)}).")
+            403 -> error("The server doesn't take files for this car (car ID ${org.oceanlive.nova.icc.AppLibrary.short(id(context))}).")
             429 -> error("Too many links this hour. Try again later, or use the car's Wi-Fi.")
             else -> error("The server answered ${c.responseCode}.")
         }
+    }
+
+    /**
+     * Takes back a link that a new one replaced, so nobody who saw the old code can still send with it. Best effort (it
+     * runs out after 30 minutes anyway; a server without this answers 405). Blocking.
+     */
+    fun cancel(context: Context, slot: Slot) {
+        if (slot.token in _usedTokens.value) return
+        runCatching { conn("$base/api/car/send/slot?id=${id(context)}&token=${slot.token}", "DELETE").run { responseCode; disconnect() } }
     }
 
     /** The screen opened ([on]) or closed: polling follows (ServerSendRules.nextPoll). */

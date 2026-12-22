@@ -18,6 +18,8 @@ object Lyrics {
         data class Plain(val text: String) : Result
         data object Instrumental : Result
         data object None : Result
+        /** No answer from the lyrics site (no internet, an error there): not "no words", ask again. */
+        data object Failed : Result
     }
 
     private const val API = "https://lrclib.net/api"
@@ -27,12 +29,19 @@ object Lyrics {
 
     fun get(artist: String, title: String, album: String, durationMs: Long): Result {
         if (title.isBlank()) return Result.None
-        val k = "${artist.trim().lowercase()}|${cleanTitle(title).lowercase()}"
+        val k = key(artist, title, durationMs)
         synchronized(cache) { cache[k]?.let { return it } }
-        val r = runCatching { fetch(artist, cleanTitle(title), album, durationMs) }.getOrNull() ?: return Result.None   // not cached: try again next time
+        val r = runCatching { fetch(artist, cleanTitle(title), album, durationMs) }.getOrNull() ?: return Result.Failed   // not cached: try again next time
         synchronized(cache) { cache[k] = r }
         return r
     }
+
+    /** Pure: what a song's words are kept under: its length too, so the live version doesn't get the album version's times. */
+    internal fun key(artist: String, title: String, durationMs: Long): String =
+        "${artist.trim().lowercase()}|${cleanTitle(title).lowercase()}|${if (durationMs > 0) durationMs / 1000 else 0}"
+
+    /** Pure: how long to wait before asking again after the [tries]th failure (0: the first). */
+    fun retryMs(tries: Int): Long = when (tries) { 0 -> 5_000L; 1 -> 15_000L; else -> 30_000L }
 
     private fun fetch(artist: String, title: String, album: String, durationMs: Long): Result {
         val q = buildString {

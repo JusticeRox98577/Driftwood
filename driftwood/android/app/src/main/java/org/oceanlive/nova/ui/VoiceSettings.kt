@@ -74,7 +74,8 @@ fun VoiceSettings() {
 
     Group("Voice") {
         val on = VoicePrefs.enabled(context)
-        SwitchRow("Voice commands", "Tap the mic and say what you want. Nothing listens until you tap.", on) {
+        var wake by remember { mutableStateOf(org.oceanlive.nova.voice.WakeListener.enabled(context)) }   // "Hey Nova", below
+        SwitchRow("Voice commands", VoiceUiText.commandsSub(on && wake), on) {
             VoicePrefs.setEnabled(context, it)
         }
         val copilotStatus by org.oceanlive.nova.copilot.Copilot.status.collectAsState()
@@ -216,9 +217,8 @@ fun VoiceSettings() {
 
         // ---- "Hey Nova"
         SubTitle("Hey Nova")
-        var wake by remember { mutableStateOf(org.oceanlive.nova.voice.WakeListener.enabled(context)) }
         val armed by org.oceanlive.nova.voice.WakeListener.armed.collectAsState()
-        SwitchRow("Listen for \"Hey Nova\"", VoiceUiText.WAKE_SUB, wake) {
+        SwitchRow("Listen for \"Hey Nova\"", VoiceUiText.wakeSub(copilotStatus.ready), wake) {
             wake = it; org.oceanlive.nova.voice.WakeListener.setEnabled(context, it)
         }
         if (wake) Text(VoiceUiText.wakeStatus(on, ready, armed), color = if (armed) NovaColors.Good else NovaColors.Muted,

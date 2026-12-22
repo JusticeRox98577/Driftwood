@@ -92,7 +92,7 @@ internal fun rememberRadarPalette(): RadarPalette {
 /**
  * The owner's road drawing. Positions come smoothed from [smoother] (between samples, a little ahead, fading in and
  * out); [RadarTracks] keeps each object's shape and closing-speed tint steady. Frames: at most ~30 a second while
- * anything moves or fades, otherwise only when new data comes (checked 10 times a second); none at all while the
+ * anything moves or fades, otherwise only when new data comes; none at all while the
  * screen is off or the view is hidden (Compose draws no frames then). [previewShown]: fixed objects (screenshots).
  */
 @Composable
@@ -106,19 +106,22 @@ fun RadarCanvas(scene: RoadScene, modifier: Modifier = Modifier, compact: Boolea
         val target = rememberUpdatedState(scene.accPrimaryId)
         val ego = rememberUpdatedState(scene.egoSpeedMps)
         val road = rememberUpdatedState(org.oceanlive.nova.road.RoadTrack.roadFrame(scene.lanes))
+        // new samples wake the frame loop below; with nothing to draw it sleeps until one comes
+        val wake = remember(smoother) { kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED) }
         LaunchedEffect(smoother) {
             snapshotFlow { objects.value }.collect { list ->
                 smoother.update(list, RoadData.now(), road.value, target.value, ego.value)
                 frameAt.longValue = RoadData.now()
+                wake.trySend(Unit)
             }
         }
-        LaunchedEffect(smoother) {
+        WhileShown(smoother) {
             while (true) {
                 if (smoother.busy()) {
                     withFrameMillis { }
                     val t = RoadData.now()
                     if (t - frameAt.longValue >= RADAR_FRAME_MS) frameAt.longValue = t
-                } else delay(RADAR_IDLE_MS)
+                } else wake.receive()
             }
         }
     }
@@ -145,16 +148,16 @@ fun RadarCanvas(scene: RoadScene, modifier: Modifier = Modifier, compact: Boolea
 internal class LeadLabelCache {
     private var m = Int.MIN_VALUE
     private var k = Int.MIN_VALUE
+    private var u: org.oceanlive.nova.cluster.Units? = null
     private var s = ""
-    fun text(longM: Float, heldKmh: Int): String {
+    fun text(longM: Float, heldKmh: Int, units: org.oceanlive.nova.cluster.Units = org.oceanlive.nova.cluster.ClusterConfig.settings.value.units): String {
         val metres = kotlin.math.round(longM).toInt()
-        if (metres != m || heldKmh != k) { m = metres; k = heldKmh; s = RoadText.leadLabel(longM, heldKmh) }
+        if (metres != m || heldKmh != k || units != u) { m = metres; k = heldKmh; u = units; s = RoadText.leadLabel(longM, heldKmh, units) }
         return s
     }
 }
 
 private const val RADAR_FRAME_MS = 33L
-private const val RADAR_IDLE_MS = 100L
 
 private fun radarDescription(s: RoadScene): String =
     RoadText.statusLine(s.status, s.accState)?.text ?: "${s.objects.size} road users around the car"
@@ -168,7 +171,7 @@ fun rememberSensorHealth(scene: RoadScene, preview: SensorHealth.Health? = null)
     if (preview != null || LocalInspectionMode.current) return preview ?: SensorHealth.Health.OFF
     var health by remember { mutableStateOf(SensorHealth.Health.OFF) }
     val current = rememberUpdatedState(scene)
-    LaunchedEffect(Unit) {
+    WhileShown {
         val tracker = SensorHealth.Tracker()
         while (true) {
             val s = current.value
@@ -275,7 +278,7 @@ private fun OwnerPill(text: String, on: Boolean, description: String, onClick: (
 internal fun DetectionDetails(scene: RoadScene, smoother: RoadSmoother, preview: Boolean, modifier: Modifier = Modifier) {
     val still = preview || LocalInspectionMode.current
     var tick by remember { mutableLongStateOf(0L) }
-    if (!still) LaunchedEffect(Unit) { while (true) { delay(DETAILS_REFRESH_MS); tick++ } }
+    if (!still) WhileShown { while (true) { delay(DETAILS_REFRESH_MS); tick++ } }
     val lines = remember(tick, still) {
         val now = if (still) 0L else RoadData.now()
         val decoded = if (still) emptyMap() else RoadData.decoded.value

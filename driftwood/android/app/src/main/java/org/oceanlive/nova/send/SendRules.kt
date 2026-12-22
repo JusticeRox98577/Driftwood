@@ -147,6 +147,15 @@ object SendNames {
 
     /** Pure: whether the file is an Android app (only those get Install). */
     fun isApk(name: String): Boolean = name.lowercase().endsWith(".apk")
+
+    private val PARK_ONLY = setOf(
+        "mp4", "m4v", "mkv", "webm", "mov", "avi", "3gp", "3g2", "ts", "m2ts", "mts", "mpg", "mpeg", "wmv", "flv", "ogv", "m3u8", "vob",
+        "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif", "svg",
+        "html", "htm", "xhtml", "mht", "mhtml",
+    )
+
+    /** Pure: films, photos and web pages: opened only in Park, whichever app shows them. */
+    fun isParkOnly(name: String): Boolean = name.contains('.') && name.substringAfterLast('.').lowercase() in PARK_ONLY
 }
 
 /** Which of the car's addresses the server may listen on. */

@@ -3,6 +3,7 @@ package org.oceanlive.nova.media
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,5 +40,14 @@ class LyricsTest {
     @Test fun picksTimedClosestLength() {
         val list = JSONArray("""[{"id":1,"duration":200,"syncedLyrics":null},{"id":2,"duration":300,"syncedLyrics":"[00:01.00] x"},{"id":3,"duration":210,"syncedLyrics":"[00:01.00] x"}]""")
         assertEquals(3, Lyrics.pick(list, 205_000)!!.getInt("id"))
+    }
+
+    @Test fun anotherVersionOfASongHasItsOwnWords() {
+        assertNotEquals(Lyrics.key("Queen", "Song", 200_000), Lyrics.key("Queen", "Song", 320_000))
+        assertEquals(Lyrics.key(" Queen", "Song", 200_100), Lyrics.key("queen ", "song", 200_900))
+    }
+
+    @Test fun asksAgainAfterAFailure() {
+        assertEquals(listOf(5_000L, 15_000L, 30_000L, 30_000L), (0..3).map { Lyrics.retryMs(it) })
     }
 }

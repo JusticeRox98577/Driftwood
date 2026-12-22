@@ -1,7 +1,6 @@
 package org.oceanlive.nova.ui
 
 import android.content.Context
-import android.content.Intent
 import android.os.SystemClock
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
@@ -200,7 +199,7 @@ private fun CompactMediaCard(n: NowPlaying?, allowed: Boolean, art: Boolean, mod
                 when {
                     n != null -> listOf(n.app, n.artist).filter { it.isNotEmpty() }.joinToString(" · ")
                     allowed -> "Start a music app"
-                    else -> "Allow Driftwood to see what's playing"
+                    else -> "Allow notification access to see what's playing"
                 },
                 fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -228,7 +227,7 @@ private fun FullMediaCard(n: NowPlaying?, allowed: Boolean, modifier: Modifier) 
                     when {
                         n != null -> listOf(n.app, n.artist).filter { it.isNotEmpty() }.joinToString(" · ")
                         allowed -> "Start Spotify or any music app"
-                        else -> "Allow Driftwood to see what's playing"
+                        else -> "Allow notification access to see what's playing"
                     },
                     fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
@@ -269,7 +268,7 @@ fun MediaScreen() {
                         when {
                             n != null -> listOf(n?.artist.orEmpty(), n?.app.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
                             allowed -> "Start Spotify or any music app"
-                            else -> "Allow Driftwood to see what's playing"
+                            else -> "Allow notification access to see what's playing"
                         },
                         fontFamily = Body, fontSize = 20.sp, color = NovaColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -382,20 +381,26 @@ private fun SourcePicker() {
     }
 }
 
+/** The installed music apps as last found. */
+@Volatile private var musicApps: List<Pair<String, String>> = emptyList()
+
 /** Chips for the music apps that are installed. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun MusicApps(context: Context) {
-    val apps = remember {
-        listOf("com.spotify.music" to "Spotify", "com.apple.android.music" to "Apple Music", "com.amazon.mp3" to "Amazon Music",
+    val toast = LocalToast.current
+    // which are installed, asked off the main thread (the last answer meanwhile)
+    val apps by androidx.compose.runtime.produceState(musicApps) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { listOf("com.spotify.music" to "Spotify", "com.apple.android.music" to "Apple Music", "com.amazon.mp3" to "Amazon Music",
             "com.google.android.apps.youtube.music" to "YouTube Music", "com.pandora.android" to "Pandora",
             "au.com.shiftyjelly.pocketcasts" to "Pocket Casts", "tunein.player" to "TuneIn")
-            .filter { (pkg, _) -> context.packageManager.getLaunchIntentForPackage(pkg) != null }
+            .filter { (pkg, _) -> runCatching { context.packageManager.getLaunchIntentForPackage(pkg) }.getOrNull() != null } }
+        musicApps = value
     }
     if (apps.isEmpty()) return
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         for ((pkg, name) in apps) ChoiceChip(name, on = false) {
-            context.packageManager.getLaunchIntentForPackage(pkg)?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            OpenApp.launch(context, pkg, name)?.let { toast(it) }
         }
     }
 }
@@ -420,15 +425,22 @@ private fun KaraokeButton(on: Boolean, onClick: () -> Unit) {
 @Composable
 private fun LyricsPanel(n: NowPlaying?, modifier: Modifier) {
     val artist = n?.artist.orEmpty(); val title = n?.title.orEmpty(); val length = n?.durationMs ?: 0
-    val lyrics by androidx.compose.runtime.produceState<org.oceanlive.nova.media.Lyrics.Result?>(null, artist, title) {
+    // (again when the length arrives after the title: it is what tells two versions of a song apart)
+    val lyrics by androidx.compose.runtime.produceState<org.oceanlive.nova.media.Lyrics.Result?>(null, artist, title, length / 1000) {
         value = null
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            org.oceanlive.nova.media.Lyrics.get(artist, title, "", length)
+        var tries = 0
+        while (title.isNotBlank()) {
+            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { org.oceanlive.nova.media.Lyrics.get(artist, title, "", length) }
+            value = r
+            // no answer (a dead spot, the hotspot just starting): asked again a few times, then every 30 s
+            if (r != org.oceanlive.nova.media.Lyrics.Result.Failed) break
+            delay(org.oceanlive.nova.media.Lyrics.retryMs(tries++))
         }
     }
     Box(modifier.glass(rounded(44.dp)).padding(horizontal = 28.dp), contentAlignment = Alignment.Center) {
         when (val l = lyrics) {
-            null -> Text(if (n == null) "Play a song to sing along" else "Finding the words…", fontSize = 22.sp, color = NovaColors.Muted)
+            null -> Text(if (title.isBlank()) "Play a song to sing along" else "Finding the words…", fontSize = 22.sp, color = NovaColors.Muted)
+            org.oceanlive.nova.media.Lyrics.Result.Failed -> Text("Couldn't get the words. Trying again…", fontSize = 22.sp, color = NovaColors.Muted)
             is org.oceanlive.nova.media.Lyrics.Result.Timed -> TimedLyrics(n, l.lines)
             is org.oceanlive.nova.media.Lyrics.Result.Plain -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 28.dp)) {
                 Text("These words aren't timed, so scroll along.", fontSize = NovaType.Secondary, color = NovaColors.Dim, modifier = Modifier.padding(bottom = 14.dp))

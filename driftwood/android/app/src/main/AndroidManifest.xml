@@ -299,8 +299,10 @@
             </intent-filter>
         </service>
 
-        <!-- Turn-by-turn for the driver display: reads only Google Maps' and Waze's guidance notifications
-             (nav/NavGuidance.kt). Allowed by the driver in Settings, Driver display. -->
+        <!-- Notification access, allowed by the driver (Settings, Driver display; the setup tour's "Music access"). Used
+             for the next turn from Google Maps' and Waze's notifications (nav/NavGuidance.kt), for what's playing
+             (media/Media.kt), and for the quick settings' list of every app's notifications while "Show notifications" is
+             on (ui/QuickNotes.kt). Read on the car only: never saved, never sent. -->
         <service
             android:name=".nav.NavListener"
             android:exported="true"

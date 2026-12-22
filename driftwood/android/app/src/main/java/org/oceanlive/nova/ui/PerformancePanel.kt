@@ -9,7 +9,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,7 +61,7 @@ fun PerformancePanel() {
         // ---- frames ----
         var frames by remember { mutableStateOf(Perf.frameSummary()) }
         var keep by remember { mutableStateOf(Perf.keepMeasuring) }
-        LaunchedEffect(Unit) { while (true) { frames = Perf.frameSummary(); delay(1000) } }
+        WhileShown { while (true) { frames = Perf.frameSummary(); delay(1000) } }
         Label("Frames (Driftwood's main screen)")
         Mono(frames.line() + if (Perf.measuring) "\nMeasuring now." else "\nNot measuring (only the first 3 minutes after a start, or with the switch on).")
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -87,7 +86,7 @@ fun PerformancePanel() {
 
         // ---- memory ----
         var mem by remember { mutableStateOf<Perf.Memory?>(null) }
-        LaunchedEffect(Unit) { while (true) { mem = withContext(Dispatchers.IO) { runCatching { Perf.memory(context) }.getOrNull() }; delay(5000) } }
+        WhileShown { while (true) { mem = withContext(Dispatchers.IO) { runCatching { Perf.memory(context) }.getOrNull() }; delay(5000) } }
         Label("Memory")
         Mono(mem?.let { m ->
             "Total (PSS) ${PerfMath.mbFromKb(m.pssKb)}: Java ${PerfMath.mbFromKb(m.javaKb)}, native ${PerfMath.mbFromKb(m.nativeKb)}, " +

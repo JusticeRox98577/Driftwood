@@ -12,7 +12,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,11 +64,11 @@ fun AutoSeatHeatSettings() {
     if (s.passenger == AutoSeatHeat.Passenger.OCCUPIED) {
         var seen by remember { mutableStateOf<Boolean?>(null) }
         var read by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
+        WhileShown {
             while (true) {
                 seen = withContext(Dispatchers.IO) { AutoSeatHeatRunner.readOccupied() }
                 read = true
-                delay(10_000)
+                delay(bridgeWait(10_000))
             }
         }
         Text("The passenger seat sensor (the seat belt reminder) reads: " + when {

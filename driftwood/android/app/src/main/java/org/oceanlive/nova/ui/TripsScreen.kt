@@ -184,7 +184,7 @@ private fun TripRow(t: Trip, units: Units, expanded: Boolean, onClick: () -> Uni
             t.whPerKm?.let { Fact("Efficiency", TripText.efficiencyBoth(it, units)) }
             Fact("Battery", TripText.socs(t.socStart, t.socEnd))
             t.avgKmh?.let { Fact("Average speed", "${units.speed(it).roundToInt()} ${units.speed}") }
-            t.outsideC?.let { Fact("Outside", TripText.temp(it)) }
+            t.outsideC?.let { Fact("Outside", TripText.temp(it, Units.fahrenheit(units))) }
             Fact("Measured by", if (t.fromOdometer) "odometer" else "speed")
         }
     }
@@ -285,8 +285,6 @@ private fun PriceRow(price: Double?) {
 
 /** The words and numbers on the trips screen. Pure, so tested. */
 internal object TripText {
-    private fun usesFahrenheit(l: Locale = Locale.getDefault()) = l.country in setOf("US", "LR", "MM", "BS", "BZ", "KY", "PW")
-
     fun distance(km: Double, units: Units): String = units.distance(km).let { if (it < 100) "%.1f".format(it) else "%.0f".format(it) }
 
     /** Wh/km or, in miles, mi/kWh (what drivers in miles countries usually read). */
@@ -316,7 +314,7 @@ internal object TripText {
     /** "0.32" or "0,32"; null if it isn't a price. */
     fun parsePrice(s: String): Double? = s.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it >= 0 && it.isFinite() }
 
-    fun temp(c: Double): String = if (usesFahrenheit()) "${(c * 9 / 5 + 32).roundToInt()} °F" else "${c.roundToInt()} °C"
+    fun temp(c: Double, fahrenheit: Boolean): String = if (fahrenheit) "${(c * 9 / 5 + 32).roundToInt()} °F" else "${c.roundToInt()} °C"
     fun socs(a: Double?, b: Double?): String = "${a?.roundToInt()?.let { "$it %" } ?: "–"} → ${b?.roundToInt()?.let { "$it %" } ?: "–"}"
 
     fun duration(ms: Long): String {

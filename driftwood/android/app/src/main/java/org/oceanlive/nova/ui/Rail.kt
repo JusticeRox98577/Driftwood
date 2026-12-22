@@ -179,10 +179,10 @@ object CabinTemp {
     internal fun setForPreview(c: Double) { (flow ?: MutableStateFlow(c).also { flow = it }).value = c }
 }
 
-/** The cabin's temperature in °F (the units setting in miles) or °C. */
+/** Temperatures in °F or °C (Units.fahrenheit: by country, not simply by miles). */
 @Composable
 fun cabinFahrenheit(): Boolean =
-    org.oceanlive.nova.cluster.ClusterConfig.settings.collectAsState().value.units == org.oceanlive.nova.cluster.Units.MI
+    org.oceanlive.nova.cluster.Units.fahrenheit(org.oceanlive.nova.cluster.ClusterConfig.settings.collectAsState().value.units)
 
 /**
  * The cabin temperature with − and +, each a 56 x 56 dp button at least. On the tall dock + sits over the number and −

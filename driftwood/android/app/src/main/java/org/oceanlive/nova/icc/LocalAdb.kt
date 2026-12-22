@@ -335,21 +335,27 @@ object LocalAdb {
      * For a computer the car can reach but that can't reach the car (the ICC's firewall refuses incoming
      * connections): Nova connects out to [host]:[port], where tools/icc-adb-relay.py waits, and joins that
      * connection to adbd. On the computer, `adb connect 127.0.0.1:5555`. One spare connection is kept
-     * waiting so a new adb session finds one, and it keeps retrying while it runs. Stops after [minutes]
-     * (null: until stopped, for [auto]). [onConnected] runs each time the computer answers.
+     * waiting so a new adb session finds one, and it keeps retrying while it runs. Stops after [minutes], open sessions
+     * included. [onConnected] runs each time the computer answers.
      */
-    fun startReverse(host: String, port: Int = 7001, minutes: Int? = 30, auto: Boolean = false, onConnected: (() -> Unit)? = null) {
+    fun startReverse(host: String, port: Int = 7001, minutes: Int = 30, auto: Boolean = false, onConnected: (() -> Unit)? = null) {
         val gen = ++reverseGen                      // a new start replaces a running one
         reverseOn = true; reverseAuto = auto; reverseTarget = "$host:$port"
         reverseStatus = "Connecting to $host:$port…"
-        val until = minutes?.let { System.currentTimeMillis() + it * 60_000L } ?: Long.MAX_VALUE
+        closeAll(reverseSockets)                    // the one it replaces, with its sessions
+        val until = System.currentTimeMillis() + minutes * 60_000L
         fun live() = reverseOn && gen == reverseGen && System.currentTimeMillis() < until
+        thread(name = "adb-reverse-limit", isDaemon = true) {
+            while (live()) Thread.sleep(2000)
+            if (gen == reverseGen) stopReverse()    // the time is over: the waiting connection and running sessions too
+        }
         thread(name = "adb-reverse", isDaemon = true) {
             var wait = 3000L
             while (live()) {
                 try {
                     val pc = Socket()
                     pc.connect(InetSocketAddress(host, port), 3000)
+                    if (!track(reverseSockets, pc) { live() }) break
                     reverseStatus = "Connected to $host:$port: waiting for adb there"
                     wait = 3000L
                     runCatching { onConnected?.invoke() }
@@ -365,6 +371,7 @@ object LocalAdb {
                         if (up == null) { if (System.currentTimeMillis() > deadline) break; Thread.sleep(1000) }
                     }
                     if (up == null) { pc.close(); reverseStatus = "adbd isn't answering on the car"; continue }
+                    if (!track(reverseSockets, up) { live() }) { pc.close(); break }
                     up.getOutputStream().write(first, 0, n)
                     reverseStatus = "Connected: adb session running ($host:$port)"
                     pipe(pc, up); pipe(up, pc)
@@ -378,7 +385,28 @@ object LocalAdb {
         }
     }
 
-    fun stopReverse() { reverseOn = false; reverseGen++; reverseAuto = false; reverseTarget = ""; reverseStatus = "Reverse bridge off" }
+    fun stopReverse() {
+        reverseOn = false; reverseGen++; reverseAuto = false; reverseTarget = ""; reverseStatus = "Reverse bridge off"
+        closeAll(reverseSockets)
+    }
+
+    // The connections each bridge has open, so switching it off ends them too (not only new ones).
+    private val reverseSockets = HashSet<Socket>()
+    private val bridgeSockets = HashSet<Socket>()
+
+    /** Notes [s] as one of [set]'s; closed at once instead (false) when the bridge was stopped meanwhile. */
+    private fun track(set: HashSet<Socket>, s: Socket, live: () -> Boolean): Boolean {
+        synchronized(set) {
+            set.removeAll { it.isClosed }
+            if (live()) { set += s; return true }
+        }
+        runCatching { s.close() }
+        return false
+    }
+    private fun closeAll(set: HashSet<Socket>) {
+        val open = synchronized(set) { set.toList().also { set.clear() } }
+        for (s in open) runCatching { s.close() }
+    }
     val reverseRunning: Boolean get() = reverseOn
 
     // ---------------------------------------------------------------- the Wi-Fi bridge
@@ -390,7 +418,7 @@ object LocalAdb {
 
     /** Opens [BRIDGE_PORT] on every address and passes each connection to 127.0.0.1:9250, so a computer
      *  on the same Wi-Fi can `adb connect <car>:5556`. Anyone on that network can then use it too, so it
-     *  closes by itself after [minutes]. */
+     *  closes by itself after [minutes], with every connection made through it. */
     fun startBridge(minutes: Int = 30) {
         stopBridge()
         val ss = ServerSocket()
@@ -403,7 +431,9 @@ object LocalAdb {
                 val client = runCatching { ss.accept() }.getOrNull() ?: break
                 thread(isDaemon = true) {
                     runCatching {
+                        if (!track(bridgeSockets, client) { server === ss }) return@runCatching
                         val up = Socket("127.0.0.1", PORT)
+                        if (!track(bridgeSockets, up) { server === ss }) { client.close(); return@runCatching }
                         pipe(client, up); pipe(up, client)
                     }.onFailure { runCatching { client.close() } }
                 }
@@ -419,6 +449,7 @@ object LocalAdb {
         runCatching { server?.close() }
         server = null
         bridgeUntil = 0L
+        closeAll(bridgeSockets)
     }
 
     val bridgeOn: Boolean get() = server?.isClosed == false

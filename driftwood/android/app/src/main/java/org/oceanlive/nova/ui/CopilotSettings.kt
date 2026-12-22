@@ -36,11 +36,13 @@ object CopilotText {
         "\"will I make it to Chicago with 20% left?\", \"why is my range lower today?\". Tap the mic and ask; " +
         "tap again or pause when you're done."
     const val PRIVACY = "Voice commands the car recognises clearly stay on the car: their audio is never sent. " +
-        "Anything else you say after tapping the mic (a question, or a command the car isn't sure of) is sent as audio " +
+        "Anything else you say after tapping the mic or saying \"Hey Nova\" (a question, or a command the car isn't sure of) is sent as audio " +
         "to Ocean Live's server to be turned into text using Cloudflare Workers AI, and is not stored (if the server " +
         "can't be reached, the car does it itself). The text of the question is sent to " +
         "Ocean Live's server and to Claude (Anthropic) to answer it, " +
-        "with your units, the local time and whether you are driving. Your exact GPS position isn't sent to the copilot " +
+        "with your units, the local time and whether you are driving. When a question is about the car or your driving, " +
+        "the car's readings go with it (battery %, range, power, gear, speed, drive mode, outside and battery temperature, " +
+        "12 V battery health), and your recent trips and charging sessions. Your exact GPS position isn't sent to the copilot " +
         "or Claude, but the names of nearby chargers and places, with their distances and directions, are, and they " +
         "show roughly where you are. Route planning sends the start (rounded to about 100 m) and end points to " +
         "OpenStreetMap routing services; with Ocean Live sign-in, routing goes through Ocean Live's map gateway, " +
@@ -80,17 +82,23 @@ fun CopilotSettings() {
         if (!status.enabled) return@Column
 
         // ---- the Ocean Live account
+        var signOutNote by remember { mutableStateOf<String?>(null) }
         if (status.signedIn) {
             Text("Signed in as ${status.email ?: "your Ocean Live account"}.", color = NovaColors.Ink, fontSize = NovaType.Body,
                 modifier = Modifier.padding(top = 12.dp))
             var busy by remember { mutableStateOf(false) }
             OutlinedButton(enabled = !busy, modifier = Modifier.padding(top = 6.dp), onClick = {
                 busy = true
-                scope.launch { CopilotClient.signOut(context); busy = false }
+                scope.launch {
+                    signOutNote = if (CopilotClient.signOut(context)) null else
+                        "Signed out here, but Ocean Live's server couldn't be told: that sign-in stays valid there until it runs out."
+                    busy = false
+                }
             }) { Text(if (busy) "Signing out…" else "Sign out") }
             return@Column
         }
 
+        signOutNote?.let { Text(it, color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 12.dp)) }
         Text("Link Driftwood to your Ocean Live account. A 6-digit code is emailed to you (open it on your phone).",
             color = NovaColors.Ink, fontSize = NovaType.Body, modifier = Modifier.padding(top = 12.dp))
         if (!parked) {

@@ -290,7 +290,7 @@ object ClimateOverlay {
     }
 
     private fun fahrenheit(): Boolean = runCatching {
-        org.oceanlive.nova.cluster.ClusterConfig.settings.value.units == org.oceanlive.nova.cluster.Units.MI
+        org.oceanlive.nova.cluster.Units.fahrenheit(org.oceanlive.nova.cluster.ClusterConfig.settings.value.units)
     }.getOrDefault(false)
 
     // ---- what a tap does ----

@@ -128,6 +128,10 @@ fun NovaSection() {
                     Spacer(Modifier.width(10.dp))
                     Text(waitingText, fontSize = 14.sp)
                 }
+                // the owner compares this with the car screen before approving: the key really is this phone's
+                var check by remember { mutableStateOf<String?>(null) }
+                LaunchedEffect(Unit) { check = io { phone.keyCheck() } }
+                check?.let { Text(stringResource(R.string.nova_key_check, it), fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
                 GhostButton(stringResource(R.string.cancel), onClick = { phone.cancelPairing(); waiting = false; message = null },
                     modifier = Modifier.padding(top = 8.dp), color = Dim)
             }

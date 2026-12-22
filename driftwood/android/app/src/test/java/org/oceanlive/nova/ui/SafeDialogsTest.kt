@@ -24,8 +24,9 @@ class SafeDialogsTest {
 
     /** Material's AlertDialog / Compose's Dialog / DropdownMenu called directly: a crash waiting in an overlay window. */
     @Test fun noScreenOpensARawDialogWindow() {
-        // allowed: the wrappers themselves; dog mode is only ever its own activity; bb/ is views (safeShow there)
-        val allowed = setOf("SafeDialogs.kt", "DogModeActivity.kt")
+        // allowed: the wrappers themselves; bb/ is views (safeShow there). Not dog mode: its Climate card asks in the
+        // floating Driftwood too
+        val allowed = setOf("SafeDialogs.kt")
         val raw = Regex("""(?<![A-Za-z0-9_.])(AlertDialog|Dialog|DropdownMenu|ModalBottomSheet|Popup)\s*\(""")
         val offenders = kt().filter { it.name !in allowed && "/bb/" !in it.path.replace('\\', '/') }
             .flatMap { f -> f.readLines().mapIndexedNotNull { i, l ->

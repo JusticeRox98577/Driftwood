@@ -222,4 +222,9 @@ class SendRulesTest {
         repeat(ReceivedList.MAX + 5) { big = ReceivedList.add(big, "/d/$it", it.toLong()) }
         assertEquals(ReceivedList.MAX, big.size)
     }
+
+    @Test fun filmsPhotosAndPagesOpenInPark() {
+        for (n in listOf("trip.mp4", "Trip.MKV", "photo.jpg", "page.html")) assertTrue(n, SendNames.isParkOnly(n))
+        for (n in listOf("song.mp3", "app.apk", "mp4", "notes")) assertFalse(n, SendNames.isParkOnly(n))
+    }
 }

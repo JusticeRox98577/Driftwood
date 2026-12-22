@@ -25,6 +25,17 @@ enum class Units(val id: String, val distance: String, val speed: String) {
             val c = country?.trim()?.uppercase(java.util.Locale.ROOT).orEmpty()
             return if (c.isEmpty() || c in MILE_COUNTRIES) MI else KM
         }
+
+        /** Countries that read temperatures in °F. Not all of the miles countries: the UK reads °C. */
+        private val FAHRENHEIT_COUNTRIES = setOf("US", "PR", "GU", "VI", "AS", "MP", "UM", "LR", "MM", "BS", "BZ", "KY", "PW")
+        /**
+         * Pure: whether temperatures show in °F, one rule for every screen: by the device's country, except that an
+         * owner there who changed distances to kilometres reads °C. Unknown country: °F with miles, °C with kilometres.
+         */
+        fun fahrenheit(units: Units, country: String? = java.util.Locale.getDefault().country): Boolean {
+            val c = country?.trim()?.uppercase(java.util.Locale.ROOT).orEmpty()
+            return (c.isEmpty() || c in FAHRENHEIT_COUNTRIES) && (units == MI || defaultFor(c) == KM)
+        }
     }
 }
 

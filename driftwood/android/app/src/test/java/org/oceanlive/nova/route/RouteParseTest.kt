@@ -55,7 +55,7 @@ class RouteParseTest {
         assertNull(raw.elevation)
         assertEquals(2.36, raw.distanceKm, 1e-9)
         try { RouteParse.osrm("""{"code":"NoRoute"}"""); fail() } catch (e: RouteException) { assertEquals("no_route", e.code) }
-        assertTrue(RouteParse.osrmPath(LatLon(45.0, 5.0), LatLon(46.0, 6.0)).startsWith("/route/v1/driving/5.000000,45.000000;6.000000,46.000000?"))
+        assertTrue(RouteParse.osrmPath(LatLon(45.0, 5.0), LatLon(46.0, 6.0)).startsWith("/route/v1/driving/5.0000,45.0000;6.0000,46.0000?"))
     }
 
     @Test fun nominatimReply() {

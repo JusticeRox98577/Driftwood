@@ -15,6 +15,8 @@ object Store {
     data class App(
         val pkg: String, val name: String, val summary: String, val categories: List<String>,
         val version: String, val versionCode: Long, val size: Long, val url: String, val updated: Long,
+        /** F-Droid's SHA-256 of the APK (hex); null when the catalog has none. */
+        val sha256: String? = null,
     ) {
         /** Lower-case text the search matches against. */
         val haystack = "$name $pkg $summary ${categories.joinToString(" ")}".lowercase()
@@ -27,12 +29,35 @@ object Store {
 
     /** The catalog: the saved copy if it is under a day old (or [refresh] is false and one exists), else downloaded. Blocking. */
     fun load(context: Context, refresh: Boolean = false): Result<Catalog> = runCatching {
+        load(file(context), refresh, System.currentTimeMillis(), ::download)
+    }
+
+    /**
+     * The saved copy when it is over a day old, to show while [load] asks the network for a new one; null when there
+     * is none (or a fresh one: [load] gives it at once). Blocking.
+     */
+    fun stale(context: Context): Catalog? = runCatching {
         val f = file(context)
-        val fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < DAY
+        if (f.exists() && System.currentTimeMillis() - f.lastModified() >= DAY) parse(f.readText()) else null
+    }.getOrNull()
+
+    /** Pure: one row per package, the newest version of each (an app may be in the catalog and in the owner's library). */
+    fun <T> newest(rows: List<T>, pkg: (T) -> String, version: (T) -> Long): List<T> =
+        rows.groupBy(pkg).values.map { same -> same.maxBy(version) }
+
+    /** [load] on [f] with the [download] passed in (it leaves a readable catalog in [f], or throws). One at a time. */
+    @Synchronized
+    internal fun load(f: File, refresh: Boolean, now: Long, download: (File) -> Unit): Catalog {
+        val fresh = f.exists() && now - f.lastModified() < DAY
+        var got = false
         if (refresh || !fresh) {
-            runCatching { download(f) }.onFailure { if (!f.exists()) throw it }   // offline: use the old copy
+            runCatching { download(f) }.onSuccess { got = true }.onFailure { if (!f.exists()) throw it }   // offline: use the old copy
         }
-        parse(f.readText())
+        return try { parse(f.readText()) } catch (e: Exception) {
+            if (got) throw e
+            f.delete()                             // a copy cut short by a stop: get a whole one now, not tomorrow
+            download(f); parse(f.readText())
+        }
     }
 
     private fun download(f: File) {
@@ -55,7 +80,8 @@ object Store {
             val cats = a.optJSONArray("c")?.let { c -> (0 until c.length()).map { c.getString(it) } } ?: emptyList()
             cats.forEach { count[it] = (count[it] ?: 0) + 1 }
             apps += App(a.getString("p"), a.optString("n", a.getString("p")), a.optString("s"), cats,
-                a.optString("v"), a.optLong("vc"), a.optLong("z"), a.getString("u"), a.optLong("t"))
+                a.optString("v"), a.optLong("vc"), a.optLong("z"), a.getString("u"), a.optLong("t"),
+                a.optString("h").takeIf { it.isNotBlank() })
         }
         val categories = count.entries.sortedByDescending { it.value }.map { it.key }
         return Catalog(apps, categories, o.optLong("built"))

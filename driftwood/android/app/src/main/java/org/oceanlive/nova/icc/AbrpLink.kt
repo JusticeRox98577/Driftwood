@@ -26,10 +26,15 @@ object AbrpLink {
 
     private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
     fun enabled(c: Context) = prefs(c).getBoolean("abrpOn", false)
-    fun token(c: Context) = prefs(c).getString("abrpToken", "").orEmpty()
-    fun apiKey(c: Context) = prefs(c).getString("abrpKey", "").orEmpty()
+    private fun secrets(c: Context) = org.oceanlive.nova.SecretPrefs.of(c)
+    fun token(c: Context) = secrets(c).getString("abrpToken", "").orEmpty()
+    fun apiKey(c: Context) = secrets(c).getString("abrpKey", "").orEmpty()
+    /** "Send the position too" (default on: ABRP follows the car on its map with it). */
+    fun position(c: Context) = prefs(c).getBoolean("abrpPosition", true)
+    fun setPosition(c: Context, on: Boolean) { prefs(c).edit().putBoolean("abrpPosition", on).apply() }
     fun save(c: Context, on: Boolean, token: String, key: String) {
-        prefs(c).edit().putBoolean("abrpOn", on).putString("abrpToken", token.trim()).putString("abrpKey", key.trim()).apply()
+        secrets(c).edit().putString("abrpToken", token.trim()).putString("abrpKey", key.trim()).apply()
+        prefs(c).edit().putBoolean("abrpOn", on).apply()
         if (on) start(c) else { running = false; generation.incrementAndGet(); worker?.interrupt(); worker = null; status = "Off" }
     }
 
@@ -76,7 +81,7 @@ object AbrpLink {
                 if (token.isEmpty() || key.isEmpty()) status = "Needs your ABRP token and Driftwood's Iternio API key"
                 else runCatching {
                     val speed = Hub.state.value.vehicle?.speedCentiKmh?.let { it / 100.0 }
-                    val rec = record(Hub.signals.value, speed, org.oceanlive.nova.nav.LiveMap.location.value, System.currentTimeMillis())
+                    val rec = record(Hub.signals.value, speed, org.oceanlive.nova.nav.LiveMap.location.value.takeIf { position(app) }, System.currentTimeMillis())
                     if (rec == null) { status = "Waiting for the battery level"; return@runCatching }
                     val url = "$API?api_key=${enc(key)}&token=${enc(token)}&tlm=${enc(rec.toString())}"
                     val c = URL(url).openConnection() as HttpURLConnection

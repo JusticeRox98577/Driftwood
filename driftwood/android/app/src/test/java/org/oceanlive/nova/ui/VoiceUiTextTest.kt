@@ -82,4 +82,14 @@ class VoiceUiTextTest {
         assertTrue(VoiceUiText.replyMs("You can reach the Electrify America at Plaza in about 12 minutes; it has a cafe.", copilot = true) >=
             VoiceUiText.replyMs("You can reach the Electrify America at Plaza in about 12 minutes; it has a cafe."))
     }
+
+    @Test fun saysWhatIsSent() {
+        val both = VoiceUiText.privacy(true, naturalVoice = true)            // the copilot and spoken replies: both are named
+        assertTrue(both.contains(VoiceUiText.PRIVACY_COPILOT)); assertTrue(both.contains(VoiceUiText.PRIVACY_REPLIES))
+        assertTrue(VoiceUiText.wakeSub(copilotReady = false).contains("nothing it hears is sent"))
+        assertFalse(VoiceUiText.wakeSub(copilotReady = true).contains("nothing it hears is sent"))
+        assertTrue(VoiceUiText.wakeSub(copilotReady = true).contains("sent as audio"))
+        assertTrue(VoiceUiText.commandsSub(wake = false).contains("Nothing listens until you tap"))
+        assertFalse(VoiceUiText.commandsSub(wake = true).contains("Nothing listens"))
+    }
 }

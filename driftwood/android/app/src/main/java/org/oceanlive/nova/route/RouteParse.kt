@@ -18,8 +18,9 @@ object RouteParse {
         .put("directions_options", JSONObject().put("units", "kilometers").put("directions_type", "maneuvers").put("language", lang))
         .toString()
 
-    private fun loc(p: LatLon) = JSONObject().put("lat", round6(p.lat)).put("lon", round6(p.lon))
-    private fun round6(v: Double) = Math.round(v * 1e6) / 1e6
+    private fun loc(p: LatLon) = JSONObject().put("lat", round4(p.lat)).put("lon", round4(p.lon))
+    /** About 11 m: all a router needs, and no more than PRIVACY.md says is sent, on the public routers too. */
+    private fun round4(v: Double) = Math.round(v * 1e4) / 1e4
 
     /** A Valhalla /route reply. Legs are joined. Throws [RouteException] on an error reply or no route. */
     fun valhalla(body: String): RawRoute {
@@ -75,7 +76,7 @@ object RouteParse {
     // ---------------- OSRM ----------------
 
     fun osrmPath(from: LatLon, to: LatLon): String = String.format(Locale.US,
-        "/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=polyline6&annotations=distance,duration&steps=false",
+        "/route/v1/driving/%.4f,%.4f;%.4f,%.4f?overview=full&geometries=polyline6&annotations=distance,duration&steps=false",
         from.lon, from.lat, to.lon, to.lat)
 
     /** An OSRM /route reply (overview=full, polyline6, annotations distance+duration). No elevation. */

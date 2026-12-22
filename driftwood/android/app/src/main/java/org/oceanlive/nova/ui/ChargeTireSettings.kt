@@ -36,11 +36,10 @@ import org.oceanlive.nova.icc.ChargeStartStopRunner
 @Composable
 private fun rememberChargeTireSnapshot(pause: Boolean): ChargeTireRunner.Snapshot? {
     var snap by remember { mutableStateOf<ChargeTireRunner.Snapshot?>(null) }
-    LaunchedEffect(pause) {
-        if (pause) return@LaunchedEffect
-        while (true) {
+    WhileShown(pause) {
+        while (!pause) {
             snap = withContext(Dispatchers.IO) { runCatching { ChargeTireRunner.snapshot() }.getOrNull() }
-            delay(2_000)
+            delay(bridgeWait(2_000))
         }
     }
     return snap
@@ -101,9 +100,12 @@ internal fun ChargeLimitRow(snap: ChargeTireRunner.Snapshot?, onBusy: (Boolean) 
                 modifier = Modifier.padding(horizontal = 14.dp))
             OutlinedButton(onClick = { press(1) }, enabled = why == null && !working) { Text("+") }
         }
+        // the reason the buttons are off goes first; the last press's result stands until that reason changes
+        LaunchedEffect(why) { if (!working) message = null }
         val note = when {
-            message?.first == t -> message!!.second
+            working && message?.first == t -> message!!.second
             why != null && why != "…" -> why
+            message?.first == t -> message!!.second
             !confirmed -> "Not confirmed on this car yet"
             else -> null
         }
@@ -143,7 +145,8 @@ internal fun ChargeRateRow(snap: ChargeTireRunner.Snapshot?) {
             else OutlinedButton(onClick = { press(r) }, enabled = enabled, modifier = Modifier.padding(end = 8.dp)) { Text(r.label) }
         }
     }
-    (message ?: why?.takeIf { it != "…" } ?: if (chosen != null) "Last sent from Driftwood: ${chosen!!.label}" else null)?.let {
+    LaunchedEffect(why) { if (!working) message = null }
+    (message?.takeIf { working } ?: why?.takeIf { it != "…" } ?: message ?: if (chosen != null) "Last sent from Driftwood: ${chosen!!.label}" else null)?.let {
         Text(it, color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp))
     }
 }
@@ -152,11 +155,10 @@ internal fun ChargeRateRow(snap: ChargeTireRunner.Snapshot?) {
 @Composable
 fun rememberChargeStartStop(pause: Boolean): ChargeStartStopRunner.Snapshot? {
     var snap by remember { mutableStateOf<ChargeStartStopRunner.Snapshot?>(null) }
-    LaunchedEffect(pause) {
-        if (pause) return@LaunchedEffect
-        while (true) {
+    WhileShown(pause) {
+        while (!pause) {
             snap = withContext(Dispatchers.IO) { runCatching { ChargeStartStopRunner.snapshot() }.getOrNull() }
-            delay(2_000)
+            delay(bridgeWait(2_000))
         }
     }
     return snap

@@ -46,4 +46,15 @@ class SettingsPerfTest {
             SettingsWarmUp.names(listOf("nova.xml", "back_button.xml", "nova.xml.bak", "bb_prefs.xml", "notes.txt", ".xml", "x.bak.xml")))
         assertEquals(emptyList<String>(), SettingsWarmUp.names(emptyList()))
     }
+
+    @Test fun aDragWritesTheNewestValueLast() {
+        val queue = ArrayDeque<Runnable>(); val written = ArrayList<Int>()
+        val w = LatestWriter<Int>({ queue.addLast(it) }, pause = {}) { written.add(it) }
+        w.set(1); w.set(2); w.set(3)
+        assertEquals(1, queue.size)                          // one write waits, with the newest value
+        queue.removeFirst().run()
+        assertEquals(listOf(3), written)
+        w.set(4); queue.removeFirst().run()
+        assertEquals(listOf(3, 4), written)
+    }
 }

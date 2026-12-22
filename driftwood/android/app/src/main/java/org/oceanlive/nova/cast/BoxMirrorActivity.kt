@@ -62,11 +62,12 @@ class BoxMirrorActivity : Activity() {
         setContentView(root)
         surface.setOnTouchListener { _, e -> touch(e); true }
 
-        val tcp = intent.getStringExtra("host")
-        val device: UsbDevice? = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+        val sent: UsbDevice? = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
             else @Suppress("DEPRECATION") intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+        // any app may open this screen (Android does when a box is plugged in): only a device that really is on the USB port
+        // now is used, never an address or a made-up device from the intent
+        val device = sent?.let { d -> getSystemService(UsbManager::class.java).deviceList[d.deviceName] }?.takeIf { AdbClient.adbInterface(it) != null }
         when {
-            tcp != null -> start { AdbClient.tcp(this, tcp, 5555, ::askOnBox) }
             device != null -> withPermission(device) { start { AdbClient.usb(this, device, ::askOnBox) } }
             else -> findDevice()?.let { d -> withPermission(d) { start { AdbClient.usb(this, d, ::askOnBox) } } }
                 ?: say("Plug the AI box into the car's USB port, with USB debugging on\n(box: Settings → Developer options → USB debugging).")
@@ -184,13 +185,13 @@ class BoxMirrorActivity : Activity() {
         super.onDestroy()
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onStart() {
+        super.onStart()
         parkOnly.start()
     }
 
-    override fun onPause() {
+    override fun onStop() {
         parkOnly.stop()
-        super.onPause()
+        super.onStop()
     }
 }

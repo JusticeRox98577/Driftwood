@@ -43,6 +43,19 @@ class Throttle(private val intervalMs: Long) {
 }
 
 /**
+ * Writes a slider's values on [exec], one after the other: while one is being written (and [pause] after it) only the
+ * newest waits, so a drag never queues up old values, and the last one always gets written.
+ */
+internal class LatestWriter<T : Any>(private val exec: java.util.concurrent.Executor, private val pause: () -> Unit, private val write: (T) -> Unit) {
+    private val next = java.util.concurrent.atomic.AtomicReference<T?>()
+
+    fun set(v: T) {
+        if (next.getAndSet(v) != null) return            // one is queued already: it takes this value
+        exec.execute { next.getAndSet(null)?.let { runCatching { write(it) }; pause() } }
+    }
+}
+
+/**
  * The dock height slider (Settings, Dock position; Onboarding): the dock still moves as it's dragged, but at most
  * every [DOCK_PREVIEW_MS] (each move relays out the whole app), and the "nova" prefs are written once, when the
  * drag ends, instead of on every move.

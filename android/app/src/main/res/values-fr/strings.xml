@@ -717,6 +717,7 @@
     <string name="nova_code">Code affiché dans la voiture</string>
     <string name="nova_pair">Associer ce téléphone</string>
     <string name="nova_waiting">En attente d’approbation dans la voiture…</string>
+    <string name="nova_key_check">N’approuvez dans la voiture que si son écran affiche les mêmes caractères : %1$s</string>
     <string name="nova_refused">L’association a été refusée dans la voiture.</string>
     <string name="nova_expired">Ce code a expiré. Recommencez sur l’écran de la voiture.</string>
     <string name="nova_controls">Commandes</string>

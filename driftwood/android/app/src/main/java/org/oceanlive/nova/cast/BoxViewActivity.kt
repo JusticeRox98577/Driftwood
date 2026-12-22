@@ -177,13 +177,13 @@ class BoxViewActivity : Activity() {
         super.onDestroy()
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onStart() {
+        super.onStart()
         parkOnly.start()
     }
 
-    override fun onPause() {
+    override fun onStop() {
         parkOnly.stop()
-        super.onPause()
+        super.onStop()
     }
 }

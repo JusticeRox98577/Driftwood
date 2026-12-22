@@ -14,8 +14,6 @@ import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.math.BigInteger
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.KeyFactory
@@ -225,18 +223,6 @@ class AdbClient private constructor(private val io: Transport) : Closeable {
                 if (e.type == UsbConstants.USB_ENDPOINT_XFER_BULK) { if (e.direction == UsbConstants.USB_DIR_IN) inEp = e else outEp = e }
             }
             val t = UsbTransport(conn, itf, inEp ?: error("no USB input"), outEp ?: error("no USB output"))
-            return AdbClient(t).also { it.handshake(AdbKey.get(context), onAsk); it.pump() }
-        }
-
-        /** Connects over the network (a box with "adb over Wi-Fi" on port 5555). */
-        fun tcp(context: Context, host: String, port: Int = 5555, onAsk: () -> Unit): AdbClient {
-            val s = Socket().apply { tcpNoDelay = true; connect(InetSocketAddress(host, port), 8000) }
-            val inp = s.getInputStream(); val out = s.getOutputStream()
-            val t = object : Transport {
-                override fun write(b: ByteArray) { out.write(b); out.flush() }
-                override fun read(b: ByteArray, len: Int) { var g = 0; while (g < len) { val n = inp.read(b, g, len - g); if (n < 0) error("closed"); g += n } }
-                override fun close() = s.close()
-            }
             return AdbClient(t).also { it.handshake(AdbKey.get(context), onAsk); it.pump() }
         }
     }

@@ -159,7 +159,8 @@ fun ProfileSettings() {
         Text("Each driver's look and dock, floating buttons, map day/night, units, places, route planner settings and media " +
             "source. Voice and copilot settings stay with the car. A profile linked to an Ocean Live account is saved there " +
             "and follows the driver to another Ocean with Driftwood; others stay on this car.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-        s.profiles.forEach { p -> ProfileRow(p, p.id == s.active, s.profiles.size > 1, parked, s.problems[p.id]) }
+        // by driver, not by place in the list: an open row or an armed Delete never moves to the next driver
+        s.profiles.forEach { p -> androidx.compose.runtime.key(p.id) { ProfileRow(p, p.id == s.active, s.profiles.size > 1, parked, s.problems[p.id]) } }
         if (parked) {
             var adding by remember { mutableStateOf(false) }
             var name by remember { mutableStateOf("") }
@@ -237,7 +238,8 @@ private fun ProfileRow(p: Profile, current: Boolean, canDelete: Boolean, parked:
         }
         if (canDelete) {
             var sure by remember { mutableStateOf(false) }
-            OutlinedButton(onClick = { if (sure) Profiles.delete(context, p.id) else sure = true }, modifier = Modifier.padding(top = 10.dp)) {
+            androidx.compose.runtime.LaunchedEffect(sure) { if (sure) { kotlinx.coroutines.delay(5_000); sure = false } }
+            OutlinedButton(onClick = { if (sure) { sure = false; Profiles.delete(context, p.id) } else sure = true }, modifier = Modifier.padding(top = 10.dp)) {
                 Text(if (sure) "Tap again to delete ${p.name}" + if (p.linked) " (stays on the account)" else "" else "Delete")
             }
         }

@@ -698,6 +698,7 @@
     <string name="nova_code">Code van het scherm in de auto</string>
     <string name="nova_pair">Deze telefoon koppelen</string>
     <string name="nova_waiting">Wachten op goedkeuring in de auto…</string>
+    <string name="nova_key_check">Keur het in de auto alleen goed als het scherm daar dezelfde tekens toont: %1$s</string>
     <string name="nova_refused">Koppelen is in de auto geweigerd.</string>
     <string name="nova_expired">Die code is verlopen. Begin opnieuw op het autoscherm.</string>
     <string name="nova_controls">Bediening</string>

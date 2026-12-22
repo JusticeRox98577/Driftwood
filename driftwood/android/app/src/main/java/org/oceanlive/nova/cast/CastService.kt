@@ -38,6 +38,8 @@ class CastService : Service() {
     private var codec: MediaCodec? = null
     private var server: ServerSocket? = null
     @Volatile private var client: DataOutputStream? = null
+    /** Where the one being shown is connected from: another device can't take its place ([mayTakeOver]). */
+    private var clientFrom: String? = null
     @Volatile private var config: ByteArray? = null
     @Volatile private var running = false
     private var size = 0 to 0
@@ -117,7 +119,14 @@ class CastService : Service() {
         val ss = ServerSocket(CastProtocol.PORT).also { server = it }
         while (running) {
             val s = runCatching { ss.accept() }.getOrNull() ?: break
+            val from = s.inetAddress?.hostAddress
+            if (!mayTakeOver(client != null, clientFrom, from)) {
+                runCatching { s.close() }
+                status = "Showing on the car's screen (another device, $from, was refused)"
+                continue
+            }
             runCatching { client?.close() }
+            clientFrom = from
             s.tcpNoDelay = true
             val out = DataOutputStream(s.getOutputStream().buffered(256 * 1024))
             CastProtocol.writeHeader(out, size.first, size.second)
@@ -161,6 +170,8 @@ class CastService : Service() {
         private const val TAG = "NovaLink"
         const val STOP = "org.oceanlive.nova.cast.STOP"
         @Volatile var status = "Off"
+        /** Pure: a new connection from [from] is taken when nobody is being shown, or it is the same screen again. */
+        fun mayTakeOver(showing: Boolean, now: String?, from: String?): Boolean = !showing || (from != null && from == now)
         fun stop(c: Context) = c.startService(Intent(c, CastService::class.java).setAction(STOP))
     }
 }

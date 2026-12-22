@@ -30,4 +30,29 @@ class StoreTest {
         org.junit.Assert.assertNull(Store.pkgOfJob("file:org.videolan.vlc"))
         org.junit.Assert.assertNull(Store.pkgOfJob("store:"))
     }
+
+    @Test fun readsTheFilesHash() {
+        val a = Store.parse("""{"built":1,"apps":[{"p":"a.b","n":"A","s":"","c":[],"v":"1","vc":1,"z":1,"u":"https://x.org/a.apk","t":1,"h":"${"ab".repeat(32)}"},
+            {"p":"a.c","n":"B","s":"","c":[],"v":"1","vc":1,"z":1,"u":"https://x.org/b.apk","t":1}]}""").apps
+        assertEquals("ab".repeat(32), a[0].sha256)
+        org.junit.Assert.assertNull(a[1].sha256)
+    }
+
+    @Test fun oneRowPerAppTheNewest() {
+        val rows = listOf("a" to 3L, "b" to 1L, "a" to 5L)
+        assertEquals(listOf("a" to 5L, "b" to 1L), Store.newest(rows, { it.first }, { it.second }))
+    }
+
+    @Test fun aCatalogCutShortIsFetchedAgain() {
+        val f = java.io.File.createTempFile("catalog", ".json")
+        try {
+            f.writeText(json.take(120))                                       // written half, then the car went off
+            var asked = 0
+            assertEquals(3, Store.load(f, refresh = false, now = f.lastModified()) { asked++; it.writeText(json) }.apps.size)
+            assertEquals(1, asked)
+            // whole and fresh: no download; offline with an old copy: the old copy
+            assertEquals(3, Store.load(f, refresh = false, now = f.lastModified()) { error("not needed") }.apps.size)
+            assertEquals(3, Store.load(f, refresh = true, now = f.lastModified()) { throw java.io.IOException("offline") }.apps.size)
+        } finally { f.delete() }
+    }
 }

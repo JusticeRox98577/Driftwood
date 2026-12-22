@@ -19,6 +19,7 @@ import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -80,6 +81,11 @@ class PrimeVideoActivity : Activity() {
     /** The cover on screen is the "couldn't reach" one (cleared by the next good page load). */
     private var errorCover = false
     private var resumed = false
+    /** The "play it in Firefox?" question is open: it comes back after the Park cover went over it. */
+    private var offerOpen = false
+    /** The page's process ended (out of memory, a crash): the view can't be used any more. */
+    private var dead = false
+    private val alive get() = ::web.isInitialized && !dead
 
     private val audio by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     private var focus: AudioFocusRequest? = null
@@ -92,7 +98,12 @@ class PrimeVideoActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
         immersive()
         WebView.setWebContentsDebuggingEnabled(false)
-        web = WebView(this).apply {
+        // no WebView on the car, or it is being replaced right now: making one throws
+        web = runCatching { WebView(this) }.getOrElse {
+            toast("This screen has no web engine to play Prime Video with")
+            finish(); return
+        }
+        web.apply {
             setBackgroundColor(Color.BLACK)
             isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -147,10 +158,15 @@ class PrimeVideoActivity : Activity() {
 
         gate = PrimeVideo.startGate(org.oceanlive.nova.Hub.state.value.vehicle)
         applyGate()
-        if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) web.loadUrl(PrimeVideo.HOME)
+        web.loadUrl(savedInstanceState?.getString(PAGE)?.takeIf { PrimeVideo.navigation(it) == PrimeVideo.Nav.LOAD } ?: PrimeVideo.HOME)
     }
 
-    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }
+    // only the page's address: the WebView's own saved state holds its whole history and can be too big for Android to
+    // keep (a crash when the screen goes away)
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        if (alive) web.url?.takeIf { it.length < 2_000 }?.let { out.putString(PAGE, it) }
+    }
 
     private fun immersive() {
         @Suppress("DEPRECATION")
@@ -163,9 +179,10 @@ class PrimeVideoActivity : Activity() {
 
     // ---- Park ----
 
-    /** Reads the gear every half second while the player is open (PrimeVideo.gate). */
+    /** Reads the gear every half second while the player is on screen, also under a window over it (PrimeVideo.gate). */
     private val watchGear = object : Runnable {
         override fun run() {
+            if (!alive) return
             val v = org.oceanlive.nova.Hub.state.value.vehicle
             val next = PrimeVideo.gate(gate, v?.gear, v?.speedCentiKmh, android.os.SystemClock.elapsedRealtime())
             val changed = next.showing != gate.showing
@@ -181,6 +198,7 @@ class PrimeVideoActivity : Activity() {
             if (resumed) web.onResume()
             web.visibility = View.VISIBLE
             if (failed) showErrorCover()
+            else if (offerOpen) offerFirefox()
             else hideCover()
         } else {
             pauseMedia()
@@ -218,6 +236,19 @@ class PrimeVideoActivity : Activity() {
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+            // a form that posts to another site never asks shouldOverrideUrlLoading: the same check here
+            if (!url.isNullOrEmpty() && url != "about:blank" && PrimeVideo.navigation(url) != PrimeVideo.Nav.LOAD) {
+                view.stopLoading()
+                when (PrimeVideo.navigation(url)) {
+                    PrimeVideo.Nav.UPGRADE -> view.loadUrl(PrimeVideo.https(url))
+                    PrimeVideo.Nav.ELSEWHERE -> {
+                        if (!PrimeLaunch.openElsewhere(this@PrimeVideoActivity, url)) toast("Prime Video opens only Amazon's own pages")
+                        view.loadUrl(PrimeVideo.HOME)
+                    }
+                    else -> view.loadUrl(PrimeVideo.HOME)
+                }
+                return
+            }
             scriptErrors = 0
             failed = false                                    // a new page: an earlier failure no longer stands
             progress.visibility = View.VISIBLE
@@ -227,7 +258,7 @@ class PrimeVideoActivity : Activity() {
             progress.visibility = View.GONE
             if (!failed && errorCover) hideCover()            // loaded fine (Back, a link): the error card goes
             if (!started) { started = true; splash.animate().alpha(0f).setDuration(250).withEndAction { splash.visibility = View.GONE } }
-            CookieManager.getInstance().flush()
+            flushCookies()
             // a few seconds on, ask what the page shows: "browser not supported", or a blank page whose scripts failed
             if (!offered && PrimeLaunch.engine(this@PrimeVideoActivity) == PrimeVideo.Engine.DRIFTWOOD) main.postDelayed(checkPage, 4_000)
         }
@@ -239,10 +270,25 @@ class PrimeVideoActivity : Activity() {
             splash.visibility = View.GONE
             if (gate.showing) applyGate()
         }
+
+        // without this Android ends all of Driftwood, the car's home screen, with the page's process
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (dead) return true
+            hideFullScreen()
+            dead = true
+            main.removeCallbacksAndMessages(null)
+            playing = false; pausedForFocus = false; dropFocus()
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            root.removeView(view)
+            view.destroy()
+            toast("Prime Video stopped. Open it again.")
+            finish()
+            return true
+        }
     }
 
     private val checkPage = Runnable {
-        if (isFinishing || offered) return@Runnable
+        if (isFinishing || offered || !alive) return@Runnable
         web.evaluateJavascript(JS_TEXT) { raw ->
             val text = runCatching { org.json.JSONArray("[$raw]").optString(0, "") }.getOrDefault("")
             if (PrimeVideo.classify(text, scriptErrors) != PrimeVideo.Page.OK && gate.showing) offerFirefox()
@@ -251,7 +297,7 @@ class PrimeVideoActivity : Activity() {
 
     /** Amazon says this browser isn't supported (or its page didn't run): offer the other engine, once. */
     private fun offerFirefox() {
-        offered = true
+        offered = true; offerOpen = true
         val fx = PrimeLaunch.firefox(this)
         showCover("Prime Video doesn't run in this car's built-in browser (Chromium ${PrimeLaunch.webViewMajor() ?: "?"}).\n\n" +
             if (fx != null) "Play it in Firefox instead? You can switch back on the Watch tab." else "Install Firefox from Driftwood's Store to play it there.",
@@ -261,7 +307,7 @@ class PrimeVideoActivity : Activity() {
                     PrimeLaunch.openFirefox(this, it)?.let(::toast)
                     finish()
                 } },
-                "Keep this" to { hideCover() },
+                "Keep this" to { offerOpen = false; hideCover() },
             ).toTypedArray())
     }
 
@@ -313,7 +359,9 @@ class PrimeVideoActivity : Activity() {
     /** Every 2 s: whether a video plays, for the screen and audio focus (no script interface exposed to the site). */
     private val watchPlaying = object : Runnable {
         override fun run() {
+            if (!alive) return
             web.evaluateJavascript(JS_PLAYING) { r ->
+                if (!resumed || !alive) return@evaluateJavascript     // the answer came after the player left the screen
                 val on = r?.trim() == "1"
                 if (on && !gate.showing) pauseMedia()         // started behind the Park cover: stop it again
                 setPlaying(on && gate.showing)
@@ -329,7 +377,12 @@ class PrimeVideoActivity : Activity() {
         if (now) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             pausedForFocus = false
-            takeFocus()
+            // refused (a call): the film waits rather than talking over it
+            if (!takeFocus()) {
+                pauseMedia()
+                playing = false
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             if (!pausedForFocus) dropFocus()                  // still waiting to resume after a short loss
@@ -338,19 +391,20 @@ class PrimeVideoActivity : Activity() {
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
-            AudioManager.AUDIOFOCUS_LOSS -> { pausedForFocus = false; pauseMedia(); dropFocus() }
+            AudioManager.AUDIOFOCUS_LOSS -> { pausedForFocus = false; pauseMedia(); setPlaying(false); dropFocus() }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> { if (playing) { pausedForFocus = true; pauseMedia() } }
             AudioManager.AUDIOFOCUS_GAIN -> if (pausedForFocus) {
                 pausedForFocus = false
-                if (gate.showing) web.evaluateJavascript(JS_RESUME, null)
+                if (gate.showing && alive) web.evaluateJavascript(JS_RESUME, null)
                 else dropFocus()                              // not resuming (left Park meanwhile): give the car its audio back
             }
             // LOSS_TRANSIENT_CAN_DUCK: Android lowers the film by itself (willPauseWhenDucked false)
         }
     }
 
-    private fun takeFocus() {
-        if (focus != null) return
+    /** Whether the player has the car's audio (asked for if it didn't). */
+    private fun takeFocus(): Boolean {
+        if (focus != null) return true
         val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
@@ -358,11 +412,12 @@ class PrimeVideoActivity : Activity() {
             .setOnAudioFocusChangeListener(focusListener, main)
             .build()
         if (audio.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) focus = req
+        return focus != null
     }
 
     private fun dropFocus() { focus?.let { audio.abandonAudioFocusRequest(it) }; focus = null }
 
-    private fun pauseMedia() { if (::web.isInitialized) web.evaluateJavascript(JS_PAUSE, null) }
+    private fun pauseMedia() { if (alive) web.evaluateJavascript(JS_PAUSE, null) }
 
     // ---- covers ----
 
@@ -388,34 +443,40 @@ class PrimeVideoActivity : Activity() {
 
     // ---- lifecycle ----
 
+    override fun onStart() {
+        super.onStart()
+        if (alive) main.post(watchGear)
+    }
+
     override fun onResume() {
         super.onResume()
         resumed = true
+        if (!alive) return
         if (gate.showing) web.onResume()
         immersive()
-        main.post(watchGear); main.postDelayed(watchPlaying, 2_000)
+        main.postDelayed(watchPlaying, 2_000)
     }
 
     override fun onPause() {
         resumed = false
-        main.removeCallbacks(watchGear); main.removeCallbacks(watchPlaying)
-        CookieManager.getInstance().flush()
+        main.removeCallbacks(watchPlaying)
+        if (alive) flushCookies()
         super.onPause()
     }
 
     override fun onStop() {
         // covered (the car's driving lock, Fisker's screen, another app) or closed: the film stops with the picture.
         // Not WebView.pauseTimers(): that would freeze every WebView in Driftwood's process.
+        main.removeCallbacks(watchGear)
         pauseMedia(); pausedForFocus = false; setPlaying(false); dropFocus()
-        web.onPause()
+        if (alive) web.onPause()
         super.onStop()
     }
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         dropFocus()
-        (web.parent as? ViewGroup)?.removeView(web)
-        web.destroy()
+        if (alive) { (web.parent as? ViewGroup)?.removeView(web); web.destroy() }
         super.onDestroy()
     }
 
@@ -423,14 +484,19 @@ class PrimeVideoActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         when {
+            !alive -> super.onBackPressed()
             fullView != null -> hideFullScreen()
-            cover.visibility == View.VISIBLE && gate.showing && !failed -> hideCover()
+            cover.visibility == View.VISIBLE && gate.showing && !failed -> { offerOpen = false; hideCover() }
             web.canGoBack() && gate.showing -> web.goBack()
             else -> super.onBackPressed()
         }
     }
 
     companion object {
+        private const val PAGE = "page"
+        private val cookies by lazy { java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "prime-cookies").apply { isDaemon = true } } }
+        /** Writes the sign-in to disk now, off the main thread (it waits for the disk). */
+        private fun flushCookies() = cookies.execute { runCatching { CookieManager.getInstance().flush() } }
         private const val ACCENT = 0xFF3AA8FF.toInt()
         // plain ES5: this WebView is Chromium 61
         private const val JS_PAUSE = "(function(){var a=document.querySelectorAll('video,audio');for(var i=0;i<a.length;i++){try{a[i].pause()}catch(e){}}})()"

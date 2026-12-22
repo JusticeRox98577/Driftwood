@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +36,7 @@ fun SteeringWheelCard() {
     if (LocalInspectionMode.current) return
     var snap by remember { mutableStateOf<SteeringAdjustRunner.Snapshot?>(null) }
     val session by SteeringAdjustRunner.session.collectAsState()
-    LaunchedEffect(Unit) {
+    WhileShown {
         while (true) {
             snap = withContext(Dispatchers.IO) { runCatching { SteeringAdjustRunner.snapshot() }.getOrNull() }
             // no bridge: ask again rarely (VhalBridge caches its own answer); with it: the gear only, from memory

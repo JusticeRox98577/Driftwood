@@ -103,11 +103,16 @@ fun FiskerLauncherSettings() {
                 confirming = null
                 busy = true; msg = ""
                 scope.launch {
-                    val o = withContext(Dispatchers.IO) { FiskerLauncher.run(c) }
-                    msg = FiskerLauncher.message(o)
                     // Fisker's launcher hidden: its climate bar goes with it, so Driftwood's comes back now if Fisker's
                     // was chosen (icc/ClimateBar.kt). Brought back, Fisker's bar returns after the screen's restart.
-                    if (o == FiskerLauncher.Outcome.Done(FiskerLauncher.Command.REMOVE)) org.oceanlive.nova.icc.ClimateOverlay.refreshLauncher(context)
+                    // Together and to the end, also when this page is left before the car answers.
+                    val app = context.applicationContext
+                    val o = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                        FiskerLauncher.run(c).also {
+                            if (it == FiskerLauncher.Outcome.Done(FiskerLauncher.Command.REMOVE)) org.oceanlive.nova.icc.ClimateOverlay.refreshLauncher(app)
+                        }
+                    }
+                    msg = FiskerLauncher.message(o)
                     refresh()
                     busy = false
                 }

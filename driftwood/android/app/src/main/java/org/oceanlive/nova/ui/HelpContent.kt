@@ -18,7 +18,12 @@ import org.json.JSONObject
 data class HelpAction(val id: String, val label: String)
 
 /** One topic: a title, its lines ("• " bullets and "1. " steps are kept as written) and its buttons. */
-data class HelpEntry(val id: String, val title: String, val lines: List<String>, val actions: List<HelpAction>)
+data class HelpEntry(val id: String, val title: String, val lines: List<String>, val actions: List<HelpAction>) {
+    // the words to search, split once (the guide is searched as the owner types)
+    internal val titleTokens: Set<String> by lazy { HelpContent.tokens(title) }
+    internal val lineTokens: List<Set<String>> by lazy { lines.map { HelpContent.tokens(it) } }
+    internal val normal: List<String> by lazy { (listOf(title) + lines).map { HelpContent.normalize(it) } }
+}
 
 data class HelpSection(val id: String, val title: String, val entries: List<HelpEntry>)
 
@@ -98,12 +103,15 @@ object HelpContent {
 
     /** Pure: [s] in lower case with only letters and digits, words split by single spaces ("Wi-Fi" -> "wi fi"). */
     fun normalize(s: String): String =
-        s.lowercase().replace('’', '\'').replace("'", "").replace(Regex("[^a-z0-9]+"), " ").trim()
+        s.lowercase().replace('’', '\'').replace("'", "").replace(NOT_WORD, " ").trim()
+
+    private val NOT_WORD = Regex("[^a-z0-9]+")
+    private val NOT_WORD_OR_HYPHEN = Regex("[^a-z0-9-]+")
 
     /** Pure: the words of [s] to match on: each word, plus hyphenated or split words joined ("wi-fi" also gives "wifi"). */
     internal fun tokens(s: String): Set<String> {
         val out = HashSet<String>()
-        for (raw in s.lowercase().replace('’', '\'').replace("'", "").split(Regex("[^a-z0-9-]+"))) {
+        for (raw in s.lowercase().replace('’', '\'').replace("'", "").split(NOT_WORD_OR_HYPHEN)) {
             if (raw.isBlank()) continue
             val parts = raw.split('-').filter { it.isNotEmpty() }
             out += parts
@@ -133,19 +141,17 @@ object HelpContent {
         doc.sections.forEachIndexed { si, s ->
             val secTokens = tokens(s.title)
             s.entries.forEachIndexed { ei, e ->
-                val titleTokens = tokens(e.title)
-                val bodyTokens = HashSet<String>().apply { e.lines.forEach { addAll(tokens(it)) } }
                 var score = 0
                 for (w in words) {
                     score += when {
-                        matches(w, titleTokens) -> 6
+                        matches(w, e.titleTokens) -> 6
                         matches(w, secTokens) -> 3
-                        matches(w, bodyTokens) -> 1
+                        e.lineTokens.any { matches(w, it) } -> 1
                         else -> { score = -1; break }
                     }
                 }
                 if (score < 0) return@forEachIndexed
-                if (words.size > 1 && (normalize(e.title).contains(phrase) || e.lines.any { normalize(it).contains(phrase) })) score += 4
+                if (words.size > 1 && e.normal.any { it.contains(phrase) }) score += 4
                 hits += HelpHit(si, ei, s.title, e.title, snippet(e, words), score)
             }
         }
@@ -157,7 +163,7 @@ object HelpContent {
 
     /** Pure: the first line of [e] holding a query word, cut to about [max] characters around it. */
     internal fun snippet(e: HelpEntry, words: List<String>, max: Int = 140): String {
-        val line = e.lines.firstOrNull { l -> val t = tokens(l); words.any { matches(it, t) } } ?: e.lines.first()
+        val line = e.lines.getOrNull(e.lineTokens.indexOfFirst { t -> words.any { matches(it, t) } }) ?: e.lines.first()
         if (line.length <= max) return line
         val low = line.lowercase()
         val at = words.map { w -> low.indexOf(w) }.filter { it >= 0 }.minOrNull() ?: 0
@@ -228,6 +234,7 @@ object SettingsSections {
     val ICC_ONLY = setOf("Wi-Fi", "Dock position", "ABRP live data", "Driftwood while driving", "Start with the car",
         "Car buttons", "Fisker's launcher", "Automatic heated seats", "Charging", "Tires",
         "Close apps in the background")
+    const val DRIVER_DISPLAY = "Driver display"
     /** Only without Nova hardware (an AI box or the head unit). */
     val NO_HARDWARE_ONLY = setOf("Driving side", "Motion effects", "Car data")
     /** Only when this Nova has the tab they set up. */
@@ -235,15 +242,17 @@ object SettingsSections {
     /** "do:" buttons that About shows only on the head unit (the tour, the drive check). */
     val ICC_ONLY_DO = setOf("tour", "drive_check")
 
-    fun shown(title: String, hardware: Boolean, icc: Boolean, platformTabs: Collection<Tab>): Boolean = when {
+    /** [cluster]: a second display is there, or the demo car runs (without Nova hardware or an ICC, "Driver display" needs one). */
+    fun shown(title: String, hardware: Boolean, icc: Boolean, platformTabs: Collection<Tab>, cluster: Boolean = false): Boolean = when {
+        title == DRIVER_DISPLAY -> hardware || icc || cluster
         title in ICC_ONLY -> icc
         title in NO_HARDWARE_ONLY -> !hardware
         else -> WITH_TAB[title]?.let { it in platformTabs } ?: true
     }
 
     /** Whether Help may show a button for [target] here. */
-    fun available(target: HelpTarget, hardware: Boolean, icc: Boolean, platformTabs: Collection<Tab>): Boolean = when (target) {
-        is HelpTarget.Settings -> shown(target.group, hardware, icc, platformTabs)
+    fun available(target: HelpTarget, hardware: Boolean, icc: Boolean, platformTabs: Collection<Tab>, cluster: Boolean = false): Boolean = when (target) {
+        is HelpTarget.Settings -> shown(target.group, hardware, icc, platformTabs, cluster)
         is HelpTarget.Do -> target.what !in ICC_ONLY_DO || icc
         is HelpTarget.OpenTab -> true          // tabs are checked against the dock's own list
     }

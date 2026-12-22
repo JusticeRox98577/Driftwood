@@ -88,6 +88,11 @@ class NovaTest {
         assertTrue(s.commands.isEmpty())
     }
 
+    @Test fun keyCheckIsTheCarScreens() {
+        // the same vector as the car screen's test (PhoneKeyTest): both must show the same characters
+        assertEquals("630D CD29 66C4", NovaCommands.keyCheck(ByteArray(32) { it.toByte() }))
+    }
+
     @Test fun codesAreCleanedLikeTheServer() {
         // the server keeps only A-Z and 0-9 after upper-casing; the phone must send and poll the same code
         assertEquals("ABCDEFGH", NovaPhone.cleanCode(" abcd-efgh "))

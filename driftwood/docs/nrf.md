@@ -104,8 +104,9 @@ gets near that.
 
 ## Remote commands
 
-1. **Pairing** happens in the car: the Nova screen sends the phone's public key to the nRF9151 over the
-   compute module's UART. It never arrives over the network. Up to 4 phones. On the server, only the
+1. **Pairing** happens in the car: the phone's public key reaches the Nova screen through the server, the owner
+   checks that the car and the phone show the same 12 characters (the start of the key's SHA-256) and approves,
+   and the screen sends the key to the nRF9151 over the compute module's UART. Up to 4 phones. On the server, only the
    screen that started a pairing can see who is asking and record the answer: `pair/start` gives it a
    secret (never shown) that `pair/poll` and `pair/finish` need. A phone sending the same request again
    (for example after losing track of it) just gets the answer again; another phone can't take a used code.

@@ -32,6 +32,10 @@ object DockTabs {
     fun hideable(tabs: List<Tab>): List<Tab> = tabs.filter { it !in ALWAYS }
 
     private var flow: MutableStateFlow<Set<String>>? = null
+
+    /** Pure: the first of [wanted] this dock shows (the owner may have hidden some), or null. */
+    fun firstShown(tabs: Collection<Tab>, vararg wanted: Tab): Tab? = wanted.firstOrNull { it in tabs }
+
     private fun prefs(context: Context) = context.getSharedPreferences("nova", Context.MODE_PRIVATE)
 
     /** The hidden tab names, applied live. */
@@ -57,4 +61,14 @@ object DockTabs {
         prefs(context).edit().putStringSet(KEY, HashSet(hidden)).apply()
         (flow(context) as MutableStateFlow).value = hidden
     }
+}
+
+/** Developer options (Settings), live: the dock's shortcuts and the tools they switch follow it at once. */
+object DevMode {
+    private const val KEY = "devMode"
+    private var flow: MutableStateFlow<Boolean>? = null
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("nova", Context.MODE_PRIVATE)
+    fun flow(c: Context): StateFlow<Boolean> = flow ?: MutableStateFlow(on(c)).also { flow = it }
+    fun on(c: Context): Boolean = runCatching { prefs(c).getBoolean(KEY, false) }.getOrDefault(false)
+    fun set(c: Context, on: Boolean) { prefs(c).edit().putBoolean(KEY, on).apply(); (flow(c) as MutableStateFlow).value = on }
 }

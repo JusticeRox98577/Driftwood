@@ -2,9 +2,14 @@
 <!-- Android backup (adb backup, Android 11 and older rules; data_extraction_rules.xml for Android 12 and newer):
      everything as before, except secrets: the Open Charge Map key (charge/Chargers.kt), the copilot's Ocean Live
      session token (copilot/CopilotClient.kt) and the driver profiles, which hold a linked profile's session token
-     (profile/ProfileStore.kt). -->
+     (profile/ProfileStore.kt); the car's own ID, the ABRP codes and the remote-access switches (SecretPrefs.kt), the
+     computers that may reach this car's ADB (icc/ReverseAuto.kt); and the web pages' data, which holds the Amazon
+     sign-in of Prime Video (ui/PrimeVideoActivity.kt). -->
 <full-backup-content>
     <exclude domain="sharedpref" path="chargers.xml" />
     <exclude domain="sharedpref" path="copilot.xml" />
+    <exclude domain="sharedpref" path="secrets.xml" />
+    <exclude domain="sharedpref" path="reverse_bridge.xml" />
+    <exclude domain="root" path="app_webview" />
     <exclude domain="file" path="profiles/" />
 </full-backup-content>

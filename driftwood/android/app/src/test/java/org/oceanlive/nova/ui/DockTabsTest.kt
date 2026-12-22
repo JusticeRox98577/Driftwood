@@ -38,4 +38,10 @@ class DockTabsTest {
         assertFalse(Tab.ROAD in DockTabs.platformTabs(false, org.oceanlive.nova.Platform.NOVA_HW))
         for (p in org.oceanlive.nova.Platform.entries) assertFalse(Tab.ROAD in DockTabs.platformTabs(true, p))
     }
+
+    @Test fun aScreenOpensOnlyWhereItsTabIs() {
+        val tabs = listOf(Tab.HOME, Tab.NAVIGATE, Tab.SETTINGS)
+        assertEquals(Tab.NAVIGATE, DockTabs.firstShown(tabs, Tab.ROUTE, Tab.NAVIGATE))
+        assertEquals(null, DockTabs.firstShown(tabs, Tab.ROUTE, Tab.CHARGE))
+    }
 }

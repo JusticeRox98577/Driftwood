@@ -15,10 +15,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import org.oceanlive.nova.Hub
+import org.oceanlive.nova.car.Driving
+import org.oceanlive.nova.ui.OpenApp
 
 /** One received file as the Send to car screen lists it. */
 data class ReceivedFile(val path: String, val name: String, val size: Long, val at: Long) {
     val apk: Boolean get() = SendNames.isApk(name)
+    val parkOnly: Boolean get() = SendNames.isParkOnly(name)
 }
 
 /** Pure: the list of received files kept in Driftwood's preferences (path and time), newest first, at most [MAX]. */
@@ -68,8 +72,8 @@ object ReceivedFiles {
     private fun save(context: Context, items: List<Pair<String, Long>>) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, ReceivedList.encode(items)).apply()
 
-    /** Reads the list again (files deleted elsewhere drop out). */
-    fun refresh(context: Context) {
+    /** Reads the list again (files deleted elsewhere drop out). Looks at each file: off the main thread. */
+    @Synchronized fun refresh(context: Context) {
         val all = items(context)
         val live = all.filter { File(it.first).isFile }
         if (live.size != all.size) save(context, live)
@@ -109,16 +113,19 @@ object ReceivedFiles {
     fun uri(context: Context, f: ReceivedFile): android.net.Uri =
         androidx.core.content.FileProvider.getUriForFile(context, SendFileProvider.AUTHORITY, File(f.path))
 
-    /** Opens a received file with the app Android picks, when the owner taps Open. False when no app opens it. */
-    fun open(context: Context, f: ReceivedFile): Boolean {
-        if (!known(context, f) || f.apk) return false
+    /**
+     * Opens a received file with the app Android picks, when the owner taps Open. Null when it opened, else the words to
+     * show: photos, films and web pages wait for Park, and so does an app that isn't for driving (OpenApp, car/Driving.kt).
+     */
+    fun open(context: Context, f: ReceivedFile): String? {
+        val failed = "No app on the car opens ${f.name}."
+        if (!known(context, f) || f.apk) return failed
+        if (f.parkOnly && !Driving.parked(Hub.state.value.vehicle)) return "${f.name} opens in Park."
         val ext = f.name.substringAfterLast('.', "").lowercase()
         val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
-        return runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri(context, f), type)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
-            true
-        }.getOrDefault(false)
+        val uri = runCatching { uri(context, f) }.getOrNull() ?: return "Can't read ${f.name}."
+        return OpenApp.view(context, Intent(Intent.ACTION_VIEW).setDataAndType(uri, type)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), failed)
     }
 }
 

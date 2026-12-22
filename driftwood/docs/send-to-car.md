@@ -45,7 +45,8 @@ remembers the file and only retries the delete (it is never saved twice); a file
 downloaded. The link disappears from the screen once its file has arrived or its 30 minutes are up.
 
 Any Driftwood car can ask for slots (its id is 128 random bits made on the car; slots are limited per car and for all cars together); a car can only list,
-download and delete files under its own ID; slot creation is limited to 12 per car per hour.
+download and delete files under its own ID; slot creation is limited to 12 per car per hour. Asking for a new link takes the
+unused one back (`DELETE /api/car/send/slot`), so an old photo of the screen opens nothing.
 
 ## Saving, opening, installing
 

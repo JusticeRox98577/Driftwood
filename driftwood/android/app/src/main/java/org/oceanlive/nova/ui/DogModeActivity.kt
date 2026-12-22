@@ -25,13 +25,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -60,10 +60,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.oceanlive.nova.icc.DogMode
 import org.oceanlive.nova.icc.DogModeLogic
 import kotlin.math.roundToInt
@@ -283,7 +281,8 @@ fun DogClusterCard(st: DogMode.State) {
 @Composable
 fun DogModeEntry(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val left = remember { java.util.concurrent.atomic.AtomicBoolean() }
+    DisposableEffect(Unit) { onDispose { left.set(true) } }
     var confirm by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
     var starting by remember { mutableStateOf(false) }
@@ -305,7 +304,7 @@ fun DogModeEntry(modifier: Modifier = Modifier) {
     }
     if (confirm) {
         var min by remember { mutableIntStateOf(DogMode.batteryMin(context)) }
-        AlertDialog(
+        NovaAlertDialog(
             onDismissRequest = { if (!starting) confirm = false },
             title = { Text("Dog mode") },
             text = {
@@ -324,10 +323,17 @@ fun DogModeEntry(modifier: Modifier = Modifier) {
                 Button(enabled = !starting, onClick = {
                     starting = true
                     DogMode.setBatteryMin(context, min)
-                    scope.launch {
-                        val why = withContext(Dispatchers.IO) { DogMode.start(context) }
-                        starting = false; confirm = false
-                        if (why != null) msg = why else DogModeActivity.open(context)
+                    val app = context.applicationContext
+                    val main = android.os.Handler(android.os.Looper.getMainLooper())
+                    // not in this card's scope: dog mode starts even if the screen is left meanwhile, and then its page
+                    // (or the reason it didn't start) still has to show
+                    kotlin.concurrent.thread(isDaemon = true, name = "dog-mode-start") {
+                        val why = runCatching { DogMode.start(app) }.getOrElse { "Dog mode didn't start: ${it.message}" }
+                        main.post {
+                            starting = false; confirm = false
+                            if (why == null) runCatching { DogModeActivity.open(app) }
+                            else { msg = why; if (left.get()) runCatching { Toast.makeText(app, why, Toast.LENGTH_LONG).show() } }
+                        }
                     }
                 }) { Text("Start") }
             },

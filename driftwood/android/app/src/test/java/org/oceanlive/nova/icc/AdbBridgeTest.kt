@@ -1,7 +1,9 @@
 package org.oceanlive.nova.icc
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdbBridgeTest {
@@ -20,5 +22,13 @@ class AdbBridgeTest {
         assertEquals(2000L, AdbBridge.backoffMs(0))
         assertEquals(4000L, AdbBridge.backoffMs(1))
         assertEquals(60_000L, AdbBridge.backoffMs(9))
+    }
+
+    @Test fun aSwitchOnEndsByItself() {
+        val now = 1_800_000_000_000L
+        assertFalse(AdbBridge.over(now, now + 60_000))
+        assertTrue(AdbBridge.over(now, now))
+        assertTrue(AdbBridge.over(now, 0))                                    // on since before there was an end
+        assertTrue(AdbBridge.over(now - 400L * 86_400_000, now + 60_000))     // the clock was set back a year
     }
 }

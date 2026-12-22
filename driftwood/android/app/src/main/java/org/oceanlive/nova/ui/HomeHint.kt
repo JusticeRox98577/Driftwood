@@ -55,9 +55,9 @@ fun HomeHint(modifier: Modifier = Modifier, icc: Boolean, tourShowing: Boolean) 
         prefs.edit().putBoolean(SEEN, true).apply()
         shownBefore = true
         visible = true
-        delay(30_000)
-        visible = false
     }
+    // its own effect: showing it ends "wanted" at once, which would cancel a wait there
+    LaunchedEffect(visible) { if (visible) { delay(30_000); visible = false } }
     if (!visible) return
     Surface(modifier.widthIn(max = 640.dp).padding(horizontal = 16.dp), shape = RoundedCornerShape(18.dp),
         color = NovaColors.Panel.copy(alpha = 1f), border = BorderStroke(1.dp, NovaColors.Muted), shadowElevation = 6.dp) {

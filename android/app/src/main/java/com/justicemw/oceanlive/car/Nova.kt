@@ -64,6 +64,11 @@ object NovaCommands {
         return ByteArray(64).also { Ed25519.sign(seed, 0, m, 0, m.size, it, 0) }
     }
 
+    /** The key's short check, shown while the car approves it; the car screen shows the same (PhoneKey.check there):
+     *  the first 12 hex digits of the public key's SHA-256. */
+    fun keyCheck(publicKey: ByteArray): String =
+        hex(java.security.MessageDigest.getInstance("SHA-256").digest(publicKey).copyOf(6)).uppercase().chunked(4).joinToString(" ")
+
     fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
     fun unhex(s: String) = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 }
@@ -170,6 +175,9 @@ class NovaPhone(private val context: Context) {
             .put("phonePub", NovaCommands.hex(NovaCommands.publicKey(seed()))).put("phoneName", name))
         prefs.edit().putString("pendingCode", clean).apply()
     }
+
+    /** This phone's key check (NovaCommands.keyCheck), to compare with the car screen. Blocking (the Keystore). */
+    fun keyCheck(): String = NovaCommands.keyCheck(NovaCommands.publicKey(seed()))
 
     /** "waiting", "requested", "paired", "refused", "expired" or "none"; on "paired" the car and slot are kept. */
     fun pairingStatus(): String {

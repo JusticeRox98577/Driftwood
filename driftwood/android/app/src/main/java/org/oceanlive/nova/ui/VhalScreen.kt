@@ -152,12 +152,12 @@ fun VhalSettings() {
         }
 
         // Live: the rows on screen only, every 2 s; the bridge paces the reads (~20 a second at most).
-        LaunchedEffect(live, rows) {
+        WhileShown(live, rows) {
             while (live) {
                 val visible = list.layoutInfo.visibleItemsInfo.mapNotNull { info -> rows.getOrNull(info.index) }
                     .filter { !VhalCatalog.refused(values[it.name]) }       // commands can't be read: not every 2 s
                 for (p in visible) values[p.name] = withContext(Dispatchers.IO) { VhalBridge.read(p).text() }
-                delay(2000)
+                delay(bridgeWait(2000))
             }
         }
 

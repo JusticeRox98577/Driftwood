@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -105,7 +106,12 @@ fun HelpScreen(onBack: () -> Unit, available: (HelpTarget) -> Boolean = { true }
             }
         }
         val q = if (parked && open < 0) query.trim() else ""
-        val hits = remember(d, q) { if (q.isEmpty()) emptyList() else HelpContent.search(d, q) }
+        // off the main thread, once typing pauses for a moment (null: not searched yet; the last results stay meanwhile)
+        val hits by produceState<List<HelpHit>?>(null, d, q) {
+            if (q.isEmpty()) { value = null; return@produceState }
+            delay(150)
+            value = withContext(Dispatchers.Default) { HelpContent.search(d, q) }
+        }
 
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp), state = list) {
             when {
@@ -119,11 +125,11 @@ fun HelpScreen(onBack: () -> Unit, available: (HelpTarget) -> Boolean = { true }
                     item(key = "end") { Spacer(Modifier.height(24.dp)) }
                 }
                 q.isNotEmpty() -> {
-                    if (hits.isEmpty()) item(key = "none") {
+                    if (hits?.isEmpty() == true) item(key = "none") {
                         Text("Nothing found for \"$q\". Try a shorter word, or pick a topic.", color = NovaColors.Muted,
                             fontSize = BodySize, modifier = Modifier.padding(top = 8.dp))
                     }
-                    itemsIndexed(hits, key = { _, h -> "h:${h.section}:${h.entry}" }) { _, h ->
+                    itemsIndexed(hits.orEmpty(), key = { _, h -> "h:${h.section}:${h.entry}" }) { _, h ->
                         Column(Modifier.fillMaxWidth().padding(top = 10.dp).glass(rounded(22.dp), CardFill)
                             .press { open = h.section; jump = h.entry }.padding(horizontal = 20.dp, vertical = 16.dp)) {
                             Text(h.sectionTitle, color = NovaColors.Cyan, fontSize = NovaType.Body)

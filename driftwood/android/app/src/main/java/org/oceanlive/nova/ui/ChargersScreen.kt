@@ -70,6 +70,8 @@ fun ChargersScreen(modifier: Modifier = Modifier) {
         Chargers.refresh(context)
     }
     val units = ClusterConfig.settings.collectAsState().value.units
+    // the same answer for every charger: asked once for the page, not once a row
+    val canNavigate by androidx.compose.runtime.produceState(false) { value = withContext(Dispatchers.IO) { hasMaps(context) } }
     val st by Chargers.state.collectAsState()
     var dcOnly by rememberSaveable { mutableStateOf(false) }
     // "find a fast charger" by voice sets the filter (voice/VoiceNav.kt); null leaves it as it is
@@ -104,7 +106,7 @@ fun ChargersScreen(modifier: Modifier = Modifier) {
             Empty(if (dcOnly && st.items.isNotEmpty()) "No DC fast chargers nearby. Turn off the filter to see all."
                   else "No public chargers found within ${st.radiusKm.roundToInt()} km.")
         }
-        for (n in list.take(shown)) ChargerRow(n, units, open == n.charger.id) { open = if (open == n.charger.id) null else n.charger.id }
+        for (n in list.take(shown)) ChargerRow(n, units, open == n.charger.id, canNavigate) { open = if (open == n.charger.id) null else n.charger.id }
         if (list.size > shown) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) { Toggle("Show more", false) { shown += PAGE } }
         }
@@ -219,12 +221,10 @@ private fun ChargerMap(items: List<NearCharger>, selected: String?, units: Units
 }
 
 @Composable
-private fun ChargerRow(n: NearCharger, units: Units, expanded: Boolean, onClick: () -> Unit) {
+private fun ChargerRow(n: NearCharger, units: Units, expanded: Boolean, canNavigate: Boolean, onClick: () -> Unit) {
     val c = n.charger
     val context = LocalContext.current
     val toast = LocalToast.current
-    // Navigate only when something on this screen opens a geo: link (the ICC may have no maps app for it).
-    val canNavigate = remember(c.id) { canNavigate(context, c) }
     Column(Modifier.fillMaxWidth().padding(top = 10.dp).press(onClick = onClick).glass(rounded(22.dp), if (expanded) LitFill else CardFill)
         .padding(horizontal = 20.dp, vertical = 14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -250,7 +250,7 @@ private fun ChargerRow(n: NearCharger, units: Units, expanded: Boolean, onClick:
             c.fee?.let { Fact("Fee", if (it) "Paid" else "Free") }
             c.openingHours?.let { Fact("Hours", if (it == "24/7") "Open 24/7" else it) }
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (canNavigate) Toggle("Navigate", true) { if (!navigate(context, c)) toast("Couldn't open the maps app") }
+                if (canNavigate) Toggle("Navigate", true) { openMaps(context, c.lat, c.lon, c.name)?.let(toast) }
                 Toggle("Copy address", false) { if (copy(context, c)) toast("Address copied") }
             }
         }
@@ -295,12 +295,9 @@ private fun Toggle(text: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 private fun Empty(text: String) = Text(text, color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary, modifier = Modifier.padding(vertical = 8.dp))
 
-private fun geoIntent(c: Charger) = Intent(Intent.ACTION_VIEW, Uri.parse(ChargerText.geoUri(c))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-private fun canNavigate(context: Context, c: Charger): Boolean =
-    runCatching { context.packageManager.resolveActivity(geoIntent(c), 0) != null }.getOrDefault(false)
-
-private fun navigate(context: Context, c: Charger): Boolean = runCatching { context.startActivity(geoIntent(c)) }.isSuccess
+/** Whether anything on this screen opens a geo: link (the ICC may have no maps app). Asks Android: off the main thread. */
+private fun hasMaps(context: Context): Boolean =
+    runCatching { context.packageManager.resolveActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0")), 0) != null }.getOrDefault(false)
 
 private fun copy(context: Context, c: Charger): Boolean = runCatching {
     val cm = context.getSystemService(ClipboardManager::class.java) ?: return false

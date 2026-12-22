@@ -11,7 +11,8 @@ import kotlin.concurrent.thread
 /**
  * Album art for sessions that send none (Bluetooth from the phone: the ICC's Android 8.1 can't receive cover
  * art over AVRCP). Looks the song up by artist and title in Apple's public iTunes search (no account, no key)
- * and keeps the last 30 covers in memory. Only the artist and title are sent.
+ * and keeps the last 30 covers in memory. Only the artist and title are sent, and only while Settings, Media,
+ * "Look up cover art online" is on (default on).
  */
 object ArtLookup {
     private val cache = object : LinkedHashMap<String, Bitmap?>(32, .75f, true) {
@@ -19,11 +20,19 @@ object ArtLookup {
     }
     private val asked = HashSet<String>()
 
+    /** Prefs "nova": "Look up cover art online". */
+    const val PREF = "artLookup"
+    @Volatile private var on = true
+    private fun prefs(c: android.content.Context) = c.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE)
+    /** Reads the switch (media/Media.kt start, Settings). */
+    fun load(c: android.content.Context): Boolean = runCatching { prefs(c).getBoolean(PREF, true) }.getOrDefault(true).also { on = it }
+    fun setEnabled(c: android.content.Context, enabled: Boolean) { prefs(c).edit().putBoolean(PREF, enabled).apply(); on = enabled }
+
     fun key(artist: String, title: String) = "${artist.trim().lowercase()}|${title.trim().lowercase()}"
 
     /** The cover if it is known; otherwise starts a lookup and calls [ready] once one is found. */
     @Synchronized fun get(artist: String, title: String, album: String = "", ready: () -> Unit): Bitmap? {
-        if (title.isBlank()) return null
+        if (!on || title.isBlank()) return null
         val k = key(artist, title) + "|" + album.trim().lowercase()
         if (cache.containsKey(k)) return cache[k]
         if (!asked.add(k)) return null

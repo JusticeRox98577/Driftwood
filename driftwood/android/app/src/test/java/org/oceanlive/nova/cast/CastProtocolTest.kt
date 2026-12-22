@@ -1,13 +1,13 @@
 package org.oceanlive.nova.cast
 
-import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
 
 class CastProtocolTest {
     @Test fun headerAndTouchRoundTrip() {
@@ -31,5 +31,12 @@ class CastProtocolTest {
         assertEquals(1280 to 720, CastProtocol.encodeSize(1920, 1080))
         assertEquals(1024 to 600, CastProtocol.encodeSize(1024, 600))
         assertEquals(720 to 1280, CastProtocol.encodeSize(1080, 1920))
+    }
+
+    @Test fun nobodyTakesOverTheScreenThatIsShown() {
+        assertEquals(true, CastService.mayTakeOver(false, null, "192.168.43.5"))
+        assertEquals(true, CastService.mayTakeOver(true, "192.168.43.5", "192.168.43.5"))     // the same screen, back after a drop
+        assertEquals(false, CastService.mayTakeOver(true, "192.168.43.5", "192.168.43.77"))
+        assertEquals(false, CastService.mayTakeOver(true, null, null))
     }
 }

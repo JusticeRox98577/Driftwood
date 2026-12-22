@@ -9,8 +9,9 @@ import kotlin.concurrent.thread
 /**
  * Remote diagnostics, for the owner's own car only (remote.ts on hardware.oceanlive.org). While the owner has it
  * on (Developer options), Nova asks the server every 20 s for a command for this car (the ICC can only connect
- * out), runs it through the car's ADB and sends the output back. The car must be approved on the server, and
- * only the release key can queue commands. Uses the car's library ID.
+ * out), runs it through the car's ADB and sends the output back. The car must be approved on the server, which takes
+ * commands only with the release key; the car itself trusts the server (it has no signature to check). Uses the car's
+ * library ID. Only while Developer options is on.
  */
 object RemoteDiag {
     /** After a command, poll fast for this long. */
@@ -24,9 +25,9 @@ object RemoteDiag {
     @Volatile var status = "Off"; private set
     @Volatile var last = ""; private set
 
-    fun enabled(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE).getBoolean("remoteDiag", false)
+    fun enabled(c: Context) = org.oceanlive.nova.SecretPrefs.of(c).getBoolean("remoteDiag", false)
     fun setEnabled(c: Context, on: Boolean) {
-        c.getSharedPreferences("nova", Context.MODE_PRIVATE).edit().putBoolean("remoteDiag", on).apply()
+        org.oceanlive.nova.SecretPrefs.of(c).edit().putBoolean("remoteDiag", on).apply()
         if (on) start(c) else stop()
     }
 
@@ -51,14 +52,15 @@ object RemoteDiag {
 
     fun start(context: Context) {
         val app = context.applicationContext
-        if (!enabled(app) || running) return
+        if (!enabled(app) || running || !org.oceanlive.nova.ui.DevMode.on(app)) return
         running = true
         val mine = generation.incrementAndGet()
         fun live() = running && generation.get() == mine
         val id = AppLibrary.id(app)
+        val shortId = AppLibrary.short(id)                  // the whole ID opens this car's files: not on screen by itself
         val base = org.oceanlive.nova.BoxApi.BASE
         worker = thread(name = "remote-diag", isDaemon = true) {
-            status = "Waiting for commands (car ID $id)"
+            status = "Waiting for commands (car ID $shortId)"
             var fails = 0
             while (live()) {
                 var failed = false
@@ -89,11 +91,11 @@ object RemoteDiag {
                                 p.outputStream.use { it.write(body) }
                                 if (p.responseCode != 200) runCatching { p.errorStream?.close() }
                             } finally { p.disconnect() }
-                            if (live()) status = "Waiting for commands (car ID $id)"
+                            if (live()) status = "Waiting for commands (car ID $shortId)"
                         }
                         204 -> Unit
                         403 -> { failed = true; runCatching { c.errorStream?.close() }
-                            if (live()) status = "This car isn't approved for remote diagnostics yet (car ID $id)" }
+                            if (live()) status = "This car isn't approved for remote diagnostics yet (car ID $shortId)" }
                         else -> { failed = true; runCatching { c.errorStream?.close() }; if (live()) status = "Server answered ${c.responseCode}" }
                     }
                     } finally { c.disconnect() }

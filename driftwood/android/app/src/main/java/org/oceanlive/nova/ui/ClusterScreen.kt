@@ -116,17 +116,31 @@ fun ClusterApp(preview: Boolean = false, onClose: () -> Unit = {}) {
         }
     }
     val state = demo?.state ?: live
-    val sig = demo?.signals ?: signals
+    // the car's own data has the last charge's rate where the pack's power goes: no power is better than that one
+    val source by org.oceanlive.nova.CarSource.current.collectAsState()
+    val from by org.oceanlive.nova.CarFeed.from.collectAsState()
+    val sig = demo?.signals ?: remember(signals, source, from) {
+        ClusterModel.drivePower(signals, org.oceanlive.nova.car.TripLog.powerIsChargeRate(source, from))
+    }
     val maneuver = if (demo != null) demo?.maneuver else nav
     // the trip meter, twice a second
     var trip by remember { mutableStateOf(Trips.stats()) }
     val latest by rememberUpdatedState(state to sig)
+    // the demo's kilometres and energy never go in the car's trip: a meter of their own; the preview only shows the car's
+    val demoTrip = remember(useDemo) { org.oceanlive.nova.cluster.TripMeter() }
+    val feed by rememberUpdatedState(if (useDemo) demoTrip else null)
     LaunchedEffect(Unit) {
         while (true) {
             val (st, sg) = latest
             val v = ClusterModel.view(st, sg, null)
-            Trips.feed(SystemClock.elapsedRealtime(), v.ready, v.driveKw, st.vehicle?.speedKmh)
-            trip = Trips.stats()
+            val own = feed
+            if (own != null) {
+                if (v.ready) own.add(SystemClock.elapsedRealtime(), v.driveKw, st.vehicle?.speedKmh)
+                trip = org.oceanlive.nova.cluster.TripStats(own.recentWhPerKm, own.tripWhPerKm, own.tripKm)
+            } else {
+                if (!preview) Trips.feed(SystemClock.elapsedRealtime(), v.ready, v.driveKw, st.vehicle?.speedKmh)
+                trip = Trips.stats()
+            }
             delay(500)
         }
     }
@@ -221,7 +235,10 @@ private fun TopRow(view: ClusterView) {
     }
 }
 
-/** A turn signal arrow, blinking at 1.5 Hz while on (solid in the screenshot tests). */
+/**
+ * A turn signal arrow, blinking at 1.5 Hz while on (solid in the screenshot tests). With Motion effects off it still
+ * blinks, plainly on and off: two redraws a blink instead of every frame.
+ */
 @Composable
 private fun TurnSignal(t: Telltale, on: Boolean) {
     val motion = LocalMotion.current
@@ -230,8 +247,18 @@ private fun TurnSignal(t: Telltale, on: Boolean) {
         rememberInfiniteTransition(label = "blink").animateFloat(1f, .12f,
             infiniteRepeatable(tween(330, easing = LinearEasing), RepeatMode.Reverse), label = "blink")
     } else null
+    val lit = remember { mutableStateOf(true) }
+    val still = androidx.compose.ui.platform.LocalInspectionMode.current
+    if (on && !motion && !still) LaunchedEffect(Unit) {
+        lit.value = true
+        while (true) { delay(330); lit.value = !lit.value }
+    }
     Box(Modifier.size(width = 64.dp, height = 44.dp), contentAlignment = Alignment.Center) {
-        if (on) TelltaleIcon(t, 44.dp, if (blink != null) Modifier.graphicsLayer { alpha = blink.value } else Modifier)
+        if (on) TelltaleIcon(t, 44.dp, when {
+            blink != null -> Modifier.graphicsLayer { alpha = blink.value }
+            still -> Modifier
+            else -> Modifier.graphicsLayer { alpha = if (motion || lit.value) 1f else .12f }
+        })
     }
 }
 

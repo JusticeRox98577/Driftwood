@@ -43,6 +43,8 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
     private var clipName = ""
     private var clip: DashcamStore.Open? = null
     private var clipStarted = false
+    /** The loop on the car's storage was deleted since recording moved to the stick. */
+    private var loopCleared = false
     private var size: Pair<Int, Int>? = null
     private var lastStartMs = 0L
     /** Clips written since the dashcam started: never deleted by the loop, even if the clock was wrong. */
@@ -191,6 +193,9 @@ class DashcamRecorder(context: Context, private val store: DashcamStore) {
         if (!clipStarted && enc.samples > 0) {
             clipStarted = true
             DashcamSettings.setStatus("Recording $clipName (${enc.width}x${enc.height})")
+            // recording to the stick works: only now does the old loop on the car's storage go
+            if (store.internal) loopCleared = false
+            else if (!loopCleared) { loopCleared = true; kotlin.concurrent.thread(isDaemon = true, name = "dashcam-clear") { runCatching { store.clearInternalLoop() } } }
         }
         if (now - clipStartNs >= DashcamSettings.clipMinutes(app) * 60_000L * 1_000_000L) nextClip()
     }

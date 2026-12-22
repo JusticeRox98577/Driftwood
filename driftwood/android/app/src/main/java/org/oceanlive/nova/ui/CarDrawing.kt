@@ -5,6 +5,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,7 +23,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import org.oceanlive.nova.R
@@ -77,16 +79,14 @@ fun CarDrawing(
     val p = remember { Animatable(if (motion) 0f else 1f) }
     LaunchedEffect(motion) { if (motion) p.animateTo(1f, tween(3200, delayMillis = 200, easing = DrawEase)) }
 
-    Canvas(modifier.aspectRatio(OceanOutline.W / OceanOutline.H)) {
-        val s = size.width / OceanOutline.W
-        val dash = 5200f
-        val progress = p.value
-        val effect = if (progress < 1f) PathEffect.dashPathEffect(floatArrayOf(dash, dash), dash * (1f - progress)) else null
-        scale(s, s, pivot = Offset.Zero) {
-          if (flat > 0f) {
-            val layer = flat < 1f
-            if (layer) drawContext.canvas.nativeCanvas.saveLayerAlpha(null, (flat * 255).toInt())
-            underlay?.invoke(this, s)
+    // a layer each: a frame of the wheel rings or the glass hint redraws only that, not every path of the outline
+    Box(modifier.aspectRatio(OceanOutline.W / OceanOutline.H)) {
+        val alpha = flat.coerceIn(0f, 1f)
+        if (underlay != null) CarLayer(alpha) { underlay(this, it) }
+        CarLayer(alpha) { s ->
+            val dash = 5200f
+            val progress = p.value
+            val effect = if (progress < 1f) PathEffect.dashPathEffect(floatArrayOf(dash, dash), dash * (1f - progress)) else null
             fun pass(color: Color, widthDp: Float, alpha: Float, dx: Float = 0f, dy: Float = 0f) = translate(dx, dy) {
                 for (part in parts) drawPath(
                     part.path, color, alpha = alpha * part.alpha,
@@ -97,10 +97,18 @@ fun CarDrawing(
             pass(NovaColors.Cyan, 3.5f, .07f)
             pass(NovaColors.Ink, 1.6f, 1f)                 // the drawing
             pass(NovaColors.Cyan, 1f, .45f, 1.6f, -1.1f)   // the website's offset second line
-            overlay?.invoke(this, s)
-            if (layer) drawContext.canvas.nativeCanvas.restore()
-          }
-            above?.invoke(this, s)
         }
+        if (overlay != null) CarLayer(alpha) { overlay(this, it) }
+        if (above != null) CarLayer(1f) { above(this, it) }
+    }
+}
+
+/** One part of the car in its own layer, drawn in the drawing's own frame ([draw]'s argument: its scale). */
+@Composable
+private fun BoxScope.CarLayer(alpha: Float, draw: DrawScope.(scale: Float) -> Unit) {
+    if (alpha <= 0f) return
+    Canvas(Modifier.matchParentSize().graphicsLayer { this.alpha = alpha }) {
+        val s = size.width / OceanOutline.W
+        scale(s, s, pivot = Offset.Zero) { draw(s) }
     }
 }

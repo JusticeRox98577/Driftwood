@@ -717,6 +717,7 @@
     <string name="nova_code">Código de la pantalla del coche</string>
     <string name="nova_pair">Vincular este teléfono</string>
     <string name="nova_waiting">Esperando la aprobación en el coche…</string>
+    <string name="nova_key_check">Aprueba en el coche solo si su pantalla muestra los mismos caracteres: %1$s</string>
     <string name="nova_refused">La vinculación se rechazó en el coche.</string>
     <string name="nova_expired">Ese código ha caducado. Vuelve a empezar en la pantalla del coche.</string>
     <string name="nova_controls">Controles</string>

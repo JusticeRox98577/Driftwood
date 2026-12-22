@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,8 +43,13 @@ import org.oceanlive.nova.icc.ClimateStrip.Button
 @Composable
 fun ClimateScreen() {
     var bridge by remember { mutableStateOf(org.oceanlive.nova.icc.VhalBridge.availableCached()) }
-    LaunchedEffect(Unit) {
-        bridge = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { org.oceanlive.nova.icc.VhalBridge.available() }
+    // asked again until it answers: it may still be starting when the screen opens, just after the car does
+    WhileShown {
+        while (true) {
+            bridge = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { org.oceanlive.nova.icc.VhalBridge.available() }
+            if (bridge == true) break
+            delay(3_000)
+        }
     }
     if (bridge == true) {
         // the car's own climate readings (outside, set temperatures, each control's state), read-only (LiveCar.kt)

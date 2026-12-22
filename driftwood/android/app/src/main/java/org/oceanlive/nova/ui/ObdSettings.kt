@@ -73,7 +73,7 @@ fun CarDataSettings(source: Source) {
         if (source.readsHeadUnit) {
             var status by remember { mutableStateOf("") }
             // built off the main thread; the state only changes when the line does
-            LaunchedEffect(Unit) {
+            WhileShown {
                 while (true) {
                     status = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { org.oceanlive.nova.icc.HeadUnit.logStatus() }
                     kotlinx.coroutines.delay(2000)

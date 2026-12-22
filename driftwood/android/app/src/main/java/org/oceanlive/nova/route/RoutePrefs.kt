@@ -71,6 +71,7 @@ class RoutePrefs(context: Context) {
     fun isFavourite(p: Place) = favourites.any { same(it, p) }
 
     fun removeRecent(p: Place) = save("recents", recents.filterNot { same(it, p) })
+    fun clearRecents() = save("recents", emptyList())
 
     private fun same(a: Place, b: Place) = Math.abs(a.lat - b.lat) < 0.001 && Math.abs(a.lon - b.lon) < 0.001
 

@@ -53,7 +53,11 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.oceanlive.nova.cluster.Units
 import org.oceanlive.nova.road.AccState
 import org.oceanlive.nova.road.LineType
 import org.oceanlive.nova.road.ObjClass
@@ -131,17 +135,20 @@ object RoadText {
 
     /**
      * The lead car's small label: its distance in whole metres and, when [heldKmh] isn't 0 ([LeadSpeed]: steadied), whether
-     * we close in on it (-) or it pulls away (+).
+     * we close in on it (-) or it pulls away (+). In miles ([units]): feet, to the nearest 10 (the reading is no finer),
+     * and mph, as the speed beside it is shown.
      */
-    fun leadLabel(longM: Float, heldKmh: Int): String {
-        val d = "${kotlin.math.round(longM).toInt()} m"
-        val k = kotlin.math.abs(heldKmh)
+    fun leadLabel(longM: Float, heldKmh: Int, units: Units = Units.KM): String {
+        val d = if (units == Units.MI) "${kotlin.math.round(longM / FOOT_M / 10).toInt() * 10} ft" else "${kotlin.math.round(longM).toInt()} m"
+        val k = kotlin.math.round(units.speed(kotlin.math.abs(heldKmh).toDouble())).toInt()
         return when {
             heldKmh == 0 -> d
-            heldKmh < 0 -> "$d \u00b7 closing $k km/h"
-            else -> "$d \u00b7 pulling away $k km/h"
+            heldKmh < 0 -> "$d \u00b7 closing $k ${units.speed}"
+            else -> "$d \u00b7 pulling away $k ${units.speed}"
         }
     }
+
+    private const val FOOT_M = 0.3048f
 
     /** The speed part appears from this relative speed (km/h) ... */
     const val SPEED_SHOW_KMH = 3f
@@ -269,9 +276,10 @@ fun RoadScreen(previewScene: RoadScene? = null, ownerDesign: Boolean = org.ocean
     @Suppress("NAME_SHADOWING") val previewScene = ownerPreview?.scene ?: previewScene
     val scene = rememberRoadScene(previewScene)
     val live = previewScene == null && !LocalInspectionMode.current
-    var debug by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val rec = if (live) remember { RoadData.recorder(context) } else null
+    // open again when a recording is running (started on this page before the floating Driftwood took over)
+    var debug by remember { mutableStateOf(rec?.recording == true) }
     // the car stopped / in Park (from the head unit), only as often as that changes
     val stopped by produceState(!live || RoadText.debugAllowed(org.oceanlive.nova.Hub.state.value.vehicle)) {
         if (live) org.oceanlive.nova.Hub.state.collect { value = RoadText.debugAllowed(it.vehicle) }
@@ -281,7 +289,7 @@ fun RoadScreen(previewScene: RoadScene? = null, ownerDesign: Boolean = org.ocean
     }
     var recording by remember { mutableStateOf(false) }
     var recRows by remember { mutableStateOf(0) }
-    if (live && debug) LaunchedEffect(Unit) {
+    if (live && debug) WhileShown {
         while (true) { recording = rec?.recording == true; recRows = rec?.rows ?: 0; delay(1000) }
     }
     // moving: the panel closes, unless a recording started in Park is running (then one line, nothing to touch)
@@ -292,15 +300,17 @@ fun RoadScreen(previewScene: RoadScene? = null, ownerDesign: Boolean = org.ocean
         RoadData.debug = debug
         onDispose { RoadData.debug = false }
     }
-    if (rec != null) DisposableEffect(Unit) { onDispose { rec.stop() } }
+    // Leaving the page doesn't end a recording: driving off swaps this screen for the floating Driftwood, whose Road page
+    // carries on with it. It ends by itself after 3 minutes (RoadRecorder); what is there so far goes to the file.
+    if (rec != null) DisposableEffect(Unit) { onDispose { RoadData.io { rec.flush() } } }
     val smoother = remember { RoadSmoother() }
     val status = rememberShownStatus(scene, smoother, live)
     if (ownerDesign) {
         OwnerRoadPage(scene, status, smoother, preview = previewScene != null, previewShown = ownerPreview?.shown,
             previewHealth = ownerPreview?.health ?: if (previewScene != null) org.oceanlive.nova.road.radar.SensorHealth.Health.OFF else null,
-            onTitleLongPress = { if (debug) { debug = false; rec?.stop() } else if (stopped) debug = true }) {
+            onTitleLongPress = { if (debug) { debug = false; RoadData.io { rec?.stop() } } else if (stopped) debug = true }) {
             if (debug && stopped) RoadDebugPanel(if (live) null else scene, Modifier.fillMaxSize(), recordAllowed = parked,
-                smoother = smoother) { debug = false; rec?.stop() }
+                smoother = smoother) { debug = false; RoadData.io { rec?.stop() } }
             else if (debug) Box(Modifier.fillMaxSize()) {
                 Text(RoadText.recordingLine(recRows), fontFamily = Body, fontSize = NovaType.Caption, color = NovaColors.Muted,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
@@ -311,7 +321,7 @@ fun RoadScreen(previewScene: RoadScene? = null, ownerDesign: Boolean = org.ocean
     Column(Modifier.fillMaxSize().glass().padding(horizontal = 24.dp, vertical = 18.dp)) {
         Row(
             Modifier.combinedClickable(onClick = {}, onLongClick = {
-                if (debug) { debug = false; rec?.stop() } else if (stopped) debug = true
+                if (debug) { debug = false; RoadData.io { rec?.stop() } } else if (stopped) debug = true
             })
                 .semantics { contentDescription = "Road view, beta. Long-press for raw values" },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -335,7 +345,7 @@ fun RoadScreen(previewScene: RoadScene? = null, ownerDesign: Boolean = org.ocean
                 }
             }
             if (debug && stopped) RoadDebugPanel(if (live) null else scene, Modifier.fillMaxSize(), recordAllowed = parked,
-                smoother = smoother) { debug = false; rec?.stop() }
+                smoother = smoother) { debug = false; RoadData.io { rec?.stop() } }
             else if (debug) Text(RoadText.recordingLine(recRows), fontFamily = Body, fontSize = NovaType.Caption, color = NovaColors.Muted,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
         }
@@ -380,7 +390,7 @@ fun RoadCard(modifier: Modifier = Modifier, previewScene: RoadScene? = null,
 @Composable
 private fun rememberShownStatus(scene: RoadScene, smoother: RoadSmoother, live: Boolean): Status {
     var onlyClutter by remember { mutableStateOf(false) }
-    if (live) LaunchedEffect(smoother) {
+    if (live) WhileShown(smoother) {
         while (true) {
             onlyClutter = RoadDecode.shownStatus(Status.OK, smoother.onlyClutterSince, RoadData.now()) == Status.ONLY_ROADSIDE
             delay(STATUS_CHECK_MS)
@@ -408,21 +418,24 @@ fun RoadCanvas(scene: RoadScene, modifier: Modifier = Modifier, compact: Boolean
         val ego = rememberUpdatedState(scene.egoSpeedMps)
         // the road to snap to: lane width, curve and our offset in the lane, as the lane lines are drawn
         val road = rememberUpdatedState(org.oceanlive.nova.road.RoadTrack.roadFrame(scene.lanes))
+        // new samples wake the frame loop below; with nothing to draw it sleeps until one comes
+        val wake = remember(smoother) { kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED) }
         LaunchedEffect(smoother) {
             // new samples go to the smoother off the composition, once per change of the objects
             snapshotFlow { objects.value }.collect { list ->
                 smoother.update(list, RoadData.now(), road.value, target.value, ego.value)
                 frameAt.longValue = RoadData.now()
+                wake.trySend(Unit)
             }
         }
-        LaunchedEffect(smoother) {
+        WhileShown(smoother) {
             // at most ~30 frames a second while something is shown or fading; idle otherwise
             while (true) {
                 if (smoother.busy()) {
                     withFrameMillis { }
                     val t = RoadData.now()
                     if (t - frameAt.longValue >= FRAME_MS) frameAt.longValue = t
-                } else delay(IDLE_CHECK_MS)
+                } else wake.receive()
             }
         }
     }
@@ -508,7 +521,7 @@ private fun DrawScope.leadLabel(proj: RoadProjection, o: RoadSmoother.Shown, hel
     val alpha = o.alpha.coerceIn(0f, 1f)
     if (alpha <= 0.05f) return
     val at = proj.toScreenUp(o.latM, o.longM - o.lengthM / 2f, o.heightM + .5f) ?: return
-    val layout = measurer.measure(RoadText.leadLabel(o.longM, heldKmh), style)
+    val layout = measurer.measure(RoadText.leadLabel(o.longM, heldKmh, org.oceanlive.nova.cluster.ClusterConfig.settings.value.units), style)
     val padX = 8.dp.toPx(); val padY = 3.dp.toPx()
     val w = layout.size.width + 2 * padX
     val h = layout.size.height + 2 * padY
@@ -537,7 +550,6 @@ private fun DrawScope.cutInMarker(proj: RoadProjection, o: RoadSmoother.Shown, c
 }
 
 private const val FRAME_MS = 33L
-private const val IDLE_CHECK_MS = 100L
 
 private fun roadDescription(s: RoadScene): String =
     RoadText.statusLine(s.status, s.accState)?.let { l -> l.text + (l.note?.let { ". $it" } ?: "") + (l.hint?.let { ". $it" } ?: "") }
@@ -717,7 +729,8 @@ fun RoadDebugPanel(previewScene: RoadScene?, modifier: Modifier = Modifier, reco
     val still = LocalInspectionMode.current
     val context = LocalContext.current
     var tick by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) { delay(1000); tick++ } }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    WhileShown { while (true) { delay(1000); tick++ } }
     // sampled once a second (not on every read): ~140 rows of text, on a 2018-era head unit
     val raw = remember(tick) { if (still) emptyMap<String, RawSample>() else RoadData.raw.value }
     val decoded = remember(tick) { if (still) emptyMap<Int, RoadDecode.Decoded>() else RoadData.decoded.value }
@@ -738,8 +751,11 @@ fun RoadDebugPanel(previewScene: RoadScene?, modifier: Modifier = Modifier, reco
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val on = rec.recording.also { tick.hashCode() }
             OutlinedButton(enabled = on || recordAllowed, onClick = {
-                if (on) rec.stop() else if (recordAllowed) rec.start(java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(java.util.Date()))
-                tick++
+                val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(java.util.Date())
+                scope.launch {                                // files: off the main thread
+                    withContext(Dispatchers.IO) { if (on) rec.stop() else if (recordAllowed) rec.start(stamp) }
+                    tick++
+                }
             }) { Text(if (on) "Stop" else "Record 3 min") }
             val f = rec.file
             Text(when {

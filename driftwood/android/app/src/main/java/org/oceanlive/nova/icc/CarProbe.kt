@@ -278,7 +278,8 @@ object CarProbe {
     }
 
     /** Sends the report to hardware.oceanlive.org (POST /api/box/probe), for head units nobody can copy
-     *  files off. Returns the report's ID on the server, or the reason it failed. Blocking. */
+     *  files off. VINs, serial numbers, hardware and email addresses and login codes are taken out first ([Redact]).
+     *  Returns the report's ID on the server, or the reason it failed. Blocking. */
     fun upload(report: String): String = try {
         val c = java.net.URL(org.oceanlive.nova.BoxApi.BASE + "/api/box/probe").openConnection() as java.net.HttpURLConnection
         c.requestMethod = "POST"
@@ -286,7 +287,7 @@ object CarProbe {
         c.connectTimeout = 15_000
         c.readTimeout = 30_000
         c.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
-        val body = report.toByteArray(Charsets.UTF_8)
+        val body = Redact.text(report).toByteArray(Charsets.UTF_8)
         c.setFixedLengthStreamingMode(body.size)
         c.outputStream.use { it.write(body) }
         val code = c.responseCode

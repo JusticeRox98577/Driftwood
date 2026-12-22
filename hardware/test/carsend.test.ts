@@ -175,6 +175,18 @@ describe("car send: endpoints", () => {
     expect(list.files.map((f: any) => f.key)).toContain(old);   // fresh: kept
   });
 
+  it("takes an unused link back, for the car that made it only", async () => {
+    const s = await slot();
+    const cancel = (id: string, token = s.token) => call(`/api/car/send/slot?id=${id}&token=${token}`, { method: "DELETE" });
+    expect((await cancel(OTHER)).status).toBe(404);
+    expect((await cancel(CAR, "../x")).status).toBe(404);
+    expect((await cancel(CAR)).status).toBe(200);
+    expect((await send(s.token, "late")).status).toBe(410);
+    // a link a file came through stays as it is: the car still gets the file
+    const used = await slot();
+    expect((await send(used.token, "hello")).status).toBe(200);
+    expect((await cancel(CAR, used.token)).status).toBe(409);
+  });
   it("rate-limits slots per car", async () => {
     const car = "1".repeat(32);
     await approve(car);

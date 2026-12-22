@@ -11,10 +11,13 @@ import java.net.URL
  * owner approved, and this unit's ID is made here once and shown in Settings.
  */
 object AppLibrary {
-    data class App(val pkg: String, val label: String, val version: Long, val size: Long, val url: String)
+    /** Pure: a library ID as shown on screen (it works like a password for this car's files and profiles). */
+    fun short(id: String): String = if (id.length <= 6) id else id.take(6) + "…"
 
-    fun id(context: Context): String {
-        val p = context.getSharedPreferences("nova", Context.MODE_PRIVATE)
+    data class App(val pkg: String, val label: String, val version: Long, val size: Long, val url: String, val sha256: String? = null)
+
+    @Synchronized fun id(context: Context): String {
+        val p = org.oceanlive.nova.SecretPrefs.of(context)
         p.getString("libraryId", null)?.let { return it }
         val id = java.security.SecureRandom().let { r -> ByteArray(16).also(r::nextBytes) }.joinToString("") { "%02x".format(it) }
         p.edit().putString("libraryId", id).apply()
@@ -29,7 +32,8 @@ object AppLibrary {
         if (c.responseCode != 200) error("HTTP ${c.responseCode}")
         val arr = JSONObject(c.inputStream.bufferedReader().readText()).getJSONArray("apps")
         (0 until arr.length()).map { i -> arr.getJSONObject(i).let {
-            App(it.getString("package"), it.getString("label"), it.getLong("version"), it.getLong("size"), it.getString("url").let { u -> if (u.startsWith("http")) u else org.oceanlive.nova.BoxApi.BASE + u })
+            App(it.getString("package"), it.getString("label"), it.getLong("version"), it.getLong("size"), it.getString("url").let { u -> if (u.startsWith("http")) u else org.oceanlive.nova.BoxApi.BASE + u },
+                it.optString("sha256").takeIf { h -> h.isNotBlank() })   // none for a link to the maker's own download
         } }
     }
 

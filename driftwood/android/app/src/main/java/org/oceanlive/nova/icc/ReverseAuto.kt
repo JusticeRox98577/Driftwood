@@ -10,13 +10,19 @@ import android.os.Looper
 
 /**
  * The reverse bridge (LocalAdb.startReverse) without typing the address again: Nova remembers the last address that
- * worked for each Wi-Fi network (by name), and when the car is on one of those networks it connects by itself and
- * keeps retrying until the Wi-Fi goes. Settings, Developer, "Reconnect automatically": off until a connection has
- * worked once, then on (the owner can turn it off). Started with NovaService, so after an ICC restart too.
+ * worked for each Wi-Fi network (by name), and when the car is on one of those networks it connects by itself, for
+ * [AUTO_MINUTES] or until the Wi-Fi goes. Settings, Developer, "Reconnect automatically": off until the owner switches it
+ * on, and only while Developer options is on. Started with NovaService, so after an ICC restart too.
+ *
+ * A Wi-Fi is known by its name only, and the computer isn't checked: whoever makes a Wi-Fi with that name and answers at
+ * that address gets the car's shell. That is why it never switches itself on and stops by itself.
  */
 object ReverseAuto {
     private const val PREFS = "reverse_bridge"
-    private const val AUTO = "auto"
+    /** (The older "auto" was switched on by Driftwood itself after a first connection: not the owner's choice, not read.) */
+    private const val AUTO = "autoByOwner"
+    /** How long an automatic connection may run before it stops by itself (it starts again on the next Wi-Fi connect). */
+    const val AUTO_MINUTES = 120
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private var callback: ConnectivityManager.NetworkCallback? = null
 
@@ -42,11 +48,8 @@ object ReverseAuto {
         if (on) tryStart(c.applicationContext) else if (LocalAdb.reverseAuto) LocalAdb.stopReverse()
     }
 
-    /** A connection worked: remember the address for this Wi-Fi, and turn reconnecting on the first time. */
-    fun remember(c: Context, address: String) {
-        val p = prefs(c)
-        p.edit().putString(key(Wifi.current(c)), address).apply { if (!p.contains(AUTO)) putBoolean(AUTO, true) }.apply()
-    }
+    /** A connection worked: remember the address for this Wi-Fi. */
+    fun remember(c: Context, address: String) { prefs(c).edit().putString(key(Wifi.current(c)), address).apply() }
 
     /** Starts the bridge to [address] (the switch) and remembers it once the computer answers. */
     fun startManual(c: Context, address: String): Boolean {
@@ -80,13 +83,13 @@ object ReverseAuto {
         callback = null
     }
 
-    /** On a Wi-Fi with a saved address and reconnecting on: run the bridge there (no time limit), else leave it. */
+    /** On a Wi-Fi with a saved address and reconnecting on: run the bridge there (for [AUTO_MINUTES]), else leave it. */
     fun tryStart(c: Context) {
-        if (!enabled(c)) return
+        if (!enabled(c) || !org.oceanlive.nova.ui.DevMode.on(c)) return
         val ssid = Wifi.current(c) ?: return
         val address = saved(c, ssid) ?: return
         if (LocalAdb.reverseRunning && (!LocalAdb.reverseAuto || LocalAdb.reverseTarget == address)) return   // already, or the owner's own
         val (h, port) = parse(address) ?: return
-        LocalAdb.startReverse(h, port, minutes = null, auto = true, onConnected = { remember(c, address) })
+        LocalAdb.startReverse(h, port, minutes = AUTO_MINUTES, auto = true, onConnected = { remember(c, address) })
     }
 }

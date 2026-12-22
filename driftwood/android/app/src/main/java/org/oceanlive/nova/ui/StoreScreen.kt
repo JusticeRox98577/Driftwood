@@ -63,8 +63,11 @@ import kotlin.concurrent.thread
 
 private enum class StoreView(val label: String) { LIBRARY("Your library"), BROWSE("Browse"), UPDATES("Updates") }
 
+private const val LOADING_STORE = "Loading the store…"
+private const val LOADING_LIBRARY = "Loading your library…"
+
 /** One row the list shows, from the owner's library or the catalog. */
-private data class Row(val pkg: String, val name: String, val line: String, val versionCode: Long, val url: String)
+private data class Row(val pkg: String, val name: String, val line: String, val versionCode: Long, val url: String, val sha256: String? = null)
 
 /**
  * A light app store for the head unit: the owner's library (apps.ts) and F-Droid's apps that run on the
@@ -79,7 +82,10 @@ fun StoreScreen() {
     var view by remember { mutableStateOf(StoreView.LIBRARY) }
     var catalog by remember { mutableStateOf<Store.Catalog?>(null) }
     var library by remember { mutableStateOf<List<AppLibrary.App>>(emptyList()) }
-    var msg by remember { mutableStateOf("Loading…") }
+    var storeMsg by remember { mutableStateOf(LOADING_STORE) }
+    var libraryMsg by remember { mutableStateOf(LOADING_LIBRARY) }
+    var loading by remember { mutableStateOf(false) }
+    val msg = listOf(storeMsg, libraryMsg).filter { it.isNotEmpty() }.joinToString("\n")
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<String?>(null) }
     val jobs by InstallCenter.jobs.collectAsState()
@@ -95,17 +101,26 @@ fun StoreScreen() {
     val parked = Driving.parked(nova.vehicle)
     var picked by remember { mutableStateOf<ApkFile.Picked?>(null) }  // an APK or app bundle from a file, waiting for the owner's OK
     var reading by remember { mutableStateOf(false) }
-    DisposableEffect(Unit) { onDispose { ApkFile.discard(picked?.files) } }   // leaving the Store drops an unconfirmed copy
+    val left = remember { java.util.concurrent.atomic.AtomicBoolean() }
+    DisposableEffect(Unit) { onDispose { left.set(true); ApkFile.discard(picked?.files) } }   // leaving the Store drops an unconfirmed copy
 
     // From the floating Nova (DriveOverlay) the picker is refused and the real Nova opens instead: uri is null then.
     val pickApk = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         reading = true; status = ""
-        scope.launch {
+        val app = context.applicationContext
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        // not in the screen's scope: a copy that ends after the Store was left still has to be deleted
+        thread(isDaemon = true, name = "nova-store-pick") {
             // copying (with a bar) and checking show on the installer card; a failure stays there with its reason
-            val r = withContext(Dispatchers.IO) { ApkFile.load(context, uri) }
-            reading = false
-            r.onSuccess { picked?.let { old -> ApkFile.discard(old.files) }; picked = it }
+            val r = ApkFile.load(app, uri)
+            main.post {
+                reading = false
+                r.onSuccess {
+                    if (left.get()) ApkFile.discard(it.files)
+                    else { picked?.let { old -> ApkFile.discard(old.files) }; picked = it }
+                }
+            }
         }
     }
     fun installPicked(p: ApkFile.Picked) {
@@ -121,14 +136,23 @@ fun StoreScreen() {
     LaunchedEffect(finished) { if (finished.isNotEmpty()) installedTick++ }
 
     fun load(refresh: Boolean) {
-        msg = "Loading…"
+        if (loading) return
+        loading = true; storeMsg = LOADING_STORE; libraryMsg = LOADING_LIBRARY
         scope.launch {
-            val c = withContext(Dispatchers.IO) { Store.load(context, refresh) }
-            val l = withContext(Dispatchers.IO) { AppLibrary.list(context) }
-            c.onSuccess { catalog = it }
-            l.onSuccess { library = it }
-            msg = listOfNotNull(c.exceptionOrNull()?.let { "Store: ${it.message}" }, l.exceptionOrNull()?.let { "Library: ${it.message}" })
-                .joinToString("\n")
+            // side by side: the catalog shows as soon as it's read, whatever the library's request does
+            val store = launch {
+                if (catalog == null) withContext(Dispatchers.IO) { Store.stale(context) }?.let { catalog = it }
+                val c = withContext(Dispatchers.IO) { Store.load(context, refresh) }
+                c.onSuccess { catalog = it }
+                storeMsg = c.exceptionOrNull()?.let { "Store: ${it.message}" }.orEmpty()
+            }
+            val lib = launch {
+                val l = withContext(Dispatchers.IO) { AppLibrary.list(context) }
+                l.onSuccess { library = it }
+                libraryMsg = l.exceptionOrNull()?.let { "Library: ${it.message}" }.orEmpty()
+            }
+            store.join(); lib.join()
+            loading = false
         }
     }
     LaunchedEffect(Unit) { load(false) }
@@ -145,13 +169,14 @@ fun StoreScreen() {
     val rows: List<Row> = remember(view, catalog, library, query, category, installed) {
         val cat = catalog?.apps.orEmpty()
         when (view) {
-            StoreView.LIBRARY -> library.map { Row(it.pkg, it.label, "${it.size / 1_000_000} MB", it.version, it.url) }
+            StoreView.LIBRARY -> library.map { Row(it.pkg, it.label, "${it.size / 1_000_000} MB", it.version, it.url, it.sha256) }
             StoreView.BROWSE -> Store.search(cat, query, category).take(300).map {
-                Row(it.pkg, it.name, it.summary + " · ${it.version} · ${it.size / 1_000_000} MB", it.versionCode, it.url) }
-            StoreView.UPDATES -> cat.filter { a -> installed[a.pkg]?.let { it < a.versionCode } == true }.map {
-                Row(it.pkg, it.name, "New: ${it.version} · ${it.size / 1_000_000} MB", it.versionCode, it.url) } +
+                Row(it.pkg, it.name, it.summary + " · ${it.version} · ${it.size / 1_000_000} MB", it.versionCode, it.url, it.sha256) }
+            // one row per app, also when both lists have a newer version of it
+            StoreView.UPDATES -> Store.newest(cat.filter { a -> installed[a.pkg]?.let { it < a.versionCode } == true }.map {
+                Row(it.pkg, it.name, "New: ${it.version} · ${it.size / 1_000_000} MB", it.versionCode, it.url, it.sha256) } +
                 library.filter { a -> installed[a.pkg]?.let { it < a.version } == true }.map {
-                    Row(it.pkg, it.label, "New version · ${it.size / 1_000_000} MB", it.version, it.url) }
+                    Row(it.pkg, it.label, "New version · ${it.size / 1_000_000} MB", it.version, it.url, it.sha256) }, { it.pkg }, { it.versionCode })
         }
     }
 
@@ -160,7 +185,7 @@ fun StoreScreen() {
         val id = Store.jobId(r.pkg)
         // a second quick tap (before the screen redraws) finds the job running and does nothing
         if (InstallCenter.jobs.value.any { Store.pkgOfJob(it.id) != null && storeBusy(it.phase) }) return
-        val target = AppInstaller.Target(r.name, id, InstallKind.STORE_APP)
+        val target = AppInstaller.Target(r.name, id, InstallKind.STORE_APP, AppInstaller.Expect(r.pkg, r.sha256))
         InstallCenter.start(r.name, InstallKind.STORE_APP, id = id)   // marks it busy now; fromUrl restarts the same card
         // not tied to this screen: the download goes on (and shows on the card) when the owner switches tabs
         thread(isDaemon = true, name = "nova-store-install") { AppInstaller.fromUrl(context.applicationContext, r.url, target) {} }
@@ -179,7 +204,7 @@ fun StoreScreen() {
                 Text("Install from file: available in Park", color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(enabled = busy == null, onClick = { load(true) }) { Text("Refresh") }
+            OutlinedButton(enabled = busy == null && !loading, onClick = { load(true) }) { Text("Refresh") }
         }
         picked?.let { p ->
             ApkConfirm(p, parked = parked, busy = busy != null,
@@ -200,7 +225,7 @@ fun StoreScreen() {
                 }
             }
         }
-        PrimeVideoTile(catalog?.apps?.firstOrNull { it.pkg == FENNEC }?.let { Row(it.pkg, it.name, "", it.versionCode, it.url) },
+        PrimeVideoTile(catalog?.apps?.firstOrNull { it.pkg == FENNEC }?.let { Row(it.pkg, it.name, "", it.versionCode, it.url, it.sha256) },
             busy = busy, installed = installed, install = { install(it) }, say = { status = it })
         if (msg.isNotEmpty()) Text(msg, color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 6.dp))
         if (status.isNotEmpty()) Text(status, color = NovaColors.Muted, fontSize = NovaType.Secondary, maxLines = 2, modifier = Modifier.padding(top = 6.dp))
@@ -234,8 +259,7 @@ fun StoreScreen() {
                     }
                     Button(enabled = (busy == null || busy == r.pkg) && (label != "Waiting" && label != "Installing"), onClick = {
                         when (label) {
-                            "Open" -> if (!org.oceanlive.nova.icc.CoastPlaySwap.openFromNova(context, r.pkg))
-                                context.packageManager.getLaunchIntentForPackage(r.pkg)?.let { runCatching { context.startActivity(it) } }
+                            "Open" -> status = OpenApp.launch(context, r.pkg, r.name).orEmpty()
                             "Cancel" -> InstallCenter.cancel(Store.jobId(r.pkg))
                             "Retry" -> InstallCenter.retry(Store.jobId(r.pkg))
                             "Waiting", "Installing" -> Unit
