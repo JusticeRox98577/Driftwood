@@ -49,12 +49,24 @@ object CoastPlayUsb {
 
     private var packages: BroadcastReceiver? = null
 
-    /** Runtime permissions and the overlay for a maintainer-signed CoastPlay (CoastPlayInstall.grant). */
+    /**
+     * Runtime permissions and the overlay for a maintainer-signed CoastPlay (CoastPlayInstall.grant): once for each
+     * first install. Later (every start, every update) only the overlay, and only while nobody chose it: a permission
+     * the owner took away stays away, and a new one is CoastPlay's to ask for.
+     */
     private fun permissionsLater(context: Context, pkg: String) = work.execute {
-        val uid = runCatching { context.packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull() ?: return@execute
-        if (!CarDataProvider.allowedUid(context.packageManager, uid)) return@execute
-        CoastPlayInstall.grant(context, pkg)
-        Log.i(TAG, "$pkg: permissions and overlay granted")
+        val pm = context.packageManager
+        val uid = runCatching { pm.getApplicationInfo(pkg, 0).uid }.getOrNull() ?: return@execute
+        if (!CarDataProvider.allowedUid(pm, uid)) return@execute
+        if (!LocalAdb.available()) return@execute                     // no ADB on this car (or not yet): the next start looks again
+        val since = runCatching { pm.getPackageInfo(pkg, 0).firstInstallTime }.getOrNull() ?: return@execute
+        val prefs = context.getSharedPreferences("nova", Context.MODE_PRIVATE)
+        val key = "coastGranted:$pkg"
+        if (prefs.getLong(key, 0L) == since) { CoastPlayInstall.grantOverlayUnlessOff(pkg); return@execute }
+        if (CoastPlayInstall.grant(context, pkg)) {
+            prefs.edit().putLong(key, since).apply()
+            Log.i(TAG, "$pkg: permissions and overlay granted")
+        }
     }
 
     fun stop(context: Context) {
@@ -70,6 +82,7 @@ object CoastPlayUsb {
             val pkg = CoastPlaySwap.installed(pm) ?: return@execute
             val uid = runCatching { pm.getApplicationInfo(pkg, 0).uid }.getOrNull() ?: return@execute
             if (!CarDataProvider.allowedUid(pm, uid)) { Log.i(TAG, "$pkg isn't signed by its maintainer: no USB grant"); return@execute }
+            if (LocalAdb.knownAbsent()) return@execute                // this car has no ADB: nothing to wait 15 s for
             // the car's adbd restarts for a few seconds after a plug-in: grant() waits for it
             Log.i(TAG, "${d.deviceName} (%04x:%04x) to $pkg: ".format(d.vendorId, d.productId) +
                 UsbGrant.grant(context, d.deviceName, uid, waitMs = 15_000))

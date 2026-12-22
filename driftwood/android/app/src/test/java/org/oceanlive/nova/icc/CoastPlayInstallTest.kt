@@ -75,10 +75,33 @@ class CoastPlayInstallTest {
     }
 
     @Test fun followedBuildsAreDownloadedOncePerChange() {
-        assertTrue(CoastPlayInstall.skipFollowed("k1", "k1", null, 5, "com.coastplay:5"))
-        assertTrue(!CoastPlayInstall.skipFollowed("k1", "k1", null, 0, ":0"))   // uninstalled since: fetch again
-        assertTrue(CoastPlayInstall.skipFollowed("k2", "k1", "k2", 0, ":0"))   // refused for the file, even with nothing installed
-        assertTrue(!CoastPlayInstall.skipFollowed("k3", "k1", "k2", 5, "com.coastplay:5"))
+        val asked = CoastPlayInstall.askedKey("k1", 5)
+        assertTrue(CoastPlayInstall.skipFollowed("k1", asked, null, 5, "com.coastplay:5"))
+        assertTrue(!CoastPlayInstall.skipFollowed("k1", asked, null, 0, ":0"))   // uninstalled since: fetch again
+        assertTrue(!CoastPlayInstall.skipFollowed("k1", asked, null, 4, "com.coastplay:4"))   // the owner cancelled: still the old version
+        assertTrue(CoastPlayInstall.skipFollowed("k2", asked, "k2", 0, ":0"))   // refused for the file, even with nothing installed
+        assertTrue(!CoastPlayInstall.skipFollowed("k3", asked, "k2", 5, "com.coastplay:5"))
+        assertTrue(!CoastPlayInstall.skipFollowed("k1", "k1", null, 5, "com.coastplay:5"))    // saved before versions were kept
+    }
+
+    @Test fun aFailedOrNotNewerFollowIsNotTriedAgainAtOnce() {
+        val h = 3600_000L; val t = 1_800_000_000_000L
+        assertTrue(CoastPlayInstall.followFetchDue(t, 0, force = false, lastTryWall = 0))
+        assertTrue(!CoastPlayInstall.followFetchDue(t, 0, force = false, lastTryWall = t - 60_000))       // failed a minute ago
+        assertTrue(CoastPlayInstall.followFetchDue(t, 0, force = false, lastTryWall = t - 2 * h))
+        assertTrue(CoastPlayInstall.followFetchDue(t, t, force = true, lastTryWall = t))                  // the owner asked
+        assertTrue(CoastPlayInstall.followQuiet(t, t - h, force = false))
+        assertTrue(!CoastPlayInstall.followQuiet(t, t - h, force = true))
+        assertTrue(!CoastPlayInstall.followQuiet(t, t - CoastPlayInstall.FOLLOW_QUIET_MS, force = false))
+        assertTrue(!CoastPlayInstall.followQuiet(t, t + h, force = false))                                // the clock was set back
+        assertTrue(!CoastPlayInstall.followQuiet(t, 0, force = false))
+    }
+
+    @Test fun theOwnersOverlayChoiceIsKept() {
+        assertTrue(CoastPlayInstall.overlayUndecided("No operations."))
+        assertTrue(CoastPlayInstall.overlayUndecided("SYSTEM_ALERT_WINDOW: default"))
+        assertTrue(!CoastPlayInstall.overlayUndecided("SYSTEM_ALERT_WINDOW: deny; rejectTime=+1m"))
+        assertTrue(!CoastPlayInstall.overlayUndecided("SYSTEM_ALERT_WINDOW: allow"))
     }
 
     @Test fun aRefusalForTheCarsStateEndsWhenThatChanges() {

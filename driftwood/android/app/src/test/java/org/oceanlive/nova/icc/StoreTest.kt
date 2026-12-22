@@ -24,6 +24,40 @@ class StoreTest {
         assertEquals(emptyList<String>(), Store.search(apps, "vlc", "Navigation").map { it.name })
     }
 
+    @Test fun checksumsAndOnlyHttpsDownloads() {
+        val c = Store.parse("""{"built":1,"apps":[
+            {"p":"a.b","n":"A","u":"https://f-droid.org/repo/a.apk","h":"00ff"},
+            {"p":"c.d","n":"C","u":"http://f-droid.org/repo/c.apk","h":"11"}]}""")
+        assertEquals(listOf("a.b" to "00ff"), c.apps.map { it.pkg to it.sha256 })
+        assertEquals("", Store.parse(json).apps[0].sha256)                        // a catalog without them
+    }
+
+    /** A saved catalog cut off halfway (the car switched off) used to break the store for a day. */
+    @Test fun aBrokenSavedCatalogIsDownloadedAgain() {
+        val f = java.io.File.createTempFile("catalog", ".json")
+        try {
+            var asked = 0
+            f.writeText(json.take(100))
+            assertEquals(3, Store.load(f, refresh = false) { asked++; it.writeText(json) }.getOrThrow().apps.size)
+            assertEquals(1, asked)
+            assertEquals(3, Store.load(f, refresh = false) { asked++ }.getOrThrow().apps.size)      // fresh and whole: no download
+            assertEquals(1, asked)
+            // offline with an old copy: the old copy
+            f.setLastModified(1_000)
+            assertEquals(3, Store.load(f, refresh = false) { throw java.io.IOException("offline") }.getOrThrow().apps.size)
+            // a broken answer from the server is an error, not an endless loop
+            assertEquals(true, Store.load(f, refresh = true) { it.writeText("{") }.isFailure)
+        } finally { f.delete() }
+    }
+
+    @Test fun theOwnersLibraryLeavesOutLinksThatArentHttps() {
+        val l = AppLibrary.parse("""{"apps":[
+            {"package":"a.b","label":"A","version":3,"size":10,"url":"/apps/a.apk","sha256":"00ff"},
+            {"package":"c.d","label":"C","version":3,"size":10,"url":"http://x.org/c.apk"},
+            {"package":"e.f","label":"E","version":3,"size":10,"url":"https://x.org/e.apk"}]}""", "https://h.example")
+        assertEquals(listOf("https://h.example/apps/a.apk" to "00ff", "https://x.org/e.apk" to ""), l.map { it.url to it.sha256 })
+    }
+
     @Test fun installJobIds() {
         assertEquals("store:org.videolan.vlc", Store.jobId("org.videolan.vlc"))
         assertEquals("org.videolan.vlc", Store.pkgOfJob(Store.jobId("org.videolan.vlc")))

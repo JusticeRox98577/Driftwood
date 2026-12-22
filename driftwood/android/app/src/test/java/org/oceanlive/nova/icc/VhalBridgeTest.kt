@@ -209,6 +209,42 @@ class VhalBridgeTest {
         p.forget(); p.available(); assertEquals(3, asks)
     }
 
+    /** One property that doesn't answer isn't the bridge gone: it says so, and only the bridge's own answer decides. */
+    @Test fun aMissingReplyIsNotTheBridgeGone() {
+        val probe = "GETI ${VhalProps.byName.getValue("FISKER_POWER_MODE").id}"
+        assertTrue(VhalBridge.read("FISKER_THERMAL_STATUS").isOk)
+        reply = { if (it == probe) "OK 2" else throw VhalBridge.NoReplyException() }
+        assertEquals(Result.Err(VhalBridge.NO_REPLY), VhalBridge.read("FISKER_THERMAL_STATUS"))
+        assertEquals(true, VhalBridge.availableCached())
+        reply = { "OK 1" }
+        val asked = sent.count { it == probe }
+        assertTrue(VhalBridge.read("FISKER_THERMAL_STATUS").isOk)
+        assertEquals(asked + 1, sent.count { it == probe })                 // the bridge itself was asked first
+        // the whole bridge hangs: the next look finds out
+        reply = { throw VhalBridge.NoReplyException() }
+        assertEquals(Result.Err(VhalBridge.NO_REPLY), VhalBridge.read("FISKER_THERMAL_STATUS"))
+        assertEquals(Result.Err(VhalBridge.NOT_AVAILABLE), VhalBridge.read("FISKER_THERMAL_STATUS"))
+        assertEquals(false, VhalBridge.availableCached())
+        // a batch the same way
+        VhalBridge.recheck(); reply = { if (it == probe) "OK 2" else throw VhalBridge.NoReplyException() }
+        val two = listOf("FISKER_POWER_MODE", "FISKER_THERMAL_STATUS").map { VhalProps.byName.getValue(it) }
+        assertEquals(List(2) { Result.Err(VhalBridge.NO_REPLY) }, VhalBridge.readBatch(two))
+        assertEquals(true, VhalBridge.availableCached())
+    }
+
+    @Test fun anInterruptedProbeSaysNothingAboutTheBridge() {
+        var stop = true
+        val p = VhalBridge.Probe(30_000, { clock }) { if (stop) throw InterruptedException(); true }
+        assertFalse(p.available())
+        assertTrue(Thread.interrupted())                                    // the caller still sees it (cleared here)
+        assertNull(p.cached())
+        stop = false
+        assertTrue(p.available())
+        val broken = VhalBridge.Probe(30_000, { clock }) { throw IllegalStateException("x") }
+        assertFalse(broken.available())
+        assertEquals(false, broken.cached())
+    }
+
     @Test fun cachedNeverWaitsForAProbeInFlight() {
         val inProbe = java.util.concurrent.CountDownLatch(1)
         val release = java.util.concurrent.CountDownLatch(1)
@@ -343,6 +379,23 @@ class VhalBridgeTest {
         assertTrue(VhalBridge.writeProp(i, "1") is Result.Err)
     }
 
+    /** Asking the bridge can take seconds: a gear that left Park meanwhile refuses the write, the same way as before it. */
+    @Test fun theGearIsCheckedAgainRightBeforeSending() {
+        val i = prop("FISKER_BUS1_ICC_DRVRSEATHEATGREQ")
+        var gear: Gear? = Gear.P
+        VhalBridge.gear = { gear }
+        reply = { gear = Gear.D; "OK" }                                     // shifted while the bridge was asked
+        val r = VhalBridge.writeProp(i, "1")
+        assertEquals(Result.Err("refused: only in Park (gear D)"), r)
+        assertTrue(sets.isEmpty())
+        // unknown is not Park either
+        VhalBridge.recheck(); gear = Gear.P; reply = { gear = null; "OK" }
+        assertTrue(VhalBridge.writeProp(i, "1") is Result.Err)
+        assertEquals(FiskerLauncher.Outcome.Refused("Only in Park"),
+            run { VhalBridge.recheck(); gear = Gear.P; VhalBridge.fiskerLauncher(FiskerLauncher.Command.REMOVE) })
+        assertTrue(sent.none { it.startsWith("SET") || it.startsWith("SH") })
+    }
+
     @Test fun outOfParkOnlyTheTireReleaseAndAnArmedChargeWriteBackGoOut() {
         val tpms = prop(WriteRules.TPMS_RESET); val limit = prop(WriteRules.CHARGE_LIMIT_SET)
         reply = { "OK" }
@@ -422,5 +475,20 @@ class VhalBridgeTest {
         val vals = mapOf("FISKER_POWER_MODE" to VhalCatalog.PENDING, "FISKER_THERMAL_STATUS" to "1", "FISKER_BUS1_ECC_AUTOSTS" to "0")
         assertEquals("h (1 read)\nFISKER_THERMAL_STATUS ${two[1].hex} ${two[1].t} ${two[1].category} = 1\n",
             VhalCatalog.snapshot(two, vals, "h"))
+    }
+
+    /** What identifies the car, its keys or the owner's phones never gets into a copied list. */
+    @Test fun copiedListsLeaveOutWhatIdentifiesTheCar() {
+        val hidden = VhalProps.ALL.filter { VhalPrivate.hidden(it.name) }
+        // everything in the list that is named like it
+        val suspicious = Regex("VIN(_|COD|BYTE|$)|SERIAL|KEYID|WIFI_(PW|SSID)|MACWIFI|MACADD|IMEI|ICCID|PHONEADVNAME|PASSW")
+        val missed = VhalProps.ALL.filter { suspicious.containsMatchIn(it.name) && it !in hidden }.map { it.name }
+        assertEquals(emptyList<String>(), missed)
+        assertTrue(hidden.isNotEmpty())
+        val text = VhalCatalog.snapshot(hidden, hidden.associate { it.name to "5512345" }, "h")
+        assertFalse(text.contains("5512345"))
+        assertTrue(text.contains(VhalPrivate.HIDDEN))
+        // ordinary values stay
+        for (n in listOf("FISKER_POWER_MODE", "FISKER_BUS1_BMS_BAT_SOC_USABLE", "FISKER_BUS1_ECC_AUTOSTS")) assertFalse(n, VhalPrivate.hidden(n))
     }
 }

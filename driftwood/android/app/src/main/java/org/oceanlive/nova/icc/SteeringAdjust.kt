@@ -1,5 +1,6 @@
 package org.oceanlive.nova.icc
 
+import android.content.Context
 import android.os.Looper
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,7 +21,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - The memory-sync commands ICC_STEERWHLYDIRDATASYNCNCMD / ZDIR (557843747 / 557843748) move the column to stored
  *   positions: never used here.
  * - Adjust mode always ends with a 0 ([End]): Done, after [TIMEOUT_MS], the gear leaving Park or not read, the screen
- *   left, an error. The 0 is tried up to [OFF_TRIES] times.
+ *   left, an error. The 0 is tried up to [OFF_TRIES] times; when none got through, or Driftwood was stopped while
+ *   adjusting, only the 0 is tried again until the car took it (also after a restart: SteeringAdjustRunner's note).
  * - While it is on, the left scroll wheel and pad keys ([PASS_KEYS]) are not taken by Driftwood (CarKeys.Path), so the
  *   car gets them.
  *
@@ -43,6 +45,9 @@ object SteeringAdjust {
     const val POLL_MS = 500L
     /** How many times the 0 is tried before giving up (and logging it). */
     const val OFF_TRIES = 6
+
+    /** Pure: how long to wait before the owed 0 is tried again after [tries] tries: 5 s, then longer, 1 min at most. */
+    fun owedRetryMs(tries: Int): Long = (5_000L shl tries.coerceIn(0, 4)).coerceAtMost(60_000L)
 
     /** The left scroll wheel (up, down, press) and the left pad's buttons: the car's while adjust mode is on. */
     val PASS_KEYS: Set<Int> = setOf(
@@ -164,6 +169,8 @@ class SteeringAdjustEngine(
     private val now: () -> Long,
     private val sleep: (Long) -> Unit,
     private val log: (String) -> Unit,
+    /** Told true right before the 1 goes out and false once a 0 got through: whether the car is still owed a 0. */
+    private val owed: (Boolean) -> Unit = {},
 ) {
     private val busy = AtomicBoolean(false)
     @Volatile private var stop: SteeringAdjust.End? = null
@@ -196,6 +203,7 @@ class SteeringAdjustEngine(
             adjusting = true
             try {
                 log("write ${SteeringAdjust.SWITCH}=${SteeringAdjust.ON} (adjust on)")
+                owed(true)
                 if (!write(SteeringAdjust.ON)) {
                     // the 1 may have reached the car anyway (a reply timeout reads as a failure): turn it off
                     log("write ${SteeringAdjust.ON} failed, sending the 0 anyway")
@@ -241,13 +249,13 @@ class SteeringAdjustEngine(
     private fun off(): Boolean {
         repeat(SteeringAdjust.OFF_TRIES) { i ->
             log("write ${SteeringAdjust.SWITCH}=${SteeringAdjust.OFF} (adjust off)" + if (i > 0) " (try ${i + 1})" else "")
-            if (runCatching { write(SteeringAdjust.OFF) }.getOrDefault(false)) return true
+            if (runCatching { write(SteeringAdjust.OFF) }.getOrDefault(false)) { runCatching { owed(false) }; return true }
             log("write ${SteeringAdjust.OFF} failed (try ${i + 1})")
             if (i < SteeringAdjust.OFF_TRIES - 1 && runCatching { sleep(SteeringAdjust.POLL_MS) }.isFailure) {
                 Thread.currentThread().interrupt()   // keep trying without waiting; the interrupt is kept for the caller
             }
         }
-        log("couldn't send the 0 after ${SteeringAdjust.OFF_TRIES} tries: adjust mode may still be on, check the car")
+        log("couldn't send the 0 after ${SteeringAdjust.OFF_TRIES} tries: adjust mode may still be on, check the car; trying on")
         return false
     }
 }
@@ -286,7 +294,51 @@ object SteeringAdjustRunner {
             now = { android.os.SystemClock.elapsedRealtime() },
             sleep = { Thread.sleep(it) },
             log = ::log,
+            owed = ::note,
         )
+    }
+
+    private const val K_OWED = "steerAdjustOffOwed"
+    @Volatile private var app: Context? = null
+    /** A 1 went out (or may have) and no 0 got through since; kept over a restart ([atServiceStart]). */
+    @Volatile private var offOwed = false
+    private var offThread: Thread? = null
+
+    private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
+
+    /** On disk before the 1 goes out, so Driftwood ending in between still knows. */
+    private fun note(owed: Boolean) {
+        offOwed = owed
+        app?.let { c -> runCatching { prefs(c).edit().apply { if (owed) putBoolean(K_OWED, true) else remove(K_OWED) }.commit() } }
+    }
+
+    /** NovaService started (ICC): Driftwood was stopped while adjusting and the car never got its 0: sent now (never a 1). */
+    fun atServiceStart(context: Context) {
+        val c = context.applicationContext
+        app = c
+        if (!offOwed && !prefs(c).getBoolean(K_OWED, false)) return
+        offOwed = true
+        log("adjust mode was left on (Driftwood stopped before the 0 went out): turning it off")
+        sendOwedOff()
+    }
+
+    /** Tries the 0 (only the 0) until the car took it; a session that runs sends its own. */
+    @Synchronized private fun sendOwedOff() {
+        if (offThread?.isAlive == true) return
+        offThread = Thread({
+            var tries = 0
+            while (offOwed) {
+                if (!sessionState.value.active && runCatching { VhalBridge.available() }.getOrDefault(false)) {
+                    val p = VhalProps.byName[SteeringAdjust.SWITCH] ?: break
+                    if (!sessionState.value.active && runCatching { VhalBridge.writeProp(p, SteeringAdjust.OFF.toString()).isOk }.getOrDefault(false)) {
+                        note(false)
+                        log("adjust mode turned off")
+                        break
+                    }
+                }
+                if (runCatching { Thread.sleep(SteeringAdjust.owedRetryMs(tries++)) }.isFailure) break
+            }
+        }, "steering-adjust-off").apply { isDaemon = true; start() }
     }
 
     /** Done / the screen left, asked for this session (read by the engine at each check). */
@@ -307,6 +359,7 @@ object SteeringAdjustRunner {
                 adjusting = false
             }
             sessionState.value = Session(false, sessionState.value.column, SteeringAdjust.outcomeText(o))
+            if (offOwed) sendOwedOff()
         }, "steering-adjust").apply { isDaemon = true; start() }
     }
 

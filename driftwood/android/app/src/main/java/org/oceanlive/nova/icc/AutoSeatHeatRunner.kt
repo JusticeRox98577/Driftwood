@@ -104,10 +104,13 @@ object AutoSeatHeatRunner {
 
     private fun demo(): Boolean = runCatching { org.oceanlive.nova.Demo.on.value }.getOrDefault(false)
 
-    private fun setState(c: Context, s: AutoSeatHeat.State) {
+    private fun setState(c: Context, s: AutoSeatHeat.State, forgetProfile: Boolean = false) {
         state = s
         _status.value = AutoSeatHeat.statusText(s)
-        runCatching { prefs(c).edit().putString(K_BOOT, bootId).putString(K_STATE, AutoSeatHeat.encode(s)).apply() }
+        runCatching {
+            prefs(c).edit().putString(K_BOOT, bootId).putString(K_STATE, AutoSeatHeat.encode(s))
+                .apply { if (forgetProfile) remove(K_PROFILE) }.apply()
+        }
     }
 
     /**
@@ -133,8 +136,9 @@ object AutoSeatHeatRunner {
                 profileLevel = f.getOrNull(1)?.toIntOrNull()
                 fobRead = f.getOrNull(2) == "1"
             }
+            // a new car start: the last drive's profile goes with it, or a restart before the fob is read would take it up
             if (saved == null) { profileOn = null; profileLevel = null; fobRead = false }
-            setState(c, s)
+            setState(c, s, forgetProfile = saved == null)
             if (s.phase == AutoSeatHeat.Phase.DONE) return
             log(if (saved != null) "picked up this drive's run after a restart (${s.phase})" else "car start: waiting for the outside temperature")
             exec = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "auto-seat-heat").apply { isDaemon = true } }

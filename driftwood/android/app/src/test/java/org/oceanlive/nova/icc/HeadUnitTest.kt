@@ -168,10 +168,65 @@ class HeadUnitLogTest {
         assertEquals(emptyMap<String, Double>(), HeadUnit.parseLog("D/FiskerAudioMgrServiceLiveDataApi( 3660): event=getVolumeMute(#21D)"))
     }
 
-    @org.junit.Test fun findsTheLastLogTime() {
-        val t = "12-07 09:20:01.100 I/FSR( 1): a\n12-07 09:22:50.123 D/Fisker( 2): b\n"
-        org.junit.Assert.assertEquals("12-07 09:22:50.123", HeadUnit.lastTime(t))
-        org.junit.Assert.assertEquals(null, HeadUnit.lastTime(""))
+    /** The log is read again from when the last good read started, a little earlier; never from "now" after a clock change. */
+    @org.junit.Test fun readsTheLogOnFromTheLastGoodRead() {
+        assertEquals(1_000_000L - 2_000, HeadUnit.readFrom(1_000_000, 50_000, 1_060_000, 110_000))
+        // the clock was set forward by an hour in between: the time by today's clock would skip nothing, the earlier one counts
+        assertEquals(1_000_000L - 2_000, HeadUnit.readFrom(1_000_000, 50_000, 1_060_000 + 3_600_000, 110_000))
+        // set back by an hour: the lines since carry the earlier time
+        assertEquals(1_000_000L - 3_600_000 - 2_000, HeadUnit.readFrom(1_000_000, 50_000, 1_060_000 - 3_600_000, 110_000))
+        assertEquals(listOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L, 60_000L), (1..6).map { HeadUnit.logRetryMs(it) })
+    }
+
+    /** Only the car maker's own software may say which gear the car is in: any app can write a line to the log. */
+    @org.junit.Test fun aGearLineCountsOnlyFromTheCarsOwnSoftware() {
+        val makers = { uid: Int -> uid == 1000 || uid == 10043 }
+        val real = "12-14 08:01:02.345 D/FiskerVehicleVHALServiceBase(10043: 3660): event=onGearSignalChanged(gear_P), context=Global"
+        assertEquals(true, HeadUnit.gearLineTrusted(real, uids = true, trusted = makers))
+        // the same text from another app's uid
+        assertEquals(false, HeadUnit.gearLineTrusted(real.replace("10043", "10101"), uids = true, trusted = makers))
+        assertEquals(false, HeadUnit.gearLineTrusted(real.replace("10043: ", " "), uids = true, trusted = makers))   // no writer given
+        // a tag that pretends to be the car's line, with a made-up writer in it
+        assertEquals(false, HeadUnit.gearLineTrusted(
+            "12-14 08:01:02.345 D/FiskerVehicleVHALServiceBase(10043: 1): event=onGearSignalChanged(gear_P), context=Global(10101: 77): x", true, makers))
+        // another line that only mentions the signal
+        assertEquals(false, HeadUnit.gearLineTrusted(
+            "12-14 08:01:02.345 D/MyApp   (10043: 3660): event=onGearSignalChanged(gear_P), context=Global", true, makers))
+        assertEquals(true, HeadUnit.gearLineTrusted(
+            "12-14 08:01:02.345 I/FSR     ( 1000: 3730): FiskerSystemUiHost: ota-timer-gear-change: vhal-update: vhal gear position: gear_P, in park?: true", true, makers))
+        // a logcat that can't write uids: the form only
+        assertEquals(true, HeadUnit.gearLineTrusted(real.replace("10043: ", " "), uids = false, trusted = makers))
+        assertEquals(1000, HeadUnit.uidOf("system"))
+        assertEquals(0, HeadUnit.uidOf("root"))
+        assertEquals(2000, HeadUnit.uidOf("shell"))
+        assertEquals(10007, HeadUnit.uidOf("u0_a7"))
+        assertEquals(1010043, HeadUnit.uidOf("u10_a43"))
+        assertEquals(10043, HeadUnit.uidOf("10043"))
+        assertEquals(null, HeadUnit.uidOf(""))
+        assertEquals(true, HeadUnit.writesUids("--------- beginning of main\n$real\n"))
+        assertEquals(false, HeadUnit.writesUids(real.replace("10043: ", " ")))
+    }
+
+    /** Driftwood's own notes about its commands are not the car's answers. */
+    @org.junit.Test fun ownLogLinesNeverReadAsTheCars() {
+        assertEquals(false, HeadUnit.fromFisker("12-14 08:01:02.345 I/VhalBridge(10101: 77): write FISKER_BUS1_ICC_ITPMSRESETSIG=1 (Fisker) gear=P -> OK"))
+        assertEquals(false, HeadUnit.fromFisker("12-14 08:01:02.345 I/Other(10101: 77): Fisker TPMS warning cleared", ownUid = 10101))
+        assertEquals(true, HeadUnit.fromFisker("12-14 08:01:02.345 I/FSR     ( 1000: 3730): TPMS warning cleared", ownUid = 10101))
+        assertEquals(false, HeadUnit.fromFisker("12-14 08:01:02.345 I/Chrome  (10050: 3730): something else", ownUid = 10101))
+    }
+
+    @org.junit.Test fun theGearLinesAgeAndTheSensorsChange() {
+        // a line written 5 s ago, read now
+        assertEquals(95_000L, HeadUnit.lineSinceBootMs(1_000_000, 1_005_000, 100_000))
+        assertEquals(100_000L, HeadUnit.lineSinceBootMs(null, 1_005_000, 100_000))
+        assertEquals(1L, HeadUnit.lineSinceBootMs(1_000, 1_005_000, 100_000))              // from before this start
+        assertEquals(true, HeadUnit.gearLineOld(90_000, 95_000))                            // read again: an older line
+        assertEquals(false, HeadUnit.gearLineOld(95_000, 95_000))
+        assertEquals(false, HeadUnit.gearLineOld(90_000, 0))
+        assertEquals(false, HeadUnit.gearChanged(Int.MIN_VALUE, 101))                       // the first reading is no change
+        assertEquals(true, HeadUnit.gearChanged(101, 100))
+        assertEquals(false, HeadUnit.gearChanged(101, 101))
+        assertEquals(false, HeadUnit.gearChanged(101, null))                                // a failed one neither
     }
 
     @org.junit.Test fun readsTheTireWarningAndIgnition() {

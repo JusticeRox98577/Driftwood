@@ -33,9 +33,8 @@ object DriveLog {
     }
 
     fun add(text: String) {
-        val line = "${stamp.format(Date())} $text"
         synchronized(lines) {
-            lines.addLast(line)
+            lines.addLast("${stamp.format(Date())} $text")      // in the lock: SimpleDateFormat isn't thread-safe
             while (lines.size > MAX) lines.removeFirst()
         }
         if (file == null || writeQueued.getAndSet(true)) return

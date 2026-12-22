@@ -62,6 +62,13 @@ class SideCameraTest {
         assertEquals("Left camera closed", SideCamera.message(Side.LEFT, true, null))
     }
 
+    @Test fun anOpenViewIsForgottenAfterAWhile() {
+        assertEquals(Side.LEFT, SideCamera.stillShowing(Side.LEFT, 1_000, 1_000))
+        assertEquals(Side.LEFT, SideCamera.stillShowing(Side.LEFT, 1_000, 60_000))
+        assertNull(SideCamera.stillShowing(Side.LEFT, 1_000, 10 * 60_000))         // the car closed it meanwhile: a tap opens it again
+        assertNull(SideCamera.stillShowing(Side.LEFT, 5_000, 1_000))
+    }
+
     @Test fun shortcutsAreParkOnlyAndOnTheCarOnly() {
         val car = ShortcutPlace(fisker = true); val box = ShortcutPlace(fisker = false)
         for (id in listOf(ShortcutId.LEFT_CAMERA, ShortcutId.RIGHT_CAMERA)) {

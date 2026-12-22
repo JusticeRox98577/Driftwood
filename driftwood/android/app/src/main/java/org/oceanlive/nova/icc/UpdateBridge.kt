@@ -137,28 +137,15 @@ class UpdateBridge : ContentProvider() {
             org.oceanlive.nova.update.Updater.installWithAndroid(context, f, context.packageName, bridgeId = id)
         } catch (e: Exception) {
             fail(e.message ?: e.javaClass.simpleName)
+        } finally {
+            // Android's installer has its own copy by now (the install session): this one is only 70 MB of cache
+            f.delete()
         }
     }
 
     /** Copies [uri] to [f]: size and SHA-256. Throws on any failure (too large, too slow, no read access, IO). */
-    private fun copy(context: Context, uri: Uri, f: File): Pair<Long, String> {
-        val md = MessageDigest.getInstance("SHA-256")
-        val end = System.currentTimeMillis() + COPY_DEADLINE_MS
-        var n = 0L
-        context.contentResolver.openInputStream(uri)!!.use { i ->
-            f.outputStream().use { o ->
-                val buf = ByteArray(64 * 1024)
-                while (true) {
-                    val r = i.read(buf); if (r < 0) break
-                    n += r
-                    if (n > MAX_BYTES) error(TOO_LARGE)
-                    if (System.currentTimeMillis() > end) error("too slow")
-                    md.update(buf, 0, r); o.write(buf, 0, r)
-                }
-            }
-        }
-        return n to md.digest().joinToString("") { "%02x".format(it) }
-    }
+    private fun copy(context: Context, uri: Uri, f: File): Pair<Long, String> =
+        copyStream(context.contentResolver.openInputStream(uri) ?: error("no data"), f)
 
     override fun query(uri: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor? = null
     override fun getType(uri: Uri): String? = null
@@ -189,6 +176,39 @@ class UpdateBridge : ContentProvider() {
             scheme != "content" -> "the uri must be content://"
             providerOwner != caller -> "the uri must be served by $caller"
             else -> null
+        }
+
+        /**
+         * Copies [i] to [f] (both closed): size and SHA-256. Throws when it is too large or takes longer than
+         * [deadlineMs]: a caller that sends nothing more never lets a read return, so a timer closes the stream then.
+         */
+        internal fun copyStream(i: java.io.InputStream, f: File, deadlineMs: Long = COPY_DEADLINE_MS): Pair<Long, String> {
+            val md = MessageDigest.getInstance("SHA-256")
+            var n = 0L
+            val late = java.util.concurrent.atomic.AtomicBoolean(false)
+            val timer = java.util.Timer("bridge-copy", true)
+            timer.schedule(object : java.util.TimerTask() {
+                override fun run() { late.set(true); runCatching { i.close() } }
+            }, deadlineMs)
+            try {
+                i.use { inp ->
+                    f.outputStream().use { o ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val r = inp.read(buf); if (r < 0) break
+                            n += r
+                            if (n > MAX_BYTES) error(TOO_LARGE)
+                            if (late.get()) error("too slow")
+                            md.update(buf, 0, r); o.write(buf, 0, r)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                if (late.get()) error("too slow")
+                throw e
+            } finally { timer.cancel() }
+            if (late.get()) error("too slow")
+            return n to md.digest().joinToString("") { "%02x".format(it) }
         }
 
         /** Pure: whether a request is still pending (another one must wait). */

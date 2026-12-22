@@ -89,6 +89,10 @@ class LocalAdbTest {
                             val cmd = service.removePrefix("shell:")
                             out.write(packet(0x59414b4f, r, local))
                             if (cmd == "hang") continue                         // a command that never answers
+                            if (cmd == "endless") {                             // one that never stops printing (logcat, top)
+                                runCatching { while (true) { out.write(packet(0x45545257, r, local, "line\n".toByteArray())); Thread.sleep(20) } }
+                                return
+                            }
                             out.write(packet(0x45545257, r, local, "ran: $cmd\n".toByteArray()))
                             out.write(packet(0x45534c43, r, local))
                         }
@@ -145,6 +149,31 @@ class LocalAdbTest {
         assertTrue(e is LocalAdb.StreamTimeout)
         assertEquals("ran: id\n", LocalAdb.exec("id", 5000))
         assertEquals(1, connections.get() - before)                      // never reconnected (adbd not restarted)
+    }
+
+    /** A command that never stops printing ends after its total time, with what it printed, and doesn't block the others. */
+    @Test
+    fun aCommandThatNeverStopsPrintingEnds() {
+        LocalAdb.resetForTest()
+        val at = System.nanoTime()
+        val e = runCatching { LocalAdb.exec("endless", 5000, retry = false, totalMs = 500) }.exceptionOrNull()
+        assertTrue("$e", e is LocalAdb.StreamTimeout)
+        assertTrue((e as LocalAdb.StreamTimeout).partial.startsWith("line\n"))
+        assertTrue((System.nanoTime() - at) / 1_000_000 < 4000)
+        LocalAdb.resetForTest()
+        assertEquals("ran: id\n", LocalAdb.exec("id", 5000))
+    }
+
+    /** The log reader has a connection of its own: a slow command on the shared one never holds it up. */
+    @Test
+    fun theLogReaderDoesntWaitForOtherCommands() {
+        LocalAdb.resetForTest()
+        val slow = thread { runCatching { LocalAdb.exec("hang", 3000, retry = false) } }
+        Thread.sleep(200)
+        val at = System.nanoTime()
+        assertEquals("ran: echo ok\n", LocalAdb.logExec("echo ok", 2000))
+        assertTrue((System.nanoTime() - at) / 1_000_000 < 2000)
+        slow.join()
     }
 
     @Test

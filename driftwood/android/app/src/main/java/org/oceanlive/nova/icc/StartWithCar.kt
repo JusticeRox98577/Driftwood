@@ -263,7 +263,11 @@ object StartWithCar {
                     DriveLog.add("start with the car: skipped, a start automation is still using the screen"); return
                 }
                 prefs(c).edit().putString(KEY_BOOT, bootId).apply()
-                run(c, "car start")
+                // several package-manager calls per app, with the system at its busiest: never on the main thread here
+                kotlin.concurrent.thread(name = "start-with-car", isDaemon = true) {
+                    val apps = runCatching { appFacts(c) }.getOrDefault(emptyMap())
+                    main.post { if (alive()) run(c, "car start", apps) }
+                }
             }
         }
         main.postDelayed(check, wait)
@@ -277,13 +281,17 @@ object StartWithCar {
         return if (run(context.applicationContext, "Run now")) null else "Nothing to start: switch an app on first"
     }
 
-    /** Plans with the car's state now and runs the steps on the main thread, each checked again right before it runs. */
-    private fun run(c: Context, why: String): Boolean {
-        if (running) return false
-        val pm = c.packageManager
+    /** What Android says about the apps the owner chose. */
+    private fun appFacts(c: Context): Map<String, AppFacts> {
         val config = load(c)
         val wanted = (config.entries.filter { it.on }.map { it.pkg } + listOfNotNull(config.front)).distinct()
-        val apps = wanted.mapNotNull { p -> facts(pm, p)?.let { p to it } }.toMap()
+        return wanted.mapNotNull { p -> facts(c.packageManager, p)?.let { p to it } }.toMap()
+    }
+
+    /** Plans with the car's state now and runs the steps on the main thread, each checked again right before it runs. */
+    private fun run(c: Context, why: String, apps: Map<String, AppFacts> = appFacts(c)): Boolean {
+        if (running) return false
+        val config = load(c)
         val v = vehicle()
         val p = plan(config, apps, c.packageName, Driving.parked(v), DriveConfirm::isVideoApp, { Driving.mayOpen(it, v) }, screenBusy())
         for ((pkg, reason) in p.skipped) DriveLog.add("start with the car: $pkg skipped ($reason)")

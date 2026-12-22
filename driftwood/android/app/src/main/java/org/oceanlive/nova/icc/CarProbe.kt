@@ -66,7 +66,8 @@ object CarProbe {
             out.append("  car feature: ").append(context.packageManager.hasSystemFeature("android.hardware.type.automotive")).append('\n')
         }
         section("Boot lock") { out.append(BootState.format(BootState.read()).prependIndent("  ")).append('\n') }
-        // The VIN and the ECU serials stay out of reports (they leave the car when the report is uploaded).
+        // The VIN and the ECU serials stay out of reports (they leave the car when the report is uploaded; [redact]
+        // cuts what gets past this).
         section("getprop") {
             out.append(shell("getprop").lines().joinToString("\n") { l ->
                 if (Regex("vin|serial|f18c|f190|ecu\\.serialno", RegexOption.IGNORE_CASE).containsMatchIn(l.substringBefore("]:")))
@@ -144,7 +145,11 @@ object CarProbe {
             // connect() must be called on a thread with a Looper; the callback arrives on the main thread.
             Handler(Looper.getMainLooper()).post { runCatching { carClass.getMethod("connect").invoke(car) } }
             if (latch.await(8, TimeUnit.SECONDS)) { out.append("  connected (createCar + connect)\n"); car }
-            else { out.append("  no connection to the car service within 8 s\n"); null }
+            else {
+                // let go of it: a service that answers later would otherwise stay bound until Driftwood ends
+                Handler(Looper.getMainLooper()).post { runCatching { carClass.getMethod("disconnect").invoke(car) } }
+                out.append("  no connection to the car service within 8 s\n"); null
+            }
         } catch (t: Throwable) { out.append("  createCar: ").append(err(t)).append('\n'); null }
     }
 
@@ -256,8 +261,21 @@ object CarProbe {
         }.toTypedArray()
     }
 
-    /** Writes the report everywhere it might be reachable; returns where it worked or why not. */
-    fun save(context: Context, report: String): List<String> {
+    private val MAC = Regex("""\b(?:[0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})\b""")
+    private val SERIAL = Regex("""(?i)(serial(?:[_ ]?(?:no|number|num))?["'\]]*\s*[:=]\s*["'\[]*)([A-Za-z0-9-]{5,})""")
+
+    /**
+     * Pure: a report without what identifies this car: VINs ([FeatureCheck.redactVin]) and serial numbers cut to their
+     * last 4 characters, network hardware addresses to their last 2. Every report goes through it on its way out
+     * ([save], [upload]), whoever wrote it.
+     */
+    fun redact(report: String): String = FeatureCheck.redactVin(report)
+        .replace(MAC) { "…" + it.groupValues[1] }
+        .replace(SERIAL) { it.groupValues[1] + "…" + it.groupValues[2].takeLast(4) }
+
+    /** Writes the report ([redact]ed) everywhere it might be reachable; returns where it worked or why not. */
+    fun save(context: Context, fullReport: String): List<String> {
+        val report = redact(fullReport)
         val name = "nova-carprobe-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
         val dirs = mutableListOf<File>()
         @Suppress("DEPRECATION")
@@ -277,7 +295,7 @@ object CarProbe {
         }
     }
 
-    /** Sends the report to hardware.oceanlive.org (POST /api/box/probe), for head units nobody can copy
+    /** Sends the report ([redact]ed) to hardware.oceanlive.org (POST /api/box/probe), for head units nobody can copy
      *  files off. Returns the report's ID on the server, or the reason it failed. Blocking. */
     fun upload(report: String): String = try {
         val c = java.net.URL(org.oceanlive.nova.BoxApi.BASE + "/api/box/probe").openConnection() as java.net.HttpURLConnection
@@ -286,7 +304,7 @@ object CarProbe {
         c.connectTimeout = 15_000
         c.readTimeout = 30_000
         c.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
-        val body = report.toByteArray(Charsets.UTF_8)
+        val body = redact(report).toByteArray(Charsets.UTF_8)
         c.setFixedLengthStreamingMode(body.size)
         c.outputStream.use { it.write(body) }
         val code = c.responseCode
@@ -299,9 +317,12 @@ object CarProbe {
 
     private fun shell(cmd: String): String = try {
         val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
-        val text = p.inputStream.bufferedReader().readText()
-        p.waitFor(10, TimeUnit.SECONDS)
-        text
+        // read on its own thread, so a command that hangs is given up on (and ended) after 10 s
+        val text = java.util.concurrent.FutureTask { p.inputStream.bufferedReader().readText() }
+        Thread(text, "carprobe-shell").apply { isDaemon = true }.start()
+        try { text.get(10, TimeUnit.SECONDS) }
+        catch (_: java.util.concurrent.TimeoutException) { "  ($cmd didn't finish within 10 s)\n" }
+        finally { p.destroyForcibly() }
     } catch (t: Throwable) { "  (" + err(t) + ")\n" }
 
     private fun publicMethods(o: Any): List<Method> =

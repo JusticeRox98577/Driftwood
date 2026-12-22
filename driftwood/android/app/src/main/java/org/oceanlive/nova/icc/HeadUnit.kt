@@ -54,22 +54,87 @@ object HeadUnit {
      * [CarKeys.RANGE_KM]; the navigation app's "RemainingRange" is its own profile's guess (seen about 5x too high)
      * and goes to [NAV_RANGE_KM], which no screen reads.
      */
-    fun parseLog(line: String): Map<String, Double> {
+    fun parseLog(line: String, cruise: Cruise.Event? = Cruise.event(line)): Map<String, Double> {
         val out = HashMap<String, Double>()
-        fun num(re: String) = Regex(re).find(line)?.groupValues?.get(1)?.toDoubleOrNull()
-        num("""levelPercentage: ([0-9.]+)""")?.let { out[CarKeys.SOC] = it }
-        num("""batterRangeMetersOut: updated: ([0-9.]+)""")?.let { m ->
+        fun num(word: String, re: Regex) = if (word in line) re.find(line)?.groupValues?.get(1)?.toDoubleOrNull() else null
+        num("levelPercentage: ", LOG_SOC)?.let { out[CarKeys.SOC] = it }
+        num("batterRangeMetersOut", LOG_RANGE)?.let { m ->
             // Metres as text, not a raw field: no "no reading" codes (65535 m is a real 65.5 km); validKm drops the rest.
             RangeCheck.validKm(m * 0.001)?.let { out[CarKeys.RANGE_KM] = it; out[CarKeys.RANGE_ESTIMATED] = 0.0 }
         }
-        num("""RemainingRange:([0-9.]+)""")?.takeIf { it > 1000 }?.let { out[NAV_RANGE_KM] = it / 1000.0 }
-        num("""onBatteryChargeRatePluggedChanged\((-?[0-9.]+)\)""")?.let { out[CarKeys.POWER_KW] = it }
-        num("""onDcDCInputVoltageChanged\((-?[0-9.]+)\)""")?.let { out[HV_VOLTS] = it }
-        num("""derived batteryCharge: ([0-9.]+) \[kWh\]""")?.let { out[ENERGY_KWH] = it }
+        num("RemainingRange:", LOG_NAV_RANGE)?.takeIf { it > 1000 }?.let { out[NAV_RANGE_KM] = it / 1000.0 }
+        num("onBatteryChargeRatePluggedChanged", LOG_POWER)?.let { out[CarKeys.POWER_KW] = it }
+        num("onDcDCInputVoltageChanged", LOG_VOLTS)?.let { out[HV_VOLTS] = it }
+        num("derived batteryCharge", LOG_ENERGY)?.let { out[ENERGY_KWH] = it }
         // The tire warning: the Ocean's TPMS works from the ABS wheel speeds, so there are no pressures, only the warning.
         tireWarning(line)?.let { out[TIRE_WARNING] = if (it) 1.0 else 0.0 }
-        out.putAll(Cruise.parseLog(line))   // the car's own adaptive cruise (read-only)
+        cruise?.let { out.putAll(Cruise.parse(it)) }   // the car's own adaptive cruise (read-only)
         return out
+    }
+    // made once: a car start replays thousands of lines
+    private val LOG_SOC = Regex("""levelPercentage: ([0-9.]+)""")
+    private val LOG_RANGE = Regex("""batterRangeMetersOut: updated: ([0-9.]+)""")
+    private val LOG_NAV_RANGE = Regex("""RemainingRange:([0-9.]+)""")
+    private val LOG_POWER = Regex("""onBatteryChargeRatePluggedChanged\((-?[0-9.]+)\)""")
+    private val LOG_VOLTS = Regex("""onDcDCInputVoltageChanged\((-?[0-9.]+)\)""")
+    private val LOG_ENERGY = Regex("""derived batteryCharge: ([0-9.]+) \[kWh\]""")
+
+    /** One log line's parts, as "logcat -v time" writes them, with or without "-v uid": who wrote it, and what. */
+    private data class LogHead(val tag: String, val uid: Int?, val text: String)
+
+    /**
+     * "12-14 08:01:02.345 D/Tag     (10043: 3660): text". A tag may hold anything, also a made-up "(1000: 1): …": a line
+     * with more than one such part is not read as having a known writer.
+     */
+    private val LOG_HEAD = Regex("""^\d\d-\d\d \d\d:\d\d:\d\d\.\d\d\d [A-Z]/(.*?)\s*\(\s*(?:([^\s():]+):)?\s*\d+\): ?(.*)$""")
+    private val LOG_WRITER = Regex("""\(\s*(?:[^\s():]+:)?\s*\d+\): """)
+
+    private fun head(line: String): LogHead? {
+        val m = LOG_HEAD.find(line) ?: return null
+        if (LOG_WRITER.findAll(line).take(2).count() > 1) return null
+        return LogHead(m.groupValues[1], uidOf(m.groupValues[2]), m.groupValues[3])
+    }
+
+    /**
+     * Pure: the uid "logcat -v uid" writes: a number, or a name of at most 5 letters ("root", "shell", "u0_a7"); null: none.
+     * Any other name is one of Android's own system users (below 10000).
+     */
+    fun uidOf(written: String): Int? {
+        if (written.isEmpty()) return null
+        written.toIntOrNull()?.let { return it }
+        APP_UID.matchEntire(written)?.let { m -> return m.groupValues[1].toInt() * 100_000 + 10_000 + m.groupValues[2].toInt() }
+        return when (written) { "root" -> 0; "shell" -> 2000; else -> 1000 }
+    }
+    private val APP_UID = Regex("""u(\d+)_a(\d+)""")
+
+    /** What the lines with the gear signal start with ([LOG_GEAR], [LOG_GEAR_ROTATION]), whether "FSR: <service>" is the tag or "FSR" alone. */
+    private val GEAR_LINE = Regex(
+        """^(?:FSR: )?(?:FiskerVehicleVHALService\w*: event=onGearSignalChanged\(|FiskerSystemUiHost: .*?vhal gear position: |RotationMediator: init: gearSignal: )""")
+
+    /**
+     * Pure: whether a line with the car's gear signal was really written by the car maker's own software. Any app can
+     * write to the log, and a made-up P would open what waits for Park: so the line must start exactly as the car's
+     * does, and its writer ([uid] of a "-v uid" line) must be [trusted] (an app of the car's own system). [uids]: whether this
+     * logcat writes the uid; one that can't has only the form to go by.
+     */
+    fun gearLineTrusted(line: String, uids: Boolean, trusted: (Int) -> Boolean): Boolean {
+        val h = head(line) ?: return false
+        if (!GEAR_LINE.containsMatchIn("${h.tag}: ${h.text}")) return false
+        return if (uids) h.uid != null && trusted(h.uid) else true
+    }
+
+    /** Driftwood's own log tags whose lines name car signals. */
+    private val OWN_TAGS = setOf("HeadUnit", "VhalBridge", "ChargeTire")
+
+    /**
+     * Pure: whether a log line comes from Fisker's own services, by its content, and not from Driftwood itself ([ownUid]):
+     * Driftwood notes its own commands ("write FISKER_BUS1_ICC_ITPMSRESETSIG=1 … -> OK"), which must never read as the car's
+     * answer (here: as "tire warning OK").
+     */
+    fun fromFisker(line: String, ownUid: Int = -1): Boolean {
+        if ("Fisker" !in line && "FSR" !in line) return false
+        val h = head(line) ?: return true
+        return h.tag !in OWN_TAGS && (h.uid == null || h.uid != ownUid)
     }
 
     /**
@@ -122,9 +187,17 @@ object HeadUnit {
         return when { TIRE_CLEAR.containsMatchIn(line) -> false; TIRE_ON.containsMatchIn(line) -> true; else -> null }
     }
 
-    /** Pure: the time of the last line in "logcat -v time" output ("12-07 09:22:50.123"), for the next -T. */
-    fun lastTime(text: String): String? =
-        Regex("""^(\d\d-\d\d \d\d:\d\d:\d\d\.\d\d\d)""", RegexOption.MULTILINE).findAll(text).lastOrNull()?.groupValues?.get(1)
+    /**
+     * Pure: the time from which the next read of the log starts (wall clock, for logcat -T): when the last good read
+     * started, by the clock now and by the clock then, whichever is earlier (the car's clock is set some time after it
+     * starts), less [READ_OVERLAP_MS]. Not the last line's time: with nothing new to read that would stand still.
+     */
+    fun readFrom(lastReadWallMs: Long, lastReadSinceBootMs: Long, nowWallMs: Long, nowSinceBootMs: Long): Long =
+        minOf(lastReadWallMs, nowWallMs - (nowSinceBootMs - lastReadSinceBootMs)) - READ_OVERLAP_MS
+    private const val READ_OVERLAP_MS = 2_000L
+
+    /** Pure: the wait before the log is read again after [fails] failed reads in a row: 5 s, doubling to 60 s. */
+    fun logRetryMs(fails: Int): Long = (5_000L shl (fails - 1).coerceIn(0, 4)).coerceAtMost(60_000L)
 
     /** Pure: one reading's km per kWh from the car's own range and the energy left, or null if they don't make sense. */
     fun learnedKmPerKwh(sig: Map<String, Double>): Double? {
@@ -143,7 +216,8 @@ object HeadUnit {
 
     /** One log line: its values into [fromLog], the car's range (with the line's time) into [carRange]. */
     private fun take(line: String) {
-        val v = parseLog(line)
+        val cruise = Cruise.event(line)?.also { Cruise.note(it) }
+        val v = parseLog(line, cruise)
         if (v.isEmpty()) return
         logHits++
         val now = System.currentTimeMillis()
@@ -187,92 +261,184 @@ object HeadUnit {
      */
     @Volatile private var logGear: Gear? = null
     @Volatile private var logAliveAtMs = 0L
-    /** When a gear line was last taken from the log (a line read again by the next read doesn't count). */
+    /** When the last gear line taken was written (its own time, on the clock since boot; a line read again doesn't count). */
     @Volatile private var logGearAtMs = 0L
-    /** The last gear line taken, so the same line read twice (the reads overlap by one line) isn't taken as new. */
+    /** The last gear line taken, so the same line read twice (the reads overlap a little) isn't taken as new. */
     private var lastGearLine: String? = null
-    /** When the Car API's raw gear last changed (not counting the first reading after a start); 0: not since. */
+    /** When the Car API's raw gear last changed (not counting the first reading after a start), since boot; 0: not since. */
     @Volatile private var sensorChangedAtMs = 0L
+
+    /**
+     * Pure: when a line written at [lineMs] (wall clock; null: no time in it) was written, on the clock since boot, so
+     * it can be compared with the Car API's changes: at least 1 (0 means "never").
+     */
+    fun lineSinceBootMs(lineMs: Long?, nowWallMs: Long, nowSinceBootMs: Long): Long =
+        (nowSinceBootMs - (nowWallMs - (lineMs ?: nowWallMs)).coerceAtLeast(0)).coerceAtLeast(1)
+
+    /** Pure: whether a gear line written at [atMs] is older than the last one taken: read again after a failed read. (A little slack: the two clocks are read one after the other.) */
+    fun gearLineOld(atMs: Long, lastAtMs: Long): Boolean = lastAtMs > 0 && atMs < lastAtMs - 50
 
     /** One log line: if it carries the car's gear signal, that becomes [logGear] (logged once per change). */
     private fun noteGear(line: String) {
         val g = gearFromLog(line) ?: return
-        if (line == lastGearLine) return
+        if (line == lastGearLine || !gearLineTrusted(line, logUids, ::makersUid)) return
+        val now = System.currentTimeMillis()
+        val at = lineSinceBootMs(lineTimeMs(line, now), now, android.os.SystemClock.elapsedRealtime())
+        if (gearLineOld(at, logGearAtMs)) return
         lastGearLine = line
         if (g != logGear) android.util.Log.i("HeadUnit", "gear from the car's log: ${g.letter}")
         logGear = g
-        logGearAtMs = System.currentTimeMillis()
+        logGearAtMs = at
+    }
+
+    /** Whether this logcat writes each line's uid (Android 7 and newer), asked once per source. */
+    @Volatile private var logUids = false
+    @Volatile private var appContext: Context? = null
+    private val makersUids = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
+
+    /** Whether [uid] is Android's own (not the shell's) or an app of the car's system image: what an installed app can never be. */
+    private fun makersUid(uid: Int): Boolean = makersUids.getOrPut(uid) {
+        val pm = appContext?.packageManager ?: return false
+        if (uid == android.os.Process.myUid()) return@getOrPut false
+        if (uid % 100_000 < 10_000) return@getOrPut uid % 100_000 != 2000
+        pm.getPackagesForUid(uid).orEmpty().any { p ->
+            runCatching { pm.getApplicationInfo(p, 0).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }.getOrDefault(false)
+        }
     }
 
     /** The log words of the lines that carry the car's gear signal ([gearFromLog]), for the on-car grep. */
     private const val GEAR_GREP = "onGearSignalChanged|vhal gear position|init: gearSignal: |carState.gearPosition = "
 
+    private enum class LogSource { NONE, ADB, OWN }
+    /** Where the log was last read from: a gear from one source doesn't stand in for the other's. */
+    private var logSource = LogSource.NONE
+
+    private fun source(s: LogSource) {
+        if (s == logSource) return
+        logSource = s
+        logGear = null; logGearAtMs = 0L; lastGearLine = null; logAliveAtMs = 0L
+    }
+
+    /** Pure: whether the first line of "logcat -v uid" output carries the writer's uid. */
+    fun writesUids(text: String): Boolean = text.lineSequence().any { head(it)?.uid != null }
+
     private fun startLogReader() {
         if (logThread != null) return
         logThread = kotlin.concurrent.thread(name = "fisker-log", isDaemon = true) {
+            var fails = 0
             while (car != null) {
                 // First choice: the head unit's own ADB (the shell user may read the whole log, and it needs
-                // neither READ_LOGS nor a restart of Nova). Every 3 s, the newest of Fisker's lines.
-                if (runCatching { LocalAdb.available() }.getOrDefault(false)) {
-                    var since: String? = null
-                    // The newest gear line first: the gear is logged only when it changes, often before Nova started.
-                    runCatching { LocalAdb.exec("logcat -d -v time | grep -E '$GEAR_GREP' | tail -n 1", 15_000) }
-                        .getOrNull()?.lineSequence()?.forEach { noteGear(it) }
-                    while (car != null) {
-                        // Only the lines since the last read (logcat -T <time>), every 10 s: reading 4000 lines every
-                        // 3 s made the head unit sluggish.
-                        val window = since?.let { "-T '$it'" } ?: "-t 1500"     // first read kept small: the car is busy starting
-                        val text = runCatching {
-                            LocalAdb.exec("logcat -d -v time $window | grep -iE 'levelPercentage|batterRange|RemainingRange|onBatteryChargeRate|onDcDCInputVoltage|tpms|tire|tyre|$GEAR_GREP|${Cruise.LOG_WORDS}'", 15_000)
-                        }.getOrNull() ?: break
-                        logAliveAtMs = android.os.SystemClock.elapsedRealtime()  // since boot: a time sync never moves it
-                        lastTime(text)?.let { since = it }
-                        text.lineSequence().forEach { line ->
-                            logLines++
-                            Cruise.note(line)
-                            noteGear(line)
-                            take(line)
-                        }
-                        Thread.sleep(10_000)
+                // neither READ_LOGS nor a restart of Nova), over a connection of its own.
+                val read = when {
+                    runCatching { LocalAdb.logAvailable() }.getOrDefault(false) -> { source(LogSource.ADB); runCatching { readOverAdb() } }
+                    // Without READ_LOGS logcat only ever shows Driftwood's own lines, and never ends: wait for the ADB instead.
+                    appContext?.checkSelfPermission(android.Manifest.permission.READ_LOGS) == android.content.pm.PackageManager.PERMISSION_GRANTED -> {
+                        source(LogSource.OWN); runCatching { readOwnLogcat() }
                     }
-                    continue
-                }
-                try {
-                    // The newest gear line in the log so far (see the ADB branch above), then the live log.
-                    runCatching {
-                        val d = ProcessBuilder("logcat", "-d", "-v", "time").redirectErrorStream(true).start()
-                        var last: String? = null
-                        d.inputStream.bufferedReader().forEachLine { if (gearFromLog(it) != null) last = it }
-                        last?.let { noteGear(it) }
-                    }
-                    // Every tag: Fisker's lines are tagged "FiskerVehicleVHALServiceBase" and "FSR: <service name>",
-                    // which a logcat tag filter can't match, so the lines are picked by their content (parseLog).
-                    // "-v time": each line carries its time, so an old range line replayed here is not taken as current.
-                    val p = ProcessBuilder("logcat", "-v", "time", "-T", "2000")
-                        .redirectErrorStream(true).start()
-                    logProcess = p
-                    p.inputStream.bufferedReader().forEachLine { line ->
-                        logLines++
-                        logAliveAtMs = android.os.SystemClock.elapsedRealtime()  // since boot: a time sync never moves it
-                        if (line.contains("Fisker") || line.contains("FSR")) {
-                            Cruise.note(line)
-                            noteGear(line)
-                            take(line)
-                        }
-                    }
-                } catch (_: Throwable) {
-                }
-                Thread.sleep(5000)                     // logcat ended (or no permission): try again later
+                    else -> null
+                }?.getOrDefault(false) ?: false
+                fails = if (read) 1 else fails + 1
+                if (car != null) Thread.sleep(logRetryMs(fails))      // the ADB went, logcat ended, or no permission
             }
             logThread = null
         }
     }
 
+    /** Reads the log through the head unit's ADB every 10 s until that fails several times. Returns whether it read anything. */
+    private fun readOverAdb(): Boolean {
+        logUids = runCatching { writesUids(LocalAdb.logExec("logcat -d -v time -v uid -t 5", 15_000)) }.getOrDefault(false)
+        val format = if (logUids) "-v time -v uid" else "-v time"
+        // The newest gear line first: the gear is logged only when it changes, often before Nova started. Several: the
+        // last one may be FiskerHome's P, which isn't taken (gearFromLog).
+        runCatching { LocalAdb.logExec("logcat -d $format | grep -E '$GEAR_GREP' | tail -n 50", 15_000) }
+            .getOrNull()?.lineSequence()?.forEach { noteGear(it) }
+        val own = android.os.Process.myUid()
+        val stamp = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
+        var lastWall = 0L; var lastBoot = 0L
+        var fails = 0
+        while (car != null) {
+            // Only the lines since the last read (logcat -T <time>), every 10 s: reading 4000 lines every
+            // 3 s made the head unit sluggish.
+            val wall = System.currentTimeMillis(); val boot = android.os.SystemClock.elapsedRealtime()
+            val window = if (lastBoot == 0L) "-t 1500"               // first read kept small: the car is busy starting
+                else "-T '${stamp.format(java.util.Date(readFrom(lastWall, lastBoot, wall, boot)))}'"
+            val text = runCatching {
+                LocalAdb.logExec("logcat -d $format $window | grep -iE 'levelPercentage|batterRange|RemainingRange|onBatteryChargeRate|onDcDCInputVoltage|tpms|tire|tyre|$GEAR_GREP|${Cruise.LOG_WORDS}'", 15_000)
+            }.getOrNull()
+            if (text == null) {
+                // the next good read starts where the last one did, so nothing is missed
+                if (++fails >= 3) return lastBoot != 0L
+                Thread.sleep(logRetryMs(fails)); continue
+            }
+            fails = 0; lastWall = wall; lastBoot = boot
+            logAliveAtMs = android.os.SystemClock.elapsedRealtime()  // since boot: a time sync never moves it
+            text.lineSequence().forEach { line ->
+                logLines++
+                if (fromFisker(line, own)) { noteGear(line); take(line) }
+            }
+            Thread.sleep(10_000)
+        }
+        return true
+    }
+
+    /**
+     * Without the head unit's ADB: Driftwood's own logcat (needs READ_LOGS), until it ends or the ADB answers again
+     * (asked every minute). Returns whether it read anything.
+     */
+    private fun readOwnLogcat(): Boolean {
+        logUids = runCatching {
+            writesUids(ProcessBuilder("logcat", "-d", "-v", "time", "-v", "uid", "-t", "5").redirectErrorStream(true).start().inputStream.bufferedReader().readText())
+        }.getOrDefault(false)
+        val format = if (logUids) arrayOf("-v", "time", "-v", "uid") else arrayOf("-v", "time")
+        val own = android.os.Process.myUid()
+        // The newest gear line in the log so far (see readOverAdb), then the live log.
+        runCatching {
+            val d = ProcessBuilder("logcat", "-d", *format, "-e", GEAR_GREP).redirectErrorStream(true).start()
+            d.inputStream.bufferedReader().forEachLine { noteGear(it) }
+        }
+        // Every tag: Fisker's lines are tagged "FiskerVehicleVHALServiceBase" and "FSR: <service name>",
+        // which a logcat tag filter can't match, so logcat picks the lines by their content (-e, which has no "any case").
+        // "-v time": each line carries its time, so an old range line replayed here is not taken as current.
+        val p = ProcessBuilder("logcat", *format, "-T", "2000", "-e", LIVE_WORDS).redirectErrorStream(true).start()
+        logProcess = p
+        val watch = kotlin.concurrent.thread(name = "fisker-log-adb", isDaemon = true) {
+            try {
+                while (true) { Thread.sleep(60_000); if (LocalAdb.logAvailable()) { p.destroy(); break } }
+            } catch (_: InterruptedException) { }
+        }
+        var any = false
+        try {
+            p.inputStream.bufferedReader().forEachLine { line ->
+                logLines++
+                if (fromFisker(line, own)) {
+                    any = true
+                    logAliveAtMs = android.os.SystemClock.elapsedRealtime()  // since boot: a time sync never moves it
+                    noteGear(line)
+                    take(line)
+                }
+            }
+        } catch (_: java.io.IOException) {                    // destroyed: stopped, or the ADB is back
+        } finally { watch.interrupt(); runCatching { p.destroy() } }
+        return any
+    }
+
+    /** The words of [parseLog], [gearFromLog] and [Cruise] for logcat's own -e filter. */
+    private const val LIVE_WORDS = "levelPercentage|batterRange|RemainingRange|onBatteryChargeRate|onDcDCInputVoltage|" +
+        "[Tt][Pp][Mm][Ss]|TIRE|[Tt]ire|TYRE|[Tt]yre|onGearSignalChanged|vhal gear position|init: gearSignal: |carState.gearPosition = |" +
+        "event=on[A-Za-z0-9_]*(Acc|ACC|[Cc]ruise)"
+
     @Volatile private var car: Any? = null
     @Volatile private var sensors: Any? = null
     @Volatile private var poll: Runnable? = null
-    /** The last raw gear logged; starts at a sentinel no reading has, so the first reading after each start logs. */
-    @Volatile private var lastRawGear: Int? = Int.MIN_VALUE
+    /** The last raw gear read; starts at a sentinel no reading has, so the first reading after each start logs. */
+    @Volatile private var lastRawGear: Int = Int.MIN_VALUE
+
+    /** Pure: whether the raw gear [now] is a change of gear from [last]: two different readings, not the first one, nor a failed one (null). */
+    fun gearChanged(last: Int, now: Int?): Boolean = now != null && last != Int.MIN_VALUE && now != last
+
+    /** When the car service last gave its sensors (since boot; 0: not since the start), and how long they may be gone before the gear is unknown. */
+    @Volatile private var sensorsAtMs = 0L
+    private const val SENSORS_GONE_MS = 3_000L
     /** False once the Car API read P while the car moved ([sensorPContradicted]): its P is then not believed. */
     @Volatile private var sensorPTrusted = true
     /** The last [gearReport] line put in the Drive log (null: none since start). */
@@ -491,6 +657,7 @@ object HeadUnit {
     fun activate(context: Context) {
         if (car != null || !available()) return
         val app = context.applicationContext
+        appContext = app
         prefs = app.getSharedPreferences("nova", Context.MODE_PRIVATE).also { p ->
             p.getFloat("rangeKmPerKwh", 0f).toDouble().takeIf { it in RangeCheck.MIN_KM_PER_KWH..RangeCheck.MAX_KM_PER_KWH }?.let { kmPerKwh = it }
         }
@@ -517,6 +684,7 @@ object HeadUnit {
         runCatching { logProcess?.destroy() }
         sensors = null
         lastRawGear = Int.MIN_VALUE           // the next first reading is again not a "change"
+        sensorsAtMs = 0L
         sensorChangedAtMs = 0L
         lastGearReport = null
     }
@@ -528,7 +696,14 @@ object HeadUnit {
             override fun run() {
                 if (poll !== this) return                   // replaced (a reconnect) or stopped (deactivate)
                 val s = sensors
-                if (s != null) {
+                if (s == null) {
+                    // the car service went (it restarts now and then): after a moment its last reading isn't the car's any more
+                    val since = android.os.SystemClock.elapsedRealtime()
+                    if (sensorsAtMs > 0 && since - sensorsAtMs >= SENSORS_GONE_MS)
+                        org.oceanlive.nova.CarFeed.headUnit(toState(null, null, null, amplifierVolts()),
+                            publishRange(fromLog, carRange, kmPerKwh, System.currentTimeMillis()), stale = logStaleKeys(fromLog.keys, logAliveAtMs, since))
+                } else {
+                    sensorsAtMs = android.os.SystemClock.elapsedRealtime()
                     val speed = float(s, SPEED)
                     val odo = float(s, ODOMETER)
                     val gear = int(s, GEAR)
@@ -543,10 +718,10 @@ object HeadUnit {
                         android.util.Log.i("HeadUnit", "first reading: gear raw=$gear -> ${gearOf(gear)} current_gear raw=${int(s, CURRENT_GEAR)} " +
                             "log gear=${fromLogGear?.letter} speed=$speed ign=$ign")
                     }
-                    if (gear != lastRawGear) {
+                    if (gear != null && gear != lastRawGear) {
                         // the first reading after a start isn't a change: an old D standing from before parking
-                        // must not beat the log's P
-                        if (lastRawGear != Int.MIN_VALUE) sensorChangedAtMs = now
+                        // must not beat the log's P. Nor is a read that failed in between.
+                        if (gearChanged(lastRawGear, gear)) sensorChangedAtMs = sinceBoot
                         lastRawGear = gear
                         android.util.Log.i("HeadUnit", "gear raw=$gear -> ${gearOf(gear)} current_gear raw=${int(s, CURRENT_GEAR)} log gear=${fromLogGear?.letter}")
                     }

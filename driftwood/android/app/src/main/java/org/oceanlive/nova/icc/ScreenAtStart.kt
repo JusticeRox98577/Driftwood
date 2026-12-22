@@ -32,6 +32,12 @@ import java.util.concurrent.TimeUnit
 object ScreenAtStart {
     /** How often the runner looks while a start is being handled. */
     const val POLL_MS = 500L
+    /** How often it looks the rest of the time (only for a wake: well below AmbientLight.WAKE_GAP_MS). */
+    const val IDLE_MS = 10_000L
+
+    /** Pure: when to look next: [POLL_MS] while a start is being handled ([busy]), otherwise [IDLE_MS]. */
+    fun nextLookMs(busy: Boolean): Long = if (busy) POLL_MS else IDLE_MS
+
     /** POS_ROTATOR reading the same (not moving) this long: settled. */
     const val SETTLE_MS = 2_000L
     /** POS_ROTATOR reading moving for longer than this: taken as settled (stuck) all the same. */
@@ -258,9 +264,19 @@ object ScreenAtStartRunner {
             app = c
             lastTick = null
             exec = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "screen-at-start").apply { isDaemon = true } }
-                .also { it.scheduleWithFixedDelay({ runCatching { tick() } }, 1_000, ScreenAtStart.POLL_MS, TimeUnit.MILLISECONDS) }
+                .also { look(it, 1_000) }
         }
         begin(c, "Driftwood started")
+    }
+
+    /** Looks in [delayMs], then again and again: often while a start is being handled, seldom otherwise. */
+    private fun look(e: ScheduledExecutorService, delayMs: Long) {
+        runCatching {                                     // refused once stopped
+            e.schedule({
+                runCatching { tick() }
+                look(e, ScreenAtStart.nextLookMs(synchronized(lock) { session } != null))
+            }, delayMs, TimeUnit.MILLISECONDS)
+        }
     }
 
     fun stop() {

@@ -389,6 +389,7 @@ object StartupChores {
         // Everything together 30 s after launch (the owner's choice: all there soon, rather than spread out), counted from
         // the first frame so none of it competes with drawing the first screen. The compile then waits for Park itself.
         org.oceanlive.nova.perf.Perf.afterFirstFrame { h.postDelayed({
+            kotlin.concurrent.thread(name = "install-cleanup", isDaemon = true) { runCatching { org.oceanlive.nova.icc.AppInstaller.cleanUp(app) } }
             org.oceanlive.nova.icc.AutoSetup.run(app)    // installs the voice, switches on what Nova needs (once each)
             org.oceanlive.nova.icc.Grants.ensureVoice(app)
             org.oceanlive.nova.icc.Grants.ensureMic(app)   // voice commands: the microphone, over ADB, once per version

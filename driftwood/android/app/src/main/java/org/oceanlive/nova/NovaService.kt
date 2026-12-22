@@ -74,6 +74,10 @@ class NovaService : Service() {
         // without the bridge; Settings, Car buttons switches it off or changes what each button does.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.CarButtonsRunner.start(this) }   // (also in a safe start: the car's only button handling, CrashGuard.kt)
+        // Car, Steering wheel: adjust mode left on because Driftwood was stopped during it gets its 0 now
+        // (icc/SteeringAdjust.kt); nothing sent otherwise. ICC only.
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.SteeringAdjustRunner.atServiceStart(this) }
         // Settings, "Automatic heated seats": once per car start, seat heat on when it's cold outside (icc/AutoSeatHeat.kt).
         // Off by default (nothing read or sent then); ICC only; only through VhalBridge.writeClimate.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)

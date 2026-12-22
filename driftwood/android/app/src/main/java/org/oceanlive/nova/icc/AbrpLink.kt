@@ -11,10 +11,11 @@ import java.net.URLEncoder
 import kotlin.concurrent.thread
 
 /**
- * Live car data to A Better Routeplanner (Iternio's telemetry API): battery %, speed, position, power, odometer and
- * charging, so ABRP plans with the car's real state of charge and consumption. Needs two codes in Settings: the
- * owner's ABRP token (ABRP, car settings, Live data, Generic) and an Iternio API key for Nova. Every 10 s while
- * driving, every 60 s otherwise.
+ * Live car data to A Better Routeplanner (Iternio's telemetry API): battery %, speed, power, odometer and charging, so
+ * ABRP plans with the car's real state of charge and consumption; the car's position only with "Share location with
+ * ABRP" on. Needs two codes in Settings: the owner's ABRP token (ABRP, car settings, Live data, Generic) and an Iternio
+ * API key for Nova. Every 10 s while driving, every 60 s otherwise. The codes and the data go in the request's header
+ * and body, never in its address (addresses end up in the logs of every server on the way).
  */
 object AbrpLink {
     private const val API = "https://api.iternio.com/1/tlm/send"
@@ -26,10 +27,14 @@ object AbrpLink {
 
     private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
     fun enabled(c: Context) = prefs(c).getBoolean("abrpOn", false)
-    fun token(c: Context) = prefs(c).getString("abrpToken", "").orEmpty()
-    fun apiKey(c: Context) = prefs(c).getString("abrpKey", "").orEmpty()
+    fun token(c: Context) = Secrets.prefs(c).getString("abrpToken", "").orEmpty()
+    fun apiKey(c: Context) = Secrets.prefs(c).getString("abrpKey", "").orEmpty()
+    /** Whether the car's position goes along (off until the owner turns it on). */
+    fun sharesLocation(c: Context) = prefs(c).getBoolean("abrpLocation", false)
+    fun setSharesLocation(c: Context, on: Boolean) = prefs(c).edit().putBoolean("abrpLocation", on).apply()
     fun save(c: Context, on: Boolean, token: String, key: String) {
-        prefs(c).edit().putBoolean("abrpOn", on).putString("abrpToken", token.trim()).putString("abrpKey", key.trim()).apply()
+        prefs(c).edit().putBoolean("abrpOn", on).apply()
+        Secrets.prefs(c).edit().putString("abrpToken", token.trim()).putString("abrpKey", key.trim()).apply()
         if (on) start(c) else { running = false; generation.incrementAndGet(); worker?.interrupt(); worker = null; status = "Off" }
     }
 
@@ -63,6 +68,24 @@ object AbrpLink {
         }
     }
 
+    /** Pure: the request's body, form-encoded as Iternio's API takes a POST: the owner's token and the telemetry record. */
+    fun body(token: String, record: JSONObject): String = "token=${enc(token)}&tlm=${enc(record.toString())}"
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    /**
+     * Pure: null when ABRP took the data (HTTP 200 and its answer's status is "ok"), otherwise what it said: its own
+     * error words, else the start of the answer. An error page or "token not ok" is no success.
+     */
+    fun refused(code: Int, body: String): String? {
+        val o = runCatching { JSONObject(body) }.getOrNull()
+        if (code == 200 && o?.optString("status").equals("ok", ignoreCase = true)) return null
+        val words = listOf("errors", "error", "message", "status").firstNotNullOfOrNull { k ->
+            o?.opt(k)?.toString()?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+        } ?: body.trim()
+        return "ABRP answered $code ${words.take(80)}".trim()
+    }
+
     fun start(context: Context) {
         val app = context.applicationContext
         if (!enabled(app) || running) return
@@ -76,19 +99,23 @@ object AbrpLink {
                 if (token.isEmpty() || key.isEmpty()) status = "Needs your ABRP token and Driftwood's Iternio API key"
                 else runCatching {
                     val speed = Hub.state.value.vehicle?.speedCentiKmh?.let { it / 100.0 }
-                    val rec = record(Hub.signals.value, speed, org.oceanlive.nova.nav.LiveMap.location.value, System.currentTimeMillis())
+                    val loc = if (sharesLocation(app)) org.oceanlive.nova.nav.LiveMap.location.value else null
+                    val rec = record(Hub.signals.value, speed, loc, System.currentTimeMillis())
                     if (rec == null) { status = "Waiting for the battery level"; return@runCatching }
-                    val url = "$API?api_key=${enc(key)}&token=${enc(token)}&tlm=${enc(rec.toString())}"
-                    val c = URL(url).openConnection() as HttpURLConnection
+                    val c = URL(API).openConnection() as HttpURLConnection
                     c.connectTimeout = 10_000; c.readTimeout = 15_000
                     val code: Int; val body: String
                     try {
+                        c.requestMethod = "POST"; c.doOutput = true
+                        c.setRequestProperty("Authorization", "APIKEY $key")
+                        c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                        c.outputStream.use { it.write(body(token, rec).toByteArray()) }
                         code = c.responseCode
                         body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
                     } finally { c.disconnect() }
                     if (!live()) return@runCatching
-                    status = if (code == 200 && body.contains("ok", true)) "Sending: ${rec.optDouble("soc").toInt()}% at ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())}"
-                        else "ABRP answered $code ${body.take(80)}"
+                    status = refused(code, body)
+                        ?: "Sending: ${rec.optDouble("soc").toInt()}% at ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())}"
                 }.onFailure { status = "Can't reach ABRP: ${it.message}" }
                 try { Thread.sleep(if (driving) 10_000 else 60_000) } catch (_: InterruptedException) { break }
             }
@@ -96,6 +123,4 @@ object AbrpLink {
             if (generation.get() == mine) running = false
         }
     }
-
-    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 }

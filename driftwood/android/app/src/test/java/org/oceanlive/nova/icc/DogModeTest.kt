@@ -87,7 +87,33 @@ class DogModeTest {
         val none = ok.copy(climateOn = null, autoOn = null)
         assertEquals(Phase.ACTIVE, L.guard(Phase.ACTIVE, true, none, 20, L.READ_GRACE_MS - 1).phase)
         assertEquals(listOf(Warning.CANT_CHECK), L.guard(Phase.ACTIVE, true, none, 20, L.READ_GRACE_MS).warnings)
+        // AUTO reads off and the climate itself doesn't read: that is no "all is well" either
+        val autoOff = ok.copy(climateOn = null, autoOn = false)
+        assertEquals(Phase.ACTIVE, L.guard(Phase.ACTIVE, true, autoOff, 20, L.READ_GRACE_MS - 1).phase)
+        assertEquals(listOf(Warning.CANT_CHECK), L.guard(Phase.ACTIVE, true, autoOff, 20, L.READ_GRACE_MS).warnings)
+        assertEquals(L.CHECKING, L.message(emptyList(), autoOff).note)
+        // AUTO on is a sign that it runs
+        assertEquals(Phase.ACTIVE, L.guard(Phase.ACTIVE, true, ok.copy(climateOn = null, autoOn = true), 20, 60_000).phase)
         assertTrue(L.startPlan(Readings(bridge = false)).let { !it.pressAuto && it.hint != null })
+    }
+
+    /** The car half asleep: the gear reading goes missing. Dog mode stays up with a warning; anything that says it moved ends it. */
+    @Test fun aMissingGearReadingIsNotLeavingPark() {
+        assertEquals(DogModeLogic.Parking.PARKED, L.parking(Gear.P, Gear.P, 0, demo = false))
+        assertEquals(DogModeLogic.Parking.LOST, L.parking(null, null, null, demo = false))
+        assertEquals(DogModeLogic.Parking.LOST, L.parking(null, Gear.P, 0, demo = false))              // the last P is old
+        assertEquals(DogModeLogic.Parking.LOST, L.parking(Gear.UNKNOWN, Gear.UNKNOWN, 0, demo = false))
+        assertEquals(DogModeLogic.Parking.LEFT, L.parking(null, Gear.UNKNOWN, 50, demo = false))       // any speed
+        assertEquals(DogModeLogic.Parking.LEFT, L.parking(null, Gear.P, 50, demo = false))
+        for (g in listOf(Gear.D, Gear.R, Gear.N)) {
+            assertEquals(DogModeLogic.Parking.LEFT, L.parking(g, g, 0, demo = false))
+            assertEquals(DogModeLogic.Parking.LEFT, L.parking(null, g, 0, demo = false))
+        }
+        assertEquals(DogModeLogic.Parking.LEFT, L.parking(Gear.P, Gear.P, 0, demo = true))
+        val s = L.guard(Phase.ACTIVE, true, ok, 20, 60_000, gearLost = true)
+        assertEquals(Phase.WARNING, s.phase)
+        assertEquals(listOf(Warning.GEAR_LOST), s.warnings)
+        assertEquals("Gear reading missing", L.message(s.warnings, ok).banner)
     }
 
     @Test fun leavingParkEndsIt() {
@@ -128,10 +154,7 @@ class DogModeTest {
         assertTrue(L.startPlan(L.withFreshClimate(stale, climateOn = false, autoOn = false)).pressAuto)
     }
 
-    @Test fun exitReasons() {
-        assertEquals(L.ENDED_NO_GEAR, L.exitReason(null))
-        assertEquals(L.ENDED_NO_GEAR, L.exitReason(Gear.UNKNOWN))
-        for (g in listOf(Gear.D, Gear.R, Gear.N)) assertEquals(L.ENDED_LEFT_PARK, L.exitReason(g))
+    @Test fun theConfirmationSaysWhatCanStopIt() {
         assertTrue(L.CONFIRM.contains("locked or goes to sleep"))
     }
 

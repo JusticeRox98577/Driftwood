@@ -55,9 +55,18 @@ object ProjectionKeys {
         return true
     }
 
-    fun stop(service: AccessibilityService) = remove(service)
+    /** The service stops: the next one (maybe with other rights) may ask for the window at once. */
+    fun stop(service: AccessibilityService) { remove(service); refusedUntil = 0L; refusedLogged = false }
+
+    /** How long after Android refused the window it isn't asked for again. */
+    private const val REFUSED_WAIT_MS = 30_000L
+    private var refusedUntil = 0L
+    private var refusedLogged = false
 
     private fun add(service: AccessibilityService) {
+        // refused a moment ago: asked again only now and then (the service calls every 500 ms), and logged once
+        val now = SystemClock.elapsedRealtime()
+        if (now < refusedUntil) return
         val wm = service.getSystemService(WindowManager::class.java) ?: return
         val v = KeyWindow(service)
         val lp = WindowManager.LayoutParams(
@@ -69,8 +78,14 @@ object ProjectionKeys {
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START; x = 0; y = 0; title = "Driftwood car keys over AutoKit" }
         runCatching { wm.addView(v, lp) }
-            .onSuccess { view = v; DriveLog.add("car keys over the projection app: on (Driftwood holds the key focus, touches go to the app)") }
-            .onFailure { DriveLog.add("car keys over the projection app: window refused (${it.javaClass.simpleName})") }
+            .onSuccess { view = v; refusedUntil = 0L; refusedLogged = false; DriveLog.add("car keys over the projection app: on (Driftwood holds the key focus, touches go to the app)") }
+            .onFailure {
+                refusedUntil = now + REFUSED_WAIT_MS
+                if (!refusedLogged) {
+                    refusedLogged = true
+                    DriveLog.add("car keys over the projection app: window refused (${it.javaClass.simpleName}); trying again every ${REFUSED_WAIT_MS / 1000} s")
+                }
+            }
     }
 
     private fun remove(service: AccessibilityService) {

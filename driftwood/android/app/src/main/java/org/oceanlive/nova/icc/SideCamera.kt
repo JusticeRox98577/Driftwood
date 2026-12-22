@@ -18,9 +18,27 @@ object SideCamera {
 
     const val CANCEL_GAP_MS = 300
 
-    /** The side Driftwood last opened and hasn't closed (null: none). */
-    @Volatile var showing: Side? = null
-        private set
+    /** After this long a side Driftwood opened no longer counts as showing: the owner has likely left it some other way. */
+    const val SHOWING_MS = 2 * 60_000L
+
+    @Volatile private var opened: Pair<Side, Long>? = null       // the side, and when (since boot, sleep included)
+    private fun now() = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L)
+
+    /** The side Driftwood last opened and hasn't closed, while it may still be on the screen (null: none). */
+    var showing: Side?
+        get() = opened?.let { (side, at) -> stillShowing(side, at, now()) }
+        private set(side) { opened = side?.let { it to now() } }
+
+    /** Pure: [side], opened at [atMs], while it may still be on the screen at [nowMs], else null: the next tap then opens it again. */
+    fun stillShowing(side: Side, atMs: Long, nowMs: Long): Side? = side.takeIf { nowMs - atMs in 0..SHOWING_MS }
+
+    /** The car's gear changed: outside Park (known) the car shows its own screens, so nothing of ours is open any more. */
+    fun gearChanged(gear: org.oceanlive.nova.link.Gear?) {
+        if (gear != null && gear != org.oceanlive.nova.link.Gear.P && gear != org.oceanlive.nova.link.Gear.UNKNOWN) opened = null
+    }
+
+    /** Taps one after the other, in order: two at once could mix up their steps. */
+    private val taps = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "SideCamera").apply { isDaemon = true } }
 
     /** Pure: the steps for a tap on [side] while [showing] is open. */
     fun plan(side: Side, showing: Side?): List<Step> =
@@ -58,7 +76,7 @@ object SideCamera {
             if (err == null) showing = if (closing) null else side
             val msg = message(side, closing, err)
             Handler(Looper.getMainLooper()).post { toast(msg) }
-        }, "SideCamera").start()
+        }, "SideCamera").let(taps::execute)
     }
 
     internal fun resetForTest() { showing = null }

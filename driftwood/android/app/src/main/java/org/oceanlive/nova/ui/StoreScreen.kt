@@ -64,7 +64,7 @@ import kotlin.concurrent.thread
 private enum class StoreView(val label: String) { LIBRARY("Your library"), BROWSE("Browse"), UPDATES("Updates") }
 
 /** One row the list shows, from the owner's library or the catalog. */
-private data class Row(val pkg: String, val name: String, val line: String, val versionCode: Long, val url: String)
+private data class Row(val pkg: String, val name: String, val line: String, val versionCode: Long, val url: String, val sha256: String)
 
 /**
  * A light app store for the head unit: the owner's library (apps.ts) and F-Droid's apps that run on the
@@ -145,13 +145,13 @@ fun StoreScreen() {
     val rows: List<Row> = remember(view, catalog, library, query, category, installed) {
         val cat = catalog?.apps.orEmpty()
         when (view) {
-            StoreView.LIBRARY -> library.map { Row(it.pkg, it.label, "${it.size / 1_000_000} MB", it.version, it.url) }
+            StoreView.LIBRARY -> library.map { Row(it.pkg, it.label, "${it.size / 1_000_000} MB", it.version, it.url, it.sha256) }
             StoreView.BROWSE -> Store.search(cat, query, category).take(300).map {
-                Row(it.pkg, it.name, it.summary + " · ${it.version} · ${it.size / 1_000_000} MB", it.versionCode, it.url) }
+                Row(it.pkg, it.name, it.summary + " · ${it.version} · ${it.size / 1_000_000} MB", it.versionCode, it.url, it.sha256) }
             StoreView.UPDATES -> cat.filter { a -> installed[a.pkg]?.let { it < a.versionCode } == true }.map {
-                Row(it.pkg, it.name, "New: ${it.version} · ${it.size / 1_000_000} MB", it.versionCode, it.url) } +
+                Row(it.pkg, it.name, "New: ${it.version} · ${it.size / 1_000_000} MB", it.versionCode, it.url, it.sha256) } +
                 library.filter { a -> installed[a.pkg]?.let { it < a.version } == true }.map {
-                    Row(it.pkg, it.label, "New version · ${it.size / 1_000_000} MB", it.version, it.url) }
+                    Row(it.pkg, it.label, "New version · ${it.size / 1_000_000} MB", it.version, it.url, it.sha256) }
         }
     }
 
@@ -160,7 +160,7 @@ fun StoreScreen() {
         val id = Store.jobId(r.pkg)
         // a second quick tap (before the screen redraws) finds the job running and does nothing
         if (InstallCenter.jobs.value.any { Store.pkgOfJob(it.id) != null && storeBusy(it.phase) }) return
-        val target = AppInstaller.Target(r.name, id, InstallKind.STORE_APP)
+        val target = AppInstaller.Target(r.name, id, InstallKind.STORE_APP, r.pkg, r.sha256)
         InstallCenter.start(r.name, InstallKind.STORE_APP, id = id)   // marks it busy now; fromUrl restarts the same card
         // not tied to this screen: the download goes on (and shows on the card) when the owner switches tabs
         thread(isDaemon = true, name = "nova-store-install") { AppInstaller.fromUrl(context.applicationContext, r.url, target) {} }
@@ -200,7 +200,7 @@ fun StoreScreen() {
                 }
             }
         }
-        PrimeVideoTile(catalog?.apps?.firstOrNull { it.pkg == FENNEC }?.let { Row(it.pkg, it.name, "", it.versionCode, it.url) },
+        PrimeVideoTile(catalog?.apps?.firstOrNull { it.pkg == FENNEC }?.let { Row(it.pkg, it.name, "", it.versionCode, it.url, it.sha256) },
             busy = busy, installed = installed, install = { install(it) }, say = { status = it })
         if (msg.isNotEmpty()) Text(msg, color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 6.dp))
         if (status.isNotEmpty()) Text(status, color = NovaColors.Muted, fontSize = NovaType.Secondary, maxLines = 2, modifier = Modifier.padding(top = 6.dp))

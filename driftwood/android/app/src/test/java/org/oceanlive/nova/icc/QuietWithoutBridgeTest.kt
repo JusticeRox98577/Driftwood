@@ -62,7 +62,9 @@ class QuietWithoutBridgeTest {
         assertFalse(FiskerLauncher.defaultMayAct(ownerSaved = false, launcher = FiskerLauncher.State.INSTALLED))
         assertTrue(FiskerLauncher.defaultMayAct(ownerSaved = true, launcher = FiskerLauncher.State.INSTALLED))
         assertTrue(FiskerLauncher.defaultMayAct(ownerSaved = false, launcher = FiskerLauncher.State.REMOVED))
-        assertTrue(FiskerLauncher.defaultMayAct(ownerSaved = false, launcher = null))
+        assertFalse(FiskerLauncher.defaultMayAct(ownerSaved = false, launcher = null))          // not looked for yet (just started)
+        assertTrue(FiskerLauncher.defaultMayAct(ownerSaved = true, launcher = null))
+        assertTrue(FiskerLauncher.defaultMayAct(ownerSaved = false, launcher = FiskerLauncher.State.DISABLED))
     }
 
     @Test fun removeSaysItNeedsTheBridgeBeforeTheDialog() {

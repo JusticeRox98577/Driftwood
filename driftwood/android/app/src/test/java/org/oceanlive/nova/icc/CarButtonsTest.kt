@@ -304,8 +304,11 @@ class CarButtonsTest {
         assertEquals(both, CarButtons.tempTargets(false, true))
         assertEquals(listOf(ClimateControl.Temp.DRIVER), CarButtons.tempTargets(true, false))
         assertEquals(listOf(ClimateControl.Temp.PASSENGER), CarButtons.tempTargets(false, null))
-        assertEquals("Driver 21.5°", CarButtons.tempNote(listOf(ClimateControl.Temp.DRIVER), 21.5))
-        assertEquals("Both 22.0°", CarButtons.tempNote(both, 22.0))
+        assertEquals("Driver 21.5°", CarButtons.tempNote(listOf(ClimateControl.Temp.DRIVER), 21.5, fahrenheit = false))
+        assertEquals("Both ${ClimateControl.tempDisplay(22.0, false)}", CarButtons.tempNote(both, 22.0, fahrenheit = false))
+        // in Fahrenheit the same number the strip shows
+        assertEquals("Driver ${ClimateControl.tempDisplay(21.5, true)}", CarButtons.tempNote(listOf(ClimateControl.Temp.DRIVER), 21.5, fahrenheit = true))
+        assertTrue(CarButtons.tempNote(both, 22.0, fahrenheit = true).startsWith("Both 7"))
     }
 
     // ---- settings persistence ----

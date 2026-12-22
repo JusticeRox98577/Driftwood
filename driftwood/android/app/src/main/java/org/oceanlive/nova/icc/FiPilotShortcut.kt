@@ -4,8 +4,10 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import org.oceanlive.nova.car.Driving
+import org.oceanlive.nova.link.Gear
 
 /**
  * Settings, "Open FiPilot's speed warning on start": when the car starts, Nova opens Fisker's
@@ -19,6 +21,7 @@ import org.oceanlive.nova.car.Driving
 object FiPilotShortcut {
     private const val PREFS = "nova"
     private const val KEY = "openFiPilotOnStart"
+    private const val KEY_BOOT = "openFiPilotBootId"
     const val FISKER = "com.tomtom.ivi.fisker.product.fiskerapp"
 
     fun enabled(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
@@ -68,6 +71,32 @@ object FiPilotShortcut {
     @Volatile var running = false
         private set
 
+    /** Pure: at car start, whether to open the page now, wait for the gear, or not at all (already done, not in Park). */
+    fun startCheck(enabled: Boolean, gearKnown: Boolean, parked: Boolean, bootId: String, lastBootId: String?, waitedMs: Long): Start = when {
+        !enabled || bootId == lastBootId -> Start.SKIP
+        !gearKnown -> if (waitedMs < ClimateAutoOnStart.GEAR_WAIT_MS) Start.WAIT else Start.SKIP
+        !parked -> Start.SKIP
+        else -> Start.RUN
+    }
+    enum class Start { RUN, WAIT, SKIP }
+
+    /**
+     * The car started (the Driftwood back button did): opens the page once per car start, as soon as the gear is known
+     * and it is Park. Returns whether it started right now; with the gear not known yet it looks again each second.
+     * [alive]: the service is still the running one.
+     */
+    fun atStart(svc: AccessibilityService, alive: () -> Boolean, since: Long = SystemClock.elapsedRealtime(), open: () -> Unit): Boolean {
+        if (!alive()) return false
+        val v = org.oceanlive.nova.Hub.state.value.vehicle
+        val prefs = svc.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return when (startCheck(enabled(svc), v != null && v.gear != Gear.UNKNOWN, parked(), BootId.now, prefs.getString(KEY_BOOT, null),
+            SystemClock.elapsedRealtime() - since)) {
+            Start.WAIT -> { main.postDelayed({ atStart(svc, alive, since, open) }, 1_000); false }
+            Start.SKIP -> false
+            Start.RUN -> run(svc, open).also { if (it) prefs.edit().putString(KEY_BOOT, BootId.now).apply() }
+        }
+    }
+
     /**
      * Runs once: [open] brings Fisker's app up, then each menu is tapped as it appears (checked every 0.5 s,
      * up to 25 s in all). Gives up quietly if a label never shows up. Returns whether it started (never while
@@ -83,10 +112,11 @@ object FiPilotShortcut {
         DriveLog.add("FiPilot shortcut: start")
         open()
         var step = 0
-        val deadline = System.currentTimeMillis() + 25_000
+        val deadline = SystemClock.elapsedRealtime() + 25_000       // not the clock: the car sets it while starting
+        val worker = AutomationThread.handler
         val tick = object : Runnable {
             override fun run() {
-                when (tick(parked(), System.currentTimeMillis() > deadline)) {
+                when (tick(parked(), SystemClock.elapsedRealtime() > deadline)) {
                     Tick.STOP_NOT_PARKED -> { running = false; DriveLog.add("FiPilot shortcut: stopped, not in Park (step $step)"); return }
                     Tick.STOP_TIMED_OUT -> { running = false; DriveLog.add("FiPilot shortcut: gave up (step $step)"); return }
                     Tick.GO -> {}
@@ -107,10 +137,10 @@ object FiPilotShortcut {
                         scrollAny(root)
                     }
                 }
-                main.postDelayed(this, 500)
+                worker.postDelayed(this, 500)
             }
         }
-        main.postDelayed(tick, 1500)
+        worker.postDelayed(tick, 1500)
         return true
     }
 
@@ -128,7 +158,7 @@ object FiPilotShortcut {
         var x: AccessibilityNodeInfo? = n
         repeat(6) {
             val cur = x ?: return false
-            if (cur.isClickable) return cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (cur.isClickable) return parked() && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)   // the walk up can take a while
             x = cur.parent
         }
         return false
@@ -141,7 +171,7 @@ object FiPilotShortcut {
         var seen = 0
         while (q.isNotEmpty() && seen < 400) {
             val n = q.removeFirst(); seen++
-            if (n.isScrollable) { n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD); return }
+            if (n.isScrollable) { if (parked()) n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD); return }
             for (i in 0 until n.childCount) n.getChild(i)?.let { q.add(it) }
         }
     }

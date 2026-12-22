@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12 and newer: cloud backup and device-to-device transfer, the same exclusions as backup_rules.xml
-     (secrets: the Open Charge Map key, the copilot's session token, the driver profiles with their session tokens). -->
+     (secrets: the Open Charge Map key, the copilot's session token, the driver profiles with their session tokens,
+     the ABRP and Library codes). -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="chargers.xml" />
         <exclude domain="sharedpref" path="copilot.xml" />
+        <exclude domain="sharedpref" path="secrets.xml" />
         <exclude domain="file" path="profiles/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="chargers.xml" />
         <exclude domain="sharedpref" path="copilot.xml" />
+        <exclude domain="sharedpref" path="secrets.xml" />
         <exclude domain="file" path="profiles/" />
     </device-transfer>
 </data-extraction-rules>

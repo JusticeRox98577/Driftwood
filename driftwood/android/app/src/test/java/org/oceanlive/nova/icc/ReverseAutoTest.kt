@@ -14,6 +14,13 @@ class ReverseAutoTest {
         assertNull(ReverseAuto.parse("host:70000"))
     }
 
+    @Test fun runsOnlyOnTheNetworkItWasStartedOn() {
+        assertEquals(true, ReverseAuto.mayRun("wifi:Home", "wifi:Home"))
+        assertEquals(false, ReverseAuto.mayRun("wifi:Home", "wifi:Cafe"))
+        assertEquals(false, ReverseAuto.mayRun("wifi:Home", null))
+        assertEquals(true, ReverseAuto.mayRun(null, null))                         // a phone's own network, still on it
+    }
+
     @Test fun keys() {
         assertEquals("addr:Home", ReverseAuto.key("Home"))
         assertEquals("addr:", ReverseAuto.key(null))

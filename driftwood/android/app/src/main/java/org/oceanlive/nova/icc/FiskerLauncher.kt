@@ -36,9 +36,11 @@ object FiskerLauncher {
 
     /**
      * [REMOVED]: still on the system but hidden for this profile (what Remove does). [UNINSTALLED]: on the system but
-     * uninstalled for this profile, not hidden; "pm unhide" can't bring that back, so it gets no button.
+     * uninstalled for this profile, not hidden; "pm unhide" can't bring that back, so it gets no button. [DISABLED]:
+     * installed but switched off (Android's app settings, "pm disable-user"): it doesn't run and shows nothing, and
+     * "pm unhide" doesn't switch it on, so no button either.
      */
-    enum class State { INSTALLED, REMOVED, UNINSTALLED, UNKNOWN }
+    enum class State { INSTALLED, REMOVED, UNINSTALLED, DISABLED, UNKNOWN }
 
     sealed class Outcome {
         data class Done(val command: Command) : Outcome()
@@ -57,7 +59,7 @@ object FiskerLauncher {
     fun commandFor(state: State): Command? = when (state) {
         State.INSTALLED -> Command.REMOVE
         State.REMOVED -> Command.BRING_BACK
-        State.UNINSTALLED, State.UNKNOWN -> null
+        State.UNINSTALLED, State.DISABLED, State.UNKNOWN -> null
     }
 
     /** Pure: the status line. */
@@ -65,6 +67,7 @@ object FiskerLauncher {
         State.INSTALLED -> "Fisker's launcher: installed"
         State.REMOVED -> "Fisker's launcher: hidden (removed)"
         State.UNINSTALLED -> "Fisker's launcher: uninstalled for this profile, not hidden"
+        State.DISABLED -> "Fisker's launcher: disabled (Android's app settings can enable it)"
         State.UNKNOWN -> "Fisker's launcher: not found on this screen"
     }
 
@@ -80,20 +83,20 @@ object FiskerLauncher {
     }
 
     /**
-     * Pure: null when [c] may be sent now, otherwise why not. ICC only, known Park only; Remove also needs Driftwood
-     * to be the default home screen and a build that handles the car's buttons.
-     */
-    /**
      * Pure: whether a Driftwood default that stands in for Fisker's launcher (the button lights, the ambient light, the
-     * car's buttons) may act: always once the owner saved a choice in Driftwood ([ownerSaved]); by default only while
-     * Fisker's launcher isn't installed and shown ([launcher]; not read yet counts as not shown, as before), so the two
-     * apps don't fight over the same setting or press.
+     * car's buttons) may act: always once the owner saved a choice in Driftwood ([ownerSaved]); by default only once
+     * Fisker's launcher was looked for ([launcher], null: not yet, a few seconds after the start) and isn't installed
+     * and shown, so the two apps don't fight over the same setting or press.
      */
-    fun defaultMayAct(ownerSaved: Boolean, launcher: State?): Boolean = ownerSaved || launcher != State.INSTALLED
+    fun defaultMayAct(ownerSaved: Boolean, launcher: State?): Boolean = ownerSaved || (launcher != null && launcher != State.INSTALLED)
 
     /** Why the button is off on a car without the vehicle-data bridge (said before the confirmation, not after). */
     const val NEEDS_BRIDGE = "Needs the vehicle-data bridge"
 
+    /**
+     * Pure: null when [c] may be sent now, otherwise why not. ICC only, known Park only; Remove also needs Driftwood
+     * to be the default home screen and a build that handles the car's buttons.
+     */
     fun gate(c: Command, icc: Boolean, parked: Boolean, driftwoodIsHome: Boolean,
              carButtonsInBuild: Boolean = CAR_BUTTONS_IN_BUILD, bridge: Boolean = true): String? = when {
         !icc -> "Only on the car's own screen"
@@ -214,12 +217,12 @@ object FiskerLauncher {
      * installed is INSTALLED. A hidden package keeps FLAG_INSTALLED (only the private hidden flag is added), so one
      * that is invisible to the normal query but still FLAG_INSTALLED is REMOVED (hidden); one whose FLAG_INSTALLED is
      * clear was uninstalled for this profile (UNINSTALLED: "pm unhide" would print "new hidden state: false" without
-     * bringing it back, so no button); unknown to both, UNKNOWN.
+     * bringing it back, so no button); unknown to both, UNKNOWN. Visible but not [enabled]: DISABLED.
      */
-    fun stateFromFlags(visible: Int?, present: Int?): State {
+    fun stateFromFlags(visible: Int?, present: Int?, enabled: Boolean = true): State {
         fun inst(f: Int?) = f != null && f and ApplicationInfo.FLAG_INSTALLED != 0
         return when {
-            inst(visible) -> State.INSTALLED
+            inst(visible) -> if (enabled) State.INSTALLED else State.DISABLED
             visible == null && inst(present) -> State.REMOVED
             visible != null || present != null -> State.UNINSTALLED
             else -> State.UNKNOWN
@@ -229,12 +232,13 @@ object FiskerLauncher {
     /**
      * Pure: "pm list packages" output (installed and visible only, [installed]) and the same with -u ([all], hidden
      * and removed-but-kept included) as a [State]; null outputs (ADB didn't answer) give UNKNOWN. This can't tell
-     * hidden from uninstalled-for-the-user; it only runs when Android's own package list knows nothing.
+     * hidden from uninstalled-for-the-user; it only runs when Android's own package list knows nothing. [enabled]: the
+     * list with -e (enabled packages only; null: not asked or no answer, taken as enabled).
      */
-    fun stateFromPmList(installed: String?, all: String?): State {
+    fun stateFromPmList(installed: String?, all: String?, enabled: String? = installed): State {
         fun has(out: String?) = out?.lines()?.any { it.trim() == "package:$PACKAGE" } == true
         return when {
-            has(installed) -> State.INSTALLED
+            has(installed) -> if (enabled == null || has(enabled)) State.INSTALLED else State.DISABLED
             installed != null && has(all) -> State.REMOVED
             else -> State.UNKNOWN
         }
@@ -248,18 +252,17 @@ object FiskerLauncher {
      */
     fun state(context: Context): State {
         val pm = context.packageManager
-        val visible = runCatching {
-            pm.getApplicationInfo(PACKAGE, PackageManager.MATCH_DISABLED_COMPONENTS).flags
-        }.getOrNull()
+        val visible = runCatching { pm.getApplicationInfo(PACKAGE, PackageManager.MATCH_DISABLED_COMPONENTS) }.getOrNull()
         val present = runCatching {
             pm.getApplicationInfo(PACKAGE,
                 PackageManager.MATCH_UNINSTALLED_PACKAGES or PackageManager.MATCH_DISABLED_COMPONENTS).flags
         }.getOrNull()
-        val s = stateFromFlags(visible, present)
+        val s = stateFromFlags(visible?.flags, present, visible?.enabled ?: true)
         if (s != State.UNKNOWN) return s
         val installed = runCatching { LocalAdb.exec("pm list packages --user 0 $PACKAGE", 10_000, waitMs = 5_000) }.getOrNull()
         val all = installed?.let { runCatching { LocalAdb.exec("pm list packages -u --user 0 $PACKAGE", 10_000, waitMs = 5_000) }.getOrNull() }
-        return stateFromPmList(installed, all)
+        val enabled = installed?.let { runCatching { LocalAdb.exec("pm list packages -e --user 0 $PACKAGE", 10_000, waitMs = 5_000) }.getOrNull() }
+        return stateFromPmList(installed, all, enabled)
     }
 
     /** Sends [c] through the bridge (VhalBridge.fiskerLauncher: Park only, never on the main thread). */

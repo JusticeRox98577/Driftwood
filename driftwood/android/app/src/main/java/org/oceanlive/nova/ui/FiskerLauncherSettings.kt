@@ -106,8 +106,10 @@ fun FiskerLauncherSettings() {
                     val o = withContext(Dispatchers.IO) { FiskerLauncher.run(c) }
                     msg = FiskerLauncher.message(o)
                     // Fisker's launcher hidden: its climate bar goes with it, so Driftwood's comes back now if Fisker's
-                    // was chosen (icc/ClimateBar.kt). Brought back, Fisker's bar returns after the screen's restart.
-                    if (o == FiskerLauncher.Outcome.Done(FiskerLauncher.Command.REMOVE)) org.oceanlive.nova.icc.ClimateOverlay.refreshLauncher(context)
+                    // was chosen (icc/ClimateBar.kt). Brought back, Fisker's bar returns after the screen's restart: the
+                    // bar on screen stays until then, only Driftwood's defaults that stood in for it step back now.
+                    if (o is FiskerLauncher.Outcome.Done)
+                        org.oceanlive.nova.icc.ClimateOverlay.refreshLauncher(context, keepBar = o.command == FiskerLauncher.Command.BRING_BACK)
                     refresh()
                     busy = false
                 }

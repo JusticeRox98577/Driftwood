@@ -87,7 +87,7 @@ object Setup {
         val catalog = Store.load(context).getOrElse { return "Couldn't reach Driftwood's store: ${it.message}" }
         val app = catalog.apps.firstOrNull { it.pkg in Grants.FREE_VOICES }
             ?: return "The voice app isn't in the store right now. Try again later."
-        val result = runCatching { AppInstaller.fromUrl(context, app.url, progress) }.getOrElse { return it.message ?: "Install failed." }
+        val result = runCatching { AppInstaller.fromUrl(context, app.url, AppInstaller.Target(pkg = app.pkg, sha256 = app.sha256), progress) }.getOrElse { return it.message ?: "Install failed." }
         if (!voiceInstalled(context)) return result.ifBlank { "Finish the install on the screen Android shows, then come back." }
         Grants.ensureVoice(context)
         return null

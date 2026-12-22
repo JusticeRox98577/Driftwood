@@ -536,6 +536,38 @@ class ClusterNavEngineTest {
         assertTrue(s.logs.any { "couldn't clear" in it })
     }
 
+    @Test fun aGivenUpClearDuringARerouteWaitsQuietlyAndIsTriedAgainOnceItAnswers() {
+        val s = Sim()
+        s.offer(turn())
+        s.advance(1_000)
+        s.hold(true)
+        s.t.always = ClusterSendResult.Failed("RemoteException")
+        s.advance(600_000)                                          // the hold ran out; five clears failed: given up
+        assertTrue(s.logs.any { "couldn't clear" in it })
+        assertTrue(s.e.up)
+        val sent = s.t.sent.size
+        assertNull(s.e.pump(s.now))                                 // nothing due: no run every millisecond
+        s.advance(600_000)
+        assertEquals(sent, s.t.sent.size)
+        // the display answers again (the new route's turn), then the next clear is tried and works
+        s.t.always = null
+        s.hold(false)
+        s.offer(turn(code = 23))
+        s.advance(2_000)
+        assertTrue(s.t.sent.size > sent)
+        s.hold(true)
+        s.advance(60_000)
+        assertEquals(ClusterEvent.clear(), s.t.sent.last().second)
+        assertFalse(s.e.up)
+    }
+
+    @Test fun coastPlaysUpRunsOut() {
+        assertFalse(IccClusterNav.coastUpNow(0, 5_000))
+        assertTrue(IccClusterNav.coastUpNow(1_000, 1_000))
+        assertTrue(IccClusterNav.coastUpNow(1_000, 1_000 + IccClusterNav.COASTPLAY_UP_MS - 1))
+        assertFalse(IccClusterNav.coastUpNow(1_000, 1_000 + IccClusterNav.COASTPLAY_UP_MS))
+    }
+
     @Test fun lookingWhileTheServiceIsMissingDuringATrip() {
         val s = Sim()
         s.t.always = ClusterSendResult.NoService

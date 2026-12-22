@@ -164,6 +164,9 @@ fun DriveCheckPage(onBack: () -> Unit) {
                 scope.launch { sent = withContext(Dispatchers.IO) { CarProbe.upload(DriveCheck.report(context, adb)) } }
             }) { Text("Send report") }
         }
+        Text("Send report sends what this page shows to Ocean Live: the checks above and the recent screen changes below, " +
+            "with the names of the apps that were opened, the times and the gear. No VIN, location or account data.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
         if (sent.isNotEmpty()) Text("$sent  (give this ID to Ocean Live)", fontSize = NovaType.Body, modifier = Modifier.padding(top = 8.dp))
         Text("Recent screen changes", fontSize = 20.sp, modifier = Modifier.padding(top = 20.dp))
         DriveLog.recent().takeLast(40).reversed().forEach {

@@ -20,6 +20,18 @@ class FiPilotShortcutTest {
         assertTrue(FiPilotShortcut.TARGET.first().contains("speed_limit"))
     }
 
+    @Test fun oncePerCarStartAndOnlyInPark() {
+        fun check(enabled: Boolean = true, gearKnown: Boolean = true, parked: Boolean = true, last: String? = "a", waited: Long = 0) =
+            FiPilotShortcut.startCheck(enabled, gearKnown, parked, bootId = "b", lastBootId = last, waitedMs = waited)
+        assertEquals(FiPilotShortcut.Start.RUN, check())
+        assertEquals(FiPilotShortcut.Start.RUN, check(last = null))
+        assertEquals(FiPilotShortcut.Start.SKIP, check(last = "b"))                 // Driftwood restarted within the same car start
+        assertEquals(FiPilotShortcut.Start.SKIP, check(enabled = false))
+        assertEquals(FiPilotShortcut.Start.SKIP, check(parked = false))             // driving off already
+        assertEquals(FiPilotShortcut.Start.WAIT, check(gearKnown = false, parked = false))
+        assertEquals(FiPilotShortcut.Start.SKIP, check(gearKnown = false, parked = false, waited = ClimateAutoOnStart.GEAR_WAIT_MS))
+    }
+
     @Test fun stopsAsSoonAsTheCarLeavesPark() {
         assertEquals(FiPilotShortcut.Tick.GO, FiPilotShortcut.tick(parked = true, timedOut = false))
         // shifted out of Park mid-run (or the gear became unknown): stop, before any tap or scroll

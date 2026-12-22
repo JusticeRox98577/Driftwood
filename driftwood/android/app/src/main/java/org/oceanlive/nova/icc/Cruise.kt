@@ -33,16 +33,26 @@ object Cruise {
      * Pure: whether an event name is about adaptive cruise. "Acc" counts only as its own word part
      * (AccStatus, ACC_SET_SPEED), never inside Accel, Accessory or Account.
      */
-    fun isCruiseName(name: String): Boolean =
-        Regex("""(?i)cruise""").containsMatchIn(name) ||
-            Regex("""(?:^|[a-z_])(?:Acc|ACC)(?!ESS|EL|OUNT)(?=[A-Z_0-9]|$)""").containsMatchIn(name)
+    fun isCruiseName(name: String): Boolean = name.contains("cruise", ignoreCase = true) || ACC_NAME.containsMatchIn(name)
+    private val ACC_NAME = Regex("""(?:^|[a-z_])(?:Acc|ACC)(?!ESS|EL|OUNT)(?=[A-Z_0-9]|$)""")
+
+    /** One cruise event from the log: its name and what was in its brackets. */
+    data class Event(val name: String, val raw: String)
+
+    /** Pure: the cruise event [line] carries, or null. The log reader looks once per line, for [parse] and [note]. */
+    fun event(line: String): Event? {
+        if ("event=on" !in line) return null
+        val m = EVENT.find(line) ?: return null
+        return if (isCruiseName(m.groupValues[1])) Event(m.groupValues[1], m.groupValues[2]) else null
+    }
 
     /** Pure: one log line -> the cruise values it carries (empty if none). */
-    fun parseLog(line: String): Map<String, Double> {
-        val m = EVENT.find(line) ?: return emptyMap()
-        val name = m.groupValues[1]
-        if (!isCruiseName(name)) return emptyMap()
-        val raw = m.groupValues[2].trim()
+    fun parseLog(line: String): Map<String, Double> = event(line)?.let { parse(it) } ?: emptyMap()
+
+    /** Pure: the values an event carries (empty if none). */
+    fun parse(event: Event): Map<String, Double> {
+        val name = event.name
+        val raw = event.raw.trim()
         val num = raw.toDoubleOrNull()
         val n = name.lowercase()
         val out = HashMap<String, Double>()
@@ -75,17 +85,23 @@ object Cruise {
      * Off words are checked before on words, so "inactive" and "unavailable" never read as on.
      */
     fun status(raw: String): Status? {
-        val t = raw.trim().lowercase().replace(Regex("""^[a-z_ ]*[a-z][a-z0-9_ ]*[.:]\s*"""), "") // "AccState.ACTIVE", "state: active"
-        fun has(words: String) = Regex("""(?:^|[^a-z])(?:$words)(?:[^a-z]|$)""").containsMatchIn(t)
+        val t = raw.trim().lowercase().replace(STATE_PREFIX, "")     // "AccState.ACTIVE", "state: active"
         return when {
-            has("fault|error|failed|failure|unavailable|malfunction") -> Status.FAULT
-            has("override|overridden|driver_?override") -> Status.OVERRIDE
-            has("off|false|disabled|inactive|not_?active") || t.toDoubleOrNull() == 0.0 -> Status.OFF
-            has("active|engaged|controlling|control|resume|hold|on_?active") -> Status.ACTIVE
-            has("standby|ready|available|enabled|armed|on|true|main_?on") -> Status.STANDBY
+            FAULT_WORDS.containsMatchIn(t) -> Status.FAULT
+            OVERRIDE_WORDS.containsMatchIn(t) -> Status.OVERRIDE
+            OFF_WORDS.containsMatchIn(t) || t.toDoubleOrNull() == 0.0 -> Status.OFF
+            ACTIVE_WORDS.containsMatchIn(t) -> Status.ACTIVE
+            STANDBY_WORDS.containsMatchIn(t) -> Status.STANDBY
             else -> null
         }
     }
+    private val STATE_PREFIX = Regex("""^[a-z_ ]*[a-z][a-z0-9_ ]*[.:]\s*""")
+    private fun words(any: String) = Regex("""(?:^|[^a-z])(?:$any)(?:[^a-z]|$)""")
+    private val FAULT_WORDS = words("fault|error|failed|failure|unavailable|malfunction")
+    private val OVERRIDE_WORDS = words("override|overridden|driver_?override")
+    private val OFF_WORDS = words("off|false|disabled|inactive|not_?active")
+    private val ACTIVE_WORDS = words("active|engaged|controlling|control|resume|hold|on_?active")
+    private val STANDBY_WORDS = words("standby|ready|available|enabled|armed|on|true|main_?on")
 
     private fun flag(raw: String): Boolean? = when (raw.lowercase()) {
         "true", "1", "on", "yes", "detected" -> true
@@ -100,10 +116,8 @@ object Cruise {
     private val names = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** Remembers every cruise event name and its last raw value (only names [isCruiseName] accepts). */
-    fun note(line: String) {
-        val m = EVENT.find(line) ?: return
-        if (isCruiseName(m.groupValues[1])) names[m.groupValues[1]] = m.groupValues[2].take(60)
-    }
+    fun note(line: String) { event(line)?.let { note(it) } }
+    fun note(event: Event) { names[event.name] = event.raw.take(60) }
 
     /** Cruise event names seen since Nova started, with their last value. */
     fun seen(): Map<String, String> = names.toSortedMap()

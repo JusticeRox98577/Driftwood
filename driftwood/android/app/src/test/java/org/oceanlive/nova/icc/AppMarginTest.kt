@@ -13,6 +13,7 @@ class AppMarginTest {
         assertFalse(AppMargin.ownLayout("app.organicmaps", nova))
         assertFalse(AppMargin.ownLayout("com.iternio.abrpapp", nova))
         assertFalse(AppMargin.ownLayout("org.mozilla.firefox", nova))
+        assertFalse(AppMargin.ownLayout("com.android.chrome", nova))        // an app like any other, whatever its name
     }
 
     @Test fun marginMatchesTheDock() {

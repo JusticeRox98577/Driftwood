@@ -61,7 +61,13 @@ object IccClusterNav {
     private var engine: ClusterNavEngine? = null
     private val runner = Runnable { run() }
 
-    @Volatile private var coastPlayUp = false
+    /** When CoastPlay last said its turn is on the cluster (elapsedRealtime), 0 after "down" (see [coastUpNow]). */
+    @Volatile private var coastPlayUpAt = 0L
+    /** CoastPlay's "up" counts this long: one that died, or a message somebody else sent, never holds Nova's turns back for good. */
+    const val COASTPLAY_UP_MS = 10 * 60_000L
+
+    /** Pure: whether an "up" from [upAt] (0: none) still counts at [now]. */
+    fun coastUpNow(upAt: Long, now: Long): Boolean = upAt > 0 && now - upAt in 0 until COASTPLAY_UP_MS
     private var focusCheckedAt = Long.MIN_VALUE / 4
     private var focusTypes: IntArray? = null
     private val focus = CarNavFocus()
@@ -225,7 +231,7 @@ object IccClusterNav {
             if (t != null) focusCheckedAt = now
         }
         e.setOthers(
-            writing = ClusterOwners.otherWriting(focusTypes, coastPlayUp),
+            writing = ClusterOwners.otherWriting(focusTypes, coastUpNow(coastPlayUpAt, now)),
             notWriting = NavNotifications.externalActive,
         )
     }
@@ -235,10 +241,14 @@ object IccClusterNav {
         val r = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, i: Intent?) {
                 if (i?.action != COASTPLAY_STATE || !i.hasExtra(EXTRA_UP)) return
-                // trusted only while CoastPlay is installed (the receiver is exported: any app could send "up")
+                // believed only while a CoastPlay signed by its maintainer is installed, and only for a while: the
+                // receiver is exported and Android 8 doesn't say who sent it. (Moving this and SHOW_NOVA to a call that
+                // names its sender needs CoastPlay to change too.)
                 val up = i.getBooleanExtra(EXTRA_UP, false)
-                coastPlayUp = up && runCatching { CoastPlaySwap.installed(c.packageManager) != null }.getOrDefault(false)
-                post { _, _ -> checkOthers(force = false) }
+                post { _, now ->
+                    coastPlayUpAt = if (up && runCatching { CoastPlaySwap.installed(c.packageManager) != null }.getOrDefault(false)) now else 0L
+                    checkOthers(force = false)
+                }
             }
         }
         runCatching {

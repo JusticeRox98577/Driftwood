@@ -122,6 +122,21 @@ class CoastPlaySwapTest {
         assertFalse(CoastPlaySwap.coastBackAfterReverse(reverse = false, afterReverse = false, parked = false, fiskerChosen = false))
         assertFalse(CoastPlaySwap.coastBackAfterReverse(reverse = false, afterReverse = true, parked = true, fiskerChosen = false))
         assertFalse(CoastPlaySwap.coastBackAfterReverse(reverse = false, afterReverse = true, parked = false, fiskerChosen = true))
+        // straight into Park: no drive window there, CoastPlay opens as an app
+        assertTrue(CoastPlaySwap.coastAppAfterReverse(reverse = false, afterReverse = true, parked = true, coastChosen = true, fiskerChosen = false))
+        assertFalse(CoastPlaySwap.coastAppAfterReverse(reverse = false, afterReverse = true, parked = false, coastChosen = true, fiskerChosen = false))
+        assertFalse(CoastPlaySwap.coastAppAfterReverse(reverse = true, afterReverse = true, parked = true, coastChosen = true, fiskerChosen = false))
+        assertFalse(CoastPlaySwap.coastAppAfterReverse(reverse = false, afterReverse = true, parked = true, coastChosen = false, fiskerChosen = false))
+        assertFalse(CoastPlaySwap.coastAppAfterReverse(reverse = false, afterReverse = true, parked = true, coastChosen = true, fiskerChosen = true))
+    }
+
+    @Test fun onlyTheMaintainersCoastPlayCounts() {
+        assertTrue(CoastPlaySwap.genuineOf("com.coastplay", maintainer = true, debug = false))
+        assertFalse(CoastPlaySwap.genuineOf("com.coastplay", maintainer = false, debug = false))     // another app with its name
+        assertFalse(CoastPlaySwap.genuineOf("com.coastplay", maintainer = false, debug = true))
+        assertTrue(CoastPlaySwap.genuineOf("com.coastplay.hudtest", maintainer = false, debug = true))
+        assertFalse(CoastPlaySwap.genuineOf("com.coastplay.hudtest", maintainer = false, debug = false))
+        assertFalse(CoastPlaySwap.genuineOf("com.other", maintainer = true, debug = true))
     }
 
     @Test fun showWatchdogAsksAgainOnlyWhenTheChainBroke() {

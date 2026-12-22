@@ -26,7 +26,8 @@ import kotlin.math.sin
  *
  * Rules:
  * - Park only: the head unit's own known P at speed 0, never Demo ([VhalBridge.writeGear]); an unknown gear counts as
- *   not parked. Leaving Park ends dog mode at once.
+ *   not parked. Leaving Park (another known gear, any speed) ends dog mode at once; a gear reading that only goes
+ *   missing (the car locked or half asleep) ends it after [DogModeLogic.GEAR_LOST_MS], with a warning meanwhile.
  * - The one write is the AUTO press, through [VhalBridge.writeClimate] (icc/ClimateControl.kt's recipe: the climate
  *   marker, then ICC_ECCAUTOREQ = 1), sent only when AUTO reads an explicit 0 straight from the bridge just before. With AUTO unknown nothing is pressed (a toggle
  *   sent blind could turn it off) and the owner gets a hint to check it. Ending dog mode never changes the climate.
@@ -42,6 +43,7 @@ object DogModeLogic {
         CLIMATE_OFF("Climate is off"),
         BATTERY_LOW("Battery low"),
         CANT_CHECK("Can't check the climate"),
+        GEAR_LOST("Gear reading missing"),
     }
 
     const val GUARD_MS = 5_000L
@@ -49,6 +51,8 @@ object DogModeLogic {
     const val PARK_CHECK_MS = 1_000L
     /** After the start, how long missing climate readings are given to arrive before "Can't check the climate". */
     const val READ_GRACE_MS = 15_000L
+    /** How long dog mode keeps its screens and warnings up without a gear reading (nothing is sent to the car then). */
+    const val GEAR_LOST_MS = 90_000L
     const val DEFAULT_BATTERY_MIN = 20
     val BATTERY_MIN_RANGE = 10..50
 
@@ -73,11 +77,24 @@ object DogModeLogic {
     const val CLIMATE_ON = "FISKER_BUS1_ECC_ICCSYSSWTCMDFB"
     val AUTO_STATUS: String = LiveCatalog.CLIMATE_STATUS.getValue(ClimateControl.Control.AUTO)
 
-    /** Pure: why the guard ended dog mode: a known gear other than P is "left Park"; unknown is "lost the gear reading". */
-    fun exitReason(gear: Gear?): String = if (gear == null || gear == Gear.UNKNOWN) ENDED_NO_GEAR else ENDED_LEFT_PARK
-
     /** Pure: whether dog mode may run: [gear] is the head unit's write gear ([VhalBridge.writeGear], null = unknown). */
     fun parked(gear: Gear?, demo: Boolean): Boolean = !demo && gear == Gear.P
+
+    /** What the gear says while dog mode runs. [LOST]: no usable reading, and nothing that says the car left Park. */
+    enum class Parking { PARKED, LOST, LEFT }
+
+    /**
+     * Pure: [write]: the gear a write may go by ([VhalBridge.writeGear]: fresh, standing still); [last] and
+     * [speedCentiKmh]: the head unit's last reading as it is, old or moving too. Demo, any speed or another known gear:
+     * left Park.
+     */
+    fun parking(write: Gear?, last: Gear?, speedCentiKmh: Int?, demo: Boolean): Parking = when {
+        demo -> Parking.LEFT
+        write == Gear.P -> Parking.PARKED
+        (speedCentiKmh ?: 0) != 0 -> Parking.LEFT
+        last != null && last != Gear.UNKNOWN && last != Gear.P -> Parking.LEFT
+        else -> Parking.LOST
+    }
 
     /** Pure: null when dog mode may start, otherwise what to tell the owner. */
     fun mayStart(gear: Gear?, demo: Boolean): String? = when {
@@ -140,17 +157,19 @@ object DogModeLogic {
 
     /**
      * Pure: one guard check while dog mode runs. Not parked (unknown included): [Phase.EXIT]. Otherwise a warning for
-     * each problem: the bridge missing, the climate reading off (or neither climate reading there after
-     * [READ_GRACE_MS]), the battery below [batteryMin] %.
+     * each problem: the bridge missing, the climate reading off (or, after [READ_GRACE_MS], no reading that says it is
+     * on: neither the climate's own nor AUTO on), the battery below [batteryMin] %, the gear reading missing
+     * ([gearLost], for up to [GEAR_LOST_MS]).
      */
-    fun guard(phase: Phase, parked: Boolean, r: Readings, batteryMin: Int, sinceStartMs: Long): Status {
+    fun guard(phase: Phase, parked: Boolean, r: Readings, batteryMin: Int, sinceStartMs: Long, gearLost: Boolean = false): Status {
         if (phase == Phase.IDLE || phase == Phase.EXIT) return Status(phase)
         if (!parked) return Status(Phase.EXIT)
         val w = buildList {
             if (!r.bridge) add(Warning.CANT_CHECK)
             else if (r.climateOn == false) add(Warning.CLIMATE_OFF)
-            else if (r.climateOn == null && r.autoOn == null && sinceStartMs >= READ_GRACE_MS) add(Warning.CANT_CHECK)
+            else if (r.climateOn == null && r.autoOn != true && sinceStartMs >= READ_GRACE_MS) add(Warning.CANT_CHECK)
             if (r.batteryPct != null && r.batteryPct < batteryMin) add(Warning.BATTERY_LOW)
+            if (gearLost) add(Warning.GEAR_LOST)
         }
         return Status(if (w.isEmpty()) Phase.ACTIVE else Phase.WARNING, w)
     }
@@ -164,7 +183,7 @@ object DogModeLogic {
     fun message(warnings: List<Warning>, r: Readings): Message = when {
         warnings.isNotEmpty() -> Message(MESSAGE_WARNING, warnings.joinToString(" · ") { it.banner })
         r.climateOn == true -> Message(MESSAGE, null)
-        r.climateOn == null && r.autoOn == null -> Message(MESSAGE_WARNING, null, CHECKING)
+        r.climateOn == null && r.autoOn != true -> Message(MESSAGE_WARNING, null, CHECKING)
         else -> Message(MESSAGE_WARNING, null)
     }
 
@@ -262,6 +281,12 @@ object DogMode {
         VhalBridge.writeGear(v, at?.let { SystemClock.elapsedRealtime() - it }, org.oceanlive.nova.Demo.on.value)
     }.getOrNull()
 
+    /** The head unit's last gear and speed as they are (see [DogModeLogic.parking]). */
+    private fun parking(write: Gear?): DogModeLogic.Parking {
+        val v = runCatching { org.oceanlive.nova.CarFeed.lastHeadUnitVehicle().first }.getOrNull()
+        return DogModeLogic.parking(write, v?.gear, v?.speedCentiKmh, demo())
+    }
+
     private fun demo(): Boolean = runCatching { org.oceanlive.nova.Demo.on.value }.getOrDefault(false)
 
     /** Null when dog mode may start now, otherwise what to tell the owner. Safe on the main thread (no bridge call). */
@@ -331,18 +356,22 @@ object DogMode {
     private suspend fun guardLoop(context: Context) {
         var lastGuard = Long.MIN_VALUE / 2
         var lastWarnings: List<DogModeLogic.Warning> = emptyList()
+        var lostSince: Long? = null
         while (kotlin.coroutines.coroutineContext.isActive) {
             val now = SystemClock.elapsedRealtime()
             val cur = _state.value
             if (!cur.active) return
-            val g = gear()
-            val parked = DogModeLogic.parked(g, demo())
-            if (!parked) { stop(DogModeLogic.exitReason(g)); return }
-            if (now - lastGuard >= DogModeLogic.GUARD_MS) {
+            val where = parking(gear())
+            if (where == DogModeLogic.Parking.LEFT) { stop(DogModeLogic.ENDED_LEFT_PARK); return }
+            val lost = where == DogModeLogic.Parking.LOST
+            val since = if (lost) lostSince ?: now else null
+            val changed = (since == null) != (lostSince == null)
+            lostSince = since
+            if (since != null && now - since >= DogModeLogic.GEAR_LOST_MS) { stop(DogModeLogic.ENDED_NO_GEAR); return }
+            if (changed || now - lastGuard >= DogModeLogic.GUARD_MS) {
                 lastGuard = now
                 val r = DogModeLogic.readings(VhalBridge.available(), LiveCarData.values.value)
-                val s = DogModeLogic.guard(cur.phase, parked, r, batteryMin(context), now - cur.startedAt)
-                if (s.phase == DogModeLogic.Phase.EXIT) { stop(DogModeLogic.exitReason(g)); return }
+                val s = DogModeLogic.guard(cur.phase, true, r, batteryMin(context), now - cur.startedAt, gearLost = lost)
                 synchronized(lock) {
                     if (_state.value.active) _state.value = _state.value.copy(phase = s.phase, warnings = s.warnings, readings = r)
                 }

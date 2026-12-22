@@ -20,17 +20,61 @@ import kotlin.concurrent.thread
  * Every install reports to Nova's installer (update/InstallCenter.kt): the floating card shows the download
  * with a real bar (bytes of total), then checking, "Waiting for Park" when needed, "Tap Install on Android's screen",
  * then the result. A download can be cancelled from the card; a failure offers Retry.
+ *
+ * Downloads are https only, on every redirect. The Store's and the library's apps are checked against the SHA-256 and
+ * package name of their catalog entry. The copy waits in Driftwood's own private folder, where no other app can change
+ * it, and is hashed once more right before Android's installer gets it.
  * Blocking: call off the UI thread.
  */
 object AppInstaller {
-    /** What the installer card calls the job: [title] (null: from the link, then the APK's own label), stable [id], [kind]. */
-    data class Target(val title: String? = null, val id: String? = null, val kind: InstallKind = InstallKind.OTHER)
+    /**
+     * What the installer card calls the job: [title] (null: from the link, then the APK's own label), stable [id],
+     * [kind]; and what the APK must be, when it's known: its [pkg] and [sha256] (hex). Another app or file is refused.
+     */
+    data class Target(val title: String? = null, val id: String? = null, val kind: InstallKind = InstallKind.OTHER,
+                      val pkg: String? = null, val sha256: String? = null)
 
-    private fun staging(context: Context): File =
-        File(context.getExternalFilesDir(null) ?: context.filesDir, "install").apply { mkdirs() }
+    /** What an install returns when Android's install screen is opening (the owner still has to tap Install). */
+    const val OPENED = "Android's installer is opening: tap Install"
 
-    /** One staging file per job, so two installs never write the same file. */
-    private fun stagingFile(context: Context, id: String) = File(staging(context), "dl-${Integer.toHexString(id.hashCode())}.apk")
+    private val runs = java.util.concurrent.atomic.AtomicInteger()
+    /** The staging files of the installs running now; any other one is left over. */
+    private val active: MutableSet<File> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
+     * One staging file per run (a cancelled download may still be ending when the same app is started again), in
+     * Driftwood's private storage. What an ended process left behind goes first, also in the shared folder used before.
+     */
+    private fun stagingFile(context: Context, id: String): File = synchronized(active) {
+        val dir = File(context.noBackupFilesDir, "install").apply { mkdirs() }
+        dir.listFiles()?.filter { it !in active }?.forEach { it.delete() }
+        runCatching { context.getExternalFilesDir(null)?.let { File(it, "install").deleteRecursively() } }
+        File(dir, "dl-${Integer.toHexString(id.hashCode())}-${runs.incrementAndGet()}.apk").also { active += it }
+    }
+
+    /** Deletes the staging files no running install owns (at Driftwood's start). Blocking. */
+    fun cleanUp(context: Context) { stagingFile(context.applicationContext, "").let { active -= it } }
+
+    /** Pure: the address of the next request, [link] as given or a redirect relative to [from]: https, or it fails. */
+    fun httpsUrl(from: URL?, link: String): URL {
+        val u = if (from == null) URL(link) else URL(from, link)
+        require(u.protocol.equals("https", ignoreCase = true)) { "only https links are downloaded" }
+        return u
+    }
+
+    /** Pure: what's wrong with an APK of package [pkg] and hash [sha256] when [want] was asked for; null: nothing. */
+    fun mismatch(want: Target, pkg: String?, sha256: String): String? = when {
+        !want.sha256.isNullOrBlank() && !want.sha256.equals(sha256, ignoreCase = true) ->
+            "Not installed: the download isn't the file the store lists (its checksum differs). Try again"
+        want.pkg != null && want.pkg != pkg -> "Not installed: the download is ${pkg ?: "not a readable app"}, not ${want.pkg}"
+        else -> null
+    }
+
+    private fun sha256(f: File): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { inp -> val b = ByteArray(256 * 1024); var n: Int; while (inp.read(b).also { n = it } > 0) md.update(b, 0, n) }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
 
     /** Downloads [url] (following redirects) and installs it. Returns a status line. */
     fun fromUrl(context: Context, url: String, progress: (String) -> Unit): String = fromUrl(context, url, Target(), progress)
@@ -41,18 +85,25 @@ object AppInstaller {
         val id = target.id ?: "install:${url.trim()}"
         val title = target.title ?: titleFromUrl(url)
         val cancelled = AtomicBoolean()
+        val open = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>()
         val retry = { thread(isDaemon = true, name = "nova-install") { fromUrl(app, url, target.copy(id = id)) {} }; Unit }
-        val job = InstallCenter.start(title, target.kind, id = id, retry = retry, cancel = { cancelled.set(true) })
+        val job = InstallCenter.start(title, target.kind, id = id, retry = retry, cancel = {
+            cancelled.set(true)
+            // a download waiting on a silent server ends now, not at its 60 s limit
+            thread(isDaemon = true, name = "nova-install-cancel") { runCatching { open.get()?.disconnect() } }
+        })
         val f = stagingFile(app, id)
         return try {
-            var link = url.trim()
+            var link = httpsUrl(null, url.trim())
             repeat(6) {
-                val c = URL(link).openConnection() as HttpURLConnection
+                val c = link.openConnection() as HttpURLConnection
+                open.set(c)
+                if (cancelled.get()) return "Cancelled"
                 c.instanceFollowRedirects = false
                 c.connectTimeout = 20_000; c.readTimeout = 60_000
                 c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 8.1.0) Nova")
                 val code = c.responseCode
-                if (code in 300..399) { link = URL(URL(link), c.getHeaderField("Location")).toString(); c.disconnect(); return@repeat }
+                if (code in 300..399) { link = httpsUrl(link, c.getHeaderField("Location") ?: error("a redirect to nowhere")); c.disconnect(); return@repeat }
                 if (code != 200) return failed(job, "Download failed: HTTP $code")
                 val total = c.contentLengthLong
                 job.downloading(0, total)
@@ -66,12 +117,13 @@ object AppInstaller {
                     }
                 } }
                 if (cancelled.get()) { f.delete(); return "Cancelled" }
-                return install(app, f, job, title, target.kind, retry, cancelled, progress)
+                return install(app, f, job, title, target, retry, cancelled, progress)
             }
             failed(job, "Download failed: too many redirects")
         } catch (e: Exception) {
-            f.delete()
             if (cancelled.get()) "Cancelled" else failed(job, "Download failed: ${e.message ?: e.javaClass.simpleName}")
+        } finally {
+            f.delete(); active -= f
         }
     }
 
@@ -83,20 +135,24 @@ object AppInstaller {
         val cancelled = AtomicBoolean()
         val job = InstallCenter.start(title, InstallKind.FROM_FILE, id = id, detail = "Copying the file", cancel = { cancelled.set(true) })
         val f = stagingFile(app, id)
-        progress("Copying…")
-        val total = ApkFile.size(app, uri)
-        val copied = runCatching {
-            ApkFile.copy(app, uri, f, cancelled) { b -> job.downloading(b, total) }
-        }.getOrElse { f.delete(); return if (cancelled.get()) "Cancelled" else failed(job, "Can't read that file") }
-        if (!copied) { f.delete(); return "Cancelled" }
-        job.detail(null)
-        return install(app, f, job, title, InstallKind.FROM_FILE, null, cancelled, progress)
+        try {
+            progress("Copying…")
+            val total = ApkFile.size(app, uri)
+            val copied = runCatching {
+                ApkFile.copy(app, uri, f, cancelled) { b -> job.downloading(b, total) }
+            }.getOrElse { return if (cancelled.get()) "Cancelled" else failed(job, "Can't read that file") }
+            if (!copied) return "Cancelled"
+            job.detail(null)
+            return install(app, f, job, title, Target(kind = InstallKind.FROM_FILE), null, cancelled, progress)
+        } finally {
+            f.delete(); active -= f
+        }
     }
 
     private fun failed(job: InstallBoard.Handle, text: String): String { job.fail(text); return text }
 
     private fun install(
-        context: Context, f: File, first: InstallBoard.Handle, title: String, kind: InstallKind,
+        context: Context, f: File, first: InstallBoard.Handle, title: String, want: Target,
         retry: (() -> Unit)?, cancelled: AtomicBoolean, progress: (String) -> Unit,
     ): String {
         first.verifying()                                // (the card's Cancel goes away here)
@@ -109,12 +165,14 @@ object AppInstaller {
         // The APK's own name and package; past this point the install can't be cancelled from the card.
         val archive = runCatching { context.packageManager.getPackageArchiveInfo(f.path, 0) }.getOrNull()
         val pkg = archive?.packageName
+        val sum = sha256(f)
+        mismatch(want, pkg, sum)?.let { f.delete(); return failed(first, it) }
         val label = archive?.applicationInfo?.let { a ->
             a.sourceDir = f.path; a.publicSourceDir = f.path
             runCatching { a.loadLabel(context.packageManager).toString() }.getOrNull()
         }?.takeIf { it.isNotBlank() && it != pkg } ?: title
         if (cancelled.get()) { f.delete(); return "Cancelled" }
-        val job = InstallCenter.start(label, kind, id = first.id, retry = retry,
+        val job = InstallCenter.start(label, want.kind, id = first.id, retry = retry,
             phase = org.oceanlive.nova.update.InstallPhase.Installing)
         // Android's install screen only shows in Park (the driving lock hides it): wait for Park first
         when (waitForPark(job, progress)) {
@@ -122,6 +180,8 @@ object AppInstaller {
             false -> { f.delete(); return failed(job, "Not installed: the car wasn't put in Park" + if (retry != null) ". Tap Retry in Park" else "") }
             null -> { f.delete(); return "Cancelled" }
         }
+        // it may have waited half an hour for Park: still the file that was checked?
+        if (runCatching { sha256(f) }.getOrNull() != sum) { f.delete(); return failed(job, "Not installed: the downloaded file changed meanwhile") }
         job.installing()
         progress("Installing ${f.length() / 1_000_000} MB…")
         val since = System.currentTimeMillis()
@@ -131,7 +191,7 @@ object AppInstaller {
             job.waitingForYou()
             // without the package nothing can be watched: InstallResult (by the card's id) finishes it, or the ✕ hides it
             if (pkg != null) followAndroid(context, pkg, job, since)
-            "Android's installer is opening: tap Install"
+            OPENED
         }.getOrElse {
             f.delete()
             android.util.Log.i("AppInstaller", "not installed: ${it.message}")

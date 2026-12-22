@@ -106,7 +106,7 @@ object ApkFile {
         val n = f.inputStream().use { it.read(head) }
         if (n < 4 || !looksLikeZip(head)) { f.delete(); throw IllegalArgumentException(notZipMessage(name)) }
         f
-    }
+    }.onFailure { dir(context).deleteRecursively() }     // a stick pulled out, no space left: no partial copy stays
 
     /** What a picked zip holds: one APK, or a bundle of APKs (and OBB data). */
     data class Unpacked(val files: List<File>, val parts: String?, val note: String?)
@@ -146,7 +146,7 @@ object ApkFile {
             f.delete(); out.forEach { it.first.delete() }
             throw e
         }
-    }
+    }.onFailure { f.parentFile?.deleteRecursively() }   // also the part being written when it failed
 
     /** This device's ABIs, best first (the car: x86_64, x86). */
     private fun deviceAbis(): List<String> = Build.SUPPORTED_ABIS?.toList()?.takeIf { it.isNotEmpty() } ?: ApkBundle.CAR_ABIS

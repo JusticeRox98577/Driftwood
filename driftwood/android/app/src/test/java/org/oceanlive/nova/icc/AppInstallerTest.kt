@@ -21,6 +21,26 @@ class AppInstallerTest {
         assertEquals(Follow.TIMED_OUT, AppInstaller.follow(null, since, sessionOpen = true, goneForMs = 0, elapsedMs = AppInstaller.FOLLOW_TIMEOUT_MS))
     }
 
+    @Test fun onlyHttpsAlsoAfterARedirect() {
+        assertEquals("https://x.org/a.apk", AppInstaller.httpsUrl(null, "https://x.org/a.apk").toString())
+        val from = java.net.URL("https://x.org/dl/a.apk")
+        assertEquals("https://x.org/dl/b.apk", AppInstaller.httpsUrl(from, "b.apk").toString())
+        assertEquals("https://cdn.x.org/b.apk", AppInstaller.httpsUrl(from, "https://cdn.x.org/b.apk").toString())
+        for (bad in listOf("http://x.org/b.apk", "ftp://x.org/b.apk", "file:///sdcard/b.apk"))
+            org.junit.Assert.assertTrue(bad, runCatching { AppInstaller.httpsUrl(from, bad) }.isFailure)
+        org.junit.Assert.assertTrue(runCatching { AppInstaller.httpsUrl(null, "http://x.org/a.apk") }.isFailure)
+    }
+
+    @Test fun onlyTheAppAndFileThatWereAskedFor() {
+        val want = AppInstaller.Target(pkg = "org.videolan.vlc", sha256 = "AB")
+        assertNull(AppInstaller.mismatch(want, "org.videolan.vlc", "ab"))
+        assertEquals(true, AppInstaller.mismatch(want, "org.videolan.vlc", "ac")!!.contains("checksum"))
+        assertEquals(true, AppInstaller.mismatch(want, "com.evil", "ab")!!.contains("com.evil"))
+        assertEquals(true, AppInstaller.mismatch(want, null, "ab")!!.contains("not a readable app"))
+        assertNull(AppInstaller.mismatch(AppInstaller.Target(pkg = "a.b", sha256 = ""), "a.b", "ab"))      // no checksum known
+        assertNull(AppInstaller.mismatch(AppInstaller.Target(), "a.b", "ab"))                              // the owner's own link
+    }
+
     @Test fun titleFromUrl() {
         assertEquals("org.videolan.vlc 13070200", AppInstaller.titleFromUrl("https://f-droid.org/repo/org.videolan.vlc_13070200.apk"))
         assertEquals("my app", AppInstaller.titleFromUrl("https://x.org/dl/my-app.apk?token=1#x"))

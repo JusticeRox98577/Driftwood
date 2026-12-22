@@ -24,7 +24,8 @@ class VhalRemoteTest {
     @Test fun setsInOrderAndStopsAtARefusal() {
         val sent = mutableListOf<String>()
         val out = VhalRemote.run("nova-vhal set BUS1_ICC_ECCSYSSWTCMD=1,BUS1_ICC_MAXFRNTDEFRSTSET=1,BUS1_ICC_AIRVOLSET=3",
-            write = { p, v -> sent += "${p.name}=$v"; if (p.name.endsWith("MAXFRNTDEFRSTSET")) VhalBridge.Result.Err("refused: only in Park") else VhalBridge.Result.Ok(null) })
+            write = { p, v -> sent += "${p.name}=$v"; if (p.name.endsWith("MAXFRNTDEFRSTSET")) VhalBridge.Result.Err("refused: only in Park") else VhalBridge.Result.Ok(null) },
+            maySet = true)
         assertEquals(listOf("FISKER_BUS1_ICC_ECCSYSSWTCMD=1", "FISKER_BUS1_ICC_MAXFRNTDEFRSTSET=1"), sent)
         assertTrue(out.contains("ERR refused: only in Park"))
     }
@@ -39,12 +40,36 @@ class VhalRemoteTest {
         val sent = mutableListOf<String>(); var slept = 0L; var logged = ""
         val out = VhalRemote.run("nova-vhal set BUS1_ICC_ECCSYSSWTCMD=1,BUS1_ICC_MAXFRNTDEFRSTSET=1; wait 1500; get BUS1_ECC_ACSTS; log",
             read = { VhalBridge.Result.Ok("1") }, write = { p, v -> sent += "${p.name}=$v"; VhalBridge.Result.Ok(null) },
-            log = { logged = it; "FSR: setGlobalProperty: Int: X = 1" }, sleep = { slept += it }, now = { 1_000_000L })
+            log = { logged = it; "FSR: setGlobalProperty: Int: X = 1" }, sleep = { slept += it }, now = { 1_000_000L }, maySet = true)
         assertEquals(2, sent.size)
         assertEquals(1500L, slept)
         assertTrue(out.contains("FISKER_BUS1_ECC_ACSTS = 1"))
         assertTrue(out.contains("setGlobalProperty"))
         assertTrue(logged.startsWith("logcat -d -T '") && "grep" in logged)
+    }
+
+    @Test fun changesNothingUnlessTheOwnerAllowsIt() {
+        val sent = mutableListOf<String>()
+        val out = VhalRemote.run("nova-vhal get BUS1_ECC_ACSTS; set BUS1_ICC_ECCSYSSWTCMD=1; get BUS1_ECC_ACSTS",
+            read = { VhalBridge.Result.Ok("1") }, write = { p, v -> sent += "${p.name}=$v"; VhalBridge.Result.Ok(null) })
+        assertTrue(sent.isEmpty())
+        assertTrue(out.contains(VhalRemote.READ_ONLY))
+        assertEquals(1, Regex("FISKER_BUS1_ECC_ACSTS = 1").findAll(out).count())         // and the chain ends there
+    }
+
+    @Test fun anUnknownNameEndsASetChain() {
+        val sent = mutableListOf<String>()
+        VhalRemote.run("nova-vhal set NOPE=1,BUS1_ICC_ECCSYSSWTCMD=1; set BUS1_ICC_ECCSYSSWTCMD=1",
+            write = { p, v -> sent += "${p.name}=$v"; VhalBridge.Result.Ok(null) }, maySet = true)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun privateValuesAreNeverSentBack() {
+        val p = VhalProps.ALL.first { VhalPrivate.hidden(it.name) }
+        var asked = 0
+        val out = VhalRemote.run("nova-vhal get ${p.name}", read = { asked++; VhalBridge.Result.Ok("5512345") })
+        assertEquals(0, asked)
+        assertTrue(out.contains("${p.name} = ${VhalPrivate.HIDDEN}"))
     }
 
     @Test fun waitIsCapped() {

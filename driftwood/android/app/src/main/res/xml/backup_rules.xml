@@ -2,9 +2,10 @@
 <!-- Android backup (adb backup, Android 11 and older rules; data_extraction_rules.xml for Android 12 and newer):
      everything as before, except secrets: the Open Charge Map key (charge/Chargers.kt), the copilot's Ocean Live
      session token (copilot/CopilotClient.kt) and the driver profiles, which hold a linked profile's session token
-     (profile/ProfileStore.kt). -->
+     (profile/ProfileStore.kt), and the ABRP token, the Iternio API key and the Library ID (icc/Secrets.kt). -->
 <full-backup-content>
     <exclude domain="sharedpref" path="chargers.xml" />
     <exclude domain="sharedpref" path="copilot.xml" />
+    <exclude domain="sharedpref" path="secrets.xml" />
     <exclude domain="file" path="profiles/" />
 </full-backup-content>

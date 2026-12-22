@@ -199,6 +199,10 @@ object DriveOverlay {
         if (pkg.isNullOrEmpty() || className.isNullOrEmpty() || isDrivingLock(className)) return false
         if (isKeyboard(pkg, className, windowType, imePackages)) return false
         if (!className.contains("Activity")) return false       // dialogs, toasts, keyboards, our own overlay
+        // the car's own app: only its home screen is a real app in front. The climate strip (on the other display) and
+        // the SetupActivity the framework starts and ends by itself used to take Nova's window off the driving lock.
+        if (className.contains("debugpermissions")) return false
+        if (pkg.startsWith("com.tomtom.ivi")) return isFiskerHome(className)
         // (a keyboard's own Activity, its settings, is a real app: the same rule as isKeyboard and alwaysFront)
         return !(pkg == "com.android.systemui" || pkg == "android")
     }

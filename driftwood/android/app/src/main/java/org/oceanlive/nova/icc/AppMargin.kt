@@ -1,7 +1,6 @@
 package org.oceanlive.nova.icc
 
 import android.content.Context
-import kotlin.concurrent.thread
 
 /**
  * The bottom of the Ocean's main screen sits behind the climate strip's housing. Nova keeps clear of it itself
@@ -10,7 +9,10 @@ import kotlin.concurrent.thread
  * (`wm overscan`, through the car's ADB); Nova and Fisker's own screens get the whole screen back.
  */
 object AppMargin {
-    @Volatile private var applied: Int? = null          // the bottom margin Android has now (null: not known yet)
+    @Volatile private var applied: Int? = null          // the bottom margin Android has now (null: not known, or the last change failed)
+    @Volatile private var wanted = 0                     // the margin for the app in front now
+    /** One worker, so two quick changes can't reach Android in the wrong order. */
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "app-margin").apply { isDaemon = true } }
     @Volatile private var forcedOnce = false             // novaInFront has reset Android's margin once this process
 
     /**
@@ -28,7 +30,7 @@ object AppMargin {
     /** Pure: whether an app keeps clear of the bottom strip by itself (Nova, Fisker's, the system's). */
     fun ownLayout(pkg: String, nova: String): Boolean =
         pkg == nova || pkg.startsWith("com.tomtom.") || pkg.startsWith("com.harman.") || pkg.startsWith("com.fisker.") ||
-            pkg == "android" || pkg.startsWith("com.android.") || pkg == "cn.manstep.phonemirrorBox"
+            pkg == "android" || (pkg.startsWith("com.android.") && pkg != "com.android.chrome") || pkg == "cn.manstep.phonemirrorBox"
 
     /** Pure: the bottom margin for [pkg]: none for apps with their own layout, and none in landscape (the strip is only
      * in the way in portrait; in landscape the margin only left an empty bar). */
@@ -38,13 +40,22 @@ object AppMargin {
     /** Called when an app comes to the front, and again when the screen rotates. */
     fun onFront(c: Context, pkg: String, force: Boolean = false) {
         val landscape = c.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val want = marginFor(pkg, c.packageName, landscape, px(c))
-        if (want == applied && !force) return
+        wanted = marginFor(pkg, c.packageName, landscape, px(c))
+        if (force) applied = null
+        if (wanted == applied) return
         if (LocalAdb.knownAbsent()) return                   // no local adbd: nothing can be changed, don't queue on it
-        applied = want
-        thread(name = "app-margin", isDaemon = true) {
-            // fire and forget: one short try, so a car without adbd doesn't hold the ADB lock for ~30 s per call
-            runCatching { LocalAdb.exec(if (want == 0) "wm overscan reset" else "wm overscan 0,0,0,$want", 10_000, waitMs = 1_500, retry = false) }
+        worker.execute { runCatching { settle() } }
+    }
+
+    /** On the worker: gives Android the margin wanted now, again if that changed meanwhile. A failure is tried again at the next [onFront]. */
+    private fun settle() {
+        while (true) {
+            val want = wanted
+            if (want == applied) return
+            // one short try, so a car without adbd doesn't hold the ADB lock for ~30 s per call
+            val ok = runCatching { LocalAdb.exec(if (want == 0) "wm overscan reset" else "wm overscan 0,0,0,$want", 10_000, waitMs = 1_500, retry = false) }.isSuccess
+            applied = if (ok) want else null
+            if (!ok) return
         }
     }
 

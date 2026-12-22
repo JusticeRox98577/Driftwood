@@ -57,8 +57,7 @@ fun CarProbeSettings() {
             report = r
             saved = withContext(Dispatchers.IO) { CarProbe.save(context, r) }
             status = "Done: ${r.length / 1024} KB"
-            running = false
-            send()                                  // straight to the server: the ICC has no easy way to copy files off
+            running = false                         // sent only with the button: it lists the installed apps, too
         }
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { start() }
@@ -135,16 +134,22 @@ fun CarProbeSettings() {
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         var target by remember { mutableStateOf("192.0.2.10") }
         var net by remember { mutableStateOf("") }
+        var checked by remember { mutableStateOf(false) }
+        var sent by remember { mutableStateOf("") }
         androidx.compose.material3.OutlinedTextField(value = target, onValueChange = { target = it.trim() },
             label = { Text("Your computer's address") }, singleLine = true, modifier = Modifier.padding(top = 8.dp))
         Button(onClick = {
-            net = "Checking…"
+            net = "Checking…"; checked = false; sent = ""
             scope.launch {
-                val r = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.NetCheck.run(target) }
-                net = r
-                withContext(Dispatchers.IO) { CarProbe.upload("Nova Car Probe report (network check)\n" + r) }
+                net = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.NetCheck.run(target) }
+                checked = true
             }
         }, modifier = Modifier.padding(top = 8.dp)) { Text("Run network check") }
+        if (checked) Button(onClick = {
+            sent = "Sending…"
+            scope.launch { sent = withContext(Dispatchers.IO) { CarProbe.upload("Nova Car Probe report (network check)\n" + net) } }
+        }, modifier = Modifier.padding(top = 8.dp)) { Text("Send result to Ocean Live") }
+        if (sent.isNotEmpty()) Text(sent, color = if (sent.startsWith("Uploaded")) NovaColors.Good else NovaColors.Muted, fontSize = NovaType.Secondary)
         if (net.isNotEmpty()) SelectionContainer {
             Text(net, fontFamily = FontFamily.Monospace, fontSize = NovaType.Label, color = NovaColors.Ink, modifier = Modifier.padding(top = 6.dp))
         }
@@ -152,8 +157,9 @@ fun CarProbeSettings() {
 
     Group("Car probe") {
         Text(
-            "Lists what this head unit's car interface lets an app read (vehicle properties, sensors, services), " +
-                "saves a report and uploads it to hardware.oceanlive.org for the owner. It only reads; nothing is sent to the car.",
+            "Lists what this head unit's car interface lets an app read (vehicle properties, sensors, services) and the " +
+                "installed apps, and saves a report. It only reads; nothing is sent to the car. \"Send result to Ocean Live\" " +
+                "then uploads the report to hardware.oceanlive.org.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary,
         )
         Row(Modifier.padding(top = 10.dp)) {
@@ -165,7 +171,7 @@ fun CarProbeSettings() {
         if (status.isNotEmpty()) Text(status, fontSize = NovaType.Body, modifier = Modifier.padding(top = 8.dp))
         if (uploaded.isNotEmpty()) Text(uploaded, color = if (uploaded.startsWith("Uploaded")) NovaColors.Good else NovaColors.Warn, fontSize = NovaType.Body)
         if (report.isNotEmpty() && !uploading && !uploaded.startsWith("Uploaded")) {
-            Button(onClick = { send() }, modifier = Modifier.padding(top = 6.dp)) { Text("Upload again") }
+            Button(onClick = { send() }, modifier = Modifier.padding(top = 6.dp)) { Text(if (uploaded.isEmpty()) "Send result to Ocean Live" else "Upload again") }
         }
         saved.forEach { Text(it, color = if (it.startsWith("saved")) NovaColors.Good else NovaColors.Dim, fontSize = NovaType.Secondary) }
         if (report.isNotEmpty()) {

@@ -66,16 +66,25 @@ object UsbGrant {
         }
     }
 
-    /** Pure: phones CoastPlay may ask for: Apple (wired CarPlay) and Google's accessory mode (Android Auto). */
-    fun phoneVendor(vendorId: Int): Boolean = vendorId == 0x05ac || vendorId == 0x18d1
+    /** One interface of a USB device: its class, subclass and protocol, and its name if it has one. */
+    data class Face(val cls: Int, val sub: Int = 0, val proto: Int = 0, val name: String? = null)
 
     /**
-     * Pure: whether a device looks like a phone: Apple or Android-accessory, or one with a still-image (6, MTP/PTP)
-     * or vendor-specific (0xff, MTP/ADB) interface, as an Android phone has before it switches to accessory mode.
-     * Not USB sticks (8), hubs (9), keyboards (3) or sound cards (1).
+     * Pure: whether a device looks like a phone: Apple, Google's accessory mode, or one with a phone's own interface, as
+     * an Android phone has before it switches to accessory mode: still image (6: MTP and PTP), an older phone's MTP
+     * (vendor-specific, named "MTP") or ADB (0xff/0x42/1). Any other vendor-specific interface is not a phone (the
+     * car's own MediaTek box, a CAN or serial adapter, a flashing dongle), nor are USB sticks (8), hubs (9), keyboards
+     * (3) or sound cards (1).
      */
-    fun looksLikePhone(vendorId: Int, interfaceClasses: List<Int>): Boolean =
-        phoneVendor(vendorId) || interfaceClasses.any { it == 6 || it == 0xff }
+    fun looksLikePhone(vendorId: Int, productId: Int, faces: List<Face>): Boolean = when {
+        vendorId == CAR_BOX_VID && productId == CAR_BOX_PID -> false
+        autoGrant(vendorId, productId) -> true
+        else -> faces.any { it.cls == 6 || (it.cls == 0xff && ((it.sub == 0x42 && it.proto == 1) || it.name?.contains("MTP") == true)) }
+    }
+
+    /** The car's own MediaTek box on its USB bus (auto2731-ivt). */
+    private const val CAR_BOX_VID = 0x0e8d
+    private const val CAR_BOX_PID = 0x2028
 
     /**
      * Pure: whether Driftwood grants a plugged-in device to CoastPlay by itself, without CoastPlay asking: an Apple
@@ -87,5 +96,7 @@ object UsbGrant {
     fun autoGrant(vendorId: Int, productId: Int): Boolean =
         vendorId == CoastPlayInstall.APPLE_VID || (vendorId == CoastPlayInstall.GOOGLE_VID && productId in CoastPlayInstall.AOA_PIDS)
 
-    fun looksLikePhone(d: UsbDevice): Boolean = looksLikePhone(d.vendorId, (0 until d.interfaceCount).map { d.getInterface(it).interfaceClass })
+    fun looksLikePhone(d: UsbDevice): Boolean = looksLikePhone(d.vendorId, d.productId, (0 until d.interfaceCount).map { n ->
+        d.getInterface(n).let { Face(it.interfaceClass, it.interfaceSubclass, it.interfaceProtocol, runCatching { it.name }.getOrNull()) }
+    })
 }

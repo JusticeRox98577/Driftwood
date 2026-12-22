@@ -15,6 +15,8 @@ object Store {
     data class App(
         val pkg: String, val name: String, val summary: String, val categories: List<String>,
         val version: String, val versionCode: Long, val size: Long, val url: String, val updated: Long,
+        /** The APK's SHA-256 (hex) from F-Droid's index; empty in a catalog without it. */
+        val sha256: String = "",
     ) {
         /** Lower-case text the search matches against. */
         val haystack = "$name $pkg $summary ${categories.joinToString(" ")}".lowercase()
@@ -26,13 +28,22 @@ object Store {
     private fun file(context: Context) = File(context.filesDir, "store-catalog.json")
 
     /** The catalog: the saved copy if it is under a day old (or [refresh] is false and one exists), else downloaded. Blocking. */
-    fun load(context: Context, refresh: Boolean = false): Result<Catalog> = runCatching {
-        val f = file(context)
+    @Synchronized
+    fun load(context: Context, refresh: Boolean = false): Result<Catalog> = load(file(context), refresh, ::download)
+
+    /** [load] with the saved copy's file and [download] passed in (for tests). A saved copy that doesn't read is downloaded again. */
+    fun load(f: File, refresh: Boolean, download: (File) -> Unit): Result<Catalog> = runCatching {
         val fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < DAY
+        var asked = false
         if (refresh || !fresh) {
+            asked = true
             runCatching { download(f) }.onFailure { if (!f.exists()) throw it }   // offline: use the old copy
         }
-        parse(f.readText())
+        runCatching { parse(f.readText()) }.getOrElse { e ->
+            f.delete()
+            if (asked) throw e
+            download(f); parse(f.readText())
+        }
     }
 
     private fun download(f: File) {
@@ -40,9 +51,11 @@ object Store {
         c.connectTimeout = 15_000; c.readTimeout = 60_000
         if (c.responseCode != 200) error("The store answered HTTP ${c.responseCode}")
         val tmp = File(f.path + ".part")
-        c.inputStream.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
-        parse(tmp.readText())                      // only keep a catalog that reads
-        if (!tmp.renameTo(f)) error("Can't save the catalog")
+        try {
+            c.inputStream.use { i -> tmp.outputStream().use { o -> i.copyTo(o); o.fd.sync() } }   // on disk before it replaces the old one
+            parse(tmp.readText())                      // only keep a catalog that reads
+            if (!tmp.renameTo(f)) error("Can't save the catalog")
+        } finally { tmp.delete() }
     }
 
     fun parse(text: String): Catalog {
@@ -52,10 +65,11 @@ object Store {
         val count = HashMap<String, Int>()
         for (i in 0 until arr.length()) {
             val a = arr.getJSONObject(i)
+            if (!a.getString("u").startsWith("https://", ignoreCase = true)) continue      // never downloaded (AppInstaller): not listed
             val cats = a.optJSONArray("c")?.let { c -> (0 until c.length()).map { c.getString(it) } } ?: emptyList()
             cats.forEach { count[it] = (count[it] ?: 0) + 1 }
             apps += App(a.getString("p"), a.optString("n", a.getString("p")), a.optString("s"), cats,
-                a.optString("v"), a.optLong("vc"), a.optLong("z"), a.getString("u"), a.optLong("t"))
+                a.optString("v"), a.optLong("vc"), a.optLong("z"), a.getString("u"), a.optLong("t"), a.optString("h"))
         }
         val categories = count.entries.sortedByDescending { it.value }.map { it.key }
         return Catalog(apps, categories, o.optLong("built"))

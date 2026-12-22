@@ -239,7 +239,8 @@ class ClusterNavEngine(
         val nothingToShow = wanted == null && !needOffer
         val clearWanted = up && !clearGaveUp && (!enabled || !guiding || nothingToShow || holdExpired || otherNotWriting)
         if (clearWanted) return gated(now, Decision.Clear)
-        holdSince?.let { h -> return if (up) Decision.Wait(h + HOLD_MAX_MS - now) else Decision.Idle }
+        // (expired and still up: the clear was given up, so nothing is due until something changes)
+        holdSince?.let { h -> return if (up && !holdExpired) Decision.Wait(h + HOLD_MAX_MS - now) else Decision.Idle }
         val w = wanted
         if (!enabled || !guiding || w == null || needOffer || otherNotWriting) return Decision.Idle
         val fixFresh = now - lastFixAt < GPS_STALE_MS
@@ -269,6 +270,7 @@ class ClusterNavEngine(
             ClusterSendResult.Ok -> {
                 if (failures > 0) log("the driver display took an update again")
                 failures = 0; refusals = 0; clearFailures = 0; retryAt = Long.MIN_VALUE / 4
+                clearGaveUp = false                               // the display answers again: a clear may be tried again
                 serviceMissing = false; serviceSeenThisTrip = true; notAvailable = false
                 if (failedSinceOk) { failedSinceOk = false; onFailureMark(false) }
                 if (clear) {

@@ -76,8 +76,9 @@ object ClimateOverlay {
     /**
      * Reads Fisker's launcher state off the main thread (it may ask the car's ADB), then puts up the right bar. A call
      * while a read is running is not dropped: one more read follows it (so the read after a Remove always happens).
+     * [keepBar]: the bar on screen stays (Fisker's launcher just brought back shows its own only after a restart).
      */
-    fun refreshLauncher(context: Context) {
+    fun refreshLauncher(context: Context, keepBar: Boolean = false) {
         val app = context.applicationContext ?: context
         synchronized(launcherLock) {
             if (readingLauncher) { launcherPending = true; return }
@@ -86,7 +87,7 @@ object ClimateOverlay {
         thread(name = "climate-bar-launcher", isDaemon = true) {
             while (true) {
                 val st = runCatching { FiskerLauncher.state(app) }.getOrDefault(FiskerLauncher.State.UNKNOWN)
-                main.post { launcherState.value = st; apply(app) }
+                main.post { launcherState.value = st; if (!keepBar) apply(app) }
                 synchronized(launcherLock) {
                     if (launcherPending) launcherPending = false
                     else { readingLauncher = false; return@thread }
@@ -105,11 +106,15 @@ object ClimateOverlay {
 
     /** How often, while Fisker's bar is up only because the bridge hasn't answered, it is looked whether it has. */
     private const val BRIDGE_WATCH_MS = 15_000L
-    private val bridgeWatch = Runnable { appContext?.let { apply(it) } }
+    private val bridgeWatch = Runnable {
+        val c = appContext ?: return@Runnable
+        // asked here (off the main thread): with the car's buttons switched off nothing else asks the bridge
+        runCatching { reader.execute { runCatching { VhalBridge.available() }; main.post { apply(c) } } }
+    }
 
     /**
      * Fisker's bar up only by default (no choice saved, the bridge not known up): Driftwood's comes up once the bridge
-     * answers (a cheap look at the last answer; the car's buttons and Check again do the asking). Main thread.
+     * answers. Main thread.
      */
     private fun armBridgeWatch(c: Context) {
         main.removeCallbacks(bridgeWatch)
@@ -133,10 +138,45 @@ object ClimateOverlay {
         main.removeCallbacks(bridgeWatch)
         when (decision(c).shown) {
             ClimateBar.Shown.FISKER -> { removeAll(); armBridgeWatch(c) }
-            ClimateBar.Shown.DRIFTWOOD -> if (strip == null && Settings.canDrawOverlays(c)) show(c)
+            ClimateBar.Shown.DRIFTWOOD -> if (strip == null) { if (Settings.canDrawOverlays(c)) show(c) else askOverlay(c) }
             ClimateBar.Shown.OFF -> {}
         }
     }
+
+    /** The waits before the strip is tried again after it couldn't come up (the last one repeats). */
+    private val RETRY_MS = longArrayOf(5_000L, 15_000L, 60_000L)
+    private var tries = 0
+    private val retry = Runnable { appContext?.let { apply(it) } }
+
+    /** The strip should be up and isn't ([why], logged once): tried again, and at once when a display shows up. Main thread. */
+    private fun armRetry(why: String) {
+        if (tries == 0) DriveLog.add("climate strip: $why; trying again")
+        main.removeCallbacks(retry)
+        main.postDelayed(retry, RETRY_MS[minOf(tries, RETRY_MS.size - 1)])
+        tries++
+    }
+
+    /** "Display over other apps" through the car's ADB, then the strip. Main thread. */
+    private fun askOverlay(app: Context) {
+        thread(name = "overlay-grant", isDaemon = true) {
+            runCatching { LocalAdb.exec("appops set ${app.packageName} SYSTEM_ALERT_WINDOW allow", 15_000) }
+            main.postDelayed({
+                if (!enabled(app)) return@postDelayed
+                if (Settings.canDrawOverlays(app)) show(app) else armRetry("\"Display over other apps\" isn't allowed")
+            }, 800)
+        }
+    }
+
+    /** The climate display coming (late at a cold start) or going: the strip follows. */
+    private val displays = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) { if (strip == null) appContext?.let { tries = 0; apply(it) } }
+        override fun onDisplayRemoved(id: Int) {
+            if (strip != null && id == stripDisplay) { removeAll(); armRetry("the climate display went away") }
+        }
+        override fun onDisplayChanged(id: Int) {}
+    }
+    private var stripDisplay = Display.INVALID_DISPLAY
+    private var watching = false
 
     /** Whether this screen has the climate display at all (no display, no "Climate bar" tile). */
     fun hasDisplay(c: Context): Boolean = runCatching { display(c) != null }.getOrDefault(false)
@@ -156,19 +196,21 @@ object ClimateOverlay {
         val app = context.applicationContext
         appContext = app
         DriveSide.init(app)
-        if (!enabled(app)) return
+        // also with the strip switched off: Driftwood's other defaults ask what Fisker's launcher does (defaultMayAct)
         if (launcherState.value == null) refreshLauncher(app)
-        if (!Settings.canDrawOverlays(app)) {
-            thread(name = "overlay-grant", isDaemon = true) {
-                runCatching { LocalAdb.exec("appops set ${app.packageName} SYSTEM_ALERT_WINDOW allow", 15_000) }
-                main.postDelayed({ if (Settings.canDrawOverlays(app)) show(app) }, 800)
-            }
-            return
+        if (!enabled(app)) return
+        main.post {
+            if (!watching) watching = runCatching { app.getSystemService(DisplayManager::class.java)!!.registerDisplayListener(displays, main) }.isSuccess
+            tries = 0
+            if (Settings.canDrawOverlays(app)) show(app) else askOverlay(app)
         }
-        main.post { show(app) }
     }
 
-    fun stop() = main.post { main.removeCallbacks(bridgeWatch); removeAll() }
+    fun stop() = main.post {
+        main.removeCallbacks(bridgeWatch); main.removeCallbacks(retry)
+        if (watching) { watching = false; runCatching { appContext?.getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displays) } }
+        removeAll()
+    }
 
     /**
      * Redraws the strip (Settings, Theme changes): it keeps its own blue look, but a look with a strip accent (Galaxy)
@@ -189,10 +231,10 @@ object ClimateOverlay {
         // Fisker's own bar chosen (and there): Driftwood's stays away (ClimateBar.decide)
         armBridgeWatch(c)
         if (decision(c).shown == ClimateBar.Shown.FISKER) { removeAll(); return }
-        val d = display(c) ?: return
+        val d = display(c) ?: run { removeAll(); armRetry("no climate display yet"); return }
         val dc = c.createDisplayContext(d)
+        removeAll()                                  // with the window manager it was added with
         wm = dc.getSystemService(WindowManager::class.java) ?: return
-        removeAll()
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, VISIBLE,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -200,10 +242,12 @@ object ClimateOverlay {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.OPAQUE).apply { gravity = Gravity.TOP or Gravity.START }
         val v = StripView(dc)
-        if (runCatching { wm!!.addView(v, lp) }.isSuccess) {
-            strip = v; shownState.value = true
+        runCatching { wm!!.addView(v, lp) }.onSuccess {
+            if (tries > 0) DriveLog.add("climate strip: up")
+            tries = 0; main.removeCallbacks(retry)
+            strip = v; stripDisplay = d.displayId; shownState.value = true
             main.post(poll)
-        }
+        }.onFailure { armRetry("not up (${it.javaClass.simpleName})") }
     }
 
     /**
@@ -265,14 +309,16 @@ object ClimateOverlay {
                             .map { (it as? VhalBridge.Result.Ok)?.value } else emptyList()
                         var r = ClimatePages.readings(raw, readings).copy(seats = ClimateActions.seats.value)
                         // what is heard is the amplifier's volume (read above); Android's only without it
-                        if (AmpVolume.reading(raw.getOrNull(ClimatePages.VOLUME_INDEX)) == null) {
+                        val amp = AmpVolume.reading(raw.getOrNull(ClimatePages.VOLUME_INDEX))
+                        if (amp == null) {
                             val (vol, max) = ClimateActions.volumeNow(c)
                             r = r.copy(volume = vol, volumeMax = max)
                         }
                         if (raw.isNotEmpty()) ClimateActions.observe(r)
                         r = r.copy(maxAc = ClimateActions.maxAc.value.engaged)
-                        CarButtonsRunner.observeVolume(c, r.volume)
-                        r = r.copy(muted = CarButtonsRunner.mutedShown(c, r.volume))
+                        // only the amplifier's own level says whether the speakers were turned up again
+                        CarButtonsRunner.observeVolume(c, amp)
+                        r = r.copy(muted = CarButtonsRunner.mutedShown(c, amp))
                         if (CarButtonsRunner.fanOffByStrip && r.toggles[ClimateControl.Control.AC] == true) CarButtonsRunner.fanOffByStrip = false
                         r = r.copy(fanOff = fanOffShown(CarButtonsRunner.fanOffByStrip, r.toggles[ClimateControl.Control.AC]))
                         main.post {
