@@ -42,10 +42,18 @@ Tap **Get a link**. The car asks `hardware.oceanlive.org` for a one-file upload 
 within **30 minutes**. While the screen is open the car looks for it every 5 seconds (and once a minute for 30 minutes
 after the screen closes), downloads it into Downloads, and deletes it from the server. If that delete fails, the car
 remembers the file and only retries the delete (it is never saved twice); a file over 200 MB is deleted without being
-downloaded. The link disappears from the screen once its file has arrived or its 30 minutes are up.
+downloaded. The link disappears from the screen once its file has arrived or its 30 minutes are up (counted from the
+server's clock, not the car's).
 
-Any Driftwood car can ask for slots (its id is 128 random bits made on the car; slots are limited per car and for all cars together); a car can only list,
-download and delete files under its own ID; slot creation is limited to 12 per car per hour.
+A download that breaks off is tried again after 15 seconds, 30 seconds, 1 minute and 2 minutes. After 5 tries the car
+stops, so a bad connection can't use up your mobile data, and the screen says so: close Send to car and open it again to
+retry.
+
+Any Driftwood car can ask for slots; slot creation is limited to 12 per car per hour, and for all cars together. A car
+proves who it is with its own Send to car secret: 256 random bits made on the car, sent in a header (never in a URL),
+never shown on the screen and left out of Android's backups. The server only keeps a hash of it, and a car can only list,
+download and delete files under its own hash. The Library ID shown in Settings doesn't open anything here. Driftwood
+versions from before this secret can't use the server way any more: update Driftwood, or use the same Wi-Fi.
 
 ## Saving, opening, installing
 
@@ -55,6 +63,8 @@ download and delete files under its own ID; slot creation is limited to 12 per c
   at most 120 characters; a name already taken becomes `name (2).ext`.
 - Each received file is added to Android's media index, so photos, videos, music and PDFs also show in the car's
   gallery, players and Files app (and drop out again when deleted here).
+- A transfer cut off for good (the car switched off) leaves a hidden part file; opening Send to car deletes it once
+  nothing has written to it for 10 minutes.
 - What the phone says a file is (its Content-Type) is ignored.
 - The screen lists what Send to car received (name, size, time) with **Open**, **Install** (APKs) and **Delete**.
   A short "Received <name>" message shows when a file arrives.
@@ -66,5 +76,6 @@ download and delete files under its own ID; slot creation is limited to 12 per c
 - **Same Wi-Fi:** the file goes from your phone to the car directly. It never leaves the car and nothing is sent to
   Ocean Live.
 - **Through the internet:** the file is stored briefly in Ocean Live's Cloudflare R2 bucket
-  (`car-send/<car id>/<token>/<name>`), only until the car has downloaded it, and deleted at the latest after
-  24 hours. Nobody but your car can list or download it, and the upload link works for one file only.
+  (`car-send/<hash of the car's secret>/<token>/<name>`), only until the car has downloaded it, and deleted at the
+  latest after 24 hours, even if the car never asks for it (the server checks every hour). Nobody but your car can
+  list or download it, and the upload link works for one file only.

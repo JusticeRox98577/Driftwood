@@ -211,6 +211,68 @@ class SendRulesTest {
         assertEquals(5L, ServerSendRules.expiresAt(null, 5))
     }
 
+    @Test fun serverLinkLivesByTheServersClock() {
+        val sent = 1_766_140_200_000L - ServerSendRules.AFTER_MS   // 30 minutes before the expiry below
+        val expires = "2025-12-19T10:30:00.000Z"
+        assertEquals(ServerSendRules.AFTER_MS, ServerSendRules.lifeMs(expires, sent))
+        assertEquals(60_000L, ServerSendRules.lifeMs(expires, 1_766_140_200_000L - 60_000))
+        // never longer than a slot lives, never negative
+        assertEquals(ServerSendRules.AFTER_MS, ServerSendRules.lifeMs(expires, sent - 3_600_000))
+        assertEquals(0L, ServerSendRules.lifeMs(expires, 1_766_140_200_000L + 1))
+        // no Date header, or no readable expiry: the slot's own 30 minutes
+        assertEquals(ServerSendRules.AFTER_MS, ServerSendRules.lifeMs(expires, 0))
+        assertEquals(ServerSendRules.AFTER_MS, ServerSendRules.lifeMs("soon", sent))
+        assertEquals(ServerSendRules.AFTER_MS, ServerSendRules.lifeMs("", sent))
+    }
+
+    @Test fun serverSlotMadeAfterTheScreenClosedIsStillPolled() {
+        // the screen closed while the server was asked: 30 minutes of looking once a minute start now
+        val closedAt = ServerSendRules.closedAtFor(open = false, now = 5_000)
+        assertEquals(ServerSendRules.AFTER_POLL_MS, ServerSendRules.nextPoll(false, closedAt, 6_000))
+        assertNull(ServerSendRules.nextPoll(false, closedAt, 5_000 + ServerSendRules.AFTER_MS))
+        assertNull(ServerSendRules.closedAtFor(open = true, now = 5_000))
+    }
+
+    @Test fun failedDownloadsWaitLongerAndThenStop() {
+        assertEquals(listOf(15_000L, 30_000L, 60_000L, 120_000L, null), (1..5).map { ServerSendRules.retryWait(it) })
+        assertNull(ServerSendRules.retryWait(ServerSendRules.MAX_TRIES + 40))
+    }
+
+    @Test fun serverDownloadCountsOnlyWhenWhole() {
+        val f = java.io.File.createTempFile("send", ".part")
+        try {
+            val data = ByteArray(100_000) { it.toByte() }
+            assertTrue(ServerSend.save(data.inputStream(), f, 100_000))
+            assertTrue(data.contentEquals(f.readBytes()))
+            assertFalse(ServerSend.save(data.inputStream(), f, 100_001))   // cut short
+            assertFalse(ServerSend.save(data.inputStream(), f, 99_999))    // more than the server listed
+            assertFalse(ServerSend.save(ByteArray(0).inputStream(), f, 0))
+        } finally { f.delete() }
+    }
+
+    @Test fun onlyOldPartFilesAreLeftovers() {
+        val part = ".send-${SendToken.generate()}.part"; val now = 1_766_140_200_000L
+        assertTrue(ServerSendRules.leftover(part, now - ServerSendRules.LEFTOVER_MS - 1, now))
+        assertTrue(ServerSendRules.leftover(part, 0, now))
+        assertTrue(ServerSendRules.leftover(part, now + 86_400_000, now))   // from before the clock was set right
+        // still being written to
+        assertFalse(ServerSendRules.leftover(part, now, now))
+        assertFalse(ServerSendRules.leftover(part, now - 30_000, now))
+        // nothing else in Downloads
+        for (n in listOf("photo.jpg", ".send-x.part", "$part.jpg", "a$part", part.uppercase(), ".nomedia", ""))
+            assertFalse(n, ServerSendRules.leftover(n, 0, now))
+    }
+
+    @Test fun carSecretIsLongAndTheServerKnowsOnlyItsHash() {
+        val a = SendSecret.generate()
+        assertTrue(Regex("[0-9a-f]{64}").matches(a))
+        assertFalse(a == SendSecret.generate())
+        // the same pair as in hardware/test/carsend.test.ts
+        assertEquals("a8ae6e6ee929abea3afcfc5258c8ccd6f85273e0d4626d26c7279f3250f77c8e", ServerSendRules.carId("0123456789abcdef".repeat(4)))
+        val id = ServerSendRules.carId(a)
+        assertTrue(ServerSendRules.ownKey(id, "car-send/$id/${"a".repeat(32)}/x.apk"))
+    }
+
     @Test fun receivedListKeepsNewestFirst() {
         var l = ReceivedList.decode(null)
         l = ReceivedList.add(l, "/d/a", 1); l = ReceivedList.add(l, "/d/b", 2); l = ReceivedList.add(l, "/d/a", 3)
