@@ -38,8 +38,8 @@ data class ChargersState(
     /** When the shown data was fetched (ms), null if never. */
     val savedAt: Long? = null,
     val radiusKm: Double = 0.0,
-    /** Open Charge Map's live status was merged in. */
-    val live: Boolean = false,
+    /** When Open Charge Map's live status in [items] was fetched (ms); null without one. */
+    val liveAt: Long? = null,
     /** Open Charge Map's sites were merged in (without their status when the reply was too old: then not [live]). */
     val ocm: Boolean = false,
     /** The middle of the circle [items] cover, out to [radiusKm]; null reads as [here]. */
@@ -47,8 +47,17 @@ data class ChargersState(
 ) {
     enum class Status { IDLE, LOCATING, LOADING, READY, NO_LOCATION, ERROR }
 
-    /** The area has more chargers than one reply holds: beyond [radiusKm] some are missing. */
-    val partial: Boolean get() = radiusKm > 0 && radiusKm < Chargers.FIRST_KM
+    /** Open Charge Map's live status was merged in. */
+    val live: Boolean get() = liveAt != null
+
+    /** The live status was good when the list was made, but is too old now to say what works. */
+    fun statusOld(now: Long): Boolean = liveAt != null && !ChargerCache.fresh(liveAt, now, Chargers.OCM_TTL_MS)
+
+    /** The area has more chargers than one reply holds: beyond [radiusKm] some are missing (0: maybe near ones too). */
+    val partial: Boolean get() = savedAt != null && radiusKm < Chargers.FIRST_KM
+
+    /** How far around [at] no charger was left out, km (0: even near ones may be missing). */
+    fun completeKm(at: LatLon): Double = (center ?: here)?.let { (radiusKm - Geo.distanceKm(it, at)).coerceAtLeast(0.0) } ?: 0.0
 
     /**
      * The list isn't good (any more) for a car at [at]: over a day old, or the car has left the part of the circle it
@@ -70,7 +79,8 @@ data class ChargersState(
  */
 object Chargers {
     const val TTL_MS = ChargerCache.DAY
-    private const val OCM_TTL_MS = 30 * 60 * 1000L
+    /** How long Open Charge Map's status says what works now. */
+    const val OCM_TTL_MS = 30 * 60 * 1000L
     /** The first circle asked for; a wider one follows while there are few chargers. */
     const val FIRST_KM = 25.0
     private val RADII_KM = listOf(FIRST_KM, 50.0, 80.0)
@@ -83,8 +93,8 @@ object Chargers {
      */
     const val MAX_RESULTS = 1000
     private val OVERPASS = listOf("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter")
-    /** [MAX_RESULTS] chargers with their tags are below this; a bigger reply is something else. */
-    private const val MAX_BYTES = 1536 shl 10
+    /** [MAX_RESULTS] chargers are well below this, also with 30 tags each; a bigger reply is something else. */
+    private const val MAX_BYTES = 3 shl 20
     /** At most one forced refresh (Refresh button) a minute: each can be several Overpass queries. */
     private const val FORCE_MIN_MS = 60_000L
     /** After a failed attempt (offline, server down), no new one for this long. */
@@ -122,7 +132,7 @@ object Chargers {
     @Volatile private var liveAgain = false
 
     /** How far from the middle of a circle of [radiusKm] the car may be while its list is still good. Pure. */
-    fun coverKm(radiusKm: Double): Double = maxOf(radiusKm - COVER_MARGIN_KM, radiusKm / 3)
+    fun coverKm(radiusKm: Double): Double = maxOf(radiusKm - COVER_MARGIN_KM, radiusKm / 3, NARROW_KM.last() / 3)
 
     /** The Open Charge Map key (Nova's own preference), or null. Read off the main thread. */
     fun ocmKey(context: Context): String? =
@@ -151,6 +161,7 @@ object Chargers {
     }
 
     /** The Open Charge Map key changed: asks OCM again (or drops its status); OpenStreetMap's cached list stays. */
+    @Synchronized
     fun refreshLiveStatus(context: Context) {
         val app = context.applicationContext
         val running = job
@@ -184,9 +195,9 @@ object Chargers {
         var radius = 0.0
         var center: LatLon? = null
         var offline = false
-        // a city's smaller circle fetched in this run, while the car is still well inside it
+        // a city's smaller circle fetched in this run, while the car is still well inside it (0 km: it never came, ask again)
         val near = memo?.takeIf { m ->
-            !force && m.at != null && m.radiusKm < FIRST_KM && ChargerCache.fresh(m.savedAt, now, TTL_MS) &&
+            !force && m.at != null && m.radiusKm > 0 && m.radiusKm < FIRST_KM && ChargerCache.fresh(m.savedAt, now, TTL_MS) &&
                 Geo.distanceKm(m.at, here) <= coverKm(m.radiusKm)
         }
         if (near != null) {
@@ -220,11 +231,10 @@ object Chargers {
             }
         }
 
-        var live = false
         val ocm = ocmKey(app)?.let { k -> fetchOcm(cache, k, here, now, ocmForce) }
         if (ocm != null) {
             if (chargers == null) { radius = OCM_RADIUS_KM; center = ChargerCache.coarse(here) }
-            chargers = ChargerParse.merge(chargers.orEmpty(), ocm.list); live = ocm.live
+            chargers = ChargerParse.merge(chargers.orEmpty(), ocm.list)
         }
 
         if (chargers == null) {
@@ -234,7 +244,7 @@ object Chargers {
         _state.value = ChargersState(
             status = ChargersState.Status.READY, here = here,
             items = Geo.sortByDistance(chargers, here),
-            offline = offline, savedAt = savedAt, radiusKm = radius, live = live, ocm = ocm != null, center = center,
+            offline = offline, savedAt = savedAt, radiusKm = radius, liveAt = ocm?.liveAt, ocm = ocm != null, center = center,
         )
     }
 
@@ -275,14 +285,16 @@ object Chargers {
     }
 
     /**
-     * Pure: the replies as one list, null for none. Its radius is that of the widest circle that wasn't cut off (when
-     * all were, the smallest there is); what a cut-off reply had beyond it is kept.
+     * Pure: the replies as one list, null for none. Its radius is that of the widest circle that wasn't cut off; what a
+     * cut-off reply had beyond it is kept. When all were: the smallest circle there is, or 0 while that one wasn't
+     * answered (the near ones may be missing).
      */
     internal fun joined(got: List<Fetched>): Fetched? {
         if (got.none { it.cut }) return got.lastOrNull()    // each circle holds the ones before it
         val body = ChargerParse.joinOverpass(got.map { it.body })
-        return Fetched(body, got.filter { !it.cut }.maxOfOrNull { it.radiusKm } ?: NARROW_KM.last(),
-            got.flatMap { it.list }.distinctBy { it.id })
+        val radius = got.filter { !it.cut }.maxOfOrNull { it.radiusKm }
+            ?: NARROW_KM.last().takeIf { s -> got.any { it.radiusKm <= s } } ?: 0.0
+        return Fetched(body, radius, got.flatMap { it.list }.distinctBy { it.id })
     }
 
     /** A non-200 reply, with its Retry-After (seconds) when given. */
@@ -328,8 +340,8 @@ object Chargers {
         return joined(all)
     }
 
-    /** Open Charge Map's sites; [live]: their status is recent enough to show. */
-    private class Ocm(val list: List<Charger>, val live: Boolean)
+    /** Open Charge Map's sites; [liveAt]: when their status was fetched, null when that is too long ago to show it. */
+    private class Ocm(val list: List<Charger>, val liveAt: Long?)
 
     /** Pure: sites from a reply that is too old to say what works now: where they are and their plugs, without a status. */
     internal fun withoutStatus(list: List<Charger>): List<Charger> = list.map { it.copy(status = null, operational = null) }
@@ -338,7 +350,7 @@ object Chargers {
         val ck = ChargerCache.key("ocm", here)
         val saved = cache.load(ck)
         saved?.takeIf { !force && ChargerCache.fresh(it.savedAt, now, OCM_TTL_MS) }
-            ?.let { s -> runCatching { ChargerParse.openChargeMap(s.body) }.getOrNull()?.let { return Ocm(it, live = true) } }
+            ?.let { s -> runCatching { ChargerParse.openChargeMap(s.body) }.getOrNull()?.let { return Ocm(it, s.savedAt) } }
         val at = ChargerCache.coarse(here)
         val fresh = runCatching {
             val url = "https://api.openchargemap.io/v3/poi?output=json&compact=false&verbose=false&maxresults=100" +
@@ -347,9 +359,9 @@ object Chargers {
             val body = http(url, null, headers = mapOf("X-API-Key" to key), deadline = SystemClock.elapsedRealtime() + OCM_BUDGET_MS)
             ChargerParse.openChargeMap(body).also { cache.save(ck, now, here, OCM_RADIUS_KM, body) }
         }.getOrNull()
-        if (fresh != null) return Ocm(fresh, live = true)
+        if (fresh != null) return Ocm(fresh, now)
         val old = saved?.let { s -> runCatching { ChargerParse.openChargeMap(s.body) }.getOrNull() } ?: return null
-        return if (ChargerCache.fresh(saved.savedAt, now, OCM_TTL_MS)) Ocm(old, live = true) else Ocm(withoutStatus(old), live = false)
+        return if (ChargerCache.fresh(saved.savedAt, now, OCM_TTL_MS)) Ocm(old, saved.savedAt) else Ocm(withoutStatus(old), null)
     }
 
     /**

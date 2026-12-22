@@ -311,6 +311,10 @@ class ChargersTest {
         assertEquals(25.0, Chargers.joined(listOf(reply(25.0, 3), reply(50.0, full)))!!.radiusKm, 1e-9)
         assertEquals(50.0, Chargers.joined(listOf(reply(25.0, 3), reply(50.0, 9)))!!.radiusKm, 1e-9)
         assertNull(Chargers.joined(emptyList()))
+        // the smaller circle never came: nothing is known to be complete, until the smallest was asked
+        assertEquals(0.0, Chargers.joined(listOf(reply(25.0, full)))!!.radiusKm, 1e-9)
+        assertEquals(0.0, Chargers.joined(listOf(reply(25.0, full), reply(10.0, full)))!!.radiusKm, 1e-9)
+        assertEquals(5.0, Chargers.joined(listOf(reply(25.0, full), reply(10.0, full), reply(5.0, full)))!!.radiusKm, 1e-9)
     }
 
     @Test fun listIsOutdatedAfterADayOrADrive() {
@@ -330,6 +334,31 @@ class ChargersTest {
         assertFalse(off.outdated(berlin, now))
         assertTrue(off.outdated(north(60.0), now))
         assertFalse(ChargersState().outdated(berlin, now))
+        // nothing known to be complete (the smaller circles never came): still no new load at every question on the spot
+        val none = st.copy(radiusKm = 0.0)
+        assertTrue(none.partial)
+        assertFalse(none.outdated(north(0.8), now))
+        assertTrue(none.outdated(north(3.0), now))
+    }
+
+    @Test fun saysHowFarAroundTheCarTheListIsComplete() {
+        val st = ChargersState(status = ChargersState.Status.READY, here = berlin, center = LatLon(berlin.lat + 20 / 111.2, berlin.lon), radiusKm = 50.0)
+        assertEquals(30.0, st.completeKm(berlin), 0.1)       // the circle's middle is 20 km away
+        assertEquals(50.0, st.copy(center = null).completeKm(berlin), 0.1)
+        assertEquals(0.0, st.completeKm(LatLon(berlin.lat + 1, berlin.lon)), 1e-9)
+        assertEquals(0.0, ChargersState().completeKm(berlin), 1e-9)
+        assertFalse(ChargersState().partial)
+    }
+
+    @Test fun liveStatusIsOldAfterHalfAnHour() {
+        val now = 1_800_000_000_000L
+        assertFalse(ChargersState().live)
+        assertFalse(ChargersState().statusOld(now))
+        val st = ChargersState(liveAt = now)
+        assertTrue(st.live)
+        assertFalse(st.statusOld(now + 29 * 60_000L))
+        assertTrue(st.statusOld(now + 31 * 60_000L))
+        assertTrue(st.statusOld(now - 60_000L))              // the clock was set back
     }
 
     @Test fun oldLiveStatusIsNotShown() {

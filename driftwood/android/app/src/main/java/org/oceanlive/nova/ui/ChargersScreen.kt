@@ -138,7 +138,7 @@ private fun StatusLine(st: ChargersState) {
         st.status == ChargersState.Status.ERROR -> "Offline, and no saved chargers for this area yet."
         st.offline -> "Offline - showing saved results" + (st.savedAt?.let { " from ${ChargerText.age(it, System.currentTimeMillis())}" } ?: "")
         st.status == ChargersState.Status.READY ->
-            (if (st.partial) "${st.items.size} found; some beyond ${st.radiusKm.roundToInt()} km are missing"
+            (if (st.partial) "${st.items.size} found; some ${if (st.radiusKm >= 1) "beyond ${st.radiusKm.roundToInt()} km " else ""}are missing"
              else "${st.items.size} within ${st.radiusKm.roundToInt()} km") + (st.savedAt?.let { " · updated ${ChargerText.age(it, System.currentTimeMillis())}" } ?: "")
         else -> ""
     }

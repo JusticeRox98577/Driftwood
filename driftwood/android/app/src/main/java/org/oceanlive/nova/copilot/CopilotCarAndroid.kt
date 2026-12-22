@@ -122,8 +122,10 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
         val dl = Deadline.inMs(CHARGERS_BUDGET_MS)
         var st = Chargers.state.value
         val from = here()
-        // Not loaded, or loaded somewhere else, long ago or from the disk: load it again (what there is stays meanwhile).
-        if (st.items.isEmpty() || st.status != ChargersState.Status.READY || st.offline || (from != null && st.outdated(from, System.currentTimeMillis()))) {
+        // Not loaded, or loaded somewhere else, long ago (its live status: half an hour) or from the disk: load it again
+        // (what there is stays meanwhile).
+        val t = System.currentTimeMillis()
+        if (st.items.isEmpty() || st.status != ChargersState.Status.READY || st.offline || st.statusOld(t) || (from != null && st.outdated(from, t))) {
             Chargers.refresh(app)
             withTimeoutOrNull(dl.ms(LIST_WAIT_MS)) {
                 while (true) {
@@ -146,16 +148,18 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
         val at = here() ?: st.here ?: return JSONObject().put("error", "no_location").put("message", "The car has no GPS position.")
         val units = units()
         val heading = if (q.ahead) heading() else null
-        var list = Geo.sortByDistance(st.items.map { it.charger }, at)
+        val now = System.currentTimeMillis()
+        // still the old status (Open Charge Map didn't answer in time): it doesn't say what works now
+        val all = st.items.map { it.charger }.let { if (st.statusOld(now)) Chargers.withoutStatus(it) else it }
+        var list = Geo.sortByDistance(all, at)
             .filter { it.km <= q.maxKm }
             .filter { wanted(q, it.charger) }
             .filter { nc -> heading == null || nc.km < 1.0 || CopilotTools.ahead(nc.bearing, heading) }
         val out = JSONObject().put("from", "the car's position").put("distances", "straight-line").put("data_note", CopilotTools.THIRD_PARTY_NOTE)
         if (q.ahead && heading == null) out.put("note_heading", "The car's heading is unknown (parked or no GPS), so chargers are not filtered to the ones ahead.")
         if (st.offline) out.put("note_data", "Offline: list from the cache.")
-        // so "none found" is never taken for "none within max_distance"
-        out.put("searched_radius_$units", CopilotTools.dist(minOf(st.radiusKm, q.maxKm), units))
-        if (st.outdated(at, System.currentTimeMillis())) out.put("note_area", "The list is for another area or old; no newer one could be loaded, so nearer chargers may be missing.")
+        searched(out, minOf(st.completeKm(at), q.maxKm))
+        if (st.outdated(at, now)) out.put("note_area", "The list is for another area or old; no newer one could be loaded, so nearer chargers may be missing.")
         var pois: Map<String, List<Pair<CopilotTools.Poi, Int>>>? = null
         if (q.amenity != "none" && list.isNotEmpty()) {
             val cands = list.take(12)
@@ -196,7 +200,7 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
             ?: return JSONObject().put("error", "offline").put("message", "Couldn't get chargers near $label (no internet, or the charger service is busy).")
         val list = Geo.sortByDistance(found.list, at).filter { wanted(q, it.charger) }
         val out = JSONObject().put("from", label).put("distances", "straight-line from there").put("data_note", CopilotTools.THIRD_PARTY_NOTE)
-            .put("searched_radius_${units()}", CopilotTools.dist(minOf(found.radiusKm, widest), units()))
+        searched(out, minOf(found.radiusKm, widest))
         var shown = list
         var pois: Map<String, List<Pair<CopilotTools.Poi, Int>>>? = null
         if (q.amenity != "none" && list.isNotEmpty()) {
@@ -209,6 +213,16 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
         val arr = JSONArray()
         for (nc in shown.take(q.limit)) arr.put(CopilotTools.chargerJson(idFor(nc.charger), nc, units(), pois?.get(nc.charger.id)))
         return out.put("chargers", arr).put("count", arr.length())
+    }
+
+    /**
+     * Says how far around no charger was left out ([km], in whole units), so "none found" is never taken for "none within
+     * max_distance"; or, when even near ones may be missing, that.
+     */
+    private fun searched(out: JSONObject, km: Double) {
+        val r = CopilotTools.dist(km, units()).toInt()
+        if (r >= 1) out.put("searched_radius_${units()}", r)
+        else out.put("note_area", "Not every charger here could be loaded, so nearer ones may be missing.")
     }
 
     /** Whether a search wants this one: asked for power or a fast charger, only sites the Ocean can really use ([Charger.fits]). */
