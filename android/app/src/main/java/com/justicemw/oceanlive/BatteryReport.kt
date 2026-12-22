@@ -223,10 +223,11 @@ object BatteryReports {
                     s.get(R.string.faults_modules), s.get(R.string.report_modules_answered, answered, scan.modules.size),
                     if (answered == 0) ReportTone.Warn else ReportTone.Normal,
                 ),
-                // Which car was scanned, when it isn't the VIN at the top of the report.
+                // Which car was scanned, when it isn't the VIN at the top of the report. Only the last 4 characters:
+                // enough to tell two cars apart, and the report may be posted in public.
                 when {
                     scan.vin == null -> ReportRow(s.get(R.string.vin), s.get(R.string.report_vin_unknown), ReportTone.Missing)
-                    scan.vin != vin -> ReportRow(s.get(R.string.vin), scan.vin)
+                    scan.vin != vin -> ReportRow(s.get(R.string.vin), "…" + scan.vin.takeLast(4))
                     else -> null
                 },
             ),

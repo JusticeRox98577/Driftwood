@@ -137,8 +137,8 @@ class BatteryReportTest {
         assertEquals("not known", build(scans = listOf(unknown), vin = "VIN1").fault("VIN").value)
         val r = build(scans = listOf(scan(t0 - 9 * hour, "VIN1"), unknown), vin = "VIN1")
         assertEquals("D${t0 - 9 * hour}", r.fault("Scanned").value)
-        // This car's VIN isn't known (not connected since the app started): the scan's own VIN is shown.
-        assertEquals("VIN2", build(scans = listOf(scan(t0, "VIN2"))).fault("VIN").value)
+        // This car's VIN isn't known (not connected since the app started): the end of the scan's own VIN is shown.
+        assertEquals("…0042", build(scans = listOf(scan(t0, "TESTVIN0042"))).fault("VIN").value)
     }
 
     @Test fun samplesCountOnlyTheChargesUsed() {
