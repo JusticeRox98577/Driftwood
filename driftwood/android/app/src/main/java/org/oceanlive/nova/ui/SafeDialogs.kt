@@ -99,11 +99,14 @@ fun NovaAlertDialog(
     }
 }
 
-/** Compose's Dialog in an activity; its content inline in an overlay window. */
+/** Compose's Dialog in an activity ([fullScreen]: the whole screen wide); its content inline in an overlay window. */
 @Composable
-fun NovaDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
-    if (dialogsAllowed()) Dialog(onDismissRequest = onDismissRequest) { CarKeysInDialog(); content() }
-    else Box(Modifier.padding(vertical = 8.dp).heightIn(max = 620.dp)) { content() }
+fun NovaDialog(onDismissRequest: () -> Unit, fullScreen: Boolean = false, content: @Composable () -> Unit) {
+    if (dialogsAllowed()) {
+        if (!fullScreen) Dialog(onDismissRequest = onDismissRequest) { CarKeysInDialog(); content() }
+        else Dialog(onDismissRequest = onDismissRequest,
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { CarKeysInDialog(); content() }
+    } else Box(Modifier.padding(vertical = 8.dp).heightIn(max = 620.dp)) { content() }
 }
 
 /**

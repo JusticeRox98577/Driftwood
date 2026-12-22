@@ -2,9 +2,14 @@
 <!-- Android backup (adb backup, Android 11 and older rules; data_extraction_rules.xml for Android 12 and newer):
      everything as before, except secrets: the Open Charge Map key (charge/Chargers.kt), the copilot's Ocean Live
      session token (copilot/CopilotClient.kt) and the driver profiles, which hold a linked profile's session token
-     (profile/ProfileStore.kt). -->
+     (profile/ProfileStore.kt).
+     Also camping mode's own settings (icc/CampingMode.kt): the agreement and what has to be put back belong to this
+     car, never to another one. The same goes for what this car has told Driftwood (car_state: icc/VhalBridge.kt,
+     icc/SideCamera.kt). -->
 <full-backup-content>
     <exclude domain="sharedpref" path="chargers.xml" />
     <exclude domain="sharedpref" path="copilot.xml" />
+    <exclude domain="sharedpref" path="camping_mode.xml" />
+    <exclude domain="sharedpref" path="car_state.xml" />
     <exclude domain="file" path="profiles/" />
 </full-backup-content>

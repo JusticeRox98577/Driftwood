@@ -415,11 +415,19 @@ internal object StripActions {
         }
     }
 
+    /** The side camera this shortcut opened is showing, so a tap on it closes it. */
+    private fun closesCamera(id: ShortcutId): Boolean = when (id) {
+        ShortcutId.LEFT_CAMERA -> org.oceanlive.nova.icc.SideCamera.showing == org.oceanlive.nova.icc.SideCamera.Side.LEFT
+        ShortcutId.RIGHT_CAMERA -> org.oceanlive.nova.icc.SideCamera.showing == org.oceanlive.nova.icc.SideCamera.Side.RIGHT
+        else -> false
+    }
+
     /** Runs shortcut [s]; [last] is what the switches showed. Returns what they show now. */
     fun run(h: StripHost, s: Shortcut, parked: Boolean, vehicle: org.oceanlive.nova.link.Vehicle?, look: QsLook, last: StripStates): StripStates {
         val context = h.context
         val toast = h.toast
-        if (StripRules.gate(s.id, parked) == StripGate.PARK_ONLY) { toast("${s.id.label}: Park only"); return last }
+        // a side camera that is showing may be closed in any gear (icc/SideCamera.kt can only close it then)
+        if (StripRules.gate(s.id, parked) == StripGate.PARK_ONLY && !closesCamera(s.id)) { toast("${s.id.label}: Park only"); return last }
         // the switches act on their state now, not on the last poll (none yet, or a tap ago)
         val now = if (s.id == ShortcutId.DND || s.id == ShortcutId.DRIVER_DISPLAY || s.id == ShortcutId.DASHCAM) readStates(context) else last
         val tile = s.id.qsTile
@@ -445,9 +453,9 @@ internal object StripActions {
                     else org.oceanlive.nova.icc.FiskerCameraTap.Target.VIEW_3D
                 toast(BackButtonService.openFiskerCamera(t) ?: "Fisker's ${t.what}")
             }
-            // Park only (the gate above, and VhalBridge again): the car's side camera view, tap again to close
-            ShortcutId.LEFT_CAMERA -> org.oceanlive.nova.icc.SideCamera.tap(org.oceanlive.nova.icc.SideCamera.Side.LEFT, toast)
-            ShortcutId.RIGHT_CAMERA -> org.oceanlive.nova.icc.SideCamera.tap(org.oceanlive.nova.icc.SideCamera.Side.RIGHT, toast)
+            // Park only (the gate above, and GatedWrites again): the car's side camera view, tap again to close (any gear)
+            ShortcutId.LEFT_CAMERA -> org.oceanlive.nova.icc.SideCamera.tap(context, org.oceanlive.nova.icc.SideCamera.Side.LEFT, toast)
+            ShortcutId.RIGHT_CAMERA -> org.oceanlive.nova.icc.SideCamera.tap(context, org.oceanlive.nova.icc.SideCamera.Side.RIGHT, toast)
             ShortcutId.DASHCAM -> return now.copy(dashcam = toggleDashcam(context, now.dashcam, toast) { h.go(Tab.SETTINGS, "Dashcam (test)") })
             ShortcutId.APP -> {
                 val pkg = s.pkg ?: return now

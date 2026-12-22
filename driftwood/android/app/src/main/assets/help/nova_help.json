@@ -860,6 +860,26 @@
        "label": "Driftwood while driving"
       }
      ]
+    },
+    {
+     "id": "camping-mode",
+     "title": "Camping mode",
+     "lines": [
+      "Settings → Camping mode (off until you start it, Park only): for resting or sleeping in your parked car. Driftwood keeps its screen awake, asks for climate AUTO once, and shows a small chip at the top with how long it has been on, the battery used and an Off button.",
+      "• The car powers down by itself, usually after about 10 minutes, and Driftwood can't stop that. Try camping mode in your driveway first.",
+      "• Screen off (on to begin with): the centre screen goes black after 30 seconds. Touch it to wake it for 30 seconds.",
+      "• Quiet mutes the car and Driftwood and turns the chimes and alerts down. The car's own safety warnings may still sound. Lights off switches the ambient lighting off and sets the shortest interior lamp timer.",
+      "• Keep fresh air asks for outside air whenever the car recirculates, and warns you if that doesn't work. Dry mode runs the A/C for 10, 20 or 30 minutes of every hour, or all the time, against fogged windows.",
+      "• The first time, you read and agree to its terms. If the terms change, you're asked again.",
+      "• It turns itself off when the car leaves Park, the battery reaches your minimum (20% to begin with, 10% at the lowest), the 12 V battery reads below 12 V, your time limit is over (10 hours to begin with, 24 at most), the car starts powering down, or Driftwood loses its connection to the car. The lights and sounds go back to how they were; if something doesn't, Driftwood keeps trying and tells you. The climate stays on as it is; turn it off yourself to save battery. Dog mode and camping mode can't run together.",
+      "• Without Driftwood's vehicle-data connection it only darkens the screen and mutes Driftwood's own sound. It can't watch the battery then. Never leave children or pets alone with it."
+     ],
+     "actions": [
+      {
+       "id": "settings:Camping mode",
+       "label": "Camping mode"
+      }
+     ]
     }
    ]
   },

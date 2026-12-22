@@ -177,6 +177,11 @@ fun SettingsScreen() {
             AutoSeatHeatSettings()
         }
 
+        // On the Ocean's ICC: camping mode (icc/CampingMode.kt): Park only, behind its agreement; off until started.
+        if (shows("Camping mode")) Group("Camping mode") {
+            CampingModeSettings()
+        }
+
         // On the Ocean's ICC: the car's hardware buttons, now that Fisker's home app is disabled (icc/CarButtons.kt).
         if (shows("Car buttons")) Group("Car buttons") {
             CarButtonsSettings()

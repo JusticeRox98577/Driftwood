@@ -184,12 +184,17 @@ class ChargeTireTest {
         // readable: the charge limit status and the power limit
         assertEquals(557847180, VhalProps.byName[ChargeTire.LIMIT_STATUS]?.id)
         assertEquals(557847438, VhalProps.byName[ChargeTire.POWER_LIMIT]?.id)
-        // forbidden-classified (VCU / ESP): never added to the readable list, so never asked for
+        // once forbidden-classified (VCU / ESP), now in the owner-approved read-only tier: readable, never written
         for (n in listOf(ChargeTire.RATE_STATUS, ChargeTire.TPMS_CAL, ChargeTire.TPMS_CAL_PREV) + ChargeTire.TPMS_LAMPS.map { it.second }) {
-            assertNull(n, VhalProps.byName[n])
+            val p = VhalProps.byName.getValue(n)
+            assertEquals(n, "read-only", p.category)
+            assertTrue(n, p.id in VhalProps.READ_ONLY_IDS)
+            assertFalse(n, WriteRules.writable(p))
             assertNull(n, VhalProps.adasViewByName[n])
         }
-        for (id in listOf(557843206, 557843118, 557843119, 557843120, 557843121, 557843122, 557843123))
-            assertFalse("$id", VhalBridge.readable(id))
+        for (id in listOf(557843206, 557843118, 557843119, 557843120, 557843121, 557843122, 557843123)) {
+            assertTrue("$id", VhalBridge.readable(id))
+            assertTrue("$id", id in VhalProps.READ_ONLY_IDS)
+        }
     }
 }

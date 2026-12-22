@@ -193,6 +193,8 @@ object HeadUnit {
     private var lastGearLine: String? = null
     /** When the Car API's raw gear last changed (not counting the first reading after a start); 0: not since. */
     @Volatile private var sensorChangedAtMs = 0L
+    /** The same moment on the clock since boot ([bestGear]'s sensorChangeAgeMs). */
+    @Volatile private var sensorChangedBootMs = 0L
 
     /** One log line: if it carries the car's gear signal, that becomes [logGear] (logged once per change). */
     private fun noteGear(line: String) {
@@ -275,6 +277,8 @@ object HeadUnit {
     @Volatile private var lastRawGear: Int? = Int.MIN_VALUE
     /** False once the Car API read P while the car moved ([sensorPContradicted]): its P is then not believed. */
     @Volatile private var sensorPTrusted = true
+    /** The last [gearSource] line put in the Drive log (null: none since start). */
+    @Volatile private var lastGearSource: String? = null
     /** The last [gearReport] line put in the Drive log (null: none since start). */
     @Volatile private var lastGearReport: String? = null
     /** Whether the first reading after this process start (raw gear, speed, ignition) was logged. */
@@ -372,6 +376,62 @@ object HeadUnit {
         else -> Gear.UNKNOWN            // "Undefined_initial_value", "Reserved", "ReservedFuture", "null"
     }
 
+    /** FISKER_BUS1_VCU_GEARSIGVLD: 0 Initializing, 1 Valid, 2 Invalid (Fisker's GearSignalValidity). */
+    const val GEARSIG_VALID = 1
+    /** FISKER_BUS1_VCU_GEARSIG's raw value for P (Fisker's GearSignalState gear_P). */
+    const val GEARSIG_P = 1
+    /** ESP's own speed (km/h, valid) above which a P from the gear signal is not believed (same line as [MOVING_CENTI_KMH]). */
+    const val GEARSIG_MOVING_KMH = 3.0
+
+    /**
+     * Pure: FISKER_BUS1_VCU_GEARSIG's raw value as Fisker's GearSignalState name (0 Undefined_initial_value, 1 gear_P,
+     * 2 gear_N, 3 R_gear, 4 D_gear, 5 Reserved, 6 gear_E, 7 gear_S, 8 ReservedFuture; anything else undefined).
+     */
+    fun gearSigName(code: Int?): String = when (code) {
+        1 -> "gear_P"; 2 -> "gear_N"; 3 -> "R_gear"; 4 -> "D_gear"; 5 -> "Reserved"; 6 -> "gear_E"; 7 -> "gear_S"
+        8 -> "ReservedFuture"; else -> "Undefined_initial_value"
+    }
+
+    /** Pure: the raw gear signal as Nova's gear ([signalGear] of its name): E and S drive; 0, 5, 8 and the rest are UNKNOWN. */
+    fun gearSigGear(code: Int?): Gear = signalGear(gearSigName(code))
+
+    /**
+     * Pure: the gear from the car's real gear signal read through the bridge (BridgeGear), or null when there is no
+     * reading of it (the signal or its validity unread) and the head unit's own logic decides. A validity ([valid]) that
+     * reads anything but [GEARSIG_VALID] (Initializing, Invalid) is UNKNOWN: the car itself says the gear isn't known, so
+     * no other source's P is believed either. A valid reading is decoded with [gearSigGear] (an undefined or reserved
+     * code is UNKNOWN, never P). A P while ESP's valid speed is above [GEARSIG_MOVING_KMH] is distrusted: UNKNOWN.
+     */
+    fun bridgeGear(sig: Int?, valid: Int?, espKmh: Double?, espValid: Int?): Gear? {
+        if (valid != null && valid != GEARSIG_VALID) return Gear.UNKNOWN
+        if (valid == null || sig == null) return null
+        val g = gearSigGear(sig)
+        if (g == Gear.P && espValid == GEARSIG_VALID && espKmh != null && kotlin.math.abs(espKmh) > GEARSIG_MOVING_KMH) return Gear.UNKNOWN
+        return g
+    }
+
+    /** Pure: [bridgeGear] of a fresh [BridgeGear.Reading] (null: none). */
+    fun bridgeGear(r: BridgeGear.Reading?): Gear? = r?.let { bridgeGear(it.sig, it.valid, it.speedKmh, it.speedValid) }
+
+    /**
+     * Pure: which source the gear comes from, for the Drive log (one line per change): the car's gear signal through
+     * the bridge, or the head unit's own logic and why the signal wasn't used.
+     */
+    fun gearSource(r: BridgeGear.Reading?, bridgeSeen: Boolean): String {
+        val g = bridgeGear(r)
+        return when {
+            g != null -> "gear source: car gear signal (bridge)" + when {
+                g != Gear.UNKNOWN -> ""
+                r!!.valid != GEARSIG_VALID -> ", gear unknown: the car says it isn't valid (${when (r.valid) { 0 -> "initializing"; 2 -> "invalid"; else -> "${r.valid}" }})"
+                gearSigGear(r.sig) == Gear.P -> ", P not believed while ESP reads moving"
+                else -> ", gear unknown: ${BridgeGear.describeSignal(r)}"
+            }
+            r != null -> "gear source: head unit (gear signal ${if (r.valid == null) "validity unread" else "unread"})"
+            bridgeSeen -> "gear source: head unit (gear signal not read lately)"
+            else -> "gear source: head unit"
+        }
+    }
+
     /** How long after the log reader's last read its gear still counts: the reader reads every 10 s. */
     const val LOG_FRESH_MS = 30_000L
 
@@ -402,6 +462,21 @@ object HeadUnit {
      */
     const val MOVING_CENTI_KMH = org.oceanlive.nova.car.DriveConfirm.SPEED_CENTI_KMH
 
+    /** How long the bridge's gear reading may lag behind the Car API's change: a few polls, and its freshness. */
+    const val BRIDGE_LAG_MS = 3_000L
+
+    /**
+     * Pure: whether the [shown] gear is what the car itself says now: its gear signal through the bridge, its own log while
+     * there is no signal, or a change the Car API reported within the last [BRIDGE_LAG_MS]. The Car API's gear alone isn't
+     * (its old D can stay after the return to Park): camping mode doesn't end for that at once (icc/CampingMode.kt).
+     */
+    fun gearConfirmed(shown: Gear, bridge: Gear?, fromLog: Gear?, sensorNewer: Boolean, sensorChangeAgeMs: Long): Boolean =
+        shown != Gear.UNKNOWN && (shown == bridge || (bridge == null && shown == fromLog) || (sensorNewer && sensorChangeAgeMs in 0..BRIDGE_LAG_MS))
+
+    /** The last published gear while it is confirmed ([gearConfirmed]), else null. */
+    @Volatile var confirmedGear: Gear? = null
+        private set
+
     /** Pure: whether the Car API's gear changed after the log's gear was last read (0 means "not since start"). */
     fun sensorNewer(sensorChangedAtMs: Long, logGearAtMs: Long): Boolean = sensorChangedAtMs > 0 && sensorChangedAtMs > logGearAtMs
 
@@ -412,10 +487,21 @@ object HeadUnit {
      * (a D left over from before parking is older than the log's P, so the log's P still wins). A P while the car is
      * moving faster than [MOVING_CENTI_KMH] is a stale reading and counts as UNKNOWN, so nothing meant for Park ever
      * shows while driving.
+     *
+     * On a car with the bridge, the car's real gear signal ([bridge], from [bridgeGear]: non-null only when read and
+     * fresh) comes before all of this, UNKNOWN included (never replaced by another source's P). Only a D or R the Car
+     * API changed to within the last [BRIDGE_LAG_MS] ([sensorChangeAgeMs]) still beats a P from it: a shift out of Park
+     * counts at once, while the Car API's old D, which stays after the return to Park, doesn't.
      */
-    fun bestGear(sensor: Gear, fromLog: Gear?, speedCentiKmh: Int, sensorNewer: Boolean = false, sensorPTrusted: Boolean = true): Gear {
-        val useLog = fromLog != null && fromLog != Gear.UNKNOWN && !(sensorNewer && (sensor == Gear.D || sensor == Gear.R))
-        val g = if (useLog) fromLog!! else sensorGear(sensor, speedCentiKmh, sensorPTrusted)
+    fun bestGear(sensor: Gear, fromLog: Gear?, speedCentiKmh: Int, sensorNewer: Boolean = false, sensorPTrusted: Boolean = true,
+                 bridge: Gear? = null, sensorChangeAgeMs: Long = 0L): Gear {
+        val sensorShifted = sensorNewer && (sensor == Gear.D || sensor == Gear.R)
+        val useLog = fromLog != null && fromLog != Gear.UNKNOWN && !sensorShifted
+        val g = when {
+            bridge != null -> if (bridge == Gear.P && sensorShifted && sensorChangeAgeMs <= BRIDGE_LAG_MS) sensor else bridge
+            useLog -> fromLog!!
+            else -> sensorGear(sensor, speedCentiKmh, sensorPTrusted)
+        }
         return if (g == Gear.P && speedCentiKmh > MOVING_CENTI_KMH) Gear.UNKNOWN else g
     }
 
@@ -446,8 +532,8 @@ object HeadUnit {
      * is added only when it changes (standing/moving is in it).
      */
     fun gearReport(raw: Int?, currentRaw: Int?, parkingBrake: Boolean?, fromLog: Gear?, logReading: Boolean,
-                   speedCentiKmh: Int, sensorPTrusted: Boolean, shown: Gear): String =
-        "gear sources: car api raw=${raw ?: "none"} (${gearOf(raw).name}) current_gear raw=${currentRaw ?: "none"} " +
+                   speedCentiKmh: Int, sensorPTrusted: Boolean, shown: Gear, bridge: BridgeGear.Reading? = null): String =
+        "gear sources: " + (bridge?.let { "gear signal ${BridgeGear.describeSignal(it)} | " } ?: "") + "car api raw=${raw ?: "none"} (${gearOf(raw).name}) current_gear raw=${currentRaw ?: "none"} " +
             "parking brake=${parkingBrake ?: "none"} | car log=${fromLog?.name ?: if (logReading) "no gear line" else "not read"} | " +
             "${if (speedCentiKmh > MOVING_CENTI_KMH) "moving" else "standing"}${if (sensorPTrusted) "" else " | car api P not trusted"} " +
             "-> shown ${if (shown == Gear.UNKNOWN) "Gear unknown" else shown.name}"
@@ -463,9 +549,9 @@ object HeadUnit {
     fun ignitionOn(ignition: Int?): Boolean = ignition == null || ignition == 0 || ignition >= 3
 
     fun toState(speedMs: Float?, gear: Int?, ignition: Int?, volts12: Double? = null, logGear: Gear? = null, sensorNewer: Boolean = false,
-                sensorPTrusted: Boolean = true): NovaState = NovaState(
-        linkUp = speedMs != null || gear != null || logGear != null,
-        vehicle = Vehicle(bestGear(gearOf(gear), logGear, centiKmh(speedMs), sensorNewer, sensorPTrusted), centiKmh(speedMs), ignitionOn(ignition)),
+                sensorPTrusted: Boolean = true, bridgeGear: Gear? = null, sensorChangeAgeMs: Long = 0L): NovaState = NovaState(
+        linkUp = speedMs != null || gear != null || logGear != null || bridgeGear != null,
+        vehicle = Vehicle(bestGear(gearOf(gear), logGear, centiKmh(speedMs), sensorNewer, sensorPTrusted, bridgeGear, sensorChangeAgeMs), centiKmh(speedMs), ignitionOn(ignition)),
         status = volts12?.let { org.oceanlive.nova.link.Status(org.oceanlive.nova.link.PowerState.RUN, false, org.oceanlive.nova.link.Why.NONE, (it * 1000).roundToInt(), 0) },
     )
 
@@ -481,11 +567,11 @@ object HeadUnit {
     }
 
     fun toSignals(speedMs: Float?, odometerKm: Float?, gear: Int?, logGear: Gear? = null, sensorNewer: Boolean = false,
-                  sensorPTrusted: Boolean = true): Map<String, Double> = buildMap {
+                  sensorPTrusted: Boolean = true, bridgeGear: Gear? = null, sensorChangeAgeMs: Long = 0L): Map<String, Double> = buildMap {
         odometerKm?.let { put(CarKeys.ODOMETER_KM, it.toDouble()) }
         val moving = (speedMs ?: 0f) > 0.5f
-        val g = bestGear(gearOf(gear), logGear, centiKmh(speedMs), sensorNewer, sensorPTrusted)
-        if (gear != null || speedMs != null || logGear != null) put(CarKeys.DRIVE_STATE, if (moving || g == Gear.D || g == Gear.R) 1.0 else 0.0)
+        val g = bestGear(gearOf(gear), logGear, centiKmh(speedMs), sensorNewer, sensorPTrusted, bridgeGear, sensorChangeAgeMs)
+        if (gear != null || speedMs != null || logGear != null || bridgeGear != null) put(CarKeys.DRIVE_STATE, if (moving || g == Gear.D || g == Gear.R) 1.0 else 0.0)
     }
 
     fun activate(context: Context) {
@@ -501,6 +587,7 @@ object HeadUnit {
                     sensors = runCatching { cls.getMethod("getCarManager", String::class.java).invoke(car, "sensor") }.getOrNull()
                     startPolling()
                     startLogReader()
+                    BridgeGear.start()          // the car's real gear signal, on cars with the bridge
                 }
                 override fun onServiceDisconnected(name: ComponentName?) { sensors = null }
             }
@@ -512,6 +599,7 @@ object HeadUnit {
     fun deactivate() {
         poll?.let { pollHandler.removeCallbacks(it) }
         poll = null
+        BridgeGear.stop()
         runCatching { car?.javaClass?.getMethod("disconnect")?.invoke(car) }
         car = null
         runCatching { logProcess?.destroy() }
@@ -519,6 +607,8 @@ object HeadUnit {
         lastRawGear = Int.MIN_VALUE           // the next first reading is again not a "change"
         sensorChangedAtMs = 0L
         lastGearReport = null
+        lastGearSource = null
+        confirmedGear = null
     }
 
     private fun startPolling() {
@@ -546,28 +636,39 @@ object HeadUnit {
                     if (gear != lastRawGear) {
                         // the first reading after a start isn't a change: an old D standing from before parking
                         // must not beat the log's P
-                        if (lastRawGear != Int.MIN_VALUE) sensorChangedAtMs = now
+                        if (lastRawGear != Int.MIN_VALUE) { sensorChangedAtMs = now; sensorChangedBootMs = sinceBoot }
                         lastRawGear = gear
                         android.util.Log.i("HeadUnit", "gear raw=$gear -> ${gearOf(gear)} current_gear raw=${int(s, CURRENT_GEAR)} log gear=${fromLogGear?.letter}")
                     }
                     val newer = sensorNewer(sensorChangedAtMs, logGearAtMs)
+                    val changeAge = sinceBoot - sensorChangedBootMs
                     val centi = centiKmh(speed)
                     if (sensorPTrusted && sensorPContradicted(gearOf(gear), centi)) {
                         sensorPTrusted = false
                         android.util.Log.w("HeadUnit", "the Car API read P while moving: its P is not trusted until restart")
                     }
-                    val state = toState(speed, gear, ign, amplifierVolts(), fromLogGear, newer, sensorPTrusted)
+                    // The car's real gear signal through the bridge (only on cars with it): first, while valid and fresh
+                    val bridgeReading = BridgeGear.fresh()
+                    val fromBridge = bridgeGear(bridgeReading)
+                    val source = gearSource(bridgeReading, BridgeGear.seen)
+                    if (source != lastGearSource) {
+                        lastGearSource = source
+                        runCatching { DriveLog.add(source) }
+                        android.util.Log.i("HeadUnit", source)
+                    }
+                    val state = toState(speed, gear, ign, amplifierVolts(), fromLogGear, newer, sensorPTrusted, fromBridge, changeAge)
                     // Every gear source's raw value in the Drive log, once per change (owners can send it from Drive check)
                     val report = gearReport(gear, int(s, CURRENT_GEAR), bool(s, PARKING_BRAKE), fromLogGear,
-                        logAliveAtMs > 0, centi, sensorPTrusted, state.vehicle!!.gear)
+                        logAliveAtMs > 0, centi, sensorPTrusted, state.vehicle!!.gear, bridgeReading)
                     if (report != lastGearReport) {
                         lastGearReport = report
                         runCatching { DriveLog.add(report) }
                         android.util.Log.i("HeadUnit", report)
                     }
+                    confirmedGear = state.vehicle.gear.takeIf { gearConfirmed(it, fromBridge, fromLogGear, newer, changeAge) }
                     // Through CarFeed: straight to Hub, or merged with the OBD adapter's in the "Both" mode.
                     org.oceanlive.nova.CarFeed.headUnit(state,
-                        publishRange(toSignals(speed, odo, gear, fromLogGear, newer, sensorPTrusted) + fromLog, carRange, kmPerKwh, now),
+                        publishRange(toSignals(speed, odo, gear, fromLogGear, newer, sensorPTrusted, fromBridge, changeAge) + fromLog, carRange, kmPerKwh, now),
                         stale = logStaleKeys(fromLog.keys, logAliveAtMs, sinceBoot))
                 }
                 if (poll === this) pollHandler.postDelayed(this, 500)

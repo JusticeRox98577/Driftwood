@@ -192,6 +192,7 @@ class BackButtonService : AccessibilityService() {
         ClimateAutoOnStart.attach(this, launch = { launchFiskerForAutomation() }, restore = { b, p -> restoreAfterAutomation(b, p) })
         if (ClimateAutoOnStart.enabled(this)) ClimateAutoOnStart.atStart(this, next = fiPilotNext)
         else if (FiPilotShortcut.enabled(this)) main.postDelayed({ fiPilotNext() }, ClimateAutoOnStart.START_DELAY_MS)
+        CampingWindows.again()                                    // camping mode's windows, through this service from now on
     }
 
     /**
@@ -578,7 +579,7 @@ class BackButtonService : AccessibilityService() {
         if (want && have == null) {
             addButton("swap", if (coastChosen) SWAP_TO_NOVA else SWAP_TO_COAST, 26f, "Swap Driftwood and CoastPlay",
                 tap = { swap() }, long = { openFisker() })
-            if (DriveOverlay.showing) raiseButtons()
+            if (DriveOverlay.showing) raiseButtons() else CampingWindows.again()
         } else if (!want && have != null) {
             runCatching { getSystemService(WindowManager::class.java)?.removeView(have) }
             buttons.remove(have)
@@ -599,7 +600,7 @@ class BackButtonService : AccessibilityService() {
                 tap = { org.oceanlive.nova.ui.VoiceUi.toggle(this) },
                 long = { org.oceanlive.nova.voice.VoiceActions.openTab(this, org.oceanlive.nova.ui.Tab.SETTINGS) })
             buttons.firstOrNull { it.tag == "mic_" }?.foreground = MicDrawable(resources.displayMetrics.density)
-            if (DriveOverlay.showing) raiseButtons()
+            if (DriveOverlay.showing) raiseButtons() else CampingWindows.again()
         } else if (!want && have != null) {
             runCatching { getSystemService(WindowManager::class.java)?.removeView(have) }
             buttons.remove(have)
@@ -1202,11 +1203,12 @@ class BackButtonService : AccessibilityService() {
         }
     }
 
-    /** Puts the floating buttons, and the CoastPlay update notice, back above the Drive overlay. */
+    /** Puts the floating buttons, and the CoastPlay update notice, back above the Drive overlay (and camping mode's windows above them). */
     private fun raiseButtons() {
         val wm = getSystemService(WindowManager::class.java) ?: return
         buttons.forEach { b -> val lp = b.layoutParams; runCatching { wm.removeView(b); wm.addView(b, lp) } }
         noticeView?.let { n -> val lp = n.layoutParams; runCatching { wm.removeView(n); wm.addView(n, lp) } }
+        CampingWindows.again()
     }
     override fun onInterrupt() {}
 
@@ -1219,6 +1221,8 @@ class BackButtonService : AccessibilityService() {
             runCatching { c.packageManager.getLaunchIntentForPackage(FISKER) != null }.getOrDefault(false)
         /** Whether CoastPlay is chosen with the swap button or showing its drive window (false without the service). */
         fun isRunning(): Boolean = running?.get() != null
+        /** The running service, for windows above the floating Driftwood (CampingWindows.kt); null: not running. */
+        internal fun overlayService(): BackButtonService? = running?.get()?.takeIf { !it.destroyed }
         fun coastActive(): Boolean = running?.get()?.let { it.coastChosen || it.coastShowing } ?: false
         /** The app last seen in front (null until this service has seen one), for the updater. */
         @Volatile var frontPackage: String? = null
@@ -1382,6 +1386,7 @@ class BackButtonService : AccessibilityService() {
         buttons.forEach { b -> runCatching { wm?.removeView(b) } }
         buttons.clear()
         noticeView?.let { runCatching { wm?.removeView(it) } }; noticeView = null
+        CampingWindows.again()                                    // camping mode's windows go on without this service
         super.onDestroy()
     }
 }

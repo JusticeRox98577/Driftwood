@@ -69,6 +69,12 @@ class NovaService : Service() {
         // after this process was restarted (an update, a crash or ANR kill); nothing when it runs or is switched off
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.ButtonsGuard.check(this, "Driftwood started") }
+        // What this car's update flag reads when idle (icc/VhalBridge.kt), before anything below may write; and a side
+        // camera view that was open when Driftwood was stopped is closed (icc/SideCamera.kt). ICC only.
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC) {
+            runCatching { org.oceanlive.nova.icc.VhalBridge.keepFlashIdle(this) }
+            runCatching { org.oceanlive.nova.icc.SideCamera.atServiceStart(this) }
+        }
         // The car's hardware buttons (temperature, fan, volume, home, steering-wheel pads), now that Fisker's home app
         // that handled them is disabled (icc/CarButtonsRunner.kt): read-only polling through the VHAL bridge, nothing
         // without the bridge; Settings, Car buttons switches it off or changes what each button does.
@@ -86,6 +92,10 @@ class NovaService : Service() {
         // at brightness 4 (0..15); sent and read back like the button lights. ICC only; never Demo.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.AmbientLightRunner.start(this) }
+        // Settings, "Camping mode" (icc/CampingMode.kt): nothing starts here; what a run cut off by a restart had changed is
+        // put back, and the owner is asked about a Workshop Mode that is still on. ICC only.
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.CampingMode.atServiceStart(this) }
         // Settings, Car buttons, "Screen at start": the centre screen turned to the owner's orientation after every start
         // and wake (icc/ScreenAtStart.kt), Park only. "Leave as is" by default (nothing sent then); ICC only; never Demo.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)

@@ -53,6 +53,7 @@ object DogModeLogic {
     val BATTERY_MIN_RANGE = 10..50
 
     const val PARK_ONLY = "Dog mode works in Park"
+    const val CAMPING_ON = "Camping mode is on. End it first"
     const val NO_DEMO = "Dog mode needs the real car, not Demo"
     const val MESSAGE = "My driver will be back soon. Don't worry, the climate is on."
     const val MESSAGE_WARNING = "My driver will be back soon."
@@ -79,10 +80,11 @@ object DogModeLogic {
     /** Pure: whether dog mode may run: [gear] is the head unit's write gear ([VhalBridge.writeGear], null = unknown). */
     fun parked(gear: Gear?, demo: Boolean): Boolean = !demo && gear == Gear.P
 
-    /** Pure: null when dog mode may start, otherwise what to tell the owner. */
-    fun mayStart(gear: Gear?, demo: Boolean): String? = when {
+    /** Pure: null when dog mode may start, otherwise what to tell the owner. [camping]: camping mode runs or is starting. */
+    fun mayStart(gear: Gear?, demo: Boolean, camping: Boolean = false): String? = when {
         demo -> NO_DEMO
         gear != Gear.P -> PARK_ONLY
+        camping -> CAMPING_ON
         else -> null
     }
 
@@ -233,6 +235,8 @@ object DogMode {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
     val active: Boolean get() = _state.value.active
+    /** Running or just starting (camping mode stays off meanwhile). */
+    val busy: Boolean get() = active || starting
 
     /** Phone push alerts: a later step (see [DogModeAlerts]). */
     @Volatile var alerts: DogModeAlerts = DogModeAlerts { /* TODO(dog-mode-push): push to the owner's phone */ }
@@ -242,7 +246,7 @@ object DogMode {
     private var liveHandle: AutoCloseable? = null
     private val lock = Any()
     /** A start is under way (reading and maybe pressing AUTO): a second start returns at once, so AUTO is never pressed twice. */
-    private var starting = false
+    @Volatile private var starting = false
 
     private fun log(m: String) {
         runCatching { Log.i(TAG, m) }
@@ -265,19 +269,21 @@ object DogMode {
     private fun demo(): Boolean = runCatching { org.oceanlive.nova.Demo.on.value }.getOrDefault(false)
 
     /** Null when dog mode may start now, otherwise what to tell the owner. Safe on the main thread (no bridge call). */
-    fun mayStart(): String? = DogModeLogic.mayStart(gear(), demo())
+    fun mayStart(): String? = DogModeLogic.mayStart(gear(), demo(), CampingMode.busy)
 
     /**
      * Starts dog mode (off the main thread: it asks the bridge and may press AUTO). Returns null when it runs, otherwise
      * why not. The caller then opens ui/DogModeActivity.
      */
     fun start(context: Context): String? {
-        DogModeLogic.mayStart(gear(), demo())?.let { log("start refused: $it"); return it }
+        DogModeLogic.mayStart(gear(), demo(), CampingMode.busy)?.let { log("start refused: $it"); return it }
         synchronized(lock) {
             if (_state.value.active || starting) return null
             starting = true
         }
         try {
+            // looked at again now that camping mode can see this start: never both
+            if (CampingMode.busy) { log("start refused: ${DogModeLogic.CAMPING_ON}"); return DogModeLogic.CAMPING_ON }
             return startOnce(context)
         } finally {
             synchronized(lock) { starting = false }

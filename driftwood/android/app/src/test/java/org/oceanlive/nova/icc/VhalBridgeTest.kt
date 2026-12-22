@@ -36,12 +36,21 @@ class VhalBridgeTest {
     private val sets get() = sent.filter { it.startsWith("SET") }
     private val nonProbe get() = sent.drop(1)       // the first line is the availability probe
 
-    /** Forbidden properties (driving, brakes, steering, ADAS, powertrain), from the classified list. */
-    private val forbidden: List<Pair<String, Int>> by lazy {
+    /**
+     * Every property once classified forbidden (driving, brakes, steering, ADAS, powertrain), with the tier of the
+     * owner-approved review: name, id, tier.
+     */
+    private val reviewed: List<Triple<String, Int, String>> by lazy {
         javaClass.classLoader!!.getResource("vhal_forbidden.csv")!!.readText().lines()
             .filter { it.isNotBlank() && !it.startsWith("#") }
-            .map { it.split(',').let { (n, id) -> n to id.toInt() } }
+            .map { it.split(',').let { (n, id, tier) -> Triple(n, id.toInt(), tier) } }
     }
+    private val forbidden: List<Pair<String, Int>> by lazy { reviewed.map { it.first to it.second } }
+    /** Stay-off and unknown: still never read, never written. */
+    private val blocked: List<Pair<String, Int>> by lazy {
+        reviewed.filter { it.third == "stay-off" || it.third == "unknown" }.map { it.first to it.second }
+    }
+    private fun tier(t: String) = reviewed.filter { it.third == t }.map { it.first to it.second }
 
     // ---- reply parsing ----
 
@@ -71,19 +80,86 @@ class VhalBridgeTest {
 
     // ---- reads ----
 
-    @Test fun noForbiddenPropertyIsReadable() {
-        assertEquals(958, forbidden.size)
+    @Test fun theReviewCoversEveryFormerlyForbiddenProperty() {
+        assertEquals(958, reviewed.size)
+        assertEquals(958, reviewed.map { it.second }.toSet().size)
+        assertEquals(setOf("read-only", "gated-write", "stay-off", "unknown"), reviewed.map { it.third }.toSet())
+        assertEquals(765, tier("read-only").size)
+        assertEquals(12, tier("gated-write").size)
+        assertEquals(82, tier("stay-off").size)
+        assertEquals(99, tier("unknown").size)
+        // the generated lists match the review exactly
+        val road = VhalProps.ADAS_VIEW.map { it.id }.toSet()
+        assertEquals(tier("read-only").map { it.second }.toSet(), VhalProps.READ_ONLY_IDS)
+        assertEquals(tier("read-only").map { it.second }.toSet() - road, VhalProps.READ_ONLY.map { it.id }.toSet())
+        assertEquals(tier("gated-write").map { it.second }.toSet(), VhalProps.GATED_IDS)
+        assertEquals(VhalProps.GATED_IDS, GatedWrites.Target.GATED.map { it.id }.toSet())
+        assertEquals(12, GatedWrites.Target.GATED.size)
+        for (p in VhalProps.READ_ONLY + VhalProps.GATED) assertEquals(p.name, reviewed.first { it.first == p.name }.second, p.id)
+        // no id is on two lists
+        assertEquals(VhalProps.ALL.size, VhalProps.ALL.map { it.id }.toSet().size)
+        assertEquals(VhalProps.ALL.size, VhalProps.ALL.map { it.name }.toSet().size)
+    }
+
+    @Test fun noStayOffOrUnknownPropertyIsReadable() {
+        assertEquals(181, blocked.size)
         val adasView = VhalProps.ADAS_VIEW.map { it.id }.toSet()
-        for ((name, id) in forbidden) {
-            // the Road view's exception is not readable here either: only through readAdasView (adasViewIsNarrowAndReadOnly)
+        VhalBridge.gear = { Gear.P }
+        for ((name, id) in blocked) {
             assertFalse(name, VhalBridge.readable(id))
             assertNull(name, VhalProps.byName[name])
+            assertNull(name, VhalProps.byId[id])
+            assertFalse(name, id in VhalProps.READ_ONLY_IDS)
+            assertFalse(name, id in adasView)
+            assertNull(name, VhalRemote.prop(name))
             assertTrue(VhalBridge.read(name) is Result.Err)
+            // and never written: not a head-unit command, not a gated target, refused by the gated writer's channel
+            assertTrue(WriteRules.WRITABLE.none { it.id == id })
+            assertNull(name, GatedWrites.Target.byId(id))
+            for (v in listOf(0, 1, 2)) assertTrue(name, VhalBridge.sendGated(id, v) is Result.Err)
         }
         assertTrue(VhalProps.ALL.none { it.category == "forbidden" })
         assertTrue(VhalProps.GENERATED.none { it.id in adasView })
         assertTrue(VhalProps.ALL.none { it.id in adasView })
         assertTrue(sent.isEmpty())                   // refused before even the probe
+    }
+
+    /** The read-only tier: readable through the normal paths (the Road view's entries through theirs), never written. */
+    @Test fun readOnlyTierIsReadableButNeverWritten() {
+        val road = VhalProps.ADAS_VIEW.map { it.id }.toSet()
+        VhalBridge.gear = { Gear.P }
+        reply = { "OK 0" }
+        var readable = 0
+        for ((name, id) in tier("read-only")) {
+            if (id in road) {
+                assertTrue(name, VhalBridge.adasViewReadable(VhalProps.adasViewById.getValue(id)))
+                assertFalse(name, VhalBridge.readable(id))
+            } else {
+                val p = VhalProps.byName.getValue(name)
+                assertEquals(name, id, p.id)
+                assertTrue(name, VhalBridge.readable(p))
+                assertEquals("read-only", p.category)
+                readable++
+            }
+            assertTrue(name, id in VhalProps.READ_ONLY_IDS)
+            // the writer refuses every one, on every path
+            VhalProps.byId[id]?.let { p ->
+                assertFalse(name, WriteRules.writable(p))
+                assertNotNull(name, WriteRules.checkProp(p, "0", Gear.P))
+                assertTrue(name, VhalBridge.writeProp(p, "0") is Result.Err)
+                assertTrue(name, VhalBridge.writeProp(p, "1") is Result.Err)
+            }
+            assertNull(name, GatedWrites.Target.byId(id))
+            assertTrue(name, VhalBridge.sendGated(id, 0) is Result.Err)
+        }
+        assertEquals(641, readable)
+        assertTrue(sets.isEmpty())
+        // and a read goes out as a plain GET
+        val gear = VhalProps.byName.getValue("FISKER_BUS1_VCU_GEARSIG")
+        assertEquals(Result.Ok("0"), VhalBridge.read(gear))
+        assertEquals("GETI ${gear.id}", sent.last())
+        assertEquals("GETF ${VhalProps.byName.getValue("FISKER_BUS1_ESP_VEHSPD").id}",
+            VhalBridge.readCommand(VhalProps.byName.getValue("FISKER_BUS1_ESP_VEHSPD"), 0))
     }
 
     @Test fun adasViewIsNarrowAndReadOnly() {
@@ -125,11 +201,12 @@ class VhalBridgeTest {
             assertFalse(p.name, p in WriteRules.WRITABLE)
             assertNotNull(p.name, WriteRules.checkProp(p, "0", Gear.P))
             assertTrue(p.name, VhalBridge.writeProp(p, "0") is Result.Err)
-            assertTrue(p.name, VhalBridge.write(p.name, 0) is Result.Err)
+            assertNull(p.name, GatedWrites.Target.byId(p.id))
+            assertTrue(p.name, VhalBridge.sendGated(p.id, 0) is Result.Err)
         }
         assertTrue(sets.isEmpty())
         // a forbidden property outside the Road view's list is still refused
-        val other = forbidden.first { (n, _) -> n.startsWith("FISKER_BUS2_ADAS_") && VhalProps.adasViewByName[n] == null }
+        val other = blocked.first { (n, _) -> n.startsWith("FISKER_BUS2_ADAS_") && VhalProps.adasViewByName[n] == null }
         assertFalse(other.first, VhalBridge.readable(other.second))
         assertTrue(VhalBridge.read(other.first) is Result.Err)
         assertTrue(sent.isEmpty())
@@ -172,7 +249,7 @@ class VhalBridgeTest {
         reply = { "OK 1" }
         val soc = VhalProps.byName.getValue("FISKER_BUS1_BMS_BAT_SOC_USABLE")
         assertEquals(Result.Ok("1"), VhalBridge.read(soc))
-        assertTrue(VhalBridge.write("ICC_VIEWREQ", 2).isOk)
+        assertTrue(VhalBridge.sendGated(0x21400794, 2).isOk)
         val probe = "GETI ${VhalProps.byName.getValue("FISKER_POWER_MODE").id}"
         assertEquals(listOf(probe, "GETI ${soc.id}", "SETI ${0x21400794} 2"), sent)
         assertTrue(sent.none { "GETG" in it || "SETG" in it })
@@ -256,24 +333,6 @@ class VhalBridgeTest {
 
     // ---- writes ----
 
-    @Test fun writeAllowlistRules() {
-        assertNull(WriteRules.check("ICC_VIEWREQ", 2, Gear.P, false))
-        assertNull(WriteRules.check("ICC_VIEWREQ", 3, Gear.P, false))
-        assertNull(WriteRules.check("FISKER_BUS2_ICC_VIEWREQ", 0, Gear.P, false))
-        assertNotNull(WriteRules.check("ICC_VIEWREQ", 1, Gear.P, false))
-        assertNotNull(WriteRules.check("ICC_VIEWREQ", 4, Gear.P, false))
-        assertNotNull(WriteRules.check("ICC_VIEWREQ", -1, Gear.P, false))
-        assertNull(WriteRules.check("ICC_SVS_CAMVWCNCLREQ", 1, Gear.P, false))
-        assertNotNull(WriteRules.check("ICC_SVS_CAMVWCNCLREQ", 0, Gear.P, false))   // 0 only after 1
-        assertNull(WriteRules.check("ICC_SVS_CAMVWCNCLREQ", 0, Gear.P, true))
-        assertNotNull(WriteRules.check("ICC_SVS_CAMVWCNCLREQ", 2, Gear.P, true))
-        for (g in listOf(null, Gear.UNKNOWN, Gear.R, Gear.N, Gear.D))
-            assertNotNull("$g", WriteRules.check("ICC_VIEWREQ", 2, g, false))
-        assertNotNull(WriteRules.check("ICC_SHOWSTS", 1, Gear.P, false))
-        assertEquals("SETI ${0x21400794} 2", WriteRules.command(WriteRules.VIEW_REQ, 2))
-        assertEquals("SETI ${0x21401091} 1", WriteRules.command(WriteRules.CAM_CANCEL, 1))
-    }
-
     @Test fun writeGearIgnoresDemoStaleAndMoving() {
         val parked = org.oceanlive.nova.link.Vehicle(Gear.P, 0, true)
         assertEquals(Gear.P, VhalBridge.writeGear(parked, 500, demo = false))
@@ -284,7 +343,6 @@ class VhalBridgeTest {
         assertNull(VhalBridge.writeGear(null, 0, demo = false))
         assertNull(VhalBridge.writeGear(org.oceanlive.nova.link.Vehicle(Gear.P, 120, true), 0, demo = false))  // moving
         assertEquals(Gear.D, VhalBridge.writeGear(org.oceanlive.nova.link.Vehicle(Gear.D, 0, true), 0, demo = false))
-        for (g in listOf<Gear?>(null, Gear.D)) assertNotNull(WriteRules.check("ICC_VIEWREQ", 2, g, false))
     }
 
     // ---- head-unit commands ----
@@ -363,43 +421,107 @@ class VhalBridgeTest {
         VhalBridge.gear = { null }; VhalBridge.demo = { true }
         assertTrue(VhalBridge.writeProp(tpms, "0") is Result.Err)
         assertEquals(2, sets.size)
+        // except what Driftwood has to give back: exactly the armed value
+        VhalBridge.armRestore(WriteRules.CHARGE_LIMIT_SET, "80")
+        assertTrue(VhalBridge.writeProp(limit, "85") is Result.Err)
+        assertTrue(VhalBridge.writeProp(limit, "80").isOk)
+        VhalBridge.armRestore(WriteRules.CHARGE_LIMIT_SET, null)
+        VhalBridge.ambientRestore = 7
+        assertTrue(VhalBridge.writeAmbient(8) is Result.Err); assertTrue(VhalBridge.writeAmbient(7).isOk)
+        VhalBridge.ambientRestore = null
+        assertTrue(VhalBridge.writeAmbient(7) is Result.Err)
     }
 
     @Test fun nothingElseIsEverWritten() {
         VhalBridge.gear = { Gear.P }
         for (p in VhalProps.ALL) if (!WriteRules.writable(p)) assertTrue(VhalBridge.writeProp(p, "0") is Result.Err)
-        for (p in VhalProps.ALL) assertTrue(VhalBridge.write(p.name, 0) is Result.Err)
-        for ((name, _) in forbidden) if (WriteRules.ruleFor(name) == null) assertTrue(VhalBridge.write(name, 0) is Result.Err)
+        // the gated channel takes only GatedWrites' targets and their values
+        for (p in VhalProps.ALL) if (GatedWrites.Target.byId(p.id) == null) assertTrue(p.name, VhalBridge.sendGated(p.id, 0) is Result.Err)
+        for ((name, id) in forbidden) if (GatedWrites.Target.byId(id) == null) assertTrue(name, VhalBridge.sendGated(id, 0) is Result.Err)
+        for (t in GatedWrites.Target.entries) for (v in listOf(-1, 16, 99, 70000)) if (!t.allows(v))
+            assertTrue("$t $v", VhalBridge.sendGated(t.id, v) is Result.Err)
+        // never the centre screen rotator's calibration and speed, on any path
+        for (id in WriteRules.NEVER_WRITE) {
+            assertTrue(WriteRules.WRITABLE.none { it.id == id })
+            assertTrue(VhalBridge.sendGated(id, 0) is Result.Err)
+            VhalProps.byId[id]?.let { assertTrue(VhalBridge.writeProp(it, "0") is Result.Err) }
+        }
+        assertEquals(setOf(557843920, 557843923), WriteRules.NEVER_WRITE)
+        // the speed unit's companion only goes out with it (GatedWrites.setSpeedUnit)
+        assertFalse(WriteRules.writable(prop("FISKER_BUS1_ICC_DISPUNIT")))
         assertTrue(sets.isEmpty())
         assertTrue(sent.isEmpty())
     }
 
-    @Test fun writeOnlyInPark() {
-        VhalBridge.gear = { Gear.D }
-        assertTrue(VhalBridge.write("ICC_VIEWREQ", 2) is Result.Err)
-        VhalBridge.gear = { null }
-        assertTrue(VhalBridge.write("ICC_VIEWREQ", 2) is Result.Err)
-        assertTrue(sets.isEmpty())
+    @Test fun everyWriteStopsWhileTheCarIsFlashed() {
         VhalBridge.gear = { Gear.P }
         reply = { "OK" }
-        assertEquals(Result.Ok(null), VhalBridge.write("ICC_VIEWREQ", 2))
-        assertEquals(listOf("SETI ${0x21400794} 2"), sets)
+        VhalBridge.flashing = { true }
+        assertTrue(VhalBridge.writeProp(prop("FISKER_BUS1_ICC_DRVRSEATHEATGREQ"), "1") is Result.Err)
+        assertTrue(VhalBridge.writeVolume(10) is Result.Err)
+        assertTrue(VhalBridge.writeBacklight(1) is Result.Err)
+        assertTrue(VhalBridge.writeAmbient(50) is Result.Err)
+        assertTrue(VhalBridge.writeClimate(ClimateControl.Control.AUTO, 1) is Result.Err)
+        assertTrue(sets.isEmpty())
+        // the real check: a non-zero TBOX_FLSFLG, read at most every 5 s
+        VhalBridge.resetForTest()
+        setUp()
+        val flag = VhalProps.byName.getValue(VhalBridge.FLASH_FLAG)
+        var flash = "OK 1"
+        reply = { l -> if (l == "GETI ${flag.id}") flash else "OK" }
+        VhalBridge.gear = { Gear.P }
+        VhalBridge.useCarFlashFlag()
+        assertTrue(VhalBridge.writeProp(prop("FISKER_BUS1_ICC_DRVRSEATHEATGREQ"), "1") is Result.Err)
+        flash = "OK 0"
+        assertTrue(VhalBridge.writeProp(prop("FISKER_BUS1_ICC_DRVRSEATHEATGREQ"), "1") is Result.Err)   // still cached
+        clock += VhalBridge.FLASH_TTL_MS
+        assertTrue(VhalBridge.writeProp(prop("FISKER_BUS1_ICC_DRVRSEATHEATGREQ"), "1").isOk)
     }
 
-    @Test fun cancelPulseSequence() {
-        VhalBridge.gear = { Gear.P }
-        reply = { "OK" }
-        assertTrue(VhalBridge.write("ICC_SVS_CAMVWCNCLREQ", 0) is Result.Err)   // no 1 yet
-        assertTrue(VhalBridge.write("ICC_SVS_CAMVWCNCLREQ", 1).isOk)
-        assertTrue(VhalBridge.write("ICC_SVS_CAMVWCNCLREQ", 0).isOk)
-        assertTrue(VhalBridge.write("ICC_SVS_CAMVWCNCLREQ", 0) is Result.Err)   // the pulse is over
-        assertTrue(VhalBridge.write("ICC_VIEWREQ", 0).isOk)
-        assertEquals(listOf("SETI ${0x21401091} 1", "SETI ${0x21401091} 0", "SETI ${0x21400794} 0"), sets)
+    /** What the flag reads when idle isn't known: failed reads don't clear it, and a value seen while driving never counts. */
+    @Test fun theFlashFlagKeepsItsLastAnswerAndLearnsItsIdleValue() {
+        val flag = VhalProps.byName.getValue(VhalBridge.FLASH_FLAG)
+        var flash = "OK 1"; var driving = false
+        reply = { l -> if (l == "GETI ${flag.id}") flash else "OK" }
+        fun climate(): Boolean { clock += VhalBridge.FLASH_TTL_MS; return VhalBridge.writeClimate(ClimateControl.Control.AUTO, 1).isOk }
+        VhalBridge.driven = { driving }
+        VhalBridge.useCarFlashFlag()
+        assertFalse(climate())
+        flash = "ERR no"; assertFalse("a failed read isn't an answer", climate())
+        flash = "OK 0"; assertTrue(climate())
+        flash = "ERR no"; assertTrue(climate())
+        // the main thread is told so first: the flag isn't even read there
+        clock += VhalBridge.FLASH_TTL_MS; sent.clear(); VhalBridge.onMainThread = { true }
+        assertEquals("not on the main thread", (VhalBridge.writeClimate(ClimateControl.Control.AUTO, 1) as Result.Err).message)
+        assertTrue(sent.isEmpty()); VhalBridge.onMainThread = { false }
+        // it reads 3 all the time, also on the road: that is its idle value; another value still stops everything
+        flash = "OK 3"; assertFalse(climate())
+        driving = true; assertTrue(climate())
+        driving = false; assertTrue(climate())
+        flash = "OK 1"; assertFalse(climate())
+    }
+
+    /** The idle value is kept over a restart of Driftwood, so Park works again at once; GatedWrites' own rule isn't touched. */
+    @Test fun theFlagsIdleValueSurvivesARestart() {
+        val flag = VhalProps.byName.getValue(VhalBridge.FLASH_FLAG)
+        var flash = "OK 3"; var driving = false; var saved: Double? = null
+        reply = { l -> if (l == "GETI ${flag.id}") flash else "OK" }
+        fun climate(): Boolean { clock += VhalBridge.FLASH_TTL_MS; return VhalBridge.writeClimate(ClimateControl.Control.AUTO, 1).isOk }
+        fun restart() { VhalBridge.useCarFlashFlag(); VhalBridge.keepFlashIdle(saved) { saved = it } }
+        VhalBridge.driven = { driving }
+        restart(); assertFalse(climate()); assertNull(saved)
+        driving = true; assertTrue(climate()); assertEquals(3.0, saved!!, 0.0)
+        driving = false; restart(); assertTrue(climate())
+        flash = "OK 1"; assertFalse("another value is still an update", climate())
+        assertNotNull(GatedWrites.flashReason(GatedWrites.Readings(3, 1, 1, 0.0, 1, Gear.P, false)))
+        // it reads 0 on the road: the saved value wasn't its idle one
+        flash = "OK 0"; driving = true; assertTrue(climate()); assertNull(saved)
+        driving = false; flash = "OK 3"; assertFalse(climate())
     }
 
     @Test fun refusedWriteLogsOnce() {
         VhalBridge.gear = { Gear.P }
-        repeat(5) { VhalBridge.write("FISKER_BUS1_ECC_AUTOSTS", 1) }
+        repeat(5) { VhalBridge.writeProp(prop("FISKER_BUS1_ECC_AUTOSTS"), "1") }
         assertEquals(1, logs.size)
         assertTrue(sent.isEmpty())
     }
@@ -408,8 +530,9 @@ class VhalBridgeTest {
     // ---- the Developer tools list ----
 
     @Test fun catalogFilterAndSnapshot() {
-        assertEquals(listOf("audio", "charging/energy", "climate", "comfort/body", "info/other"), VhalCatalog.categories)
-        assertTrue(VhalCatalog.filter("", null).none { it.name.startsWith("FISKER_BUS2_ADAS_") })   // not in the Car data list
+        assertEquals(listOf("audio", "charging/energy", "climate", "comfort/body", "gated", "info/other", "read-only"), VhalCatalog.categories)
+        val road = VhalProps.ADAS_VIEW.map { it.id }.toSet()
+        assertTrue(VhalCatalog.filter("", null).none { it.id in road })   // the Road view's entries: not in the Car data list
         assertEquals(VhalProps.ALL.size, VhalCatalog.filter("", null).size)
         assertTrue(VhalCatalog.filter("soc_usable", null).any { it.name == "FISKER_BUS1_BMS_BAT_SOC_USABLE" })
         assertTrue(VhalCatalog.filter("", "climate").all { it.category == "climate" })

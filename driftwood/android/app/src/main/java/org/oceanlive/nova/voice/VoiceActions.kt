@@ -157,6 +157,8 @@ object VoiceTts {
 
     /** Whether replies are spoken at all (the UI may offer a switch). */
     @Volatile var enabled = true
+    /** Camping mode's quiet option (icc/CampingMode.kt): nothing is spoken while it runs, replies are text only. */
+    @Volatile var quiet = false
 
     /** Pure: the engine package to speak with, or null for none (never a cloud or locked engine). */
     fun engineFor(current: String?, installed: Set<String>): String? {
@@ -167,7 +169,7 @@ object VoiceTts {
     /** A copilot reply or command answer. Waits for a navigation prompt that is being spoken, never cuts it off. */
     @Synchronized
     fun say(context: Context, text: String) {
-        if (!enabled || text.isBlank()) return
+        if (!enabled || quiet || text.isBlank()) return
         queuedReply = null                                  // a newer reply replaces one still waiting
         speakReply(context.applicationContext, text)
     }
@@ -179,7 +181,7 @@ object VoiceTts {
      */
     @Synchronized
     fun sayNav(context: Context, text: String) {
-        if (!enabled || text.isBlank()) return
+        if (!enabled || quiet || text.isBlank()) return
         val app = context.applicationContext
         appRef = app
         cloudReply?.let { r -> queuedReply = r; CloudVoice.stop(); cloudReply = null }

@@ -37,6 +37,7 @@ class DogModeTest {
 
     @Test fun demoIsRefused() {
         assertEquals(L.NO_DEMO, L.mayStart(Gear.P, demo = true))
+        assertEquals("never together with camping mode", L.CAMPING_ON, L.mayStart(Gear.P, demo = false, camping = true))
         assertFalse(L.parked(Gear.P, demo = true))
         assertNull(VhalBridge.writeGear(Vehicle(Gear.P, 0, true), 100, demo = true))
         assertEquals(Phase.EXIT, L.guard(Phase.ACTIVE, L.parked(Gear.P, demo = true), ok, 20, 60_000).phase)

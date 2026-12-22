@@ -246,3 +246,61 @@ To test (owner, in Park, Fisker's own steering screen closed):
    held until Done now), or does the right scroll wheel move it instead? Note what Fisker's own screen does.
 6. Check the volume roller still works while adjusting and the left scroll wheel is volume again after Done.
 Move the rows up to a confirmed section once seen working, with the value meanings.
+
+### Camping mode (Settings, Camping mode; untested)
+
+NOT yet tried in the car, except the mute, the A/C press, the recirculation press and the ambient brightness (confirmed
+above). icc/CampingCar.kt writes them only in Park, saves what the car read before, reads each one back, and writes the
+old value back when camping mode ends, in any gear, unless the car reads something else than camping mode's value by then
+(someone else changed it: left alone). A mute that is still there more than 10 minutes after the end, or after a new start
+of the car, is only undone in Park. The A/C and recirculation presses are only taken back in Park with
+`FISKER_BUS1_ECC_MAXFRNTDEFRST` reading 0; otherwise the climate stays as it is. A value that can't be read is never changed.
+
+| Request | Values Driftwood sends | Read back | Notes |
+|---|---|---|---|
+| `FISKER_BUS1_ICC_ATMLAMPOPENCMD` (557843822) | 0 = off (camping mode only, `VhalBridge.writeAmbientOff`), 1 = on | `FISKER_BUS1_OHC_FCTCRTSTS` (557842827) | Fisker's app sends 1 / 0 for on / off; the 0 was never tried here. If the lamps stay on, brightness 0 is sent instead |
+| `FISKER_BUS1_ICC_INTRLAMPTISET` (557843774) | 1 = off, 2 = 15 s, 3 = 30 s, 4 = 45 s, 5 = 1 min (Fisker's encoding); camping mode sends 1 | `FISKER_BUS1_BCM_INTLAMPTISETSTS` (557842899): one lower, 0 = off .. 4 = 1 min | |
+| `FISKER_BUS1_ICC_MUTECTRL` (557843778) | 1 = mute, 0 = unmute | `FISKER_BUS1_AMP_MUTECTRLSTS` (557842822), non-zero = muted | absolute, not a toggle |
+| `FISKER_BUS1_ICC_CHIMEVOLSET` (557843779) | 0..40; camping mode sends 0 | `FISKER_BUS1_AMP_CHIMEVOLSETSTS` (557842825) | Fisker's app never sends it: the scale is the amplifier's volume scale, a guess |
+| `FISKER_BUS1_ICC_ALERTVOLSET` (557843771) | 0..40; camping mode sends 0 | `FISKER_BUS1_AMP_ALERTVOLSETSTS` (557842791) | as above |
+
+Read only: `FISKER_BUS1_OHC_CRTGROUP2FOOTWELL` (557842834), the footwell light's current, before and after the lights go
+off; `FISKER_BUS1_ESP_SYSSTS_EPB` (557842881), the parking brake, whose codes are unknown (shown as a number, never
+written). Workshop Mode goes through icc/GatedWrites.kt only, in the owner's build.
+
+To test (owner, in Park, awake, a window open): switch on one option at a time, start camping mode, wait a minute, read
+its line in Settings, Camping mode, then turn camping mode off and check the car is as before. Settings, Drive check has
+the "Camping mode:" lines with every write, its answer and the reading after it.
+
+### Signals the write checks rely on (to be read in the car)
+
+First reading, 21 December 2026, one car, parked, about a minute after the head unit started, screen asleep:
+`TBOX_FLSFLG` 0, `VCU_GEARSIGVLD` 1, `VCU_GEARSIG` 1, `ESP_SYSSTS_EPB` 2 (whether the parking brake was on wasn't noted),
+`VCU_WRKSHPMODAVLBSTS` 1 (not available). `ICC_WORKSHOPMODE` and `ICC_KL15PWROFFPREVFLAG` themselves can't be read back.
+Still to read in Car data (VHAL): awake in Park, and once while driving normally.
+
+| Property | Driftwood takes | If it reads something else |
+|---|---|---|
+| `FISKER_BUS1_TBOX_FLSFLG` (557847285) | 0 = no software update being flashed | non-zero stops all writes (ordinary ones until it reads 0, or until it is seen with the same value while driving: then it is taken as idle, saved on the car, and forgotten again if it reads 0 on the road); the gated writes need exactly 0. Turning something off (`releases` in GatedWrites.kt, e.g. the side camera view) also goes out while the car's own valid signals show it isn't in Park |
+| `FISKER_BUS1_VCU_GEARSIGVLD` (557842841) | 1 = valid | any other value: gear unknown, Park functions are refused |
+| `FISKER_BUS1_VCU_GEARSIG` (557842842) | 1 = P | |
+| `FISKER_BUS1_ESP_SYSSTS_EPB` (557842881) | nothing yet: its "on" code is needed for Workshop Mode | shown as a number |
+
+### Workshop Mode bench test ("Keep the car on" stays locked until it is done)
+
+Fisker's own feedback lists "park lock disengaged" and "rear axle clutch disengaged" among Workshop Mode's conditions, so
+the car may be able to roll while it is on. Driftwood sends nothing for it until `GatedWrites.EPB_APPLIED` and
+`GatedWrites.WORKSHOP_BENCH_TESTED` are set (owner's build only). The test, with Fisker's own Workshop Mode switch, on
+level ground, wheels chocked on both sides, someone in the driver's seat with a foot on the brake:
+
+1. Read `FISKER_BUS1_ESP_SYSSTS_EPB` with the parking brake on, then off (foot on the brake). Its "on" code is
+   `EPB_APPLIED`.
+2. Parking brake on, in Park: read `FISKER_BUS1_VCU_WRKSHPMODAVLBSTS` (2 = available) and `FISKER_BUS1_VCU_WRKSHPMODFB`,
+   switch Workshop Mode on in Fisker's screen, and read the feedback every few seconds (9 = active).
+3. While it is on: does the gear still read P, is the park lock still engaged, does the parking brake hold? Don't go on
+   if the car can move.
+4. Read the KL15 power-off prevention before, during and after. Does it change by itself when Workshop Mode goes off?
+   Whether its value 1 clears it isn't known either; Driftwood never sends 1.
+5. Switch it off. How long until the feedback leaves 9, and does the car power down by itself about 10 minutes later?
+
+Only when all of that is written down here: set the two constants, then try "Keep the car on" for a few minutes, awake.

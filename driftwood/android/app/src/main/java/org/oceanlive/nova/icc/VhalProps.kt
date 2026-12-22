@@ -1,5 +1,6 @@
 package org.oceanlive.nova.icc
-// Generated from vhal-properties.csv. Non-forbidden Fisker VHAL vendor properties.
+// Generated from vhal-properties.csv. Non-forbidden Fisker VHAL vendor properties (GENERATED), plus the reviewed
+// read-only and gated properties (icc/VhalReviewed.kt, tools/vhal/gen_reviewed_props.py).
 // t = bridge type tag (I int, F float, BY bytes, IA int-array). global = no area (use GETG/SETG).
 // ADAS: read-only exception for the Road view (VhalProps.ADAS_VIEW), never written, never used to drive anything.
 object VhalProps {
@@ -1125,7 +1126,19 @@ object VhalProps {
     val adasViewByName: Map<String, Prop> = ADAS_VIEW.associateBy { it.name }
     val adasViewById: Map<Int, Prop> = ADAS_VIEW.associateBy { it.id }
 
-    val ALL: List<Prop> = GENERATED
+    /**
+     * The owner-approved review of the formerly forbidden properties (icc/VhalReviewed.kt, generated): the read-only
+     * tier may be read through every normal read path but is never written (VhalBridge.WriteRules.writable refuses
+     * every id in [READ_ONLY_IDS]); the gated tier is written only through icc/GatedWrites.kt. The Road view's own
+     * read-only entries keep their narrow path and are not in [ALL]; their ids are still in [READ_ONLY_IDS].
+     * Stay-off and unknown properties are in none of these lists (VhalBridgeTest).
+     */
+    val READ_ONLY: List<Prop> = VhalReviewed.READ_ONLY
+    val READ_ONLY_IDS: Set<Int> = (READ_ONLY.map { it.id } + ADAS_VIEW.map { it.id }).toSet()
+    val GATED: List<Prop> = VhalReviewed.GATED
+    val GATED_IDS: Set<Int> = GATED.map { it.id }.toSet()
+
+    val ALL: List<Prop> = GENERATED + READ_ONLY + GATED
     val byName: Map<String, Prop> = ALL.associateBy { it.name }
     val byId: Map<Int, Prop> = ALL.associateBy { it.id }
     fun inCategory(c: String): List<Prop> = ALL.filter { it.category == c }

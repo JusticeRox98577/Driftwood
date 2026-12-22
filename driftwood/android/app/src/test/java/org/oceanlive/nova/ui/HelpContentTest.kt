@@ -132,6 +132,17 @@ class HelpContentTest {
         assertEquals(listOf("do:test_mic"), mic.actions.map { it.id })
     }
 
+    /** Camping mode's entry comes from tools/help/nova-help-extra.json, so making the guide again keeps it; it names nothing the public build doesn't have. */
+    @Test fun theCampingEntryIsInTheGuideAndInItsSource() {
+        val text = File("src/main/assets/help/nova_help.json").readText()
+        val e = HelpContent.parse(text).sections.first { it.id == "climate" }.entries.first { it.title == "Camping mode" }
+        assertEquals(listOf("settings:Camping mode"), e.actions.map { it.id })
+        for (s in listOf("about 10 minutes, and Driftwood can't stop that", "children or pets", "12 V", "The climate stays on as it is")) assertTrue(s, e.lines.any { s in it })
+        val extra = File("../../tools/help/nova-help-extra.json").readText()
+        for (l in e.lines) assertTrue(l, l.replace("\"", "\\\"") in extra)
+        for (s in listOf("Workshop Mode", "Keep the car on")) for (t in listOf(text, extra)) assertFalse(s, t.contains(s, ignoreCase = true))
+    }
+
     /** Every "settings:" button in the guide names a real section: renaming a Group fails the build, not the car. */
     @Test fun guideSectionsMatchTheRealSettingsGroups() {
         val groups = File("src/main/java").walkTopDown().filter { it.extension == "kt" }

@@ -26,11 +26,16 @@ import java.net.Socket
  *   ADAS: read-only exception for the Road view (VhalProps.ADAS_VIEW), never written, never used to drive anything.
  *   They are not in VhalProps.ALL/byName/byId (so not readable through [read], the Car data list or remote
  *   diagnostics); the Road view reads them only through [readAdasView] and [readAdasViewBatch] (GET lines only). Those are the driver-assist status signals the Road view (beta) draws: tracked objects, lane lines, cruise gap.
- * - Writes only through [write] and [writeProp], and only what [WriteRules] allows, only with the gear known to be P:
- *   the owner-approved camera view request (ICC_VIEWREQ 0/2/3 and the
- *   ICC_SVS_CAMVWCNCLREQ pulse 1 then 0), and the head unit's own non-forbidden commands ([WriteRules.writable]:
- *   climate, seats, lights, windows, audio, charge schedule…, minus [WriteRules.DENY]). Never another module's
- *   signals, never a forbidden property. Everything else is refused before anything is sent.
+ * - The reviewed read-only tier (VhalProps.READ_ONLY: vehicle state, gear, speed, faults, odometer, ADAS status…) is
+ *   read through the same paths as everything else and is never written: [WriteRules.writable] refuses every id in
+ *   VhalProps.READ_ONLY_IDS. Stay-off and unknown properties are not in [VhalProps] at all.
+ * - Writes only through [writeProp] (and the climate/volume/light helpers), and only what [WriteRules] allows, with
+ *   the gear known to be P: the head unit's own non-forbidden commands ([WriteRules.writable]: climate, seats,
+ *   lights, windows, audio, charge schedule…, minus [WriteRules.DENY]). The 12 reviewed gated-write properties (the
+ *   camera view request and cancel pulse, workshop mode, speed unit, chimes, camera overlay and touch) go out only
+ *   through icc/GatedWrites.kt ([sendGated], its single writer). Never another module's signals, never a forbidden
+ *   property, never [WriteRules.NEVER_WRITE]. Everything else is refused before anything is sent. While the car
+ *   reports a software update being flashed (TBOX_FLSFLG) every write is refused ([flashing]).
  * - "SH" (a newer bridge runs a shell command as the system user): only the two fixed lines of
  *   FiskerLauncher.Command, through [fiskerLauncher] (Park only, after a confirmation). No other SH line exists.
  * - Never on the main thread (refused), connect and read time out after [TIMEOUT_MS], at most ~20 requests a second.
@@ -59,6 +64,8 @@ object VhalBridge {
     /** At most ~20 requests a second, whoever asks. */
     const val MIN_GAP_MS = 50L
     const val NOT_AVAILABLE = "bridge not available"
+    /** The bridge closed the connection without a reply line. */
+    const val NO_RESPONSE = "no response"
     /** How long [FiskerLauncher]'s command may take to answer, and how many reply lines are kept. */
     const val REPLY_TIMEOUT_MS = 20_000
     /** Once the first reply line is in: how long to wait for each next one before taking the reply as complete. */
@@ -75,16 +82,23 @@ object VhalBridge {
 
     /** Pure: one reply line from the bridge. */
     fun parse(line: String?): Result {
-        val l = line?.trim() ?: return Result.Err("no response")
+        val l = line?.trim() ?: return Result.Err(NO_RESPONSE)
         return when {
             l == "OK" -> Result.Ok(null)
             l.startsWith("OK ") -> Result.Ok(l.substring(3).trim().ifEmpty { null })
             l == "ERR" -> Result.Err("error")
             l.startsWith("ERR ") || l.startsWith("ERR:") -> Result.Err(l.substring(4).trim().ifEmpty { "error" })
-            l.isEmpty() -> Result.Err("no response")
+            l.isEmpty() -> Result.Err(NO_RESPONSE)
             else -> Result.Err("unexpected reply: ${l.take(80)}")
         }
     }
+
+    /**
+     * Pure: whether a write's error [message] means that no (clear) answer came: the bridge may have carried it out all
+     * the same. Not so for a refusal of Driftwood's own or the bridge's ERR.
+     */
+    fun unanswered(message: String): Boolean =
+        message == NOT_AVAILABLE || message == NO_RESPONSE || message.startsWith("unexpected reply")
 
     /**
      * Pure: whether an ERR means "this bridge doesn't know GETG/SETG" (then the typed command with area 0 is used).
@@ -143,35 +157,14 @@ object VhalBridge {
     // ---- the allowlist for writes ----
 
     /**
-     * Three lists: [ALL] (the camera view request, Park only, [write]); the head unit's own commands ([writable], Park
-     * only, [writeProp]); and the climate list, any gear: ClimateControl.Control (VhalBridge.writeClimate; airflow mode
-     * ICC_DRVRBLOWMODREQ 1..5 added after the in-car test of 2026-12-18) and ClimateControl.Temp ([writeTemp], set
-     * temperatures, confirmed in the car the same day), plus the amplifier's media volume ([VOLUME_SET] 0..40,
-     * [writeVolume], confirmed the same day). docs/vhal-confirmed.md has the tests.
+     * Two lists: the head unit's own commands ([writable], Park only, [writeProp]); and the climate list, any gear:
+     * ClimateControl.Control (VhalBridge.writeClimate; airflow mode ICC_DRVRBLOWMODREQ 1..5 added after the in-car
+     * test of 2026-12-18) and ClimateControl.Temp ([writeTemp], set temperatures, confirmed in the car the same day),
+     * plus the amplifier's media volume ([VOLUME_SET] 0..40, [writeVolume], confirmed the same day).
+     * docs/vhal-confirmed.md has the tests. The gated-write tier (the camera view request among them) is not here:
+     * icc/GatedWrites.kt is its only writer.
      */
     object WriteRules {
-        data class Rule(val name: String, val id: Int, val values: Set<Int>)
-        val VIEW_REQ = Rule("ICC_VIEWREQ", 0x21400794, setOf(0, 2, 3))              // 0 none, 2 left flank, 3 right flank
-        val CAM_CANCEL = Rule("ICC_SVS_CAMVWCNCLREQ", 0x21401091, setOf(1, 0))       // the stock cancel pulse: 1, then 0
-        val ALL = listOf(VIEW_REQ, CAM_CANCEL)
-
-        fun ruleFor(name: String): Rule? {
-            val n = name.trim().uppercase()
-            return ALL.firstOrNull { n == it.name || n == "FISKER_BUS2_${it.name}" }
-        }
-
-        /**
-         * Pure: null when the write is allowed, otherwise why not. [cancelPending]: a cancel 1 was sent and its 0
-         * hasn't been yet (the 0 is only allowed then, so the pulse is always 1 then 0).
-         */
-        fun check(name: String, value: Int, gear: Gear?, cancelPending: Boolean): String? {
-            val r = ruleFor(name) ?: return "not on the write allowlist"
-            if (value !in r.values) return "value $value not allowed for ${r.name}"
-            if (gear != Gear.P) return "only in Park (gear ${gear?.letter ?: "unknown"})"
-            if (r == CAM_CANCEL && value == 0 && !cancelPending) return "cancel 0 only after a cancel 1"
-            return null
-        }
-
         // ---- the head unit's own commands (owner: "all of the ok commands") ----
 
         /** Only what the head unit itself sends on the bus: its settings and requests, never another module's signals. */
@@ -188,10 +181,28 @@ object VhalBridge {
             // only the exact turn recipe of icc/ScreenRotation.kt (target 0.0 / 90.0, then command valid 1)
             "POS_LEARN", "ROT_SPEED")
 
-        /** Pure: whether [p] (an exact [VhalProps] entry) is a head-unit command Driftwood may set. */
+        /**
+         * Ids never written on any path, whatever list they are on: the centre screen rotator's position calibration
+         * and speed (FISKER_BUS1_ICC_CID_POS_LEARN, FISKER_BUS1_ICC_CID_ROT_SPEED).
+         */
+        val NEVER_WRITE: Set<Int> = setOf(557843920, 557843923)
+
+        /**
+         * Non-forbidden head-unit commands that are written only together with a gated property, by icc/GatedWrites.kt:
+         * FISKER_BUS1_ICC_DISPUNIT goes out with FISKER_BUS1_ICC_DISPVEHSPDUNIT, always to the same value (as Fisker
+         * does), never on its own.
+         */
+        val GATED_COMPANIONS: Set<String> = setOf("FISKER_BUS1_ICC_DISPUNIT")
+
+        /**
+         * Pure: whether [p] (an exact [VhalProps] entry) is a head-unit command Driftwood may set. Never a reviewed
+         * read-only or gated property (VhalProps.READ_ONLY_IDS, VhalProps.GATED_IDS), never [NEVER_WRITE], never a
+         * [GATED_COMPANIONS] entry.
+         */
         fun writable(p: VhalProps.Prop): Boolean =
             VhalProps.byId[p.id] == p && ICC_PREFIXES.any { p.name.startsWith(it) } && (p.t == "I" || p.t == "F") &&
-                DENY.none { it in p.name }
+                DENY.none { it in p.name } && p.id !in VhalProps.READ_ONLY_IDS && p.id !in VhalProps.GATED_IDS &&
+                p.id !in NEVER_WRITE && p.name !in GATED_COMPANIONS
 
         val WRITABLE: List<VhalProps.Prop> by lazy { VhalProps.ALL.filter(::writable) }
 
@@ -276,6 +287,47 @@ object VhalBridge {
             "SETI ${VhalProps.byName.getValue(AMBIENT_OPEN_CMD).id} ${AMBIENT_OPEN_VALUES.single()}",
         )
 
+        /**
+         * Pure: null when ambient lighting may be switched off now (Fisker's setAmbientLightOn(false): the open command
+         * 0), otherwise why not. Park only and only for camping mode (icc/CampingCar.kt, [writeAmbientOff]): the generic
+         * path keeps to [AMBIENT_OPEN_VALUES]. Not yet tested on the car.
+         */
+        fun checkAmbientOff(gear: Gear?, demo: Boolean): String? = when {
+            demo -> "not in Demo"
+            gear != Gear.P -> "only in Park (gear ${gear?.letter ?: "unknown"})"
+            !writable(VhalProps.byName.getValue(AMBIENT_OPEN_CMD)) -> "not a head-unit command"
+            else -> null
+        }
+
+        /** Pure: ambient lighting's off command (a global INT: no area). */
+        fun ambientOffCommand(): String = "SETI ${VhalProps.byName.getValue(AMBIENT_OPEN_CMD).id} 0"
+
+        // ---- quiet and dark for camping mode (icc/CampingCar.kt; Park only, see docs/vhal-confirmed.md) ----
+
+        /**
+         * The amplifier's mute: 1 mute, 0 unmute (absolute, not a toggle: Fisker's setVolumeMute sends toInt(on), and
+         * confirmed in the owner's car); read back as AMP_MUTECTRLSTS (non-zero: muted, as Fisker reads it).
+         */
+        const val MUTE_SET = "FISKER_BUS1_ICC_MUTECTRL"
+        const val MUTE_STATUS = "FISKER_BUS1_AMP_MUTECTRLSTS"
+        /**
+         * The chime and alert volumes. Fisker's app has no code that sends them, so their encoding is not confirmed:
+         * only the amplifier's own scale ([VOLUME_RANGE], Fisker's audio service stops below 40) ever goes out, read
+         * back as AMP_CHIMEVOLSETSTS / AMP_ALERTVOLSETSTS.
+         */
+        const val CHIME_VOLUME_SET = "FISKER_BUS1_ICC_CHIMEVOLSET"
+        const val CHIME_VOLUME_STATUS = "FISKER_BUS1_AMP_CHIMEVOLSETSTS"
+        const val ALERT_VOLUME_SET = "FISKER_BUS1_ICC_ALERTVOLSET"
+        const val ALERT_VOLUME_STATUS = "FISKER_BUS1_AMP_ALERTVOLSETSTS"
+        /**
+         * How long the interior lamps stay on: Fisker's AmbientLightDelay, sent as 1 = off, 2 = 15 s, 3 = 30 s,
+         * 4 = 45 s, 5 = 1 min (toSignal) and reported by the body computer one lower, 0 = off .. 4 = 1 min
+         * (BCM_INTLAMPTISETSTS, toAmbientLightDelay).
+         */
+        const val LAMP_TIMER_SET = "FISKER_BUS1_ICC_INTRLAMPTISET"
+        const val LAMP_TIMER_STATUS = "FISKER_BUS1_BCM_INTLAMPTISETSTS"
+        val LAMP_TIMER_RANGE = 1..5
+
         // ---- charging and the tire pressure reset (icc/ChargeTire.kt; candidates, not yet tested in the car) ----
 
         /**
@@ -305,7 +357,8 @@ object VhalBridge {
 
         /** Head-unit commands whose whole-number values are bounded tighter than 0..65535, on every write path. */
         val RANGES: Map<String, IntRange> = mapOf(VOLUME_SET to VOLUME_RANGE, CHARGE_RATE_SET to CHARGE_RATE_RANGE, BACKLIGHT_SET to BACKLIGHT_RANGE,
-            AMBIENT_BRI_SET to AMBIENT_BRI_RANGE)
+            AMBIENT_BRI_SET to AMBIENT_BRI_RANGE, CHIME_VOLUME_SET to VOLUME_RANGE, ALERT_VOLUME_SET to VOLUME_RANGE,
+            LAMP_TIMER_SET to LAMP_TIMER_RANGE)
 
         val EXACT: Map<String, Set<String>> = mapOf(
             "FISKER_BUS1_ICC_CID_TARGET_POSITION" to setOf("0.0", "90.0"),
@@ -316,6 +369,7 @@ object VhalBridge {
             CHARGE_START_BTN to setOf("0", "1"),
             STEER_ADJUST to setOf("0", "1"),
             AMBIENT_OPEN_CMD to AMBIENT_OPEN_VALUES.map { it.toString() }.toSet(),
+            MUTE_SET to setOf("0", "1"),
         )
 
         /**
@@ -335,10 +389,11 @@ object VhalBridge {
         }
 
         /**
-         * The charge requests whose write-back (the value the car reported before a change) is allowed in any gear. The
-         * charge rate isn't one: its status isn't read, so nothing is ever written back for it.
+         * The requests whose write-back (the value the car reported before a change) is allowed in any gear: the charge
+         * limit, and what camping mode changed (sounds, interior lamp timer), so that leaving Park gives the car its
+         * chimes and alerts back. The charge rate isn't one: its status isn't read, so nothing is ever written back.
          */
-        val RESTORABLE = setOf(CHARGE_LIMIT_SET)
+        val RESTORABLE = setOf(CHARGE_LIMIT_SET, MUTE_SET, CHIME_VOLUME_SET, ALERT_VOLUME_SET, LAMP_TIMER_SET)
 
         /**
          * Pure: null when setting [p] to [raw] is allowed now, otherwise why not. Outside Park only two writes are let
@@ -362,8 +417,6 @@ object VhalBridge {
         /** Pure: the set command for an allowed head-unit command (all of them are global: no area). */
         fun propCommand(p: VhalProps.Prop, v: String): String = if (p.t == "F") "SETF ${p.id} $v" else "SETI ${p.id} $v"
 
-        /** Pure: the set command for an allowed rule (both are global INT properties). */
-        fun command(rule: Rule, value: Int): String = "SETI ${rule.id} $value"
     }
 
     // ---- availability ----
@@ -557,7 +610,7 @@ object VhalBridge {
     @Volatile internal var sleep: (Long) -> Unit = { Thread.sleep(it) }
     @Volatile internal var onMainThread: () -> Boolean =
         { runCatching { Looper.getMainLooper()?.thread === Thread.currentThread() }.getOrDefault(false) }
-    /** The gear for [write]: the head unit's real reading only (see [writeGear]), never Hub's (Demo writes P there). */
+    /** The gear for the writes ([writeProp], GatedWrites): the head unit's real reading only (see [writeGear]; on a car with the bridge it takes the car's gear signal first, BridgeGear), never Hub's (Demo writes P there). */
     @Volatile internal var gear: () -> Gear? = {
         runCatching {
             val (v, at) = org.oceanlive.nova.CarFeed.lastHeadUnitVehicle()
@@ -569,7 +622,6 @@ object VhalBridge {
     private val probeCommand = "GETI ${VhalProps.byName["FISKER_POWER_MODE"]?.id ?: 557844999}"
     @Volatile private var probe = newProbe()
     @Volatile private var pacer = Pacer(MIN_GAP_MS) { now() }
-    @Volatile private var cancelPending = false
     private val logged = java.util.Collections.synchronizedSet(HashSet<String>())
     private val writeLock = Any()
     /** One SH command at a time; separate from [writeLock] so a slow pm never holds up climate or the car's buttons. */
@@ -802,27 +854,24 @@ object VhalBridge {
     }
 
     /**
-     * The only way Driftwood writes to the car. Refuses (without sending anything) whatever [WriteRules] doesn't
-     * allow: another property, another value, a gear other than P (unknown included), a cancel 0 without its 1.
-     * A refusal is logged once per reason; each write that is sent is logged.
+     * The single writer of the reviewed gated-write tier: icc/GatedWrites.kt calls this, and nothing else does
+     * (GatedWritesTest scans the sources). GatedWrites has already checked the value whitelist, Park, stationary,
+     * the tap, the rate limit, the update flag and the order; this re-checks what it can on its own: only a
+     * [GatedWrites.Target] id with one of its values, never [WriteRules.NEVER_WRITE], never on the main thread, only
+     * while the bridge answers. One global SETI.
      */
-    fun write(name: String, value: Int): Result = synchronized(writeLock) {
-        val g = gear()
-        val why = WriteRules.check(name, value, g, cancelPending)
-        if (why != null) {
-            logOnce("write:$name:$why", "write refused: $name=$value: $why")
-            return Result.Err("refused: $why")
+    internal fun sendGated(id: Int, value: Int): Result = synchronized(writeLock) {
+        val t = GatedWrites.Target.byId(id)
+        if (t == null || !t.allows(value) || id in WriteRules.NEVER_WRITE) {
+            logOnce("gated:$id:$value", "gated write refused: $id=$value isn't on GatedWrites' list")
+            return Result.Err("refused: not on the gated write list")
         }
-        val rule = WriteRules.ruleFor(name)!!
         if (onMainThread()) {
-            logOnce("main-write", "write refused on the main thread (${rule.name})")
+            logOnce("main-write", "write refused on the main thread (${t.propName})")
             return Result.Err("not on the main thread")
         }
         if (!available()) return Result.Err(NOT_AVAILABLE)
-        if (rule == WriteRules.CAM_CANCEL) cancelPending = value == 1
-        val r = send(WriteRules.command(rule, value))
-        log("write ${rule.name}=$value gear=${g?.letter} -> ${r.text()}")
-        r
+        send("SETI $id $value")
     }
 
     /**
@@ -833,16 +882,14 @@ object VhalBridge {
     fun writeProp(p: VhalProps.Prop, raw: String): Result = synchronized(writeLock) {
         val g = gear()
         val why = WriteRules.checkProp(p, raw, g, pendingRestore[p.name])
-            ?: if (g != Gear.P && demo() && !steerAdjustOff(p, raw)) "not in Demo" else null   // the any-gear releases/write-backs: never in Demo (except steering adjust's 0, which only ends the mode)
+            // the any-gear releases: never in Demo, except steering adjust's 0 (it only ends the mode) and an armed write-back
+            // (it only gives the car back what it had: Demo switched on meanwhile must not leave its chimes off)
+            ?: if (g != Gear.P && demo() && !steerAdjustOff(p, raw) && !armedRestore(p, raw)) "not in Demo" else null
         if (why != null) {
             logOnce("writep:${p.name}:$why", "write refused: ${p.name}=$raw: $why")
             return Result.Err("refused: $why")
         }
-        if (onMainThread()) {
-            logOnce("main-write", "write refused on the main thread (${p.name})")
-            return Result.Err("not on the main thread")
-        }
-        if (!available()) return Result.Err(NOT_AVAILABLE)
+        notNow(p.name)?.let { return it }
         val v = WriteRules.value(p, raw)!!
         val r = send(WriteRules.propCommand(p, v))
         log("write ${p.name}=$v gear=${g?.letter} -> ${r.text()}")
@@ -853,12 +900,16 @@ object VhalBridge {
     private fun steerAdjustOff(p: VhalProps.Prop, raw: String): Boolean =
         p.name == WriteRules.STEER_ADJUST && WriteRules.value(p, raw) == "0"
 
+    /** Exactly the value [armRestore] keeps for [p]. */
+    private fun armedRestore(p: VhalProps.Prop, raw: String): Boolean =
+        p.name in WriteRules.RESTORABLE && pendingRestore[p.name]?.let { it == WriteRules.value(p, raw) } == true
+
     /** The write-back each [WriteRules.RESTORABLE] request may get in any gear while its change is checked ([armRestore]). */
     private val pendingRestore = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /**
-     * Before a charge change (Park only, ChargeTireEngine.step): lets [writeProp] write [raw], the value the car reported,
-     * back to [name] even if the gear leaves Park while the change is checked. null clears it (done after the check).
+     * Before a change made in Park (ChargeTireEngine.step, CampingCar): lets [writeProp] write [raw], the value the car
+     * reported, back to [name] even if the gear leaves Park. null clears it (done after the check, or the write-back).
      * Only [WriteRules.RESTORABLE] properties and values [WriteRules.value] accepts are kept.
      */
     fun armRestore(name: String, raw: String?) {
@@ -866,6 +917,95 @@ object VhalBridge {
         val p = VhalProps.byName[name] ?: return
         val v = raw?.let { WriteRules.value(p, it) }
         if (v == null) pendingRestore.remove(name) else pendingRestore[name] = v
+    }
+
+    /** The brightness camping mode has to switch the ambient lighting back on at: [writeAmbient] takes it in Demo too. */
+    @Volatile var ambientRestore: Int? = null
+
+    /** What every ordinary write asks right before sending ([what] for the log): null, or why nothing is sent. */
+    private fun notNow(what: String): Result.Err? {
+        if (onMainThread()) {
+            logOnce("main-write", "write refused on the main thread ($what)")
+            return Result.Err("not on the main thread")
+        }
+        if (flashing()) {
+            logOnce("flashing", "writes refused: the car reports a software update being flashed (TBOX_FLSFLG)")
+            return Result.Err("refused: $FLASHING")
+        }
+        return if (available()) null else Result.Err(NOT_AVAILABLE)
+    }
+
+    const val FLASHING = "the car is installing a software update"
+    /** TBOX_FLSFLG: ECUs are being flashed. Read at most every [FLASH_TTL_MS] for the ordinary writes. */
+    const val FLASH_FLAG = "FISKER_BUS1_TBOX_FLSFLG"
+    const val FLASH_TTL_MS = 5_000L
+    @Volatile private var flashAt = Long.MIN_VALUE / 2
+    @Volatile private var flashSeen = false
+    /**
+     * A non-zero value the flag had while the car was being driven: no update is flashed then, so it isn't one. Kept on
+     * the car ([keepFlashIdle]), so a restart of Driftwood in Park doesn't stop every write until the next drive.
+     */
+    @Volatile private var flashIdle: Double? = null
+    /** Saves [flashIdle] (null: it is 0 after all); null: nowhere to save it (tests, before the service starts). */
+    @Volatile private var saveFlashIdle: ((Double?) -> Unit)? = null
+
+    /** Loads the idle value learned earlier and saves what is learned from now on (NovaService, before anything writes). */
+    fun keepFlashIdle(context: android.content.Context) {
+        val p = context.applicationContext.getSharedPreferences(CAR_STATE_PREFS, android.content.Context.MODE_PRIVATE)
+        keepFlashIdle(p.getString(KEY_FLASH_IDLE, null)?.toDoubleOrNull()) { v ->
+            p.edit().apply { if (v == null) remove(KEY_FLASH_IDLE) else putString(KEY_FLASH_IDLE, v.toString()) }.apply()
+        }
+    }
+    internal fun keepFlashIdle(saved: Double?, save: (Double?) -> Unit) {
+        if (saveFlashIdle != null) return
+        if (flashIdle == null) flashIdle = saved?.takeIf { it.isFinite() && it != 0.0 }
+        saveFlashIdle = save
+    }
+    private fun learnFlashIdle(v: Double?) { flashIdle = v; runCatching { saveFlashIdle?.invoke(v) } }
+
+    /** What this car has told Driftwood, kept on this car only (in no backup): the flag's idle value, an open side camera. */
+    const val CAR_STATE_PREFS = "car_state"
+    private const val KEY_FLASH_IDLE = "flash_idle"
+
+    /** The car is being driven: the head unit's last gear is D or R, or it moves. */
+    @Volatile internal var driven: () -> Boolean = { carDriven() }
+    private fun carDriven(): Boolean = runCatching {
+        val (v, at) = org.oceanlive.nova.CarFeed.lastHeadUnitVehicle()
+        v != null && at != null && android.os.SystemClock.elapsedRealtime() - at in 0..GEAR_FRESH_MS &&
+            (v.gear == Gear.D || v.gear == Gear.R || v.speedCentiKmh > HeadUnit.MOVING_CENTI_KMH)
+    }.getOrDefault(false)
+
+    /**
+     * Whether the car reports a software update being flashed: every write is refused then. For the ordinary writes
+     * (head-unit commands, climate, volume, lights) only a flag that reads non-zero counts, until it reads 0 again (a
+     * read that fails in between changes nothing; a car or bridge that can't read it at all keeps working as before).
+     * What the flag reads when idle isn't confirmed on a car, so a value it has while the car is driven never counts:
+     * the climate must keep working on the road; the last value seen on the road is the idle one, also after a restart of
+     * Driftwood ([keepFlashIdle]). icc/GatedWrites.kt is stricter: its writes need exactly 0.
+     * Read off the main thread at most every [FLASH_TTL_MS].
+     */
+    private val carFlashFlag: () -> Boolean = {
+        val t = now()
+        if (t - flashAt >= FLASH_TTL_MS) {
+            flashAt = t
+            (read(FLASH_FLAG) as? Result.Ok)?.value?.trim()?.toDoubleOrNull()?.let { v ->
+                if (v != (flashIdle ?: 0.0) && driven()) {
+                    learnFlashIdle(v.takeIf { it != 0.0 })           // 0 on the road: the other value wasn't idle after all
+                    flashLog("TBOX_FLSFLG reads $v while driving: that is its idle value, not a software update")
+                }
+                val set = v != 0.0 && v != flashIdle
+                if (set != flashSeen) flashLog("TBOX_FLSFLG reads $v: writes ${if (set) "stop" else "go on"}")
+                flashSeen = set
+            }
+        }
+        flashSeen
+    }
+    private fun flashLog(m: String) { log(m); runCatching { DriveLog.add(m) } }
+    @Volatile internal var flashing: () -> Boolean = carFlashFlag
+
+    /** Back to reading the car's own flag (tests: [resetForTest] turns it off). */
+    internal fun useCarFlashFlag() {
+        flashAt = Long.MIN_VALUE / 2; flashSeen = false; flashIdle = null; saveFlashIdle = null; flashing = carFlashFlag
     }
 
     /** Whether Demo is on (climate writes are refused then: there's no real car). */
@@ -882,11 +1022,7 @@ object VhalBridge {
             logOnce("climate:${c.name}:$why", "climate refused: ${c.label}=$value: $why")
             return Result.Err("refused: $why")
         }
-        if (onMainThread()) {
-            logOnce("main-write", "write refused on the main thread (${c.label})")
-            return Result.Err("not on the main thread")
-        }
-        if (!available()) return Result.Err(NOT_AVAILABLE)
+        notNow(c.label)?.let { return it }
         var r: Result = Result.Ok(null)
         for (cmd in ClimateControl.commands(c, value)) {
             r = send(cmd)
@@ -916,11 +1052,7 @@ object VhalBridge {
             logOnce("temp:${t.name}:$why", "climate refused: ${t.label} temperature=$celsius: $why")
             return Result.Err("refused: $why")
         }
-        if (onMainThread()) {
-            logOnce("main-write", "write refused on the main thread (${t.label} temperature)")
-            return Result.Err("not on the main thread")
-        }
-        if (!available()) return Result.Err(NOT_AVAILABLE)
+        notNow("${t.label} temperature")?.let { return it }
         val p = VhalProps.byName.getValue(t.prop)
         val r = send(WriteRules.propCommand(p, ClimateControl.tempText(celsius)))
         log("climate ${t.label} temperature=${ClimateControl.tempText(celsius)} -> ${r.text()}")
@@ -938,11 +1070,7 @@ object VhalBridge {
             logOnce("volume:$why", "volume refused: $value: $why")
             return Result.Err("refused: $why")
         }
-        if (onMainThread()) {
-            logOnce("main-write", "write refused on the main thread (volume)")
-            return Result.Err("not on the main thread")
-        }
-        if (!available()) return Result.Err(NOT_AVAILABLE)
+        notNow("volume")?.let { return it }
         val r = send(WriteRules.volumeCommand(value))
         log("volume=$value -> ${r.text()}")
         r
@@ -959,11 +1087,7 @@ object VhalBridge {
             logOnce("backlight:$why", "backlight refused: $value: $why")
             return Result.Err("refused: $why")
         }
-        if (onMainThread()) {
-            logOnce("main-write", "write refused on the main thread (backlight)")
-            return Result.Err("not on the main thread")
-        }
-        if (!available()) return Result.Err(NOT_AVAILABLE)
+        notNow("backlight")?.let { return it }
         val r = send(WriteRules.backlightCommand(value))
         log("backlight=$value -> ${r.text()}")
         r
@@ -973,25 +1097,39 @@ object VhalBridge {
      * Switches the cabin's ambient lighting on at [brightness]: SETI [WriteRules.AMBIENT_BRI_SET] then SETI
      * [WriteRules.AMBIENT_OPEN_CMD] 1, as confirmed in the owner's car (the open command only if the brightness went
      * through). Any gear (interior illumination); never in Demo, never on the main thread, only
-     * [WriteRules.AMBIENT_BRI_RANGE] ([WriteRules.checkAmbient]). Each one is logged. Sent by icc/AmbientLightRunner.kt.
+     * [WriteRules.AMBIENT_BRI_RANGE] ([WriteRules.checkAmbient]). Each one is logged. Sent by icc/AmbientLightRunner.kt,
+     * and by icc/CampingCar.kt to put back what it switched off ([ambientRestore]: in Demo too).
      */
     fun writeAmbient(brightness: Int): Result = synchronized(writeLock) {
-        val why = WriteRules.checkAmbient(brightness, demo())
+        val why = WriteRules.checkAmbient(brightness, demo() && brightness != ambientRestore)
         if (why != null) {
             logOnce("ambient:$why", "ambient refused: $brightness: $why")
             return Result.Err("refused: $why")
         }
-        if (onMainThread()) {
-            logOnce("main-write", "write refused on the main thread (ambient)")
-            return Result.Err("not on the main thread")
-        }
-        if (!available()) return Result.Err(NOT_AVAILABLE)
+        notNow("ambient")?.let { return it }
         var r: Result = Result.Ok(null)
         for (cmd in WriteRules.ambientCommands(brightness)) {
             r = send(cmd)
             if (r is Result.Err) break
         }
         log("ambient brightness=$brightness open=1 -> ${r.text()}")
+        r
+    }
+
+    /**
+     * Switches the cabin's ambient lighting off (Fisker's own off: the open command 0) for camping mode
+     * (icc/CampingCar.kt, its only caller). Park only, never in Demo, never on the main thread
+     * ([WriteRules.checkAmbientOff]); logged. [writeAmbient] switches it back on, in any gear.
+     */
+    fun writeAmbientOff(): Result = synchronized(writeLock) {
+        val why = WriteRules.checkAmbientOff(gear(), demo())
+        if (why != null) {
+            logOnce("ambient-off:$why", "ambient off refused: $why")
+            return Result.Err("refused: $why")
+        }
+        notNow("ambient off")?.let { return it }
+        val r = send(WriteRules.ambientOffCommand())
+        log("ambient open=0 -> ${r.text()}")
         r
     }
 
@@ -1037,9 +1175,12 @@ object VhalBridge {
         onMainThread = { false }
         gear = { null }
         demo = { false }
+        flashing = { false }
+        driven = { false }                                           // not whatever another test left in CarFeed
+        ambientRestore = null
         log = { }
         probe = newProbe(); pacer = Pacer(MIN_GAP_MS) { now() }
-        cancelPending = false; logged.clear()
+        logged.clear(); pendingRestore.clear()
     }
 }
 

@@ -14,7 +14,8 @@ import java.util.concurrent.TimeUnit
  * Started from NovaService: one look every AmbientLight.TICK_MS on its own thread (a cached bridge probe at most); when
  * AmbientLight.decide says so, one VhalBridge.writeAmbient (brightness, then open = 1) and, after
  * AmbientLight.CONFIRM_DELAY_MS, a read of the overhead console (FCTCRTSTS, CRTBRI) to confirm it. Never the main
- * thread, never Demo, nothing while the bridge is down, nothing when switched off (never an open 0).
+ * thread, never Demo, nothing while the bridge is down, nothing when switched off (never an open 0), nothing while
+ * camping mode keeps the lights off (CampingMode.holdsAmbient).
  */
 object AmbientLightRunner {
     private const val TAG = "AmbientLight"
@@ -94,7 +95,9 @@ object AmbientLightRunner {
         // Fisker's launcher shown: its own setting is left alone unless the owner chose one here (FiskerLauncher.defaultMayAct)
         val saved = app?.let { prefs(it).contains(K_ON) || prefs(it).contains(K_BRIGHTNESS) } ?: false
         val mayAct = FiskerLauncher.defaultMayAct(saved, ClimateOverlay.launcher.value)
-        val bridge = cfg.on && mayAct && !d && VhalBridge.available()
+        // camping mode switched the ambient lighting off for the night: nothing sent until it ends (then it starts afresh)
+        val held = CampingMode.holdsAmbient
+        val bridge = cfg.on && mayAct && !d && !held && VhalBridge.available()
         val step = synchronized(lock) {
             AmbientLight.decide(state, AmbientLight.Obs(now, bridge, cfg, d)).also { state = it.state }
         }
