@@ -1526,6 +1526,9 @@ final class Car: ObservableObject {
         var opened = false
         do {
             outcome = try await seedAndKey(ecu: ecu, level: level, token: token, vin: vin, startKm: startKm, opened: &opened)
+        } catch ElmError.invalidCommand {
+            // This adapter's link can't take the key in one write.
+            outcome = .blocked(reason: ElmError.invalidCommand.localizedDescription)
         } catch {
             // The link dropped before there was an outcome: no answer.
         }
@@ -1565,18 +1568,7 @@ final class Car: ObservableObject {
 
         security.step = String(localized: "Signing…")
         let seedHex = seed.map { String(format: "%02x", $0) }.joined()
-        // Signing can take up to 20 s and a module drops the session, and its seed, after about 5 s of silence.
-        let keepAlive = Task {
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
-                if !Task.isCancelled { _ = try? await query("3E00", timeout: 4) }
-            }
-        }
-        let signed = await SeedKeySigner.sign(ecu: ecu.code, level: level, seedHex: seedHex, vin: vin, token: token)
-        keepAlive.cancel()
-        await keepAlive.value // one request at a time on the adapter
-
-        switch signed {
+        switch await SeedKeySigner.sign(ecu: ecu.code, level: level, seedHex: seedHex, vin: vin, token: token) {
         case .error(let code, let message): return .serverError(code: code, message: message)
         case .network: return .network
         case .ok(let keyHex):

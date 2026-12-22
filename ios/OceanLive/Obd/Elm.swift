@@ -195,14 +195,6 @@ enum Elm {
         }
     }
 
-    /// Splits what is sent to the adapter into pieces the Bluetooth link takes in one go, in order.
-    static func chunks(_ data: Data, size: Int) -> [Data] {
-        guard size > 0, data.count > size else { return data.isEmpty ? [] : [data] }
-        return stride(from: 0, to: data.count, by: size).map {
-            data.subdata(in: (data.startIndex + $0)..<(data.startIndex + Swift.min($0 + size, data.count)))
-        }
-    }
-
     /// Whether a module on the car actually replied, with an answer or a refusal. "NO DATA" and other
     /// adapter messages don't count: the adapter sends those itself while the car is asleep.
     static func carAnswered(_ response: String) -> Bool {

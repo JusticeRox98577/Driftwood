@@ -48,8 +48,6 @@ final class ElmTransport: NSObject {
     /// Time limit of the command in progress, cancelled when its reply is in.
     private var replyTimer: Task<Void, Never>?
     private var buffer = ""
-    /// What is left of a command too long for one Bluetooth write, in order.
-    private var outgoing: [Data] = []
     /// Adapters this class let go of itself whose "disconnected" hasn't come in yet, so that late message isn't
     /// taken for the end of a new attempt to the same adapter.
     private var releasedLinks: Set<UUID> = []
@@ -142,45 +140,25 @@ final class ElmTransport: NSObject {
         if stale, let p = peripheral, let c = writeChar { try await resync(p, c) }
         guard let p = peripheral, let c = writeChar else { throw ElmError.disconnected }
         guard reply == nil, !draining else { throw ElmError.busy }
+        // iPhone cuts off or drops what the link can't take in one write (only a Security Access key is that long):
+        // half a message must never reach the car.
+        let data = Data("\(command)\r".utf8)
+        guard data.count <= Swift.max(p.maximumWriteValueLength(for: writeType), 20) else { throw ElmError.invalidCommand }
         let token = UUID()
         return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<String, Error>) in
             buffer = ""
             reply = cont
             replyToken = token
-            write(command, p, c)
+            p.writeValue(data, for: c, type: writeType)
             replyTimer?.cancel()
             replyTimer = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
                 if !Task.isCancelled, self.replyToken == token, let pending = self.reply {
                     self.reply = nil
-                    self.outgoing = []
                     self.stale = true
                     pending.resume(throwing: ElmError.timeout)
                 }
             }
-        }
-    }
-
-    /// Writes a command. One longer than the link takes in a single write (a Security Access key) goes out in
-    /// pieces, in order; the adapter puts them together until the carriage return.
-    private func write(_ command: String, _ p: CBPeripheral, _ c: CBCharacteristic) {
-        let size = Swift.max(p.maximumWriteValueLength(for: .withoutResponse), 20)
-        var pieces = Elm.chunks(Data("\(command)\r".utf8), size: size)
-        p.writeValue(pieces.removeFirst(), for: c, type: writeType)
-        outgoing = pieces
-        writeRest()
-    }
-
-    /// The remaining pieces. Writes without a reply are dropped when the queue is full, so those wait until the
-    /// link is ready for more (peripheralIsReady).
-    private func writeRest() {
-        guard let p = peripheral, let c = writeChar else {
-            outgoing = []
-            return
-        }
-        while !outgoing.isEmpty {
-            if writeType == .withoutResponse && !p.canSendWriteWithoutResponse { return }
-            p.writeValue(outgoing.removeFirst(), for: c, type: writeType)
         }
     }
 
@@ -194,7 +172,7 @@ final class ElmTransport: NSObject {
         drainSawPrompt = false
         drainLastData = Date()
         buffer = ""
-        write("ATI", p, c)
+        p.writeValue(Data("ATI\r".utf8), for: c, type: writeType)
         let start = Date()
         while peripheral === p, !Task.isCancelled, Date().timeIntervalSince(start) < 2 {
             if drainSawPrompt, Date().timeIntervalSince(drainLastData) >= 0.3 { break }
@@ -252,7 +230,6 @@ final class ElmTransport: NSObject {
 
     private func teardown(_ error: Error) {
         stale = false // a new link starts in step: it is set up from scratch
-        outgoing = []
         writeChar = nil
         notifyChar = nil
         peripheral = nil
@@ -400,11 +377,6 @@ final class ElmTransport: NSObject {
         finishConnect()
     }
 
-    fileprivate func handleReadyToWrite(_ p: CBPeripheral) {
-        guard p == peripheral else { return }
-        writeRest()
-    }
-
     fileprivate func handleValue(_ p: CBPeripheral, characteristic: CBCharacteristic) {
         guard p == peripheral, let data = characteristic.value else { return }
         onData(data)
@@ -448,10 +420,6 @@ extension ElmTransport: CBPeripheralDelegate {
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         MainActor.assumeIsolated { self.handleNotifyState(peripheral, characteristic: characteristic, error: error) }
-    }
-
-    nonisolated func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
-        MainActor.assumeIsolated { self.handleReadyToWrite(peripheral) }
     }
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {

@@ -178,16 +178,12 @@ enum Uds {
         return busy && !positiveAt(b, service)
     }
 
-    /// The seed from a SecurityAccess reply (67 <sub> <seed>), or nil. Multi-frame replies are padded out to whole
-    /// CAN frames, and the length line says where the seed ends.
+    /// The seed from a SecurityAccess reply (67 <sub> <seed>), or nil.
     static func seed(_ response: String?, sub: Int) -> [Int]? {
         guard let response else { return nil }
-        let reply = Elm.parse(response)
-        let b = reply.bytes
+        let b = Elm.parse(response).bytes
         guard b.count >= 2, let i = (0..<(b.count - 1)).first(where: { b[$0] == 0x67 && b[$0 + 1] == sub }) else { return nil }
-        var end = b.count
-        if let declared = reply.declaredLength { end = Swift.min(b.count, i + declared) }
-        return i + 2 < end ? Array(b[(i + 2)..<end]) : nil
+        return i + 2 < b.count ? Array(b[(i + 2)...]) : nil
     }
 
     /// Positive reply byte at the start of the reply or right after a "busy" frame.

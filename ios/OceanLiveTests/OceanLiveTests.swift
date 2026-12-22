@@ -94,20 +94,8 @@ final class ObdTests: XCTestCase {
         XCTAssertFalse(Elm.validCommand("2702\u{00E9}"))
     }
 
-    func testLongCommandsAreSentInPieces() {
-        let data = Data((0..<50).map { UInt8($0) })
-        let pieces = Elm.chunks(data, size: 20)
-        XCTAssertEqual(pieces.map(\.count), [20, 20, 10])
-        XCTAssertEqual(pieces.reduce(Data(), +), data)
-        XCTAssertEqual(Elm.chunks(data, size: 50), [data])
-        XCTAssertEqual(Elm.chunks(Data(), size: 20), [])
-    }
-
-    func testSeedEndsAtTheDeclaredLength() {
+    func testSeedReply() {
         XCTAssertEqual(Uds.seed("6701AABBCCDD\r\r>", sub: 1), [0xAA, 0xBB, 0xCC, 0xDD])
-        // 10 bytes in two frames, padded with 00 AA AA.
-        XCTAssertEqual(Uds.seed("00A\r0:670111223344\r1:5566778800AAAA\r\r>", sub: 1),
-                       [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88])
         XCTAssertNil(Uds.seed("6701", sub: 1))
         XCTAssertNil(Uds.seed("6703AABB", sub: 1))
         XCTAssertNil(Uds.seed("7F2735", sub: 1))
