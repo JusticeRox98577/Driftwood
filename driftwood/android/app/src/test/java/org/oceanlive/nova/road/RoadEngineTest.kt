@@ -152,6 +152,25 @@ class RoadEngineTest {
         assertTrue(rig.engine.scene.value.objects.isEmpty())
     }
 
+    /** The bridge answers but every read fails: only a snapshot now and then, and full speed again on the first good read. */
+    @Test fun readsThatAllFailAreAskedLessOften() {
+        var fail = true
+        lateinit var rig: Rig
+        rig = Rig(readOverride = { p -> if (fail) VhalBridge.Result.Err("no such property") else VhalBridge.Result.Ok(rig.car[p.name] ?: "0") })
+        rig.carAhead()
+        rig.engine.subscribe()
+        rig.runFor(5_000)
+        rig.conns.clear()
+        rig.runFor(30_000)
+        assertTrue("${rig.conns.size} connections", rig.conns.size in 20..75)     // 300 at the usual rate
+        fail = false
+        rig.runFor(RoadData.FAILING_SLEEP_MS + 1_000)
+        assertEquals(1, rig.engine.scene.value.objects.size)
+        rig.conns.clear()
+        rig.runFor(10_000)
+        assertTrue("${rig.conns.size} connections", rig.conns.size > 80)
+    }
+
     @Test fun aThrowingReadDoesntStopThePolling() {
         val r = Rig(readOverride = { throw IllegalStateException("boom") })
         r.engine.subscribe()
