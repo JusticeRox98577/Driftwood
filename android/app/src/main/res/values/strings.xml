@@ -644,6 +644,7 @@
     <string name="account_cancelled">Sign-in was cancelled.</string>
     <string name="account_error_network">Can\'t reach the Ocean Live server. Signing in needs internet once.</string>
     <string name="account_error_failed">Couldn\'t sign in. Try again.</string>
+    <string name="account_error_email_code">Google can\'t confirm that this address is yours. Sign in with an email code instead.</string>
     <string name="account_error_not_deleted">You were already signed out, so nothing was deleted this time. To delete your account, sign in again and use Settings, or go to account.oceanlive.org.</string>
     <string name="account_error_no_google">No Google account on this phone. Add one in Android settings, or sign in with email.</string>
     <string name="account_error_code">That code isn\'t right.</string>

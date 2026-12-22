@@ -217,6 +217,7 @@ object Accounts {
         "code_expired" -> R.string.account_error_expired
         "rate_limited" -> R.string.account_error_limit // too many wrong codes from this network this hour
         "provider_unavailable" -> R.string.account_error_network
+        "email_code_required" -> R.string.account_error_email_code // a Google account that isn't Gmail or Workspace
         else -> R.string.account_error_failed
     }
 

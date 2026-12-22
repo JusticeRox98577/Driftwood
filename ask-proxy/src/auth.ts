@@ -179,9 +179,10 @@ export async function handleAuth(request: Request, env: AuthEnv, path: string, w
         if (!claims || !(await nonceMatches(claims, body.nonce))) return json({ error: "invalid_token" }, 401);
         const email = googleEmail(claims);
         // Google hasn't shown that this person still has the address (googleEmail): it never opens the account that
-        // has it. They sign in with an email code instead.
+        // has it, and never makes one either (an email code would then make a second one). They sign in with an email
+        // code instead. An account already made with this Google sign-in still opens.
         const unproven = email ? null : str(claims.email)?.trim().toLowerCase();
-        if (unproven && !(await accountOf(db, "google", String(claims.sub), null)) && (await accountOf(db, "email", unproven, unproven))) {
+        if (unproven && !(await accountOf(db, "google", String(claims.sub), null))) {
           return json({ error: "email_code_required" }, 409);
         }
         return done(await signIn(env, "google", String(claims.sub), email, cleanName(claims.name), device, days, create));

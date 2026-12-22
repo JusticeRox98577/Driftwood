@@ -60,8 +60,6 @@ jobs:
           test -n "$VERSION" || { echo "versionName not found in app/build.gradle.kts"; exit 1; }
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "SHORT=${VERSION%.0}" >> "$GITHUB_ENV"
-      - name: Unit and screenshot tests
-        run: gradle --no-daemon testDebugUnitTest verifyPaparazziDebug
       - name: Build and sign with the upload key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

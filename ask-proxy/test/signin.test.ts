@@ -215,22 +215,29 @@ describe("Google addresses", () => {
     expect(googleEmail({ email: "someone@gmail.com", email_verified: false })).toBeNull();
   });
 
-  it("an unproven one never opens the account that has the address; the owner is asked for an email code", async () => {
+  it("an unproven one never opens or makes an account; the person is asked for an email code", async () => {
     const s = server();
     const email = address();
     await s.start(email);
-    const own = await s.verify(email, s.codes.get(email)!);
+    await s.verify(email, s.codes.get(email)!);
     const google = { idToken: await idToken({ sub: `g-${uniq()}`, email }) };
     const res = await s.call(`${API}/auth/google`, google, { "CF-Connecting-IP": ip() });
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "email_code_required" });
-    // Someone new with such an address gets an account without it.
+    // Someone new with such an address too: an account made here would be a second one after an email code.
     const fresh = address();
-    const made = await s.call(`${API}/auth/google`, { idToken: await idToken({ sub: `g-${fresh}`, email: fresh }) }, { "CF-Connecting-IP": ip() });
-    expect(made.status).toBe(200);
-    const account = ((await made.json()) as { account: { id: string; email: string | null } }).account;
-    expect(account.email).toBeNull();
-    expect(account.id).not.toBe(own.body.account!.id);
+    const sub = `g-${fresh}`;
+    const made = await s.call(`${API}/auth/google`, { idToken: await idToken({ sub, email: fresh }) }, { "CF-Connecting-IP": ip() });
+    expect(made.status).toBe(409);
+    expect(await made.json()).toEqual({ error: "email_code_required" });
+    // An account made with this Google sign-in earlier still opens.
+    const signIn = async (claims: Record<string, unknown>) => {
+      const r = await s.call(`${API}/auth/google`, { idToken: await idToken(claims) }, { "CF-Connecting-IP": ip() });
+      expect(r.status).toBe(200);
+      return ((await r.json()) as { account: { id: string } }).account.id;
+    };
+    const earlier = await signIn({ sub, email: `${uniq()}@gmail.com` });
+    expect(await signIn({ sub, email: fresh })).toBe(earlier);
   });
 });
 

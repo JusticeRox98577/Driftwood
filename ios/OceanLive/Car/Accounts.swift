@@ -85,7 +85,7 @@ struct AuthConfig: Equatable, Sendable {
 
 /// Why signing in (or an account change) didn't work. `cancelled` is shown as nothing at all.
 enum AuthProblem: Error, Equatable {
-    case cancelled, network, failed, wrongCode, codeExpired, badEmail, rateLimited, unavailable
+    case cancelled, network, failed, wrongCode, codeExpired, badEmail, rateLimited, unavailable, emailCodeRequired
 
     /// What the server's error codes (ask-proxy/src/auth.ts) mean for the owner.
     static func from(status: Int, error: String?) -> AuthProblem {
@@ -97,6 +97,8 @@ enum AuthProblem: Error, Equatable {
         case "method_unavailable", "accounts_unavailable": return .unavailable
         // Apple's or Google's key server couldn't be reached; trying again later may work.
         case "provider_unavailable": return .network
+        // A Google account that isn't Gmail or Google Workspace.
+        case "email_code_required": return .emailCodeRequired
         default: return status == 429 ? .rateLimited : .failed
         }
     }
@@ -111,6 +113,7 @@ enum AuthProblem: Error, Equatable {
         case .badEmail: return String(localized: "Enter a valid email address.")
         case .rateLimited: return String(localized: "Too many codes. Wait an hour and try again.")
         case .unavailable: return String(localized: "This sign-in method isn't available right now. Try another one.")
+        case .emailCodeRequired: return String(localized: "Google can't confirm that this address is yours. Sign in with an email code instead.")
         }
     }
 }

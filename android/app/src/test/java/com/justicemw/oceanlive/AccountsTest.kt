@@ -50,6 +50,7 @@ class AccountsTest {
     @Test fun aRefusedSignInSaysWhy() {
         assertEquals(R.string.account_error_code, Accounts.signInError("wrong_code"))
         assertEquals(R.string.account_error_limit, Accounts.signInError("rate_limited"))
+        assertEquals(R.string.account_error_email_code, Accounts.signInError("email_code_required"))
         assertEquals(R.string.account_error_failed, Accounts.signInError(null))
     }
 

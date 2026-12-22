@@ -254,8 +254,8 @@ research log, which only the developer can read (and admins, through the admin p
 * **Sign-in methods:** for each method you have used, the provider (Google, Apple or email) and that
   provider's ID for you (for email, the address). Signing in with another method that has the same
   verified email address uses the same account. With Google that works for Gmail and Google
-  Workspace addresses; if any other address already has an account, you sign in with an email code
-  instead.
+  Workspace addresses; with any other address you sign in with an email code instead, unless your
+  account was already made with that Google sign-in.
 * **Sessions:** after you sign in, the server gives the app a random session token and keeps only a
   SHA-256 hash of it, with when it was created and last used. A session lasts 365 days from its last
   use. Signing out deletes it (if your phone is offline at that moment, the session simply expires).

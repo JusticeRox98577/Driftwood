@@ -59,10 +59,9 @@ random session token. Only a SHA-256 hash of each token is stored.
 
 The apps keep the token and send it as `Authorization: Bearer <token>`. An email that Apple says is
 verified links to an existing account with the same address, and so does a Google one when Google
-itself proves it (a Gmail address, or one of the person's own Google Workspace). Anyone else whose
-address already has an account gets `409 email_code_required` and signs in with an email code. If the
-address has no account yet, the Google sign-in makes one without an email address, so signing in with
-an email code for that address (the car offers nothing else) makes a second, separate account.
+itself proves it (a Gmail address, or one of the person's own Google Workspace). Any other address
+gets `409 email_code_required` and signs in with an email code, whether it has an account or not, so
+nobody ends up with two. An account already made with that Google sign-in still opens.
 
 `POST /auth/email/start` answers with a random `request` ID. A client that sends it back with the
 code (`POST /auth/email/verify`, `{"email", "code", "request"}`) has its own five tries, which other

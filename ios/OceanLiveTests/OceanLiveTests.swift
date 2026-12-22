@@ -1979,6 +1979,7 @@ final class AccountTests: XCTestCase {
         XCTAssertEqual(AuthProblem.from(status: 503, error: "accounts_unavailable"), .unavailable)
         XCTAssertEqual(AuthProblem.from(status: 502, error: "provider_unavailable"), .network)
         XCTAssertEqual(AuthProblem.from(status: 401, error: "invalid_token"), .failed)
+        XCTAssertEqual(AuthProblem.from(status: 409, error: "email_code_required"), .emailCodeRequired)
         XCTAssertEqual(AuthProblem.from(status: 500, error: nil), .failed)
         XCTAssertNil(AuthProblem.cancelled.message)
         XCTAssertEqual(AuthProblem.wrongCode.message, "That code isn't right.")

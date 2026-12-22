@@ -330,7 +330,7 @@ checks the pictures too.
 The public download is https://oceanlive.org/nova-launcher (the file itself is
 `/downloads/nova/OceanLive-Nova.apk`). To publish a new version, bump `versionName` in
 `android/app/build.gradle.kts`, push to main, then run **Actions → Nova app release → Run workflow**.
-It runs the tests, builds the release APK signed with the official Ocean Live upload key (the same key
+It runs no tests; it builds the release APK signed with the official Ocean Live upload key (the same key
 as the phone app, so there is one key to keep safe), and uploads it to R2 with
 `site/tools/downloads.mjs` from Fisker-Ocean-Apps. The site's Worker serves it from the `nova` channel.
 

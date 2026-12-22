@@ -13729,6 +13729,34 @@
         }
       }
     },
+    "Google can't confirm that this address is yours. Sign in with an email code instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google kann nicht bestätigen, dass diese Adresse dir gehört. Melde dich stattdessen mit einem E-Mail-Code an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google no puede confirmar que esta dirección sea tuya. Inicia sesión con un código por correo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google ne peut pas confirmer que cette adresse est la vôtre. Connectez-vous plutôt avec un code reçu par e-mail."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google kan niet bevestigen dat dit adres van jou is. Log in met een e-mailcode."
+          }
+        }
+      }
+    },
     "Time": {
       "localizations": {
         "de": {
