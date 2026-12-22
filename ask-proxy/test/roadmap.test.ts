@@ -42,7 +42,7 @@ const b64url = (bytes: Uint8Array | string) => {
 async function idToken(email: string) {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", kid: "k", typ: "JWT" }));
-  const body = b64url(JSON.stringify({ iss: "https://accounts.google.com", aud: CLIENT_ID, sub: `g-${email}`, email, email_verified: true, iat: now, exp: now + 3600 }));
+  const body = b64url(JSON.stringify({ iss: "https://accounts.google.com", aud: CLIENT_ID, sub: `g-${email}`, email, email_verified: true, hd: email.split("@")[1], iat: now, exp: now + 3600 }));
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", keys.privateKey, new TextEncoder().encode(`${header}.${body}`));
   return `${header}.${body}.${b64url(new Uint8Array(sig))}`;
 }
@@ -240,7 +240,8 @@ describe("voting on account.oceanlive.org", () => {
     const call = server();
     const item = await newItem(call, await adminCookie(call));
     const a = await account();
-    await env.ASK_KV.put(`rvote:${a.id}:${new Date().toISOString().slice(0, 10)}`, String(VOTE_DAILY_LIMIT - 1));
+    await env.LOG_DB!.prepare("INSERT INTO copilot_counters (key, n, expires) VALUES (?, ?, ?)")
+      .bind(`v:a:${a.id}:${new Date().toISOString().slice(0, 10)}`, VOTE_DAILY_LIMIT - 1, new Date(Date.now() + 86_400_000).toISOString()).run();
     expect((await vote(call, a.cookie, item.id)).status).toBe(200);
     expect((await vote(call, a.cookie, item.id, "unvote")).status).toBe(429);
   });

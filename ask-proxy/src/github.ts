@@ -140,6 +140,8 @@ export interface GithubContext {
   calls: number;
   /** Requests made to GitHub for this question. */
   requests: number;
+  /** When the current lookup must be over (Date.now() time), see runGithub. */
+  until?: number;
   sources: SourceRef[];
 }
 
@@ -239,6 +241,8 @@ async function request(ctx: GithubContext, url: string): Promise<Response> {
   if (!ORIGINS.has(u.origin) || u.username || u.password) throw new GithubError("That address can't be read.");
   if ((await ctx.kv.get(LIMITED_KEY).catch(() => null)) !== null) throw new GithubError("GitHub's rate limit was reached. Try again in a minute.");
   if (ctx.requests >= MAX_GITHUB_REQUESTS) throw new GithubError("No more GitHub requests can be made for this question. Answer with what you have.");
+  const left = Math.min(TIMEOUT_MS, (ctx.until ?? Infinity) - Date.now());
+  if (left <= 0) throw new GithubError("There is no time left to read GitHub. Answer with what you have.");
   ctx.requests++;
   const headers: Record<string, string> = { "User-Agent": USER_AGENT };
   if (u.origin === API) {
@@ -246,7 +250,7 @@ async function request(ctx: GithubContext, url: string): Promise<Response> {
     headers["X-GitHub-Api-Version"] = "2022-11-28";
     if (ctx.token) headers.Authorization = `Bearer ${ctx.token}`;
   }
-  const init: RequestInit = { method: "GET", headers, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) };
+  const init: RequestInit = { method: "GET", headers, redirect: "manual", signal: AbortSignal.timeout(left) };
   let res: Response;
   try {
     res = ctx.fetch ? await ctx.fetch(u.toString(), init) : await fetch(u.toString(), init);
@@ -532,9 +536,10 @@ async function releases(ctx: GithubContext, repo: string) {
   return { repo, releases: list, ...(list.length ? {} : { note: "No releases yet." }) };
 }
 
-/** Runs one ocean_live_github call. Never throws. */
-export async function runGithub(ctx: GithubContext, input: unknown): Promise<ToolOutcome> {
+/** Runs one ocean_live_github call, its requests together within `ms` milliseconds. Never throws. */
+export async function runGithub(ctx: GithubContext, input: unknown, ms = Infinity): Promise<ToolOutcome> {
   const err = (content: string): ToolOutcome => ({ content, isError: true });
+  ctx.until = Date.now() + ms;
   ctx.calls++;
   if (ctx.calls > MAX_GITHUB_CALLS) return err(`At most ${MAX_GITHUB_CALLS} GitHub lookups can be made for one question.`);
   const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;

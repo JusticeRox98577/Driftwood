@@ -240,7 +240,7 @@ describe("POST /ask/report", () => {
     expect(await count("reports WHERE question_id = ?", q)).toBe(1);
     expect(await db().prepare("SELECT reason FROM reports WHERE question_id = ?").bind(q).first()).toEqual({ reason: "wrong" });
     // Repeats don't count toward the daily limit.
-    expect(await env.ASK_KV.get(`rep:a:${a.id}:${new Date().toISOString().slice(0, 10)}`)).toBe("1");
+    expect(await db().prepare("SELECT n FROM copilot_counters WHERE key = ?").bind(`rep:a:${a.id}:${new Date().toISOString().slice(0, 10)}`).first("n")).toBe(1);
   });
 
   it("allows REPORT_DAILY_LIMIT new reports a day per reporter", async () => {
@@ -317,7 +317,7 @@ describe("review sign-in", () => {
     const s = server({ REVIEW_EMAIL: email.toUpperCase(), REVIEW_CODE: CODE });
     const start = await s.call(`${API}/auth/email/start`, post({ email: ` ${email} ` }, { "CF-Connecting-IP": ip() }));
     expect(start.status).toBe(200);
-    expect(await start.json()).toEqual({ ok: true });
+    expect(await start.json()).toEqual({ ok: true, request: expect.any(String) });
     expect(s.resend).not.toHaveBeenCalled();
     const res = await s.call(`${API}/auth/email/verify`, post({ email, code: CODE, device: "test-device-0001" }));
     expect(res.status).toBe(200);
@@ -355,44 +355,53 @@ describe("review sign-in", () => {
     if (s.codes.get(other) !== CODE) expect((await s.call(`${API}/auth/email/verify`, post({ email: other, code: CODE }))).status).toBe(401);
   });
 
-  it("refuses a wrong code and stops after 5 tries", async () => {
+  const guess = (s: ReturnType<typeof server>, email: string, code: string, network: string, request?: string) =>
+    s.call(`${API}/auth/email/verify`, post({ email, code, request }, { "CF-Connecting-IP": network }));
+
+  it("refuses a wrong code and stops a network after 5 tries in a day, over new requests too", async () => {
     const email = reviewAddress();
     const s = server({ REVIEW_EMAIL: email, REVIEW_CODE: CODE });
-    await s.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": ip() }));
+    const net = ip();
+    await s.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": net }));
     for (let i = 0; i < 5; i++) {
-      const res = await s.call(`${API}/auth/email/verify`, post({ email, code: "135790" }));
+      const res = await guess(s, email, "135790", net);
       expect(res.status).toBe(401);
       expect(await res.json()).toEqual({ error: "wrong_code" });
     }
-    const res = await s.call(`${API}/auth/email/verify`, post({ email, code: CODE }));
+    const res = await guess(s, email, CODE, net);
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: "code_expired" });
-    // A new start gives new tries.
-    await s.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": ip() }));
-    expect((await s.call(`${API}/auth/email/verify`, post({ email, code: CODE }))).status).toBe(200);
+    // The review code is the same after a new start, so that network's guesses still count.
+    const start = (await (await s.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": net }))).json()) as { request: string };
+    expect(await (await guess(s, email, CODE, net, start.request)).json()).toEqual({ error: "code_expired" });
+    // The reviewers, elsewhere, aren't shut out by it.
+    expect((await guess(s, email, CODE, ip())).status).toBe(200);
   });
 
-  it("stops taking the review code after 20 wrong guesses in a day over all requests, until the next day or REVIEW_CODE changes", async () => {
+  it("stops taking the review code after 20 wrong guesses in a day over all networks, until the next day or REVIEW_CODE changes", async () => {
     const email = reviewAddress();
     const s = server({ REVIEW_EMAIL: email, REVIEW_CODE: CODE });
     for (let start = 0; start < 4; start++) {
-      expect((await s.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": ip() }))).status).toBe(200);
-      for (let i = 0; i < 5; i++) expect((await s.call(`${API}/auth/email/verify`, post({ email, code: "135790" }))).status).toBe(401);
+      const net = ip();
+      expect((await s.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": net }))).status).toBe(200);
+      for (let i = 0; i < 5; i++) expect(await (await guess(s, email, "135790", net)).json()).toEqual({ error: "wrong_code" });
     }
-    // A fresh request resets the per-code tries, but the review code no longer works.
-    expect((await s.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": ip() }))).status).toBe(200);
-    const res = await s.call(`${API}/auth/email/verify`, post({ email, code: CODE }));
+    // A fresh request on another network has its own tries, but the review code no longer works.
+    const net = ip();
+    expect((await s.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": net }))).status).toBe(200);
+    const res = await guess(s, email, CODE, net);
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: "code_expired" });
-    // The lock is for the day only: it is kept for two days at most, never for months.
+    // The lock is for the day only.
     const day = new Date().toISOString().slice(0, 10);
-    expect(await env.ASK_KV.get(`rvf:${await sha256Hex(`${env.IP_SALT ?? ""}|${email}|${CODE}`)}:${day}`)).toBe("20");
-    // A new REVIEW_CODE works again (the hourly request limit is cleared here to get past it).
-    const hash = await sha256Hex(email);
-    await env.ASK_KV.delete(`ec:${hash}`);
+    const lock = await db().prepare("SELECT n, expires FROM copilot_counters WHERE key = ?")
+      .bind(`e:rv:${(await sha256Hex(`${env.IP_SALT ?? ""}|${email}|${CODE}`)).slice(0, 24)}:${day}`).first<{ n: number; expires: string }>();
+    expect(lock!.n).toBe(20);
+    expect(Date.parse(lock!.expires)).toBeLessThanOrEqual(Date.parse(day) + 86_400_000);
+    // A new REVIEW_CODE works again.
     const s2 = server({ REVIEW_EMAIL: email, REVIEW_CODE: "975310" });
     expect((await s2.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": ip() }))).status).toBe(200);
-    expect((await s2.call(`${API}/auth/email/verify`, post({ email, code: "975310" }))).status).toBe(200);
+    expect((await guess(s2, email, "975310", ip())).status).toBe(200);
   });
 
   it("doesn't count wrong guesses for other addresses toward the review lock", async () => {
@@ -400,19 +409,21 @@ describe("review sign-in", () => {
     const s = server({ REVIEW_EMAIL: email, REVIEW_CODE: CODE });
     const other = `owner-${uniq()}@example.org`;
     for (let start = 0; start < 5; start++) {
-      await s.call(`${API}/auth/email/start`, post({ email: other }, { "CF-Connecting-IP": ip() }));
-      for (let i = 0; i < 5; i++) await s.call(`${API}/auth/email/verify`, post({ email: other, code: "000000" }));
+      const net = ip();
+      await s.call(`${API}/auth/email/start`, post({ email: other }, { "CF-Connecting-IP": net }));
+      for (let i = 0; i < 5; i++) await guess(s, other, "000000", net);
     }
     await s.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": ip() }));
-    expect((await s.call(`${API}/auth/email/verify`, post({ email, code: CODE }))).status).toBe(200);
+    expect((await guess(s, email, CODE, ip())).status).toBe(200);
   });
 
-  it("keeps the code request limits", async () => {
+  it("limits code requests per network, never per address (a stranger could use that up)", async () => {
     const email = reviewAddress();
     const s = server({ REVIEW_EMAIL: email, REVIEW_CODE: CODE });
-    for (let i = 0; i < 5; i++) expect((await s.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": ip() }))).status).toBe(200);
-    const res = await s.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": ip() }));
-    expect(res.status).toBe(429);
+    const net = ip();
+    for (let i = 0; i < 20; i++) expect((await s.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": net }))).status).toBe(200);
+    expect((await s.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": net }))).status).toBe(429);
+    expect((await s.call(`${API}/auth/email/start`, post({ email }, { "CF-Connecting-IP": ip() }))).status).toBe(200);
   });
 
   it("the review account can't claim rewards or pay from a balance", async () => {

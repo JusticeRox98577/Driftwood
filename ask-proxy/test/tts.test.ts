@@ -346,6 +346,76 @@ describe("POST /copilot/tts", () => {
     expect(m.run).toHaveBeenCalledTimes(1);
   });
 
+  it("per-account daily characters (COPILOT_TTS_DAILY_CHARS); a refused request counts nowhere", async () => {
+    const a = await account();
+    const m = ai();
+    const clock = ownMonth();
+    const call = server({
+      AI: m.binding,
+      ASK_NOW: clock,
+      COPILOT_TTS_DAILY_CHARS: "20",
+    });
+    const day = new Date(clock()).toISOString().slice(0, 10);
+    const net = ip();
+    const counters = async () =>
+      (
+        await db()
+          .prepare(
+            "SELECT key, n FROM copilot_counters WHERE key IN (?, ?, ?, ?) ORDER BY key",
+          )
+          .bind(
+            `t:a:${a.id}:${day}`,
+            `tc:a:${a.id}:${day}`,
+            `t:ch:${day.slice(0, 7)}`,
+            `t:ip:${(await sha256Hex(`${env.IP_SALT ?? ""}|${net}`)).slice(0, 24)}:${day}`,
+          )
+          .all<{ key: string; n: number }>()
+      ).results.map((r) => r.n);
+    const text = () => `ab${uniq()}`.slice(0, 12).padEnd(12, "z");
+    expect((await say(call, a.auth, { text: text() }, net)).status).toBe(200);
+    const before = await counters();
+    expect(before).toEqual([1, 12, 1, 12]);
+    const over = await say(call, a.auth, { text: text() }, net);
+    expect(over.status).toBe(429);
+    expect(await over.json()).toEqual({
+      error: "rate_limited",
+      reason: "daily_limit",
+    });
+    expect(await counters()).toEqual(before);
+    // Everyone else still has a voice.
+    const b = await account();
+    expect((await say(call, b.auth, { text: text() }, net)).status).toBe(200);
+  });
+
+  it("the timeout covers audio that starts and then stops coming, and stops reading it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const a = await account();
+      const cancelled = vi.fn();
+      const m = ai(
+        () =>
+          new ReadableStream({
+            start: (c) => c.enqueue(MP3),
+            cancel: cancelled,
+          }),
+      );
+      const pending = say(server({ AI: m.binding }), a.auth, {
+        text: `Stuck ${uniq()}`,
+      });
+      await vi.waitFor(() => expect(m.run).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(TTS_TIMEOUT_MS + 10);
+      const res = await pending;
+      expect(res.status).toBe(502);
+      expect(await res.json()).toEqual({
+        error: "tts_unavailable",
+        reason: "timeout",
+      });
+      expect(cancelled).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a failed call gives its characters back; an empty reply is 502 and stays counted", async () => {
     const a = await account();
     const clock = ownMonth();

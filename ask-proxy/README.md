@@ -42,7 +42,8 @@ which Claude answers with what it has.
 For research into what owners ask and how good the answers are, each answered question is logged
 with its answer, the readings sent with it and the install ID (and the account, once signed in).
 Entries are deleted automatically after 90 days. IP addresses are never logged; the daily counters
-only keep salted hashes of them. [PRIVACY.md](../PRIVACY.md) has the details.
+(in D1, table `copilot_counters`, because KV can't count requests that come at the same moment) only
+keep salted hashes of them, and are deleted once the day is over. [PRIVACY.md](../PRIVACY.md) has the details.
 
 Owners can also share what they know in the chat: what a fault code meant, a fix that worked, a
 fact about the car, or feedback about the app. Claude passes it on for review; nothing is used in
@@ -56,8 +57,16 @@ providers' published keys (signature, issuer, audience, expiry, and the nonce wh
 one), and email codes expire after a few minutes and allow only a few tries. It then issues its own
 random session token. Only a SHA-256 hash of each token is stored.
 
-The apps keep the token and send it as `Authorization: Bearer <token>`. An email that Google or
-Apple says is verified links to an existing account with the same address.
+The apps keep the token and send it as `Authorization: Bearer <token>`. An email that Apple says is
+verified links to an existing account with the same address, and so does a Google one when Google
+itself proves it (a Gmail address, or one of the person's own Google Workspace). Anyone else whose
+address already has an account gets `409 email_code_required` and signs in with an email code.
+
+`POST /auth/email/start` answers with a random `request` ID. A client that sends it back with the
+code (`POST /auth/email/verify`, `{"email", "code", "request"}`) has its own five tries, which other
+people's wrong guesses can't use up; without it (older apps) tries are counted per network.
+`SIGNIN_EMAILS_DAILY` caps the emails a day. `POST /auth/signout-all` ends every session of the
+account.
 
 Deleting an account removes the account, its sign-in methods, every session (so all devices are
 signed out), its logged questions and their reports, its balance, ledger and badges, what it shared in the chat that
@@ -135,8 +144,8 @@ sends the recording; the text comes back and goes to `POST /copilot` as the ques
   an admin limit of 0 blocks it, `COPILOT` must be on too), plus its own limits counted in D1
   (`copilot_counters`): `COPILOT_STT_DAILY` requests per account per day (100),
   `COPILOT_STT_IP_DAILY` per network per day (400) and `COPILOT_STT_MONTHLY_MINUTES` of audio per
-  month across accounts (600, a hard cap). A refused request, or one whose model call failed outright,
-  gives its seconds back; after a timeout or a malformed reply they stay counted (the model ran and is billed).
+  month across accounts (600, a hard cap). A refused request counts nowhere, and one whose model call
+  failed outright gives its seconds back; after a timeout or a malformed reply they stay counted (the model ran and is billed).
 * **Privacy:** the audio and the text are never stored or logged. Each request writes one log line
   (Workers Logs) with the account ID, the audio's length, the server's time and the status.
 * **Off by default:** `COPILOT_STT = "false"` in `wrangler.toml`. Set it to `"true"` and deploy to
@@ -167,9 +176,10 @@ or when the server says no, Nova speaks with its offline voice instead.
 * **Who and how much:** the copilot's rules (signed-in accounts, `COPILOT_ACCOUNTS`, an admin limit
   of 0 blocks it, `COPILOT` must be on too), plus its own limits in D1 (`copilot_counters`):
   `COPILOT_TTS_DAILY` requests per account per day (500, cache hits included),
-  `COPILOT_TTS_IP_DAILY` per network per day (2000) and `COPILOT_TTS_MONTHLY_CHARS` characters sent
-  to the model per month across accounts (300000, a hard cap; cache hits don't count). A refused
-  request or a failed call gives its characters back; after a timeout they stay counted.
+  `COPILOT_TTS_IP_DAILY` per network per day (2000), and characters sent to the model (cache hits
+  don't count): `COPILOT_TTS_DAILY_CHARS` per account per day (10000) and `COPILOT_TTS_MONTHLY_CHARS`
+  per month across accounts (300000, a hard cap). A request refused for a daily limit counts nowhere,
+  and a failed call gives its characters back; after a timeout they stay counted.
 * **Privacy:** the text is never stored or logged; only the audio of short replies sits in the
   cache, under a hash.
   Each request writes one log line with the account ID, the text's length, cache hit or miss, the

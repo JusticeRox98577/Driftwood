@@ -1,6 +1,10 @@
 // Ocean Live Status: reads /api/status (same origin) and draws it. Updates every minute while the tab is open.
 
 const REFRESH_MS = 60_000;
+/** A try that takes longer counts as failed. */
+const TIMEOUT_MS = 15_000;
+/** Results older than this say nothing about now (the checks run every 5 minutes). */
+const OLD_MS = 15 * 60_000;
 const overall = document.getElementById("overall");
 const title = document.getElementById("overall-title");
 const checked = document.getElementById("checked");
@@ -16,6 +20,7 @@ const OVERALL_TEXT = {
 };
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const dateTimeFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const dayFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 
 function pct(share) {
@@ -29,7 +34,9 @@ function minutesAgo(ms) {
   if (m < 1) return "just now";
   if (m === 1) return "1 minute ago";
   if (m < 120) return `${m} minutes ago`;
-  return `at ${timeFmt.format(ms)}`;
+  // The time alone only says enough for today.
+  const today = new Date(ms).toDateString() === new Date().toDateString();
+  return today ? `at ${timeFmt.format(ms)}` : `on ${dateTimeFmt.format(ms)}`;
 }
 
 function bars(el, buckets, label) {
@@ -76,20 +83,35 @@ function draw(data) {
   list.replaceChildren(...data.services.map(drawService));
 }
 
+/** The last answer and when it came, for when a later one doesn't. */
+let last = null;
+let lastAt = 0;
+
+/** No new results: the ones on the page stay, but once they are old they no longer say that everything works. */
+function drawFailure() {
+  const old = !last || Date.now() - lastAt > OLD_MS;
+  if (old && last) draw({ ...last, overall: "unknown", stale: false, services: last.services.map((s) => ({ ...s, state: "unknown" })) });
+  if (old) {
+    overall.dataset.state = "unknown";
+    title.textContent = OVERALL_TEXT.unknown;
+  }
+  const from = last && last.checkedAt !== null ? ` These are from the check ${minutesAgo(last.checkedAt)}.` : "";
+  checked.textContent = `Could not load the latest results.${from} Trying again in a minute.`;
+}
+
 let timer = 0;
 
 async function refresh() {
   clearTimeout(timer);
   try {
-    const res = await fetch("/api/status", { headers: { Accept: "application/json" }, cache: "no-store" });
+    const res = await fetch("/api/status", { headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    draw(await res.json());
+    const data = await res.json();
+    draw(data);
+    last = data;
+    lastAt = Date.now();
   } catch {
-    if (overall.dataset.state === "loading") {
-      overall.dataset.state = "unknown";
-      title.textContent = OVERALL_TEXT.unknown;
-    }
-    checked.textContent = "Could not load the latest results. Trying again in a minute.";
+    drawFailure();
   }
   if (!document.hidden) timer = setTimeout(refresh, REFRESH_MS);
 }

@@ -292,6 +292,12 @@ describe("POST /copilot/stt", () => {
     expect(await res.json()).toEqual({ error: "rate_limited", reason: "network" });
     // The refused request never reached the model.
     expect(m.run).toHaveBeenCalledTimes(1);
+    // And it counts nowhere: neither for its account nor for the network.
+    const rows = await db()
+      .prepare("SELECT key, n FROM copilot_counters WHERE key LIKE ? OR key LIKE ? ORDER BY key")
+      .bind(`s:a:${b.id}:%`, `s:ip:${(await sha256Hex(`${env.IP_SALT ?? ""}|${net}`)).slice(0, 24)}:%`)
+      .all<{ key: string; n: number }>();
+    expect(rows.results.map((r) => r.n)).toEqual([0, 1]);
   });
 
   it("monthly audio cap (COPILOT_STT_MONTHLY_MINUTES), counted in seconds", async () => {

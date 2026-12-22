@@ -1,5 +1,6 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { placesAccount } from "../src/auth";
 import worker, { Places, type Env } from "../src/index";
 import { MAX_MICROS_PER_SEARCH, parsePlaces, placesMessage, resetPlacesState, RESERVE_MICROS, resultUrls, searchTool, UNVERIFIED_MAX, validatePlaces } from "../src/places";
 
@@ -309,7 +310,14 @@ describe("POST /places/resolve", () => {
     expect((await send(call, a.auth, BODY, net)).status).toBe(429);
     expect((await send(call, a.auth, BODY, net)).status).toBe(429);
     expect(await counter(netKey)).toBe(0);
-    expect(await counter(`p:a:${a.id}:${new Date().toISOString().slice(0, 10)}`)).toBe(2);
+    const mine = `p:a:${await placesAccount(env, a.id)}:${new Date().toISOString().slice(0, 10)}`;
+    expect(await counter(mine)).toBe(2);
+    // The cost counts toward the account's own daily limit too (PLACES_DAILY_CENTS).
+    expect(await counter(`${mine}:micros`)).toBe(64_000);
+    // Places counters never hold the account ID, and are gone once the day is over.
+    expect(await db().prepare("SELECT COUNT(*) AS n FROM copilot_counters WHERE key LIKE 'p:%' AND key LIKE ?").bind(`%${a.id}%`).first("n")).toBe(0);
+    const tomorrow = new Date(Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`) + 86_400_000).toISOString();
+    expect(await db().prepare("SELECT expires FROM copilot_counters WHERE key = ?").bind(mine).first("expires")).toBe(tomorrow);
 
     const call2 = server({ ANTHROPIC_FETCH: c.fetch, PLACES_IP_DAILY: "1" });
     expect((await send(call2, (await account()).auth, BODY, net)).status).toBe(200);
@@ -329,6 +337,19 @@ describe("POST /places/resolve", () => {
     expect(await counter(`p:m:${month()}`)).toBe(before);
   });
 
+  it("stops an account at PLACES_DAILY_CENTS, without holding the others back", async () => {
+    const a = await account();
+    const c = claude(final([cand()]));
+    // One search costs 3.2 cents here.
+    const call = server({ ANTHROPIC_FETCH: c.fetch, PLACES_DAILY_CENTS: "5" });
+    expect((await send(call, a.auth)).status).toBe(200);
+    expect((await send(call, a.auth)).status).toBe(200);
+    const over = await send(call, a.auth);
+    expect(over.status).toBe(429);
+    expect(await over.json()).toEqual({ error: "rate_limited", reason: "daily_limit" });
+    expect((await send(call, (await account()).auth)).status).toBe(200);
+  });
+
   it("rejects bad bodies before calling Claude", async () => {
     const a = await account();
     const c = claude(final([cand()]));
@@ -345,7 +366,9 @@ describe("POST /places/resolve", () => {
     await send(server({ ANTHROPIC_FETCH: claude(final([cand()])).fetch }), a.auth, { ...BODY, query: "secret clinic name" });
     const lines = spy.mock.calls.map((c) => c.join(" "));
     spy.mockRestore();
-    expect(lines.some((l) => l.includes('"event":"places"') && l.includes(a.id))).toBe(true);
+    // The account only as its hash (the same one its counters use).
+    expect(lines.some((l) => l.includes('"event":"places"'))).toBe(true);
+    expect(lines.some((l) => l.includes(a.id))).toBe(false);
     expect(lines.some((l) => l.includes("secret clinic"))).toBe(false);
   });
 });

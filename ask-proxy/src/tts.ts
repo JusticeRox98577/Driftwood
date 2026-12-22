@@ -26,15 +26,17 @@
  * daily requests, not the month's characters.
  *
  * Limits, counted atomically in D1 (copilot_counters, as stt.ts): COPILOT_TTS_DAILY requests per account per UTC day
- * (t:a:<account>:<day>), COPILOT_TTS_IP_DAILY per network per day (t:ip:<hash>:<day>), and COPILOT_TTS_MONTHLY_CHARS
- * characters sent to the model per calendar month across accounts (t:ch:<month>, a hard cap). The characters are
- * reserved before the call and given back if the request is refused or the call fails outright; after a timeout or
- * an empty reply they stay counted (the model ran and is billed).
+ * (t:a:<account>:<day>), COPILOT_TTS_IP_DAILY per network per day (t:ip:<hash>:<day>), COPILOT_TTS_DAILY_CHARS
+ * characters sent to the model per account per day (tc:a:<account>:<day>) and COPILOT_TTS_MONTHLY_CHARS per calendar
+ * month across accounts (t:ch:<month>, a hard cap). The characters are reserved before the call and given back if the
+ * request is refused or the call fails outright; after a timeout or an empty reply they stay counted (the model ran
+ * and is billed). A request refused for a daily limit counts nowhere.
  *
  * Privacy: the text is never stored in D1 or logged; only the audio of short replies sits in the cache, under a hash.
  * One log line per request: the account ID, the text's length, cache hit, miss or off, the model's time and the status.
  */
 import { bearer, clientNetwork, sessionAccount, sha256Hex } from "./auth";
+import { COUNTER_SQL, countAll, settleCounters } from "./counters";
 import { intVar, type Env } from "./index";
 
 export interface TtsEnv {
@@ -44,6 +46,8 @@ export interface TtsEnv {
   COPILOT_TTS_DAILY?: string;
   /** Speech requests per network (IP) per UTC day, across accounts. Default 2000. */
   COPILOT_TTS_IP_DAILY?: string;
+  /** Characters sent to the model per account per UTC day (cache hits don't count). Default 10000. */
+  COPILOT_TTS_DAILY_CHARS?: string;
   /** Characters sent to the model per calendar month (UTC), across accounts. Then 503 until next month. Default 300000. */
   COPILOT_TTS_MONTHLY_CHARS?: string;
 }
@@ -77,11 +81,13 @@ export const TTS_MAX_AUDIO = 4 * 1024 * 1024;
 const DEFAULT_DAILY = 500;
 const DEFAULT_IP_DAILY = 2000;
 const DEFAULT_MONTHLY_CHARS = 300_000;
+/** A thirtieth of the month's characters: one account can't use up everyone's voice in a day. */
+const DEFAULT_DAILY_CHARS = 10_000;
 
 const TIMEOUT = new Error("timeout");
 
 /** Account counter key prefix (deleted with the account, see auth.ts). */
-export const ttsCounterKeys = (account: string) => [`t:a:${account}:`];
+export const ttsCounterKeys = (account: string) => [`t:a:${account}:`, `tc:a:${account}:`];
 
 /** The text as it is spoken and hashed: control characters and runs of spaces become one space, trimmed. */
 export function cleanTtsText(text: string): string {
@@ -137,11 +143,15 @@ function audio(
   });
 }
 
-/** Reads a stream into bytes; null past TTS_MAX_AUDIO. */
+/** Reads a stream into bytes; null past TTS_MAX_AUDIO. `signal` stops it. */
 async function readAll(
   stream: ReadableStream<Uint8Array>,
+  signal?: AbortSignal,
 ): Promise<Uint8Array | null> {
   const reader = stream.getReader();
+  const stop = () => void reader.cancel().catch(() => undefined);
+  if (signal?.aborted) stop();
+  signal?.addEventListener("abort", stop, { once: true });
   const parts: Uint8Array[] = [];
   let total = 0;
   for (;;) {
@@ -164,13 +174,17 @@ async function readAll(
 }
 
 /** The model's answer as bytes: a stream (Aura's binding), bytes, a Response, or {audio: base64} (older TTS models). */
-export async function ttsBytes(out: unknown): Promise<Uint8Array | null> {
+export async function ttsBytes(
+  out: unknown,
+  signal?: AbortSignal,
+): Promise<Uint8Array | null> {
   if (!out) return null;
   if (out instanceof Uint8Array) return out;
   if (out instanceof ArrayBuffer) return new Uint8Array(out);
   if (out instanceof ReadableStream)
-    return readAll(out as ReadableStream<Uint8Array>);
-  if (out instanceof Response) return out.body ? readAll(out.body) : null;
+    return readAll(out as ReadableStream<Uint8Array>, signal);
+  if (out instanceof Response)
+    return out.body ? readAll(out.body, signal) : null;
   const b64 = (out as { audio?: unknown }).audio;
   if (typeof b64 === "string") {
     try {
@@ -184,9 +198,6 @@ export async function ttsBytes(out: unknown): Promise<Uint8Array | null> {
   }
   return null;
 }
-
-const COUNTER_SQL =
-  "INSERT INTO copilot_counters (key, n, expires) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET n = n + excluded.n RETURNING n";
 
 /** The only log line: account, text length, cache, server time, status. Never the text, IP or voice. */
 function logLine(
@@ -272,7 +283,7 @@ export async function handleTts(
   const now = clock();
   const day = new Date(now).toISOString().slice(0, 10);
   const dayEnds = new Date(
-    Date.parse(`${day}T00:00:00Z`) + 2 * 86_400_000,
+    Date.parse(`${day}T00:00:00Z`) + 86_400_000,
   ).toISOString();
   const monthEnds = new Date(
     Date.parse(`${day}T00:00:00Z`) + 40 * 86_400_000,
@@ -290,10 +301,18 @@ export async function handleTts(
   }
   const value = (r: D1Result<{ n: number }> | undefined) =>
     r?.results?.[0]?.n ?? 0;
+  // Refused: counts nowhere, so an account over its limit doesn't use up its network's requests.
+  const refuse = async (reason: string) => {
+    await settleCounters(db, [
+      { key: `t:a:${account.id}:${day}`, n: -1, expires: dayEnds },
+      { key: ipKey, n: -1, expires: dayEnds },
+    ]);
+    return done(limited(reason));
+  };
   if (value(counted[0]) > intVar(env.COPILOT_TTS_DAILY, DEFAULT_DAILY))
-    return done(limited("daily_limit"));
+    return refuse("daily_limit");
   if (value(counted[1]) > intVar(env.COPILOT_TTS_IP_DAILY, DEFAULT_IP_DAILY))
-    return done(limited("network"));
+    return refuse("network");
 
   // The cache: the same voice and text, made before (short replies only, see the file comment).
   const key = await ttsCacheKey(new URL(request.url).origin, voice, text);
@@ -311,75 +330,92 @@ export async function handleTts(
   }
   cache = cacheable ? "miss" : "off";
 
-  // The month's characters: reserved now, given back on a refusal or a failed call. A hard cap.
-  let month: D1Result<{ n: number }>;
+  // The month's and the account's characters: reserved now, given back on a refusal or a failed call. Hard caps.
+  const reserved = [
+    { key: monthKey, n: text.length, expires: monthEnds },
+    { key: `tc:a:${account.id}:${day}`, n: text.length, expires: dayEnds },
+  ];
+  let monthChars: number;
+  let dayChars: number;
   try {
-    month = await db
-      .prepare(COUNTER_SQL)
-      .bind(monthKey, text.length, monthEnds)
-      .all<{ n: number }>();
+    [monthChars, dayChars] = await countAll(db, reserved);
   } catch {
     return done(json({ error: "tts_unavailable", reason: "counters" }, 503));
   }
-  const unreserve = async () => {
-    try {
-      await db
-        .prepare(COUNTER_SQL)
-        .bind(monthKey, -text.length, monthEnds)
-        .run();
-    } catch {
-      // Best effort: a failed write never fails the request.
-    }
-  };
+  const unreserve = () =>
+    settleCounters(
+      db,
+      reserved.map((c) => ({ ...c, n: -c.n })),
+    );
   if (
-    value(month) > intVar(env.COPILOT_TTS_MONTHLY_CHARS, DEFAULT_MONTHLY_CHARS)
+    monthChars > intVar(env.COPILOT_TTS_MONTHLY_CHARS, DEFAULT_MONTHLY_CHARS)
   ) {
     await unreserve();
     return done(json({ error: "tts_unavailable", reason: "budget" }, 503));
+  }
+  if (dayChars > intVar(env.COPILOT_TTS_DAILY_CHARS, DEFAULT_DAILY_CHARS)) {
+    await unreserve();
+    return refuse("daily_limit");
   }
 
   // The model: text in, MP3 out.
   const ai = env.AI as unknown as {
     run(model: string, input: Record<string, unknown>): Promise<unknown>;
   };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const run = ai.run(TTS_MODEL, { text, speaker: voice, encoding: "mp3" });
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(TIMEOUT), TTS_TIMEOUT_MS);
-    });
-    const bytes = await ttsBytes(await Promise.race([run, timeout]));
-    const ms = elapsed();
-    // Nothing usable came back: the model ran (and is billed), so the characters stay counted.
-    if (!bytes || bytes.byteLength === 0)
+  // In ctx.waitUntil as well as for the response: when the car hangs up, the characters are still settled and the clip
+  // is still cached.
+  const work = (async (): Promise<Response> => {
+    const stop = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // The timeout covers reading the audio too: the model can answer at once and then send nothing.
+      const run = ai
+        .run(TTS_MODEL, { text, speaker: voice, encoding: "mp3" })
+        .then((out) => ttsBytes(out, stop.signal));
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(TIMEOUT);
+          stop.abort();
+        }, TTS_TIMEOUT_MS);
+      });
+      const bytes = await Promise.race([run, timeout]);
+      const ms = elapsed();
+      // Nothing usable came back: the model ran (and is billed), so the characters stay counted.
+      if (!bytes || bytes.byteLength === 0)
+        return done(
+          json({ error: "tts_unavailable", reason: "upstream" }, 502),
+          ms,
+        );
+      if (store) {
+        const kept = new Response(bytes.slice(), {
+          headers: {
+            "content-type": "audio/mpeg",
+            "cache-control": `public, max-age=${TTS_CACHE_SECONDS}`,
+          },
+        });
+        ctx.waitUntil(store.put(key, kept).catch(() => undefined));
+      }
+      return done(audio(bytes, "miss"), ms);
+    } catch (e) {
+      const ms = elapsed();
+      const timedOut = e === TIMEOUT;
+      // A timeout doesn't stop the model (billed): its characters stay counted. An outright failure gives them back.
+      if (!timedOut) ctx.waitUntil(unreserve());
+      // Never the error's message: it could echo the text.
       return done(
-        json({ error: "tts_unavailable", reason: "upstream" }, 502),
+        json(
+          {
+            error: "tts_unavailable",
+            reason: timedOut ? "timeout" : "upstream",
+          },
+          502,
+        ),
         ms,
       );
-    if (store) {
-      const kept = new Response(bytes.slice(), {
-        headers: {
-          "content-type": "audio/mpeg",
-          "cache-control": `public, max-age=${TTS_CACHE_SECONDS}`,
-        },
-      });
-      ctx.waitUntil(store.put(key, kept).catch(() => undefined));
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-    return done(audio(bytes, "miss"), ms);
-  } catch (e) {
-    const ms = elapsed();
-    const timedOut = e === TIMEOUT;
-    // A timeout doesn't stop the model (billed): its characters stay counted. An outright failure gives them back.
-    if (!timedOut) ctx.waitUntil(unreserve());
-    // Never the error's message: it could echo the text.
-    return done(
-      json(
-        { error: "tts_unavailable", reason: timedOut ? "timeout" : "upstream" },
-        502,
-      ),
-      ms,
-    );
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
+  })();
+  ctx.waitUntil(work.catch(() => undefined));
+  return work;
 }

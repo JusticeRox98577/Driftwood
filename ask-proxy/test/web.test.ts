@@ -17,6 +17,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 
 const API = "https://api.oceanlive.org";
 const db = () => env.LOG_DB!;
+const counter = async (key: string) => (await db().prepare("SELECT n FROM copilot_counters WHERE key = ?").bind(key).first<{ n: number }>())?.n ?? 0;
 
 let n = 0;
 const uniq = () => `${Date.now().toString(36)}${++n}`;
@@ -216,8 +217,8 @@ describe("cost", () => {
 
   it("charges a paid question for its searches and counts them toward the monthly cap", async () => {
     const a = await account(500);
-    const spendKey = `spend:${new Date().toISOString().slice(0, 7)}`;
-    const before = parseInt((await env.ASK_KV.get(spendKey)) ?? "0", 10);
+    const spendKey = `k:m:${new Date().toISOString().slice(0, 7)}`;
+    const before = await counter(spendKey);
     // 1000 in + 1000 out = $0.024, plus 3 searches = $0.03: $0.054 → 6 cents (3 without the searches).
     const c = claude({
       content: [...search("srvtoolu_1"), { type: "text", text: "No open recall found.", citations: null }],
@@ -230,8 +231,7 @@ describe("cost", () => {
     expect(body).toMatchObject({ paid: true, chargedCents: 6, balanceCents: 494 });
     const q = await db().prepare("SELECT cost_micros FROM questions WHERE id = ?").bind(Number(body.questionId)).first<{ cost_micros: number }>();
     expect(q!.cost_micros).toBe(54_000);
-    const after = parseInt((await env.ASK_KV.get(spendKey)) ?? "0", 10);
-    expect(after - before).toBeGreaterThanOrEqual(54_000);
+    expect((await counter(spendKey)) - before).toBe(54_000);
   });
 });
 
@@ -513,25 +513,19 @@ describe("a question's budget", () => {
     expect(((await res.json()) as { answer: string }).answer).toBe("B208896 is usually the 12 V battery.");
   });
 
-  it("adds each call's cost to the month's spend as soon as it is known, before the next call", async () => {
-    const spendKey = `spend:${new Date().toISOString().slice(0, 7)}`;
-    const read = async () => parseInt((await env.ASK_KV.get(spendKey)) ?? "0", 10);
-    const before = await read();
-    let seen = before;
+  it("reserves what a question may cost before Claude is asked, and settles it to the real cost after", async () => {
+    const spendKey = `k:m:${new Date().toISOString().slice(0, 7)}`;
+    const before = await counter(spendKey);
+    const seen: number[] = [];
     const c = claude(lookupCall(), text("ok"));
     const watched = (async (url: unknown, init?: RequestInit) => {
-      if (c.requests.length === 1) {
-        // The second call: the first one's cost is (or is about to be) in KV already.
-        for (let i = 0; i < 100 && seen - before < 24_000; i++) {
-          seen = await read();
-          if (seen - before < 24_000) await new Promise((r) => setTimeout(r, 10));
-        }
-      }
+      seen.push((await counter(spendKey)) - before);
       return c.fetch(url as RequestInfo, init);
     }) as unknown as typeof fetch;
     expect((await ask(server({ ANTHROPIC_FETCH: watched }))).status).toBe(200);
-    expect(seen - before).toBeGreaterThanOrEqual(24_000);
-    expect((await read()) - before).toBeGreaterThanOrEqual(48_000);
+    // The whole 20 cents (QUESTION_MAX_CENTS) while it runs, so questions at the same moment can't pass the cap together.
+    expect(seen).toEqual([200_000, 200_000]);
+    expect((await counter(spendKey)) - before).toBe(48_000);
   });
 });
 

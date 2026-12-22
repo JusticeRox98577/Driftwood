@@ -29,6 +29,7 @@
  * account ID, the audio's duration, the model's time and the status. Nothing else (no IP, device, language or text).
  */
 import { bearer, clientNetwork, sessionAccount, sha256Hex } from "./auth";
+import { COUNTER_SQL, settleCounters } from "./counters";
 import { intVar, type Env } from "./index";
 
 export interface SttEnv {
@@ -189,9 +190,6 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-const COUNTER_SQL =
-  "INSERT INTO copilot_counters (key, n, expires) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET n = n + excluded.n RETURNING n";
-
 /** Account counter key prefix (deleted with the account, see auth.ts). */
 export const sttCounterKeys = (account: string) => [`s:a:${account}:`];
 
@@ -252,7 +250,7 @@ export async function handleStt(request: Request, env: Env, ctx: ExecutionContex
   // Limits: atomic D1 counters. The month's seconds are reserved now and given back on a refusal or a failed call.
   const now = clock();
   const day = new Date(now).toISOString().slice(0, 10);
-  const dayEnds = new Date(Date.parse(`${day}T00:00:00Z`) + 2 * 86_400_000).toISOString();
+  const dayEnds = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString();
   const monthEnds = new Date(Date.parse(`${day}T00:00:00Z`) + 40 * 86_400_000).toISOString();
   const monthKey = `s:sec:${day.slice(0, 7)}`;
   const ipKey = `s:ip:${(await sha256Hex(`${env.IP_SALT ?? ""}|${clientNetwork(request)}`)).slice(0, 24)}:${day}`;
@@ -275,8 +273,13 @@ export async function handleStt(request: Request, env: Env, ctx: ExecutionContex
       // Best effort: a failed write never fails the request.
     }
   };
+  // A refused request counts nowhere, so an account over its limit doesn't use up its network's requests.
   const refuse = async (res: Response) => {
-    await unreserve();
+    await settleCounters(db, [
+      { key: `s:a:${account.id}:${day}`, n: -1, expires: dayEnds },
+      { key: ipKey, n: -1, expires: dayEnds },
+      { key: monthKey, n: -reserve, expires: monthEnds },
+    ]);
     return done(res);
   };
   // A hard cap: a request that would take the month past it is refused (and its seconds given back).

@@ -25,6 +25,9 @@
  */
 
 import { isReviewAccount, sha256Hex, webSessionAccount, WEB_ORIGIN, type AuthEnv } from "./auth";
+import { countWithin, periods } from "./counters";
+import { failure, readObject } from "./http";
+import { cachedText, dropCached } from "./public-cache";
 
 export const ROADMAP_STATUSES = ["planned", "in_progress", "done"] as const;
 export type RoadmapStatus = (typeof ROADMAP_STATUSES)[number];
@@ -58,7 +61,7 @@ export function isPublicRoadmapPath(path: string): boolean {
 }
 
 /** GET /roadmap: everyone's view. Counts only, never who voted. */
-export async function publicRoadmap(request: Request, env: AuthEnv): Promise<Response> {
+export async function publicRoadmap(request: Request, env: AuthEnv, ctx?: ExecutionContext): Promise<Response> {
   const method = request.method;
   if (method !== "GET" && method !== "HEAD") {
     const res = json({ error: "method" }, 405);
@@ -66,9 +69,10 @@ export async function publicRoadmap(request: Request, env: AuthEnv): Promise<Res
     return res;
   }
   if (!env.LOG_DB) return json({ error: "unavailable" }, 503);
+  const db = env.LOG_DB;
   let body: string;
   try {
-    body = JSON.stringify({ items: await publicItems(env.LOG_DB) });
+    body = await cachedText("roadmap", 60, ctx, async () => JSON.stringify({ items: await publicItems(db) }));
   } catch {
     return json({ error: "unavailable" }, 503);
   }
@@ -114,32 +118,31 @@ export async function accountRoadmap(request: Request, env: AuthEnv, path: strin
     if (request.method !== "POST") return json({ error: "method" }, 405);
     if (!account) return json({ error: "signin_required" }, 401);
     if (!canVote) return json({ error: "review_account" }, 403);
-    const body = (await request.json()) as Record<string, unknown>;
-    const itemId = idOf(body?.itemId);
+    const body = await readObject(request);
+    const itemId = idOf(body.itemId);
     if (itemId === null) return json({ error: "bad_request" }, 400);
     const item = await db.prepare("SELECT id, status FROM roadmap_items WHERE id = ?").bind(itemId).first<{ id: number; status: RoadmapStatus }>();
     if (!item) return json({ error: "no_item" }, 404);
     const vote = path === "/roadmap/vote";
     if (vote && item.status === "done") return json({ error: "closed" }, 409);
-    if (!(await countVote(env, account.id))) return json({ error: "rate_limited" }, 429);
+    if (!(await countVote(db, account.id))) return json({ error: "rate_limited" }, 429);
     if (vote) {
       await db.prepare("INSERT OR IGNORE INTO roadmap_votes (item_id, account_id, created) VALUES (?, ?, ?)").bind(itemId, account.id, new Date().toISOString()).run();
     } else {
       await db.prepare("DELETE FROM roadmap_votes WHERE item_id = ? AND account_id = ?").bind(itemId, account.id).run();
     }
     const n = await db.prepare("SELECT COUNT(*) AS n FROM roadmap_votes WHERE item_id = ?").bind(itemId).first<{ n: number }>();
+    await dropCached("roadmap");
     return json({ ok: true, itemId, voted: vote, votes: n?.n ?? 0 });
-  } catch {
-    return json({ error: "bad_request" }, 400);
+  } catch (e) {
+    return failure(e, "roadmap");
   }
 }
 
-async function countVote(env: AuthEnv, accountId: string): Promise<boolean> {
-  const key = `rvote:${accountId}:${new Date().toISOString().slice(0, 10)}`;
-  const used = parseInt((await env.ASK_KV.get(key)) ?? "0", 10) || 0;
-  if (used >= VOTE_DAILY_LIMIT) return false;
-  await env.ASK_KV.put(key, String(used + 1), { expirationTtl: 60 * 60 * 26 });
-  return true;
+/** Counts one vote or un-vote (deleted with the account, auth.ts). */
+function countVote(db: D1Database, accountId: string): Promise<boolean> {
+  const { day, dayEnds } = periods(Date.now());
+  return countWithin(db, [{ key: `v:a:${accountId}:${day}`, n: 1, expires: dayEnds, limit: VOTE_DAILY_LIMIT }]);
 }
 
 /** Statements for deleteAccount (auth.ts): the account's votes, and the link to its feedback (run before the feedback is deleted). */
@@ -164,19 +167,12 @@ export async function roadmapAdmin(request: Request, db: D1Database, email: stri
   if (path === "/admin/roadmap") return read ? json({ items: await adminItems(db) }) : json({ error: "method" }, 405);
   if (!ADMIN_WRITES.has(path)) return json({ error: "not_found" }, 404);
   if (request.method !== "POST") return json({ error: "method" }, 405);
-  const body = (await request.json()) as Record<string, unknown>;
-  if (!body || typeof body !== "object") return json({ error: "bad_request" }, 400);
+  const body = await readObject(request);
   if (!(await countWrite())) return json({ error: "rate_limited" }, 429);
-  switch (path) {
-    case "/admin/roadmap/save":
-      return save(db, email, body);
-    case "/admin/roadmap/order":
-      return order(db, email, body);
-    case "/admin/roadmap/delete":
-      return remove(db, email, body);
-    default:
-      return promote(db, email, body);
-  }
+  const write = path === "/admin/roadmap/save" ? save : path === "/admin/roadmap/order" ? order : path === "/admin/roadmap/delete" ? remove : promote;
+  const res = await write(db, email, body);
+  await dropCached("roadmap");
+  return res;
 }
 
 async function adminItems(db: D1Database) {
@@ -228,7 +224,17 @@ function logStatement(db: D1Database, email: string, action: string, detail: Rec
   return db.prepare("INSERT INTO admin_log (email, action, detail, account_id, created) VALUES (?, ?, ?, NULL, ?)").bind(email, action, JSON.stringify(detail), now);
 }
 
-async function insertItem(db: D1Database, email: string, f: Fields, feedbackId: number | null, now: string, extra: D1PreparedStatement[]) {
+/** Adds the item and its admin_log row (`action`, with the item's ID added to `detail`), and runs `extra`, all or nothing. */
+async function insertItem(
+  db: D1Database,
+  email: string,
+  f: Fields,
+  feedbackId: number | null,
+  now: string,
+  action: string,
+  detail: Record<string, unknown>,
+  extra: D1PreparedStatement[],
+) {
   const count = await db.prepare("SELECT COUNT(*) AS n FROM roadmap_items").first<{ n: number }>();
   if ((count?.n ?? 0) >= MAX_ITEMS) return null;
   const [ins] = await db.batch([
@@ -238,6 +244,10 @@ async function insertItem(db: D1Database, email: string, f: Fields, feedbackId: 
           "VALUES (?, ?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM roadmap_items), ?, ?, ?, ?)",
       )
       .bind(f.title, f.description, f.status, now, email, now, feedbackId),
+    // Right after the INSERT above: last_insert_rowid() is its ID.
+    db
+      .prepare("INSERT INTO admin_log (email, action, detail, account_id, created) VALUES (?, ?, json_set(?, '$.itemId', last_insert_rowid()), NULL, ?)")
+      .bind(email, action, JSON.stringify(detail), now),
     ...extra,
   ]);
   return ins.meta.last_row_id as number;
@@ -248,9 +258,8 @@ async function save(db: D1Database, email: string, body: Record<string, unknown>
   if ("error" in f) return json(f, 400);
   const now = new Date().toISOString();
   if (body.id === undefined || body.id === null) {
-    const id = await insertItem(db, email, f, null, now, []);
+    const id = await insertItem(db, email, f, null, now, "roadmap_create", { title: f.title, status: f.status }, []);
     if (id === null) return json({ error: "too_many" }, 409);
-    await logStatement(db, email, "roadmap_create", { itemId: id, title: f.title, status: f.status }, now).run();
     return json({ ok: true, item: await adminItem(db, id) });
   }
   const id = idOf(body.id);
@@ -300,11 +309,10 @@ async function promote(db: D1Database, email: string, body: Record<string, unkno
   const fb = await db.prepare("SELECT id FROM feedback WHERE id = ?").bind(feedbackId).first();
   if (!fb) return json({ error: "no_feedback" }, 404);
   const now = new Date().toISOString();
-  const id = await insertItem(db, email, f, feedbackId, now, [
+  const id = await insertItem(db, email, f, feedbackId, now, "roadmap_promote", { feedbackId, title: f.title }, [
     db.prepare("UPDATE feedback SET status = 'done', handled_by = ?, handled_at = ? WHERE id = ? AND status = 'open'").bind(email, now, feedbackId),
   ]);
   if (id === null) return json({ error: "too_many" }, 409);
-  await logStatement(db, email, "roadmap_promote", { itemId: id, feedbackId, title: f.title }, now).run();
   return json({ ok: true, item: await adminItem(db, id) });
 }
 

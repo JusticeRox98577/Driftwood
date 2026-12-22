@@ -22,7 +22,7 @@
  *   POST /auth/signout
  *   GET  /admin/me                  { email, owner }
  *   GET  /admin/accounts?email= | ?id=   { accounts: [...] } with balance, badges and the last 50 ledger rows
- *   POST /admin/balance             { accountId, deltaCents, note } -> { ok, balanceCents }
+ *   POST /admin/balance             { accountId, deltaCents, note, requestId? } -> { ok, balanceCents }
  *   POST /admin/badge               { accountId, badge: "early_supporter", grant } -> { ok, badges }
  *   GET  /admin/admins              owners only: { owners, admins }
  *   POST /admin/admins/add          owners only: { email }
@@ -48,6 +48,7 @@ import {
   EMAIL,
   GOOGLE_ISSUERS,
   GOOGLE_KEYS,
+  googleEmail,
   isReviewAccount,
   nonceMatches,
   reviewEmail,
@@ -57,6 +58,8 @@ import {
   type AuthEnv,
 } from "./auth";
 import { badgesOf, balanceOf, EARLY_SUPPORTER } from "./balance";
+import { countWithin, periods } from "./counters";
+import { failure, readObject, RequestError } from "./http";
 import { isKnowledgePath, knowledgeAdmin } from "./knowledge";
 import { isRoadmapAdminPath, roadmapAdmin } from "./roadmap";
 import { listReports, recentQuestions, resolveReport, usageSummary, type UsageEnv } from "./usage";
@@ -81,6 +84,7 @@ export const ADMIN_COOKIE = "__Host-oladmin";
 
 const SESSION_SECONDS = 12 * 3600;
 const MAX_DELTA_CENTS = 100_000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SIGNIN_PER_HOUR = 30;
 const BADGES = [EARLY_SUPPORTER];
 
@@ -172,8 +176,7 @@ export async function adminSite(request: Request, env: AdminEnv, url: URL): Prom
       case "/admin/reports/resolve": {
         if (method !== "POST") return json({ error: "method" }, 405);
         if (path.startsWith("/admin/admins/") && !owner) return ownerOnly();
-        const body = (await request.json()) as Record<string, unknown>;
-        if (!body || typeof body !== "object") return json({ error: "bad_request" }, 400);
+        const body = await readObject(request);
         if (!(await countWrite(env, admin.email))) return json({ error: "rate_limited" }, 429);
         if (path === "/admin/balance") return await adjustBalance(env, db, admin, body);
         if (path === "/admin/badge") return await setBadge(env, db, admin, body);
@@ -185,7 +188,8 @@ export async function adminSite(request: Request, env: AdminEnv, url: URL): Prom
     return notFound();
   } catch (e) {
     if (e instanceof Error && e.message === "jwks") return json({ error: "provider_unavailable" }, 502);
-    return json({ error: "bad_request" }, 400);
+    // The request was wrong (400), or the database or something else here failed (503).
+    return failure(e, path);
   }
 }
 
@@ -253,17 +257,15 @@ async function googleSignIn(request: Request, env: AdminEnv, db: D1Database): Pr
   if (!clientId) return json({ error: "method_unavailable" }, 503);
 
   // At most SIGNIN_PER_HOUR tries per network an hour.
-  const ip = clientNetwork(request);
-  const key = `asi:${await sha256Hex(`${env.IP_SALT ?? ""}|${ip}`)}`;
-  const tries = parseInt((await env.ASK_KV.get(key)) ?? "0", 10) || 0;
-  if (tries >= SIGNIN_PER_HOUR) return json({ error: "rate_limited" }, 429);
-  await env.ASK_KV.put(key, String(tries + 1), { expirationTtl: 3600 });
+  const { hour, hourEnds } = periods(Date.now());
+  const key = `e:ad:${(await sha256Hex(`${env.IP_SALT ?? ""}|${clientNetwork(request)}`)).slice(0, 24)}:${hour}`;
+  if (!(await countWithin(db, [{ key, n: 1, expires: hourEnds, limit: SIGNIN_PER_HOUR }]))) return json({ error: "rate_limited" }, 429);
 
-  const body = (await request.json()) as Record<string, unknown>;
-  const claims = await verifyJwt(String(body?.idToken ?? ""), GOOGLE_KEYS, GOOGLE_ISSUERS, [clientId], env.JWKS_FETCH);
+  const body = await readObject(request);
+  const claims = await verifyJwt(String(body.idToken ?? ""), GOOGLE_KEYS, GOOGLE_ISSUERS, [clientId], env.JWKS_FETCH);
   if (!claims || !(await nonceMatches(claims, body.nonce))) return json({ error: "invalid_token" }, 401);
-  const verified = claims.email_verified === true || claims.email_verified === "true";
-  const email = verified && typeof claims.email === "string" ? claims.email.trim().toLowerCase() : "";
+  // Only addresses Google itself proves: Gmail, or the Google Workspace of the address's domain (googleEmail).
+  const email = googleEmail(claims) ?? "";
   const role = email ? await adminRole(env, db, email) : null;
   if (!role) return json({ error: "not_admin" }, 403);
 
@@ -320,7 +322,7 @@ async function findAccounts(env: AdminEnv, db: D1Database, q: URLSearchParams) {
   } else if (/^[A-Za-z0-9-]{8,64}$/.test(id)) {
     rows = (await db.prepare("SELECT id, email, name, created FROM accounts WHERE id = ?").bind(id).all<Account>()).results;
   } else {
-    throw new Error("query");
+    throw new RequestError(400, "bad_request");
   }
   return Promise.all(rows.map((a) => accountDetails(env, db, a)));
 }
@@ -364,6 +366,9 @@ function cleanNote(v: unknown): string | null {
  * Adds or removes credit in one transaction: the ledger row (kind 'adjust', ref admin:<uuid>, note
  * "<admin email>: <note>"), the balance and the admin_log row. Nothing happens when the balance would
  * go below 0.
+ *
+ * The page sends a `requestId` (a UUID) it keeps when it tries again: a change whose answer got lost on the way is then
+ * answered with ok, not made twice.
  */
 async function adjustBalance(env: AdminEnv, db: D1Database, admin: Admin, body: Record<string, unknown>): Promise<Response> {
   const delta = body.deltaCents;
@@ -372,14 +377,23 @@ async function adjustBalance(env: AdminEnv, db: D1Database, admin: Admin, body: 
     return json({ error: "bad_amount" }, 400);
   }
   if (!note) return json({ error: "note_required" }, 400);
+  if (body.requestId !== undefined && (typeof body.requestId !== "string" || !UUID.test(body.requestId))) return json({ error: "bad_request" }, 400);
   const account = await accountById(db, body.accountId);
   if (!account) return json({ error: "no_account" }, 404);
   if (await isReviewAccount(db, env, account)) return json({ error: "review_account" }, 400);
 
   const now = new Date().toISOString();
-  const ref = `admin:${crypto.randomUUID()}`;
+  const ref = `admin:${typeof body.requestId === "string" ? body.requestId.toLowerCase() : crypto.randomUUID()}`;
+  const made = async () => {
+    const row = await db.prepare("SELECT account_id, delta_cents FROM ledger WHERE ref = ?").bind(ref).first<{ account_id: string; delta_cents: number }>();
+    if (!row) return null;
+    if (row.account_id !== account.id || row.delta_cents !== delta) return json({ error: "request_reused" }, 409);
+    return json({ ok: true, balanceCents: await balanceOf(db, account.id) });
+  };
+  const before = await made();
+  if (before) return before;
   const detail = JSON.stringify({ deltaCents: delta, note });
-  const [ins] = await db.batch([
+  const change = db.batch([
     db.prepare(
       "INSERT INTO ledger (account_id, delta_cents, kind, ref, note, created) " +
         "SELECT ?, ?, 'adjust', ?, ?, ? WHERE COALESCE((SELECT cents FROM balances WHERE account_id = ?), 0) + ? >= 0",
@@ -393,6 +407,15 @@ async function adjustBalance(env: AdminEnv, db: D1Database, admin: Admin, body: 
       "INSERT INTO admin_log (email, action, detail, account_id, created) SELECT ?, 'balance', ?, ?, ? WHERE EXISTS (SELECT 1 FROM ledger WHERE ref = ?)",
     ).bind(admin.email, detail, account.id, now, ref),
   ]);
+  let ins: D1Result;
+  try {
+    [ins] = await change;
+  } catch (e) {
+    // The same request at the same moment won (ledger.ref is unique).
+    const other = await made();
+    if (other) return other;
+    throw e;
+  }
   const balanceCents = await balanceOf(db, account.id);
   if (!ins.meta.changes) return json({ error: "insufficient_balance", balanceCents }, 409);
   return json({ ok: true, balanceCents });
@@ -473,11 +496,8 @@ function logStatement(db: D1Database, email: string, action: string, detail: str
 async function countWrite(env: AdminEnv, email: string): Promise<boolean> {
   const n = parseInt(env.ADMIN_WRITE_LIMIT ?? "", 10);
   const limit = Number.isFinite(n) && n >= 0 ? n : 100;
-  const key = `adminw:${await sha256Hex(email)}:${new Date().toISOString().slice(0, 10)}`;
-  const used = parseInt((await env.ASK_KV.get(key)) ?? "0", 10) || 0;
-  if (used >= limit) return false;
-  await env.ASK_KV.put(key, String(used + 1), { expirationTtl: 60 * 60 * 26 });
-  return true;
+  const { day, dayEnds } = periods(Date.now());
+  return countWithin(env.LOG_DB!, [{ key: `aw:${(await sha256Hex(email)).slice(0, 24)}:${day}`, n: 1, expires: dayEnds, limit }]);
 }
 
 function cookieToken(request: Request): string | null {
