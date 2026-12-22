@@ -146,6 +146,7 @@ class RoadEngineTest {
         val raw = rig.engine.raw.value.values.filter { it.err != null }
         assertTrue(raw.isNotEmpty())
         assertTrue(raw.all { it.raw == null && it.err == "InvocationTargetException" })
+        assertTrue("when it last read well is kept", raw.all { (it.okAtMs ?: it.atMs) < it.atMs })
         rig.runFor(5_000)
         // positions went stale: not drawn any more. The slot still reads as occupied (its size is kept), but the hold
         // of the last position lasts only POSITION_TTL_MS after that position was really read, not after it was decoded

@@ -90,4 +90,18 @@ class SensorHealthTest {
         assertEquals("Radar not reporting", SensorHealth.note(SensorHealth.State.LATE, SensorHealth.State.STALE))
         assertEquals("Camera late", SensorHealth.note(SensorHealth.State.LATE, SensorHealth.State.OK))
     }
+
+    @Test fun aFailedReadCountsFromTheGoodOneBeforeIt() {
+        val t = SensorHealth.Tracker()
+        val start = 100_000L
+        t.assess(emptyMap(), Status.OK, true, 20f, start)
+        // the last batch failed, 1 s after a good one: still fine, then late, then not reporting
+        fun raw(now: Long) = mapOf(lane to RawSample(lane, null, "no response", now, okAtMs = start + 10_000),
+            curve to RawSample(curve, null, "no response", now), ok(pos, now))
+        assertEquals(SensorHealth.State.OK, t.assess(raw(start + 11_000), Status.OK, true, 20f, start + 11_000).camera)
+        assertEquals(SensorHealth.State.LATE, t.assess(raw(start + 15_000), Status.OK, true, 20f, start + 15_000).camera)
+        assertEquals(SensorHealth.State.STALE, t.assess(raw(start + 20_000), Status.OK, true, 20f, start + 20_000).camera)
+        // a good read from before the view started doesn't end the grace early
+        assertEquals(SensorHealth.State.OFF, SensorHealth.freshness(30_000, 3_000, 9_000, 1_000))
+    }
 }
