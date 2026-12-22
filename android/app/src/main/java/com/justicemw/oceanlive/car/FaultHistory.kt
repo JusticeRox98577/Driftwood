@@ -54,9 +54,13 @@ object FaultHistory {
     fun snapshot(time: Long, vin: String?, modules: Map<String, String>, codes: List<Dtc>) =
         SavedScan(time, vin, modules, codes.map { SavedCode(it.ecu.code, it.code, it.status) })
 
-    /** The scan to compare [current] with: the latest earlier one of the same car (or any car if a VIN is missing). */
-    fun previous(history: List<SavedScan>, current: SavedScan): SavedScan? =
-        history.lastOrNull { it.time < current.time && (it.vin == null || current.vin == null || it.vin == current.vin) }
+    /**
+     * The scan to compare [current] with: the latest earlier one of the same car (or any car if a VIN is missing)
+     * in which any module answered. One made while the car slept has nothing to compare with.
+     */
+    fun previous(history: List<SavedScan>, current: SavedScan): SavedScan? = history.lastOrNull {
+        it.time < current.time && (it.vin == null || current.vin == null || it.vin == current.vin) && it.modules.keys.any(it::answered)
+    }
 
     /**
      * Compares two scans. Only modules that answered both times are compared, so a module
@@ -67,7 +71,8 @@ object FaultHistory {
         val before = previous.codes.associateBy { it.key }
         val now = current.codes.associateBy { it.key }
         val newKeys = current.codes
-            .filter { it.key !in before && previous.answered(it.module) }
+            // An incomplete list last time can't prove the code wasn't there.
+            .filter { it.key !in before && previous.modules[it.module] == "ok" }
             .map { it.key }.toSet()
         // An incomplete list now can't prove a code is gone.
         val cleared = previous.codes.filter { it.key !in now && current.modules[it.module] == "ok" }

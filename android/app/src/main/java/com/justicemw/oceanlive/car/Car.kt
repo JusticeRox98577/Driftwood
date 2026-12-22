@@ -48,6 +48,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -262,7 +263,7 @@ object Car {
         transport.onDisconnected = { scope.launch { onLost(app.getString(R.string.msg_adapter_disconnected)) } }
         // Mirror what the phone already has to a paired watch. Only follows the state; never connects or reads.
         watch = WatchLink(app)
-        scope.launch { _state.collect { watch.update(WatchSync.reading(it, _settings.value, _history.value)) } }
+        scope.launch { combine(_state, _settings) { state, s -> WatchSync.reading(state, s, _history.value) }.collect { watch.update(it) } }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 inForeground = true

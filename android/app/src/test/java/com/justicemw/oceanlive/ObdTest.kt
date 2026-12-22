@@ -125,6 +125,67 @@ class TrackerTest {
         assertEquals(Mode.Driving, tr.mode)
     }
 
+    @Test fun movedWhileDisconnectedIsNotDrivingNow() {
+        val tr = Tracker()
+        repeat(5) { tr.update(snap(it * 2_000L, 80.0, -1.0, 1000.0)) }
+        tr.flush(10_000)
+        // an hour and 40 km later the app connects to the parked car
+        val t = 3_600_000L
+        repeat(10) { assertTrue(tr.update(snap(t + it * 2_000L, 70.0, -1.0, 1040.0)).isEmpty()) }
+        assertEquals(Mode.Parked, tr.mode)
+        // and a real drive from there counts only its own distance
+        repeat(100) { tr.update(snap(t + 20_000 + it * 2_000L, 70.0, -50.0, 1040.0 + (it + 1) * 0.03)) }
+        assertEquals(Mode.Driving, tr.mode)
+        assertEquals(3.0, tr.flush(t + 220_000).single().distanceKm!!, 0.001)
+    }
+
+    @Test fun aShortDropWhileDrivingGoesOnAsDriving() {
+        val tr = Tracker()
+        repeat(10) { tr.update(snap(it * 2_000L, 80.0, -50.0, 1000.0 + it * 0.03)) }
+        tr.flush(20_000)
+        tr.update(snap(40_000, 80.0, -50.0, 1000.6))
+        assertEquals(Mode.Driving, tr.mode)
+    }
+
+    @Test fun aDriveEndsWhereItStoppedMoving() {
+        val tr = Tracker()
+        var t = 0L
+        tr.update(snap(t, 80.0, -50.0, 1000.0))
+        // 5 minutes at 60 km/h and 20 kW, then standing with 2 kW of climate until the drive counts as over
+        repeat(150) { t += 2_000; tr.update(snap(t, 80.0 - it * 0.01, -50.0, 1000.0 + (it + 1) / 30.0)) }
+        val stopped = t
+        val done = mutableListOf<com.justicemw.oceanlive.car.HistoryEntry>()
+        repeat(120) { t += 2_000; done += tr.update(snap(t, 78.0, -5.0, 1005.0)) }
+        val d = done.single()
+        assertEquals(stopped, d.end)
+        assertEquals(5.0, d.distanceKm!!, 0.001) // from where it stood, also the first stretch
+        assertEquals(20.0 * 5 / 60, d.kwh, 0.05)
+        assertEquals(78.51, d.socEnd!!, 0.001)
+    }
+
+    /** A 10 kW charge read every 2 s for [minutes], without readings from minute 10 until [gapMin] later. */
+    private fun chargeWithGap(minutes: Int, gapMin: Int): com.justicemw.oceanlive.car.HistoryEntry {
+        val tr = Tracker()
+        val gap = 600_000L until 600_000L + gapMin * 60_000L
+        val end = minutes * 60_000L
+        for (t in 0L..end step 2_000) if (t !in gap) tr.update(snap(t, 20.0 + 50.0 * t / end, 25.0, 1000.0))
+        return (1..4).flatMap { tr.update(snap(end + it * 2_000L, 70.0, 0.0, 1000.0)) }.single()
+    }
+
+    @Test fun shortGapsInAChargeAreFilledIn() {
+        val c = chargeWithGap(60, gapMin = 5)
+        assertEquals(10.0, c.kwh, 0.1)
+        assertFalse(c.incomplete)
+        assertEquals(20.0, c.impliedCapacityKwh!!, 0.3)
+    }
+
+    @Test fun aLongGapInAChargeCantMeasureTheBattery() {
+        val c = chargeWithGap(60, gapMin = 30)
+        assertTrue(c.incomplete)
+        assertEquals(5.0, c.kwh, 0.1) // only what was read
+        assertNull(c.impliedCapacityKwh)
+    }
+
     @Test fun capacityFromCharge() {
         val e = com.justicemw.oceanlive.car.HistoryEntry(EntryKind.Charge, 0, 1, 20.0, 70.0, 50.0)
         assertEquals(100.0, e.impliedCapacityKwh!!, 0.01)
