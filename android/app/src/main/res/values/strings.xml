@@ -190,7 +190,7 @@
     <string name="settings_units">Units and screen</string>
     <string name="settings_miles">Use miles</string>
     <string name="settings_fahrenheit">Use Fahrenheit</string>
-    <string name="settings_screen_on">Keep the screen on while connected</string>
+    <string name="settings_screen_on">Keep the screen on while driving or charging</string>
     <string name="settings_adapter">Adapter</string>
     <string name="settings_auto_connect">Connect automatically when the app opens</string>
     <string name="settings_saved_adapter">Saved adapter: %1$s</string>
@@ -273,7 +273,7 @@
     <string name="msg_watch_unreachable">Can\'t reach the adapter. Trying again every %1$d min.</string>
     <string name="msg_scan_stopped">Scan stopped.</string>
     <string name="sleep_asleep">The car is asleep. Ocean Live stopped reading so it can sleep.</string>
-    <string name="sleep_parked">The car was parked with the app closed for 10 minutes. Ocean Live stopped reading so it can sleep.</string>
+    <string name="sleep_parked">The car has been parked for a while. Ocean Live stopped reading so it can sleep.</string>
     <string name="sleep_gave_up">Lost the adapter. Ocean Live stopped trying so the car can sleep.</string>
     <string name="elm_no_bluetooth">Bluetooth is not available.</string>
     <string name="elm_could_not_connect">Could not connect to the adapter.</string>
@@ -722,11 +722,12 @@
     <string name="nova_code">Code from the car screen</string>
     <string name="nova_pair">Pair this phone</string>
     <string name="nova_waiting">Waiting for approval on the car screen…</string>
+    <string name="nova_check">The car screen shows a check code. Approve there only if it\'s the same as this one:</string>
     <string name="nova_refused">Pairing was refused in the car.</string>
     <string name="nova_expired">That code has expired. Start again on the car screen.</string>
     <string name="nova_controls">Controls</string>
     <string name="nova_flash_lights">Flash the lights</string>
-    <string name="nova_acts_note">The car acts on a command at its next check-in, usually within a minute. It only acts while parked, with a healthy 12 V battery.</string>
+    <string name="nova_acts_note">A command lasts 2 minutes. With the car on, your box checks in about every minute. Parked and off, it checks in only about every 15 minutes, so it will probably miss the command. The car only acts while parked, with a healthy 12 V battery.</string>
     <string name="nova_section_car">Car</string>
     <string name="nova_speed">Speed</string>
     <string name="nova_phones">Phones paired</string>
@@ -789,8 +790,13 @@
     <string name="nova_unlock_confirm">Unlock your Ocean?</string>
     <string name="nova_climate_on">Climate on</string>
     <string name="nova_climate_off">Climate off</string>
-    <string name="nova_sent">Sent. The car acts on it at its next check-in.</string>
+    <string name="nova_sent">Sent. The car acts on it if it checks in within 2 minutes.</string>
     <string name="nova_forget">Forget this car</string>
+    <string name="nova_forget_title">Forget this car?</string>
+    <string name="nova_forget_text">This phone can\'t see or control your Ocean any more until you pair it again.</string>
+    <string name="nova_forget_failed">Couldn\'t reach the server, so this phone would keep one of the 4 places on your box. Try again when you\'re online, or forget the car anyway.</string>
+    <string name="nova_forget_yes">Forget</string>
+    <string name="nova_forget_anyway">Forget anyway</string>
     <string name="nova_error">Couldn\'t reach the server: %1$s</string>
 
     <!-- start page: OBD or Nova -->
@@ -855,6 +861,7 @@
     <string name="plan_stop_n">Stop %1$d</string>
     <string name="plan_already_stop">That charger is already a stop.</string>
     <string name="plan_too_many">A trip can have up to %1$d charging stops. Remove one first.</string>
+    <string name="plan_needs_more">This trip needs %1$d charging stops. The car takes up to %2$d, so it can\'t be sent. Plan it in parts.</string>
     <string name="plan_gone">That stop isn\'t there any more.</string>
     <string name="plan_send_title">Send to car</string>
     <string name="plan_send">Send to car</string>

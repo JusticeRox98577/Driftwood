@@ -152,7 +152,8 @@ internal class PlanState(
         }
     }
 
-    private fun stopPlan() {
+    /** Drops a plan still on its way. */
+    fun stopPlan() {
         planJob?.cancel()
         planJob = null
         // Closing a connection can touch the network, so not on the main thread.
@@ -300,10 +301,21 @@ fun TripPlanScreen(onBack: () -> Unit) {
         }
     }
 
+    /** The planner can suggest more stops than the car takes. None is left out: the page says so and doesn't send. */
+    fun tooManyStops(): Boolean {
+        if (p.stops.size <= TripPlan.MAX_STOPS) return false
+        p.message = strings.get(R.string.plan_needs_more, p.stops.size, TripPlan.MAX_STOPS)
+        return true
+    }
+
     /** Asks the server's planner. withStops: route through the owner's stops instead of suggesting. */
     fun plan(withStops: Boolean, wait: Long = 0) {
         val from = p.origin ?: return
         val to = p.destination ?: return
+        if (withStops && tooManyStops()) {
+            p.stopPlan() // it was for the stops before this change
+            return
+        }
         p.message = null
         val soc = p.startSoc
         val reserve = p.reserve
@@ -320,6 +332,7 @@ fun TripPlanScreen(onBack: () -> Unit) {
                     if (s.chargers.isNotEmpty() || !withStops) p.chargers = s.chargers
                     p.swapIndex = -1
                     p.planDone(ok = true, soc, reserve)
+                    tooManyStops()
                 }
                 is TripApi.Result.Failed -> {
                     p.planDone(ok = false, soc, reserve)
@@ -424,6 +437,7 @@ fun TripPlanScreen(onBack: () -> Unit) {
     fun send() {
         val to = p.destination ?: return
         val r = p.result ?: return
+        if (tooManyStops()) return
         val trip = TripPlan.buildTrip(p.origin, to, r.profileUsed, p.stops, p.startSoc, p.reserve, r.routeKm, r.routeMin)
         val editing = p.sent
         p.sending = true

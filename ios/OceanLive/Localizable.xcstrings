@@ -14775,6 +14775,34 @@
         }
       }
     },
+    "The car screen shows a check code. Approve there only if it's the same as this one:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Autobildschirm zeigt einen Prüfcode. Bestätige dort nur, wenn er mit diesem übereinstimmt:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La pantalla del coche muestra un código de comprobación. Aprueba allí solo si es igual que este:"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’écran de la voiture affiche un code de contrôle. N’approuvez là-bas que s’il est identique à celui-ci :"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het autoscherm toont een controlecode. Keur daar alleen goed als die gelijk is aan deze:"
+          }
+        }
+      }
+    },
     "Waiting for approval. Once it's approved, the tip goes through on its own.": {
       "localizations": {
         "de": {

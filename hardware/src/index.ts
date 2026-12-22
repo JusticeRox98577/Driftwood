@@ -241,6 +241,13 @@ async function admin(req: Request, env: Env, ctx: ExecutionContext, path: string
     if (!body || body === "too-big") return badBody();
     return box.setBoxKey(env, body, now);
   }
+  if (path === "/api/admin/boxes/unpair") {
+    if (req.method !== "POST") return wrongMethod("POST");
+    if (!sameOrigin(req)) return json({ error: "Not allowed." }, 403);
+    const body = await readJson(req);
+    if (!body || body === "too-big") return badBody();
+    return box.unpairAll(env, body);
+  }
   if (path === "/api/admin/apps") {
     if (req.method !== "POST") return wrongMethod("POST");
     if (!sameOrigin(req)) return json({ error: "Not allowed." }, 403);
@@ -391,6 +398,7 @@ export default {
         case "/api/box/pair/request":
         case "/api/box/pair/finish":
         case "/api/box/claim":
+        case "/api/box/unpair":
         case "/api/box/command": {
           // from cars, car screens and phones: no browser, no cookies
           if (req.method !== "POST") return wrongMethod("POST");
@@ -406,7 +414,7 @@ export default {
           if (url.pathname === "/api/box/checkin") return await box.checkin(env, body, now, signed);
           if (url.pathname === "/api/box/pair/start") return await box.pairStart(env, body, now, signed);
           const fn = { "/api/box/pair/request": box.pairRequest, "/api/box/pair/finish": box.pairFinish, "/api/box/claim": box.claim,
-            "/api/box/command": box.command }[url.pathname]!;
+            "/api/box/unpair": box.unpair, "/api/box/command": box.command }[url.pathname]!;
           return await fn(env, body, now);
         }
         case "/api/send/start":

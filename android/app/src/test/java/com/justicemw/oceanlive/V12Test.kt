@@ -230,6 +230,18 @@ class V12Test {
         assertEquals(0.15, V12Stats.of(list, t0).averageNightDrop!!, 1e-9)
     }
 
+    @Test fun aWeekAsleepIsNotOneNight() {
+        val list = listOf(
+            s(t0, 12.75, V12Mode.Parked), s(t0 + 10 * hour, 12.70, resting = true),
+            s(t0 + 2 * day, 12.80, V12Mode.Parked), s(t0 + 10 * day, 12.40, resting = true),
+        )
+        val stats = V12Stats.of(list, t0)
+        assertEquals(listOf(1, 8), stats.nights.map { it.nights })
+        assertEquals(0.05, stats.nights[1].dropPerNight, 1e-9)
+        assertEquals(9, stats.nightCount)
+        assertEquals(0.05, stats.averageNightDrop!!, 1e-9)
+    }
+
     @Test fun graphThinningKeepsExtremesAndRestingPoints() {
         val list = (0 until 5000).map { s(t0 + it * min, if (it == 2500) 11.9 else 12.5 + (it % 7) * 0.01, resting = it == 1234) }
         val pts = thinForGraph(list, t0, t0 + 5000 * min, maxPoints = 600)

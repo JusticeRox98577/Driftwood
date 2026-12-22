@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -83,6 +84,8 @@ fun NovaSection() {
     var waiting by remember { mutableStateOf(phone.pendingCode != null) } // also after leaving the page or the app
     var sending by remember { mutableStateOf<Int?>(null) }
     var confirmUnlock by remember { mutableStateOf(false) }
+    var check by remember { mutableStateOf<String?>(null) }
+    var forgetting by remember { mutableStateOf(false) }
     val sentText = stringResource(R.string.nova_sent)
     val waitingText = stringResource(R.string.nova_waiting)
     val refusedText = stringResource(R.string.nova_refused)
@@ -101,9 +104,12 @@ fun NovaSection() {
 
     // Both loops run only while the page is on screen, and less often while the server can't be reached.
     LaunchedEffect(waiting) {
+        check = null
         if (waiting) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var failures = 0
             while (waiting) {
+                // Again if it failed: without it the owner can't approve in the car.
+                if (check == null) check = io { phone.pairingCheck() }?.also { message = null }
                 val answer = poll { phone.pairingStatus() }
                 when (answer) {
                     "paired" -> { waiting = false; paired = true; message = null }
@@ -156,6 +162,10 @@ fun NovaSection() {
                     CircularProgressIndicator(Modifier.size(18.dp), color = Aqua, strokeWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
                     Text(waitingText, fontSize = 14.sp)
+                }
+                check?.let {
+                    Text(stringResource(R.string.nova_check), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+                    Text(it, fontSize = 22.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                 }
                 GhostButton(stringResource(R.string.cancel), onClick = { phone.cancelPairing(); waiting = false; message = null; pollError = null },
                     modifier = Modifier.padding(top = 8.dp), color = Dim)
@@ -262,9 +272,38 @@ fun NovaSection() {
     Card {
         KeyValue(stringResource(R.string.nova_device_id), phone.uid?.takeLast(8)?.uppercase())
         KeyValue(stringResource(R.string.nova_firmware), s?.firmware?.takeIf { it > 0 }?.toString())
-        GhostButton(stringResource(R.string.nova_forget), onClick = { phone.forget(); paired = false; status = null; message = null; pollError = null },
+        GhostButton(stringResource(R.string.nova_forget), onClick = { forgetting = true },
             modifier = Modifier.padding(top = 8.dp), color = Dim)
     }
+    if (forgetting) ForgetDialog(phone, onClose = { forgetting = false }) {
+        phone.forget(); forgetting = false; paired = false; status = null; message = null; pollError = null
+    }
+}
+
+/** "Forget this car": asks first, then tells the server so this phone's place on the box is free again. */
+@Composable
+private fun ForgetDialog(phone: NovaPhone, onClose: () -> Unit, onForget: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    AlertDialog(
+        // Not while the server is being told: it may end this phone's access and the phone would still show the car.
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text(stringResource(R.string.nova_forget_title)) },
+        text = { Text(stringResource(if (failed) R.string.nova_forget_failed else R.string.nova_forget_text)) },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                if (failed) onForget() else scope.launch {
+                    busy = true
+                    val told = withContext(Dispatchers.IO) { runCatching { phone.unpair() }.isSuccess }
+                    busy = false
+                    if (told) onForget() else failed = true
+                }
+            }) { Text(stringResource(if (failed) R.string.nova_forget_anyway else R.string.nova_forget_yes), color = Bad) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text(stringResource(R.string.cancel), color = Dim) } },
+        containerColor = CardBg,
+    )
 }
 
 @Composable

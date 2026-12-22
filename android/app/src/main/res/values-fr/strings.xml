@@ -187,7 +187,7 @@
     <string name="settings_units">Unités et écran</string>
     <string name="settings_miles">Utiliser les miles</string>
     <string name="settings_fahrenheit">Utiliser les degrés Fahrenheit</string>
-    <string name="settings_screen_on">Garder l\'écran allumé pendant la connexion</string>
+    <string name="settings_screen_on">Garder l\'écran allumé en conduite ou en charge</string>
     <string name="settings_adapter">Adaptateur</string>
     <string name="settings_auto_connect">Se connecter automatiquement à l\'ouverture de l\'app</string>
     <string name="settings_saved_adapter">Adaptateur enregistré : %1$s</string>
@@ -268,7 +268,7 @@
     <string name="msg_watch_unreachable">Adaptateur injoignable. Nouvel essai toutes les %1$d min.</string>
     <string name="msg_scan_stopped">Recherche interrompue.</string>
     <string name="sleep_asleep">La voiture est en veille. Ocean Live a arrêté la lecture pour la laisser dormir.</string>
-    <string name="sleep_parked">La voiture est restée garée 10 minutes avec l\'app fermée. Ocean Live a arrêté la lecture pour la laisser dormir.</string>
+    <string name="sleep_parked">La voiture est garée depuis un moment. Ocean Live a arrêté la lecture pour la laisser dormir.</string>
     <string name="sleep_gave_up">Adaptateur perdu. Ocean Live arrête d\'essayer pour laisser dormir la voiture.</string>
     <string name="elm_no_bluetooth">Le Bluetooth n\'est pas disponible.</string>
     <string name="elm_could_not_connect">Impossible de se connecter à l\'adaptateur.</string>
@@ -734,11 +734,12 @@
     <string name="nova_code">Code affiché dans la voiture</string>
     <string name="nova_pair">Associer ce téléphone</string>
     <string name="nova_waiting">En attente d’approbation dans la voiture…</string>
+    <string name="nova_check">L’écran de la voiture affiche un code de contrôle. N’approuvez là-bas que s’il est identique à celui-ci :</string>
     <string name="nova_refused">L’association a été refusée dans la voiture.</string>
     <string name="nova_expired">Ce code a expiré. Recommencez sur l’écran de la voiture.</string>
     <string name="nova_controls">Commandes</string>
     <string name="nova_flash_lights">Faire clignoter les feux</string>
-    <string name="nova_acts_note">La voiture exécute la commande à sa prochaine connexion, en général en moins d’une minute. Seulement garée, avec une batterie 12 V en bon état.</string>
+    <string name="nova_acts_note">Une commande est valable 2 minutes. Voiture allumée, votre boîtier se connecte environ chaque minute. Garée et éteinte, seulement toutes les 15 minutes environ : elle manquera donc sans doute la commande. La voiture n’agit que garée, avec une batterie 12 V en bon état.</string>
     <string name="nova_section_car">Voiture</string>
     <string name="nova_speed">Vitesse</string>
     <string name="nova_phones">Téléphones associés</string>
@@ -801,8 +802,13 @@
     <string name="nova_unlock_confirm">Déverrouiller votre Ocean ?</string>
     <string name="nova_climate_on">Climatisation marche</string>
     <string name="nova_climate_off">Climatisation arrêt</string>
-    <string name="nova_sent">Envoyé. La voiture l’exécute à sa prochaine connexion.</string>
+    <string name="nova_sent">Envoyé. La voiture l’exécute si elle se connecte dans les 2 minutes.</string>
     <string name="nova_forget">Oublier cette voiture</string>
+    <string name="nova_forget_title">Oublier cette voiture ?</string>
+    <string name="nova_forget_text">Ce téléphone ne pourra plus voir ni commander votre Ocean tant que vous ne l’aurez pas associé de nouveau.</string>
+    <string name="nova_forget_failed">Serveur injoignable : ce téléphone garderait l’une des 4 places de votre boîtier. Réessayez une fois en ligne, ou oubliez la voiture quand même.</string>
+    <string name="nova_forget_yes">Oublier</string>
+    <string name="nova_forget_anyway">Oublier quand même</string>
     <string name="nova_error">Serveur injoignable : %1$s</string>
 
     <!-- start page: OBD or Nova -->
@@ -866,6 +872,7 @@
     <string name="plan_stop_n">Arrêt %1$d</string>
     <string name="plan_already_stop">Cette borne est déjà un arrêt.</string>
     <string name="plan_too_many">Un trajet peut avoir jusqu’à %1$d arrêts recharge. Retires-en un d’abord.</string>
+    <string name="plan_needs_more">Ce trajet demande %1$d arrêts recharge. La voiture en accepte %2$d au maximum, il ne peut donc pas être envoyé. Planifie-le en plusieurs parties.</string>
     <string name="plan_gone">Cet arrêt n’existe plus.</string>
     <string name="plan_send_title">Envoyer à la voiture</string>
     <string name="plan_send">Envoyer à la voiture</string>

@@ -151,6 +151,10 @@ private fun SecurityTool(
     Card {
         val vinText = state.vin?.let { "VIN: $it" } ?: "VIN not read yet — connect to the car first."
         Text(vinText, color = if (state.vin != null) Ink else Warn, fontSize = 14.sp)
+        Text(
+            "Unlock sends this VIN, the module, the level, its seed and your token to sign.oceanlive.org, which logs each request.",
+            color = Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
+        )
     }
 
     SectionTitle("Module")
@@ -260,7 +264,8 @@ private fun nrcText(nrc: Int): String = when (nrc) {
     else -> "rejected"
 }
 
-private const val EULA_TEXT =
+/** Changed this? Raise EULA_VERSION (car/SecurityAccess.kt) too, so everyone is asked again. */
+internal const val EULA_TEXT =
     "Ocean Live — Security Access Add-On. End User License Agreement and Assumption of Risk.\n\n" +
     "This feature performs UDS SecurityAccess (service 0x27) on vehicle modules, unlocking privileged " +
     "diagnostic access. The rest of Ocean Live only reads and clears codes or restarts modules.\n\n" +

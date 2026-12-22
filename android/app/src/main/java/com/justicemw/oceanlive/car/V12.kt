@@ -7,6 +7,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** What the car was doing when a 12V reading was taken. */
 enum class V12Mode(val code: Char, val csv: String) {
@@ -187,6 +188,9 @@ class V12Recorder {
 data class V12Night(val start: Long, val end: Long, val startVolts: Double, val endVolts: Double) {
     val drop: Double get() = startVolts - endVolts
     val hours: Double get() = (end - start) / 3_600_000.0
+    /** How many nights the sleep covers, at least 1. */
+    val nights: Int get() = (hours / 24).roundToInt().coerceAtLeast(1)
+    val dropPerNight: Double get() = drop / nights
 }
 
 data class V12Stats(
@@ -200,7 +204,9 @@ data class V12Stats(
     val lastCharged: Long?,
     val nights: List<V12Night>,
 ) {
-    val averageNightDrop: Double? get() = nights.takeIf { it.isNotEmpty() }?.let { n -> n.sumOf { it.drop } / n.size }
+    /** Nights in all, counting a car that slept for a week as seven. */
+    val nightCount: Int get() = nights.sumOf { it.nights }
+    val averageNightDrop: Double? get() = nights.takeIf { it.isNotEmpty() }?.let { n -> n.sumOf { it.drop } / nightCount }
 
     companion object {
         /** Gaps longer than this aren't counted as connected time. */

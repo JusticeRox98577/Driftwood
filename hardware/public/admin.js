@@ -258,8 +258,17 @@ async function loadBoxes() {
       ]),
     ].filter(Boolean).join(" · ")));
     if (light) {
-      // the research build is for the owner's own board only (the Research tab)
       const actions = el("div", "actions");
+      // it has no screen to unpair phones on: for a new owner, or four phones that are gone
+      const clear = el("button", "btn btn-small btn-ghost", "Unpair all phones");
+      clear.type = "button";
+      clear.addEventListener("click", async () => {
+        if (!confirm(`Unpair all phones from ${b.uid}? They stop seeing this Buoy until they are paired again with its box code.`)) return;
+        const r = await call("/api/admin/boxes/unpair", { uid: b.uid });
+        clear.textContent = r.signedOut ? "Sign in again." : r.error || `Unpaired (${r.phones})`;
+      });
+      actions.append(clear);
+      // the research build is for the owner's own board only (the Research tab)
       if (b.research) {
         actions.append(el("span", "small muted", "Research board: see the Research tab."));
       } else {

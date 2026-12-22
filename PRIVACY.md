@@ -1,6 +1,6 @@
 # Ocean Live privacy policy
 
-Last updated: 22 December 2026 (new section on planning a trip in the phone app)
+Last updated: 22 December 2026 (new sections on Plan a trip, Driftwood Harbor and Buoy, and Security Access)
 
 Ocean Live is an independent app for Fisker Ocean owners, made by Ocean Live LLC, a Washington
 company founded by an Ocean owner, Justice MontgomeryWalkup. Ocean Live LLC is responsible for the
@@ -21,9 +21,12 @@ hardware beta sign-up and the Driftwood report form.
 * What the app reads from your car stays on your phone, except what you choose to send below.
 * Data leaves your phone only when you sign in or manage your account (opening the account
   settings checks it with the server), when you ask a question in "Any questions?" or report
-  an answer, when the app claims a pre-registration or pre-order reward for your account, when you
-  plan a trip for your car (see [Plan a trip](#plan-a-trip-only-when-you-use-it)), or if you turn on live
-  data to A Better Route Planner (ABRP) yourself.
+  an answer, when the app claims a pre-registration or pre-order reward for your account, when
+  you plan a trip or send one to your car ([Plan a trip](#plan-a-trip-only-when-you-use-it)), when
+  you pair and use a Driftwood Harbor or Buoy
+  ([Driftwood Harbor and Buoy](#driftwood-harbor-and-buoy-only-if-you-have-one)), when you use
+  Security Access ([Security Access](#security-access-only-with-a-token)), when you download
+  Fisker's fault descriptions, or if you turn on live data to A Better Route Planner (ABRP) yourself.
 * The mailing list on oceanlive.org is separate from the app and only for people who sign up
   and confirm. It keeps your email address and language until you unsubscribe. Testers may be
   asked once by email whether they want to join. See [Mailing list](#mailing-list).
@@ -71,7 +74,7 @@ characters if you leave it out.
 * **Bluetooth:** to connect to the OBD adapter. This is how the app gets its data.
 * **Location:** your position is used for two things only. If you turn on location sharing for
   ABRP, it is included in the data sent to ABRP while that setting is on. If you plan a trip from
-  "My location", the app looks up where your phone is and uses that as the start
+  "My location", the app reads where your phone is once and uses that as the start
   (see [Plan a trip](#plan-a-trip-only-when-you-use-it)). On Android 11 and older, Android also asks
   for this permission before any app can look for Bluetooth adapters; the app doesn't read your
   position for that.
@@ -268,7 +271,8 @@ votes, your Driftwood driver profiles and voice copilot log (approved notes stay
 know](#sharing-what-you-know)), and its balance, ledger and badges (unused credit is lost; only
 the hashed store reference of a claimed reward stays, see Balance and rewards). Car data read by the
 phone app or by Driftwood is not affected: it stays on your phone or car. Trips you sent to your car
-are not deleted with the account: delete them in the app first, or they are deleted within about 30
+are deleted first when you use the Android app; if you delete the account another way, delete them in
+the app before you do, or they are deleted within about 30
 days (see [Plan a trip](#plan-a-trip-only-when-you-use-it)). An email-code entry for your address (see Email codes) is removed too. The
 short-lived counters above expire on their own within about a day. You can also delete it on
 the account website (below). See https://oceanlive.org/delete-account.
@@ -399,25 +403,66 @@ map server at hardware.oceanlive.org, signed in with your account. It sends:
   position of the other end of the trip if you already picked one (this can be your phone's location);
 * **when the route is planned:** the exact positions of the start, the destination and your charging
   stops, the kind of route, and the battery levels you set. If you start from "My location", the
-  start is your phone's location;
+  start is your phone's exact location;
 * **to choose a map:** where the trip starts, to the nearest whole degree (about 100 km).
 
-The map server passes positions and search words on to the map services listed under
-[Driftwood](#driftwood-the-car-screen-launcher), rounded in the same way. It doesn't log them.
+The map server passes positions and search words on to the map and data services listed under
+[Driftwood](#driftwood-the-car-screen-launcher), rounded in the same way and without saying who you
+are. It doesn't log them, and a trip you only plan is not stored.
 
 **Trips you send to the car.** When you tap Send to car, the map server stores the trip so your car can
 get it: the names and exact positions of the start (your phone's location, if you chose "My
 location"), the destination and the stops, the kind of route, the battery levels, the planned
-distance and time, and whether the car has taken it. It is stored under a hash of your account ID,
-without your name or email address. Your newest 5 trips are kept, for about 30 days at most. You can
-delete a trip at any time under Recent trips. Deleting your account doesn't delete them, so delete
-them first if you don't want to wait.
+distance and time, and whether the car has taken it. It is stored in a Cloudflare database under a
+one-way hash of your account ID, without your name or email address. Your newest 5 trips are kept,
+for about 30 days at most.
+
+**Deleting them.** You can delete a trip at any time under Recent trips. When you delete your account
+in the Android app, it deletes your trips first. If you delete your account another way, or the map
+server can't be reached at that moment, they are gone within about 30 days.
 
 **The map itself.** On Android, the map comes from Ocean Live's map server where it has map data
 (North America). Elsewhere, or if that map doesn't load, your phone loads it straight from
 OpenFreeMap (openfreemap.org), a free map service. OpenFreeMap then sees your phone's IP address and
 which parts of the map you look at, which can include the area around the start of your trip. The
 iPhone app shows Apple's map instead.
+
+## Driftwood Harbor and Buoy (only if you have one)
+
+The Driftwood Harbor and the Driftwood Buoy are boxes in the car with their own mobile connection.
+They report to hardware.oceanlive.org by themselves, also when the app is closed.
+
+* **Harbor check-ins:** the car's position, speed, gear, whether it is on, the 12V battery
+  voltage, signal strength, firmware version and number of paired phones. About every minute with
+  the car on and every 15 minutes parked. Together these show where the car has been.
+* **Buoy check-ins:** 12V battery readings, whether the car is awake, signal strength, data used
+  and firmware version. It has no GPS, so no position.
+* **Pairing a phone:** the phone's public key and its make and model, so the car screen can show
+  who is asking. The private key never leaves the phone.
+* **Remote commands:** what you sent (lock, unlock, climate or lights), when, and what the car
+  answered.
+
+**How long.** Check-ins and commands are deleted after 30 days, and pairing codes about a day
+after they expire. The box's last check-in, with the car's last position for a Harbor, has no end
+date: it is kept until the next check-in replaces it or you ask for it to be deleted. A paired
+phone's entry is kept until it is unpaired.
+
+**Who can see it.** The phones paired with the box, in the app, and the developer. **Cloudflare**
+runs the server and its database. It is never sold or shared.
+
+**Deleting it.** "Forget this car" in the Android app deletes that phone's entry from the server.
+To have everything about a box deleted, or a phone removed that you no longer have, email
+justice@oceanlive.org with the device ID the app shows. Deleting your Ocean Live account doesn't
+do this, because a box is not linked to an account.
+
+## Security Access (only with a token)
+
+Security Access is an advanced page that works only with a token from the developer. When you tap
+Unlock, the app sends your car's VIN, the module, the access level, the module's random number
+(the "seed") and your token to the signing server at sign.oceanlive.org. The server logs every
+request with the account the token belongs to, the VIN, the module, the level and the time, so
+misuse can be traced. The log has no set end date. To ask what is held or to have it deleted,
+email justice@oceanlive.org. Deleting your Ocean Live account doesn't delete this log.
 
 ## Watches, widgets and CarPlay / Android Auto
 
@@ -451,8 +496,9 @@ show the weather, Driftwood sends the positions and search words it needs to Oce
 hardware.oceanlive.org, which passes them on to the map and data services it uses (OpenStreetMap's
 Nominatim and Overpass, a Valhalla routing server, Open Charge Map and Open-Meteo). Positions are rounded
 before they are sent on: to about 1 km for charger, weather and business searches, and to about 11 m for
-routes. The map server logs nothing about you and stores only the trips you send to your car (see
-[Plan a trip](#plan-a-trip-only-when-you-use-it)); its abuse counters hold only hashes. A search
+routes. The map server doesn't log or store these searches and routes; its abuse counters hold only
+hashes. It does keep trips you send to your car from your phone, see
+[Plan a trip](#plan-a-trip-only-when-you-use-it). A search
 for a business name can also be looked up by Claude (Anthropic) with web search, with the position
 rounded to about 1 km. Karaoke lyrics come from LRCLIB, a free online lyrics library, which Driftwood
 asks for the song that is playing (its title and artist).
@@ -664,8 +710,8 @@ Ocean Live is meant for vehicle owners and is not directed at children.
 
 If this policy changes, the new version will be posted here with a new date.
 
-* 22 December 2026: added the section on planning a trip in the phone app (what is sent, the trips
-  that are stored, and maps from OpenFreeMap), and that location is used for it too.
+* 22 December 2026: added sections on Plan a trip, Driftwood Harbor and Buoy, and Security Access, and
+  corrected the lists of when data leaves your phone and when location is used.
 * 15 December 2026: added the section on Driftwood, the car-screen launcher (update checks, maps,
   chargers and weather, the voice copilot, driver profiles, ABRP and Drive check reports), and added
   Driftwood driver profiles to what deleting your account deletes. Nova is now called Driftwood.

@@ -36,8 +36,9 @@ import org.oceanlive.nova.NovaService
 
 /**
  * Pairing a phone for SuperNova remote commands (docs/nrf.md): a code and QR code on the car screen; the
- * Ocean Live app scans it and sends its public key; the owner approves here, in the car; the key goes to
- * the nRF9151 over its UART (never over the network) and the nRF9151 answers with the phone's slot.
+ * Ocean Live app scans it and sends its public key; the phone and this screen show the same check code when that
+ * key arrived unchanged; the owner approves here, in the car; the key goes to the nRF9151 over its UART (never
+ * over the network) and the nRF9151 answers with the phone's slot.
  */
 @Composable
 fun PairDialog(onClose: () -> Unit) {
@@ -89,6 +90,8 @@ fun PairDialog(onClose: () -> Unit) {
                 if (r != null && !approved && !done) {
                     Text("Pair \u201c${r.phoneName ?: "a phone"}\u201d with this car?", fontSize = 20.sp)
                     Text("It will be able to lock, unlock and run the climate remotely.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                    Text("Approve only if the phone shows this same check code:")
+                    Text(BoxApi.checkCode(pairing!!.code, r.phonePub!!), fontSize = 26.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(onClick = {
                             val pub = r.phonePub!!.chunked(2).map { it.toInt(16).toByte() }.toByteArray()

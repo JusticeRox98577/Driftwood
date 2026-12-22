@@ -11,6 +11,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -154,6 +155,14 @@ class TripPlanTest {
         assertTrue(t.isNull("start_soc_pct"))
         assertEquals(0, t.getJSONArray("stops").length())
         assertTrue(TripPlan.buildTrip(null, to, RouteProfile.Eco, emptyList(), null, null, null, null).isNull("origin"))
+    }
+
+    @Test fun aTripWithTooManyStopsIsNeverCutShort() {
+        val six = listOf(a, b, c, d, e, f).map { TripStop(it.chargerId, it.name, it.lat, it.lon, it.kw, it.kmFromStart, null, null, null) }
+        val to = Place("Othello", 46.83, -119.17)
+        assertEquals(5, TripPlan.buildTrip(null, to, RouteProfile.Eco, six.take(5), null, null, null, null).getJSONArray("stops").length())
+        assertThrows(IllegalArgumentException::class.java) { TripPlan.buildTrip(null, to, RouteProfile.Eco, six, null, null, null, null) }
+        assertThrows(IllegalArgumentException::class.java) { TripPlan.suggestBody(to, to, RouteProfile.Eco, 80, 15, six) }
     }
 
     @Test fun namesAreCleanedAndCut() {

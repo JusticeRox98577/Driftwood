@@ -109,6 +109,9 @@ gets near that.
    screen that started a pairing can see who is asking and record the answer: `pair/start` gives it a
    secret (never shown) that `pair/poll` and `pair/finish` need. A phone sending the same request again
    (for example after losing track of it) just gets the answer again; another phone can't take a used code.
+   The phone's key passes through the server on its way to the car screen, so both show a check code
+   (12 letters and digits from SHA-256 over the pairing code and the key). The owner approves only when they
+   are the same: then the key wasn't swapped and it is their own phone that asked.
 2. The phone signs a command (lock, unlock, climate on / off, lights) for this device's ID, with a
    counter and a validity window (at most 5 minutes), with **standard Ed25519** (RFC 8032), which
    Android and iOS have built in. The cloud only carries it.

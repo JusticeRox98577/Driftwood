@@ -276,6 +276,8 @@ object Accounts {
      */
     suspend fun delete(context: Context): Result = withContext(NonCancellable) {
         val token = token ?: return@withContext Result.Failed(R.string.account_error_failed)
+        // The trips sent to the car are on another server, and only this session can delete them (they go by themselves after 30 days).
+        withContext(Dispatchers.IO) { TripApi({ token }).deleteAll() }
         val r = call("DELETE", "/account", null, token) ?: return@withContext Result.Failed(R.string.account_error_network)
         val error = deleteError(r.code)
         if (r.code == 401) {

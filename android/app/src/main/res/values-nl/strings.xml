@@ -187,7 +187,7 @@
     <string name="settings_units">Eenheden en scherm</string>
     <string name="settings_miles">Mijlen gebruiken</string>
     <string name="settings_fahrenheit">Fahrenheit gebruiken</string>
-    <string name="settings_screen_on">Scherm aan houden tijdens verbinding</string>
+    <string name="settings_screen_on">Scherm aan houden tijdens rijden of laden</string>
     <string name="settings_adapter">Adapter</string>
     <string name="settings_auto_connect">Automatisch verbinden als de app opent</string>
     <string name="settings_saved_adapter">Opgeslagen adapter: %1$s</string>
@@ -268,7 +268,7 @@
     <string name="msg_watch_unreachable">Kan de adapter niet bereiken. Opnieuw proberen elke %1$d min.</string>
     <string name="msg_scan_stopped">Scan gestopt.</string>
     <string name="sleep_asleep">De auto slaapt. Ocean Live is gestopt met uitlezen zodat hij kan slapen.</string>
-    <string name="sleep_parked">De auto stond 10 minuten geparkeerd met de app gesloten. Ocean Live is gestopt met uitlezen zodat hij kan slapen.</string>
+    <string name="sleep_parked">De auto staat al een tijdje geparkeerd. Ocean Live is gestopt met uitlezen zodat hij kan slapen.</string>
     <string name="sleep_gave_up">Adapter kwijt. Ocean Live probeert het niet meer zodat de auto kan slapen.</string>
     <string name="elm_no_bluetooth">Bluetooth is niet beschikbaar.</string>
     <string name="elm_could_not_connect">Kon geen verbinding maken met de adapter.</string>
@@ -715,11 +715,12 @@
     <string name="nova_code">Code van het scherm in de auto</string>
     <string name="nova_pair">Deze telefoon koppelen</string>
     <string name="nova_waiting">Wachten op goedkeuring in de auto…</string>
+    <string name="nova_check">Het autoscherm toont een controlecode. Keur daar alleen goed als die gelijk is aan deze:</string>
     <string name="nova_refused">Koppelen is in de auto geweigerd.</string>
     <string name="nova_expired">Die code is verlopen. Begin opnieuw op het autoscherm.</string>
     <string name="nova_controls">Bediening</string>
     <string name="nova_flash_lights">Lichten laten knipperen</string>
-    <string name="nova_acts_note">De auto voert een opdracht uit bij de volgende melding, meestal binnen een minuut. Alleen geparkeerd en met een gezonde 12V-accu.</string>
+    <string name="nova_acts_note">Een opdracht geldt 2 minuten. Met de auto aan meldt je kastje zich ongeveer elke minuut. Geparkeerd en uit maar ongeveer elke 15 minuten, dus dan mist het de opdracht waarschijnlijk. De auto doet het alleen geparkeerd en met een gezonde 12V-accu.</string>
     <string name="nova_section_car">Auto</string>
     <string name="nova_speed">Snelheid</string>
     <string name="nova_phones">Gekoppelde telefoons</string>
@@ -782,8 +783,13 @@
     <string name="nova_unlock_confirm">Je Ocean ontgrendelen?</string>
     <string name="nova_climate_on">Klimaat aan</string>
     <string name="nova_climate_off">Klimaat uit</string>
-    <string name="nova_sent">Verstuurd. De auto voert het uit bij de volgende melding.</string>
+    <string name="nova_sent">Verstuurd. De auto voert het uit als hij zich binnen 2 minuten meldt.</string>
     <string name="nova_forget">Deze auto vergeten</string>
+    <string name="nova_forget_title">Deze auto vergeten?</string>
+    <string name="nova_forget_text">Deze telefoon kan je Ocean dan niet meer zien of bedienen tot je hem opnieuw koppelt.</string>
+    <string name="nova_forget_failed">Server niet bereikbaar, dus deze telefoon houdt een van de 4 plaatsen op je kastje bezet. Probeer het opnieuw als je online bent, of vergeet de auto toch.</string>
+    <string name="nova_forget_yes">Vergeten</string>
+    <string name="nova_forget_anyway">Toch vergeten</string>
     <string name="nova_error">Server niet bereikbaar: %1$s</string>
 
     <!-- start page: OBD or Nova -->
@@ -847,6 +853,7 @@
     <string name="plan_stop_n">Stop %1$d</string>
     <string name="plan_already_stop">Die laadpaal is al een stop.</string>
     <string name="plan_too_many">Een rit kan tot %1$d laadstops hebben. Verwijder er eerst een.</string>
+    <string name="plan_needs_more">Deze rit heeft %1$d laadstops nodig. De auto kan er maximaal %2$d aan, dus hij kan niet worden verstuurd. Plan hem in delen.</string>
     <string name="plan_gone">Die stop is er niet meer.</string>
     <string name="plan_send_title">Naar de auto sturen</string>
     <string name="plan_send">Naar de auto sturen</string>
