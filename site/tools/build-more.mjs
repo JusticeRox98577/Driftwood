@@ -357,7 +357,7 @@ write({
     <ul>
       <li>No ads and no tracking. What the app reads from your car stays on your phone, apart from what you choose to send (see the <a href="/privacy">privacy policy</a>).</li>
       <li>${md(guideBullet("Sleep and the 12 V battery", "Ocean Live stops talking to the car"))}</li>
-      <li>The source of the apps, Driftwood, the servers and the hardware designs is public on <a href="https://github.com/JusticeRox98577/Driftwood" rel="noopener">GitHub</a>; the <a href="https://github.com/JusticeRox98577/Driftwood/blob/main/LICENSE" rel="noopener">LICENSE</a> has the terms.</li>
+      <li>The source of the apps, Driftwood, the servers and the hardware designs is public on <a href="https://github.com/JusticeRox98577/Driftwood" rel="noopener">GitHub</a>; the <a href="https://github.com/JusticeRox98577/Driftwood/blob/main/LICENSE" rel="noopener">LICENSE</a> covers the code and <a href="https://github.com/JusticeRox98577/Driftwood/blob/main/LICENSE-HARDWARE" rel="noopener">LICENSE-HARDWARE</a> the hardware designs.</li>
     </ul>
 
     <h2 id="contact">Contact</h2>

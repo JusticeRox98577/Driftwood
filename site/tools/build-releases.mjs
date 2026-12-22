@@ -53,7 +53,7 @@ const DRIFTWOOD = [
     "Most apps now open while you drive. Video apps, games, photo galleries and web browsers wait for Park, and are covered if they're open when you drive off",
     "Quick settings: swipe down from the top of the screen for Wi-Fi, Bluetooth, brightness, volume and more",
     "Navigation shows Fastest and Eco side by side with your battery on arrival, adds charging stops, and works in Europe too. It needs a free Ocean Live sign-in",
-    "Trips from your phone: plan at hardware.oceanlive.org/plan and send the trip to the car. This is still being switched on account by account",
+    "Trips from your phone: plan at hardware.oceanlive.org/plan and send the trip to the car. If it isn't on for your account, the page tells you",
     "Send to car: send files from your phone or computer to the car's screen",
     "Driver profiles, dock shortcuts and floating buttons that move together",
     "AutoKit opens at any speed, comes back by itself when you leave Park, and works with the steering-wheel media keys",

@@ -12,6 +12,7 @@ row or a Questions item), turns the HTML into plain lines, then applies nova-hel
   - "dropLines":   lines to leave out (a line containing the text);
   - "addSections": whole sections for features the website doesn't cover yet, placed after a given section;
   - "addEntries":  entries added to the end of an existing section;
+  - "addLines":    lines added to the end of an entry the website has, for what only the car's Help needs to say;
   - "actions":     buttons on entries ("open the Voice settings", "Check for updates now"), with their labels.
 
 The result is android/app/src/main/assets/help/nova_help.json, which ui/HelpContent.kt reads. Run it again
@@ -270,6 +271,13 @@ def apply_extra(sections, extra):
         s = by_id.get(add["section"]) or sys.exit(f"make_help: no section {add['section']!r}")
         for e in add["entries"]:
             s["entries"].append(entry_from_extra(e))
+    for add in extra.get("addLines", []):
+        s = by_id.get(add["section"]) or sys.exit(f"make_help: no section {add['section']!r}")
+        e = next((e for e in s["entries"] if e["title"] == add["entry"]), None)
+        if e is None:
+            sys.exit(f"make_help: no entry {add['entry']!r} in {add['section']!r} for addLines")
+        e["lines"] += add["lines"]
+        e["actions"] += [a for a in add.get("actions", []) if a not in e["actions"]]
     for add in extra.get("addSections", []):
         sec = {"id": add["id"], "title": add["title"], "entries": [entry_from_extra(e) for e in add["entries"]]}
         after = add.get("after")
