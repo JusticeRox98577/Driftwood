@@ -29,6 +29,8 @@
  *   POST /api/box/pair/request { code, phonePub, phoneName } -> { uid }
  *   GET  /api/box/pair/status?code=         -> { status, slot, uid }
  *   POST /api/box/command { uid, cmd }       a command signed on the phone (standard Ed25519)
+ *   POST /api/box/unpair { uid, slot, t, sig }   "Forget this car": ends this phone's access and frees its slot;
+ *                                           sig = Ed25519 over "nova-unpair:<uid>:<t>"
  *   GET  /api/box/status?uid&slot&t&sig     the car's last check-in; sig = Ed25519 over "nova-status:<uid>:<t>"
  *   POST /api/box/claim { code, phonePub, phoneName } -> { uid, slot }
  *        a Nova Light (no screen): the code printed inside its box pairs the phone at once
@@ -36,9 +38,13 @@
  *   POST /api/admin/boxes/code { uid } -> { code }   a new box code for that device ID (the old one stops
  *        working); shown once, to print
  *   POST /api/admin/boxes/key { uid, pub }   a SuperNova's device key (32-byte Ed25519 public key, hex)
+ *   POST /api/admin/boxes/unpair { uid }    ends the access of all of a Nova Light's phones (it has no screen to
+ *        do that on): for a new owner, or when its four slots hold phones that are gone
  *
  * The cloud carries commands; it can't make one (only the phone's key can), and the car checks every
- * command again. Pairing needs the code on the car screen and a tap on Approve in the car.
+ * command again. Pairing needs the code on the car screen and a tap on Approve in the car. The phone's key does
+ * pass through here while pairing, so the phone and the car screen each show a check code they work out from that
+ * key: the owner approves only when both are the same. That comparison is what keeps a swapped key out.
  */
 import { ed25519 } from "@noble/curves/ed25519";
 import { hex, unhex } from "./dev";
@@ -321,8 +327,24 @@ export async function command(env: Env, b: Record<string, unknown>, now: number)
   if (!key || !ed25519.verify(c.slice(40), c.slice(0, 40), key)) return json({ error: "Not signed by a phone paired with this car." }, 403);
   const expires = u32(c, 28) * 1000;
   if (expires <= now) return json({ error: "The command has expired." }, 400);
+  // Made with a clock that is ahead. The car keeps one counter for all its phones, so using a counter from the
+  // future would shut the other phones out until then.
+  if (u32(c, 24) * 1000 > now + 300_000 || u32(c, 20) > (now / 1000 - 1_700_000_000 + 86400) * 4) {
+    return json({ error: "Check the phone's clock." }, 400);
+  }
   await env.DB.prepare("INSERT INTO commands (uid, cmd, action, counter, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
     .bind(b.uid, hex(c), c[5], u32(c, 20), now, expires).run();
+  return json({ ok: true });
+}
+
+/** The phone's "Forget this car": deletes its row, so its slot is free again and it can't read the car any more. */
+export async function unpair(env: Env, b: Record<string, unknown>, now: number): Promise<Response> {
+  const sig = unhex(b.sig);
+  if (!uidOk(b.uid) || !Number.isInteger(b.slot) || !Number.isInteger(b.t) || !sig || sig.length !== 64) return json({ error: "uid, slot, t, sig" }, 400);
+  if (Math.abs(now / 1000 - (b.t as number)) > 300) return json({ error: "Check the phone's clock." }, 401);
+  const key = await phoneKey(env, b.uid, b.slot as number);
+  if (!key || !ed25519.verify(sig, new TextEncoder().encode(`nova-unpair:${b.uid}:${b.t}`), key)) return json({ error: "Not a paired phone." }, 403);
+  await env.DB.prepare("DELETE FROM phones WHERE uid = ?1 AND slot = ?2 AND pub = ?3").bind(b.uid, b.slot, hex(key)).run();
   return json({ ok: true });
 }
 
@@ -343,6 +365,17 @@ export async function status(env: Env, url: URL, now: number): Promise<Response>
 }
 
 /* ---- admin ---- */
+
+/** POST /api/admin/boxes/unpair { uid }: a Nova Light's phones, all of them. A SuperNova's are unpaired in the car. */
+export async function unpairAll(env: Env, b: Record<string, unknown>): Promise<Response> {
+  if (!uidOk(b.uid)) return json({ error: "The device ID is 24 hex digits (nova id on the board)." }, 400);
+  const light = await env.DB.prepare(
+    "SELECT 1 FROM boxes WHERE uid = ?1 AND kind = 'light' UNION ALL SELECT 1 FROM box_codes WHERE uid = ?1",
+  ).bind(b.uid).first();
+  if (!light) return json({ error: "Only for a Driftwood Buoy. A Driftwood Harbor's phones are unpaired in the car." }, 400);
+  const r = await env.DB.prepare("DELETE FROM phones WHERE uid = ?1").bind(b.uid).run();
+  return json({ ok: true, uid: b.uid, phones: r.meta?.changes ?? 0 });
+}
 
 export async function listBoxes(env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(

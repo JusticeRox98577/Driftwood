@@ -129,6 +129,39 @@ describe("SuperNova boxes", () => {
     expect((await call(`/api/box/status?uid=${UID}&slot=0&t=${t}&sig=${bad}`)).status).toBe(403);
   });
 
+  it("refuses a command from a phone whose clock is ahead", async () => {
+    await pair();
+    const now = Math.floor(Date.now() / 1000);
+    const byTime = (now - 1_700_000_000) * 4;
+    const year = 365 * 86400;
+    for (const cmd of [command(phone, 1, byTime + 4 * year, now + year), command(phone, 1, byTime + 4 * year, now), command(phone, 1, byTime, now + year)]) {
+      const r = await call("/api/box/command", { uid: UID, cmd });
+      expect([r.status, r.body.error]).toEqual([400, "Check the phone's clock."]);
+    }
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM commands").first<{ n: number }>())!.n).toBe(0);
+    // a minute ahead is fine, and so is a counter a little ahead (several commands in a row)
+    expect((await call("/api/box/command", { uid: UID, cmd: command(phone, 1, byTime + 300, now + 60) })).status).toBe(200);
+  });
+
+  it("lets a phone unpair itself, and only itself", async () => {
+    await pair();
+    const unpair = (key: Uint8Array, slot = 0, t = Math.floor(Date.now() / 1000), text = "nova-unpair") =>
+      call("/api/box/unpair", { uid: UID, slot, t, sig: hex(ed25519.sign(new TextEncoder().encode(`${text}:${UID}:${t}`), key)) });
+    expect((await unpair(stranger)).status).toBe(403);
+    expect((await unpair(phone, 1)).status).toBe(403);
+    expect((await unpair(phone, 0, undefined, "nova-status")).status).toBe(403); // a status signature isn't enough
+    expect((await unpair(phone, 0, Math.floor(Date.now() / 1000) - 1000)).status).toBe(401);
+    expect((await call("/api/box/unpair", { uid: UID, slot: 0 })).status).toBe(400);
+    expect((await call("/api/box/unpair")).status).toBe(405);
+    const phones = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM phones WHERE uid = ?1").bind(UID).first<{ n: number }>())!.n;
+    expect(await phones()).toBe(1);
+    expect((await unpair(phone)).status).toBe(200);
+    expect(await phones()).toBe(0);
+    // it can't read or command the car any more
+    expect((await call("/api/box/command", { uid: UID, cmd: command(phone, 1, 10, Math.floor(Date.now() / 1000)) })).status).toBe(403);
+    expect((await unpair(phone)).status).toBe(403);
+  });
+
   it("keeps a Nova Light's 12 V readings, acknowledges them and never sends it commands", async () => {
     await env.DB.prepare("DELETE FROM box_keys").run(); // a Light has no device key (yet): unsigned check-ins
     const t0 = 1_795_000_000;

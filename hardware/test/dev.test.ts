@@ -192,6 +192,13 @@ describe("Nova Light box codes", () => {
     expect((await claim("SHORT", phoneKey(6))).status).toBe(404);
     expect((await claim(made.code, "zz")).status).toBe(400);
 
+    // the admin can free all four places; only for a box without a screen
+    const clear = (uid: string, cookie?: string) => call("/api/admin/boxes/unpair", { method: "POST", body: JSON.stringify({ uid }), cookie });
+    expect((await clear(LIGHT)).status).toBe(401);
+    expect((await clear("5e0000000000000000000009", cookie)).status).toBe(400);
+    expect(await (await clear(LIGHT, cookie)).json()).toEqual({ ok: true, uid: LIGHT, phones: 4 });
+    expect((await claim(made.code, phoneKey(5))).body).toEqual({ uid: LIGHT, slot: 0 });
+
     // a new code (e.g. the box was sold): the old one stops working
     const again = (await (await call("/api/admin/boxes/code", { method: "POST", body: JSON.stringify({ uid: LIGHT }), cookie })).json()) as any;
     expect(again.code).not.toBe(made.code);
