@@ -88,9 +88,8 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
             o.put("gear", v.gear.name)
             o.put("speed_" + (if (u == "mi") "mph" else "kmh"), (if (u == "mi") v.speedKmh / CopilotTools.KM_PER_MI else v.speedKmh).roundToInt())
         }
-        o.put("usable_battery_kwh", org.oceanlive.nova.obd.Battery.BIG.usableKwh)
-        TripLog.trips.value.filter { it.whPerKm != null }.takeLast(10).takeIf { it.isNotEmpty() }?.let { ts ->
-            val whKm = ts.sumOf { it.netKwh } * 1000 / ts.sumOf { it.distanceKm }
+        o.put("usable_battery_kwh", org.oceanlive.nova.obd.Battery.of(Prefs(app).obdBattery).usableKwh)
+        recentWhPerKm(TripLog.trips.value)?.let { whKm ->
             o.put("recent_average_wh_per_$u", (if (u == "mi") whKm * CopilotTools.KM_PER_MI else whKm).roundToInt())
         }
         if (o.length() <= 3) o.put("note", "Few live readings: the car link may be down.")
@@ -120,14 +119,16 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
 
     override suspend fun chargers(q: CopilotCar.ChargerQuery): JSONObject {
         if (q.near != null) return chargersNear(q)
+        val dl = Deadline.inMs(CHARGERS_BUDGET_MS)
         var st = Chargers.state.value
-        if (st.items.isEmpty() || st.status != ChargersState.Status.READY) {
+        val from = here()
+        // Not loaded, or loaded somewhere else, long ago or from the disk: load it again (what there is stays meanwhile).
+        if (st.items.isEmpty() || st.status != ChargersState.Status.READY || st.offline || (from != null && st.outdated(from, System.currentTimeMillis()))) {
             Chargers.refresh(app)
-            withTimeoutOrNull(20_000) {
+            withTimeoutOrNull(dl.ms(LIST_WAIT_MS)) {
                 while (true) {
-                    val s = Chargers.state.value
-                    if (s.items.isNotEmpty() && s.status == ChargersState.Status.READY) break
-                    if (s.status == ChargersState.Status.ERROR || s.status == ChargersState.Status.NO_LOCATION) break
+                    val s = Chargers.state.value.status
+                    if (s == ChargersState.Status.READY || s == ChargersState.Status.ERROR || s == ChargersState.Status.NO_LOCATION) break
                     delay(300)
                 }
             }
@@ -136,23 +137,29 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
         if (st.items.isEmpty()) return JSONObject().put("error", when (st.status) {
             ChargersState.Status.NO_LOCATION -> "no_location"
             else -> "no_chargers"
-        }).put("message", if (st.status == ChargersState.Status.NO_LOCATION) "The car has no GPS position." else "No charger list yet (no internet?).")
+        }).put("message", when {
+            st.status == ChargersState.Status.NO_LOCATION -> "The car has no GPS position."
+            st.status == ChargersState.Status.READY && !st.offline -> "No public chargers within ${CopilotTools.dist(st.radiusKm, units())} ${units()}."
+            else -> "No charger list yet (no internet?)."
+        })
         // The list may come from the cache with no GPS fix now: then there is nothing to measure from.
         val at = here() ?: st.here ?: return JSONObject().put("error", "no_location").put("message", "The car has no GPS position.")
         val units = units()
         val heading = if (q.ahead) heading() else null
         var list = Geo.sortByDistance(st.items.map { it.charger }, at)
             .filter { it.km <= q.maxKm }
-            .filter { !q.fastOnly || it.charger.dcFast }
-            .filter { nc -> q.minKw <= 0 || (nc.charger.maxKw?.let { it >= q.minKw } ?: (nc.charger.dcFast && q.minKw <= 50)) }
+            .filter { wanted(q, it.charger) }
             .filter { nc -> heading == null || nc.km < 1.0 || CopilotTools.ahead(nc.bearing, heading) }
         val out = JSONObject().put("from", "the car's position").put("distances", "straight-line").put("data_note", CopilotTools.THIRD_PARTY_NOTE)
         if (q.ahead && heading == null) out.put("note_heading", "The car's heading is unknown (parked or no GPS), so chargers are not filtered to the ones ahead.")
         if (st.offline) out.put("note_data", "Offline: list from the cache.")
+        // so "none found" is never taken for "none within max_distance"
+        out.put("searched_radius_$units", CopilotTools.dist(minOf(st.radiusKm, q.maxKm), units))
+        if (st.outdated(at, System.currentTimeMillis())) out.put("note_area", "The list is for another area or old; no newer one could be loaded, so nearer chargers may be missing.")
         var pois: Map<String, List<Pair<CopilotTools.Poi, Int>>>? = null
         if (q.amenity != "none" && list.isNotEmpty()) {
             val cands = list.take(12)
-            pois = runCatching { amenities(cands.associate { it.charger.id to LatLon(it.charger.lat, it.charger.lon) }, q.amenity, Deadline.inMs(15_000)) }
+            pois = runCatching { amenities(cands.associate { it.charger.id to LatLon(it.charger.lat, it.charger.lon) }, q.amenity, dl) }
                 .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; null }
             if (pois == null) out.put("note_amenity", "Couldn't check for ${q.amenity} (no internet?).")
             else {
@@ -177,14 +184,19 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
         catch (e: Throwable) { return JSONObject().put("error", "not_found").put("message", "Couldn't find \"${CopilotTools.untrusted(q.near, 60)}\".") }
         val at = LatLon(place.lat, place.lon)
         val label = CopilotTools.untrusted(org.oceanlive.nova.route.RoutePlanner.label(place), 60) ?: "the destination"
-        val query = Chargers.overpassQuery(org.oceanlive.nova.charge.ChargerCache.coarse(at), (q.maxKm.coerceAtMost(30.0) * 1000).toInt(), 25)
-        val body = overpass("near|$query", query, dl, RouteCache.Kind.CHARGERS) { org.oceanlive.nova.charge.ChargerParse.overpassOrNull(it) != null }
-        val items = body?.let { org.oceanlive.nova.charge.ChargerParse.overpassOrNull(it) }
+        val asked = ArrayList<Chargers.Fetched>()
+        val widest = q.maxKm.coerceAtMost(30.0)
+        for (r in listOf(widest) + Chargers.NARROW_KM.filter { it < widest }) {
+            val query = Chargers.overpassQuery(org.oceanlive.nova.charge.ChargerCache.coarse(at), (r * 1000).toInt(), 25)
+            val body = overpass("near|$query", query, dl, RouteCache.Kind.CHARGERS) { org.oceanlive.nova.charge.ChargerParse.overpassOrNull(it) != null } ?: break
+            asked += Chargers.Fetched(body, r, org.oceanlive.nova.charge.ChargerParse.overpassOrNull(body) ?: break)
+            if (!asked.last().cut) break      // else some were left out, maybe the nearest: a smaller circle too
+        }
+        val found = Chargers.joined(asked)
             ?: return JSONObject().put("error", "offline").put("message", "Couldn't get chargers near $label (no internet, or the charger service is busy).")
-        val list = Geo.sortByDistance(items, at)
-            .filter { !q.fastOnly || it.charger.dcFast }
-            .filter { nc -> q.minKw <= 0 || (nc.charger.maxKw?.let { it >= q.minKw } ?: (nc.charger.dcFast && q.minKw <= 50)) }
+        val list = Geo.sortByDistance(found.list, at).filter { wanted(q, it.charger) }
         val out = JSONObject().put("from", label).put("distances", "straight-line from there").put("data_note", CopilotTools.THIRD_PARTY_NOTE)
+            .put("searched_radius_${units()}", CopilotTools.dist(minOf(found.radiusKm, widest), units()))
         var shown = list
         var pois: Map<String, List<Pair<CopilotTools.Poi, Int>>>? = null
         if (q.amenity != "none" && list.isNotEmpty()) {
@@ -198,6 +210,9 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
         for (nc in shown.take(q.limit)) arr.put(CopilotTools.chargerJson(idFor(nc.charger), nc, units(), pois?.get(nc.charger.id)))
         return out.put("chargers", arr).put("count", arr.length())
     }
+
+    /** Whether a search wants this one: asked for power or a fast charger, only sites the Ocean can really use ([Charger.fits]). */
+    private fun wanted(q: CopilotCar.ChargerQuery, c: Charger): Boolean = (!q.fastOnly && q.minKw <= 0) || c.fits(q.fastOnly, q.minKw)
 
     private fun idFor(c: Charger): String = synchronized(idLock) { idOf.getOrPut(c.id) { "c${ids.size + 1}".also { ids[it] = c } } }
 
@@ -295,9 +310,9 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
         arriveMinPct?.let { o.put("requested_arrival_pct", it).put("arrives_above_requested_minimum", p.arrivalSocPct >= it) }
         startPct?.let { o.put("assumed_start_pct", it) }
         val stops = JSONArray()
-        for ((i, s) in p.stops.withIndex()) {
-            val id = "s${i + 1}"
-            synchronized(idLock) { stopIds[id] = s.name to LatLon(s.lat, s.lon) }
+        for (s in p.stops) {
+            // numbered on through the conversation: "s1" of an earlier plan keeps meaning that plan's stop
+            val id = synchronized(idLock) { "s${stopIds.size + 1}".also { stopIds[it] = s.name to LatLon(s.lat, s.lon) } }
             stops.put(JSONObject().put("id", id).put("name", CopilotTools.untrusted(s.name) ?: "charger").put("at_$u", CopilotTools.dist(s.kmFromStart, u).roundToInt())
                 .put("arrive_pct", s.arriveSocPct.roundToInt()).put("leave_pct", s.departSocPct.roundToInt())
                 .put("charge_minutes", s.chargeMinutes).apply { s.maxKw?.let { put("max_kw", it.roundToInt()) } })
@@ -448,6 +463,14 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
         /** navigate_to's search (inside its 35 s tool limit; the same "still searching" answer when it runs over). */
         const val NAV_SEARCH_MS = 30_000L
         const val NEAR_BUDGET_MS = 17_000L
+        /** find_chargers around the car (inside its 25 s tool limit): the list first, then the amenities with what is left. */
+        const val CHARGERS_BUDGET_MS = 23_000L
+        private const val LIST_WAIT_MS = 20_000L
+
+        /** The average use of the last ten logged trips ([trips] newest first, as TripLog keeps them), Wh/km; null without any. */
+        internal fun recentWhPerKm(trips: List<org.oceanlive.nova.car.Trip>): Double? =
+            trips.filter { it.whPerKm != null }.take(10).takeIf { it.isNotEmpty() }?.let { ts -> ts.sumOf { it.netKwh } * 1000 / ts.sumOf { it.distanceKm } }
+
         private const val POI_TTL_MS = 24 * 3_600_000L
         private val poiCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Pair<CopilotTools.Poi, Int>>>>()
 

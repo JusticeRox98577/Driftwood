@@ -96,12 +96,15 @@ object Copilot {
         _status.value = _status.value.copy(signedIn = true, email = email)
     }
 
-    /** Forgets the token (after sign-out, or when the server says it is no longer valid). */
-    internal fun forgetToken(c: Context) {
-        p(c).edit().remove("token").apply()
+    /**
+     * Forgets the token (after sign-out, or when the server says it is no longer valid). [email]: the address too; an
+     * expired session keeps it, so the owner needn't type it again.
+     */
+    internal fun forgetToken(c: Context, email: Boolean = false) {
+        p(c).edit().remove("token").also { if (email) it.remove("email") }.apply()
         org.oceanlive.nova.voice.CloudVoice.clearCache(c)    // the natural voice's clips go with the sign-in
         load(c)
-        _status.value = _status.value.copy(signedIn = false)
+        _status.value = _status.value.copy(signedIn = false, email = if (email) null else _status.value.email)
     }
 }
 
@@ -179,7 +182,12 @@ object CopilotClient {
         is CopilotError -> e
         is HttpError -> {
             val code = CopilotProtocol.errorCode(e.body)
+            // a 429 or 503 isn't always the day's limit: the reason says which (ask-proxy src/copilot.ts)
+            val reason = CopilotProtocol.errorReason(e.body)
             when {
+                reason == "not_enabled" || reason == "blocked" || code == "not_configured" || code == "budget" ->
+                    CopilotError(CopilotError.Kind.DISABLED, reason ?: code ?: "disabled", e)
+                reason == "conversation_budget" -> CopilotError(CopilotError.Kind.TOO_LONG, reason, e)
                 e.code == 401 -> CopilotError(CopilotError.Kind.SIGNED_OUT, code ?: "signin_required", e)
                 e.code == 409 -> CopilotError(CopilotError.Kind.STALE, code ?: "stale_state", e)
                 e.code == 429 || e.code == 402 || code == "limit" || code == "rate_limited" || code == "no_balance" ->
@@ -245,11 +253,11 @@ object CopilotClient {
         }.exceptionOrNull()?.let(::authProblem)
     }
 
-    /** Ends the session on the server (best effort) and forgets the token. */
+    /** Ends the session on the server (best effort) and forgets the token and the email address. */
     suspend fun signOut(c: Context) = withContext(Dispatchers.IO) {
         val token = Copilot.token(c)
         if (token != null) runCatching { post(c, "/auth/signout", "{}", token, 10_000) }
-        Copilot.forgetToken(c)
+        Copilot.forgetToken(c, email = true)
         CopilotSession.reset()
     }
 }

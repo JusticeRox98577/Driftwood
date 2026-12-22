@@ -77,6 +77,27 @@ class CopilotProtocolTest {
         assertEquals("{}", CopilotProtocol.clip("{}"))
     }
 
+    @Test fun clipDropsListItemsNotTheWholeResult() {
+        val list = org.json.JSONArray()
+        for (i in 1..60) list.put(JSONObject().put("id", "c$i").put("name", "Charging place with a \"quoted\" name $i").put("address", "x".repeat(80)))
+        val c = JSONObject(CopilotProtocol.clip(JSONObject().put("from", "here").put("tags", org.json.JSONArray(listOf("a", "b"))).put("chargers", list).toString()))
+        assertTrue(c.toString().length <= CopilotProtocol.MAX_TOOL_RESULT_CHARS)
+        assertTrue(c.getBoolean("truncated"))
+        assertEquals("here", c.getString("from"))
+        assertEquals(2, c.getJSONArray("tags").length())
+        val kept = c.getJSONArray("chargers")
+        assertTrue("${kept.length()}", kept.length() in 20..59)
+        assertEquals("c1", kept.getJSONObject(0).getString("id"))    // the nearest (first) ones stay
+    }
+
+    @Test fun clipOfTextFullOfQuotesStillFits() {
+        for (ch in listOf("\"", "\\", "\u0001")) {
+            val c = CopilotProtocol.clip(ch.repeat(9_000))
+            assertTrue(c.length <= CopilotProtocol.MAX_TOOL_RESULT_CHARS)
+            assertTrue(JSONObject(c).getString("partial").length > 500)
+        }
+    }
+
     @Test fun errorCodes() {
         assertEquals("stale_state", CopilotProtocol.errorCode("{\"error\":\"stale_state\"}"))
         assertNull(CopilotProtocol.errorCode("nope"))
@@ -86,6 +107,19 @@ class CopilotProtocolTest {
         assertEquals(CopilotError.Kind.DISABLED, CopilotClient.errorOf(CopilotClient.HttpError(404, null)).kind)
         assertEquals(CopilotError.Kind.SERVER, CopilotClient.errorOf(CopilotClient.HttpError(500, null)).kind)
         assertEquals(CopilotError.Kind.OFFLINE, CopilotClient.errorOf(java.net.UnknownHostException("x")).kind)
+    }
+
+    @Test fun refusalsSayWhichLimitItIs() {
+        fun kind(code: Int, body: String) = CopilotClient.errorOf(CopilotClient.HttpError(code, body)).kind
+        assertEquals(CopilotError.Kind.LIMIT, kind(429, """{"error":"rate_limited","reason":"daily_limit"}"""))
+        assertEquals(CopilotError.Kind.TOO_LONG, kind(429, """{"error":"rate_limited","reason":"conversation_budget"}"""))
+        assertEquals(CopilotError.Kind.DISABLED, kind(429, """{"error":"rate_limited","reason":"not_enabled"}"""))
+        assertEquals(CopilotError.Kind.DISABLED, kind(429, """{"error":"rate_limited","reason":"blocked"}"""))
+        assertEquals(CopilotError.Kind.DISABLED, kind(503, """{"error":"budget"}"""))
+        assertEquals(CopilotError.Kind.DISABLED, kind(503, """{"error":"not_configured"}"""))
+        assertEquals(CopilotError.Kind.SERVER, kind(503, """{"error":"busy"}"""))
+        assertNull(CopilotProtocol.errorReason("nope"))
+        assertNull(CopilotProtocol.errorReason("""{"error":"busy"}"""))
     }
 
     // ---- the exact reply shapes of ask-proxy src/copilot.ts
