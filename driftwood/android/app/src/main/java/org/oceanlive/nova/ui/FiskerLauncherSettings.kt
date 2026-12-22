@@ -1,6 +1,7 @@
 package org.oceanlive.nova.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,7 +17,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +73,20 @@ fun FiskerLauncherSettings() {
             Text(FiskerLauncher.buttonText(cmd))
         }
         if (why != null) Text(why, color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    }
+    // The commands themselves, to run by hand (bridge SH, ADB from a computer, or a shell app): always shown, both ways.
+    Text("Commands (run them yourself over ADB or the bridge):", color = NovaColors.Muted, fontSize = NovaType.Secondary,
+        modifier = Modifier.padding(top = 10.dp))
+    for (c in FiskerLauncher.Command.values()) {
+        val line = FiskerLauncher.adbCommand(c)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Text(line, fontFamily = FontFamily.Monospace, fontSize = NovaType.Secondary, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("Fisker launcher command", line))
+                msg = "Copied: $line"
+            }) { Text("Copy") }
+        }
     }
     if (busy) Text("Working…", color = NovaColors.Muted, fontSize = NovaType.Secondary)
     if (msg.isNotEmpty()) Text(msg, color = NovaColors.Warn, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))

@@ -68,6 +68,12 @@ object FiskerLauncher {
         State.UNKNOWN -> "Fisker's launcher: not found on this screen"
     }
 
+    /** Pure: the shell command behind [c], without the bridge prefix, e.g. "pm hide <package>". */
+    fun shellCommand(c: Command): String = c.line.substringAfter(' ')
+
+    /** Pure: the same command for a computer with ADB connected to the screen. */
+    fun adbCommand(c: Command): String = "adb shell " + shellCommand(c)
+
     fun buttonText(c: Command): String = when (c) {
         Command.REMOVE -> "Remove Fisker's launcher"
         Command.BRING_BACK -> "Bring back Fisker's launcher"

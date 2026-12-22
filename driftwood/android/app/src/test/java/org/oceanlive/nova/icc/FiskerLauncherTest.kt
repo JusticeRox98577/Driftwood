@@ -330,4 +330,11 @@ class FiskerLauncherTest {
         assertEquals(State.UNKNOWN, FiskerLauncher.stateFromPmList("${line}2\n", "${line}2\n"))
         assertEquals(FiskerLauncher.PACKAGE, BackButtonService.FISKER)
     }
+
+    @Test fun commandsShownInSettingsAreTheExactHideAndUnhideLines() {
+        assertEquals("pm hide com.tomtom.ivi.fisker.product.fiskerapp", FiskerLauncher.shellCommand(Command.REMOVE))
+        assertEquals("pm unhide com.tomtom.ivi.fisker.product.fiskerapp", FiskerLauncher.shellCommand(Command.BRING_BACK))
+        assertEquals("adb shell pm hide com.tomtom.ivi.fisker.product.fiskerapp", FiskerLauncher.adbCommand(Command.REMOVE))
+        assertTrue(Command.REMOVE.line.endsWith(" " + FiskerLauncher.shellCommand(Command.REMOVE)))
+    }
 }
