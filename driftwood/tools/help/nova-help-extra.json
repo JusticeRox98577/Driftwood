@@ -151,8 +151,8 @@
     "actions": ["settings:Voice"]},
    {"title": "Natural voice", "lines": [
     "Settings → Voice → Natural voice (online) has Driftwood's replies spoken by a natural voice from Ocean Live's server. Pick the voice you like.",
-    "It needs the Ocean Live sign-in (Settings → Copilot). The text of each reply goes to Ocean Live to be spoken and is not stored; short common replies are kept there as audio so they play at once.",
-    "Offline, or without the sign-in, Driftwood uses its offline voice."],
+    "It needs the copilot, switched on and signed in (Settings → Copilot). The text of each reply goes to Ocean Live to be spoken and is not stored; short common replies are kept there as audio so they play at once.",
+    "Offline, or without the copilot, Driftwood uses its offline voice."],
     "actions": ["settings:Voice", "settings:Copilot"]},
    {"title": "Music pauses while you talk", "lines": [
     "With Pause music while listening on, Driftwood pauses the music when the mic opens, including a phone playing over Bluetooth, and resumes only what it paused. Saying \"pause\" keeps it paused."],
