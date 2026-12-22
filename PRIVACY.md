@@ -488,16 +488,16 @@ who asked, and its abuse counters hold only hashes. The only positions it stores
 of [trips you send from your phone](#plan-a-trip-only-if-you-use-it).
 
 **When the car asks those services itself.** Some things Driftwood always asks a public service
-directly: chargers near the car, and places near a charger when you ask the copilot, from the
-Overpass servers overpass-api.de and overpass.kumi.systems; the weather along a planned route, from
-Open-Meteo first; and charger details from Open Charge Map, if you enter your own key (which is sent
-along). If you're not signed in, or Ocean Live's map server can't be reached, it also asks Nominatim
-for places, the FOSSGIS Valhalla server (valhalla1.openstreetmap.de) or the OSRM demo server
-(router.project-osrm.org) for routes, Open-Meteo for elevation and the copilot's weather, and the
-Overpass servers for chargers along a route. These services then see the car's IP address. The start
-of a route is rounded to about 100 m and the destination to about 11 m; positions for weather and
-chargers, near the car or along a route, to about 1 km; points for elevation to about 11 m. A place
-search sends your words and only the wide area you're in.
+directly: chargers near the car, chargers near a destination and places near a charger when you ask
+the copilot, from the Overpass servers overpass-api.de and overpass.kumi.systems; the weather along
+a planned route, from Open-Meteo first; and charger details from Open Charge Map, if you enter your
+own key (which is sent along). If you're not signed in, or Ocean Live's map server can't be reached,
+it also asks Nominatim for places, the FOSSGIS Valhalla server (valhalla1.openstreetmap.de) or the
+OSRM demo server (router.project-osrm.org) for routes, Open-Meteo for elevation and the copilot's
+weather, and the Overpass servers for chargers along a route. These services then see the car's IP
+address. The start of a route is rounded to about 100 m and the destination to about 11 m; positions
+for weather and chargers, near the car, a destination or along a route, to about 1 km; points for
+elevation to about 11 m. A place search sends your words and only the wide area you're in.
 
 **The map itself** comes from Ocean Live's server, or from OpenFreeMap (tiles.openfreemap.org)
 where Ocean Live has no map or its server can't be reached. Whoever sends it sees the car's IP
