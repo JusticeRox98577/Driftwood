@@ -158,6 +158,9 @@ From `site/`:
   `latest.json` at it. It refuses an APK that isn't signed with the release key (`RELEASE_CERT` in
   `tools/downloads-lib.mjs`), and a build older than the one that is live unless you add
   `--allow-older` (to go back on purpose).
+- `node tools/downloads.mjs seed`: copies a channel R2 doesn't have yet from the live site. It reads the site at
+  `--base https://oceanlive.org`, or at the address in `DOWNLOADS_ORIGIN` (on GitHub a repository secret of that name with
+  the Worker's workers.dev address, because oceanlive.org's bot protection blocks GitHub). The address isn't in the code.
 
 The 3D blueprint (`js/blueprint.js`, `js/scene/`) is no longer on the home page since the Driftwood redesign; the files stay
 for now. It only starts with WebGL 2, and never with reduced motion or Save-Data; those

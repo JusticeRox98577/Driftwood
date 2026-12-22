@@ -21,7 +21,8 @@
 //   node site/tools/downloads.mjs check                   read-only: fail unless R2 has a valid stable
 //                                                          channel (run before every deploy of the site)
 //   add --dry-run to publish or seed to check (and for seed, fetch and verify) everything without calling wrangler.
-// Wrangler reads CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID from the environment.
+// Wrangler reads CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID from the environment. seed reads the live site at
+// --base, or at DOWNLOADS_ORIGIN from the environment (below); without either it only checks that R2 has the channels.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,8 +32,11 @@ import { DownloadsError, checkApk, checkChannel, checkR2, checkSigner, die, publ
 
 const WRANGLER = "wrangler@4.162.0";
 const BUCKET = "ocean-live-downloads";
-// The site's workers.dev address: the same files, but outside oceanlive.org's bot protection.
-const LIVE = "https://ocean-live-site.justicemw9857.workers.dev";
+// Where seed reads the live site's downloads. oceanlive.org's bot protection turns GitHub's computers away, so the
+// workflow gives the site's workers.dev address (the same files, outside that protection) in DOWNLOADS_ORIGIN, from the
+// secret of that name. It isn't written here, as this repository is public, and it is never printed.
+const PUBLIC = "https://oceanlive.org";
+const LIVE = (process.env.DOWNLOADS_ORIGIN || "").trim().replace(/\/+$/, "");
 const TRY_MS = 4 * 60 * 1000; // for one try: the largest file takes well under a minute
 const NOT_FOUND = /The specified key does not exist/;
 
@@ -107,6 +111,7 @@ function readApk(path, flag) {
 // Fetches a file of the site as deployed (the old static downloads); null for a 404.
 function liveFetcher(base) {
   return async (path) => {
+    if (!base) die(`the address to read ${path} from isn't set. On GitHub, add the repository secret DOWNLOADS_ORIGIN (https:// and the site Worker's workers.dev address). On your own computer, add --base ${PUBLIC}`);
     let last;
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
@@ -120,7 +125,8 @@ function liveFetcher(base) {
         if (attempt < 3) await new Promise((ok) => setTimeout(ok, 2000 * attempt));
       }
     }
-    die(`could not fetch ${base + path}: ${last.message}. Nothing copied.`);
+    // only the public address is named: the other one stays out of logs
+    die(`could not fetch ${base === PUBLIC ? base + path : path + " from the site"}: ${last.message}. Nothing copied.`);
   };
 }
 
@@ -184,9 +190,9 @@ try {
   } else if (command === "seed") {
     for (const k of ["channel", "android", "wear", "nova", "version", "build", "commit"]) if (opt[k]) die(`--${k} is for publish only`);
     const base = opt.base || LIVE;
-    if (!/^(https:\/\/[^/]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(base)) die("--base must be an https origin (or http://localhost for testing)");
+    if (base && !/^(https:\/\/[^/]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(base)) die(`${opt.base ? "--base" : "DOWNLOADS_ORIGIN"} must be an https origin (or http://localhost for testing)`);
     // Another origin is for testing the fetch and verify steps only: never copy its files into R2.
-    if (![LIVE, "https://oceanlive.org"].includes(base) && !dryRun) die(`--base ${base} is only allowed with --dry-run`);
+    if (base && ![LIVE, PUBLIC].includes(base) && !dryRun) die(`--base ${base} is only allowed with --dry-run`);
     if (opt.skip) checkChannel(opt.skip);
     tokenNote();
     const done = await seed({ r2, fetchLive: liveFetcher(base), skip: opt.skip ? [opt.skip] : [], dryRun, warn });

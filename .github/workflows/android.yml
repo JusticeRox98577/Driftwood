@@ -246,6 +246,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          # The site Worker's own address (https://...workers.dev), for the seed step below. Only needed while R2 lacks a channel.
+          DOWNLOADS_ORIGIN: ${{ secrets.DOWNLOADS_ORIGIN }}
           CHANNEL: ${{ github.event_name == 'workflow_dispatch' && 'stable' || 'preview' }}
           VERSION: ${{ needs.build.outputs.version }}
           SHORT: ${{ needs.build.outputs.short }}
