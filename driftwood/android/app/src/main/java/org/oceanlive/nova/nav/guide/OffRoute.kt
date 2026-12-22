@@ -45,20 +45,37 @@ class OffRoute(private val startMs: Long) {
 
 /**
  * When to ask the gateway for a new route: at most one request per [MIN_GAP_MS], and after [MAX_FAILS] failures in a
- * row it waits [COOLDOWN_MS] (the driver hears "No connection: keep following the road" once). Pure.
+ * row it waits [COOLDOWN_MS] (the driver hears "No connection: keep following the road" once). New routes that never
+ * get the car back on one (a new road, a private road or a large site the map doesn't have) come further and further
+ * apart ([LOST_GAPS_MS]), until the car has been on its route for [SETTLED_MS]. Pure.
  */
 class RerouteGate {
     private var lastAsk = Long.MIN_VALUE / 2
     var fails = 0
         private set
+    /** Reroutes in a row since the car was last on its route for [SETTLED_MS]. */
+    var lost = 0
+        private set
+    private var onSince: Long? = null
 
     fun mayAsk(now: Long): Boolean {
-        val gap = if (fails >= MAX_FAILS) COOLDOWN_MS else MIN_GAP_MS
+        val gap = maxOf(if (fails >= MAX_FAILS) COOLDOWN_MS else MIN_GAP_MS, LOST_GAPS_MS[minOf(lost, LOST_GAPS_MS.size - 1)])
         return now - lastAsk >= gap
     }
 
     fun asked(now: Long) { lastAsk = now }
-    fun succeeded() { fails = 0 }
+    /** A reroute brought a new route. */
+    fun succeeded() { fails = 0; lost++; onSince = null }
+    /** A new trip (or its route through charging stops): the reroutes before it don't count. */
+    fun reset() { fails = 0; lost = 0; onSince = null }
+    /** Every fix, with whether it's [on] the route; true once the car has been on it for [SETTLED_MS] in a row. */
+    fun seen(now: Long, on: Boolean): Boolean {
+        if (!on) { onSince = null; return false }
+        val s = onSince ?: now.also { onSince = it }
+        if (now - s < SETTLED_MS) return false
+        lost = 0
+        return true
+    }
     /** Returns true when this failure is the one that hits the limit (time to tell the driver). */
     fun failed(): Boolean { fails++; return fails == MAX_FAILS }
 
@@ -66,5 +83,8 @@ class RerouteGate {
         const val MIN_GAP_MS = 10_000L
         const val MAX_FAILS = 3
         const val COOLDOWN_MS = 60_000L
+        const val SETTLED_MS = 10_000L
+        /** The gap after 0, 1, 2, … reroutes in a row that didn't get the car onto its route (then the last one). */
+        val LOST_GAPS_MS = longArrayOf(MIN_GAP_MS, MIN_GAP_MS, 30_000L, 60_000L, 120_000L)
     }
 }
