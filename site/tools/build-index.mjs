@@ -51,7 +51,7 @@ page({
   title: "All pages · Ocean Live",
   description: "Every page on oceanlive.org in one place: Driftwood, help, calculators, releases, the roadmap, community notes, fault codes, modules, the glossary, privacy and more.",
   canonical: SELF,
-  body: docPage(docHero("All pages", "Everything on oceanlive.org", `${pages.length + 1} pages, grouped. Also: <a href="https://account.oceanlive.org/" rel="noopener">your account</a> and <a href="https://status.oceanlive.org/" rel="noopener">service status</a>.`), `
+  body: docPage(docHero("All pages", "Everything on oceanlive.org", `${pages.length + 1} pages, grouped. Also: <a href="https://hardware.oceanlive.org/plan" rel="noopener">plan a trip for your car</a>, the <a href="https://hardware.oceanlive.org/hand-update" rel="noopener">car data upgrade</a>, <a href="https://account.oceanlive.org/" rel="noopener">your account</a> and <a href="https://status.oceanlive.org/" rel="noopener">service status</a>.`), `
     ${crumbs([["/", "Home"], [null, "All pages"]])}
     <ul class="toc" aria-label="Groups">
 ${groups.map((g) => `      <li><a href="#${g.id}">${g.title}</a></li>`).join("\n")}

@@ -115,12 +115,12 @@
     else toast(el.dataset.toast);
   });
 
-  // the cabin temperature, pinned in the dock and on Car → Climate: Driftwood only saves it on the centre screen
+  // the cabin temperature on Car → Climate: Driftwood only saves it, unless the car has the vehicle-data bridge
   let temp = 70;
   $$("[data-temp-step]").forEach((b) => b.addEventListener("click", () => {
     temp = Math.max(60, Math.min(84, temp + Number(b.dataset.tempStep)));
     $$("[data-temp]").forEach((t) => (t.textContent = `${temp}°`));
-    toast("Saved. The car's own buttons set the temperature until Driftwood Harbor");
+    toast("Saved. The car's own buttons set the temperature");
   }));
 
   // music: play and pause, and the time moving on

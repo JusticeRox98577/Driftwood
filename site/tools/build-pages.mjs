@@ -751,7 +751,8 @@ ${docHero("Help", "Using Ocean Live", "Getting connected, what each tab does, th
     </ul>
 
     <h2 id="driftwood">Driftwood on the car's screen?</h2>
-    <p>Driftwood is a separate app from Ocean Live: the launcher for the Ocean's own centre screen, with navigation, music, the car's status and your apps in five spaces. It's free. See <a href="/driftwood">Get Driftwood</a>, the <a href="/driftwood-guide">Driftwood guide</a> for every space and setting, and <a href="/launcher">try it in your browser</a>. Something wrong with Driftwood? Use the <a href="/driftwood/report">Driftwood report form</a>.</p>
+    <p>Driftwood is a separate app from Ocean Live: the launcher for the Ocean's own centre screen, with navigation, music, the car's health and your apps in five spaces. It's free. See <a href="/driftwood">Get Driftwood</a>, the <a href="/driftwood-guide">Driftwood guide</a> for every space and setting, and <a href="/launcher">try it in your browser</a>. Something wrong with Driftwood? Use the <a href="/driftwood/report">Driftwood report form</a>.</p>
+    <p>Want to plan a trip for the car from your phone? For now that's a web page, not part of the Ocean Live app: <a href="https://hardware.oceanlive.org/plan">hardware.oceanlive.org/plan</a>. Sign in with the same Ocean Live account as Driftwood. The <a href="/driftwood-guide#phone-trips">guide</a> has the steps.</p>
 
     <h2 id="account">Your account</h2>
     <p>From version 3.4, Ocean Live asks you to sign in once, with no password: with Google or a 6-digit code sent to your email, and on iPhone also with Sign in with Apple. The account keeps your "Any questions?" questions tied to you when you change phones. Your car data stays on your phone, and the app works offline after signing in.</p>
