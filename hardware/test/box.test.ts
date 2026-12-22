@@ -134,7 +134,8 @@ describe("SuperNova boxes", () => {
     const now = Math.floor(Date.now() / 1000);
     const byTime = (now - 1_700_000_000) * 4;
     const year = 365 * 86400;
-    for (const cmd of [command(phone, 1, byTime + 4 * year, now + year), command(phone, 1, byTime + 4 * year, now), command(phone, 1, byTime, now + year)]) {
+    for (const cmd of [command(phone, 1, byTime + 4 * year, now + year), command(phone, 1, byTime + 4 * year, now), command(phone, 1, byTime, now + year),
+      command(phone, 1, byTime + 4 * 120, now + 120)]) { // the car refuses one dated 2 minutes ahead
       const r = await call("/api/box/command", { uid: UID, cmd });
       expect([r.status, r.body.error]).toEqual([400, "Check the phone's clock."]);
     }

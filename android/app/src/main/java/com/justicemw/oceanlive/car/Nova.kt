@@ -151,7 +151,7 @@ class NovaPhone(private val context: Context) {
                 }
             } catch (e: Exception) {
                 val inUse = uid != null || pendingCode != null
-                if (inUse && !NovaCommands.keyIsLost(e)) throw IllegalStateException("This phone's key store didn't answer. Try again.", e)
+                if (inUse && !NovaCommands.keyIsLost(e)) throw IllegalStateException("This phone's key store didn't answer. Try again. If it keeps failing, forget this car and pair again.", e)
             }
             dropKey()
         }

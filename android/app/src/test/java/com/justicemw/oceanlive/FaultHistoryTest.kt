@@ -61,6 +61,12 @@ class FaultHistoryTest {
         assertNull(FaultHistory.previous(listOf(asleep), now))
     }
 
+    @Test fun aScanOfASleepingCarSaysNothingAboutChanges() {
+        val before = scan(1, null, ok, SavedCode("BMS", "P0A0D00", 0x09))
+        val asleep = scan(2, null, ok.mapValues { "no answer" })
+        assertNull(FaultHistory.diff(before, asleep).previousTime) // so the page doesn't say "no changes"
+    }
+
     @Test fun previousPicksSameCar() {
         val a = scan(1, "AAA", ok)
         val b = scan(2, "BBB", ok)

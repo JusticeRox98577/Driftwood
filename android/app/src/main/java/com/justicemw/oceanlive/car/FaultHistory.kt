@@ -64,10 +64,11 @@ object FaultHistory {
 
     /**
      * Compares two scans. Only modules that answered both times are compared, so a module
-     * that stayed silent never makes its codes look new or cleared.
+     * that stayed silent never makes its codes look new or cleared. A scan in which no module
+     * answered (the car slept) isn't compared at all: it can't say that nothing changed.
      */
     fun diff(previous: SavedScan?, current: SavedScan): ScanDiff {
-        if (previous == null) return ScanDiff()
+        if (previous == null || current.modules.keys.none(current::answered)) return ScanDiff()
         val before = previous.codes.associateBy { it.key }
         val now = current.codes.associateBy { it.key }
         val newKeys = current.codes

@@ -139,6 +139,19 @@ class TrackerTest {
         assertEquals(3.0, tr.flush(t + 220_000).single().distanceKm!!, 0.001)
     }
 
+    @Test fun theOdometerMayComeLaterThanTheRest() {
+        val tr = Tracker()
+        repeat(5) { tr.update(snap(it * 2_000L, 80.0, -1.0, 1000.0)) }
+        tr.flush(10_000)
+        // an hour and 40 km later the car has just woken up: it doesn't give its odometer at first
+        val t = 3_600_000L
+        repeat(5) { tr.update(snap(t + it * 2_000L, 70.0, -1.0, 1000.0).copy(odometerKm = null)) }
+        repeat(5) { tr.update(snap(t + 10_000 + it * 2_000L, 70.0, -1.0, 1040.0)) }
+        assertEquals(Mode.Parked, tr.mode)
+        tr.update(snap(t + 20_000, 70.0, -50.0, 1040.03))
+        assertEquals(Mode.Driving, tr.mode)
+    }
+
     @Test fun aShortDropWhileDrivingGoesOnAsDriving() {
         val tr = Tracker()
         repeat(10) { tr.update(snap(it * 2_000L, 80.0, -50.0, 1000.0 + it * 0.03)) }

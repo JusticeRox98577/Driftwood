@@ -37,8 +37,8 @@ cover something, the assistant says it does not know rather than guessing.
 * Every diagnostic request wakes modules on the car's network. A car kept awake drains its
   12 V battery and can end up not starting.
 * Ocean Live stops talking to the car as soon as it stops answering, and after 10 minutes
-  parked with the app in the background (unless CarPlay/Android Auto is showing it). It never
-  sends keep-alive messages.
+  parked with the app in the background (unless CarPlay/Android Auto is showing it). On Android
+  it also stops after 30 minutes parked with the app open. It never sends keep-alive messages.
 * "Watch 12V while the car sleeps" (off by default) only asks the adapter for its own supply
   voltage (`ATRV`), which puts nothing on the car's network, every 30 minutes (or 5 or 10),
   then disconnects so the adapter sleeps too.
@@ -77,9 +77,10 @@ Android Auto and CarPlay.
   plugged in and lit, and the car is on (not asleep). Close other apps that may be holding the
   adapter (including other OBD apps), then try **Find adapter** again. "This doesn't look like
   an OBD adapter" means a different Bluetooth device was picked.
-* "The car is asleep. Ocean Live stopped reading so it can sleep" and "The car was parked with
-  the app closed for 10 minutes…" are normal: the app stops on purpose so the 12 V doesn't
-  drain. Opening the app (or plugging in the car screen) connects again.
+* "The car is asleep. Ocean Live stopped reading so it can sleep" and "The car has been parked
+  for a while…" (on iPhone "The car has been parked for 10 minutes…") are normal: the app
+  stops on purpose so the 12 V doesn't drain. Opening the app (or plugging in the car screen)
+  connects again.
 
 ### Live tab
 
@@ -156,7 +157,8 @@ Android Auto and CarPlay.
 * **Car:** model (Ocean One, Extreme or Ultra / Ocean Sport / Other or custom) and usable
   battery in kWh; used for range and charge-time estimates.
 * **Charging cost:** currency symbol, home price and DC fast price per kWh.
-* **Units and screen:** miles, Fahrenheit, keep the screen on while connected.
+* **Units and screen:** miles, Fahrenheit, keep the screen on (on Android while driving or
+  charging, on iPhone while connected).
 * **Adapter:** auto-connect, saved adapter, forget it. **Watch 12V while the car sleeps**
   (off by default): every 30 minutes (or 5 or 10, "Check every") the app briefly connects to
   the adapter, reads the 12 V and disconnects; the car stays asleep. **Keep the adapter

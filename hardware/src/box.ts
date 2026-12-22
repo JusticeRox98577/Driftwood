@@ -328,8 +328,9 @@ export async function command(env: Env, b: Record<string, unknown>, now: number)
   const expires = u32(c, 28) * 1000;
   if (expires <= now) return json({ error: "The command has expired." }, 400);
   // Made with a clock that is ahead. The car keeps one counter for all its phones, so using a counter from the
-  // future would shut the other phones out until then.
-  if (u32(c, 24) * 1000 > now + 300_000 || u32(c, 20) > (now / 1000 - 1_700_000_000 + 86400) * 4) {
+  // future would shut the other phones out until then. A minute ahead is what the car itself allows (novacmd.h,
+  // NC_CLOCK_SLACK_S): it would refuse the rest after the phone was told "sent".
+  if (u32(c, 24) * 1000 > now + 60_000 || u32(c, 20) > (now / 1000 - 1_700_000_000 + 86400) * 4) {
     return json({ error: "Check the phone's clock." }, 400);
   }
   await env.DB.prepare("INSERT INTO commands (uid, cmd, action, counter, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")

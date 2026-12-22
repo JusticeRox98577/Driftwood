@@ -101,6 +101,8 @@ class Tracker {
     private var lastTime: Long? = null
     private var lastOdo: Double? = null
     private var lastOdoAt = 0L
+    /** Whether the odometer has been read since the last [flush]: right after waking up the car may not give it yet. */
+    private var odoRead = false
     private var lastMoveAt: Long? = null
     private var driveStartOdo: Double? = null
     /** [currentDrive] as it was when the odometer last moved: the drive ends there, not after the idle wait. */
@@ -115,7 +117,6 @@ class Tracker {
         val now = s.time
         val finished = mutableListOf<HistoryEntry>()
         val dtMs = lastTime?.let { now - it }?.takeIf { it in 1..60_000 } ?: 0L
-        val newSession = lastTime == null
         lastTime = now
 
         val odo = s.odometerKm
@@ -123,7 +124,8 @@ class Tracker {
         val prevOdoAt = lastOdoAt
         if (odo != null) {
             // The first reading after a long time disconnected is only a baseline: the car moved, but not just now.
-            val baseline = newSession && now - prevOdoAt >= DRIVE_IDLE_MS
+            val baseline = !odoRead && now - prevOdoAt >= DRIVE_IDLE_MS
+            odoRead = true
             if (prevOdo != null && !baseline && odo > prevOdo + 0.005 && odo - prevOdo < 50) lastMoveAt = now
             lastOdo = odo
             lastOdoAt = now
@@ -225,6 +227,7 @@ class Tracker {
         chargeEvidence = 0
         stopEvidence = 0
         lastTime = null
+        odoRead = false
         return out.filter { it.end - it.start >= 60_000 }
     }
 

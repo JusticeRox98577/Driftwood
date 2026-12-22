@@ -87,8 +87,10 @@ fun NovaSection() {
     }
 
     LaunchedEffect(waiting) {
-        check = if (waiting) io { phone.pairingCheck() } else null
+        check = null
         while (waiting) {
+            // Again if it failed: without it the owner can't approve in the car.
+            if (check == null) check = io { phone.pairingCheck() }
             when (io { phone.pairingStatus() }) {
                 "paired" -> { waiting = false; paired = true; message = null }
                 "refused" -> { waiting = false; message = refusedText }
@@ -247,7 +249,8 @@ private fun ForgetDialog(phone: NovaPhone, onClose: () -> Unit, onForget: () -> 
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     AlertDialog(
-        onDismissRequest = onClose,
+        // Not while the server is being told: it may end this phone's access and the phone would still show the car.
+        onDismissRequest = { if (!busy) onClose() },
         title = { Text(stringResource(R.string.nova_forget_title)) },
         text = { Text(stringResource(if (failed) R.string.nova_forget_failed else R.string.nova_forget_text)) },
         confirmButton = {
@@ -260,7 +263,7 @@ private fun ForgetDialog(phone: NovaPhone, onClose: () -> Unit, onForget: () -> 
                 }
             }) { Text(stringResource(if (failed) R.string.nova_forget_anyway else R.string.nova_forget_yes), color = Bad) }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel), color = Dim) } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text(stringResource(R.string.cancel), color = Dim) } },
         containerColor = CardBg,
     )
 }
