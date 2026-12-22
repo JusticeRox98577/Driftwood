@@ -11,12 +11,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.oceanlive.nova.Hub
+import org.oceanlive.nova.Platform
 import org.oceanlive.nova.Prefs
 
 /**
  * Finds the driver display (SuperNova's DSI1 output, through the second video card into the cluster) and
  * puts [ClusterActivity] on it. Android sees it as a secondary display; its size isn't known yet, so the
  * screen scales to whatever it is (ui/ClusterScreen.kt).
+ *
+ * Never on the Ocean's own screen computer ([possible]): what Android calls its second screens are the climate bar and
+ * an output that shows nowhere, and the car draws the driver display itself (docs/icc-nova.md).
  *
  * Only a physical, public, non-default display counts. Wi-Fi displays, casting targets and other apps'
  * virtual displays are never used: the driver display shows only Nova's own UI (the no-video rule).
@@ -35,14 +39,20 @@ object ClusterDisplay {
         .filter { !it.isDefault && !it.isPrivate && it.width > it.height && !NOT_A_CLUSTER.containsMatchIn(it.name) }
         .maxByOrNull { it.width.toLong() * it.height }
 
+    /**
+     * Pure: whether [platform] can have a driver display of Driftwood's. The Ocean's own computer (ICC) can't: Driftwood
+     * there covered the climate bar with a white screen, defrost included (seen on a customer's car, 2026-12-22).
+     */
+    fun possible(platform: Platform): Boolean = platform != Platform.ICC
+
     private val _all = MutableStateFlow<List<Info>>(emptyList())
-    /** Every secondary display, for the picker in Settings (a head unit can have several, like the Ocean's ICC). */
+    /** Every secondary display, for the picker in Settings. */
     val all: StateFlow<List<Info>> = _all.asStateFlow()
 
     /**
      * Pure: the display to use. Automatic ([chosen] < 0): [pick]. Else the one picked in Settings: its id with the
      * [identity][Info.identity] it had, else that identity under another id; null while it isn't there (another screen
-     * is something else: on the Ocean's ICC, the climate screen). [identity] empty (picked in an older version): the id alone.
+     * is something else). [identity] empty (picked in an older version): the id alone.
      */
     fun choose(displays: List<Info>, chosen: Int, identity: String = ""): Info? {
         if (chosen < 0) return pick(displays)
@@ -71,6 +81,7 @@ object ClusterDisplay {
     /** Call from the launcher (MainActivity.onCreate): watches displays and shows the cluster when one appears. */
     fun start(context: Context) {
         val app = context.applicationContext
+        if (!possible(Platform.get(app))) return
         val dm = app.getSystemService(DisplayManager::class.java) ?: return
         if (!listening) {
             listening = true
@@ -89,6 +100,7 @@ object ClusterDisplay {
     fun refresh(context: Context) { launching.fresh(); match(context) }
 
     private fun match(context: Context) {
+        if (!possible(Platform.get(context))) return      // whatever an older version saved: nothing is ever shown there
         val dm = context.getSystemService(DisplayManager::class.java) ?: return
         val infos = dm.displays.map(::info)
         _all.value = infos.filter { !it.isDefault && !it.isPrivate }

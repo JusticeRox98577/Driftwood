@@ -123,7 +123,7 @@ object CarButtonsRunner {
             log = ::keyLog,
             fire = { code, a, repeat -> fireAction(c, CarKeys.label(code), a, repeat) },
             bridgeUp = { VhalBridge.availableCached() },
-            passThrough = { code -> SteeringAdjust.passesKey(code, SteeringAdjustRunner.adjusting) },
+            steering = { code, down, repeat -> SteeringAdjustRunner.keys.on(code, down, repeat) },
         ).also { path = it }
     }
 
@@ -239,7 +239,7 @@ object CarButtonsRunner {
     private fun publishHeld(bits: Int) { if (heldState.value != bits) heldState.value = bits }
 
     private fun fire(c: Context, b: CarButtons.Button, dir: Int, a: CarButtons.Action, repeat: Boolean) {
-        if (SteeringAdjust.passesButton(b, SteeringAdjustRunner.adjusting)) return   // the left pad moves the column
+        if (SteeringAdjust.holdsButton(b, SteeringAdjustRunner.adjusting)) return   // the left pad moves the column (its keys do)
         fireAction(c, b.label, a, repeat)
     }
 

@@ -42,7 +42,6 @@ fun DriverDisplaySettings(prefs: Prefs) {
     LaunchedEffect(Unit) { ClusterConfig.load(context); NavNotifications.checkAccess(context) }
     val present by ClusterDisplay.present.collectAsState()
     val settings by ClusterConfig.settings.collectAsState()
-    val access by NavNotifications.access.collectAsState()
     var on by remember { mutableStateOf(prefs.clusterOn) }
 
     Group("Driver display") {
@@ -57,7 +56,7 @@ fun DriverDisplaySettings(prefs: Prefs) {
             }
             NovaSwitch(checked = on, onCheckedChange = { on = it; prefs.clusterOn = it; ClusterDisplay.refresh(context) })
         }
-        // Head units with several extra screens (the Ocean's ICC: the driver display and the climate screen).
+        // A box with several extra screens.
         val displays by ClusterDisplay.all.collectAsState()
         if (displays.size > 1) {
             var chosen by remember(present) { mutableStateOf(prefs.clusterDisplay) }
@@ -84,30 +83,34 @@ fun DriverDisplaySettings(prefs: Prefs) {
                 label = { Text(if (u == Units.MI) "Miles (mph, Wh/mi)" else "Kilometres (km/h, Wh/km)") },
             )
         }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
-                Text("Turn-by-turn", fontSize = 20.sp)
-                Text(
-                    if (access == NavAccess.GRANTED) "Allowed. The next turn from Google Maps or Waze shows while they navigate."
-                    else "Shows the next turn from Google Maps or Waze. Driftwood needs notification access to read their directions. " +
-                        "With it, quick settings also lists the notifications of your other apps (on the car only; Settings, Quick settings).",
-                    color = NovaColors.Muted, fontSize = NovaType.Secondary,
-                )
-            }
-            if (access != NavAccess.GRANTED) OutlinedButton(onClick = { NavNotifications.askForAccess(context) }) { Text("Allow") }
-        }
+        NavAccessRow("Turn-by-turn", "The next turn from Google Maps or Waze shows while they navigate.",
+            "Shows the next turn from Google Maps or Waze. Driftwood needs notification access to read their directions.")
         Row(Modifier.padding(top = 12.dp)) {
             OutlinedButton(onClick = { ClusterDisplay.preview(context) }) { Text("Preview driver display on this screen") }
-        }
-        if (org.oceanlive.nova.Platform.isIcc(context)) {
-            val dev by DevMode.flow(context).collectAsState()
-            IccClusterNavRows(prefs, dev)
         }
 
         Text("Warning lights", fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
         Text("Lights you switch off here stay off on the driver display. Safety lights can't be switched off.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         for (t in Telltale.entries) LightRow(t, Telltales.enabled(t, settings.disabledLights)) { ClusterConfig.setLight(context, t, it) }
+    }
+}
+
+/** Notification access for Maps' and Waze's directions (nav/NavGuidance.kt): what it does, and Allow until it is given. */
+@Composable
+private fun NavAccessRow(title: String, given: String, ask: String) {
+    val context = LocalContext.current
+    val access by NavNotifications.access.collectAsState()
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 20.sp)
+            Text(
+                if (access == NavAccess.GRANTED) "Allowed. $given"
+                else "$ask With it, quick settings also lists the notifications of your other apps (on the car only; Settings, Quick settings).",
+                color = NovaColors.Muted, fontSize = NovaType.Secondary,
+            )
+        }
+        if (access != NavAccess.GRANTED) OutlinedButton(onClick = { NavNotifications.askForAccess(context) }) { Text("Allow") }
     }
 }
 
@@ -121,6 +124,8 @@ fun IccDriverDisplaySettings(prefs: Prefs, dev: Boolean) {
     LaunchedEffect(Unit) { ClusterConfig.load(context) }
     val settings by ClusterConfig.settings.collectAsState()
     Group("Driver display") {
+        Text("The car draws this display itself. Driftwood can add its directions to it, nothing else.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary)
         IccClusterNavRows(prefs, dev)
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             for (u in Units.entries) FilterChip(
@@ -128,6 +133,9 @@ fun IccDriverDisplaySettings(prefs: Prefs, dev: Boolean) {
                 label = { Text(if (u == Units.MI) "Miles and feet" else "Kilometres and metres") },
             )
         }
+        // not on the driver display here: what Driftwood does while another app guides (NavSession.say)
+        NavAccessRow("Google Maps and Waze", "While they guide, Driftwood's voice stays quiet.",
+            "Lets Driftwood's voice stay quiet while they guide. Driftwood needs notification access to read their directions.")
     }
 }
 

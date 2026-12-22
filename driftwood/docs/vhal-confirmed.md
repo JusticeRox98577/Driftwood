@@ -134,16 +134,17 @@ Confirmed in the owner's car (Fisker's launcher hidden): the ambient lighting wa
 
 ### Hardware keys
 
-CarInputService logs "HK event" and dispatches an Android KeyEvent to the focused window:
+CarInputService logs "HK event" and dispatches an Android KeyEvent to the focused window, but not 284 to 292 while
+Fisker's launcher is installed: those all go to Fisker's own input service then, and Driftwood sees none of them:
 
 | Key code | Button |
 |---|---|
 | 287 / 288 | volume roller under the centre screen, up / down |
 | 291 / 292 | left steering scroll wheel, up / down |
 | 289 | left scroll wheel press |
+| 284, 285, 286 | left steering pad (phone, previous, next); from Fisker's app, not yet seen in a log |
 | 290 | right scroll wheel press |
 
-- The left steering pad (inner/outer) did not log as HK; it probably arrives as standard media keys (not yet seen).
 - The floating temperature/fan/home buttons send no key events (they are read as properties). `VOLCTRL` never changes;
   volume comes as keys 287/288.
 - The right pad (cruise, drive mode) and the right scroll wheel rolling (cruise speed) are the car's own.
@@ -224,28 +225,29 @@ Settings, Drive check shows the "Charging:" lines with the state codes seen befo
 hold (ChargeStartStop.PRESS_HOLD_MS) before deciding the signal does nothing.
 Reading the VCU/ESP statuses would need a read-only exception like `VhalProps.ADAS_VIEW` (owner's decision).
 
-### Steering wheel adjust (Car, Controls; untested)
+### Steering wheel adjust (Car, Controls; "up" seen on a car, the rest from Fisker's own app)
 
-From the catalog, NOT yet tried in the car. Driftwood's Car tab, Controls, "Steering wheel" card (icc/SteeringAdjust.kt)
-shows only when the bridge answers. Adjust is Park only, never in Demo. The assumption: with the head unit's adjust
-switch on, the car lets the left steering-wheel scroll wheel / pad move the column, like Fisker's own screen.
+`FISKER_BUS1_ICC_STEERWHLELECADJSWTSTS` (557843749) is a **direction**, not an on/off switch. Fisker's own app
+(`SteeringWheelAdjustmentMode`) sends 0 = stop, **1 = up, 2 = down, 3 = out, 4 = in**, and the car keeps moving the
+column until it gets the 0. Up to 2.1.1 Driftwood took 1 for "adjust on" and held it: a customer reported that Adjust
+moves the wheel all the way up and the scroll wheel does nothing (2026-12-22), which confirms the 1. The other three
+are not yet seen on a car.
 
 | Signal | Values Driftwood sends / reads | Notes |
 |---|---|---|
-| `FISKER_BUS1_ICC_STEERWHLELECADJSWTSTS` (557843749) | 1 once per tap of Adjust (Park only); 0 at the end, in any gear, tried up to 6 times | assumed 1 = adjust mode on, 0 = off. Ends on Done, after 60 s, when the gear leaves Park or can't be read, when the card or Driftwood's screen is left, and after an error. While on, Driftwood doesn't take keys 291/292/289 (left scroll wheel) or 284/285/286 (left pad) |
-| `FISKER_BUS1_DSMC_STEERWHLYDIRPOSN` (557842972), `FISKER_BUS1_DSMC_STEERWHLZDIRPOSN` (557842973) | read every 0.5 s while on | reach (Y, in/out) and tilt (Z, up/down) positions; shown live and logged before/after |
-| `FISKER_BUS1_DSMC_STEERWHLYSTS` (557842970), `FISKER_BUS1_DSMC_STEERWHLZSTS` (557842971) | read every 0.5 s while on | column statuses; codes not mapped yet |
-| `FISKER_BUS1_ICC_STEERWHLYDIRDATASYNCNCMD` (557843747), `..._ZDIR...` (557843748) | never sent by this feature | memory sync: moves the column to stored positions |
+| `FISKER_BUS1_ICC_STEERWHLELECADJSWTSTS` (557843749) | 1 to 4 while a button is held (Park only, 8 s at most) or for 1 s after each event of the left scroll wheel; 0 after every move and between two directions, in any gear, ahead of every other write (`VhalBridge.steer`), tried up to 6 times in a row and then until the car took it; once more 2 s later when the move itself got no answer. The developer page and the remote command may send only the 0 | Adjust itself moves nothing. A session ends on Done, after 60 s without use, when the gear leaves Park or can't be read, when the card or Driftwood's screen is left, and after an error |
+| `FISKER_BUS1_DSMC_STEERWHLYDIRPOSN` (557842972), `FISKER_BUS1_DSMC_STEERWHLZDIRPOSN` (557842973) | read every second while nothing moves | reach (Y, in/out) and tilt (Z, up/down) positions; logged when they change |
+| `FISKER_BUS1_DSMC_STEERWHLYSTS` (557842970), `FISKER_BUS1_DSMC_STEERWHLZSTS` (557842971) | the same | column statuses; codes not mapped yet |
+| `FISKER_BUS1_ICC_STEERWHLYDIRDATASYNCNCMD` (557843747), `..._ZDIR...` (557843748) | never sent | memory sync: moves the column to stored positions |
 
-To test (owner, in Park, Fisker's own steering screen closed):
-1. Car data (VHAL): note the four DSMC values above.
-2. Car tab, Controls, Steering wheel: tap Adjust. The card says "Adjusting: use the left scroll wheel to move the wheel".
-3. Roll the left scroll wheel up and down, then press the left pad buttons. Watch the wheel and the reach/tilt numbers.
-4. Tap Done. Settings, Drive check: the "Steering:" lines show the positions before and after, every write and its answer.
-5. If nothing moved, the card says "(not confirmed on this car yet)". Also try: does the switch need to stay at 1 (it is
-   held until Done now), or does the right scroll wheel move it instead? Note what Fisker's own screen does.
-6. Check the volume roller still works while adjusting and the left scroll wheel is volume again after Done.
-Move the rows up to a confirmed section once seen working, with the value meanings.
+The keys during a session, as in Fisker's own app: 291 / 292 (scroll) up / down, 285 in, 286 out, 289 (scroll wheel
+pressed) stop. Driftwood takes them, so they don't change the volume or the track. Only without Fisker's launcher: while
+it is installed, the car gives it every one of these keys and Driftwood sees none (the card says so then).
+
+To test (in Park): Car tab, Controls, Steering wheel, Adjust. Nothing may move yet. Hold Up, Down, In and Out a moment
+each: the wheel moves that way and stops on letting go. Then, without Fisker's launcher, the scroll wheel and the left
+pad. Done: the scroll wheel is the volume again. Settings, Drive check has the "Steering:" lines with every write and
+the positions.
 
 ### Camping mode (Settings, Camping mode; untested)
 

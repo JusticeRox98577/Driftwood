@@ -194,10 +194,10 @@ object CarKeys {
          */
         private val bridgeUp: () -> Boolean? = { true },
         /**
-         * Keys left to the car for now, whatever the map says (SteeringAdjust.passesKey: the left scroll wheel and
-         * pad while steering adjust mode is on, so the car can move the column with them).
+         * Asked first with every event; true: taken there, whatever the map says (SteeringAdjust.Keys: the left scroll
+         * wheel and pad move the steering column while it is being adjusted).
          */
-        private val passThrough: (Int) -> Boolean = { false },
+        private val steering: (code: Int, down: Boolean, repeatCount: Int) -> Boolean = { _, _, _ -> false },
     ) {
         private val latch = Latch()
 
@@ -205,11 +205,11 @@ object CarKeys {
             val first = down && repeatCount == 0
             val what = if (!down) "up" else if (repeatCount == 0) "down" else "repeat $repeatCount"
             if (first || !down) log("received key $code ($what) from $where")
+            if (runCatching { steering(code, down, repeatCount) }.getOrDefault(false)) {
+                if (first || !down) log("decision key $code: taken (adjusting the steering wheel)")
+                return true
+            }
             val pick = latch.on(code, down, repeatCount) {
-                if (runCatching { passThrough(code) }.getOrDefault(false)) {
-                    log("decision key $code: passed (steering wheel adjust is on: the car's)")
-                    return@on Pick.PASS
-                }
                 if (!runCatching(enabled).getOrDefault(true)) {
                     log("decision key $code: passed (\"Use the car's buttons\" is off)")
                     return@on Pick.PASS

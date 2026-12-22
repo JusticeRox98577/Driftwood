@@ -221,7 +221,7 @@ private fun SettingsColumn(modifier: Modifier) {
             SettingsRow("Help", "Every space and voice command", "help"),
             SettingsRow("Look", look.name, "Theme"),
             SettingsRow("Driving", "Driftwood while driving", "Driftwood while driving"),
-            SettingsRow("Driver display", "Directions and gauges", "Driver display"),
+            SettingsRow("Driver display", if (icc) "Driftwood's directions" else "Directions and gauges", "Driver display"),
             SettingsRow("Profiles", "Who's driving", "Profiles"),
             SettingsRow("Voice", "Talk to Driftwood", "Voice"),
             SettingsRow("Updates", "Version $version", "Updates"),

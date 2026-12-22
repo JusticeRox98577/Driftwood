@@ -153,8 +153,10 @@ Maps' and Waze's ongoing guidance notification and turns its text into a maneuve
 `ClusterLinkTest`). Text only: no pictures are taken from the other app. When nothing is guiding, the
 panel is hidden.
 
-Setup: Settings, Driver display, Turn-by-turn, **Allow**, then allow "Nova turn-by-turn" on Android's
-notification access page. Or at image setup:
+Setup: Settings, Driver display, Turn-by-turn (on the ICC: Google Maps and Waze), **Allow**, then allow "Nova
+turn-by-turn" on Android's notification access page. On the ICC their turns never go to the driver
+display: Driftwood's voice stays quiet while they guide, and the Navigation card of the battery dashboard's Layout 2
+can show them. Or at image setup:
 `cmd notification allow_listener org.oceanlive.nova/org.oceanlive.nova.nav.NavListener`.
 Without it nothing breaks: the turn panel just never appears. The wording of those notifications changes
 with the app's version and language; anything not understood shows as straight ahead with the text as
@@ -187,7 +189,10 @@ activity. Settings, Driver display:
   drive.
 - The warning lights.
 
-The section shows on boxes with Nova hardware, in demo mode, or whenever a driver display is connected.
+The section shows on boxes with Nova hardware, in demo mode, or whenever a driver display is connected. On the Ocean's
+own computer (the ICC) it never does: Android's second screens there are the climate bar and an output that shows
+nowhere (docs/icc-nova.md), so `ClusterDisplay.possible` refuses them and Settings only has Driftwood's directions on
+the car's own driver display.
 
 ## What the Nova system image must provide
 

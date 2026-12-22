@@ -10,6 +10,7 @@ import org.oceanlive.nova.link.Msg
 import org.oceanlive.nova.link.Session
 import org.oceanlive.nova.nav.NavParse
 import org.oceanlive.nova.nav.Turn
+import java.io.File
 
 /** The driver display's heartbeat on the Nova link, choosing the display, and reading navigation notifications. */
 class ClusterLinkTest {
@@ -18,6 +19,22 @@ class ClusterLinkTest {
         private val reader = FrameReader { frames += it }
         fun send(b: ByteArray) = reader.push(b, b.size)
         fun cluster() = frames.filter { it.type == Msg.CLUSTER_HEARTBEAT }
+    }
+
+    /** Its second screens are the climate bar (defrost) and an output nobody sees: Driftwood covered the bar in white. */
+    @Test fun theOceansOwnComputerNeverGetsADriverDisplayOfOurs() {
+        assertEquals(listOf(org.oceanlive.nova.Platform.NOVA_HW, org.oceanlive.nova.Platform.AI_BOX),
+            org.oceanlive.nova.Platform.entries.filter(ClusterDisplay::possible))
+        // every way in asks: the display watcher, the settings page and the activity itself
+        fun src(p: String) = listOf("src/main/java/org/oceanlive/nova/$p", "app/src/main/java/org/oceanlive/nova/$p").map(::File).first { it.exists() }.readText()
+        val display = src("cluster/ClusterDisplay.kt")
+        assertEquals(2, Regex(Regex.escape("if (!possible(Platform.get(")).findAll(display).count())
+        assertTrue(display.substringAfter("private fun match(context: Context) {").trimStart().startsWith("if (!possible(Platform.get(context))) return"))
+        assertTrue("!ClusterDisplay.possible(" in src("cluster/ClusterActivity.kt").substringBefore("setContent {"))
+        assertTrue("if (icc) IccDriverDisplaySettings(prefs, dev)" in src("ui/SettingsScreen.kt"))
+        // its page still has the way to allow reading Maps' and Waze's directions
+        val icc = src("ui/ClusterSettings.kt").substringAfter("fun IccDriverDisplaySettings(").substringBefore("\n}\n")
+        assertTrue("NavAccessRow(" in icc)
     }
 
     @Test fun noClusterHeartbeatUnlessWanted() {

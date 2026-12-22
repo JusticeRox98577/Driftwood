@@ -573,7 +573,7 @@
       "• Battery card: charge, range and the 12 V battery. Tap it for more.",
       "• Health list: starts with a headline such as \"Everything looks good\", \"12 V battery is low\" or \"A tire is low\", then the 12 V battery, gear, car on or off, high-voltage battery, tires, doors, car data and Driftwood's version. The gear says \"Unknown\" when Driftwood can't be sure of it. The Ocean itself doesn't report tire pressures, so the Tires line shows only the car's own tire warning (\"OK\" or \"Check tires\").",
       "• With the vehicle-data bridge you also see the windows and doors, the car's live readings, and the steering wheel card below.",
-      "With the vehicle-data bridge, and in Park only, tap Adjust, move the wheel with the left scroll wheel on the steering wheel, then tap Done. It ends by itself after 60 seconds, when you leave Park or when you leave the page. This hasn't been tried in a car yet, so please tell us how it went."
+      "With the vehicle-data bridge, and in Park only, tap Adjust, then hold Up, Down, In or Out. The wheel stops when you let go. Without Fisker's launcher, the left scroll wheel also moves it up and down, until about a second after the last notch, and the left pad moves it in and out. Tap Done when you're finished. It ends by itself after 60 seconds without use, when you leave Park or when you leave the page. This is new in 2.1.2, and so far only Up has been seen working in a car, so please tell us how it went."
      ],
      "actions": [
       {

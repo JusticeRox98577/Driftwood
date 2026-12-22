@@ -350,8 +350,8 @@ object VhalBridge {
         const val CHARGE_STOP_BTN = "FISKER_BUS1_ICC_STOPCHRGBTN"
         const val CHARGE_START_BTN = "FISKER_BUS1_ICC_STARTCHRGBTN"
         /**
-         * The head unit's "electric steering column adjust" switch (icc/SteeringAdjust.kt; candidate, not yet tested in
-         * the car): 1 = adjust mode on (Park only), 0 = off (any gear: it can only end adjust mode).
+         * The electric steering column (icc/SteeringAdjust.kt): 1 up, 2 down, 3 out, 4 in, each until the 0 (Park only);
+         * 0 = stop (any gear: it can only end a move).
          */
         const val STEER_ADJUST = "FISKER_BUS1_ICC_STEERWHLELECADJSWTSTS"
         /** Momentary requests whose release (0, the idle value) may go out in any gear: it can only end a press. */
@@ -369,7 +369,7 @@ object VhalBridge {
             TPMS_RESET to setOf("0", "1"),
             CHARGE_STOP_BTN to setOf("0", "1"),
             CHARGE_START_BTN to setOf("0", "1"),
-            STEER_ADJUST to setOf("0", "1"),
+            STEER_ADJUST to setOf("0", "1", "2", "3", "4"),
             AMBIENT_OPEN_CMD to AMBIENT_OPEN_VALUES.map { it.toString() }.toSet(),
             MUTE_SET to setOf("0", "1"),
         )
@@ -400,7 +400,7 @@ object VhalBridge {
         /**
          * Pure: null when setting [p] to [raw] is allowed now, otherwise why not. Outside Park only two writes are let
          * through, both of which can only end something Driftwood started in Park: 0 for [PULSE_RELEASE] (the idle
-         * value, the release of a momentary request: the tire reset, the charging Stop / Start buttons, the end of steering adjust mode) and, for [RESTORABLE], exactly [restore] (the value the car reported before a
+         * value, the release of a momentary request: the tire reset, the charging Stop / Start buttons, the steering column's stop) and, for [RESTORABLE], exactly [restore] (the value the car reported before a
          * change that is being checked; null: none pending).
          */
         fun checkProp(p: VhalProps.Prop, raw: String, gear: Gear?, restore: String? = null): String? {
@@ -674,9 +674,9 @@ object VhalBridge {
         if (e is NoReplyException) { probe.doubt(); Result.Err(NO_REPLY) } else { probe.down(); Result.Err(NOT_AVAILABLE) }
 
     /** One request, paced; see [failed] for one that doesn't go through. */
-    private fun send(line: String): Result {
-        val wait = pacer.reserve()
-        if (wait > 0) sleep(wait)
+    private fun send(line: String): Result { pace(); return sendNow(line) }
+    private fun pace() { val wait = pacer.reserve(); if (wait > 0) sleep(wait) }
+    private fun sendNow(line: String): Result {
         return try {
             parse(transport.exchange(line)).also { probe.up() }
         } catch (e: Exception) {
@@ -902,6 +902,11 @@ object VhalBridge {
      * Each write that is sent is logged with its answer.
      */
     fun writeProp(p: VhalProps.Prop, raw: String): Result = synchronized(writeLock) {
+        // a direction of the steering column runs until its 0: only from where that 0 always follows ([steer])
+        if (p.name == WriteRules.STEER_ADJUST && WriteRules.value(p, raw).let { it != null && it != "0" }) {
+            logOnce("writep:${p.name}:steer", "write refused: ${p.name}=$raw: only from the Steering wheel card")
+            return Result.Err("refused: only from Car, Controls, Steering wheel, which also stops it")
+        }
         val g = gear()
         val why = whyNot(p, raw, g)
         if (why != null) {
@@ -920,14 +925,48 @@ object VhalBridge {
         r
     }
 
+    /**
+     * How a [steer] went: the car took it; it was refused or not sent; a direction went out without a clear answer, so
+     * the car may still get it, even after the next command; or it wasn't sent, no longer wanted.
+     */
+    enum class Steer { SENT, FAILED, UNANSWERED, CANCELLED }
+    /** The steering column's own lock: its 0 must never wait for another write that a slow car holds up. */
+    private val steerLock = Any()
+
+    /**
+     * The steering column ([WriteRules.STEER_ADJUST], icc/SteeringAdjust.kt). 0 (stop) goes out at once, in any gear and
+     * in Demo: no remembered "bridge is away", update flag, pacing or other write holds it back (without a bridge the
+     * connection is refused at once, and the caller tries again). A direction has [writeProp]'s checks, and right before
+     * sending it must still be [wanted]: a button let go while the bridge was slow moves nothing.
+     */
+    fun steer(code: Int, wanted: () -> Boolean = { true }): Steer = synchronized(steerLock) {
+        val p = VhalProps.byName[WriteRules.STEER_ADJUST] ?: return Steer.FAILED
+        val raw = code.toString()
+        if (code == 0) {
+            if (onMainThread()) { logOnce("main-write", "write refused on the main thread (${p.name})"); return Steer.FAILED }
+        } else {
+            fun refused(why: String): Steer { logOnce("steer:$why", "write refused: ${p.name}=$raw: $why"); return Steer.FAILED }
+            if (demo()) return refused("not in Demo")
+            whyNot(p, raw, gear())?.let { return refused(it) }
+            notNow(p.name)?.let { return Steer.FAILED }
+            pace()
+            // all that may have taken seconds: the gear, and whether it is still wanted, as they are now
+            whyNot(p, raw, gear())?.let { return refused(it) }
+            if (!wanted()) return Steer.CANCELLED
+        }
+        val r = sendNow(WriteRules.propCommand(p, raw))
+        log("write ${p.name}=$raw -> ${r.text()}")
+        if (r.isOk) Steer.SENT else if (code != 0 && unanswered((r as Result.Err).message)) Steer.UNANSWERED else Steer.FAILED
+    }
+
     /** [writeProp]'s check in gear [g] (null: may be sent), the same one before the bridge is asked and right before sending. */
     private fun whyNot(p: VhalProps.Prop, raw: String, g: Gear?): String? =
         WriteRules.checkProp(p, raw, g, pendingRestore[p.name])
-            // the any-gear releases: never in Demo, except steering adjust's 0 (it only ends the mode) and an armed write-back
+            // the any-gear releases: never in Demo, except steering adjust's 0 (it only stops a move) and an armed write-back
             // (it only gives the car back what it had: Demo switched on meanwhile must not leave its chimes off)
             ?: if (g != Gear.P && demo() && !steerAdjustOff(p, raw) && !armedRestore(p, raw)) "not in Demo" else null
 
-    /** Steering adjust's 0: it only ends adjust mode, so it may go out in Demo too (Demo turned on mid-session). */
+    /** Steering adjust's 0: it only stops the column, so it may go out in Demo too (Demo turned on mid-session). */
     private fun steerAdjustOff(p: VhalProps.Prop, raw: String): Boolean =
         p.name == WriteRules.STEER_ADJUST && WriteRules.value(p, raw) == "0"
 
@@ -972,6 +1011,7 @@ object VhalBridge {
     const val FLASH_TTL_MS = 5_000L
     @Volatile private var flashAt = Long.MIN_VALUE / 2
     @Volatile private var flashSeen = false
+    private val flashLock = Any()   // the whole check (the TTL test and the read) is one critical section
     /**
      * A non-zero value the flag had while the car was being driven: no update is flashed then, so it isn't one. Kept on
      * the car ([keepFlashIdle]), so a restart of Driftwood in Park doesn't stop every write until the next drive.
@@ -1016,6 +1056,7 @@ object VhalBridge {
      * Read off the main thread at most every [FLASH_TTL_MS].
      */
     private val carFlashFlag: () -> Boolean = {
+        synchronized(flashLock) {
         val t = now()
         if (t - flashAt >= FLASH_TTL_MS) {
             flashAt = t
@@ -1030,6 +1071,7 @@ object VhalBridge {
             }
         }
         flashSeen
+        }
     }
     private fun flashLog(m: String) { log(m); runCatching { DriveLog.add(m) } }
     @Volatile internal var flashing: () -> Boolean = carFlashFlag

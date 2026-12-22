@@ -24,6 +24,8 @@ class ClusterActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // the last guard: never over the Ocean's climate bar, however this was started
+        if (!preview && !ClusterDisplay.possible(org.oceanlive.nova.Platform.get(this))) { finish(); return }
         if (!preview) {
             // one driver display at a time
             onCluster?.get()?.takeIf { it !== this && !it.isFinishing }?.finish()

@@ -506,6 +506,73 @@ class VhalBridgeTest {
         assertTrue(sent.isEmpty())
     }
 
+    /** The steering column's 0 must reach the car whatever else is going on; a direction only while all is well. */
+    @Test fun theColumnsStopIsNeverHeldBackAndAMoveIsAskedForTwice() {
+        val stop = "SETI 557843749 0"; val up = "SETI 557843749 1"
+        VhalBridge.gear = { Gear.P }
+        reply = { "OK" }
+        assertEquals(VhalBridge.Steer.SENT, VhalBridge.steer(1))
+        assertEquals(listOf(up), sets)
+        // one connection fails: everything else counts the bridge as away for 2 s, the 0 doesn't
+        reply = { throw java.net.ConnectException("refused") }
+        assertEquals(VhalBridge.Steer.FAILED, VhalBridge.steer(0))
+        reply = { "OK" }
+        assertFalse(VhalBridge.available())
+        assertEquals(VhalBridge.Steer.FAILED, VhalBridge.steer(1))
+        assertEquals(VhalBridge.Steer.SENT, VhalBridge.steer(0))
+        assertEquals(stop, sets.last())
+        // out of Park, in Demo, during an update: the 0 goes out, a direction doesn't
+        for (set in listOf<() -> Unit>({ VhalBridge.gear = { Gear.D } }, { VhalBridge.gear = { null } }, { VhalBridge.demo = { true } }, { VhalBridge.flashing = { true } })) {
+            VhalBridge.gear = { Gear.P }; VhalBridge.demo = { false }; VhalBridge.flashing = { false }
+            set()
+            val n = sets.size
+            assertEquals(VhalBridge.Steer.FAILED, VhalBridge.steer(2)); assertEquals(n, sets.size)
+            assertEquals(VhalBridge.Steer.SENT, VhalBridge.steer(0)); assertEquals(n + 1, sets.size)
+        }
+        VhalBridge.gear = { Gear.P }; VhalBridge.demo = { false }; VhalBridge.flashing = { false }
+        val n = sets.size
+        assertEquals(VhalBridge.Steer.CANCELLED, VhalBridge.steer(3) { false })
+        // the gear leaves Park while the bridge is asked
+        var asked = 0
+        VhalBridge.gear = { if (asked++ == 0) Gear.P else Gear.R }
+        assertEquals(VhalBridge.Steer.FAILED, VhalBridge.steer(3))
+        for (bad in listOf(5, -1, 255)) { VhalBridge.gear = { Gear.P }; assertEquals(VhalBridge.Steer.FAILED, VhalBridge.steer(bad)) }
+        assertEquals(n, sets.size)
+        // sent, but no clear answer: it may still arrive; the bridge's own refusal is one
+        reply = { if (it == up) null else "OK 0" }
+        assertEquals(VhalBridge.Steer.UNANSWERED, VhalBridge.steer(1))
+        reply = { if (it == up) "ERR refused" else "OK 0" }
+        clock += 60_000
+        assertEquals(VhalBridge.Steer.FAILED, VhalBridge.steer(1))
+    }
+
+    /** The developer page and the remote command have nothing that stops the column again: only the 0 from there. */
+    @Test fun theRawWriteSendsOnlyTheColumnsStop() {
+        VhalBridge.gear = { Gear.P }
+        val p = VhalProps.byName.getValue(VhalBridge.WriteRules.STEER_ADJUST)
+        for (v in listOf("1", "2", "3", "4", " 1 ", "01")) assertTrue(v, VhalBridge.writeProp(p, v) is Result.Err)
+        assertTrue(sets.isEmpty())
+        assertTrue(VhalBridge.writeProp(p, "0").isOk)
+        assertEquals(listOf("SETI 557843749 0"), sets)
+    }
+
+    @Test fun theColumnsStopWaitsForNoOtherWriteAndNoPacing() {
+        val i = VhalProps.byName.getValue(VhalBridge.WriteRules.TPMS_RESET)
+        VhalBridge.gear = { Gear.P }
+        val stuck = java.util.concurrent.CountDownLatch(1); val go = java.util.concurrent.CountDownLatch(1)
+        reply = { if (it.startsWith("SETI ${i.id} ")) { stuck.countDown(); go.await(5, java.util.concurrent.TimeUnit.SECONDS) }; "OK" }
+        val other = Thread { VhalBridge.writeProp(i, "1") }.apply { start() }
+        assertTrue(stuck.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        val t = clock
+        val stop = java.util.concurrent.FutureTask { VhalBridge.steer(0) }
+        Thread(stop).start()
+        try { assertEquals(VhalBridge.Steer.SENT, stop.get(3, java.util.concurrent.TimeUnit.SECONDS)) } finally { go.countDown() }
+        assertTrue(other.isAlive || sets.size == 2)
+        other.join(5000)
+        repeat(5) { assertEquals(VhalBridge.Steer.SENT, VhalBridge.steer(0)) }
+        assertEquals("no pacing", t, clock)
+    }
+
     @Test fun everyWriteStopsWhileTheCarIsFlashed() {
         VhalBridge.gear = { Gear.P }
         reply = { "OK" }

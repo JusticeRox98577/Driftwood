@@ -86,7 +86,7 @@ class NovaService : Service() {
         // without the bridge; Settings, Car buttons switches it off or changes what each button does.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.CarButtonsRunner.start(this) }   // (also in a safe start: the car's only button handling, CrashGuard.kt)
-        // Car, Steering wheel: adjust mode left on because Driftwood was stopped during it gets its 0 now
+        // Car, Steering wheel: a move left running because Driftwood was stopped during it gets its 0 now
         // (icc/SteeringAdjust.kt); nothing sent otherwise. ICC only.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.SteeringAdjustRunner.atServiceStart(this) }

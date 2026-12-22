@@ -163,9 +163,10 @@ fun SettingsScreen() {
         FaultLookupSettings()
 
         // The driver display (instrument cluster): SuperNova's second video output, or a preview in demo mode.
-        if (hardware || source == Source.DEMO || cluster != null) DriverDisplaySettings(prefs)
-        // The Ocean's ICC: Nova's directions on the car's own driver display (icc/IccClusterNav.kt).
-        else if (icc) IccDriverDisplaySettings(prefs, dev)
+        // On the Ocean's ICC only Nova's directions on the car's own driver display (icc/IccClusterNav.kt): Android's
+        // second screens there aren't the driver display (ClusterDisplay.possible).
+        if (icc) IccDriverDisplaySettings(prefs, dev)
+        else if (hardware || source == Source.DEMO || cluster != null) DriverDisplaySettings(prefs)
 
         // On the Ocean's ICC: Nova while driving, and where the dock sits. The test tools are under Developer options.
         if (shows("Driftwood while driving")) DriveSettings()
