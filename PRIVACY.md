@@ -474,28 +474,30 @@ network from adding lots of devices, a counter keyed by a one-way hash of the ne
 kept for one day. Only the developer can see them.
 
 **Maps, chargers and weather.** To search places, name the address you're at, plan routes, find
-chargers and show the weather, Driftwood sends the positions and search words it needs to Ocean
-Live's map server at hardware.oceanlive.org when you're signed in. Routes are worked out on Ocean
-Live's own routing server; where that has no roads (Europe, for now) or can't be reached, the map
-server asks the public Valhalla server run by FOSSGIS. For the rest it passes them on to
-OpenStreetMap's Nominatim (places and addresses), Overpass servers with OpenStreetMap data and
-Open Charge Map (chargers) and Open-Meteo (weather and elevation). Those services see the server,
-not your car. Positions are rounded before they are sent on: to about 1 km for weather and
-business searches, to about 11 m for routes, elevation along a route and address lookups; chargers
-along a route are looked up by map square, and at Open Charge Map by the line of the route. The
-map server keeps no log of what you look up. It keeps answers for a while (up to 7 days) without
-anything about who asked, and its abuse counters hold only hashes. The only positions it stores
-for you are those of [trips you send from your phone](#plan-a-trip-only-if-you-use-it).
+chargers along a route and show the weather, Driftwood sends the positions and search words it needs
+to Ocean Live's map server at hardware.oceanlive.org when you're signed in. Routes are worked out on
+Ocean Live's own routing server; where that has no roads (Europe, for now) or can't be reached, the
+map server asks the public Valhalla server run by FOSSGIS. For the rest it passes them on to
+OpenStreetMap's Nominatim (places and addresses), Overpass servers with OpenStreetMap data and Open
+Charge Map (chargers) and Open-Meteo (weather and elevation). Those services see the server, not
+your car. Positions are rounded before they are sent on: to about 1 km for weather and business
+searches, to about 11 m for routes, elevation along a route and address lookups; chargers along a
+route are looked up by map square, and at Open Charge Map by the line of the route. The map server
+keeps no log of what you look up. It keeps answers for a while (up to 7 days) without anything about
+who asked, and its abuse counters hold only hashes. The only positions it stores for you are those
+of [trips you send from your phone](#plan-a-trip-only-if-you-use-it).
 
-**When the car asks those services itself.** If you're not signed in, or Ocean Live's map server
-can't be reached, Driftwood asks public services directly: Nominatim for places, the FOSSGIS
-Valhalla server (valhalla1.openstreetmap.de) or the OSRM demo server (router.project-osrm.org) for
-routes, Open-Meteo for elevation, and the Overpass servers overpass-api.de and
-overpass.kumi.systems for chargers. The weather along a planned route is asked from Open-Meteo
-directly first, and charger details from Open Charge Map if you enter your own key. These services
-then see the car's IP address. The start of a route is rounded to about 100 m, the destination is
-sent exactly, positions for weather and chargers nearby are rounded to about 1 km, and points
-along a route to between 11 m and 100 m.
+**When the car asks those services itself.** Some things Driftwood always asks a public service
+directly: chargers near the car, and places near a charger when you ask the copilot, from the
+Overpass servers overpass-api.de and overpass.kumi.systems; the weather along a planned route, from
+Open-Meteo first; and charger details from Open Charge Map, if you enter your own key (which is sent
+along). If you're not signed in, or Ocean Live's map server can't be reached, it also asks Nominatim
+for places, the FOSSGIS Valhalla server (valhalla1.openstreetmap.de) or the OSRM demo server
+(router.project-osrm.org) for routes, Open-Meteo for elevation and the copilot's weather, and the
+Overpass servers for chargers along a route. These services then see the car's IP address. The start
+of a route is rounded to about 100 m and the destination to about 11 m; positions for weather and
+chargers, near the car or along a route, to about 1 km; points for elevation to about 11 m. A place
+search sends your words and only the wide area you're in.
 
 **The map itself** comes from Ocean Live's server, or from OpenFreeMap (tiles.openfreemap.org)
 where Ocean Live has no map or its server can't be reached. Whoever sends it sees the car's IP
@@ -536,12 +538,13 @@ You can remove a profile from your account in Driftwood; deleting your account d
 like the phone app does; see [A Better Route Planner](#a-better-route-planner-optional).
 
 **Trips and files from your phone.** When you're signed in, Driftwood asks hardware.oceanlive.org
-whether you sent it a trip, and tells it when the trip is picked up, started or finished; see
-[Plan a trip](#plan-a-trip-only-if-you-use-it). With Send to car, a file normally goes straight
-from your phone to the car over Wi-Fi. If you choose the link instead, the file (up to 200 MB) is
-kept in Ocean Live's private storage at Cloudflare until your car has fetched it, and is then
-deleted. A file the car never fetched is deleted once it's a day old, the next time that car opens
-a link or looks for files.
+whether you sent it a trip, and tells it when the trip is picked up, started or finished; see [Plan
+a trip](#plan-a-trip-only-if-you-use-it). With Send to car, a file normally goes straight from your
+phone to the car over Wi-Fi. If you choose the link instead, the file (up to 200 MB) is kept in
+Ocean Live's private storage at Cloudflare until your car has fetched it, and is then deleted. A
+file the car never fetches is deleted within a day. It is stored with its name and size under a
+random ID for your car, not your account; the developer could open it while it's there. To have one
+deleted sooner, email justice@oceanlive.org.
 
 **Drive check reports (only if you send one).** If you tap Send report in Drive check, Driftwood
 sends a technical report to hardware.oceanlive.org, where only the developer can read it: the
