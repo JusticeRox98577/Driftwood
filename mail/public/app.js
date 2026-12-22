@@ -13,6 +13,7 @@ const state = {
   openId: null,
   open: null, // the message being read
   loading: false,
+  listGen: 0, // counts list requests, so a late answer never replaces a newer one
   view: "mail", // mail | list
 };
 const FOLDER_NAMES = { inbox: "Inbox", sent: "Sent", trash: "Trash" };
@@ -73,6 +74,11 @@ function listDate(ms) {
   return yearFmt.format(d);
 }
 
+/** A random id in the shape the server gives messages (19 of 0-9a-z). */
+function randomId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(19)), (b) => (b % 36).toString(36)).join("");
+}
+
 // ---------- API ----------
 class ApiError extends Error {
   constructor(status, body) { super(body?.error || `Error ${status}`); this.status = status; this.body = body; }
@@ -96,8 +102,26 @@ async function api(path, { method = "GET", json, form } = {}) {
 }
 
 // ---------- Sign in ----------
-function showLogin(prefill) {
+function showLogin(prefill, error = "") {
+  // The compose window would sit on top of the sign-in form. It keeps its text and opens again after signing in.
+  if (compose.open) {
+    draft.parked = state.me?.mailbox ?? null;
+    compose.close();
+  }
+  if (settings.open) settings.close();
+  // Nothing of this mailbox may show up in the next one.
   state.me = null;
+  state.listGen++;
+  state.loading = false;
+  state.messages = [];
+  state.next = null;
+  state.q = "";
+  state.unread = false;
+  $("#search").value = "";
+  $("#unread-only").checked = false;
+  renderNothing();
+  showEmptyReader();
+  $("#login-error").textContent = error;
   $("#app").hidden = true;
   $("#login").hidden = false;
   const addr = $("#login-address");
@@ -117,7 +141,7 @@ $("#login-form").addEventListener("submit", async (e) => {
   try {
     const me = await api("/api/login", { method: "POST", json: { address, pin } });
     $("#login-pin").value = "";
-    await start({ ...me, domain: address.split("@")[1] || "" });
+    start({ ...me, domain: address.split("@")[1] || "" });
   } catch (ex) {
     err.textContent = ex.message;
     $("#login-pin").select();
@@ -126,12 +150,8 @@ $("#login-form").addEventListener("submit", async (e) => {
   }
 });
 
-async function start(me) {
+function start(me) {
   state.me = me;
-  try {
-    const s = await api("/api/session");
-    state.me = s;
-  } catch { return; }
   try { localStorage.setItem("olmail:last", state.me.mailbox); } catch {}
   $("#login").hidden = true;
   $("#app").hidden = false;
@@ -141,6 +161,8 @@ async function start(me) {
   if (!location.hash) history.replaceState(null, "", "#/inbox");
   route();
   refreshCounts();
+  if (draft.parked && draft.parked === state.me.mailbox) compose.showModal();
+  draft.parked = null;
 }
 
 // ---------- Routing: #/folder or #/folder/id ----------
@@ -153,12 +175,21 @@ async function route() {
   closeRail();
   if (location.hash.startsWith("#/list")) { showListView(); return; }
   hideListView();
+  const hash = location.hash;
   const { folder, id } = parseHash();
   if (folder !== state.folder || !state.messages.length) {
-    const changed = folder !== state.folder;
-    state.folder = folder;
-    if (changed) { state.q = ""; $("#search").value = ""; }
+    if (folder !== state.folder) {
+      state.folder = folder;
+      state.q = "";
+      $("#search").value = "";
+      // The old folder's rows would open under the new folder's address.
+      state.messages = [];
+      state.next = null;
+      renderNothing();
+    }
+    markNav();
     await loadList();
+    if (!state.me || location.hash !== hash) return; // gone somewhere else meanwhile
   }
   markNav();
   if (id) await openMessage(id);
@@ -178,25 +209,60 @@ function markNav() {
 }
 
 // ---------- List ----------
-async function loadList({ append = false } = {}) {
+function listParams() {
   const params = new URLSearchParams({ folder: state.folder });
   if (state.q) params.set("q", state.q);
   if (state.unread) params.set("unread", "1");
+  return params;
+}
+
+async function loadList({ append = false } = {}) {
+  const gen = ++state.listGen;
+  const params = listParams();
   if (append && state.next) params.set("before", String(state.next));
   const status = $("#list-status");
   if (!append) status.textContent = "Loading…";
   state.loading = true;
   try {
     const data = await api(`/api/messages?${params}`);
+    if (gen !== state.listGen) return; // a newer search or folder was asked for
     state.messages = append ? state.messages.concat(data.messages) : data.messages;
     state.next = data.next;
     status.textContent = "";
     renderList();
   } catch (ex) {
-    status.textContent = ex.message;
+    if (gen === state.listGen) status.textContent = ex.message;
   } finally {
-    state.loading = false;
+    if (gen === state.listGen) state.loading = false;
   }
+}
+
+/** New mail for the open list, without losing older pages that were loaded: the newest page is merged in. */
+async function checkNewMail() {
+  const gen = state.listGen;
+  let data;
+  try {
+    data = await api(`/api/messages?${listParams()}`);
+  } catch { return; }
+  if (gen !== state.listGen || !state.me) return;
+  let messages = data.messages;
+  let next = data.next;
+  // Everything after the newest page's last message is an older page already here.
+  const at = next ? state.messages.findIndex((m) => m.id === messages[messages.length - 1].id) : -1;
+  if (at >= 0) {
+    messages = messages.concat(state.messages.slice(at + 1));
+    if (at + 1 < state.messages.length) next = state.next;
+  }
+  if (next === state.next && JSON.stringify(messages) === JSON.stringify(state.messages)) return;
+  state.messages = messages;
+  state.next = next;
+  renderList();
+}
+
+/** An empty list that says nothing yet: while signed out or while another folder loads. */
+function renderNothing() {
+  $("#msg-list").replaceChildren();
+  $("#more-btn").hidden = true;
 }
 
 function renderList() {
@@ -250,7 +316,7 @@ async function refreshCounts() {
 setInterval(() => {
   if (!state.me || document.hidden || state.loading) return;
   refreshCounts();
-  if (state.folder === "inbox" && !state.next && !document.querySelector("#compose[open]")) loadList();
+  if (state.folder === "inbox" && !document.querySelector("#compose[open]")) checkNewMail();
 }, 60000);
 
 // ---------- Reader ----------
@@ -280,6 +346,7 @@ async function openMessage(id) {
   try {
     m = await api(`/api/messages/${id}`);
   } catch (ex) {
+    if (state.openId !== id) return;
     reader.replaceChildren(h("div", { class: "reader-empty" }, h("p", {}, ex.message), h("a", { href: `#/${state.folder}` }, `Back to ${FOLDER_NAMES[state.folder]}`)));
     return;
   }
@@ -293,6 +360,7 @@ async function openMessage(id) {
 function renderReader(m, images) {
   const reader = $("#reader");
   const inTrash = m.folder === "trash";
+  const isSent = m.folder === "sent" || m.prevFolder === "sent";
   const bar = h("div", { class: "reader-bar", role: "toolbar", "aria-label": "Message actions" },
     h("a", { class: "icon-btn only-stacked", href: `#/${state.folder}`, "aria-label": `Back to ${FOLDER_NAMES[state.folder]}`, title: "Back" }, icon("back")),
     iconButton("reply", "Reply", () => openCompose("reply", m)),
@@ -304,10 +372,10 @@ function renderReader(m, images) {
       ? iconButton("undo", m.prevFolder === "sent" ? "Move back to Sent" : "Move back to Inbox", () => moveMessage(m, "inbox"))
       : iconButton("trash", "Move to Trash", () => moveMessage(m, "trash")),
     inTrash ? iconButton("x", "Delete forever", () => deleteForever(m)) : null,
-    h("a", { class: "icon-btn", href: `/api/messages/${m.id}/raw`, "aria-label": "Download original (.eml)", title: "Download original (.eml)", download: "" }, icon("download")),
+    // Mail sent from here has no original file.
+    isSent ? null : h("a", { class: "icon-btn", href: `/api/messages/${m.id}/raw`, "aria-label": "Download original (.eml)", title: "Download original (.eml)", download: "" }, icon("download")),
   );
 
-  const isSent = m.folder === "sent" || m.prevFolder === "sent";
   const meta = h("div", { class: "meta" },
     h("span", {}, "From ", h("b", {}, personLabel(m.from) || "(unknown)")),
     m.to.length ? h("span", {}, `To ${m.to.map(personLabel).join(", ")}`) : null,
@@ -350,6 +418,18 @@ function renderReader(m, images) {
   if (window.matchMedia("(max-width: 1099px)").matches) $("#reader-title").focus({ preventScroll: true });
 }
 
+/** Without the punctuation that ends the sentence, or a ")" that was opened before the link (as trimUrl in src/util.ts). */
+function trimUrl(url) {
+  let end = url.length;
+  let extra = url.split(")").length - url.split("(").length;
+  for (; end > 0; end--) {
+    const c = url[end - 1];
+    if (c === ")" && extra > 0) extra--;
+    else if (!".,;:!?".includes(c)) break;
+  }
+  return url.slice(0, end);
+}
+
 function textBody(text) {
   const div = h("div", { class: "body-text" });
   for (const line of text.split("\n")) {
@@ -359,9 +439,11 @@ function textBody(text) {
     const re = /\bhttps?:\/\/[^\s<>"']+/g;
     let last = 0, mm;
     while ((mm = re.exec(line))) {
+      const url = trimUrl(mm[0]);
+      if (!/^https?:\/\/./.test(url)) continue;
       span.append(line.slice(last, mm.index));
-      span.append(h("a", { href: mm[0], target: "_blank", rel: "noopener noreferrer" }, mm[0]));
-      last = mm.index + mm[0].length;
+      span.append(h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, url));
+      last = mm.index + url.length;
     }
     span.append(rest.slice(last), "\n");
     div.append(span);
@@ -410,10 +492,22 @@ async function deleteForever(m) {
 
 // ---------- Compose ----------
 const compose = $("#compose");
-const draft = { replyTo: null, forwardOf: null, files: [], dirty: false };
+const draft = {
+  replyTo: null,
+  forwardOf: null,
+  files: [],
+  dirty: false,
+  id: randomId(), // sent with the message: the same id again never delivers it twice
+  sending: false,
+  parked: null, // the mailbox it belongs to, while signed out
+};
 
+/** The words to quote: the text part, or what the server read out of the HTML when there is none. */
+function plainBody(m) {
+  return m.text?.trim() ? m.text : m.quoteText || m.snippet || "";
+}
 function quoteText(m) {
-  const body = (m.text || m.snippet || "").trimEnd();
+  const body = plainBody(m).trimEnd();
   const when = fullFmt.format(new Date(m.date));
   return `\n\nOn ${when}, ${personLabel(m.from)} wrote:\n${body.split("\n").map((l) => `> ${l}`).join("\n")}`;
 }
@@ -425,10 +519,16 @@ function addrList(list) {
   return list.map((p) => (p.name ? `${p.name.replace(/[",<>]/g, "")} <${p.address}>` : p.address)).join(", ");
 }
 
+/** The mailbox an address delivers to: no capitals, no +tag. */
+function mailboxOf(address) {
+  return address.toLowerCase().replace(/\+[^@]*@/, "@");
+}
+
 function openCompose(mode = "new", m = null) {
+  if (draft.sending) return;
   const form = $("#compose-form");
   form.reset();
-  draft.replyTo = null; draft.forwardOf = null; draft.files = []; draft.dirty = false;
+  draft.replyTo = null; draft.forwardOf = null; draft.files = []; draft.dirty = false; draft.id = randomId();
   $("#c-error").textContent = "";
   $("#cc-fields").hidden = true;
   $("#cc-toggle").setAttribute("aria-expanded", "false");
@@ -441,12 +541,15 @@ function openCompose(mode = "new", m = null) {
   if (m && (mode === "reply" || mode === "replyAll")) {
     title = mode === "reply" ? "Reply" : "Reply all";
     draft.replyTo = m.id;
-    const sentByMe = m.from.address === mine;
+    const sentByMe = mailboxOf(m.from.address) === mailboxOf(mine);
     const primary = sentByMe ? m.to : [{ name: m.from.name, address: m.replyTo || m.from.address }];
     $("#c-to").value = addrList(primary);
     if (mode === "replyAll") {
-      const seen = new Set([mine, ...primary.map((p) => p.address)]);
-      const others = [...m.to, ...m.cc.filter((p) => !p.bcc)].filter((p) => !seen.has(p.address) && seen.add(p.address));
+      const seen = new Set(primary.map((p) => p.address.toLowerCase()));
+      const others = [...m.to, ...m.cc.filter((p) => !p.bcc)].filter((p) => {
+        const address = p.address.toLowerCase();
+        return mailboxOf(address) !== mailboxOf(mine) && !seen.has(address) && seen.add(address);
+      });
       if (others.length) { $("#c-cc").value = addrList(others); toggleCc(true); }
     }
     $("#c-subject").value = prefixSubject("Re", m.subject);
@@ -463,7 +566,7 @@ function openCompose(mode = "new", m = null) {
       `To: ${m.to.map(personLabel).join(", ")}`,
       "",
     ].join("\n");
-    $("#c-text").value = `\n\n${head}\n${m.text || m.snippet || ""}`;
+    $("#c-text").value = `\n\n${head}\n${plainBody(m)}`;
     if (m.attachments.length) {
       const box = $("#fwd-atts");
       box.append(h("p", { class: "muted small" }, "Include attachments:"));
@@ -491,20 +594,33 @@ function renderChips() {
   const ul = $("#att-chips");
   ul.replaceChildren(...draft.files.map((f, i) =>
     h("li", {}, h("span", {}, `${f.name} (${formatSize(f.size)})`),
-      iconButton("x", `Remove ${f.name}`, () => { draft.files.splice(i, 1); renderChips(); })),
+      iconButton("x", `Remove ${f.name}`, () => { draft.files.splice(i, 1); changed(); renderChips(); })),
   ));
 }
 $("#c-files").addEventListener("change", (e) => {
   draft.files.push(...e.target.files);
   e.target.value = "";
-  draft.dirty = true;
+  changed();
   const total = draft.files.reduce((n, f) => n + f.size, 0);
-  $("#c-error").textContent = total > 25 * 1024 * 1024 ? "Attachments are over 25 MB together. Remove some before sending." : "";
+  $("#c-error").textContent = total > 15 * 1024 * 1024 ? "Attachments are over 15 MB together. Remove some before sending." : "";
   renderChips();
 });
-$("#compose-form").addEventListener("input", () => { draft.dirty = true; });
+/** Changed content is a new message to send, so it gets a new id. */
+function changed() {
+  draft.dirty = true;
+  draft.id = randomId();
+}
+$("#compose-form").addEventListener("input", changed);
+
+function setSending(sending) {
+  draft.sending = sending;
+  $("#compose-form").inert = sending;
+  $("#send-btn").disabled = sending;
+  $("#send-btn span").textContent = sending ? "Sending…" : "Send";
+}
 
 function closeCompose() {
+  if (draft.sending) return; // the answer would have nowhere to go
   if (draft.dirty && !confirm("Discard this message?")) return;
   draft.dirty = false;
   compose.close();
@@ -512,13 +628,17 @@ function closeCompose() {
 $("#compose-close").addEventListener("click", closeCompose);
 $("#discard-btn").addEventListener("click", closeCompose);
 compose.addEventListener("cancel", (e) => { e.preventDefault(); closeCompose(); });
+// Browsers let a second Escape close a dialog whatever the page says.
+compose.addEventListener("close", () => { if (draft.sending && !draft.parked) compose.showModal(); });
 
 $("#compose-form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (draft.sending) return;
   const err = $("#c-error");
   err.textContent = "";
   if (!$("#c-to").value.trim()) { err.textContent = "Add at least one address in To."; $("#c-to").focus(); return; }
   const fd = new FormData();
+  fd.append("draftId", draft.id);
   for (const k of ["to", "cc", "bcc", "subject", "text"]) fd.append(k, $(`#c-${k}`).value);
   if (draft.replyTo) fd.append("replyTo", draft.replyTo);
   if (draft.forwardOf) {
@@ -526,21 +646,23 @@ $("#compose-form").addEventListener("submit", async (e) => {
     for (const cb of document.querySelectorAll('#fwd-atts input[name="forwardAttachment"]:checked')) fd.append("forwardAttachment", cb.value);
   }
   for (const f of draft.files) fd.append("attachments", f, f.name);
-  const btn = $("#send-btn");
-  btn.disabled = true;
-  btn.querySelector("span").textContent = "Sending…";
+  setSending(true);
   try {
-    await api("/api/send", { method: "POST", form: fd });
+    const sent = await api("/api/send", { method: "POST", form: fd });
+    setSending(false);
     draft.dirty = false;
     compose.close();
-    toast("Sent");
+    toast(sent.savedCopy === false ? "Sent. The copy for your Sent folder couldn't be saved." : "Sent");
     if (state.folder === "sent") loadList();
   } catch (ex) {
-    err.textContent = ex.message;
+    setSending(false);
+    err.textContent = ex.status === 0
+      ? "The connection dropped, so it may have been sent. Press Send again: unchanged, it won't be delivered twice."
+      : ex.message;
+    // Refused for certain: the next try is a new one. After an unclear answer the id stays the same.
+    if (ex.status && ex.status !== 401 && ex.status !== 500 && !ex.body?.maybeSent) draft.id = randomId();
     if (ex.body?.field === "to") $("#c-to").focus();
-  } finally {
-    btn.disabled = false;
-    btn.querySelector("span").textContent = "Send";
+    else if (compose.open) $("#send-btn").focus();
   }
 });
 
@@ -567,11 +689,22 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- Sign out ----------
+/** True once the server has ended the session. Until then the sign-in form would only hide an open mailbox. */
+async function signOut() {
+  try {
+    await api("/api/logout", { method: "POST" });
+  } catch (ex) {
+    if (ex.status !== 401) {
+      toast("Couldn't sign out. Check your connection and try again.", { error: true });
+      return false;
+    }
+  }
+  location.hash = "";
+  return true;
+}
 $("#logout-btn").addEventListener("click", async () => {
   const addr = state.me?.mailbox;
-  await api("/api/logout", { method: "POST" }).catch(() => {});
-  location.hash = "";
-  showLogin(addr);
+  if (await signOut()) showLogin(addr);
 });
 
 // ---------- Mailboxes & settings ----------
@@ -605,9 +738,7 @@ async function renderBoxes() {
 }
 async function switchTo(address) {
   settings.close();
-  await api("/api/logout", { method: "POST" }).catch(() => {});
-  location.hash = "";
-  showLogin(address);
+  if (await signOut()) showLogin(address);
 }
 $("#settings-btn").addEventListener("click", openSettings);
 $("#settings-close").addEventListener("click", () => settings.close());
@@ -641,7 +772,7 @@ $("#new-box-form").addEventListener("submit", async (e) => {
 });
 
 // ---------- Mailing list ----------
-const lv = { overview: null, subs: [], next: null, q: "", status: "", sending: false, inviting: false };
+const lv = { overview: null, subs: [], next: null, q: "", status: "", sending: false, inviting: false, subsGen: 0, draft: null };
 
 function showListView() {
   state.view = "list";
@@ -688,7 +819,7 @@ function renderListOverview() {
   }
   if (!o.postalAddress) {
     notices.push(h("p", { class: "notice warn", role: "note" }, icon("alert"),
-      h("span", {}, "No postal address is set. US anti-spam law (CAN-SPAM) asks for one in marketing email. Set LIST_POSTAL_ADDRESS in wrangler.jsonc and deploy.")));
+      h("span", {}, "No postal address is set. US anti-spam law (CAN-SPAM) asks for one in marketing email. Run npx wrangler secret put LIST_POSTAL_ADDRESS in the mail folder; it must not go into a public file.")));
   }
   $("#lv-notices").replaceChildren(...notices);
   $("#lv-send span").textContent = `Send to ${plural(o.confirmed, "subscriber", "subscribers")}`;
@@ -712,6 +843,7 @@ function renderListOverview() {
 }
 
 async function loadSubscribers({ append = false } = {}) {
+  const gen = ++lv.subsGen;
   const params = new URLSearchParams();
   if (lv.q) params.set("q", lv.q);
   if (lv.status) params.set("status", lv.status);
@@ -720,12 +852,13 @@ async function loadSubscribers({ append = false } = {}) {
   if (!append) status.textContent = "Loading…";
   try {
     const data = await api(`/api/list/subscribers?${params}`);
+    if (gen !== lv.subsGen) return; // a newer search was asked for
     lv.subs = append ? lv.subs.concat(data.subscribers) : data.subscribers;
     lv.next = data.next;
     status.textContent = lv.subs.length ? "" : lv.q || lv.status ? "No addresses match." : "Nobody has signed up yet.";
     renderSubscribers();
   } catch (ex) {
-    status.textContent = ex.message;
+    if (gen === lv.subsGen) status.textContent = ex.message;
   }
 }
 
@@ -802,13 +935,19 @@ $("#lv-form").addEventListener("submit", async (e) => {
   setListBusy(true);
   $("#lv-progress").textContent = "Sending…";
   try {
-    const first = await api("/api/list/campaigns", { method: "POST", json: c });
+    // One key per composed email, kept until it is known to be queued: pressing Send again never starts a second one.
+    const content = JSON.stringify(c);
+    if (lv.draft?.content !== content) lv.draft = { content, key: randomId() };
+    const first = await api("/api/list/campaigns", { method: "POST", json: { ...c, key: lv.draft.key } });
+    lv.draft = null;
     $("#lv-form").reset();
     await runCampaign(first, false);
   } catch (ex) {
-    $("#lv-error").textContent = ex.message;
+    const unclear = !ex.status || ex.status >= 500;
+    $("#lv-error").textContent = unclear ? `${ex.message} It may have started: check "Sent news" below before sending again.` : ex.message;
     $("#lv-progress").textContent = "";
     setListBusy(false);
+    loadListOverview();
   }
 });
 
@@ -907,9 +1046,13 @@ document.addEventListener("keydown", (e) => {
     const last = localStorage.getItem("olmail:last");
     if (last) $("#login-address").value = last;
   } catch {}
+  let error = "";
   try {
     const me = await fetch("/api/session", { credentials: "same-origin" });
-    if (me.ok) { await start(await me.json()); return; }
-  } catch {}
-  showLogin();
+    if (me.ok) { start(await me.json()); return; }
+    if (me.status !== 401) error = "Your mailbox couldn't be loaded. Reload the page, or sign in again.";
+  } catch {
+    error = "No connection. Check your internet and reload the page.";
+  }
+  showLogin(undefined, error);
 })();

@@ -9,6 +9,36 @@ export interface SanitizeOptions {
   allowRemote: boolean;
   /** Content-ID (without < >) -> data: URI, for inline images. */
   cid?: Map<string, string>;
+  /**
+   * Most characters of data: URIs written into the result (default MAX_CID_CHARS), every reference counted: an
+   * image the HTML shows 15 times is there 15 times. Images past it are dropped.
+   */
+  maxCidChars?: number;
+}
+
+/** 10 MB of images as base64. */
+export const MAX_CID_CHARS = 14 * 1024 * 1024;
+
+/** Image types the message body can show inline (as data: URIs). */
+export const EMBEDDABLE_IMAGE = /^image\/(png|gif|jpe?g|webp|bmp|avif)$/i;
+
+/** The Content-ID a "cid:" URL points at, as stored: without < >, lowercase. A broken % escape is kept as it is. */
+export function cidOf(url: string): string {
+  let id = url.trim().slice(4);
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+    // e.g. "cid:50%off.png"
+  }
+  return id.replace(/^<|>$/g, "").toLowerCase();
+}
+
+/** The Content-IDs an HTML body shows as pictures. */
+export function cidReferences(html: string): Set<string> {
+  const out = new Set<string>();
+  const re = /\b(?:src|background|poster|lowsrc|dynsrc|data)\s{0,20}=\s{0,20}(?:"\s{0,20}(cid:[^"]{1,1000})"|'\s{0,20}(cid:[^']{1,1000})'|(cid:[^\s>"']{1,1000}))/gi;
+  for (const m of html.matchAll(re)) out.add(cidOf(m[1] ?? m[2] ?? m[3]));
+  return out;
 }
 
 export interface SanitizeResult {
@@ -40,6 +70,7 @@ export function schemeOf(value: string): string {
 
 export async function sanitizeHtml(input: string, opts: SanitizeOptions): Promise<SanitizeResult> {
   let remote = 0;
+  let cidRoom = opts.maxCidChars ?? MAX_CID_CHARS;
 
   const rewriter = new HTMLRewriter()
     .onDocument({
@@ -97,10 +128,11 @@ export async function sanitizeHtml(input: string, opts: SanitizeOptions): Promis
           }
           // src, background, poster, ... : something the browser would load.
           if (scheme === "cid") {
-            const id = decodeURIComponent(value.trim().slice(4)).replace(/^<|>$/g, "").toLowerCase();
-            const uri = opts.cid?.get(id);
-            if (uri) el.setAttribute(rawName, uri);
-            else el.removeAttribute(rawName);
+            const uri = opts.cid?.get(cidOf(value));
+            if (uri && uri.length <= cidRoom) {
+              cidRoom -= uri.length;
+              el.setAttribute(rawName, uri);
+            } else el.removeAttribute(rawName);
           } else if (scheme === "http" || scheme === "https") {
             remote++;
             if (!opts.allowRemote) {

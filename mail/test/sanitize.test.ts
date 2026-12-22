@@ -92,3 +92,19 @@ describe("bodyCsp", () => {
     expect(bodyCsp(true)).toContain("img-src data: https: http:");
   });
 });
+
+describe("inline images", () => {
+  it("survives a Content-ID with a broken % escape", async () => {
+    const cid = new Map([["50%off", "data:image/png;base64,AAAA"]]);
+    const { html } = await sanitizeHtml('<img src="cid:50%off"><img src="cid:%zz"><p>Still here</p>', { allowRemote: false, cid });
+    expect(html).toContain('src="data:image/png;base64,AAAA"');
+    expect(html).toContain("Still here");
+  });
+
+  it("counts every time an image is shown against the size limit", async () => {
+    const uri = `data:image/png;base64,${"A".repeat(1000)}`;
+    const cid = new Map([["big", uri]]);
+    const { html } = await sanitizeHtml('<img src="cid:big">'.repeat(50), { allowRemote: false, cid, maxCidChars: 3 * uri.length });
+    expect(html.match(/data:image/g)).toHaveLength(3);
+  });
+});

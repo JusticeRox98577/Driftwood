@@ -5,16 +5,25 @@
  * into the branded HTML part. The plain text is sent alongside, unchanged.
  *
  *   - paragraphs are separated by blank lines; single line breaks are kept;
- *   - a link alone on its own line becomes a button (with the link written out under it), any other
- *     link is clickable;
+ *   - an https link to oceanlive.org (or a subdomain) alone on its own line becomes a button (with the link
+ *     written out under it), any other link is clickable text: a button in our look says the link is ours;
  *   - lines quoted with "> " (replies) are shown as a quote;
  *   - the footer says who sent it: Ocean Live LLC and oceanlive.org.
  */
 import { BODY, button, C, frame } from "./list-email";
-import { escapeHtml as esc } from "./util";
+import { escapeHtml as esc, linkify as linkLine, splitLines, trimUrl } from "./util";
 
-const URL_RE = /\bhttps?:\/\/[^\s<>"']+/g;
 const SITE = "https://oceanlive.org";
+
+/** Only our own pages get a button. */
+function isOurs(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && (u.hostname === "oceanlive.org" || u.hostname.endsWith(".oceanlive.org"));
+  } catch {
+    return false;
+  }
+}
 
 // EDIT: the button text for links that stand on their own line, by what they open.
 const BUTTONS: [RegExp, string][] = [
@@ -31,25 +40,24 @@ function buttonLabel(url: string): string {
   return "Open the link";
 }
 
-function linkify(line: string): string {
-  // escape first, then link the (already escaped) URLs; URLs have no characters that escaping changes
-  // except "&", which escapes to "&amp;" and still works as an href
-  return esc(line).replace(URL_RE, (u) => `<a href="${u}" style="color:${C.cyan};text-decoration:underline">${u}</a>`);
-}
+const linkify = (line: string) =>
+  linkLine(line, (u) => `<a href="${esc(u)}" style="color:${C.cyan};text-decoration:underline">${esc(u)}</a>`);
 
 // a function, not a constant: list-email.ts and send.ts import each other, so C isn't ready at load time
 const P = () => `margin:0 0 16px;font-family:${BODY};font-size:17px;line-height:27px;color:${C.ink}`;
 
+const isQuote = (line: string) => /^\s*>/.test(line);
+
 function paragraph(lines: string[]): string {
   const only = lines.length === 1 ? lines[0].trim() : "";
-  if (only && /^https?:\/\/\S+$/.test(only)) {
+  if (/^https:\/\/[^\s<>"']+$/.test(only) && trimUrl(only) === only && isOurs(only)) {
     return (
       `<div style="margin:4px 0 20px">${button(buttonLabel(only), only)}</div>` +
       `<p style="margin:-8px 0 18px;font-family:${BODY};font-size:14px;line-height:21px;color:${C.muted};word-break:break-all">` +
       `<a href="${esc(only)}" style="color:${C.muted};text-decoration:underline">${esc(only)}</a></p>`
     );
   }
-  if (lines.every((l) => /^\s*>/.test(l))) {
+  if (isQuote(lines[0])) {
     const inner = lines.map((l) => linkify(l.replace(/^\s*>\s?/, ""))).join("<br>");
     return (
       `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px"><tr>` +
@@ -65,11 +73,14 @@ function paragraph(lines: string[]): string {
 export function letterHtml(text: string, subject: string, label = ""): string {
   const paras: string[][] = [];
   let cur: string[] = [];
-  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
-    if (raw.trim() === "") {
-      if (cur.length) paras.push(cur);
+  for (const raw of splitLines(text)) {
+    const line = raw.trimEnd();
+    // A quote is its own block, also when "On ..., Ada wrote:" stands right above it.
+    if (cur.length && (!line || isQuote(line) !== isQuote(cur[0]))) {
+      paras.push(cur);
       cur = [];
-    } else cur.push(raw.replace(/\s+$/, ""));
+    }
+    if (line) cur.push(line);
   }
   if (cur.length) paras.push(cur);
   const body = paras.map(paragraph).join("\n") || `<p style="${P()}">&nbsp;</p>`;

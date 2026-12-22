@@ -37,6 +37,10 @@ describe("textToHtml", () => {
     expect(html).toContain('<a href="https://oceanlive.org">');
     expect(html.match(/<blockquote/g)).toHaveLength(2);
   });
+  it("takes every line break and keeps & and the final period out of trouble in links", () => {
+    expect(textToHtml("one\u2028two\u2029> three")).toMatch(/one<br>two<br>.*<blockquote.*three/s);
+    expect(textToHtml("See (https://oceanlive.org/?a=1&b=2).")).toContain('(<a href="https://oceanlive.org/?a=1&amp;b=2">https://oceanlive.org/?a=1&amp;b=2</a>).');
+  });
 });
 
 describe("sendMail", () => {
@@ -103,6 +107,66 @@ describe("sendMail", () => {
     expect(resend).not.toHaveBeenCalled();
   });
 
+  it("says it was sent when only the copy fails, and keeps whole References with the parent last", async () => {
+    const refs = Array.from({ length: 200 }, (_, i) => `<r${i}-${"x".repeat(40)}@example.com>`);
+    const orig = await storeInbound(env, "support@oceanlive.org", enc(multipartMessage({ messageId: "<parent@example.com>" }).replace("References: <first@example.com>", `References: ${refs.join("\r\n ")}`)));
+    const resend = mockResend();
+    const store = new Proxy(env.STORE, { get: (t, k) => (k === "put" ? () => Promise.reject(new Error("R2 is down")) : (Reflect.get(t, k, t) as any).bind(t)) });
+    const e: Env = { ...env, STORE: store, RESEND_API_KEY: "test", RESEND_FETCH: resend as unknown as typeof fetch };
+    const res = await sendMail(sendRequest({ to: "ada@example.com", subject: "Re: x", text: "Hi", replyTo: orig }), e, { ...session, mailbox: "support@oceanlive.org" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ providerId: "re_123", savedCopy: false });
+    const references = JSON.parse(String(resend.mock.calls[0][1]!.body)).headers.References as string;
+    expect(references.length).toBeLessThanOrEqual(4000);
+    expect(references.startsWith(`${refs[0]} `)).toBe(true);
+    expect(references.endsWith(" <parent@example.com>")).toBe(true);
+    for (const id of references.split(" ")) expect(id).toMatch(/^<[^<>]+>$/);
+  });
+
+  it("uses the draft's id as message id and Idempotency-Key, and never sends a stored one again", async () => {
+    const draftId = "draft00000000000001";
+    const lost = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit): Promise<Response> => {
+      throw new Error("timed out");
+    });
+    const fields = { to: "ada@example.com", subject: "Once", text: "Hi", draftId };
+    const unknown = await sendMail(sendRequest(fields), { ...env, RESEND_API_KEY: "test", RESEND_FETCH: lost as unknown as typeof fetch }, session);
+    expect(unknown.status).toBe(502);
+    expect(await unknown.json()).toMatchObject({ maybeSent: true, error: expect.stringContaining("may have been sent") });
+
+    const resend = mockResend();
+    const e: Env = { ...env, RESEND_API_KEY: "test", RESEND_FETCH: resend as unknown as typeof fetch };
+    for (let i = 0; i < 2; i++) expect(await (await sendMail(sendRequest(fields), e, session)).json()).toEqual({ id: draftId, providerId: "re_123", savedCopy: true });
+    expect(resend).toHaveBeenCalledTimes(1);
+    const key = (init?: RequestInit) => (init!.headers as Record<string, string>)["Idempotency-Key"];
+    expect(key(resend.mock.calls[0][1])).toBe(key(lost.mock.calls[0][1]));
+    expect((await sendMail(sendRequest(fields), e, { ...session, mailbox: "support@oceanlive.org" })).status).toBe(409);
+  });
+
+  it("doesn't forward a message without an attachment it couldn't read", async () => {
+    const orig = await storeInbound(env, "justice@oceanlive.org", enc(multipartMessage({ messageId: "<lostfile@example.com>" })));
+    const att = await env.DB.prepare("SELECT id, r2_key FROM attachments WHERE message = ?1 AND inline = 0").bind(orig).first<{ id: string; r2_key: string }>();
+    await env.STORE.delete(att!.r2_key);
+    const resend = mockResend();
+    const e: Env = { ...env, RESEND_API_KEY: "test", RESEND_FETCH: resend as unknown as typeof fetch };
+    const res = await sendMail(sendRequest({ to: "bob@example.com", subject: "Fwd", text: "", forwardOf: orig, forwardAttachment: att!.id }), e, session);
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toContain('"trip.pdf"');
+    expect(resend).not.toHaveBeenCalled();
+  });
+
+  it("refused emails use up nobody's limit", async () => {
+    const counters = async () => (await env.DB.prepare("SELECT key, count FROM counters WHERE key LIKE 'send:%' AND count > 0 ORDER BY key").all()).results;
+    await env.DB.prepare("DELETE FROM counters WHERE key LIKE 'send:%'").run();
+    const e: Env = { ...env, RESEND_API_KEY: "test", RESEND_FETCH: mockResend() as unknown as typeof fetch, SEND_PER_HOUR: "1" };
+    const send = (x: Env) => sendMail(sendRequest({ to: "ada@example.com", subject: "n", text: "n" }), x, session);
+    expect((await send(e)).status).toBe(200);
+    const after = await counters();
+    for (let i = 0; i < 3; i++) expect((await send(e)).status).toBe(429);
+    expect((await send({ ...e, SEND_PER_HOUR: "9", RESEND_FETCH: mockResend(422, { message: "no" }) as unknown as typeof fetch })).status).toBe(502);
+    expect(await counters()).toEqual(after);
+    await env.DB.prepare("DELETE FROM counters WHERE key LIKE 'send:%'").run();
+  });
+
   it("stops at the hourly limit", async () => {
     const resend = mockResend();
     const e: Env = { ...env, SEND_PER_HOUR: "2", RESEND_API_KEY: "test", RESEND_FETCH: resend as unknown as typeof fetch };
@@ -142,5 +206,30 @@ describe("letterHtml: the Ocean Live look on every email", () => {
     expect(html).toContain("Justice<br>Ocean Live LLC");
     expect(html).toContain("Ocean Live LLC ·");
     expect(html).not.toMatch(/<script/i);
+  });
+});
+
+describe("letterHtml: links and quotes", () => {
+  it("gives a button only to our own https pages", async () => {
+    const { letterHtml } = await import("../src/letter");
+    const strange = letterHtml("https://evil.example/invite\n\nhttp://oceanlive.org/x\n\nhttps://oceanlive.org.evil.example/\n\nhttps://shop.oceanlive.org/order.", "s");
+    expect(strange).not.toContain("Open the link");
+    expect(strange).toContain('<a href="https://evil.example/invite"');
+    expect(strange).toContain('<a href="https://shop.oceanlive.org/order"');
+    expect(letterHtml("https://shop.oceanlive.org/order", "s")).toContain("Open the link");
+  });
+
+  it("shows the quote of a reply as a quote although it follows its first line directly", async () => {
+    const { letterHtml } = await import("../src/letter");
+    const html = letterHtml("Thanks!\n\nOn Friday, Ada <ada@example.com> wrote:\n> How far\n> does it go?", "s");
+    expect(html).toContain("How far<br>does it go?</td>");
+    expect(html).not.toContain("&gt; How far");
+  });
+
+  it("stays quick on a long line of spaces", async () => {
+    const { letterHtml } = await import("../src/letter");
+    const started = performance.now();
+    letterHtml(`${" ".repeat(200_000)}x`, "s");
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 });

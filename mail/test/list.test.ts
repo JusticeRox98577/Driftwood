@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import worker from "../src/index";
-import { confirm, continueCampaign, ipNetwork, subscribe } from "../src/list";
+import { cleanupList, confirm, continueCampaign, ipNetwork, subscribe } from "../src/list";
 import { newId, sha256hex } from "../src/util";
 
 const ORIGIN = "https://mail.oceanlive.org";
@@ -205,10 +205,12 @@ describe("subscribe", () => {
     expect(en.calls[0].body.text).toContain("If you didn't ask for this, ignore this email and you won't hear from us.");
   });
 
-  it("answers 503 without a Resend key and 502 when Resend fails, keeping nothing", async () => {
+  it("answers 503 without a Resend key; a failing Resend keeps nothing and the next sign-ups get 502", async () => {
     expect((await signUp({ ...env, RESEND_API_KEY: undefined, RESEND_FETCH: undefined }, "x@example.com")).status).toBe(503);
     const r = fakeResend(() => Response.json({ name: "application_error", message: "boom" }, { status: 500 }));
-    expect((await signUp(envWith(r.fn), "y@example.com")).status).toBe(502);
+    // The email goes out after the answer, so the first one can't say it failed.
+    expect((await signUp(envWith(r.fn), "y@example.com")).status).toBe(200);
+    expect((await signUp(envWith(r.fn), "z@example.com")).status).toBe(502);
     expect(await count("SELECT COUNT(*) AS n FROM list_subscribers")).toBe(0);
     expect(await count("SELECT COALESCE(SUM(count), 0) AS n FROM counters WHERE key LIKE 'list:confirms:%'")).toBe(0);
   });
@@ -219,6 +221,7 @@ describe("subscribe", () => {
     await confirm(new Request(`${ORIGIN}/x`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tokenFrom(good.calls[0]) }) }), envWith(good.fn));
     const bad = fakeResend(() => Response.json({ name: "rate_limit_exceeded", message: "quota" }, { status: 429 }));
     const e = envWith(bad.fn);
+    expect((await signUp(e, "first@example.com")).status).toBe(200);
     const fresh = await signUp(e, "new@example.com");
     const member = await signUp(e, "member@example.com");
     const other = await signUp(e, "another@example.com");
@@ -227,6 +230,77 @@ describe("subscribe", () => {
       expect(((await res.json()) as { error: string }).error).toBe("We couldn't send the confirmation email. Try again in a few minutes.");
     }
     expect(bad.calls).toHaveLength(1); // only the first; the rest answer from the "Resend is down" flag
+  });
+
+  it("a refused address is dropped quietly and doesn't stop the next one", async () => {
+    const r = fakeResend((c) => (c.body.to[0] === "refused@example.com" ? Response.json({ name: "validation_error", message: "Invalid `to`" }, { status: 422 }) : undefined));
+    const e = envWith(r.fn);
+    expect((await signUp(e, "refused@example.com")).status).toBe(200);
+    expect(await count("SELECT COUNT(*) AS n FROM list_subscribers")).toBe(0);
+    expect((await signUp(e, "fine@example.com")).status).toBe(200);
+    expect(r.calls).toHaveLength(2);
+  });
+
+  it("answers before looking the address up or calling Resend", async () => {
+    let send!: () => void;
+    const gate = new Promise<void>((resolve) => (send = resolve));
+    const r = fakeResend();
+    const e = envWith(async (...a: Parameters<typeof fetch>) => {
+      await gate;
+      return r.fn(...a);
+    });
+    const later: Promise<unknown>[] = [];
+    const req = new Request(`${ORIGIN}/api/list/subscribe`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": freshIp() },
+      body: JSON.stringify({ email: "slow@example.com" }),
+    });
+    const res = await subscribe(req, e, Date.now(), { waitUntil: (p) => void later.push(p) });
+    expect(res.status).toBe(200);
+    expect(r.fn).not.toHaveBeenCalled();
+    send();
+    await Promise.all(later);
+    expect(r.calls).toHaveLength(1);
+  });
+
+  it("sends one confirmation when the same address signs up twice at the same moment", async () => {
+    const r = fakeResend();
+    const e = envWith(r.fn);
+    await Promise.all([signUp(e, "twice@example.com"), signUp(e, "twice@example.com"), signUp(e, "twice@example.com")]);
+    expect(r.calls).toHaveLength(1);
+    const row = await env.DB.prepare("SELECT confirm_hash, confirm_sends FROM list_subscribers").first();
+    expect(row).toEqual({ confirm_hash: await sha256hex(tokenFrom(r.calls[0])), confirm_sends: 1 });
+  });
+
+  it("a new link that Resend refuses leaves the old one working", async () => {
+    const good = fakeResend();
+    await signUp(envWith(good.fn), "keep@example.com");
+    await env.DB.prepare("UPDATE list_subscribers SET confirm_sent_at = confirm_sent_at - 3600000").run();
+    const bad = fakeResend(() => Response.json({ message: "no" }, { status: 422 }));
+    await signUp(envWith(bad.fn), "keep@example.com");
+    expect(bad.calls).toHaveLength(1);
+    const row = await env.DB.prepare("SELECT confirm_hash, confirm_sends FROM list_subscribers").first();
+    expect(row).toEqual({ confirm_hash: await sha256hex(tokenFrom(good.calls[0])), confirm_sends: 1 });
+  });
+
+  it("signing up again never keeps an unconfirmed address past 7 days, and turns an invitation into an own sign-up", async () => {
+    const r = fakeResend();
+    const e = envWith(r.fn);
+    await signUp(e, "again@example.com");
+    const sixDays = Date.now() - 6 * DAY;
+    await env.DB.prepare("UPDATE list_subscribers SET created_at = ?1, confirm_sent_at = ?1, confirm_expires = ?1 + 604800000").bind(sixDays).run();
+    await signUp(e, "again@example.com");
+    expect(r.calls).toHaveLength(2);
+    expect(await env.DB.prepare("SELECT created_at, confirm_expires FROM list_subscribers").first()).toEqual({ created_at: sixDays, confirm_expires: sixDays + 7 * DAY });
+    await cleanupList(e, sixDays + 7 * DAY + 1);
+    expect(await count("SELECT COUNT(*) AS n FROM list_subscribers")).toBe(0);
+
+    await seed(1, "pending", sixDays);
+    await env.DB.prepare("UPDATE list_subscribers SET source = 'invite', consent = 'invite-v1', email = 'invited@example.com', confirm_sent_at = created_at").run();
+    await signUp(e, "invited@example.com");
+    const own = await env.DB.prepare("SELECT source, consent, created_at FROM list_subscribers").first<{ source: string; consent: string; created_at: number }>();
+    expect(own).toMatchObject({ source: "site", consent: "site-v1" });
+    expect(own!.created_at).toBeGreaterThan(sixDays);
   });
 
   it("counts confirmations against the shared daily budget and stops when news used it up", async () => {
@@ -612,6 +686,57 @@ describe("campaigns", () => {
     // Continuing a finished campaign sends nothing.
     await call(e, `/api/list/campaigns/${id}/continue`, { method: "POST", headers: h });
     expect(r.calls).toHaveLength(3);
+  });
+
+  it("sends an unfinished chunk to the same people, whatever the batch size is by then", async () => {
+    const r = fakeResend((_c, n) => (n === 1 ? Response.json({ message: "Try again." }, { status: 500 }) : undefined));
+    const h = await signedIn(envWith(r.fn));
+    await seed(5);
+    const first = (await (await postJson(envWith(r.fn, { LIST_BATCH: "2" }), "/api/list/campaigns", { subject: "News", text: "Hello" }, h)).json()) as any;
+    const id = first.campaign.id as string;
+    await continueCampaign(envWith(r.fn, { LIST_BATCH: "4" }), id);
+    expect(r.calls[1].body).toEqual(r.calls[0].body);
+    expect(r.calls[1].headers["Idempotency-Key"]).toBe(r.calls[0].headers["Idempotency-Key"]);
+    await continueCampaign(envWith(r.fn, { LIST_BATCH: "4" }), id);
+    expect(r.calls[2].body).toHaveLength(3);
+    const got = r.calls.slice(1).flatMap((c) => c.body.map((m: { to: string[] }) => m.to[0]));
+    expect(new Set(got).size).toBe(5);
+  });
+
+  it("puts a refused chunk back, so the next one can be another size", async () => {
+    const r = fakeResend((_c, n) => (n === 1 ? Response.json({ message: "Too many" }, { status: 422 }) : undefined));
+    const h = await signedIn(envWith(r.fn));
+    await seed(3);
+    const first = (await (await postJson(envWith(r.fn, { LIST_BATCH: "3" }), "/api/list/campaigns", { subject: "News", text: "Hello" }, h)).json()) as any;
+    expect(await count("SELECT COUNT(*) AS n FROM list_deliveries WHERE batch IS NULL")).toBe(3);
+    await continueCampaign(envWith(r.fn, { LIST_BATCH: "1" }), first.campaign.id);
+    expect(r.calls[1].body).toHaveLength(1);
+    expect(r.calls[1].headers["Idempotency-Key"]).not.toBe(r.calls[0].headers["Idempotency-Key"]);
+  });
+
+  it("the same composed email sent twice is one campaign", async () => {
+    const r = fakeResend();
+    const e = envWith(r.fn);
+    const h = await signedIn(e);
+    await seed(2);
+    const body = { subject: "News", text: "Hello", key: "0123456789abcdefghi" };
+    const [a, b] = await Promise.all([postJson(e, "/api/list/campaigns", body, h), postJson(e, "/api/list/campaigns", body, h)]);
+    const c = await postJson(e, "/api/list/campaigns", body, h);
+    const ids = await Promise.all([a, b, c].map(async (x) => ((await x.json()) as any).campaign.id));
+    expect(new Set(ids).size).toBe(1);
+    expect(await count("SELECT COUNT(*) AS n FROM list_campaigns")).toBe(1);
+    // The two at once may both reach Resend, but with one key: Resend sends it once.
+    expect(new Set(r.calls.map((x) => x.headers["Idempotency-Key"])).size).toBe(1);
+  });
+
+  it("sends text pasted with U+2028 line breaks", async () => {
+    const r = fakeResend();
+    const e = envWith(r.fn);
+    const h = await signedIn(e);
+    await seed(1);
+    const res = await postJson(e, "/api/list/campaigns", { subject: "News", text: "First\u2028Second\u2029Third" }, h);
+    expect(res.status).toBe(200);
+    expect(r.calls[0].body[0].html).toContain("First<br>Second<br>Third");
   });
 
   it("leaves a chunk queued while Resend says the same key is in flight", async () => {

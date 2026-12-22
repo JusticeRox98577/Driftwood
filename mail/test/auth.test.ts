@@ -1,5 +1,6 @@
 import { SELF, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import worker from "../src/index";
 import { storeInbound } from "../src/receive";
 import { enc, multipartMessage } from "./fixtures";
 
@@ -74,6 +75,26 @@ describe("sign-in", () => {
     await env.DB.prepare("DELETE FROM counters WHERE key = 'loginfail:all'").run();
   });
 
+  it("a burst of wrong PINs at the same moment gets no more tries than one after another", async () => {
+    const all = await Promise.all(Array.from({ length: 20 }, (_, i) => login("justice@oceanlive.org", `burst${i}`, "192.0.2.90")));
+    expect(all.filter((r) => r.status === 401).length).toBeLessThanOrEqual(5);
+    expect(all.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(15);
+  });
+
+  it("a right PIN doesn't use up the daily tries", async () => {
+    const day = () => env.DB.prepare("SELECT count FROM counters WHERE key = 'loginfail:all'").first<{ count: number }>();
+    const before = (await day())?.count ?? 0;
+    expect((await login("justice@oceanlive.org", PIN, "192.0.2.91")).status).toBe(200);
+    expect((await day())?.count ?? 0).toBe(before);
+  });
+
+  it("changing the PIN signs everyone out", async () => {
+    const { cookie } = await signedIn("justice@oceanlive.org", "192.0.2.92");
+    const req = () => new Request(`${ORIGIN}/api/session`, { headers: { Cookie: cookie } });
+    expect((await worker.fetch(req(), env)).status).toBe(200);
+    expect((await worker.fetch(req(), { ...env, MAIL_PIN: "11112222" })).status).toBe(401);
+  });
+
   it("stores only a hash of the session token", async () => {
     const { cookie } = await signedIn();
     const token = cookie.split("=")[1];
@@ -145,6 +166,48 @@ describe("API access", () => {
     expect(att.headers.get("Content-Disposition")).toMatch(/^attachment;/);
     expect(att.headers.get("Content-Type")).toBe("application/octet-stream");
     expect(await att.text()).toBe("%PDF-1.4 fake");
+  });
+
+  it("opens a message whose HTML the sanitizer can't take, and gives the words of an HTML-only one for quoting", async () => {
+    const words = `Long answer ${"word ".repeat(100)}end.`;
+    const raw = [
+      "From: ada@example.com",
+      "To: justice@oceanlive.org",
+      "Subject: Only HTML",
+      "Message-ID: <onlyhtml@example.com>",
+      "Content-Type: text/html; charset=utf-8",
+      "",
+      `<p>Hi Justice,</p><p>${words}</p><img src="cid:%zz">`,
+      "",
+    ].join("\r\n");
+    const id = await storeInbound(env, "justice@oceanlive.org", enc(raw));
+    const { cookie } = await signedIn();
+    const res = await SELF.fetch(`${ORIGIN}/api/messages/${id}`, { headers: { Cookie: cookie } });
+    expect(res.status).toBe(200);
+    const m = (await res.json()) as { text: string; quoteText: string };
+    expect(m.quoteText).toBe(`Hi Justice,\n\n${words}`);
+    expect((await SELF.fetch(`${ORIGIN}/api/messages/${id}/body`, { headers: { Cookie: cookie } })).status).toBe(200);
+  });
+
+  it("pages through messages stored in the same millisecond without skipping any", async () => {
+    const put = env.DB.prepare(
+      "INSERT INTO messages (id, mailbox, folder, subject, snippet, to_json, date, created_at) VALUES (?1, 'support@oceanlive.org', 'sent', ?2, '', ?3, 5, 5)",
+    );
+    await env.DB.batch(Array.from({ length: 70 }, (_, i) => put.bind(`page${String(i).padStart(15, "0")}`, `Same time ${i}`, '[{"name":"Zed Q","address":"zed@example.com"}]')));
+    const { cookie } = await signedIn("support@oceanlive.org");
+    const list = async (query: string) =>
+      (await (await SELF.fetch(`${ORIGIN}/api/messages?folder=sent&${query}`, { headers: { Cookie: cookie } })).json()) as { messages: { id: string }[]; next: string | null };
+    const first = await list("");
+    expect(first.messages).toHaveLength(50);
+    const second = await list(`before=${first.next}`);
+    expect(new Set([...first.messages, ...second.messages].map((m) => m.id)).size).toBe(70);
+    expect(second.next).toBeNull();
+
+    // Search: the recipients' values, never the JSON around them, and longer than D1 takes in a LIKE pattern.
+    expect((await list("q=zed%20q")).messages).toHaveLength(50);
+    expect((await list("q=address")).messages).toHaveLength(0);
+    expect((await list(`q=${"x".repeat(90)}`)).messages).toHaveLength(0);
+    expect((await list("q=same%20time%2069")).messages).toHaveLength(1);
   });
 
   it("moves to Trash, restores, and deletes only from Trash", async () => {

@@ -28,14 +28,17 @@ in.
   site (`site/`) for the Nova report form, which also passes `replyTo` (the reporter's address) and
   `attachments` (their photos; at most 5 files, 15 MB together). `NOTICE_PER_DAY` (in `wrangler.jsonc`)
   gives a sender its own daily cap inside `SEND_PER_DAY` (`nova@oceanlive.org=20` for the report form),
-  so a flood of form reports can't use up the budget the hardware sign-in emails need.
+  so a flood of form reports can't use up the budget the hardware sign-in emails need. These copies
+  delete themselves: after 7 days when the email had a secret link (which is cut out of the copy), after
+  90 days otherwise.
 - **Health check:** `GET /api/health` answers `{ "ok": true, "service": "mail" }` for the status page.
 
 ## Privacy and security
 
 - Each mailbox is separate: every request is limited to the signed-in mailbox.
 - Sessions use an `HttpOnly`, `Secure`, `SameSite=Strict` cookie, and every change also needs a
-  CSRF token from this origin. Only hashes of session and confirmation tokens are stored.
+  CSRF token from this origin. Only hashes of session and confirmation tokens are stored. Changing
+  the PIN (the `MAIL_PIN` secret) signs out every device.
 - Mail HTML is sanitized and shown in a sandboxed frame with no scripts; pictures from the internet
   stay blocked until you choose to show them. Attachments always download instead of opening.
 - Only signed-in mailboxes can send, only as themselves, within sending limits (no open relay).
