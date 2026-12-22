@@ -148,8 +148,21 @@ object MapStyleChoice {
         /** How often a map opening reads the list again (it's small; the server lets caches keep it an hour). */
         const val LIST_TTL_MS = 10 * 60_000L
 
+        /** When the gateway last didn't answer with the list (elapsed ms; 0: it did since). Not asked again for [LIST_RETRY_MS]. */
+        @Volatile var listFailedAt = 0L
+        const val LIST_RETRY_MS = 60_000L
+
+        /** Pure: the list didn't come a moment ago: asking again now would only keep the map waiting. */
+        fun listFailedLately(now: Long): Boolean = listFailedAt != 0L && now - listFailedAt in 0 until LIST_RETRY_MS
+
         /** Pure: whether a map opening at [now] should read the list again (when online). */
-        fun listDue(now: Long): Boolean = listReadAt == 0L || now - listReadAt !in 0 until LIST_TTL_MS
+        fun listDue(now: Long): Boolean = !listFailedLately(now) && (listReadAt == 0L || now - listReadAt !in 0 until LIST_TTL_MS)
+
+        /**
+         * Pure: whether a fresh OpenFreeMap copy is used at [now] without trying ours: while ours is given up, or when
+         * the server doesn't offer it (the list says so, or the server doesn't answer at all).
+         */
+        fun freeMapFirst(now: Long): Boolean = fellBack || offersOwn != true && (checkedList || listFailedLately(now))
 
         private val _active = MutableStateFlow<Kind?>(null)
         /** The style on screen (for the attribution line), null before one has loaded. */
@@ -163,6 +176,6 @@ object MapStyleChoice {
         fun loaded(kind: Kind) { _active.value = kind }
 
         /** Tests only. */
-        fun resetForTest() { fellBackAt = 0L; checkedList = false; offersOwn = null; listReadAt = 0L; versions = emptyMap(); _active.value = null }
+        fun resetForTest() { fellBackAt = 0L; checkedList = false; offersOwn = null; listReadAt = 0L; listFailedAt = 0L; versions = emptyMap(); _active.value = null }
     }
 }

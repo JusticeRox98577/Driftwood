@@ -9,8 +9,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -44,7 +44,8 @@ object PoliteHttp {
     private fun lock(host: String) = synchronized(locks) { locks.getOrPut(host) { Mutex() } }
 
     /**
-     * GET [url] (or POST [body] with [contentType]); throws on failure, a non-200 reply or [timeoutMs] passing.
+     * GET [url] (or POST [body] with [contentType]); throws on failure, a non-200 reply or [timeoutMs] passing (waiting
+     * for the host's turn included).
      * [headers] go along (Accept-Language for Nominatim).
      */
     suspend fun fetch(
@@ -57,7 +58,7 @@ object PoliteHttp {
             if (left > 0) throw BackingOff(host, left / 1000)
         }
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
-        lock(host).withLock {
+        lock(host).withLockIn(timeoutMs) {
             val wait = synchronized(lastAt) { (lastAt[host] ?: 0L) + MIN_GAP_MS - SystemClock.elapsedRealtime() }
             if (wait > 0) delay(wait)
             try {
@@ -87,6 +88,8 @@ object PoliteHttp {
             conn.setRequestProperty("Referer", "https://hardware.oceanlive.org")
             conn.setRequestProperty("Accept", "application/json")
             for ((k, v) in headers) conn.setRequestProperty(k, v)
+            // Android would send an API key on to whatever host a redirect names: a 3xx is a failure then
+            if (headers.keys.any { it.equals("X-API-Key", ignoreCase = true) }) conn.instanceFollowRedirects = false
             if (body != null) {
                 conn.requestMethod = "POST"
                 conn.doOutput = true
@@ -97,7 +100,7 @@ object PoliteHttp {
             if (code != 200) {
                 // Valhalla explains a failed route in a 400 body: hand that back so the parser can say why.
                 if (code == 400) {
-                    val err = runCatching { conn.errorStream?.use { String(it.readBytes().take(8192).toByteArray()) } }.getOrNull()
+                    val err = runCatching { conn.errorStream?.use { readStart(it, 8192) { conn.readTimeout = left() } } }.getOrNull()
                     if (err != null && err.trimStart().startsWith("{") && "error" in err) return@blockingConnection err
                 }
                 throw HttpStatus(code, conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull())
@@ -116,6 +119,25 @@ object PoliteHttp {
             String(bytes, Charsets.UTF_8)
         } finally { conn.disconnect() } }
     }
+
+    /** The first [max] bytes of [s] as UTF-8 text (an error body: never read whole); [beforeRead] runs before each read. */
+    internal fun readStart(s: java.io.InputStream, max: Int, beforeRead: () -> Unit = {}): String {
+        val buf = ByteArray(max)
+        var n = 0
+        while (n < max) { beforeRead(); val k = s.read(buf, n, max - n); if (k < 0) break; n += k }
+        return String(buf, 0, n, Charsets.UTF_8)
+    }
+}
+
+/** [block] under this lock, waiting for it at most [timeoutMs] (then SocketTimeoutException); [block] has its own limit. */
+internal suspend fun <T> Mutex.withLockIn(timeoutMs: Long, block: suspend () -> T): T {
+    var held = false
+    try {
+        // (set inside: the time can run out just after the lock was taken, and then it still has to be given back)
+        withTimeoutOrNull(timeoutMs) { lock(); held = true }
+        if (!held) throw java.net.SocketTimeoutException("deadline")
+        return block()
+    } finally { if (held) unlock() }
 }
 
 /**

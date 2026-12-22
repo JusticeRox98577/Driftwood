@@ -32,7 +32,7 @@
  * The parts shop (shop.ts, public/parts.html): /api/shop*; /api/admin/shop*.
  * Hand updates (handupdate.ts, public/hand-update.html): /api/hand-update*; /api/admin/hand-updates*.
  * Files sent to the owner (send.ts, public/send.html): /api/send/*; /api/admin/inbox*.
- * "Send to car" via the server (carsend.ts): /api/car/send/* for approved cars and the phone; the page /send-to-car/<token>.
+ * "Send to car" via the server (carsend.ts): /api/car/send/* for cars (with their own secret) and the phone; the page /send-to-car/<token>.
  * The map gateway for Nova's navigation (maps.ts): /api/maps/route, geocode, reverse, chargers-along, weather, tiles.
  *   Cars sign in with their Ocean Live session (Authorization: Bearer, the same as the copilot on api.oceanlive.org).
  * Trips from the phone (trip.ts): /api/maps/trip*, the stop suggester /api/maps/trip/suggest, and the trip planner
@@ -552,16 +552,19 @@ export default {
     }
   },
 
-  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+  async scheduled(event: ScheduledController, env: Env): Promise<void> {
+    // Every hour: files sent to a car, which must not stay longer than a day (carsend.ts). The rest once a day, at 03:41 UTC.
+    const daily = !event.scheduledTime || new Date(event.scheduledTime).getUTCHours() === 3;
     // Each cleanup on its own: one that fails (a missing table, say) doesn't stop the others.
-    const jobs: [string, () => Promise<void>][] = [
+    const jobs: [string, () => Promise<void>][] = [["car send", () => carsend.cleanup(env, Date.now())]];
+    if (daily) jobs.push(
       ["counters", () => cleanup(env.DB, Date.now())],
       ["box", () => box.cleanup(env, Date.now())],
       ["preorders", () => preorders.cleanup(env, Date.now())],
       ["shop", () => shop.cleanup(env, Date.now())],
       ["releases", () => releases.cleanup(env, Date.now())],
       ["trips", () => trip.cleanup(env, Date.now())],
-    ];
+    );
     for (const [name, job] of jobs) {
       try { await job(); } catch (e) { console.error(`scheduled cleanup ${name} failed: ${e instanceof Error ? e.message : String(e)}`); }
     }

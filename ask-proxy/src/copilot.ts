@@ -36,7 +36,8 @@
  * nothing is taken from the balance (balance.ts).
  *
  * Log: one row per round in copilot_log (migrations/0009_copilot.sql): the question, follow-up text, the names of the
- * tools Claude asked for, the length of the spoken answer (not its text: it can name places), stop reason, cost.
+ * tools Claude asked for, the length of the spoken answer (not its text: it can name places), stop reason, cost, and
+ * a hash of the install's ID (the car's library ID also names it on hardware.oceanlive.org, so it isn't kept as it is).
  * Never tool inputs or results (they can hold places and car data), never the car's position (the context has none),
  * never IP addresses. Deleted with the account and after LOG_RETENTION_DAYS like the questions log.
  */
@@ -819,7 +820,7 @@ async function logRound(env: Env, request: Request, body: CopilotBody, account: 
         new Date().toISOString(),
         r.conv,
         r.round,
-        body.device,
+        await sha256Hex(`copilot-device|${body.device}`),
         account.id,
         body.context.lang,
         (request.headers.get("X-Nova-Version") ?? "").slice(0, 32) || null,

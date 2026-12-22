@@ -211,6 +211,61 @@ class SendRulesTest {
         assertEquals(5L, ServerSendRules.expiresAt(null, 5))
     }
 
+    @Test fun serverLinkLivesByTheServersClock() {
+        val sent = 1_766_140_200_000L - ServerSendRules.AFTER_MS   // 30 minutes before the expiry below
+        val expires = "2025-12-19T10:30:00.000Z"
+        assertEquals(ServerSendRules.AFTER_MS, ServerSendRules.lifeMs(expires, sent))
+        assertEquals(60_000L, ServerSendRules.lifeMs(expires, 1_766_140_200_000L - 60_000))
+        // never longer than a slot lives, never negative
+        assertEquals(ServerSendRules.AFTER_MS, ServerSendRules.lifeMs(expires, sent - 3_600_000))
+        assertEquals(0L, ServerSendRules.lifeMs(expires, 1_766_140_200_000L + 1))
+        // no Date header, or no readable expiry: the slot's own 30 minutes
+        assertEquals(ServerSendRules.AFTER_MS, ServerSendRules.lifeMs(expires, 0))
+        assertEquals(ServerSendRules.AFTER_MS, ServerSendRules.lifeMs("soon", sent))
+        assertEquals(ServerSendRules.AFTER_MS, ServerSendRules.lifeMs("", sent))
+    }
+
+    @Test fun serverSlotMadeAfterTheScreenClosedIsStillPolled() {
+        // the screen closed while the server was asked: 30 minutes of looking once a minute start now
+        val closedAt = ServerSendRules.closedAtFor(open = false, now = 5_000)
+        assertEquals(ServerSendRules.AFTER_POLL_MS, ServerSendRules.nextPoll(false, closedAt, 6_000))
+        assertNull(ServerSendRules.nextPoll(false, closedAt, 5_000 + ServerSendRules.AFTER_MS))
+        assertNull(ServerSendRules.closedAtFor(open = true, now = 5_000))
+    }
+
+    @Test fun failedDownloadsWaitLongerAndThenStop() {
+        assertEquals(listOf(15_000L, 30_000L, 60_000L, 120_000L, null), (1..5).map { ServerSendRules.retryWait(it) })
+        assertNull(ServerSendRules.retryWait(ServerSendRules.MAX_TRIES + 40))
+    }
+
+    @Test fun serverDownloadCountsOnlyWhenWhole() {
+        val f = java.io.File.createTempFile("send", ".part")
+        try {
+            val data = ByteArray(100_000) { it.toByte() }
+            assertTrue(ServerSend.save(data.inputStream(), f, 100_000))
+            assertTrue(data.contentEquals(f.readBytes()))
+            assertFalse(ServerSend.save(data.inputStream(), f, 100_001))   // cut short
+            assertFalse(ServerSend.save(data.inputStream(), f, 99_999))    // more than the server listed
+            assertFalse(ServerSend.save(ByteArray(0).inputStream(), f, 0))
+            // each piece is told as it is written, and "no room left" stops it
+            var told = 0L
+            assertTrue(ServerSend.save(data.inputStream(), f, 100_000) { told += it; true })
+            assertEquals(100_000L, told)
+            assertFalse(ServerSend.save(data.inputStream(), f, 100_000) { false })
+            assertTrue(f.length() < 100_000)
+        } finally { f.delete() }
+    }
+
+    @Test fun carSecretIsLongAndTheServerKnowsOnlyItsHash() {
+        val a = SendSecret.generate()
+        assertTrue(Regex("[0-9a-f]{64}").matches(a))
+        assertFalse(a == SendSecret.generate())
+        // the same pair as in hardware/test/carsend.test.ts
+        assertEquals("a8ae6e6ee929abea3afcfc5258c8ccd6f85273e0d4626d26c7279f3250f77c8e", ServerSendRules.carId("0123456789abcdef".repeat(4)))
+        val id = ServerSendRules.carId(a)
+        assertTrue(ServerSendRules.ownKey(id, "car-send/$id/${"a".repeat(32)}/x.apk"))
+    }
+
     @Test fun receivedListKeepsNewestFirst() {
         var l = ReceivedList.decode(null)
         l = ReceivedList.add(l, "/d/a", 1); l = ReceivedList.add(l, "/d/b", 2); l = ReceivedList.add(l, "/d/a", 3)
@@ -221,5 +276,58 @@ class SendRulesTest {
         var big = emptyList<Pair<String, Long>>()
         repeat(ReceivedList.MAX + 5) { big = ReceivedList.add(big, "/d/$it", it.toLong()) }
         assertEquals(ReceivedList.MAX, big.size)
+    }
+
+    @Test fun oneAddressCantTakeEveryPlace() {
+        val s = SendSlots(total = 8, perAddress = 3)
+        assertTrue(s.take("a")); assertTrue(s.take("a")); assertTrue(s.take("a"))
+        assertFalse(s.take("a"))
+        assertTrue(s.take("b")); assertTrue(s.take("b")); assertTrue(s.take("b"))
+        assertTrue(s.take("c"))
+        assertFalse("the last place is for a new address", s.take("c"))
+        assertTrue(s.take("phone"))
+        assertFalse(s.take("d"))                                       // full
+        s.release("a"); s.release("phone"); s.release("nobody")
+        assertTrue(s.take("phone"))
+    }
+
+    @Test fun theLinkBelongsToTheFirstPhone() {
+        val s = SendSession(SendToken.generate(), 0)
+        assertTrue(s.claim("192.168.1.5")); assertTrue(s.claim("192.168.1.5"))
+        assertFalse(s.claim("192.168.1.6"))
+        assertTrue(SendPage.inUse().contains(SendPage.IN_USE_TEXT))
+    }
+
+    @Test fun roomForRunningUploadsIsCounted() {
+        assertEquals(0L, SendSpace.promised)
+        val a = SendSpace.hold(1_600, 500, keepFree = 1_000)!!
+        assertNull("600 free above the reserve, 500 of it promised", SendSpace.hold(1_600, 500, keepFree = 1_000))
+        a.wrote(300)                                                   // on the disk: the free space went down instead
+        assertEquals(200L, SendSpace.promised)
+        val b = SendSpace.hold(1_300, 100, keepFree = 1_000)!!
+        assertNull(SendSpace.hold(1_300, 1, keepFree = 1_000))
+        a.wrote(10_000); a.close(); a.close(); b.close()
+        assertEquals(0L, SendSpace.promised)
+    }
+
+    @Test fun leftoverPartsAreFoundWhicheverWayTheClockWasSet() {
+        val now = 1_000_000_000L
+        val n = SendParts.name()
+        assertFalse(SendParts.leftover(n, now, now))
+        assertFalse(SendParts.leftover(n, now - SendParts.STALE_MS, now))
+        assertTrue(SendParts.leftover(n, now - SendParts.STALE_MS - 1, now))
+        assertTrue(SendParts.leftover(n, now + SendParts.STALE_MS + 1, now))
+        assertTrue(SendParts.leftover(n, 0, now))
+        // nothing else in Downloads
+        for (other in listOf("photo.jpg", "holiday.part", ".send-x.jpg", ".send-x.part", "$n.jpg", "a$n", n.uppercase(), ".nomedia", ""))
+            assertFalse(other, SendParts.leftover(other, 0, now))
+        val dir = java.nio.file.Files.createTempDirectory("parts").toFile()
+        try {
+            val old = java.io.File(dir, SendParts.name()).apply { writeText("x"); setLastModified(System.currentTimeMillis() - 3_600_000) }
+            val live = java.io.File(dir, SendParts.name()).apply { writeText("x") }
+            val mine = java.io.File(dir, "photo.jpg").apply { writeText("x"); setLastModified(System.currentTimeMillis() - 3_600_000) }
+            SendParts.clean(dir)
+            assertFalse(old.exists()); assertTrue(live.exists()); assertTrue(mine.exists())
+        } finally { dir.deleteRecursively() }
     }
 }

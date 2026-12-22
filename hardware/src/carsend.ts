@@ -3,18 +3,21 @@
  * Wi-Fi (Driftwood's local mode needs no server at all: docs/send-to-car.md). The car asks for an upload slot, shows its
  * link as a QR code, the phone uploads one file to it, the car fetches the file and deletes it here.
  *
- * Any Driftwood car can ask for slots: its id is 128 random bits made on the car (AppLibrary.id), so it can't be guessed,
- * and a car only ever sees files under its own prefix car-send/<id>/. Slots are limited per car (SLOTS_PER_HOUR) and
- * for all cars together (ALL_SLOTS_PER_HOUR). The slot token (128 random bits, in the link) is the
- * phone's only key: it opens one upload of one file, for SLOT_MS. Stored in the release bucket:
+ * Any Driftwood car can ask for slots. A car proves who it is with its own Send to car secret: 256 random bits made on
+ * the car (SendSecret.kt), never shown and sent nowhere else, in "Authorization: Bearer <64 hex digits>", never in the
+ * URL. Here the car is only the SHA-256 of that secret, and it only ever sees files under its own prefix
+ * car-send/<hash>/. The library ID (AppLibrary.id) opens nothing here: it is shown on the car's screen, and owners send
+ * it to be approved. Slots are limited per car (SLOTS_PER_HOUR) and for all cars together (ALL_SLOTS_PER_HOUR). The slot
+ * token (128 random bits, in the link) is the phone's only key: it opens one upload of one file, for SLOT_MS. Stored in
+ * the release bucket:
  *
  *   car-send-slot/<token>                  the slot: { car, exp, state, uploadId?, key?, size? } (JSON)
- *   car-send/<car id>/<token>/<safe name>  the file (always application/octet-stream; what the phone says it is is ignored)
+ *   car-send/<car>/<token>/<safe name>     the file (always application/octet-stream; what the phone says it is is ignored)
  *
- *   POST /api/car/send/slot?id=                   (car) -> { token, url, expires }       rate-limited per car
- *   GET  /api/car/send/pending?id=                (car) -> { files: [{ key, name, size, uploaded }] }
- *   GET  /api/car/send/file?id=&key=              (car) the file
- *   DELETE /api/car/send/file?id=&key=            (car) delete it once saved
+ *   POST /api/car/send/slot                       (car) -> { token, url, expires }       rate-limited per car
+ *   GET  /api/car/send/pending                    (car) -> { files: [{ key, name, size, uploaded }] }
+ *   GET  /api/car/send/file?key=                  (car) the file
+ *   DELETE /api/car/send/file?key=                (car) delete it once saved
  *   GET  /send-to-car/<token>                     (phone) the upload page
  *   POST /api/car/send/up/<token>                 (phone) the whole file as the body (up to SINGLE_MAX), X-File-Name
  *   POST /api/car/send/up/<token>/start           (phone) { name, size } for bigger files, in PART-sized parts
@@ -22,23 +25,25 @@
  *   POST /api/car/send/up/<token>/finish          (phone) { parts: [{ part, etag }] }
  *   POST /api/car/send/up/<token>/abort           (phone)
  *
- * Files and slots older than KEEP_MS are deleted lazily (when the car lists its files or asks for a slot).
+ * Files older than KEEP_MS and slots past their time are deleted every hour (cleanup, from the Worker's cron), whether
+ * or not the car ever comes back, and also when the car lists its files or asks for a slot.
  */
 import type { Env } from "./env";
 import { safeName } from "./send";
-import { bump, json, plainHeaders, readJson } from "./util";
+import { bump, json, plainHeaders, readJson, sha256 } from "./util";
 
 export const SLOT_MS = 30 * 60 * 1000;               // a slot takes an upload for 30 minutes
 export const FINISH_GRACE_MS = 30 * 60 * 1000;       // an upload started in time may finish this much later
 export const MAX_FILE = 200 * 1024 * 1024;           // 200 MB per file
 export const PART = 50 * 1024 * 1024;                // parts for files over SINGLE_MAX (a Worker takes ~100 MB per request)
 export const SINGLE_MAX = 90 * 1024 * 1024;          // one-request uploads up to this
-export const KEEP_MS = 24 * 60 * 60 * 1000;          // nothing stays longer than a day
+export const KEEP_MS = 22 * 60 * 60 * 1000;          // the hourly clean-up deletes files older than this: gone within a day
 export const SLOTS_PER_HOUR = 12;                    // per car
 export const ALL_SLOTS_PER_HOUR = 300;               // every car together
 const HOUR = 60 * 60 * 1000;
 
-const ID = /^[0-9a-f]{32}$/;
+const SECRET = /^Bearer ([0-9a-f]{64})$/;
+const ID = /^[0-9a-f]{64}$/;                         // a car here: the SHA-256 of its secret
 export const TOKEN = /^[0-9a-f]{32}$/;
 const NAME = /^[A-Za-z0-9 ._()+-]{1,150}$/;
 
@@ -48,6 +53,12 @@ interface Slot { car: string; exp: number; state: SlotState; uploadId?: string; 
 /** 128 random bits as 32 hex digits. */
 export function newToken(): string {
   return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The car a request comes from (the SHA-256 of the secret in its Authorization header), or null without a secret. */
+export async function carOf(req: Request): Promise<string | null> {
+  const m = SECRET.exec(req.headers.get("Authorization") ?? "");
+  return m ? await sha256(m[1]) : null;
 }
 
 /** Pure: whether [key] is one of car [id]'s files (never another car's, never a slot, never a path trick). */
@@ -98,12 +109,17 @@ async function writeSlot(R: R2Bucket, token: string, s: Slot, claim?: Slot): Pro
   return res !== null;
 }
 
-/** Deletes this car's files older than KEEP_MS and slots well past their time (any car's: they're only bookkeeping). */
-async function sweep(R: R2Bucket, id: string, now: number): Promise<void> {
+/** The Worker's hourly cron: every car's old files and slots go, so nothing waits for a car that never comes back. */
+export async function cleanup(env: Env, now: number): Promise<void> {
+  if (env.RELEASES) await sweep(env.RELEASES, "car-send/", now);
+}
+
+/** Deletes files under [prefix] older than KEEP_MS and slots well past their time (any car's: they're only bookkeeping). */
+async function sweep(R: R2Bucket, prefix: string, now: number): Promise<void> {
   const old: string[] = [];
   let cursor: string | undefined;
   do {
-    const res = await R.list({ prefix: `car-send/${id}/`, cursor });
+    const res = await R.list({ prefix, cursor });
     for (const o of res.objects) if (isStale(+new Date(o.uploaded), now)) old.push(o.key);
     cursor = res.truncated ? res.cursor : undefined;
   } while (cursor);
@@ -112,7 +128,11 @@ async function sweep(R: R2Bucket, id: string, now: number): Promise<void> {
     const res = await R.list({ prefix: "car-send-slot/", cursor, include: ["customMetadata"] });
     for (const o of res.objects) {
       const exp = Number(o.customMetadata?.exp ?? "0");
-      if (!(exp + FINISH_GRACE_MS + HOUR > now)) old.push(o.key);
+      if (exp + FINISH_GRACE_MS + HOUR > now) continue;
+      // an upload in parts that never finished: its parts go too (R2 itself would keep them for a week)
+      const s = await readSlot(R, o.key.slice("car-send-slot/".length));
+      if (s?.state === "uploading" && s.uploadId && s.key) await R.resumeMultipartUpload(s.key, s.uploadId).abort().catch(() => {});
+      old.push(o.key);
     }
     cursor = res.truncated ? res.cursor : undefined;
   } while (cursor);
@@ -133,9 +153,8 @@ export async function handle(env: Env, req: Request, url: URL, now: number): Pro
   const up = /^\/api\/car\/send\/up\/([^/]+)(?:\/(start|part|finish|abort))?$/.exec(path);
   if (up) return upload(env, R, req, url, up[1], up[2] ?? "", now);
 
-  const id = url.searchParams.get("id");
-  if (!id || !ID.test(id)) return json({ error: "A car ID, please." }, 400);
-  const car = id;
+  const car = await carOf(req);
+  if (!car) return json({ error: "Update Driftwood to send files through the internet." }, 401);
   switch (path) {
     case "/api/car/send/slot": {
       if (req.method !== "POST") return json({ error: "POST" }, 405);
@@ -145,7 +164,7 @@ export async function handle(env: Env, req: Request, url: URL, now: number): Pro
       if ((await bump(env.DB, "carsend:all", HOUR, now)) > ALL_SLOTS_PER_HOUR) {
         return json({ error: "Sending through the internet is busy right now. Try again later, or use the same Wi-Fi." }, 429);
       }
-      await sweep(R, car, now);
+      await sweep(R, `car-send/${car}/`, now);
       const token = newToken();
       const exp = now + SLOT_MS;
       await writeSlot(R, token, { car, exp, state: "open" });
@@ -154,7 +173,7 @@ export async function handle(env: Env, req: Request, url: URL, now: number): Pro
     }
     case "/api/car/send/pending": {
       if (req.method !== "GET") return json({ error: "GET" }, 405);
-      await sweep(R, car, now);
+      await sweep(R, `car-send/${car}/`, now);
       const files: { key: string; name: string; size: number; uploaded: string }[] = [];
       let cursor: string | undefined;
       do {

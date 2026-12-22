@@ -134,7 +134,7 @@ object ProfileSync {
 
     /** Checks the code; the session token is the profile's own (the copilot's sign-in is untouched). */
     suspend fun verifyEmail(c: Context, email: String, code: String): Result<SignIn> = withContext(Dispatchers.IO) {
-        val device = org.oceanlive.nova.icc.AppLibrary.id(c)
+        val device = org.oceanlive.nova.copilot.CopilotDevice.id(c)
         val body = JSONObject().put("email", email.trim()).put("code", code.filter { it.isDigit() }).put("device", device).toString()
         runCatching {
             val reply = JSONObject(CopilotClient.post(c, "/auth/email/verify", body, null, 20_000))

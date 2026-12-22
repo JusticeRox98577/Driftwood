@@ -17,7 +17,7 @@ class CopilotError(val kind: Kind, message: String, cause: Throwable? = null) : 
         SIGNED_OUT,
         /** 429 or 402: the account's daily copilot limit or balance. */
         LIMIT,
-        /** 404/403/503 copilot_disabled: the server has the copilot switched off. */
+        /** The server has the copilot switched off (404/403), or off for this account, or its budget for the month is spent. */
         DISABLED,
         /** 409 stale_state: the conversation no longer matches its signed state (start again). */
         STALE,
@@ -25,7 +25,7 @@ class CopilotError(val kind: Kind, message: String, cause: Throwable? = null) : 
         SERVER,
         /** Claude still wanted tools after [CopilotProtocol.MAX_ROUNDS] rounds. */
         TOO_MANY_ROUNDS,
-        /** The request would be over the server's body limit. */
+        /** The request would be over the server's body limit, or this conversation has cost as much as one may. */
         TOO_LONG,
     }
 }

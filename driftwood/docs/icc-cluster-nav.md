@@ -156,7 +156,7 @@ A new pure helper, `NavFormat.distanceParts(m, imperial) → (number: String, un
 3. **Hooks in `nav/NavSession.kt`** (small and non-blocking):
    - In `step()`, next to `NavNotifications.setNova(...)`: `IccClusterNav.offer(ClusterTurnMap.of(...))` while GUIDING. When the guidance state is arrived, call `IccClusterNav.offer(null)` instead.
    - In `end()`: `IccClusterNav.tripEnded()`.
-   - While `rerouting`: `IccClusterNav.holdForReroute()` (§6.4).
+   - While `rerouting`, or off the route with the next reroute a while away: `IccClusterNav.holdForReroute()` (§6.4).
 4. **Preference** in `Prefs` (`Hub.kt`): `iccClusterNav: Boolean`, **default true**.
    - Persisted state flag `iccClusterNavUp` (Nova believes its turn is on the cluster).
    - Last-failure timestamp for the status line.
@@ -194,7 +194,7 @@ Nova may send only when **all** of these hold:
 
 ### 6.4 Rerouting, GPS loss
 - **While rerouting:** do not send new snapshots. The old route's distance is wrong. If the reroute takes more than 15 s, clear. Resume with an immediate full snapshot when the new route is installed.
-- **Off-route but not yet rerouting:** keep the last snapshot. The refresh timer keeps running.
+- **Off-route but not yet rerouting:** keep the last snapshot. The refresh timer keeps running. When reroutes have not helped (a road the map doesn't have) and the next one is 30 s or more away, treat it as rerouting: hold, then clear after 15 s.
 - **No GPS fixes for 30 s:** stop refreshing, so the stale snapshot is not re-asserted. Do not clear; the next fix updates it.
 
 ---

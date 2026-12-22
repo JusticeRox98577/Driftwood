@@ -178,7 +178,7 @@ object RoadData {
                         val prop = batch[i]
                         val sample = when (val r = res.getOrNull(i) ?: VhalBridge.Result.Err("no response")) {
                             is VhalBridge.Result.Ok -> RawSample(prop.name, r.value ?: "", null, t)
-                            is VhalBridge.Result.Err -> RawSample(prop.name, null, r.message, t)
+                            is VhalBridge.Result.Err -> RawSample(prop.name, null, r.message, t, okAtMs = valueAt[prop.name])
                         }
                         samples[prop.name] = sample
                         got += sample
@@ -195,7 +195,10 @@ object RoadData {
             }
             val t = now()
             // the raw values once per snapshot (not per connection): one map copy every SNAPSHOT_MS
-            synchronized(lock) { _raw.value = HashMap(samples); build(t) }
+            val errors = synchronized(lock) { _raw.value = HashMap(samples); build(t); errorsInRow }
+            // the bridge answers but no read works (this car hides these signals, or refuses them): asked now and then
+            // only, until one read works again, instead of spending the connections the other car reads need
+            if (errors >= FAILING_AFTER) { nextTickAt = t + FAILING_SLEEP_MS; return FAILING_SLEEP_MS }
             return (nextTickAt - t).coerceIn(MIN_SLEEP_MS, RoadSnapshot.SNAPSHOT_MS)
         }
 
@@ -285,6 +288,9 @@ object RoadData {
     const val PAUSED_SLEEP_MS = 1_000L
     const val NO_BRIDGE_SLEEP_MS = 2_000L
     const val ERROR_SLEEP_MS = 500L
+    /** After this many connections in a row without one good value (about a second's worth), a snapshot only this often. */
+    const val FAILING_AFTER = 10
+    const val FAILING_SLEEP_MS = 1_500L
     const val MIN_SLEEP_MS = 10L
 
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 }

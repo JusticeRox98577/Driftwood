@@ -1,18 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12 and newer: cloud backup and device-to-device transfer, the same exclusions as backup_rules.xml
-     (secrets: the Open Charge Map key, the copilot's session token, the driver profiles with their session tokens,
-     the ABRP and Library codes; and camping mode's settings and what this car has told Driftwood, which belong to this
-     car). -->
+<!-- Android 12 and newer: cloud backup and device-to-device transfer, the same exclusions as backup_rules.xml (secrets, and
+     the places, trips and settings that stay on this car; the list is explained there). And everything else too ("."):
+     allowBackup="false" alone doesn't stop a transfer to another device on Android 12 and newer. -->
 <data-extraction-rules>
-    <!-- And everything else too ("."): the app's data holds trips, places and keys, and allowBackup="false" alone doesn't
-         stop a transfer to another device on Android 12 and newer. -->
     <cloud-backup>
         <exclude domain="sharedpref" path="chargers.xml" />
         <exclude domain="sharedpref" path="copilot.xml" />
+        <exclude domain="sharedpref" path="nova.xml" />
+        <exclude domain="sharedpref" path="send_secret.xml" />
+        <exclude domain="sharedpref" path="nova_route.xml" />
         <exclude domain="sharedpref" path="camping_mode.xml" />
         <exclude domain="sharedpref" path="car_state.xml" />
         <exclude domain="sharedpref" path="secrets.xml" />
         <exclude domain="file" path="profiles/" />
+        <exclude domain="file" path="adbkey/" />
+        <exclude domain="file" path="trips.json" />
+        <exclude domain="file" path="trips_open.json" />
         <exclude domain="root" path="." />
         <exclude domain="file" path="." />
         <exclude domain="database" path="." />
@@ -22,10 +25,16 @@
     <device-transfer>
         <exclude domain="sharedpref" path="chargers.xml" />
         <exclude domain="sharedpref" path="copilot.xml" />
+        <exclude domain="sharedpref" path="nova.xml" />
+        <exclude domain="sharedpref" path="send_secret.xml" />
+        <exclude domain="sharedpref" path="nova_route.xml" />
         <exclude domain="sharedpref" path="camping_mode.xml" />
         <exclude domain="sharedpref" path="car_state.xml" />
         <exclude domain="sharedpref" path="secrets.xml" />
         <exclude domain="file" path="profiles/" />
+        <exclude domain="file" path="adbkey/" />
+        <exclude domain="file" path="trips.json" />
+        <exclude domain="file" path="trips_open.json" />
         <exclude domain="root" path="." />
         <exclude domain="file" path="." />
         <exclude domain="database" path="." />

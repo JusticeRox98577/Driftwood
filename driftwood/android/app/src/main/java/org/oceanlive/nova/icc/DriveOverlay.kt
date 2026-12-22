@@ -252,6 +252,7 @@ object DriveOverlay {
             view = v
             frame = f
             showingState.value = true
+            org.oceanlive.nova.nav.LiveMap.hold(service, "overlay", true)   // the activity below is stopped: its hold is gone
             o.resume()
             raise()                                                  // floating buttons back on top
         }.onFailure { owner = null; DriveLog.lastOverlayError = it.javaClass.simpleName + ": " + it.message }
@@ -270,6 +271,7 @@ object DriveOverlay {
         view = null
         frame = null
         showingState.value = false
+        org.oceanlive.nova.nav.LiveMap.hold(context, "overlay", false)
         // kept before the window goes: the composition's state is only there while it's attached
         // (a failed save keeps nothing: never an older overlay's state)
         owner?.let { o -> savedState = runCatching { o.save() }.getOrNull(); savedAt = android.os.SystemClock.elapsedRealtime() }

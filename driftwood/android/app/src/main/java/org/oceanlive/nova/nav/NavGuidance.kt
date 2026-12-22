@@ -89,8 +89,12 @@ object NavNotifications : NavGuidanceSource {
     internal fun connected() { _access.value = NavAccess.GRANTED }
     internal fun disconnected() { external = null; fromKey = null; publish() }
 
-    internal fun posted(key: String, pkg: String, title: String?, text: String?, sub: String?) {
-        val m = NavParse.parse(pkg, title, text, sub) ?: return
+    /**
+     * A notification was posted or changed. [ongoing]: it can't be swiped away, as guidance is (a tip or "time to
+     * leave" can). The one guidance came from turning into something else ends that guidance.
+     */
+    internal fun posted(key: String, pkg: String, title: String?, text: String?, sub: String?, ongoing: Boolean) {
+        val m = (if (ongoing) NavParse.parse(pkg, title, text, sub) else null) ?: return removed(key)
         fromKey = key
         external = m
         publish()
@@ -120,12 +124,14 @@ class NavListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         org.oceanlive.nova.ui.QuickNotes.posted(this, sbn)
         if (sbn.packageName !in NavParse.APPS) return
-        val e = sbn.notification?.extras ?: return
+        val n = sbn.notification ?: return
+        val e = n.extras ?: return
         NavNotifications.posted(
             sbn.key, sbn.packageName,
             e.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
             e.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
             e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
+            ongoing = n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE) != 0,
         )
     }
 

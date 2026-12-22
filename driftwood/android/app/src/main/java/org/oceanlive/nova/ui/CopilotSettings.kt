@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import org.oceanlive.nova.copilot.Copilot
 import org.oceanlive.nova.copilot.CopilotClient
 import org.oceanlive.nova.copilot.CopilotFallback
+import org.oceanlive.nova.nav.phone.PhoneTripPoll
 
 /** Privacy note shown before the copilot is switched on (and always below it). Pure text, kept here for the UI. */
 object CopilotText {
@@ -40,19 +41,26 @@ object CopilotText {
         "to Ocean Live's server to be turned into text using Cloudflare Workers AI, and is not stored (if the server " +
         "can't be reached, the car does it itself). The text of the question is sent to " +
         "Ocean Live's server and to Claude (Anthropic) to answer it, " +
-        "with your units, the local time and whether you are driving. Your exact GPS position isn't sent to the copilot " +
-        "or Claude, but the names of nearby chargers and places, with their distances and directions, are, and they " +
+        "with your units, the local time and whether you are driving. When a question needs it, the car also sends them " +
+        "its readings (battery, range, charging, temperatures, gear, speed, 12 V battery) and your trips and charging " +
+        "history (dates and start times, distances, durations, energy used, charge levels, charging cost). " +
+        "Your exact GPS position isn't sent to the copilot or Claude, but the names of nearby chargers and places, with their distances and directions, are, and they " +
         "show roughly where you are. Route planning sends the start (rounded to about 100 m) and end points to " +
         "OpenStreetMap routing services; with Ocean Live sign-in, routing goes through Ocean Live's map gateway, " +
-        "which keeps no logs; positions rounded. Questions and the copilot's answers are logged with your account like " +
-        "\"Any questions?\"; delete them by deleting the account on account.oceanlive.org."
+        "which keeps no logs; positions rounded. Your questions are logged with your account like " +
+        "\"Any questions?\" (not the answers, readings or trips); delete them by deleting the account on account.oceanlive.org."
     const val RULES = "The copilot can look things up and start navigation. It never controls the car."
     const val PARKED = "Sign in while parked."
+    const val OFF_SIGNED_IN = "The copilot is off, but Navigate and Driftwood's other online features still use this " +
+        "account. Sign out to stop that."
+    const val PHONE_TRIPS = "A trip you send from the Ocean Live app or website starts here by itself. " +
+        "While this is on, the car asks Ocean Live's server for new trips."
 }
 
 /**
  * Settings, Copilot: opt-in switch (off by default), the privacy note, and the link to the owner's Ocean Live
- * account (email code, typed only while parked; Sign out). Network calls run in CopilotClient on Dispatchers.IO.
+ * account (email code, typed only while parked; trips from the phone; Sign out). Network calls run in CopilotClient on
+ * Dispatchers.IO.
  */
 @Composable
 fun CopilotSettings() {
@@ -77,12 +85,22 @@ fun CopilotSettings() {
         Text(CopilotText.RULES, color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
         if (status.slowCpu) Text(CopilotFallback.SLOW_CPU, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
 
-        if (!status.enabled) return@Column
+        // ---- the Ocean Live account: shown whenever one is linked, also with the copilot off (Navigate uses it too)
+        if (!status.enabled && !status.signedIn) return@Column
 
-        // ---- the Ocean Live account
         if (status.signedIn) {
             Text("Signed in as ${status.email ?: "your Ocean Live account"}.", color = NovaColors.Ink, fontSize = NovaType.Body,
                 modifier = Modifier.padding(top = 12.dp))
+            if (!status.enabled) Text(CopilotText.OFF_SIGNED_IN, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
+            var trips by remember { mutableStateOf(PhoneTripPoll.enabled(context)) }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Trips from your phone", color = NovaColors.Ink, fontSize = NovaType.Lead)
+                    Text(CopilotText.PHONE_TRIPS, color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                }
+                NovaSwitch(checked = trips, onCheckedChange = { trips = it; PhoneTripPoll.setEnabled(context, it) })
+            }
             var busy by remember { mutableStateOf(false) }
             OutlinedButton(enabled = !busy, modifier = Modifier.padding(top = 6.dp), onClick = {
                 busy = true

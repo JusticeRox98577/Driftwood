@@ -89,4 +89,14 @@ class StopPlannerTest {
         assertEquals(7.25, StopPlanner.kmAtPct(b, u, 7.25), 1e-9)
         assertEquals(10.0, StopPlanner.kmAtPct(b, u, 99.0), 1e-9)
     }
+
+    @Test fun aLongDescentAfterAFullChargeNeverGoesOver100() {
+        // charger 2 is down the pass from charger 1: driving there puts 3 % back into the battery
+        val b = doubleArrayOf(0.0, 100.0, 120.0, 500.0); val u = doubleArrayOf(0.0, 60.0, 57.0, 140.0)
+        val out = StopPlanner.plan(StopPlanner.Input(b, u, 90.0, 15.0, 10.0, listOf(cand(100.0), cand(120.0))))
+        assertTrue(out.feasible)
+        assertTrue(out.stops.isNotEmpty())
+        assertTrue(out.stops.all { it.arrivePct in 0..100 && it.departPct in 0..100 })
+        assertTrue(out.arrivalPct >= 15.0)
+    }
 }

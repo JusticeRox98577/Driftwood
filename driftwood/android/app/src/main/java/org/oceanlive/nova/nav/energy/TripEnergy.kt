@@ -309,8 +309,8 @@ data class LiveEstimate(
  * temperature and the driver's actual speed so far), times a correction learnt from what the battery really gave
  * since the start. The correction trusts the measurement only as far as the energy behind it allows (the battery %
  * is coarse: 1 % is about 1 kWh), so a few km of driving barely moves it and 30 kWh of driving mostly decides it; it is
- * also smoothed over time. A charge (the battery % rising) starts a new measurement from there, keeping what was
- * learnt. Not thread-safe: the session calls it from its one guidance thread.
+ * also smoothed over time. A charge (the battery % rising, however slowly) starts a new measurement from where it ends,
+ * keeping what was learnt before it. Not thread-safe: the session calls it from its one guidance thread.
  */
 class LiveArrival(
     val profile: RouteProfile,
@@ -324,10 +324,17 @@ class LiveArrival(
     private var speedRatio = 1.0
     private var baseKm = Double.NaN
     private var baseSoc = Double.NaN
+    /** The lowest battery % since the base, and [factor] while the battery was there (what was learnt before a charge). */
+    private var minSoc = Double.NaN
+    private var minFactor = factor
+    /** Charged since the base: until the car has driven [MIN_KM] on, the base follows the battery up. */
+    private var charging = false
     private var lastSoc = Double.NaN
     private var lastSocKm = Double.NaN
     private var lastKm = Double.NaN
     private var lastMs = Long.MIN_VALUE
+    /** When the car last got further along the route (a tunnel: no fixes, or poor ones that don't move it). */
+    private var movedMs = Long.MIN_VALUE
     private var movingS = 0.0
     private var plannedMovingS = 0.0
 
@@ -341,8 +348,11 @@ class LiveArrival(
     fun update(alongKm: Double, socPct: Double?, tempC: Double?, speedKmh: Double?, nowMs: Long, targetKm: Double = profile.totalKm): LiveEstimate? {
         val km = alongKm.coerceIn(0.0, profile.totalKm)
         val dtS = if (lastMs == Long.MIN_VALUE) 0.0 else ((nowMs - lastMs) / 1000.0).coerceIn(0.0, 10.0)
-        // the driver's speed against the plan's, while moving (traffic lights and stops left out)
-        if (dtS > 0 && !lastKm.isNaN() && speedKmh != null && speedKmh > 5 && km > lastKm) {
+        // the driver's speed against the plan's, while moving (traffic lights and stops left out); a jump along the
+        // route after a gap is left out too: how long it took isn't known from this one step
+        val gap = movedMs != Long.MIN_VALUE && nowMs - movedMs > MAX_STEP_MS
+        if (lastKm.isNaN() || km != lastKm) movedMs = nowMs
+        if (dtS > 0 && !gap && !lastKm.isNaN() && speedKmh != null && speedKmh > 5 && km > lastKm) {
             movingS += dtS
             // against the cruise speeds the energy is planned at (the router's slower ETA would count the ratio twice)
             plannedMovingS += profile.cruiseEtaAt(km) - profile.cruiseEtaAt(lastKm)
@@ -351,12 +361,18 @@ class LiveArrival(
         if (soc == null && !lastSoc.isNaN()) {
             // no good reading now: carry the last one forward by the model (a glitch must not swing the estimate)
             soc = lastSoc - TripEnergy.pct(TripEnergy.energyKwh(profile, cond(tempC), lastSocKm, km) * factor, base.usableKwh)
-        } else if (soc != null && !lastSoc.isNaN() && soc > lastSoc + RISE_PCT) {
-            baseKm = Double.NaN                                    // charged: measure afresh from here
+        } else if (soc != null && !baseKm.isNaN()) {
+            // charged: measure afresh from here, with what was learnt before the rise read as "used almost nothing". It
+            // is measured from the lowest %, not the last: a charge comes in steps of about 1 %
+            if (soc > minSoc + RISE_PCT) { factor = minFactor; charging = true; baseKm = Double.NaN }
+            else if (charging && km - baseKm >= MIN_KM) charging = false
+            else if (charging && soc > baseSoc) baseKm = Double.NaN      // still charging
         }
         lastMs = nowMs
         if (soc == null) { lastKm = km; return null }
-        if (baseKm.isNaN() || km < baseKm - 0.5) { baseKm = km; baseSoc = soc; anchor = factor; movingS = 0.0; plannedMovingS = 0.0 }
+        if (baseKm.isNaN() || km < baseKm - 0.5) {
+            baseKm = km; baseSoc = soc; minSoc = soc; anchor = factor; movingS = 0.0; plannedMovingS = 0.0
+        }
         lastKm = km
         if (TripEnergy.validSoc(socPct) != null) { lastSoc = soc; lastSocKm = km }
 
@@ -375,6 +391,7 @@ class LiveArrival(
             val a = if (dtS <= 0) 1.0 else 1.0 - exp(-dtS / SMOOTH_S)
             factor = (factor + a * (target - factor)).coerceIn(MIN_FACTOR, MAX_FACTOR)
         }
+        if (soc <= minSoc && lastSocKm == km) { minSoc = soc; minFactor = factor }      // (a real reading, not a carried one)
         val remaining = TripEnergy.energyKwh(profile, cond(tempC), km, max(km, targetKm)) * factor
         return LiveEstimate(soc, soc - TripEnergy.pct(remaining, base.usableKwh), remaining, factor, driven)
     }
@@ -399,7 +416,9 @@ class LiveArrival(
         const val TRUST_KWH = 4.0
         /** Time constant of the smoothing, s. */
         const val SMOOTH_S = 30.0
-        /** A battery % rise of more than this between fixes is a charge. */
+        /** A battery % this much above the lowest since the measurement started is a charge. */
         const val RISE_PCT = 2.0
+        /** A step along the route after a longer standstill than this (a tunnel) says nothing about the speed. */
+        const val MAX_STEP_MS = 10_000L
     }
 }

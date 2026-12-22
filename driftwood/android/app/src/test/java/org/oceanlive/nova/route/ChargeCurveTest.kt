@@ -64,4 +64,12 @@ class ChargeCurveTest {
         assertEquals(c.kwAt(20.0), learned.kwAt(20.0), 1e-9)
         assertEquals(c, ChargeCurve.learn(emptyList()))
     }
+
+    @Test fun theRampUpAtASlowStationDoesNotCount() {
+        // a 50 kW station from 15 %: the first 15 s average 30 kW, then the plateau
+        val curve = listOf(30f) + List(100) { 50f }
+        val s = ChargeSession(0, 1, 25.0, socStart = 15.0, socEnd = 40.0, peakKw = 50.0, curveKw = curve)
+        val learned = ChargeCurve.learn(List(6) { s })
+        for (soc in listOf(10.0, 20.0, 30.0)) assertEquals(c.kwAt(soc), learned.kwAt(soc), 1e-9)
+    }
 }

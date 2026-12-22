@@ -22,8 +22,8 @@ import java.util.Locale
  * next network step may take: its usual timeout, cut to what is left minus [keep] for the steps after it.
  * [atMs] is on the elapsedRealtime clock; null means no limit (the Route screen).
  */
-class Deadline(val atMs: Long?) {
-    fun left(): Long = if (atMs == null) Long.MAX_VALUE else atMs - SystemClock.elapsedRealtime()
+class Deadline(val atMs: Long?, private val clock: () -> Long = { SystemClock.elapsedRealtime() }) {
+    fun left(): Long = if (atMs == null) Long.MAX_VALUE else atMs - clock()
     fun ms(usual: Long, keep: Long = 0): Long = minOf(usual, left() - keep)
     /** Under [minMs] left for a step: skip it (and say so) rather than start a request that can't finish. */
     fun tooLate(minMs: Long = 2_000, keep: Long = 0): Boolean = ms(Long.MAX_VALUE, keep) < minMs
@@ -275,10 +275,17 @@ object Elevation {
  * to Ocean Live and with that failing, up to 4 points through the map gateway for trips of 11 hours or less.
  */
 object WeatherAlong {
+    /** Less than this left for the forecast: not asked. */
+    internal const val MIN_MS = 2_000L
+    /** What the planner keeps back for its steps after the weather (the chargers and the stops). */
+    internal const val PLAN_KEEP_MS = 6_000L
+    /** Navigate asks for the forecast alone, with a budget of its own: nothing to keep back. */
+    internal const val ALONG_KEEP_MS = 0L
+
     /** The weather per segment, and whether it came from a forecast (else only [fallbackTempC], no wind). */
     suspend fun fetch(c: Context, p: RouteProfile, departUnixS: Long, cache: RouteCache, prefs: RoutePrefs, fallbackTempC: Double?,
                       dl: Deadline = Deadline.NONE): Pair<SegmentWeather, Boolean> {
-        val got = points(c, p, cache, prefs, dl)
+        val got = points(c, p, cache, prefs, dl, PLAN_KEEP_MS)
         if (got != null) return RouteEnergy.assign(p, got.first, got.second, departUnixS, fallbackTempC) to true
         return RouteEnergy.assign(p, emptyList(), emptyList(), departUnixS, fallbackTempC) to false
     }
@@ -289,33 +296,33 @@ object WeatherAlong {
      */
     suspend fun along(c: Context, p: RouteProfile, cache: RouteCache, prefs: RoutePrefs, fallbackTempC: Double?,
                       dl: Deadline = Deadline.NONE): RouteWeather? =
-        points(c, p, cache, prefs, dl)?.let { RouteWeather(it.first, fallbackTempC) }
+        points(c, p, cache, prefs, dl, ALONG_KEEP_MS)?.let { RouteWeather(it.first, fallbackTempC) }
 
-    /** The forecast points along [p] and their km, or null. */
-    private suspend fun points(c: Context, p: RouteProfile, cache: RouteCache, prefs: RoutePrefs, dl: Deadline): Pair<List<WeatherPoint>, List<Double>>? {
+    /** The forecast points along [p] and their km, or null; [keep] of [dl] stays for the caller's later steps. */
+    private suspend fun points(c: Context, p: RouteProfile, cache: RouteCache, prefs: RoutePrefs, dl: Deadline, keep: Long): Pair<List<WeatherPoint>, List<Double>>? {
         val samples = RouteEnergy.weatherSamples(p)
         val hours = (Math.ceil(p.totalS / 3600.0).toInt() + 2 + (p.totalS / 3600.0 / 3).toInt())   // charging adds time
         val path = RouteParse.forecastPath(samples.map { it.first }, hours)
         val body = cache.get(RouteCache.Kind.WEATHER, path) ?: try {
-            if (dl.tooLate(2_000, keep = 6_000)) null
-            else PoliteHttp.fetch(c, prefs.openMeteoUrl + path, timeoutMs = dl.ms(15_000, keep = 6_000)).also { cache.put(RouteCache.Kind.WEATHER, path, it) }
+            if (dl.tooLate(MIN_MS, keep)) null
+            else PoliteHttp.fetch(c, prefs.openMeteoUrl + path, timeoutMs = dl.ms(15_000, keep)).also { cache.put(RouteCache.Kind.WEATHER, path, it) }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
         val points = body?.let { runCatching { RouteParse.forecast(it) }.getOrNull() }.orEmpty()
         if (points.size == samples.size && points.isNotEmpty()) return points to samples.map { it.second }
-        return gateway(c, p, samples, cache, dl)
+        return gateway(c, p, samples, cache, dl, keep)
     }
 
     /** Up to 4 points one after another through the gateway (it forecasts 12 hours); null unless all of them came. */
     private suspend fun gateway(c: Context, p: RouteProfile, samples: List<Pair<LatLon, Double>>, cache: RouteCache,
-                                dl: Deadline): Pair<List<WeatherPoint>, List<Double>>? {
+                                dl: Deadline, keep: Long): Pair<List<WeatherPoint>, List<Double>>? {
         if (p.totalS > 11 * 3600.0 || !MapGateway.usable(c, GatewayParse.Kind.WEATHER)) return null
         val few = GatewayParse.fewSamples(samples)
         val pts = ArrayList<WeatherPoint>()
         for ((at, _) in few) {
-            if (dl.tooLate(2_000, keep = 6_000)) return null
             val path = GatewayParse.weatherPath(at)
             val body = cache.get(RouteCache.Kind.WEATHER, "gw|$path") ?: try {
-                MapGateway.call(c, GatewayParse.Kind.WEATHER, path, timeoutMs = dl.ms(10_000, keep = 6_000))
+                if (dl.tooLate(MIN_MS, keep)) return null
+                MapGateway.call(c, GatewayParse.Kind.WEATHER, path, timeoutMs = dl.ms(10_000, keep))
                     .also { cache.put(RouteCache.Kind.WEATHER, "gw|$path", it) }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { return null }
             pts.add(runCatching { GatewayParse.weatherPoint(body, at) }.getOrNull() ?: return null)
@@ -349,7 +356,8 @@ object CorridorFetch {
             String.format(Locale.US, "%.0f", km) + "&polyline=" + URLEncoder.encode(Polyline.encode(line, 5), "UTF-8")
 
     /** A cached chunk: a gateway reply or an Overpass reply (both are kept under the chunk's key). */
-    private fun parseChunk(body: String): List<Charger>? = GatewayParse.chargersOrNull(body)?.chargers ?: ChargerParse.overpassOrNull(body)
+    internal fun parseChunk(body: String): GatewayParse.ChargerReply? = GatewayParse.chargersOrNull(body)
+        ?: ChargerParse.overpassOrNull(body)?.let { GatewayParse.ChargerReply(it, truncated = false, partial = false) }
 
     private class Chunk(val chargers: List<Charger>?, val outOfTime: Boolean, val truncated: Boolean, val partial: Boolean, val log: String)
 
@@ -381,8 +389,10 @@ object CorridorFetch {
             val key = CorridorChargers.chunkKey(line)
             val log = java.util.Collections.synchronizedList(ArrayList<String>())
             val ocm = async { if (ocmKey == null) { log.add("ocm off"); null } else ocmChunk(c, line, cache, key, ocmKey, dl, log) }
-            var osm = cache.get(RouteCache.Kind.CHARGERS, key)?.let(::parseChunk)?.also { log.add("osm cached") }
-            var truncated = false; var partial = false; var outOfTime = false
+            // (a cached gateway reply still says it was cut off, so the plan's note stays)
+            val cached = cache.get(RouteCache.Kind.CHARGERS, key)?.let(::parseChunk)?.also { log.add("osm cached") }
+            var osm = cached?.chargers
+            var truncated = cached?.truncated == true; var partial = false; var outOfTime = false
             var gwTried = false; var gwAnswered = false
             if (osm == null && MapGateway.usable(c, GatewayParse.Kind.CHARGERS) && !dl.tooLate(4_000, keep = 1_500)) {
                 gwTried = true
@@ -400,7 +410,7 @@ object CorridorFetch {
             if (osm == null && !gwAnswered) {
                 // not signed in, paused or unreachable: the public Overpass mirrors directly
                 var body: String? = null
-                val q = "data=" + URLEncoder.encode(CorridorChargers.overpassQuery(line), "UTF-8")
+                val q = "data=" + URLEncoder.encode(CorridorChargers.overpassQuery(line, (CorridorChargers.SEARCH_KM * 1000).toInt()), "UTF-8")
                 for (url in prefs.overpassUrls) {
                     // Leave ~1.5 s for the stop planner; a chunk that can't get 4 s isn't worth starting.
                     if (dl.tooLate(4_000, keep = 1_500)) { outOfTime = true; log.add("overpass out of time"); break }
@@ -411,9 +421,10 @@ object CorridorFetch {
                         body = got; cache.put(RouteCache.Kind.CHARGERS, key, got); log.add("overpass ${hostOf(url)} ok"); break
                     } else if (got != null) log.add("overpass ${hostOf(url)} bad reply")
                 }
-                osm = body?.let(::parseChunk)
+                osm = body?.let(::parseChunk)?.chargers
             } else if (osm == null && !gwTried && dl.tooLate(4_000, keep = 1_500)) { outOfTime = true; log.add("out of time") }
-            if (osm == null) osm = cache.get(RouteCache.Kind.CHARGERS, key, allowStale = true)?.let(::parseChunk)?.also { log.add("osm stale cache") }
+            val stale = if (osm == null) cache.get(RouteCache.Kind.CHARGERS, key, allowStale = true)?.let(::parseChunk) else null
+            if (stale != null) { osm = stale.chargers; truncated = stale.truncated; log.add("osm stale cache") }
             val fromOcm = ocm.await()
             val merged = when {
                 osm != null && fromOcm != null -> ChargerParse.merge(osm, fromOcm)
@@ -431,7 +442,7 @@ object CorridorFetch {
         cache.get(RouteCache.Kind.CHARGERS, ck)?.let { b -> runCatching { ChargerParse.openChargeMap(b) }.getOrNull()?.let { log.add("ocm cached"); return it } }
         if (dl.tooLate(4_000, keep = 1_500)) { log.add("ocm out of time"); return staleOcm(cache, ck, log) }
         return try {
-            val body = PoliteHttp.fetch(c, OCM_URL + ocmPath(line), timeoutMs = dl.ms(25_000, keep = 1_500), maxBytes = 6 shl 20,
+            val body = PoliteHttp.fetch(c, OCM_URL + ocmPath(line, CorridorChargers.SEARCH_KM), timeoutMs = dl.ms(25_000, keep = 1_500), maxBytes = 6 shl 20,
                 headers = mapOf("X-API-Key" to apiKey))
             val list = ChargerParse.openChargeMap(body)
             cache.put(RouteCache.Kind.CHARGERS, ck, body)
@@ -453,7 +464,7 @@ object CorridorFetch {
      */
     private suspend fun gatewayChunk(c: Context, line: List<LatLon>, cache: RouteCache, key: String, dl: Deadline): Pair<GatewayParse.ChargerReply?, Throwable?> {
         suspend fun ask(part: List<LatLon>): String =
-            MapGateway.call(c, GatewayParse.Kind.CHARGERS, "/api/maps/chargers-along", GatewayParse.chargersRequest(part),
+            MapGateway.call(c, GatewayParse.Kind.CHARGERS, "/api/maps/chargers-along", GatewayParse.chargersRequest(part, CorridorChargers.SEARCH_KM),
                 timeoutMs = minOf(28_000L, dl.left() - 1_500))
         return try {
             val body = ask(line)

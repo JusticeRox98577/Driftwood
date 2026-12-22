@@ -336,6 +336,10 @@ describe("POST /copilot", () => {
     expect(rows.map((r) => r.round)).toEqual([0, 1]);
     expect(rows[0].tools).toBe('["navigate_to"]');
     expect(rows[0].conv_id).toBe(rows[1].conv_id);
+    // The install's ID only as a hash (the same one each time).
+    expect(rows[0].device).toMatch(/^[0-9a-f]{64}$/);
+    expect(rows[1].device).toBe(rows[0].device);
+    expect(JSON.stringify(rows)).not.toContain("nova-lib-1234abcd");
     // Only the answer's length, never its text (it can name places).
     expect(rows[1].answer_chars).toBe("Navigating to 12 Secret Lane.".length);
     expect(JSON.stringify(rows)).not.toContain("Secret Lane");

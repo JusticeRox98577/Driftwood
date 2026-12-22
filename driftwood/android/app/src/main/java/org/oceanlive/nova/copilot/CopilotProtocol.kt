@@ -9,8 +9,8 @@ import org.json.JSONObject
  * The protocol is stateless on the server: every request carries the question, the context and every later turn,
  * append-only, with the assistant content exactly as the server returned it (the signed `state` covers a hash of it,
  * so a changed block is refused with 409 stale_state). /copilot itself carries text only (a question's audio is
- * transcribed separately by /copilot/stt, see CopilotStt) and no position is ever sent:
- * tool results name chargers by an opaque id ("c1"), never by coordinates.
+ * transcribed separately by /copilot/stt, see CopilotStt) and no coordinates are ever sent:
+ * tool results name chargers by an opaque id ("c1") with a rounded distance ([CopilotTools.coarseDist]).
  */
 object CopilotProtocol {
     const val VERSION = 1
@@ -111,13 +111,27 @@ object CopilotProtocol {
     fun followUpTurn(text: String): JSONObject = JSONObject().put("role", "user")
         .put("content", JSONArray().put(JSONObject().put("type", "text").put("text", cleanQuestion(text))))
 
-    /** A tool result never goes over the server's limit; a clipped one is still valid JSON. */
+    /**
+     * A tool result never goes over the server's limit. A longer one loses items from the end of its longest list until
+     * it fits ("truncated": true); without lists its text is cut. Still valid JSON.
+     */
     fun clip(content: String): String {
         if (content.length <= MAX_TOOL_RESULT_CHARS) return content
-        return JSONObject().put("truncated", true)
-            .put("partial", content.take(MAX_TOOL_RESULT_CHARS - 200)).toString().let {
-                if (it.length <= MAX_TOOL_RESULT_CHARS) it else errorJson("too_large", "The tool result was too large.")
+        runCatching { JSONObject(content) }.getOrNull()?.let { o ->
+            o.put("truncated", true)
+            while (true) {
+                val s = o.toString()
+                if (s.length <= MAX_TOOL_RESULT_CHARS) return s
+                val list = o.keys().asSequence().mapNotNull { o.optJSONArray(it) }.filter { it.length() > 0 }.maxByOrNull { it.toString().length } ?: break
+                list.remove(list.length() - 1)
             }
+        }
+        var n = MAX_TOOL_RESULT_CHARS - 200
+        while (true) {
+            val s = JSONObject().put("truncated", true).put("partial", content.take(n)).toString()
+            if (s.length <= MAX_TOOL_RESULT_CHARS) return s
+            n = (n - (s.length - MAX_TOOL_RESULT_CHARS)).coerceAtLeast(n / 2)    // quotes in the text are escaped: each takes two
+        }
     }
 
     fun errorJson(code: String, message: String): String = JSONObject().put("error", code).put("message", message).toString()
@@ -184,6 +198,11 @@ object CopilotProtocol {
     private fun firstString(o: JSONObject, vararg keys: String): String? {
         for (k in keys) if (o.has(k) && !o.isNull(k)) o.optString(k).takeIf { it.isNotBlank() }?.let { return it.trim() }
         return null
+    }
+
+    /** Why the server refused ({"error": .., "reason": ..}), or null. */
+    fun errorReason(body: String?): String? = body?.let {
+        runCatching { JSONObject(it).optString("reason").takeIf { r -> r.isNotEmpty() } }.getOrNull()
     }
 
     /** The server's error code in a non-200 body ({"error": "..."}, or {"kind":"error","reason": "..."} on a 502), or null. */

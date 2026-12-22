@@ -107,5 +107,9 @@ object StyleTrim {
     fun pointGeoJson(lat: Double, lon: Double, bearing: Double): String =
         "{\"type\":\"Feature\",\"properties\":{\"b\":${fmt(bearing)}},\"geometry\":{\"type\":\"Point\",\"coordinates\":[${fmt(lon)},${fmt(lat)}]}}"
 
-    private fun fmt(v: Double) = String.format(java.util.Locale.US, "%.6f", v)
+    /** 6 decimals with a '.', without String.format (the car's arrow is written up to 30 times a second). */
+    internal fun fmt(v: Double): String {
+        val n = Math.round(v * 1e6); val a = Math.abs(n)
+        return (if (n < 0) "-" else "") + a / 1_000_000 + "." + (a % 1_000_000).toString().padStart(6, '0')
+    }
 }

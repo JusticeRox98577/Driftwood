@@ -98,6 +98,43 @@ class NavEnergyMappingTest {
         assertTrue(more.stopsNote!!.contains("more than ${NavApi.MAX_VIA} stops"))
     }
 
+    @Test fun aPlanWithoutStopsMeansNoChargingIsNeeded() {
+        val o = option(route(1)).copy(reserve = org.oceanlive.nova.nav.energy.ReserveLevel.OK)
+        assertNull(NavEnergy.withoutStops(o, plan()))
+        // arriving between the reserve and 5 % above it: the planner needs no stop, so no "charging needed"
+        val fine = NavEnergy.withoutStops(o, plan().copy(stops = emptyList()))!!
+        assertFalse(fine.needsCharging)
+        assertNull(fine.warning); assertNull(fine.stopsNote)
+        assertEquals(org.oceanlive.nova.nav.energy.ReserveLevel.OK, fine.reserve)
+        val none = NavEnergy.withoutStops(o, plan().copy(stops = emptyList(), feasible = false, notes = listOf("No charger found.")))!!
+        assertEquals(NavEnergy.CHARGING_NEEDED, none.warning)
+        assertEquals("No charger found.", none.stopsNote)
+    }
+
+    @Test fun anAlternatePickedAsEcoIsAskedForAsEcoFromThenOn() {
+        fun cand(kmh: Float) = NavEnergy.Candidate(
+            NavRoute.fromGateway(JSONObject().put("polyline", TestRoutes.encode(doubleArrayOf(45.0, 45.0), doubleArrayOf(5.0, 5.01)))
+                .put("maneuvers", JSONArray().put(TestRoutes.maneuver("start", 0, 200.0, 200 / kmh * 60.0, "start"))
+                    .put(TestRoutes.maneuver("destination", 1, 0.0, 0.0, "end")))
+                .put("km", 200.0).put("min", 200 / kmh * 60.0)),
+            RouteTestData.profile(200, kmh), NavApi.PROFILE_FASTEST)      // both from the fastest reply
+        val opts = NavEnergy.options(listOf(cand(125f), cand(106f)), inp.copy(socPct = 90.0))
+        assertEquals(2, opts.size)
+        assertEquals(NavApi.PROFILE_FASTEST, opts[0].apiProfile)
+        assertEquals(OptionKind.ECO, opts[1].kind)
+        assertEquals(NavApi.PROFILE_ECO, opts[1].apiProfile)
+        assertFalse(opts[1].capped)                                           // its own estimate has no top speed
+        assertTrue(NavEnergy.applyPlan(opts[1], plan(), route(3), RouteTestData.profile(3), inp, more = false).capped)
+    }
+
+    @Test fun aSlowOptionalRouteIsNotWaitedFor() = kotlinx.coroutines.runBlocking {
+        val slow = kotlinx.coroutines.CompletableDeferred<String?>()
+        assertNull(NavEnergy.optional(slow, waitMs = 20))
+        assertTrue(slow.isCancelled)
+        assertEquals("eco", NavEnergy.optional(kotlinx.coroutines.CompletableDeferred<String?>("eco"), waitMs = 20))
+        assertNull(NavEnergy.optional(kotlinx.coroutines.CompletableDeferred<String?>(null as String?), waitMs = 20))
+    }
+
     @Test fun ecoLineIsRecomputedAfterCharging() {
         val fast = option(route(1, 30.0)).copy(arrivalPct = 20.0, chargeMinutes = 0.0, stops = emptyList())
         val eco = option(route(1, 36.0), OptionKind.ECO).copy(arrivalPct = 29.0, delta = "stale")

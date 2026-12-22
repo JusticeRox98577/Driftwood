@@ -18,7 +18,9 @@ import java.net.URL
  * The car signs in with the existing email-code sign-in of the Ocean Live API (/auth/email/start, /auth/email/verify;
  * the code arrives on the owner's phone) and keeps the 365-day session token; /copilot requests carry it as
  * "Authorization: Bearer <token>". Sign out calls /auth/signout and forgets the token. Off by default: nothing is
- * sent anywhere until the owner switches the copilot on and signs in.
+ * sent anywhere until the owner switches the copilot on and signs in. Switching the copilot off stops its questions but
+ * keeps the sign-in, which Navigate and routes (route/MapGateway), the natural voice (voice/CloudTts) and trips from
+ * the phone (nav/phone/PhoneTripPoll) go on using until Sign out.
  */
 object Copilot {
     /** Production host of ask-proxy (wrangler.toml routes: api.oceanlive.org is the app API). */
@@ -96,12 +98,15 @@ object Copilot {
         _status.value = _status.value.copy(signedIn = true, email = email)
     }
 
-    /** Forgets the token (after sign-out, or when the server says it is no longer valid). */
-    internal fun forgetToken(c: Context) {
-        p(c).edit().remove("token").apply()
+    /**
+     * Forgets the token (after sign-out, or when the server says it is no longer valid). [andEmail]: the owner signed
+     * out, so the address goes too (the car may be lent or sold); an expired sign-in keeps it for signing in again.
+     */
+    internal fun forgetToken(c: Context, andEmail: Boolean = false) {
+        p(c).edit().remove("token").apply { if (andEmail) remove("email") }.apply()
         org.oceanlive.nova.voice.CloudVoice.clearCache(c)    // the natural voice's clips go with the sign-in
         load(c)
-        _status.value = _status.value.copy(signedIn = false)
+        _status.value = _status.value.let { it.copy(signedIn = false, email = if (andEmail) null else it.email) }
     }
 }
 
@@ -179,7 +184,12 @@ object CopilotClient {
         is CopilotError -> e
         is HttpError -> {
             val code = CopilotProtocol.errorCode(e.body)
+            // a 429 or 503 isn't always the day's limit: the reason says which (ask-proxy src/copilot.ts)
+            val reason = CopilotProtocol.errorReason(e.body)
             when {
+                reason == "not_enabled" || reason == "blocked" || code == "not_configured" || code == "budget" ->
+                    CopilotError(CopilotError.Kind.DISABLED, reason ?: code ?: "disabled", e)
+                reason == "conversation_budget" -> CopilotError(CopilotError.Kind.TOO_LONG, reason, e)
                 e.code == 401 -> CopilotError(CopilotError.Kind.SIGNED_OUT, code ?: "signin_required", e)
                 e.code == 409 -> CopilotError(CopilotError.Kind.STALE, code ?: "stale_state", e)
                 e.code == 429 || e.code == 402 || code == "limit" || code == "rate_limited" || code == "no_balance" ->
@@ -235,7 +245,7 @@ object CopilotClient {
 
     /** Checks the code and keeps the session token. Returns null when signed in, else a problem to show. */
     suspend fun verifyEmail(c: Context, email: String, code: String): String? = withContext(Dispatchers.IO) {
-        val device = org.oceanlive.nova.icc.AppLibrary.id(c)
+        val device = CopilotDevice.id(c)
         val body = JSONObject().put("email", email.trim()).put("code", code.filter { it.isDigit() }).put("device", device).toString()
         runCatching {
             val reply = JSONObject(post(c, "/auth/email/verify", body, null, 20_000))
@@ -245,11 +255,16 @@ object CopilotClient {
         }.exceptionOrNull()?.let(::authProblem)
     }
 
-    /** Ends the session on the server (best effort) and forgets the token. */
-    suspend fun signOut(c: Context) = withContext(Dispatchers.IO) {
+    /**
+     * Ends the session on the server and forgets the token and the address here, whatever the server says. False when the
+     * server couldn't be told: the session is then still valid there.
+     */
+    suspend fun signOut(c: Context): Boolean = withContext(Dispatchers.IO) {
         val token = Copilot.token(c)
-        if (token != null) runCatching { post(c, "/auth/signout", "{}", token, 10_000) }
-        Copilot.forgetToken(c)
+        val ended = token == null || runCatching { post(c, "/auth/signout", "{}", token, 10_000) }
+            .fold({ true }, { it is HttpError && it.code == 401 })          // 401: it wasn't valid any more
+        Copilot.forgetToken(c, andEmail = true)
         CopilotSession.reset()
+        ended
     }
 }

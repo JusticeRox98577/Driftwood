@@ -8,6 +8,7 @@ import org.json.JSONObject
 import org.oceanlive.nova.nav.guide.NavRoute
 import org.oceanlive.nova.route.GatewayParse
 import org.oceanlive.nova.route.MapGateway
+import org.oceanlive.nova.route.blockingConnection
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -31,6 +32,8 @@ object NavApi {
     /** A business search (the gateway asks Claude with web search, then geocodes each address) can take 10-45 s. */
     const val SEARCH_MS = 55_000L
     private const val CONNECT_MS = 8_000
+    /** A map style or the style list, all told. */
+    private const val STYLE_MS = 20_000L
     private const val MAX_BYTES = 8 * 1024 * 1024
 
     /** Why a call failed, in words for the screen. [signIn]: the session is missing or no longer valid. */
@@ -148,20 +151,22 @@ object NavApi {
 
     /**
      * Fetches a style JSON. The session token goes only to the gateway's own host (a style served by its tile
-     * proxy needs the sign-in); the public tile host gets none.
+     * proxy needs the sign-in); the public tile host gets none. Within [STYLE_MS]; cancelling the caller (the map
+     * closed) ends the connection.
      */
     suspend fun fetchText(c: Context, url: String): String = withContext(Dispatchers.IO) {
         require(url.startsWith("https://"))
-        val conn = URL(url).openConnection() as HttpURLConnection
-        try {
-            conn.connectTimeout = CONNECT_MS; conn.readTimeout = READ_MS.toInt()
+        val deadline = android.os.SystemClock.elapsedRealtime() + STYLE_MS
+        fun left(): Int = (deadline - android.os.SystemClock.elapsedRealtime()).toInt().also { if (it <= 0) throw java.net.SocketTimeoutException("deadline") }
+        blockingConnection(URL(url).openConnection() as HttpURLConnection) { conn -> try {
+            conn.connectTimeout = CONNECT_MS; conn.readTimeout = left()
             conn.instanceFollowRedirects = false
             conn.setRequestProperty("User-Agent", ua(c))
             val token = if (sameHost(url, MapGateway.baseUrl(c))) MapGateway.token(c) else null
             if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
             if (conn.responseCode != 200) throw NavError("Map style HTTP ${conn.responseCode}")
-            conn.inputStream.use { readBounded(it) }
-        } finally { conn.disconnect() }
+            conn.inputStream.use { readBounded(it) { conn.readTimeout = left() } }
+        } finally { conn.disconnect() } }
     }
 
     /** Pure: both https URLs name the same host (case aside); anything unparsable is "not the same". */
@@ -171,14 +176,15 @@ object NavApi {
         return ha.equals(hb, ignoreCase = true) && a.startsWith("https://") && b.startsWith("https://")
     }
 
-    /** Reads at most [MAX_BYTES] (InputStream.readNBytes needs Android 13; the ICC runs 8.1). */
-    private fun readBounded(s: java.io.InputStream): String {
+    /** Reads at most [MAX_BYTES] (InputStream.readNBytes needs Android 13; the ICC runs 8.1); [onRead] after each part. */
+    private fun readBounded(s: java.io.InputStream, onRead: () -> Unit): String {
         val out = java.io.ByteArrayOutputStream()
         val buf = ByteArray(16 * 1024)
         while (out.size() < MAX_BYTES) {
             val n = s.read(buf, 0, minOf(buf.size, MAX_BYTES - out.size()))
             if (n < 0) break
             out.write(buf, 0, n)
+            onRead()
         }
         return out.toString("UTF-8")
     }
