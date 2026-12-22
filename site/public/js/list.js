@@ -104,6 +104,8 @@ function initAction(box, url, done, missing) {
   const m = /(?:^#|&)t=([A-Za-z0-9_-]+)/.exec(location.hash);
   const token = m ? m[1] : "";
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  status.classList.remove("is-loading"); // the page's HTML says so until here
+  say(status, "");
   if (!token) {
     button.hidden = true;
     say(status, missing, "error");

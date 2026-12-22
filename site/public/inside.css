@@ -11,6 +11,9 @@
 .in-load{position:absolute;inset:0;display:grid;place-items:center;color:var(--n-text);font:700 16px var(--font-head);pointer-events:none;transition:opacity .5s}
 .in-load i{display:block;width:180px;height:4px;border-radius:4px;background:rgba(127,214,203,.2);margin:12px auto 0;overflow:hidden}
 .in-load i b{display:block;height:100%;width:0;background:var(--foam);transition:width .3s}
+/* In the HTML, and only seen when inside.js itself hasn't run after a while (it takes this away) */
+.in-late{align-self:start;max-width:440px;margin:0;padding:0 20px;font:400 17px/1.5 var(--font-body);text-align:center;pointer-events:auto;animation:late 0s 8s both}
+.in-late a{color:var(--foam)}
 /* Part of it didn't load: beside the card, whatever it shows (bottom left, or at the top on a phone) */
 .in-load.in-part{place-items:end start;padding:14px 14px 74px}
 .in-failed{display:grid;justify-items:center;gap:10px;padding:16px 22px;border-radius:22px;background:var(--n-card);border:1px solid var(--n-line);pointer-events:auto}

@@ -60,8 +60,8 @@ test("check-site finds a stale page, a stale data file, joined Cache-Control and
     }
     for (const f of ["nova-core.glb", "video-card.glb"]) symlinkSync(join(SITE, "public/models", f), join(site, "public/models", f));
     for (const f of readdirSync(repo)) if (f !== "site") symlinkSync(join(repo, f), join(dir, f));
-    const check = () => {
-      const r = spawnSync(process.execPath, ["tools/check-site.mjs"], { cwd: site, encoding: "utf8" });
+    const check = (env = {}) => {
+      const r = spawnSync(process.execPath, ["tools/check-site.mjs"], { cwd: site, encoding: "utf8", env: { ...process.env, WORKERS_CI: "", ...env } });
       return { ok: r.status === 0, out: r.stdout + r.stderr };
     };
     const clean = check();
@@ -72,6 +72,21 @@ test("check-site finds a stale page, a stale data file, joined Cache-Control and
       assert.ok(s.includes(a), `${f}: ${a}`);
       writeFileSync(p, s.replace(a, b));
     };
+    // An app release whose changelog is ahead of the site: an error here, a warning in Cloudflare's live deploy.
+    const log = join(dir, "CHANGELOG.md");
+    const text = readFileSync(log, "utf8");
+    rmSync(log); // the link
+    writeFileSync(log, text.replace(/^(\* |- )/m, "$1One more thing. "));
+    const behind = check();
+    assert.equal(behind.ok, false);
+    assert.match(behind.out, /FAIL build-releases: releases/);
+    const deploy = check({ WORKERS_CI: "1" });
+    assert.ok(deploy.ok, deploy.out.slice(-1500));
+    assert.match(deploy.out, /WARN build-releases: releases/);
+    writeFileSync(log, text);
+    // The privacy policy edited by hand stops the live deploy too.
+    change("privacy.html", "</h1>", " </h1>");
+    assert.equal(check({ WORKERS_CI: "1" }).ok, false);
     change("modules/btc.html", "HV coolant heater", "HV coolant heeter");
     change("releases.html", "GitHub</a>", "Github</a>");
     change("data/ocean-codes.json", "power steering", "power steerng");

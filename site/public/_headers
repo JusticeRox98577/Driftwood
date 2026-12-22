@@ -8,21 +8,22 @@
   Cross-Origin-Opener-Policy: same-origin
   Cache-Control: public, max-age=300, must-revalidate
 
-# CSS and JS keep the short time above: their names don't change with their content, so a new page must not meet a
-# day-old script.
+# CSS, JS and the 3D models keep the short time above: their names don't change with their content, so a new page must
+# not meet a day-old script, and a new inside.js no old boards. The ETag makes asking again cheap.
 # Every block that matches a path adds its headers, so a block with its own Cache-Control first takes the one
 # above away ("! Name"). Otherwise the two are joined, and the shorter one wins.
 /fonts/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
-/models/*
-  ! Cache-Control
-  Cache-Control: public, max-age=604800, stale-while-revalidate=604800
-
 /img/*
   ! Cache-Control
   Cache-Control: public, max-age=604800
+
+# The pictures on the boards of /inside go with their models.
+/img/inside/*
+  ! Cache-Control
+  Cache-Control: public, max-age=300, must-revalidate
 
 /icons/*
   ! Cache-Control

@@ -183,7 +183,7 @@ const headers = readFileSync(join(ROOT, "_headers"), "utf8");
 }
 
 // A block in _headers that sets a Cache-Control of its own must first take away the one from the /* block, or
-// Cloudflare sends both joined, and the short one wins. CSS and JS keep the short one: their names never change.
+// Cloudflare sends both joined, and the short one wins. CSS, JS and models keep the short one: their names never change.
 {
   let pattern = "", detached = false;
   for (const line of headers.split(/\r?\n/)) {
@@ -193,7 +193,7 @@ const headers = readFileSync(join(ROOT, "_headers"), "utf8");
     if (/^\s+Cache-Control:/i.test(line) && pattern !== "/*") {
       checked++;
       if (!detached) fail("_headers", `${pattern} sets Cache-Control without "! Cache-Control" before it`);
-      if (/\.(css|js)$/.test(pattern)) fail("_headers", `${pattern}: CSS and JS must keep the short Cache-Control of /*`);
+      if (/\.(css|js|glb)$|^\/models\//.test(pattern)) fail("_headers", `${pattern}: CSS, JS and models must keep the short Cache-Control of /*`);
     }
   }
 }
@@ -218,6 +218,14 @@ for (const f of files.filter((f) => f.endsWith(".css"))) {
 // Everything the build tools write: public/ must match it, or the next build-all would undo a hand edit (it once
 // nearly dropped the pre-order and Stripe sections of the privacy policy), and a change to the shared shell, the
 // changelog or the owner guide would go live on some pages only. The same tools, in the same order, as build-all.mjs.
+// Cloudflare runs this check before each live deploy (WORKERS_CI). The pages of these tools follow files outside
+// site/ (the changelog, the owner guide, the app's module list), so there they are only a warning: an app release
+// must not stop the next website fix, and the page just stays as it was. The policy and the shell still stop it.
+const READS_OUTSIDE = new Set(["build-codes", "build-reference", "build-releases", "build-more"]);
+const stale = (tool, msg) => {
+  if (process.env.WORKERS_CI && READS_OUTSIDE.has(tool)) console.log(`WARN ${tool}: ${msg}`);
+  else fail(tool, msg);
+};
 for (const tool of BUILD_TOOLS) {
   try {
     execFileSync(process.execPath, [fileURLToPath(new URL(`${tool}.mjs`, import.meta.url))], {
@@ -225,8 +233,8 @@ for (const tool of BUILD_TOOLS) {
       encoding: "utf8",
     });
   } catch (e) {
-    for (const line of String(e.stdout ?? "").split("\n").filter((l) => l.startsWith("STALE"))) fail(tool, line.slice(6));
-    if (!String(e.stdout ?? "").includes("STALE")) fail(tool, String(e.stderr || e.message).trim().split("\n")[0]);
+    for (const line of String(e.stdout ?? "").split("\n").filter((l) => l.startsWith("STALE"))) stale(tool, line.slice(6));
+    if (!String(e.stdout ?? "").includes("STALE")) stale(tool, String(e.stderr || e.message).trim().split("\n")[0]);
   }
 }
 

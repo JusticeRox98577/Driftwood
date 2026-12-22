@@ -85,6 +85,8 @@ code { font: 500 .88em/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace; b
 .wrap { width: 100%; max-width: var(--wrap); margin: 0 auto; padding: 0 16px; }
 @media (min-width: 768px) { .wrap { padding: 0 32px; } }
 .narrow { max-width: 900px; }
+/* What the HTML marks hidden stays hidden, also when a class sets its own display (.btn, .report-form). */
+[hidden] { display: none !important; }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .skip { position: fixed; left: 12px; top: -80px; z-index: var(--z-skip); background: var(--deep); color: var(--shell); padding: 12px 18px; border-radius: 999px; font-weight: 700; text-decoration: none; transition: top var(--dur-fast); }
 .skip:focus { top: 12px; color: var(--shell); }
@@ -519,7 +521,7 @@ tr:last-child td { border-bottom: 0; }
 .list-status { margin: 10px 0 0; min-height: 1.6em; font-size: 1.0625rem; color: var(--ink); }
 .list-status:empty { min-height: 0; margin: 0; }
 .list-status:focus { outline: none; }
-/* "Loading the form…" in the HTML until the form's script has run; only seen when that takes long. */
+/* "Loading…" in the HTML until the script of a form or button has run; only seen when that takes long. */
 .list-status.is-loading { animation: late 0s 3s both; }
 @keyframes late { from { visibility: hidden; } to { visibility: visible; } }
 .list-status.is-ok { color: var(--ok); font-weight: 700; }
