@@ -45,6 +45,11 @@ enum NovaCommands {
         try key.signature(for: Data("nova-status:\(uidHex):\(t)".utf8))
     }
 
+    /// Six characters that tell this phone's public key apart from another's, for the approval in the car.
+    static func fingerprint(_ publicKey: Data) -> String {
+        hex(Data(SHA256.hash(data: publicKey).prefix(3))).uppercased()
+    }
+
     static func hex(_ d: Data) -> String { d.map { String(format: "%02x", $0) }.joined() }
 
     static func unhex(_ s: String) -> Data? {
@@ -66,7 +71,6 @@ enum NovaCommands {
 final class NovaPhone: ObservableObject {
     static let shared = NovaPhone()
     static let base = "https://hardware.oceanlive.org"
-    private static let keyAccount = "novaPhoneKey"
     private let defaults = UserDefaults.standard
 
     /// The car's last check-in (GET /api/box/status) and the latest commands from any paired phone.
@@ -113,8 +117,23 @@ final class NovaPhone: ObservableObject {
                    dataKb: 41, lightAlert: false, commands: [])
         }
 
-        /// Checked in within the last 3 minutes (it checks in every minute or so while it has signal).
-        func online(now: Date = Date()) -> Bool { lastSeen.map { now.timeIntervalSince($0) < 180 } ?? false }
+        enum Reach { case online, asleep, offline }
+
+        /// How recent the last check-in must be to count as on schedule. A SuperNova checks in every minute or so
+        /// while it has signal. A Light does it every 15 minutes with the car awake, and hours apart while it is
+        /// parked: up to 6 in data saver.
+        func reach(now: Date = Date()) -> Reach {
+            guard let lastSeen else { return .offline }
+            let age = now.timeIntervalSince(lastSeen)
+            guard isLight else { return age < 180 ? .online : .offline }
+            if lightState == 2 { return age < 35 * 60 ? .online : .offline }
+            return age < 6.5 * 3600 ? .asleep : .offline
+        }
+
+        /// The packed version (major, minor, patch in 8, 8 and 16 bits) as "1.0.0", or nil when unknown.
+        var firmwareText: String? {
+            firmware > 0 ? "\(firmware >> 24).\((firmware >> 16) & 0xFF).\(firmware & 0xFFFF)" : nil
+        }
 
         static func parse(_ j: [String: Any]) -> Status {
             let box = j["box"] as? [String: Any]
@@ -143,6 +162,8 @@ final class NovaPhone: ObservableObject {
     @Published var status: Status?
     /// The code this phone sent and is waiting on (kept across launches, so a wait is never lost).
     @Published private(set) var pendingCode: String?
+    /// While a code is pending: what tells this phone from another one in the car's approval prompt.
+    @Published private(set) var fingerprint: String?
 
     /// Showing a made-up Nova Light (sample data, nothing sent anywhere) instead of a paired car.
     @Published private(set) var demo: Bool
@@ -154,26 +175,56 @@ final class NovaPhone: ObservableObject {
         uid = defaults.string(forKey: "nova.uid")
         slot = defaults.object(forKey: "nova.slot") as? Int ?? -1
         pendingCode = defaults.string(forKey: "nova.pendingCode")
+        if pendingCode != nil { fingerprint = savedFingerprint() }
     }
 
-    /// The phone's key, made on first use.
-    func key() throws -> Curve25519.Signing.PrivateKey {
-        if let saved = SecretStore.get(Self.keyAccount), !saved.isEmpty, let raw = Data(base64Encoded: saved) {
-            return try Curve25519.Signing.PrivateKey(rawRepresentation: raw)
+    /// The phone's key. Only pairing makes one: a paired phone without it (moved to a new iPhone, where the key
+    /// doesn't come along) has to be paired again, since the car wouldn't know a new key.
+    private func key(create: Bool = false) throws -> Curve25519.Signing.PrivateKey {
+        if let k = try savedKey() { return k }
+        guard create else {
+            forget()
+            throw NovaError.unpaired
         }
         let k = Curve25519.Signing.PrivateKey()
-        guard SecretStore.set(k.rawRepresentation.base64EncodedString(), for: Self.keyAccount) else {
+        guard SecretStore.set(k.rawRepresentation.base64EncodedString(), for: SecretStore.novaKeyAccount) else {
             throw NovaError.message("The iPhone's Keychain isn't available right now.")
         }
         return k
     }
 
+    /// The key in the Keychain, or nil when there is none.
+    private func savedKey() throws -> Curve25519.Signing.PrivateKey? {
+        guard let saved = SecretStore.get(SecretStore.novaKeyAccount) else {
+            throw NovaError.message("The iPhone's Keychain isn't available right now.")
+        }
+        guard !saved.isEmpty, let raw = Data(base64Encoded: saved) else { return nil }
+        return try Curve25519.Signing.PrivateKey(rawRepresentation: raw)
+    }
+
+    private func savedFingerprint() -> String? {
+        guard let k = try? savedKey() else { return nil }
+        return NovaCommands.fingerprint(k.publicKey.rawRepresentation)
+    }
+
+    /// The phone's name with its fingerprint, which the car shows when it asks to pair: iOS only gives apps the
+    /// name "iPhone", the same for every phone.
+    private func phoneName(_ k: Curve25519.Signing.PrivateKey) -> String {
+        "\(UIDevice.current.name.prefix(30)) (\(NovaCommands.fingerprint(k.publicKey.rawRepresentation)))"
+    }
+
     enum NovaError: LocalizedError {
         case message(String)
         case server(Int, String)
+        /// This phone's key is gone (and its pairing with it).
+        case unpaired
+        /// The server doesn't know this phone for this car.
+        case unknownPhone
         var errorDescription: String? {
             switch self {
             case .message(let m), .server(_, let m): return m
+            case .unpaired: return String(localized: "This phone isn't paired with the car any more. Pair this phone again.")
+            case .unknownPhone: return String(localized: "The car doesn't know this phone any more. Choose Forget this car, then pair this phone again.")
             }
         }
     }
@@ -203,10 +254,11 @@ final class NovaPhone: ObservableObject {
 
     /// A Nova Light: the 12-letter code printed inside its box pairs this iPhone at once.
     func claim(code: String) async throws {
+        let k = try key(create: true)
         let j = try await call("/api/box/claim", body: [
             "code": Self.cleanCode(code),
-            "phonePub": NovaCommands.hex(try key().publicKey.rawRepresentation),
-            "phoneName": String(UIDevice.current.name.prefix(40)),
+            "phonePub": NovaCommands.hex(k.publicKey.rawRepresentation),
+            "phoneName": phoneName(k),
         ])
         guard let u = j["uid"] as? String, let s = (j["slot"] as? NSNumber)?.intValue else {
             throw NovaError.message("The server's answer wasn't understood.")
@@ -221,10 +273,11 @@ final class NovaPhone: ObservableObject {
     /// Send this phone's public key for the code on the car screen.
     func requestPairing(code: String) async throws {
         let c = Self.cleanCode(code)
+        let k = try key(create: true)
         _ = try await call("/api/box/pair/request", body: [
             "code": c,
-            "phonePub": NovaCommands.hex(try key().publicKey.rawRepresentation),
-            "phoneName": String(UIDevice.current.name.prefix(40)),
+            "phonePub": NovaCommands.hex(k.publicKey.rawRepresentation),
+            "phoneName": phoneName(k),
         ])
         setPending(c)
     }
@@ -232,10 +285,15 @@ final class NovaPhone: ObservableObject {
     private func setPending(_ c: String?) {
         if let c { defaults.set(c, forKey: "nova.pendingCode") } else { defaults.removeObject(forKey: "nova.pendingCode") }
         pendingCode = c
+        fingerprint = c == nil ? nil : savedFingerprint()
     }
 
-    /// Stop waiting on the code (the car screen can start a new one).
-    func cancelPairing() { setPending(nil) }
+    /// Stop waiting on the code (the car screen can start a new one). The server can't take the request back, so
+    /// the key goes: an approval in the car after this lets no phone in.
+    func cancelPairing() {
+        setPending(nil)
+        if uid == nil { SecretStore.set("", for: SecretStore.novaKeyAccount) }
+    }
 
     /// "waiting", "requested", "paired", "refused", "expired" or "none"; on "paired" the car and slot are kept.
     func pairingStatus() async throws -> String {
@@ -244,9 +302,12 @@ final class NovaPhone: ObservableObject {
         do {
             j = try await call("/api/box/pair/status?code=\(code)")
         } catch NovaError.server(404, _) {
+            guard pendingCode == code else { return "none" }
             setPending(nil)
             return "expired"
         }
+        // Cancelled (and its key deleted) while the question was on its way.
+        guard pendingCode == code else { return "none" }
         let st = j["status"] as? String ?? "waiting"
         if st == "paired", let u = j["uid"] as? String, let s = (j["slot"] as? NSNumber)?.intValue {
             defaults.set(u, forKey: "nova.uid")
@@ -283,17 +344,29 @@ final class NovaPhone: ObservableObject {
             return
         }
         guard let u = uid else { return }
+        let askedSlot = slot
         let t = Int64(Date().timeIntervalSince1970)
         let sig = NovaCommands.hex(try NovaCommands.statusSignature(key: try key(), uidHex: u, t: t))
-        let j = try await call("/api/box/status?uid=\(u)&slot=\(slot)&t=\(t)&sig=\(sig)")
+        let j: [String: Any]
+        do {
+            j = try await call("/api/box/status?uid=\(u)&slot=\(askedSlot)&t=\(t)&sig=\(sig)")
+        } catch NovaError.server(403, _) {
+            throw NovaError.unknownPhone
+        }
+        // Forgotten, paired again or in the demo since: the answer is about another car.
+        guard !demo, uid == u, slot == askedSlot else { return }
         let s = Status.parse(j)
         if s != status { status = s }
     }
 
+    /// Forgets the car (or leaves the demo), and deletes this phone's key: the next pairing makes a new one. The
+    /// car keeps the phone in its list until it is unpaired on the car screen.
     func forget() {
+        if !demo { SecretStore.set("", for: SecretStore.novaKeyAccount) }
         for k in ["nova.uid", "nova.slot", "nova.pendingCode", "nova.demo"] { defaults.removeObject(forKey: k) }
         demo = false
         pendingCode = nil
+        fingerprint = nil
         uid = nil
         slot = -1
         status = nil

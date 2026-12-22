@@ -8,7 +8,7 @@ struct FoundAdapter: Identifiable, Equatable {
 }
 
 enum ElmError: LocalizedError {
-    case bluetoothOff, notFound, timeout, notAdapter, disconnected, busy
+    case bluetoothOff, notFound, timeout, notAdapter, disconnected, busy, invalidCommand
 
     var errorDescription: String? {
         switch self {
@@ -18,6 +18,7 @@ enum ElmError: LocalizedError {
         case .notAdapter: return String(localized: "This doesn't look like an OBD adapter.")
         case .disconnected: return String(localized: "Adapter disconnected.")
         case .busy: return String(localized: "The adapter is busy.")
+        case .invalidCommand: return String(localized: "That isn't a valid adapter command, so nothing was sent.")
         }
     }
 }
@@ -40,9 +41,18 @@ final class ElmTransport: NSObject {
     private var poweredOnWaiters: [CheckedContinuation<Void, Error>] = []
     private var connectWaiter: CheckedContinuation<Void, Error>?
     private var connectToken = UUID()
+    /// Time limit of the connect in progress, cancelled when it ends.
+    private var connectTimer: Task<Void, Never>?
     private var reply: CheckedContinuation<String, Error>?
     private var replyToken = UUID()
+    /// Time limit of the command in progress, cancelled when its reply is in.
+    private var replyTimer: Task<Void, Never>?
     private var buffer = ""
+    /// What is left of a command too long for one Bluetooth write, in order.
+    private var outgoing: [Data] = []
+    /// Adapters this class let go of itself whose "disconnected" hasn't come in yet, so that late message isn't
+    /// taken for the end of a new attempt to the same adapter.
+    private var releasedLinks: Set<UUID> = []
     /// A command timed out: its late reply, or the "STOPPED" the next command's first byte would cause, may still
     /// come in. The next send() first lets the adapter settle, so that reply isn't taken as the next command's.
     private var stale = false
@@ -78,18 +88,36 @@ final class ElmTransport: NSObject {
 
     func startScan(onFound: @escaping @MainActor (FoundAdapter) -> Void) async throws {
         try await waitForPoweredOn()
+        // Cancelled while Bluetooth was coming on: a scan nobody owns would never be stopped.
+        try Task.checkCancellation()
         self.onFound = onFound
+        beginScan()
+    }
+
+    private func beginScan() {
         central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
     }
 
     func stopScan() {
         onFound = nil
+        failPoweredOnWaiters(ElmError.disconnected)
         if central.state == .poweredOn { central.stopScan() }
     }
 
+    private func failPoweredOnWaiters(_ error: Error) {
+        let waiters = poweredOnWaiters
+        poweredOnWaiters = []
+        for w in waiters { w.resume(throwing: error) }
+    }
+
     func connect(id: UUID) async throws {
+        try Task.checkCancellation()
         stopScan()
         try await waitForPoweredOn()
+        // Cancelled while Bluetooth was coming on: don't open a link nobody owns.
+        try Task.checkCancellation()
+        // Only one connect at a time: an older one still waiting ends here, and its adapter is let go.
+        failConnect(ElmError.disconnected)
         guard let p = central.retrievePeripherals(withIdentifiers: [id]).first else { throw ElmError.notFound }
         peripheral = p
         p.delegate = self
@@ -98,18 +126,20 @@ final class ElmTransport: NSObject {
             connectWaiter = c
             connectToken = token
             central.connect(p)
-            Task { @MainActor in
+            connectTimer?.cancel()
+            connectTimer = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
-                if self.connectToken == token { self.failConnect(ElmError.timeout) }
+                if !Task.isCancelled, self.connectToken == token { self.failConnect(ElmError.timeout) }
             }
         }
     }
 
     /// Sends one command and waits for the ELM327 ">" prompt.
     func send(_ command: String, timeout: Double = 4) async throws -> String {
+        guard Elm.validCommand(command) else { throw ElmError.invalidCommand }
         guard peripheral != nil, writeChar != nil else { throw ElmError.disconnected }
         guard reply == nil, !draining else { throw ElmError.busy }
-        if stale, let p = peripheral, let c = writeChar { await resync(p, c) }
+        if stale, let p = peripheral, let c = writeChar { try await resync(p, c) }
         guard let p = peripheral, let c = writeChar else { throw ElmError.disconnected }
         guard reply == nil, !draining else { throw ElmError.busy }
         let token = UUID()
@@ -117,11 +147,13 @@ final class ElmTransport: NSObject {
             buffer = ""
             reply = cont
             replyToken = token
-            p.writeValue(Data("\(command)\r".utf8), for: c, type: writeType)
-            Task { @MainActor in
+            write(command, p, c)
+            replyTimer?.cancel()
+            replyTimer = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-                if self.replyToken == token, let pending = self.reply {
+                if !Task.isCancelled, self.replyToken == token, let pending = self.reply {
                     self.reply = nil
+                    self.outgoing = []
                     self.stale = true
                     pending.resume(throwing: ElmError.timeout)
                 }
@@ -129,24 +161,51 @@ final class ElmTransport: NSObject {
         }
     }
 
+    /// Writes a command. One longer than the link takes in a single write (a Security Access key) goes out in
+    /// pieces, in order; the adapter puts them together until the carriage return.
+    private func write(_ command: String, _ p: CBPeripheral, _ c: CBCharacteristic) {
+        let size = Swift.max(p.maximumWriteValueLength(for: .withoutResponse), 20)
+        var pieces = Elm.chunks(Data("\(command)\r".utf8), size: size)
+        p.writeValue(pieces.removeFirst(), for: c, type: writeType)
+        outgoing = pieces
+        writeRest()
+    }
+
+    /// The remaining pieces. Writes without a reply are dropped when the queue is full, so those wait until the
+    /// link is ready for more (peripheralIsReady).
+    private func writeRest() {
+        guard let p = peripheral, let c = writeChar else {
+            outgoing = []
+            return
+        }
+        while !outgoing.isEmpty {
+            if writeType == .withoutResponse && !p.canSendWriteWithoutResponse { return }
+            p.writeValue(outgoing.removeFirst(), for: c, type: writeType)
+        }
+    }
+
     /// Brings the adapter back in step after a command timed out. Sends ATI (harmless: it only reports the
     /// adapter's version and puts nothing on the car's network; never a bare return, which would repeat the last
     /// command) and throws away everything that comes in until a ">" has been followed by a short quiet spell:
     /// the timed-out command's late reply, a "STOPPED" if ATI interrupted it, and ATI's own reply.
-    private func resync(_ p: CBPeripheral, _ c: CBCharacteristic) async {
+    /// Throws, and stays out of step, when no ">" came in: a command sent then could get an older one's reply.
+    private func resync(_ p: CBPeripheral, _ c: CBCharacteristic) async throws {
         draining = true
         drainSawPrompt = false
         drainLastData = Date()
         buffer = ""
-        p.writeValue(Data("ATI\r".utf8), for: c, type: writeType)
+        write("ATI", p, c)
         let start = Date()
         while peripheral === p, !Task.isCancelled, Date().timeIntervalSince(start) < 2 {
             if drainSawPrompt, Date().timeIntervalSince(drainLastData) >= 0.3 { break }
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
         draining = false
-        stale = false
         buffer = ""
+        try Task.checkCancellation()
+        guard peripheral === p else { throw ElmError.disconnected }
+        guard drainSawPrompt else { throw ElmError.timeout }
+        stale = false
     }
 
     func initialize(_ commands: [String] = Elm.initCommands) async throws {
@@ -174,9 +233,7 @@ final class ElmTransport: NSObject {
     /// Ends everything still waiting: a connect (also one waiting for Bluetooth to come on) and a command.
     /// Used by the time limit of a quick 12V check, so it can always end.
     func abandon() {
-        let waiters = poweredOnWaiters
-        poweredOnWaiters = []
-        for w in waiters { w.resume(throwing: ElmError.timeout) }
+        failPoweredOnWaiters(ElmError.timeout)
         disconnect()
     }
 
@@ -184,15 +241,23 @@ final class ElmTransport: NSObject {
         stopScan()
         let p = peripheral
         teardown(ElmError.disconnected)
-        if let p { central.cancelPeripheralConnection(p) }
+        if let p { letGo(of: p) }
+    }
+
+    /// Ends the link to an adapter, or the attempt to open one.
+    private func letGo(of p: CBPeripheral) {
+        if p.state != .disconnected { releasedLinks.insert(p.identifier) }
+        central.cancelPeripheralConnection(p)
     }
 
     private func teardown(_ error: Error) {
         stale = false // a new link starts in step: it is set up from scratch
+        outgoing = []
         writeChar = nil
         notifyChar = nil
         peripheral = nil
         failConnect(error)
+        replyTimer?.cancel()
         if let pending = reply {
             reply = nil
             pending.resume(throwing: error)
@@ -202,16 +267,16 @@ final class ElmTransport: NSObject {
     private func failConnect(_ error: Error) {
         if let waiter = connectWaiter {
             connectWaiter = nil
+            connectTimer?.cancel()
             waiter.resume(throwing: error)
-            if let p = peripheral, writeChar == nil {
-                central.cancelPeripheralConnection(p)
-            }
+            if let p = peripheral, writeChar == nil { letGo(of: p) }
         }
     }
 
     private func finishConnect() {
         if let waiter = connectWaiter {
             connectWaiter = nil
+            connectTimer?.cancel()
             waiter.resume()
         }
     }
@@ -231,6 +296,7 @@ final class ElmTransport: NSObject {
             buffer = ""
             if let pending = reply {
                 reply = nil
+                replyTimer?.cancel()
                 pending.resume(returning: text)
             }
         }
@@ -243,6 +309,12 @@ final class ElmTransport: NSObject {
         poweredOnWaiters = []
         for w in waiters {
             if state == .poweredOn { w.resume() } else { w.resume(throwing: ElmError.bluetoothOff) }
+        }
+        if state == .poweredOn {
+            // Bluetooth was switched off and on again during a scan: iPhone forgot the scan, so start it again.
+            if onFound != nil { beginScan() }
+        } else {
+            releasedLinks = [] // no "disconnected" comes for links Bluetooth itself dropped
         }
         if state != .poweredOn, peripheral != nil {
             let wasConnected = connected
@@ -257,12 +329,18 @@ final class ElmTransport: NSObject {
     }
 
     fileprivate func handleConnected(_ p: CBPeripheral) {
+        // The end of an older link always comes before this: from here on a disconnect is about this link.
+        releasedLinks.remove(p.identifier)
         guard p == peripheral else { return }
         p.discoverServices(nil)
     }
 
-    fileprivate func handleDisconnected(_ p: CBPeripheral) {
+    /// `failed`: the attempt itself failed, so it is never the late end of an older link.
+    fileprivate func handleDisconnected(_ p: CBPeripheral, failed: Bool = false) {
+        let expected = releasedLinks.remove(p.identifier) != nil
         guard p == peripheral else { return }
+        // The end of the link this class let go of, while a new attempt to the same adapter is running.
+        if expected && !failed && connectWaiter != nil { return }
         let wasConnected = connected
         teardown(ElmError.disconnected)
         if wasConnected { onDisconnected?() }
@@ -322,6 +400,11 @@ final class ElmTransport: NSObject {
         finishConnect()
     }
 
+    fileprivate func handleReadyToWrite(_ p: CBPeripheral) {
+        guard p == peripheral else { return }
+        writeRest()
+    }
+
     fileprivate func handleValue(_ p: CBPeripheral, characteristic: CBCharacteristic) {
         guard p == peripheral, let data = characteristic.value else { return }
         onData(data)
@@ -346,7 +429,7 @@ extension ElmTransport: CBCentralManagerDelegate {
     }
 
     nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        MainActor.assumeIsolated { self.handleDisconnected(peripheral) }
+        MainActor.assumeIsolated { self.handleDisconnected(peripheral, failed: true) }
     }
 
     nonisolated func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
@@ -365,6 +448,10 @@ extension ElmTransport: CBPeripheralDelegate {
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         MainActor.assumeIsolated { self.handleNotifyState(peripheral, characteristic: characteristic, error: error) }
+    }
+
+    nonisolated func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
+        MainActor.assumeIsolated { self.handleReadyToWrite(peripheral) }
     }
 
     nonisolated func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {

@@ -33,8 +33,10 @@ struct CarState: Equatable {
     var watchStatus: String { V12Watch.status(unreachable: watchUnreachable) }
 }
 
-struct FaultScan {
+struct FaultScan: Equatable {
     var running = false
+    /// Cancel was tapped: the scan ends once the module being asked has answered.
+    var stopping = false
     var progress = 0
     var total = Ecus.scanList.count
     var current: String?
@@ -109,6 +111,8 @@ final class Car: ObservableObject {
 
     @Published private(set) var state = CarState()
     @Published private(set) var found: [FoundAdapter] = []
+    /// The look for adapters has run its time: the list stays, but nothing is added any more.
+    @Published private(set) var scanEnded = false
     @Published private(set) var history: [HistoryEntry] = []
     @Published private(set) var settings: Settings
     @Published private(set) var faults = FaultScan()
@@ -136,10 +140,19 @@ final class Car: ObservableObject {
     private let watchLink = WatchLink()
     private var task: Task<Void, Never>?
     private var wantConnected = false
+    /// When each adapter in the list was last updated.
+    private var foundAt: [UUID: Int64] = [:]
     private var selectedEcu: Ecu?
-    private var lastAbrp: Int64 = 0
+    /// Commands in a row the adapter itself didn't answer. It answers straight away even when the car is silent
+    /// (NO DATA), so a few of these mean the adapter is gone.
+    private var silentReplies = 0
+    private static let maxSilentReplies = 3
+    private var abrp = AbrpPacing()
+    /// The VIN read last, to notice a different car on the next connection.
+    private var lastVin: String?
     /// Compare the first reading of a connection with the saved anchor.
     private var parkedCheckPending = false
+    private var parkedCheckStarted: Int64 = 0
     private var latestAnchor: ParkedAnchor?
     private var anchorSavedAt: Int64 = 0
     /// Readings from this connection that show the car is standing still and not charging, for clear and restart.
@@ -168,6 +181,22 @@ final class Car: ObservableObject {
     private var quickToken: UUID?
     /// Extra time asked of iPhone for the quick check in progress, so the app isn't paused with the link open.
     private var quickBackgroundTask: UIBackgroundTaskIdentifier = .invalid
+    /// The adapter whose 12V was being watched when the owner started a scan or a connect, so watching carries on
+    /// when that comes to nothing.
+    private var watchedAdapter: String?
+
+    /// Which saved lists have been read. One that can't be read yet (iPhone not unlocked since it started) is read
+    /// again when the app comes on screen, and nothing is saved over it until then.
+    private var historyLoaded = false
+    private var openSessionLoaded = false
+    private var scansLoaded = false
+    private var v12Loaded = false
+    private var v12Loading = false
+    private var descriptionsLoaded = false
+    private var descriptionsLoading = false
+    /// When the drive or charge in progress was last saved, and whether the file holds one.
+    private var openSavedAt: Int64 = 0
+    private var openSaved = false
 
     /// Seconds between readings: every second while CarPlay is showing, every two otherwise.
     private var pollInterval: Double { carPlayConnected ? 1 : 2 }
@@ -178,8 +207,9 @@ final class Car: ObservableObject {
     /// unless the user disconnected. Nothing reconnects while the app stays in the background.
     func setInBackground(_ on: Bool) {
         guard !on else { return }
-        // On screen means unlocked: pick up the ABRP token and key if the Keychain was locked at launch.
-        if settings.retrySecrets() { location.setEnabled(settings.abrpEnabled && settings.abrpLocation) }
+        // On screen means unlocked: read what was still locked away at launch, the ABRP token and key included.
+        _ = settings.retrySecrets()
+        loadSaved()
         // While watching the 12V, coming back on screen only asks the adapter for the 12V, so the car stays asleep.
         if watch != nil {
             if watchCheckDue {
@@ -204,12 +234,8 @@ final class Car: ObservableObject {
     init() {
         settings = Settings.load()
         state.adapterName = settings.adapterName
-        history = HistoryStore.load()
-        pastScans = FaultHistoryStore.load()
         drains = ParkedStore.loadDrains()
-        v12 = V12Store.load()
-        loadDescriptions()
-        location.setEnabled(settings.abrpEnabled && settings.abrpLocation)
+        loadSaved()
         transport.onDisconnected = { [weak self] in self?.adapterDropped() }
         v12Missed = V12Store.loadMissed().total
         watchLastAt = V12Store.loadLastCheck()
@@ -217,6 +243,68 @@ final class Car: ObservableObject {
         if settings.v12Watch && V12Background.active && settings.adapterId != nil {
             beginWatch(carStoppedAnswering: true, at: nowMs() - V12Watch.settleMs, fresh: false)
         }
+    }
+
+    /// Reads the saved lists that aren't loaded yet, and puts what this run already added after them.
+    private func loadSaved() {
+        if !historyLoaded, let saved = HistoryStore.load() {
+            historyLoaded = true
+            let added = !history.isEmpty
+            history = saved + history
+            if added { saveHistory() }
+        }
+        // A drive or charge that was still going when iPhone ended the app.
+        if historyLoaded, !openSessionLoaded, let open = OpenSessionStore.load() {
+            openSessionLoaded = true
+            let lost = OpenSessionStore.recovered(open, into: history)
+            if !lost.isEmpty {
+                history = (history + lost).sorted { $0.start < $1.start }
+                saveHistory()
+            }
+            if !open.isEmpty { OpenSessionStore.clear() }
+        }
+        if !scansLoaded, let saved = FaultHistoryStore.load() {
+            scansLoaded = true
+            let added = !pastScans.isEmpty
+            pastScans = Array((saved + pastScans).suffix(FaultHistory.max))
+            if added { savePastScans() }
+        }
+        loadV12()
+        loadDescriptions()
+    }
+
+    private func saveHistory() {
+        if historyLoaded { HistoryStore.save(history) }
+    }
+
+    private func savePastScans() {
+        if scansLoaded { FaultHistoryStore.save(pastScans) }
+    }
+
+    /// The 12V log can hold months of readings, so it is read off the main thread. Readings taken meanwhile are
+    /// only kept in memory, and added to the file here.
+    private func loadV12() {
+        guard !v12Loaded, !v12Loading else { return }
+        v12Loading = true
+        Task {
+            let saved = await Task.detached(priority: .userInitiated) { V12Store.load() }.value
+            v12Loading = false
+            // Nil: not readable yet. Loaded: the owner cleared the log meanwhile.
+            guard let saved, !v12Loaded else { return }
+            v12Loaded = true
+            let added = v12
+            v12 = saved.samples + added
+            if saved.needsTrim {
+                V12Store.save(v12)
+            } else {
+                added.forEach { V12Store.append($0) }
+            }
+        }
+    }
+
+    /// Location is only used while connected to the car, for ABRP.
+    private func updateLocation() {
+        location.setEnabled(settings.abrpEnabled && settings.abrpLocation && wantConnected)
     }
 
     func updateSettings(_ change: (inout Settings) -> Void) {
@@ -227,7 +315,8 @@ final class Car: ObservableObject {
         change(&next)
         settings = next
         next.save()
-        location.setEnabled(next.abrpEnabled && next.abrpLocation)
+        if next.abrpEnabled && next.abrpLocation && !(before.abrpEnabled && before.abrpLocation) { location.askPermission() }
+        updateLocation()
         updateScreenLock()
         if !next.v12Watch && watch != nil {
             // Turned off while watching: let go of the adapter, as before this setting existed.
@@ -246,39 +335,89 @@ final class Car: ObservableObject {
                 transport.disconnect()
             }
         }
+        if watch != nil && next.v12WatchMinutes != before.v12WatchMinutes {
+            // The new interval counts from the last check, not only from the next one on.
+            watchNextAt = Swift.max(nowMs(), watchLastAt + Int64(V12Watch.interval(next.v12WatchMinutes)) * 60_000)
+            state.nextWatch = watchNextAt
+            V12Background.schedule(minutes: next.v12WatchMinutes)
+            if !watchBusy {
+                task?.cancel()
+                task = Task { await runWatch() }
+            }
+        }
     }
 
     // MARK: Connection
 
+    /// How long a look for adapters lasts: it uses the battery, and anything in reach has shown up by then.
+    static let scanSeconds = 60.0
+
     func scan() {
         stopTask()
+        rememberWatch()
         endWatch()
         transport.disconnect()
         found = []
+        foundAt = [:]
+        scanEnded = false
         state.status = .scanning
         state.message = nil
         state.stopped = nil
         task = Task {
             do {
-                try await transport.startScan { [weak self] adapter in
-                    guard let self else { return }
-                    var list = self.found.filter { $0.id != adapter.id }
-                    list.append(adapter)
-                    self.found = list.sorted { a, b in
-                        let la = Self.looksLikeObd(a.name), lb = Self.looksLikeObd(b.name)
-                        return la != lb ? la : a.rssi > b.rssi
-                    }
-                }
+                try await transport.startScan { [weak self] adapter in self?.foundAdapter(adapter) }
+                try await Task.sleep(nanoseconds: UInt64(Self.scanSeconds * 1_000_000_000))
+                transport.stopScan()
+                scanEnded = true
             } catch {
+                // Cancelled: whatever took over (Cancel, a connect) says what happens next.
+                if Task.isCancelled { return }
                 state.status = .error
                 state.message = error.localizedDescription
+                resumeWatch()
             }
         }
     }
 
+    /// Adapters send several times a second. Only a new one, a new name or a clear change in signal, at most once a
+    /// second each, redraws the list.
+    private func foundAdapter(_ adapter: FoundAdapter) {
+        let now = nowMs()
+        if let known = found.first(where: { $0.id == adapter.id }), known.name == adapter.name,
+           abs(known.rssi - adapter.rssi) < 6 || now - (foundAt[adapter.id] ?? 0) < 1000 { return }
+        foundAt[adapter.id] = now
+        var list = found.filter { $0.id != adapter.id }
+        list.append(adapter)
+        found = list.sorted { a, b in
+            let la = Self.looksLikeObd(a.name), lb = Self.looksLikeObd(b.name)
+            return la != lb ? la : a.rssi > b.rssi
+        }
+    }
+
     func cancelScan() {
-        transport.stopScan()
+        stopTask()
         state.status = .idle
+        resumeWatch()
+    }
+
+    /// Before a scan or a connect ends watch mode: remember which adapter was being watched.
+    private func rememberWatch() {
+        if watch != nil { watchedAdapter = settings.adapterId }
+    }
+
+    /// A scan or a connect came to nothing: go back to watching the 12V if that is what it interrupted. What went
+    /// wrong stays on screen.
+    private func resumeWatch() {
+        guard let id = watchedAdapter else { return }
+        watchedAdapter = nil
+        guard settings.v12Watch, settings.adapterId == id, watch == nil else { return }
+        let status = state.status, message = state.message
+        beginWatch(carStoppedAnswering: true, at: nowMs() - V12Watch.settleMs, fresh: false)
+        if status == .error {
+            state.status = .error
+            state.message = message
+        }
+        task = Task { await runWatch() }
     }
 
     func connect(_ adapter: FoundAdapter) { connect(id: adapter.id, name: adapter.name) }
@@ -287,6 +426,7 @@ final class Car: ObservableObject {
     /// be reached, one short scan looks for it at a new Bluetooth identifier.
     func connect(id: UUID, name: String, lookForMoved: Bool = false) {
         stopTask()
+        rememberWatch()
         endWatch()
         wantConnected = true
         userStopped = false
@@ -321,6 +461,7 @@ final class Car: ObservableObject {
         userStopped = true
         stopTask()
         endWatch()
+        watchedAdapter = nil
         transport.disconnect()
         endSessions()
         state.status = .idle
@@ -328,6 +469,7 @@ final class Car: ObservableObject {
         state.stopped = nil
         state.abrpStatus = nil
         updateScreenLock()
+        updateLocation()
     }
 
     /// Stops reading and lets go of the adapter so the car can sleep. No timer brings it back:
@@ -344,6 +486,7 @@ final class Car: ObservableObject {
         state.stopped = reason
         state.abrpStatus = nil
         updateScreenLock()
+        updateLocation()
     }
 
     func forgetAdapter() {
@@ -384,21 +527,30 @@ final class Car: ObservableObject {
                 do {
                     try await transport.initialize()
                     selectedEcu = nil
+                    silentReplies = 0
                     bus.unlock()
                 } catch {
                     bus.unlock()
                     throw error
                 }
-                alerts.resetHealth()
+                if first {
+                    // Not after a short drop, or a 12V or battery warning would come again with every reconnect.
+                    alerts.resetHealth()
+                    Alerts.requestIfNeeded(settings)
+                }
                 parkedCheckPending = true
+                parkedCheckStarted = nowMs()
                 v12FirstOfConnection = true
                 // Nothing seen on an earlier connection counts towards clearing codes or restarting a module.
                 changeGuard.reset()
                 first = false
+                watchedAdapter = nil
                 state.status = .live
                 state.message = nil
                 updateScreenLock()
-                if state.vin == nil { try await readVin() }
+                // Always read again: the adapter may be in another car now.
+                state.vin = nil
+                try await readVin()
                 try await poll()
             } catch {
                 if Task.isCancelled || !wantConnected { return }
@@ -422,7 +574,9 @@ final class Car: ObservableObject {
                     state.status = .error
                     state.message = FirstConnect.message(failure, error: error, adapterName: settings.adapterName)
                     updateScreenLock()
+                    updateLocation()
                     if failure == .unreachable && lookForMoved { await lookForMovedAdapter(savedId: id) }
+                    if !Task.isCancelled { resumeWatch() }
                     return
                 }
                 // The adapter dropped while the car was answering: a few short tries, then stop.
@@ -511,33 +665,49 @@ final class Car: ObservableObject {
     /// One command; nil when the adapter timed out. Other errors (disconnects) are thrown.
     private func query(_ command: String, timeout: Double = 4) async throws -> String? {
         do {
-            return try await transport.send(command, timeout: timeout)
+            let reply = try await transport.send(command, timeout: timeout)
+            silentReplies = 0
+            return reply
         } catch ElmError.timeout {
+            silentReplies += 1
             return nil
         }
     }
 
-    private func selectEcu(_ ecu: Ecu) async throws {
-        if selectedEcu == ecu { return }
-        _ = try await query("ATSH" + ecu.request)
-        _ = try await query("ATCRA" + ecu.response)
+    /// Throws once the adapter has been silent for a few commands in a row, so reading every module in turn doesn't
+    /// wait out minutes of time limits on a dead link.
+    private func checkAdapterAnswers() throws {
+        if silentReplies >= Self.maxSilentReplies { throw ElmError.timeout }
+    }
+
+    /// Points the adapter at one module. False when it didn't confirm both where requests go and which replies it
+    /// lets through: anything sent then could reach another module, or show another module's answer as this one's.
+    private func selectEcu(_ ecu: Ecu) async throws -> Bool {
+        if selectedEcu == ecu { return true }
+        selectedEcu = nil
+        let header = try await query("ATSH" + ecu.request)
+        guard Elm.accepted(header) else { return false }
+        let filter = try await query("ATCRA" + ecu.response)
+        guard Elm.accepted(filter) else { return false }
         selectedEcu = ecu
+        return true
     }
 
     /// Whether the car answered (a "NO DATA" from the adapter doesn't count), and the value.
     private func read(_ did: Did) async throws -> (Bool, Double?) {
-        try await selectEcu(did.ecu)
-        guard let reply = try await query(did.command) else { return (false, nil) }
+        guard try await selectEcu(did.ecu), let reply = try await query(did.command) else { return (false, nil) }
         return (Elm.carAnswered(reply), Elm.read(reply, did))
     }
 
     private func poll() async throws {
         var misses = 0
         var cycle = 0
+        // Slow values are kept between their reads, but only ones read on this connection.
+        var kept = state.snapshot.withoutSlowValues
         while wantConnected && !Task.isCancelled {
             let cycleStart = Date()
             var answered = false
-            var snap = state.snapshot
+            var snap = kept
             var fresh12v: (volts: Double, source: String)?
             var freshOdometer: Double?
             // When each guard reading came back; snap.time is only set after the whole cycle.
@@ -550,6 +720,7 @@ final class Car: ObservableObject {
                 if cycle % 5 == 0 { dids += Pids.slow.filter { $0 != Pids.aux12v } + [Pids.odometer] }
                 for did in dids {
                     let (got, value) = try await read(did)
+                    try checkAdapterAnswers()
                     if got { answered = true }
                     let v = (did == Pids.packA && flip) ? value.map { -$0 } : value
                     if did == Pids.packV, v != nil { packVTime = nowMs() }
@@ -586,6 +757,7 @@ final class Car: ObservableObject {
                 // Power is stamped with the older of its two reads (packV comes before packA).
                 if let kw = snap.powerKw, let t = packVTime { changeGuard.addPower(kw, at: t) }
                 if let km = freshOdometer, let t = odometerTime { changeGuard.addOdometer(km, at: t) }
+                kept = snap
                 onReading(snap)
                 // Saves a reading the poll took anyway; never asks the car for anything extra.
                 if let r = fresh12v { recordV12(r.volts, source: r.source, mode: V12Sample.Kind(tracker.mode)) }
@@ -613,6 +785,9 @@ final class Car: ObservableObject {
         state.currentCharge = tracker.currentCharge
         state.currentDrive = tracker.currentDrive
         finished.forEach(addHistory)
+        // Only a charge seen to stop: losing the connection says nothing about it.
+        for charge in finished where charge.kind == .Charge { alerts.chargingStopped(charge, settings: settings) }
+        if !finished.isEmpty || snap.time - openSavedAt >= 60_000 { saveOpenSession() }
         alerts.check(snap, mode: tracker.mode, settings: settings)
         trackParked(snap)
         maybeSendAbrp(snap)
@@ -634,21 +809,27 @@ final class Car: ObservableObject {
         guard V12Log.shouldKeep(sample, after: v12.last) else { return }
         var list = v12
         list.append(sample)
-        if let oldest = list.first, now - oldest.time > V12Log.keepMs + 86_400_000 {
-            // Trim the file about once a day.
-            list = V12Log.capped(list, now: now)
-            V12Store.save(list)
-        } else {
-            V12Store.append(sample)
+        if v12Loaded {
+            if let oldest = list.first, now - oldest.time > V12Log.keepMs + 86_400_000 {
+                // Trim the file about once a day.
+                list = V12Log.capped(list, now: now)
+                V12Store.save(list)
+            } else {
+                V12Store.append(sample)
+            }
         }
         v12 = list
     }
 
     private func checkV12Alert(_ volts: Double, asleep: Bool) {
         let before = v12Alert.level
-        let fire = v12Alert.check(volts, asleep: asleep)
-        if v12Alert.level != before { V12Store.saveAlertLevel(v12Alert.level) }
-        if fire != .none && settings.healthAlerts { alerts.v12Low(volts, veryLow: fire == .veryLow) }
+        var next = v12Alert
+        let fire = next.check(volts, asleep: asleep)
+        // With the warnings off it may only re-arm: a warning nobody got must still come once they are on.
+        guard settings.healthAlerts || next.level < before else { return }
+        v12Alert = next
+        if next.level != before { V12Store.saveAlertLevel(next.level) }
+        if fire != .none { alerts.v12Low(volts, veryLow: fire == .veryLow) }
     }
 
     // MARK: Watching the 12V while the car sleeps
@@ -668,6 +849,7 @@ final class Car: ObservableObject {
         watchNextAt = nowMs()
         task = Task { await runWatch() } // replaces the session, which ends right after this
         updateScreenLock()
+        updateLocation()
     }
 
     /// `fresh` starts a new night of watching; otherwise it carries on one iPhone interrupted by closing the app.
@@ -863,8 +1045,9 @@ final class Car: ObservableObject {
                     throw error
                 }
             } catch {
+                // The owner connected or disconnected meanwhile: the link is theirs now.
+                guard watch != nil, !Task.isCancelled else { return }
                 transport.disconnect()
-                guard watch != nil else { return }
                 watchNextAt = nowMs() + intervalMs
                 state.nextWatch = watchNextAt
                 return
@@ -901,6 +1084,11 @@ final class Car: ObservableObject {
     /// Saves a reading taken while watching and decides what comes next.
     private func afterWatchReading(_ volts: Double, method: V12Method, id: UUID, now: Int64) {
         guard var w = watch else { return }
+        // The adapter answers again: a connect that failed before says nothing any more.
+        if state.status == .error {
+            state.status = .idle
+            state.message = nil
+        }
         recordV12(volts, source: V12Source.asleep, mode: .asleep, method: method)
         state.snapshot.aux12v = volts
         state.snapshot.aux12vSource = V12Source.asleep
@@ -928,6 +1116,7 @@ final class Car: ObservableObject {
         userStopped = false
         state.status = .connecting
         state.stopped = nil
+        updateLocation()
         task = Task { await runSession(id: id, firstAttempt: false) }
     }
 
@@ -966,13 +1155,20 @@ final class Car: ObservableObject {
     private func trackParked(_ snap: Snapshot) {
         guard let soc = snap.soc else { return }
         if parkedCheckPending {
+            // The odometer shows whether the car was driven meanwhile. Until it is in, the saved reading stays as it
+            // is; after a minute without one there is nothing to compare with.
+            if snap.odometerKm == nil && snap.time - parkedCheckStarted < 60_000 { return }
             parkedCheckPending = false
-            let charging = tracker.mode == .charging || (snap.powerKw ?? 0) > Tracker.chargeStartKw
-            let drain = ParkedStore.loadAnchor().flatMap { ParkedDrain.measure($0, snap, charging: charging) }
-            if let drain {
-                state.parked = drain
-                drains = Array((drains + [drain]).suffix(ParkedDrain.keep))
-                ParkedStore.saveDrains(drains)
+            if snap.odometerKm == nil {
+                latestAnchor = nil
+            } else {
+                let charging = tracker.mode == .charging || (snap.powerKw ?? 0) > Tracker.chargeStartKw
+                let drain = ParkedStore.loadAnchor().flatMap { ParkedDrain.measure($0, snap, charging: charging) }
+                if let drain {
+                    state.parked = drain
+                    drains = Array((drains + [drain]).suffix(ParkedDrain.keep))
+                    ParkedStore.saveDrains(drains)
+                }
             }
         }
         let anchor = ParkedAnchor(soc: soc, time: snap.time, odometerKm: snap.odometerKm ?? latestAnchor?.odometerKm)
@@ -988,12 +1184,26 @@ final class Car: ObservableObject {
         anchorSavedAt = a.time
     }
 
+    /// What must be on disk when iPhone may end the app: the last parked reading and the session in progress.
+    func saveProgress() {
+        saveParkedAnchor()
+        saveOpenSession()
+    }
+
+    private func saveOpenSession() {
+        // An earlier run's session still waits to be added to the history.
+        guard openSessionLoaded else { return }
+        let open = tracker.openEntries
+        guard openSaved || !open.isEmpty else { return }
+        OpenSessionStore.save(open)
+        openSaved = !open.isEmpty
+        openSavedAt = nowMs()
+    }
+
     private func addHistory(_ entry: HistoryEntry) {
-        if entry.kind == .Charge { alerts.chargingStopped(entry, settings: settings) }
-        let keep = entry.kind == .Drive ? (entry.distanceKm ?? 0) >= 0.3 : entry.kwh >= 0.2
-        guard keep else { return }
-        history = ChargeCurve.prune(history + [entry])
-        HistoryStore.save(history)
+        guard entry.worthSaving else { return }
+        history = ChargeCurve.prune(Array((history + [entry]).suffix(HistoryStore.max)))
+        saveHistory()
     }
 
     private func endSessions() {
@@ -1001,6 +1211,7 @@ final class Car: ObservableObject {
         changeGuard.reset()
         saveParkedAnchor()
         tracker.flush(nowMs()).forEach(addHistory)
+        saveOpenSession()
         state.mode = .parked
         state.currentCharge = nil
         state.currentDrive = nil
@@ -1009,13 +1220,40 @@ final class Car: ObservableObject {
     }
 
     func clearHistory() {
+        historyLoaded = true // the owner wants it gone, also if it couldn't be read
         history = []
         HistoryStore.save([])
     }
 
+    /// Deletes everything the app keeps about the car: drives and charges, fault scans (with their VIN), the 12V log
+    /// and the parked drain. Settings, the adapter and imported descriptions stay.
+    func clearCarData() {
+        clearHistory()
+        openSessionLoaded = true
+        openSaved = false
+        OpenSessionStore.clear()
+        scansLoaded = true
+        pastScans = []
+        FaultHistoryStore.save([])
+        if !faults.running && !versions.running && !action.running {
+            faults = FaultScan()
+            versions = VersionRead()
+            action = ActionRun()
+        }
+        v12Loaded = true
+        v12 = []
+        V12Store.save([])
+        v12Missed = 0
+        V12Store.saveMissed(inRow: 0, total: 0)
+        drains = []
+        state.parked = nil
+        latestAnchor = nil
+        ParkedStore.clear()
+    }
+
     func deleteHistory(_ entry: HistoryEntry) {
         history.removeAll { $0 == entry }
-        HistoryStore.save(history)
+        saveHistory()
     }
 
     private func maybeSendAbrp(_ snap: Snapshot) {
@@ -1023,15 +1261,16 @@ final class Car: ObservableObject {
             if state.abrpStatus != nil { state.abrpStatus = nil }
             return
         }
-        let now = nowMs()
-        guard now - lastAbrp >= Int64(settings.abrpEverySec) * 1000 else { return }
-        lastAbrp = now
         let s = settings
+        guard abrp.start(now: nowMs(), everyMs: Int64(s.abrpEverySec) * 1000, token: s.abrpToken, key: s.abrpKey) else { return }
         let tlm = Abrp.telemetry(snap, mode: tracker.mode, fast: tracker.currentCharge?.fast == true, settings: s,
                                  location: s.abrpLocation ? location.latest : nil)
         Task {
-            let error = await Abrp.send(tlm, settings: s)
-            state.abrpStatus = error ?? Abrp.sentMessage
+            let outcome = await Abrp.send(tlm, settings: s)
+            abrp.finished(outcome, token: s.abrpToken, key: s.abrpKey)
+            // Disconnected, or ABRP turned off, while this was on its way: its result means nothing any more.
+            guard state.connected, settings.abrpEnabled else { return }
+            state.abrpStatus = outcome.message
         }
     }
 
@@ -1041,17 +1280,35 @@ final class Car: ObservableObject {
         await bus.lock()
         defer { bus.unlock() }
         for ecu in [Ecus.vcu, Ecus.bcm, Ecus.bms] {
-            try await selectEcu(ecu)
+            try checkAdapterAnswers()
+            guard try await selectEcu(ecu) else { continue }
             if let vin = try await query("22F190").flatMap({ Elm.vin($0) }) {
+                if let lastVin, lastVin != vin { forgetLastCar() }
+                lastVin = vin
                 state.vin = vin
                 return
             }
         }
     }
 
+    /// The adapter is in a different car now: nothing read from the last one may be shown as this one's.
+    private func forgetLastCar() {
+        if !faults.running { faults = FaultScan() }
+        if !versions.running { versions = VersionRead() }
+        state.snapshot = Snapshot()
+        state.lastUpdate = nil
+        state.parked = nil
+        latestAnchor = nil
+    }
+
+    func cancelFaultScan() {
+        if faults.running { faults.stopping = true }
+    }
+
     /// Reads stored fault codes from every module. Read-only: nothing is cleared or changed.
     func scanFaults() {
         guard !faults.running, !versions.running, state.connected else { return }
+        let before = faults
         faults = FaultScan(running: true)
         Task {
             await bus.lock()
@@ -1060,11 +1317,17 @@ final class Car: ObservableObject {
                 var codes: [Dtc] = []
                 var modules: [String: String] = [:]
                 for (index, ecu) in Ecus.scanList.enumerated() {
+                    if faults.stopping { break }
+                    try checkAdapterAnswers()
                     faults.progress = index
                     faults.current = ecu.name
-                    try await selectEcu(ecu)
+                    guard try await selectEcu(ecu) else {
+                        modules[ecu.code] = "unreadable"
+                        faults.modules = modules
+                        continue
+                    }
                     var result = DtcReadResult.noAnswer
-                    for _ in 1...3 {
+                    for _ in 1...3 where !faults.stopping {
                         let reply = try await query(Dtcs.readAll, timeout: 6)
                         result = reply.map { Dtcs.parse($0, ecu: ecu) } ?? .garbled
                         var retry = false
@@ -1088,15 +1351,30 @@ final class Car: ObservableObject {
                     faults.modules = modules
                 }
                 _ = try await query("ATST20")
-                faults.running = false
-                faults.progress = faults.total
-                faults.current = nil
                 let finished = nowMs()
-                faults.finishedAt = finished
-                saveScan(SavedScan(time: finished, vin: state.vin, modules: modules, codes: codes.map { SavedCode($0) }))
+                let scan = SavedScan(time: finished, vin: state.vin, modules: modules, codes: codes.map { SavedCode($0) })
+                if faults.stopping {
+                    faults = before
+                    faults.error = nil
+                } else if scan.answered == 0 {
+                    // Nothing was read, so this is no result: "no codes" would look like a healthy car.
+                    faults = FaultScan(error: String(localized: "No module answered. Turn the car on and scan again."))
+                } else {
+                    faults.running = false
+                    faults.progress = faults.total
+                    faults.current = nil
+                    faults.finishedAt = finished
+                    saveScan(scan)
+                }
             } catch {
-                faults.running = false
-                faults.error = error.localizedDescription
+                if silentReplies < Self.maxSilentReplies { _ = try? await query("ATST20") }
+                if faults.stopping {
+                    faults = before
+                    faults.error = nil
+                } else {
+                    faults.running = false
+                    faults.error = error.localizedDescription
+                }
             }
             bus.unlock()
         }
@@ -1104,9 +1382,9 @@ final class Car: ObservableObject {
 
     /// Compares a finished scan with the last one of the same car, then adds it to the saved history.
     private func saveScan(_ scan: SavedScan) {
-        faults.changes = FaultHistory.compare(scan, to: FaultHistory.previous(for: scan.vin, in: pastScans))
+        faults.changes = FaultHistory.compare(scan, with: FaultHistory.earlier(for: scan.vin, in: pastScans))
         pastScans = FaultHistory.appending(scan, to: pastScans)
-        FaultHistoryStore.save(pastScans)
+        savePastScans()
     }
 
     // MARK: Module versions
@@ -1124,9 +1402,10 @@ final class Car: ObservableObject {
                 _ = try await query("ATST96")
                 var list: [ModuleVersion] = []
                 for (index, ecu) in targets.enumerated() {
+                    try checkAdapterAnswers()
                     versions.progress = index
                     versions.current = ecu.name
-                    try await selectEcu(ecu)
+                    guard try await selectEcu(ecu) else { continue }
                     var version = ModuleVersion(ecu: ecu.code, name: ecu.name)
                     for did in ModuleIds.all {
                         let answer = try await query(ModuleIds.command(did), timeout: 6)
@@ -1162,7 +1441,7 @@ final class Car: ObservableObject {
     private func attachVersions(_ list: [ModuleVersion]) {
         guard !list.isEmpty, let at = faults.finishedAt, let i = pastScans.lastIndex(where: { $0.time == at }) else { return }
         pastScans[i].versions = list
-        FaultHistoryStore.save(pastScans)
+        savePastScans()
     }
 
     // MARK: Changing things: clear codes, restart modules
@@ -1213,87 +1492,101 @@ final class Car: ObservableObject {
     }
 
     private func runSecurity(ecu: Ecu, level: Int, token: String, vin: String?) async -> SecurityOutcome {
+        // Refused here as well as left out of the picker, so no other caller can unlock one.
+        guard ecu.canUnlock else {
+            return .blocked(reason: String(localized: "Ocean Live never unlocks this module: it is part of the brakes, steering, airbags, drive, battery, driver assistance, keys or gateway."))
+        }
         if !state.connected { return .noAnswer }
         if token.isEmpty { return .serverError(code: 0, message: String(localized: "Enter your signing token first.")) }
         guard let vin, !vin.isEmpty else {
             return .serverError(code: 0, message: String(localized: "Connect and read the VIN first."))
         }
         if let reason = changeBlockedReason { return .blocked(reason: reason) }
+        let startKm = changeGuard.latestOdometer?.value
 
         await bus.lock()
-        var outcome: SecurityOutcome = .noAnswer
+        var outcome = SecurityOutcome.noAnswer
+        var opened = false
         do {
-            if !state.connected { bus.unlock(); return .noAnswer }
-            try await selectEcu(ecu)
-            // The key is 27 02 + 64 bytes = a 65-byte message. ELM327/vLinker adapters refuse to
-            // send messages longer than 7 bytes unless "Allow Long" is on, and reply "?" otherwise.
-            _ = try await query("ATAL")
-            // Enter the extended session, and give the adapter a long response window + keep the
-            // session alive: the seed and (especially) the key-verify can be slower than a PID read.
-            // (Many modules do SecurityAccess in the default session, so a 10 03 refusal is harmless.)
-            let sessionReply = try await query(Uds.extendedSession, timeout: 6)
-            _ = try await query("ATSTFF")        // ELM response timeout to its max (~1 s)
-            _ = try await query("3E00", timeout: 4) // TesterPresent, keep the session open
-            let reqSub = 2 * level - 1
-            let keySub = 2 * level
-            let seedReply = try await query(String(format: "27%02X", reqSub), timeout: 10)
-            if let seed = securitySeed(seedReply, reqSub: reqSub) {
-                if seed.allSatisfy({ $0 == 0 }) {
-                    outcome = .alreadyUnlocked
-                } else {
-                    security.step = String(localized: "Signing…")
-                    let seedHex = seed.map { String(format: "%02x", Int($0)) }.joined()
-                    switch await SeedKeySigner.sign(ecu: ecu.code, level: level, seedHex: seedHex, vin: vin, token: token) {
-                    case .ok(let keyHex):
-                        security.step = String(localized: "Sending key…")
-                        // The signing round-trip took a moment; nudge the session before the key so the
-                        // module hasn't dropped it, then send the (multi-frame) key with a long window.
-                        _ = try await query("3E00", timeout: 4)
-                        let keyReply = try await query(String(format: "27%02X", keySub) + keyHex, timeout: 12)
-                        switch Uds.result(keyReply, service: 0x27) {
-                        case .done: outcome = .unlocked
-                        case .refused(let nrc): outcome = .refused(nrc: nrc)
-                        default:
-                            outcome = .moduleSilent(
-                                step: "key (27 \(String(format: "%02X", keySub)))",
-                                detail: "key: \(rawReply(keyReply)); seed: \(rawReply(seedReply)); 10 03: \(rawReply(sessionReply))")
-                        }
-                    case .error(let code, let message): outcome = .serverError(code: code, message: message)
-                    case .network: outcome = .network
-                    }
-                }
-            } else if case .refused(let nrc) = Uds.result(seedReply, service: 0x27) {
-                outcome = .refused(nrc: nrc)
-            } else {
-                outcome = .moduleSilent(
-                    step: "seed (27 \(String(format: "%02X", reqSub)))",
-                    detail: "reply: \(rawReply(seedReply)); 10 03: \(rawReply(sessionReply))")
-            }
-            // Always drop back to the default session and the normal timeout afterwards.
-            _ = try await query(Uds.defaultSession)
-            _ = try await query("ATST20")
+            outcome = try await seedAndKey(ecu: ecu, level: level, token: token, vin: vin, startKm: startKm, opened: &opened)
         } catch {
-            outcome = .noAnswer
+            // The link dropped before there was an outcome: no answer.
         }
+        // Always drop back to the default session and the normal timeout. If that fails, what happened stays the outcome.
+        if opened, (try? await selectEcu(ecu)) == true { _ = try? await query(Uds.defaultSession) }
+        _ = try? await query("ATST20")
         bus.unlock()
         return outcome
+    }
+
+    /// Asks for the seed, has it signed and sends the key. `opened` tells the caller that a session was asked for.
+    private func seedAndKey(ecu: Ecu, level: Int, token: String, vin: String, startKm: Double?, opened: inout Bool) async throws -> SecurityOutcome {
+        if !state.connected { return .noAnswer }
+        // This holds the bus, so the poll can't see the car start moving or charging: read that now.
+        if let block = try await safetyCheck(startKm: startKm) { return .blocked(reason: block.message) }
+        guard try await selectEcu(ecu) else { return .noAnswer }
+        // The key is 27 02 + 64 bytes = a 65-byte message. ELM327/vLinker adapters refuse to
+        // send messages longer than 7 bytes unless "Allow Long" is on, and reply "?" otherwise.
+        _ = try await query("ATAL")
+        // Enter the extended session, and give the adapter a long response window + keep the
+        // session alive: the seed and (especially) the key-verify can be slower than a PID read.
+        // (Many modules do SecurityAccess in the default session, so a 10 03 refusal is harmless.)
+        opened = true
+        let sessionReply = try await query(Uds.extendedSession, timeout: 6)
+        _ = try await query("ATSTFF")        // ELM response timeout to its max (~1 s)
+        _ = try await query("3E00", timeout: 4) // TesterPresent, keep the session open
+        let reqSub = 2 * level - 1
+        let keySub = 2 * level
+        let seedReply = try await query(String(format: "27%02X", reqSub), timeout: 10)
+        guard let seed = Uds.seed(seedReply, sub: reqSub) else {
+            if case .refused(let nrc) = Uds.result(seedReply, service: 0x27) { return .refused(nrc: nrc) }
+            return .moduleSilent(
+                step: "seed (27 \(String(format: "%02X", reqSub)))",
+                detail: "reply: \(rawReply(seedReply)); 10 03: \(rawReply(sessionReply))")
+        }
+        if seed.allSatisfy({ $0 == 0 }) { return .alreadyUnlocked }
+
+        security.step = String(localized: "Signing…")
+        let seedHex = seed.map { String(format: "%02x", $0) }.joined()
+        // Signing can take up to 20 s and a module drops the session, and its seed, after about 5 s of silence.
+        let keepAlive = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                if !Task.isCancelled { _ = try? await query("3E00", timeout: 4) }
+            }
+        }
+        let signed = await SeedKeySigner.sign(ecu: ecu.code, level: level, seedHex: seedHex, vin: vin, token: token)
+        keepAlive.cancel()
+        await keepAlive.value // one request at a time on the adapter
+
+        switch signed {
+        case .error(let code, let message): return .serverError(code: code, message: message)
+        case .network: return .network
+        case .ok(let keyHex):
+            security.step = String(localized: "Sending key…")
+            // Signing took a moment, so make sure once more that the car is still standing and not charging.
+            _ = try await query("ATST20")
+            if let block = try await safetyCheck(startKm: startKm) { return .blocked(reason: block.message) }
+            guard try await selectEcu(ecu) else { return .noAnswer }
+            _ = try await query("ATSTFF")
+            // Nudge the session, then send the (multi-frame) key with a long window.
+            _ = try await query("3E00", timeout: 4)
+            let keyReply = try await query(String(format: "27%02X", keySub) + keyHex, timeout: 12)
+            switch Uds.result(keyReply, service: 0x27) {
+            case .done: return .unlocked
+            case .refused(let nrc): return .refused(nrc: nrc)
+            default:
+                return .moduleSilent(
+                    step: "key (27 \(String(format: "%02X", keySub)))",
+                    detail: "key: \(rawReply(keyReply)); seed: \(rawReply(seedReply)); 10 03: \(rawReply(sessionReply))")
+            }
+        }
     }
 
     /// A raw adapter reply trimmed for display, or "NO DATA" when the adapter gave nothing.
     private func rawReply(_ s: String?) -> String {
         let t = (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return t.isEmpty ? "NO DATA" : t
-    }
-
-    /// Extracts the seed bytes from a `27 <reqSub>` positive reply (`67 <reqSub> <seed...>`), or nil.
-    private func securitySeed(_ reply: String?, reqSub: Int) -> [Int]? {
-        guard let reply else { return nil }
-        let b = Elm.parse(reply).bytes.map { Int($0) }
-        guard b.count >= 2,
-              let i = (0..<(b.count - 1)).first(where: { b[$0] == 0x67 && b[$0 + 1] == reqSub })
-        else { return nil }
-        let seed = Array(b[(i + 2)...])
-        return seed.isEmpty ? nil : seed
     }
 
     private func runAction(_ kind: CarAction, _ requested: [Ecu]) {
@@ -1326,7 +1619,12 @@ final class Car: ObservableObject {
                     }
                     action.current = ecu.name
                     action.done = index
-                    try await selectEcu(ecu)
+                    guard try await selectEcu(ecu) else {
+                        // The adapter didn't confirm which module it talks to: send nothing.
+                        outcomes.append(ActionOutcome(ecu: ecu, action: kind, result: .noAnswer, remaining: nil))
+                        action.outcomes = outcomes
+                        continue
+                    }
                     _ = try await query(Uds.extendedSession) // some modules refuse this and still accept the request
                     let result: UdsResult
                     switch kind {
@@ -1398,45 +1696,82 @@ final class Car: ObservableObject {
         return Uds.result(reply, service: service)
     }
 
-    /// Reads the module's codes again and updates the scan results. Returns the count, or nil if no answer.
+    /// Reads the module's codes again and updates the scan results. Returns the count, or nil if there was no full
+    /// answer: half a list must not make codes that are still there look cleared.
     private func recheck(_ ecu: Ecu) async throws -> Int? {
-        guard let reply = try await query(Dtcs.readAll, timeout: 6) else { return nil }
-        guard case .ok(let codes, _) = Dtcs.parse(reply, ecu: ecu) else { return nil }
-        if faults.finishedAt != nil {
-            faults.codes = faults.codes.filter { $0.ecu != ecu } + codes
+        for _ in 1...2 {
+            guard let reply = try await query(Dtcs.readAll, timeout: 6),
+                  case .ok(let codes, let complete) = Dtcs.parse(reply, ecu: ecu) else { return nil }
+            guard complete else { continue }
+            if faults.finishedAt != nil {
+                faults.codes = faults.codes.filter { $0.ecu != ecu } + codes
+            }
+            return codes.count
         }
-        return codes.count
+        return nil
     }
 
     // MARK: Imported fault-code descriptions
 
-    private var descriptionsFile: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("dtc-descriptions.json")
-    }
+    private var descriptionsFile: URL { PrivateFile.url("dtc-descriptions.json") }
 
+    /// A list of every code with causes and repair steps is a few MB; anything much bigger isn't one.
+    static let maxImportBytes = 10_000_000
+
+    /// Reads the saved list off the main thread: cleaning up thousands of descriptions takes a while.
     private func loadDescriptions() {
-        if let text = try? String(contentsOf: descriptionsFile, encoding: .utf8) {
-            DtcCatalog.shared.setImported(DtcCatalog.parseImport(text))
+        guard !descriptionsLoaded, !descriptionsLoading else { return }
+        descriptionsLoading = true
+        let file = descriptionsFile
+        Task {
+            let saved = await Task.detached(priority: .userInitiated) { () -> [String: DtcDetail]? in
+                switch PrivateFile.read(file) {
+                case .missing: return [:]
+                case .unreadable: return nil
+                case .data(let data): return DtcCatalog.parseImport(String(decoding: data, as: UTF8.self))
+                }
+            }.value
+            descriptionsLoading = false
+            // Nil: not readable yet. Loaded: cleared meanwhile.
+            guard let saved, !descriptionsLoaded else { return }
+            descriptionsLoaded = true
+            if !saved.isEmpty { showImported(saved) }
         }
-        importedCount = DtcCatalog.shared.importedCount
     }
 
-    /// Adds descriptions from a CSV or JSON file to the saved list. Returns how many were read, or nil if none.
-    func importDescriptions(_ text: String) -> Int? {
-        let parsed = DtcCatalog.parseImport(text)
-        guard !parsed.isEmpty else { return nil }
-        let existing = (try? String(contentsOf: descriptionsFile, encoding: .utf8)).map { DtcCatalog.parseImport($0) } ?? [:]
-        let merged = DtcCatalog.mergeAll(existing, parsed)
-        try? DtcCatalog.toJson(merged).write(to: descriptionsFile, atomically: true, encoding: .utf8)
-        DtcCatalog.shared.setImported(merged)
+    private func showImported(_ map: [String: DtcDetail]) {
+        DtcCatalog.shared.setImported(map)
         importedCount = DtcCatalog.shared.importedCount
         objectWillChange.send() // refresh descriptions on screen
-        return parsed.count
+    }
+
+    /// Adds descriptions from a CSV or JSON file to the saved list. Returns how many were read, or nil if none (also
+    /// for a file far too big to be a description list, or when the saved list can't be read to add them to).
+    func importDescriptions(from url: URL) async -> Int? {
+        loadDescriptions()
+        while descriptionsLoading { try? await Task.sleep(nanoseconds: 100_000_000) }
+        guard descriptionsLoaded else { return nil }
+        let existing = DtcCatalog.shared.importedMap
+        let file = descriptionsFile
+        let limit = Self.maxImportBytes
+        let result = await Task.detached(priority: .userInitiated) { () -> (count: Int, all: [String: DtcDetail])? in
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= limit,
+                  let data = try? Data(contentsOf: url) else { return nil }
+            let parsed = DtcCatalog.parseImport(String(decoding: data, as: UTF8.self))
+            guard !parsed.isEmpty else { return nil }
+            let merged = DtcCatalog.mergeAll(existing, parsed)
+            try? DtcCatalog.toJson(merged).write(to: file, atomically: true, encoding: .utf8)
+            return (parsed.count, merged)
+        }.value
+        guard let result else { return nil }
+        showImported(result.all)
+        return result.count
     }
 
     func clearImportedDescriptions() {
+        descriptionsLoaded = true
         try? FileManager.default.removeItem(at: descriptionsFile)
         DtcCatalog.shared.setImported([:])
         importedCount = 0

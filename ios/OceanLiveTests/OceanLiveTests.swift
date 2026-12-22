@@ -38,7 +38,7 @@ final class ObdTests: XCTestCase {
     }
 
     func testVinMultiFrame() {
-        XCTAssertEqual(Elm.vin("014\r0:62F190564346\r1:315A4245323350\r2:47303037383438\r>"), "VCF1ZBE23PG007848")
+        XCTAssertEqual(Elm.vin("014\r0:62F190564346\r1:315A4255323050\r2:47303030313233\r>"), "VCF1ZBU20PG000123")
     }
 
     func testDtcCodeFormat() { XCTAssertEqual(Dtcs.code(0xD7, 0x8B, 0x11), "U178B11") }
@@ -77,6 +77,49 @@ final class ObdTests: XCTestCase {
         XCTAssertTrue(Uds.pending("7F1478", service: 0x14))
         XCTAssertEqual(Uds.result("7F1433", service: 0x14), .refused(nrc: 0x33))
         XCTAssertTrue(UdsResult.refused(nrc: 0x33).needsSecurity)
+    }
+
+    func testAdapterSettingAccepted() {
+        XCTAssertTrue(Elm.accepted("OK\r\r>"))
+        XCTAssertFalse(Elm.accepted("?\r\r>"))
+        XCTAssertFalse(Elm.accepted(""))
+        XCTAssertFalse(Elm.accepted(nil))
+    }
+
+    func testOnlyOneCommandGoesToTheAdapter() {
+        XCTAssertTrue(Elm.validCommand("ATSH7E2"))
+        XCTAssertTrue(Elm.validCommand("22F190"))
+        XCTAssertFalse(Elm.validCommand(""))
+        XCTAssertFalse(Elm.validCommand("2702AA\r2EF190"))
+        XCTAssertFalse(Elm.validCommand("2702\u{00E9}"))
+    }
+
+    func testLongCommandsAreSentInPieces() {
+        let data = Data((0..<50).map { UInt8($0) })
+        let pieces = Elm.chunks(data, size: 20)
+        XCTAssertEqual(pieces.map(\.count), [20, 20, 10])
+        XCTAssertEqual(pieces.reduce(Data(), +), data)
+        XCTAssertEqual(Elm.chunks(data, size: 50), [data])
+        XCTAssertEqual(Elm.chunks(Data(), size: 20), [])
+    }
+
+    func testSeedEndsAtTheDeclaredLength() {
+        XCTAssertEqual(Uds.seed("6701AABBCCDD\r\r>", sub: 1), [0xAA, 0xBB, 0xCC, 0xDD])
+        // 10 bytes in two frames, padded with 00 AA AA.
+        XCTAssertEqual(Uds.seed("00A\r0:670111223344\r1:5566778800AAAA\r\r>", sub: 1),
+                       [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88])
+        XCTAssertNil(Uds.seed("6701", sub: 1))
+        XCTAssertNil(Uds.seed("6703AABB", sub: 1))
+        XCTAssertNil(Uds.seed("7F2735", sub: 1))
+        XCTAssertNil(Uds.seed(nil, sub: 1))
+    }
+
+    func testSignedKeyMustBeSixtyFourBytesOfHex() {
+        let key = String(repeating: "0aF9", count: 32)
+        XCTAssertEqual(SeedKeySigner.validKey(key), key.uppercased())
+        XCTAssertNil(SeedKeySigner.validKey(String(key.dropLast(2))))
+        XCTAssertNil(SeedKeySigner.validKey(key + "00"))
+        XCTAssertNil(SeedKeySigner.validKey(String(key.dropLast(4)) + "0\r2E"))
     }
 }
 
@@ -137,6 +180,83 @@ final class TrackerTests: XCTestCase {
         let list = try JSONDecoder().decode([HistoryEntry].self, from: Data(json.utf8))
         XCTAssertEqual(list[0].distanceKm, 12.5)
         XCTAssertNil(list[0].socEnd)
+    }
+
+    func testRegenRightAfterConnectingIsNotACharge() {
+        let tr = Tracker()
+        // The odometer hasn't been read yet: 20 kW of regen for the first 14 seconds.
+        for i in 0..<7 { _ = tr.update(snap(Int64(i) * 2000, 80, 50, nil)) }
+        XCTAssertEqual(tr.mode, .parked)
+        XCTAssertNil(tr.currentCharge)
+    }
+
+    func testChargeCountsAPauseInTheReadings() {
+        let tr = Tracker()
+        var t: Int64 = 0
+        for _ in 0..<30 { _ = tr.update(snap(t, 50, 25, 1000)); t += 2000 }
+        let before = tr.currentCharge!.kwh
+        // A fault scan held the adapter for 6 minutes at 10 kW: 1 kWh.
+        t += 6 * 60_000 - 2000
+        _ = tr.update(snap(t, 51, 25, 1000))
+        XCTAssertEqual(tr.currentCharge!.kwh - before, 1.0, accuracy: 0.01)
+        // Longer than that isn't guessed at.
+        let after = tr.currentCharge!.kwh
+        t += Tracker.maxGapMs + 1000
+        _ = tr.update(snap(t, 55, 25, 1000))
+        XCTAssertEqual(tr.currentCharge!.kwh, after, accuracy: 0.0001)
+    }
+
+    func testDriveEndsWhenTheCarLastMoved() {
+        let tr = Tracker()
+        var t: Int64 = 0
+        var odo = 1000.0
+        for _ in 0..<150 { odo += 0.03; _ = tr.update(snap(t, 80, -50, odo)); t += 2000 }
+        let lastMove = t - 2000
+        XCTAssertEqual(tr.openEntries.map(\.kind), [.Drive])
+        var finished: [HistoryEntry] = []
+        for _ in 0..<100 { finished += tr.update(snap(t, 79, -1, odo)); t += 2000 }
+        XCTAssertEqual(finished.map(\.end), [lastMove])
+        XCTAssertTrue(tr.openEntries.isEmpty)
+    }
+
+    func testNothingCarriesOverToTheNextConnection() {
+        let tr = Tracker()
+        var t: Int64 = 0
+        var odo = 1000.0
+        for _ in 0..<60 { odo += 0.03; _ = tr.update(snap(t, 80, -50, odo)); t += 2000 }
+        let saved = tr.flush(t)
+        XCTAssertEqual(saved.count, 1)
+        XCTAssertEqual(saved[0].end, t - 2000)
+        // Driven 20 km without the app since: the car is parked now, not moving.
+        _ = tr.update(snap(t + 3_600_000, 75, -1, odo + 20))
+        XCTAssertEqual(tr.mode, .parked)
+        XCTAssertTrue(tr.openEntries.isEmpty)
+    }
+
+    func testShortSessionsAreNotSaved() {
+        var drive = HistoryEntry(kind: .Drive, start: 0, end: 59_000, kwh: 1)
+        XCTAssertFalse(Tracker.longEnough(drive))
+        drive.end = 60_000
+        XCTAssertTrue(Tracker.longEnough(drive))
+        XCTAssertFalse(drive.worthSaving)
+        drive.distanceKm = 0.3
+        XCTAssertTrue(drive.worthSaving)
+    }
+
+    func testOldSlowValuesDontCountAsNew() {
+        var s = snap(1, 80, -50, 1000)
+        s.aux12v = 12.6
+        s.aux12vSource = "BMS"
+        s.isolation = 3000
+        s.cellAvg = 3900
+        let kept = s.withoutSlowValues
+        XCTAssertNil(kept.aux12v)
+        XCTAssertNil(kept.aux12vSource)
+        XCTAssertNil(kept.isolation)
+        XCTAssertNil(kept.cellAvg)
+        XCTAssertNil(kept.odometerKm)
+        XCTAssertEqual(kept.soc, 80)
+        XCTAssertEqual(kept.packV, 400)
     }
 }
 
@@ -344,6 +464,13 @@ final class DtcCatalogTests: XCTestCase {
         XCTAssertEqual(i.source, .derived)
         XCTAssertTrue(i.hasDetails)
     }
+
+    func testBuiltInTitleLeavesOutImportedLists() {
+        let own = DtcCatalog.shared.builtInTitle("U178B87", ecu: Ecus.bcm)
+        DtcCatalog.shared.setImported(DtcCatalog.parseImport("code,description\nU178B87,TBOX lost CAN\n"))
+        XCTAssertEqual(DtcCatalog.shared.builtInTitle("U178B87", ecu: Ecus.bcm), own)
+        XCTAssertNotEqual(own, "TBOX lost CAN")
+    }
 }
 
 final class FaultHistoryTests: XCTestCase {
@@ -429,6 +556,39 @@ final class FaultHistoryTests: XCTestCase {
         XCTAssertFalse(report.contains("[new]"))
         XCTAssertTrue(report.contains("Cleared since last scan:\n  U178B11  Body control"))
         XCTAssertTrue(report.contains("Module versions:\n  HV battery (BMS): Part no. AB12"))
+    }
+
+    func testModuleSilentLastTimeIsComparedWithTheScanBefore() {
+        let first = scan(1, modules: ["BMS": "ok", "BCM": "ok"], [
+            SavedCode(ecu: "BCM", code: "U178B11", status: 0x09),
+            SavedCode(ecu: "BCM", code: "B000111", status: 0x08),
+        ])
+        let missed = scan(2, modules: ["BMS": "ok", "BCM": "no answer"], [])
+        let now = scan(3, modules: ["BMS": "ok", "BCM": "ok"], [
+            SavedCode(ecu: "BCM", code: "U178B11", status: 0x09),
+            SavedCode(ecu: "BCM", code: "B100216", status: 0x09),
+        ])
+        let changes = FaultHistory.compare(now, with: [first, missed])
+        XCTAssertEqual(changes.newIds, ["BCMB100216"])
+        XCTAssertEqual(changes.cleared.map(\.key), ["BCMB000111"])
+        XCTAssertEqual(changes.since, 1)
+        XCTAssertFalse(changes.partial)
+    }
+
+    func testIncompleteComparisonsAreMarked() {
+        let before = scan(1, modules: ["BMS": "ok", "BCM": "incomplete"], [])
+        // BCM's list was cut off last time, so its code may not be new.
+        let codes = [SavedCode(ecu: "BCM", code: "U178B11", status: 0x09)]
+        let changes = FaultHistory.compare(scan(2, modules: ["BMS": "ok", "BCM": "ok"], codes), with: [before])
+        XCTAssertTrue(changes.newIds.isEmpty)
+        XCTAssertTrue(changes.partial)
+        XCTAssertTrue(FaultHistory.compare(scan(2, modules: ["BMS": "no answer"], []), with: [before]).partial)
+        XCTAssertFalse(FaultHistory.compare(scan(2, modules: ["BMS": "ok"], []), with: [before]).partial)
+    }
+
+    func testAnsweredCountsModulesThatGaveTheirCodes() {
+        XCTAssertEqual(scan(1, modules: ["BMS": "ok", "BCM": "incomplete", "VCU": "no answer"], []).answered, 2)
+        XCTAssertEqual(scan(1, modules: ["VCU": "no answer"], []).answered, 0)
     }
 }
 
@@ -607,6 +767,19 @@ final class ChargingCostTests: XCTestCase {
         XCTAssertFalse(s.useMiles)
         XCTAssertEqual(s.alertHigh, 90)
     }
+
+    func testChargesWithoutAPriceAreCounted() {
+        var home = Settings()
+        home.homePrice = 0.15
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let start: Int64 = 1_700_000_000_000
+        let m = monthlyCharging([charge(start, 40), charge(start + 1, 30, fast: true)], home, now: now).this
+        XCTAssertEqual(m.cost!, 6.0, accuracy: 0.001)
+        XCTAssertEqual(m.unpriced, 1)
+        XCTAssertTrue(m.costIsPartial)
+        XCTAssertFalse(monthlyCharging([charge(start, 40)], home, now: now).this.costIsPartial)
+        XCTAssertFalse(monthlyCharging([charge(start, 40)], Settings(), now: now).this.costIsPartial)
+    }
 }
 
 /// Live Activity and widget values worked out from the car state.
@@ -706,6 +879,34 @@ final class GlanceTests: XCTestCase {
         XCTAssertEqual(s.toTargetText, "Reached")
         XCTAssertEqual(OceanShared.percent(80.6), "81%")
         XCTAssertEqual(OceanShared.duration(65), "1 h 5 min")
+    }
+
+    func testOldWidgetDataIsNotShownAsLive() {
+        let data = Glance.widgetData(chargingState(soc: 64, kw: 7), Settings(), [], connected: true)
+        XCTAssertEqual(data.shown(at: data.updatedAt.addingTimeInterval(19 * 60)), data)
+        let old = data.shown(at: data.updatedAt.addingTimeInterval(20 * 60))
+        XCTAssertFalse(old.charging)
+        XCTAssertFalse(old.live)
+        XCTAssertEqual(old.status, "Not updating")
+        XCTAssertEqual(old.soc, 64)
+        let offline = Glance.widgetData(chargingState(soc: 64, kw: 7), Settings(), [], connected: false)
+        XCTAssertEqual(offline.shown(at: offline.updatedAt.addingTimeInterval(86_400)), offline)
+    }
+
+    func testWidgetReloadsLessOftenInTheBackground() {
+        XCTAssertTrue(Glance.reloadsWidget(sinceLast: nil, background: true, modeChanged: false))
+        XCTAssertFalse(Glance.reloadsWidget(sinceLast: 59, background: false, modeChanged: true))
+        XCTAssertTrue(Glance.reloadsWidget(sinceLast: 60, background: false, modeChanged: false))
+        XCTAssertFalse(Glance.reloadsWidget(sinceLast: 600, background: true, modeChanged: false))
+        XCTAssertTrue(Glance.reloadsWidget(sinceLast: 60, background: true, modeChanged: true))
+        XCTAssertTrue(Glance.reloadsWidget(sinceLast: 900, background: true, modeChanged: false))
+    }
+
+    func testTimeSaysTheDayWhenItIsNotToday() {
+        let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date(timeIntervalSince1970: 1_700_000_000))!
+        let short = noon.formatted(date: .omitted, time: .shortened)
+        XCTAssertEqual(OceanShared.time(noon, now: noon.addingTimeInterval(3600)), short)
+        XCTAssertNotEqual(OceanShared.time(noon, now: noon.addingTimeInterval(86_400)), short)
     }
 }
 
@@ -1198,6 +1399,13 @@ final class TwelveVoltTests: XCTestCase {
         XCTAssertEqual(a.check(11.5, asleep: true), .veryLow, "straight past both levels warns once, as very low")
         XCTAssertEqual(a.check(12.1, asleep: true), .none)
     }
+
+    func testReadingFromAWrongClockDoesntBlockTheLog() {
+        let future = s(t0 + 48 * hour, 12.6)
+        XCTAssertTrue(V12Log.shouldKeep(s(t0, 12.6), after: future))
+        XCTAssertFalse(V12Log.shouldKeep(s(t0, 12.9), after: s(t0 + minute, 12.6)), "a small step back is no new reading")
+        XCTAssertEqual(V12Log.capped([s(t0 - hour, 12.5), future], now: t0).map(\.volts), [12.5])
+    }
 }
 
 final class BatteryReportTests: XCTestCase {
@@ -1282,11 +1490,36 @@ final class BatteryReportTests: XCTestCase {
         XCTAssertEqual(BatteryReport.auxTone(11.9), .bad)
     }
 
-    func testStampedAndFileName() {
-        let r = report().stamped(1_700_000_000_000)
+    func testFileName() {
+        let r = report()
         XCTAssertTrue(r.pdfName.hasPrefix("ocean-live-battery-report-2023-11-1"))
         XCTAssertTrue(r.pdfName.hasSuffix(".pdf"))
-        XCTAssertEqual(r.date, BatteryReport.defaultDate(1_700_000_000_000))
+    }
+
+    func testOnlyTheEndOfTheVinIsShared() {
+        let vin = "VCF1ZBU20PG000123"
+        XCTAssertEqual(BatteryReport.sharedVin(vin, full: false), "…000123")
+        XCTAssertEqual(BatteryReport.sharedVin(vin, full: true), vin)
+        XCTAssertNil(BatteryReport.sharedVin(nil, full: false))
+        let r = report(vin: vin)
+        XCTAssertEqual(r.value("Car", "VIN"), "…000123")
+        XCTAssertFalse(r.carLine.contains(vin))
+    }
+
+    func testScanWithoutAnswersIsNotAClean() {
+        let silent = SavedScan(time: 2, vin: "VIN1", modules: ["BMS": "no answer", "VCU": "no answer"], codes: [])
+        let r = report(vin: "VIN1", scans: [silent])
+        XCTAssertNil(r.value("Latest fault scan", "Active codes"))
+        XCTAssertEqual(r.value("Latest fault scan", "Modules"), "No module answered")
+        let mixed = SavedScan(time: 3, vin: "VIN1", modules: ["BMS": "ok", "VCU": "no answer"], codes: [])
+        XCTAssertEqual(report(vin: "VIN1", scans: [mixed]).value("Latest fault scan", "Modules answered"), "1 of 2")
+    }
+
+    func testSamplesLeaveOutImpossibleCharges() {
+        // The second one would mean a 300 kWh battery.
+        let history = [charge(0, from: 20, to: 80, kwh: 60), charge(10 * hour, from: 20, to: 40, kwh: 60)]
+        XCTAssertEqual(capacitySamples(history), [100])
+        XCTAssertEqual(report(history: history).value("Battery health", "Samples"), "1 charging session")
     }
 
     func testSplitColumnsKeepsOrderAndBalances() {
@@ -1418,6 +1651,21 @@ final class WatchTests: XCTestCase {
         XCTAssertNil(w.minutesToTarget)
         XCTAssertEqual(w.toTargetText, "Reached")
     }
+
+    func testLateSummaryDoesntReplaceANewerOne() {
+        let now = Date(timeIntervalSince1970: 1_700_000_100)
+        let newer = Glance.watchSummary(chargingState(soc: 51, kw: 10), settings, [], connected: true)
+        var older = Glance.watchSummary(chargingState(soc: 50, kw: 10), settings, [], connected: true)
+        older.updatedAt = newer.updatedAt.addingTimeInterval(-60)
+        XCTAssertTrue(newer.replaces(nil, now: now))
+        XCTAssertTrue(newer.replaces(older, now: now))
+        XCTAssertFalse(older.replaces(newer, now: now))
+        XCTAssertFalse(newer.replaces(newer, now: now))
+        // Unless the saved one came from a clock that was ahead.
+        var future = older
+        future.updatedAt = now.addingTimeInterval(86_400)
+        XCTAssertTrue(newer.replaces(future, now: now))
+    }
 }
 
 /// Clearing codes and restarting modules need fresh readings from this connection.
@@ -1513,13 +1761,17 @@ final class ChangeGuardTests: XCTestCase {
     }
 
     func testRestartHiddenForSafetyCriticalModules() {
-        for code in ["ESP", "IBOOSTER", "EPS", "EPS2", "ACU", "VCU", "MCU_F", "MCU_R", "GW", "BMS"] {
+        for code in ["ESP", "IBOOSTER", "EPS", "EPS2", "CIM", "ACU", "VCU", "MCU_F", "MCU_R", "GW", "BMS",
+                     "HYDRA", "FCM", "MRR", "CMRR_FL", "CMRR_FR", "CMRR_RL", "CMRR_RR", "PKC"] {
             XCTAssertFalse(Ecus.byCode(code).canRestart, code)
+            XCTAssertFalse(Ecus.byCode(code).canUnlock, code)
             XCTAssertTrue(Ecus.scanList.contains { $0.code == code }, "\(code) is in the scan list, so clearing stays possible")
         }
         XCTAssertTrue(Ecus.byCode("ICC").canRestart)
         XCTAssertTrue(Ecus.byCode("TBOX_EU").canRestart)
         XCTAssertFalse(Ecus.byCode("RAC").canRestart, "no ECUReset at all")
+        XCTAssertTrue(Ecus.byCode("ICC").canUnlock)
+        XCTAssertFalse(Ecus.byCode("NOT_A_MODULE").canUnlock)
     }
 
     func testAbrpSecretsLeftOutOfSavedJson() throws {
@@ -1792,5 +2044,38 @@ final class NovaTests: XCTestCase {
     func testNovaStringsAreTranslated() {
         guard let de = Bundle.main.path(forResource: "de", ofType: "lproj").flatMap(Bundle.init(path:)) else { return XCTFail("de missing") }
         XCTAssertEqual(de.localizedString(forKey: "Pair this phone", value: nil, table: nil), "Dieses Handy koppeln")
+    }
+
+    func testFingerprintTellsPhonesApart() throws {
+        let key = try XCTUnwrap(NovaCommands.unhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"))
+        XCTAssertEqual(NovaCommands.fingerprint(key), "21FE31")
+        XCTAssertNotEqual(NovaCommands.fingerprint(Curve25519.Signing.PrivateKey().publicKey.rawRepresentation), "21FE31")
+    }
+
+    func testReachFollowsTheCheckInSchedule() {
+        let now = Date(timeIntervalSince1970: 1_795_000_000)
+        func status(light: Bool, state: Int = 1, minutesAgo: Double?) -> NovaPhone.Status {
+            var s = NovaPhone.Status.demoLight(now: now)
+            s.isLight = light
+            s.lightState = state
+            s.lastSeen = minutesAgo.map { now.addingTimeInterval(-$0 * 60) }
+            return s
+        }
+        XCTAssertEqual(status(light: false, minutesAgo: 2).reach(now: now), .online)
+        XCTAssertEqual(status(light: false, minutesAgo: 4).reach(now: now), .offline)
+        // Awake: every 15 minutes. Parked: hours apart.
+        XCTAssertEqual(status(light: true, state: 2, minutesAgo: 20).reach(now: now), .online)
+        XCTAssertEqual(status(light: true, state: 2, minutesAgo: 40).reach(now: now), .offline)
+        XCTAssertEqual(status(light: true, minutesAgo: 5 * 60).reach(now: now), .asleep)
+        XCTAssertEqual(status(light: true, minutesAgo: 7 * 60).reach(now: now), .offline)
+        XCTAssertEqual(status(light: true, minutesAgo: nil).reach(now: now), .offline)
+    }
+
+    func testFirmwareVersion() {
+        var s = NovaPhone.Status.demoLight()
+        s.firmware = 0x0102_0003
+        XCTAssertEqual(s.firmwareText, "1.2.3")
+        s.firmware = 0
+        XCTAssertNil(s.firmwareText)
     }
 }

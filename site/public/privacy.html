@@ -59,7 +59,7 @@
     <div class="shell-panel">
       <div class="eyebrow">Privacy policy</div>
       <h1>Ocean Live privacy policy</h1>
-      <p>Last updated: 15 December 2026 (new section on Driftwood, the car-screen launcher; Nova is now called Driftwood)</p>
+      <p>Last updated: 22 December 2026 (phone app: trip planning, pairing with a Driftwood box, Security Access, and what ABRP gets)</p>
     </div>
   </div>
   <svg class="beach-waves" viewBox="0 0 1440 200" preserveAspectRatio="none" aria-hidden="true" focusable="false">
@@ -91,6 +91,9 @@
       <li><a href="#balance-and-rewards">Balance and rewards</a></li>
       <li><a href="#admin-page">Admin page</a></li>
       <li><a href="#abrp">ABRP</a></li>
+      <li><a href="#plan-trip">Planning a trip</a></li>
+      <li><a href="#box-pairing">Pairing with a Driftwood box</a></li>
+      <li><a href="#security-access">Security Access</a></li>
       <li><a href="#watches">Watches, widgets and car screens</a></li>
       <li><a href="#driftwood">Driftwood</a></li>
       <li><a href="#mailing-list">Mailing list</a></li>
@@ -110,7 +113,7 @@
         <li>From version 3.4, the app asks you to sign in once (with Google or a 6-digit email code, and on iPhone also with Sign in with Apple). The account holds your email address and a display name, and you can delete it at any time, in the app or at account.oceanlive.org. See <a href="#accounts">Accounts</a>.</li>
         <li>Your account can hold a balance of Ocean Live credit and badges, such as the US$5 and Early supporter badge for pre-registering on Google Play or pre-ordering on the App Store. See <a href="#balance-and-rewards">Balance and rewards</a>.</li>
         <li>What the app reads from your car stays on your phone, except what you choose to send below.</li>
-        <li>Data leaves your phone only when you sign in or manage your account (opening the account settings checks it with the server), when you ask a question in "Any questions?" or report an answer, when the app claims a pre-registration or pre-order reward for your account, or if you turn on live data to A Better Route Planner (ABRP) yourself.</li>
+        <li>Data leaves your phone only when you sign in or manage your account (opening the account settings checks it with the server), when you ask a question in "Any questions?" or report an answer, when the app claims a pre-registration or pre-order reward for your account, when you plan a trip, pair the phone with a Driftwood box or use Security Access, or if you turn on live data to A Better Route Planner (ABRP) yourself.</li>
         <li>The mailing list on oceanlive.org is separate from the app and only for people who sign up and confirm. It keeps your email address and language until you unsubscribe. Testers may be asked once by email whether they want to join. See <a href="#mailing-list">Mailing list</a>.</li>
         <li>The Driftwood hardware beta sign-up at hardware.oceanlive.org is separate too. It keeps what you fill in (your email address, your top five features and any details you add) so the developer can plan Driftwood and pick testers. Only the developer can read it; the page shows totals only. See <a href="#nova-beta">Driftwood hardware beta</a>.</li>
         <li>Driftwood, the launcher on the car's center screen, keeps what it reads from the car on the car. It sends data only for the features that need it (updates, maps, charger and weather lookups, the voice copilot, saved driver profiles, ABRP if you set it up, and a Drive check report if you send one). See <a href="#driftwood">Driftwood</a>.</li>
@@ -122,12 +125,12 @@
 
     <h2 id="stored">What the app reads and stores</h2>
     <p>Through your Bluetooth OBD adapter, Ocean Live reads your car's battery data (charge, voltages, current, temperatures, cell voltages, insulation resistance), the 12V battery voltage, the odometer, the VIN and stored fault codes. It keeps your drive, charge, 12V and fault scan history, your settings and any fault code description lists you import.</p>
-    <p>All of this is stored only in the app's private storage on your device. It is removed when you delete the app, and you can clear history in the app at any time. Files you choose to share (CSV exports, reports, fault reports) are shared only where you send them.</p>
+    <p>All of this is stored only in the app's private storage on your device. It is removed when you delete the app, and you can clear history in the app at any time (on iPhone, <span class="path"><span>Settings</span><i>→</i><span>Clear all car data</span></span> also deletes the saved fault scans, 12V log and parked drain). On iPhone, the keys and tokens the app keeps in the Keychain (your sign-in, the ABRP token and key, the Security Access token and the key for a paired Driftwood) can stay there after you delete the app: a new install deletes them without using them. Files you choose to share (CSV exports, reports, fault reports) are shared only where you send them. Shared reports leave out all but the last six characters of the VIN on iPhone, unless you choose to include it.</p>
 
     <h2 id="permissions">Permissions</h2>
     <ul>
       <li><strong>Bluetooth:</strong> to connect to the OBD adapter. This is how the app gets its data.</li>
-      <li><strong>Location:</strong> only if you turn on location sharing for ABRP. It is used only to include your position in the data sent to ABRP, and only while that setting is on.</li>
+      <li><strong>Location:</strong> when you plan a trip that starts from "My location" (see <a href="#plan-trip">Planning a trip</a>), and if you turn on location sharing for ABRP, to include your position in the data sent to ABRP while that setting is on.</li>
       <li><strong>Notifications:</strong> for charge alerts and 12V battery warnings, if you turn them on.</li>
       <li><strong>Background activity:</strong> to keep reading during a drive or charge, and, only if you turn on "Watch 12V while the car sleeps", to briefly check the 12V voltage while the car sleeps.</li>
     </ul>
@@ -217,7 +220,19 @@
     <p>For admins only, the server stores: their Google email address and who added them and when; for each sign-in, a hash of a random session token, kept for 12 hours; and the log of their actions. Signing in there sets one strictly necessary cookie, sent only to admin.oceanlive.org, that keeps the admin signed in. The page loads Google's sign-in button from Google. Removing an admin deletes their sessions straight away. The legal basis in the EU and UK is the developer's legitimate interest in running the service and keeping a record of who changed what.</p>
 
     <h2 id="abrp">A Better Route Planner (optional)</h2>
-    <p>If you enter your own ABRP token and API key, Ocean Live sends live telemetry (charge, power, voltage, current, battery temperature, odometer, charging state and, if you allow it, your location) to ABRP's servers (Iternio) so ABRP can plan your route. That data is handled under ABRP's own privacy policy. Remove the token and key to stop it at any time.</p>
+    <p>If you enter your own ABRP token and API key, Ocean Live sends live telemetry (charge, power, voltage, current, battery temperature, odometer, whether the car is parked, charging or fast charging, the usable battery capacity from Settings and, if you allow it, your location with altitude and speed) to ABRP's servers (Iternio) so ABRP can plan your route. That data is handled under ABRP's own privacy policy. Remove the token and key to stop it at any time.</p>
+
+    <h2 id="plan-trip">Planning a trip (only when you use it)</h2>
+    <p>When you plan a trip in the app, it sends the start, the destination, your charging stops and the battery levels you set to Ocean Live's map server at hardware.oceanlive.org, with your sign-in. If the trip starts from "My location", the start is your phone's position. A place search sends the words you type and the position of the trip's other end. The map server passes on what the outside map services need, as described under <a href="#driftwood">Driftwood</a>.</p>
+    <p>A trip you send to the car is stored on that server so the car can fetch it: its name, destination, charging stops, battery levels, distance and driving time, its state, and its start (the iPhone app leaves the start out when it is "My location"). It is stored under a hash of your account ID. Only your newest 5 trips are kept, each for at most 30 days, and you can delete them under Recent trips. Deleting your account in the iPhone app deletes them first. If you delete it any other way, delete the trips first, or they go within those 30 days.</p>
+
+    <h2 id="box-pairing">Pairing the phone with a Driftwood box (only if you do)</h2>
+    <p>A Driftwood Harbor or Buoy checks in with hardware.oceanlive.org over the mobile network. Each check-in holds the box's device ID, its firmware version, the signal strength, the 12V voltage and whether the car is on; a Harbor also sends the car's position, speed and gear. The server keeps these readings for 30 days, and the latest one, with the last known position, until it is deleted on request. Phones paired with the box can see the latest one; otherwise only the developer can.</p>
+    <p>When you pair the app with a box, the server stores the phone's public key and a name for it (on iPhone usually just "iPhone" and six characters that tell it from other phones). The key that signs your commands never leaves the phone. Each command you send (lock, unlock, climate, lights) is stored with its time and result until 30 days after it expires.</p>
+    <p>"Forget this car" deletes the phone's key and its pairing on the phone, not what the server holds. Boxes aren't linked to Ocean Live accounts, so deleting your account doesn't delete it either. To have a box's data deleted, email <a href="mailto:justice@oceanlive.org">justice@oceanlive.org</a> with the device ID shown in the app.</p>
+
+    <h2 id="security-access">Security Access (only if you use it)</h2>
+    <p>Security Access is a separate add-on in Settings with its own agreement. When you unlock a module, the app sends the car's VIN, the module, the level and the seed (a number the module makes for this) to Ocean Live's signing service at sign.oceanlive.org, with the token you were given. The service checks that the token is valid for that VIN and answers with the key for the module. It logs every request, to keep the keys from being misused. To ask what is held or to have it deleted, email <a href="mailto:justice@oceanlive.org">justice@oceanlive.org</a>.</p>
 
     <h2 id="watches">Watches, widgets and CarPlay / Android Auto</h2>
     <p>The watch apps, widgets, Live Activity, CarPlay and Android Auto only show data your phone already has. The watch receives it directly from your phone through the platform's own phone-to-watch connection.</p>
@@ -292,6 +307,7 @@
     <h2 id="changes">Changes</h2>
     <p>If this policy changes, the new version will be posted here with a new date.</p>
     <ul>
+      <li>22 December 2026: added what the phone app sends when you plan a trip, pair it with a Driftwood box or use Security Access, completed the list of what ABRP gets, and explained what stays in the iPhone's Keychain.</li>
       <li>15 December 2026: added the section on Driftwood, the car-screen launcher (update checks, maps, chargers and weather, the voice copilot, driver profiles, ABRP and Drive check reports), and added Driftwood driver profiles to what deleting your account deletes. Nova is now called Driftwood.</li>
     </ul>
 

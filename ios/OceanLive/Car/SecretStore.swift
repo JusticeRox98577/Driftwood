@@ -12,6 +12,29 @@ enum SecretStore {
     static let sessionAccount = "oceanLiveSession"
     /// The Security Access signing-service account token (see SecurityAccess / SecurityAccessView).
     static let securityTokenAccount = "securityToken"
+    /// The key this phone signs Driftwood commands with (see NovaPhone).
+    static let novaKeyAccount = "novaPhoneKey"
+
+    private static let installKey = "secrets_install"
+
+    /// iOS keeps Keychain items when the app is deleted. The first launch of an install removes the ones left from
+    /// before, so nothing is shared or unlocked with them unasked; `existing` (settings from an older version are
+    /// here) means this is an update, and they stay. Accounts does the same for its session.
+    /// Returns false while the Keychain can't be changed yet: nothing in it may be used until this has worked.
+    static func clearLeftovers(existing: Bool, defaults: UserDefaults = .standard) -> Bool {
+        let state = defaults.string(forKey: installKey)
+        if state == "done" { return true }
+        if state == nil, existing {
+            defaults.set("done", forKey: installKey)
+            return true
+        }
+        // Noted first, so settings saved before this works don't make the next launch look like an update.
+        defaults.set("clear", forKey: installKey)
+        let cleared = [tokenAccount, keyAccount, securityTokenAccount, novaKeyAccount].map { set("", for: $0) }
+        guard cleared.allSatisfy({ $0 }) else { return false }
+        defaults.set("done", forKey: installKey)
+        return true
+    }
 
     /// The saved value, "" when there is none, or nil when the Keychain can't be read right now
     /// (for example before the first unlock).
