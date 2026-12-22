@@ -72,10 +72,15 @@ fault scan history, your settings and any fault code description lists you impor
 All of this is stored only in the app's private storage on your device. It is removed when
 you delete the app. You can clear history in the app at any time: on Android, **Clear history** on the
 Trips tab deletes the saved drives, charges, 12V readings, parked battery history and fault scans; on
-iPhone it deletes the saved drives and charges. Files you choose to
+iPhone it deletes the saved drives and charges, and **Clear all car data** in Settings also the fault
+scans, the 12V log and the parked drain. On iPhone, the keys and tokens the app keeps in the Keychain
+(your sign-in, the ABRP token and key, the Security Access token and the key for a paired Driftwood
+box) can stay there after you delete the app: a new install deletes them without using them.
+
+Files you choose to
 share (CSV exports, reports, fault reports) are shared only where you send them. A battery or fault
-report can include your car's VIN; the Android app asks first, and shows only its last 4 characters if
-you leave it out.
+report can include your car's VIN. The Android app asks first, and shows only its last 4 characters if
+you leave it out; on iPhone only the last 6 are in it, unless you choose to include it.
 What leaves the phone, and when, is in [the short version](#the-short-version) above: for example a
 trip you plan (see [Plan a trip](#plan-a-trip-only-if-you-use-it)) or, on the optional Security
 Access page, the VIN (see [Security Access](#security-access-only-if-you-are-given-access)).
@@ -406,8 +411,9 @@ legitimate interest in running the service and keeping a record of who changed w
 ## A Better Route Planner (optional)
 
 If you enter your own ABRP token and API key, Ocean Live sends live telemetry (charge,
-power, voltage, current, battery temperature, odometer, charging state and, if you allow it,
-your location) to ABRP's servers (Iternio) so ABRP can plan your route. That data is handled
+power, voltage, current, battery temperature, odometer, whether the car is parked, charging or fast
+charging, the usable battery capacity from Settings and, if you allow it, your location with altitude
+and speed) to ABRP's servers (Iternio) so ABRP can plan your route. That data is handled
 under ABRP's own privacy policy. Remove the token and key to stop it at any time.
 
 ## Plan a trip (only if you use it)
@@ -429,7 +435,7 @@ with the position rounded to about 1 km and the name of the town or region.
 and exact positions), the charge you start with and want to keep, the distance and time, and
 whether a car has picked it up, started it or finished it. If you start from "My location", that
 position is used to work out the route. The Android app also sends it as the trip's start, so it is
-stored with the trip; the web page leaves it out. A trip is stored under a one-way hash of
+stored with the trip; the iPhone app and the web page leave it out. A trip is stored under a one-way hash of
 your account ID, in a Cloudflare D1 database that only the developer can read. Only your 5 newest
 trips are kept, and none longer than 30 days.
 
@@ -475,16 +481,17 @@ They report to hardware.oceanlive.org by themselves, also when the app is closed
   and every 15 minutes parked. Together these show where the car has been.
 * **Buoy check-ins:** 12V battery readings, whether the car is awake, signal strength, data used and
   firmware version. It has no GPS, so no position.
-* **Pairing a phone:** the phone's public key and its name (make and model), so the car screen can
-  show who is asking. The private key never leaves the phone.
+* **Pairing a phone:** the phone's public key and its name (on Android its make and model, on iPhone
+  usually just "iPhone"), so the car screen can show who is asking. The private key never leaves the phone.
 * **Remote commands:** what you sent (lock, unlock, climate or lights), when, and what the car
   answered.
 
-How long: the history of check-ins (positions, speed, voltage) and the commands are deleted after 30
-days, and pairing codes about a day after they expire. A Harbor's last position is deleted when the
+How long: the history of check-ins (positions, speed, voltage) and the commands with their results are
+deleted after 30 days, and pairing codes about a day after they expire. A Harbor's last position is deleted when the
 box hasn't checked in for 30 days. The box's other last readings are kept while you have it. A
 paired phone's key and name are kept until you choose "Forget this car" in the Android app, unpair all
-phones in the car, another phone takes its place, or you ask for them to be deleted.
+phones in the car, another phone takes its place, or you ask for them to be deleted. "Forget this car"
+in the iPhone app deletes the key on the phone, not the phone's entry on the server.
 
 Who can see it: the phones paired with the box, in the app, and the developer. **Cloudflare** runs
 the server and its database. It is never sold or shared.
@@ -924,8 +931,9 @@ If this policy changes, the new version will be posted here with a new date.
   Harbor's last position after 30 days without a check-in, cancelled reservations that were never
     paid after 90 days and unpaid parts orders after 30 days. Deleting your account deletes your trips
   too. On Android, Clear history also deletes the 12V readings, parked battery history and fault scans,
-  "Forget this car" also deletes the phone from the server, and the app asks before a report shows your
-  VIN.
+    "Forget this car" also deletes the phone from the server, and the app asks before a report shows your
+  VIN. Completed the list of what ABRP gets from the phone app, and explained what stays in the
+  iPhone's Keychain.
   Place searches are noted under a hash instead of the account ID. Added "Sign out everywhere", new
   limits against code guessing, and which Google addresses open an existing account.
 * 15 December 2026: added the section on Driftwood, the car-screen launcher (update checks, maps,

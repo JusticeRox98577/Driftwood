@@ -61,6 +61,7 @@ class NovaTest {
         // made while the phone's clock was a year ahead: using it would shut the car's other phones out for a year
         assertEquals(a, NovaCommands.counter(1_795_000_000L, a + 4L * 365 * 86_400))
         assertEquals(a + 1001, NovaCommands.counter(1_795_000_000L, a + 1000)) // a little ahead is fine
+        assertEquals(a, NovaCommands.counter(1_795_000_000L, a + 1001)) // the car refuses one further ahead than 1000
     }
 
     @Test fun unpairIsSignedByThisPhone() {
