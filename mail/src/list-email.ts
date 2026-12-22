@@ -56,7 +56,8 @@ interface ConfirmStrings {
   intro: string;
   button: string;
   orLink: string;
-  expiry: string;
+  /** Until when the link works: a date in the language, and a UTC time ("14:05"). */
+  expiry: (date: string, time: string) => string;
   ignore: string;
   footer: string;
 }
@@ -70,7 +71,7 @@ const CONFIRM: Record<ListLang, ConfirmStrings> = {
       "Someone asked to get Ocean Live news at this address: an email when there's a new release or an important fix. A few emails a year, no ads.",
     button: "Confirm my subscription",
     orLink: "Or open this link:",
-    expiry: "The link works for 7 days.",
+    expiry: (date, time) => `The link works until ${date}, ${time} UTC.`,
     ignore: "If you didn't ask for this, ignore this email and you won't hear from us.",
     footer: "Ocean Live · independent app for the Fisker Ocean · oceanlive.org",
   },
@@ -82,7 +83,7 @@ const CONFIRM: Record<ListLang, ConfirmStrings> = {
       "Jemand hat Ocean-Live-News für diese Adresse angefordert: eine E-Mail, wenn es eine neue Version oder eine wichtige Fehlerbehebung gibt. Ein paar E-Mails im Jahr, keine Werbung.",
     button: "Anmeldung bestätigen",
     orLink: "Oder öffne diesen Link:",
-    expiry: "Der Link gilt 7 Tage.",
+    expiry: (date, time) => `Der Link gilt bis zum ${date}, ${time} Uhr UTC.`,
     ignore: "Wenn du das nicht angefordert hast, ignoriere diese E-Mail. Dann hörst du nichts mehr von uns.",
     footer: "Ocean Live · unabhängige App für den Fisker Ocean · oceanlive.org",
   },
@@ -94,7 +95,7 @@ const CONFIRM: Record<ListLang, ConfirmStrings> = {
       "Quelqu'un a demandé à recevoir les nouvelles d'Ocean Live à cette adresse : un e-mail à chaque nouvelle version ou correction importante. Quelques e-mails par an, sans publicité.",
     button: "Confirmer mon inscription",
     orLink: "Ou ouvrez ce lien :",
-    expiry: "Le lien est valable 7 jours.",
+    expiry: (date, time) => `Le lien est valable jusqu'au ${date}, ${time} UTC.`,
     ignore: "Si vous n'avez rien demandé, ignorez cet e-mail : vous n'aurez plus de nouvelles de nous.",
     footer: "Ocean Live · application indépendante pour le Fisker Ocean · oceanlive.org",
   },
@@ -106,7 +107,7 @@ const CONFIRM: Record<ListLang, ConfirmStrings> = {
       "Alguien pidió recibir las novedades de Ocean Live en esta dirección: un correo cuando haya una nueva versión o una corrección importante. Pocos correos al año, sin publicidad.",
     button: "Confirmar mi suscripción",
     orLink: "O abre este enlace:",
-    expiry: "El enlace sirve durante 7 días.",
+    expiry: (date, time) => `El enlace sirve hasta el ${date}, ${time} UTC.`,
     ignore: "Si no lo pediste, ignora este correo y no volverás a saber de nosotros.",
     footer: "Ocean Live · app independiente para el Fisker Ocean · oceanlive.org",
   },
@@ -118,16 +119,18 @@ const CONFIRM: Record<ListLang, ConfirmStrings> = {
       "Iemand heeft Ocean Live-nieuws aangevraagd voor dit adres: een e-mail bij een nieuwe versie of een belangrijke oplossing. Een paar e-mails per jaar, geen reclame.",
     button: "Aanmelding bevestigen",
     orLink: "Of open deze link:",
-    expiry: "De link werkt 7 dagen.",
+    expiry: (date, time) => `De link werkt tot ${date}, ${time} uur UTC.`,
     ignore: "Heb je dit niet aangevraagd? Negeer deze e-mail, dan hoor je niets meer van ons.",
     footer: "Ocean Live · onafhankelijke app voor de Fisker Ocean · oceanlive.org",
   },
 };
 
-/** The double opt-in email. `link` carries the token in its #fragment. */
-export function confirmEmail(lang: ListLang, link: string, site: string): Email {
+/** The double opt-in email. `link` carries the token in its #fragment and works until `expires` (ms). */
+export function confirmEmail(lang: ListLang, link: string, site: string, expires: number): Email {
   const t = CONFIRM[lang] ?? CONFIRM.en;
-  const text = [t.heading, "", t.intro, "", `${t.button}:`, link, "", t.expiry, "", t.ignore, "", "--", t.footer.replace("oceanlive.org", site), ""].join(
+  const date = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : lang, { dateStyle: "long", timeZone: "UTC" }).format(expires);
+  const expiry = t.expiry(date, new Date(expires).toISOString().slice(11, 16));
+  const text = [t.heading, "", t.intro, "", `${t.button}:`, link, "", expiry, "", t.ignore, "", "--", t.footer.replace("oceanlive.org", site), ""].join(
     "\n",
   );
   const body =
@@ -136,7 +139,7 @@ export function confirmEmail(lang: ListLang, link: string, site: string): Email 
     button(t.button, link) +
     `<p style="margin:22px 0 4px;font-family:${BODY};font-size:15px;line-height:23px;color:${C.muted}">${esc(t.orLink)}</p>` +
     `<p style="margin:0 0 18px;font-family:${BODY};font-size:15px;line-height:23px;word-break:break-all"><a href="${esc(link)}" style="color:${C.cyan}">${esc(link)}</a></p>` +
-    `<p style="margin:0 0 18px;font-family:${BODY};font-size:16px;line-height:25px;color:${C.muted}">${esc(t.expiry)}</p>` +
+    `<p style="margin:0 0 18px;font-family:${BODY};font-size:16px;line-height:25px;color:${C.muted}">${esc(expiry)}</p>` +
     note(t.ignore);
   const footer = footerLine(t.footer, site);
   return { subject: t.subject, text, html: frame(lang, t.subject, t.label, body, [footer]) };

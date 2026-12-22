@@ -9,6 +9,7 @@ const WEB = "https://account.oceanlive.org";
 const CLIENT_ID = "test-web-client.apps.googleusercontent.com";
 const OWNER = "owner-knowledge@example.com";
 const db = () => env.LOG_DB!;
+const counter = async (key: string) => (await db().prepare("SELECT n FROM copilot_counters WHERE key = ?").bind(key).first<{ n: number }>())?.n ?? 0;
 
 let n = 0;
 const uniq = () => `${Date.now().toString(36)}${++n}`;
@@ -41,7 +42,7 @@ const b64url = (bytes: Uint8Array | string) => {
 async function idToken(email: string) {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", kid: "k", typ: "JWT" }));
-  const body = b64url(JSON.stringify({ iss: "https://accounts.google.com", aud: CLIENT_ID, sub: `g-${email}`, email, email_verified: true, iat: now, exp: now + 3600 }));
+  const body = b64url(JSON.stringify({ iss: "https://accounts.google.com", aud: CLIENT_ID, sub: `g-${email}`, email, email_verified: true, hd: email.split("@")[1], iat: now, exp: now + 3600 }));
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", keys.privateKey, new TextEncoder().encode(`${header}.${body}`));
   return `${header}.${body}.${b64url(new Uint8Array(sig))}`;
 }
@@ -257,13 +258,13 @@ describe("the suggest_knowledge tool", () => {
     expect(res.status).toBe(422);
     expect(c.requests).toHaveLength(2);
     expect(await count("knowledge_suggestions WHERE device = ?", dev)).toBe(0);
-    expect(await env.ASK_KV.get(`suggest:d:${dev}:${new Date().toISOString().slice(0, 10)}`)).toBeNull();
+    expect(await counter(`g:d:${dev}:${new Date().toISOString().slice(0, 10)}`)).toBe(0);
   });
 
   it("stores nothing when a later round fails, but still counts finished rounds toward the monthly cap", async () => {
     const dev = device();
-    const spendKey = `spend:${new Date().toISOString().slice(0, 7)}`;
-    const before = parseInt((await env.ASK_KV.get(spendKey)) ?? "0", 10);
+    const spendKey = `k:m:${new Date().toISOString().slice(0, 7)}`;
+    const before = await counter(spendKey);
     let calls = 0;
     const first = toolUse({ kind: "app_feedback", summary: "Fails later", details: "" });
     const fetchFn = (async () => {
@@ -279,8 +280,7 @@ describe("the suggest_knowledge tool", () => {
     expect(res.status).toBe(502);
     expect(await count("feedback WHERE device = ?", dev)).toBe(0);
     // Round 1 alone: 1000 in + 1000 out = 24,000 micros.
-    const after = parseInt((await env.ASK_KV.get(spendKey)) ?? "0", 10);
-    expect(after - before).toBeGreaterThanOrEqual(24_000);
+    expect((await counter(spendKey)) - before).toBe(24_000);
   });
 
   it("answers at most two tool rounds per question", async () => {

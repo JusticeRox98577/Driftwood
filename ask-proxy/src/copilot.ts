@@ -42,7 +42,8 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { bearer, clientNetwork, sessionAccount, type Account } from "./auth";
-import { cost, echoBlocks, intVar, MODEL, numVar, type Env } from "./index";
+import { COUNTER_SQL } from "./counters";
+import { cost, echoBlocks, intVar, isTimeout, MODEL, numVar, type Env } from "./index";
 
 export interface CopilotEnv {
   /** "true" turns POST /copilot on. Default off (404). */
@@ -81,6 +82,8 @@ const DEFAULT_DAILY_ROUNDS = 150;
  * The tools reply carries `msLeft` and `toolRoundsLeft` so Nova can size its tool budgets to what is left.
  */
 export const COPILOT_TOOLS_MS = 35_000;
+/** Longest a round may wait for Claude, so the car gets an answer (and the round is settled) before it gives up. */
+export const COPILOT_CALL_MS = 27_000;
 /** Output cap per call: adaptive thinking counts against it, plus the JSON answer. The call streams. */
 export const COPILOT_MAX_TOKENS = 8192;
 /** Server-side caps on the answer (the prompt asks for less; a voice answer must stay short). */
@@ -528,9 +531,6 @@ function json(data: unknown, status = 200): Response {
 
 // ── Counters (D1) ────────────────────────────────────────────────
 
-const COUNTER_SQL =
-  "INSERT INTO copilot_counters (key, n, expires) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET n = n + excluded.n RETURNING n";
-
 const counter = (db: D1Database, key: string, add: number, expires: string) => db.prepare(COUNTER_SQL).bind(key, add, expires);
 
 /** Adds to counters, best effort (settling a reservation never fails the answer). */
@@ -622,30 +622,39 @@ export async function handleCopilot(request: Request, env: Env, ctx: ExecutionCo
 
   // Limits: atomic D1 counters; the cost counters take a reservation now and are settled after the call.
   const day = new Date(now).toISOString().slice(0, 10);
-  const dayEnds = new Date(Date.parse(`${day}T00:00:00Z`) + 2 * 86_400_000).toISOString();
+  const dayEnds = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString();
   const monthEnds = new Date(Date.parse(`${day}T00:00:00Z`) + 40 * 86_400_000).toISOString();
   const centsKey = `m:a:${account.id}:${day}`;
   const monthKey = `m:month:${day.slice(0, 7)}`;
   const ipKey = `q:ip:${(await sha256Hex(`${env.IP_SALT ?? ""}|${clientNetwork(request)}`)).slice(0, 24)}:${day}`;
-  const counted = await db.batch<{ n: number }>([
-    counter(db, `r:a:${account.id}:${day}`, 1, dayEnds),
-    counter(db, centsKey, RESERVE_MICROS, dayEnds),
-    counter(db, monthKey, RESERVE_MICROS, monthEnds),
-    ...(newQuestion ? [counter(db, `q:a:${account.id}:${day}`, 1, dayEnds), counter(db, ipKey, 1, dayEnds)] : []),
-  ]);
+  const reserved: [string, number, string][] = [
+    [`r:a:${account.id}:${day}`, 1, dayEnds],
+    [centsKey, RESERVE_MICROS, dayEnds],
+    [monthKey, RESERVE_MICROS, monthEnds],
+    ...(newQuestion ? ([[`q:a:${account.id}:${day}`, 1, dayEnds], [ipKey, 1, dayEnds]] as [string, number, string][]) : []),
+  ];
+  let counted: D1Result<{ n: number }>[];
+  try {
+    counted = await db.batch<{ n: number }>(reserved.map(([key, n, ends]) => counter(db, key, n, ends)));
+  } catch {
+    // The car can send the same state again.
+    await release();
+    return json({ error: "unavailable", reason: "counters" }, 503);
+  }
   const value = (i: number) => counted[i]?.results?.[0]?.n ?? 0;
   const rounds = value(0);
   const accountMicros = value(1) - RESERVE_MICROS;
   const monthMicros = value(2) - RESERVE_MICROS;
-  const unreserve = () =>
-    settle(db, [
-      [centsKey, -RESERVE_MICROS, dayEnds],
-      [monthKey, -RESERVE_MICROS, monthEnds],
-    ]);
   const dailyMicros = intVar(env.COPILOT_DAILY_CENTS, 50) * 10_000;
   const questionMicros = Math.max(1, intVar(env.COPILOT_QUESTION_MAX_CENTS, 15)) * 10_000;
+  // A refused round counts nowhere (so an account over its limit doesn't use up its network's questions), and its state
+  // stays good: the car can go on with it once the limit allows.
   const refuse = async (res: Response) => {
-    await unreserve();
+    await settle(
+      db,
+      reserved.map(([key, n, ends]) => [key, -n, ends]),
+    );
+    await release();
     return res;
   };
   if (monthMicros >= Math.round(numVar(env.COPILOT_MONTHLY_CAP_USD, 5) * 1_000_000)) return refuse(json({ error: "budget" }, 503));
@@ -669,26 +678,31 @@ export async function handleCopilot(request: Request, env: Env, ctx: ExecutionCo
 
   const work = (async (): Promise<Response> => {
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1, ...(env.ANTHROPIC_FETCH ? { fetch: env.ANTHROPIC_FETCH } : {}) });
+    // One deadline for the round, the second try below included.
+    const signal = AbortSignal.timeout(COPILOT_CALL_MS);
     const ask = (noTools: boolean) =>
       client.beta.messages
-        .stream({
-          model: MODEL,
-          // Adaptive thinking counts against it, plus the JSON answer; the call streams, so there's room.
-          max_tokens: COPILOT_MAX_TOKENS,
-          thinking: { type: "adaptive" },
-          // Low effort for voice latency (Claude Opus 5.5 defaults to medium).
-          output_config: { effort: "low", format: ANSWER_FORMAT },
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
-          // On the last block, so rounds 2..n read rounds 1..n-1 from the cache. Tools + system are fixed bytes and stay
-          // cached; switching tool_choice to none on a last call does invalidate the cached messages for that one call.
-          cache_control: { type: "ephemeral" },
-          system: COPILOT_SYSTEM,
-          tools: COPILOT_TOOLS,
-          // No forced tool use (400 on this model): auto by default, none on the last call.
-          ...(noTools ? { tool_choice: { type: "none" as const } } : {}),
-          messages,
-        })
+        .stream(
+          {
+            model: MODEL,
+            // Adaptive thinking counts against it, plus the JSON answer; the call streams, so there's room.
+            max_tokens: COPILOT_MAX_TOKENS,
+            thinking: { type: "adaptive" },
+            // Low effort for voice latency (Claude Opus 5.5 defaults to medium).
+            output_config: { effort: "low", format: ANSWER_FORMAT },
+            betas: ["server-side-fallback-2026-07-01"],
+            fallbacks: "default",
+            // On the last block, so rounds 2..n read rounds 1..n-1 from the cache. Tools + system are fixed bytes and stay
+            // cached; switching tool_choice to none on a last call does invalidate the cached messages for that one call.
+            cache_control: { type: "ephemeral" },
+            system: COPILOT_SYSTEM,
+            tools: COPILOT_TOOLS,
+            // No forced tool use (400 on this model): auto by default, none on the last call.
+            ...(noTools ? { tool_choice: { type: "none" as const } } : {}),
+            messages,
+          },
+          { signal },
+        )
         .finalMessage();
 
     let micros = 0;
@@ -704,17 +718,21 @@ export async function handleCopilot(request: Request, env: Env, ctx: ExecutionCo
         micros += cost(msg.usage);
       }
     } catch (e) {
+      // Given up while Claude was answering: Anthropic may still bill that, so the reservation stays counted.
+      const timedOut = isTimeout(e) || signal.aborted;
+      const settled = timedOut ? micros : micros - RESERVE_MICROS;
       ctx.waitUntil(
         Promise.all([
           settle(db, [
-            [centsKey, micros - RESERVE_MICROS, dayEnds],
-            [monthKey, micros - RESERVE_MICROS, monthEnds],
+            [centsKey, settled, dayEnds],
+            [monthKey, settled, monthEnds],
           ]),
           // The car may retry this round with the same state.
           release(),
-          logRound(env, request, body, account, { conv, round, tools: [], answer: null, stop: "error", micros }),
+          logRound(env, request, body, account, { conv, round, tools: [], answer: null, stop: timedOut ? "timeout" : "error", micros }),
         ]),
       );
+      if (timedOut) return json({ error: "upstream", reason: "timeout" }, 502);
       if (e instanceof Anthropic.RateLimitError) return json({ error: "busy" }, 503);
       if (e instanceof Anthropic.APIError) return json({ error: "upstream", status: e.status ?? 0 }, 502);
       return json({ error: "upstream" }, 502);
@@ -806,14 +824,15 @@ interface RoundLog {
   micros: number;
 }
 
-/** One row per round in copilot_log. Best effort: never fails the request. */
+/** One row per round in copilot_log, none for an account that was deleted meanwhile. Best effort: never fails the request. */
 async function logRound(env: Env, request: Request, body: CopilotBody, account: Account, r: RoundLog): Promise<void> {
   if (!env.LOG_DB) return;
   const last = body.turns[body.turns.length - 1];
   const followUp = last && last.content[0].type === "text" ? String(last.content[0].text).trim() : null;
   try {
     await env.LOG_DB.prepare(
-      "INSERT INTO copilot_log (ts, conv_id, round, device, account_id, lang, nova_version, question, follow_up, tools, answer_chars, stop_reason, cost_micros, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO copilot_log (ts, conv_id, round, device, account_id, lang, nova_version, question, follow_up, tools, answer_chars, stop_reason, cost_micros, model) " +
+        "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)",
     )
       .bind(
         new Date().toISOString(),
@@ -830,6 +849,7 @@ async function logRound(env: Env, request: Request, body: CopilotBody, account: 
         r.stop,
         r.micros,
         MODEL,
+        account.id,
       )
       .run();
   } catch {

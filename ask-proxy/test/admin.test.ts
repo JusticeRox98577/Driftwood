@@ -46,7 +46,7 @@ async function idToken(email: string, claims: Record<string, unknown> = {}) {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", kid: KID, typ: "JWT" }));
   const body = b64url(
-    JSON.stringify({ iss: "https://accounts.google.com", aud: CLIENT_ID, sub: `g-${email}`, email, email_verified: true, iat: now, exp: now + 3600, ...claims }),
+    JSON.stringify({ iss: "https://accounts.google.com", aud: CLIENT_ID, sub: `g-${email}`, email, email_verified: true, hd: email.split("@")[1], iat: now, exp: now + 3600, ...claims }),
   );
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", keys.privateKey, new TextEncoder().encode(`${header}.${body}`));
   return `${header}.${body}.${b64url(new Uint8Array(sig))}`;
@@ -300,6 +300,35 @@ describe("admin accounts and balances", () => {
     for (const r of ledger.results) expect(r.ref).toMatch(/^admin:[0-9a-f-]{36}$/);
     const log = await db().prepare("SELECT email, action FROM admin_log WHERE account_id = ? ORDER BY id").bind(a.id).all<{ email: string; action: string }>();
     expect(log.results).toEqual([{ email: owner, action: "balance" }, { email: owner, action: "balance" }]);
+  });
+
+  it("makes a change once when the page sends it again with the same request ID", async () => {
+    const { s, cookie } = await ownerSession();
+    const a = await appAccount();
+    const change = { accountId: a.id, deltaCents: 500, note: "goodwill credit", requestId: crypto.randomUUID() };
+    const all = await Promise.all([1, 2, 3].map(() => write(s, "/admin/balance", cookie, change)));
+    expect(all.map((r) => r.status)).toEqual([200, 200, 200]);
+    const again = await write(s, "/admin/balance", cookie, change);
+    expect(await again.json()).toEqual({ ok: true, balanceCents: 500 });
+    expect((await db().prepare("SELECT COUNT(*) AS n FROM ledger WHERE account_id = ?").bind(a.id).first("n"))).toBe(1);
+    expect((await db().prepare("SELECT COUNT(*) AS n FROM admin_log WHERE account_id = ?").bind(a.id).first("n"))).toBe(1);
+    // The ID belongs to that change only.
+    expect((await write(s, "/admin/balance", cookie, { ...change, deltaCents: 100 })).status).toBe(409);
+    expect((await write(s, "/admin/balance", cookie, { ...change, requestId: "x" })).status).toBe(400);
+  });
+
+  it("says the server had trouble, not that the request was wrong, when the database fails", async () => {
+    const { s, cookie } = await ownerSession();
+    const a = await appAccount({ cents: 100 });
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await db().prepare("ALTER TABLE ledger RENAME TO ledger_away").run();
+    try {
+      const res = await write(s, "/admin/balance", cookie, { accountId: a.id, deltaCents: 500, note: "goodwill credit" });
+      expect(res.status).toBe(503);
+    } finally {
+      await db().prepare("ALTER TABLE ledger_away RENAME TO ledger").run();
+      quiet.mockRestore();
+    }
   });
 
   it("never takes the balance below 0", async () => {

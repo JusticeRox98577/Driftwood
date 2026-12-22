@@ -13,8 +13,10 @@
  */
 
 import { badgesOf, balanceOf } from "./balance";
+import { countAll, countWithin, periods, settleCounters, type Add } from "./counters";
 import { emailLang, signInEmail } from "./email";
-import { deleteAccountKnowledge } from "./knowledge";
+import { cut, failure, readObject } from "./http";
+import { deleteAccountKnowledge, linkDeviceKnowledge, linkQuestionKnowledge } from "./knowledge";
 import { deleteAccountRoadmap } from "./roadmap";
 
 export interface AuthEnv {
@@ -32,6 +34,8 @@ export interface AuthEnv {
   EMAIL_FROM?: string;
   /** Tests only: replaces fetch() for calls to Resend. */
   RESEND_FETCH?: typeof fetch;
+  /** Sign-in codes emailed per UTC day, over everyone (their share of Resend's daily quota). Default 60. */
+  SIGNIN_EMAILS_DAILY?: string;
   /**
    * Store review sign-in. With both set, a code requested for exactly REVIEW_EMAIL isn't emailed: the
    * pending code is REVIEW_CODE (a secret, 6 digits), so app reviewers can sign in. Either unset: that
@@ -61,10 +65,31 @@ export const NO_CREATE_HEADER = "X-Ocean-No-Create";
 const CODE_MINUTES = 10;
 const CODE_ATTEMPTS = 5;
 /**
+ * Tries at one code, over everyone, that don't come from the device that asked for it (see emailVerify). More than
+ * CODE_ATTEMPTS, so a stranger can't use up an owner's code; few enough that guessing one of a million codes is hopeless.
+ */
+export const CODE_STRANGER_ATTEMPTS = 50;
+/**
  * Wrong guesses at the review address in a day (UTC), over all its code requests, before REVIEW_CODE stops
  * working for the rest of that day. A day, not months: the address is public, so anyone can trip the lock.
+ * One network can only make REVIEW_NETWORK_FAILS of them.
  */
 export const REVIEW_FAILS = 20;
+export const REVIEW_NETWORK_FAILS = 5;
+/**
+ * Codes asked for per address and hour, per network and hour, and per network and day (an IPv6 /48 counts as one, too).
+ * A day's worth is less than SIGNIN_EMAILS_DAILY, so one network can't use up everyone's.
+ */
+const CODES_PER_ADDRESS = 5;
+const CODES_PER_NETWORK_HOUR = 20;
+const CODES_PER_NETWORK_DAY = 40;
+const CODES_PER_SITE_DAY = 40;
+const DEFAULT_EMAILS_DAILY = 60;
+/** Wrong codes, and Apple or Google sign-ins, per network and hour. */
+const WRONG_CODES_PER_NETWORK = 30;
+const TOKENS_PER_NETWORK = 60;
+/** How long Resend, Apple and Google get to answer. */
+const PROVIDER_TIMEOUT_MS = 10_000;
 const MAX_NAME = 60;
 
 /** The web account page. Its session cookie is only read on this host. */
@@ -99,7 +124,7 @@ export async function handleAuth(request: Request, env: AuthEnv, path: string, w
       const keep = (res: Response) => (web && token ? setCookie(res, token) : res);
       if (method === "GET") return keep(json(await accountInfo(db, account)));
       if (method === "PATCH") {
-        const body = (await request.json()) as { name?: unknown };
+        const body = await readObject(request);
         const name = cleanName(body.name);
         await db.prepare("UPDATE accounts SET name = ? WHERE id = ?").bind(name, account.id).run();
         return keep(json(await accountInfo(db, { ...account, name })));
@@ -111,7 +136,14 @@ export async function handleAuth(request: Request, env: AuthEnv, path: string, w
       return json({ error: "method" }, 405);
     }
     if (method !== "POST") return json({ error: "method" }, 405);
-    const body = (await request.json()) as Record<string, unknown>;
+    // Ends every session of the account, this one included: a lost phone or a shared computer is signed out too.
+    if (path === "/auth/signout-all") {
+      const account = await sessionAccount(request, env, token);
+      if (!account) return web && token ? clearCookie(json({ error: "signin_required" }, 401)) : json({ error: "signin_required" }, 401);
+      await db.prepare("DELETE FROM sessions WHERE account_id = ?").bind(account.id).run();
+      return web ? clearCookie(json({ ok: true })) : json({ ok: true });
+    }
+    const body = await readObject(request);
     // The web page has no install whose questions could be linked.
     const device = !web && typeof body.device === "string" && /^[A-Za-z0-9-]{8,64}$/.test(body.device) ? body.device : null;
     // App sign-ins return the token; web sign-ins put it in the cookie and return only the account.
@@ -130,6 +162,7 @@ export async function handleAuth(request: Request, env: AuthEnv, path: string, w
         if (web) return json({ error: "method_unavailable" }, 503);
         const aud = list(env.APPLE_AUDIENCES);
         if (aud.length === 0) return json({ error: "method_unavailable" }, 503);
+        if (!(await countToken(request, env))) return json({ error: "rate_limited" }, 429);
         const claims = await verifyJwt(String(body.identityToken ?? ""), APPLE_KEYS, ["https://appleid.apple.com"], aud, env.JWKS_FETCH);
         if (!claims || !(await nonceMatches(claims, body.nonce))) return json({ error: "invalid_token" }, 401);
         const verified = claims.email_verified === true || claims.email_verified === "true";
@@ -139,15 +172,22 @@ export async function handleAuth(request: Request, env: AuthEnv, path: string, w
         // The web page signs in with the web client ID only.
         const aud = web ? list(env.GOOGLE_WEB_CLIENT_ID) : googleAudiences(env);
         if (aud.length === 0) return json({ error: "method_unavailable" }, 503);
+        if (!(await countToken(request, env))) return json({ error: "rate_limited" }, 429);
         const claims = await verifyJwt(String(body.idToken ?? ""), GOOGLE_KEYS, GOOGLE_ISSUERS, aud, env.JWKS_FETCH);
         if (!claims || !(await nonceMatches(claims, body.nonce))) return json({ error: "invalid_token" }, 401);
-        const verified = claims.email_verified === true || claims.email_verified === "true";
-        return done(await signIn(env, "google", String(claims.sub), verified ? str(claims.email) : null, cleanName(claims.name), device, days, create));
+        const email = googleEmail(claims);
+        // Google hasn't shown that this person still has the address (googleEmail): it never opens the account that
+        // has it. They sign in with an email code instead.
+        const unproven = email ? null : str(claims.email)?.trim().toLowerCase();
+        if (unproven && !(await accountOf(db, "google", String(claims.sub), null)) && (await accountOf(db, "email", unproven, unproven))) {
+          return json({ error: "email_code_required" }, 409);
+        }
+        return done(await signIn(env, "google", String(claims.sub), email, cleanName(claims.name), device, days, create));
       }
       case "/auth/email/start":
         return await emailStart(request, env, body.email);
       case "/auth/email/verify": {
-        const r = await emailVerify(env, body.email, body.code, device, days, create);
+        const r = await emailVerify(request, env, body, device, days, create);
         return r instanceof Response ? r : done(r);
       }
       case "/auth/signout": {
@@ -159,8 +199,30 @@ export async function handleAuth(request: Request, env: AuthEnv, path: string, w
   } catch (e) {
     // Apple's or Google's key server couldn't be reached: a retry may work, the request was fine.
     if (e instanceof Error && e.message === "jwks") return json({ error: "provider_unavailable" }, 502);
-    return json({ error: "bad_request" }, 400);
+    // The request was wrong (400), or the database or something else here failed (503: the apps say "try again").
+    return failure(e, path);
   }
+}
+
+/** Counts one Apple or Google sign-in try of this network (each can make this server fetch keys and check a signature). */
+async function countToken(request: Request, env: AuthEnv): Promise<boolean> {
+  const { hour, hourEnds } = periods(Date.now());
+  return countWithin(env.LOG_DB!, [{ key: `e:sg:${await networkHash(env, clientNetwork(request))}:${hour}`, n: 1, expires: hourEnds, limit: TOKENS_PER_NETWORK }]);
+}
+
+/**
+ * The address of a Google token when Google itself proves it: a Gmail address, or one of the Google Workspace that signed
+ * the person in (`hd`). For any other address "email_verified" only means it was checked once, when the Google account
+ * was made; the mailbox can have a new owner since, so it isn't used to find or label an account.
+ * https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
+ */
+export function googleEmail(claims: Record<string, unknown>): string | null {
+  if (claims.email_verified !== true && claims.email_verified !== "true") return null;
+  const email = str(claims.email)?.trim().toLowerCase();
+  if (!email) return null;
+  const domain = email.slice(email.lastIndexOf("@") + 1);
+  const hd = str(claims.hd)?.trim().toLowerCase();
+  return domain === "gmail.com" || domain === "googlemail.com" || (!!hd && hd === domain) ? email : null;
 }
 
 /**
@@ -229,17 +291,31 @@ export async function sessionAccount(request: Request, env: AuthEnv, token: stri
   if (now - Date.parse(row.last_used) > DAY) {
     const iso = new Date(now).toISOString();
     const life = Math.min(SESSION_DAYS * DAY, Math.max(DAY, Date.parse(row.expires) - Date.parse(row.last_used)));
-    await env.LOG_DB.batch([
-      env.LOG_DB.prepare("UPDATE sessions SET last_used = ?, expires = ? WHERE token_hash = ?").bind(iso, new Date(now + life).toISOString(), hash),
-      env.LOG_DB.prepare("UPDATE accounts SET last_seen = ? WHERE id = ?").bind(iso, row.id),
-    ]);
+    try {
+      await env.LOG_DB.batch([
+        env.LOG_DB.prepare("UPDATE sessions SET last_used = ?, expires = ? WHERE token_hash = ?").bind(iso, new Date(now + life).toISOString(), hash),
+        env.LOG_DB.prepare("UPDATE accounts SET last_seen = ? WHERE id = ?").bind(iso, row.id),
+      ]);
+    } catch {
+      // Only bookkeeping: the session is good, and the next request writes it.
+    }
   }
   return { id: row.id, email: row.email, name: row.name, created: row.created };
 }
 
+/** The account of this identity, else the account that has this (proven) address, else null. */
+async function accountOf(db: D1Database, provider: string, subject: string, mail: string | null): Promise<string | null> {
+  const known = await db.prepare("SELECT account_id FROM identities WHERE provider = ? AND subject = ?").bind(provider, subject).first<{ account_id: string }>();
+  if (known) return known.account_id;
+  if (!mail) return null;
+  return (await db.prepare("SELECT id FROM accounts WHERE email = ? ORDER BY created, id LIMIT 1").bind(mail).first<{ id: string }>())?.id ?? null;
+}
+
 /**
  * Finds or creates the account for a verified identity, links this install's past questions and starts a session.
- * With `create` false (the web page), an identity with no account gets null and nothing is written.
+ * With `create` false (the web page), an identity with no account gets null and nothing is written. `used` runs in the
+ * same transaction as the new session (the email code that was used is deleted there, so a failure doesn't cost the
+ * owner their code).
  */
 async function signIn(
   env: AuthEnv,
@@ -250,37 +326,58 @@ async function signIn(
   device: string | null,
   days = SESSION_DAYS,
   create = true,
+  used: D1PreparedStatement[] = [],
 ) {
   const db = env.LOG_DB!;
   const now = new Date().toISOString();
   const mail = email?.trim().toLowerCase() || null;
-  let accountId = (await db.prepare("SELECT account_id FROM identities WHERE provider = ? AND subject = ?").bind(provider, subject).first<{ account_id: string }>())?.account_id;
-  if (!accountId && mail) {
-    // Same verified email from another sign-in method: same account.
-    accountId = (await db.prepare("SELECT id FROM accounts WHERE email = ?").bind(mail).first<{ id: string }>())?.id;
-  }
+  let accountId = await accountOf(db, provider, subject, mail);
   if (!accountId && !create) return null;
   if (!accountId) {
-    accountId = crypto.randomUUID();
-    await db.prepare("INSERT INTO accounts (id, email, name, created, last_seen) VALUES (?, ?, ?, ?, ?)").bind(accountId, mail, name, now, now).run();
-  } else {
-    // Fill in an email or name the account didn't have yet; never overwrite a name the owner chose.
-    await db.prepare("UPDATE accounts SET email = COALESCE(email, ?), name = COALESCE(name, ?), last_seen = ? WHERE id = ?").bind(mail, name, now, accountId).run();
+    // Two sign-ins at the same moment (a double tap, or two phones) must not make two accounts: the account is only
+    // made while the identity and the address are still free, and then looked up again.
+    const id = crypto.randomUUID();
+    await db.batch([
+      db
+        .prepare(
+          "INSERT INTO accounts (id, email, name, created, last_seen) SELECT ?, ?, ?, ?, ? " +
+            "WHERE NOT EXISTS (SELECT 1 FROM identities WHERE provider = ? AND subject = ?) AND NOT EXISTS (SELECT 1 FROM accounts WHERE email = ?)",
+        )
+        .bind(id, mail, name, now, now, provider, subject, mail),
+      db
+        .prepare("INSERT OR IGNORE INTO identities (provider, subject, account_id, created) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)")
+        .bind(provider, subject, id, now, id),
+    ]);
+    accountId = await accountOf(db, provider, subject, mail);
+    if (!accountId) throw new Error("account");
   }
-  await db.prepare("INSERT OR IGNORE INTO identities (provider, subject, account_id, created) VALUES (?, ?, ?, ?)").bind(provider, subject, accountId, now).run();
-  if (device) await db.prepare("UPDATE questions SET account_id = ? WHERE device = ? AND account_id IS NULL").bind(accountId, device).run();
 
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const token = base64url(bytes);
-  await db.prepare("INSERT INTO sessions (token_hash, account_id, created, last_used, expires) VALUES (?, ?, ?, ?, ?)")
-    .bind(await sha256Hex(token), accountId, now, now, new Date(Date.now() + days * DAY).toISOString()).run();
-  const account = (await db.prepare("SELECT id, email, name, created FROM accounts WHERE id = ?").bind(accountId).first<Account>())!;
+  await db.batch([
+    // Fill in an email or name the account didn't have yet; never overwrite a name the owner chose.
+    db.prepare("UPDATE accounts SET email = COALESCE(email, ?), name = COALESCE(name, ?), last_seen = ? WHERE id = ?").bind(mail, name, now, accountId),
+    db.prepare("INSERT OR IGNORE INTO identities (provider, subject, account_id, created) VALUES (?, ?, ?, ?)").bind(provider, subject, accountId, now),
+    ...(device
+      ? [
+          db.prepare("UPDATE questions SET account_id = ? WHERE device = ? AND account_id IS NULL").bind(accountId, device),
+          ...linkDeviceKnowledge(db, accountId, device),
+        ]
+      : []),
+    db.prepare("INSERT INTO sessions (token_hash, account_id, created, last_used, expires) VALUES (?, ?, ?, ?, ?)")
+      .bind(await sha256Hex(token), accountId, now, now, new Date(Date.now() + days * DAY).toISOString()),
+    ...used,
+  ]);
+  const account = await db.prepare("SELECT id, email, name, created FROM accounts WHERE id = ?").bind(accountId).first<Account>();
+  if (!account) throw new Error("account");
   return { token, account: await accountInfo(db, account) };
 }
 
 async function accountInfo(db: D1Database, a: Account) {
   const ids = await db.prepare("SELECT provider FROM identities WHERE account_id = ? ORDER BY created").bind(a.id).all<{ provider: string }>();
-  const [balanceCents, badges] = await Promise.all([balanceOf(db, a.id), badgesOf(db, a.id)]);
+  // A balance that can't be read is left out rather than shown as 0: the iPhone app keeps the one it has, the Android
+  // app shows none until the next refresh.
+  const [balanceCents, badges] = await Promise.all([balanceOf(db, a.id).catch(() => undefined), badgesOf(db, a.id)]);
   return { id: a.id, email: a.email, name: a.name, created: a.created, providers: ids.results.map((r) => r.provider), balanceCents, badges };
 }
 
@@ -291,6 +388,11 @@ async function accountInfo(db: D1Database, a: Account) {
  */
 async function deleteAccount(env: AuthEnv, id: string) {
   const db = env.LOG_DB!;
+  // Its counters: "Any questions?" (index.ts), suggestions (knowledge.ts), votes (roadmap.ts), reports (reports.ts),
+  // reward claims (rewards.ts), the copilot's questions, rounds and cost (copilot.ts copilotCounterKeys), speech to text
+  // (stt.ts sttCounterKeys), speech (tts.ts ttsCounterKeys), Nova profile saves (profiles.ts profileCounterKeys) and
+  // smart place searches (places.ts; under the account's ID until December 2026, under its hash since).
+  const counters = [...["k", "g", "v", "rep", "rw", "q", "r", "m", "s", "t", "tc", "n", "p"].map((p) => `${p}:a:${id}:`), `p:a:${await placesAccount(env, id)}:`];
   await db.batch([
     // First, while the account and identity rows still exist: pending codes for every address of the account
     // (codes are keyed by the lower-cased address).
@@ -299,21 +401,20 @@ async function deleteAccount(env: AuthEnv, id: string) {
         "SELECT lower(email) FROM accounts WHERE id = ? AND email IS NOT NULL " +
         "UNION SELECT lower(subject) FROM identities WHERE account_id = ? AND provider = 'email')",
     ).bind(id, id),
+    // Its pending and rejected knowledge suggestions and its app feedback, also those sent before the owner signed in,
+    // with a question that is the account's now; approved notes stay, unlinked (knowledge.ts). Its roadmap votes, and
+    // the link from a roadmap item to its feedback (before the feedback goes).
+    ...linkQuestionKnowledge(db, id),
+    ...deleteAccountRoadmap(db, id),
+    ...deleteAccountKnowledge(db, id),
     // Reports go with their question, and the account's own reports on other questions with it.
     db.prepare("DELETE FROM reports WHERE account_id = ? OR question_id IN (SELECT id FROM questions WHERE account_id = ?)").bind(id, id),
     db.prepare("DELETE FROM questions WHERE account_id = ?").bind(id),
     // Nova's copilot log (copilot.ts).
     db.prepare("DELETE FROM copilot_log WHERE account_id = ?").bind(id),
-    // Its copilot counters (copilot.ts copilotCounterKeys: questions, rounds and cost per day; stt.ts sttCounterKeys:
-    // speech-to-text requests per day; tts.ts ttsCounterKeys: speech requests per day; places.ts placesCounterKeys:
-    // smart place searches per day; profiles.ts profileCounterKeys: Nova profile saves per day).
-    db.prepare("DELETE FROM copilot_counters WHERE key LIKE ? OR key LIKE ? OR key LIKE ? OR key LIKE ? OR key LIKE ? OR key LIKE ? OR key LIKE ?").bind(`q:a:${id}:%`, `r:a:${id}:%`, `m:a:${id}:%`, `s:a:${id}:%`, `t:a:${id}:%`, `p:a:${id}:%`, `n:a:${id}:%`),
+    ...counters.map((prefix) => db.prepare("DELETE FROM copilot_counters WHERE key >= ? AND key < ?").bind(prefix, `${prefix}~`)),
     // Its Nova driver profile (profiles.ts).
     db.prepare("DELETE FROM nova_profiles WHERE account_id = ?").bind(id),
-    // Its pending and rejected knowledge suggestions and its app feedback; approved notes stay, unlinked (knowledge.ts).
-    // Its roadmap votes, and the link from a roadmap item to its feedback (before the feedback goes).
-    ...deleteAccountRoadmap(db, id),
-    ...deleteAccountKnowledge(db, id),
     db.prepare("DELETE FROM ledger WHERE account_id = ?").bind(id),
     db.prepare("DELETE FROM balances WHERE account_id = ?").bind(id),
     db.prepare("DELETE FROM badges WHERE account_id = ?").bind(id),
@@ -323,71 +424,177 @@ async function deleteAccount(env: AuthEnv, id: string) {
     db.prepare("DELETE FROM identities WHERE account_id = ?").bind(id),
     db.prepare("DELETE FROM accounts WHERE id = ?").bind(id),
   ]);
-  await env.ASK_KV.delete(`limit:${id}`);
+  // The account is gone: a hand-set question limit that can't be deleted now is only a number under a random ID.
+  await env.ASK_KV.delete(`limit:${id}`).catch(() => undefined);
 }
 
 // ── Email codes ─────────────────────────────────────────────────
 
 export const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
 
+/** The networks a request counts for: its own (ipNetwork) and, for IPv6, the /48 around it, which one customer can have. */
+function networksOf(request: Request): { net: string; site: string } {
+  const net = clientNetwork(request);
+  const m = /^([0-9a-f]+:[0-9a-f]+:[0-9a-f]+):[0-9a-f]+::\/64$/.exec(net);
+  return { net, site: m ? `${m[1]}::/48` : net };
+}
+
+const networkHash = async (env: AuthEnv, network: string) => (await sha256Hex(`${env.IP_SALT ?? ""}|${network}`)).slice(0, 24);
+
+/**
+ * Emails a code. The answer holds a random `request` ID: whoever sends it back with the code (emailVerify) is the
+ * device that asked for it. The code is stored only once Resend has taken the email, so a failed one doesn't replace
+ * a code the owner already has.
+ */
 async function emailStart(request: Request, env: AuthEnv, raw: unknown): Promise<Response> {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return json({ error: "method_unavailable" }, 503);
   const email = typeof raw === "string" ? raw.trim().toLowerCase() : "";
   if (!EMAIL.test(email)) return json({ error: "bad_email" }, 400);
-
-  // At most 5 codes per address and 20 per network an hour.
-  const ip = clientNetwork(request);
-  const keys = [`ec:${await sha256Hex(email)}`, `eip:${await sha256Hex(`${env.IP_SALT ?? ""}|${ip}`)}`];
-  const counts = await Promise.all(keys.map((k) => env.ASK_KV.get(k).then((v) => (v ? parseInt(v, 10) : 0))));
-  if (counts[0] >= 5 || counts[1] >= 20) return json({ error: "rate_limited" }, 429);
-  await Promise.all(keys.map((k, i) => env.ASK_KV.put(k, String(counts[i] + 1), { expirationTtl: 3600 })));
+  const db = env.LOG_DB!;
 
   // The store reviewers' address: the fixed review code instead of an email (same expiry and tries,
   // plus a lock after REVIEW_FAILS wrong guesses in all, in emailVerify).
   const review = reviewCode(env, email);
+
+  // Per network first: these stay counted whatever happens next.
+  const { day, dayEnds, hour, hourEnds } = periods(Date.now());
+  const { net, site } = networksOf(request);
+  const netHash = await networkHash(env, net);
+  const network = await countWithin(db, [
+    { key: `e:ip:${netHash}:${hour}`, n: 1, expires: hourEnds, limit: CODES_PER_NETWORK_HOUR },
+    { key: `e:ip:${netHash}:${day}`, n: 1, expires: dayEnds, limit: CODES_PER_NETWORK_DAY },
+    { key: `e:site:${await networkHash(env, site)}:${day}`, n: 1, expires: dayEnds, limit: CODES_PER_SITE_DAY },
+  ]);
+  if (!network) return json({ error: "rate_limited" }, 429);
+
   const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
   const code = review ?? String(n).padStart(6, "0");
-  const expires = new Date(Date.now() + CODE_MINUTES * 60_000).toISOString();
-  await env.LOG_DB!.prepare("INSERT OR REPLACE INTO email_codes (email, code_hash, expires, attempts) VALUES (?, ?, ?, 0)")
-    .bind(email, await codeHash(env, email, code), expires).run();
-  if (review) return json({ ok: true });
+  const id = base64url(crypto.getRandomValues(new Uint8Array(16)));
+  const store = async () => {
+    const expires = new Date(Date.now() + CODE_MINUTES * 60_000).toISOString();
+    await db.prepare("INSERT OR REPLACE INTO email_codes (email, code_hash, expires, attempts, request_hash, strangers) VALUES (?, ?, ?, 0, ?, 0)")
+      .bind(email, await codeHash(env, email, code), expires, await sha256Hex(id)).run();
+    return json({ ok: true, request: id });
+  };
+  // Nothing is sent for the review address, so there is no address limit either: a stranger could use it up.
+  if (review) return store();
+
+  // Per address, and over everyone (Resend's daily quota is shared with the webmail). Given back when nothing was sent.
+  const sent: (Add & { limit: number })[] = [
+    { key: `e:to:${(await sha256Hex(`${env.IP_SALT ?? ""}|${email}`)).slice(0, 24)}:${hour}`, n: 1, expires: hourEnds, limit: CODES_PER_ADDRESS },
+    { key: `e:all:${day}`, n: 1, expires: dayEnds, limit: emailsDaily(env) },
+  ];
+  const giveBack = () => settleCounters(db, sent.map((c) => ({ ...c, n: -1 })));
+  const [toAddress, today] = await countAll(db, sent);
+  if (toAddress > sent[0].limit) {
+    await giveBack();
+    return json({ error: "rate_limited" }, 429);
+  }
+  if (today > sent[1].limit) {
+    if (today === sent[1].limit + 1) console.warn(`sign-in emails: the day's ${sent[1].limit} (SIGNIN_EMAILS_DAILY) are used up`);
+    await giveBack();
+    return json({ error: "email_failed", reason: "daily_limit" }, 503);
+  }
 
   const mail = signInEmail(emailLang(request.headers.get("Accept-Language") ?? ""), code, CODE_MINUTES);
-  const res = await (env.RESEND_FETCH ?? fetch)("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: env.EMAIL_FROM, to: [email], subject: mail.subject, text: mail.text, html: mail.html }),
-  });
-  if (!res.ok) return json({ error: "email_failed" }, 502);
-  return json({ ok: true });
+  let ok = false;
+  try {
+    const res = await (env.RESEND_FETCH ?? fetch)("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: env.EMAIL_FROM, to: [email], subject: mail.subject, text: mail.text, html: mail.html }),
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+    });
+    ok = res.ok;
+    if (!ok) console.error(JSON.stringify({ event: "signin_email_failed", status: res.status }));
+    await res.body?.cancel().catch(() => undefined);
+  } catch {
+    console.error(JSON.stringify({ event: "signin_email_failed", status: 0 }));
+  }
+  if (!ok) {
+    await giveBack();
+    return json({ error: "email_failed" }, 502);
+  }
+  return store();
 }
 
-async function emailVerify(env: AuthEnv, rawEmail: unknown, rawCode: unknown, device: string | null, days: number, create = true) {
-  const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
-  const code = typeof rawCode === "string" ? rawCode.replace(/\D/g, "") : "";
+function emailsDaily(env: AuthEnv): number {
+  const n = parseInt(env.SIGNIN_EMAILS_DAILY ?? "", 10);
+  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_EMAILS_DAILY;
+}
+
+/**
+ * Checks a code. Every try is counted in one statement before the code is compared, so tries at the same moment can't
+ * share a count. The device that asked for the code (it sends back the `request` ID) has CODE_ATTEMPTS tries of its
+ * own, which nobody else can use up. Tries without that ID (every app build of December 2026, or a stranger) are
+ * counted per network, CODE_ATTEMPTS each, and CODE_STRANGER_ATTEMPTS over all: for those apps a stranger with one
+ * connection can't use up the owner's tries, one with many networks still can. A network here is an IPv4 address or an
+ * IPv6 /48 (networksOf), as one customer can have a whole /48.
+ */
+async function emailVerify(request: Request, env: AuthEnv, body: Record<string, unknown>, device: string | null, days: number, create = true) {
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const code = typeof body.code === "string" ? body.code.replace(/\D/g, "") : "";
+  const asked = typeof body.request === "string" && body.request.length <= 64 ? await sha256Hex(body.request) : null;
   const db = env.LOG_DB!;
-  const row = await db.prepare("SELECT code_hash, expires, attempts FROM email_codes WHERE email = ?").bind(email)
-    .first<{ code_hash: string; expires: string; attempts: number }>();
-  if (!row || Date.parse(row.expires) < Date.now() || row.attempts >= CODE_ATTEMPTS) return json({ error: "code_expired" }, 401);
+  const now = new Date().toISOString();
+  const { day, dayEnds, hour, hourEnds } = periods(Date.now());
+  const net = await networkHash(env, networksOf(request).site);
+
+  // Counted for the wrong codes only: given back when the code is right.
+  const tries: (Add & { limit: number })[] = [{ key: `e:vf:${net}:${hour}`, n: 1, expires: hourEnds, limit: WRONG_CODES_PER_NETWORK }];
+  if (!(await countWithin(db, tries))) return json({ error: "rate_limited" }, 429);
+  const expired = async () => {
+    await settleCounters(db, tries.map((c) => ({ ...c, n: -1 })));
+    return json({ error: "code_expired" }, 401);
+  };
+
+  let row = asked
+    ? await db
+        .prepare("UPDATE email_codes SET attempts = attempts + 1 WHERE email = ? AND request_hash = ? AND expires > ? AND attempts < ? RETURNING code_hash")
+        .bind(email, asked, now, CODE_ATTEMPTS)
+        .first<{ code_hash: string }>()
+    : null;
+  if (!row) {
+    const pending = await db.prepare("SELECT code_hash, request_hash FROM email_codes WHERE email = ? AND expires > ?").bind(email, now)
+      .first<{ code_hash: string; request_hash: string | null }>();
+    // Unknown address, expired, or the asking device has used up its tries.
+    if (!pending || (asked && pending.request_hash === asked)) return expired();
+    const own = { key: `e:vs:${(await sha256Hex(`${net}|${email}|${pending.code_hash}`)).slice(0, 24)}`, n: 1, expires: dayEnds, limit: CODE_ATTEMPTS };
+    if (!(await countWithin(db, [own]))) return expired();
+    row = await db
+      .prepare("UPDATE email_codes SET strangers = strangers + 1 WHERE email = ? AND code_hash = ? AND expires > ? AND strangers < ? RETURNING code_hash")
+      .bind(email, pending.code_hash, now, CODE_STRANGER_ATTEMPTS)
+      .first<{ code_hash: string }>();
+    if (!row) return expired();
+    // Given back, too, when the code is right: the review code is the same all day, and so is its count.
+    tries.push(own);
+  }
+
   // The review code never changes, so wrong guesses at it add up across starts: after REVIEW_FAILS in a day
   // the review code stops working until the next day (UTC), or until the owner sets a new REVIEW_CODE (the
   // counter is per code). That keeps guessing to REVIEW_FAILS a day, and a stranger who trips the lock on
-  // purpose (the address is public) shuts reviewers out for the rest of the day only, not for months.
+  // purpose (the address is public) shuts reviewers out for the rest of the day only, not for months. One network
+  // is stopped after REVIEW_NETWORK_FAILS, so it takes several to trip it.
   const review = reviewCode(env, email);
-  const day = new Date().toISOString().slice(0, 10);
-  const failKey = review ? `rvf:${await codeHash(env, email, review)}:${day}` : null;
-  const fails = failKey ? parseInt((await env.ASK_KV.get(failKey)) ?? "0", 10) || 0 : 0;
-  if (failKey && fails >= REVIEW_FAILS) return json({ error: "code_expired" }, 401);
+  if (review) {
+    const hash = (await codeHash(env, email, review)).slice(0, 24);
+    const guesses = [
+      { key: `e:rn:${hash}:${net}:${day}`, n: 1, expires: dayEnds, limit: REVIEW_NETWORK_FAILS },
+      { key: `e:rv:${hash}:${day}`, n: 1, expires: dayEnds, limit: REVIEW_FAILS },
+    ];
+    if (!(await countWithin(db, guesses))) return expired();
+    tries.push(...guesses);
+  }
   if (code.length !== 6 || (await codeHash(env, email, code)) !== row.code_hash) {
-    await db.prepare("UPDATE email_codes SET attempts = attempts + 1 WHERE email = ?").bind(email).run();
-    if (failKey) {
-      await env.ASK_KV.put(failKey, String(fails + 1), { expirationTtl: 2 * 86_400 });
-      if (fails + 1 === REVIEW_FAILS) console.warn(`review sign-in locked for ${day}: ${REVIEW_FAILS} wrong codes`);
-    }
+    if (review) console.warn(`review sign-in: wrong code (locked for the day after ${REVIEW_FAILS})`);
     return json({ error: "wrong_code" }, 401);
   }
-  await db.prepare("DELETE FROM email_codes WHERE email = ?").bind(email).run();
-  return await signIn(env, "email", email, email, null, device, days, create);
+  const used = db.prepare("DELETE FROM email_codes WHERE email = ? AND code_hash = ?").bind(email, row.code_hash);
+  const signedIn = await signIn(env, "email", email, email, null, device, days, create, [used]);
+  // No account (the web page makes none): the code is used all the same.
+  if (!signedIn) await used.run();
+  await settleCounters(db, tries.map((c) => ({ ...c, n: -1 })));
+  return signedIn;
 }
 
 /** The review address (lower case), or null when REVIEW_EMAIL isn't set. */
@@ -427,6 +634,13 @@ const APPLE_KEYS = "https://appleid.apple.com/auth/keys";
 export const GOOGLE_KEYS = "https://www.googleapis.com/oauth2/v3/certs";
 export const GOOGLE_ISSUERS = ["https://accounts.google.com", "accounts.google.com"];
 const keyCache = new Map<string, { at: number; keys: JsonWebKey[] }>();
+/**
+ * When each URL was last tried. The download itself is never shared between requests: it ends with the request that
+ * started it (a phone that loses its signal), and everyone waiting for it would wait for nothing.
+ */
+const keyTried = new Map<string, number>();
+/** A token can name any key ID, so an unknown one makes this server ask Apple or Google again at most this often. */
+const KEY_REFRESH_MS = 60_000;
 
 async function jwks(url: string, refresh = false, fetcher?: typeof fetch): Promise<JsonWebKey[]> {
   if (fetcher) {
@@ -438,17 +652,22 @@ async function jwks(url: string, refresh = false, fetcher?: typeof fetch): Promi
   }
   const hit = keyCache.get(url);
   if (hit && !refresh && Date.now() - hit.at < 3_600_000) return hit.keys;
-  let keys: JsonWebKey[];
+  if (hit && Date.now() - (keyTried.get(url) ?? 0) < KEY_REFRESH_MS) return hit.keys;
+  keyTried.set(url, Date.now());
   try {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error();
-    keys = ((await res.json()) as { keys: JsonWebKey[] }).keys;
-    if (!Array.isArray(keys)) throw new Error();
+    return await fetchKeys(url);
   } catch {
     // Keep using keys we already have rather than failing every sign-in while the provider is down.
     if (hit) return hit.keys;
     throw new Error("jwks");
   }
+}
+
+async function fetchKeys(url: string): Promise<JsonWebKey[]> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });
+  if (!res.ok) throw new Error("jwks");
+  const keys = ((await res.json()) as { keys: JsonWebKey[] }).keys;
+  if (!Array.isArray(keys)) throw new Error("jwks");
   keyCache.set(url, { at: Date.now(), keys });
   return keys;
 }
@@ -476,7 +695,13 @@ export async function verifyJwt(
   if (!jwk) jwk = (await jwks(keysUrl, true, fetcher)).find((k) => (k as { kid?: string }).kid === header.kid);
   if (!jwk) return null;
   const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-  const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, unbase64url(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
+  let signature: Uint8Array;
+  try {
+    signature = unbase64url(parts[2]);
+  } catch {
+    return null;
+  }
+  const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, signature, new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
   if (!ok) return null;
   const now = Date.now() / 1000;
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
@@ -517,8 +742,8 @@ function clearCookie(res: Response): Response {
 
 function cleanName(v: unknown): string | null {
   if (typeof v !== "string") return null;
-  const s = v.replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
-  return s || null;
+  const s = v.replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim();
+  return cut(s, MAX_NAME) || null;
 }
 
 function str(v: unknown): string | null {
@@ -563,6 +788,16 @@ export function ipNetwork(ip: string): string {
 /** The client's network (see ipNetwork) from CF-Connecting-IP, or "unknown". */
 export function clientNetwork(request: Request): string {
   return ipNetwork(request.headers.get("CF-Connecting-IP") ?? "unknown");
+}
+
+/** How the smart place search (places.ts) names an account in its counters and its log line: a salted hash, never the ID. */
+export async function placesAccount(env: AuthEnv, accountId: string): Promise<string> {
+  return (await sha256Hex(`${env.IP_SALT ?? ""}|places|${accountId}`)).slice(0, 24);
+}
+
+/** How the voice (stt.ts, tts.ts) and driver profile (profiles.ts) log lines name an account: a salted hash, never the ID. */
+export async function logAccount(env: AuthEnv, accountId: string): Promise<string> {
+  return (await sha256Hex(`${env.IP_SALT ?? ""}|log|${accountId}`)).slice(0, 24);
 }
 
 export async function sha256Hex(s: string): Promise<string> {

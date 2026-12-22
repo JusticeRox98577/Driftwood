@@ -9,16 +9,20 @@ const $ = (id) => document.getElementById(id);
 const views = { loading: $("loading"), signin: $("signin"), account: $("account") };
 const status = $("status");
 let pendingEmail = "";
+/** Which request for a code this is: sent back with the code, so other people's wrong guesses can't use up its tries. */
+let pendingRequest;
 let googleNonce = "";
 
 const ERRORS = {
   bad_email: "That doesn't look like an email address.",
-  rate_limited: "Too many codes asked for. Wait an hour and try again.",
+  rate_limited: "Too many tries. Wait an hour and try again.",
   email_failed: "The email couldn't be sent. Try again in a few minutes.",
+  daily_limit: "No more sign-in emails can be sent today. Try again tomorrow.",
   method_unavailable: "This way of signing in isn't set up yet.",
   wrong_code: "That code isn't right. Check it and try again.",
   code_expired: "That code has expired or was tried too often. Ask for a new one.",
   invalid_token: "Google sign-in didn't work. Try again.",
+  email_code_required: "Google can't confirm that this address is yours. Sign in with an email code instead.",
   provider_unavailable: "Google couldn't be reached. Try again in a minute.",
   signin_required: "You've been signed out. Sign in again.",
   no_account: "No Ocean Live account uses this sign-in. Accounts are made in the app: sign in there first, or use the email or Google account you signed in with in the app.",
@@ -88,10 +92,11 @@ const BADGES = {
   early_supporter: { name: "Early supporter", icon: "/icons/early-supporter-badge.svg", about: "Pre-registered on Google Play or pre-ordered on the App Store." },
 };
 
-/** Balance (US cents from the server) and badges. Spending happens in the app. */
+/** Balance (US cents from the server; left out when it couldn't be read) and badges. Spending happens in the app. */
 function showWallet(a) {
-  const cents = Number.isFinite(a.balanceCents) ? a.balanceCents : 0;
-  $("acc-balance").textContent = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" }).format(cents / 100);
+  $("acc-balance").textContent = Number.isFinite(a.balanceCents)
+    ? new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" }).format(a.balanceCents / 100)
+    : "Not available right now";
   const list = $("badge-list");
   list.replaceChildren();
   for (const id of a.badges || []) {
@@ -142,6 +147,16 @@ $("signout").addEventListener("click", async () => {
   else say(message(r.data.error));
 });
 
+$("signout-all").addEventListener("click", async () => {
+  const btn = $("signout-all");
+  busy(btn, true);
+  const r = await api("/auth/signout-all", "POST", {});
+  busy(btn, false);
+  if (r.ok) signedOut("You're signed out everywhere: on this browser, your phones and Driftwood.");
+  else if (r.status === 401) signedOut(message("signin_required"));
+  else say(message(r.data.error));
+});
+
 // Delete: a dialog with a typed confirmation.
 const dialog = $("delete-dialog");
 const confirmInput = $("delete-confirm");
@@ -183,6 +198,7 @@ function signedOut(note = "") {
   say(note);
   resetEmail();
   show("signin");
+  offerGoogle();
   focusHeading("signin-title");
   // At /roadmap the list stays, read-only; elsewhere it goes with the account.
   if (ON_ROADMAP) loadRoadmap(false);
@@ -191,6 +207,7 @@ function signedOut(note = "") {
 
 function resetEmail() {
   pendingEmail = "";
+  pendingRequest = undefined;
   $("email-form").hidden = false;
   $("code-form").hidden = true;
   $("code").value = "";
@@ -199,8 +216,12 @@ function resetEmail() {
 }
 
 async function sendCode(email) {
-  return api("/auth/email/start", "POST", { email });
+  const r = await api("/auth/email/start", "POST", { email });
+  if (r.ok) pendingRequest = r.data.request;
+  return r;
 }
+
+const sendError = (r) => message(r.data.reason === "daily_limit" ? "daily_limit" : r.data.error);
 
 $("email-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -216,7 +237,7 @@ $("email-form").addEventListener("submit", async (e) => {
   const r = await sendCode(email);
   busy(btn, false);
   if (!r.ok) {
-    $("email-error").textContent = message(r.data.error);
+    $("email-error").textContent = sendError(r);
     $("email").focus();
     return;
   }
@@ -239,7 +260,7 @@ $("code-form").addEventListener("submit", async (e) => {
     return;
   }
   busy(btn, true);
-  const r = await api("/auth/email/verify", "POST", { email: pendingEmail, code });
+  const r = await api("/auth/email/verify", "POST", { email: pendingEmail, code, request: pendingRequest });
   busy(btn, false);
   if (r.ok && r.data.account) {
     say("You're signed in.");
@@ -252,9 +273,18 @@ $("code-form").addEventListener("submit", async (e) => {
 
 $("code-resend").addEventListener("click", async () => {
   if (!pendingEmail) return;
+  const btn = $("code-resend");
+  $("code-error").textContent = "";
+  busy(btn, true);
   const r = await sendCode(pendingEmail);
-  if (r.ok) say("A new code is on its way.");
-  else $("code-error").textContent = message(r.data.error);
+  busy(btn, false);
+  if (r.ok) {
+    $("code").value = "";
+    say("A new code is on its way. The earlier one no longer works.");
+    $("code").focus();
+  } else {
+    $("code-error").textContent = sendError(r);
+  }
 });
 
 $("code-back").addEventListener("click", () => {
@@ -269,6 +299,17 @@ function randomNonce() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** The server's web client ID, once known. */
+let googleClientId = "";
+let googleAsked = false;
+
+/** Shows Google's button on the sign-in view. Its script is only loaded once, and never for someone signed in. */
+function offerGoogle() {
+  if (!googleClientId || googleAsked) return;
+  googleAsked = true;
+  setUpGoogle(googleClientId);
+}
+
 function setUpGoogle(clientId) {
   const script = document.createElement("script");
   script.src = "https://accounts.google.com/gsi/client";
@@ -280,6 +321,11 @@ function setUpGoogle(clientId) {
     gsi.initialize({ client_id: clientId, callback: onGoogle, nonce: googleNonce, auto_select: false, cancel_on_tap_outside: true });
     gsi.renderButton($("google-button"), { theme: "outline", size: "large", text: "signin_with", shape: "pill", width: 300 });
     $("google").hidden = false;
+  };
+  // Blocked or offline: the next time the sign-in view shows, it is tried again.
+  script.onerror = () => {
+    googleAsked = false;
+    script.remove();
   };
   document.head.appendChild(script);
 }
@@ -432,6 +478,7 @@ async function start() {
   const [config, me] = await Promise.all([api("/auth/config"), api("/account")]);
   // "... after your 10 free ones each day": the server's real daily free limit.
   if (config.ok && Number.isInteger(config.data.freeDailyQuestions)) $("free-daily").textContent = String(config.data.freeDailyQuestions);
+  if (config.ok && config.data.google && config.data.googleWebClientId) googleClientId = config.data.googleWebClientId;
   if (me.ok) {
     showAccount(me.data, false);
     if (ON_ROADMAP) focusRoadmapWhenLoaded = true;
@@ -444,7 +491,7 @@ async function start() {
   if (config.ok && config.data.email === false) {
     $("email-error").textContent = message("method_unavailable");
   }
-  if (config.ok && config.data.google && config.data.googleWebClientId) setUpGoogle(config.data.googleWebClientId);
+  offerGoogle();
 }
 
 start();

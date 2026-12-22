@@ -24,6 +24,8 @@
  *     Nova uses to merge two cars' copies section by section) later than the server's time becomes the server's time,
  *     so a car whose clock runs fast can't win every merge.
  *     200 {"version": 4, "updated": "<ISO>", "saved": "<ISO>"}   ETag: "4"
+ *         A version number is never used twice for an account, also after a DELETE: the first save after one goes on
+ *         from the deleted profile's number.
  *     409 {"error": "conflict", "profile": {version, updated, saved, data}}   the server holds another version (or,
  *         with version 0, already has one): Nova merges or picks, then sends again with that version.
  *         "profile" is null when the server has none. A profile Nova never saved here sends again with version 0; one
@@ -47,10 +49,12 @@
  * (copilot_counters, key n:a:<account>:<day>, as copilot.ts). A refused write (400, 409, 413) still counts, so a
  * broken client can't hammer the database.
  *
- * Privacy: the profile's contents are never logged. One log line per request: the account ID, the method, the size
- * in bytes, the version and the status. Deleting the account deletes its profile and counters (auth.ts).
+ * Privacy: the profile's contents are never logged. One log line per request: a hash of the account ID, the method, the
+ * size in bytes, the version and the status. Deleting the account deletes its profile and counters (auth.ts).
  */
-import { sessionAccount } from "./auth";
+import { logAccount, sessionAccount } from "./auth";
+import { countAll } from "./counters";
+import { readLimited } from "./http";
 import { intVar, type Env } from "./index";
 
 export interface ProfilesEnv {
@@ -135,13 +139,10 @@ function json(data: unknown, status = 200, headers: Record<string, string> = {})
   });
 }
 
-const COUNTER_SQL =
-  "INSERT INTO copilot_counters (key, n, expires) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET n = n + excluded.n RETURNING n";
-
 /** Account counter key prefix (deleted with the account, see auth.ts). */
 export const profileCounterKeys = (account: string) => [`n:a:${account}:`];
 
-/** The only log line: account, method, size, version, status. Never the profile's contents. */
+/** The only log line: account (hashed), method, size, version, status. Never the profile's contents. */
 function logLine(account: string | null, method: string, size: number, version: number | null, status: number) {
   console.log(JSON.stringify({ event: "nova_profile", account, method, bytes: size, version, status }));
 }
@@ -171,33 +172,18 @@ export function clampSectionTimes(data: unknown, now: number) {
   }
 }
 
-/** The body as text, read only up to [max] bytes; null when it is longer. */
-async function readLimited(request: Request, max: number): Promise<string | null> {
-  if (!request.body) return "";
-  const reader = request.body.getReader();
-  const parts: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    parts.push(value);
+/** GET, PUT and DELETE /nova/profile. See the file comment. A database that can't be reached is a 503, never a crash. */
+export async function handleProfile(request: Request, env: Env): Promise<Response> {
+  try {
+    return await profile(request, env);
+  } catch (e) {
+    // The error's name only: D1's messages can quote what was sent.
+    console.error(JSON.stringify({ event: "nova_profile_error", method: request.method, error: e instanceof Error ? e.name : "unknown" }));
+    return json({ error: "profiles_unavailable", reason: "database" }, 503);
   }
-  const all = new Uint8Array(total);
-  let at = 0;
-  for (const p of parts) {
-    all.set(p, at);
-    at += p.byteLength;
-  }
-  return new TextDecoder().decode(all);
 }
 
-/** GET, PUT and DELETE /nova/profile. See the file comment. */
-export async function handleProfile(request: Request, env: Env): Promise<Response> {
+async function profile(request: Request, env: Env): Promise<Response> {
   const method = request.method;
   if (method !== "GET" && method !== "PUT" && method !== "DELETE") return json({ error: "method" }, 405);
   const db = env.LOG_DB;
@@ -208,21 +194,24 @@ export async function handleProfile(request: Request, env: Env): Promise<Respons
     return json({ error: "signin_required" }, 401);
   }
   const id = account.id;
+  // For the log line.
+  const who = await logAccount(env, id);
   const clock = env.ASK_NOW ?? Date.now;
 
-  const read = () => db.prepare("SELECT data, version, updated, saved FROM nova_profiles WHERE account_id = ?").bind(id).first<Row>();
+  // A deleted profile leaves an empty row that only keeps the version counting up (see DELETE): there is no profile.
+  const read = () => db.prepare("SELECT data, version, updated, saved FROM nova_profiles WHERE account_id = ? AND data <> ''").bind(id).first<Row>();
 
   if (method === "GET") {
     const row = await read();
     if (!row) {
-      logLine(id, method, 0, null, 404);
+      logLine(who, method, 0, null, 404);
       return json({ error: "no_profile" }, 404);
     }
     if (noneMatch(request.headers.get("If-None-Match"), row.version)) {
-      logLine(id, method, 0, row.version, 304);
+      logLine(who, method, 0, row.version, 304);
       return new Response(null, { status: 304, headers: { "cache-control": "no-store", ...etag(row.version) } });
     }
-    logLine(id, method, bytes(row.data), row.version, 200);
+    logLine(who, method, bytes(row.data), row.version, 200);
     return json(profileOf(row), 200, etag(row.version));
   }
 
@@ -231,30 +220,31 @@ export async function handleProfile(request: Request, env: Env): Promise<Respons
   const day = new Date(now).toISOString().slice(0, 10);
   let writes: number;
   try {
-    const c = await db
-      .prepare(COUNTER_SQL)
-      .bind(`n:a:${id}:${day}`, 1, new Date(Date.parse(day) + 2 * DAY).toISOString())
-      .first<{ n: number }>();
-    writes = c?.n ?? Infinity;
+    [writes] = await countAll(db, [{ key: `n:a:${id}:${day}`, n: 1, expires: new Date(Date.parse(day) + DAY).toISOString() }]);
   } catch {
-    logLine(id, method, 0, null, 503);
+    logLine(who, method, 0, null, 503);
     return json({ error: "profiles_unavailable", reason: "counters" }, 503);
   }
   if (writes > intVar(env.NOVA_PROFILE_DAILY_WRITES, DEFAULT_DAILY_WRITES)) {
-    logLine(id, method, 0, null, 429);
+    logLine(who, method, 0, null, 429);
     return json({ error: "rate_limited", reason: "daily_limit" }, 429);
   }
 
   if (method === "DELETE") {
-    const res = await db.prepare("DELETE FROM nova_profiles WHERE account_id = ?").bind(id).run();
+    // The contents go; the row stays, empty, with the next version number. Without it the next save would start at
+    // version 1 again, and a car that still had an older copy could match that number and overwrite the new profile.
+    const res = await db
+      .prepare("UPDATE nova_profiles SET data = '', version = version + 1, updated = '', saved = ? WHERE account_id = ? AND data <> ''")
+      .bind(new Date(now).toISOString(), id)
+      .run();
     const deleted = (res.meta?.changes ?? 0) > 0;
-    logLine(id, method, 0, null, 200);
+    logLine(who, method, 0, null, 200);
     return json({ deleted });
   }
 
   // PUT
   const fail = (status: number, body: unknown, size = 0) => {
-    logLine(id, method, size, null, status);
+    logLine(who, method, size, null, status);
     return json(body, status);
   };
   const declared = Number(request.headers.get("Content-Length") ?? "0");
@@ -294,22 +284,27 @@ export async function handleProfile(request: Request, env: Env): Promise<Respons
   }
 
   const saved = new Date(now).toISOString();
-  // Atomic: the row changes only if it is still at `base` (or, for base 0, only if there is none yet).
+  // Atomic: the row changes only if it is still at `base` (or, for base 0, only if there is no profile: none yet, or
+  // the empty row of a deleted one, whose version it goes on from).
   const stored =
     base === 0
       ? await db
-          .prepare("INSERT INTO nova_profiles (account_id, data, version, updated, saved) VALUES (?, ?, 1, ?, ?) ON CONFLICT(account_id) DO NOTHING RETURNING version")
+          .prepare(
+            "INSERT INTO nova_profiles (account_id, data, version, updated, saved) VALUES (?, ?, 1, ?, ?) ON CONFLICT(account_id) DO UPDATE " +
+              "SET data = excluded.data, version = nova_profiles.version + 1, updated = excluded.updated, saved = excluded.saved " +
+              "WHERE nova_profiles.data = '' RETURNING version",
+          )
           .bind(id, text, updated, saved)
           .first<{ version: number }>()
       : await db
-          .prepare("UPDATE nova_profiles SET data = ?, version = version + 1, updated = ?, saved = ? WHERE account_id = ? AND version = ? RETURNING version")
+          .prepare("UPDATE nova_profiles SET data = ?, version = version + 1, updated = ?, saved = ? WHERE account_id = ? AND version = ? AND data <> '' RETURNING version")
           .bind(text, updated, saved, id, base)
           .first<{ version: number }>();
   if (!stored) {
     const row = await read();
-    logLine(id, method, size, row?.version ?? null, 409);
+    logLine(who, method, size, row?.version ?? null, 409);
     return json({ error: "conflict", profile: row ? profileOf(row) : null }, 409, row ? etag(row.version) : {});
   }
-  logLine(id, method, size, stored.version, 200);
+  logLine(who, method, size, stored.version, 200);
   return json({ version: stored.version, updated, saved }, 200, etag(stored.version));
 }

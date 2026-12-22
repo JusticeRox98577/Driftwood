@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import worker, { type Env } from "../src/index";
 import { APPLE_ROOT_CA_G3, base64, verifyAppTransaction } from "../src/apple";
 import { centsFor } from "../src/balance";
-import { claimClosed, playRewardOk } from "../src/rewards";
+import { CLAIMS_PER_ACCOUNT, claimClosed, playRewardOk } from "../src/rewards";
 import { parseCert, signedBy } from "../src/x509";
 import { makeChain, signJws } from "./certs";
 
@@ -245,6 +245,34 @@ describe("POST /rewards/play", () => {
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: "store_unavailable" });
     expect(await balance(a.id)).toBe(0);
+  });
+
+  it("an answer from Google that breaks off is Google's trouble: 502 or 503, never a refused purchase", async () => {
+    const g = await playFixture();
+    const token = g.buy();
+    const a = await account();
+    const broken = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("/purchases/") ? new Response('{"purchaseState":', { headers: { "content-type": "application/json" } }) : g.google(input, init)) as unknown as typeof fetch;
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const res = await server({ ...g.vars, GOOGLE_FETCH: broken })(`${API}/rewards/play`, post(claim(token), a.auth));
+    quiet.mockRestore();
+    expect(res.status).toBeGreaterThanOrEqual(502);
+    expect(await balance(a.id)).toBe(0);
+    // It can be claimed once Google answers again.
+    expect((await server(g.vars)(`${API}/rewards/play`, post(claim(token), a.auth))).status).toBe(200);
+  });
+
+  it("limits tries per account per day, but always answers for a purchase already claimed", async () => {
+    const g = await playFixture();
+    const call = server(g.vars);
+    const a = await account();
+    const token = g.buy();
+    expect((await call(`${API}/rewards/play`, post(claim(token), a.auth))).status).toBe(200);
+    for (let i = 1; i < CLAIMS_PER_ACCOUNT; i++) await call(`${API}/rewards/play`, post(claim(`made.up.${uniq()}${"x".repeat(40)}`), a.auth));
+    const calls = g.google.mock.calls.length;
+    expect((await call(`${API}/rewards/play`, post(claim(`made.up.${uniq()}${"x".repeat(40)}`), a.auth))).status).toBe(429);
+    expect(g.google.mock.calls.length).toBe(calls);
+    expect(await (await call(`${API}/rewards/play`, post(claim(token), a.auth))).json()).toMatchObject({ ok: true, alreadyClaimed: true });
   });
 
   it("isn't served on the account page host", async () => {

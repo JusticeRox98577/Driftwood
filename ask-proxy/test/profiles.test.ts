@@ -267,8 +267,22 @@ describe("/nova/profile", () => {
     expect(await d.json()).toEqual({ deleted: true });
     expect((await call(URL_, { headers: a.auth })).status).toBe(404);
     expect(await (await call(URL_, { method: "DELETE", headers: a.auth })).json()).toEqual({ deleted: false });
-    // Saved again from scratch.
-    expect((await put(call, a.auth, { version: 0, data: profile() })).status).toBe(200);
+    // Saved again from scratch, with a version no car has yet: one that still holds the deleted profile can't
+    // overwrite the new one.
+    const again = await put(call, a.auth, { version: 0, data: profile({ name: "Sam" }) });
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as { version: number }).version).toBeGreaterThan(1);
+    const stale = await put(call, a.auth, { version: 1, data: profile({ name: "Old" }) });
+    expect(stale.status).toBe(409);
+    expect(((await (await call(URL_, { headers: a.auth })).json()) as { data: { name: string } }).data.name).toBe("Sam");
+  });
+
+  it("answers 503 when the database can't be reached", async () => {
+    const broken = { prepare: () => { throw new Error("D1 is down"); } } as unknown as D1Database;
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const res = await server({ LOG_DB: broken })(URL_, { headers: { Authorization: `Bearer tok_${"x".repeat(40)}` } });
+    quiet.mockRestore();
+    expect(res.status).toBe(503);
   });
 
   it("never logs the profile's contents", async () => {
@@ -287,7 +301,10 @@ describe("/nova/profile", () => {
       const mine = lines.filter((l) => l.includes("nova_profile"));
       expect(mine).toHaveLength(3);
       expect(Object.keys(JSON.parse(mine[0])).sort()).toEqual(["account", "bytes", "event", "method", "status", "version"]);
-      for (const l of lines) expect(l).not.toContain(secret);
+      for (const l of lines) {
+        expect(l).not.toContain(secret);
+        expect(l).not.toContain(a.id);
+      }
     } finally {
       log.mockRestore();
       err.mockRestore();

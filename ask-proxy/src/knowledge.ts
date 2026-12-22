@@ -38,10 +38,15 @@
  */
 
 import type Anthropic from "@anthropic-ai/sdk";
+import { periods, readCounters } from "./counters";
+import { cut, readObject } from "./http";
+import { cachedText, dropCached } from "./public-cache";
 
 export const SUGGEST_TOOL_NAME = "suggest_knowledge";
 export const SUGGEST_DAILY_LIMIT = 5;
 export const MAX_PER_QUESTION = 2;
+/** Calls of the tool per question, refused ones included. */
+const MAX_CALLS = 6;
 /** KV key holding the current notes generation; the rendered block lives at notesKey(generation). */
 export const NOTES_GEN_KEY = "knowledge:notes:gen";
 export const notesKey = (gen: string) => `knowledge:notes:v2:${gen}`;
@@ -102,7 +107,6 @@ export const SUGGEST_TOOL: Anthropic.Beta.BetaTool = {
 
 export interface SuggestContext {
   db: D1Database | undefined;
-  kv: KVNamespace;
   accountId: string | null;
   /** The install ID; stored only when there is no account. */
   device: string;
@@ -125,7 +129,8 @@ export interface PendingSuggestion {
   code: string | null;
 }
 
-const suggestKey = (ctx: SuggestContext) => `suggest:${ctx.accountId ? `a:${ctx.accountId}` : `d:${ctx.device}`}:${ctx.day}`;
+/** Suggestions written per account (deleted with it, auth.ts) or install and day, counted in D1 (counters.ts). */
+const suggestKey = (ctx: SuggestContext) => `g:${ctx.accountId ? `a:${ctx.accountId}` : `d:${ctx.device}`}:${ctx.day}`;
 
 export interface ToolOutcome {
   content: string;
@@ -136,7 +141,7 @@ function clean(v: unknown, max: number, multiline: boolean): string {
   if (typeof v !== "string") return "";
   let s = v.replace(multiline ? /[\u0000-\u0008\u000b-\u001f\u007f]/g : /[\u0000-\u001f\u007f]/g, " ");
   s = multiline ? s.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n") : s.replace(/\s+/g, " ");
-  return s.trim().slice(0, max).trim();
+  return cut(s.trim(), max).trim();
 }
 
 function cleanCode(v: unknown): string | null {
@@ -163,10 +168,16 @@ export async function runSuggest(ctx: SuggestContext, input: unknown): Promise<T
     );
   }
   if (!ctx.db) return err("Suggestions can't be saved right now.");
-  if (ctx.calls > MAX_PER_QUESTION) return err(`At most ${MAX_PER_QUESTION} suggestions can be sent with one question.`);
+  // Two suggestions, not two tries: a call refused above can be sent again corrected.
+  if (ctx.pending.length >= MAX_PER_QUESTION || ctx.calls > MAX_CALLS) return err(`At most ${MAX_PER_QUESTION} suggestions can be sent with one question.`);
 
-  // Per account when signed in, per install before (KV, like the question limits). Counted when written.
-  const used = parseInt((await ctx.kv.get(suggestKey(ctx))) ?? "0", 10) || 0;
+  // Per account when signed in, per install before. Counted when written.
+  let used: number;
+  try {
+    [used] = await readCounters(ctx.db, [suggestKey(ctx)]);
+  } catch {
+    return err("Suggestions can't be saved right now.");
+  }
   if (used + ctx.pending.length >= SUGGEST_DAILY_LIMIT) return err("Today's limit for suggestions is reached. The owner can try again tomorrow (UTC).");
 
   ctx.pending.push({ kind: kind as PendingSuggestion["kind"], summary, details, code });
@@ -175,36 +186,46 @@ export async function runSuggest(ctx: SuggestContext, input: unknown): Promise<T
 }
 
 /**
- * Writes what the tool accepted, linked to the logged question, once the question has an answer. Counts
- * them against the daily limit (re-read, so parallel questions can't go past it). Best effort, never throws.
+ * Writes what the tool accepted, linked to the logged question, once the question has an answer. Writes and counts them
+ * in one transaction, each row only while today's count (which parallel questions add to) is below the limit and, for a
+ * signed-in owner, while the account still exists. A failed write is tried once more; a second failure is logged
+ * (without any text). Never throws.
  */
 export async function commitSuggestions(ctx: SuggestContext, questionId: number | null): Promise<void> {
   if (!ctx.db || !ctx.pending.length) return;
-  try {
-    const key = suggestKey(ctx);
-    const used = parseInt((await ctx.kv.get(key)) ?? "0", 10) || 0;
-    const take = ctx.pending.slice(0, Math.max(0, SUGGEST_DAILY_LIMIT - used));
-    ctx.pending = [];
-    if (!take.length) return;
-    await ctx.kv.put(key, String(used + take.length), { expirationTtl: 60 * 60 * 26 });
-    const now = new Date().toISOString();
-    const device = ctx.accountId ? null : ctx.device;
-    const db = ctx.db;
-    await db.batch(
-      take.map((p) =>
-        p.kind === "app_feedback"
-          ? db
-              .prepare("INSERT INTO feedback (summary, details, question_id, account_id, device, created, status) VALUES (?, ?, ?, ?, ?, ?, 'open')")
-              .bind(p.summary, p.details, questionId, ctx.accountId, device, now)
-          : db
-              .prepare(
-                "INSERT INTO knowledge_suggestions (kind, summary, details, code, question_id, account_id, device, status, created) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
-              )
-              .bind(p.kind, p.summary, p.details, p.code, questionId, ctx.accountId, device, now),
-      ),
-    );
-  } catch {
-    // Nothing more to do; the answer has already gone out.
+  const take = ctx.pending;
+  ctx.pending = [];
+  const db = ctx.db;
+  const now = new Date().toISOString();
+  const { dayEnds } = periods(Date.now());
+  const device = ctx.accountId ? null : ctx.device;
+  const key = suggestKey(ctx);
+  const allowed =
+    "WHERE COALESCE((SELECT n FROM copilot_counters WHERE key = ?), 0) < ? AND (? IS NULL OR EXISTS (SELECT 1 FROM accounts WHERE id = ?))";
+  const guard = [key, SUGGEST_DAILY_LIMIT, ctx.accountId, ctx.accountId];
+  const statements = take.flatMap((p) => [
+    p.kind === "app_feedback"
+      ? db
+          .prepare(`INSERT INTO feedback (summary, details, question_id, account_id, device, created, status) SELECT ?, ?, ?, ?, ?, ?, 'open' ${allowed}`)
+          .bind(p.summary, p.details, questionId, ctx.accountId, device, now, ...guard)
+      : db
+          .prepare(
+            "INSERT INTO knowledge_suggestions (kind, summary, details, code, question_id, account_id, device, status, created) " +
+              `SELECT ?, ?, ?, ?, ?, ?, ?, 'pending', ? ${allowed}`,
+          )
+          .bind(p.kind, p.summary, p.details, p.code, questionId, ctx.accountId, device, now, ...guard),
+    // One more, when the INSERT above wrote its row.
+    db.prepare("INSERT INTO copilot_counters (key, n, expires) SELECT ?, 1, ? WHERE changes() > 0 ON CONFLICT(key) DO UPDATE SET n = n + 1").bind(key, dayEnds),
+  ]);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await db.batch(statements);
+      return;
+    } catch (e) {
+      if (attempt < 2) continue;
+      console.error(JSON.stringify({ event: "suggestions_lost", count: take.length, error: e instanceof Error ? e.name : "unknown" }));
+      return;
+    }
   }
 }
 
@@ -266,6 +287,7 @@ export async function notesBlock(db: D1Database | undefined, kv: KVNamespace): P
 
 /** Starts a new notes generation, after an admin change has been written to D1. */
 export async function invalidateNotes(kv: KVNamespace) {
+  await dropCached("knowledge");
   await kv.put(NOTES_GEN_KEY, `${Date.now().toString(36)}-${crypto.randomUUID()}`).catch(() => undefined);
 }
 
@@ -277,7 +299,7 @@ export function isPublicKnowledgePath(path: string): boolean {
 }
 
 /** GET /knowledge: the approved, non-retired notes, newest first. Only the note itself, never who sent or approved it. */
-export async function publicKnowledge(request: Request, db: D1Database | undefined): Promise<Response> {
+export async function publicKnowledge(request: Request, db: D1Database | undefined, ctx?: ExecutionContext): Promise<Response> {
   const method = request.method;
   if (method !== "GET" && method !== "HEAD") {
     const res = json({ error: "method" }, 405);
@@ -287,11 +309,13 @@ export async function publicKnowledge(request: Request, db: D1Database | undefin
   if (!db) return json({ error: "unavailable" }, 503);
   let body: string;
   try {
-    const rows = await db
-      .prepare("SELECT id, kind, title, body, code, created, updated FROM knowledge_items WHERE retired = 0 ORDER BY id DESC LIMIT 500")
-      .all<ItemRow & { created: string; updated: string | null }>();
-    body = JSON.stringify({
-      items: rows.results.map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, code: r.code, created: r.created, updated: r.updated ?? r.created })),
+    body = await cachedText("knowledge", 300, ctx, async () => {
+      const rows = await db
+        .prepare("SELECT id, kind, title, body, code, created, updated FROM knowledge_items WHERE retired = 0 ORDER BY id DESC LIMIT 500")
+        .all<ItemRow & { created: string; updated: string | null }>();
+      return JSON.stringify({
+        items: rows.results.map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, code: r.code, created: r.created, updated: r.updated ?? r.created })),
+      });
     });
   } catch {
     return json({ error: "unavailable" }, 503);
@@ -310,6 +334,29 @@ export async function publicKnowledge(request: Request, db: D1Database | undefin
 }
 
 // ── Account deletion ────────────────────────────────────────────
+
+/**
+ * Statements for signIn (auth.ts): what this install offered before the owner signed in belongs to the account from now
+ * on, like the install's questions, so it is deleted with the account.
+ */
+export function linkDeviceKnowledge(db: D1Database, accountId: string, device: string): D1PreparedStatement[] {
+  return ["knowledge_suggestions", "feedback"].map((table) =>
+    db.prepare(`UPDATE ${table} SET account_id = ?, device = NULL WHERE device = ? AND account_id IS NULL`).bind(accountId, device),
+  );
+}
+
+/**
+ * Statements for deleteAccount (auth.ts), before the others here and before its questions are deleted: whatever came from
+ * one of the account's questions is the account's, also when it was sent before the owner signed in (sign-ins of older
+ * servers linked the questions only).
+ */
+export function linkQuestionKnowledge(db: D1Database, accountId: string): D1PreparedStatement[] {
+  return ["knowledge_suggestions", "feedback"].map((table) =>
+    db
+      .prepare(`UPDATE ${table} SET account_id = ?1, device = NULL WHERE account_id IS NULL AND question_id IN (SELECT id FROM questions WHERE account_id = ?1)`)
+      .bind(accountId),
+  );
+}
 
 /** Statements for deleteAccount (auth.ts): pending and rejected suggestions and all feedback go; approved ones lose their links. */
 export function deleteAccountKnowledge(db: D1Database, accountId: string): D1PreparedStatement[] {
@@ -360,7 +407,7 @@ export async function knowledgeAdmin(
   if (path === "/admin/feedback") return read ? json(await listFeedback(db, url.searchParams)) : json({ error: "method" }, 405);
   if (!KNOWLEDGE_WRITES.has(path)) return json({ error: "not_found" }, 404);
   if (request.method !== "POST") return json({ error: "method" }, 405);
-  const body = (await request.json()) as Record<string, unknown>;
+  const body = await readObject(request);
   if (!body || typeof body !== "object") return json({ error: "bad_request" }, 400);
   const id = idOf(body.id);
   if (id === null) return json({ error: "bad_request" }, 400);

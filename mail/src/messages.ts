@@ -1,12 +1,12 @@
 /** Reading, listing and moving messages. Everything is scoped to the signed-in mailbox. */
 import type { Env, Session } from "./env";
-import { bodyCsp, bodyDocument, sanitizeHtml } from "./sanitize";
-import { fail, json, toBase64 } from "./util";
+import { bodyCsp, bodyDocument, cidReferences, EMBEDDABLE_IMAGE, sanitizeHtml } from "./sanitize";
+import { fail, htmlToText, json, toBase64 } from "./util";
 
 const FOLDERS = new Set(["inbox", "sent", "trash"]);
 const PAGE = 50;
 /** Inline images bigger than this (in total) are left out of the body document. */
-const MAX_INLINE_BYTES = 10 * 1024 * 1024;
+export const MAX_INLINE_BYTES = 10 * 1024 * 1024;
 
 export interface MessageRow {
   id: string;
@@ -45,6 +45,12 @@ export interface AttachmentRow {
   r2_key: string;
 }
 
+/** Listed under the message and forwarded: everything the body can't show itself. Rows from before the inline check in
+ * receive.ts can say inline for a file that isn't a picture. */
+export function isListed(a: Pick<AttachmentRow, "inline" | "content_type">): boolean {
+  return !a.inline || !EMBEDDABLE_IMAGE.test(a.content_type);
+}
+
 export async function ownMessage(env: Env, session: Session, id: string): Promise<MessageRow | null> {
   return env.DB.prepare("SELECT * FROM messages WHERE id = ?1 AND mailbox = ?2")
     .bind(id, session.mailbox)
@@ -71,24 +77,30 @@ export async function listMessages(url: URL, env: Env, session: Session): Promis
   if (!FOLDERS.has(folder)) return fail(400, "Unknown folder.");
   const q = (url.searchParams.get("q") ?? "").trim().slice(0, 200);
   const unread = url.searchParams.get("unread") === "1";
-  const before = Number(url.searchParams.get("before")) || 0;
+  // Where the previous page ended: "<created_at>-<id>" (two messages can share a millisecond), or a bare time.
+  const [, beforeAt, beforeId] = /^(\d{1,15})(?:-([0-9a-z]{19}))?$/.exec(url.searchParams.get("before") ?? "") ?? [];
 
   const where = ["mailbox = ?1", "folder = ?2"];
   const args: unknown[] = [session.mailbox, folder];
   if (unread) where.push("seen = 0");
-  if (before) {
-    args.push(before);
-    where.push(`created_at < ?${args.length}`);
+  if (beforeAt) {
+    args.push(Number(beforeAt));
+    const at = `?${args.length}`;
+    if (beforeId) {
+      args.push(beforeId);
+      where.push(`(created_at < ${at} OR (created_at = ${at} AND id < ?${args.length}))`);
+    } else where.push(`created_at < ${at}`);
   }
   if (q) {
-    args.push(`%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
-    const p = `?${args.length}`;
-    where.push(
-      `(subject LIKE ${p} ESCAPE '\\' OR from_addr LIKE ${p} ESCAPE '\\' OR from_name LIKE ${p} ESCAPE '\\' OR snippet LIKE ${p} ESCAPE '\\' OR to_json LIKE ${p} ESCAPE '\\')`,
-    );
+    // instr, not LIKE: D1 refuses LIKE patterns over 50 bytes. The recipients' names and addresses are searched,
+    // not the JSON they're kept in.
+    args.push(q);
+    const has = (column: string) => `instr(lower(${column}), lower(?${args.length})) > 0`;
+    const recipient = `EXISTS (SELECT 1 FROM json_each(messages.to_json) t WHERE ${has("json_extract(t.value, '$.address')")} OR ${has("json_extract(t.value, '$.name')")})`;
+    where.push(`(${["subject", "from_addr", "from_name", "snippet"].map(has).join(" OR ")} OR ${recipient})`);
   }
   const { results } = await env.DB.prepare(
-    `SELECT * FROM messages WHERE ${where.join(" AND ")} ORDER BY created_at DESC LIMIT ${PAGE + 1}`,
+    `SELECT * FROM messages WHERE ${where.join(" AND ")} ORDER BY created_at DESC, id DESC LIMIT ${PAGE + 1}`,
   )
     .bind(...args)
     .all<MessageRow>();
@@ -96,7 +108,7 @@ export async function listMessages(url: URL, env: Env, session: Session): Promis
   const page = results.slice(0, PAGE);
   return json({
     messages: page.map(listItem),
-    next: more ? page[page.length - 1].created_at : null,
+    next: more ? `${page[page.length - 1].created_at}-${page[page.length - 1].id}` : null,
   });
 }
 
@@ -118,7 +130,6 @@ export async function counts(env: Env, session: Session): Promise<Response> {
 export async function readMessage(env: Env, session: Session, id: string): Promise<Response> {
   const m = await ownMessage(env, session, id);
   if (!m) return fail(404, "That message isn't here any more.");
-  if (!m.seen) await env.DB.prepare("UPDATE messages SET seen = 1 WHERE id = ?1").bind(id).run();
   const { results: atts } = await env.DB.prepare(
     "SELECT * FROM attachments WHERE message = ?1 ORDER BY idx",
   )
@@ -127,10 +138,19 @@ export async function readMessage(env: Env, session: Session, id: string): Promi
   let text = "";
   if (m.has_text) text = (await (await env.STORE.get(`m/${id}/body.txt`))?.text()) ?? "";
   let remote = 0;
+  let quote: string | undefined;
   if (m.has_html) {
     const html = (await (await env.STORE.get(`m/${id}/body.html`))?.text()) ?? "";
-    remote = (await sanitizeHtml(html, { allowRemote: false })).remote;
+    try {
+      remote = (await sanitizeHtml(html, { allowRemote: false })).remote;
+    } catch (e) {
+      // Only the count of blocked pictures is lost; the message still opens.
+      console.error("sanitizer failed", id, e instanceof Error ? e.message : e);
+    }
+    // No text part: replies and forwards quote the words of the HTML.
+    if (!text.trim()) quote = htmlToText(html, undefined, true);
   }
+  if (!m.seen) await env.DB.prepare("UPDATE messages SET seen = 1 WHERE id = ?1").bind(id).run();
   return json({
     ...listItem(m),
     seen: true,
@@ -139,12 +159,13 @@ export async function readMessage(env: Env, session: Session, id: string): Promi
     replyTo: m.reply_to,
     cc: JSON.parse(m.cc_json || "[]"),
     text,
+    quoteText: quote,
     hasHtml: !!m.has_html,
     remoteImages: remote,
     authWarning: m.auth_warning,
     size: m.size,
     attachments: atts
-      .filter((a) => !a.inline)
+      .filter(isListed)
       .map((a) => ({ id: a.id, filename: a.filename, contentType: a.content_type, size: a.size })),
   });
 }
@@ -162,9 +183,11 @@ export async function messageBody(url: URL, env: Env, session: Session, id: stri
   )
     .bind(id)
     .all<AttachmentRow>();
+  // The same rule and order as writeInbound() in receive.ts: what isn't shown here is listed as an attachment.
+  const shown = cidReferences(html);
   let budget = MAX_INLINE_BYTES;
   for (const a of inline) {
-    if (a.size > budget || !/^image\/(png|gif|jpe?g|webp|bmp|avif)$/i.test(a.content_type)) continue;
+    if (!shown.has(a.content_id) || a.size > budget || !EMBEDDABLE_IMAGE.test(a.content_type)) continue;
     const obj = await env.STORE.get(a.r2_key);
     if (!obj) continue;
     budget -= a.size;
@@ -256,13 +279,18 @@ export async function updateMessage(req: Request, env: Env, session: Session, id
   return json({ ok: true });
 }
 
-export async function purge(env: Env, id: string): Promise<void> {
+/** Deletes a message's files (m/<id>/). */
+export async function purgeFiles(env: Env, id: string): Promise<void> {
   let cursor: string | undefined;
   do {
     const list = await env.STORE.list({ prefix: `m/${id}/`, cursor });
     if (list.objects.length) await env.STORE.delete(list.objects.map((o) => o.key));
     cursor = list.truncated ? list.cursor : undefined;
   } while (cursor);
+}
+
+export async function purge(env: Env, id: string): Promise<void> {
+  await purgeFiles(env, id);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM attachments WHERE message = ?1").bind(id),
     env.DB.prepare("DELETE FROM messages WHERE id = ?1").bind(id),

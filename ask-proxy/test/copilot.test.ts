@@ -1,7 +1,7 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import worker, { type Env } from "../src/index";
-import { canonical, clampText, claudeTurns, COPILOT_TOOLS, parseAnswer, readState, SCREEN_MAX, signState, SPEECH_MAX, validateCopilot } from "../src/copilot";
+import { canonical, clampText, claudeTurns, COPILOT_CALL_MS, COPILOT_TOOLS, parseAnswer, readState, SCREEN_MAX, signState, SPEECH_MAX, validateCopilot } from "../src/copilot";
 
 const API = "https://api.oceanlive.org";
 const KEY = "test-copilot-state-key-0123456789abcdef";
@@ -357,6 +357,18 @@ describe("POST /copilot", () => {
 
 
 describe("POST /copilot: replay, session binding and cost limits", () => {
+  it("logs nothing for an account deleted while its question was being answered", async () => {
+    const a = await account();
+    const c = claude(answer("Yes."));
+    const slow = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      expect((await server()(`${API}/account`, { method: "DELETE", headers: a.auth })).status).toBe(200);
+      return c.fetch(url, init);
+    }) as typeof fetch;
+    expect((await send(server({ ANTHROPIC_FETCH: slow }), a.auth)).status).toBe(200);
+    const left = await db().prepare("SELECT COUNT(*) AS n FROM copilot_log WHERE account_id = ?").bind(a.id).first<{ n: number }>();
+    expect(left!.n).toBe(0);
+  });
+
   it("a state is single-use: replaying a round is refused without calling Claude", async () => {
     const a = await account();
     const c0 = claude(tools(toolCall("get_battery")));
@@ -380,6 +392,45 @@ describe("POST /copilot: replay, session binding and cost limits", () => {
     const failing = vi.fn(async () => new Response(JSON.stringify({ type: "error", error: { type: "api_error", message: "x" } }), { status: 500 }));
     expect((await send(server({ ANTHROPIC_FETCH: failing as unknown as typeof fetch }), a.auth, b)).status).toBe(502);
     expect((await send(server({ ANTHROPIC_FETCH: claude(answer("ok")).fetch }), a.auth, b)).status).toBe(200);
+  });
+
+  it("a refused round counts nowhere and keeps its state, so the car can go on with it later", async () => {
+    const a = await account();
+    const net = ip();
+    const counters = async () =>
+      (await db().prepare("SELECT key, n FROM copilot_counters WHERE key LIKE ? OR key LIKE ? ORDER BY key").bind(`%:a:${a.id}:%`, `q:ip:${(await sha256Hex(`${env.IP_SALT ?? ""}|${net}`)).slice(0, 24)}:%`).all<{ key: string; n: number }>())
+        .results.map((r) => [r.key.slice(0, 4), r.n]);
+    const c0 = claude(tools(toolCall("get_battery")));
+    const r0 = (await (await send(server({ ANTHROPIC_FETCH: c0.fetch }), a.auth, {}, net)).json()) as any;
+    const before = await counters();
+    const b = { turns: [{ role: "assistant", content: r0.content }, results(r0.content)], state: r0.state };
+    const c1 = claude(answer("ok"));
+    // Another question over the day's limit, and this one's tool round while the month's budget is used up.
+    expect((await send(server({ ANTHROPIC_FETCH: c1.fetch, COPILOT_DAILY_LIMIT: "1" }), a.auth, {}, net)).status).toBe(429);
+    expect((await send(server({ ANTHROPIC_FETCH: c1.fetch, COPILOT_MONTHLY_CAP_USD: "0" }), a.auth, b, net)).status).toBe(503);
+    expect(await counters()).toEqual(before);
+    expect(before.find(([k]) => k === "q:ip")).toEqual(["q:ip", 1]);
+    expect(c1.requests).toHaveLength(0);
+    expect((await send(server({ ANTHROPIC_FETCH: c1.fetch }), a.auth, b, net)).status).toBe(200);
+  });
+
+  it("gives up on a call that takes too long: 502 timeout, the reservation stays counted, the round can be tried again", async () => {
+    const a = await account();
+    const day = new Date().toISOString().slice(0, 10);
+    const real = AbortSignal.timeout;
+    const spy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => real.call(AbortSignal, ms === COPILOT_CALL_MS ? 20 : ms));
+    const hangs = ((_url: unknown, init?: RequestInit) =>
+      new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))))) as unknown as typeof fetch;
+    try {
+      const res = await send(server({ ANTHROPIC_FETCH: hangs }), a.auth);
+      expect(res.status).toBe(502);
+      expect(await res.json()).toEqual({ error: "upstream", reason: "timeout" });
+    } finally {
+      spy.mockRestore();
+    }
+    const spent = await db().prepare("SELECT n FROM copilot_counters WHERE key = ?").bind(`m:a:${a.id}:${day}`).first<{ n: number }>();
+    expect(spent!.n).toBeGreaterThan(0);
+    expect((await send(server({ ANTHROPIC_FETCH: claude(answer("ok")).fetch }), a.auth)).status).toBe(200);
   });
 
   it("a state only works from the device and session it was issued to", async () => {

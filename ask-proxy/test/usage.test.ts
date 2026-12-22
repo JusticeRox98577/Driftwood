@@ -45,7 +45,7 @@ const b64url = (bytes: Uint8Array | string) => {
 async function idToken(email: string) {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", kid: KID, typ: "JWT" }));
-  const body = b64url(JSON.stringify({ iss: "https://accounts.google.com", aud: CLIENT_ID, sub: `g-${email}`, email, email_verified: true, iat: now, exp: now + 3600 }));
+  const body = b64url(JSON.stringify({ iss: "https://accounts.google.com", aud: CLIENT_ID, sub: `g-${email}`, email, email_verified: true, hd: email.split("@")[1], iat: now, exp: now + 3600 }));
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", keys.privateKey, new TextEncoder().encode(`${header}.${body}`));
   return `${header}.${body}.${b64url(new Uint8Array(sig))}`;
 }

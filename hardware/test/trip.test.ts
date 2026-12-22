@@ -38,6 +38,7 @@ const accounts = {
         if (body.email === "owner@example.com") return Response.json({ token: WEB, account: { id: "acct-1", email: body.email } });
         return Response.json({ token: OTHER, account: { id: "acct-other", email: body.email } });
       case "/auth/google":
+        if (body?.idToken === "other-mail") return Response.json({ error: "email_code_required" }, { status: 409 });
         if (body?.idToken !== "good-google") return Response.json({ error: "invalid_token" }, { status: 401 });
         return Response.json({ token: WEB, account: { id: "acct-1", email: "owner@example.com" } });
       case "/auth/signout":
@@ -449,6 +450,10 @@ describe("web sign-in", () => {
     expect(r.headers.get("Set-Cookie")).toContain(`__Host-olplan=${WEB};`);
     expect(accountCalls.find((c) => c.path === "/auth/google")!.body).toEqual({ idToken: "good-google", nonce: "n1" });
     expect((await call("/api/maps/signin/google", { ...page, env: { PLAN_GOOGLE: "true" }, body: { credential: "bad" } })).status).toBe(401);
+    // Google can't vouch for the address: the page says what to do instead of "try again in a minute".
+    const other = await call("/api/maps/signin/google", { ...page, env: { PLAN_GOOGLE: "true" }, body: { credential: "other-mail" } });
+    expect(other.status).toBe(409);
+    expect(other.body).toEqual({ error: "Google can't confirm that this address is yours. Sign in with an email code instead.", code: "email_code_required" });
   });
 
   it("me and sign-out", async () => {

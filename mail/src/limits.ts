@@ -25,3 +25,8 @@ export async function current(db: D1Database, key: string, now = Date.now()): Pr
 export async function clear(db: D1Database, key: string): Promise<void> {
   await db.prepare("DELETE FROM counters WHERE key = ?1").bind(key).run();
 }
+
+/** Takes one count back, for something counted up front that was refused or didn't happen. */
+export async function giveBack(db: D1Database, key: string, now = Date.now()): Promise<void> {
+  await db.prepare("UPDATE counters SET count = MAX(0, count - 1) WHERE key = ?1 AND reset_at > ?2").bind(key, now).run();
+}

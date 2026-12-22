@@ -19,6 +19,8 @@
  */
 
 import { sessionAccount, type AuthEnv } from "./auth";
+import { countWithin, periods, settleCounters } from "./counters";
+import { readLimited, SMALL_BODY } from "./http";
 
 export interface ReportsEnv extends AuthEnv {
   ALLOW_ANONYMOUS?: string;
@@ -62,7 +64,9 @@ export async function handleReport(request: Request, env: ReportsEnv): Promise<R
   if (request.method !== "POST") return json({ error: "method" }, 405);
   let body: ReportBody | null;
   try {
-    body = parseReport(await request.json());
+    const raw = await readLimited(request, SMALL_BODY);
+    if (raw === null) return json({ error: "too_large" }, 413);
+    body = parseReport(JSON.parse(raw));
   } catch {
     body = null;
   }
@@ -88,18 +92,17 @@ export async function handleReport(request: Request, env: ReportsEnv): Promise<R
   const already = await db.prepare(`SELECT 1 AS x FROM reports WHERE ${same}`).bind(body.questionId, accountId ?? "", device ?? "").first();
   if (already) return json({ ok: true });
 
-  const day = new Date().toISOString().slice(0, 10);
-  const key = account ? `rep:a:${accountId}:${day}` : `rep:d:${device}:${day}`;
-  const limit = intVar(env.REPORT_DAILY_LIMIT, 20);
-  const used = parseInt((await env.ASK_KV.get(key)) ?? "0", 10) || 0;
-  if (used >= limit) return json({ error: "rate_limited" }, 429);
+  const { day, dayEnds } = periods(Date.now());
+  const count = { key: account ? `rep:a:${accountId}:${day}` : `rep:d:${device}:${day}`, n: 1, expires: dayEnds };
+  if (!(await countWithin(db, [{ ...count, limit: intVar(env.REPORT_DAILY_LIMIT, 20) }]))) return json({ error: "rate_limited" }, 429);
 
   // A parallel duplicate hits the unique index (reports_once) and is ignored.
   const r = await db
     .prepare("INSERT INTO reports (question_id, account_id, device, reason, note, created) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
     .bind(body.questionId, accountId, device, body.reason, body.note, new Date().toISOString())
     .run();
-  if (r.meta.changes > 0) await env.ASK_KV.put(key, String(used + 1), { expirationTtl: 60 * 60 * 26 });
+  // Only new reports count.
+  if (!r.meta.changes) await settleCounters(db, [{ ...count, n: -1 }]);
   return json({ ok: true });
 }
 

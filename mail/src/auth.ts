@@ -1,10 +1,11 @@
 /**
  * Sign-in: a mailbox address plus the shared PIN (secret MAIL_PIN).
- * Sessions are random tokens in an HttpOnly, SameSite=Strict cookie; only their SHA-256 is stored.
+ * Sessions are random tokens in an HttpOnly, SameSite=Strict cookie; only their SHA-256 is stored. Changing MAIL_PIN
+ * ends every session (pinHash), so a new PIN is the answer to a lost phone or a leaked PIN.
  * Every request that changes something must also carry the session's CSRF token and come from this origin.
  */
 import { type Env, type Session, num } from "./env";
-import { bump, clear, current } from "./limits";
+import { bump, clear, current, giveBack } from "./limits";
 import { ipNetwork } from "./list";
 import { canonicalAddress, fail, getCookie, json, randomToken, sha256, sha256hex } from "./util";
 
@@ -22,6 +23,9 @@ export async function pinMatches(env: Env, pin: unknown): Promise<boolean> {
   return crypto.subtle.timingSafeEqual(a, b);
 }
 
+/** Ties a session to the PIN it was opened with. Keyed by the session's own token, so the database alone can't be used to guess the PIN. */
+const pinHash = (env: Env, token: string) => sha256hex(`session:${env.MAIL_PIN ?? ""}:${token}`);
+
 /** The request comes from this site (or from no browser page at all, like curl). */
 export function sameOrigin(req: Request): boolean {
   const url = new URL(req.url);
@@ -37,9 +41,9 @@ export async function getSession(req: Request, env: Env, now = Date.now()): Prom
   if (!token || token.length > 100) return null;
   const tokenHash = await sha256hex(token);
   const row = await env.DB.prepare(
-    "SELECT s.mailbox, s.csrf FROM sessions s JOIN mailboxes m ON m.address = s.mailbox WHERE s.token_hash = ?1 AND s.expires_at > ?2",
+    "SELECT s.mailbox, s.csrf FROM sessions s JOIN mailboxes m ON m.address = s.mailbox WHERE s.token_hash = ?1 AND s.expires_at > ?2 AND s.pin_hash = ?3",
   )
-    .bind(tokenHash, now)
+    .bind(tokenHash, now, await pinHash(env, token))
     .first<{ mailbox: string; csrf: string }>();
   return row ? { mailbox: row.mailbox, csrf: row.csrf, tokenHash } : null;
 }
@@ -75,12 +79,14 @@ export async function login(req: Request, env: Env, now = Date.now()): Promise<R
   const dayKey = "loginfail:all";
   const perIp = num(env.LOGIN_FAILS_PER_IP, 5);
   const perDay = num(env.LOGIN_FAILS_PER_DAY, 50);
-  if ((await current(env.DB, ipKey, now)) >= perIp) {
+  // Counted before the PIN is checked, so a burst of parallel tries can't get past the limits. A right PIN gives
+  // the counts back.
+  if ((await bump(env.DB, ipKey, IP_WINDOW_MS, now)) > perIp) {
     return fail(429, "Too many wrong tries from this network. Wait 15 minutes and try again.");
   }
   // The daily pause stops guessing from everywhere, but never locks out a network that has signed in before
   // (the owner's own), so strangers can't keep the owner out by spending the day's wrong tries.
-  if ((await current(env.DB, dayKey, now)) >= perDay && (await current(env.DB, okKey, now)) === 0) {
+  if ((await bump(env.DB, dayKey, DAY_MS, now)) > perDay && (await current(env.DB, okKey, now)) === 0) {
     return fail(429, "Sign-in is paused for today after too many wrong tries. Try again tomorrow (UTC).");
   }
 
@@ -91,21 +97,18 @@ export async function login(req: Request, env: Env, now = Date.now()): Promise<R
         .first<{ address: string; display_name: string }>()
     : null;
   const pinOk = await pinMatches(env, body.pin);
-  if (!box || !pinOk) {
-    await bump(env.DB, ipKey, IP_WINDOW_MS, now);
-    await bump(env.DB, dayKey, DAY_MS, now);
-    return fail(401, "That address and PIN don't match. Check both and try again.");
-  }
+  if (!box || !pinOk) return fail(401, "That address and PIN don't match. Check both and try again.");
   await clear(env.DB, ipKey);
+  await giveBack(env.DB, dayKey, now);
   await clear(env.DB, okKey);
   await bump(env.DB, okKey, TRUSTED_MS, now);
 
   const token = randomToken(32);
   const csrf = randomToken(24);
   await env.DB.prepare(
-    "INSERT INTO sessions (token_hash, mailbox, csrf, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+    "INSERT INTO sessions (token_hash, mailbox, csrf, created_at, expires_at, pin_hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
   )
-    .bind(await sha256hex(token), box.address, csrf, now, now + SESSION_MS)
+    .bind(await sha256hex(token), box.address, csrf, now, now + SESSION_MS, await pinHash(env, token))
     .run();
   return json(
     { mailbox: box.address, name: box.display_name, csrf },

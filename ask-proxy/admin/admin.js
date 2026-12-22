@@ -44,6 +44,7 @@ const ERRORS = {
   too_many: "The roadmap is full (500 items). Delete some first.",
   status_unavailable: "The status page couldn't be reached.",
   bad_request: "That didn't work. Check what you entered.",
+  request_reused: "That change was already made. Reload the page.",
   network: "Can't reach the server. Check your connection.",
 };
 
@@ -168,9 +169,14 @@ $("find-form").addEventListener("submit", async (e) => {
   await find(q);
 });
 
+// Bumped by every search: the answer to an older one never replaces the account shown.
+let findGen = 0;
+
 async function find(q, keepId) {
+  const gen = ++findGen;
   const param = q.includes("@") ? `email=${encodeURIComponent(q)}` : `id=${encodeURIComponent(q)}`;
   const r = await api(`/admin/accounts?${param}`);
+  if (gen !== findGen) return;
   if (signedOut(r)) return;
   if (!r.ok) {
     $("find-error").textContent = message(r.data.error);
@@ -237,9 +243,17 @@ function showAccount(a, focus) {
   if (focus) $("acc-title").focus();
 }
 
+/**
+ * The change being tried, with its request ID. Trying the same change again after the answer got lost sends the same ID,
+ * so the server never makes it twice.
+ */
+let balanceTry = null;
+
 $("balance-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!current) return;
+  // The account the form was sent for: a search that finishes meanwhile can change `current`.
+  const account = current;
+  if (!account) return;
   const err = $("balance-error");
   err.textContent = "";
   const cents = parseCents($("amount").value);
@@ -256,40 +270,49 @@ $("balance-form").addEventListener("submit", async (e) => {
   }
   const add = new FormData(e.target).get("dir") !== "remove";
   const delta = add ? cents : -cents;
-  const after = current.balanceCents + delta;
+  const after = account.balanceCents + delta;
   if (after < 0) {
     err.textContent = message("insufficient_balance");
     return;
   }
-  const who = current.email || current.id;
+  const who = account.email || account.id;
   const ok = await confirmDialog(
     add ? "Add credit?" : "Remove credit?",
-    `${add ? "Add" : "Remove"} ${dollars(cents)} ${add ? "to" : "from"} ${who}. The balance goes from ${dollars(current.balanceCents)} to ${dollars(after)}. Note: "${note}"`,
+    `${add ? "Add" : "Remove"} ${dollars(cents)} ${add ? "to" : "from"} ${who}. The balance goes from ${dollars(account.balanceCents)} to ${dollars(after)}. Note: "${note}"`,
     add ? `Add ${dollars(cents)}` : `Remove ${dollars(cents)}`,
   );
   if (!ok) return;
   const button = e.target.querySelector("button[type=submit]");
   busy(button, true);
-  const r = await api("/admin/balance", "POST", { accountId: current.id, deltaCents: delta, note });
+  const key = JSON.stringify([account.id, delta, note]);
+  if (!balanceTry || balanceTry.key !== key) balanceTry = { key, id: crypto.randomUUID() };
+  const r = await api("/admin/balance", "POST", { accountId: account.id, deltaCents: delta, note, requestId: balanceTry.id });
   busy(button, false);
   if (signedOut(r)) return;
   if (!r.ok) {
     err.textContent = message(r.data.error);
+    // No answer, or the server had trouble: the change may have been made all the same, so show the real balance.
+    if (r.status === 0 || r.status >= 500) {
+      err.textContent += " Check the balance above before you try again. The same change is never made twice.";
+      if (current === account) await find(account.id, account.id);
+    }
     return;
   }
+  balanceTry = null;
   say(`Balance changed. New balance: ${dollars(r.data.balanceCents)}.`);
   $("amount").value = "";
   $("note").value = "";
-  await find(current.id, current.id);
+  if (current === account) await find(account.id, account.id);
   if (me.owner) loadLog();
 });
 
 $("badge-toggle").addEventListener("click", async (e) => {
-  if (!current) return;
+  const account = current;
+  if (!account) return;
   const err = $("badge-error");
   err.textContent = "";
-  const grant = !(current.badges || []).includes("early_supporter");
-  const who = current.email || current.id;
+  const grant = !(account.badges || []).includes("early_supporter");
+  const who = account.email || account.id;
   const ok = await confirmDialog(
     grant ? "Grant the badge?" : "Remove the badge?",
     grant ? `Give ${who} the Early supporter badge.` : `Take the Early supporter badge away from ${who}.`,
@@ -297,7 +320,7 @@ $("badge-toggle").addEventListener("click", async (e) => {
   );
   if (!ok) return;
   busy(e.target, true);
-  const r = await api("/admin/badge", "POST", { accountId: current.id, badge: "early_supporter", grant });
+  const r = await api("/admin/badge", "POST", { accountId: account.id, badge: "early_supporter", grant });
   busy(e.target, false);
   if (signedOut(r)) return;
   if (!r.ok) {
@@ -305,7 +328,7 @@ $("badge-toggle").addEventListener("click", async (e) => {
     return;
   }
   say(grant ? "Badge granted." : "Badge removed.");
-  await find(current.id, current.id);
+  if (current === account) await find(account.id, account.id);
   if (me.owner) loadLog();
 });
 
@@ -919,8 +942,32 @@ function field(labelText, input) {
   const label = document.createElement("label");
   label.htmlFor = input.id;
   label.textContent = labelText;
+  // What it was drawn with, to tell what was typed since (typed()).
+  input.dataset.was = input.value;
   wrap.append(label, input);
   return wrap;
+}
+
+/** What was typed into a list's forms and not saved yet: element ID -> value. For restore() after the list is drawn again. */
+function typed(list) {
+  const drafts = new Map();
+  for (const el of list.querySelectorAll("[data-was]")) if (el.value !== el.dataset.was) drafts.set(el.id, el.value);
+  return drafts;
+}
+
+function restore(drafts) {
+  for (const [id, value] of drafts) {
+    const el = $(id);
+    if (!el) continue;
+    el.value = value;
+    const form = el.closest("details");
+    if (form) form.open = true;
+  }
+}
+
+/** The item's form was saved: nothing in it needs keeping. */
+function saved(li) {
+  for (const el of li.querySelectorAll("[data-was]")) el.dataset.was = el.value;
 }
 
 /** The title / kind / code / text fields for a note. `prefix` keeps the element IDs unique. */
@@ -1101,6 +1148,7 @@ function approvedItem(item) {
       return;
     }
     say("Note saved.");
+    saved(li);
     await loadKnowledge();
     $("items-title").focus();
     if (me.owner) loadLog();
@@ -1140,12 +1188,15 @@ async function loadKnowledge() {
     $("knowledge-error").textContent = message(r.data.error);
     return;
   }
+  // Refreshing, or saving one note, keeps what is being written in the others.
   const pending = $("pending");
+  const items = $("items");
+  const drafts = new Map([...typed(pending), ...typed(items)]);
   pending.replaceChildren(...(r.data.pending || []).map(pendingItem));
   if (!pending.children.length) pending.appendChild(text("muted", "Nothing to review."));
-  const items = $("items");
   items.replaceChildren(...(r.data.items || []).map(approvedItem));
   if (!items.children.length) items.appendChild(text("muted", "No approved notes yet."));
+  restore(drafts);
   const n = r.data.pendingCount || 0;
   $("knowledge-badge").hidden = !n;
   $("knowledge-count").textContent = String(n);
@@ -1211,6 +1262,7 @@ async function loadFeedback(more) {
     return null;
   }
   const list = $("feedback");
+  const drafts = typed(list);
   if (!more) list.replaceChildren();
   let first = null;
   for (const fb of r.data.feedback || []) {
@@ -1219,6 +1271,7 @@ async function loadFeedback(more) {
     list.appendChild(li);
   }
   if (!list.children.length) list.appendChild(text("muted", feedbackStatus() === "open" ? "No open feedback." : "No feedback yet."));
+  if (!more) restore(drafts);
   feedbackNext = r.data.next;
   $("feedback-more").hidden = !feedbackNext;
   const n = r.data.openCount || 0;
@@ -1474,6 +1527,7 @@ function roadmapItem(item, index) {
       return;
     }
     say("Roadmap item saved.");
+    saved(li);
     await loadRoadmap();
     focusRoadmapItem(item.id);
     if (me.owner) loadLog();
@@ -1537,7 +1591,9 @@ async function move(id, by, button) {
 function renderRoadmap(items) {
   roadmapItems = items;
   const list = $("roadmap");
+  const drafts = typed(list);
   list.replaceChildren(...items.map(roadmapItem));
+  restore(drafts);
   if (!items.length) list.appendChild(text("muted", "No roadmap items yet. Add the first one below."));
   setCount("roadmap", items.length);
 }
@@ -1625,6 +1681,7 @@ function promoteForm(fb) {
       return;
     }
     say("Added to the roadmap. The feedback is marked done.");
+    saved(box);
     await Promise.all([loadFeedback(false), loadRoadmap()]);
     $("feedback-title").focus();
     if (me.owner) loadLog();
@@ -1640,6 +1697,10 @@ function promoteForm(fb) {
  */
 function clearData() {
   current = null;
+  findGen++;
+  balanceTry = null;
+  $("amount").value = "";
+  $("note").value = "";
   $("account").hidden = true;
   recentNext = null;
   reportsNext = null;
@@ -1668,8 +1729,16 @@ function clearData() {
   $("live-when").textContent = "";
 }
 
-$("signout").addEventListener("click", async () => {
-  await api("/auth/signout", "POST");
+$("signout").addEventListener("click", async (e) => {
+  const button = e.currentTarget;
+  busy(button, true);
+  const r = await api("/auth/signout", "POST");
+  busy(button, false);
+  // Still signed in: the page must not say otherwise on a shared computer. (401/404: the session was gone already.)
+  if (!r.ok && r.status !== 401 && r.status !== 404) {
+    say("Couldn't sign out. Check your connection and try again.");
+    return;
+  }
   me = null;
   clearData();
   showSignIn();

@@ -31,10 +31,12 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import guide from "../knowledge/ocean-guide.md";
 import { ADMIN_HOST, adminSite, type AdminEnv } from "./admin";
 import { clientNetwork, handleAuth, isReviewAccount, sessionAccount, WEB_HOST, type Account } from "./auth";
-import { balanceOf, centsFor, holdQuestion, releaseHold, settleQuestion } from "./balance";
+import { balanceOf, centsFor, holdQuestion, releaseHold, releaseStuckHolds, settleQuestion } from "./balance";
 import { handleCopilot, type CopilotEnv } from "./copilot";
+import { countAll, periods, settleCounters, spendKeys, type Add } from "./counters";
 import { handlePlaces, type PlacesEnv } from "./places";
 import { GITHUB_TOOL_NAME, githubContext, githubRepos, githubTool, runGithub, usedGithubSources, type GithubContext, type GithubEnv } from "./github";
+import { cut, failure, readLimited } from "./http";
 import { commitSuggestions, isPublicKnowledgePath, notesBlock, publicKnowledge, retentionStatements, runSuggest, SUGGEST_TOOL, SUGGEST_TOOL_NAME, type SuggestContext } from "./knowledge";
 import { handleReport, type ReportsEnv } from "./reports";
 import { accountRoadmap, isAccountRoadmapPath, isPublicRoadmapPath, publicRoadmap } from "./roadmap";
@@ -42,6 +44,7 @@ import { handleRewards, type RewardsEnv } from "./rewards";
 import { handleStt, type SttEnv } from "./stt";
 import { handleTts, type TtsEnv } from "./tts";
 import { handleProfile, type ProfilesEnv } from "./profiles";
+import { STUCK_HOLD_MS } from "./usage";
 
 export interface Env extends RewardsEnv, ReportsEnv, AdminEnv, GithubEnv, CopilotEnv, SttEnv, TtsEnv, PlacesEnv, ProfilesEnv {
   ANTHROPIC_API_KEY: string;
@@ -62,9 +65,14 @@ export interface Env extends RewardsEnv, ReportsEnv, AdminEnv, GithubEnv, Copilo
   IP_SALT?: string;
   ASK_KV: KVNamespace;
   MONTHLY_CAP_USD?: string;
+  /**
+   * Of MONTHLY_CAP_USD, how much questions without an account may use (US dollars). Default 2: their install IDs can be
+   * made up, so without this anyone could use up the month for the signed-in owners too.
+   */
+  ANON_MONTHLY_CAP_USD?: string;
   DEVICE_DAILY_LIMIT?: string;
   IP_DAILY_LIMIT?: string;
-  /** Research log. Without the binding nothing is logged. */
+  /** Research log, accounts and the limits' counters. Without the binding questions aren't answered. */
   LOG_DB?: D1Database;
   LOG_RETENTION_DAYS?: string;
   /**
@@ -99,11 +107,16 @@ const MAX_TURNS = 12;
 const MAX_TEXT = 2000;
 const MAX_CAR = 4000;
 const MAX_CODES = 40;
-/** Tool rounds per question: at most this many tool_use turns are answered (so at most MAX_TOOL_ROUNDS + 1 calls to Claude, plus continuations). */
+/** Largest /ask body: MAX_TURNS messages and the car readings fit well within it. */
+export const ASK_MAX_BODY = 128 * 1024;
+/**
+ * Tool rounds per question: at most this many tool_use turns are answered (so at most MAX_TOOL_ROUNDS + 1 calls to
+ * Claude, plus continuations). The call after the last round is made without tools, so it ends in an answer.
+ */
 const MAX_TOOL_ROUNDS = 2;
 /**
  * A turn that stops with pause_turn (the server-side web tool loop paused) is sent back to be continued at most this
- * many times per question; after that the paused turn is used as it is.
+ * many times per question; after that only what it wrote after its last search or page counts as the answer.
  */
 export const MAX_CONTINUATIONS = 2;
 /**
@@ -121,6 +134,10 @@ const QUESTION_MAX_CENTS = 20;
  */
 export const TOOLS_DEADLINE_MS = 45_000;
 export const LAST_CALL_DEADLINE_MS = 65_000;
+/** GitHub lookups end this long before LAST_CALL_DEADLINE_MS, so the last call can still be made. */
+const LAST_CALL_MARGIN_MS = 3_000;
+/** A call still running this long after the question arrived is given up. */
+const CALL_DEADLINE_MS = 80_000;
 /** Sources listed under an answer. */
 const MAX_SOURCES = 3;
 
@@ -238,233 +255,291 @@ export class Places extends WorkerEntrypoint<Env> {
 }
 
 export default {
+  /** Anything that isn't handled where it happens (the database or KV can't be reached) is a JSON 503, never a crash page. */
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(request.url);
-    if (url.pathname === "/health") return health(request);
-    if (url.hostname === ADMIN_HOST) return withWebHeaders(await adminSite(request, env, url), env);
-    if (url.hostname === WEB_HOST) return withWebHeaders(await accountSite(request, env, url.pathname), env);
-    // The public roadmap (no auth). oceanlive.org reads it through its Worker's service binding.
-    if (isPublicRoadmapPath(url.pathname)) return publicRoadmap(request, env);
-    // Approved owner notes (no auth), for oceanlive.org/community through the same binding.
-    if (isPublicKnowledgePath(url.pathname)) return publicKnowledge(request, env.LOG_DB);
-    const auth = await handleAuth(request, env, url.pathname);
-    if (auth) return auth;
-    const reward = await handleRewards(request, env, url.pathname);
-    if (reward) return reward;
-    if (url.pathname === "/ask/report") return handleReport(request, env);
-    // Nova's voice copilot (copilot.ts): accounts only, off unless COPILOT is "true".
-    if (url.pathname === "/copilot") return handleCopilot(request, env, ctx);
-    // Its speech-to-text (stt.ts): accounts only, off unless COPILOT_STT and COPILOT are "true".
-    if (url.pathname === "/copilot/stt") return handleStt(request, env, ctx);
-    // Its natural voice (tts.ts): accounts only, off unless COPILOT_TTS and COPILOT are "true".
-    if (url.pathname === "/copilot/tts") return handleTts(request, env, ctx);
-    // Nova's driver profiles saved to the account (profiles.ts): any signed-in account.
-    if (url.pathname === "/nova/profile") return handleProfile(request, env);
-    // Smart place search for Nova's map (places.ts) is deliberately not here: only the map gateway reaches it, through
-    // the `Places` entrypoint below, so its MAPS_ACCOUNTS list and caps can't be skipped.
-    if (url.pathname !== "/ask") return json({ error: "not_found" }, 404);
-    if (request.method !== "POST") return json({ error: "method" }, 405);
-    // For the question's time limits (TOOLS_DEADLINE_MS, LAST_CALL_DEADLINE_MS), from when it arrived.
-    const clock = env.ASK_NOW ?? Date.now;
-    const started = clock();
-
-    let body: AskBody;
     try {
-      body = validate(await request.json());
-    } catch {
-      return json({ error: "bad_request" }, 400);
+      return await route(request, env, ctx);
+    } catch (e) {
+      return failure(e, new URL(request.url).pathname);
     }
-
-    const account = await sessionAccount(request, env);
-    if (!account && env.ALLOW_ANONYMOUS !== "true") return json({ error: "signin_required" }, 401);
-    // Limits count per account once signed in, per install before.
-    const who = account ? account.id : body.device;
-
-    const now = new Date();
-    const day = now.toISOString().slice(0, 10);
-    const month = day.slice(0, 7);
-    const deviceKey = account ? `a:${account.id}:${day}` : `d:${body.device}:${day}`;
-    const ip = clientNetwork(request);
-    const ipKey = `ip:${await sha256(`${env.IP_SALT ?? ""}|${ip}`)}:${day}`;
-    const spendKey = `spend:${month}`;
-
-    const capMicros = Math.round(numVar(env.MONTHLY_CAP_USD, 10) * 1_000_000);
-
-    const [deviceCount, ipCount, spent, override] = await Promise.all([
-      readInt(env.ASK_KV, deviceKey),
-      readInt(env.ASK_KV, ipKey),
-      readInt(env.ASK_KV, spendKey),
-      // Daily limit set by hand: `limit:<account ID>` (or install ID for 3.4) = a number; 0 blocks.
-      env.ASK_KV.get(`limit:${who}`),
-    ]);
-    const custom = override === null ? null : intVar(override, NaN);
-    const hasCustom = custom !== null && Number.isFinite(custom);
-    const deviceLimit = hasCustom ? custom : intVar(env.DEVICE_DAILY_LIMIT, 10);
-    // A device with its own limit isn't held back by the shared per-network limit.
-    const ipLimit = hasCustom ? Infinity : intVar(env.IP_DAILY_LIMIT, 40);
-
-    if (spent >= capMicros) return json({ error: "budget" }, 503);
-
-    // Signed-in accounts can pay from their balance once the free questions of the day are used up.
-    // Anonymous installs never use a balance; a hand-set limit of 0 blocks paid questions too.
-    // The store reviewers' account never pays (it never has a balance).
-    const review = !!account && !!env.LOG_DB && (await isReviewAccount(env.LOG_DB, env, account));
-    const canPay = !!account && !!env.LOG_DB && !review;
-    let balance = canPay ? await balanceOf(env.LOG_DB!, account!.id) : 0;
-    const limited = (reason: string) => json({ error: "rate_limited", reason, balanceCents: balance }, 429);
-    const minCents = Math.max(1, intVar(env.PAID_MIN_BALANCE_CENTS, 3));
-    const paid = deviceCount >= deviceLimit;
-    if (paid) {
-      if (!canPay || (hasCustom && custom === 0)) return limited("free_used");
-      if (balance < minCents) return limited(balance > 0 ? "low_balance" : "free_used");
-    }
-    if (ipCount >= ipLimit) return limited("network");
-
-    // A paid question reserves the minimum in D1 before asking (atomic, with the daily paid count), so
-    // parallel requests can't all be answered from one balance. The real cost is settled after.
-    const holdRef = paid ? `hold:${crypto.randomUUID()}` : "";
-    if (paid) {
-      const held = await holdQuestion(env.LOG_DB!, account!.id, minCents, holdRef, `${day}T00:00:00.000Z`, intVar(env.PAID_DAILY_LIMIT, 50));
-      if (held !== "held") {
-        balance = await balanceOf(env.LOG_DB!, account!.id);
-        return limited(held === "paid_limit" ? "paid_limit" : balance > 0 ? "low_balance" : "free_used");
-      }
-    }
-
-    // Count the question before asking, so parallel requests can't slip past the limit.
-    const dayTtl = 60 * 60 * 26;
-    await Promise.all([
-      paid ? Promise.resolve() : env.ASK_KV.put(deviceKey, String(deviceCount + 1), { expirationTtl: dayTtl }),
-      env.ASK_KV.put(ipKey, String(ipCount + 1), { expirationTtl: dayTtl }),
-    ]);
-
-    // What one question may cost before it stops asking for more: QUESTION_MAX_CENTS, and for a paid question
-    // never more than the balance (the charge can't be more than that either).
-    const questionMicros = Math.max(1, intVar(env.QUESTION_MAX_CENTS, QUESTION_MAX_CENTS)) * 10_000;
-    const maxMicros = paid ? Math.min(questionMicros, Math.max(minCents, balance) * 10_000) : questionMicros;
-
-    // The question runs in ctx.waitUntil as well as for the response: when the app gives up and disconnects,
-    // Cloudflare cancels the request's work except what waitUntil keeps going, so this way the cost, the log, the
-    // charge and the hold are still settled.
-    const work = (async (): Promise<Response> => {
-      let holdOpen = paid;
-      const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1, ...(env.ANTHROPIC_FETCH ? { fetch: env.ANTHROPIC_FETCH } : {}) });
-      // Each call's cost goes into the month's spend as soon as it is known (one write after the other), so the
-      // cap counts it even when a later call fails or the request is cancelled.
-      let spendWrites: Promise<void> = Promise.resolve();
-      const record = (micros: number) => {
-        if (micros <= 0) return;
-        spendWrites = spendWrites.then(() => addSpend(env.ASK_KV, spendKey, micros));
-        ctx.waitUntil(spendWrites);
-      };
-      // What the suggest_knowledge tool accepts while answering; written (linked to the logged question) only with an answer.
-      const suggest: SuggestContext = {
-        db: env.LOG_DB,
-        kv: env.ASK_KV,
-        accountId: account?.id ?? null,
-        device: body.device,
-        review,
-        day,
-        pending: [],
-        calls: 0,
-      };
-      const link = (id: number | null) => commitSuggestions(suggest, id);
-      // The GitHub tool (signed-in accounts only) refuses lookups that contain these, so they never reach GitHub.
-      const github = account ? githubContext(env, [body.device, account.id, account.email]) : null;
-      try {
-        const allowanceText = allowanceFor({
-          signedIn: !!account,
-          canPay,
-          paid,
-          freeLeftAfter: paid ? 0 : Math.max(0, deviceLimit - deviceCount - 1),
-          freePerDay: deviceLimit,
-          balanceCents: balance,
-        });
-        const { answer, micros } = await ask(client, env, body, suggest, {
-          allowance: allowanceText,
-          github,
-          extended: !!account,
-          maxMicros,
-          lang: request.headers.get("Accept-Language"),
-          started,
-          now: clock,
-          record,
-        });
-        if (!answer) {
-          // Nothing the tool accepted is stored for a question that ends without an answer.
-          suggest.pending = [];
-          ctx.waitUntil(log(env, request, body, answer, micros, account));
-          // A declined paid question costs the owner nothing (the hold is given back in finally).
-          return json({ error: "no_answer" }, 422);
-        }
-        if (!paid) {
-          // The log row's ID lets the app report this answer (POST /ask/report). Missing when logging failed.
-          const id = await log(env, request, body, answer, micros, account);
-          ctx.waitUntil(link(id));
-          return json({
-            answer,
-            remainingToday: Math.max(0, deviceLimit - deviceCount - 1),
-            ...(id !== null ? { questionId: String(id) } : {}),
-            ...(account ? { balanceCents: balance } : {}),
-          });
-        }
-        // Paid: the log row's ID makes the charge happen once. Rounded up to the next cent, at least 1, never
-        // more than the balance (the balance can't go below 0).
-        const id = await log(env, request, body, answer, micros, account);
-        ctx.waitUntil(link(id));
-        let chargedCents = minCents;
-        let balanceCents = balance - minCents;
-        try {
-          const r = await settleQuestion(env.LOG_DB!, account!.id, holdRef, centsFor(micros), `question:${id ?? `x${crypto.randomUUID()}`}`);
-          chargedCents = r.charged;
-          balanceCents = r.balance;
-        } catch {
-          // The answer is already paid for upstream; a failed settle never withholds it, and the hold stays charged.
-          balanceCents = await balanceOf(env.LOG_DB!, account!.id);
-        }
-        holdOpen = false;
-        return json({ answer, remainingToday: 0, paid: true, chargedCents, balanceCents, ...(id !== null ? { questionId: String(id) } : {}) });
-      } catch (e) {
-        if (e instanceof Anthropic.RateLimitError) return json({ error: "busy" }, 503);
-        if (e instanceof Anthropic.APIError) return json({ error: "upstream", status: e.status ?? 0 }, 502);
-        return json({ error: "upstream" }, 502);
-      } finally {
-        // Failed, declined or crashed before settling: the hold goes back.
-        if (holdOpen) await releaseHold(env.LOG_DB!, account!.id, holdRef).catch(() => undefined);
-        await spendWrites;
-      }
-    })();
-    ctx.waitUntil(work.catch(() => undefined));
-    return work;
   },
 
-  /** Daily: deletes research log entries past the retention period, and expired sign-in codes and admin sessions. */
+  /**
+   * Daily: deletes research log entries past the retention period, expired sessions, sign-in codes, admin sessions and
+   * counters, and gives back holds of paid questions that never finished. The steps don't depend on each other: one
+   * that fails is logged and the others still run; the run then counts as failed (Cloudflare's cron log shows it).
+   */
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
     if (!env.LOG_DB) return;
+    const db = env.LOG_DB;
     const days = intVar(env.LOG_RETENTION_DAYS, 90);
     const cutoff = new Date(Date.now() - days * 86_400_000).toISOString();
-    // Reports go with their question.
-    await env.LOG_DB.batch([
-      env.LOG_DB.prepare("DELETE FROM reports WHERE question_id IN (SELECT id FROM questions WHERE ts < ?)").bind(cutoff),
-      env.LOG_DB.prepare("DELETE FROM questions WHERE ts < ?").bind(cutoff),
-      // Any report whose question is gone some other way, and anything older than the log itself.
-      env.LOG_DB.prepare("DELETE FROM reports WHERE created < ? OR question_id NOT IN (SELECT id FROM questions)").bind(cutoff),
-    ]);
     // Expiry is an ISO timestamp, so string order is time order. Run daily, an expired code is gone within a day.
     const now = new Date().toISOString();
-    await env.LOG_DB.prepare("DELETE FROM email_codes WHERE expires < ?").bind(now).run();
-    await env.LOG_DB.prepare("DELETE FROM admin_sessions WHERE expires < ?").bind(now).run();
-    // The copilot's log (copilot.ts) is kept as long as the question log.
-    await env.LOG_DB.prepare("DELETE FROM copilot_log WHERE ts < ?").bind(cutoff).run();
-    // Its single-use round claims (2 days are plenty: a state lives 15 minutes) and expired counters.
-    await env.LOG_DB.batch([
-      env.LOG_DB.prepare("DELETE FROM copilot_rounds WHERE ts < ?").bind(new Date(Date.now() - 2 * 86_400_000).toISOString()),
-      env.LOG_DB.prepare("DELETE FROM copilot_counters WHERE expires < ?").bind(now),
-    ]);
-    // Rejected suggestions and handled feedback are kept as long as the question log.
-    await env.LOG_DB.batch(retentionStatements(env.LOG_DB, cutoff));
+    const steps: [string, () => Promise<unknown>][] = [
+      ["questions", () => deleteOldQuestions(db, cutoff)],
+      // Any report whose question is gone some other way, and anything older than the log itself.
+      ["reports", () => db.prepare("DELETE FROM reports WHERE created < ? OR question_id NOT IN (SELECT id FROM questions)").bind(cutoff).run()],
+      ["sessions", () => db.prepare("DELETE FROM sessions WHERE expires < ?").bind(now).run()],
+      ["email_codes", () => db.prepare("DELETE FROM email_codes WHERE expires < ?").bind(now).run()],
+      ["admin_sessions", () => db.prepare("DELETE FROM admin_sessions WHERE expires < ?").bind(now).run()],
+      ["holds", () => releaseStuckHolds(db, new Date(Date.now() - STUCK_HOLD_MS).toISOString())],
+      // The copilot's log (copilot.ts) is kept as long as the question log.
+      ["copilot_log", () => db.prepare("DELETE FROM copilot_log WHERE ts < ?").bind(cutoff).run()],
+      // Its single-use round claims (2 days are plenty: a state lives 15 minutes) and expired counters.
+      ["copilot_rounds", () => db.prepare("DELETE FROM copilot_rounds WHERE ts < ?").bind(new Date(Date.now() - 2 * 86_400_000).toISOString()).run()],
+      ["counters", () => db.prepare("DELETE FROM copilot_counters WHERE expires < ?").bind(now).run()],
+      // Rejected suggestions and handled feedback are kept as long as the question log.
+      ["knowledge", () => db.batch(retentionStatements(db, cutoff))],
+    ];
+    const failed: string[] = [];
+    for (const [name, step] of steps) {
+      try {
+        await step();
+      } catch (e) {
+        failed.push(name);
+        console.error(JSON.stringify({ event: "cleanup_failed", step: name, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
+      }
+    }
+    if (failed.length) throw new Error(`cleanup failed: ${failed.join(", ")}`);
   },
 } satisfies ExportedHandler<Env>;
+
+/** Rows deleted at a time: a large DELETE can run into D1's time limit, and then nothing would ever be deleted. */
+const DELETE_CHUNK = 500;
+
+/** Deletes logged questions older than `cutoff`, each with its reports, a chunk at a time. */
+async function deleteOldQuestions(db: D1Database, cutoff: string): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    const [, gone] = await db.batch([
+      db.prepare("DELETE FROM reports WHERE question_id IN (SELECT id FROM questions WHERE ts < ? ORDER BY ts, id LIMIT ?)").bind(cutoff, DELETE_CHUNK),
+      db.prepare("DELETE FROM questions WHERE id IN (SELECT id FROM questions WHERE ts < ? ORDER BY ts, id LIMIT ?)").bind(cutoff, DELETE_CHUNK),
+    ]);
+    if ((gone.meta.changes ?? 0) < DELETE_CHUNK) return;
+  }
+}
+
+/** Every request except the errors `fetch` above answers. */
+async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  if (url.pathname === "/health") return health(request);
+  if (url.hostname === ADMIN_HOST) return withWebHeaders(await adminSite(request, env, url), env);
+  if (url.hostname === WEB_HOST) return withWebHeaders(await accountSite(request, env, url.pathname), env);
+  // The public roadmap (no auth). oceanlive.org reads it through its Worker's service binding.
+  if (isPublicRoadmapPath(url.pathname)) return publicRoadmap(request, env, ctx);
+  // Approved owner notes (no auth), for oceanlive.org/community through the same binding.
+  if (isPublicKnowledgePath(url.pathname)) return publicKnowledge(request, env.LOG_DB, ctx);
+  const auth = await handleAuth(request, env, url.pathname);
+  if (auth) return auth;
+  const reward = await handleRewards(request, env, url.pathname);
+  if (reward) return reward;
+  if (url.pathname === "/ask/report") return handleReport(request, env);
+  // Nova's voice copilot (copilot.ts): accounts only, off unless COPILOT is "true".
+  if (url.pathname === "/copilot") return handleCopilot(request, env, ctx);
+  // Its speech-to-text (stt.ts): accounts only, off unless COPILOT_STT and COPILOT are "true".
+  if (url.pathname === "/copilot/stt") return handleStt(request, env, ctx);
+  // Its natural voice (tts.ts): accounts only, off unless COPILOT_TTS and COPILOT are "true".
+  if (url.pathname === "/copilot/tts") return handleTts(request, env, ctx);
+  // Nova's driver profiles saved to the account (profiles.ts): any signed-in account.
+  if (url.pathname === "/nova/profile") return handleProfile(request, env);
+  // Smart place search for Nova's map (places.ts) is deliberately not here: only the map gateway reaches it, through
+  // the `Places` entrypoint below, so its MAPS_ACCOUNTS list and caps can't be skipped.
+  if (url.pathname !== "/ask") return json({ error: "not_found" }, 404);
+  if (request.method !== "POST") return json({ error: "method" }, 405);
+  // For the question's time limits (TOOLS_DEADLINE_MS, LAST_CALL_DEADLINE_MS), from when it arrived.
+  const clock = env.ASK_NOW ?? Date.now;
+  const started = clock();
+
+  const raw = await readLimited(request, ASK_MAX_BODY);
+  if (raw === null) return json({ error: "too_large" }, 413);
+  let body: AskBody;
+  try {
+    body = validate(JSON.parse(raw));
+  } catch {
+    return json({ error: "bad_request" }, 400);
+  }
+
+  // The limits are counted in D1 (counters.ts).
+  if (!env.LOG_DB) return json({ error: "unavailable" }, 503);
+  const db = env.LOG_DB;
+  const account = await sessionAccount(request, env);
+  if (!account && env.ALLOW_ANONYMOUS !== "true") return json({ error: "signin_required" }, 401);
+  // Limits count per account once signed in, per install before.
+  const who = account ? account.id : body.device;
+
+  const { day, dayEnds, month, monthEnds } = periods(Date.now());
+  const keys = spendKeys(month);
+  const ipHash = await sha256(`${env.IP_SALT ?? ""}|${clientNetwork(request)}`);
+  const whoCount: Add = { key: account ? `k:a:${account.id}:${day}` : `k:d:${body.device}:${day}`, n: 1, expires: dayEnds };
+  const ipCount: Add = { key: `k:ip:${ipHash}:${day}`, n: 1, expires: dayEnds };
+  // What one question may cost before it stops asking for more (a paid one also stops at the balance, below). As
+  // much is reserved from the month's cap before Claude is asked, and settled to the real cost after.
+  const questionMicros = Math.max(1, intVar(env.QUESTION_MAX_CENTS, QUESTION_MAX_CENTS)) * 10_000;
+  const spend = (micros: number): Add[] =>
+    (account ? [keys.spend] : [keys.spend, keys.anonSpend]).map((key) => ({ key, n: micros, expires: monthEnds }));
+
+  const [oldSpend, override] = await Promise.all([
+    // What the month had cost before the counters moved to D1 (KV isn't written any more).
+    readInt(env.ASK_KV, keys.oldSpend).catch(() => 0),
+    // Daily limit set by hand: `limit:<account ID>` (or install ID for 3.4) = a number; 0 blocks.
+    env.ASK_KV.get(`limit:${who}`),
+  ]);
+  const custom = override === null ? null : intVar(override, NaN);
+  const hasCustom = custom !== null && Number.isFinite(custom);
+  const deviceLimit = hasCustom ? custom : intVar(env.DEVICE_DAILY_LIMIT, 10);
+  // An account with its own limit isn't held back by the shared per-network limit. An install ID can be made up (or
+  // be someone's account ID), so without a session the network's limit always stays.
+  const ipLimit = hasCustom && account ? Infinity : intVar(env.IP_DAILY_LIMIT, 40);
+
+  // Signed-in accounts can pay from their balance once the free questions of the day are used up.
+  // Anonymous installs never use a balance; a hand-set limit of 0 blocks paid questions too.
+  // The store reviewers' account never pays (it never has a balance).
+  const review = !!account && (await isReviewAccount(db, env, account));
+  const canPay = !!account && !review;
+  let balance = canPay ? await balanceOf(db, account!.id) : 0;
+
+  // Count the question and reserve its cost first: requests at the same moment each see the others' counts.
+  const reserved = [whoCount, ipCount, ...spend(questionMicros)];
+  const [asked, fromNetwork, monthMicros, anonMicros = 0] = await countAll(db, reserved);
+  // A refused question counts nowhere.
+  const refuse = async (res: Response) => {
+    await settleCounters(db, reserved.map((c) => ({ ...c, n: -c.n })));
+    return res;
+  };
+  const usd = (v: string | undefined, fallback: number) => Math.round(numVar(v, fallback) * 1_000_000);
+  if (monthMicros - questionMicros + oldSpend >= usd(env.MONTHLY_CAP_USD, 10)) return refuse(json({ error: "budget" }, 503));
+  if (!account && anonMicros - questionMicros >= usd(env.ANON_MONTHLY_CAP_USD, 2)) return refuse(json({ error: "budget" }, 503));
+
+  const limited = (reason: string) => refuse(json({ error: "rate_limited", reason, balanceCents: balance }, 429));
+  const minCents = Math.max(1, intVar(env.PAID_MIN_BALANCE_CENTS, 3));
+  const paid = asked > deviceLimit;
+  if (paid) {
+    if (!canPay || (hasCustom && custom === 0)) return limited("free_used");
+    if (balance < minCents) return limited(balance > 0 ? "low_balance" : "free_used");
+  }
+  if (fromNetwork > ipLimit) return limited("network");
+
+  // A paid question reserves the minimum in D1 before asking (atomic, with the daily paid count), so
+  // parallel requests can't all be answered from one balance. The real cost is settled after.
+  const holdRef = paid ? `hold:${crypto.randomUUID()}` : "";
+  if (paid) {
+    const held = await holdQuestion(db, account!.id, minCents, holdRef, `${day}T00:00:00.000Z`, intVar(env.PAID_DAILY_LIMIT, 50)).catch(() => null);
+    if (held === null) return refuse(json({ error: "unavailable" }, 503));
+    if (held !== "held") {
+      balance = await balanceOf(db, account!.id).catch(() => balance);
+      return limited(held === "paid_limit" ? "paid_limit" : balance > 0 ? "low_balance" : "free_used");
+    }
+  }
+  const freeLeft = paid ? 0 : Math.max(0, deviceLimit - asked);
+
+  // QUESTION_MAX_CENTS, and for a paid question never more than the balance (the charge can't be more either).
+  const maxMicros = paid ? Math.min(questionMicros, Math.max(minCents, balance) * 10_000) : questionMicros;
+
+  // The question runs in ctx.waitUntil as well as for the response: when the app gives up and disconnects,
+  // Cloudflare cancels the request's work except what waitUntil keeps going, for up to 30 seconds more. That is
+  // nearly always enough to settle the cost, the log, the charge and the hold; what isn't settled then, the daily
+  // cleanup gives back (the hold) or the month keeps counted (the reservation).
+  const work = (async (): Promise<Response> => {
+    let holdOpen = paid;
+    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1, ...(env.ANTHROPIC_FETCH ? { fetch: env.ANTHROPIC_FETCH } : {}) });
+    // What the calls to Claude have cost so far, also when a later one fails. Settled against the reservation in
+    // finally; if this Worker is stopped before that, the whole reservation stays counted.
+    let spentMicros = 0;
+    const record = (micros: number) => {
+      spentMicros += Math.max(0, micros);
+    };
+    let answered = false;
+    // A call given up while it was running: Anthropic may still bill it, so the reservation stays counted as well.
+    let gaveUp = false;
+    // What the suggest_knowledge tool accepts while answering; written (linked to the logged question) only with an answer.
+    const suggest: SuggestContext = {
+      db,
+      accountId: account?.id ?? null,
+      device: body.device,
+      review,
+      day,
+      pending: [],
+      calls: 0,
+    };
+    const link = (id: number | null) => commitSuggestions(suggest, id);
+    // The GitHub tool (signed-in accounts only) refuses lookups that contain these, so they never reach GitHub.
+    const github = account ? githubContext(env, [body.device, account.id, account.email]) : null;
+    try {
+      const allowanceText = allowanceFor({
+        signedIn: !!account,
+        canPay,
+        paid,
+        freeLeftAfter: freeLeft,
+        freePerDay: deviceLimit,
+        balanceCents: balance,
+      });
+      const { answer, micros } = await ask(client, env, body, suggest, {
+        allowance: allowanceText,
+        github,
+        extended: !!account,
+        maxMicros,
+        lang: request.headers.get("Accept-Language"),
+        started,
+        now: clock,
+        record,
+      });
+      if (!answer) {
+        // Nothing the tool accepted is stored for a question that ends without an answer.
+        suggest.pending = [];
+        ctx.waitUntil(log(env, request, body, answer, micros, account));
+        // A declined paid question costs the owner nothing (the hold is given back in finally).
+        return json({ error: "no_answer" }, 422);
+      }
+      answered = true;
+      if (!paid) {
+        // The log row's ID lets the app report this answer (POST /ask/report). Missing when logging failed.
+        const id = await log(env, request, body, answer, micros, account);
+        ctx.waitUntil(link(id));
+        return json({
+          answer,
+          remainingToday: freeLeft,
+          ...(id !== null ? { questionId: String(id) } : {}),
+          ...(account ? { balanceCents: balance } : {}),
+        });
+      }
+      // Paid: the log row's ID makes the charge happen once. Rounded up to the next cent, at least 1, never
+      // more than the balance (the balance can't go below 0).
+      const id = await log(env, request, body, answer, micros, account);
+      ctx.waitUntil(link(id));
+      let chargedCents = minCents;
+      let balanceCents = balance - minCents;
+      try {
+        const r = await settleQuestion(db, account!.id, holdRef, centsFor(micros), `question:${id ?? `x${crypto.randomUUID()}`}`);
+        chargedCents = r.charged;
+        balanceCents = r.balance;
+      } catch {
+        // The answer is already paid for upstream; a failed settle never withholds it. The hold stays for now: the
+        // daily cleanup gives it back.
+        balanceCents = await balanceOf(db, account!.id).catch(() => balanceCents);
+      }
+      holdOpen = false;
+      return json({ answer, remainingToday: 0, paid: true, chargedCents, balanceCents, ...(id !== null ? { questionId: String(id) } : {}) });
+    } catch (e) {
+      gaveUp = isTimeout(e);
+      if (gaveUp) return json({ error: "upstream", reason: "timeout" }, 502);
+      if (e instanceof Anthropic.RateLimitError) return json({ error: "busy" }, 503);
+      if (e instanceof Anthropic.APIError) return json({ error: "upstream", status: e.status ?? 0 }, 502);
+      return json({ error: "upstream" }, 502);
+    } finally {
+      // Failed, declined or crashed before settling: the hold goes back.
+      if (holdOpen) await releaseHold(db, account!.id, holdRef).catch(() => undefined);
+      await settleCounters(db, [
+        ...spend(spentMicros - (gaveUp ? 0 : questionMicros)),
+        // A question without an answer isn't one of the day's free questions (a paid one never was). The network's
+        // count only goes back when nothing was spent, so questions that fail on purpose still run into its limit.
+        ...(paid || !answered ? [{ ...whoCount, n: -1 }] : []),
+        ...(!answered && spentMicros === 0 && !gaveUp ? [{ ...ipCount, n: -1 }] : []),
+      ]);
+    }
+  })();
+  ctx.waitUntil(work.catch(() => undefined));
+  return work;
+}
 
 /** For the status page: no auth, no external calls, never cached. */
 function health(request: Request): Response {
@@ -532,8 +607,10 @@ async function log(env: Env, request: Request, body: AskBody, answer: string, mi
   if (!env.LOG_DB) return null;
   const last = body.messages[body.messages.length - 1];
   try {
+    // An account deleted while its question was being answered: nothing about it is stored any more.
     const r = await env.LOG_DB.prepare(
-      "INSERT INTO questions (ts, device, lang, question, history, car, answer, cost_micros, model, account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO questions (ts, device, lang, question, history, car, answer, cost_micros, model, account_id) " +
+        "SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10 WHERE ?10 IS NULL OR EXISTS (SELECT 1 FROM accounts WHERE id = ?10) RETURNING id",
     )
       .bind(
         new Date().toISOString(),
@@ -547,8 +624,8 @@ async function log(env: Env, request: Request, body: AskBody, answer: string, mi
         MODEL,
         account?.id ?? null,
       )
-      .run();
-    return r.meta.last_row_id ?? null;
+      .first<{ id: number }>();
+    return r?.id ?? null;
   } catch {
     // Logging is best effort: a missing table or a full database never breaks an answer.
     return null;
@@ -615,8 +692,9 @@ const isWebResult = (b: Anthropic.Beta.BetaContentBlock) => b.type === "web_sear
  *
  * Budget: web tools' max_uses count per call, so the question keeps its own count. Once it has made WEB_MAX_SEARCHES
  * searches or read WEB_MAX_FETCHES pages, has cost maxMicros or has run for TOOLS_DEADLINE_MS, a tool round's next
- * call is the last one and is made without tools (tool_choice "none", which keeps the tools + system cache), and a
- * paused turn is only continued while the cost and time allow. After LAST_CALL_DEADLINE_MS no call is made at all.
+ * call is the last one and is made without tools (tool_choice "none", which keeps the tools + system cache), as is the
+ * call after the last tool round, and a paused turn is only continued while the cost and time allow. After
+ * LAST_CALL_DEADLINE_MS no call is made at all, and one still running at CALL_DEADLINE_MS is given up.
  *
  * The cost of every call (web searches included) is summed, so a paid question is charged (once) for all of them,
  * and passed to `record` as each call finishes.
@@ -652,22 +730,30 @@ async function ask(client: Anthropic, env: Env, body: AskBody, suggest: SuggestC
   // The current assistant turn: every block Claude sent for it, across pause_turn continuations.
   let turn: Anthropic.Beta.BetaContentBlock[] = [];
   let turnMessage: Anthropic.Beta.BetaMessageParam | null = null;
-  const done = () => ({ answer: finalAnswer(turn, fetched, o.github, o.lang), micros });
+  // The web tools filter their results with code execution: later calls must run in the container it started in.
+  let container: string | undefined;
+  const done = (paused = false) => ({ answer: finalAnswer(turn, fetched, o.github, o.lang, paused), micros });
   for (;;) {
-    const response = await client.beta.messages.create({
-      model: MODEL,
-      max_tokens: 6000,
-      output_config: { effort: "low" },
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      // The system prompt has its own breakpoints; this one goes on the last block, so a question's later calls
-      // read what its earlier ones wrote (web results included) from the cache instead of paying for it again.
-      cache_control: { type: "ephemeral" },
-      system,
-      tools,
-      ...(lastCall ? { tool_choice: { type: "none" as const } } : {}),
-      messages,
-    });
+    const response = await client.beta.messages.create(
+      {
+        model: MODEL,
+        max_tokens: 6000,
+        output_config: { effort: "low" },
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        // The system prompt has its own breakpoints; this one goes on the last block, so a question's later calls
+        // read what its earlier ones wrote (web results included) from the cache instead of paying for it again.
+        cache_control: { type: "ephemeral" },
+        system,
+        tools,
+        ...(lastCall ? { tool_choice: { type: "none" as const } } : {}),
+        messages,
+        ...(container ? { container } : {}),
+      },
+      // The whole call, retries included.
+      { signal: AbortSignal.timeout(Math.max(1, CALL_DEADLINE_MS - (o.now() - o.started))) },
+    );
+    container = response.container?.id ?? container;
     const c = cost(response.usage);
     micros += c;
     o.record(c);
@@ -691,6 +777,8 @@ async function ask(client: Anthropic, env: Env, body: AskBody, suggest: SuggestC
       turnMessage = setTurn(messages, turnMessage, turn);
       continue;
     }
+    // It can't go on: only what it wrote after its last search or page is an answer, never "Let me look that up".
+    if (response.stop_reason === "pause_turn") return done(true);
     // Tools run only on stop_reason "tool_use": a refusal or max_tokens can cut a tool call off mid-input,
     // so those turns' tool calls are never run.
     if (response.stop_reason !== "tool_use" || round === MAX_TOOL_ROUNDS || elapsed >= LAST_CALL_DEADLINE_MS) {
@@ -713,7 +801,8 @@ async function ask(client: Anthropic, env: Env, body: AskBody, suggest: SuggestC
         continue;
       }
       if (block.name === GITHUB_TOOL_NAME && o.github) {
-        const r = await runGithub(o.github, block.input);
+        // It ends early enough for the call after it, which writes the answer.
+        const r = await runGithub(o.github, block.input, LAST_CALL_DEADLINE_MS - LAST_CALL_MARGIN_MS - (o.now() - o.started));
         if (!r.isError) readGithub = true;
         results.push({ type: "tool_result", tool_use_id: block.id, content: r.content, ...(r.isError ? { is_error: true } : {}) });
         continue;
@@ -723,9 +812,17 @@ async function ask(client: Anthropic, env: Env, body: AskBody, suggest: SuggestC
         results.push({ type: "tool_result", tool_use_id: block.id, content: "Unknown tool or bad input.", is_error: true });
         continue;
       }
-      results.push({ type: "tool_result", tool_use_id: block.id, content: JSON.stringify(await lookup(env.ASK_KV, codes)) });
+      try {
+        results.push({ type: "tool_result", tool_use_id: block.id, content: JSON.stringify(await lookup(env.ASK_KV, codes)) });
+      } catch {
+        // KV can't be read: Claude says so instead of the whole question failing.
+        results.push({ type: "tool_result", tool_use_id: block.id, content: "The fault code table can't be read right now.", is_error: true });
+      }
     }
     if (readGithub) suggest.untrusted = true;
+    // The tools took the rest of the time all the same: no more calls. What Claude wrote before them ("Let me check
+    // GitHub") isn't an answer, so the owner is told there is none and pays nothing.
+    if (o.now() - o.started >= LAST_CALL_DEADLINE_MS) return done(true);
     messages.push({ role: "user", content: results });
     round++;
     turn = [];
@@ -733,7 +830,8 @@ async function ask(client: Anthropic, env: Env, body: AskBody, suggest: SuggestC
     // Searches and pages left for this question (a limit of 0 means that tool isn't offered), within cost and time
     // (read again: GitHub lookups take time too).
     const webLeft = !web || ((searchLimit === 0 || searches < searchLimit) && fetches < WEB_MAX_FETCHES);
-    lastCall = !(webLeft && micros < o.maxMicros && o.now() - o.started < TOOLS_DEADLINE_MS);
+    // After the last tool round too: a further tool call wouldn't be answered, and the owner would get no answer.
+    lastCall = round >= MAX_TOOL_ROUNDS || !(webLeft && micros < o.maxMicros && o.now() - o.started < TOOLS_DEADLINE_MS);
   }
 }
 
@@ -812,13 +910,15 @@ export function sourcesLabel(lang: string | null | undefined): string {
  * where text on the far side of a tool call starts a new line. Cited text comes split into several text blocks that
  * are joined as they are. Then a plain-text "Sources:" list (in the phone's language, `lang`) of at most MAX_SOURCES
  * URLs the answer used: what its citations point at (search results, fetched pages) and the GitHub pages it read or
- * names. A URL the answer already spells out isn't repeated.
+ * names. A URL the answer already spells out isn't repeated. With `paused` (the turn stopped in the middle of its web
+ * searches or tools and can't go on), text before the last tool block is never the answer: "" when there is nothing after it.
  */
 export function finalAnswer(
   blocks: Anthropic.Beta.BetaContentBlock[],
   fetched: FetchedPage[],
   github: GithubContext | null,
   lang: string | null = null,
+  paused = false,
 ): string {
   let start = 0;
   blocks.forEach((b, i) => {
@@ -830,7 +930,10 @@ export function finalAnswer(
     if (b.type !== "text" && !isThinking(b)) lastTool = i;
   });
   let parts = tail.slice(lastTool + 1);
-  if (!parts.some((b) => b.type === "text" && b.text.trim())) parts = tail;
+  if (!parts.some((b) => b.type === "text" && b.text.trim())) {
+    if (paused) return "";
+    parts = tail;
+  }
   let text = "";
   let gap = false;
   const citations: Anthropic.Beta.BetaTextCitation[] = [];
@@ -943,24 +1046,19 @@ function validate(v: unknown): AskBody {
   const messages: Turn[] = list.map((m) => {
     const t = m as Record<string, unknown>;
     if ((t.role !== "user" && t.role !== "assistant") || typeof t.text !== "string") throw new Error("turn");
-    const text = t.text.trim().slice(0, MAX_TEXT);
+    const text = cut(t.text.trim(), MAX_TEXT);
     if (!text) throw new Error("empty");
     return { role: t.role, text };
   });
   if (messages[0].role !== "user" || messages[messages.length - 1].role !== "user") throw new Error("order");
   for (let i = 1; i < messages.length; i++) if (messages[i].role === messages[i - 1].role) throw new Error("alternate");
-  const car = typeof o.car === "string" && o.car.trim() ? o.car.trim().slice(0, MAX_CAR) : undefined;
+  const car = typeof o.car === "string" && o.car.trim() ? cut(o.car.trim(), MAX_CAR) : undefined;
   return { device, messages, car };
 }
 
-/** Adds a call's cost to the month's spend (or another counter, with its TTL). KV is eventually consistent, so the cap can be overshot by a few questions at most. Never throws. */
-export async function addSpend(kv: KVNamespace, key: string, micros: number, ttl = 60 * 60 * 24 * 40): Promise<void> {
-  try {
-    const latest = await readInt(kv, key);
-    await kv.put(key, String(latest + micros), { expirationTtl: ttl });
-  } catch {
-    // A failed write never fails the answer.
-  }
+/** The SDK's or our own deadline ended a call, rather than Anthropic answering with an error. */
+export function isTimeout(e: unknown): boolean {
+  return e instanceof Anthropic.APIUserAbortError || e instanceof Anthropic.APIConnectionTimeoutError || (e as { name?: string })?.name === "TimeoutError";
 }
 
 export async function readInt(kv: KVNamespace, key: string): Promise<number> {

@@ -9,8 +9,10 @@
  */
 
 import { verifyAppTransaction } from "./apple";
-import { isReviewAccount, sessionAccount, sha256Hex, type AuthEnv } from "./auth";
+import { clientNetwork, isReviewAccount, sessionAccount, sha256Hex, type AuthEnv } from "./auth";
 import { badgesOf, balanceOf, creditReward } from "./balance";
+import { countWithin, periods } from "./counters";
+import { failure, readObject } from "./http";
 import { acknowledge, getPurchase, serviceAccount, StoreUnavailable, type PlayEnv } from "./play";
 
 export interface RewardsEnv extends AuthEnv, PlayEnv {
@@ -28,6 +30,10 @@ export interface RewardsEnv extends AuthEnv, PlayEnv {
   APPLE_TEST_ROOT?: Uint8Array;
 }
 
+/** New store purchases checked per account and per network, per UTC day. */
+export const CLAIMS_PER_ACCOUNT = 10;
+const CLAIMS_PER_NETWORK = 50;
+
 export const APPLE_BUNDLE_ID = "com.justice.OceanABRP";
 
 export async function handleRewards(request: Request, env: RewardsEnv, path: string): Promise<Response | null> {
@@ -41,10 +47,9 @@ export async function handleRewards(request: Request, env: RewardsEnv, path: str
   if (await isReviewAccount(db, env, account)) return json({ error: "review_account" }, 403);
   let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as Record<string, unknown>;
-    if (!body || typeof body !== "object") throw new Error();
-  } catch {
-    return json({ error: "bad_request" }, 400);
+    body = await readObject(request);
+  } catch (e) {
+    return failure(e, path);
   }
 
   let ref: string;
@@ -104,6 +109,15 @@ export async function handleRewards(request: Request, env: RewardsEnv, path: str
     return json({ error: "already_claimed_other_account" }, 409);
   }
   if (claimClosed(env.REWARD_CLAIM_UNTIL)) return json({ error: "claim_closed" }, 410);
+
+  // Only now, so asking again for a reward the account has is never refused. Google is asked for every one of these.
+  const { day, dayEnds } = periods(Date.now());
+  const network = (await sha256Hex(`${env.IP_SALT ?? ""}|${clientNetwork(request)}`)).slice(0, 24);
+  const allowed = await countWithin(db, [
+    { key: `rw:a:${account.id}:${day}`, n: 1, expires: dayEnds, limit: CLAIMS_PER_ACCOUNT },
+    { key: `rw:ip:${network}:${day}`, n: 1, expires: dayEnds, limit: CLAIMS_PER_NETWORK },
+  ]);
+  if (!allowed) return json({ error: "rate_limited" }, 429);
 
   try {
     const bad = await verify();
