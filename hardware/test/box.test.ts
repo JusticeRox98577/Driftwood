@@ -83,6 +83,45 @@ describe("SuperNova boxes", () => {
     await pair();
   });
 
+  it("ends a phone's access once the car says it was unpaired", async () => {
+    const car = { uid: UID, fw: 65536, fix: 1, lat: 512345678, lon: -1141234567, counter: 0, cmd: [0, 0] };
+    const see = async (key: Uint8Array, slot: number) => {
+      const t = Math.floor(Date.now() / 1000);
+      const sig = hex(ed25519.sign(new TextEncoder().encode(`nova-status:${UID}:${t}`), key));
+      return (await call(`/api/box/status?uid=${UID}&slot=${slot}&t=${t}&sig=${sig}`)).status;
+    };
+    const paired = (slot: number, key: Uint8Array, at: number) =>
+      env.DB.prepare("INSERT OR REPLACE INTO phones (uid, slot, pub, name, paired_at) VALUES (?1, ?2, ?3, 'x', ?4)")
+        .bind(UID, slot, hex(ed25519.getPublicKey(key)), at).run();
+    await paired(0, phone, 0);
+    await paired(1, stranger, 0);
+    // both still paired, or a check-in that doesn't say: nothing changes
+    expect((await call("/api/box/checkin", { ...car, phones: 2, t: tick() }, device)).status).toBe(200);
+    expect((await call("/api/box/checkin", { ...car, t: tick() }, device)).status).toBe(200);
+    // someone else can't unpair them
+    expect((await call("/api/box/checkin", { ...car, phones: 0 })).status).toBe(401);
+    expect([await see(phone, 0), await see(stranger, 1)]).toEqual([200, 200]);
+    // "Unpair all" in the car, then one new phone, in slot 0: the old phone in slot 1 is out
+    const fresh = new Uint8Array(32).fill(10);
+    await paired(0, fresh, 0);
+    await call("/api/box/checkin", { ...car, phones: 1, t: tick() }, device);
+    expect([await see(fresh, 0), await see(phone, 0), await see(stranger, 1)]).toEqual([200, 403, 403]);
+    // paired after the check-in was made: it isn't in the count yet
+    const t = tick();
+    await paired(1, phone, t * 1000 + 500);
+    await call("/api/box/checkin", { ...car, phones: 1, t }, device);
+    expect(await see(phone, 1)).toBe(200);
+    // all of them unpaired
+    await call("/api/box/checkin", { ...car, phones: 0, t: tick() }, device);
+    expect([await see(fresh, 0), await see(phone, 1)]).toEqual([403, 403]);
+  });
+
+  it("keeps a Nova Light's phones: its check-ins always say 0", async () => {
+    await env.DB.prepare("INSERT INTO phones (uid, slot, pub, name, paired_at) VALUES (?1, 0, 'aa', 'x', 0)").bind(UID).run();
+    expect((await call("/api/box/checkin", { uid: UID, kind: "light", fw: 1, phones: 0, t: tick() }, device)).status).toBe(200);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM phones WHERE uid = ?1").bind(UID).first<{ n: number }>())!.n).toBe(1);
+  });
+
   it("starts a pairing only for the car itself: knowing the uid isn't enough", async () => {
     // someone who read the uid off the board or a check-in
     expect((await call("/api/box/pair/start", { uid: UID })).status).toBe(403);

@@ -10,6 +10,8 @@
  *        -> { commands: [hex] }   signed commands for this car that are still valid and not used yet
  *   Once the box has a device key its check-ins must be signed; without one, a check-in can't report a
  *   command's result (anyone who knows the uid could send it).
+ *   A signed SuperNova check-in's phones (how many the car knows) also ends the access of the phones that were
+ *   unpaired in the car.
  *   A Nova Light (kind "light") adds { state, budget, alerts, rn: [first, last], r: [[t, mV, flags], ...] }:
  *   its stored 12 V readings, kept as telemetry; the answer adds { ack: last, t: server time } and its
  *   commands list is always empty (the customer Light build is listen-only). When a newer Light build is
@@ -119,6 +121,11 @@ export async function checkin(env: Env, b: Record<string, unknown>, now: number,
     // the result of the last command the car acted on (only from the box itself)
     ...(auth === "ok" ? [env.DB.prepare("UPDATE commands SET result = ?3 WHERE uid = ?1 AND counter = ?2 AND result IS NULL")
       .bind(uid, counter, cmd[1] ?? 0)] : []),
+    // Phones unpaired in the car lose their access here too. The car fills its slots from 0 up and only ever empties
+    // all of them ("Unpair all phones"), so the slots it still uses are 0 to phones - 1. A phone paired after this
+    // check-in was made isn't in its count yet: left alone. A Light has no slots of its own (its phones is always 0).
+    ...(auth === "ok" && !light && Number.isInteger(b.phones) ? [
+      env.DB.prepare("DELETE FROM phones WHERE uid = ?1 AND slot >= ?2 AND paired_at < ?3").bind(uid, b.phones, num(b.t) * 1000)] : []),
   ]);
   if (light) {
     // a dev TX board (devtx.ts) follows the dev channel only; every other box the stable channel only
