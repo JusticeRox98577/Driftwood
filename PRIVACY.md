@@ -621,9 +621,10 @@ Settings have more tests for finding a problem: a probe of the head unit (its so
 installed apps), dumps of the car's data, crash and car control logs, a picture of the climate
 screen with your touches on it, checks of the display, sound and network, and a performance report.
 Nothing is sent until you start the test or tap its button; a button that says it uploads sends its
-report as soon as it is done. Before a report leaves the car, Driftwood takes out what looks like a
-VIN, a serial number, an email address, a network (MAC) address or an access token. They go to
-hardware.oceanlive.org, where only the developer can read them.
+report as soon as it is done. Before a report leaves the car, Driftwood cuts what looks like a VIN, a
+serial number or a network (MAC) address down to its last two to four characters, and takes out what
+looks like an email address or an access token. They go to hardware.oceanlive.org, where only the
+developer can read them.
 
 All of these reports, Drive check and the survey too, are kept until they are no longer needed to
 fix the problem; there is no automatic end date yet. To have one deleted, email
