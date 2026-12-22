@@ -175,15 +175,19 @@ fun BatteryScreen(
 /** The 12V reading on the Battery tab. [time] says when an earlier one ([live] false) was taken, if known. */
 internal data class Shown12v(val volts: Double, val source: String?, val live: Boolean, val time: Long?)
 
+/** A reading older than this is never "Now". The car is read every few seconds, a little slower with a slow adapter. */
+private const val NOW_MS = 60_000L
+
 /**
- * "Now" only while the car is being read. The snapshot is kept when the connection ends, so after that its
- * voltage can be hours old: then the last reading is shown with its time.
+ * "Now" only while the car is being read and answering. The snapshot is kept when the connection ends and until
+ * the next one gets its first reading (never, if the car is asleep), so its voltage can be hours old: then the
+ * last reading is shown with its time.
  */
-internal fun shown12v(state: CarState, v12: List<V12Sample>): Shown12v? {
+internal fun shown12v(state: CarState, v12: List<V12Sample>, now: Long = System.currentTimeMillis()): Shown12v? {
     val s = state.snapshot
     val saved = v12.lastOrNull()
     return when {
-        s.aux12v != null && state.status == Status.Live -> Shown12v(s.aux12v, s.aux12vSource, live = true, time = null)
+        s.aux12v != null && state.status == Status.Live && now - s.time < NOW_MS -> Shown12v(s.aux12v, s.aux12vSource, live = true, time = null)
         s.aux12v != null && state.watchedAt != null -> Shown12v(s.aux12v, s.aux12vSource, live = false, time = state.watchedAt)
         saved != null -> Shown12v(saved.volts, saved.source, live = false, time = saved.time)
         s.aux12v != null -> Shown12v(s.aux12v, s.aux12vSource, live = false, time = state.lastUpdate)

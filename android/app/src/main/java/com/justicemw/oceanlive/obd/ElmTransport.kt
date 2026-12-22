@@ -115,8 +115,9 @@ class ElmTransport(context: Context) {
     /** Lists advertising adapters until [stopScan]. [onFailed] gets Android's error code if the search couldn't run. */
     fun startScan(onFound: (FoundAdapter) -> Unit, onFailed: (Int) -> Unit) {
         stopScan()
-        // No scanner while Bluetooth is off: say so instead of looking for ever.
-        val scanner = adapter?.bluetoothLeScanner ?: return onFailed(ScanCallback.SCAN_FAILED_INTERNAL_ERROR)
+        // Say so when Bluetooth is off instead of looking for ever. Android can still hand out a scanner then
+        // (it keeps Bluetooth half on for location), so having one doesn't mean a search could end in a connection.
+        val scanner = adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner ?: return onFailed(ScanCallback.SCAN_FAILED_INTERNAL_ERROR)
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 found(result)?.let(onFound)
@@ -244,19 +245,25 @@ class ElmTransport(context: Context) {
 
     /**
      * Writes [text] once the write before it is done, trying again for a moment if Android is still busy with that
-     * one. [waiter] is set to take the reply just before the text goes out. False when it couldn't be sent.
+     * one. [waiter] is set to take the reply just before the text goes out, and not between tries: nothing that
+     * comes in then can be its answer. False when it couldn't be sent.
      */
     private suspend fun write(g: BluetoothGatt, c: BluetoothGattCharacteristic, text: String, waiter: CompletableDeferred<String>? = null): Boolean {
         // Normally done long before the reply came. If Android never says so, the retries below decide.
         synchronized(lock) { writeDone }?.let { withTimeoutOrNull(WRITE_DONE_MS) { it.await() } }
-        synchronized(lock) {
-            buffer.setLength(0)
-            reply = waiter
-        }
         return writeWhenFree(linkUp = { gatt === g }) {
             val done = CompletableDeferred<Unit>()
-            synchronized(lock) { writeDone = done }
-            writeNow(g, c, text).also { taken -> if (!taken) synchronized(lock) { if (writeDone === done) writeDone = null } }
+            synchronized(lock) {
+                buffer.setLength(0)
+                reply = waiter
+                writeDone = done
+            }
+            writeNow(g, c, text).also { taken ->
+                if (!taken) synchronized(lock) {
+                    reply = null
+                    if (writeDone === done) writeDone = null
+                }
+            }
         }
     }
 
@@ -389,7 +396,9 @@ class ElmTransport(context: Context) {
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
-            if (status != BluetoothGatt.GATT_SUCCESS) {
+            // Android now and then reports success with an empty list: a failed discovery worth another try, not proof
+            // that this isn't an OBD adapter (which ends the connect at once).
+            if (status != BluetoothGatt.GATT_SUCCESS || g.services.isEmpty()) {
                 ready?.completeExceptionally(IllegalStateException(appContext.getString(R.string.elm_discovery_failed)))
                 return
             }

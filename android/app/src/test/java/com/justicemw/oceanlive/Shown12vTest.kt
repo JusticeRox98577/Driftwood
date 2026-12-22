@@ -19,14 +19,20 @@ class Shown12vTest {
     private val saved = listOf(V12Sample(t0 - 30_000, 14.08, V12Log.SOURCE_BMS, V12Mode.Driving))
 
     @Test fun nowWhileLive() =
-        assertEquals(Shown12v(14.1, V12Log.SOURCE_BMS, live = true, time = null), shown12v(CarState(Status.Live, snapshot = driving, lastUpdate = t0), saved))
+        assertEquals(Shown12v(14.1, V12Log.SOURCE_BMS, live = true, time = null), shown12v(CarState(Status.Live, snapshot = driving, lastUpdate = t0), saved, now = t0 + 5_000))
+
+    // Connected again hours later: until the car answers, the snapshot is still the one from the last drive.
+    @Test fun notNowBeforeTheFirstReadingOfANewConnection() {
+        val state = CarState(Status.Live, snapshot = driving, lastUpdate = t0)
+        assertEquals(Shown12v(14.08, V12Log.SOURCE_BMS, live = false, time = t0 - 30_000), shown12v(state, saved, now = t0 + 3 * 3_600_000L))
+    }
 
     // Disconnect keeps the snapshot: its voltage must not pass for the current one.
     @Test fun lastReadingWithItsTimeAfterDisconnect() {
         for (status in listOf(Status.Idle, Status.Error, Status.Connecting, Status.Reconnecting)) {
             val state = CarState(status, snapshot = driving, lastUpdate = t0)
-            assertEquals(Shown12v(14.08, V12Log.SOURCE_BMS, live = false, time = t0 - 30_000), shown12v(state, saved))
-            assertEquals(Shown12v(14.1, V12Log.SOURCE_BMS, live = false, time = t0), shown12v(state, emptyList()))
+            assertEquals(Shown12v(14.08, V12Log.SOURCE_BMS, live = false, time = t0 - 30_000), shown12v(state, saved, now = t0 + 5_000))
+            assertEquals(Shown12v(14.1, V12Log.SOURCE_BMS, live = false, time = t0), shown12v(state, emptyList(), now = t0 + 5_000))
         }
     }
 
