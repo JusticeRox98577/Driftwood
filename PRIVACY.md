@@ -565,8 +565,9 @@ about 100 m, the destination is sent exactly, positions for weather and chargers
 rounded to about 1 km, and points along a route to between 11 m and 100 m.
 
 **Downloads from other sites.** Some downloads come straight from their makers, who then see the
-car's IP address: the offline speech model (alphacephei.com), apps from the Store (F-Droid) and
-CoastPlay when its build comes from its maintainer's own site (fiskercharm.com).
+car's IP address: the offline speech model (alphacephei.com), apps from the Store (F-Droid),
+CoastPlay when its build comes from its maintainer's own site (fiskercharm.com), and the Prime Video
+icon (primevideo.com, fetched once).
 
 **The map itself** comes from Ocean Live's server, or from OpenFreeMap (tiles.openfreemap.org)
 where Ocean Live has no map or its server can't be reached. Whoever sends it sees the car's IP
@@ -581,9 +582,10 @@ counters behind its daily limits hold only hashes too, and are deleted within ab
 
 **Lyrics and cover art.** Karaoke lyrics come from LRCLIB, a free online lyrics library, and when a
 song that is playing has no cover, Driftwood looks for one with Apple's iTunes Search. Both get the
-song's title and artist, and see the car's IP address. Internet radio in the Battery dashboard comes
+song's title and artist, and see the car's IP address. When the app that is playing gives only a web
+address for the cover, the picture is loaded from there. Internet radio in the Battery dashboard comes
 from radio-browser.info, a free station directory, which gets what you search for; the station you
-play then sees the car's IP address too.
+play, and the sites with the logos of the stations shown, then see the car's IP address too.
 
 **Voice copilot (only if you turn it on and sign in).** When you ask the copilot something, or say
 a command the car doesn't recognise clearly, the recording of what you said is sent to Ocean
