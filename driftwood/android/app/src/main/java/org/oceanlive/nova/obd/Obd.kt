@@ -33,7 +33,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -85,6 +87,13 @@ object Obd {
     private var reconnects = 0
     private var inForeground = false
 
+    /** Adapters the running search has seen, by address in the order they turned up; shown at most twice a second. */
+    private val scanSeen = LinkedHashMap<String, FoundAdapter>()
+    private var scanJob: Job? = null
+
+    /** Commands in a row the adapter left without its prompt (it hangs or is gone; a sleeping car still gets "NO DATA"). */
+    private var timeouts = 0
+
     /** While true (the OBD source, or the ICC's "Both", is chosen and there is no Nova hardware) readings go to Hub. */
     @Volatile private var active = false
 
@@ -117,6 +126,13 @@ object Obd {
             app.registerReceiver(wakeReceiver, IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             })
+        }
+        // "Both" mode: the head unit saying the car drives off while the adapter rests (the screen may have stayed on
+        // all along, so nothing else would wake it). Once per change, not on a timer.
+        scope.launch {
+            Hub.state.map { ReconnectPolicy.drivenOff(it.vehicle) }.distinctUntilChanged().collect { driven ->
+                if (driven && alongsideHeadUnit && _state.value.resting) onWake()
+            }
         }
     }
 
@@ -176,14 +192,14 @@ object Obd {
         wantConnected = false
         stopJob()
         transport.disconnect()
-        tracker.flush(System.currentTimeMillis())
-        _state.update { it.copy(status = ObdStatus.Idle, message = null, resting = false, snapshot = Snapshot(), movedAdapter = null) }
+        endSession()
+        _state.update { it.copy(status = ObdStatus.Idle, message = null, resting = false, movedAdapter = null) }
     }
 
     /** The launcher came on screen or went away (MainActivity onStart/onStop). Coming back counts as opening the app. */
     fun setForeground(on: Boolean) {
         inForeground = on
-        if (on) onWake()
+        if (on) onWake() else cancelScan()   // a search left running would keep the radio busy with nobody looking
     }
 
     /**
@@ -225,6 +241,8 @@ object Obd {
         if (wantConnected) {
             wantConnected = false
             endSession()
+            _state.update { it.copy(status = ObdStatus.Idle, message = null) }
+            publish()                                      // the last readings go: nothing reads the car now
         }
         _found.value = emptyList()
         if (missingPermissions().isNotEmpty()) return
@@ -235,28 +253,52 @@ object Obd {
             return
         }
         _state.update { it.copy(status = ObdStatus.Scanning, message = null, resting = false, movedAdapter = null) }
+        publish()
+        synchronized(scanSeen) { scanSeen.clear() }
+        scanJob = scope.launch {
+            var shownFor = 0L
+            while (shownFor < SCAN_LIMIT_MS) {
+                delay(SCAN_SHOW_MS)
+                shownFor += SCAN_SHOW_MS
+                showFound()
+            }
+            endScan(AdapterHelp.SCAN_ENDED)
+        }
         transport.startScan(
-            onFound = { adapter ->
-                scope.launch {
-                    val list = _found.value.filterNot { it.address == adapter.address } + adapter
-                    _found.value = list.sortedWith(compareByDescending<FoundAdapter> { AdapterHelp.looksLikeObd(it.name) }.thenByDescending { it.rssi })
-                }
-            },
+            // Low-latency searching reports every advert (hundreds a second in a car park): only noted here, shown by scanJob.
+            onFound = { adapter -> synchronized(scanSeen) { scanSeen[adapter.address] = adapter } },
             onFailed = { code ->
                 scope.launch {
                     if (_state.value.status == ObdStatus.Scanning) {
+                        scanJob?.cancel()
                         userStopped = true
                         _state.update { it.copy(status = ObdStatus.Error, message = AdapterHelp.scanFailed(code)) }
+                        publish()
                     }
                 }
             },
         )
     }
 
-    fun cancelScan() {
+    private fun showFound() {
+        val seen = synchronized(scanSeen) { scanSeen.values.toList() }
+        _found.value = AdapterHelp.order(seen)
+    }
+
+    /** Ends the driver's search ("Stop looking", leaving Settings or Driftwood); the saved adapter is connected again. */
+    fun cancelScan() = endScan(null)
+
+    private fun endScan(message: String?) {
         if (!initialized) return
         transport.stopScan()
-        if (_state.value.status == ObdStatus.Scanning) _state.update { it.copy(status = ObdStatus.Idle) }
+        if (_state.value.status != ObdStatus.Scanning) return
+        val ended = scanJob
+        scanJob = null
+        showFound()
+        _state.update { it.copy(status = ObdStatus.Idle, message = message) }
+        publish()
+        autoConnect()                                      // the search had let go of the saved adapter (never after Disconnect)
+        ended?.cancel()
     }
 
     /** Connects to an adapter picked from the list, and remembers it. */
@@ -291,7 +333,8 @@ object Obd {
         idleTimer.reset()
         if (address != _state.value.adapterAddress) transport.disconnect()
         Prefs(app).apply { obdAddress = address; obdName = name }
-        _state.update { it.copy(status = ObdStatus.Connecting, message = null, resting = false, adapterName = name, adapterAddress = address, movedAdapter = null) }
+        _state.update { it.copy(status = ObdStatus.Connecting, message = null, resting = false, adapterName = name, adapterAddress = address, movedAdapter = null,
+            snapshot = Snapshot(), lastUpdate = 0) }
         publish()
         job = scope.launch { runSession(address, firstAttempt = true, savedAdapter = saved, auto = auto) }
     }
@@ -317,6 +360,8 @@ object Obd {
     private fun stopJob() {
         job?.cancel()
         job = null
+        scanJob?.cancel()
+        scanJob = null
         stopDiscovery()
         transport.stopScan()
     }
@@ -474,17 +519,24 @@ object Obd {
         }
     }
 
+    /** The readings go with the session: after a reconnect the old ones would show as live until the first new answer. */
     private fun endSession() {
         tracker.flush(System.currentTimeMillis())
-        _state.update { it.copy(mode = Mode.Parked) }
+        _state.update { it.copy(mode = Mode.Parked, snapshot = Snapshot(), lastUpdate = 0) }
     }
 
     // ── Polling (read-only) ─────────────────────────────────────
 
     private suspend fun query(command: String, timeoutMs: Long = 4_000): String? = try {
-        transport.send(command, timeoutMs)
+        transport.send(command, timeoutMs).also { timeouts = 0 }
     } catch (_: TimeoutCancellationException) {
+        timeouts++
         null
+    }
+
+    /** Ends the cycle once the adapter stopped giving its prompt: each further command would wait 4 s with old values on screen. */
+    private fun checkAdapterAnswers() {
+        if (timeouts >= MAX_TIMEOUTS) error("The adapter stopped answering.")
     }
 
     private suspend fun selectEcu(ecu: Ecu) {
@@ -512,11 +564,13 @@ object Obd {
             var bms12v: Double? = null
             var interrupted = false
             pollReading = true
+            timeouts = 0
             try {
                 for (did in Pids.cycle(slowCycle)) {
                     // "Find modules" or the survey asked for the adapter: stop here, they wait for pollReading to clear.
                     if (moduleScanBusy || surveyBusy) { interrupted = true; break }
                     val (got, value) = read(did)
+                    checkAdapterAnswers()
                     if (got) answered = true
                     if (did == Pids.aux12v) { bms12v = value; continue }
                     // Keep slow values between their reads; fast ones go blank if the car stops answering.
@@ -539,7 +593,7 @@ object Obd {
             if (answered) {
                 misses = 0
                 onReading(snap)
-                if (idleTimer.shouldStop(tracker.mode, inForeground, carScreen = false, now = snap.time)) {
+                if (idleTimer.shouldStop(tracker.mode, inForeground, carScreen = false, now = android.os.SystemClock.elapsedRealtime())) {
                     throw StopReading(SleepPolicy.PARKED_MESSAGE)
                 }
             } else if (SleepPolicy.carAsleep(++misses)) {
@@ -553,8 +607,9 @@ object Obd {
 
     private fun onReading(snap: Snapshot) {
         reconnects = 0
-        lastAnswerAt = android.os.SystemClock.elapsedRealtime()
-        tracker.update(snap)
+        val mono = android.os.SystemClock.elapsedRealtime()
+        lastAnswerAt = mono
+        tracker.update(snap, mono)
         _state.update { it.copy(snapshot = snap, lastUpdate = snap.time, mode = tracker.mode) }
         publish()
     }
@@ -566,8 +621,9 @@ object Obd {
         val live = s.status == ObdStatus.Live
         val snap = if (live) s.snapshot else Snapshot()
         // Through CarFeed: straight to Hub with the OBD source, merged with the head unit's in the "Both" mode.
+        // Connected but nothing read yet: no signals (they would say "parked" before the car said anything).
         org.oceanlive.nova.CarFeed.obd(if (live) ObdMapping.novaState(true, snap) else NovaState(),
-            if (live) ObdMapping.signals(snap, s.mode, Battery.of(Prefs(app).obdBattery)) else emptyMap())
+            if (live && s.lastUpdate > 0) ObdMapping.signals(snap, s.mode, Battery.of(Prefs(app).obdBattery)) else emptyMap())
     }
 
     // ── Find modules (read-only) ────────────────────────────────
@@ -617,6 +673,9 @@ object Obd {
                     _moduleScan.value = ModuleScan(true, "Asking $reqHex… (${found.size} found)", found.toList())
                 }
                 _moduleScan.value = ModuleScan(false, "Done: ${found.size} module(s) answered", found.toList())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _moduleScan.value = ModuleScan(false, "Stopped: ${found.size} module(s) found", found.toList())
+                throw e
             } catch (e: Exception) {
                 _moduleScan.value = ModuleScan(false, "Stopped: ${e.message ?: e.javaClass.simpleName}", found.toList())
             } finally {
@@ -719,6 +778,7 @@ object Obd {
         surveyBlocker(userSaysParked)?.let { refuse(it); return }
         val dids = DidSurvey.parseRanges(rangesText)?.let { DidSurvey.expand(it) }
         if (dids == null) { refuse("Check the ranges: 4-digit hex, like 2000-21FF, F190 (at most ${DidSurvey.MAX_DIDS} DIDs)."); return }
+        if (dids.isEmpty()) { refuse("Those values are keys: Driftwood never reads them."); return }
         if (modules.isEmpty()) { refuse("Choose at least one module."); return }
         surveyJob = scope.launch {
             surveyBusy = true
@@ -733,12 +793,22 @@ object Obd {
                 waitForPoll()
                 // VINs seen so far: in memory only, to redact copies held under other DIDs. Never stored in a Hit or the report.
                 val vins = mutableListOf<List<Int>>()
+                // The same for each module's serial (F18C), read before its pass like the VIN.
+                val serials = mutableListOf<List<Int>>()
+                // A copy may have been read before its original (another module's VIN or serial): look at what is kept again.
+                fun known(list: MutableList<List<Int>>, bytes: List<Int>?) {
+                    if (bytes == null || bytes in list) return
+                    list += bytes
+                    val again = DidSurvey.recheck(hits, vins, serials)
+                    for (i in hits.indices) hits[i] = again[i]
+                }
                 for ((mi, ecu) in modules.withIndex()) {
                     val label = "${ecu.request} (${ecu.name})"
                     checkStillParked(ecu, readSpeed = true)
-                    query("22${DidSurvey.VIN_DID}", 1_000)?.let { r -> Elm.didData(r, DidSurvey.VIN_DID) }?.let { v -> if (v.size >= 8 && v !in vins) vins += v }
+                    query("22${DidSurvey.VIN_DID}", 1_000)?.let { r -> Elm.didData(r, DidSurvey.VIN_DID) }?.let { v -> if (v.size >= 8) known(vins, v) }
+                    query("22${DidSurvey.SERIAL_DID}", 1_000)?.let { r -> Elm.didData(r, DidSurvey.SERIAL_DID) }?.let { v -> known(serials, DidSurvey.serialBytes(v)) }
                     val passStart = System.currentTimeMillis()
-                    val mine = mutableListOf<DidSurvey.Hit>()
+                    val firstMine = hits.size              // this module's hits are the ones from here on
                     var silent = 0; var refused = 0; var asked = 0; var skipped = false
                     val nrcs = mutableMapOf<Int, Int>()
                     for ((i, did) in dids.withIndex()) {
@@ -750,11 +820,12 @@ object Obd {
                         when (val a = surveyRead(did)) {
                             is DidSurvey.Answer.Value -> {
                                 silent = 0
-                                if (did == DidSurvey.VIN_DID && a.data.size >= 8 && a.data !in vins) vins += a.data
-                                val why = DidSurvey.redaction(did, a.data, vins)
+                                if (did == DidSurvey.VIN_DID && a.data.size >= 8) known(vins, a.data)
+                                if (did == DidSurvey.SERIAL_DID) known(serials, DidSurvey.serialBytes(a.data))
+                                val why = DidSurvey.redaction(did, a.data, vins, serials)
                                 val h = DidSurvey.Hit(ecu.request, ecu.response, ecu.name, did, if (why != null) emptyList() else a.data,
                                     redacted = why != null, redactedAs = why ?: "VIN")
-                                mine += h; hits += h
+                                hits += h
                             }
                             is DidSurvey.Answer.Refused -> { silent = 0; refused++; nrcs[a.nrc] = (nrcs[a.nrc] ?: 0) + 1 }
                             // Still pending after the retries: the module is there, so not silent; not counted as a value.
@@ -765,23 +836,23 @@ object Obd {
                     }
                     // Second read, to see which values move.
                     val wait = DidSurvey.REREAD_AFTER_MS - (System.currentTimeMillis() - passStart)
-                    val again = mine.filterNot { it.redacted }
+                    val again = (firstMine until hits.size).filterNot { hits[it].redacted }
                     if (again.isNotEmpty() && wait > 0) { show("Module ${mi + 1}/${modules.size} $label: waiting to read ${again.size} value(s) again…"); delay(wait) }
                     if (again.isNotEmpty()) checkStillParked(ecu, readSpeed = true)
-                    for ((i, h) in again.withIndex()) {
+                    for ((i, idx) in again.withIndex()) {
                         if (i % 8 == 0) {
                             if (i > 0) checkStillParked(ecu, readSpeed = false)
                             show("Module ${mi + 1}/${modules.size} $label: second read ${i + 1}/${again.size}")
                         }
+                        val h = hits[idx]
                         val a = surveyRead(h.did)
-                        val idx = hits.indexOf(h)
-                        if (idx >= 0 && a is DidSurvey.Answer.Value) {
-                            // A value that now looks like a VIN is dropped altogether, first read included.
-                            val why = DidSurvey.redaction(h.did, a.data, vins)
+                        if (a is DidSurvey.Answer.Value) {
+                            // A value that now looks like a VIN or serial is dropped altogether, first read included.
+                            val why = DidSurvey.redaction(h.did, a.data, vins, serials)
                             hits[idx] = if (why != null) h.copy(first = emptyList(), redacted = true, redactedAs = why) else h.copy(second = a.data)
                         }
                     }
-                    results += DidSurvey.ModuleResult(ecu.request, ecu.response, ecu.name, asked, mine.size, refused, skipped, nrcs.toMap())
+                    results += DidSurvey.ModuleResult(ecu.request, ecu.response, ecu.name, asked, hits.size - firstMine, refused, skipped, nrcs.toMap())
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 stopped = true
@@ -828,6 +899,13 @@ object Obd {
     fun refresh() = publish()
 
     private const val POLL_MS = 2_000L
+
+    /** Commands in a row without the adapter's prompt before it counts as lost. */
+    private const val MAX_TIMEOUTS = 3
+
+    /** The driver's search ends by itself after this long, and its list is shown at most this often. */
+    private const val SCAN_LIMIT_MS = 60_000L
+    private const val SCAN_SHOW_MS = 500L
 }
 
 /** Pure: the gate of Obd.autoConnect (tested). */

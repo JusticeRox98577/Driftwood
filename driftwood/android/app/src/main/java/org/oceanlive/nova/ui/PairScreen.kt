@@ -60,8 +60,10 @@ fun PairDialog(onClose: () -> Unit) {
                 val r = withContext(Dispatchers.IO) { BoxApi.pairPoll(pairing!!) }
                 if (r.status == "requested" && request == null) request = r
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            message = "Pairing isn't available: ${e.message}"
+            message = if (pairing == null) BoxApi.startProblem(e) else "Pairing stopped: ${e.message}"
         }
     }
     // the nRF9151's answer to NRF_PAIR
@@ -89,6 +91,8 @@ fun PairDialog(onClose: () -> Unit) {
                 if (r != null && !approved && !done) {
                     Text("Pair \u201c${r.phoneName ?: "a phone"}\u201d with this car?", fontSize = 20.sp)
                     Text("It will be able to lock, unlock and run the climate remotely.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                    // the key came through the server: this is what tells the owner's phone from another one
+                    BoxApi.keyCheck(r.phonePub)?.let { Text("Phone key check: $it", fontFamily = FontFamily.Monospace, fontSize = NovaType.Secondary) }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(onClick = {
                             val pub = r.phonePub!!.chunked(2).map { it.toInt(16).toByte() }.toByteArray()

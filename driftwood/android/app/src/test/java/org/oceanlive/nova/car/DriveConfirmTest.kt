@@ -77,7 +77,10 @@ class DriveConfirmTest {
         assertFalse(DriveConfirm.isVideoApp("org.schabi.newpipeX"))
         // the other YouTube players owners use are covered too
         for (p in listOf("com.teamsmart.videomanager.tv", "com.liskovsoft.smarttubetv.beta", "org.polymorphicshade.tubular",
-                "InfinityLoop1309.NewPipeEnhanced", "com.futo.platformplayer"))
+                "InfinityLoop1309.NewPipeEnhanced", "com.futo.platformplayer", "app.smarttube.fdroid", "org.courville.nova",
+                "free.rm.skytube.oss", "free.rm.skytube.legacy.oss", "com.perflyst.twire", "dev.anilbeesetti.nextplayer",
+                "org.framasoft.peertube", "cz.martykan.webtube", "com.hhst.litube", "app.tvviewer.player",
+                "com.samyak.iptvminepro", "org.knightstalker.app", "com.plusplay.app"))
             assertTrue(p, DriveConfirm.coverVideo(true, p, overlayShowing = false, reverse = false))
     }
 

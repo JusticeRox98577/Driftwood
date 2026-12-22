@@ -18,7 +18,7 @@ class ParkOnly(private val activity: Activity, private val what: String) {
     private val check = object : Runnable {
         override fun run() {
             val v = org.oceanlive.nova.Hub.state.value.vehicle
-            gate = PrimeVideo.gate(gate, v?.gear, v?.speedCentiKmh, android.os.SystemClock.elapsedRealtime())
+            gate = PrimeVideo.gate(gate, v, android.os.SystemClock.elapsedRealtime())
             if (!gate.showing) { close(); return }
             main.postDelayed(this, 500)
         }

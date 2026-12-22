@@ -12,7 +12,7 @@ identified yet), touch (comes from the video card once cable #28 is understood).
 
 | Part | Where | What |
 | --- | --- | --- |
-| Nova link | `link/` | COBS + CRC-16 frames, every message type, the session: a heartbeat every 100 ms saying whether the app wants Nova on screen, HELLO, shutdown acknowledgement. Pure Kotlin, no Android |
+| Nova link | `link/` | COBS + CRC-16 frames, every message type, the session: a heartbeat every 100 ms saying whether the app wants Nova on screen, HELLO, shutdown acknowledgement (once Android really shuts down). Pure Kotlin, no Android |
 | Link service | `NovaService.kt` | Foreground service started at boot. Owns the supervisor UART, runs the session on one thread, reconnects if the port goes away |
 | Car data | `car/Signals.kt` | DBC-style signal decoder (Intel and Motorola bit order, scale, offset). The table of Ocean signals is **empty** until the frames are identified on a car; the dashboard shows only what is known, never a guess. The app asks the supervisor (CAN_FILTER) for exactly the frames in the table |
 | Driving rules | `car/Driving.kt` | CarPlay-style: every app opens at any speed except video apps (the video list, or category video), games, photo viewers and web browsers, which open only in Park and are covered by Nova while driving is confirmed (`car/AppKinds.kt`). Ocean Live apps, maps, music, CoastPlay and NewPipe's audio player always open. Unknown gear counts as moving |

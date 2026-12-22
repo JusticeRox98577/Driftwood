@@ -51,10 +51,10 @@ object InstallSessions {
     /** The dumpsys lines [installerHasTask] reads (kept short: only task and activity lines). */
     const val DUMP_CMD = "dumpsys activity activities | grep -E 'TaskRecord|realActivity|ActivityRecord' | head -200"
 
-    /** Abandons this app's inactive sessions; their "aborted" results are reported to [abandoned] (not news). */
-    fun abandonInactive(pi: PackageInstaller, abandoned: MutableSet<Int>) = synchronized(lock) {
+    /** Abandons this app's inactive sessions and returns them; their "aborted" results are reported to [abandoned] (not news). */
+    fun abandonInactive(pi: PackageInstaller, abandoned: MutableSet<Int>): List<Int> = synchronized(lock) {
         val seen = runCatching { pi.mySessions.map { Seen(it.sessionId, it.isActive, it.appPackageName) } }.getOrDefault(emptyList())
-        for (id in toAbandon(seen, synchronized(inFlight) { inFlight.toSet() })) {
+        toAbandon(seen, synchronized(inFlight) { inFlight.toSet() }).onEach { id ->
             abandoned += id
             runCatching { pi.abandonSession(id) }
         }

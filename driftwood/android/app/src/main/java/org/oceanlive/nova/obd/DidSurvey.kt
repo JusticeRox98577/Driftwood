@@ -82,7 +82,10 @@ object DidSurvey {
         return out
     }
 
-    /** Every DID in [ranges], once each, in order, as 4 upper-case hex digits. Null if more than [MAX_DIDS]. */
+    /** DIDs that hold a key, not data: left out of every range the driver types too, and never kept if one is read. */
+    val NEVER_READ = setOf("EFF5")
+
+    /** Every DID in [ranges], once each, in order, as 4 upper-case hex digits, without [NEVER_READ]. Null if more than [MAX_DIDS]. */
     fun expand(ranges: List<Range>): List<String>? {
         val set = sortedSetOf<Int>()
         for (r in ranges) {
@@ -91,7 +94,7 @@ object DidSurvey {
                 if (set.size > MAX_DIDS) return null
             }
         }
-        return set.map { hex4(it) }
+        return set.map { hex4(it) }.filterNot { it in NEVER_READ }
     }
 
     fun hex4(v: Int) = "%04X".format(v)
@@ -128,17 +131,39 @@ object DidSurvey {
     private val vinPattern = Regex("[A-HJ-NPR-Z0-9]{17}")
 
     /**
-     * Why [data] read from [did] must not be kept, or null if it may be. The VIN (F190) and ECU serial (F18C) never are;
-     * nor is anything holding 17 characters that look like a VIN, or the bytes of a VIN read earlier ([knownVins],
-     * kept in memory only), since other DIDs can hold copies of either.
+     * Why [data] read from [did] must not be kept, or null if it may be. A key ([NEVER_READ]), the VIN (F190) and the ECU
+     * serial (F18C) never are; nor is anything holding 17 characters that look like a VIN, or the bytes of a VIN or
+     * serial read earlier ([knownVins], [knownSerials], kept in memory only), since other DIDs can hold copies of either.
      */
-    fun redaction(did: String, data: List<Int>, knownVins: Collection<List<Int>> = emptyList()): String? {
+    fun redaction(did: String, data: List<Int>, knownVins: Collection<List<Int>> = emptyList(), knownSerials: Collection<List<Int>> = emptyList()): String? {
+        if (did in NEVER_READ) return "key"
         if (did == VIN_DID) return "VIN"
         if (did == SERIAL_DID) return "serial"
         val text = data.map { if (it in 0x20..0x7E) it.toChar() else '\u0000' }.joinToString("")
         if (vinPattern.containsMatchIn(text)) return "VIN"
         for (vin in knownVins) if (vin.size >= 8 && contains(data, vin)) return "VIN"
+        for (serial in knownSerials) if (serial.size >= MIN_SERIAL && contains(data, serial)) return "serial"
         return null
+    }
+
+    /** A serial shorter than this could match ordinary values by chance. */
+    private const val MIN_SERIAL = 5
+
+    /**
+     * The part of an F18C answer to look for in other DIDs: without the padding around it (spaces, 00, FF), or null when
+     * nothing usable is left (an unprogrammed module answers all zeros, which would match half the car).
+     */
+    fun serialBytes(data: List<Int>): List<Int>? {
+        val pad = setOf(0x00, 0x20, 0xFF)
+        val s = data.dropWhile { it in pad }.dropLastWhile { it in pad }
+        return s.takeIf { it.size >= MIN_SERIAL && it.distinct().size > 1 }
+    }
+
+    /** [hits] again now that more VINs and serials are known: a copy kept before its original was read loses its bytes. */
+    fun recheck(hits: List<Hit>, knownVins: Collection<List<Int>>, knownSerials: Collection<List<Int>>): List<Hit> = hits.map { h ->
+        val why = if (h.redacted) null else redaction(h.did, h.first, knownVins, knownSerials)
+            ?: h.second?.let { redaction(h.did, it, knownVins, knownSerials) }
+        if (why == null) h else h.copy(first = emptyList(), second = null, redacted = true, redactedAs = why)
     }
 
     private fun contains(data: List<Int>, part: List<Int>): Boolean {
@@ -189,7 +214,7 @@ object DidSurvey {
         sb.append("ranges: ").append(rangesText).append('\n')
         if (stoppedEarly) sb.append("stopped before the end\n")
         sb.append("read-only: only ATSH/ATCRA and 22xxxx (ReadDataByIdentifier) were sent\n")
-        sb.append("redacted: VIN, ECU serial and anything holding a VIN are listed without their bytes\n\n")
+        sb.append("redacted: VIN, ECU serial and anything holding a copy of either are listed without their bytes\n\n")
         sb.append("modules\n")
         for (m in modules) {
             sb.append("${m.module}/${m.response} ${m.name ?: ""}".trimEnd())

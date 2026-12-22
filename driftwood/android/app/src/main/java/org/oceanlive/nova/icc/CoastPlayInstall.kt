@@ -314,6 +314,14 @@ object CoastPlayInstall {
         return Outcome.Asked(pkg)
     }
 
+    /** The install screen last asked for never opened (its session was dropped): the build at the followed link counts as new again. */
+    fun installLost(context: Context) {
+        val p = prefs(context)
+        val e = p.edit()
+        p.all.keys.filter { it.startsWith("coastFollow:") }.forEach { e.remove(it) }
+        e.apply()
+    }
+
     /* ---- a followed link: the maintainer's "newest build" download ---- */
 
     private const val FOLLOW_MAX = 300L * 1024 * 1024
@@ -503,6 +511,7 @@ object CoastPlayInstall {
         val c = open(rel.url, "GET")
         if (c.contentLengthLong > FOLLOW_MAX) { c.disconnect(); error("the download is too big") }
         val length = c.contentLengthLong                    // -1 when the host doesn't say: the bar has no end
+        if (length > 0 && !org.oceanlive.nova.update.downloadFits(dir.usableSpace, length)) { c.disconnect(); error("not enough free space in the car") }
         val card = job?.invoke()?.also { it.downloading(0, length) }
         val tmp = File(file.path + ".part")
         conn(c)

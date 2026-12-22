@@ -8,17 +8,31 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.UserManager
+import android.util.Log
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * Fills [AppKinds.cache] off the main thread: once at process start (DriftwoodApp) and again whenever an app is
- * installed, updated or removed (a receiver registered here, at runtime). Reads only: PackageManager's list of
+ * installed, updated or removed (a receiver registered here, at runtime), a moment after the last of a run of such
+ * changes. Not before the box is unlocked after a restart: until then Android answers with only the few apps that run
+ * locked, and every other app would look uninstalled (and be covered). Reads only: PackageManager's list of
  * installed apps, each one's declared category (API 26+) and which apps answer a plain web link (browsers).
- * Any failure leaves the cache as it was (null at first: the old Park-only rule).
+ * A read that fails is tried again a few times and leaves the cache as it was (null at first: the old Park-only rule).
  */
 object AppKindsLoader {
-    private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "app-kinds").apply { isDaemon = true } }
+    private val io = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "app-kinds").apply { isDaemon = true } }
     @Volatile private var started = false
+    private var waiting: ScheduledFuture<*>? = null
+
+    /** An update sends removed, added and replaced within a second or so: one read after the last of them. */
+    private const val SETTLE_MS = 1_500L
+    private const val TRIES = 4
+
+    /** Pure: how long after failed try [n] (1, 2, …) the next one comes, or null: given up until the next change. */
+    internal fun retryAfterMs(n: Int): Long? = if (n >= TRIES) null else 5_000L shl (2 * (n - 1))   // 5, 20, 80 s
 
     fun start(context: Context) {
         if (started) return
@@ -34,15 +48,34 @@ object AppKindsLoader {
                 addDataScheme("package")
             }
             app.registerReceiver(object : BroadcastReceiver() {
-                override fun onReceive(c: Context, i: Intent) = refresh(app)
+                override fun onReceive(c: Context, i: Intent) = later(app, SETTLE_MS, 1)
             }, filter)
+            // its own filter: one with a data scheme never matches this
+            app.registerReceiver(object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) = refresh(app)
+            }, IntentFilter(Intent.ACTION_USER_UNLOCKED))
         } catch (_: Throwable) {}
         refresh(app)
     }
 
     /** Reads every installed app's kind again, on the loader's own thread. */
-    fun refresh(context: Context) {
-        try { io.execute { try { AppKinds.cache = read(context.packageManager) } catch (_: Throwable) {} } } catch (_: Throwable) {}
+    fun refresh(context: Context) = later(context.applicationContext, 0, 1)
+
+    /** One read in [delayMs], in place of one still waiting; [attempt] counts the failed ones before it. */
+    @Synchronized private fun later(app: Context, delayMs: Long, attempt: Int) {
+        try {
+            waiting?.cancel(false)
+            waiting = io.schedule({ load(app, attempt) }, delayMs, TimeUnit.MILLISECONDS)
+        } catch (_: Throwable) {}
+    }
+
+    private fun load(app: Context, attempt: Int) {
+        // still locked: ACTION_USER_UNLOCKED reads them
+        if (app.getSystemService(UserManager::class.java)?.isUserUnlocked == false) return
+        try { AppKinds.cache = read(app.packageManager) } catch (e: Throwable) {
+            Log.w("AppKinds", "couldn't read the installed apps (try $attempt)", e)
+            retryAfterMs(attempt)?.let { later(app, it, attempt + 1) }
+        }
     }
 
     private fun read(pm: PackageManager): Map<String, AppKinds.Kind> {

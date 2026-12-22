@@ -137,7 +137,8 @@ fun SettingsScreen() {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) {
                     Text("Demo mode", fontSize = 20.sp)
-                    Text("Sample car data on the screens, for trying Driftwood without Driftwood hardware. Nothing is sent to a car.",
+                    Text("Sample car data on the screens, for trying Driftwood without Driftwood hardware. Nothing is sent to a car, " +
+                        "and what waits for Park (video, games, browsers) stays closed.",
                         color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
                 NovaSwitch(checked = source == Source.DEMO, onCheckedChange = { CarSource.choose(context, if (it) Source.DEMO else Source.NOVA) })
@@ -382,7 +383,7 @@ fun SettingsScreen() {
                 Column(Modifier.weight(1f)) {
                     Text("CoastPlay beta", fontSize = 20.sp)
                     Text("Takes CoastPlay's beta builds as soon as they're out, instead of only verified ones. Same safety " +
-                        "checks. Turning it off keeps the beta until a verified build is newer.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                        "checks. They come from fiskercharm.com, CoastPlay's own site. Turning it off keeps the beta until a verified build is newer.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
                 NovaSwitch(checked = coastBeta, onCheckedChange = {
                     coastBeta = it; org.oceanlive.nova.icc.CoastPlayInstall.setBeta(context, it); org.oceanlive.nova.icc.AppUpdates.checkNow(context)

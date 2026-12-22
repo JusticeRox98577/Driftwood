@@ -20,13 +20,21 @@ import kotlin.math.sin
  * no Nova supervisor UART; switched in Settings.
  *
  * Demo data only ever goes to the screens (Hub). The link service keeps its real state for everything
- * that acts (updates, flashing, power), and its car data is ignored while demo mode is on.
+ * that acts (updates, flashing, power), and its car data is ignored while demo mode is on. The Demo car's
+ * gear never opens what waits for Park ([gearIsSample]): the real car may be moving.
  */
 object Demo {
     private val _on = MutableStateFlow(false)
     val on: StateFlow<Boolean> = _on.asStateFlow()
 
     @Volatile private var thread: Thread? = null
+    private val lock = Any()
+
+    /** Only for trying things out: a debug build, or the emulator. Never in a car. */
+    private val parkCounts: Boolean by lazy { BuildConfig.DEBUG || android.os.Build.HARDWARE.orEmpty() in setOf("ranchu", "goldfish") }
+
+    /** The gear on the screens is the Demo car's: it says nothing about the real car, so it counts as unknown (car/Driving.parked). */
+    val gearIsSample: Boolean get() = _on.value && !parkCounts
 
     /** Whether this box has the Nova supervisor's UART (i.e. it is a Nova). */
     fun hardwarePresent(context: Context): Boolean = File(Prefs(context).uart).exists()
@@ -49,18 +57,24 @@ object Demo {
 
     private fun start() {
         if (thread != null) return
-        thread = Thread({
-            val t0 = System.currentTimeMillis()
-            while (_on.value) {
+        val t0 = System.currentTimeMillis()
+        val th = Thread({
+            while (true) {
                 val t = (System.currentTimeMillis() - t0) / 1000.0
-                Hub.setState(sampleState(t))
-                Hub.setSignals(sampleSignals(t))
-                try { Thread.sleep(1000) } catch (_: InterruptedException) { break }
+                // under the lock [stop] takes: a sample being written as Demo ends must not land after the clearing
+                synchronized(lock) {
+                    if (thread !== Thread.currentThread()) return@Thread
+                    Hub.setState(sampleState(t))
+                    Hub.setSignals(sampleSignals(t))
+                }
+                try { Thread.sleep(1000) } catch (_: InterruptedException) { return@Thread }
             }
-        }, "nova-demo").apply { isDaemon = true; start() }
+        }, "nova-demo").apply { isDaemon = true }
+        thread = th
+        th.start()
     }
 
-    private fun stop() {
+    private fun stop() = synchronized(lock) {
         thread?.interrupt()
         thread = null
         Hub.setState(NovaState())

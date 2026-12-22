@@ -10,6 +10,10 @@ import org.oceanlive.nova.link.Gear
 import org.oceanlive.nova.link.Vehicle
 
 class AppKindsTest {
+    @Test fun aFailedReadIsTriedAgainAFewTimes() {
+        assertEquals(listOf(5_000L, 20_000L, 80_000L, null), (1..4).map { AppKindsLoader.retryAfterMs(it) })
+    }
+
     private val UNDEFINED = -1
     private val AUDIO = 1
     private val MAPS = 6

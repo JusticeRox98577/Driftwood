@@ -30,7 +30,7 @@ object CamProbe {
     private const val SECONDS = 3L
     const val COMMAND = "nova-camprobe"
 
-    private fun parked() = org.oceanlive.nova.Hub.state.value.vehicle?.gear == org.oceanlive.nova.link.Gear.P
+    private fun parked() = org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle)
 
     @SuppressLint("MissingPermission")
     fun run(context: Context): String {

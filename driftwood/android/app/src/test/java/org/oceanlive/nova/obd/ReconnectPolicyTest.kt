@@ -83,6 +83,15 @@ class ReconnectPolicyTest {
         assertFalse(wake(bluetoothOn = false))
     }
 
+    @Test fun drivingOffIsAWakeSign() {
+        fun v(gear: org.oceanlive.nova.link.Gear, kmh: Int = 0) = org.oceanlive.nova.link.Vehicle(gear, kmh * 100, true)
+        assertTrue(ReconnectPolicy.drivenOff(v(org.oceanlive.nova.link.Gear.D)))
+        assertTrue(ReconnectPolicy.drivenOff(v(org.oceanlive.nova.link.Gear.R)))
+        assertTrue(ReconnectPolicy.drivenOff(v(org.oceanlive.nova.link.Gear.UNKNOWN, 20)))
+        assertFalse(ReconnectPolicy.drivenOff(v(org.oceanlive.nova.link.Gear.P)))
+        assertFalse(ReconnectPolicy.drivenOff(null))
+    }
+
     @Test fun aWholeDriveWithAnAdapterThatWakesLate() {
         // The ICC starts with the car; the vLinker answers only on the fifth try. Every try is retried, the waits follow
         // the ladder, and nothing gives up while the screen is on.

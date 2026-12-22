@@ -171,7 +171,10 @@ bucket `nova-releases`). You publish them in **/admin → Releases**; boxes find
   signature check, so a bad server or download can't install anything you didn't sign.
 * **A developer's firmware is never replaced automatically**: boxes running a developer build skip that
   chip's updates (put your firmware back with `novaboot.py flash` or revoke the certificate).
-* A failed firmware update leaves the bootloader waiting; the app tries again later. Android updates
+* A failed firmware update leaves the bootloader waiting; the app tries again after 5, 15, 30, then every
+  60 minutes. A supervisor left without working firmware can't report the gear, so it is updated without
+  one (the factory picture is on screen then). The app never puts an older version, or the same one, over
+  working firmware: it checks what the bootloader's HELLO says before anything is erased. Android updates
   are A/B: if the new system fails to start, the box falls back to the old one by itself.
 * Retire a release in /admin to stop offering it (boxes that have it keep it).
 

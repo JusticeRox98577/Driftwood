@@ -112,6 +112,18 @@ class InstallCenterTest {
         assertEquals(InstallPhase.Downloading(1_000, 1_000), board.job(job.id)!!.phase)
     }
 
+    @Test fun aClockSetBackDoesntFreezeTheBar() {
+        val job = board.start("CoastPlay", InstallKind.COAST_PLAY, id = "coastplay")
+        now = 10_000_000
+        job.downloading(1_000, 20_000)
+        now = 5_000                                      // GPS time arrived
+        job.downloading(2_000, 20_000)
+        assertEquals(InstallPhase.Downloading(2_000, 20_000), board.job("coastplay")!!.phase)
+        tick(1_000)
+        job.downloading(4_000, 20_000)
+        assertEquals(2_000.0, board.job("coastplay")!!.bytesPerSecond, 1.0)
+    }
+
     @Test fun unknownIdsAreIgnoredAndIdsAreUnique() {
         board.progress("nope", 1, 2); board.done("nope"); board.fail("nope", "x"); board.dismiss("nope")
         val a = board.start("A", InstallKind.OTHER); val b = board.start("B", InstallKind.OTHER)

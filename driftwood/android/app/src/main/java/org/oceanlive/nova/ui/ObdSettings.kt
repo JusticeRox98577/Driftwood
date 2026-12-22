@@ -97,7 +97,8 @@ internal fun carDataHelp(source: Source): String = when (source) {
             "the adapter adds what it lacks (12 V, battery temperature and power) and fills in if the car's own data stops. " +
             "Values from the adapter say \"via OBD\". Both read-only, and the adapter still lets go so the car can sleep. " +
             "If the adapter isn't found, Driftwood tries it again now and then while the car is awake (briefly, so calls and CarPlay aren't disturbed)."
-    else -> "Sample car data on the screens, for trying Driftwood. Nothing is read from or sent to a car."
+    else -> "Sample car data on the screens, for trying Driftwood. Nothing is read from or sent to a car, " +
+        "and what waits for Park (video, games, browsers) stays closed."
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -287,6 +288,9 @@ private fun SurveyPanel(findRunning: Boolean) {
             Text("The car is parked (in P)", fontSize = NovaType.Body)
         }
     }
+    if (!sv.running && sv.report != null) Text("Send survey report sends the raw values, the control units' names and the Driftwood version to " +
+        "Ocean Live, where only the developer can read them. The VIN, serial numbers and keys are taken out where Driftwood knows them. " +
+        "More at oceanlive.org/privacy.", color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (sv.running) OutlinedButton(onClick = { Obd.stopSurvey() }) { Text("Stop") }
         else OutlinedButton(enabled = !findRunning, onClick = {

@@ -281,6 +281,63 @@ class TripLogTest {
         r.run(6 * min + 30 * sec, 10 * min) { t -> TripSample(at(t), mono = t, speedKmh = 50.0, powerKw = -10.0) }
         r.run(10 * min, 14 * min) { t -> TripSample(at(t), mono = t, gear = Gear.P, speedKmh = 0.0) }
         assertEquals(1, r.trips.size)
+        // ten minutes long, placed on the corrected clock
+        assertEquals(10 * min, r.trips[0].durationMs)
+        assertEquals(jump, r.trips[0].start)
+        assertEquals(jump + 10 * min, r.trips[0].end)
+    }
+
+    @Test fun clockSetRightWhileChargingKeepsTheSessionsLength() {
+        val r = Rec()
+        val jump = 90 * min
+        fun at(t: Long) = if (t < 20 * min) t else t + jump
+        r.run(0, 60 * min, step = 5 * sec) { TripSample(at(it), mono = it, gear = Gear.P, powerKw = 7.2, charging = true) }
+        r.run(60 * min, 65 * min) { TripSample(at(it), mono = it, gear = Gear.P, powerKw = 0.0, charging = false) }
+        assertEquals(1, r.charges.size)
+        assertEquals(60 * min - 5 * sec, r.charges[0].durationMs)
+        assertEquals(jump, r.charges[0].start)
+    }
+
+    @Test fun standingWithTheAdaptersDrivingFlagIsParked() {
+        // the adapter says "driving" for three minutes after the car last moved; the speed knows better
+        assertFalse(TripSample(0, speedKmh = 0.0, driveState = 1).moving)
+        assertTrue(TripSample(0, driveState = 1).moving)
+        assertTrue(TripSample(0, gear = Gear.D, speedKmh = 0.0, driveState = 1).moving)
+    }
+
+    @Test fun regenThatLooksLikeChargingDoesNotEndTheTrip() {
+        val r = Rec()
+        r.run(0, 5 * min) { TripSample(it, speedKmh = 60.0, powerKw = -12.0, driveState = 1) }
+        r.run(5 * min, 7 * min) { TripSample(it, speedKmh = 60.0, powerKw = 15.0, charging = true, driveState = 2) }
+        assertEquals(0, r.trips.size)
+        assertEquals(true, r.det.live()?.trip)
+        assertTrue(r.charges.isEmpty())
+    }
+
+    @Test fun aGapInALatchedRateGivesTwoSessionsThatDontOverlap() {
+        val r = Rec()
+        fun soc(t: Long) = 40.0 + t / 60_000.0 / 6
+        r.run(0, 30 * min, step = 10 * sec) { TripSample(it, gear = Gear.P, speedKmh = 0.0, soc = soc(it), chargeRateKw = 11.0) }
+        r.run(45 * min, 75 * min, step = 10 * sec) { TripSample(it, gear = Gear.P, speedKmh = 0.0, soc = soc(it), chargeRateKw = 11.0) }
+        r.run(75 * min, 80 * min, step = 10 * sec) { TripSample(it, gear = Gear.P, speedKmh = 0.0, soc = soc(75 * min), chargeRateKw = 0.0) }
+        assertEquals(2, r.charges.size)
+        assertTrue(r.charges[1].start >= 45 * min)
+        assertTrue(r.charges[0].end <= 30 * min)
+    }
+
+    @Test fun batterySizeChangedWhileRecording() {
+        val r = Rec()
+        r.run(0, 30 * min) { t -> TripSample(t, soc = 50.0 + t / 60_000.0 / 3, driveState = 2) }
+        r.det.capacityKwh = 50.0
+        r.run(30 * min, 35 * min) { TripSample(it, soc = 60.0, driveState = 0) }
+        assertEquals(5.0, r.charges[0].addedKwh, 0.2)
+    }
+
+    @Test fun aFailedWriteIsReported() {
+        val gone = File("/nonexistent/trips.json")
+        assertFalse(TripStore.save(gone, TripStore.Data()))
+        assertFalse(TripStore.saveOpen(gone, org.json.JSONObject().put("trip", 1)))
+        assertTrue(TripStore.saveOpen(gone, null))   // nothing to remove
     }
 
     @Test fun latchedHeadUnitRateIsNoEnergyAndEndsWhenSocStopsRising() {

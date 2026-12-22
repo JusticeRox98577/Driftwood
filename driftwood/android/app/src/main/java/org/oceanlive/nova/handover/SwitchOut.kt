@@ -11,6 +11,7 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import org.oceanlive.nova.BuildConfig
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.icc.CoastPlayInstall
@@ -48,6 +49,8 @@ object SwitchOut {
     private const val HOME_WAS = "homeWasNova"
     /** An offer counts this long after the check that made it (checks run every 6 hours). */
     private const val OFFER_FRESH_MS = 48L * 60 * 60 * 1000
+    /** Nova Switch has long copied the settings this long after they were written. */
+    private const val HAND_OVER_MS = 60L * 60 * 1000
 
     /** What the card shows. [offer]: the public Nova offered (null: none). [busy]: the move is running; [line]: what it does now. */
     data class State(val offer: PublicManifest? = null, val laterUntil: Long = 0, val busy: Boolean = false,
@@ -57,6 +60,8 @@ object SwitchOut {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
     @Volatile private var loaded = false
+    /** Nova Switch has the hand-over and may still be reading the files. */
+    @Volatile private var handedOver = false
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -69,8 +74,12 @@ object SwitchOut {
         val now = System.currentTimeMillis()
         val offer = if (at > 0 && now - at in 0..OFFER_FRESH_MS)
             runCatching { PublicManifest.fromJson(org.json.JSONObject(p.getString(OFFER, null) ?: "")) }.getOrNull() else null
-        _state.value = _state.value.copy(offer = offer, laterUntil = p.getLong(LATER, 0), ownerOverride = p.getBoolean(OWNER_OVERRIDE, false))
+        _state.update { it.copy(offer = offer, laterUntil = p.getLong(LATER, 0), ownerOverride = p.getBoolean(OWNER_OVERRIDE, false)) }
         val app = context.applicationContext
+        // left by a move that was cut short: the settings (some are private) don't stay lying around
+        thread(name = "nova-switch-clean", isDaemon = true) {
+            synchronized(this) { if (!_state.value.busy) runCatching { clearSettings(app, olderThanMs = HAND_OVER_MS) } }
+        }
         thread(name = "nova-switch-home", isDaemon = true) { runCatching { repairHome(app) } }
     }
 
@@ -80,8 +89,8 @@ object SwitchOut {
     /** Marks (or unmarks) this car as the owner's own: then a switch from the server is ignored and the card never shows. */
     fun setOwnerOverride(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(OWNER_OVERRIDE, on).apply()
-        _state.value = _state.value.copy(ownerOverride = on, offer = if (on) null else _state.value.offer, confirm = false)
-        if (on) { prefs(context).edit().remove(OFFER).remove(OFFER_AT).apply(); if (!_state.value.busy) clearFiles(context) }
+        _state.update { it.copy(ownerOverride = on, offer = if (on) null else it.offer, confirm = false) }
+        if (on) { prefs(context).edit().remove(OFFER).remove(OFFER_AT).apply(); clearWhenIdle(context) }
         Log.i(TAG, "owner override ${if (on) "on" else "off"}")
     }
 
@@ -127,13 +136,14 @@ object SwitchOut {
         if (m == null) {
             if (_state.value.offer != null || p.contains(OFFER)) {
                 p.edit().remove(OFFER).remove(OFFER_AT).apply()
-                _state.value = _state.value.copy(offer = null)
-                if (!_state.value.busy) clearFiles(context)
+                _state.update { it.copy(offer = null) }
+                clearWhenIdle(context)
             }
             return
         }
         p.edit().putString(OFFER, m.toJson().toString()).putLong(OFFER_AT, System.currentTimeMillis()).apply()
-        _state.value = _state.value.copy(offer = m)
+        val offered = m
+        _state.update { it.copy(offer = offered) }
     }
 
     /** Whether Nova is part of the system image here (Nova OS): then there is nothing to move. */
@@ -152,18 +162,17 @@ object SwitchOut {
     fun later(context: Context) {
         val until = SwitchDecision.laterUntil(System.currentTimeMillis())
         prefs(context).edit().putLong(LATER, until).apply()
-        _state.value = _state.value.copy(laterUntil = until, error = null, line = null, confirm = false)
+        _state.update { it.copy(laterUntil = until, error = null, line = null, confirm = false) }
+        clearWhenIdle(context)
     }
 
     /** "Switch": asks once more ([State.confirm]) before anything is installed or removed. */
     fun askConfirm() {
-        val s = _state.value
-        if (s.busy || s.offer == null) return
-        _state.value = s.copy(confirm = true, error = null)
+        _state.update { if (it.busy || it.offer == null) it else it.copy(confirm = true, error = null) }
     }
 
     /** "Cancel" on the second question: back to the card. */
-    fun cancelConfirm() { _state.value = _state.value.copy(confirm = false) }
+    fun cancelConfirm() { _state.update { it.copy(confirm = false) } }
 
     /** "Yes, switch now": runs the move on its own thread. */
     fun start(context: Context) {
@@ -171,16 +180,20 @@ object SwitchOut {
         synchronized(this) {
             val s = _state.value
             if (s.busy || s.offer == null || s.ownerOverride) return
-            _state.value = s.copy(busy = true, confirm = false, error = null, line = "Getting ready…")
+            _state.update { it.copy(busy = true, confirm = false, error = null, line = "Getting ready…") }
+            handedOver = false
         }
         thread(name = "nova-switch", isDaemon = true) {
             val err = runCatching { run(app) }.getOrElse { it.message ?: it.javaClass.simpleName }
             if (err != null) Log.i(TAG, "move stopped: $err")
-            _state.value = _state.value.copy(busy = false, error = err, line = if (err == null) "Driftwood Switch takes over now." else null)
+            handedOver = err == null
+            if (err != null) runCatching { clearSettings(app) }
+            _state.update { it.copy(busy = false, error = err, line = if (err == null) "Driftwood Switch takes over now." else null) }
+            if (_state.value.offer == null) clearWhenIdle(app)      // the offer went while the move was running
         }
     }
 
-    private fun line(s: String) { _state.value = _state.value.copy(line = s) }
+    private fun line(s: String) { _state.update { it.copy(line = s) } }
 
     /** The move. Null when Nova Switch has the hand-over, else what went wrong (in words for the car's screen). */
     private fun run(c: Context): String? {
@@ -317,6 +330,21 @@ object SwitchOut {
     fun clearFiles(c: Context) {
         runCatching { File(c.filesDir, SwitchPins.DIR).deleteRecursively() }
         runCatching { File(c.filesDir, "switch-helper").deleteRecursively() }
+    }
+
+    /** [clearFiles] off the main thread (a full APK can take a moment), unless a move is running or was just handed over. */
+    private fun clearWhenIdle(context: Context) {
+        val c = context.applicationContext
+        // [start] takes the same lock: a move that begins now finds the files gone, never half gone
+        thread(name = "nova-switch-clear", isDaemon = true) {
+            synchronized(this) { if (!_state.value.busy && !handedOver) clearFiles(c) }
+        }
+    }
+
+    /** Removes only the settings written for Nova Switch, at least [olderThanMs] old. */
+    private fun clearSettings(c: Context, olderThanMs: Long = 0) {
+        val f = File(File(c.filesDir, SwitchPins.DIR), "settings.json")
+        if (f.exists() && (olderThanMs == 0L || System.currentTimeMillis() - f.lastModified() !in 0..olderThanMs)) f.delete()
     }
 
     /* ---- small helpers ---- */

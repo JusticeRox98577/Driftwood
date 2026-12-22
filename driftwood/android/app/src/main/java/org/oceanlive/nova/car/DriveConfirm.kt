@@ -58,6 +58,19 @@ object DriveConfirm {
         "InfinityLoop1309.NewPipeEnhanced",   // PipePipe
         "com.futo.platformplayer",            // Grayjay
         "com.github.andreyasadchy.xtra",
+        "app.smarttube.fdroid",               // SmartTube from F-Droid
+        "free.rm.skytube.oss",                // SkyTube
+        "free.rm.skytube.legacy.oss",
+        "com.hhst.litube",                    // Litube
+        "cz.martykan.webtube",                // WebTube
+        "com.perflyst.twire",                 // Twire (Twitch)
+        "org.framasoft.peertube",
+        "org.courville.nova",                 // Nova Video Player
+        "dev.anilbeesetti.nextplayer",
+        "com.plusplay.app",                   // Plus Play
+        "app.tvviewer.player",                // TV: TV Viewer, IPTVMine Pro, KnightStalker
+        "com.samyak.iptvminepro",
+        "org.knightstalker.app",
         "org.jellyfin.mobile",
         "org.videolan.vlc",
         "is.xyz.mpv",

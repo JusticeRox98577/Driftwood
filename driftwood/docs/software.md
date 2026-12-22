@@ -108,7 +108,8 @@ actively; both are on the bench checklist in design doc 4.4.
 * BOOT: 5 V on, 3V3M on, card out of reset, SMARC power button pulse; wait for the first heartbeat.
 * RUN: everything on; VID_ACTIVE high.
 * SHUTDOWN: tell the SMARC to shut down (message + SMARC_SLEEP_N), wait for its acknowledgement or 30 s,
-  then rails off.
+  then rails off. The power goes 5 s after the acknowledgement, so the app sends it only once Android has begun
+  to shut down (ACTION_SHUTDOWN); if switched 12 V comes back before that, the supervisor returns to RUN.
 
 ## Nova link: supervisor <-> compute module (lib/novalink)
 

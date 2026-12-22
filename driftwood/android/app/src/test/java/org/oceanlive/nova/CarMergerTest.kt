@@ -2,6 +2,7 @@ package org.oceanlive.nova
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,6 +22,9 @@ import org.oceanlive.nova.obd.Snapshot
 /** The "Both" mode: the head unit and the OBD adapter merged field by field (CarFeed.kt), and what reads it. */
 class CarMergerTest {
     private val sec = 1_000L
+
+    /** Forgets the reading, so its freshness watch doesn't write to Hub during another test. */
+    @org.junit.After fun forget() = CarFeed.setCombined(false)
 
     // What the two readers really publish: HeadUnit.toState/toSignals (+ its log values), ObdMapping.
     private val huState = HeadUnit.toState(speedMs = 10f, gear = 100, ignition = 0, volts12 = 13.9)
@@ -205,6 +209,27 @@ class CarMergerTest {
         assertNull(Hub.signals.value[CarKeys.HV_TEMP])
         assertEquals(FieldSource.HEAD_UNIT, CarFeed.from.value[CarMerger.V12])
         CarFeed.setCombined(false)
+    }
+
+    @Test fun aHeadUnitThatStoppedIsNoLongerInPark() {
+        val lost = CarFeed.HEAD_UNIT_LOST_MS
+        try {
+            CarFeed.setCombined(false)
+            CarFeed.headUnit(huState, huSig, 0)
+            CarFeed.expire(lost - 1)
+            assertNotNull(Hub.state.value.vehicle)
+            CarFeed.expire(lost)
+            assertNull(Hub.state.value.vehicle)
+            CarFeed.headUnit(huState, huSig, lost + 1)       // back: known again
+            assertNotNull(Hub.state.value.vehicle)
+            // with both: the adapter's values stay, the gear goes
+            CarFeed.setCombined(true)
+            CarFeed.headUnit(huState, huSig, 0)
+            CarFeed.obd(obdState, obdSig, 0)
+            CarFeed.expire(lost)
+            assertNull(Hub.state.value.vehicle)
+            assertNotNull(Hub.signals.value[CarKeys.HV_TEMP])
+        } finally { CarFeed.setCombined(false) }
     }
 
     @Test fun staleFieldsArePassedThroughWithTheCarsOwnDataAlone() {

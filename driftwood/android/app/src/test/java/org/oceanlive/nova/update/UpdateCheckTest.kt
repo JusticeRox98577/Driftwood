@@ -95,6 +95,22 @@ class UpdateCheckTest {
         assertFalse(parkWaitApplies(InstallPhase.Failed("why")))          // the reason stays until the next try
     }
 
+    @Test fun failedInstallsWaitLongerEachTime() {
+        assertEquals(listOf(5 * min, 15 * min, 30 * min, 60 * min, 60 * min), (1..5).map { installRetryDelay(it) })
+    }
+
+    @Test fun aDownloadNeedsRoomForAndroidsCopyToo() {
+        val mb = 1024L * 1024
+        assertTrue(downloadFits(150 * mb, 42 * mb))
+        assertFalse(downloadFits(100 * mb, 42 * mb))
+        assertFalse(downloadFits(0, 1))
+    }
+
+    @Test fun onlyWaitingCardsAreDropped() {
+        for (p in listOf(InstallPhase.Queued, InstallPhase.WaitingForPark(), InstallPhase.ReadyToInstall)) assertTrue(waitsToInstall(p))
+        for (p in listOf(InstallPhase.Checking, InstallPhase.Installing, InstallPhase.WaitingForYou, InstallPhase.Failed("x"))) assertFalse(waitsToInstall(p))
+    }
+
     @Test fun waitsInWords() {
         assertEquals("5 min", waitText(5 * min))
         assertEquals("1 min", waitText(10_000))

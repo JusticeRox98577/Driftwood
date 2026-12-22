@@ -96,4 +96,13 @@ class AdapterHelpTest {
         assertTrue(AdapterHelp.looksLikeObd("OBDLink CX"))
         assertFalse(AdapterHelp.looksLikeObd("JBL Flip 5"))
     }
+
+    @Test fun theSearchListKeepsItsOrder() {
+        fun a(address: String, name: String, rssi: Int) = FoundAdapter(address, name, rssi)
+        val first = AdapterHelp.order(listOf(a("1", "JBL Flip 5", -40), a("2", "vLinker MC-IOS", -70), a("3", "OBDLink CX", -80)))
+        assertEquals(listOf("2", "3", "1"), first.map { it.address })
+        // the signal strengths change with every advert: the rows stay where they are
+        val later = AdapterHelp.order(listOf(a("1", "JBL Flip 5", -40), a("2", "vLinker MC-IOS", -90), a("3", "OBDLink CX", -50)))
+        assertEquals(first.map { it.address }, later.map { it.address })
+    }
 }

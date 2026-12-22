@@ -31,6 +31,7 @@ object AdapterHelp {
     const val SCAN_HINT = "Make sure the adapter is plugged in and the car is on."
     const val SCAN_HINT_ASLEEP = "If it's asleep, press its button or replug it, and close other apps that use it."
     fun scanFailed(code: Int) = "Couldn't search for adapters (error $code). Turn Bluetooth off and on, then try again."
+    const val SCAN_ENDED = "Stopped looking after a minute. Tap Find adapters to look again."
     const val SCAN_LOCATION_OFF = "Turn on Location to search for adapters. Android 11 and older need it for Bluetooth searches."
 
     /**
@@ -70,6 +71,9 @@ object AdapterHelp {
         canLookForMoved(savedName, fallbackName) &&
             !address.equals(savedAddress, ignoreCase = true) &&
             name?.trim() == savedName?.trim()
+
+    /** The picker's list: OBD adapters first, otherwise in the order they were first seen, so rows don't jump under the finger. */
+    fun order(seen: List<FoundAdapter>): List<FoundAdapter> = seen.sortedByDescending { looksLikeObd(it.name) }
 
     /** Names OBD adapters advertise, to list them first (from Ocean Live's Car.looksLikeObd). */
     fun looksLikeObd(name: String): Boolean {
