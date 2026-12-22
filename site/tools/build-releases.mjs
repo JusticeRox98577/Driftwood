@@ -49,26 +49,38 @@ const oldNames = `
 // Driftwood, the launcher on the car's centre screen, has its own version numbers and is released from the
 // Oceanlive-nova repository, so its notes are written here rather than in CHANGELOG.md.
 const DRIFTWOOD = [
+  ["2.0 updates", "What's been added since the release", [
+    "Most apps now open while you drive. Video apps, games, photo galleries and web browsers wait for Park, and are covered if they're open when you drive off",
+    "Quick settings: swipe down from the top of the screen for Wi-Fi, Bluetooth, brightness, volume and more",
+    "Navigation shows Fastest and Eco side by side with your battery on arrival, adds charging stops, and works in Europe too. It needs a free Ocean Live sign-in",
+    "Trips from your phone: plan at hardware.oceanlive.org/plan and send the trip to the car. This is still being switched on account by account",
+    "Send to car: send files from your phone or computer to the car's screen",
+    "Driver profiles, dock shortcuts and floating buttons that move together",
+    "AutoKit opens at any speed, comes back by itself when you leave Park, and works with the steering-wheel media keys",
+    "A Galaxy theme that switches itself on every May 4",
+    "Park shows only when the car says so. If Driftwood can't read the gear, it says \"Unknown\"",
+    "For cars with the vehicle-data bridge: full climate controls, the Road view (beta), a charging card with a charge limit and stop and start, automatic heated seats and the steering wheel position. Some of these are still being tested in the car; the guide says which (oceanlive.org/driftwood-guide)",
+  ]],
   ["2.0", "The public release", [
     "Five spaces: **Home**, **Drive**, **Media**, **Car** and **Apps**, all usable while you drive. Chips at the top of each space pick a part of it, such as Navigate, Route and Charge in Drive",
-    "A new dock on the left with a label under each key and the cabin temperature pinned at the bottom; with the screen upright it becomes a bar along the bottom. Right-hand drive puts Home nearest the driver",
+    "A new dock on the left with a label under each key and climate buttons at the bottom; with the screen upright it becomes a bar along the bottom. Right-hand drive puts Home nearest the driver",
     "The Driftwood look: light by day, deep sea at night, with the beach on Home. It's the new default, and the 13 other looks are still there",
     "Driftwood's own navigation in Drive → Navigate: the next turn, the turns after it, your battery on arrival and your arrival time",
     "Car data from **Both (recommended)**: the car's head unit and a Bluetooth OBD adapter at the same time",
     "Test builds (0.1.x) move to the regular Driftwood by themselves: a card in Park, 3 taps, and your layout and favourites come along",
     "Install on the centre screen with a Driftwood Shell key (oceanlive.org/driftwood-shell)",
-    "Video opens in Park only. The cabin temperature you set is saved; the car's own buttons set it until Driftwood Harbor",
+    "Video opens in Park only",
     "Report a problem privately at oceanlive.org/driftwood/report",
   ]],
   ["1.0.0", "The first public release, then called Nova", [
-    "Driftwood (then Nova) for the Ocean's centre screen, signed with Ocean Live's release key and updating itself",
+    "Driftwood (then Nova) for the Ocean's centre screen, signed with Ocean Live's release key, with its own updates",
   ]],
 ];
 const driftwoodNotes = `
     <h2 id="driftwood">Driftwood, the car-screen launcher</h2>
     <p>Driftwood has its own version numbers. Turn-by-turn on the driver display is coming soon. <a href="/driftwood">Get Driftwood</a> · <a href="/driftwood-guide">The guide</a>.</p>
-${DRIFTWOOD.map(([v, what, bullets]) => `    <h3 id="driftwood-${slug(v)}">Driftwood ${v}: ${what}</h3>
-    ${list(bullets).replace(/\boceanlive\.org\/(driftwood-shell|driftwood\/report)\b/g, '<a href="/$1">oceanlive.org/$1</a>')}`).join("\n")}`;
+${DRIFTWOOD.map(([v, what, bullets]) => `    <h3 id="driftwood-${slug(v).replace(" ", "-")}">Driftwood ${v}: ${what}</h3>
+    ${list(bullets).replace(/\bhardware\.oceanlive\.org\/plan\b/g, '<a href="https://$&">$&</a>').replace(/(?<![\w./])oceanlive\.org\/(driftwood-shell|driftwood-guide|driftwood\/report)\b/g, '<a href="/$1">oceanlive.org/$1</a>')}`).join("\n")}`;
 
 let count = 0;
 page({

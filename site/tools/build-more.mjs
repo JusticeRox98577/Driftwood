@@ -357,7 +357,7 @@ write({
     <ul>
       <li>No ads and no tracking. What the app reads from your car stays on your phone, apart from what you choose to send (see the <a href="/privacy">privacy policy</a>).</li>
       <li>${md(guideBullet("Sleep and the 12 V battery", "Ocean Live stops talking to the car"))}</li>
-      <li>The source is public on <a href="${REPO}" rel="noopener">GitHub</a> under the Ocean Live <a href="${REPO}/blob/main/LICENSE" rel="noopener">licence</a>.</li>
+      <li>The source of the apps, Driftwood, the servers and the hardware designs is public on <a href="https://github.com/JusticeRox98577/Driftwood" rel="noopener">GitHub</a>; the <a href="https://github.com/JusticeRox98577/Driftwood/blob/main/LICENSE" rel="noopener">LICENSE</a> has the terms.</li>
     </ul>
 
     <h2 id="contact">Contact</h2>
@@ -395,7 +395,7 @@ const NIGHT = [["night", "Night ground", "#062A3A"], ["night-card", "Night cards
   .map(([n, label, hex]) => ({ label, hex, cls: `sw-${n}` }));
 
 const SHORT = "Battery, 12V, trips and fault codes for the Fisker Ocean, read from the car through a Bluetooth OBD adapter.";
-const DW_SHORT = "Driftwood is the free launcher for the Fisker Ocean's centre screen: five calm spaces for navigation, music, the car and your apps, installed with a USB key and updating itself.";
+const DW_SHORT = "Driftwood is the free launcher for the Fisker Ocean's centre screen: five calm spaces for navigation, music, the car and your apps, installed with a USB key.";
 write({
   file: "press.html",
   title: "Press kit · Ocean Live",
@@ -452,8 +452,8 @@ write({
     <blockquote class="guide-quote"><p>${DW_SHORT}</p></blockquote>
     <h3 id="driftwood-long">Driftwood, long</h3>
     <blockquote class="guide-quote">
-      <p>Driftwood is Ocean Live's free launcher for the Fisker Ocean's centre screen. It lays the screen out in five calm spaces: Home, Drive, Media, Car and Apps, all usable while you drive. Drive has Driftwood's own navigation, a route planner with charging stops and a charger finder. Media plays music, radio and podcasts; video opens in Park only. Car shows the battery, the 12V and the car's status, reading the car from its head unit and a Bluetooth OBD adapter at the same time.</p>
-      <p>It installs on the car's own screen with a Driftwood Shell USB key, runs on Android AI boxes and Pulse units, and comes built into Driftwood Harbor, Ocean Live's own hardware. It updates itself. Driftwood is not affiliated with or endorsed by Fisker Inc.</p>
+      <p>Driftwood is Ocean Live's free launcher for the Fisker Ocean's centre screen. It lays the screen out in five calm spaces: Home, Drive, Media, Car and Apps, all usable while you drive. Drive has Driftwood's own navigation for North America and Europe, a route planner with charging stops and a charger finder. Media plays music, radio and podcasts; video opens in Park only. Car shows the battery, the 12V and the car's health, reading the car from its head unit and a Bluetooth OBD adapter at the same time.</p>
+      <p>It installs on the car's own screen with a Driftwood Shell USB key, runs on Android AI boxes and Pulse units, and comes built into Driftwood Harbor, Ocean Live's own hardware. It finds its own updates. Driftwood is not affiliated with or endorsed by Fisker Inc.</p>
     </blockquote>
 
     <h2 id="colours">Colours</h2>

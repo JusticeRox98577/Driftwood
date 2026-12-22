@@ -53,10 +53,9 @@
       <button data-view="car"><svg viewBox="0 0 24 24"><path d="M5 16l1.5-6A2 2 0 0 1 8.4 8.5h7.2A2 2 0 0 1 17.5 10L19 16M4 16h16v3H4zM7 19v2M17 19v2"/></svg><span>Car</span></button>
       <button data-view="apps"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span>Apps</span></button>
     </div>
-    <div class="cabin" role="group" aria-label="Cabin temperature">
-      <span class="cl">Cabin</span>
-      <b class="temp" data-temp>70°</b>
-      <div class="pm"><button type="button" data-temp-step="-1" aria-label="Cooler">−</button><button type="button" data-temp-step="1" aria-label="Warmer">+</button></div>
+    <div class="cabin" role="group" aria-label="Climate buttons">
+      <button type="button" data-go="car" data-seg="climate">Climate</button>
+      <button type="button" data-toast="Driftwood presses AUTO if it's off">AUTO</button>
     </div>
   </nav>
 
@@ -78,7 +77,7 @@
       <div class="greet">
         <span class="when">Tuesday · 72°F and sunny</span>
         <h2 data-greet>Good morning</h2>
-        <p>Leave by 10:50 for Crystal Cove. 26 minutes, light traffic.</p>
+        <p>Head to Crystal Cove?</p>
         <div class="acts"><button class="btn" data-go="drive" data-seg="nav">Go now</button><button class="btn line" data-go="drive" data-seg="route">Somewhere else</button></div>
       </div>
     </div>
@@ -94,7 +93,7 @@
       </div>
     </div>
     <div class="tiles">
-      <button class="tile sun" data-harbor="Cooling the cabin from Driftwood"><i></i><b>Cool the cabin</b><span>Ready in 5 min</span></button>
+      <button class="tile sun" data-go="car" data-seg="climate"><i></i><b>Climate</b><span>A/C, defrost and heat</span></button>
       <button class="tile" data-go="drive" data-seg="charge"><i class="foam"></i><b>Charge</b><span>Next: Laguna 150 kW</span></button>
       <button class="tile" data-toast="Opening CoastPlay for CarPlay and Android Auto"><i class="lagoon"></i><b>CarPlay</b><span>iPhone nearby</span></button>
       <button class="tile" data-go="drive" data-seg="route"><i class="sand"></i><b>Home</b><span>18 min away</span></button>
@@ -209,7 +208,7 @@
   <!-- CAR -->
   <section class="view" id="car" aria-label="Car">
     <div class="chips" role="tablist" aria-label="Car">
-      <button role="tab" data-seg="controls" aria-selected="true">Controls</button><button role="tab" data-seg="battery" aria-selected="false">Battery</button><button role="tab" data-seg="climate" aria-selected="false">Climate</button><button role="tab" data-seg="status" aria-selected="false">Status</button>
+      <button role="tab" data-seg="controls" aria-selected="true">Controls</button><button role="tab" data-seg="battery" aria-selected="false">Battery</button><button role="tab" data-seg="climate" aria-selected="false">Climate</button><button role="tab" data-seg="status" aria-selected="false">Health</button>
     </div>
     <div class="seg on" data-pane="controls">
       <div class="carstage">
@@ -253,7 +252,7 @@
         <div class="card clim">
           <span class="lbl">Cabin temperature</span>
           <div class="tempctl"><button type="button" class="cool" data-temp-step="-1" aria-label="Cooler">−</button><b data-temp>70°</b><button type="button" class="warm" data-temp-step="1" aria-label="Warmer">+</button></div>
-          <p class="hint">Driftwood saves your temperature. The car's own buttons set it until Driftwood Harbor.</p>
+          <p class="hint">Driftwood saves your temperature. Setting it in the car takes the optional <a href="/driftwood#bridge">vehicle-data bridge</a>; without it, use the car's own buttons.</p>
         </div>
         <div class="card">
           <span class="lbl">Climate buttons</span>
@@ -261,7 +260,7 @@
             <button data-toast="Pressed A/C on the car's climate strip">A/C</button>
             <button data-toast="Pressed front defrost">Front defrost</button>
             <button data-toast="Pressed rear defrost">Rear defrost</button>
-            <button data-harbor="Heated seats from Driftwood">Seats</button>
+            <button data-toast="Seat heat from Driftwood needs the vehicle-data bridge">Seats</button>
           </div>
           <p class="hint">These press the same buttons you would. The car's strip shows the result.</p>
         </div>
@@ -269,9 +268,10 @@
     </div>
     <div class="seg" data-pane="status">
       <div class="card list status">
-        <div class="ok"><b>All systems normal</b><span>No fault codes</span></div>
+        <div class="ok"><b>Everything looks good</b><span>On the car, this list is in Controls</span></div>
         <div class="row"><span><i class="dot"></i>12 V battery</span><b>12.6 V, healthy</b></div>
         <div class="row"><span><i class="dot"></i>High-voltage battery</span><b>78% · 70°F</b></div>
+        <div class="row"><span><i class="dot"></i>Gear</span><b>P</b></div>
         <div class="row"><span><i class="dot"></i>Tires</span><b>OK</b></div>
         <div class="row"><span><i class="dot"></i>Car data</span><b>Head unit and OBD</b></div>
         <div class="row"><span><i class="dot"></i>Driftwood</span><b>2.0 · up to date</b></div>
@@ -305,10 +305,10 @@
     </div>
     <div class="seg" data-pane="settings">
       <div class="card list settings">
-        <button class="row" data-toast="Look and sound"><b>Look and sound</b><span>Driftwood · Auto</span></button>
+        <button class="row" data-toast="14 looks, and a Galaxy theme on May 4"><b>Theme</b><span>Driftwood</span></button>
         <button class="row" data-toast="Turn-by-turn on the driver display is coming soon"><b>Driver display</b><span>Coming soon</span></button>
-        <button class="row" data-toast="Driving"><b>Driving</b><span>Video in Park</span></button>
-        <button class="row" data-toast="Phones and keys"><b>Phones and keys</b><span>2 paired</span></button>
+        <button class="row" data-toast="Video, games and browsers open in Park"><b>Driftwood while driving</b><span>On</span></button>
+        <button class="row" data-toast="Swipe down from the top of the car's screen"><b>Quick settings</b><span>On</span></button>
         <button class="row" data-toast="Updates"><b>Updates</b><span>Up to date</span></button>
         <button class="row" data-toast="About Driftwood 2.0"><b>About Driftwood</b><span>2.0</span></button>
       </div>
@@ -324,7 +324,7 @@
 </div>
 </div>
 <footer class="legal">
-  <p>Driftwood runs on the Ocean's centre screen: <a href="/driftwood-shell">install it with a Driftwood Shell key</a>, read <a href="/driftwood-guide">the guide</a>, or see <a href="/driftwood">every way to get it</a>. Car controls such as drive modes, California Mode, windows and the tailgate need <a href="/plan">Driftwood Harbor</a>.</p>
+  <p>Driftwood runs on the Ocean's centre screen: <a href="/driftwood-shell">install it with a Driftwood Shell key</a>, read <a href="/driftwood-guide">the guide</a>, or see <a href="/driftwood">every way to get it</a>. Car controls such as drive modes, California Mode, windows and the tailgate need <a href="/plan">Driftwood Harbor</a>. The car's screen has a little more than this demo, such as the Road view (beta).</p>
   <p>Ocean Live is an independent, owner-made app. It is not affiliated with or endorsed by Fisker Inc. "Fisker" and "Fisker Ocean" are trademarks of their respective owners and are used only to describe the vehicle the app works with.</p>
   <p><a href="/credits">Credits</a> · <a href="/driftwood/report">Report a problem</a> · <a href="/privacy">Privacy</a> · <a href="https://github.com/JusticeRox98577/Fisker-Ocean-Apps/security/advisories/new" rel="noopener">Report a vulnerability</a></p>
   <p>© 2026 Ocean Live LLC.</p>

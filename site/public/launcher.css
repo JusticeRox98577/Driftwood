@@ -56,7 +56,7 @@ svg { display: block; }
 }
 #stage.turning { opacity: 0; }
 
-/* the dock: the Driftwood mark, five labelled keys and the pinned cabin temperature */
+/* the dock: the Driftwood mark, five labelled keys and the climate buttons at the foot */
 #dock { position: absolute; left: 0; top: 0; bottom: 0; width: 120px; background: var(--dock); color: var(--dock-ink); display: flex; flex-direction: column; align-items: center; padding: 18px 0 16px; gap: 14px; z-index: 3; }
 #dock .mark { width: 50px; height: 50px; flex: none; }
 #dock .keys { position: relative; display: flex; flex-direction: column; gap: 8px; }
@@ -64,11 +64,8 @@ svg { display: block; }
 #dock .keys button { position: relative; width: 96px; height: 88px; border: 0; border-radius: 24px; background: transparent; color: var(--dock-ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-weight: 700; font-size: 17px; transition: color .25s; }
 #dock .keys button.on { color: var(--dock-on-ink); }
 #dock .keys svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.cabin { margin-top: auto; width: 96px; border-radius: 22px; background: var(--dock-well); padding: 10px 0; display: flex; flex-direction: column; align-items: center; gap: 2px; color: #fbf4e6; }
-.cabin .cl { font-size: 14px; color: #cfe7ea; }
-.cabin .temp { font: 700 28px "Sora", system-ui, sans-serif; }
-.cabin .pm { display: flex; gap: 8px; margin-top: 4px; }
-.cabin .pm button { width: 38px; height: 38px; border-radius: 19px; border: 0; background: #145068; color: #fbf4e6; font-size: 22px; line-height: 1; }
+.cabin { margin-top: auto; width: 96px; border-radius: 22px; background: var(--dock-well); padding: 10px 0; display: flex; flex-direction: column; align-items: center; gap: 6px; color: #fbf4e6; }
+.cabin button { width: 80px; height: 42px; border-radius: 16px; border: 0; background: #145068; color: #fbf4e6; font-weight: 700; font-size: 16px; line-height: 1; }
 
 #top { position: absolute; left: 148px; right: 28px; top: 16px; height: 30px; display: flex; align-items: center; gap: 10px; color: var(--muted); font-weight: 700; font-size: 17px; }
 #top #clock { color: var(--ink); }
@@ -280,8 +277,7 @@ svg { display: block; }
 .portrait #blob { width: 100px; height: 92px; }
 .portrait #dock .keys button { width: 100px; height: 92px; }
 .portrait .cabin { margin: 0 0 0 auto; width: 104px; padding: 6px 0; }
-.portrait .cabin .temp { font-size: 24px; }
-.portrait .cabin .pm button { width: 34px; height: 34px; }
+.portrait .cabin button { width: 88px; height: 38px; }
 .portrait #top { left: 28px; }
 .portrait .view { left: 24px; right: 24px; top: 56px; bottom: 132px; }
 .portrait #home { grid-template-columns: minmax(0, 1fr); grid-template-rows: 380px auto minmax(0, 1fr); }
