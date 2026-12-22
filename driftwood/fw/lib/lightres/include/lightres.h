@@ -29,7 +29,7 @@ struct lr_entry {
 	uint8_t changed;   /* bit n = byte n (of the first 8) has changed */
 	uint32_t count;
 	uint32_t last_log_ms;
-	uint32_t crc;      /* of the last data */
+	uint32_t crc;      /* of the last logged data */
 	uint8_t prev[8], min[8], max[8];
 	bool logged;
 };
@@ -68,7 +68,9 @@ struct lr_baud {
 	bool locked;     /* frames arrive at this rate */
 	bool fixed;      /* set by the owner: never changed here */
 	uint8_t tries;   /* rates tried without frames */
+	uint8_t bad;     /* locked: bad windows in a row */
 };
+#define LR_BAUD_BAD 3u   /* a locked rate is given up after this many bad windows in a row */
 
 enum lr_baud_action { LR_BAUD_KEEP = 0, LR_BAUD_NEXT = 1 };
 

@@ -135,6 +135,10 @@ def describe_tap(t):
         elif t['kind'] == 6:
             what += f', {t["rate"]} Hz, {t["duty"]} % high'
         lines.append(f'  Answer: {what}  (confidence {t["conf"]} %, {t["count"]} seen)')
+    if t['flags'] & 0x10:
+        lines.append('  Live data was lost since the last result (the line is faster than the card could read it)')
+    if t['flags'] & 0x20:
+        lines.append('  A CAN bit rate could not be set and was left out')
     lines.append('  Lines:  ' + '   '.join(
         f'{n}: {fmt_mv(t["mv"][i])}, {KINDS[k] if k < len(KINDS) else k}'
         for i, (n, k) in enumerate(zip(('A', 'B', 'C'), t['line_kind']))))
@@ -151,6 +155,15 @@ def describe_wake(flags):
             return 'Wake line #28: Nova holds it at 12 V, not read back as high (just switched on, or no reading)'
         return f'Wake line #28: Nova holds it at 12 V, reads {line}'
     return f'Wake line #28: not driven by Nova, reads {line}'
+
+
+def describe_card_fault(p):
+    """The FAULT byte at the end of a CARD message; None from a supervisor that doesn't send it."""
+    if len(p) < 8:
+        return None
+    what = [t for bit, t in ((1, 'the FPD-Link chips are not set up (failed or lost, tried again)'),
+                             (2, 'their I2C bus is held low')) if p[7] & bit]
+    return 'Video card: ' + ('FAULT, ' + ', '.join(what) if what else 'FPD-Link chips set up')
 
 
 # ---- live view ----------------------------------------------------------------------------------
@@ -205,7 +218,7 @@ def open_port(path, baud):
 def run(args):
     port = open_port(args.port, args.baud)
     live, buf, seq, t0 = Live(sys.stdout.isatty()), bytearray(), 0, time.time()
-    last_hb, sent_ctl, last_wake = 0.0, False, None
+    last_hb, sent_ctl, last_wake, last_fault = 0.0, False, None, None
     for msg in (HELLO,):
         port.write(frame(msg, seq, b'\x01\x00'))
         seq += 1
@@ -244,6 +257,10 @@ def run(args):
                 if p[0] & 0xE0 != last_wake:      # only when the wake line's state changes
                     last_wake = p[0] & 0xE0
                     print(describe_wake(p[0]), flush=True)
+                fault = describe_card_fault(p)
+                if fault != last_fault:
+                    last_fault = fault
+                    print(fault, flush=True)
             elif ftype == STATUS and args.verbose:
                 print('status', p.hex(), flush=True)
 
@@ -277,6 +294,11 @@ def selftest():
     assert 'FAULT' in describe_wake(0x8F) and 'FAULT' in describe_wake(0xAF)
     assert 'no reading' in describe_wake(0x2F)
     print(describe_wake(0x6F))
+    assert 'lost' not in describe_tap(t) and 'left out' not in describe_tap(t)
+    assert 'lost' in describe_tap(dict(t, flags=0x12)) and 'left out' in describe_tap(dict(t, flags=0x22))
+    card = bytes([0x4F, 0]) + struct.pack('<IB', 148500, 2)
+    assert describe_card_fault(card) is None and 'FAULT' not in describe_card_fault(card + b'\x00')
+    assert 'not set up' in describe_card_fault(card + b'\x03') and 'held low' in describe_card_fault(card + b'\x03')
     live = Live(False)
     print(live.show(fr[0]))
     print(live.show(fr[1]))

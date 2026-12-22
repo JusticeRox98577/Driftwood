@@ -122,7 +122,7 @@ advertises, so the bridge must cap its DPCD link rate (section 3) and the board 
                        (SW12)                         (novalink:           v       v        v
                                                       data + heartbeat  VIDEO CARD (rev B): DS90UB941AS DSI0,
                                                       only, no TX)      card STM32: USB HID touch (new fw),
-                                                           |            CARD_READY = link & PCLK & timing
+                                                           |            CARD_READY = PCLK & timing
                                                            |            window & VIDEO_VALID (new)
                                                            v                       |
                                                 Supervisor: allow-list, gate,      v
@@ -384,8 +384,9 @@ image. Draft 2 removes those privileges in hardware where it can and in firmware
 ### 6.5 Stock ICC comes back on any failure (relays default released)
 
 **What proves the screen is good.**
-1. **Card (new):** CARD_READY = init_ok AND ser_link AND ser_pclk AND **timing in the panel window** AND
-   **VIDEO_VALID** from the dock. Today it is only `init_ok && ser_link && ser_pclk` (fw/app/card/src/main.c), so a
+1. **Card (new):** CARD_READY = init_ok AND ser_pclk AND **timing in the panel window** AND **VIDEO_VALID** from the
+   dock, and ser_link within 0.5 s of the relays closing (before that the display isn't on the card). Today it is
+   the same without the timing and VIDEO_VALID (fw/lib/takeover), so a
    640x480 fail-safe mode (25 MHz, below the 941AS's 50-210 MHz dual-link range) or a landscape mode would engage
    the relays and show garbage. With the gate, a wrong mode never reaches the screen.
 2. **Phone heartbeat (extended):** struct nl_heartbeat is {uptime_ms, wants_nova, app_state} today

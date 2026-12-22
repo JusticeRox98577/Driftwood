@@ -5,6 +5,7 @@
  *      and the developer rules (revocation, lease) allow it. The securable area is locked first.
  *   3. Otherwise (asked, or no valid image) wait for an update over the chip's link (link_*.c: the
  *      Nova link UART on the supervisor, I2C through the supervisor on the card), nb_session protocol.
+ *      When nobody sends one, the installed app is started after all.
  * A Nova Light (staging_partition in its devicetree) first installs an update it downloaded over LTE
  * (nb_stage_install: owner-signed, newer, checked again before the staged copy is cleared).
  * The bootloader itself is never changed over the air. docs/updates.md. */
@@ -44,6 +45,7 @@ static int erase_slot(void *ctx, uint32_t off, uint32_t len)
 static int write_slot(void *ctx, uint32_t off, const uint8_t *d, uint32_t len)
 {
 	ARG_UNUSED(ctx);
+	bl_feed_watchdog();
 	return flash_write(flash, SLOT_OFF + off, d, len);
 }
 
@@ -114,17 +116,35 @@ static void install_staged(const uint8_t uid[NB_UID_LEN])
 
 /* ---- messages from the host ------------------------------------------------------------------ */
 
+/* An upload that stops half way is given up after this long without a message. Longer than the hosts wait before
+ * they say a lost message again (Flasher.kt: END after 20, 40, 60 and 80 s); a host that starts over doesn't
+ * wait for it, BOOT_ENTER ends the old upload at once. */
+#define SESSION_QUIET_MS 90000u
+/* no host: look again whether the app can start, first after START_TRY_MS, then less and less often */
+#if DT_NODE_EXISTS(DT_NODELABEL(staging_partition))
+#define START_TRY_MS 60000u /* no host here at all: the staged update is the only repair */
+#else
+#define START_TRY_MS 180000u
+#endif
+#define START_TRY_MAX_MS 3600000u
+
 static struct nb_session sess;
-static uint32_t last_rx_ms;
-static bool enter_req; /* BOOT_ENTER heard during the start-up window */
+static uint32_t last_rx_ms; /* the last bootloader message */
+static bool enter_req; /* BOOT_ENTER heard */
 
 void bl_on_message(uint8_t type, const uint8_t *p, size_t len)
 {
 	uint8_t reply[8];
 	size_t n;
 
+	if (type < NB_BOOT_ENTER || type > NB_BL_TOKEN) {
+		return; /* the Nova app's heartbeats (10 a second) and the like: nobody is updating this chip */
+	}
 	last_rx_ms = k_uptime_get_32();
 	if (type == NB_BOOT_ENTER) {
+		/* a host starting over (its last upload died): drop that one here, in the order of the messages,
+		 * since its new BEGIN can already be waiting behind this one */
+		sess.active = false;
 		enter_req = true;
 		reply[0] = type;
 		reply[1] = 0;
@@ -136,6 +156,7 @@ void bl_on_message(uint8_t type, const uint8_t *p, size_t len)
 	if (n) {
 		bl_link_send(NB_BL_RESULT, reply, n, false);
 	}
+	last_rx_ms = k_uptime_get_32(); /* erasing or checking the slot takes seconds: the quiet time starts now */
 }
 
 /* ---- starting the app ------------------------------------------------------------------------ */
@@ -160,7 +181,7 @@ int main(void)
 {
 	static uint8_t uid[NB_UID_LEN];
 	bool asked = bl_recovery_requested();
-	uint32_t last_hello = 0;
+	uint32_t last_hello, last_try, try_ms = START_TRY_MS;
 
 	bl_device_id(uid);
 	nbf.slot = (const uint8_t *)(FLASH_BASE_ADDR + SLOT_OFF);
@@ -190,13 +211,22 @@ int main(void)
 	/* 3. wait for an update */
 	bl_board_recovery();
 	send_hello(); /* now with the reason the app didn't start */
-	last_rx_ms = k_uptime_get_32();
+	enter_req = false;
+	last_hello = last_try = last_rx_ms = k_uptime_get_32();
 
 	for (;;) {
-		uint32_t now = k_uptime_get_32();
-
 		bl_feed_watchdog();
 		bl_link_poll();
+		/* after the poll: a message handled in it is not newer than `now` */
+		uint32_t now = k_uptime_get_32();
+
+		if (enter_req) {
+			enter_req = false;
+			last_hello = now - 500; /* answer with a HELLO now */
+		}
+		if (sess.active && now - last_rx_ms >= SESSION_QUIET_MS) {
+			sess.active = false; /* the HELLOs below say that we are here */
+		}
 		if (sess.run_req) {
 			sess.run_req = false;
 			if (nb_may_start(&sess, true) == NB_OK) {
@@ -206,6 +236,23 @@ int main(void)
 		if ((uint32_t)(now - last_hello) >= 500 && !sess.active) {
 			last_hello = now;
 			send_hello();
+		}
+		if ((int32_t)(last_rx_ms - last_try) > 0) {
+			last_try = last_rx_ms; /* somebody is there */
+			try_ms = START_TRY_MS;
+		}
+		if (!sess.active && now - last_try >= try_ms) {
+			/* asked for an update that never came, or the install at the start failed: don't stay here
+			 * for good */
+			last_try = now;
+			try_ms = MIN(try_ms * 2, START_TRY_MAX_MS);
+#if DT_NODE_EXISTS(DT_NODELABEL(staging_partition))
+			install_staged(uid);
+			sess.valid = -1; /* look at the slot again */
+#endif
+			if (nb_may_start(&sess, true) == NB_OK) {
+				start_app();
+			}
 		}
 		bl_board_idle(now, &last_rx_ms);
 		k_msleep(1);

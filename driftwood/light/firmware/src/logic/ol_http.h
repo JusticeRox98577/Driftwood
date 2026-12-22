@@ -18,7 +18,7 @@
 #ifndef OL_HTTP_CONTENT_TYPE
 #define OL_HTTP_CONTENT_TYPE "application/cbor"
 #endif
-#define OL_HTTP_RESP_MAX 4096u /* headers + body; Cloudflare headers are a few hundred bytes */
+#define OL_HTTP_RESP_MAX 4096u /* a check-in answer, headers + body; Cloudflare headers are a few hundred bytes */
 
 /* Writes the request head (status line + headers + blank line). Returns its length or 0 if cap is too small. */
 size_t ol_http_request_head(char *out, size_t cap, const char *host, const char *path, const char *fw_version,
@@ -37,10 +37,11 @@ typedef struct {
 enum { OL_HTTP_ERROR = -1, OL_HTTP_MORE = 0, OL_HTTP_DONE = 1 };
 
 /*
- * Parse a response held in buf[0..len). eof = the peer closed the connection.
+ * Parse a response held in buf[0..len) of a buffer of cap bytes. eof = the peer closed the connection.
+ * A response that can't fit in cap bytes is OL_HTTP_ERROR.
  * Handles Content-Length, chunked transfer coding (decoded in place, so buf
  * is modified) and close-delimited bodies.
  */
-int ol_http_parse(uint8_t *buf, size_t len, bool eof, ol_http_resp_t *r);
+int ol_http_parse(uint8_t *buf, size_t len, size_t cap, bool eof, ol_http_resp_t *r);
 
 #endif /* OL_HTTP_H */

@@ -216,8 +216,9 @@ int nb_token_check(const struct nb_token *t, const uint8_t lease_pub[NB_KEY_LEN]
 	return NB_E_TOKEN;
 }
 
-/* state pages: 0 lease token, 1 start counter (8-byte cells: cell 0 = base count, then one cell per
- * start), 2 revoked serials (8-byte cells: serial, ~serial) */
+/* state pages: 0 lease token, then the start count carried over (8-byte cells: count, ~count; the highest one
+ * counts), 1 start counter (8-byte cells: cell 0 = base count, then one cell per start), 2 revoked serials
+ * (8-byte cells: serial, ~serial) */
 #define ST_TOKEN 0u
 #define ST_COUNT 1u
 #define ST_REVOKED 2u
@@ -237,16 +238,62 @@ static bool erased(const uint8_t *p, uint32_t n)
 	return true;
 }
 
+static bool cell_ok(const uint8_t *p)
+{
+	return !erased(p, 8) && get32(p) == ~get32(p + 4);
+}
+
+/* the count saved in the token page while the counter page was renewed; 0 = none */
+static uint32_t carried(const struct nb_flash *f)
+{
+	const uint8_t *p = page_of(f, ST_TOKEN);
+	uint32_t n = 0;
+
+	for (uint32_t c = NB_TOKEN_LEN; c + 8 <= f->page && !erased(p + c, 8); c += 8) {
+		if (cell_ok(p + c) && get32(p + c) > n) {
+			n = get32(p + c);
+		}
+	}
+	return n;
+}
+
 uint32_t nb_dev_starts(const struct nb_flash *f)
 {
 	const uint8_t *p = page_of(f, ST_COUNT);
-	uint32_t base = erased(p, 8) || get32(p) != ~get32(p + 4) ? 0 : get32(p);
-	uint32_t used = 0;
+	uint32_t used = 0, saved;
 
 	for (uint32_t c = 8; c < f->page && !erased(p + c, 8); c += 8) {
 		used++;
 	}
-	return base + used;
+	if (cell_ok(p)) {
+		return get32(p) + used;
+	}
+	/* no base count: a new device, or the power was lost while the page was renewed. The saved count then
+	 * already includes the starts in a page that wasn't erased yet. */
+	saved = carried(f);
+	return saved > used ? saved : used;
+}
+
+/* Carry the count into a fresh counter page. The count is first saved in the token page, so it survives a
+ * power loss between the erase and the write. */
+static int renew_count(const struct nb_flash *f)
+{
+	const uint8_t *p = page_of(f, ST_TOKEN);
+	uint32_t n = nb_dev_starts(f);
+	uint8_t cell[8];
+
+	put32(cell, n);
+	put32(cell + 4, ~n);
+	for (uint32_t c = NB_TOKEN_LEN; carried(f) < n && c + 8 <= f->page; c += 8) {
+		if (erased(p + c, 8)) {
+			if (f->write_state(f->ctx, ST_TOKEN * f->page + c, cell, 8)) {
+				return NB_E_FLASH;
+			}
+			break;
+		}
+	}
+	return f->erase_state(f->ctx, ST_COUNT) || f->write_state(f->ctx, ST_COUNT * f->page, cell, 8) ? NB_E_FLASH
+														       : NB_OK;
 }
 
 static int count_start(const struct nb_flash *f)
@@ -254,19 +301,16 @@ static int count_start(const struct nb_flash *f)
 	const uint8_t *p = page_of(f, ST_COUNT);
 	static const uint8_t zero[8];
 
+	if (!cell_ok(p) && carried(f) && renew_count(f)) { /* finish a renewal that was interrupted */
+		return NB_E_FLASH;
+	}
 	for (uint32_t c = 8; c < f->page; c += 8) {
 		if (erased(p + c, 8)) {
 			return f->write_state(f->ctx, ST_COUNT * f->page + c, zero, 8) ? NB_E_FLASH : NB_OK;
 		}
 	}
-	/* page full: carry the count into a fresh page */
-	uint32_t n = nb_dev_starts(f);
-	uint8_t cell[8];
-
-	put32(cell, n);
-	put32(cell + 4, ~n);
-	if (f->erase_state(f->ctx, ST_COUNT) || f->write_state(f->ctx, ST_COUNT * f->page, cell, 8) ||
-	    f->write_state(f->ctx, ST_COUNT * f->page + 8, zero, 8)) {
+	/* page full */
+	if (renew_count(f) || f->write_state(f->ctx, ST_COUNT * f->page + 8, zero, 8)) {
 		return NB_E_FLASH;
 	}
 	return NB_OK;
@@ -344,6 +388,10 @@ static int take_token(struct nb_session *s, const uint8_t *p, size_t len)
 	}
 	if (t.until <= nb_lease_until(s, t.serial)) {
 		return NB_OK; /* an older renewal: nothing to do */
+	}
+	/* erasing the token page also erases a carried count: the counter page must hold it itself first */
+	if (!cell_ok(page_of(f, ST_COUNT)) && carried(f) && renew_count(f)) {
+		return NB_E_FLASH;
 	}
 	if (f->erase_state(f->ctx, ST_TOKEN) || f->write_state(f->ctx, ST_TOKEN * f->page, p, NB_TOKEN_LEN)) {
 		return NB_E_FLASH;
@@ -451,6 +499,10 @@ static int finish(struct nb_session *s)
 		}
 		s->npend = 0;
 	}
+	/* the header goes in last: until all the code is there, the slot holds no image that anything would read */
+	if (f->write_slot(f->ctx, 0, s->area, sizeof(s->area))) {
+		return NB_E_FLASH;
+	}
 	e = nb_verify(f->slot, f->slot_size, s->target, s->root_pub, have_cert ? &cert : NULL, s->uid);
 	if (e) {
 		/* never leave an image that fails the check: erase its header page */
@@ -468,10 +520,9 @@ size_t nb_session_handle(struct nb_session *s, uint8_t type, const uint8_t *p, s
 	switch (type) {
 	case NB_BL_BEGIN: {
 		s->valid = -1;
-		uint8_t area[NB_HDR_LEN + NB_SIG_LEN];
-
 		s->active = false;
-		if (len != sizeof(area) || !nb_header_read(p, &h)) {
+		s->ended = false;
+		if (len != sizeof(s->area) || !nb_header_read(p, &h)) {
 			e = NB_E_MAGIC;
 		} else if (h.target != s->target) {
 			e = NB_E_TARGET;
@@ -481,8 +532,8 @@ size_t nb_session_handle(struct nb_session *s, uint8_t type, const uint8_t *p, s
 			uint32_t total = NB_HDR_AREA_FOR(s->target) + h.size;
 
 			total = (total + f->page - 1) / f->page * f->page;
-			memcpy(area, p, sizeof(area));
-			if (f->erase_slot(f->ctx, 0, total) || f->write_slot(f->ctx, 0, area, sizeof(area))) {
+			memcpy(s->area, p, sizeof(s->area)); /* written by finish() */
+			if (f->erase_slot(f->ctx, 0, total)) {
 				e = NB_E_FLASH;
 			} else {
 				s->active = true;
@@ -517,11 +568,16 @@ size_t nb_session_handle(struct nb_session *s, uint8_t type, const uint8_t *p, s
 		return result(out, cap, type, e, s->next);
 	}
 	case NB_BL_END:
+		if (s->ended) {
+			return result(out, cap, type, s->end_err, s->next); /* a repeat (lost reply): the same answer */
+		}
 		if (!s->active || s->next != s->size) {
 			return result(out, cap, type, NB_E_SEQUENCE, s->next);
 		}
 		s->active = false;
 		e = finish(s);
+		s->ended = true;
+		s->end_err = (uint8_t)e;
 		s->valid = e == NB_OK ? NB_OK : -1; /* a failed image was erased: check the slot again when asked */
 		return result(out, cap, type, e, s->next);
 	case NB_BL_CERT_SET: {

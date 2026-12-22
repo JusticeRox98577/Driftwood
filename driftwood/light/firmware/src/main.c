@@ -182,10 +182,13 @@ static void settings_save(void)
 static int seq_alloc(uint32_t *seq)
 {
 	if (seq_next >= ctr.seq_reserved) {
-		ctr.seq_reserved = seq_next + OL_SEQ_RESERVE;
-		if (store_write(OL_NVS_COUNTERS, &ctr, sizeof(ctr)) != 0) {
-			return -EIO; /* never send a counter that is not safely stored */
+		struct ol_counters next = ctr;
+
+		next.seq_reserved = seq_next + OL_SEQ_RESERVE;
+		if (store_write(OL_NVS_COUNTERS, &next, sizeof(next)) != 0) {
+			return -EIO; /* never send a counter that is not safely stored: ctr keeps the old limit */
 		}
+		ctr = next;
 	}
 	*seq = seq_next++;
 	return 0;
@@ -319,13 +322,13 @@ static void can_switch_off(uint32_t secs)
 	}
 }
 
-/* A misbehaving CAN controller latches the domain off until reboot. */
+/* A misbehaving CAN controller: the domain is off until the next wake, after repeated faults until reboot. */
 static void can_check_fault(uint32_t up)
 {
 	uint32_t secs = 0;
 
-	if (!can_latched && can_domain_take_fault()) {
-		can_latched = true;
+	if (can_domain_take_fault()) {
+		can_latched = can_domain_fault_latched();
 		if (ol_carsm_can_force_off(&car, up, &secs)) {
 			can_switch_off(secs);
 		}
@@ -452,7 +455,8 @@ static void measure_fn(struct k_work *w)
 			ev_log(OL_EV_CAN_ON, 1, OL_CAN_ON_REASON_CAR_AWAKE, 0);
 			(void)k_work_reschedule_for_queue(&ol_wq, &canwatch_work, K_SECONDS(OL_CAN_WATCH_S));
 		} else {
-			can_latched = can_domain_take_fault();
+			(void)can_domain_take_fault();
+			can_latched = can_domain_fault_latched();
 			(void)ol_carsm_can_force_off(&car, up, &secs);
 		}
 	}
@@ -968,6 +972,7 @@ static ol_net_result_t do_checkin(uint8_t why, bool keep_attached, uint32_t *ret
 	bytes += OL_CONN_OVERHEAD_BYTES;
 	rc = transport_open();
 	if (rc != 0) {
+		modem_conn_result(false);
 		LOG_WRN("HTTPS connection: %d", rc);
 		res = OL_NET_CONN_FAIL; /* after 2 in a row, no 15 min retry (ol_sched) */
 		goto out;
@@ -992,6 +997,7 @@ static ol_net_result_t do_checkin(uint8_t why, bool keep_attached, uint32_t *ret
 		}
 		rc = transport_post(f_buf, len, last, f_rx, sizeof(f_rx), &resp, &rx_len);
 		bytes += (uint32_t)(len + rx_len);
+		modem_conn_result(rc == 0);
 		if (rc != 0) {
 			LOG_WRN("post: %d", rc);
 			res = OL_NET_FAIL;

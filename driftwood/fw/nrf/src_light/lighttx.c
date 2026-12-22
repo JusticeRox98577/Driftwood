@@ -135,7 +135,7 @@ static int map_rc(int rc)
 	}
 }
 
-static int op_begin(void *ctx, uint8_t ch, bool fd, struct ltx_result *res)
+static int op_begin(void *ctx, uint8_t ch, struct ltx_result *res)
 {
 	int rc;
 
@@ -143,7 +143,7 @@ static int op_begin(void *ctx, uint8_t ch, bool fd, struct ltx_result *res)
 	if (ch < 1u || ch > 3u) {
 		return LTX_E_CHANNEL;
 	}
-	rc = can_domain_tx_begin(ch, fd, &st);
+	rc = can_domain_tx_begin(ch, &st);
 	st_to_res(res);
 	return map_rc(rc);
 }

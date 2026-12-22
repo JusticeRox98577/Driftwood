@@ -1,5 +1,5 @@
 /* Nova video card MCU: read the DIP switch, bring up the two FPD-Link chips, report their state to the
- * supervisor, and raise CARD_READY only when the display link is up and takeover is allowed.
+ * supervisor, and raise CARD_READY only when the card can take the display over (fw/lib/takeover).
  * CARD_READY is one input of the hardware AND gate that energises the relays (with VID_ACTIVE and
  * VID_SEL from the supervisor), so this MCU can always force the factory picture on its own.
  * While the relays are on it also holds the display wake line (cable #28) at 12 V: WAKE_EN, gated on the
@@ -11,6 +11,7 @@
 #include <zephyr/sys/byteorder.h>
 
 #include "card.h"
+#include "nova_takeover.h"
 #include "nova_wake.h"
 
 #define IO DT_NODELABEL(card_io)
@@ -30,6 +31,20 @@ static const struct gpio_dt_spec led = GPIO_DT_SPEC_GET(DT_ALIAS(led0), gpios);
 static const struct device *const wdt = DEVICE_DT_GET(DT_ALIAS(watchdog0));
 
 #define DSI_CLK_DEFAULT_MHZ 446 /* 1080p60, 24 bpp, 4 lanes: 148.5 MHz x 24 / 4 / 2 */
+
+/* the serdes set-up is tried again after 0.5 s, 1 s, ... 10 s */
+#define INIT_RETRY_MIN_MS 500u
+#define INIT_RETRY_MAX_MS 10000u
+#define BAD_POLLS 3 /* this many in a row: the chips lost their set-up */
+
+static int wdt_ch = -1;
+
+void card_feed_watchdog(void)
+{
+	if (wdt_ch >= 0) {
+		wdt_feed(wdt, wdt_ch);
+	}
+}
 
 static uint8_t read_dip(void)
 {
@@ -72,13 +87,15 @@ int main(void)
 {
 	struct serdes_state st = {0};
 	struct nova_wake wake;
-	uint8_t dip, last_status = 0xFF;
-	bool init_ok, wake_on = false;
-	int wdt_ch;
+	struct nova_takeover takeover;
+	uint8_t dip, last_status = 0xFF, bad_polls = 0;
+	bool init_ok = false, ready = false, wake_on = false;
+	uint32_t init_at, init_wait = INIT_RETRY_MIN_MS;
 
 	/* safe state: display wake output off, chips powered down, not ready, no interrupt */
 	gpio_pin_configure_dt(&wake_en, GPIO_OUTPUT_INACTIVE);
 	nova_wake_init(&wake);
+	nova_takeover_init(&takeover);
 	gpio_pin_configure_dt(&des_pdb, GPIO_OUTPUT_INACTIVE);
 	gpio_pin_configure_dt(&ser_pdb, GPIO_OUTPUT_INACTIVE);
 	gpio_pin_configure_dt(&card_ready, GPIO_OUTPUT_INACTIVE);
@@ -100,22 +117,52 @@ int main(void)
 	gpio_pin_set_dt(&des_pdb, 1);
 	gpio_pin_set_dt(&ser_pdb, 1);
 	k_msleep(3); /* PDB to I2C ready: 2 ms min */
-	init_ok = serdes_init(dip, sys_get_le16((const uint8_t *)&card_regs[REG_DSI_CLK_MHZ])) == 0;
+	init_at = k_uptime_get_32();
 
 	for (;;) {
+		uint32_t now = k_uptime_get_32();
+
 		if (card_reinit_req) {
 			/* the compute module started (or changed) its DSI output: run the 941AS sequence again */
 			card_reinit_req = false;
 			card_regs[REG_CONTROL] = 0;
+			init_ok = false;
+			init_at = now;
+			init_wait = INIT_RETRY_MIN_MS;
+		}
+		/* never while the display is on the card: CARD_READY goes away first, below */
+		if (!init_ok && !ready && (int32_t)(now - init_at) >= 0) {
 			dip = read_dip();
 			init_ok = serdes_init(dip, sys_get_le16((const uint8_t *)&card_regs[REG_DSI_CLK_MHZ])) == 0;
+			now = k_uptime_get_32();
+			init_at = now + init_wait;
+			init_wait = init_ok ? INIT_RETRY_MIN_MS : MIN(init_wait * 2u, INIT_RETRY_MAX_MS);
+			bad_polls = 0;
 		}
-		serdes_poll(&st);
+		if (serdes_poll(&st)) {
+			bad_polls = 0;
+		} else if (init_ok && ++bad_polls >= BAD_POLLS) {
+			/* a chip restarted (its supply dipped) or the bus is gone: set up again before anything else */
+			init_ok = false;
+			init_at = k_uptime_get_32();
+		}
+
+		/* switches 1-3 count at the next set-up, switch 4 at once */
+		dip = (uint8_t)((dip & ~DIP_TAKEOVER_OFF) | (read_dip() & DIP_TAKEOVER_OFF));
 
 		bool takeover_off = dip & DIP_TAKEOVER_OFF;
-		bool ready = init_ok && !takeover_off && st.ser_link && st.ser_pclk;
+		struct nova_takeover_in ti = {.init_ok = init_ok,
+					      .off = takeover_off,
+					      .pclk = st.ser_pclk,
+					      .link = st.ser_link,
+					      .select = gpio_pin_get_dt(&vid_sel) > 0 &&
+							gpio_pin_get_dt(&vid_active) > 0};
+
+		ready = nova_takeover_step(&takeover, &ti, k_uptime_get_32());
+
+		const bool link = nova_takeover_link(&takeover, st.ser_link);
 		uint8_t status = (ready ? ST_READY : 0) | (st.des_lock ? ST_DES_LOCK : 0) |
-				 (st.ser_link ? ST_SER_LOCK : 0) | (takeover_off ? ST_DIP_OFF : 0);
+				 (link ? ST_SER_LOCK : 0) | (takeover_off ? ST_DIP_OFF : 0);
 
 		int line_mv = tap_a_mv(); /* negative: no reading */
 		struct nova_wake_in wi = {.ready = ready,
@@ -144,15 +191,16 @@ int main(void)
 			gpio_pin_set_dt(&wake_en, 1);
 		}
 		wake_on = wake_now;
-		gpio_pin_set_dt(&vid_lock, st.ser_link);
+		gpio_pin_set_dt(&vid_lock, link);
 		gpio_pin_set_dt(&led, led_state(ready, status & ST_RELAYS));
 
 		card_regs[REG_DIP] = dip;
 		card_regs[REG_STATUS] = status;
+		card_regs[REG_FAULT] = (init_ok ? 0 : FAULT_SERDES_SETUP) | (serdes_bus_stuck() ? FAULT_SERDES_BUS : 0);
 		/* raw DS90UB948 frequency count until calibrated against a known pixel clock [verify] */
 		sys_put_le32(st.freq_count, (uint8_t *)&card_regs[REG_ICC_PCLK]);
 		card_regs[REG_ICC_MODE] = st.des_lock ? (st.des_dual ? 2 : 1) : 0;
-		card_regs[REG_DSP_MODE] = st.ser_link ? ((dip & DIP_SINGLE) ? 1 : 2) : 0;
+		card_regs[REG_DSP_MODE] = link ? ((dip & DIP_SINGLE) ? 1 : 2) : 0;
 
 		/* CARD_INT_N low from a status change until the supervisor reads STATUS */
 		if (status != last_status) {
@@ -162,9 +210,7 @@ int main(void)
 		} else if (card_status_read) {
 			gpio_pin_set_dt(&card_int, 0);
 		}
-		if (wdt_ch >= 0) {
-			wdt_feed(wdt, wdt_ch);
-		}
+		card_feed_watchdog();
 		k_msleep(20);
 	}
 }

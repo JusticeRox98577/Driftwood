@@ -7,8 +7,10 @@ Nova screen, and the Ocean Live Android app (pair, lock / unlock / climate, stat
 every side; **not run on hardware**.
 
 Still missing before a command moves anything:
-* **The Ocean's CAN frames** for lock, unlock and climate. Until they are identified on a car, the
-  supervisor answers every command "not set up for this car yet" and transmits nothing (by design).
+* **The Ocean's CAN frames** for gear and speed, and for lock, unlock and climate. Until the first two are
+  identified on a car, the supervisor can't know the car is parked: it refuses every command as "not parked".
+  With those and without the others it answers "not set up for this car yet". It transmits nothing either way
+  (by design).
 * **Latency:** the car fetches commands at its check-ins (every 15 min parked, 1 min driving). Faster
   needs a push path (e.g. LwM2M / CoAP with the modem's eDRX paging) — later.
 * **Device identity:** check-ins aren't signed by the car yet (anyone who knows a device ID could post
@@ -58,18 +60,19 @@ build's every-15-minutes. Device ID: the chip's FICR ID, as SuperNova.
 | 0xE2000 | 24 KB | the Light's NVS (counters, calibration, data budget, APN, update progress) |
 | 0xE8000 | 96 KB | the Light's 12 V reading ring (about 32 days) |
 
-**Updates over LTE.** A check-in answer may offer the newest stable `nrf-light` release above the
-running version that fits the staging area (`update: { id, v, size }`). Only while the car is awake
-(its DC-DC, not the 12 V battery, pays for the radio) and within the data budget, the Light downloads
-the signed `.nova` file with Range requests (8 KB pieces, up to 16 a check-in, so about two awake
-check-ins for 180 KB), the body first and the first piece, with the header, last: a half-done download
-never looks like an image. Progress survives restarts. Once complete, at the next parked reading with
-at least 12.2 V, it restarts. The Light's bootloader (`fw/boot -- -DFILE_SUFFIX=light`) then installs
-it (`nb_stage_install`): owner-signed for the nRF9151 and newer than the installed image, copied over
-the slot, checked again, and only then is the staged copy cleared; power lost half way, it copies
-again at the next start; a developer's build is never replaced. If the bootloader refuses it, or it
-doesn't take after two tries, the Light blocks that version. The 12 V readings and settings are
-outside both areas, so they survive.
+**Updates over LTE.** A check-in answer may offer the newest stable `nrf-light` release above the running
+version that fits the staging area (`update: { id, v, size }`). Only while the car is awake (its DC-DC,
+not the 12 V battery, pays for the radio) and within the data budget, the Light downloads the signed
+`.nova` file with Range requests of 1 KB (the modem's TLS takes about 2 KB a message, headers included),
+up to 128 KB or 5 minutes a check-in, so about two awake check-ins and 300 KB of data for a 180 KB file.
+It is stored a 4 KB flash page at a time, the first page, with the header, last: a half-done download
+never looks like an image. **Not yet done once on a real board over LTE.** Progress survives restarts.
+Once complete, at the next parked reading with at least 12.2 V, it restarts. The Light's bootloader
+(`fw/boot -- -DFILE_SUFFIX=light`) then installs it (`nb_stage_install`): owner-signed for the nRF9151 and
+newer than the installed image, copied over the slot, checked again, and only then is the staged copy
+cleared; power lost half way, it copies again at the next start; a developer's build is never replaced. If
+the bootloader refuses it, or it doesn't take after two tries, the Light blocks that version. The 12 V
+readings and settings are outside both areas, so they survive.
 
 Release: sign with the version in `fw/nrf/VERSION` (the Light reports that version):
 `novaboot.py sign --target nrf --version 0.1.1 build/merged.hex light-0.1.1.nova`, then upload it
@@ -97,10 +100,10 @@ gets near that.
 
 | Link | Where | What |
 | --- | --- | --- |
-| Compute module | UARTE0, P0.26 RX / P0.27 TX = SMARC SER2, 921600, Nova link | NRF_STATUS every 2 s (LTE, signal, GNSS, network time, last check-in, paired phones, last command); phone pairing (NRF_PAIR -> NRF_PAIR_RESULT with the device ID); BOOT_ENTER (restart into the Nova bootloader for an update) |
-| Supervisor | UARTE1, P0.28 RX / P0.29 TX = supervisor USART2, 115200, Nova link | car state in (STATUS, VEHICLE, 10x a second); checked remote commands out (TX_REQ); the gate's answer back (TX_RESULT) |
-| LTE-M + GNSS | the modem | stays registered with power saving while parked; a GNSS fix every 5 min |
-| Cloud | HTTPS to hardware.oceanlive.org `/api/box/checkin` (server CA in the modem, sec tag 42) | telemetry up (location, signal, gear, speed, ignition, 12 V); remote commands down. Every 15 min parked, every minute with the car on |
+| Compute module | UARTE0, P0.26 RX / P0.27 TX = SMARC SER2, 921600, Nova link | NRF_STATUS every 2 s (LTE, signal, GNSS, network time, last check-in, paired phones, last command); phone pairing (NRF_PAIR -> NRF_PAIR_RESULT with the device ID); BOOT_ENTER (restart into the Nova bootloader for an update). Suspended while the supervisor says the compute module is off |
+| Supervisor | UARTE1, P0.28 RX / P0.29 TX = supervisor USART2, 115200, Nova link | car state in (STATUS, VEHICLE, 10x a second, once a minute while the car sleeps; older than 150 s counts as unknown); checked remote commands out (TX_REQ); the gate's answer back (TX_RESULT) |
+| LTE-M + GNSS | the modem | stays registered with power saving while parked; without a network it stops searching after 10 min and tries again after 1, 2, 4, then every 6 h, or when the car is switched on. A GNSS fix every 5 min with the car on, and one more when it is switched off. A crashed modem is restarted |
+| Cloud | HTTPS to hardware.oceanlive.org `/api/box/checkin` (server CA in the modem, sec tag 42) | telemetry up (location, signal, gear, speed, ignition, 12 V); remote commands down. Every 15 min parked, every minute with the car on, and at once when the car is switched on or off. One that was due while there was no network goes out as soon as it is back |
 
 ## Remote commands
 
@@ -113,7 +116,8 @@ gets near that.
    counter and a validity window (at most 5 minutes), with **standard Ed25519** (RFC 8032), which
    Android and iOS have built in. The cloud only carries it.
 3. The nRF9151 checks it (`fw/lib/novacmd`): a paired phone, this device, counter above the last one
-   (saved before acting, so a reset can't make it usable again), fresh by network time.
+   (saved before acting, so a reset can't make it usable again; if it can't be saved, the command is refused),
+   fresh by network time.
 4. It raises its half of the hardware transmit gate (TX_EN_NRF, 2.5 s) and sends TX_REQ to the
    supervisor.
 5. The supervisor's gate (`nova_tx_gate`): Park, not moving, 12 V >= 12.0 V, frames configured for that

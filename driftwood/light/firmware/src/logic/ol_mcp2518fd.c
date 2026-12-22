@@ -236,7 +236,7 @@ static bool tx_channel(uint8_t ch)
 
 bool ol_mcp_tx_mode_allowed(uint8_t ch, uint8_t mode)
 {
-	return tx_channel(ch) && (mode_allowed(mode) || mode == OL_MCP_MODE_NORMAL_FD || mode == OL_MCP_MODE_NORMAL_20);
+	return tx_channel(ch) && (mode_allowed(mode) || mode == OL_MCP_MODE_NORMAL_FD);
 }
 
 bool ol_mcp_tx_write_allowed(uint8_t ch, uint16_t addr, uint32_t v)

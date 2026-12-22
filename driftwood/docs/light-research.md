@@ -380,15 +380,15 @@ The IDs here are made up. `startBit` counts as in a DBC file: byte number
 x 8 + bit number. For "low byte first" it is the lowest bit of the first byte. For "high byte first"
 (`littleEndian = false`) it is the highest bit of the first byte. `CarKeys` has `SOC`, `RANGE_KM`,
 `CHARGING`, `HV_TEMP`, `TIRE_FL` / `FR` / `RL` / `RR`, `LOCKED` and `OUTSIDE_C`; add a name there for
-anything new. `bus` is the SuperNova supervisor's bus number, which is not the Light's channel
-number unless the two are wired to the same networks: check before copying it.
+anything new. `bus` is the SuperNova supervisor's bus number, counted from 0 (its connector CAN1 is
+bus 0, CAN4 is bus 3), which is not the Light's channel number: check the wiring before copying it.
 
 **Supervisor gear frame** ([software.md](software.md), open question 1; code in
 `fw/app/supervisor/src/gear.c`, settings in `fw/app/supervisor/Kconfig`). Put these in the
 supervisor's `prj.conf`:
 
 ```
-CONFIG_NOVA_GEAR_BUS=3        # 1-4; 0 = not set, the supervisor then always shows the factory picture
+CONFIG_NOVA_GEAR_BUS=3        # CAN1-CAN4 = 1-4 (here not from 0); 0 = not set, the supervisor then always shows the factory picture
 CONFIG_NOVA_GEAR_ID=0x3C0
 CONFIG_NOVA_GEAR_BYTE=1
 CONFIG_NOVA_GEAR_MASK=0x0f

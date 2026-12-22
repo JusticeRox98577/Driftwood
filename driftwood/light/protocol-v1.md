@@ -220,7 +220,7 @@ SIM life (1NCE Connect terms; owner and factory rules, not code):
 Factory steps (per board, after the mandatory 12V calibration in design 6.2):
 1. The factory tool makes the device ID, `K_dev` and the claim code, writes ID and key to the device over the programming link, and prints the label.
 2. It writes the calibration (gain, offset) to the device and keeps a copy for the server, then erases the ring buffer and event log so bench readings (11.000 / 14.000 V) never reach an owner. Record counters are not reset.
-3. It enables `APPROTECT` and `SECUREAPPROTECT` so the key cannot be read back over SWD.
+3. It enables `APPROTECT` and `SECUREAPPROTECT` so the key cannot be read back over SWD. (Not automatic: no firmware build and no tool here does it yet. It is a separate last step with the probe, driftwood/docs/light-bringup.md, section 8, and the station must check that the probe can no longer attach.)
 4. It appends one line to a provisioning file: `{"id", "key" (base64url, 32 B), "claimHash", "hwRev", "variant", "cal"}`.
 5. An owner uploads the file on the admin page (`POST /admin/devices/import`, Section 7). The server wraps each key at once: `key_wrapped = base64url(iv[12] || AES-256-GCM(DEVICE_KEY_WRAP, K_dev, aad = "olk1|" + id))`, where `DEVICE_KEY_WRAP` is a new Worker secret (32 random bytes). Delete the file after import.
 

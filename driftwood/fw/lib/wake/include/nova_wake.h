@@ -36,7 +36,7 @@ enum nova_wake_state {
 };
 
 struct nova_wake_in {
-	bool ready;      /* the card raises CARD_READY: set-up ok, DIP 4 off, display link and pixel clock up */
+	bool ready;      /* the card raises CARD_READY (fw/lib/takeover) */
 	bool vid_sel;    /* supervisor: show Nova */
 	bool vid_active; /* supervisor: video path allowed */
 	uint16_t line_mv; /* cable #28 as read at the MCU pin (TAP_A) */

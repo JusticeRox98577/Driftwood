@@ -15,8 +15,8 @@
  *     transceiver out of silent mode;
  *   - after every mode request the operating mode is read back, and any
  *     unexpected mode (or mode-change interrupt to something other than Listen
- *     Only) is a fault: the caller powers the whole CAN domain off and keeps
- *     it off until reboot;
+ *     Only), read twice, is a fault: the caller powers the whole CAN domain
+ *     off until the next wake, and after repeated faults until reboot;
  *   - CANn_SCTL (the transceiver S pin, GPIO map rev C) is the controller's
  *     GPIO0. After every reset it is an input and Rn07 holds S high (silent);
  *     ol_mcp_start then drives it high as well, before any mode change, and
@@ -67,9 +67,10 @@ struct ol_mcp {
 	uint8_t ch;   /* 1..4 */
 	bool up;      /* configured and listening */
 	bool fault;   /* refused write, unexpected operating mode or IOCON not silent */
+	bool refused; /* the fault is a refused write: a bug in this firmware, not a glitch on the board */
+	uint32_t rx_lost; /* RX FIFO overflows since start-up (frames lost here; not a bus error) */
 #if defined(CONFIG_OL_LIGHT_TX)
-	bool tx;         /* dev TX build: a transmit window is open (ol_mcp_tx_begin .. ol_mcp_tx_end) */
-	uint8_t tx_mode; /* the Normal mode of that window */
+	bool tx; /* dev TX build: a transmit window is open (ol_mcp_tx_begin .. ol_mcp_tx_end) */
 #endif
 };
 
@@ -90,7 +91,8 @@ int ol_mcp_poll_diag(struct ol_mcp *m, uint32_t *bus_errors, uint32_t *ok_frames
  * ---- Owner-only dev TX build (CONFIG_OL_LIGHT_TX; driftwood/docs/light-tx-dev.md) ----
  * One signed command on one channel (1..3; CH4 always refused):
  *   ol_mcp_tx_begin   Configuration mode, CiCON with TXQEN + RTXAT, TXQ (TXAT = 3 attempts), Normal CAN FD
- *                     (fd) or Normal CAN 2.0, then CANn_SCTL low (IOCON byte 1 LAT0 = 0)
+ *                     (sends classic frames too; Normal CAN 2.0 is never used: it answers other
+ *                     nodes' FD frames with error frames), then CANn_SCTL low (IOCON byte 1 LAT0 = 0)
  *   ol_mcp_tx_frame   one frame through the TXQ, waiting until it has gone (or timeout_ms)
  *   ol_mcp_tx_end     CANn_SCTL high, Configuration mode (aborts anything pending), CiCON back to the
  *                     listen-only value, Listen Only, IOCON and mode read back. Always called after
@@ -125,7 +127,7 @@ typedef struct {
 	uint32_t sent;
 } ol_mcp_txstat_t;
 
-int ol_mcp_tx_begin(struct ol_mcp *m, bool fd, ol_mcp_txstat_t *st);
+int ol_mcp_tx_begin(struct ol_mcp *m, ol_mcp_txstat_t *st);
 int ol_mcp_tx_frame(struct ol_mcp *m, const ol_mcp_txf_t *f, uint32_t timeout_ms, ol_mcp_txstat_t *st);
 int ol_mcp_tx_end(struct ol_mcp *m, ol_mcp_txstat_t *st);
 #endif /* CONFIG_OL_LIGHT_TX */

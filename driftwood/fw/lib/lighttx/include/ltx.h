@@ -18,7 +18,8 @@
  * kind 1 RAW: nrec 1..8, preset 0. kind 2 RUN_PRESET: nrec 0, preset 1 (lock) or 2 (unlock).
  * kind 3 SET_PRESET: nrec 1..8, preset 1 or 2 (stored on the board, nothing sent).
  * Caps (whole command, never truncated): sum of repeat <= 200 and sum of repeat x period_ms <= 10000.
- * Channel 4 (and 0) is always refused. */
+ * Channel 4 (and 0) is always refused, and so are the diagnostic addresses: 11-bit 0x700-0x7FF,
+ * 29-bit 0x18DAxxxx and 0x18DBxxxx. */
 #ifndef LTX_H
 #define LTX_H
 
@@ -132,7 +133,7 @@ bool ltx_parse_pubkey(const char *hex, uint8_t pub[32]);
  * begin/send/end return LTX_OK or a result code (8 bus-off, 9 TEC high, 10 timeout, 13 fault, ...).
  * send updates res->tec / res->rec / res->flags (bus-off, passive) as it sees them. */
 struct ltx_ops {
-	int (*begin)(void *ctx, uint8_t ch, bool fd, struct ltx_result *res);
+	int (*begin)(void *ctx, uint8_t ch, struct ltx_result *res);
 	int (*send)(void *ctx, const struct ltx_rec *r, struct ltx_result *res);
 	int (*end)(void *ctx, uint8_t ch, struct ltx_result *res);
 	void (*sleep_ms)(void *ctx, uint32_t ms);
@@ -142,8 +143,7 @@ struct ltx_ops {
 
 /* Sends c's records in order: each record `repeat` times with period_ms between its sends, then the
  * next record. A channel is opened (begin) when the first record for it comes up and closed (end)
- * when a record for another channel comes up, and at the end; it is opened in FD mode if any of
- * the command's records for that channel is FD. Any error (or the hard 10 s limit) stops the run:
+ * when a record for another channel comes up, and at the end. Any error (or the hard 10 s limit) stops the run:
  * the open channel is closed and the result carries the code and LTX_RF_ABORTED. res->sent counts
  * frames actually sent. Returns res->code. */
 int ltx_run(const struct ltx_cmd *c, const struct ltx_ops *ops, struct ltx_result *res);

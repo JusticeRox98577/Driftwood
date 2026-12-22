@@ -107,7 +107,8 @@ static int capture(int line, uint32_t ms, struct tap_capture *c)
 		k_msleep(10);
 	}
 	gpio_pin_interrupt_configure(g->port, g->pin, GPIO_INT_DISABLE);
-	c->len = k_cycle_get_32() - et0;
+	/* stopped by a full buffer: the capture ends at the last edge (the line went on, unseen) */
+	c->len = ecount >= EDGE_MAX ? ebuf[EDGE_MAX - 1] : k_cycle_get_32() - et0;
 	gpio_remove_callback(g->port, &ecb);
 
 	c->hz = sys_clock_hw_cycles_per_sec();
@@ -171,14 +172,18 @@ int tap_a_mv(void)
 /* ---- CAN sweep ---------------------------------------------------------------------------------- */
 
 K_MSGQ_DEFINE(tap_rxq, sizeof(struct can_frame), 32, 4);
-static atomic_t rx_frames;
+static atomic_t rx_frames, rx_fd_frames;
 static bool can_ok;
+static bool rate_err; /* a bit rate of the sweep could not be set (reported in the TAP flags) */
 
 static void can_rx(const struct device *dev, struct can_frame *f, void *user)
 {
 	ARG_UNUSED(dev);
 	ARG_UNUSED(user);
 	atomic_inc(&rx_frames);
+	if (f->flags & CAN_FRAME_FDF) {
+		atomic_inc(&rx_fd_frames);
+	}
 	(void)k_msgq_put(&tap_rxq, f, K_NO_WAIT);
 }
 
@@ -196,18 +201,43 @@ static int can_init(void)
 	return 0;
 }
 
+/* can_set_bitrate() only takes rates that divide the 64 MHz clock exactly; 83.3 and 33.3 kbit/s (GMLAN and
+ * others) don't, but are set here within 0.1 %: 16 time quanta, sample point 87.5 %. */
+static int set_nominal(uint32_t rate)
+{
+	struct can_timing t = {.sjw = 2, .prop_seg = 0, .phase_seg1 = 13, .phase_seg2 = 2};
+	uint32_t clk, got;
+
+	if (can_set_bitrate(can, rate) == 0) {
+		return 0;
+	}
+	if (rate == 0 || can_get_core_clock(can, &clk)) {
+		return -EINVAL;
+	}
+	t.prescaler = (uint16_t)DIV_ROUND_CLOSEST(clk, 16u * rate);
+	if (t.prescaler == 0) {
+		return -ERANGE;
+	}
+	got = clk / (16u * t.prescaler);
+	if ((got > rate ? got - rate : rate - got) > rate / 1000u) {
+		return -ERANGE;
+	}
+	return can_set_timing(can, &t);
+}
+
 static int can_listen(uint32_t rate, uint32_t data_rate)
 {
 	int err;
 
 	(void)can_stop(can);
 	err = can_set_mode(can, CAN_MODE_LISTENONLY | CAN_MODE_FD);
-	err = err ? err : can_set_bitrate(can, rate);
+	err = err ? err : set_nominal(rate);
 	if (!err && data_rate) {
 		err = can_set_bitrate_data(can, data_rate);
 	}
 	k_msgq_purge(&tap_rxq);
 	atomic_set(&rx_frames, 0);
+	atomic_set(&rx_fd_frames, 0);
 	return err ? err : can_start(can);
 }
 
@@ -218,11 +248,14 @@ static void can_try(struct tap_can_try *t, uint32_t ms)
 
 	t->frames = 0;
 	t->errors = 0;
+	t->fd_frames = 0;
 	if (can_listen(t->bitrate, t->data_bitrate)) {
+		rate_err = true;
 		return;
 	}
 	k_msleep(ms);
 	t->frames = (uint32_t)atomic_get(&rx_frames);
+	t->fd_frames = (uint32_t)atomic_get(&rx_fd_frames);
 	(void)can_get_state(can, &state, &cnt);
 	t->errors = cnt.rx_err_cnt + (state != CAN_STATE_ERROR_ACTIVE ? 128u : 0u);
 }
@@ -264,9 +297,11 @@ static bool can_sweep(void)
 	}
 
 	info.rate = tries[best].bitrate;
-	info.data_rate = tries[best].data_bitrate;
+	info.data_rate = tries[best].fd_frames ? tries[best].data_bitrate : 0; /* 0: a classic CAN bus */
 	info.confidence = (uint8_t)MIN(100u, tries[best].frames * 100u / (tries[best].frames + tries[best].errors));
-	(void)can_listen(info.rate, info.data_rate);
+	if (can_listen(info.rate, tries[best].data_bitrate)) {
+		rate_err = true;
+	}
 	return true;
 }
 
@@ -299,14 +334,25 @@ static void page_flush(bool force)
 	page_reset();
 }
 
-static void page_add(const struct nl_can_frame *f)
+/* wait_ms: how long to wait for the supervisor to take the last page (it looks every 20 ms) */
+static void page_add(const struct nl_can_frame *f, uint32_t wait_ms)
 {
-	if (!nl_can_batch_add(&batch, f)) {
-		page_flush(true);
-		if (!nl_can_batch_add(&batch, f)) {
-			dropped++; /* previous page not taken yet */
-		}
+	uint32_t t0 = k_uptime_get_32();
+
+	if (nl_can_batch_add(&batch, f)) {
+		return;
 	}
+	for (;;) {
+		page_flush(true);
+		if (nl_can_batch_add(&batch, f)) {
+			return;
+		}
+		if ((uint32_t)(k_uptime_get_32() - t0) >= wait_ms) {
+			break;
+		}
+		k_msleep(5);
+	}
+	dropped++; /* previous page not taken yet: reported in the TAP flags */
 }
 
 /* ---- result ------------------------------------------------------------------------------------- */
@@ -315,7 +361,8 @@ static void publish(void)
 {
 	uint8_t p[NL_TAP_LEN];
 
-	info.flags = (uint8_t)((info.flags & ~0x08u) | ((card_regs[REG_TAP_CONTROL] & NL_TAPC_ALL) ? 0x08u : 0u));
+	info.flags = (uint8_t)((info.flags & ~0x38u) | ((card_regs[REG_TAP_CONTROL] & NL_TAPC_ALL) ? 0x08u : 0u) |
+			       (dropped ? 0x10u : 0u) | (rate_err ? 0x20u : 0u));
 	nl_tap_put(&info, p, sizeof(p));
 	for (size_t i = 0; i < sizeof(p); i++) {
 		card_regs[REG_TAP + i] = p[i];
@@ -352,6 +399,8 @@ static void scan(void)
 	int best = -1;
 
 	memset(&info, 0, sizeof(info));
+	dropped = 0;
+	rate_err = false;
 	led_code = 0;
 	info.state = ST_LEVELS;
 	publish();
@@ -399,8 +448,13 @@ static struct tap_seen seen;
 static void live_can(void)
 {
 	struct can_frame f;
+	uint32_t t0 = k_uptime_get_32();
 
-	while (k_msgq_get(&tap_rxq, &f, K_MSEC(20)) == 0) {
+	/* a busy bus never empties the queue: go back to the main loop (pages, a new scan) every 64 frames or 50 ms */
+	for (int n = 0; n < 64 && !tap_rescan_req && (uint32_t)(k_uptime_get_32() - t0) < 50; n++) {
+		if (k_msgq_get(&tap_rxq, &f, n ? K_NO_WAIT : K_MSEC(20)) != 0) {
+			break;
+		}
 		uint8_t len = can_dlc_to_bytes(f.dlc);
 		bool all = card_regs[REG_TAP_CONTROL] & NL_TAPC_ALL;
 
@@ -420,10 +474,7 @@ static void live_can(void)
 		};
 
 		memcpy(r.data, f.data, len);
-		page_add(&r);
-		if (k_msgq_num_used_get(&tap_rxq) == 0) {
-			break;
-		}
+		page_add(&r, 0);
 	}
 }
 
@@ -449,7 +500,7 @@ static void live_serial(void)
 		};
 
 		memcpy(r.data, &bytes[i], r.dlc);
-		page_add(&r);
+		page_add(&r, 100);
 	}
 }
 

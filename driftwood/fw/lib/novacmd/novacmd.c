@@ -86,7 +86,7 @@ const char *nc_err_text(int e)
 {
 	static const char *const t[] = {"ok", "not a command", "for another car", "unknown action",
 					"not signed by a paired phone", "already used", "expired or not yet valid",
-					"no network time yet"};
+					"no network time yet", "counter not saved"};
 	return (e >= 0 && e < (int)(sizeof(t) / sizeof(t[0]))) ? t[e] : "?";
 }
 
@@ -130,6 +130,15 @@ static bool empty(const uint8_t k[32])
 	return true;
 }
 
+/* The highest counter a phone can have by now (its clock may be a little ahead). */
+static uint32_t counter_max(uint32_t now)
+{
+	const uint64_t t = (uint64_t)now + NC_CLOCK_SLACK_S;
+	const uint64_t c = (t > NC_COUNTER_T0 ? (t - NC_COUNTER_T0) * 4u : 0u) + NC_COUNTER_STEP;
+
+	return c > UINT32_MAX ? UINT32_MAX : (uint32_t)c;
+}
+
 int nc_check(struct nc_state *st, const uint8_t *p, size_t len, const uint8_t uid[12], uint32_t now,
 	     struct nc_cmd *out)
 {
@@ -158,6 +167,9 @@ int nc_check(struct nc_state *st, const uint8_t *p, size_t len, const uint8_t ui
 	    now + NC_CLOCK_SLACK_S < c.issued) {
 		return NC_E_EXPIRED;
 	}
+	if (c.counter > counter_max(now) && c.counter - st->last_counter > NC_COUNTER_STEP) {
+		return NC_E_EXPIRED;
+	}
 	st->last_counter = c.counter;
 	if (out) {
 		*out = c;
@@ -181,7 +193,10 @@ int nc_pair(struct nc_state *st, const uint8_t pub[32])
 	return -1;
 }
 
-void nc_unpair_all(struct nc_state *st)
+void nc_unpair_all(struct nc_state *st, uint32_t now)
 {
 	memset(st->phones, 0, sizeof(st->phones));
+	if (now != 0 && st->last_counter > counter_max(now)) {
+		st->last_counter = counter_max(now);
+	}
 }

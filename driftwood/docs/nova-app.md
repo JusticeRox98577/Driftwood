@@ -200,7 +200,7 @@ with these settings:
 2. **Privileged app** in `/system/priv-app` with a privapp-permissions entry for
    `android.permission.SHUTDOWN`, `INSTALL_PACKAGES` (silent self-updates) and `ACCESS_UPDATE_ENGINE`
    (system updates; the app compiles against stand-ins in `android/stubs`), so the app can shut Android down when the supervisor asks. Without it the
-   supervisor still cuts power, 30 s later and less cleanly.
+   supervisor still cuts power, 25 s after the app's answer (30 s if the app doesn't answer), less cleanly.
 3. **Default home app**: Nova (the app declares the HOME category).
 4. **Display**: 1920 x 1080 on the DSI output at hdpi (240 dpi, 1280 x 720 dp), the size the screens are
    designed for. Rotation follows the Ocean's Revolve.

@@ -55,7 +55,7 @@ static void meas_thread(void *a, void *b, void *c)
 	gpio_pin_configure_dt(&meas_en, GPIO_OUTPUT_INACTIVE);
 	for (;;) {
 		gpio_pin_set_dt(&meas_en, 1);
-		k_msleep(5); /* 20k x 100 nF settles in ~2 ms x 5 */
+		k_msleep(20); /* 160k || 20k with 100 nF: 1.8 ms time constant; 5 ms would read 6 % low */
 		uint32_t kl30 = nova_divider_mv(pin_mv(&vbat), 160000, 20000);
 
 		gpio_pin_set_dt(&meas_en, 0);
@@ -63,6 +63,11 @@ static void meas_thread(void *a, void *b, void *c)
 		/* below 3 V on KL30 means the divider isn't fitted (or no battery at all) */
 		uint32_t v = kl30 >= 3000 ? kl30 : (sw >= 3000 ? sw : 0);
 
+		if (kl30 >= 3000) {
+			atomic_set(&nova_in.kl30, 1);
+		} else {
+			atomic_cas(&nova_in.kl30, 0, 2);
+		}
 		atomic_set(&nova_in.v12_mv, (atomic_val_t)MIN(v, 65535u));
 		k_sleep(K_SECONDS(1));
 	}
