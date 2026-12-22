@@ -10,7 +10,8 @@ package org.oceanlive.nova.nav.guide
  *    speed is unknown); when the maneuver after it follows within ~10 s and 150 m, "Then …" is added (the second one
  *    is then not announced again)
  *  - post ("Continue for 12 kilometers"): just after a maneuver, only when the next one is more than 2 km away
- *  - arrival: the destination's pre sentence once the engine says arrived
+ *  - arrival: the destination's pre sentence once the engine says arrived; a charging stop on the way only gets an alert
+ *    ("In 300 meters, you will arrive at your charging stop"): NavSession says what to do once the car is there
  * Pure; [next] returns at most one sentence per fix.
  */
 class PromptScheduler(
@@ -54,20 +55,20 @@ class PromptScheduler(
         if (n >= 0) {
             val step = steps[n]
             val pre = preDistance(v, step.type)
-            val dest = ManeuverMap.isDestination(step.type)
+            val arrival = ManeuverMap.isArrival(step.type)
             if (!done(n, PRE) && d <= pre) {
                 mark(n, PRE)
                 val alertDone = done(n, ALERT)
                 mark(n, ALERT)
-                // the destination's pre sentence is "You have arrived": keep it for the arrival; say the alert now
-                // (no alert sentence: say nothing now rather than "You have arrived" early)
-                if (dest) return if (alertDone) null else step.verbalAlert?.let { withDistance(d, it) }
+                // an arrival's pre sentence is "You have arrived": keep it for the arrival; say the alert now
+                // (no alert sentence: say nothing now rather than "You have arrived" early), and never the next leg's start
+                if (arrival) return if (alertDone) null else alertOf(step)?.let { withDistance(d, it) }
                 val text = step.verbalPre ?: step.instruction.ifBlank { null } ?: return null
                 return (text + thenCue(n, v)).also { lastPre = n to it }
             }
             if (!done(n, ALERT) && d <= alertDistance(v, step.type)) {
                 mark(n, ALERT)
-                if (d > pre + 50) step.verbalAlert?.let { return withDistance(d, it) }
+                if (d > pre + 50) alertOf(step)?.let { return withDistance(d, it) }
             }
         }
         // just past a maneuver: the post sentence when the road ahead is long
@@ -87,12 +88,15 @@ class PromptScheduler(
         val gap = route.stepM[n + 1] - route.stepM[n]
         if (gap > mergeWindow(v)) return ""
         val nx = steps[n + 1]
-        val t = (nx.verbalAlert ?: nx.verbalPre ?: nx.instruction).trim().ifBlank { return "" }
+        val t = (alertOf(nx) ?: nx.verbalPre ?: nx.instruction).trim().ifBlank { return "" }
         // the second maneuver has been announced: no separate alert or pre for it
         mark(n + 1, ALERT); mark(n + 1, PRE)
         val sep = if (thenNeedsStop(steps[n].verbalPre ?: steps[n].instruction)) ". " else " "
         return sep + "Then " + t.replaceFirstChar { it.lowercaseChar() }
     }
+
+    /** The alert sentence; for a stop on the way (always a charging stop) not Valhalla's "your destination" (English only). */
+    private fun alertOf(s: NavStep): String? = if (english && isStop(s)) STOP_ALERT else s.verbalAlert
 
     /** "In 300 meters, turn right onto Oak Avenue." (English only; other languages keep Valhalla's sentence). */
     private fun withDistance(d: Double, alert: String): String {
@@ -113,6 +117,7 @@ class PromptScheduler(
         const val POST_MIN_NEXT_M = 2000.0
         const val MERGE_S = 10.0
         const val MERGE_MIN_M = 60.0
+        const val STOP_ALERT = "You will arrive at your charging stop."
         /** Never merge maneuvers further apart than this: after a motorway exit the car slows and needs its own prompt. */
         const val MERGE_MAX_M = 150.0
         /** Motorway maneuvers get the pre prompt at least this far ahead, even when the speed is unknown. */
@@ -129,12 +134,14 @@ class PromptScheduler(
         fun preDistance(speedMps: Double, type: String = ""): Double =
             maxOf(if (ManeuverMap.isHighway(type)) PRE_MIN_HIGHWAY_M else PRE_MIN_M, speedMps * PRE_SECONDS)
 
+        private fun isStop(s: NavStep) = ManeuverMap.isArrival(s.type) && !ManeuverMap.isDestination(s.type)
+
         /**
          * The maneuver said with [n] as "Then …" (it follows within [mergeWindow]), for the banner's "Then" chip; null
-         * when there is none.
+         * when there is none (nor at a charging stop, where the next leg's start is no turn to get ready for).
          */
         fun thenIndex(route: NavRoute, n: Int, speedMps: Double): Int? {
-            if (n < 0 || n + 1 >= route.steps.size) return null
+            if (n < 0 || n + 1 >= route.steps.size || isStop(route.steps[n])) return null
             return if (route.stepM[n + 1] - route.stepM[n] <= mergeWindow(speedMps)) n + 1 else null
         }
 

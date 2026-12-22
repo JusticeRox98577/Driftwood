@@ -103,6 +103,33 @@ class PromptReviewFixesTest {
         assertTrue(said.toString(), arrived[0].first > 960)
     }
 
+    @Test fun aChargingStopIsAnnouncedAheadNotAsArrived() {
+        // north 1000 m to a charging stop, then the next leg: on north 600 m to the destination
+        val (lat, lon, c) = TestRoutes.shape(listOf(Triple(1.0, 0.0, 1000.0), Triple(1.0, 0.0, 600.0)))
+        val r = NavRoute.fromGateway(JSONObject().put("polyline", TestRoutes.encode(lat, lon)).put("km", 1.6).put("min", 2)
+            .put("maneuvers", JSONArray()
+                .put(TestRoutes.maneuver("start", 0, 1.0, 1.0, "Drive north."))
+                .put(TestRoutes.maneuver("waypoint", c[1], 0.0, 0.0, "You have arrived at your destination.", alert = "You will arrive at your destination."))
+                .put(TestRoutes.maneuver("start", c[1], 0.6, 1.0, "Drive north on Main Street."))
+                .put(TestRoutes.maneuver("destination", c[2], 0.0, 0.0, "You have arrived at your destination.", alert = "You will arrive at your destination."))))
+        fun said(english: Boolean): List<Pair<Int, String>> {
+            val g = Guidance(r, 0); val p = PromptScheduler(r, english = english)
+            val out = ArrayList<Pair<Int, String>>()
+            var t = 0.0
+            for (n in 0..1600 step 10) { p.next(g.update(fix(n.toDouble(), 0.0, t, 10.0, 0.0)))?.let { out.add(n to it) }; t += 1 }
+            return out
+        }
+        val en = said(true)
+        val ahead = en.filter { it.first in 1..999 }.map { it.second }
+        assertEquals(en.toString(), listOf("In 300 meters, you will arrive at your charging stop."), ahead)
+        // "arrived" only at the destination, and the stop never chains the next leg's start
+        assertEquals(en.toString(), 1, en.count { it.second == "You have arrived at your destination." })
+        assertTrue(en.toString(), en.last().first > 1560 && en.last().second == "You have arrived at your destination.")
+        assertFalse(en.toString(), en.any { "Then" in it.second })
+        assertEquals("You will arrive at your destination.", said(false).first { it.first in 1..999 }.second)      // the gateway's language
+        assertNull(PromptScheduler.thenIndex(r, 1, 10.0))
+    }
+
     @Test fun motorwayManeuversAreNotMergedFromFarAway() {
         assertEquals(60.0, PromptScheduler.mergeWindow(2.0), 0.0)
         assertEquals(100.0, PromptScheduler.mergeWindow(10.0), 0.0)
