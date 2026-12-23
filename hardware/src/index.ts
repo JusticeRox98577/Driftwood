@@ -196,7 +196,7 @@ async function admin(req: Request, env: Env, ctx: ExecutionContext, path: string
   if (path === "/api/admin/releases" && req.method === "POST" && req.headers.has("Authorization")) {
     if (!(await releaseKeyOk(req, env))) return json({ error: "Wrong key." }, 401);
     const t = new URL(req.url).searchParams.get("target");
-    if (t !== "app-icc" && t !== "app-icc-public") return json({ error: "The upload key is only for the ICC builds." }, 403);
+    if (t !== "app-icc" && t !== "app-icc-public" && t !== "app-bridge") return json({ error: "The upload key is only for the ICC builds and the car-data bridge." }, 403);
     return releases.upload(env, req, now);
   }
 
