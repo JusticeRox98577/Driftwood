@@ -38,6 +38,9 @@ class ClimateColoursTest {
                 val words = Color.White.copy(alpha = .92f).over(tile)
                 assertTrue("${l.name}: quiet words on a tile ${contrast(words, tile)}", contrast(words, tile) >= 4.0)
             }
+            // the strip's lit places: white on the middle of the glow, large and bold there (3:1 is the least for that)
+            val glow = c.onFill.copy(alpha = ClimateColours.GLOW_ALPHA / 255f).over(lerp(c.end, c.mid, .7f))
+            assertTrue("${l.name}: white on the glow ${contrast(Color.White, glow)}", contrast(Color.White, glow) >= 3.8)
             assertTrue("${l.name}: words on a lit tile", contrast(c.onText, c.onFill) >= 4.5)
             assertTrue("${l.name}: a lit tile stands out from the bar", contrast(c.onFill, c.mid) >= 2.0)
             assertTrue("${l.name}: white on a note", contrast(Color.White, c.note) >= 7.0)

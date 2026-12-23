@@ -45,5 +45,8 @@ class ClimateColours(
 
         /** White on the bar: at least this contrast, before its faint sheen. */
         const val MIN_WHITE = 5.5
+
+        /** The strip's glow of [onFill] behind a lit icon (0..255): faint enough for the white icon and words on it. */
+        const val GLOW_ALPHA = 65
     }
 }

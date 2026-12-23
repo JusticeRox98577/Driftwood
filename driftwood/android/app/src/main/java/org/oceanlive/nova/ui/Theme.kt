@@ -189,7 +189,7 @@ data class NovaLook(
      * change streak and the May 4 card. Never used for text or status. Empty: just the accent.
      */
     val accents: List<Color> = emptyList(),
-    /** The ICC's climate strip (icc/ClimateOverlay.kt) gets a thin rim and glow in this colour; null keeps its own blue look. */
+    /** The ICC's climate strip gets a thin glowing rim in this colour over the look's own (icc/ClimateColours.kt); null: no rim. */
     val stripAccent: Color? = null,
 ) {
     fun corner(dp: Dp): Dp = dp * cornerScale

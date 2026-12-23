@@ -114,6 +114,10 @@ class RadarRenderer {
         val cam = camera(w, h, compact)
         background(canvas, cam, w, h)
         road(canvas, cam, lanes, shown)
+        // the haze over the road's far end, which melts into the sky. Under the vehicles: they fade by themselves
+        // (rangeFade), and over them it cut a lorry in two, its roof above the haze and its body in it
+        val fogTop = (cam.y(0f, cam.maxLongM) - h * .03f).coerceAtLeast(0f)
+        canvas.drawRect(0f, fogTop, w, cam.y(0f, cam.maxLongM * FOG_FROM).coerceAtLeast(fogTop + 1f), fog)
         // the other road users, far to near (RoadSmoother.frame sorts them so)
         val c = lanes.curvature1pm.takeIf { it.isFinite() } ?: 0f
         var egoDrawn = false
@@ -134,9 +138,6 @@ class RadarRenderer {
             if (i < BOX_MAX && curR > curL) { boxOn[i] = true; boxL[i] = curL; boxT[i] = curT; boxR[i] = curR; boxB[i] = curB }
         }
         if (!egoDrawn) ego(canvas, cam)
-        // the haze over everything far: the road's far end melts into the sky
-        val fogTop = (cam.y(0f, cam.maxLongM) - h * .03f).coerceAtLeast(0f)
-        canvas.drawRect(0f, fogTop, w, cam.y(0f, cam.maxLongM * FOG_FROM).coerceAtLeast(fogTop + 1f), fog)
         // the lead car's label over its roof
         if (leadLabel != null) {
             var li = -1

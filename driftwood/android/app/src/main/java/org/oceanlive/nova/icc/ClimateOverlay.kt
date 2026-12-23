@@ -278,16 +278,21 @@ object ClimateOverlay {
 
     /**
      * Galaxy on May 4 and off on May 5 also while only the strip runs (Driftwood's screen closed: NovaTheme's minute
-     * check is gone with it), so the strip's rim follows the date. A prefs read once a minute, main thread.
+     * check is gone with it), so the strip's rim follows the date; its colours follow the hour and the sun the same
+     * way (Night Sky, Driftwood's day and night). A prefs read once a minute, main thread; the sun on the reader.
      */
-    private var galaxyCheckedAt = 0L
-    private fun galaxyCheck(c: Context) {
+    private var lookCheckedAt = 0L
+    private fun lookCheck(c: Context) {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (galaxyCheckedAt != 0L && now - galaxyCheckedAt < 60_000L) return
-        galaxyCheckedAt = now
+        if (lookCheckedAt != 0L && now - lookCheckedAt < 60_000L) return
+        lookCheckedAt = now
         runCatching {
             org.oceanlive.nova.ui.Themes.load(c)   // once per process: the owner's look before Galaxy can end over it
             org.oceanlive.nova.ui.Themes.galaxyChanged(org.oceanlive.nova.ui.GalaxyTheme.activeNow(c))
+            org.oceanlive.nova.ui.Themes.tick()
+        }
+        runCatching {
+            reader.execute { org.oceanlive.nova.ui.Themes.nightNow(c)?.let { n -> main.post { org.oceanlive.nova.ui.Themes.nightChanged(n) } } }
         }
     }
 
@@ -300,7 +305,7 @@ object ClimateOverlay {
                 main.postDelayed(this, DARK_POLL_MS)
                 return
             }
-            galaxyCheck(c)
+            lookCheck(c)
             if (!reading) {
                 reading = true
                 val submitted = runCatching { reader.execute {
@@ -544,7 +549,7 @@ object ClimateOverlay {
             stroke.strokeWidth = if (l.tone == ClimatePages.Tone.ACTIVE) 3.2f else 2.6f
             val sz = ClimatePages.Sizes.ICON_PX
             if (l.tone == ClimatePages.Tone.ACTIVE) {
-                glowPaint.shader = RadialGradient(cx, cy, sz * 1.1f, lit and 0xFFFFFF or (110 shl 24), lit and 0xFFFFFF, Shader.TileMode.CLAMP)
+                glowPaint.shader = RadialGradient(cx, cy, sz * 1.1f, lit and 0xFFFFFF or (ClimateColours.GLOW_ALPHA shl 24), lit and 0xFFFFFF, Shader.TileMode.CLAMP)
                 cv.drawCircle(cx, cy, sz * 1.1f, glowPaint)
             }
             val mirror = DriveSide.rhd
