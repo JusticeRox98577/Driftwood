@@ -35,6 +35,9 @@ import java.util.concurrent.Executors
  *   contentResolver.call(…, "grant_usb", null, bundleOf("device" to usbDevice.deviceName))
  *     -> status: ok | failed, reason. USB access to an attached phone (Apple, or Android in accessory mode) for the
  *        calling app, through the car's ADB (the ICC can't show Android's dialog). Blocks up to ~15 s.
+ *   contentResolver.call(…, "show_fisker", null, null)
+ *     -> status: ok | failed, reason. Fisker's screen, as the swap button's long press opens it (the driver's choice, so
+ *        the drive lock leaves it alone). failed: nothing was done, the caller opens Fisker's app its own way.
  *
  * The APK must come from a content provider of the calling app, readable by Nova: CoastPlay calls
  * grantUriPermission("org.oceanlive.nova", uri, FLAG_GRANT_READ_URI_PERMISSION) first. Nova copies it (at most
@@ -57,6 +60,7 @@ class UpdateBridge : ContentProvider() {
             return when (method) {
                 "info" -> info(ctx)
                 "install" -> install(ctx, caller, extras ?: Bundle())
+                "show_fisker" -> showFisker { BackButtonService.showFisker() }
                 "grant_usb" -> grantUsb(ctx, uid, extras?.getString("device"))
                 else -> throw IllegalArgumentException("unknown method: $method")
             }
@@ -170,6 +174,16 @@ class UpdateBridge : ContentProvider() {
         /** The calling app if it is CoastPlay signed with its maintainer's certificate, else null. */
         fun callerPackage(pm: PackageManager, uid: Int): String? =
             pm.getPackagesForUid(uid)?.firstOrNull { it in CoastPlaySwap.PACKAGES }?.takeIf { CarDataProvider.allowedUid(pm, uid) }
+
+        /** "show_fisker": [open] asks the floating buttons' service (false: it isn't running, or Fisker's launcher is hidden or gone). */
+        internal fun showFisker(open: () -> Boolean): Bundle = showFiskerAnswer(open()).let { (status, reason) ->
+            Log.i(TAG, "show_fisker: $status $reason")
+            Bundle().apply { putString("status", status); putString("reason", reason) }
+        }
+
+        /** Pure: the answer to "show_fisker" (status, reason). */
+        fun showFiskerAnswer(opened: Boolean): Pair<String, String> =
+            if (opened) "ok" to "" else "failed" to "Driftwood can't open Fisker's screen now"
 
         /** Pure: why the APK's URI is refused: only content:// served by the calling app itself. */
         fun uriRefusal(scheme: String?, providerOwner: String?, caller: String): String? = when {

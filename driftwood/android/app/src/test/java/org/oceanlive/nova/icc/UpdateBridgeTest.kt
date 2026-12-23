@@ -130,4 +130,15 @@ class UpdateBridgeTest {
             assertTrue(bad, runCatching { UsbGrant.command("/a.apk", 1, bad) }.isFailure)
         }
     }
+
+    /** A broadcast doesn't say who sent it: Fisker's screen is asked for only through call(), whose caller Android names. */
+    @Test fun fiskersScreenIsAskedOnlyThroughTheCheckedCall() {
+        assertEquals("ok" to "", UpdateBridge.showFiskerAnswer(true))
+        assertEquals("failed", UpdateBridge.showFiskerAnswer(false).first)
+        val src = java.io.File("src/main/java/org/oceanlive/nova/icc")
+        val call = java.io.File(src, "UpdateBridge.kt").readText().substringAfter("override fun call(").substringBefore("private fun info(")
+        val check = call.indexOf("callerPackage(ctx.packageManager, Binder.getCallingUid())")
+        assertTrue("the caller is checked before the method is looked at", check in 0 until call.indexOf("\"show_fisker\""))
+        for (f in src.walk().filter { it.extension == "kt" }) assertFalse(f.name, f.readText().contains("action.SHOW_FISKER"))
+    }
 }
