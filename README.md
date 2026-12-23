@@ -31,6 +31,7 @@ Not affiliated with or endorsed by Fisker, Harman or TomTom. None of their softw
 | [`ask-proxy/`](ask-proxy/) | Cloudflare Worker: "Any questions?" and the copilot, accounts, account.oceanlive.org | [ask-proxy/README.md](ask-proxy/README.md) |
 | [`site/`](site/) | Cloudflare Worker and static site for [oceanlive.org](https://oceanlive.org) | [site/README.md](site/README.md) |
 | [`status/`](status/) | Cloudflare Worker for status.oceanlive.org | [status/README.md](status/README.md) |
+| [`discord-bot/`](discord-bot/) | Cloudflare Worker: Discord bot that answers questions about Driftwood in one channel | [discord-bot/README.md](discord-bot/README.md) |
 | [`mail/`](mail/) | Cloudflare Worker: webmail for oceanlive.org mailboxes and the news mailing list | [mail/README.md](mail/README.md) |
 | [`android/`](android/) | Ocean Live phone app for Android, and the Wear OS app | [ocean-live-apps.md](docs/ocean-live-apps.md) |
 | [`ios/`](ios/) | Ocean Live for iPhone, widgets, Live Activity and Apple Watch | [ocean-live-apps.md](docs/ocean-live-apps.md) |

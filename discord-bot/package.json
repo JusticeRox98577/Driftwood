@@ -1,0 +1,21 @@
+{
+  "name": "driftwood-helper",
+  "private": true,
+  "description": "Discord bot: answers questions about Driftwood and Ocean Live in one channel.",
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "deploy": "wrangler deploy",
+    "cf:build": "npm run check && npm test"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261114.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.162.0"
+  }
+}

@@ -1,0 +1,41 @@
+# Driftwood helper: a Discord bot that answers questions about Driftwood and Ocean Live in one channel.
+# Set in the Cloudflare dashboard (Settings > Variables and Secrets), never in this file:
+#   DISCORD_TOKEN and ANTHROPIC_API_KEY as secrets, CHANNEL_ID as text (the one channel it reads and answers in).
+# Until all three are set, the bot stays off.
+name = "driftwood-helper"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+# Keeps CHANNEL_ID, set in the dashboard, when a new version is deployed.
+keep_vars = true
+
+# The guides are bundled as text, so every deploy brings the newest ones.
+[[rules]]
+type = "Text"
+globs = ["**/*.md"]
+fallthrough = false
+
+# One object holds the one connection to Discord.
+[[durable_objects.bindings]]
+name = "BOT"
+class_name = "Bot"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Bot"]
+
+# Every 5 minutes: start the bot if it isn't connected (after a deploy or an outage).
+[triggers]
+crons = ["*/5 * * * *"]
+
+[observability]
+enabled = true
+
+[vars]
+MODEL = "claude-opus-5-6"
+# It stops answering for the day (UTC) once its answers have cost this much.
+DAILY_BUDGET_USD = "2"
+# Most answers one person gets an hour.
+PER_USER_HOURLY = "10"
