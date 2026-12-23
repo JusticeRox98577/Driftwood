@@ -150,7 +150,7 @@ class BackButtonService : AccessibilityService() {
             long = { openFisker() })
         // Home: tap opens Nova, long press the car's own home screen.
         addButton("home", "⌂", 28f, "Home",
-            tap = { QuickStrip.close(); openNova("Nova button") },
+            tap = { QuickStrip.close(); LiveCamera.leave(); openNova("Nova button") },
             long = { openFisker() })
         // Swap: Nova <-> CoastPlay, also while driving (CoastPlaySwap.kt). Only while CoastPlay is installed.
         refreshSwapButton()

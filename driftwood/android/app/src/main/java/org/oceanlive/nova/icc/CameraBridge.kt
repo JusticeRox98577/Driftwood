@@ -1,160 +1,232 @@
 package org.oceanlive.nova.icc
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import java.io.DataInputStream
-import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.Socket
-import kotlin.concurrent.thread
 
 /**
- * The surround-view camera over the vehicle-data bridge (bridge v2, "CAM"). The bridge, running in the OTA app's
- * system_app domain, captures the ADAS composited view from EVS and serves JPEG frames; Driftwood receives them here
- * and draws them (ui/SurroundCamera). The bridge is the owner's binary; this is only the receiver.
+ * The camera part of the vehicle-data bridge (bridge version 2): a few fixed words on its command port
+ * ([VhalBridge.PORT]), and the pictures themselves on [FRAME_PORT]. The bridge reads the picture the car's own camera
+ * system makes; which view that is, Driftwood asks for separately (icc/LiveCamera.kt). Nothing here writes to the car.
+ * Everything blocks: off the main thread.
  *
- * - Control (a fixed set of verbs) goes to the bridge's command port, [VhalBridge.PORT] (8899), one line per
- *   connection, as everything else does: `CAM PROBE`, `CAM START <type>`, `CAM STOP`, `CAM STATUS`, and `VER`.
- * - Frames come on [FRAME_PORT] (8900): big-endian `u32 len, u8 format(1=JPEG), u16 w, u16 h, u64 tsMillis`, then
- *   the JPEG. Newest wins: a slow screen drops frames, it never queues them.
- *
- * Nothing here writes to the car. Which view the ADAS produces is picked elsewhere (icc/SideCamera.kt, ICC_VIEWREQ);
- * [Type] only tells the bridge which EVS camera to read.
+ * A picture on [FRAME_PORT] is big-endian `u32 length, u8 format (1 = JPEG), u16 width, u16 height, u64 time in ms`,
+ * then the JPEG; one after another ([FrameStream]).
  */
-object CameraBridge {
+object CameraBridge : CameraHold.Bridge {
     const val FRAME_PORT = 8900
-    private const val CONNECT_MS = 2000
-    private const val CONTROL_READ_MS = 8000
-    private const val FRAME_READ_MS = 4000
-    /** A frame bigger than this is refused (a bad header): 8 MB covers a JPEG of the 920x512 feed many times over. */
-    const val MAX_FRAME = 8 * 1024 * 1024
-    const val HEADER_LEN = 4 + 1 + 2 + 8 + 2   // len, format, w, h, ts — read as a block, parsed by [parseHeader]
+    /** The first bridge version with cameras. */
+    const val FIRST_VERSION = 2L
+    private const val CONNECT_MS = 2_000
+    private const val ANSWER_MS = 5_000
+    /** The test tries both of the car's picture services and waits for a picture from each. */
+    private const val PROBE_MS = 20_000
+    /** More lines of an answer come right behind the first; the bridge keeps the connection open after them. */
+    private const val MORE_MS = 300
+    private const val MAX_LINES = 12
 
-    /** Which EVS camera the bridge reads (CAM START <type>). */
+    /** A picture bigger than this is a broken header, not a picture (a JPEG of the car's 920 x 512 is some 100 KB). */
+    const val MAX_FRAME = 4 * 1024 * 1024
+    const val MAX_SIDE = 4096
+    const val HEADER_LEN = 4 + 1 + 2 + 2 + 8
+
+    /** Which of the car's two picture services the bridge reads (CAM START's number). */
     enum class Type(val code: Int) { SURROUND(1), REAR(0) }
 
-    /** Pure: a frame header. [len] is the JPEG that follows. */
     data class Header(val len: Int, val format: Int, val width: Int, val height: Int, val tsMillis: Long)
 
-    /**
-     * Pure: parses the fixed [HEADER_LEN]-byte big-endian header. Returns null when it isn't a frame we can use (a
-     * length that is negative, zero or over [MAX_FRAME], or not JPEG), so a desynced stream is dropped, not trusted.
-     */
+    /** Pure: the header in the first [HEADER_LEN] bytes of [b], or null when it can't be one (the stream is out of step). */
     fun parseHeader(b: ByteArray): Header? {
         if (b.size < HEADER_LEN) return null
-        fun u(i: Int) = b[i].toLong() and 0xff
-        val len = ((u(0) shl 24) or (u(1) shl 16) or (u(2) shl 8) or u(3)).toInt()
-        val format = u(4).toInt()
-        val w = ((u(5) shl 8) or u(6)).toInt()
-        val h = ((u(7) shl 8) or u(8)).toInt()
-        val ts = (u(9) shl 56) or (u(10) shl 48) or (u(11) shl 40) or (u(12) shl 32) or
-            (u(13) shl 24) or (u(14) shl 16) or (u(15) shl 8) or u(16)
-        if (len <= 0 || len > MAX_FRAME || format != 1) return null
+        val i = java.nio.ByteBuffer.wrap(b)
+        val len = i.int
+        val format = i.get().toInt() and 0xff
+        val w = i.short.toInt() and 0xffff
+        val h = i.short.toInt() and 0xffff
+        val ts = i.long
+        if (len !in 1..MAX_FRAME || format != 1 || w !in 1..MAX_SIDE || h !in 1..MAX_SIDE) return null
         return Header(len, format, w, h, ts)
     }
 
-    // ---- control (fixed verbs, to 8899) ----
-
-    /** One control line to the bridge; the first reply line, or null (no bridge / no answer). Off the main thread. */
-    private fun control(line: String): String? = runCatching {
-        Socket().use { s ->
-            s.connect(InetSocketAddress(VhalBridge.HOST, VhalBridge.PORT), CONNECT_MS)
-            s.soTimeout = CONTROL_READ_MS
-            s.getOutputStream().apply { write((line + "\n").toByteArray()); flush() }
-            s.getInputStream().bufferedReader().readLine()
+    /** Pure: the bridge's answer to CAM START as null (started) or a line for the page. */
+    fun startProblem(reply: String?): String? {
+        val r = reply?.trim()
+        return when {
+            r == null -> LiveSession.BRIDGE_DOWN
+            r.startsWith("OK") -> null
+            else -> "The bridge couldn't open the camera: ${r.removePrefix("ERR").trim().take(120).ifEmpty { "no reason given" }}"
         }
-    }.getOrNull()
-
-    /** Make-or-break check: does the bridge have EVS? The reply names the start code, dims and format (owner runs it in Park). */
-    fun probe(): String? = control("CAM PROBE")
-
-    fun status(): String? = control("CAM STATUS")
-
-    /** The running bridge's version (`VER` -> "OK <code> <name>"): [first] the code, [second] the name; null if no bridge. */
-    fun version(): Pair<Int, String>? {
-        val r = control("VER")?.trim() ?: return null
-        if (!r.startsWith("OK")) return null
-        val parts = r.split(Regex("\\s+"))
-        val code = parts.getOrNull(1)?.toIntOrNull() ?: return null
-        return code to parts.drop(2).joinToString(" ")
     }
 
-    // ---- the frame stream ----
-
-    private val latest = MutableStateFlow<Bitmap?>(null)
-    /** The newest frame to draw, or null when nothing is streaming. */
-    val frame: StateFlow<Bitmap?> get() = latest
-
-    data class State(val on: Boolean, val type: Type?, val frames: Long, val message: String?)
-    private val stateFlow = MutableStateFlow(State(false, null, 0, null))
-    val state: StateFlow<State> get() = stateFlow
-
-    @Volatile private var runner: Thread? = null
-    @Volatile private var want: Type? = null
-
-    /** Starts streaming [type] (CAM START, then read 8900). Idempotent; switching type restarts the stream. */
-    @Synchronized fun start(type: Type) {
-        if (want == type && runner?.isAlive == true) return
-        stopInternal()
-        want = type
-        runner = thread(isDaemon = true, name = "camera-bridge") { loop(type) }
+    /** Pure: "OK 2 2.0-cam" as (2, "2.0-cam"); null: no version in it (a bridge from before VER). */
+    fun parseVersion(reply: String?): Pair<Int, String>? {
+        val p = reply?.trim()?.split(Regex("\\s+")) ?: return null
+        if (p[0] != "OK") return null
+        return (p.getOrNull(1)?.toIntOrNull() ?: return null) to p.drop(2).joinToString(" ")
     }
 
-    /** Stops the stream and tells the bridge to close EVS (CAM STOP). */
-    @Synchronized fun stop() {
-        want = null
-        stopInternal()
-        runCatching { control("CAM STOP") }
-        latest.value = null
-        stateFlow.value = State(false, null, 0, null)
+    /** No text: started, and the bridge now serves [FRAME_PORT]. Only through [CameraHold], which sees to the [stop]. */
+    override fun start(type: Type): CameraHold.Answer {
+        val reply = ask("CAM START ${type.code}", ANSWER_MS, abortable = true)
+        val problem = startProblem(reply)
+        // an older bridge doesn't know the word at all (nor VER)
+        return CameraHold.Answer(if (problem != null && reply != null && version() == null) NO_CAMERAS else problem, heard = reply != null)
     }
+    const val NO_CAMERAS = "This car data bridge has no cameras yet. It needs version 2."
 
-    private fun stopInternal() {
-        val t = runner; runner = null
-        t?.interrupt()
+    /** One picture from each service, and what it was like (all the lines the bridge answers). */
+    override fun probe(): CameraHold.Answer = ask("CAM PROBE", PROBE_MS, MAX_LINES, abortable = true)?.trim().let { CameraHold.Answer(it, it != null) }
+
+    /**
+     * Gives the camera back to the car. An "ERR" is tried again a few times and then believed: the bridge has nothing to
+     * stop (an older one, or none started).
+     */
+    override fun stop(): CameraHold.Stopped {
+        val reply = try { exchange("CAM STOP", ANSWER_MS, 1, false) } catch (e: java.net.ConnectException) { return CameraHold.Stopped.NO_BRIDGE }
+            catch (e: java.io.IOException) { null }
+        if (reply == null) return CameraHold.Stopped.NO
+        if (reply.startsWith("OK") || ++refusals >= MAX_REFUSALS) { refusals = 0; return CameraHold.Stopped.YES }
+        return CameraHold.Stopped.NO
     }
+    private var refusals = 0
+    private const val MAX_REFUSALS = 3
 
-    private fun loop(type: Type) {
-        var frames = 0L
+    override fun abort() { runCatching { waiting?.close() } }
+    /** The connection of a [start] or [probe] that is waiting for its answer. */
+    @Volatile private var waiting: Socket? = null
+
+    fun status(): String? = ask("CAM STATUS", ANSWER_MS)?.trim()
+    fun version(): Pair<Int, String>? = parseVersion(ask("VER", ANSWER_MS))
+
+    /** One line to the bridge; its answer (up to [lines] lines), or null when there is none. */
+    private fun ask(line: String, answerMs: Int, lines: Int = 1, abortable: Boolean = false): String? =
+        runCatching { exchange(line, answerMs, lines, abortable) }.getOrNull()
+
+    private fun exchange(line: String, answerMs: Int, lines: Int, abortable: Boolean): String? = Socket().use { s ->
+        if (abortable) waiting = s
         try {
-            if (control("CAM START ${type.code}")?.startsWith("OK") != true) {
-                stateFlow.value = State(false, type, 0, "The bridge didn't start the camera."); return
+            s.connect(InetSocketAddress(VhalBridge.HOST, port), CONNECT_MS)
+            s.soTimeout = answerMs
+            s.getOutputStream().apply { write((line + "\n").toByteArray(Charsets.US_ASCII)); flush() }
+            val r = s.getInputStream().bufferedReader()
+            val out = ArrayList<String>()
+            out += r.readLine() ?: return@use null
+            s.soTimeout = MORE_MS
+            while (out.size < lines) out += (try { r.readLine() } catch (e: java.net.SocketTimeoutException) { null }) ?: break
+            out.joinToString("\n")
+        } finally { if (abortable && waiting === s) waiting = null }
+    }
+    /** The bridge's command port (another one in tests). */
+    @Volatile internal var port = VhalBridge.PORT
+}
+
+/**
+ * The pictures from the bridge: one thread reads them, another hands the newest to [show] (it decodes and draws). A slow
+ * screen skips pictures, it never falls behind: only the newest one waits. Connects again by itself until [close].
+ * Three buffers go round, so nothing is allocated per picture.
+ */
+internal class FrameStream(
+    private val host: String = VhalBridge.HOST,
+    private val port: Int = CameraBridge.FRAME_PORT,
+    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val wallClock: () -> Long = { System.currentTimeMillis() },
+    /** Whether the picture could be drawn. The array holds [CameraBridge.Header.len] bytes of it, from 0. */
+    private val show: (ByteArray, CameraBridge.Header) -> Boolean,
+) : AutoCloseable {
+    private class Buffer { var data = ByteArray(0); var header: CameraBridge.Header? = null }
+
+    private val lock = Object()
+    private val free = ArrayDeque(listOf(Buffer(), Buffer(), Buffer()))
+    private var newest: Buffer? = null
+    private val drawing = Any()
+    @Volatile private var closed = false
+    @Volatile private var socket: Socket? = null
+
+    @Volatile var connected = false; private set
+    /** When the last picture was drawn ([now]'s clock); 0: none. */
+    @Volatile var lastAt = 0L; private set
+    @Volatile var width = 0; private set
+    @Volatile var height = 0; private set
+    /** How old the last picture was when it was drawn; null when its time can't be right (another clock). */
+    @Volatile var behindMs: Long? = null; private set
+    @Volatile private var firstAt = 0L
+    @Volatile private var shown = 0L
+    @Volatile private var skipped = 0L
+
+    fun start(): FrameStream {
+        Thread({ while (!closed) { runCatching { readAll() }; connected = false; if (!closed) pause() } }, "camera-read").apply { isDaemon = true; start() }
+        Thread({ while (!closed) { val b = take() ?: break; runCatching { draw(b) }; give(b) } }, "camera-draw").apply { isDaemon = true; start() }
+        return this
+    }
+
+    /** Waits for a picture that is being drawn. */
+    fun settle() = synchronized(drawing) { }
+
+    override fun close() {
+        synchronized(lock) { closed = true; lock.notifyAll() }
+        runCatching { socket?.close() }                         // ends a read that is waiting
+        settle()                                                // none is drawn after this
+    }
+
+    /** "312 pictures at 14 a second, 5 skipped, 920x512, 90 ms behind". */
+    fun summary(): String {
+        if (shown == 0L) return "no picture" + (if (connected) " (connected)" else " (not connected)")
+        val secs = (lastAt - firstAt) / 1000.0
+        val rate = if (secs > 0.5) "%.0f".format(java.util.Locale.US, (shown - 1) / secs) else "?"
+        return "$shown pictures at $rate a second, $skipped skipped, ${width}x$height, ${behindMs ?: "?"} ms behind"
+    }
+
+    private fun pause() = synchronized(lock) { if (!closed) lock.wait(RECONNECT_MS) }
+
+    private fun readAll() = Socket().use { s ->
+        socket = s
+        if (closed) return@use
+        s.connect(InetSocketAddress(host, port), CONNECT_MS)
+        s.tcpNoDelay = true
+        s.soTimeout = QUIET_MS
+        connected = true
+        val inp = DataInputStream(s.getInputStream().buffered(64 * 1024))
+        val head = ByteArray(CameraBridge.HEADER_LEN)
+        while (!closed) {
+            inp.readFully(head)
+            val h = CameraBridge.parseHeader(head) ?: return@use      // out of step: start over on a new connection
+            val b = synchronized(lock) { free.removeFirst() }
+            var whole = false
+            try {
+                if (b.data.size < h.len) b.data = ByteArray(h.len + h.len / 4)
+                inp.readFully(b.data, 0, h.len)
+                whole = true
+            } finally { if (!whole) give(b) }
+            b.header = h
+            synchronized(lock) {
+                newest?.let { free.addLast(it); skipped++ }     // it was never drawn: this one is newer
+                newest = b
+                lock.notifyAll()
             }
-            stateFlow.value = State(true, type, 0, null)
-            Socket().use { s ->
-                s.connect(InetSocketAddress(VhalBridge.HOST, FRAME_PORT), CONNECT_MS)
-                s.soTimeout = FRAME_READ_MS
-                val inp = DataInputStream(s.getInputStream())
-                val head = ByteArray(HEADER_LEN)
-                while (want == type && !Thread.currentThread().isInterrupted) {
-                    readFully(inp, head, HEADER_LEN)
-                    val h = parseHeader(head) ?: break      // desynced: give up this connection, the caller may retry
-                    val body = ByteArray(h.len)
-                    readFully(inp, body, h.len)
-                    val bmp = runCatching { BitmapFactory.decodeByteArray(body, 0, h.len) }.getOrNull() ?: continue
-                    latest.value = bmp
-                    frames++
-                    if (frames % 15L == 0L) stateFlow.value = stateFlow.value.copy(frames = frames)
-                }
-            }
-        } catch (e: InterruptedException) {
-            // stopped
-        } catch (e: Exception) {
-            if (want == type) stateFlow.value = State(false, type, frames, "Camera stream ended: ${e.message}")
-        } finally {
-            if (want == type) { latest.value = null }
         }
     }
 
-    /** Reads exactly [n] bytes into [b] or throws (the stream is framed, a short read means it's broken). */
-    private fun readFully(inp: InputStream, b: ByteArray, n: Int) {
-        var off = 0
-        while (off < n) {
-            val r = inp.read(b, off, n - off)
-            if (r < 0) throw java.io.EOFException("camera stream closed")
-            off += r
-        }
+    private fun take(): Buffer? = synchronized(lock) {
+        while (newest == null && !closed) lock.wait()
+        if (closed) null else newest.also { newest = null }
+    }
+
+    private fun give(b: Buffer) = synchronized(lock) { free.addLast(b) }
+
+    private fun draw(b: Buffer): Unit = synchronized(drawing) {
+        val h = b.header ?: return
+        if (closed || !show(b.data, h)) return
+        width = h.width; height = h.height
+        behindMs = (wallClock() - h.tsMillis).takeIf { it in 0..60_000 }
+        shown++
+        lastAt = now()
+        if (firstAt == 0L) firstAt = lastAt
+    }
+
+    companion object {
+        private const val CONNECT_MS = 2_000
+        private const val RECONNECT_MS = 500L
+        /** Nothing at all on an open connection for this long: it is made anew. */
+        private const val QUIET_MS = 5_000
     }
 }

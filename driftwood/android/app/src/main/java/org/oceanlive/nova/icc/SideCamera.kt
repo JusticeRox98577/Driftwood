@@ -18,6 +18,10 @@ import android.os.Looper
  * What still has to be closed is saved on the car before it goes out ([save]), so a restart of Driftwood closes it, in
  * any gear ([atServiceStart]). It stays until the car has taken every release that is owed: the view request 0, and the
  * cancel's 0 after a 1.
+ *
+ * Driftwood's own Cameras page (icc/LiveCamera.kt) asks for its views here too ([openLive], [closeLive]), so they are
+ * watched, saved and closed the same way. Its rule is [GatedWrites.liveReason] instead of Park: any gear but reverse,
+ * at parking speed ([live]).
  */
 object SideCamera {
     enum class Side(val value: Int, val what: String) { LEFT(2, "Left camera"), RIGHT(3, "Right camera") }
@@ -43,6 +47,9 @@ object SideCamera {
     private var watcher: Thread? = null
     /** The side Driftwood last opened and hasn't closed (null: none). */
     @Volatile var showing: Side? = null
+        private set
+    /** [showing] was opened by the Cameras page: closed by [GatedWrites.liveReason], not by leaving Park. */
+    @Volatile var live = false
         private set
     /** Why the view has to be closed whatever the gear: a restart, or a close that didn't go through (null: it may stay in Park). */
     @Volatile private var mustClose: String? = null
@@ -89,7 +96,7 @@ object SideCamera {
         saved = record
         if (cancel) GatedWrites.cameraCancelOwed()
         if (side == null) return
-        showing = side
+        showing = side; live = false
         mustClose = "open since before Driftwood restarted"
     }
 
@@ -149,14 +156,43 @@ object SideCamera {
         if (!keep(encode(side, closing || GatedWrites.cameraCancelPending)) && !closing) return message(side, false, NOT_SAVED)
         val err = runSteps(plan(side, showing), { n, v -> GatedWrites.camera(n, v, token, "${side.what} tap") }, sleep)
         if (closing) {
-            if (err == null) showing = null
+            if (err == null) { showing = null; live = false }
             mustClose = err?.let { "the last close didn't go through" }
         } else if (err == null || VhalBridge.unanswered(err)) {     // sent, but no answer came: the view may have opened
-            showing = side; mustClose = null
+            showing = side; mustClose = null; live = false
         }
         closeLooks = 0
         keep(encode(showing, GatedWrites.cameraCancelPending))
         message(side, closing, err)
+    }
+
+    /** The Cameras page asks for [side] (off the main thread); null when it was asked for, otherwise why not. */
+    fun openLive(context: Context, side: Side, token: GatedWrites.Token): String? {
+        load(context.applicationContext ?: context)
+        return pressLive(side, token).also { watch() }
+    }
+
+    /** [openLive]'s one write. */
+    internal fun pressLive(side: Side, token: GatedWrites.Token): String? = synchronized(lock) {
+        if (!VhalBridge.available()) return VhalBridge.NOT_AVAILABLE
+        if (!keep(encode(side, GatedWrites.cameraCancelPending))) return NOT_SAVED
+        val err = (GatedWrites.cameraLive(side.value, token, "Cameras page: ${side.what}") as? VhalBridge.Result.Err)?.message
+        if (err == null || VhalBridge.unanswered(err)) {           // sent, but no answer came: the view may have opened
+            showing = side; live = true; mustClose = null
+        }
+        closeLooks = 0
+        keep(encode(showing, GatedWrites.cameraCancelPending))
+        err
+    }
+
+    /** The Cameras page is done with its view: closed now, or by the watch until the car takes it. Off the main thread. */
+    fun closeLive(why: String) {
+        synchronized(lock) {
+            if (!live || showing == null) return
+            mustClose = why
+            closeOrWait()
+        }
+        watch()
     }
 
     /** One look while something is [open]: closes the view once the car isn't known to be in Park (at once when [mustClose]). */
@@ -166,11 +202,13 @@ object SideCamera {
 
     private fun closeOrWait() {
         val must = showing == null || mustClose != null
-        val why = if (showing == null) "the cancel's 0 is still owed" else mustClose ?: closeReason(GatedWrites.read())
+        val why = if (showing == null) "the cancel's 0 is still owed" else mustClose ?: GatedWrites.read().let { r ->
+            if (live) GatedWrites.liveReason(r, opening = false) else closeReason(r)
+        }
         closeLooks = if (why == null) 0 else closeLooks + 1
         if (why == null || (!must && closeLooks < CLOSE_LOOKS) || !VhalBridge.available()) return
         if (showing == null) GatedWrites.cameraCancelOff("side camera: $why")
-        else if (GatedWrites.cameraAutoClose("side camera: $why").isOk) { showing = null; mustClose = null }
+        else if (GatedWrites.cameraAutoClose("side camera: $why").isOk) { showing = null; mustClose = null; live = false }
         if (!open) closeLooks = 0
         keep(encode(showing, GatedWrites.cameraCancelPending))
     }
@@ -186,5 +224,5 @@ object SideCamera {
         }, "SideCameraWatch").apply { isDaemon = true; start() }
     }
 
-    internal fun resetForTest() { showing = null; mustClose = null; closeLooks = 0; save = null; saved = null }
+    internal fun resetForTest() { showing = null; live = false; mustClose = null; closeLooks = 0; save = null; saved = null }
 }

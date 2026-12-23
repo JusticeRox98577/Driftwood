@@ -367,6 +367,8 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
             if (!LocalInspectionMode.current) org.oceanlive.nova.handover.SwitchCardHost()
             // May 4 with Galaxy showing: the greeting card, once a year, in Park only, in the real Driftwood only
             if (!LocalInspectionMode.current && LocalDialogsAllowed.current) GalaxyIntroHost()
+            // The car's cameras (LiveCameraPage.kt), over everything: here, so they are in the floating window while driving too
+            if (platform == org.oceanlive.nova.Platform.ICC) LiveCameraHost()
         }
         }
     }

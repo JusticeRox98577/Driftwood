@@ -336,6 +336,7 @@ object QuickStrip {
                 NovaTheme {
                     CompositionLocalProvider(LocalHardware provides hardware, org.oceanlive.nova.ui.LocalDialogsAllowed provides false) {
                         QuickSettingsLive(c) { tab ->
+                            LiveCamera.leave()                  // the Cameras page lies over every tab
                             OpenTab.flow.value = tab
                             BackButtonService.showNovaAnywhere("quick settings: ${tab.label}")
                         }

@@ -274,6 +274,18 @@ To test (owner, in Park, awake, a window open): switch on one option at a time, 
 its line in Settings, Camping mode, then turn camping mode off and check the car is as before. Settings, Drive check has
 the "Camping mode:" lines with every write, its answer and the reading after it.
 
+### Cameras page (Car, "Cameras"; untested)
+
+Driftwood's own page with the car's camera picture (`icc/LiveCamera.kt`), on a car whose bridge has cameras (version 2).
+Left and Right ask the car for that view first (`FISKER_BUS2_ICC_VIEWREQ` 2 or 3, always closed with 0), then the bridge
+reads the picture. Unlike the Left and Right camera shortcuts it isn't Park only (the owner's decision): any gear but
+reverse, opened below 14 km/h, closed above 16 km/h. In reverse the page closes and gives the camera back. It is part of
+Driftwood's own screen, so it also shows in the floating window Driftwood uses out of Park.
+
+To check in the car: the "Camera test" button in Park; whether Fisker's own picture appears over the page; what
+`FISKER_BUS2_ADASDC_SVS_VIEWSTS` reads for each view; whether the picture stays up from Park to Drive; and, before using it on the move, that the car's own rear camera
+comes up as fast as ever when R is selected with the page open.
+
 ### Signals the write checks rely on (to be read in the car)
 
 First reading, 21 December 2026, one car, parked, about a minute after the head unit started, screen asleep:

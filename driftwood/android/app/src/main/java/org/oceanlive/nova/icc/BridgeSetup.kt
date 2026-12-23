@@ -91,8 +91,9 @@ object BridgeSetup {
         val app = context.applicationContext
         if (!installed(app)) return null
         val info = latest() ?: return null
-        // the running bridge's own VER is the truth when it's up (bridge v2); the installed APK's versionCode otherwise
-        val have = (if (bridgeUp()) CameraBridge.version()?.first?.toLong() else null) ?: installedVersion(app)
+        // the running bridge's own VER (bridge v2) or the installed app, whichever is newer: a bridge just updated runs
+        // its old self until it is next started, and mustn't be offered the same update every few hours until then
+        val have = maxOf((if (bridgeUp()) CameraBridge.version()?.first?.toLong() else null) ?: 0L, installedVersion(app))
         if (!isNewer(info, have)) return null
         progress("Updating the car data bridge…")
         return installApk(app, info, progress)

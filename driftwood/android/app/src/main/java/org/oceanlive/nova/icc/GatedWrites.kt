@@ -25,6 +25,11 @@ import org.oceanlive.nova.link.Gear
  * - at most one write per [Target.minGapMs] (workshop mode ignores repeats for 2.3 s like Fisker, the KL15 flag one
  *   per 5 s, the settings one per 2 s).
  *
+ * One exception (the owner's decision, 2026-12): the camera view request for Driftwood's own Cameras page
+ * ([cameraLive], icc/LiveCamera.kt) needs no Park. It has [liveReason] instead: a known gear that isn't reverse, and
+ * the car's own valid speed below [LIVE_OPEN_KMH] (Fisker shows its camera views again below that, and closes them
+ * above 16 km/h). The tap, Demo and update rules stay.
+ *
  * Workshop mode and the KL15 flag on top of that ([Target.ownerOnly]):
  * - the owner's build only (BuildConfig.OWNER_PREVIEW_FEATURES, [ownerBuild]) and after the caller's agreement;
  * - locked ([workshopLocked]) until its bench test in the car is done: [WORKSHOP_BENCH_TESTED] and [EPB_APPLIED];
@@ -47,6 +52,8 @@ object GatedWrites {
     const val TOKEN_TTL_MS = 10_000L
     /** A [confirm]ed start may first have to finish the last run's clean-up and wait for the battery reading. */
     const val CONFIRM_TTL_MS = 30_000L
+    /** The Cameras page asks for a view only below this (km/h): where Fisker allows its own again after its 16 km/h limit. */
+    const val LIVE_OPEN_KMH = 14.0
     /** Below this (km/h, ESP's own speed, valid) the car counts as stationary. */
     const val STATIONARY_KMH = 0.5
     /** Fisker's own 360 view touch encoding (negative drags are sent with this added). */
@@ -199,6 +206,28 @@ object GatedWrites {
         else -> null
     }
 
+    /** Pure: the gear as the car itself says it; its signal unread, the head unit's own. Null: not known. */
+    fun knownGear(r: Readings): Gear? =
+        (HeadUnit.bridgeGear(r.gearSig, r.gearSigValid, r.speedKmh, r.speedValid) ?: r.headUnitGear)?.takeIf { it != Gear.UNKNOWN }
+
+    /**
+     * Pure: why Driftwood's own Cameras page may not show a view now, or null. Any gear but reverse, at parking speed:
+     * [opening] below [LIVE_OPEN_KMH], then until [SideCamera.CLOSE_KMH]. In reverse the car's own rear camera has the
+     * screen and the camera, so Driftwood keeps off both. An unknown gear or speed is a no.
+     */
+    fun liveReason(r: Readings, opening: Boolean): String? {
+        val gear = knownGear(r)
+        return when {
+            gear == Gear.R -> LIVE_REVERSE
+            gear == null -> "Driftwood can't read the gear"
+            r.speedValid != VALID || r.speedKmh == null || r.speedKmh.isNaN() -> "Driftwood can't read the speed"
+            kotlin.math.abs(r.speedKmh) > SideCamera.CLOSE_KMH || (opening && kotlin.math.abs(r.speedKmh) >= LIVE_OPEN_KMH) -> LIVE_TOO_FAST
+            else -> null
+        }
+    }
+    const val LIVE_REVERSE = "in reverse the car shows its own rear camera"
+    const val LIVE_TOO_FAST = "the cameras work at parking speed"
+
     fun tokenReason(t: Token?, now: Long): String? = when {
         t == null -> "needs a tap"
         t.used -> "that tap was already used"
@@ -224,12 +253,19 @@ object GatedWrites {
     /**
      * Pure: null when writing [value] to [t] passes the common checks (the order rules of the camera pulse and
      * workshop mode come on top, in the actions). [locked]: [workshopLocked]. [epb]: the parking brake's "applied".
-     * [lastAt]: when [t] was last written (null: never).
+     * [lastAt]: when [t] was last written (null: never). [live]: the view request of the Cameras page ([liveReason]
+     * instead of Park and standing still; for every other [t] it changes nothing).
      */
-    fun check(t: Target, value: Int, r: Readings, token: Token?, locked: String?, lastAt: Long?, now: Long, epb: Int?): String? {
+    fun check(t: Target, value: Int, r: Readings, token: Token?, locked: String?, lastAt: Long?, now: Long, epb: Int?,
+              live: Boolean = false): String? {
         if (!t.allows(value)) return "value $value not allowed for ${t.short}"
         if (value in t.releases) return if (r.flashFlag == null || driven(r)) null else flashReason(r)
         if (r.demo) return "not in Demo"
+        if (live && t == Target.VIEW_REQ) {
+            // while the car is being driven no update is being installed, whatever the flag reads when idle ([driven])
+            if (!driven(r)) flashReason(r)?.let { return it }
+            return tokenReason(token, now) ?: liveReason(r, opening = true)
+        }
         flashReason(r)?.let { return it }
         if (t.ownerOnly) locked?.let { return it }
         tokenReason(token, now)?.let { return it }
@@ -367,9 +403,9 @@ object GatedWrites {
     }
 
     /** Checks and sends one write (the lock is held). Refusals are logged too, with their reason. */
-    private fun put(t: Target, value: Int, token: Token?, reason: String, r: Readings): Outcome {
+    private fun put(t: Target, value: Int, token: Token?, reason: String, r: Readings, live: Boolean = false): Outcome {
         val n = now()
-        val why = check(t, value, r, token, workshopLocked(), lastAt[t], n, epbApplied)
+        val why = check(t, value, r, token, workshopLocked(), lastAt[t], n, epbApplied, live)
         if (why != null) {
             record(t, value, "$reason; refused: $why", r, "not sent")
             return Outcome.Refused(why)
@@ -399,6 +435,14 @@ object GatedWrites {
         if (t == Target.CAM_CANCEL) { if (value == 1 && out) cancelPending = true else if (value == 0 && o is Outcome.Done) cancelPending = false }
         result(o)
     }
+
+    /** The view request ([value] 2 or 3) of Driftwood's own Cameras page: a tap, and [liveReason] instead of Park. */
+    fun cameraLive(value: Int, token: Token?, reason: String): VhalBridge.Result = synchronized(lock) {
+        result(put(Target.VIEW_REQ, value, token, reason, read(), live = true))
+    }
+
+    /** What the car's camera system says it shows (0: nothing; 2 and 3 as asked for with the view request), or null: unread. */
+    fun cameraViewStatus(): Int? = readInt("FISKER_BUS2_ADASDC_SVS_VIEWSTS")
 
     /** The cancel's 1 went out (or may have) and no 0 has been taken since. */
     val cameraCancelPending: Boolean get() = cancelPending

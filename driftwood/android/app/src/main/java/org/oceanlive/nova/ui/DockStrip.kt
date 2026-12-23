@@ -144,7 +144,7 @@ internal fun shortcutPlace(): ShortcutPlace {
         else remember(launcher) { org.oceanlive.nova.icc.BackButtonService.fiskerOpenable(context) }
     val fisker = FiskerPlace.here(icc, false, launcher, openable)
     val dev = if (LocalInspectionMode.current) false else DevMode.flow(context).collectAsState().value
-    return ShortcutPlace(fisker = fisker, devMode = dev)
+    return ShortcutPlace(fisker = fisker, devMode = dev, car = icc)
 }
 
 /** The owner's shortcuts on this screen, live. */
@@ -197,7 +197,7 @@ private fun iconOf(id: ShortcutId, look: QsLook): NovaIcon = when (id) {
     ShortcutId.FISKER -> NovaIcon.CAR
     ShortcutId.SURROUND_VIEW -> NovaIcon.CAMERA
     ShortcutId.VIEW_3D -> NovaIcon.ROTATE
-    ShortcutId.LEFT_CAMERA, ShortcutId.RIGHT_CAMERA -> NovaIcon.CAMERA
+    ShortcutId.LEFT_CAMERA, ShortcutId.RIGHT_CAMERA, ShortcutId.CAMERAS -> NovaIcon.CAMERA
     ShortcutId.SETTINGS -> NovaIcon.TUNE
     ShortcutId.APP -> NovaIcon.APPS
 }
@@ -456,6 +456,9 @@ internal object StripActions {
             // Park only (the gate above, and GatedWrites again): the car's side camera view, tap again to close (any gear)
             ShortcutId.LEFT_CAMERA -> org.oceanlive.nova.icc.SideCamera.tap(context, org.oceanlive.nova.icc.SideCamera.Side.LEFT, toast)
             ShortcutId.RIGHT_CAMERA -> org.oceanlive.nova.icc.SideCamera.tap(context, org.oceanlive.nova.icc.SideCamera.Side.RIGHT, toast)
+            // the page has its own rule (parking speed, not in reverse) and says so itself
+            // (from the climate display's strip Driftwood comes to the front first, on the tab it was on)
+            ShortcutId.CAMERAS -> { h.go(OpenTab.flow.value ?: Tab.HOME, null); org.oceanlive.nova.icc.LiveCamera.open(context) }
             ShortcutId.DASHCAM -> return now.copy(dashcam = toggleDashcam(context, now.dashcam, toast) { h.go(Tab.SETTINGS, "Dashcam (test)") })
             ShortcutId.APP -> {
                 val pkg = s.pkg ?: return now
@@ -501,6 +504,7 @@ private fun openFiskerApp(c: Context): Boolean = openApp(c, BackButtonService.FI
  * sheet does (the app in Park, its drive overlay while driving), or its launcher activity on display 0.
  */
 internal fun openDriftwoodAt(c: Context, tab: Tab, focus: String?) {
+    org.oceanlive.nova.icc.LiveCamera.leave()                   // the Cameras page lies over every tab
     if (focus != null) SettingsFocus.request(focus)
     OpenTab.flow.value = tab
     if (BackButtonService.showNovaAnywhere("climate display strip")) return

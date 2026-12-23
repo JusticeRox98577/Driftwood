@@ -182,6 +182,8 @@ fun CarScreen() {
                 BatteryBox(sig, s.status?.v12mV)
                 // the car's own windows (% open) and doors, then every live reading (only with the VHAL bridge)
                 WindowsDoorsCard(live)
+                // the car's cameras on Driftwood's own page (ICC with a bridge that has them; hidden elsewhere)
+                if (LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !hardware) CamerasCard()
                 // the steering column's electric adjust (ICC with the VHAL bridge only; hidden elsewhere)
                 if (LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !hardware) SteeringWheelCard()
                 HealthBox(headline(s, sig), lines)

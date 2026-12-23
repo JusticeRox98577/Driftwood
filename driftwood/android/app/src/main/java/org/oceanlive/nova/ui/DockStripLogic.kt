@@ -29,6 +29,8 @@ enum class ShortcutId(val key: String, val label: String, val short: String, val
     /** The car's left / right side camera view, asked for through the VHAL bridge (icc/SideCamera.kt). Park only. */
     LEFT_CAMERA("left_camera", "Left camera", "Left", fisker = true),
     RIGHT_CAMERA("right_camera", "Right camera", "Right", fisker = true),
+    /** Driftwood's own Cameras page (icc/LiveCamera.kt): any gear but reverse, at parking speed. */
+    CAMERAS("cameras", "Cameras", "Cameras"),
     SETTINGS("settings", "Driftwood Settings", "Settings", qsTile = QsTileId.SETTINGS),
     APP("app", "A favourite app", "App");
 
@@ -49,6 +51,8 @@ data class ShortcutPlace(
     val fisker: Boolean,
     /** Developer options on: the dashcam (a test feature) may be offered. */
     val devMode: Boolean = false,
+    /** The Ocean's own screen, with or without Fisker's app. */
+    val car: Boolean = fisker,
 )
 
 /** Pure: whether Fisker's app is on this screen for the dock's Fisker-only shortcuts and climate routing. */
@@ -76,6 +80,7 @@ object DockShortcuts {
             ShortcutId.CLIMATE_AUTO, ShortcutId.FIPILOT, ShortcutId.DRIVER_DISPLAY, ShortcutId.FISKER,
             ShortcutId.SURROUND_VIEW, ShortcutId.VIEW_3D, ShortcutId.LEFT_CAMERA, ShortcutId.RIGHT_CAMERA -> p.fisker
             ShortcutId.DASHCAM -> p.fisker && p.devMode
+            ShortcutId.CAMERAS -> p.car
             ShortcutId.LOOK, ShortcutId.DND, ShortcutId.SETTINGS, ShortcutId.APP -> true
         }
     }

@@ -80,6 +80,7 @@ class NovaService : Service() {
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC) {
             runCatching { org.oceanlive.nova.icc.VhalBridge.keepFlashIdle(this) }
             runCatching { org.oceanlive.nova.icc.SideCamera.atServiceStart(this) }
+            runCatching { org.oceanlive.nova.icc.CameraHold.atServiceStart(this) }      // and the camera itself given back
         }
         // The car's hardware buttons (temperature, fan, volume, home, steering-wheel pads), now that Fisker's home app
         // that handled them is disabled (icc/CarButtonsRunner.kt): read-only polling through the VHAL bridge, nothing

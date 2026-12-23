@@ -186,7 +186,7 @@ fun iccOnly(buildType: String?): Boolean = buildType == "iccFast" || buildType =
 // Driftwood's version, for both car builds. Every update that is more than a small fix gets a higher one, by its size:
 // 2.1.1 for a round of fixes, 2.2.0 for new features or screens, 3.0.0 for a redesign or a big rework. The build
 // counts go on; they don't start again.
-val driftwoodVersion = "2.2.3"
+val driftwoodVersion = "2.3.0"
 
 // The owner's test build shows that version; its versionCode keeps the 0.1.1 count above, so the owner's car (and the
 // app-icc channel's ordering) carries on unchanged.
