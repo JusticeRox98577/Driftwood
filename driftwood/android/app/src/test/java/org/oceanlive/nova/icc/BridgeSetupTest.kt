@@ -43,4 +43,16 @@ class BridgeSetupTest {
         assertEquals("https://cdn.example.com/b.apk",
             BridgeSetup.fullUrl(BridgeSetup.Info("https://cdn.example.com/b.apk", "", 1, 0)))
     }
+
+    @Test fun startingWithDriftwoodStopsAtTheFirstAnswerAndGivesUpAfterTheLastTry() {
+        var starts = 0; var pauses = 0
+        assertTrue(BridgeSetup.startWithRetries(3, { true }, { ++starts == 2 }, { pauses++ }))
+        assertEquals(2, starts); assertEquals(1, pauses)
+        starts = 0; pauses = 0
+        assertFalse(BridgeSetup.startWithRetries(3, { true }, { starts++; false }, { pauses++ }))
+        assertEquals(3, starts); assertEquals(2, pauses)
+        starts = 0
+        assertFalse(BridgeSetup.startWithRetries(3, { false }, { starts++; true }, {}))
+        assertEquals(0, starts)
+    }
 }

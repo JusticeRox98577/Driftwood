@@ -7,6 +7,7 @@ import android.os.SystemClock
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.concurrent.thread
 
 /**
  * Sets up the vehicle-data bridge on the car, in one place (Settings, and the first-start tour's Permissions step).
@@ -121,6 +122,34 @@ object BridgeSetup {
         while (!bridgeUp() && SystemClock.elapsedRealtime() < until) Thread.sleep(1_000)
         return bridgeUp()
     }
+
+    /**
+     * When Driftwood starts (so after every restart of the car's screen too): starts the installed bridge again. The
+     * bridge app doesn't start itself, so without this the car's data and controls stay away until it is opened by hand.
+     * Nothing when it isn't installed or already answers; at most [START_TRIES] tries, [START_GAP_MS] apart.
+     */
+    fun startWithDriftwood(context: Context, running: () -> Boolean) {
+        val app = context.applicationContext
+        if (!installed(app)) return
+        thread(name = "bridge-start", isDaemon = true) {
+            startWithRetries(START_TRIES, running, { runCatching { ensureStarted(app) }.getOrDefault(false) }) {
+                Thread.sleep(START_GAP_MS)
+            }
+        }
+    }
+
+    /** Pure: [start] until it answers true, [tries] times at most, [pause] between them; stops when no longer [running]. */
+    internal fun startWithRetries(tries: Int, running: () -> Boolean, start: () -> Boolean, pause: () -> Unit): Boolean {
+        for (n in 1..tries) {
+            if (!running()) return false
+            if (start()) return true
+            if (n < tries) pause()
+        }
+        return false
+    }
+
+    private const val START_TRIES = 3
+    private const val START_GAP_MS = 30_000L
 
     /** Starts the installed bridge so it stands up the car-data link. */
     fun start(context: Context): Boolean = runCatching {

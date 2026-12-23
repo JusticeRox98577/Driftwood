@@ -116,6 +116,9 @@ class NovaService : Service() {
         val svc = this
         org.oceanlive.nova.perf.Perf.afterFirstFrame {
             if (!running) return@afterFirstFrame                                   // the service already ended
+            // the car data bridge doesn't start itself after a restart of the car's screen (icc/BridgeSetup.kt); ICC only
+            if (org.oceanlive.nova.Platform.get(svc) == org.oceanlive.nova.Platform.ICC)
+                runCatching { org.oceanlive.nova.icc.BridgeSetup.startWithDriftwood(svc) { running } }
             runCatching { org.oceanlive.nova.icc.CoastPlayUsb.start(svc) }    // phones plugged in: USB access for CoastPlay
             runCatching { org.oceanlive.nova.icc.ReverseAuto.start(svc) }     // the reverse bridge on known Wi-Fi
             // Read-only recorders on background threads (they only read Hub/Obd, never send to the car); once per process.
