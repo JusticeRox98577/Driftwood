@@ -399,29 +399,17 @@ fun SettingsScreen() {
         }
         if (!hardware) {
             var coast by remember { mutableStateOf(org.oceanlive.nova.icc.CoastPlayInstall.enabled(context)) }
+            val coastInstalled = remember { org.oceanlive.nova.icc.CoastPlaySwap.installed(context.packageManager) != null }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) {
-                    Text("Install and update CoastPlay", fontSize = 20.sp)
-                    Text("CarPlay and Android Auto, as a separate app next to Driftwood. Installs and updates in Park, " +
-                        "when a build is available, also from fiskercharm.com, CoastPlay's own site.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                    Text("Install CoastPlay", fontSize = 20.sp)
+                    Text("CarPlay and Android Auto, as a separate app next to Driftwood. CoastPlay gets its own updates, on the " +
+                        "track chosen in CoastPlay; Driftwood asks it to check when Driftwood checks.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
                 NovaSwitch(checked = coast, onCheckedChange = { coast = it; org.oceanlive.nova.icc.CoastPlayInstall.setEnabled(context, it) })
             }
             OutlinedButton(onClick = { coast = true; org.oceanlive.nova.icc.AppUpdates.installCoastPlayNow(context) }, modifier = Modifier.padding(top = 8.dp)) {
-                Text("Install CoastPlay now")
-            }
-        }
-        if (!hardware) {
-            var coastBeta by remember { mutableStateOf(org.oceanlive.nova.icc.CoastPlayInstall.beta(context)) }
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("CoastPlay beta", fontSize = 20.sp)
-                    Text("Takes CoastPlay's beta builds as soon as they're out, instead of only verified ones. Same safety " +
-                        "checks. They come from fiskercharm.com, CoastPlay's own site. Turning it off keeps the beta until a verified build is newer.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-                }
-                NovaSwitch(checked = coastBeta, onCheckedChange = {
-                    coastBeta = it; org.oceanlive.nova.icc.CoastPlayInstall.setBeta(context, it); org.oceanlive.nova.icc.AppUpdates.checkNow(context)
-                })
+                Text(if (coastInstalled) "Update CoastPlay now" else "Install CoastPlay now")
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -429,7 +417,7 @@ fun SettingsScreen() {
             NovaSwitch(checked = beta, onCheckedChange = { beta = it; prefs.channel = if (it) "beta" else "stable" })
         }
         // Installs show as the same jobs (with real bars) as the floating card (which Settings doesn't draw). The status
-        // line stays for everything else ("Up to date", a test build of CoastPlay, a Store install's jobs aside); it's
+        // line stays for everything else ("Up to date", CoastPlay's answer, a Store install's jobs aside); it's
         // left out only while one of the updater's own jobs says the same thing with a bar.
         val installJobs by org.oceanlive.nova.update.InstallCenter.jobs.collectAsState()
         if (installJobs.none { org.oceanlive.nova.update.isUpdaterJob(it.id) && !it.phase.finished }) Fact("Status", updateStatus)

@@ -8,41 +8,35 @@ import android.os.Build
 import java.io.File
 
 /**
- * CoastPlay installed and kept up to date next to Nova (a separate app; Nova only installs, updates and opens it).
- * Its builds come from Ocean Live's update server, release target "coastplay-icc" on the ICC and "coastplay-box" on
- * the Nova Box (Updater.tickApp), either uploaded there or as a link to the maintainer's own download; Nova checks
- * the size and SHA-256 either way, and Android checks that each update is signed like the installed one.
+ * CoastPlay installed next to Nova (a separate app; Nova only installs and opens it). When no CoastPlay is installed,
+ * Nova downloads the public stable build from its maintainer's site ([STABLE_URL], a followed link: never a beta) and
+ * installs it only if it is signed with the maintainer's certificate ([MAINTAINER_CERT]); release targets
+ * "coastplay-icc" on the ICC and "coastplay-box" on the Nova Box name its download card (Updater.tickApp).
  *
- * Installed with Android's own install screen, only in Park (the owner taps Install), then given what it asks for that the shell may grant: its
- * runtime permissions and "display over other apps". Things that need the driver's own yes (accessibility, VPN, USB
- * devices) stay CoastPlay's to ask. Settings, Updates: "Install and update CoastPlay" (on by default) turns it off.
+ * Once CoastPlay is installed Nova no longer downloads it: CoastPlay updates itself on the track its user chose in
+ * CoastPlay, and Nova only asks it to check ([CoastPlayUpdateAsk]) at its own update checks.
+ *
+ * The first install goes through Android's own install screen (the owner taps Install). "Install CoastPlay now" opens it
+ * at once, in any gear. By itself Nova offers each version once: not while the car is known to be driving, and only with
+ * Nova in front ([step]); the download is kept for the button while it is current. Then CoastPlay gets what it
+ * asks for that the shell may grant: its runtime permissions and "display over other apps". Things that need the
+ * driver's own yes (accessibility, VPN, USB devices) stay CoastPlay's to ask. Settings, Updates: "Install CoastPlay"
+ * (on by default) turns it off.
  */
 object CoastPlayInstall {
     const val PREF = "coastplayInstall"
 
-    /**
-     * CoastPlay beta (Settings, Updates): the maintainer's beta link instead of the verified builds the server
-     * offers. The same checks apply (his certificate, newer than the installed one), so turning it off again keeps
-     * the beta until a verified build is newer.
-     */
-    const val BETA_PREF = "coastplayBeta"
-    const val BETA_URL = "https://fiskercharm.com/download/CoastPlay-beta.apk"
-    fun beta(context: Context) = context.getSharedPreferences("nova", Context.MODE_PRIVATE).getBoolean(BETA_PREF, false)
-    fun setBeta(context: Context, on: Boolean) {
-        // another link from now on: the old one's "not newer" says nothing about it
-        val p = prefs(context)
-        val e = p.edit().putBoolean(BETA_PREF, on)
-        p.all.keys.filter { it.startsWith(NOT_NEWER_PREFIX) }.forEach { e.remove(it) }
-        e.apply()
-    }
+    /** The public stable CoastPlay, the only build Nova downloads (a first install; its maintainer keeps it current). */
+    const val STABLE_URL = "https://fiskercharm.com/download/CoastPlay.apk"
 
-    /** The release to fetch: the server's, or with beta on its followed beta link (pinned to the maintainer). */
-    fun withChannel(context: Context, rel: org.oceanlive.nova.update.Release): org.oceanlive.nova.update.Release =
-        betaRelease(rel, beta(context))
+    /** The removed "CoastPlay beta" switch's setting, deleted at start (Updater). */
+    const val OLD_BETA_PREF = "coastplayBeta"
 
-    /** Pure: [rel] as it is, or turned into a followed link to [BETA_URL] signed by [MAINTAINER_CERT]. */
-    fun betaRelease(rel: org.oceanlive.nova.update.Release, beta: Boolean): org.oceanlive.nova.update.Release =
-        if (!beta) rel else rel.copy(url = BETA_URL, follow = true, signer = MAINTAINER_CERT, label = "beta", size = 0, sha256 = "")
+    /** Pure: the release Nova installs when no CoastPlay is there: a followed link to [STABLE_URL] pinned to [MAINTAINER_CERT]. */
+    fun firstInstallRelease(target: String): org.oceanlive.nova.update.Release = org.oceanlive.nova.update.Release(
+        target = target, id = 0, version = 0, label = "", size = 0, sha256 = "", url = STABLE_URL,
+        follow = true, signer = MAINTAINER_CERT,
+    )
 
     fun enabled(context: Context) = context.getSharedPreferences("nova", Context.MODE_PRIVATE).getBoolean(PREF, true)
     fun setEnabled(context: Context, on: Boolean) =
@@ -88,98 +82,11 @@ object CoastPlayInstall {
         object Done : Outcome()
         /** Android's install screen is open: its answer comes to Updater.InstallResult. */
         data class Asked(val pkg: String) : Outcome()
-        /** Not now (the car moved, CoastPlay came on screen): keep the download and try again later. */
+        /** Not now (the install screen didn't open): keep the download and try again later. */
         data class Later(val why: String) : Outcome()
         /** This build will never install here: remember it, so it isn't downloaded again. */
         data class Refused(val why: String) : Outcome()
     }
-
-    /**
-     * Whether CoastPlay may be replaced now: the car isn't known to be driving ([driving]: a known gear other than P,
-     * or a speed above 0, see Driving.knownDriving; an unknown gear is fine: this ICC may never read P), Nova's
-     * floating buttons are running (so what is on screen is known), and CoastPlay is neither in front nor chosen
-     * with the swap button (its drive window or a CarPlay session would end). The updater also checks for an active
-     * CarPlay or Android Auto session ([sessionBlocks]) before the install, for CoastPlay's own install only.
-     */
-    fun safeToInstall(isIcc: Boolean = true, driving: Boolean = false, installed: Boolean = true, userHere: Boolean = false): Boolean =
-        whyWaiting(isIcc, driving, installed, userHere) == null
-
-    /** Why an install waits while a CarPlay or Android Auto session runs in CoastPlay ([sessionBlocks]). */
-    const val SESSION_WAIT = "waiting for CoastPlay's CarPlay or Android Auto session to end"
-
-    /**
-     * Why CoastPlay can't be installed right now, in plain words, or null when it can. [installed]: false on a first
-     * install (nothing on screen or in a session to end, so only driving matters). [userHere]: the person just tapped
-     * "Install CoastPlay now" in Nova, so Nova is in front even if the floating buttons haven't reported it yet.
-     */
-    fun whyWaiting(isIcc: Boolean = true, driving: Boolean = false, installed: Boolean = true, userHere: Boolean = false): String? =
-        waitReason(isIcc, driving, installed, userHere,
-            if (isIcc) BackButtonService.frontPackage else null, isIcc && BackButtonService.coastActive())
-
-    /**
-     * Pure: [whyWaiting] from what is known. "waiting for Park" only when the car is known to be driving ([driving]);
-     * [front]: the app on screen (null: not known yet); [coastActive]: CoastPlay chosen with the swap button.
-     */
-    fun waitReason(isIcc: Boolean, driving: Boolean, installed: Boolean, userHere: Boolean, front: String?, coastActive: Boolean): String? {
-        if (driving) return "waiting for Park"
-        // the Nova Box: no floating buttons and Android's own install screen asks first
-        if (!isIcc || !installed) return null
-        if (front == null && !userHere) return "waiting to see which app is on screen (open Driftwood once)"
-        if (front != null && front in CoastPlaySwap.PACKAGES) return "waiting for CoastPlay to be closed"
-        if (coastActive) return "CoastPlay is in use; switch back to Driftwood first"
-        return null
-    }
-
-    /**
-     * Pure: a [whyWaiting] answer as the progress card's line under "Waiting for Park": nothing when it only says
-     * "waiting for Park" (the card says that already), otherwise the reason with a capital letter.
-     */
-    fun parkReason(why: String): String =
-        if (why.trim().equals("waiting for Park", ignoreCase = true)) "" else why.trim().replaceFirstChar { it.uppercaseChar() }
-
-    /**
-     * Waiting for a CarPlay or Android Auto session to end, only for CoastPlay's own install (never Nova's): since
-     * when (elapsedRealtime, 0 = not waiting).
-     */
-    @Volatile private var deferredSince = 0L
-    /** Waiting for a session to end stops after this long in Park: a CoastPlay that always seems busy still updates. */
-    private const val SESSION_WAIT_MS = 24L * 3600 * 1000
-    /** Each ADB look (media sessions, audio focus, services) gets at most this long. */
-    private const val CHECK_MS = 3_000
-
-    /** [sessionRunning], but only for the first [SESSION_WAIT_MS] of waiting. Blocking (a few short ADB calls). */
-    fun sessionBlocks(context: Context): Boolean {
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (!sessionRunning(context)) { deferredSince = 0; return false }
-        if (deferredSince == 0L) deferredSince = now
-        return now - deferredSince < SESSION_WAIT_MS
-    }
-
-    /**
-     * Whether a CarPlay or Android Auto session is ACTIVE in CoastPlay right now (an install would end it), from real
-     * evidence only, any one of: an iPhone or a phone in Android Auto (AOA) mode on USB; CoastPlay's media session
-     * playing, buffering or connecting; CoastPlay holding audio focus; or a foreground service of CoastPlay other than
-     * its always-on keep-alive. CoastPlay runs a foreground keep-alive service all the time (ShareKeepAlive), so
-     * "a foreground service" alone said "session" with no phone anywhere and held updates for a day. Can't tell (ADB
-     * fails) counts as no session: the owner is in Park and Nova's own screen is in front by then.
-     */
-    fun sessionRunning(context: Context): Boolean {
-        val usb = runCatching {
-            val um = context.getSystemService(Context.USB_SERVICE) as android.hardware.usb.UsbManager
-            um.deviceList.values.map { it.vendorId to it.productId }
-        }.getOrDefault(emptyList())
-        if (usbProjection(usb)) { log("session: phone on USB"); return true }
-        fun adb(cmd: String): String? = runCatching { LocalAdb.exec(cmd, CHECK_MS, limit = 2 * 1024 * 1024, waitMs = 3_000L, retry = false) }
-            .onFailure { log("session check '$cmd' failed: ${it.javaClass.simpleName}") }.getOrNull()
-        adb("dumpsys media_session")?.let { if (mediaActive(it)) { log("session: CoastPlay media playing"); return true } }
-        adb("dumpsys audio")?.let { if (holdsAudioFocus(it)) { log("session: CoastPlay holds audio focus"); return true } }
-        for (pkg in CoastPlaySwap.PACKAGES) {
-            adb("dumpsys activity services $pkg")?.let { if (sessionIn(it)) { log("session: foreground service in $pkg"); return true } }
-        }
-        return false
-    }
-
-    private fun log(s: String) = android.util.Log.i("CoastPlayInstall", s)
 
     /** Apple's USB vendor id (an iPhone: wired CarPlay). */
     const val APPLE_VID = 0x05ac
@@ -187,66 +94,29 @@ object CoastPlayInstall {
     const val GOOGLE_VID = 0x18d1
     val AOA_PIDS = 0x2d00..0x2d05
 
-    /**
-     * Pure: whether the USB devices ([vendorId] to [productId]) show a phone in a projection session: an Apple device,
-     * or a phone in AOA mode. Not "looks like a phone" in general (UsbGrant also accepts MTP and ADB phones, which may
-     * only be charging).
-     */
-    fun usbProjection(devices: List<Pair<Int, Int>>): Boolean =
-        devices.any { (v, p) -> v == APPLE_VID || (v == GOOGLE_VID && p in AOA_PIDS) }
-
-    /** PlaybackState states that mean a session is live: PLAYING 3, BUFFERING 6, CONNECTING 8. */
-    private val LIVE_STATES = setOf(3, 6, 8)
-    private val PLAYBACK = Regex("state=PlaybackState \\{state=(\\d+)")
-
-    /** Pure: whether `dumpsys media_session` shows a CoastPlay media session playing, buffering or connecting. */
-    fun mediaActive(dumpsys: String): Boolean {
-        var pkg: String? = null
-        for (raw in dumpsys.lineSequence()) {
-            val line = raw.trim()
-            if (line.startsWith("package=")) pkg = line.removePrefix("package=").trim()
-            val m = PLAYBACK.find(line) ?: continue
-            if (pkg in CoastPlaySwap.PACKAGES && m.groupValues[1].toIntOrNull() in LIVE_STATES) return true
-        }
-        return false
-    }
+    /** What the updater does with a downloaded first install: see [step]. */
+    enum class Step { OPEN, WAIT_PARK, CARD, KEEP }
 
     /**
-     * Pure: whether `dumpsys audio`'s focus stack (only that section: the event log below lists old requests too)
-     * has an entry of CoastPlay's ("-- pack: com.coastplay --").
+     * Pure: what happens to a downloaded first install. [tapped] ("Install CoastPlay now", the card's Install): Android's
+     * install screen at once, in any gear. By itself: only while it [mayOffer] (automatic updates on, not offered yet in
+     * this start nor in this version; else it is KEPT for the button), and then as Driftwood's own updates do
+     * (appInstallWay, NovaFront): it waits while the car is known to be driving, and is a card to tap with another app
+     * in front.
      */
-    fun holdsAudioFocus(dumpsys: String): Boolean {
-        val lines = dumpsys.lines()
-        val i = lines.indexOfFirst { it.trim().startsWith("Audio Focus stack entries") }
-        if (i < 0) return false
-        for (raw in lines.drop(i + 1)) {
-            val line = raw.trim()
-            if (line.isEmpty() || !line.startsWith("source:")) break
-            val pack = Regex("pack: (\\S+)").find(line)?.groupValues?.get(1)
-            if (pack in CoastPlaySwap.PACKAGES) return true
-        }
-        return false
+    fun step(tapped: Boolean, mayOffer: Boolean, gear: org.oceanlive.nova.link.Gear?, speedCentiKmh: Int?, novaFront: Boolean): Step = when {
+        tapped -> Step.OPEN
+        !mayOffer -> Step.KEEP
+        org.oceanlive.nova.update.appInstallWay(gear, false, speedCentiKmh) == org.oceanlive.nova.update.AppInstallStep.WAIT_PARK -> Step.WAIT_PARK
+        !org.oceanlive.nova.update.NovaFront.mayOpenInstaller(false, novaFront) -> Step.CARD
+        else -> Step.OPEN
     }
 
-    /**
-     * Pure: whether `dumpsys activity services` output shows a foreground service that can mean a session: each
-     * ServiceRecord on its own, ignoring CoastPlay's always-on keep-alive (class ending in KeepAlive, e.g.
-     * com.shilapi.xcertplay.share.ShareKeepAlive).
-     */
-    fun sessionIn(dumpsys: String): Boolean {
-        var cls: String? = null
-        var fg = false
-        fun counts() = fg && cls != null && !cls!!.substringAfterLast('.').substringAfterLast('/').endsWith("KeepAlive", ignoreCase = true)
-        for (line in dumpsys.lineSequence()) {
-            val rec = Regex("ServiceRecord\\{\\S+ \\S+ ([^}\\s]+)\\}").find(line)
-            if (rec != null) {
-                if (counts()) return true
-                cls = rec.groupValues[1]; fg = false
-            }
-            if (cls != null && line.contains("isForeground=true")) fg = true
-        }
-        return counts()
-    }
+    /** The version Android's install screen was last opened for (by itself or for a tap), 0 for none. Kept across restarts. */
+    fun offeredVersion(context: Context, target: String): Long = askedVersion(prefs(context).getString(followAskedShaPref(target), null))
+
+    /** Pure: the version in [asked] ("sha256|version", see [install]), 0 when there is none. */
+    fun askedVersion(asked: String?): Long = asked?.substringAfter('|', "")?.toLongOrNull() ?: 0L
 
     /** Pure: why this build must not be installed (signer, version), or null. [follow]: a followed link's build. */
     fun buildRefusal(certs: List<String>, apkVersion: Long, releaseVersion: Long, installed: Long, follow: Boolean): String? = when {
@@ -280,15 +150,12 @@ object CoastPlayInstall {
     /** Pure: whether [key] was refused ([stored], from [refusedKey]) and still is with the car as it is now. */
     fun isRefused(key: String, stored: String?, carState: String) = stored != null && (stored == key || stored == "$key#$carState")
 
-    /** The installed package the coastplay targets update (release builds only), or null with none installed. */
-    fun updatable(pm: PackageManager): Boolean = CoastPlaySwap.present(pm).let { it == null || it == "com.coastplay" }
-
     /**
-     * Installs [file] (blocking) with Android's install screen, on the ICC and the Nova Box alike. [whyNot] is asked
-     * again right before the install starts: why it must wait now (see [whyWaiting]), or null when it may go ahead.
-     * [auto]: nobody tapped for it, so the install screen opens only with Nova in front (update/NovaFront).
+     * Installs [file] (blocking) with Android's install screen, on the ICC and the Nova Box alike. The file is checked
+     * here (package, maintainer's certificate, version), the car and the screen before ([step]). [auto]: nobody tapped
+     * for it, so the install screen opens only with Nova in front (update/NovaFront).
      */
-    fun install(context: Context, file: File, rel: org.oceanlive.nova.update.Release, auto: Boolean = false, whyNot: () -> String? = { null }): Outcome {
+    fun install(context: Context, file: File, rel: org.oceanlive.nova.update.Release, auto: Boolean = false): Outcome {
         val pm = context.packageManager
         val info = archiveInfo(pm, file)       // parsed once: a followed download was already read when it came in
         @Suppress("DEPRECATION")
@@ -304,7 +171,6 @@ object CoastPlayInstall {
             }
             return Outcome.Refused(why)
         }
-        whyNot()?.let { return Outcome.Later(it) }
         val pkg = info!!.packageName
         // Android's own install screen, on the ICC too (the owner's choice: never a quiet install through the car's ADB).
         // CoastPlayUsb gives CoastPlay its permissions when Android reports it installed.

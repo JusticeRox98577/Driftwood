@@ -257,7 +257,8 @@ object CoastPlaySwap {
         lockSeq != shownSeq && (shownAtMs == null || nowMs - shownAtMs >= NOTICE_GAP_MS)
 
     const val NOTICE_GAP_MS = 30_000L
-    const val UPDATE_NOTICE = "Update CoastPlay to use it while driving (Settings, Install CoastPlay now)"
+    /** A CoastPlay without a drive window is also too old to be asked to update (CoastPlayUpdateAsk): done in CoastPlay. */
+    const val UPDATE_NOTICE = "Update CoastPlay to use it while driving (tap Update in CoastPlay)"
 
     /**
      * Opens [pkg] from inside Nova: CoastPlay goes [route]'s way, so it comes up like Nova does while driving.

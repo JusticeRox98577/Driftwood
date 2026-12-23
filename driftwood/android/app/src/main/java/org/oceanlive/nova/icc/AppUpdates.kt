@@ -9,7 +9,8 @@ import org.oceanlive.nova.update.Updater
 /**
  * Updates of the Nova app on a box without Nova hardware (the Ocean's ICC, where NovaService has no
  * link to drive the usual updater): checks hardware.oceanlive.org every 6 hours for this build's own
- * release target (sooner again after a failed check). Each update shows Android's install screen (Nova isn't a system
+ * release target (sooner again after a failed check), and at each check asks the installed CoastPlay to check for its
+ * own update (CoastPlayUpdateAsk). Each update shows Android's install screen (Nova isn't a system
  * app here; the owner taps Install) unless the car is known to be driving (a drive gear or a speed read); then it
  * waits for Park (Updater.appInstallWay). An unknown gear isn't waited on. Never
  * through the car's ADB.
@@ -30,7 +31,7 @@ object AppUpdates {
         // Retry on the progress card: check (and install) right away, not at the next minute's tick
         // (asked: whatever the gear reads, the owner's tap opens Android's Install screen instead of waiting)
         u.onRetry = { main.post { runCatching { u.tickApp(gear(), asked = true, speedCentiKmh = speed()) } } }
-        // CoastPlay's session look (its own thread) ended: carry on now rather than at the next minute's tick
+        // the CoastPlay asked for is there: install it now rather than at the next minute's tick
         u.onTick = { main.post { runCatching { u.tickApp(gear(), speedCentiKmh = speed()) } } }
         val app = context.applicationContext
         val tick = object : Runnable {
@@ -63,7 +64,7 @@ object AppUpdates {
         }
     }
 
-    /** Settings, "Install CoastPlay now". */
+    /** Settings, "Install CoastPlay now" (none installed) / "Update CoastPlay now" (asks the installed CoastPlay to check). */
     fun installCoastPlayNow(context: Context) {
         start(context)                                   // a tap in Nova's first 30 s used to do nothing
         val u = updater ?: return
