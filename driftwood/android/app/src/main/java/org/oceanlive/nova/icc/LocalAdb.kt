@@ -100,8 +100,20 @@ object LocalAdb {
     private val shared = Link()
     private val log = Link()
 
+    /**
+     * While the vehicle-data bridge app is installed but its system shell isn't up yet, Driftwood opens no connection to
+     * the car's adbd at all (the predicate is set at ICC start, icc BridgeSetup/NovaService). This car's adbd allows in
+     * effect one connection and restarts whenever one opens or closes (see the notes above), so a connection from here
+     * while the bridge's own installer is attaching to the OTA app knocks that attach over — its `shell:pidof` comes back
+     * CLSE and the bridge never comes up (seen after 2.2.0, which began auto-starting the bridge). Leaving adbd to the
+     * bridge until it answers removes the contention; once it's up this yields nothing and adbd is used as before.
+     */
+    @Volatile var yieldToBridge: () -> Boolean = { false }
+
     /** Connects (retrying while adbd restarts, up to [waitMs]) and says hello. */
     private fun connect(l: Link, waitMs: Long) {
+        if (runCatching { yieldToBridge() }.getOrDefault(false))
+            throw java.io.IOException("the car's adbd is left to the bridge while it starts")
         if (l.sock?.isClosed == false) return
         val until = nowMs() + waitMs                     // monotonic: a clock set at start neither ends nor stretches the wait
         while (true) {
