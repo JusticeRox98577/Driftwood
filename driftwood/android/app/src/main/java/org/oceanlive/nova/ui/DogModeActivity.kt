@@ -105,6 +105,7 @@ class DogModeActivity : ComponentActivity() {
                 runCatching { Toast.makeText(this@DogModeActivity, "Hold Exit for 2 seconds to end dog mode", Toast.LENGTH_SHORT).show() }
             }
         })
+        org.oceanlive.nova.icc.KeyFocus.watch(window.decorView)
         setContent {
             NovaTheme {
                 val st by DogMode.state.collectAsState()

@@ -240,6 +240,42 @@ check · car probe. Each check uploads its report to the server (`/api/box/probe
 
 ---
 
+### 4.10 For CoastPlay: car data and settings (`icc/CarDataProvider.kt`, `icc/SettingsProvider.kt`)
+
+Both providers answer only CoastPlay signed with its maintainer's certificate (`CoastPlayInstall.MAINTAINER_CERT`);
+anything else gets a SecurityException.
+
+- **Car data**, read only: `content://org.oceanlive.nova.cardata/now`, rows (key, value), polled.
+- **Settings**: `content://org.oceanlive.nova.settings/settings`, rows (key, value, type), all values as text:
+  - `schema` (int, now 1: raised when a key or value changes meaning);
+  - `carButtonsOn` (boolean, "true"/"false"): Settings' "Use the car's buttons";
+  - `carButtons.<BUTTON>` for each `CarButtons.Button`: a rocker's `CarButtons.Rocker` name (type rocker) or a push
+    button's `CarButtons.Action` name (type action); `carButtons.<BUTTON>.flip` (rockers, boolean);
+    `carButtons.<BUTTON>.long` (push buttons, action held 800 ms, NOTHING for none);
+  - `carKeys.<code>` (action) for each key Settings lists or the owner mapped, defaults included;
+  - `fiskerLauncherHidden` (boolean, read only; null while not known or not on this car).
+
+  `update()` on the same URI with ContentValues (key -> value) changes any of them except the read-only ones, through
+  `CarButtonsRunner` like Settings itself (so it acts at once and Settings shows it); `carKeys.<code>` takes any code
+  1..65535. Every key and value is checked first: one unknown key, read-only key or value that isn't allowed fails the
+  whole update (IllegalArgumentException) and nothing is written. Only values that differ from the ones in force are
+  written: sending the same value again changes nothing. A real change of `carButtonsOn` counts as the owner's choice, as
+  the switch does (CoastPlay sends it only when its user taps the switch there): the buttons then act even while Fisker's
+  launcher is shown. Writing uses its own check
+  (`SettingsProvider.writeAllowedOf`), today the same apps as reading.
+- **Claimed**: `content://org.oceanlive.nova.settings/claimed`, rows (kind, id, action, long): what Driftwood acts on
+  now, so CoastPlay can leave those alone. Only presses that reach Driftwood are listed, or nobody would act on them:
+  - kind `button` (id a `CarButtons.Button` name): while the button poller gets answers from the vehicle-data bridge and
+    `FiskerLauncher.defaultMayAct`;
+  - kind `key` (id the key code, the keys `CarKeys.decide` takes): while a Driftwood window has the key focus
+    (`KeyFocus`: the car sends its keys to the focused window) and Fisker's launcher isn't shown (its input service gets
+    them first). Volume keys only while the bridge answers. A media key that only does its own thing goes on to the
+    media session and isn't listed.
+
+  Empty while `carButtonsOn` is false.
+- Both settings URIs are notified (`notifyChange`) when any of these settings change, here or in Settings, when
+  Fisker's launcher is found shown or hidden, and when the poller or the key focus starts or stops.
+
 ## 5. Tried and ruled out
 
 ### 5.1 Driver display from Android

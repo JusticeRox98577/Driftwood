@@ -328,6 +328,13 @@
             android:authorities="org.oceanlive.nova.cardata"
             android:exported="true" />
 
+        <!-- Driftwood's car button and key settings for CoastPlay to read and change, only for its maintainer-signed
+             builds (icc/SettingsProvider.kt). -->
+        <provider
+            android:name=".icc.SettingsProvider"
+            android:authorities="org.oceanlive.nova.settings"
+            android:exported="true" />
+
         <!-- The floating Back button for head units without a navigation bar (icc/BackButtonService.kt). -->
         <service
             android:name=".icc.BackButtonService"

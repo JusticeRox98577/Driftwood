@@ -1,0 +1,174 @@
+package org.oceanlive.nova.icc
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class SettingsProviderTest {
+    private val pin = CoastPlayInstall.MAINTAINER_CERT
+    private val start = SettingsProvider.State(true, CarButtons.DEFAULTS, CarKeys.Config())
+    /** Every press reaches Driftwood: its window in front, the poller and the bridge up. */
+    private val all = SettingsProvider.Reach(buttons = true, keys = true, bridge = true)
+
+    private fun SettingsProvider.Companion.value(s: SettingsProvider.State, key: String, launcher: FiskerLauncher.State? = null) =
+        rows(s, launcher).first { it.key == key }.value
+
+    @Test fun onlyMaintainerSignedCoastPlayMayWrite() {
+        assertTrue(SettingsProvider.writeAllowedOf(listOf("com.coastplay")) { listOf(pin) })
+        assertFalse(SettingsProvider.writeAllowedOf(listOf("com.coastplay")) { listOf("00".repeat(32)) })   // another signer
+        assertFalse(SettingsProvider.writeAllowedOf(listOf("com.evil")) { listOf(pin) })
+        assertFalse(SettingsProvider.writeAllowedOf(emptyList()) { listOf(pin) })
+        assertFalse(SettingsProvider.writeAllowedOf(listOf("com.coastplay")) { listOf(pin, pin) })
+        // reading: CarDataProvider's own check
+        assertFalse(CarDataProvider.allowedOf(listOf("com.evil")) { listOf(pin) })
+    }
+
+    @Test fun schemaRowAndEveryKey() {
+        val rows = SettingsProvider.rows(start, null)
+        assertEquals(SettingsProvider.Row("schema", "1", "int"), rows.first())
+        val keys = rows.map { it.key }
+        assertEquals(keys.size, keys.toSet().size)
+        assertTrue("carButtonsOn" in keys)
+        assertEquals("DRIVER_TEMP", SettingsProvider.value(start, "carButtons.DRIVER_TEMP"))
+        assertEquals("false", SettingsProvider.value(start, "carButtons.DRIVER_TEMP.flip"))
+        assertEquals("HOME", SettingsProvider.value(start, "carButtons.HOME"))
+        assertEquals("ROTATE_SCREEN", SettingsProvider.value(start, "carButtons.HOME.long"))
+        assertEquals("NOTHING", SettingsProvider.value(start, "carButtons.RIGHT_UP.long"))
+        assertFalse("carButtons.HOME.flip" in keys)                 // push buttons don't flip
+        assertFalse("carButtons.FAN.long" in keys)                  // rockers have no hold action
+        assertEquals("VOLUME_UP", SettingsProvider.value(start, "carKeys.287"))
+        assertEquals("NOTHING", SettingsProvider.value(start, "carKeys.290"))
+        assertEquals("rocker", rows.first { it.key == "carButtons.FAN" }.type)
+        assertEquals("action", rows.first { it.key == "carKeys.287" }.type)
+        assertNull(SettingsProvider.value(start, "fiskerLauncherHidden"))
+        assertEquals("true", SettingsProvider.value(start, "fiskerLauncherHidden", FiskerLauncher.State.REMOVED))
+        assertEquals("false", SettingsProvider.value(start, "fiskerLauncherHidden", FiskerLauncher.State.INSTALLED))
+    }
+
+    @Test fun aValidWriteIsApplied() {
+        val s = SettingsProvider.edit(start, mapOf(
+            "carButtonsOn" to "false",
+            "carButtons.FAN" to "TRACKS",
+            "carButtons.FAN.flip" to "true",
+            "carButtons.RIGHT_UP" to "NEXT_TRACK",
+            "carButtons.HOME.long" to "NOTHING",
+            "carKeys.301" to "PLAY_PAUSE",
+        ))
+        assertFalse(s.on)
+        assertEquals(CarButtons.Rocker.TRACKS, s.buttons.rockers[CarButtons.Button.FAN])
+        assertTrue(s.buttons.isFlipped(CarButtons.Button.FAN))
+        assertEquals(CarButtons.Action.NEXT_TRACK, s.buttons.pushes[CarButtons.Button.RIGHT_UP])
+        assertNull(s.buttons.long(CarButtons.Button.HOME))
+        assertEquals(CarButtons.Action.PLAY_PAUSE, s.keys.action(301))
+        // what Driftwood saves from it reads back the same (CarButtonsRunner.save / saveKeys)
+        assertEquals(s.buttons, CarButtons.fromSaved(CarButtons.toSaved(s.buttons)))
+        assertEquals(s.keys, CarKeys.fromSaved(CarKeys.toSaved(s.keys)))
+        // untouched settings stay
+        assertEquals(CarButtons.Rocker.DRIVER_TEMP, s.buttons.rockers[CarButtons.Button.DRIVER_TEMP])
+        assertEquals(CarButtons.Action.HOME, s.buttons.pushes[CarButtons.Button.HOME])
+    }
+
+    @Test fun aBadWriteWritesNothing() {
+        val bad = listOf(
+            mapOf("carButtons.FAN" to "NEXT_TRACK"),                       // an action where a rocker choice goes
+            mapOf("carButtons.HOME" to "TRACKS"),                          // a rocker choice where an action goes
+            mapOf("carButtons.HOME" to "home"),                            // names are exact
+            mapOf("carButtons.FAN.long" to "HOME"),                        // rockers have no hold action
+            mapOf("carButtons.HOME.flip" to "true"),                       // push buttons don't flip
+            mapOf("carButtons.TRUNK" to "HOME"),                           // no such button
+            mapOf("carButtons.FAN.flip" to "1"),                           // true or false only
+            mapOf("carButtonsOn" to "yes"),
+            mapOf("carKeys.0" to "HOME"), mapOf("carKeys.70000" to "HOME"), mapOf("carKeys.x" to "HOME"),
+            mapOf("carKeys.+12" to "HOME"), mapOf("carKeys.0301" to "HOME"), mapOf("carKeys.٣٠١" to "HOME"),
+            mapOf("fiskerLauncherHidden" to "true"),                       // read only
+            mapOf("schema" to "2"),
+            mapOf("theme" to "ocean"),                                     // not served here
+            mapOf("carButtons.FAN" to null),
+            emptyMap(),
+            // one bad key fails the whole update, the good ones included
+            mapOf("carButtonsOn" to "false", "carButtons.RIGHT_UP" to "NEXT_TRACK", "carKeys.301" to "LAUNCH"),
+        )
+        for (values in bad) {
+            var written = false
+            try {
+                SettingsProvider.edit(start, values)
+                written = true
+            } catch (_: IllegalArgumentException) {}
+            if (written) fail("taken: $values")
+        }
+    }
+
+    @Test fun claimedFollowsTheSettings() {
+        val c = SettingsProvider.claimed(start, ownerSaved = false, launcher = FiskerLauncher.State.REMOVED, reach = all)
+        val buttons = c.filter { it.kind == "button" }.map { it.id }
+        assertEquals(listOf("DRIVER_TEMP", "PASSENGER_TEMP", "FAN", "VOLUME", "HOME"), buttons)
+        assertEquals("ROTATE_SCREEN", c.first { it.id == "HOME" }.long)
+        val keys = c.filter { it.kind == "key" }.map { it.id.toInt() }
+        // the car's keys Driftwood takes by default; not the right wheel press (Nothing), not a media key that only
+        // does its own thing (it goes on to the media session)
+        assertTrue(listOf(287, 288, 291, 292, 289, 286, 284, 285).all { it in keys })
+        assertFalse(290 in keys)
+        assertFalse(CarKeys.MEDIA_NEXT in keys)
+
+        // a pad button given an action, a rocker set to Nothing, a key set to Nothing
+        val s = SettingsProvider.edit(start, mapOf("carButtons.RIGHT_UP" to "NEXT_TRACK", "carButtons.FAN" to "NOTHING",
+            "carKeys.287" to "NOTHING", "carKeys.87" to "PLAY_PAUSE"))
+        val c2 = SettingsProvider.claimed(s, ownerSaved = true, launcher = FiskerLauncher.State.REMOVED, reach = all)
+        assertTrue(c2.any { it.kind == "button" && it.id == "RIGHT_UP" && it.action == "NEXT_TRACK" })
+        assertFalse(c2.any { it.id == "FAN" })
+        assertFalse(c2.any { it.kind == "key" && it.id == "287" })
+        assertTrue(c2.any { it.kind == "key" && it.id == "87" && it.action == "PLAY_PAUSE" })   // remapped: taken
+
+        // Fisker's launcher shown and the switch never saved: the buttons are left to it, and its input service gets the keys
+        val shown = SettingsProvider.claimed(start, ownerSaved = false, launcher = FiskerLauncher.State.INSTALLED, reach = all)
+        assertTrue(shown.isEmpty())
+        // the switch saved: Driftwood acts on the buttons next to it, still never on the keys
+        val saved = SettingsProvider.claimed(start, ownerSaved = true, launcher = FiskerLauncher.State.INSTALLED, reach = all)
+        assertTrue(saved.any { it.kind == "button" } && saved.none { it.kind == "key" })
+        // switched off: nothing
+        assertTrue(SettingsProvider.claimed(start.copy(on = false), ownerSaved = true, launcher = null, reach = all).isEmpty())
+    }
+
+    /** A press listed as claimed is left alone by CoastPlay: one that never reaches Driftwood would do nothing at all. */
+    @Test fun onlyWhatReachesDriftwoodIsClaimed() {
+        fun claims(reach: SettingsProvider.Reach) =
+            SettingsProvider.claimed(start, ownerSaved = true, launcher = FiskerLauncher.State.REMOVED, reach = reach)
+        // another app (CoastPlay) in front: the car sends it the keys; the buttons are read whatever is in front
+        assertTrue(claims(all.copy(keys = false)).let { c -> c.isNotEmpty() && c.none { it.kind == "key" } })
+        // no vehicle-data bridge: no buttons, and the volume keys are left to the car
+        val noBridge = claims(SettingsProvider.Reach(buttons = false, keys = true, bridge = false))
+        assertTrue(noBridge.none { it.kind == "button" })
+        assertEquals(setOf("284", "285", "286", "289"), noBridge.map { it.id }.toSet())
+        // Driftwood's process only started to answer this query: nothing
+        assertTrue(claims(SettingsProvider.Reach(buttons = false, keys = false, bridge = false)).isEmpty())
+    }
+
+    /** "Use the car's buttons" saved is the owner's choice (it acts next to Fisker's launcher): the value in force isn't one. */
+    @Test fun theSameValueAgainChangesNothing() {
+        val same = SettingsProvider.rows(start, null).filter { it.key != "schema" && it.key != "fiskerLauncherHidden" }.associate { it.key to it.value }
+        assertEquals(SettingsProvider.Changes(null, null, null), SettingsProvider.changes(start, SettingsProvider.edit(start, same)))
+        // a key nobody mapped does nothing already
+        assertEquals(start, SettingsProvider.edit(start, mapOf("carKeys.301" to "NOTHING")))
+        // each part on its own
+        val on = SettingsProvider.changes(start, SettingsProvider.edit(start, mapOf("carButtonsOn" to "false", "carButtons.FAN" to "FAN")))
+        assertEquals(SettingsProvider.Changes(false, null, null), on)
+        val fan = SettingsProvider.edit(start, mapOf("carButtonsOn" to "true", "carButtons.FAN" to "TRACKS"))
+        assertNull(SettingsProvider.changes(start, fan).on)
+        // only that button is saved, not every default with it
+        assertEquals(mapOf("carButtons.FAN" to "TRACKS"), CarButtons.toSaved(fan.buttons, start.buttons))
+        assertEquals(CarButtons.toSaved(fan.buttons), CarButtons.toSaved(fan.buttons, null))
+        // and the write uses exactly that
+        val update = java.io.File("src/main/java/org/oceanlive/nova/icc/SettingsProvider.kt").readText()
+            .substringAfter("override fun update(").substringBefore("override fun getType(")
+        assertTrue(update.contains("changes(now, edit(now, asked))") && !update.contains("asked.containsKey"))
+    }
+
+    @Test fun keysAreLimited() {
+        val many = (1000..1000 + SettingsProvider.MAX_KEYS).associate { "carKeys.$it" to "HOME" }
+        try { SettingsProvider.edit(start, many); fail("taken") } catch (_: IllegalArgumentException) {}
+        assertEquals(SettingsProvider.MAX_KEYS, SettingsProvider.edit(start, many.entries.drop(1).associate { it.toPair() }).keys.chosen.size)
+    }
+}
