@@ -92,9 +92,13 @@ class CarDataProvider : ContentProvider() {
         /** Whether the app with this uid is CoastPlay signed with its maintainer's certificate (also UpdateBridge). */
         fun allowedUid(pm: PackageManager, uid: Int): Boolean = allowed(pm, uid)
 
-        private fun allowed(pm: PackageManager, uid: Int): Boolean {
+        /** Whether the app with this uid passes [rule] (its packages, and their certificate digests): SettingsProvider's write check. */
+        fun allowedUidBy(pm: PackageManager, uid: Int, rule: (List<String>, (String) -> List<String>) -> Boolean): Boolean =
+            allowed(pm, uid, rule)
+
+        private fun allowed(pm: PackageManager, uid: Int, rule: (List<String>, (String) -> List<String>) -> Boolean = ::allowedOf): Boolean {
             val pkgs = pm.getPackagesForUid(uid)?.toList().orEmpty()
-            return allowedOf(pkgs) { p ->
+            return rule(pkgs) { p ->
                 @Suppress("DEPRECATION")
                 runCatching { pm.getPackageInfo(p, PackageManager.GET_SIGNATURES).signatures?.map { CoastPlayInstall.certSha256(it.toByteArray()) } }
                     .getOrNull().orEmpty()
