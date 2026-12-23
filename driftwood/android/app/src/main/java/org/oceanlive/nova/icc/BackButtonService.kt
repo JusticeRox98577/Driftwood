@@ -1381,6 +1381,9 @@ class BackButtonService : AccessibilityService() {
          */
         fun showFisker(): Boolean = running?.get()?.takeIf { fiskerOpenable(it) }?.let { s -> s.main.post { s.openFisker() }; true } ?: false
 
+        /** Nova back in front of whatever is there, as a tap on the swap button does it. False when the service isn't running. */
+        fun backToNova(): Boolean = running?.get()?.let { s -> s.main.post { if (!s.destroyed) s.novaFromCoast() }; true } ?: false
+
         /**
          * CoastPlay ([pkg]) opened from inside Nova: the swap button's way (an app in Park, its drive window while
          * driving). False when the service isn't running.

@@ -1371,7 +1371,8 @@
      "id": "trips",
      "title": "Trips",
      "lines": [
-      "Price per kWh, Clear history: Costs for charging sessions. Clear asks you to tap twice."
+      "Price per kWh, Clear history: Costs for charging sessions. Clear asks you to tap twice.",
+      "Share trips, routes, charges and 12V history with CoastPlay/CoastPilot: CoastPlay reads them in the car, and CoastPilot shows them on phones allowed there. While this is on, new trips are recorded with their route. Turning it off deletes the saved routes at once; Clear history deletes them too. Without CoastPlay nothing is shared and the saved routes are deleted; if you turned it off, it stays off when CoastPlay is installed again. Default: On when CoastPlay is installed."
      ],
      "actions": [
       {
@@ -1524,7 +1525,7 @@
      "id": "installs-always-use-android-s-install-screen",
      "title": "Installs always use Android's install screen",
      "lines": [
-      "Every install (Driftwood's own updates, CoastPlay and the Store) goes through Android's install screen, where you tap Install. Nothing installs silently.",
+      "Every install (Driftwood's own updates, CoastPlay's first install and the Store) goes through Android's install screen, where you tap Install. Nothing installs silently.",
       "Driftwood opens that screen only while Driftwood is in front. If another app is in front, an \"Update ready – tap to install\" card waits for you.",
       "Installs wait while the car is known to be driving."
      ],
@@ -1546,9 +1547,9 @@
      "title": "CoastPlay",
      "lines": [
       "CoastPlay brings CarPlay and Android Auto as a separate app next to Driftwood.",
-      "• Install and update CoastPlay (on) installs and updates it in Park. Install CoastPlay now does it straight away.",
-      "• CoastPlay beta (off) takes beta builds as soon as they're out.",
-      "• Installs happen only in Park with CoastPlay closed and no CarPlay or Android Auto session running. If you see \"close CoastPlay first\", switch back to Driftwood.",
+      "• Install CoastPlay (on) installs CoastPlay's stable release when it isn't there. Install CoastPlay now does it straight away.",
+      "• By itself, Driftwood offers each CoastPlay version once, in Park with Driftwood in front. Install CoastPlay now opens Android's install screen at once, in any gear.",
+      "• CoastPlay gets its own updates, on the stable or beta track chosen in CoastPlay, and offers them when you open it. Driftwood asks it to check whenever Driftwood checks for updates; Update CoastPlay now downloads and installs the update straight away and shows its progress.",
       "• The floating swap button (⇄) switches between Driftwood and CoastPlay."
      ],
      "actions": [

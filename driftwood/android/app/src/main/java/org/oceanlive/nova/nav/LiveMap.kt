@@ -28,8 +28,28 @@ object LiveMap {
     private var listening = false
     private var listener: LocationListener? = null
     /** Who needs every fix, counted: "home" (Driftwood's own screen), "overlay" (Driftwood over the car's driving lock,
-     *  which stops that screen: icc/DriveOverlay.kt) and "abrp" (live data being sent). */
+     *  which stops that screen: icc/DriveOverlay.kt) "abrp" (live data being sent)
+     *  and "trip" (a trip's route being recorded: car/TripRoutes.kt). */
     private val holders = HashMap<String, Int>()
+    /** Asked for by a screen or navigation (then it stays on), not only by a trip's route ([startTrip]). */
+    private var wanted = false
+
+    /** Updates while a trip's route is recorded (car/TripRoutes.kt). */
+    @Synchronized
+    fun startTrip(context: Context) {
+        hold(context, "trip", true)
+        listen(context)
+    }
+
+    /** The trip is over: updates stop again if they were only on for it. */
+    @Synchronized
+    fun endTrip(context: Context) {
+        if (!wanted && listening) {
+            stopListening(context)
+            _location.value = null
+        }
+        hold(context, "trip", false)
+    }
 
     /**
      * Starts GPS updates (Driftwood has location permission on the ICC when the car's ADB granted it). Location
@@ -39,9 +59,19 @@ object LiveMap {
      * Every 2 s while someone needs them ([hold]), else every 30 s: enough for the readers that look once (chargers
      * nearby, the copilot, the map's day and night), and the GPS can rest in between.
      */
-    @SuppressLint("MissingPermission")
     @Synchronized
     fun start(context: Context) {
+        wanted = true
+        listen(context)
+    }
+
+    private fun stopListening(context: Context) {
+        listener?.let { l -> runCatching { context.applicationContext.getSystemService(LocationManager::class.java)?.removeUpdates(l) } }
+        listening = false
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun listen(context: Context) {
         if (listening) return
         val app = context.applicationContext
         val lm = app.getSystemService(LocationManager::class.java) ?: return
@@ -75,16 +105,14 @@ object LiveMap {
         val before = holders.isEmpty()
         val n = (holders[who] ?: 0) + (if (on) 1 else -1)
         if (n > 0) holders[who] = n else holders.remove(who)
-        if (listening && holders.isEmpty() != before) refresh(context)
+        if (listening && holders.isEmpty() != before) { stopListening(context); listen(context) }
     }
 
     /** Registers again (after location access was granted or location switched on). */
     @Synchronized
     fun refresh(context: Context) {
-        val app = context.applicationContext
-        listener?.let { l -> runCatching { app.getSystemService(LocationManager::class.java)?.removeUpdates(l) } }
-        listening = false
-        start(app)
+        stopListening(context)
+        start(context)
     }
 
     /**

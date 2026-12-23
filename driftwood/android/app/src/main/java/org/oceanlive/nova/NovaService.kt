@@ -121,6 +121,7 @@ class NovaService : Service() {
             // Read-only recorders on background threads (they only read Hub/Obd, never send to the car); once per process.
             runCatching { org.oceanlive.nova.car.Battery12VGuard.start(svc) } // the 12 V battery guard
             runCatching { org.oceanlive.nova.car.TripLog.start(svc) }         // trips and charging history
+            runCatching { org.oceanlive.nova.car.TripRoutes.start(svc) }      // their routes, only while the owner shares them
         }
     }
 
