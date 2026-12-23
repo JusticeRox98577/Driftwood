@@ -206,6 +206,9 @@ object NavSession {
 
     fun imperial(): Boolean = ClusterConfig.settings.value.units == Units.MI
 
+    /** One line on the Navigate tab, over the trip under way or the route on the preview, gone after a few seconds. */
+    fun notice(text: String) { _ui.update { it.copy(notice = text) }; clearNoticeLater(text) }
+
     /**
      * Plans a route to [place] (or to free text [query]) from the car's position and shows the preview. While a trip
      * is guiding, it keeps guiding until the new route is there (a failed plan leaves it running). [autoStart]: a
