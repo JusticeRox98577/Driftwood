@@ -1549,7 +1549,7 @@
       "CoastPlay brings CarPlay and Android Auto as a separate app next to Driftwood.",
       "• Install CoastPlay (on) installs CoastPlay's stable release when it isn't there. Install CoastPlay now does it straight away.",
       "• By itself, Driftwood offers each CoastPlay version once, in Park with Driftwood in front. Install CoastPlay now opens Android's install screen at once, in any gear.",
-      "• CoastPlay gets its own updates, on the stable or beta track chosen in CoastPlay, and offers them when you open it. Driftwood asks it to check whenever Driftwood checks for updates; Update CoastPlay now asks it straight away.",
+      "• CoastPlay gets its own updates, on the stable or beta track chosen in CoastPlay, and offers them when you open it. Driftwood asks it to check whenever Driftwood checks for updates; Update CoastPlay now downloads and installs the update straight away and shows its progress.",
       "• The floating swap button (⇄) switches between Driftwood and CoastPlay."
      ],
      "actions": [

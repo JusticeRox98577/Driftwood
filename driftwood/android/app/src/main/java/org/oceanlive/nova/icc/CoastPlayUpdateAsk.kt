@@ -11,8 +11,9 @@ import kotlin.concurrent.thread
 /**
  * Once CoastPlay is installed, Driftwood no longer downloads its updates: it asks CoastPlay to check, and CoastPlay
  * offers what it finds on the track its user chose in CoastPlay (stable or beta) from its maintainer's signed release
- * manifests; its Update button installs it. Driftwood asks at its own update checks (its
- * start, every 6 hours, "Check for updates now") and with Settings, "Update CoastPlay now".
+ * manifests; its Update button installs it. Driftwood asks at its own update checks (its start, every 6 hours, "Check
+ * for updates now"). Settings, "Update CoastPlay now" is the whole update ([CoastPlayUpdateNow]); it only asks for a
+ * check when this CoastPlay is too old for that.
  *
  *   contentResolver.call(Uri.parse("content://com.coastplay.nova"), "check_updates", null, null)
  *     -> status: started | recent | off, reason
