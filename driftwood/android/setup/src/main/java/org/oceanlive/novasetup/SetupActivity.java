@@ -50,6 +50,9 @@ public class SetupActivity extends Activity {
     static final String NOVA = "org.oceanlive.nova";
     /** SHA-256 of Ocean Live's release certificate (public Nova builds). */
     static final String CERT = "b291a3d8389cf9b05338a49ce4774bf80caf3141aa91cea52ec63038569c2cdd";
+    /** The car-data bridge, carried on the key as an asset (bridge.apk). Installed first; Driftwood grants through it. */
+    static final String BRIDGE = "org.oceanlive.injector";
+    static final String BRIDGE_SERVICE = "org.oceanlive.injector.BridgeService";
 
     static volatile SetupActivity shown;
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -257,6 +260,10 @@ public class SetupActivity extends Activity {
         try { getPackageManager().getPackageInfo(NOVA, 0); return true; } catch (PackageManager.NameNotFoundException e) { return false; }
     }
 
+    private boolean bridgeInstalled() {
+        try { getPackageManager().getPackageInfo(BRIDGE, 0); return true; } catch (PackageManager.NameNotFoundException e) { return false; }
+    }
+
     void refresh() {
         progress.setVisibility(View.GONE);
         boolean installed = novaInstalled();
@@ -271,12 +278,63 @@ public class SetupActivity extends Activity {
                 Intent i = getPackageManager().getLaunchIntentForPackage(NOVA);
                 if (i != null) startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             });
+        } else if (!bridgeInstalled()) {
+            // the bridge first (it reads the car and lets Driftwood set itself up reliably): it rides on the key, so no download
+            status.setText("First, the car data bridge. It lets Driftwood read the car and set itself up. Keep the car in Park.\n" +
+                "Tap Install the bridge, then Install on Android's screen, then come back here.");
+            button.setText("Install the bridge");
+            button.setOnClickListener(v -> installBridge());
         } else {
-            status.setText("Downloads the newest Driftwood from Ocean Live and opens Android's install screen.\nThe car needs to be online (Wi-Fi or its own connection).");
+            status.setText("The car data bridge is installed. Now Driftwood: it downloads from Ocean Live. Keep the car in Park and online.");
             button.setText("Install Driftwood");
             button.setOnClickListener(v -> start());
         }
         button.setEnabled(true);
+    }
+
+    /** Installs the bridge carried on the key (no download). It is trusted because it is bundled in this signed Setup app. */
+    private void installBridge() {
+        if (busy) return;
+        busy = true;
+        button.setEnabled(false);
+        new Thread(() -> {
+            File f = new File(getCacheDir(), "bridge.apk");
+            try {
+                say("Unpacking the car data bridge…");
+                try (InputStream in = getAssets().open("bridge.apk"); OutputStream out = new FileOutputStream(f)) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                PackageInfo pi = getPackageManager().getPackageArchiveInfo(f.getPath(), 0);
+                if (pi == null || !BRIDGE.equals(pi.packageName)) { f.delete(); failed("The bundled bridge isn't right. Re-flash the key."); return; }
+                say("Opening Android's install screen…");
+                install(f, BRIDGE);
+            } catch (Exception e) {
+                f.delete();
+                failed("Couldn't unpack the bridge: " + e.getMessage());
+            }
+        }, "bridge-install").start();
+    }
+
+    /** Starts the installed bridge so it stands up its shell on 127.0.0.1:8899. */
+    private void startBridge() {
+        try {
+            Intent i = new Intent().setClassName(BRIDGE, BRIDGE_SERVICE);
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+        } catch (Exception ignored) { }
+    }
+
+    /** Whether the bridge is answering on 127.0.0.1:8899 (a short, local check). */
+    private boolean bridgeUp() {
+        try (java.net.Socket s = new java.net.Socket()) {
+            s.connect(new java.net.InetSocketAddress("127.0.0.1", 8899), 1500);
+            s.setSoTimeout(3000);
+            s.getOutputStream().write("LIST V\n".getBytes("UTF-8"));
+            s.getOutputStream().flush();
+            String line = new java.io.BufferedReader(new java.io.InputStreamReader(s.getInputStream())).readLine();
+            return line != null && line.startsWith("OK");
+        } catch (Exception e) { return false; }
     }
 
     static void say(String s) { said = s; onScreen(a -> a.status.setText(s)); }
@@ -304,6 +362,14 @@ public class SetupActivity extends Activity {
     private void run() {
         File f = new File(getCacheDir(), "nova.apk");
         try {
+            // bring the bridge up first (in Park), so Driftwood can set itself up through it the moment it opens.
+            // Best effort: Driftwood also starts the bridge and grants on its own first run, so we don't block on it.
+            if (bridgeInstalled()) {
+                say("Starting the car data bridge…");
+                startBridge();
+                long until = System.currentTimeMillis() + 20_000;
+                while (!bridgeUp() && System.currentTimeMillis() < until) { try { Thread.sleep(1000); } catch (InterruptedException ignored) { } }
+            }
             String why;
             try {
                 why = fromUpdates(f);
@@ -314,7 +380,7 @@ public class SetupActivity extends Activity {
             if (why != null) { f.delete(); failed(why); return; }
 
             say("Opening Android's install screen…");
-            install(f);
+            install(f, NOVA);
             hideBar();
         } catch (Exception e) {
             f.delete();
@@ -410,10 +476,10 @@ public class SetupActivity extends Activity {
         return null;
     }
 
-    private void install(File f) throws Exception {
+    private void install(File f, String pkg) throws Exception {
         PackageInstaller pi = getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        p.setAppPackageName(NOVA);
+        p.setAppPackageName(pkg);
         p.setSize(f.length());
         // an earlier attempt's session left waiting holds a full copy of Nova: end it first, also one from before Setup
         // was closed (its "aborted" answer is then ignored: it isn't [session] any more)

@@ -6,3 +6,4 @@ keystore.properties
 .idea/
 .kotlin/
 *.jks
+setup/src/main/assets/bridge.apk

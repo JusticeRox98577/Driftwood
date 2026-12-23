@@ -12,6 +12,11 @@ OUT="$PWD/out"; mkdir -p "$OUT"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 
+# The car-data bridge rides on the key as an asset of Driftwood Setup. It is not in the repo (it is the owner's signed
+# injector): give its path in BRIDGE_APK, and it is copied into Setup's assets for this build only.
+BRIDGE_ASSET=../../android/setup/src/main/assets/bridge.apk
+if [ -n "${BRIDGE_APK:-}" ]; then mkdir -p "$(dirname "$BRIDGE_ASSET")"; cp "$BRIDGE_APK" "$BRIDGE_ASSET"; fi
+[ -f "$BRIDGE_ASSET" ] || { echo "No bridge APK: set BRIDGE_APK to the signed org.oceanlive.injector APK" >&2; exit 1; }
 (cd ../../android && ./gradlew -q --no-daemon :setup:assembleRelease)
 APK_IN=../../android/setup/build/outputs/apk/release/setup-release-unsigned.apk
 "$BT/zipalign" -f -p 4 "$APK_IN" "$TMP/aligned.apk"
