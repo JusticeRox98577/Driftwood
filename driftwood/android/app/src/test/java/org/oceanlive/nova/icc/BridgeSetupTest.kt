@@ -1,7 +1,9 @@
 package org.oceanlive.nova.icc
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BridgeSetupTest {
@@ -23,6 +25,15 @@ class BridgeSetupTest {
         assertNull(BridgeSetup.parse("not json"))
         // an entry with no download address is no use
         assertNull(BridgeSetup.parse("""{"update":{"version":1,"url":""}}"""))
+    }
+
+    @Test fun onlyANewerBridgeIsAnUpdate() {
+        fun info(v: Int) = BridgeSetup.Info("/api/updates/file/9", "ab".repeat(32), v, 0)
+        assertFalse(BridgeSetup.isNewer(null, 1))
+        assertFalse(BridgeSetup.isNewer(info(1), 1))    // same version
+        assertFalse(BridgeSetup.isNewer(info(1), 2))    // the car already has a newer one
+        assertTrue(BridgeSetup.isNewer(info(2), 1))     // newer on the server
+        assertTrue(BridgeSetup.isNewer(info(1), 0))     // 0 = not installed
     }
 
     @Test fun theDownloadAddressIsMadeAbsolute() {

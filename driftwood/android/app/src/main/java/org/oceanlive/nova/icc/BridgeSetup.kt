@@ -60,11 +60,40 @@ object BridgeSetup {
      */
     fun download(context: Context, progress: (String) -> Unit): String {
         val info = latest() ?: return NO_DOWNLOAD
+        return installApk(context, info, progress)
+    }
+
+    /** Installs one [Info] (the newer bridge, or the first one): the checksum must be there, then Android's installer. */
+    private fun installApk(context: Context, info: Info, progress: (String) -> Unit): String {
         // the bridge isn't pinned to a signing key here, so its checksum is the only proof the download is the real one
         if (info.sha256.isBlank()) return NO_CHECKSUM
         return AppInstaller.fromUrl(context, fullUrl(info),
             AppInstaller.Target(title = "Car data bridge", id = "bridge", pkg = PKG, sha256 = info.sha256.ifBlank { null }),
             progress)
+    }
+
+    /** The installed bridge's versionCode, or 0 if it isn't installed. */
+    fun installedVersion(context: Context): Long = runCatching {
+        val pi = context.packageManager.getPackageInfo(PKG, 0)
+        if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
+    }.getOrDefault(0L)
+
+    /** Pure: whether the server's [latest] is a newer bridge than the one installed ([installed]). */
+    fun isNewer(latest: Info?, installed: Long): Boolean = latest != null && latest.version > installed
+
+    /**
+     * The bridge's own over-the-air update: if it's installed and the store (the public `app-bridge` channel, which the
+     * owner publishes to from Cloudflare) offers a newer version, downloads it and opens Android's installer (the owner
+     * taps Update), like Driftwood's own updates. Does nothing on a car without the bridge (installing it is the setup
+     * flow, not an update) or when there's nothing newer. Off the main thread.
+     */
+    fun updateIfNewer(context: Context, progress: (String) -> Unit): String? {
+        val app = context.applicationContext
+        if (!installed(app)) return null
+        val info = latest() ?: return null
+        if (!isNewer(info, installedVersion(app))) return null
+        progress("Updating the car data bridge…")
+        return installApk(app, info, progress)
     }
 
     const val NO_DOWNLOAD = "The bridge download isn't ready yet. Please try again later."
