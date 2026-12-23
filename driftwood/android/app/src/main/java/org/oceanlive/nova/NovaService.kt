@@ -62,19 +62,6 @@ class NovaService : Service() {
         CarSource.init(this)   // the saved car data source, also when the service starts Nova before MainActivity
         runCatching { registerReceiver(shutdownReceiver, IntentFilter(Intent.ACTION_SHUTDOWN)) }
         Hub.sink = { events.offer(Event.Cmd(it)) }
-        // The car-data bridge replaces the car's adbd. While the bridge app is installed but not answering yet, nothing
-        // in Driftwood may open the car's adbd: this adbd restarts on any connection change (icc/LocalAdb.kt), which
-        // knocks over the bridge installer's own adb attach (its shell:pidof comes back CLSE) so the bridge never comes
-        // up. Set before anything below (the log reader, grants) can touch adbd; ICC only. Once the bridge answers this
-        // yields nothing and adbd is used as before.
-        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC) {
-            val appCtx = applicationContext
-            org.oceanlive.nova.icc.LocalAdb.yieldToBridge = {
-                org.oceanlive.nova.icc.BridgeSetup.shouldYieldAdbd(
-                    org.oceanlive.nova.icc.BridgeSetup.installed(appCtx),
-                    org.oceanlive.nova.icc.BridgeSetup.bridgeUp())
-            }
-        }
         loop = Thread(::run, "nova-link").apply { start() }
         // Setup tour not finished and Driftwood isn't the home screen: Driftwood to the front once this car start, in
         // Park only (icc/HomeRecovery.kt). Nothing once the tour is done; ICC only (the head unit's own launcher elsewhere).

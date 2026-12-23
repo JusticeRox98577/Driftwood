@@ -36,13 +36,6 @@ class BridgeSetupTest {
         assertTrue(BridgeSetup.isNewer(info(1), 0))     // 0 = not installed
     }
 
-    @Test fun yieldAdbdOnlyWhileTheBridgeIsInstalledButNotUp() {
-        assertTrue(BridgeSetup.shouldYieldAdbd(installed = true, up = false))    // bootstrapping: leave adbd alone
-        assertFalse(BridgeSetup.shouldYieldAdbd(installed = true, up = true))    // up: use adbd as before
-        assertFalse(BridgeSetup.shouldYieldAdbd(installed = false, up = false))  // no bridge app: old behaviour
-        assertFalse(BridgeSetup.shouldYieldAdbd(installed = false, up = true))
-    }
-
     @Test fun theDownloadAddressIsMadeAbsolute() {
         assertEquals("${BridgeSetup.BASE}/api/updates/file/7",
             BridgeSetup.fullUrl(BridgeSetup.Info("/api/updates/file/7", "", 1, 0)))

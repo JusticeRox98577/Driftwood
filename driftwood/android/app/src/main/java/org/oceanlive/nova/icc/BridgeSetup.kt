@@ -82,12 +82,6 @@ object BridgeSetup {
     fun isNewer(latest: Info?, installed: Long): Boolean = latest != null && latest.version > installed
 
     /**
-     * Pure: while the bridge app is [installed] but not yet [up], Driftwood must leave the car's adbd alone (LocalAdb)
-     * so the bridge's own installer can attach to the OTA app without the one-connection adbd restarting under it.
-     */
-    fun shouldYieldAdbd(installed: Boolean, up: Boolean): Boolean = installed && !up
-
-    /**
      * The bridge's own over-the-air update: if it's installed and the store (the public `app-bridge` channel, which the
      * owner publishes to from Cloudflare) offers a newer version, downloads it and opens Android's installer (the owner
      * taps Update), like Driftwood's own updates. Does nothing on a car without the bridge (installing it is the setup

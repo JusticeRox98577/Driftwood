@@ -1,22 +1,256 @@
 package org.oceanlive.nova.icc
 
-import org.junit.After
+import org.junit.AfterClass
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.BeforeClass
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.File
+import java.net.ServerSocket
+import java.net.Socket
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
+/**
+ * LocalAdb against a fake adbd on 127.0.0.1:9250 that, like the ICC's, accepts without a key, says it takes packets of
+ * at most 4096 bytes, runs "shell:" commands and answers the file service ("sync:", what `adb push` uses).
+ */
 class LocalAdbTest {
-    @After fun reset() { LocalAdb.yieldToBridge = { false }; LocalAdb.forgetAbsent() }
+    companion object {
+        private const val MAX = 4096
+        private var server: ServerSocket? = null
+        val connections = AtomicInteger()
+        /** What the fake received through "sync:": the SEND line ("path,mode"), the file's bytes, the largest WRTE. */
+        @Volatile var sendLine: String? = null
+        @Volatile var received: ByteArray? = null
+        @Volatile var largestWrite = 0
+        /** When set, the copy is refused with this text (a FAIL record). */
+        @Volatile var failWith: String? = null
 
-    /**
-     * While Driftwood is yielding the car's adbd to the bridge, it must open no connection — and, crucially, it must not
-     * remember adbd as "absent" from the instant refusal, or it would stay away even after the bridge is up. (With no
-     * real adbd here, a non-yielded check would instead spend ~24 s failing to connect and then mark it absent.)
-     */
-    @Test fun yieldingOpensNothingAndDoesNotMarkAdbdAbsent() {
-        LocalAdb.forgetAbsent()
-        LocalAdb.yieldToBridge = { true }
-        assertFalse(LocalAdb.available())
-        assertFalse(LocalAdb.answersNow())
-        assertFalse("yielding must not poison the no-adbd cache", LocalAdb.knownAbsent())
+        @BeforeClass @JvmStatic fun start() {
+            LocalAdb.resetForTest()
+            val ss = ServerSocket(LocalAdb.PORT)
+            server = ss
+            thread(isDaemon = true) {
+                while (!ss.isClosed) {
+                    val s = runCatching { ss.accept() }.getOrNull() ?: break
+                    connections.incrementAndGet()
+                    thread(isDaemon = true) { runCatching { serve(s) }; runCatching { s.close() } }
+                }
+            }
+        }
+
+        @AfterClass @JvmStatic fun stop() {
+            LocalAdb.resetForTest()
+            runCatching { server?.close() }
+        }
+
+        private fun packet(cmd: Int, a0: Int, a1: Int, data: ByteArray = ByteArray(0)): ByteArray {
+            val b = ByteBuffer.allocate(24 + data.size).order(ByteOrder.LITTLE_ENDIAN)
+            b.putInt(cmd).putInt(a0).putInt(a1).putInt(data.size).putInt(0).putInt(cmd xor -1).put(data)
+            return b.array()
+        }
+
+        private fun le(b: ByteArray, at: Int) = ByteBuffer.wrap(b, at, 4).order(ByteOrder.LITTLE_ENDIAN).int
+
+        private fun serve(s: Socket) {
+            val inp = DataInputStream(s.getInputStream()); val out = s.getOutputStream()
+            fun read(): Pair<IntArray, ByteArray> {
+                val h = ByteArray(24); inp.readFully(h)
+                val b = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN)
+                val f = IntArray(6) { b.int }
+                val d = ByteArray(f[3]); inp.readFully(d); return f to d
+            }
+            var remote = 100
+            // the open sync stream: its ids and the bytes gathered from its WRTEs
+            var syncLocal = 0; var syncRemote = 0
+            val sync = ByteArrayOutputStream()
+            var data = ByteArrayOutputStream()
+            var answered = false
+            while (true) {
+                val (f, d) = runCatching { read() }.getOrNull() ?: return
+                when (f[0]) {
+                    0x4e584e43 -> out.write(packet(0x4e584e43, 0x01000000, MAX, "device::fake\u0000".toByteArray()))
+                    0x4e45504f -> {
+                        val local = f[1]; val r = remote++
+                        val service = String(d).trimEnd('\u0000')
+                        if (service == "sync:") {
+                            syncLocal = local; syncRemote = r; sync.reset(); data = ByteArrayOutputStream(); answered = false
+                            out.write(packet(0x59414b4f, r, local))
+                        } else {
+                            val cmd = service.removePrefix("shell:")
+                            out.write(packet(0x59414b4f, r, local))
+                            if (cmd == "hang") continue                         // a command that never answers
+                            if (cmd == "endless") {                             // one that never stops printing (logcat, top)
+                                runCatching { while (true) { out.write(packet(0x45545257, r, local, "line\n".toByteArray())); Thread.sleep(20) } }
+                                return
+                            }
+                            out.write(packet(0x45545257, r, local, "ran: $cmd\n".toByteArray()))
+                            out.write(packet(0x45534c43, r, local))
+                        }
+                    }
+                    0x45545257 -> if (f[2] == syncRemote) {
+                        if (d.size > largestWrite) largestWrite = d.size
+                        out.write(packet(0x59414b4f, syncRemote, syncLocal))       // ack each WRTE
+                        sync.write(d)
+                        // parse whole records: SEND path,mode / DATA n bytes / DONE time / QUIT
+                        while (true) {
+                            val all = sync.toByteArray()
+                            if (all.size < 8) break
+                            val id = String(all, 0, 4); val n = le(all, 4)
+                            val body = if (id == "SEND" || id == "DATA") n else 0
+                            if (all.size < 8 + body) break
+                            when (id) {
+                                "SEND" -> sendLine = String(all, 8, n)
+                                "DATA" -> data.write(all, 8, n)
+                                "DONE" -> if (!answered) {
+                                    answered = true
+                                    received = data.toByteArray()
+                                    val why = failWith
+                                    val reply = if (why == null) LocalAdb.syncHeader("OKAY", 0) else LocalAdb.syncHeader("FAIL", why.toByteArray())
+                                    out.write(packet(0x45545257, syncRemote, syncLocal, reply))
+                                }
+                                "QUIT" -> out.write(packet(0x45534c43, syncRemote, syncLocal))
+                            }
+                            sync.reset(); sync.write(all, 8 + body, all.size - 8 - body)
+                        }
+                    }
+                    // OKAY (an ack of ours) and CLSE: nothing to do
+                }
+            }
+        }
+    }
+
+    @Test
+    fun runsSeveralCommandsOverOneConnection() {
+        LocalAdb.resetForTest()
+        val before = connections.get()
+        assertEquals("ran: echo ok\n", LocalAdb.exec("echo ok", 5000))
+        assertEquals("ran: pm grant x y\n", LocalAdb.exec("pm grant x y", 5000))
+        assertEquals("ran: id\n", LocalAdb.exec("id", 5000))
+        assertEquals(1, connections.get() - before)                      // one connection for all of them
+    }
+
+    /** A command that times out drops only its own stream: the connection (and adbd's other links) stays. */
+    @Test
+    fun aTimedOutCommandKeepsTheConnection() {
+        LocalAdb.resetForTest()
+        val before = connections.get()
+        assertEquals("ran: echo ok\n", LocalAdb.exec("echo ok", 5000))
+        val e = runCatching { LocalAdb.exec("hang", 300) }.exceptionOrNull()
+        assertTrue(e is LocalAdb.StreamTimeout)
+        assertEquals("ran: id\n", LocalAdb.exec("id", 5000))
+        assertEquals(1, connections.get() - before)                      // never reconnected (adbd not restarted)
+    }
+
+    /** A command that never stops printing ends after its total time, with what it printed, and doesn't block the others. */
+    @Test
+    fun aCommandThatNeverStopsPrintingEnds() {
+        LocalAdb.resetForTest()
+        val at = System.nanoTime()
+        val e = runCatching { LocalAdb.exec("endless", 5000, retry = false, totalMs = 500) }.exceptionOrNull()
+        assertTrue("$e", e is LocalAdb.StreamTimeout)
+        assertTrue((e as LocalAdb.StreamTimeout).partial.startsWith("line\n"))
+        assertEquals("not finished within 500 ms: endless", e.message)       // it did answer all along
+        // what a remote command sends back then: everything it printed, and why it ended
+        assertEquals(e.partial + "(failed: ${e.message})", LocalAdb.failedText(e))
+        assertEquals("(failed: x)", LocalAdb.failedText(java.io.IOException("x")))
+        assertEquals("half a line\n(failed: x)", LocalAdb.failedText(LocalAdb.StreamTimeout("x", "half a line")))
+        assertTrue((System.nanoTime() - at) / 1_000_000 < 4000)
+        LocalAdb.resetForTest()
+        assertEquals("ran: id\n", LocalAdb.exec("id", 5000))
+    }
+
+    /** While [LocalAdb.locked] runs, no other caller's command goes out (InstallSessions' check and force-stop). */
+    @Test
+    fun lockedKeepsOtherCommandsOut() {
+        LocalAdb.resetForTest()
+        val order = java.util.Collections.synchronizedList(ArrayList<String>())
+        var other: Thread? = null
+        LocalAdb.locked {
+            other = thread { LocalAdb.exec("id", 5000); order += "other" }
+            Thread.sleep(300)
+            assertEquals("ran: echo ok\n", LocalAdb.exec("echo ok", 5000))      // its own commands do
+            order += "locked"
+        }
+        other!!.join()
+        assertEquals(listOf("locked", "other"), order.toList())
+    }
+
+    /** The log reader has a connection of its own: a slow command on the shared one never holds it up. */
+    @Test
+    fun theLogReaderDoesntWaitForOtherCommands() {
+        LocalAdb.resetForTest()
+        val slow = thread { runCatching { LocalAdb.exec("hang", 3000, retry = false) } }
+        Thread.sleep(200)
+        val at = System.nanoTime()
+        assertEquals("ran: echo ok\n", LocalAdb.logExec("echo ok", 2000))
+        assertTrue((System.nanoTime() - at) / 1_000_000 < 2000)
+        slow.join()
+    }
+
+    @Test
+    fun copiesAFileWithTheSyncServiceInPacketsAdbdTakes() {
+        failWith = null
+        val f = File.createTempFile("nova", ".apk")
+        try {
+            val bytes = ByteArray(50_000) { (it * 31 + 7).toByte() }
+            f.writeBytes(bytes)
+            var last = 0L
+            LocalAdb.push(f, "/data/local/tmp/x.apk") { last = it }
+            assertEquals("/data/local/tmp/x.apk,33188", sendLine)       // 0100644
+            assertArrayEquals(bytes, received)
+            assertEquals(bytes.size.toLong(), last)
+            assertTrue("largest WRTE $largestWrite", largestWrite <= MAX)
+            // and the same connection still runs commands afterwards
+            assertEquals("ran: id\n", LocalAdb.exec("id", 5000))
+        } finally { f.delete() }
+    }
+
+    @Test
+    fun aRefusedCopySaysWhyAndTheNextCommandStillWorks() {
+        failWith = "Permission denied"
+        val f = File.createTempFile("nova", ".apk")
+        try {
+            f.writeBytes(ByteArray(10_000) { it.toByte() })
+            try {
+                LocalAdb.push(f, "/data/local/tmp/x.apk")
+                fail("the copy should have been refused")
+            } catch (e: IllegalStateException) {
+                assertEquals("Permission denied", e.message)
+            }
+            failWith = null
+            assertEquals("ran: id\n", LocalAdb.exec("id", 5000))          // a new connection after the reset
+        } finally { f.delete(); failWith = null }
+    }
+
+    @Test
+    fun syncRecordsAndAnswers() {
+        assertArrayEquals(byteArrayOf('D'.code.toByte(), 'O'.code.toByte(), 'N'.code.toByte(), 'E'.code.toByte(), 1, 0, 0, 0),
+            LocalAdb.syncHeader("DONE", 1))
+        assertArrayEquals("SEND".toByteArray() + byteArrayOf(3, 0, 0, 0) + "a,1".toByteArray(), LocalAdb.syncHeader("SEND", "a,1".toByteArray()))
+        assertEquals(true, LocalAdb.syncStatus(LocalAdb.syncHeader("OKAY", 0)).first)
+        assertNull(LocalAdb.syncStatus("OKA".toByteArray()).first)
+        val failRec = LocalAdb.syncHeader("FAIL", "No space left on device".toByteArray())
+        assertEquals(false to "No space left on device", LocalAdb.syncStatus(failRec))
+        assertNull(LocalAdb.syncStatus(failRec.copyOf(12)).first)          // the reason isn't all there yet
+        assertEquals(false, LocalAdb.syncStatus("WHAT\u0000\u0000\u0000\u0000".toByteArray()).first)
+    }
+
+    @Test
+    fun garbageHeadersAreRefused() {
+        val okay = 0x59414b4f
+        assertTrue(LocalAdb.headerOk(okay, okay xor -1, 0, 4096))
+        assertFalse(LocalAdb.headerOk(okay, 12345, 0, 4096))
+        assertFalse(LocalAdb.headerOk(okay, okay xor -1, -5, 4096))
+        assertFalse(LocalAdb.headerOk(okay, okay xor -1, 1 shl 30, 256 * 1024))
     }
 }
