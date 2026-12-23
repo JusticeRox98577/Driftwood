@@ -71,8 +71,12 @@ private val STEPS = listOf(
     Step("Setting up", listOf(
         "Driftwood uses the car's own Android tools to give itself the permissions it needs (car data, music, location).",
         "This happens by itself a few seconds after Driftwood first opens. Driftwood may close and reopen once while it does: that's normal, and the tour carries on where it was.",
+        "If a permission won't stick, tap \"Set up\" on the car data bridge: it's one small install that lets Driftwood " +
+            "set these reliably and powers the live car data (temperature, charging and more). You tap Install once, come back, then \"Set up\" again.",
         "Voice commands are off until you switch them on in Settings, Voice; only then does Driftwood use the microphone.",
     ), listOf(
+        Check("Car data bridge", { org.oceanlive.nova.icc.BridgeSetup.bridgeUp() || Setup.permissionsGranted(it) },
+            fix = { c, p -> org.oceanlive.nova.icc.BridgeSetup.setUp(c, p) }, fixLabel = "Set up"),
         Check("Permissions", Setup::permissionsGranted, fix = { c, _ -> org.oceanlive.nova.icc.Grants.grantNow(c) }, fixLabel = "Try again"),
     )),
     Step("Floating Back and Home", listOf(

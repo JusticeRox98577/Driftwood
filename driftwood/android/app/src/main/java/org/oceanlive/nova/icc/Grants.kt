@@ -28,21 +28,19 @@ object Grants {
      */
     fun grantNow(context: Context): String? {
         val app = context.applicationContext
-        if (!LocalAdb.available()) return "The car's ADB didn't answer."
+        val bridge = runCatching { BridgeSetup.ensureStarted(app) }.getOrDefault(false)   // start the bridge if it's installed
+        val adb = LocalAdb.available()
+        if (!bridge && !adb) return "The car's ADB didn't answer."
         val pkg = app.packageName
         val out = StringBuilder()
-        commands(pkg).forEach { c ->
-            // the exit code too: pm grant prints nothing when it works
-            val r = runCatching { LocalAdb.exec("$c 2>&1; echo rc=$?", 20_000).trim() }.getOrElse { "failed: ${it.message}" }
-            out.append(c.substringAfterLast('.').substringAfterLast(' ')).append(": ").append(r.replace('\n', ' ')).append('\n')
-        }
-        val listed = runCatching { LocalAdb.exec("dumpsys package $pkg | grep -i 'read_logs'", 20_000).trim() }
-            .getOrElse { "failed: ${it.message}" }
+        runGrants(app, commands(pkg), out, adb)              // the bridge's system shell first, then the car's adbd
+        val listed = if (adb) runCatching { LocalAdb.exec("dumpsys package $pkg | grep -i 'read_logs'", 20_000).trim() }
+            .getOrElse { "" } else ""
         DriveLog.add("permissions: " + out.toString().replace('\n', ' ') + "| dumpsys: " + listed.replace('\n', ' ').ifEmpty { "nothing" })
         val granted = listed.contains("granted=true") ||
             app.checkSelfPermission("android.permission.READ_LOGS") == PackageManager.PERMISSION_GRANTED
         if (!granted) return "Android didn't grant it. " + out.lineSequence().firstOrNull().orEmpty().take(150) +
-            " | Android lists: " + listed.ifEmpty { "nothing" }.take(150)
+            (if (listed.isNotEmpty()) " | Android lists: " + listed.take(120) else "")
         // the whole list was given now: from here on [ensure] only puts back what the car data needs
         app.getSharedPreferences("grants", Context.MODE_PRIVATE).let { p -> if (!p.contains("tried")) p.edit().putString("tried", "set-up").commit() }
         restart(app)
@@ -67,6 +65,39 @@ object Grants {
         "cmd notification allow_listener $pkg/org.oceanlive.nova.media.MediaListener",
     )
 
+    /** Pure: a plain pm/cmd grant line as a bridge "SH" line. The only builder of an "SH grant" line in the app. */
+    private fun sh(cmd: String) = "SH $cmd"
+
+    /**
+     * Pure: the complete, fixed set of "SH" lines the vehicle-data bridge may run for Driftwood ([pkg] is Driftwood's
+     * own package). Every one is a `pm grant`/`cmd notification` for Driftwood itself, built only from [pkg] and the
+     * hardcoded permission lists above: there is no other input, so the bridge's system shell can never run anything
+     * else from here. [VhalBridge.grant] refuses any line not in this set. Checked in FiskerLauncherTest.
+     */
+    fun bridgeGrantLines(pkg: String): Set<String> =
+        (commands(pkg) + "pm grant $pkg $MIC" + "pm grant $pkg $PHONE").map(::sh).toSet()
+
+    /**
+     * Runs each of [cmds] (plain pm/cmd lines) once: through the bridge's system shell first (it survives the car's
+     * adbd closing and can grant what the plain shell can't), then, for any the bridge didn't run, through the car's
+     * adbd. Appends one line per command to [out]. Off the main thread. [adb]: whether the car's adbd answered.
+     */
+    private fun runGrants(app: Context, cmds: List<String>, out: StringBuilder, adb: Boolean) {
+        val pkg = app.packageName
+        VhalBridge.ownPackage = pkg
+        val allow = bridgeGrantLines(pkg)
+        for (c in cmds) {
+            val line = sh(c)
+            val viaBridge = line in allow && runCatching { VhalBridge.grant(line) }.getOrDefault(false)
+            val how = when {
+                viaBridge -> "bridge ok"
+                !adb -> "no adb"
+                else -> runCatching { LocalAdb.exec("$c 2>&1; echo rc=$?", 20_000).trim() }.getOrElse { "failed: ${it.message}" }
+            }
+            out.append(c.substringAfterLast('.').substringAfterLast(' ')).append(": ").append(how.replace('\n', ' ')).append('\n')
+        }
+    }
+
     /** Back in a second as a fresh process, so a new permission (or freshly compiled code) applies. */
     private fun restart(app: Context) {
         val launch = app.packageManager.getLaunchIntentForPackage(app.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return
@@ -85,7 +116,15 @@ object Grants {
         if (org.oceanlive.nova.nav.GpsStatus.hasPermission(app)) return null
         // only the head unit has a local ADB (elsewhere asking it would just wait 12 s before Android's dialog)
         if (!runCatching { org.oceanlive.nova.Platform.isIcc(app) }.getOrDefault(false)) return NO_ADB
-        // one short try: the driver is waiting on the button, and Android's dialog follows when it doesn't answer
+        val pkg = app.packageName
+        // the bridge's system shell first (it stays open); only if it isn't there do we need the car's adbd
+        if (runCatching { VhalBridge.available() }.getOrDefault(false)) {
+            VhalBridge.ownPackage = pkg
+            for (p in listOf("android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"))
+                runCatching { VhalBridge.grant(sh("pm grant $pkg $p")) }
+            if (org.oceanlive.nova.nav.GpsStatus.hasPermission(app)) { DriveLog.add("location: bridge"); return null }
+        }
+        // one short try on adbd: the driver is waiting on the button, and Android's dialog follows when it doesn't answer
         if (!runCatching { LocalAdb.answersNow() }.getOrDefault(false)) return NO_ADB
         val out = listOf("android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION").joinToString(" ") { p ->
             runCatching { LocalAdb.exec("pm grant ${app.packageName} $p 2>&1", 20_000).trim() }.getOrElse { it.message.orEmpty() }
@@ -114,6 +153,12 @@ object Grants {
     fun grantMic(context: Context): String? {
         val app = context.applicationContext
         if (micGranted(app) && phoneGranted(app)) return null
+        val pkg = app.packageName
+        if (runCatching { VhalBridge.available() }.getOrDefault(false)) {   // the bridge's system shell first
+            VhalBridge.ownPackage = pkg
+            for (p in listOf(PHONE, MIC)) runCatching { VhalBridge.grant(sh("pm grant $pkg $p")) }
+            if (micGranted(app)) { org.oceanlive.nova.voice.VoiceEngine.refresh(app); DriveLog.add("microphone: bridge"); return null }
+        }
         if (!runCatching { LocalAdb.available() }.getOrDefault(false)) return if (micGranted(app)) null else "The car's ADB didn't answer."
         // the call state is best effort: only the microphone's answer is reported
         if (!phoneGranted(app)) runCatching { LocalAdb.exec("pm grant ${app.packageName} $PHONE", 20_000) }
@@ -149,11 +194,12 @@ object Grants {
             @Suppress("DEPRECATION") app.packageManager.getPackageInfo(app.packageName, 0).versionCode }.getOrDefault("?")
         if (prefs.getString("tried", null) == version) return
         thread(name = "grants", isDaemon = true) {
-            if (!LocalAdb.available()) return@thread
+            val bridge = runCatching { BridgeSetup.ensureStarted(app) }.getOrDefault(false)   // cold install: bring the bridge up first
+            val adb = LocalAdb.available()
+            if (!bridge && !adb) return@thread
             val first = !prefs.contains("tried")
             prefs.edit().putString("tried", version).commit()
-            (if (first) commands(app.packageName) else carDataCommands(app.packageName))
-                .forEach { c -> runCatching { LocalAdb.exec(c, 20_000) }.onFailure { Log.i(TAG, "$c: ${it.message}") } }
+            runGrants(app, if (first) commands(app.packageName) else carDataCommands(app.packageName), StringBuilder(), adb)
             // refused: a restart would change nothing
             if (app.checkSelfPermission("android.permission.READ_LOGS") != PackageManager.PERMISSION_GRANTED) {
                 Log.i(TAG, "READ_LOGS still not granted: no restart"); return@thread

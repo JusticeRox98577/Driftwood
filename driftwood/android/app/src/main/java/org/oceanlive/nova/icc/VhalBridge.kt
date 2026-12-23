@@ -1246,6 +1246,40 @@ object VhalBridge {
         FiskerLauncher.outcome(c, reply)
     }
 
+    /** Driftwood's own package, set once from a real context (Grants, NovaService): the only package [grant] may grant. */
+    @Volatile var ownPackage: String? = null
+
+    /**
+     * Runs one grant line through the bridge's system shell (the bridge runs "SH" as the system user, which survives
+     * the car's adbd closing and can grant what the plain shell can't; icc/Grants.kt routes the setup grants here).
+     * [line] must be one of [Grants.bridgeGrantLines] for [ownPackage] (Driftwood's own package, never a caller's
+     * choice), and anything else is refused without being sent, so this is never a general "run any command" door and
+     * can only ever grant Driftwood its own permissions. Off the main thread (refused otherwise), any gear (a `pm grant`
+     * of Driftwood's own permissions is harmless); holds [shLock] (one SH at a time), not the write lock. Returns true
+     * only when the bridge ran it and reported exit 0 with no error line.
+     */
+    fun grant(line: String): Boolean = synchronized(shLock) {
+        if (onMainThread()) { logOnce("main-sh", "grant refused on the main thread"); return false }
+        val pkg = ownPackage ?: run { logOnce("grant-pkg", "grant refused: own package not set"); return false }
+        if (line !in Grants.bridgeGrantLines(pkg)) { logOnce("grant-bad", "refused a line that isn't an allowed grant"); return false }
+        if (!available()) return false
+        val wait = pacer.reserve()
+        if (wait > 0) sleep(wait)
+        val reply = try {
+            transport.exchangeReply(line)
+        } catch (e: NoReplyException) {
+            log("grant ${line.substringAfterLast(' ')} -> no answer in time"); return false
+        } catch (e: Exception) {
+            probe.down(); return false
+        }
+        val lines = reply.map { it.trim() }.filter { it.isNotEmpty() }
+        // the bridge answers "OK exit=<n>"; only exit 0 with no Error/Failure/Exception line is a real grant
+        val first = lines.firstOrNull()
+        val ok = first != null && (first == "OK" || first == "OK exit=0") && lines.none { FiskerLauncher.failed(it) }
+        log("grant ${line.substringAfterLast(' ')} -> ${first ?: "no connection"}")
+        ok
+    }
+
     /** Back to a fresh state, with the real socket and clock (tests). */
     internal fun resetForTest() {
         transport = socketTransport
@@ -1257,6 +1291,7 @@ object VhalBridge {
         flashing = { false }
         driven = { false }                                           // not whatever another test left in CarFeed
         ambientRestore = null
+        ownPackage = null
         log = { }
         probe = newProbe(); pacer = Pacer(MIN_GAP_MS) { now() }
         logged.clear(); pendingRestore.clear()

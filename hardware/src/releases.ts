@@ -46,7 +46,7 @@ import { keepAs, storeUpload } from "./r2file";
 import { bump, json, network, readBytes, sha256 as sha256Text } from "./util";
 
 const eddsa = twistedEdwards({ ...ed25519.CURVE, hash: (m: Uint8Array | string) => blake2b(m, { dkLen: 64 }) });
-export const TARGETS = ["supervisor", "card", "app", "app-icc", "app-icc-public", "android", "nrf-light", "nrf-nova",
+export const TARGETS = ["supervisor", "card", "app", "app-icc", "app-icc-public", "app-bridge", "android", "nrf-light", "nrf-nova",
   "coastplay-icc", "coastplay-box"] as const;
 /** Companion apps Nova installs next to itself (not the Nova app). */
 export const COMPANION_TARGETS = new Set(["coastplay-icc", "coastplay-box"]);
@@ -355,7 +355,7 @@ export async function manifest(env: Env, req: Request, url: URL): Promise<Respon
   return json(novaManifest(r, channel, url.origin), 200, access?.private ? PRIVATE : { "Cache-Control": "public, max-age=300" });
 }
 
-const APP_TARGETS = new Set(["app", "app-icc", "app-icc-public", ...COMPANION_TARGETS]);
+const APP_TARGETS = new Set(["app", "app-icc", "app-icc-public", "app-bridge", ...COMPANION_TARGETS]);
 
 /**
  * Pure: the file's name, so a browser saves "nova-1.0.0-build12.apk" rather than "81". Nova's apps are sent as
@@ -434,7 +434,7 @@ export async function upload(env: Env, req: Request, now: number): Promise<Respo
   if (!env.RELEASES) return json({ error: "The RELEASES bucket isn't set up." }, 500);
   const url = new URL(req.url);
   const target = url.searchParams.get("target") as Target;
-  if (!["supervisor", "card", "app", "app-icc", "app-icc-public", "nrf-light", "nrf-nova", ...COMPANION_TARGETS].includes(target)) {
+  if (!["supervisor", "card", "app", "app-icc", "app-icc-public", "app-bridge", "nrf-light", "nrf-nova", ...COMPANION_TARGETS].includes(target)) {
     return json({ error: "Upload firmware or app files here; Android OTAs go through R2 (register)." }, 400);
   }
   const m = meta((k) => url.searchParams.get(k));

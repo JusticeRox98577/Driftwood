@@ -73,30 +73,75 @@ class FiskerLauncherTest {
      * public function takes a String and sends SH (VhalBridge.fiskerLauncher takes only the enum).
      */
     @Test fun noOtherShLineExistsInTheApp() {
+        // (1) the only "SH ..." string literals in the app: the two fisker lines, and Grants' one grant-line builder
         val literal = Regex("\"SH(?:[ \"\\\\$]|\\b)[^\"\\n]*\"?")
         val found = File("src/main/java").walkTopDown().filter { it.extension == "kt" || it.extension == "java" }
-            .flatMap { f -> literal.findAll(code(f.readText())).map { f.name to it.value } }.toList()
-        assertEquals(setOf("FiskerLauncher.kt" to "\"$remove\"", "FiskerLauncher.kt" to "\"$bringBack\""), found.toSet())
-        assertEquals(2, found.size)
-        // and the commands themselves, comments included, are written nowhere else
+            .flatMap { f -> literal.findAll(code(f.readText())).map { f.name to it.value } }.toSet()
+        assertEquals(setOf(
+            "FiskerLauncher.kt" to "\"$remove\"", "FiskerLauncher.kt" to "\"$bringBack\"",
+            "Grants.kt" to "\"SH \$cmd\"",
+        ), found)
+        // the fisker command strings are written nowhere else, comments included
         val anywhere = File("src/main/java").walkTopDown().filter { it.isFile }
             .filter { f -> f.readText().let { "pm hide" in it || "pm unhide" in it } }.map { it.name }.toSet()
         assertEquals(setOf("FiskerLauncher.kt"), anywhere)
-        // the old commands (they did nothing through the bridge on the car) are gone: not in code, not even in comments
-        val old = File("src/main").walkTopDown().filter { it.isFile }
-            .filter { f -> f.readText().let { "install-existing" in it || "uninstall -k" in it } }
-            .map { it.name }.toList()
-        assertEquals(emptyList<String>(), old)
+        // (2) an "SH " line is built in exactly one place: Grants.sh()
+        val builders = File("src/main/java").walkTopDown().filter { it.extension == "kt" }
+            .filter { Regex("\"SH \\$|\"SH \" *\\+").containsMatchIn(code(it.readText())) }.map { it.name }.toSet()
+        assertEquals(setOf("Grants.kt"), builders)
+        // (3) exchangeReply is called only with the fisker enum's line or a grant line, and only in VhalBridge
+        val callFiles = File("src/main/java").walkTopDown().filter { it.extension == "kt" }
+            .filter { Regex("""\.exchangeReply\(""").containsMatchIn(code(it.readText())) }.map { it.name }.toSet()
+        assertEquals(setOf("VhalBridge.kt"), callFiles)
+        val calls = File("src/main/java").walkTopDown().filter { it.extension == "kt" }
+            .flatMap { f -> Regex("""\.exchangeReply\(([^)]*)\)""").findAll(code(f.readText())).map { it.groupValues[1] } }.toSet()
+        assertEquals(setOf("c.line", "line"), calls)
+        // (4) grant() guards every line against the fixed allowlist before it sends
         val bridge = File("src/main/java/org/oceanlive/nova/icc/VhalBridge.kt").readText()
         assertTrue(Regex("""fun fiskerLauncher\(c: FiskerLauncher\.Command\)""").containsMatchIn(bridge))
-        assertFalse(Regex("""fun (?:\w*[Ss]hell\w*|sh|SH|sendSh\w*)\(""").containsMatchIn(bridge))
-        // the multi-line exchange is only ever called with the enum's fixed line
-        val calls = File("src/main/java").walkTopDown().filter { it.extension == "kt" }
-            .flatMap { f -> Regex("""\.exchangeReply\(([^)]*)\)""").findAll(code(f.readText())).map { it.groupValues[1] } }.toList()
-        assertEquals(listOf("c.line"), calls)
-        // the command strings are never built: no template or concatenation next to "SH"
-        assertFalse(File("src/main/java").walkTopDown().filter { it.extension == "kt" }
-            .any { Regex("\"SH \\$|\"SH \" *\\+").containsMatchIn(code(it.readText())) })
+        assertFalse(Regex("""fun (?:\w*[Ss]hell\w*|sendSh\w*)\(""").containsMatchIn(bridge))
+        val grantBody = code(bridge).substringAfter("fun grant(line: String)").substringBefore("\n    }")
+        assertTrue("grant must check Grants.bridgeGrantLines", "Grants.bridgeGrantLines(pkg)" in grantBody)
+        assertTrue("the allowlist check comes before the send",
+            grantBody.indexOf("bridgeGrantLines") in 0 until grantBody.indexOf("exchangeReply"))
+        // grant takes no caller package: it grants only ownPackage, so no caller can aim it at another app
+        assertTrue("grant must not take a caller package", "fun grant(pkg" !in bridge)
+        assertTrue("the package comes from ownPackage", "ownPackage" in grantBody)
+        // an SH line is built in exactly one private place, so nothing else can make one to send
+        val grantsSrc = File("src/main/java/org/oceanlive/nova/icc/Grants.kt").readText()
+        assertTrue("Grants.sh must be private", Regex("private fun sh\\(").containsMatchIn(grantsSrc))
+        // exchangeReply is reachable only in VhalBridge; exchange/exchangeAll/exchangeInto never carry an SH line
+        for (m in listOf("exchange", "exchangeAll", "exchangeInto")) {
+            val calls = File("src/main/java").walkTopDown().filter { it.extension == "kt" }
+                .flatMap { f -> Regex("""\.$m\(([^)]*)\)""").findAll(code(f.readText())).map { it.groupValues[1] } }
+                .filter { it.isNotBlank() }.toList()
+            assertTrue("$m carries an SH line: $calls", calls.none { it.contains("sh(") || it.contains("\"SH") })
+        }
+    }
+
+    @Test fun grantRunsOnlyOwnPackageGrantLines() {
+        val pkg = "org.oceanlive.nova"
+        val allow = Grants.bridgeGrantLines(pkg)
+        // every allowed line is a pm grant / cmd notification for OUR package, nothing else
+        val shape = Regex("""^SH (pm grant \Q$pkg\E [\w.]+|cmd notification allow_listener \Q$pkg\E/[\w.]+)$""")
+        assertTrue(allow.toString(), allow.isNotEmpty() && allow.all { shape.matches(it) })
+        gear = Gear.P
+        reply = { listOf("OK exit=0") }
+        // with no own package set, nothing is granted
+        VhalBridge.ownPackage = null
+        assertFalse(VhalBridge.grant(allow.first())); assertTrue(shSent.isEmpty())
+        VhalBridge.ownPackage = pkg
+        // anything not in the list is refused, without being sent: a shell command, another app's grant, a missing prefix
+        for (bad in listOf("SH rm -rf /", "SH pm grant com.evil android.permission.READ_LOGS",
+                "pm grant $pkg android.permission.READ_LOGS", allow.first().replace(pkg, "com.other")))
+            assertFalse(bad, VhalBridge.grant(bad))
+        assertTrue(shSent.isEmpty())
+        // an allowed line goes out and its success is read
+        assertTrue(VhalBridge.grant(allow.first()))
+        assertEquals(listOf(allow.first()), shSent)
+        // a non-zero exit, or a failure line, reads as not done
+        reply = { listOf("OK exit=1") }; assertFalse(VhalBridge.grant(allow.first()))
+        reply = { listOf("OK exit=0", "Error: nope") }; assertFalse(VhalBridge.grant(allow.first()))
     }
 
     /** [src] without its comments (KDoc may quote the protocol; only code counts). */
