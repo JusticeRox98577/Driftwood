@@ -215,8 +215,9 @@ Android Auto and CarPlay.
 * **Installing on the center screen:** with a Driftwood Shell USB key. The owner makes one from a small
   RP2040 board with the free guide at oceanlive.org/driftwood-shell. A ready-made key is listed in the
   parts shop (hardware.oceanlive.org/parts), which shows the price and whether it's in stock. In the car,
-  in Park and online: plug the key into the diagnostic USB port in the passenger footwell (the other USB
-  ports won't work; a home-made key needs its USB data cable here too), open it with Files, copy the
+  in Park and online: plug the key into the diagnostic USB port in the passenger footwell (a normal
+  full-size USB-A socket; the other USB ports won't work; a home-made key needs a USB-C to USB-A data
+  cable), open it with Files, copy the
   setup app to the car's Manual folder, install it, tap Install Driftwood, then Open Driftwood. If the car
   asks which home app to use: Driftwood, then Always. After that Driftwood finds its own updates; the
   owner taps Install. The key never changes the car by itself.

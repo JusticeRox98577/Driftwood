@@ -2,7 +2,7 @@
 
 You need: the car in **Park**, the car **online** (Wi-Fi or its own connection), about 5 minutes.
 
-1. Plug Driftwood Shell into the diagnostic USB port in the passenger footwell. The other USB ports won't work.
+1. Plug Driftwood Shell into the diagnostic USB port in the passenger footwell, a normal full-size USB-A socket. The other USB ports won't work.
 2. Files opens by itself on the key (no "open with" window). Give it a few seconds.
 3. The Files app shows **Driftwood Setup.apk**. Press and hold it, open the ⋮ menu, choose **Copy to…**, pick the car's storage, open **Manual** and tap **Copy**. Then open **Manual**, tap **Driftwood Setup.apk**, then **Install**. (Android won't install straight from the key.)
    If Android says it isn't allowed to install apps from this source: tap **Settings**, switch it on, go back,

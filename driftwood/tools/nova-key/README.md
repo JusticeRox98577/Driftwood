@@ -22,7 +22,7 @@ A Waveshare RP2040-Zero that installs Driftwood (the launcher, formerly Nova) on
   package name `org.oceanlive.nova` decide alone; anything else is refused. The Setup screen also shows
   "Or download it on any device: oceanlive.org/latest" for a manual download.
 - Driftwood itself (8 MB) doesn't fit in the key's 2 MB, and this way a key never goes out of date.
-- **Ports:** it has to be the diagnostic USB port in the passenger footwell (owner, 2026-12-23). The other USB ports don't work
+- **Ports:** it has to be the diagnostic USB port in the passenger footwell, a normal full-size USB-A socket (owner, 2026-12-23). The other USB ports don't work
   for the key.
 
 Why it beats a phone: no "charging only" mode, no Android Auto taking the phone over, no lock screen hiding the files.

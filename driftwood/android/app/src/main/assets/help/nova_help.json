@@ -37,7 +37,7 @@
       "• The car in Park.",
       "• The car online: its own connection, home Wi-Fi or a phone hotspot.",
       "• The Driftwood Shell, a small USB key that holds only the Driftwood Setup app. If you don't have one, make your own from an RP2040 board, or see if the parts shop (hardware.oceanlive.org/parts) has a ready-made one in stock.",
-      "• For a home-made key: a USB data cable from the board's USB-C socket that fits the car's diagnostic USB port. Charge-only cables don't work.",
+      "• For a home-made key: a USB-C to USB-A data cable. The car's diagnostic port is a normal full-size USB-A socket. Charge-only cables don't work.",
       "• About 5 minutes."
      ],
      "actions": []
@@ -46,7 +46,7 @@
      "id": "install",
      "title": "Install",
      "lines": [
-      "1. Plug the key (a home-made one with its data cable) into the diagnostic USB port in the passenger footwell. The other USB ports won't work.",
+      "1. Plug the key (a home-made one with its data cable) into the diagnostic USB port in the passenger footwell, a normal full-size USB-A socket. The other USB ports won't work.",
       "2. Files opens by itself on the key (no \"open with\" window). Give it a few seconds.",
       "3. Files shows the setup app, Driftwood Setup.apk. Press and hold it, open the ⋮ menu, choose Copy to…, pick the car's storage, open Manual and tap Copy. Android won't install straight from the key.",
       "4. Open Manual, tap the file, then Install. If Android says it isn't allowed to install apps from this source, tap Settings, switch it on, go back and tap Install.",
