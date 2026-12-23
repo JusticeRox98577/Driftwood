@@ -3,14 +3,14 @@ const API = "https://discord.com/api/v10";
 
 export const FOOTER = "-# AI answer, may be wrong";
 
-/** A real Discord reply: it sits under the person's message and notifies them, and nobody else. */
+/** A reply in the channel, for everyone to see, that starts with an @ of the person who asked and notifies only them. */
 export function replyBody(messageId: string, authorId: string, answer: string) {
   return {
-    content: `${answer}\n${FOOTER}`,
+    content: `<@${authorId}> ${answer}\n${FOOTER}`,
     // If the question was deleted meanwhile, Discord refuses the reply instead of posting it on its own.
     message_reference: { message_id: messageId, fail_if_not_exists: true },
     // Only the person who asked can be notified, whatever the answer contains (@everyone, roles, other people).
-    allowed_mentions: { parse: [], users: [authorId], replied_user: true },
+    allowed_mentions: { parse: [], users: [authorId], replied_user: false },
     // 4 = no link previews, so answers stay short on the screen.
     flags: 4,
   };

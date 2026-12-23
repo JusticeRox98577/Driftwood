@@ -1,8 +1,8 @@
 # Driftwood helper (Discord bot)
 
 Answers questions about Driftwood, the Driftwood Shell, Buoy and Harbor, and the Ocean Live app, in **one channel** of a
-Discord server. It answers by itself when a message reads like a question about them, as a short reply to the person who
-asked, and stays quiet otherwise. Tag it or reply to it to ask directly.
+Discord server. It answers by itself when a message reads like a question about them, as a short reply in the channel
+that starts with an @ of the person who asked, and stays quiet otherwise. It never sends DMs. Tag it or reply to it to ask directly.
 
 It is a small Cloudflare Worker (free plan is enough) that asks Claude. It knows what is in
 [`knowledge/suite.md`](knowledge/suite.md), the Driftwood guide and the Ocean guide in this repository, and is told to

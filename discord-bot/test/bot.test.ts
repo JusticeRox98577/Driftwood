@@ -19,14 +19,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the bot", () => {
-  it("answers as a reply that notifies only the person who asked", async () => {
+  it("answers in the channel, with an @ of the person who asked and nobody else", async () => {
     const { say, b } = bot();
     await say("How do I install Driftwood?", "u7");
     expect(posts).toHaveLength(1);
     expect(posts[0].url).toBe("https://discord.com/api/v10/channels/c/messages");
     expect(posts[0].body.message_reference).toEqual({ message_id: "1", fail_if_not_exists: true });
-    expect(posts[0].body.allowed_mentions).toEqual({ parse: [], users: ["u7"], replied_user: true });
-    expect(posts[0].body.content).toMatch(/^In Park, plug in the key\.\n-# AI answer/);
+    expect(posts[0].body.allowed_mentions).toEqual({ parse: [], users: ["u7"], replied_user: false });
+    expect(posts[0].body.content).toMatch(/^<@u7> In Park, plug in the key\.\n-# AI answer/);
     expect((await b.status()).answersToday).toBe(1);
   });
   it("posts nothing when there is nothing to answer, in another channel, or twice for one message", async () => {
