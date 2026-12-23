@@ -209,27 +209,61 @@ Android Auto and CarPlay.
   climate and your apps, laid out calmly for the road. It is made by the developer of the Ocean Live app.
   It was called Nova until December 2026 (the Driftwood Shell install key was the Nova Pico, the Driftwood
   Harbor box was the SuperNova and the Driftwood Buoy was the Nova Light). The current release is
-  Driftwood 2.0.
+  Driftwood 2.3.1 (December 2026).
 * **Where it runs:** on the car's own center screen, on Android AI boxes and Pulse units, and on the
   Driftwood Harbor box (hardware in development; pre-orders at preorder.oceanlive.org).
 * **Installing on the center screen:** with a Driftwood Shell USB key. The owner makes one from a small
-  RP2040 board with the free guide at oceanlive.org/driftwood-shell (a ready-made key will also be sold in
-  the parts shop; its price isn't set yet). In the car, in Park: plug the key into the diagnostic
-  USB port in the passenger footwell (the other USB ports won't work), open it with Files, copy
-  the setup app to the car's Manual folder, install it, then tap Install Driftwood. Driftwood updates
-  itself after that. The key never changes the car by itself.
+  RP2040 board with the free guide at oceanlive.org/driftwood-shell. A ready-made key is listed in the
+  parts shop (hardware.oceanlive.org/parts), which shows the price and whether it's in stock. In the car,
+  in Park and online: plug the key into the diagnostic USB port in the passenger footwell (the other USB
+  ports won't work; a home-made key needs its USB data cable here too), open it with Files, copy the
+  setup app to the car's Manual folder, install it, tap Install Driftwood, then Open Driftwood. If the car
+  asks which home app to use: Driftwood, then Always. After that Driftwood finds its own updates; the
+  owner taps Install. The key never changes the car by itself.
+* **The key does nothing?** First check that it is in the diagnostic USB port in the passenger footwell
+  and, if it's on a cable, that it's a data cable. Then look for Driftwood Shell in the Files app, or
+  unplug the key, wait 5 seconds and plug it in again. Only if it still does nothing in that port, or
+  shows an "open with" window, does it have old firmware: copy driftwood-shell.uf2 onto it again.
 * **Test builds (0.1.x):** owners with an old test build don't need a key: in Park, Driftwood offers
-  "Move to the regular Driftwood" and moves over by itself. Layout and favourites carry over; phones need
-  pairing again.
-* **While driving:** everything is usable while driving except video, which only plays in Park.
-* **Car data:** Driftwood reads the car from the head unit (the car's own computer), from a Bluetooth OBD
-  adapter, or from both at the same time (recommended). Readings stay on the car.
-* **Climate:** on the stock screen, Driftwood's temperature control only saves the value; the car's own
-  buttons set the temperature until the car has a Driftwood Harbor.
-* **Driver display:** turn-by-turn directions on the driver display are coming soon; they are not
-  available yet.
-* **Does it change the car?** Driftwood reads car data and never sends anything through the OBD adapter.
-  Its climate tiles press the same buttons the driver would, and it never confirms a car notice by itself.
+  "Move to the regular Driftwood", and the owner taps through it in about 2 minutes. Layout and
+  favourites carry over. Trip history and sign-ins don't, and phones need pairing again.
+* **While driving:** Driftwood's five spaces (Home, Drive, Media, Car, Apps) work, and so do CoastPlay and
+  AutoKit. Other apps, such as maps and music, can be opened too, but the car may cover them once it
+  leaves Park. Video, games, photo galleries, web browsers, typing, signing in and installing wait for
+  Park.
+* **Navigation:** Navigate and Route need the internet and the free Ocean Live sign-in. To sign in, in
+  Park: Settings, Copilot, switch on "Use the copilot", type the email, tap "Email me a code", type the
+  code, tap "Sign in". The copilot can be switched off again afterwards; navigation keeps working. The
+  Navigate buttons in Route and Charge, and the voice command "Navigate to the nearest charger", open
+  another maps app on the car. For Driftwood's own directions, pick the place in Drive, Navigate.
+* **Driver display:** turn-by-turn on the display behind the steering wheel is built in and on by default
+  while a Driftwood trip runs (Settings, Driver display). It isn't confirmed in a car yet.
+* **Car data:** Driftwood reads the car from the head unit (the car's own computer; "Car's own data" in
+  Settings), from a Bluetooth OBD adapter, or from both at the same time (recommended with an adapter).
+  Readings stay on the car unless the owner turns on ABRP live data or asks the copilot a question that
+  needs them. If battery % or 12 V shows a dash or the gear says "Unknown": Settings, About, "Show the
+  tour again", step Setting up, and check that Permissions says On.
+* **Vehicle-data bridge (also called the car data bridge):** a small free app that unlocks climate control,
+  the charging card, Road view, automatic heated seats, the steering wheel position, the windows and
+  doors card, the cameras (version 2 of the bridge; not confirmed in a car yet), driver climate profiles,
+  dog mode, most of camping mode, the volume slider in quick settings, the car's own buttons and lights,
+  and removing Fisker's launcher. To install it, in Park and online: Settings, About, "Show the tour
+  again", step Setting up, "Set up" next to Car data bridge, tap Install on Android's screen, come back
+  and tap "Set up" again. If that doesn't work, or it already says On but pages still ask for the bridge,
+  the owner can reserve a spot for a free remote setup at hardware.oceanlive.org/hand-update.
+* **Climate:** with the bridge, Car, Climate and the climate strip set fan, seat heat, airflow, defrost and
+  temperature. While Fisker's launcher is still there, the temperature may jump back, because Fisker's app
+  sends its own value again; then use the car's own buttons. Without the bridge, use the car's own
+  buttons: Driftwood's climate card in Car, Controls has A/C and defrost buttons, but its temperature is
+  only remembered, not sent to the car.
+* **Volume:** Driftwood's volume slider needs the bridge, and the voice commands "Louder" and "Quieter"
+  don't change the car's volume yet. Use the car's own volume control. Voice can't give the outside
+  temperature yet either.
+* **Does it change the car?** Mostly only when the owner taps. By itself Driftwood does what the owner
+  switched on (automatic heated seats, climate AUTO at start). If Fisker's launcher was removed, it also
+  turns on the button lights and ambient lighting, which can be switched off in Settings, Car buttons.
+  Through the OBD adapter it only asks for readings and never changes anything. It never touches brakes,
+  steering while driving, driver assist or airbags, and it never confirms a car notice by itself.
 * **Problems:** report them at oceanlive.org/driftwood/report (it asks for the Driftwood version and what
   happened). The guide is at oceanlive.org/driftwood-guide. Details of individual screens and settings
   may change with updates; when unsure, the assistant points to the guide instead of guessing.

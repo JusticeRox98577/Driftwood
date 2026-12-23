@@ -11,7 +11,8 @@ row or a Questions item), turns the HTML into plain lines, then applies nova-hel
                    changed website makes this script stop instead of shipping a stale fix);
   - "dropLines":   lines to leave out (a line containing the text);
   - "addSections": whole sections for features the website doesn't cover yet, placed after a given section;
-  - "addEntries":  entries added to the end of an existing section;
+  - "addEntries":  entries added to the end of an existing section, or, when the section already has one with that
+                   title, put in its place (so nothing shows twice);
   - "addLines":    lines added to the end of an entry the website has, for what only the car's Help needs to say;
   - "actions":     buttons on entries ("open the Voice settings", "Check for updates now"), with their labels.
 
@@ -270,7 +271,11 @@ def apply_extra(sections, extra):
     for add in extra.get("addEntries", []):
         s = by_id.get(add["section"]) or sys.exit(f"make_help: no section {add['section']!r}")
         for e in add["entries"]:
-            s["entries"].append(entry_from_extra(e))
+            at = next((k for k, x in enumerate(s["entries"]) if x["title"] == e["title"]), None)
+            if at is None:
+                s["entries"].append(entry_from_extra(e))
+            else:
+                s["entries"][at] = entry_from_extra(e)
     for add in extra.get("addLines", []):
         s = by_id.get(add["section"]) or sys.exit(f"make_help: no section {add['section']!r}")
         e = next((e for e in s["entries"] if e["title"] == add["entry"]), None)

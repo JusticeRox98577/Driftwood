@@ -167,8 +167,10 @@ class HistoryProviderTest {
         assertTrue(org.oceanlive.nova.ui.TRIPS_SHARED_TEXT.let { "recorded with their route" in it && "Settings, Trips" in it })
         val row = java.io.File("src/main/java/org/oceanlive/nova/ui/TripsScreen.kt").readText().substringAfter("private fun ShareHistoryRow(")
         assertTrue("new trips are recorded with their route" in row)
-        val guide = java.io.File("../../../site/public/driftwood-guide.html").readText().substringAfter("12V history with CoastPlay/CoastPilot</td>").substringBefore("</tr>")
-        assertEquals(HistoryProvider.SHARE_BY_DEFAULT, guide.startsWith("<td>On"))
+        // this build's own help: the website's guide describes the released version, which may not have the switch yet
+        val help = java.io.File("src/main/assets/help/nova_help.json").readText()
+            .substringAfter("12V history with CoastPlay/CoastPilot: ", "").substringBefore('\n')
+        assertEquals(HistoryProvider.SHARE_BY_DEFAULT, "Default: On" in help)
     }
 
     @Test fun theRangeAskedFor() {

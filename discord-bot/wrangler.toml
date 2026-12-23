@@ -14,7 +14,7 @@ keep_vars = true
 # The guides are bundled as text, so every deploy brings the newest ones.
 [[rules]]
 type = "Text"
-globs = ["**/*.md"]
+globs = ["**/*.md", "**/*.html"]
 fallthrough = false
 
 # One object holds the one connection to Discord.

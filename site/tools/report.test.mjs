@@ -169,7 +169,7 @@ test("a good report is stored under private/, emailed to REPORT_TO and answered 
   assert.match(mail.subject, /oceanfan42/);
   assert.match(mail.subject, new RegExp(body.number));
   assert.match(mail.text, /Car OS: 2\.6\.1/);
-  assert.match(mail.text, /Driftwood: 2\.0 \(public\), build 72/);
+  assert.match(mail.text, /Driftwood: 2\.0, build 72/);
   assert.doesNotMatch(mail.text, /Runs on|Car data/, "the optional setup rows are left out when not given");
   assert.match(mail.text, /> Media tab freezes/);
   assert.deepEqual(mail.attachments.map((a) => [a.filename, a.contentType, a.content.byteLength]), [["photo-1.jpg", "image/jpeg", JPEG.length], ["photo-2.png", "image/png", PNG.length]]);
@@ -254,7 +254,7 @@ test("the release version, the Driftwood Switch install and the optional platfor
   assert.match(text, /Installed with: Moved automatically from a test build \(Driftwood Switch\)/);
   assert.match(text, /Runs on: Centre screen/);
   assert.match(text, /Car data: Both \(recommended\): head unit and OBD adapter/);
-  for (const version of ["2.0", "1.0.0", "0.1.x", "unsure"]) assert.equal(validateFields({ ...GOOD, version }).ok, true, version);
+  for (const version of ["2.3", "2.2", "2.1", "2.0", "1.0.0", "0.1.x", "unsure"]) assert.equal(validateFields({ ...GOOD, version }).ok, true, version);
   const blank = validateFields(GOOD);
   assert.equal(blank.report.platform, "");
   assert.equal(blank.report.source, "");

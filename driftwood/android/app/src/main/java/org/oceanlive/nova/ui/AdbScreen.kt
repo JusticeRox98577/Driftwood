@@ -590,7 +590,7 @@ fun DriveSettings() {
             Column(Modifier.weight(1f)) {
                 Text("Keep Driftwood on screen in Drive", fontSize = NovaType.Body)
                 Text("The car blocks apps that aren't Fisker's once it leaves Park. With this on, Driftwood comes back over that lock " +
-                    "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps still open only in Park.",
+                    "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
             NovaSwitch(checked = on, onCheckedChange = { on = it; org.oceanlive.nova.icc.DriveOverlay.setEnabled(context, it) })

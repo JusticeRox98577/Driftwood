@@ -51,6 +51,9 @@ describe("answers", () => {
     for (const s of ["Driftwood Shell", "Driftwood Buoy", "Driftwood Harbor", "Getting started", "Troubleshooting"]) expect(KNOWLEDGE).toContain(s);
     expect(KNOWLEDGE.length).toBeGreaterThan(50_000);
     expect(KNOWLEDGE).not.toMatch(/\[object Object\]|undefined/);
+    // The website's guide (the released version), as plain text.
+    expect(KNOWLEDGE).toContain("diagnostic USB port in the passenger footwell");
+    expect(KNOWLEDGE).not.toMatch(/<\/?(p|li|td|tr|div|a|b|span|h[1-6])\b[^>]*>|&(amp|nbsp|rarr|quot|#\d+);/);
     expect(question([], "hi")).toContain("(none)");
   });
 });

@@ -463,10 +463,10 @@ ${docHero("Reward", "Pre-registration reward terms", "What you get for pre-regis
 page({
   file: "credits.html",
   title: "Credits · Ocean Live",
-  description: "Credits and licences for the Ocean Live website: the 3D model, three.js, GSAP and the fonts.",
+  description: "Credits and licences for the Ocean Live website and Driftwood: the 3D model, three.js, GSAP, the fonts and BatteryBuddy.",
   canonical: "https://oceanlive.org/credits",
   body: `
-${docHero("Credits", "Credits and licences", "The work this website is built with, and the licences it is used under.")}
+${docHero("Credits", "Credits and licences", "The work this website and Driftwood are built with, and the licences it is used under.")}
 
 <article class="doc">
   <div class="wrap narrow">
@@ -498,8 +498,11 @@ ${docHero("Credits", "Credits and licences", "The work this website is built wit
       <li><strong>Nunito Sans</strong> (text), copyright 2016 The Nunito Sans Project Authors. <a href="/fonts/OFL-nunitosans.txt">Licence</a>.</li>
     </ul>
 
+    <h2 id="batterybuddy">BatteryBuddy</h2>
+    <p><a href="https://github.com/DarrenHD23/BatteryBuddy" rel="noopener">BatteryBuddy</a> by DarrenHD23, MIT License: Driftwood's battery dashboard, changed to fit Driftwood. Copyright 2026 DarrenHD23.</p>
+
     <h2 id="app">Ocean Live</h2>
-    <p>The Ocean Live apps, Driftwood and this website are open source under the MIT <a href="https://github.com/JusticeRox98577/Driftwood/blob/main/LICENSE" rel="noopener">LICENSE</a>, except the third-party works listed above, which stay under their own licences: the 3D model and everything drawn from it (models/ocean.glb and the blueprint drawing) under CC BY 4.0, three.js under MIT, GSAP under its Standard License, and the fonts under the SIL Open Font License. The email banner (<a href="/email/header.png">header.png</a>), the Driftwood beach scene, is Ocean Live's own drawing. Ocean Live is an independent, owner-made app, not affiliated with or endorsed by Fisker Inc.</p>
+    <p>The Ocean Live apps, Driftwood and this website are open source under the MIT <a href="https://github.com/JusticeRox98577/Driftwood/blob/main/LICENSE" rel="noopener">LICENSE</a>, except the third-party works listed above, which stay under their own licences: the 3D model and everything drawn from it (models/ocean.glb and the blueprint drawing) under CC BY 4.0, three.js under MIT, GSAP under its Standard License, the fonts under the SIL Open Font License, and BatteryBuddy under its own MIT License. The email banner (<a href="/email/header.png">header.png</a>), the Driftwood beach scene, is Ocean Live's own drawing. Ocean Live is an independent, owner-made app, not affiliated with or endorsed by Fisker Inc.</p>
     </div>
   </div>
 </article>`,

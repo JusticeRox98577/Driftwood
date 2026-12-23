@@ -1,14 +1,20 @@
 {
- "_about": "Driftwood's in-car Help = the website's Driftwood guide (driftwood-guide.html) + this file (tools/help/make_help.py). Fold these into the website guide when it is next updated, then delete them here.",
+ "_about": "Driftwood's in-car Help = the website's Driftwood guide (driftwood-guide.html) + this file (tools/help/make_help.py). Fold these into the website guide when it is next updated, then delete them here. The website describes the released version; what only the next build has (CoastPlay's switches, Trips sharing) goes here until that version is out. Camping mode stands in both: HelpContentTest checks it here, and the entry here takes the website's place.",
 
  "replace": [
   {"find": "on it again (how).", "with": "on it again (see oceanlive.org/driftwood-shell)."},
   {"find": "Something wrong? Use the Driftwood report form.", "with": "Something wrong? Use the Driftwood report form at oceanlive.org/driftwood/report."},
   {"find": "apps you opened, gear and speed: details)", "with": "apps you opened, gear and speed)"},
   {"find": "email me the ID at justice@oceanlive.org. Or tell us about a problem or idea with the Driftwood report form: reports go", "with": "send the ID with the report form at oceanlive.org/driftwood/report. Use the same form for any problem or idea: reports go"},
-  {"find": "RP2040 board, or email me (justice@oceanlive.org).", "with": "RP2040 board, or ask for one with the report form at oceanlive.org/driftwood/report."},
+  {"find": "Install and update CoastPlay (on) installs and updates it in Park. Install CoastPlay now does it straight away, also in Park.", "with": "Install CoastPlay (on) installs CoastPlay's stable release when it isn't there. Install CoastPlay now does it straight away."},
+  {"find": "CoastPlay beta (off) takes beta builds as soon as they're out.", "with": "By itself, Driftwood offers each CoastPlay version once, in Park with Driftwood in front. Install CoastPlay now opens Android's install screen at once, in any gear."},
+  {"find": "Installs wait until CoastPlay is closed and no CarPlay or Android Auto session is running.", "with": "CoastPlay gets its own updates, on the stable or beta track chosen in CoastPlay, and offers them when you open it. Driftwood asks it to check whenever Driftwood checks for updates; Update CoastPlay now downloads and installs the update straight away and shows its progress."},
   {"find": "isn't turned on for your account, email me (justice@oceanlive.org).", "with": "isn't turned on for your account, ask with the report form at oceanlive.org/driftwood/report."},
   {"find": "(email me (justice@oceanlive.org) for it; see Privacy)", "with": "(ask for it with the report form at oceanlive.org/driftwood/report; see Privacy)"}
+ ],
+
+ "dropLines": [
+  "With two or more drivers, Driftwood asks Who's driving? when it starts"
  ],
 
  "addSections": [
@@ -60,8 +66,8 @@
      "actions": ["settings:Profiles"]},
     {"title": "Who's driving?", "lines": [
      "With more than one driver, Driftwood asks \"Who's driving?\" when it starts or the car wakes (never while the car is driving). Tap your name.",
-     "If nobody answers, Driftwood carries on as the last driver after a few seconds (\"Continue as …\").",
-     "The driver button in the top bar switches driver at any time. \"Don't ask at start\" stops the question."],
+     "If nobody answers, Driftwood carries on as the last driver after 15 seconds (\"Continue as …\").",
+     "The driver button in the top bar switches driver at any time. \"Don't ask at start\" in Settings → Profiles stops the question."],
      "actions": ["do:whos_driving", "settings:Profiles"]},
     {"title": "Adding drivers and linking an account", "lines": [
      "In Park, open Settings → Profiles: Add a driver, Rename, or Manage drivers.",
@@ -73,9 +79,9 @@
 
  "addLines": [
   {"section": "spaces", "entry": "Quick settings", "lines": [
-    "Drag it back up, tap outside it, or press Back to close it. Look for the small pill at the top middle. Hold Wi-Fi or Bluetooth for more.",
+    "Drag it back up, tap outside it, or press Back to close it. Look for the small pill at the top middle.",
     "On the car, Climate bar swaps the climate display between Driftwood's bar and Fisker's own climate strip; hold it for both choices. Fisker's is there only while Fisker's launcher isn't hidden; otherwise Driftwood's stays.",
-    "Over other apps (maps, music) only the middle of the top edge works, and a tap that starts right there reaches the app a moment late. In CoastPlay and AutoKit, CarPlay and Android Auto keep every touch."],
+    "Over other apps, a tap that starts right at the middle of the top edge reaches the app a moment late."],
    "actions": ["settings:Quick settings"]},
   {"section": "car", "entry": "Road (beta)", "lines": [
     "The way the car encodes these values hasn't been confirmed yet, so positions may be off in this beta. Long-press the title for the raw values and to record three minutes of them (saved on the head unit only)."],
@@ -93,15 +99,17 @@
     "• It needs a valid outside temperature in the first two minutes; otherwise it does nothing."],
    "actions": ["settings:Automatic heated seats"]},
   {"section": "settings", "entry": "Charging", "lines": [
-    "On the head unit, in Park: choose the AC charge rate (8, 16 or 32 A), and change the charge limit with − and + (5 % steps, 50 to 100 %, one step from what the car reports).",
-    "The charge rate is sent once. The car's own rate can't be read, so Driftwood can't check it: it says the rate is set but \"not confirmed on this car yet\".",
+    "The charge rate is for AC charging and is sent once. The car's own rate can't be read, so Driftwood can't check it: it says the rate is set but \"not confirmed on this car yet\".",
     "After a charge limit change Driftwood checks that the car followed it, and puts the old value back if it didn't (\"not confirmed on this car yet\"). \"not read\" means the car's value can't be read, so the buttons stay off.",
-    "Stop charging / Start charging (head unit, Park only): Stop shows while the car charges (also as a quick settings tile), Start while it's plugged in and not charging and asks first. Driftwood presses the car's own button once, watches the charging power for up to 15 s and says whether the car followed; it never presses again by itself. Both have worked in one Ocean, on a DC fast charger."],
+    "Stop shows while the car charges, Start while it's plugged in and not charging. After a press Driftwood watches the charging power for up to 15 s and says whether the car followed; it never presses again by itself."],
    "actions": ["settings:Charging"]},
   {"section": "settings", "entry": "Tires", "lines": [
     "Reset tire pressures starts the car's tire pressure calibration. Set all four tires to the pressure on the door sticker first; the car relearns while you drive.",
     "Driftwood sends the reset once and says whether the car confirmed it."],
-   "actions": ["settings:Tires"]}
+   "actions": ["settings:Tires"]},
+  {"section": "settings", "entry": "Trips", "lines": [
+    "Share trips, routes, charges and 12V history with CoastPlay/CoastPilot: CoastPlay reads them in the car, and CoastPilot shows them on phones allowed there. While this is on, new trips are recorded with their route. Turning it off deletes the saved routes at once; Clear history deletes them too. Without CoastPlay nothing is shared and the saved routes are deleted; if you turned it off, it stays off when CoastPlay is installed again. Default: On when CoastPlay is installed."],
+   "actions": ["settings:Trips"]}
  ],
 
  "addEntries": [
@@ -173,13 +181,9 @@
     "actions": ["do:check_updates"]}
   ]},
   {"section": "spaces", "entries": [
-   {"title": "Your shortcuts", "lines": [
-    "Your shortcuts are on the dock's own strip: at its foot, or at the end of the bar when the screen is upright. It has two pages: Climate (Fisker's climate screen, AUTO and Defrost) and Shortcuts.",
-    "• Choose up to 4, such as FiPilot's speed warning page, Fisker's surround view or 3D view, directions on the driver display, day or night, Do not disturb, Fisker's screen, Settings or a favourite app: in Settings → Dock shortcuts, or long press the strip in Park.",
+   {"title": "What the shortcuts do", "lines": [
     "• AUTO and the FiPilot page work in Park only; while driving they say \"Park only\" and do nothing. Driftwood only opens FiPilot's page: you turn the speed warning off yourself.",
-    "• Surround view and 3D view open Fisker's own camera views, at parking speeds: in Park, Driftwood brings up Fisker's home screen and presses that button beside the car picture for you, once. While driving they say \"Park only\" and do nothing.",
-    "• AUTO needs teaching once: Settings → Driftwood while driving → Set climate to Auto at start.",
-    "• Settings → Dock shortcuts → Climate strip on the dock too turns the dock's strip off or on."],
+    "• Surround view and 3D view open Fisker's own camera views, at parking speeds: in Park, Driftwood brings up Fisker's home screen and presses that button beside the car picture for you, once. While driving they say \"Park only\" and do nothing."],
     "actions": ["settings:Dock shortcuts", "settings:Driftwood while driving"]}
   ]},
   {"section": "coastplay", "entries": [
@@ -188,15 +192,6 @@
     "An Android phone stays in File transfer, so the car's Files app can open it. Start Android Auto in CoastPlay to switch the phone over to it."]}
   ]},
   {"section": "faq", "entries": [
-   {"title": "Can I remove Fisker's launcher?", "lines": [
-    "Yes, on the car's screen, in Settings, Fisker's launcher. Remove hides Fisker's own home app for this profile, so only Driftwood is left; Bring back shows it again.",
-    "• You lose what lives in Fisker's app: TomTom navigation and maps, Alexa, and Fisker's phone, contacts and settings screens.",
-    "• It's reversible: nothing on the screen's system partition changes and the app's data stays. Bring back (or a factory reset) restores it, and a Fisker system update may too.",
-    "• Needs Park, Driftwood as the home screen, and the vehicle data bridge with SH. Restart the screen afterwards to finish."],
-    "actions": ["settings:Fisker's launcher"]},
-   {"title": "Can Driftwood turn the heated seats on by itself?", "lines": [
-    "Yes, on the car's screen: Settings → Automatic heated seats. It's off until you switch it on, runs once per car start when it's cold outside, steps the heat down over 30 minutes, and stops for any seat you change yourself."],
-    "actions": ["settings:Automatic heated seats"]},
    {"title": "Can Driftwood close apps I leave in the background?", "lines": [
     "Yes, on the car's screen: Settings → Close apps in the background (off until you switch it on). An app you leave is closed once it has stayed in the background for 10 s, 30 s or 2 min; come back sooner and it stays open.",
     "• Never closed: Driftwood, Fisker's OTA updater (it hosts the bridge), the home screen, the keyboard, accessibility apps, the car's own and system apps, apps set to start with the car, and the apps you add as exceptions.",
@@ -252,12 +247,19 @@
   {"section": "trouble", "entry": "Open Charge Map key", "add": ["settings:Chargers"]},
   {"section": "trouble", "entry": "disappears when driving", "add": ["do:drive_check"]},
   {"section": "trouble", "entry": "Still stuck", "add": ["do:drive_check"]},
-  {"section": "trouble", "entry": "Allow Driftwood to see", "add": ["tab:MEDIA"]},
+  {"section": "trouble", "entry": "Allow notification access", "add": ["tab:MEDIA"]},
+  {"section": "trouble", "entry": "The gear says", "add": ["do:tour"]},
+  {"section": "trouble", "entry": "shows a dash", "add": ["do:tour"]},
+  {"section": "bridge", "entry": "How to install", "add": ["do:tour"]},
   {"section": "faq", "entry": "own navigation", "add": ["tab:NAVIGATE"]},
   {"section": "faq", "entry": "listen all the time", "add": ["settings:Voice"]}
  ],
 
  "labels": {
+  "settings:Driver display": "Driver display settings",
+  "settings:Car buttons": "Car buttons settings",
+  "settings:Media": "Media settings",
+  "settings:Fault code descriptions": "Fault code descriptions",
   "settings:Charging": "Charging settings",
   "settings:Tires": "Tire settings",
   "settings:Quick settings": "Quick settings",

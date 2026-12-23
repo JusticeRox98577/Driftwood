@@ -3,12 +3,12 @@ import { fileURLToPath } from "node:url";
 
 export default defineConfig({
   plugins: [
-    // Wrangler bundles .md files as text (rules in wrangler.toml); do the same for the tests.
+    // Wrangler bundles .md and .html files as text (rules in wrangler.toml); do the same for the tests.
     {
       name: "markdown-as-text",
       enforce: "pre" as const,
       transform(code: string, id: string) {
-        if (id.endsWith(".md")) return { code: `export default ${JSON.stringify(code)};`, map: null };
+        if (/\.(md|html)$/.test(id)) return { code: `export default ${JSON.stringify(code)};`, map: null };
       },
     },
   ],
