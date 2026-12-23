@@ -45,7 +45,7 @@
      "id": "install",
      "title": "Install",
      "lines": [
-      "1. Plug the key into any USB port in the car.",
+      "1. Plug the key into the diagnostic USB port in the passenger footwell. The other USB ports won't work.",
       "2. Files opens by itself on the key (no \"open with\" window). Give it a few seconds.",
       "3. Files shows the setup app, Driftwood Setup.apk. Press and hold it, open the ⋮ menu, choose Copy to…, pick the car's storage, open Manual and tap Copy. Android won't install straight from the key.",
       "4. Open Manual, tap the file, then Install. If Android says it isn't allowed to install apps from this source, tap Settings, switch it on, go back and tap Install.",

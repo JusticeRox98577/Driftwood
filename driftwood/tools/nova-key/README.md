@@ -22,7 +22,8 @@ A Waveshare RP2040-Zero that installs Driftwood (the launcher, formerly Nova) on
   package name `org.oceanlive.nova` decide alone; anything else is refused. The Setup screen also shows
   "Or download it on any device: oceanlive.org/latest" for a manual download.
 - Driftwood itself (8 MB) doesn't fit in the key's 2 MB, and this way a key never goes out of date.
-- **Ports:** any outside USB port works. On the Ocean every port is a host port; there is no "right" one.
+- **Ports:** it has to be the diagnostic USB port in the passenger footwell (owner, 2026-12-23). The other USB ports don't work
+  for the key.
 
 Why it beats a phone: no "charging only" mode, no Android Auto taking the phone over, no lock screen hiding the files.
 
@@ -101,7 +102,7 @@ private test, never for a key we ship.
 
 - **Nothing opens when the key is plugged in:** open the Files app by hand and look for **Driftwood Shell** under the
   drives. If it's listed but won't open (no USB permission was granted because the MTP app didn't start), or it
-  isn't there, unplug, wait 5 seconds and plug it in again; any outside USB port works.
+  isn't there, unplug, wait 5 seconds and plug it in again, in the diagnostic port.
 - **An "open with" window, or nothing at all, on a key made before:** it still has the old 6/1/1 firmware: re-flash
   it with `driftwood-shell.uf2` (above).
 

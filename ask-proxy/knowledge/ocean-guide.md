@@ -214,7 +214,8 @@ Android Auto and CarPlay.
   Driftwood Harbor box (hardware in development; pre-orders at preorder.oceanlive.org).
 * **Installing on the center screen:** with a Driftwood Shell USB key. The owner makes one from a small
   RP2040 board with the free guide at oceanlive.org/driftwood-shell (a ready-made key will also be sold in
-  the parts shop; its price isn't set yet). In the car, in Park: plug the key in, open it with Files, copy
+  the parts shop; its price isn't set yet). In the car, in Park: plug the key into the diagnostic
+  USB port in the passenger footwell (the other USB ports won't work), open it with Files, copy
   the setup app to the car's Manual folder, install it, then tap Install Driftwood. Driftwood updates
   itself after that. The key never changes the car by itself.
 * **Test builds (0.1.x):** owners with an old test build don't need a key: in Park, Driftwood offers
