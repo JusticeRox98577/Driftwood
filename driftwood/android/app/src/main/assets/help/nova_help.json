@@ -1371,7 +1371,8 @@
      "id": "trips",
      "title": "Trips",
      "lines": [
-      "Price per kWh, Clear history: Costs for charging sessions. Clear asks you to tap twice."
+      "Price per kWh, Clear history: Costs for charging sessions. Clear asks you to tap twice.",
+      "Share trips, routes, charges and 12V history with CoastPlay/CoastPilot: CoastPlay reads them in the car, and CoastPilot shows them on phones allowed there. While this is on, new trips are recorded with their route. Turning it off deletes the saved routes at once; Clear history deletes them too. Without CoastPlay nothing is shared and the saved routes are deleted; if you turned it off, it stays off when CoastPlay is installed again. Default: On when CoastPlay is installed."
      ],
      "actions": [
       {

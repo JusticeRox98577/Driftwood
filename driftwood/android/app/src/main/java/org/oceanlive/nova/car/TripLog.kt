@@ -578,7 +578,17 @@ object TripLog {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     @Volatile private var started = false
+    /** [trips] and [charges] hold what the file had (before that they are empty). */
+    @Volatile var loaded = false
+        private set
     private lateinit var app: Context
+
+    /**
+     * The finished trips and sessions, newest first, for a reader outside the screens (icc/HistoryProvider.kt); not on
+     * the main thread. From memory once the recorder has them, else from the file (which is only ever replaced whole).
+     */
+    fun history(context: Context): TripStore.Data =
+        if (loaded) TripStore.Data(_trips.value, _charges.value) else TripStore.load(File(context.applicationContext.filesDir, FILE))
 
     fun start(context: Context) {
         if (started) return
@@ -594,6 +604,7 @@ object TripLog {
             val prefs = Prefs(app)
             fun capacity() = try { Battery.of(prefs.obdBattery).usableKwh } catch (e: Exception) { Battery.BIG.usableKwh }
             _trips.value = data.trips; _charges.value = data.charges
+            loaded = true
             var dirty = false
             val det = TripDetector(capacity()).apply {
                 pricePerKwh = _price.value
@@ -637,6 +648,7 @@ object TripLog {
     /** Forgets every finished trip and charging session (Settings, Trips); the one being recorded now carries on. */
     fun clearHistory(context: Context) {
         _trips.value = emptyList(); _charges.value = emptyList()
+        TripRoutes.clearFinished(context)
         if (started) { clearAsked = true; return }   // the recorder's own loop writes the file (no race with a new trip)
         val f = File(context.applicationContext.filesDir, FILE)
         scope.launch(Dispatchers.IO) { runCatching { f.delete() } }

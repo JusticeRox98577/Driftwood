@@ -42,8 +42,8 @@ data class V12UiState(
  * Battery12VCard, and show [alert] as a toast or card, then call [acknowledgeAlert].
  */
 object Battery12VGuard {
-    private const val PREFS = "battery12v"
-    private const val K_POINTS = "points"
+    const val PREFS = "battery12v"
+    const val K_POINTS = "points"
     private const val K_CHARGING_AT = "chargingAt"
     private const val K_ALERT_HEALTH = "alertHealth"
     private const val K_ALERT_AT = "alertAt"
@@ -57,6 +57,11 @@ object Battery12VGuard {
     private val _alert = MutableStateFlow<V12Alert?>(null)
     /** A heads-up to show once (toast or card); null when there's none. Call [acknowledgeAlert] once shown. */
     val alert: StateFlow<V12Alert?> = _alert.asStateFlow()
+
+    /** The points as saved, oldest first, for a reader outside the card (icc/HistoryProvider.kt); empty when there are none. */
+    fun saved(context: Context): List<V12Point> = runCatching {
+        V12Store.prune(V12Store.decode(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(K_POINTS, null)), System.currentTimeMillis())
+    }.getOrDefault(emptyList())
 
     @Volatile private var job: Job? = null
     private lateinit var prefs: SharedPreferences

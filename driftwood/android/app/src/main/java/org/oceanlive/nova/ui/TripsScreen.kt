@@ -251,10 +251,26 @@ fun TripsSettingsPanel() {
     LaunchedEffect(sure) { if (sure) { kotlinx.coroutines.delay(4000); sure = false } }
     Text("Driftwood records trips and charging sessions by itself (Battery, History).", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
     PriceRow(price)
+    if (remember { org.oceanlive.nova.icc.HistoryProvider.coastPlayHere(context.packageManager) == true }) ShareHistoryRow()
     if (trips.isNotEmpty() || charges.isNotEmpty()) Row(Modifier.padding(top = 12.dp)) {
         Toggle(if (sure) "Tap again to delete all" else "Clear history", sure, danger = true) {
             if (sure) { TripLog.clearHistory(context); sure = false } else sure = true
         }
+    }
+}
+
+/** "Share trips, routes, charges and 12V history with CoastPlay/CoastPilot" (icc/HistoryProvider.kt), on while CoastPlay is installed until the owner turns it off. */
+@Composable
+private fun ShareHistoryRow() {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(org.oceanlive.nova.icc.HistoryProvider.shared(context)) }
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Share trips, routes, charges and 12V history with CoastPlay/CoastPilot", fontFamily = Body, fontSize = NovaType.Body)
+            Text("CoastPlay reads them in the car, and CoastPilot shows them on phones allowed there. " +
+                "While this is on, new trips are recorded with their route. Turning it off deletes the saved routes at once.", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
+        }
+        NovaSwitch(checked = on, onCheckedChange = { org.oceanlive.nova.icc.HistoryProvider.setShared(context, it); on = org.oceanlive.nova.icc.HistoryProvider.shared(context) })
     }
 }
 
