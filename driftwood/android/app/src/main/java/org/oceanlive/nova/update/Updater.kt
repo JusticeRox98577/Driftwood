@@ -464,18 +464,18 @@ class Updater(private val context: Context, private val role: String = "box", pr
 
     /**
      * Settings, "Install CoastPlay now" / "Update CoastPlay now": turns CoastPlay on and checks now; with no CoastPlay
-     * installed it downloads and installs the stable build at once (skipping the retry wait), with one installed it asks
-     * CoastPlay to check for its own update.
+     * installed it downloads and installs the stable build at once (skipping the retry wait), with one installed
+     * CoastPlay updates itself and its card shows how far it is (CoastPlayUpdateNow).
      */
     fun installCoastPlayNow() {
         org.oceanlive.nova.icc.CoastPlayInstall.setEnabled(context, true)
+        org.oceanlive.nova.icc.CoastPlaySwap.installed(context.packageManager)?.let { pkg ->
+            org.oceanlive.nova.icc.CoastPlayUpdateNow.start(context, pkg, ::status)
+            return
+        }
         coastNow = true
         coastNotBefore = 0
         nextCheckAt = 0
-        if (org.oceanlive.nova.icc.CoastPlaySwap.installed(context.packageManager) != null) {
-            status("Asking CoastPlay to check for its update…")
-            return
-        }
         status("Downloading CoastPlay…")
         checking("coastplay")
     }

@@ -64,7 +64,7 @@ object AppUpdates {
         }
     }
 
-    /** Settings, "Install CoastPlay now" (none installed) / "Update CoastPlay now" (asks the installed CoastPlay to check). */
+    /** Settings, "Install CoastPlay now" (none installed) / "Update CoastPlay now" (the installed CoastPlay updates itself: CoastPlayUpdateNow). */
     fun installCoastPlayNow(context: Context) {
         start(context)                                   // a tap in Nova's first 30 s used to do nothing
         val u = updater ?: return
