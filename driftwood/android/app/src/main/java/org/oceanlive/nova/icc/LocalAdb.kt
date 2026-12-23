@@ -22,6 +22,10 @@ import kotlin.concurrent.thread
  */
 object LocalAdb {
     const val PORT = 9250
+    /** Early head unit software's adbd listens here instead (a unit built in March 2023). Tried only while [PORT] refuses. */
+    const val EARLY_PORT = 5555
+    /** The port adbd last answered on (the bridges use it). */
+    @Volatile private var port = PORT
     private const val CNXN = 0x4e584e43
     private const val AUTH = 0x48545541
     private const val OPEN = 0x4e45504f
@@ -105,26 +109,35 @@ object LocalAdb {
         if (l.sock?.isClosed == false) return
         val until = nowMs() + waitMs                     // monotonic: a clock set at start neither ends nor stretches the wait
         while (true) {
-            val s = Socket()
             try {
-                s.connect(InetSocketAddress("127.0.0.1", PORT), 2000)
-                val o = s.getOutputStream()
-                val i = DataInputStream(s.getInputStream().buffered())
-                s.soTimeout = 5000
-                send(o, CNXN, 0x01000000, 256 * 1024, "host::nova\u0000".toByteArray())
-                val hello = read(l, i)
-                if (hello.cmd == AUTH) throw IllegalStateException("adbd wants a key (the car would ask to Allow)")
-                if (hello.cmd != CNXN) throw IllegalStateException("unexpected reply 0x" + Integer.toHexString(hello.cmd))
-                l.maxData = hello.arg1.coerceIn(4096, 256 * 1024)
-                l.sock = s; l.inp = i; l.out = o
-                absentUntil = 0L
+                greet(l, PORT)
                 return
             } catch (e: java.io.IOException) {
+                if (e is java.net.ConnectException && runCatching { greet(l, EARLY_PORT) }.isSuccess) return
                 if (nowMs() > until) throw e
                 Thread.sleep(1000)
-            } finally {
-                if (l.sock !== s) runCatching { s.close() }      // a failed hello never leaves its socket open
             }
+        }
+    }
+
+    /** One try on port [p]: connects and says hello; [l] is only set once adbd has answered. */
+    private fun greet(l: Link, p: Int) {
+        val s = Socket()
+        try {
+            s.connect(InetSocketAddress("127.0.0.1", p), 2000)
+            val o = s.getOutputStream()
+            val i = DataInputStream(s.getInputStream().buffered())
+            s.soTimeout = 5000
+            send(o, CNXN, 0x01000000, 256 * 1024, "host::nova\u0000".toByteArray())
+            val hello = read(l, i)
+            if (hello.cmd == AUTH) throw IllegalStateException("adbd wants a key (the car would ask to Allow)")
+            if (hello.cmd != CNXN) throw IllegalStateException("unexpected reply 0x" + Integer.toHexString(hello.cmd))
+            l.maxData = hello.arg1.coerceIn(4096, 256 * 1024)
+            l.sock = s; l.inp = i; l.out = o
+            port = p
+            absentUntil = 0L
+        } finally {
+            if (l.sock !== s) runCatching { s.close() }          // a failed hello never leaves its socket open
         }
     }
 
@@ -435,7 +448,7 @@ object LocalAdb {
             val s = Socket()
             try {
                 s.tcpNoDelay = true
-                s.connect(InetSocketAddress("127.0.0.1", PORT), 2000)
+                s.connect(InetSocketAddress("127.0.0.1", port), 2000)   // the port adbd last answered on
                 return s
             } catch (e: java.io.IOException) {
                 runCatching { s.close() }
@@ -559,7 +572,7 @@ object LocalAdb {
                 if (!sockets.add(client)) break
                 thread(isDaemon = true) {
                     runCatching {
-                        val up = Socket("127.0.0.1", PORT)
+                        val up = Socket("127.0.0.1", port)
                         if (sockets.add(up)) { pipe(client, up, sockets); pipe(up, client, sockets) }
                     }.onFailure { sockets.drop(client) }
                 }
