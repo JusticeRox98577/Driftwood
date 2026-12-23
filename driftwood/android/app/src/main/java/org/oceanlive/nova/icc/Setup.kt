@@ -61,9 +61,11 @@ object Setup {
 
     fun makeNovaHome(context: Context): String? {
         if (!adbWorks()) return "The car's ADB didn't answer."
-        runCatching { LocalAdb.exec("cmd package set-home-activity ${context.packageName}/org.oceanlive.nova.ui.MainActivity", 15_000) }
-            .onFailure { return it.message ?: "Couldn't set it." }
-        return if (novaIsHome(context)) null else "Android kept Fisker's home. Try again from Developer tools, Home screen."
+        val out = runCatching { LocalAdb.exec("cmd package set-home-activity ${context.packageName}/org.oceanlive.nova.ui.MainActivity 2>&1", 15_000).trim() }
+            .getOrElse { return it.message ?: "Couldn't set it." }
+        DriveLog.add("home screen: " + out.ifEmpty { "no output" })
+        return if (novaIsHome(context)) null else "Android kept Fisker's home" +
+            (if (out.isNotEmpty() && !out.startsWith("Success")) ": ${out.take(200)}" else ".") + " Try again from Developer tools, Home screen."
     }
 
     fun mediaAccessOn(context: Context) =

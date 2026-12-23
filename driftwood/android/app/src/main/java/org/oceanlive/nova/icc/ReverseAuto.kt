@@ -23,6 +23,7 @@ object ReverseAuto {
     /** The older "auto" isn't read: Driftwood switched it on by itself after a first connection, and it can't be told from the
      *  owner's own choice. So after that update it is off, also for an owner who had wanted it, until switched on here. */
     private const val AUTO = "autoByOwner"
+    private const val TYPED = "typed"
     /** How long an automatic connection may run before it stops by itself (it starts again on the next Wi-Fi connect). */
     const val AUTO_MINUTES = 120
     private val main by lazy { Handler(Looper.getMainLooper()) }
@@ -41,6 +42,11 @@ object ReverseAuto {
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun saved(c: Context, ssid: String?): String? = prefs(c).getString(key(ssid), null)
+    /** The address last typed in Settings, so leaving the page doesn't lose it. Only fills the box: never connected to by itself. */
+    fun typed(c: Context): String? = prefs(c).getString(TYPED, null)
+    fun setTyped(c: Context, address: String) = prefs(c).edit().putString(TYPED, address).apply()
+    /** Pure: what the address box starts with: the address that worked on this Wi-Fi, else the one last typed, else [example]. */
+    fun shown(saved: String?, typed: String?, example: String): String = saved ?: typed?.takeIf { it.isNotBlank() } ?: example
     fun savedAll(c: Context): Map<String, String> =
         prefs(c).all.filterKeys { it.startsWith("addr:") && it.length > 5 }.map { (k, v) -> k.removePrefix("addr:") to v.toString() }.toMap()
     /** Forgets the address of [ssid], and ends a bridge running to it. */

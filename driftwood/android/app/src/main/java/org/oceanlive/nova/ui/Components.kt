@@ -721,7 +721,10 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
 fun NovaSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val look = LocalNovaLook.current
     if (!look.squareControls) {
-        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = modifier, enabled = enabled)
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = modifier, enabled = enabled,
+            // off must still read as a switch on the dark themes: the default outline and knob all but vanish there
+            colors = androidx.compose.material3.SwitchDefaults.colors(uncheckedThumbColor = NovaColors.Muted,
+                uncheckedBorderColor = NovaColors.Muted, uncheckedTrackColor = NovaColors.haze(0x14)))
         return
     }
     val track = look.shape(14.dp)

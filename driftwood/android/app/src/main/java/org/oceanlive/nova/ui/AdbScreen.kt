@@ -41,8 +41,11 @@ fun AdbSettings() {
     // (and only fills the box while nobody has typed in it)
     var host by remember { mutableStateOf("192.0.2.10:443") }
     LaunchedEffect(Unit) {
-        val saved = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.ReverseAuto.saved(revCtx, org.oceanlive.nova.icc.Wifi.current(revCtx)) }
-        if (saved != null && host == "192.0.2.10:443") host = saved
+        val start = withContext(Dispatchers.IO) {
+            val auto = org.oceanlive.nova.icc.ReverseAuto
+            auto.shown(auto.saved(revCtx, org.oceanlive.nova.icc.Wifi.current(revCtx)), auto.typed(revCtx), "192.0.2.10:443")
+        }
+        if (host == "192.0.2.10:443") host = start
     }
     var reverse by remember { mutableStateOf(LocalAdb.reverseRunning) }
     var reverseStatus by remember { mutableStateOf(LocalAdb.reverseStatus) }
@@ -537,7 +540,7 @@ fun AdbSettings() {
                 Text("For when the computer can't reach the car (the car's firewall refuses incoming connections): " +
                     "Driftwood connects out to the computer, where icc-adb-relay.py runs; then adb connect 127.0.0.1:15555 there. " +
                     "Turns off after 30 minutes.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-                OutlinedTextField(value = host, onValueChange = { host = it.trim() }, label = { Text("Computer's address (address:port)") },
+                OutlinedTextField(value = host, onValueChange = { host = it.trim(); org.oceanlive.nova.icc.ReverseAuto.setTyped(revCtx, host) }, label = { Text("Computer's address (address:port)") },
                     singleLine = true, modifier = Modifier.padding(top = 6.dp))
                 if (reverseStatus.isNotEmpty()) Text(reverseStatus, fontSize = NovaType.Secondary,
                     color = if (reverseStatus.startsWith("Connected")) NovaColors.Good else NovaColors.Muted)
