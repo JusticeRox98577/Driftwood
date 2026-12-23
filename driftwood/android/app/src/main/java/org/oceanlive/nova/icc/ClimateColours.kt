@@ -1,0 +1,49 @@
+package org.oceanlive.nova.icc
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import org.oceanlive.nova.ui.DEEP_SEA
+import org.oceanlive.nova.ui.NovaLook
+import org.oceanlive.nova.ui.SEA_FOAM
+import org.oceanlive.nova.ui.readableFill
+
+/**
+ * The colours of the climate strip (icc/ClimateOverlay.kt) and of the full climate screen's panel (ui/ClimatePanel.kt),
+ * from the look on screen, so both match the rest of Driftwood (the owner's wish, 2026-12-23: teal, not the royal blue
+ * they had before). Driftwood itself: Deep sea at the ends and a deepened Lagoon in the middle, a step darker at night,
+ * with Sea foam for what is on. Every other look: its own accent, darkened until white reads on it.
+ *
+ * White text and icons go on [end], [mid] and everything between, [onFill]'s text is [onText] (ClimateColoursTest checks
+ * the contrast of every look).
+ */
+class ClimateColours(
+    /** The bar's gradient: its two ends, and its brighter middle. */
+    val end: Color, val mid: Color,
+    /** What is on: the panel's lit tiles, the glow behind the strip's lit icons. */
+    val onFill: Color, val onText: Color,
+    /** The ground of the strip's note pill. */
+    val note: Color,
+) {
+    companion object {
+        private val WHITE = Color.White
+        private val NIGHT_SEA = Color(0xFF083D54)
+        private val DAY_LAGOON = Color(0xFF1A6D80)
+        private val NIGHT_LAGOON = Color(0xFF125A6C)
+        private val FOAM_INK = Color(0xFF062A3A)
+
+        /** Pure. */
+        fun of(look: NovaLook): ClimateColours {
+            val p = look.palette
+            if (look.scenery) {
+                val end = if (p.light) DEEP_SEA else NIGHT_SEA
+                return ClimateColours(end, if (p.light) DAY_LAGOON else NIGHT_LAGOON, SEA_FOAM, FOAM_INK, FOAM_INK)
+            }
+            // the accent toward the look's own ground (black where that is too light to help), until white reads on it
+            val mid = readableFill(lerp(p.accent.copy(alpha = 1f), p.deep, .45f), WHITE, Color.Black, MIN_WHITE)
+            return ClimateColours(lerp(mid, p.deep, .5f), mid, p.accent, p.onAccent, lerp(p.deep, Color.Black, .3f))
+        }
+
+        /** White on the bar: at least this contrast, before its faint sheen. */
+        const val MIN_WHITE = 5.5
+    }
+}

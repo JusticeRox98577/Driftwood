@@ -196,11 +196,6 @@ class ClimatePagesTest {
         assertEquals(-1, ClimatePages.slotAt(1f, z.INSET.toFloat(), (z.WIDTH - z.INSET).toFloat()))
     }
 
-    @Test fun theBarIsTheOwnersBlue() {
-        assertEquals(0xFF1A2390.toInt(), ClimatePages.BAR_END)
-        assertEquals(0xFF2B3BC4.toInt(), ClimatePages.BAR_MID)
-    }
-
     @Test fun theDocksStripIsOnByDefaultNowThatTheStripHasNoShortcuts() {
         assertTrue(ClimatePages.dockStripOn(saved = null, climateDisplay = true))
         assertTrue(ClimatePages.dockStripOn(saved = null, climateDisplay = false))

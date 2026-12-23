@@ -36,7 +36,7 @@ import org.oceanlive.nova.icc.ClimateStrip.Button
 
 /**
  * Driftwood's climate screen on the Ocean's ICC (opened from the Climate tab and from the climate display strip's
- * Climate place): the full set of controls in the strip's deep-blue look (ClimateFullPanel), sent directly through the
+ * Climate place): the full set of controls in the strip's colours (ClimateFullPanel), sent directly through the
  * owner's VHAL bridge on the confirmed paths only. Fisker's home app and its strip are disabled on the car, so there is
  * nothing to press underneath: without the bridge the screen says so.
  */

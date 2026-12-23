@@ -18,12 +18,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -31,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.oceanlive.nova.icc.CarButtonsRunner
 import org.oceanlive.nova.icc.ClimateActions
+import org.oceanlive.nova.icc.ClimateColours
 import org.oceanlive.nova.icc.ClimateControl
 import org.oceanlive.nova.icc.ClimateControl.Control
 import org.oceanlive.nova.icc.ClimatePages
@@ -50,15 +54,13 @@ import org.oceanlive.nova.icc.LiveCarData
 import org.oceanlive.nova.icc.StripIcons
 import org.oceanlive.nova.icc.VhalBridge
 
-/** The strip's blues (icc/ClimatePages.kt), for the full climate screen. */
-private val Navy = Color(0xFF1A2390)
-private val Royal = Color(0xFF2B3BC4)
-private val Panel = Brush.horizontalGradient(listOf(Navy, Royal, Navy))
-private val Sheen = Brush.verticalGradient(listOf(Color.White.copy(alpha = .14f), Color.Transparent, Color.Black.copy(alpha = .08f)))
+private val Sheen = Brush.verticalGradient(listOf(Color.White.copy(alpha = .05f), Color.Transparent, Color.Black.copy(alpha = .08f)))
+/** The panel's quieter words (white, a little faded). */
+private val Quiet = Color.White.copy(alpha = .92f)
 
 /**
  * The full climate screen's controls (ui/ClimateScreen.kt, opened from the climate display strip's Climate place): the
- * same deep-blue look as the strip and every control in one place: both temperatures with − and +, fan, A/C, AUTO,
+ * strip's own colours (icc/ClimateColours.kt: Driftwood's teal) and every control in one place: both temperatures with − and +, fan, A/C, AUTO,
  * recirculation, front and rear defrost, both seat heats, wheel heat, the five airflow modes and MAX A/C. Everything
  * goes through the confirmed paths only (VhalBridge.writeClimate, ClimateControl.setTemp through CarButtonsRunner.temp,
  * ClimateActions), any gear, never in Demo. The states shown are the car's readings ([live]).
@@ -82,12 +84,16 @@ fun ClimateFullPanel(live: Map<String, LiveCarData.Value>, fahrenheit: Boolean, 
     }
     fun result(label: String): (VhalBridge.Result) -> Unit = { r -> if (r is VhalBridge.Result.Err) msg = "$label: ${r.message}" }
 
-    Column(modifier.background(Panel, RoundedCornerShape(28.dp)).background(Sheen, RoundedCornerShape(28.dp)).padding(22.dp)) {
+    val look = LocalNovaLook.current
+    val colours = remember(look) { ClimateColours.of(look) }
+    val ground = remember(colours) { Brush.horizontalGradient(listOf(colours.end, colours.mid, colours.end)) }
+    CompositionLocalProvider(LocalClimateColours provides colours) {
+    Column(modifier.background(ground, RoundedCornerShape(28.dp)).background(Sheen, RoundedCornerShape(28.dp)).padding(22.dp)) {
         // temperatures and fan
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             TempBlock("Driver", driverT, fahrenheit) { CarButtonsRunner.temp(true, it) }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Fan", color = Color.White.copy(alpha = .7f), fontSize = NovaType.Body)
+                Text("Fan", color = Quiet, fontSize = NovaType.Body)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     // through the fan step the strip and the rocker use: lower than 1 turns the A/C off (ClimateControl.fanPlan)
                     RoundKey("−", "Fan slower") { CarButtonsRunner.fan(-1) }
@@ -124,7 +130,7 @@ fun ClimateFullPanel(live: Map<String, LiveCarData.Value>, fahrenheit: Boolean, 
             }
         }
         // airflow
-        Text("Airflow" + (ClimateControl.airflowLabel(airflow)?.let { ": $it" } ?: ""), color = Color.White.copy(alpha = .8f),
+        Text("Airflow" + (ClimateControl.airflowLabel(airflow)?.let { ": $it" } ?: ""), color = Quiet,
             fontSize = NovaType.Body, modifier = Modifier.padding(top = 18.dp))
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (m in 1..5) {
@@ -134,16 +140,21 @@ fun ClimateFullPanel(live: Map<String, LiveCarData.Value>, fahrenheit: Boolean, 
                 }
             }
         }
-        if (msg.isNotEmpty()) Text(msg, color = Color(0xFFFFD27A), fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp))
+        if (msg.isNotEmpty()) Text(msg, color = Color(0xFFFFE6B0), fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp))
+    }
     }
 }
+
+/** The panel's colours, for its tiles. */
+private val LocalClimateColours = staticCompositionLocalOf { ClimateColours.of(NovaLooks.Driftwood) }
 
 private typealias IconDraw = (android.graphics.Canvas, Paint, Float, Float, Float) -> Unit
 
 @Composable
-private fun Icon(modifier: Modifier, on: Boolean?, draw: IconDraw) {
-    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; style = Paint.Style.STROKE } }
+private fun Icon(modifier: Modifier, on: Boolean?, colour: Color = Color.White, draw: IconDraw) {
+    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE } }
     Canvas(modifier) {
+        paint.color = colour.toArgb()
         paint.alpha = if (on == true) 255 else 180
         paint.strokeWidth = size.minDimension / 14f
         drawIcon(paint, draw)
@@ -165,7 +176,7 @@ private fun RoundKey(text: String, description: String, onClick: () -> Unit) {
 @Composable
 private fun TempBlock(who: String, celsius: Double?, fahrenheit: Boolean, step: (Int) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(who, color = Color.White.copy(alpha = .7f), fontSize = NovaType.Body)
+        Text(who, color = Quiet, fontSize = NovaType.Body)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             RoundKey("−", "$who cooler") { step(-1) }
             Text(ClimateControl.tempDisplay(celsius, fahrenheit), color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Bold,
@@ -178,16 +189,19 @@ private fun TempBlock(who: String, celsius: Double?, fahrenheit: Boolean, step: 
 
 @Composable
 private fun Tile(label: String, on: Boolean?, modifier: Modifier, icon: IconDraw?, small: Boolean = false, onClick: () -> Unit) {
+    // on: a lit tile in the look's bright colour (Sea foam) with dark words, so its state reads at a glance
+    val c = LocalClimateColours.current
+    val words = if (on == true) c.onText else Quiet
     val h: Dp = if (small) 96.dp else 84.dp
     val shape = RoundedCornerShape(20.dp)
     Column(modifier.heightIn(min = h)
-        .background(if (on == true) Color.White.copy(alpha = .22f) else Color.White.copy(alpha = .06f), shape)
-        .border(1.dp, Color.White.copy(alpha = if (on == true) .8f else .25f), shape)
+        .background(if (on == true) c.onFill else Color.White.copy(alpha = .06f), shape)
+        .border(1.dp, if (on == true) c.onFill else Color.White.copy(alpha = .3f), shape)
         .press(onClick = onClick)
         .semantics { contentDescription = "$label, ${when (on) { true -> "on"; false -> "off"; null -> "state not known" }}" }
         .padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        if (icon != null) Icon(Modifier.size(if (small) 40.dp else 34.dp), on, icon)
-        Text(label, color = Color.White.copy(alpha = if (on == true) 1f else .8f), fontSize = if (small) NovaType.Caption else NovaType.Body,
+        if (icon != null) Icon(Modifier.size(if (small) 40.dp else 34.dp), on, words, icon)
+        Text(label, color = words, fontSize = if (small) NovaType.Caption else NovaType.Body,
             fontWeight = if (on == true) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = if (icon != null) 6.dp else 0.dp))
     }

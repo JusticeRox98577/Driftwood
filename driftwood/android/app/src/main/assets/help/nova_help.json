@@ -645,7 +645,7 @@
       "• It needs the vehicle-data bridge.",
       "• The car shares only a few vehicles, mostly ahead of you and going your way. An empty road on the screen doesn't mean the road is empty, so keep looking out of the window.",
       "• Vehicles show best with adaptive cruise on.",
-      "• You can add a small Road view card to Home in Settings → Road view.",
+      "• You can add a Road view card to Home in Settings → Road view.",
       "The way the car encodes these values hasn't been confirmed yet, so positions may be off in this beta. Long-press the title for the raw values and to record three minutes of them (saved on the head unit only)."
      ],
      "actions": [

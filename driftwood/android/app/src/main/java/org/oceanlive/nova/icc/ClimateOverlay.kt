@@ -22,6 +22,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.oceanlive.nova.ui.Tab
@@ -30,7 +31,7 @@ import kotlin.concurrent.thread
 /**
  * Driftwood's climate strip on the climate display (display 1, 1280 x 400; only its top 66 rows show and take
  * touches). Where Fisker's home app and its strip are hidden on the car, this is the strip: a single rounded bar in
- * a deep royal-blue gradient, thin white line icons, exactly three pages (icc/ClimatePages.kt) changed by swiping the
+ * the look's deep teal (icc/ClimateColours.kt), thin white line icons, exactly three pages (icc/ClimatePages.kt) changed by swiping the
  * bar left or right, with tiny page dots at its foot. No swap button, no page switch, nothing pressed underneath.
  *
  * Every press goes through Driftwood's own confirmed paths: VhalBridge.writeClimate (ClimateControl's list, any gear,
@@ -213,8 +214,8 @@ object ClimateOverlay {
     }
 
     /**
-     * Redraws the strip (Settings, Theme changes): it keeps its own blue look, but a look with a strip accent (Galaxy)
-     * adds a thin glowing rim in that colour, read at each draw.
+     * Redraws the strip in the current look's colours (Settings, Theme changes, or Driftwood's day and night): they are
+     * read at each draw, with the thin glowing rim of a look that has a strip accent (Galaxy).
      */
     fun restyle() = main.post { strip?.invalidate() }
 
@@ -426,7 +427,7 @@ object ClimateOverlay {
     // ---- the view ----
 
     /**
-     * The whole strip, drawn in its own pixels: the black strip, the rounded blue bar, seven places, the page dots and
+     * The whole strip, drawn in its own pixels: the black strip, the rounded bar, seven places, the page dots and
      * a note. It handles its touches itself: a tap on a place (on a temperature, the fan or the volume: its "−", its
      * "+" or, for the volume, the speaker in the middle), and a horizontal swipe (the page follows the finger once it
      * is past the tap slop, then slides into place).
@@ -458,16 +459,33 @@ object ClimateOverlay {
             removeCallbacks(endNote); postDelayed(endNote, ms); invalidate()
         }
 
+        /** The look [fill], [notePaint] and [lit] are made for; null: to make again. */
+        private var shownLook: org.oceanlive.nova.ui.NovaLook? = null
+        /** The glow behind an icon that is on. */
+        private var lit = Color.WHITE
+
+        /** The bar's paints in the current look's colours, made again only when it (or the bar's size) changed. */
+        private fun colours() {
+            val look = org.oceanlive.nova.ui.Themes.current
+            if (look == shownLook) return
+            shownLook = look
+            val c = ClimateColours.of(look)
+            val end = c.end.toArgb(); val mid = c.mid.toArgb()
+            fill.shader = LinearGradient(bar.left, 0f, bar.right, 0f, intArrayOf(end, mid, end), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+            notePaint.color = c.note.copy(alpha = .94f).toArgb()
+            lit = c.onFill.toArgb()
+        }
+
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
             bar.set(z.INSET.toFloat(), z.INSET.toFloat(), w - z.INSET.toFloat(), minOf(h, z.STRIP_H) - z.INSET.toFloat())
-            fill.shader = LinearGradient(bar.left, 0f, bar.right, 0f,
-                intArrayOf(ClimatePages.BAR_END, ClimatePages.BAR_MID, ClimatePages.BAR_END), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+            shownLook = null
             glow.shader = LinearGradient(0f, bar.top, 0f, bar.bottom,
-                intArrayOf(Color.argb(46, 255, 255, 255), Color.argb(0, 255, 255, 255), Color.argb(22, 0, 0, 0)),
+                intArrayOf(Color.argb(30, 255, 255, 255), Color.argb(0, 255, 255, 255), Color.argb(22, 0, 0, 0)),
                 floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
         }
 
         override fun onDraw(cv: Canvas) {
+            colours()
             cv.drawColor(Color.BLACK)
             val r = ClimatePages.Sizes.RADIUS
             cv.drawRoundRect(bar, r, r, fill)
@@ -526,7 +544,7 @@ object ClimateOverlay {
             stroke.strokeWidth = if (l.tone == ClimatePages.Tone.ACTIVE) 3.2f else 2.6f
             val sz = ClimatePages.Sizes.ICON_PX
             if (l.tone == ClimatePages.Tone.ACTIVE) {
-                glowPaint.shader = RadialGradient(cx, cy, sz * 1.1f, Color.argb(90, 170, 200, 255), Color.argb(0, 170, 200, 255), Shader.TileMode.CLAMP)
+                glowPaint.shader = RadialGradient(cx, cy, sz * 1.1f, lit and 0xFFFFFF or (110 shl 24), lit and 0xFFFFFF, Shader.TileMode.CLAMP)
                 cv.drawCircle(cx, cy, sz * 1.1f, glowPaint)
             }
             val mirror = DriveSide.rhd
@@ -567,7 +585,7 @@ object ClimateOverlay {
         }
 
         private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(240, 14, 20, 80) }
+        private val notePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val notePill = RectF()
 
         /** The "−" and "+" of a place [w] wide centred on [cx]: each in the middle of its STEP_HIT_PX hit area. */

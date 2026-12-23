@@ -209,7 +209,7 @@ Android Auto and CarPlay.
   climate and your apps, laid out calmly for the road. It is made by the developer of the Ocean Live app.
   It was called Nova until December 2026 (the Driftwood Shell install key was the Nova Pico, the Driftwood
   Harbor box was the SuperNova and the Driftwood Buoy was the Nova Light). The current release is
-  Driftwood 2.3.1 (December 2026).
+  Driftwood 2.3.2 (December 2026).
 * **Where it runs:** on the car's own center screen, on Android AI boxes and Pulse units, and on the
   Driftwood Harbor box (hardware in development; pre-orders at preorder.oceanlive.org).
 * **Installing on the center screen:** with a Driftwood Shell USB key. The owner makes one from a small

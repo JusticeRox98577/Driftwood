@@ -143,4 +143,18 @@ class SpacesTest {
         assertFalse(AppSearch.matches("Spotify", "maps"))
         assertTrue(AppSearch.matches("PlugShare", "share"))   // inside a name, three letters or more
     }
+
+    /** Home's Road card: a good third of what it shares with the beach on the car's tall screen, never under 200 dp. */
+    @Test fun theRoadCardGrowsWithTheScreen() {
+        val car = HomeSizes.roadCard(page = 2010f, tiles = 190f, gap = 18f, landscape = false)
+        val beach = 2010f - 190f - HomeSizes.BATTERY - HomeSizes.PLAYING - 4 * 18f - car
+        assertTrue("$car", car in 450f..560f)
+        assertTrue("the beach stays the bigger one: $beach", beach > car * 1.5f)
+        val turned = HomeSizes.roadCard(page = 1115f, tiles = 190f, gap = 18f, landscape = true)
+        assertTrue("$turned", turned in 330f..420f)
+        // small screens (an AI box; 1280 x 720 dp and upright): as before
+        assertEquals(HomeSizes.ROAD_MIN, HomeSizes.roadCard(616f, 166f, 18f, true), 0f)
+        assertEquals(HomeSizes.ROAD_MIN, HomeSizes.roadCard(1040f, 146f, 18f, false), 0f)
+        assertEquals(HomeSizes.ROAD_MIN, HomeSizes.roadCard(300f, 88f, 12f, true), 0f)
+    }
 }

@@ -95,7 +95,7 @@ fun HomeScreen() {
             runCatching { NavPlaces.favourites(context) to NavPlaces.recents(context) }.getOrDefault(emptyList<NavPlace>() to emptyList())
         }
     }
-    // the Road view's small card (beta; Settings, Home cards; off by default), only where the Road tab is offered
+    // the Road view's card (beta; Settings, Home cards; off by default), only where the Road tab is offered
     val roadCardOn by RoadCardPref.flow(context).collectAsState()
     val roadCard = roadCardOn && Tab.ROAD in tabs
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -103,9 +103,11 @@ fun HomeScreen() {
         // the tiles' row: as tall as the design's on the car (about a quarter of the page), a slim row on short screens
         val tileH = (maxHeight * if (landscape) .27f else .14f).coerceIn(88.dp, 190.dp)
         val gap = if (maxHeight < 480.dp) 12.dp else 18.dp
+        val roadH = HomeSizes.roadCard(maxHeight.value, tileH.value, gap.value, landscape).dp
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
             if (landscape) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                Column(Modifier.weight(1.25f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // with the Road view card the beach gives up some of its width too, so the card is wider as well as taller
+                Column(Modifier.weight(if (roadCard) 1f else 1.25f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     HeroCard(places, Modifier.weight(1f).fillMaxWidth())
                     // the 12 V guard (one line, only when it has something to say) and the copilot's last answer
                     Battery12VCompact()
@@ -114,18 +116,38 @@ fun HomeScreen() {
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                     BatteryCard(Modifier.weight(1f).fillMaxWidth())
                     NowPlayingCard(Modifier.fillMaxWidth())
-                    if (roadCard) RoadCard(Modifier.fillMaxWidth().height(200.dp))
+                    if (roadCard) RoadCard(Modifier.fillMaxWidth().height(roadH))
                 }
             } else {
                 HeroCard(places, Modifier.weight(1f).fillMaxWidth())
                 Battery12VCompact()
                 CopilotCard()
-                if (roadCard) RoadCard(Modifier.fillMaxWidth().height(200.dp))
+                if (roadCard) RoadCard(Modifier.fillMaxWidth().height(roadH))
                 BatteryCard(Modifier.fillMaxWidth().height(210.dp))
                 NowPlayingCard(Modifier.fillMaxWidth())
             }
             QuickTiles(places, Modifier.fillMaxWidth().height(tileH))
         }
+    }
+}
+
+/** How Home shares its height, in dp. Pure, for the tests. */
+object HomeSizes {
+    /** The Road card's least height: all it gets on a small screen, where the beach has little to give. */
+    const val ROAD_MIN = 200f
+    const val ROAD_MAX = 560f
+    /** Home upright: the battery card's height; and what a now-playing card takes, about. */
+    const val BATTERY = 210f
+    const val PLAYING = 120f
+
+    /**
+     * The Road card's height on a page [page] high with tiles of [tiles] and gaps of [gap]. The car's screen is so tall
+     * (about 2000 dp upright) that a fixed card was a thin strip under a very big beach: upright it takes a good third
+     * of what the two share, and turned ([landscape]) half of what it shares with the battery card.
+     */
+    fun roadCard(page: Float, tiles: Float, gap: Float, landscape: Boolean): Float {
+        val shared = if (landscape) (page - tiles - PLAYING - 3 * gap) * .5f else (page - tiles - BATTERY - PLAYING - 4 * gap) * .36f
+        return shared.coerceIn(ROAD_MIN, ROAD_MAX)
     }
 }
 

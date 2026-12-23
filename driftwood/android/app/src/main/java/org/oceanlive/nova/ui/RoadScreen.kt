@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -358,9 +359,12 @@ private fun BetaPill() {
         modifier = Modifier.background(NovaColors.CyanSoft, PillShape).padding(horizontal = 12.dp, vertical = 4.dp))
 }
 
-/** The small card on Home (off by default): the road within 60 m; a tap opens the Road page. [ownerDesign]: as RoadScreen. */
+/** For the screenshot tests: the scene Home's Road card draws (null, always in the app: the car's own). */
+internal val LocalRoadPreview = androidx.compose.runtime.staticCompositionLocalOf<RoadScene?> { null }
+
+/** The card on Home (off by default): the road within 60 m; a tap opens the Road page. [ownerDesign]: as RoadScreen. */
 @Composable
-fun RoadCard(modifier: Modifier = Modifier, previewScene: RoadScene? = null,
+fun RoadCard(modifier: Modifier = Modifier, previewScene: RoadScene? = LocalRoadPreview.current,
              ownerDesign: Boolean = org.oceanlive.nova.OwnerPreview.enabled) {
     val scene = rememberRoadScene(previewScene)
     val open = LocalOpenTab.current
@@ -368,7 +372,9 @@ fun RoadCard(modifier: Modifier = Modifier, previewScene: RoadScene? = null,
     val status = rememberShownStatus(scene, smoother, previewScene == null && !LocalInspectionMode.current)
     if (ownerDesign) { OwnerRoadCard(scene, status, smoother, preview = previewScene != null, modifier = modifier); return }
     Box(modifier.glass().clickable { open(Tab.ROAD) }.semantics { contentDescription = "Road view, beta. Opens the Road page" }) {
-        RoadCanvas(scene, Modifier.fillMaxSize().padding(8.dp), compact = true, preview = previewScene != null, smoother = smoother)
+        // the road is drawn on past its canvas toward the viewer: cut at the card's edge (a plain rectangle: rounded
+        // clips are slow on the ICC, and the road never reaches the card's corners)
+        RoadCanvas(scene, Modifier.fillMaxSize().padding(1.dp).clipToBounds().padding(7.dp), compact = true, preview = previewScene != null, smoother = smoother)
         Row(Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(RoadText.TITLE, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Label, color = NovaColors.Ink)

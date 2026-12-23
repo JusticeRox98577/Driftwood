@@ -385,10 +385,6 @@ object ClimatePages {
         fun mm(px: Float, dpi: Int = DPI): Float = px / dpi * 25.4f
     }
 
-    /** The bar's gradient: navy at the ends, brighter royal blue in the middle (the owner's community mockups). */
-    const val BAR_END = 0xFF1A2390.toInt()
-    const val BAR_MID = 0xFF2B3BC4.toInt()
-
     /**
      * Pure: whether the dock's own strip shows. [saved]: the owner's choice in Settings, Dock shortcuts (null: never
      * chosen). The climate display strip no longer carries the shortcuts, so unchosen it is on everywhere
