@@ -2,8 +2,6 @@ package org.oceanlive.nova.icc
 
 import android.content.Context
 import android.util.Log
-import java.io.InputStream
-import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.concurrent.thread
@@ -20,6 +18,11 @@ import kotlin.concurrent.thread
  *   [SOCAT]     then   adb connect 127.0.0.1:5555
  * (5555 only for that computer itself: without "bind" anyone on its network would have the car's shell.) It gives the
  * same rights as Driftwood's own ADB (the shell user): not root.
+ *
+ * The computer's connections ride on ONE kept adbd connection ([keeper], see [AdbdKeeper]): the ICC's adbd exits a few
+ * seconds after any of its connections closes, and init then kills every adb link to it (CoastPlay's, Driftwood's own
+ * LocalAdb, the reverse bridge). So the adbd connection stays when the computer leaves or this is switched off, and the
+ * computer's open streams are closed with CLSE instead.
  */
 object AdbBridge {
     private const val TAG = "AdbBridge"
@@ -34,7 +37,10 @@ object AdbBridge {
     // each start gets a new generation; a loop from an earlier start (switched off and on again) sees it and ends,
     // so there's never more than one link trying at a time
     private val generation = java.util.concurrent.atomic.AtomicInteger(0)
+    // the computer's connections; the adbd side is kept by [keeper] and not closed with them
     @Volatile private var sockets = LocalAdb.Sockets()
+    /** This bridge's kept adbd connection (one of its own: the reverse bridge has another). */
+    private val keeper by lazy { LocalAdb.newKeeper() }
 
     private fun prefs(c: Context) = org.oceanlive.nova.SecretPrefs.of(c)
     fun host(c: Context): String = prefs(c).getString("adbBridgeHost", "") ?: ""
@@ -133,40 +139,26 @@ object AdbBridge {
     }
 
     /**
-     * One link: computer <-> car's adbd, until either side closes. adbd is only connected once the computer sent its
-     * first bytes (closing a connection to adbd makes it restart). Returns [linkWorked]; [links] closes it from outside.
+     * One link: the computer's connection, joined to adbd through [keeper] once adb's hello arrives, until the computer
+     * leaves or adbd ends. Returns [linkWorked]; [links] closes it from outside.
      */
     private fun link(host: String, port: Int, links: LocalAdb.Sockets, current: () -> Boolean): Boolean {
         val remote = Socket()
         if (!links.add(remote)) return false
-        var local: Socket? = null
         try {
-            remote.tcpNoDelay = true; remote.keepAlive = true
+            remote.tcpNoDelay = true
             remote.connect(InetSocketAddress(host, port), 10_000)
+            LocalAdb.keepAlive(remote)
             if (!current()) return false
             status = "Connected to $host:$port"
-            val first = ByteArray(4096)
-            val n = remote.getInputStream().read(first)
-            if (n <= 0 || !current()) return false
+            val hello = keeper.readHello(remote.getInputStream())
+            if (hello == null || !current()) return false      // the computer closed first: nothing joined
             val from = android.os.SystemClock.elapsedRealtime()
-            val l = Socket().also { local = it }
-            if (!links.add(l)) return false
-            l.tcpNoDelay = true
-            l.connect(InetSocketAddress("127.0.0.1", ADBD_PORT), 5_000)
-            if (!current()) return false
-            l.getOutputStream().write(first, 0, n)
             Log.i(TAG, "linked $host:$port <-> adbd")
-            val a = thread(name = "adb-bridge-up", isDaemon = true) { pump(l.getInputStream(), remote.getOutputStream(), remote, l) }
-            pump(remote.getInputStream(), l.getOutputStream(), remote, l)
-            a.join(2000)
+            LocalAdb.serveComputer(keeper, remote, hello, links)
             return linkWorked(true, android.os.SystemClock.elapsedRealtime() - from)
         } finally {
-            links.drop(remote); local?.let { links.drop(it) }
+            links.drop(remote)
         }
-    }
-
-    private fun pump(from: InputStream, to: OutputStream, vararg close: Socket) {
-        try { from.copyTo(to); to.flush() } catch (_: Exception) {
-        } finally { close.forEach { runCatching { it.close() } } }
     }
 }
