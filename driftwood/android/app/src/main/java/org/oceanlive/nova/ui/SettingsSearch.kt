@@ -126,7 +126,7 @@ object SettingsSearch {
 
 /** The row or section a search result opened, until it has scrolled into view and its highlight has faded. */
 object SettingsFound {
-    class Target(val section: String, val row: String?, val at: Long) { var taken = false }
+    class Target(val section: SettingsSection, val row: String?, val at: Long) { var taken = false }
 
     internal var target: Target? by mutableStateOf(null)
         private set
@@ -134,18 +134,18 @@ object SettingsFound {
     /** Opens [e] in Settings: its section opens (SettingsFocus), then the row scrolls into view. */
     fun open(e: SettingsEntry, now: Long = System.currentTimeMillis()) {
         target = Target(e.section, e.row, now)
-        SettingsFocus.request(e.section, now = now, outer = e.outer, dev = e.dev)
+        SettingsFocus.request(e.section, now = now)
     }
 
     /** Pure: [t] is this row ([row] null: the section's own title) and was asked for just now, not minutes ago. */
-    internal fun isFor(t: Target?, section: String?, row: String?, now: Long = System.currentTimeMillis()): Boolean =
+    internal fun isFor(t: Target?, section: SettingsSection?, row: String?, now: Long = System.currentTimeMillis()): Boolean =
         t != null && section != null && t.section == section && t.row == row && now - t.at in 0..SettingsFocus.FRESH_MS
 
     /** The row asked for in [section] is drawn and scrolls to itself. */
-    internal fun shownIn(section: String): Boolean = target?.let { it.section == section && it.row != null && it.taken } == true
+    internal fun shownIn(section: SettingsSection): Boolean = target?.let { it.section == section && it.row != null && it.taken } == true
 
     /** The row asked for in [section] isn't on the page now (it needs an adapter connected, say): the section lights up instead. */
-    internal fun rowMissing(section: String) {
+    internal fun rowMissing(section: SettingsSection) {
         val t = target ?: return
         if (t.section == section && t.row != null && !t.taken) target = Target(section, null, t.at)
     }
@@ -154,7 +154,7 @@ object SettingsFound {
 }
 
 /** The settings section around a row (ui/Components.kt Group); null outside Settings, where nothing is searched. */
-val LocalSettingsSection = staticCompositionLocalOf<String?> { null }
+val LocalSettingsSection = staticCompositionLocalOf<SettingsSection?> { null }
 
 /** Makes this row findable by the settings search as [title] (SettingsIndex has its line). */
 @Composable
@@ -169,7 +169,7 @@ fun RowTitle(text: String, modifier: Modifier = Modifier, color: Color = Color.U
 /** Scrolls to this and lights it up for a moment when the search opened it. Costs one state read while it didn't. */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-internal fun Modifier.foundMark(section: String?, row: String?): Modifier {
+internal fun Modifier.foundMark(section: SettingsSection?, row: String?): Modifier {
     if (section == null) return this
     val t = SettingsFound.target
     if (t == null || t.section != section || t.row != row) return this

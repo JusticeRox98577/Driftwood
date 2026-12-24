@@ -241,11 +241,11 @@ internal fun DockStrip(c: DockColours, slots: Int, across: Boolean, modifier: Mo
         }
     }
 
-    fun go(tab: Tab, focus: String?) { if (focus != null) SettingsFocus.request(focus); openTab(tab) }
+    fun go(tab: Tab, focus: SettingsSection?) { if (focus != null) SettingsFocus.request(focus); openTab(tab) }
     fun customise() {
         when (StripRules.customise(parked, dialogs)) {
             StripRules.Customise.PICKER -> picker = true
-            StripRules.Customise.SETTINGS -> go(Tab.SETTINGS, "Dock shortcuts")
+            StripRules.Customise.SETTINGS -> go(Tab.SETTINGS, SettingsSection.DOCK_SHORTCUTS)
             StripRules.Customise.PARK_ONLY -> toast("Change the shortcuts in Park, or in Settings, Dock shortcuts")
         }
     }
@@ -267,7 +267,7 @@ internal fun DockStrip(c: DockColours, slots: Int, across: Boolean, modifier: Mo
     }
     // the actions themselves are shared with the climate display strip's Shortcuts page (StripActions, below)
     val host = StripHost(context, toast, go = { t, f -> go(t, f) }, teachAuto = {
-        if (dialogs) teach = true else { toast("Teach Driftwood AUTO first, in Settings"); go(Tab.SETTINGS, "Driftwood while driving") }
+        if (dialogs) teach = true else { toast("Teach Driftwood AUTO first, in Settings"); go(Tab.SETTINGS, SettingsSection.DRIVING) }
     })
     fun auto() = StripActions.auto(host, parked)
     fun run(s: Shortcut) { states = StripActions.run(host, s, parked, state.vehicle, look, states) }
@@ -288,7 +288,7 @@ internal fun DockStrip(c: DockColours, slots: Int, across: Boolean, modifier: Mo
                 "while driving, Set climate to Auto at start, turn AUTO on in Fisker's climate screen and tap Run now. Then " +
                 "turn AUTO off and tap Run now again.")
         },
-        confirmButton = { TextButton(onClick = { teach = false; go(Tab.SETTINGS, "Driftwood while driving") }) { Text("Open Settings") } },
+        confirmButton = { TextButton(onClick = { teach = false; go(Tab.SETTINGS, SettingsSection.DRIVING) }) { Text("Open Settings") } },
         dismissButton = { TextButton(onClick = { teach = false }) { Text("Not now") } },
     )
 
@@ -398,7 +398,7 @@ internal fun DockStrip(c: DockColours, slots: Int, across: Boolean, modifier: Mo
  * Where a strip button's action reports back: the dock (Driftwood's toast, its tabs, the teach dialog) or the climate
  * display strip (icc/ClimateOverlay.kt: a note on the strip, Driftwood brought up on the main screen).
  */
-internal class StripHost(val context: Context, val toast: (String) -> Unit, val go: (Tab, String?) -> Unit, val teachAuto: () -> Unit)
+internal class StripHost(val context: Context, val toast: (String) -> Unit, val go: (Tab, SettingsSection?) -> Unit, val teachAuto: () -> Unit)
 
 /**
  * What the strip's buttons do, shared by the dock's strip and the climate display strip, so both follow the same
@@ -459,7 +459,7 @@ internal object StripActions {
             // the page has its own rule (parking speed, not in reverse) and says so itself
             // (from the climate display's strip Driftwood comes to the front first, on the tab it was on)
             ShortcutId.CAMERAS -> { h.go(OpenTab.flow.value ?: Tab.HOME, null); org.oceanlive.nova.icc.LiveCamera.open(context) }
-            ShortcutId.DASHCAM -> return now.copy(dashcam = toggleDashcam(context, now.dashcam, toast) { h.go(Tab.SETTINGS, "Dashcam (test)") })
+            ShortcutId.DASHCAM -> return now.copy(dashcam = toggleDashcam(context, now.dashcam, toast) { h.go(Tab.SETTINGS, SettingsSection.DASHCAM) })
             ShortcutId.APP -> {
                 val pkg = s.pkg ?: return now
                 if (!Driving.mayOpen(pkg, vehicle)) toast("${appName(context, pkg)}: ${Driving.PARK_ONLY.replaceFirstChar { it.lowercase() }}")
@@ -503,7 +503,7 @@ private fun openFiskerApp(c: Context): Boolean = openApp(c, BackButtonService.FI
  * strip): the shared open tab (OpenTab) and Settings' focus, then Driftwood to the front the way the quick settings
  * sheet does (the app in Park, its drive overlay while driving), or its launcher activity on display 0.
  */
-internal fun openDriftwoodAt(c: Context, tab: Tab, focus: String?) {
+internal fun openDriftwoodAt(c: Context, tab: Tab, focus: SettingsSection?) {
     org.oceanlive.nova.icc.LiveCamera.leave()                   // the Cameras page lies over every tab
     if (focus != null) SettingsFocus.request(focus)
     OpenTab.flow.value = tab

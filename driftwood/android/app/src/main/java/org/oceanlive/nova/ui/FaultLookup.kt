@@ -38,7 +38,7 @@ fun FaultLookupSettings() {
     var code by rememberDraft("")
     LaunchedEffect(Unit) { count = withContext(Dispatchers.IO) { FaultDescriptions.load(context); FaultDescriptions.count } }
 
-    Group("Fault code descriptions") {
+    Group(SettingsSection.FAULT_CODES) {
         Text("Type a fault code you saw (in Ocean Live, on the car's screen or on a service report) to see what it means, " +
             "likely causes and what to do. The descriptions are an optional download, kept on this box. Driftwood does " +
             "not read codes from the car.", color = NovaColors.Muted, fontSize = NovaType.Secondary)

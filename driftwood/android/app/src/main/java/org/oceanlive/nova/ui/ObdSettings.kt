@@ -57,7 +57,7 @@ import org.oceanlive.nova.obd.ObdStatus
 @Composable
 fun CarDataSettings(source: Source) {
     val context = LocalContext.current
-    Group("Car data") {
+    Group(SettingsSection.CAR_DATA) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // HeadUnit.available() looks a class up by name: once per opening, not on every recomposition
             val headUnit = remember { org.oceanlive.nova.icc.HeadUnit.available() }
@@ -123,7 +123,7 @@ private fun AdapterPicker() {
     // Leaving Settings ends a search, so nothing keeps listening in the background.
     DisposableEffect(Unit) { onDispose { Obd.cancelScan() } }
 
-    Group("Adapter") {
+    Group(SettingsSection.ADAPTER) {
         when {
             state.needsPermission -> {
                 Text("Driftwood needs the Nearby devices permission (Bluetooth) to find and talk to the adapter.", fontSize = NovaType.Body)
@@ -231,7 +231,7 @@ private fun AdapterPicker() {
         }
     }
 
-    Group("Battery") {
+    Group(SettingsSection.OBD_BATTERY) {
         val prefs = remember { Prefs(context) }
         var battery by remember { mutableStateOf(Battery.of(prefs.obdBattery)) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

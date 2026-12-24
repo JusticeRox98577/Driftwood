@@ -36,8 +36,8 @@ data class HelpHit(val section: Int, val entry: Int, val sectionTitle: String, v
 
 /** Where a Help button goes. */
 sealed interface HelpTarget {
-    /** Settings, opened at the section with this title (the Group's title in SettingsScreen). [then]: what to do there. */
-    data class Settings(val group: String, val then: String? = null) : HelpTarget
+    /** Settings, opened at this section. [then]: what to do there. */
+    data class Settings(val section: SettingsSection, val then: String? = null) : HelpTarget
     /** A dock tab, by Tab's name ("NAVIGATE"). */
     data class OpenTab(val tab: String) : HelpTarget
     /** Something Nova does at once ("check_updates", "tour", "drive_check", "whos_driving", "try_voice"). */
@@ -82,16 +82,16 @@ object HelpContent {
     private fun strings(a: JSONArray?): List<String> =
         if (a == null) emptyList() else (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() }
 
-    /** Pure: where the button [id] goes ("settings:Voice", "tab:NAVIGATE", "do:tour"), or null when unknown. */
+    /** Pure: where the button [id] goes ("settings:voice": a section's id, "tab:NAVIGATE", "do:tour"), or null when unknown. */
     fun target(id: String): HelpTarget? {
         val (kind, what) = id.split(':', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1].trim() } ?: return null
         if (what.isEmpty()) return null
         return when (kind) {
-            "settings" -> HelpTarget.Settings(what)
+            "settings" -> SettingsSection.of(what)?.let { HelpTarget.Settings(it) }
             "tab" -> if (what.all { it.isUpperCase() || it == '_' }) HelpTarget.OpenTab(what) else null
             // the mic test lives in Settings, Voice: open it there and start the quick test
             "do" -> when (what) {
-                "test_mic" -> HelpTarget.Settings("Voice", then = "test_mic")
+                "test_mic" -> HelpTarget.Settings(SettingsSection.VOICE, then = "test_mic")
                 in DO -> HelpTarget.Do(what)
                 else -> null
             }
@@ -183,13 +183,13 @@ object HelpContent {
 }
 
 /**
- * Asks Settings to open one of its sections (a Help button: "Voice settings", "Charger key"): the Group with that
- * title opens and scrolls into view (ui/Components.kt Group). [then] is a step for that section to take once
+ * Asks Settings to open one of its sections (a Help button: "Voice settings", "Charger key"): that Group
+ * opens and scrolls into view (ui/Components.kt Group). [then] is a step for that section to take once
  * ("test_mic": Settings, Voice starts the quick microphone test), kept apart so it outlives the scroll.
- * Settings' own search also names a row in the section, and the section this one sits in, if any (ui/SettingsSearch.kt).
+ * A section inside another one (SettingsSection.outer) opens that one first. The sections go by their ids, not their titles.
  */
 object SettingsFocus {
-    data class Request(val group: String, val id: Long, val at: Long, val outer: String? = null, val dev: Boolean = false)
+    data class Request(val section: SettingsSection, val id: Long, val at: Long)
 
     /** How long a request may still be acted on (Settings has to be composed first). */
     const val FRESH_MS = 4_000L
@@ -203,28 +203,31 @@ object SettingsFocus {
     private var nextId = 1L
 
     @Synchronized
-    fun request(group: String, then: String? = null, now: Long = System.currentTimeMillis(), outer: String? = null, dev: Boolean = false): Request {
-        val r = Request(group, nextId++, now, outer, dev)
+    fun request(section: SettingsSection, then: String? = null, now: Long = System.currentTimeMillis()): Request {
+        val r = Request(section, nextId++, now)
         _flow.value = r
         _then.value = then?.let { r to it }
         return r
     }
 
-    /** Pure: [r] is for the section titled [title] and still fresh at [now]. */
-    fun isFor(r: Request?, title: String, now: Long = System.currentTimeMillis()): Boolean =
-        r != null && r.group.equals(title, ignoreCase = true) && now - r.at in 0..FRESH_MS
+    /** Pure: [r] is recent enough to act on at [now]. */
+    fun fresh(r: Request, now: Long = System.currentTimeMillis()): Boolean = now - r.at in 0..FRESH_MS
 
-    /** Pure: [r] is for a section inside the one titled [title] (Adapter in Car data), which has to open first. */
-    fun isInside(r: Request?, title: String, now: Long = System.currentTimeMillis()): Boolean =
-        r?.outer != null && r.outer.equals(title, ignoreCase = true) && now - r.at in 0..FRESH_MS
+    /** Pure: [r] is for [section] and still fresh at [now]. */
+    fun isFor(r: Request?, section: SettingsSection, now: Long = System.currentTimeMillis()): Boolean =
+        r != null && r.section == section && fresh(r, now)
+
+    /** Pure: [r] is for a section inside [section] (Adapter in Car data), which has to open first. */
+    fun isInside(r: Request?, section: SettingsSection, now: Long = System.currentTimeMillis()): Boolean =
+        r != null && r.section.outer == section && fresh(r, now)
 
     /** The Group opened for [r]. */
     fun done(r: Request) { _flow.compareAndSet(r, null) }
 
-    /** The step [what] for section [title], taken once (null when there's none, it's for another section or stale). */
-    fun takeThen(title: String, what: String, now: Long = System.currentTimeMillis()): Boolean {
+    /** The step [what] for [section], taken once (null when there's none, it's for another section or stale). */
+    fun takeThen(section: SettingsSection, what: String, now: Long = System.currentTimeMillis()): Boolean {
         val p = _then.value ?: return false
-        if (p.second != what || !p.first.group.equals(title, ignoreCase = true) || now - p.first.at !in 0..(FRESH_MS * 2)) return false
+        if (p.second != what || p.first.section != section || now - p.first.at !in 0..(FRESH_MS * 2)) return false
         return _then.compareAndSet(p, null)
     }
 }
@@ -236,28 +239,28 @@ object SettingsFocus {
  */
 object SettingsSections {
     /** Only on the Ocean's own head unit. */
-    val ICC_ONLY = setOf("Wi-Fi", "Dock position", "ABRP live data", "Driftwood while driving", "Start with the car",
-        "Car buttons", "Fisker's launcher", "Automatic heated seats", "Charging", "Tires",
-        "Close apps in the background", "Camping mode")
-    const val DRIVER_DISPLAY = "Driver display"
+    val ICC_ONLY = setOf(SettingsSection.WIFI, SettingsSection.DOCK_POSITION, SettingsSection.ABRP, SettingsSection.DRIVING,
+        SettingsSection.START_WITH_CAR, SettingsSection.CAR_BUTTONS, SettingsSection.FISKER_LAUNCHER, SettingsSection.HEATED_SEATS,
+        SettingsSection.CHARGING, SettingsSection.TIRES, SettingsSection.BACKGROUND_APPS, SettingsSection.CAMPING)
     /** Only without Nova hardware (an AI box or the head unit). */
-    val NO_HARDWARE_ONLY = setOf("Driving side", "Motion effects", "Car data")
+    val NO_HARDWARE_ONLY = setOf(SettingsSection.DRIVING_SIDE, SettingsSection.MOTION, SettingsSection.CAR_DATA)
     /** Only when this Nova has the tab they set up. */
-    val WITH_TAB = mapOf("Chargers" to Tab.CHARGE, "Map" to Tab.NAVIGATE, "Route planner" to Tab.ROUTE, "Road view" to Tab.ROAD)
+    val WITH_TAB = mapOf(SettingsSection.CHARGERS to Tab.CHARGE, SettingsSection.MAP to Tab.NAVIGATE,
+        SettingsSection.ROUTE_PLANNER to Tab.ROUTE, SettingsSection.ROAD_VIEW to Tab.ROAD)
     /** "do:" buttons that About shows only on the head unit (the tour, the drive check). */
     val ICC_ONLY_DO = setOf("tour", "drive_check")
 
     /** [cluster]: a second display is there, or the demo car runs (without Nova hardware or an ICC, "Driver display" needs one). */
-    fun shown(title: String, hardware: Boolean, icc: Boolean, platformTabs: Collection<Tab>, cluster: Boolean = false): Boolean = when {
-        title == DRIVER_DISPLAY -> hardware || icc || cluster
-        title in ICC_ONLY -> icc
-        title in NO_HARDWARE_ONLY -> !hardware
-        else -> WITH_TAB[title]?.let { it in platformTabs } ?: true
+    fun shown(section: SettingsSection, hardware: Boolean, icc: Boolean, platformTabs: Collection<Tab>, cluster: Boolean = false): Boolean = when {
+        section == SettingsSection.DRIVER_DISPLAY -> hardware || icc || cluster
+        section in ICC_ONLY -> icc
+        section in NO_HARDWARE_ONLY -> !hardware
+        else -> WITH_TAB[section]?.let { it in platformTabs } ?: true
     }
 
     /** Whether Help may show a button for [target] here. */
     fun available(target: HelpTarget, hardware: Boolean, icc: Boolean, platformTabs: Collection<Tab>, cluster: Boolean = false): Boolean = when (target) {
-        is HelpTarget.Settings -> shown(target.group, hardware, icc, platformTabs, cluster)
+        is HelpTarget.Settings -> shown(target.section, hardware, icc, platformTabs, cluster)
         is HelpTarget.Do -> target.what !in ICC_ONLY_DO || icc
         is HelpTarget.OpenTab -> true          // tabs are checked against the dock's own list
     }

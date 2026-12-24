@@ -60,7 +60,7 @@ fun CarProbeSettings() {
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { start() }
 
-    Group("Boot lock", open = true) {
+    Group(SettingsSection.BOOT_LOCK, open = true) {
         var boot by remember { mutableStateOf<BootState.Reading?>(null) }
         var sent by remember { mutableStateOf("") }
         androidx.compose.runtime.LaunchedEffect(Unit) { boot = withContext(Dispatchers.IO) { BootState.read() } }
@@ -85,7 +85,7 @@ fun CarProbeSettings() {
         }
     }
 
-    Group("Back button") {
+    Group(SettingsSection.BACK_BUTTON) {
         Text(
             "A floating Back button over every app, for screens without Android's navigation bar. Tap: Back. " +
                 "Hold: Home. Drag: move it. Turn on \"Driftwood back button\" in the page this opens.",
@@ -101,7 +101,7 @@ fun CarProbeSettings() {
         }
     }
 
-    Group("System screens") {
+    Group(SettingsSection.SYSTEM_SCREENS) {
         Text("Screens of the head unit that any app may open (from the car probe). Look only: nothing here is pressed for you.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         val screens = listOf(
@@ -127,7 +127,7 @@ fun CarProbeSettings() {
         if (opened.isNotEmpty()) Text(opened, color = NovaColors.Muted, fontSize = NovaType.Secondary)
     }
 
-    Group("Network check") {
+    Group(SettingsSection.NETWORK_CHECK) {
         Text("This unit's addresses, whether ADB answers on it, and whether your computer is reachable from here.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         var target by remember { mutableStateOf("192.0.2.10") }
@@ -156,7 +156,7 @@ fun CarProbeSettings() {
         if (netSent.isNotEmpty()) Text(netSent, color = if (netSent.startsWith("Uploaded")) NovaColors.Good else NovaColors.Muted, fontSize = NovaType.Secondary)
     }
 
-    Group("Car probe") {
+    Group(SettingsSection.CAR_PROBE) {
         Text(
             "Lists what this head unit's car interface lets an app read (vehicle properties, sensors, services) and the " +
                 "installed apps, and saves a report. It only reads; nothing is sent to the car. \"Send result to Ocean Live\" " +

@@ -143,11 +143,11 @@
      ],
      "actions": [
       {
-       "id": "settings:Dock tabs",
+       "id": "settings:dock-tabs",
        "label": "Dock tabs"
       },
       {
-       "id": "settings:Dock position",
+       "id": "settings:dock-position",
        "label": "Dock position"
       }
      ]
@@ -173,7 +173,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Quick settings",
+       "id": "settings:quick-settings",
        "label": "Quick settings"
       }
      ]
@@ -198,7 +198,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Driving side",
+       "id": "settings:driving-side",
        "label": "Driving side"
       }
      ]
@@ -212,11 +212,11 @@
      ],
      "actions": [
       {
-       "id": "settings:Dock shortcuts",
+       "id": "settings:dock-shortcuts",
        "label": "Dock shortcuts"
       },
       {
-       "id": "settings:Driftwood while driving",
+       "id": "settings:driving",
        "label": "Driftwood while driving"
       }
      ]
@@ -256,7 +256,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Profiles",
+       "id": "settings:profiles",
        "label": "Profiles"
       }
      ]
@@ -275,7 +275,7 @@
        "label": "Who's driving?"
       },
       {
-       "id": "settings:Profiles",
+       "id": "settings:profiles",
        "label": "Profiles"
       }
      ]
@@ -289,7 +289,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Profiles",
+       "id": "settings:profiles",
        "label": "Profiles"
       }
      ]
@@ -360,7 +360,7 @@
        "label": "Open Route"
       },
       {
-       "id": "settings:Route planner",
+       "id": "settings:route-planner",
        "label": "Route planner settings"
       }
      ]
@@ -381,7 +381,7 @@
        "label": "Open Charge"
       },
       {
-       "id": "settings:Chargers",
+       "id": "settings:chargers",
        "label": "Charger key"
       }
      ]
@@ -406,7 +406,7 @@
        "label": "Open Navigate"
       },
       {
-       "id": "settings:Copilot",
+       "id": "settings:copilot",
        "label": "Copilot and sign-in"
       }
      ]
@@ -459,7 +459,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Route planner",
+       "id": "settings:route-planner",
        "label": "Route planner settings"
       }
      ]
@@ -473,11 +473,11 @@
      ],
      "actions": [
       {
-       "id": "settings:Map",
+       "id": "settings:map",
        "label": "Map settings"
       },
       {
-       "id": "settings:Theme",
+       "id": "settings:theme",
        "label": "Theme"
       }
      ]
@@ -491,7 +491,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Voice",
+       "id": "settings:voice",
        "label": "Voice settings"
       }
      ]
@@ -614,7 +614,7 @@
        "label": "Open Battery"
       },
       {
-       "id": "settings:12 V battery",
+       "id": "settings:battery-12v",
        "label": "12 V battery settings"
       }
      ]
@@ -654,7 +654,7 @@
        "label": "Open Road"
       },
       {
-       "id": "settings:Road view",
+       "id": "settings:road-view",
        "label": "Road view settings"
       }
      ]
@@ -736,7 +736,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Voice",
+       "id": "settings:voice",
        "label": "Voice settings"
       },
       {
@@ -833,7 +833,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Voice",
+       "id": "settings:voice",
        "label": "Voice settings"
       }
      ]
@@ -848,11 +848,11 @@
      ],
      "actions": [
       {
-       "id": "settings:Voice",
+       "id": "settings:voice",
        "label": "Voice settings"
       },
       {
-       "id": "settings:Copilot",
+       "id": "settings:copilot",
        "label": "Copilot and sign-in"
       }
      ]
@@ -865,7 +865,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Voice",
+       "id": "settings:voice",
        "label": "Voice settings"
       }
      ]
@@ -916,7 +916,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Copilot",
+       "id": "settings:copilot",
        "label": "Copilot and sign-in"
       }
      ]
@@ -936,7 +936,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Driftwood while driving",
+       "id": "settings:driving",
        "label": "Driftwood while driving"
       },
       {
@@ -958,11 +958,11 @@
      ],
      "actions": [
       {
-       "id": "settings:Automatic heated seats",
+       "id": "settings:heated-seats",
        "label": "Automatic heated seats"
       },
       {
-       "id": "settings:Driftwood while driving",
+       "id": "settings:driving",
        "label": "Driftwood while driving"
       }
      ]
@@ -979,7 +979,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Driftwood while driving",
+       "id": "settings:driving",
        "label": "Driftwood while driving"
       }
      ]
@@ -995,7 +995,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Driftwood while driving",
+       "id": "settings:driving",
        "label": "Driftwood while driving"
       }
      ]
@@ -1015,7 +1015,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Camping mode",
+       "id": "settings:camping",
        "label": "Camping mode"
       }
      ]
@@ -1042,7 +1042,7 @@
        "label": "Drive check"
       },
       {
-       "id": "settings:Driftwood while driving",
+       "id": "settings:driving",
        "label": "Driftwood while driving"
       }
      ]
@@ -1066,7 +1066,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Car data",
+       "id": "settings:car-data",
        "label": "Car data"
       }
      ]
@@ -1135,7 +1135,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Car data",
+       "id": "settings:car-data",
        "label": "Car data"
       }
      ]
@@ -1148,7 +1148,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Fault code descriptions",
+       "id": "settings:fault-codes",
        "label": "Fault code descriptions"
       }
      ]
@@ -1161,7 +1161,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Driver display",
+       "id": "settings:driver-display",
        "label": "Driver display settings"
       }
      ]
@@ -1181,7 +1181,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Driftwood while driving",
+       "id": "settings:driving",
        "label": "Driftwood while driving"
       }
      ]
@@ -1202,7 +1202,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Close apps in the background",
+       "id": "settings:background-apps",
        "label": "Close apps settings"
       }
      ]
@@ -1215,7 +1215,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Automatic heated seats",
+       "id": "settings:heated-seats",
        "label": "Automatic heated seats"
       }
      ]
@@ -1228,7 +1228,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Camping mode",
+       "id": "settings:camping",
        "label": "Camping mode"
       }
      ]
@@ -1245,7 +1245,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Car buttons",
+       "id": "settings:car-buttons",
        "label": "Car buttons settings"
       }
      ]
@@ -1258,7 +1258,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Fisker's launcher",
+       "id": "settings:fisker-launcher",
        "label": "Fisker's launcher settings"
       }
      ]
@@ -1274,7 +1274,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Charging",
+       "id": "settings:charging",
        "label": "Charging settings"
       }
      ]
@@ -1289,7 +1289,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Tires",
+       "id": "settings:tires",
        "label": "Tire settings"
       }
      ]
@@ -1303,7 +1303,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Profiles",
+       "id": "settings:profiles",
        "label": "Profiles"
       }
      ]
@@ -1316,7 +1316,7 @@
      ],
      "actions": [
       {
-       "id": "settings:ABRP live data",
+       "id": "settings:abrp",
        "label": "ABRP live data"
       }
      ]
@@ -1330,7 +1330,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Theme",
+       "id": "settings:theme",
        "label": "Theme"
       }
      ]
@@ -1343,7 +1343,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Motion effects",
+       "id": "settings:motion",
        "label": "Motion effects"
       }
      ]
@@ -1356,7 +1356,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Road view",
+       "id": "settings:road-view",
        "label": "Road view settings"
       }
      ]
@@ -1369,7 +1369,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Quick settings",
+       "id": "settings:quick-settings",
        "label": "Quick settings"
       }
      ]
@@ -1382,7 +1382,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Media",
+       "id": "settings:media",
        "label": "Media settings"
       }
      ]
@@ -1395,7 +1395,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Wi-Fi",
+       "id": "settings:wifi",
        "label": "Wi-Fi"
       }
      ]
@@ -1408,7 +1408,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Driving side",
+       "id": "settings:driving-side",
        "label": "Driving side"
       }
      ]
@@ -1421,7 +1421,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Dock position",
+       "id": "settings:dock-position",
        "label": "Dock position"
       }
      ]
@@ -1434,7 +1434,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Dock tabs",
+       "id": "settings:dock-tabs",
        "label": "Dock tabs"
       }
      ]
@@ -1448,7 +1448,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Dock shortcuts",
+       "id": "settings:dock-shortcuts",
        "label": "Dock shortcuts"
       }
      ]
@@ -1461,7 +1461,7 @@
      ],
      "actions": [
       {
-       "id": "settings:12 V battery",
+       "id": "settings:battery-12v",
        "label": "12 V battery settings"
       }
      ]
@@ -1475,7 +1475,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Trips",
+       "id": "settings:trips",
        "label": "Trips settings"
       }
      ]
@@ -1488,7 +1488,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Chargers",
+       "id": "settings:chargers",
        "label": "Charger key"
       }
      ]
@@ -1507,7 +1507,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Voice",
+       "id": "settings:voice",
        "label": "Voice settings"
       }
      ]
@@ -1521,7 +1521,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Copilot",
+       "id": "settings:copilot",
        "label": "Copilot and sign-in"
       }
      ]
@@ -1534,7 +1534,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Map",
+       "id": "settings:map",
        "label": "Map settings"
       }
      ]
@@ -1551,7 +1551,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Route planner",
+       "id": "settings:route-planner",
        "label": "Route planner settings"
       }
      ]
@@ -1564,7 +1564,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Updates",
+       "id": "settings:updates",
        "label": "Update settings"
       }
      ]
@@ -1618,7 +1618,7 @@
        "label": "Check for updates now"
       },
       {
-       "id": "settings:Updates",
+       "id": "settings:updates",
        "label": "Update settings"
       }
      ]
@@ -1645,7 +1645,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Updates",
+       "id": "settings:updates",
        "label": "Update settings"
       }
      ]
@@ -1663,11 +1663,11 @@
      ],
      "actions": [
       {
-       "id": "settings:Trips",
+       "id": "settings:trips",
        "label": "Trips settings"
       },
       {
-       "id": "settings:Updates",
+       "id": "settings:updates",
        "label": "Update settings"
       }
      ]
@@ -1681,7 +1681,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Updates",
+       "id": "settings:updates",
        "label": "Update settings"
       }
      ]
@@ -1697,7 +1697,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Updates",
+       "id": "settings:updates",
        "label": "Update settings"
       }
      ]
@@ -1729,7 +1729,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Voice",
+       "id": "settings:voice",
        "label": "Voice settings"
       }
      ]
@@ -1742,7 +1742,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Voice",
+       "id": "settings:voice",
        "label": "Voice settings"
       }
      ]
@@ -1805,7 +1805,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Copilot",
+       "id": "settings:copilot",
        "label": "Copilot and sign-in"
       }
      ]
@@ -1818,7 +1818,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Chargers",
+       "id": "settings:chargers",
        "label": "Charger key"
       }
      ]
@@ -1895,7 +1895,7 @@
      ],
      "actions": [
       {
-       "id": "settings:12 V battery",
+       "id": "settings:battery-12v",
        "label": "12 V battery settings"
       }
      ]
@@ -1940,7 +1940,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Voice",
+       "id": "settings:voice",
        "label": "Voice settings"
       }
      ]
@@ -1993,7 +1993,7 @@
      ],
      "actions": [
       {
-       "id": "settings:Close apps in the background",
+       "id": "settings:background-apps",
        "label": "Close apps settings"
       }
      ]

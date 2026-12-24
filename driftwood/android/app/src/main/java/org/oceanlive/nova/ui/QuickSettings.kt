@@ -687,7 +687,7 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
             else q.copy(armed = armed)
         }
         val icc = org.oceanlive.nova.Platform.isIcc(context)
-        fun go(tab: Tab, focus: String? = null) {
+        fun go(tab: Tab, focus: SettingsSection? = null) {
             if (focus != null) SettingsFocus.request(focus)
             c.close(); openTab(tab)
         }
@@ -706,7 +706,7 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
                     QsTileId.CLIMATE_BAR -> s.inputs.climateBar?.let { d ->
                         when (org.oceanlive.nova.icc.ClimateBar.tap(d)) {
                             org.oceanlive.nova.icc.ClimateBar.Tap.SWAP -> QsTileActions.run(context, id, s.inputs) { t, focus -> go(t, focus) }
-                            org.oceanlive.nova.icc.ClimateBar.Tap.OPEN_SETTINGS -> go(Tab.SETTINGS, org.oceanlive.nova.icc.ClimateBar.SETTINGS_GROUP)
+                            org.oceanlive.nova.icc.ClimateBar.Tap.OPEN_SETTINGS -> go(Tab.SETTINGS, org.oceanlive.nova.icc.ClimateBar.SETTINGS_SECTION)
                             org.oceanlive.nova.icc.ClimateBar.Tap.SHOW_CHOICES -> barDetail = true
                             org.oceanlive.nova.icc.ClimateBar.Tap.PAUSED -> hint = org.oceanlive.nova.icc.ClimateBar.SAFE_START_NOTE
                         }
@@ -732,7 +732,7 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
             longTile = { id ->
                 when (id) {
                     // Wi-Fi's networks need a password typed: in Driftwood's Settings, not in this sheet
-                    QsTileId.WIFI -> if (icc) go(Tab.SETTINGS, "Wi-Fi") else runCatching {
+                    QsTileId.WIFI -> if (icc) go(Tab.SETTINGS, SettingsSection.WIFI) else runCatching {
                         c.close()
                         context.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
@@ -820,7 +820,7 @@ private fun ClimateBarChoices(d: org.oceanlive.nova.icc.ClimateBar.Decision, onB
         }
         when {
             d.shown == org.oceanlive.nova.icc.ClimateBar.Shown.OFF -> Text("Driftwood's climate strip is off (Settings, " +
-                "${org.oceanlive.nova.icc.ClimateBar.SETTINGS_GROUP}).", fontFamily = Body, fontSize = NovaType.Secondary, color = col.ink)
+                "${org.oceanlive.nova.icc.ClimateBar.SETTINGS_SECTION.title}).", fontFamily = Body, fontSize = NovaType.Secondary, color = col.ink)
             d.safeStart -> Text(org.oceanlive.nova.icc.ClimateBar.SAFE_START_NOTE + ".", fontFamily = Body, fontSize = NovaType.Secondary, color = col.ink)
         }
     }
@@ -833,14 +833,14 @@ private fun ClimateBarChoices(d: org.oceanlive.nova.icc.ClimateBar.Decision, onB
  * group to show). False when the tile can't act now (Do not disturb without access, no driver display).
  */
 object QsTileActions {
-    fun run(context: android.content.Context, id: QsTileId, i: QsInputs, go: (Tab, String?) -> Unit): Boolean = when (id) {
+    fun run(context: android.content.Context, id: QsTileId, i: QsInputs, go: (Tab, SettingsSection?) -> Unit): Boolean = when (id) {
         QsTileId.DND -> i.dndOn?.let { QuickControls.setDnd(context, !it); true } ?: false
         QsTileId.LOOK -> { QuickControls.setLook(context, i.look.next()); true }
         QsTileId.DRIVER_DISPLAY -> i.driverDisplay?.let { QuickControls.setDriverDisplay(context, !it); true } ?: false
         // swaps Driftwood's climate bar and Fisker's when both can show (icc/ClimateBar.kt); false otherwise
         QsTileId.CLIMATE_BAR -> i.climateBar?.takeIf { org.oceanlive.nova.icc.ClimateBar.tap(it) == org.oceanlive.nova.icc.ClimateBar.Tap.SWAP }
             ?.let { org.oceanlive.nova.icc.ClimateOverlay.setChoice(context, org.oceanlive.nova.icc.ClimateBar.swapped(it)); true } ?: false
-        QsTileId.CAR_DATA -> { go(Tab.SETTINGS, "Car data"); true }
+        QsTileId.CAR_DATA -> { go(Tab.SETTINGS, SettingsSection.CAR_DATA); true }
         QsTileId.SETTINGS -> { go(Tab.SETTINGS, null); true }
         QsTileId.HOME -> { go(Tab.HOME, null); true }
         QsTileId.SEND_TO_CAR -> { SendToCarActivity.open(context); true }

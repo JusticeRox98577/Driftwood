@@ -677,26 +677,26 @@ fun BoxFill(content: @Composable BoxScope.() -> Unit) = Box(Modifier.fillMaxSize
 
 /**
  * A settings section that opens and closes (a "drop-down"): a glass card with the title and a chevron; the
- * contents show when it's open. Remembers whether it's open while the screen is up. A Help button that names this
+ * contents show when it's open. Remembers whether it's open while the screen is up. A Help button or a link to this
  * section (SettingsFocus, ui/HelpContent.kt) opens it and scrolls it into view.
  */
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-fun Group(title: String, open: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    var expanded by androidx.compose.runtime.saveable.rememberSaveable(title) { androidx.compose.runtime.mutableStateOf(open) }
+fun Group(section: SettingsSection, open: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable(section.id) { androidx.compose.runtime.mutableStateOf(open) }
     val turn by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
     val focus by SettingsFocus.flow.collectAsState()
     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     androidx.compose.runtime.LaunchedEffect(focus) {
         val f = focus ?: return@LaunchedEffect
-        if (SettingsFocus.isInside(f, title)) expanded = true
-        if (!SettingsFocus.isFor(f, title)) return@LaunchedEffect
+        if (SettingsFocus.isInside(f, section)) expanded = true
+        if (!SettingsFocus.isFor(f, section)) return@LaunchedEffect
         expanded = true
         kotlinx.coroutines.delay(420)          // let it open first, so the whole section comes into view
         // a row found by the search scrolls to itself (settingsRow)
-        if (!SettingsFound.shownIn(title)) {
+        if (!SettingsFound.shownIn(section)) {
             runCatching { bring.bringIntoView() }
-            SettingsFound.rowMissing(title)
+            SettingsFound.rowMissing(section)
         }
         SettingsFocus.done(f)
     }
@@ -705,8 +705,8 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
     ) {
         Row(Modifier.fillMaxWidth().press { expanded = !expanded }.padding(horizontal = 20.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 19.sp,
-                color = NovaColors.Ink, modifier = Modifier.weight(1f).foundMark(title, null))
+            androidx.compose.material3.Text(section.title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 19.sp,
+                color = NovaColors.Ink, modifier = Modifier.weight(1f).foundMark(section, null))
             androidx.compose.material3.Text("⌄", fontSize = 22.sp, color = NovaColors.Cyan,
                 modifier = Modifier.graphicsLayer { rotationZ = turn })
         }
@@ -716,7 +716,7 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
         androidx.compose.animation.AnimatedVisibility(expanded,
             enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))) {
             androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
-                androidx.compose.runtime.CompositionLocalProvider(LocalSettingsSection provides title) { content() }
+                androidx.compose.runtime.CompositionLocalProvider(LocalSettingsSection provides section) { content() }
             }
         }
     }

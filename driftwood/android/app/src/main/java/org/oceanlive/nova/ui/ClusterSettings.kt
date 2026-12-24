@@ -44,7 +44,7 @@ fun DriverDisplaySettings(prefs: Prefs) {
     val settings by ClusterConfig.settings.collectAsState()
     var on by remember { mutableStateOf(prefs.clusterOn) }
 
-    Group("Driver display") {
+    Group(SettingsSection.DRIVER_DISPLAY) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
                 RowTitle("Show Driftwood on driver display", fontSize = 20.sp)
@@ -123,7 +123,7 @@ fun IccDriverDisplaySettings(prefs: Prefs, dev: Boolean) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { ClusterConfig.load(context) }
     val settings by ClusterConfig.settings.collectAsState()
-    Group("Driver display") {
+    Group(SettingsSection.DRIVER_DISPLAY) {
         Text("The car draws this display itself. Driftwood can add its directions to it, nothing else.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         IccClusterNavRows(prefs, dev)

@@ -329,7 +329,7 @@ class FiskerLauncherTest {
         // the section is on the head unit only (SettingsSections.ICC_ONLY; read from the source, as SettingsSections
         // pulls in the dock's icons, which need Android's graphics)
         val iccOnly = Regex("""val ICC_ONLY = setOf\(([^)]*)\)""").find(File("src/main/java/org/oceanlive/nova/ui/HelpContent.kt").readText())!!
-        assertTrue("\"Fisker's launcher\"" in iccOnly.groupValues[1])
+        assertTrue("SettingsSection.FISKER_LAUNCHER" in iccOnly.groupValues[1])
     }
 
     @Test fun confirmationSaysWhatHappens() {

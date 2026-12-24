@@ -12,7 +12,7 @@ class HelpContentTest {
         {"version":1,"title":"Driftwood guide","sections":[
          {"id":"voice","title":"Voice commands","entries":[
           {"id":"v","title":"Voice commands","lines":["Switch on Settings → Voice and download the voice model.","• Tap the mic and speak."],
-           "actions":[{"id":"settings:Voice","label":"Voice settings"},{"id":"do:try_voice","label":"Try a command"}]},
+           "actions":[{"id":"settings:voice","label":"Voice settings"},{"id":"do:try_voice","label":"Try a command"}]},
           {"id":"mic","title":"Testing the microphone","lines":["Test microphone checks the way Driftwood opens the car's microphone."],
            "actions":[{"id":"do:test_mic","label":"Test microphone"},{"id":"do:fly","label":"Unknown in this app"}]}
          ]},
@@ -46,9 +46,9 @@ class HelpContentTest {
     }
 
     @Test fun actionTargets() {
-        assertEquals(HelpTarget.Settings("Voice"), HelpContent.target("settings:Voice"))
-        assertEquals(HelpTarget.Settings("Route planner"), HelpContent.target("settings:Route planner"))
-        assertEquals(HelpTarget.Settings("Voice", then = "test_mic"), HelpContent.target("do:test_mic"))
+        assertEquals(HelpTarget.Settings(SettingsSection.VOICE), HelpContent.target("settings:voice"))
+        assertEquals(HelpTarget.Settings(SettingsSection.ROUTE_PLANNER), HelpContent.target("settings:route-planner"))
+        assertEquals(HelpTarget.Settings(SettingsSection.VOICE, then = "test_mic"), HelpContent.target("do:test_mic"))
         assertEquals(HelpTarget.OpenTab("NAVIGATE"), HelpContent.target("tab:NAVIGATE"))
         assertEquals(HelpTarget.Do("check_updates"), HelpContent.target("do:check_updates"))
         assertNull(HelpContent.target("do:unlock_doors"))
@@ -96,13 +96,13 @@ class HelpContentTest {
     }
 
     @Test fun settingsFocusIsForOneSectionAndExpires() {
-        val r = SettingsFocus.request("Voice", then = "test_mic", now = 1_000)
-        assertTrue(SettingsFocus.isFor(r, "voice", now = 2_000))
-        assertFalse(SettingsFocus.isFor(r, "Updates", now = 2_000))
-        assertFalse(SettingsFocus.isFor(r, "Voice", now = 1_000 + SettingsFocus.FRESH_MS + 1))
-        assertFalse(SettingsFocus.takeThen("Updates", "test_mic", now = 2_000))
-        assertTrue(SettingsFocus.takeThen("Voice", "test_mic", now = 2_000))
-        assertFalse(SettingsFocus.takeThen("Voice", "test_mic", now = 2_000))      // once only
+        val r = SettingsFocus.request(SettingsSection.VOICE, then = "test_mic", now = 1_000)
+        assertTrue(SettingsFocus.isFor(r, SettingsSection.VOICE, now = 2_000))
+        assertFalse(SettingsFocus.isFor(r, SettingsSection.UPDATES, now = 2_000))
+        assertFalse(SettingsFocus.isFor(r, SettingsSection.VOICE, now = 1_000 + SettingsFocus.FRESH_MS + 1))
+        assertFalse(SettingsFocus.takeThen(SettingsSection.UPDATES, "test_mic", now = 2_000))
+        assertTrue(SettingsFocus.takeThen(SettingsSection.VOICE, "test_mic", now = 2_000))
+        assertFalse(SettingsFocus.takeThen(SettingsSection.VOICE, "test_mic", now = 2_000))      // once only
         SettingsFocus.done(r)
         assertNull(SettingsFocus.flow.value)
     }
@@ -136,44 +136,48 @@ class HelpContentTest {
     @Test fun theCampingEntryIsInTheGuideAndInItsSource() {
         val text = File("src/main/assets/help/nova_help.json").readText()
         val e = HelpContent.parse(text).sections.first { it.id == "climate" }.entries.first { it.title == "Camping mode" }
-        assertEquals(listOf("settings:Camping mode"), e.actions.map { it.id })
+        assertEquals(listOf("settings:camping"), e.actions.map { it.id })
         for (s in listOf("about 10 minutes, and Driftwood can't stop that", "children or pets", "12 V", "The climate stays on as it is")) assertTrue(s, e.lines.any { s in it })
         val extra = File("../../tools/help/nova-help-extra.json").readText()
         for (l in e.lines) assertTrue(l, l.replace("\"", "\\\"") in extra)
         for (s in listOf("Workshop Mode", "Keep the car on")) for (t in listOf(text, extra)) assertFalse(s, t.contains(s, ignoreCase = true))
     }
 
-    /** Every "settings:" button in the guide names a real section: renaming a Group fails the build, not the car. */
+    /** Every "settings:" button in the guide names a real section by its id, and Settings draws every section: a slip fails the build, not the car. */
     @Test fun guideSectionsMatchTheRealSettingsGroups() {
+        val text = File("src/main/assets/help/nova_help.json").readText()
+        val buttons = Regex("\"id\": \"settings:([^\"]*)\"").findAll(text).map { it.groupValues[1] }.toList()
+        assertTrue(buttons.size > 50)
+        assertEquals(emptyList<String>(), buttons.filter { SettingsSection.of(it) == null })
+        // one Group for each; "Driver display" has two (the car's own, ours) and "Dashcam" its leftover clips
         val groups = File("src/main/java").walkTopDown().filter { it.extension == "kt" }
-            .flatMap { f -> Regex("""\bGroup\("([^"]+)"""").findAll(f.readText()).map { it.groupValues[1] } }.toSet()
-        assertTrue(groups.size >= 15)
-        val g = HelpContent.parse(File("src/main/assets/help/nova_help.json").readText())
-        for (s in g.sections) for (e in s.entries) for (a in e.actions) {
-            val t = HelpContent.target(a.id) as? HelpTarget.Settings ?: continue
-            assertTrue("${a.id} has no Group(\"${t.group}\")", t.group in groups)
-        }
-        // and the platform rules only name real sections
-        for (t in SettingsSections.ICC_ONLY + SettingsSections.NO_HARDWARE_ONLY + SettingsSections.WITH_TAB.keys) assertTrue(t, t in groups)
+            .flatMap { f -> Regex("""\bGroup\(SettingsSection\.(\w+)""").findAll(f.readText()).map { SettingsSection.valueOf(it.groupValues[1]) } }.toList()
+        assertEquals(SettingsSection.entries, groups.toSet().sorted())
+        assertEquals(setOf(SettingsSection.DRIVER_DISPLAY, SettingsSection.DASHCAM), groups.groupBy { it }.filter { it.value.size > 1 }.keys)
+    }
+
+    @Test fun theFormerTitlesAreNotIds() {
+        assertNull(HelpContent.target("settings:Voice"))
+        assertNull(HelpContent.target("settings:Route planner"))
     }
 
     @Test fun helpLeavesOutSectionsThisNovaDoesntDraw() {
         val all = Tab.entries
         // the head unit: its own sections, not hardware ones
-        assertTrue(SettingsSections.shown("Wi-Fi", hardware = false, icc = true, platformTabs = all))
-        assertTrue(SettingsSections.shown("Driving side", hardware = false, icc = true, platformTabs = all))
+        assertTrue(SettingsSections.shown(SettingsSection.WIFI, hardware = false, icc = true, platformTabs = all))
+        assertTrue(SettingsSections.shown(SettingsSection.DRIVING_SIDE, hardware = false, icc = true, platformTabs = all))
         // an AI box: no head-unit sections
-        assertFalse(SettingsSections.shown("Driftwood while driving", hardware = false, icc = false, platformTabs = all))
-        assertFalse(SettingsSections.shown("Dock position", hardware = false, icc = false, platformTabs = all))
+        assertFalse(SettingsSections.shown(SettingsSection.DRIVING, hardware = false, icc = false, platformTabs = all))
+        assertFalse(SettingsSections.shown(SettingsSection.DOCK_POSITION, hardware = false, icc = false, platformTabs = all))
         // Nova hardware: no Driving side or Motion effects
-        assertFalse(SettingsSections.shown("Motion effects", hardware = true, icc = false, platformTabs = all))
+        assertFalse(SettingsSections.shown(SettingsSection.MOTION, hardware = true, icc = false, platformTabs = all))
         // tab sections follow the tabs
-        assertFalse(SettingsSections.shown("Route planner", hardware = false, icc = false, platformTabs = all - Tab.ROUTE))
-        assertTrue(SettingsSections.shown("Map", hardware = false, icc = false, platformTabs = listOf(Tab.NAVIGATE)))
-        assertTrue(SettingsSections.shown("Road view", hardware = false, icc = true, platformTabs = DockTabs.platformTabs(false, org.oceanlive.nova.Platform.ICC)))
-        assertFalse(SettingsSections.shown("Road view", hardware = false, icc = false, platformTabs = DockTabs.platformTabs(false, org.oceanlive.nova.Platform.AI_BOX)))
+        assertFalse(SettingsSections.shown(SettingsSection.ROUTE_PLANNER, hardware = false, icc = false, platformTabs = all - Tab.ROUTE))
+        assertTrue(SettingsSections.shown(SettingsSection.MAP, hardware = false, icc = false, platformTabs = listOf(Tab.NAVIGATE)))
+        assertTrue(SettingsSections.shown(SettingsSection.ROAD_VIEW, hardware = false, icc = true, platformTabs = DockTabs.platformTabs(false, org.oceanlive.nova.Platform.ICC)))
+        assertFalse(SettingsSections.shown(SettingsSection.ROAD_VIEW, hardware = false, icc = false, platformTabs = DockTabs.platformTabs(false, org.oceanlive.nova.Platform.AI_BOX)))
         // everything else always
-        assertTrue(SettingsSections.shown("Voice", hardware = true, icc = false, platformTabs = emptyList()))
+        assertTrue(SettingsSections.shown(SettingsSection.VOICE, hardware = true, icc = false, platformTabs = emptyList()))
         // the tour and the drive check only on the head unit
         assertFalse(SettingsSections.available(HelpTarget.Do("tour"), hardware = false, icc = false, platformTabs = all))
         assertTrue(SettingsSections.available(HelpTarget.Do("drive_check"), hardware = false, icc = true, platformTabs = all))
@@ -182,9 +186,9 @@ class HelpContentTest {
 
     @Test fun driverDisplayWhereThereIsOne() {
         val all = Tab.entries.toList()
-        assertTrue(SettingsSections.shown("Driver display", hardware = true, icc = false, platformTabs = all))
-        assertTrue(SettingsSections.shown("Driver display", hardware = false, icc = true, platformTabs = all))
-        assertFalse(SettingsSections.shown("Driver display", hardware = false, icc = false, platformTabs = all))
-        assertTrue(SettingsSections.shown("Driver display", hardware = false, icc = false, platformTabs = all, cluster = true))
+        assertTrue(SettingsSections.shown(SettingsSection.DRIVER_DISPLAY, hardware = true, icc = false, platformTabs = all))
+        assertTrue(SettingsSections.shown(SettingsSection.DRIVER_DISPLAY, hardware = false, icc = true, platformTabs = all))
+        assertFalse(SettingsSections.shown(SettingsSection.DRIVER_DISPLAY, hardware = false, icc = false, platformTabs = all))
+        assertTrue(SettingsSections.shown(SettingsSection.DRIVER_DISPLAY, hardware = false, icc = false, platformTabs = all, cluster = true))
     }
 }

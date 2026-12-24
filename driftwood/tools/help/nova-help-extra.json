@@ -24,7 +24,7 @@
      "The Navigate tab is Driftwood's own navigation: search a place, check the route preview, tap Start, then follow the map with the next-turn banner, lanes, the speed limit and an arrival strip.",
      "Guidance and its voice keep going when you leave the tab. If the map can't start, the same guidance shows as a list of upcoming turns.",
      "Routes and search come from Ocean Live's map service, so Navigate needs the same Ocean Live sign-in as the copilot (Settings → Copilot)."],
-     "actions": ["tab:NAVIGATE", "settings:Copilot"]},
+     "actions": ["tab:NAVIGATE", "settings:copilot"]},
     {"title": "Searching for a place", "lines": [
      "• In Park, type a place, an address or a business and tap Search. Nothing is sent until you press Search.",
      "• Results come as a list with the distance to each; far-away ones are marked. Pick the one you mean: Driftwood never picks for you.",
@@ -41,15 +41,15 @@
      "• If the trip needs charging, Driftwood finds charging stops along the route and adds them as stops on the way, with a card at each one (\"Then continue to …\").",
      "• The estimate uses the car's own range, the speed limits on the way, the forecast temperature and how this car has been driving.",
      "• Your reserve and the chargers to plan with are in Settings → Route planner."],
-     "actions": ["settings:Route planner"]},
+     "actions": ["settings:route-planner"]},
     {"title": "The map's colours, day and night", "lines": [
      "The map is painted in the colours of your look, so it changes with Settings → Theme.",
      "Auto shows the light map by day and the dark map at night, from sunrise and sunset where the car is. Choose Auto, Day or Night in Settings → Map; the open map switches at once."],
-     "actions": ["settings:Map", "settings:Theme"]},
+     "actions": ["settings:map", "settings:theme"]},
     {"title": "Navigate by voice", "lines": [
      "Say \"Stop navigation\", \"Mute directions\" or \"Unmute directions\". With the copilot on you can also ask it to plan or start a trip.",
      "If another maps app is guiding, Driftwood's own spoken directions stay quiet (\"Voice off: another maps app is guiding\")."],
-     "actions": ["settings:Voice"]}
+     "actions": ["settings:voice"]}
    ]
   },
   {
@@ -60,16 +60,16 @@
     {"title": "What a profile keeps", "lines": [
      "Each driver gets their own look and dock (tabs and position), floating buttons, map day/night, units, places (favourites and recents), route planner settings and media source.",
      "Voice and the copilot stay the same for everyone in this car. The settings Driftwood had before profiles became the first profile."],
-     "actions": ["settings:Profiles"]},
+     "actions": ["settings:profiles"]},
     {"title": "Who's driving?", "lines": [
      "With more than one driver, Driftwood asks \"Who's driving?\" when it starts or the car wakes (never while the car is driving). Tap your name.",
      "If nobody answers, Driftwood carries on as the last driver after 15 seconds (\"Continue as …\").",
      "The driver button in the top bar switches driver at any time. \"Don't ask at start\" in Settings → Profiles stops the question."],
-     "actions": ["do:whos_driving", "settings:Profiles"]},
+     "actions": ["do:whos_driving", "settings:profiles"]},
     {"title": "Adding drivers and linking an account", "lines": [
      "In Park, open Settings → Profiles: Add a driver, Rename, or Manage drivers.",
      "Link to an Ocean Live account: the profile is saved there and comes back after a reinstall or in another Ocean. Unlink keeps the profile on this car only."],
-     "actions": ["settings:Profiles"]}
+     "actions": ["settings:profiles"]}
    ]
   }
  ],
@@ -79,10 +79,10 @@
     "Drag it back up, tap outside it, or press Back to close it. Look for the small pill at the top middle.",
     "On the car, Climate bar swaps the climate display between Driftwood's bar and Fisker's own climate strip; hold it for both choices. Fisker's is there only while Fisker's launcher isn't hidden; otherwise Driftwood's stays.",
     "Over other apps, a tap that starts right at the middle of the top edge reaches the app a moment late."],
-   "actions": ["settings:Quick settings"]},
+   "actions": ["settings:quick-settings"]},
   {"section": "car", "entry": "Road (beta)", "lines": [
     "The way the car encodes these values hasn't been confirmed yet, so positions may be off in this beta. Long-press the title for the raw values and to record three minutes of them (saved on the head unit only)."],
-   "actions": ["tab:ROAD", "settings:Road view"]},
+   "actions": ["tab:ROAD", "settings:road-view"]},
   {"section": "apps", "entry": "Send to car", "lines": [
     "• Same Wi-Fi: scan the QR code with your phone, pick files, tap Send. It works while the screen is open; the code works for 15 minutes and is new each time.",
     "• Through the internet: Get a link, for a phone that isn't on the car's Wi-Fi. The file stays on Ocean Live's server only until the car has it (at most a day). The number of links per hour is limited.",
@@ -94,16 +94,16 @@
     "• Change a seat's heating yourself (on the strip, the Climate tab, a driver profile or in the car) and Driftwood leaves that seat alone for the rest of the drive.",
     "• A driver profile linked to a key fob can switch it on or off and set the level for that driver.",
     "• It needs a valid outside temperature in the first two minutes; otherwise it does nothing."],
-   "actions": ["settings:Automatic heated seats"]},
+   "actions": ["settings:heated-seats"]},
   {"section": "settings", "entry": "Charging", "lines": [
     "The charge rate is for AC charging and is sent once. The car's own rate can't be read, so Driftwood can't check it: it says the rate is set but \"not confirmed on this car yet\".",
     "After a charge limit change Driftwood checks that the car followed it, and puts the old value back if it didn't (\"not confirmed on this car yet\"). \"not read\" means the car's value can't be read, so the buttons stay off.",
     "Stop shows while the car charges, Start while it's plugged in and not charging. After a press Driftwood watches the charging power for up to 15 s and says whether the car followed; it never presses again by itself."],
-   "actions": ["settings:Charging"]},
+   "actions": ["settings:charging"]},
   {"section": "settings", "entry": "Tires", "lines": [
     "Reset tire pressures starts the car's tire pressure calibration. Set all four tires to the pressure on the door sticker first; the car relearns while you drive.",
     "Driftwood sends the reset once and says whether the car confirmed it."],
-   "actions": ["settings:Tires"]}
+   "actions": ["settings:tires"]}
  ],
 
  "addEntries": [
@@ -128,7 +128,7 @@
       "If anything interrupts it, start again from step 1. If you'd rather not work at the 12 V battery, a service centre can do it."
      ],
      "actions": [
-      "settings:12 V battery"
+      "settings:battery-12v"
      ]
     }
    ]
@@ -150,15 +150,15 @@
     "Turn on Settings → Voice → Listen for \"Hey Nova\" to start a command by saying \"Hey Nova\" instead of tapping the mic. It's off until you turn it on.",
     "It listens on the car only while the screen is on, and steps aside for calls, CarPlay and other apps using the microphone. Listening for it happens on the car and nothing is sent. What you say after \"Hey Nova\" is handled like a tap on the mic: with the copilot on, anything that isn't a clear command is sent as audio to Ocean Live to be turned into text.",
     "A dot on the mic button shows it's listening. It needs voice commands on and the voice model downloaded."],
-    "actions": ["settings:Voice"]},
+    "actions": ["settings:voice"]},
    {"title": "Natural voice", "lines": [
     "Settings → Voice → Natural voice (online) has Driftwood's replies spoken by a natural voice from Ocean Live's server. Pick the voice you like.",
     "It needs the copilot, switched on and signed in (Settings → Copilot). The text of each reply goes to Ocean Live to be spoken and is not stored; short common replies are kept there as audio so they play at once.",
     "Offline, or without the copilot, Driftwood uses its offline voice."],
-    "actions": ["settings:Voice", "settings:Copilot"]},
+    "actions": ["settings:voice", "settings:copilot"]},
    {"title": "Music pauses while you talk", "lines": [
     "With Pause music while listening on, Driftwood pauses the music when the mic opens, including a phone playing over Bluetooth, and resumes only what it paused. Saying \"pause\" keeps it paused."],
-    "actions": ["settings:Voice"]},
+    "actions": ["settings:voice"]},
    {"title": "Testing the microphone", "lines": [
     "Settings → Voice → Test microphone checks the way Driftwood opens the car's microphone, in a few seconds. Test all tries every way (up to half a minute).",
     "While it runs, keep talking or tap the dash near the screen so the microphone hears something. Driftwood keeps the way that works.",
@@ -171,7 +171,7 @@
    {"title": "What the shortcuts do", "lines": [
     "• AUTO and the FiPilot page work in Park only; while driving they say \"Park only\" and do nothing. Driftwood only opens FiPilot's page: you turn the speed warning off yourself.",
     "• Surround view and 3D view open Fisker's own camera views, at parking speeds: in Park, Driftwood brings up Fisker's home screen and presses that button beside the car picture for you, once. While driving they say \"Park only\" and do nothing."],
-    "actions": ["settings:Dock shortcuts", "settings:Driftwood while driving"]}
+    "actions": ["settings:dock-shortcuts", "settings:driving"]}
   ]},
   {"section": "faq", "entries": [
    {"title": "Can Driftwood close apps I leave in the background?", "lines": [
@@ -179,7 +179,7 @@
     "• Never closed: Driftwood, Fisker's OTA updater (it hosts the bridge), the home screen, the keyboard, accessibility apps, the car's own and system apps, apps set to start with the car, and the apps you add as exceptions.",
     "• With Keep apps that are playing or navigating on (the default), an app playing music or video, navigating or showing an ongoing notification stays open, and nothing is closed during a phone call.",
     "• Each close is noted in the Drive check log."],
-    "actions": ["settings:Close apps in the background"]}
+    "actions": ["settings:background-apps"]}
   ]},
   {"section": "climate", "entries": [
    {"title": "Camping mode", "lines": [
@@ -191,43 +191,43 @@
     "• The first time, you read and agree to its terms. If the terms change, you're asked again.",
     "• It turns itself off when the car leaves Park, the battery reaches your minimum (20% to begin with, 10% at the lowest), the 12 V battery reads below 12 V, your time limit is over (10 hours to begin with, 24 at most), the car starts powering down, or Driftwood loses its connection to the car. The lights and sounds go back to how they were; if something doesn't, Driftwood keeps trying and tells you. The climate stays on as it is; turn it off yourself to save battery. Dog mode and camping mode can't run together.",
     "• Without Driftwood's vehicle-data connection it only darkens the screen and mutes Driftwood's own sound. It can't watch the battery then. Never leave children or pets alone with it."],
-    "actions": ["settings:Camping mode"]}
+    "actions": ["settings:camping"]}
   ]}
  ],
 
  "actions": [
   {"section": "install", "entry": "first-start tour", "add": ["do:tour"]},
-  {"section": "spaces", "entry": "The dock", "add": ["settings:Dock tabs", "settings:Dock position"]},
-  {"section": "spaces", "entry": "floating buttons", "add": ["settings:Driving side"]},
+  {"section": "spaces", "entry": "The dock", "add": ["settings:dock-tabs", "settings:dock-position"]},
+  {"section": "spaces", "entry": "floating buttons", "add": ["settings:driving-side"]},
   {"section": "drive", "entry": "Navigate", "add": ["tab:NAVIGATE"]},
-  {"section": "drive", "entry": "Route", "add": ["tab:ROUTE", "settings:Route planner"]},
-  {"section": "drive", "entry": "Charge", "add": ["tab:CHARGE", "settings:Chargers"]},
+  {"section": "drive", "entry": "Route", "add": ["tab:ROUTE", "settings:route-planner"]},
+  {"section": "drive", "entry": "Charge", "add": ["tab:CHARGE", "settings:chargers"]},
   {"section": "media", "entry": "Listen", "add": ["tab:MEDIA"]},
   {"section": "media", "entry": "Watch", "add": ["tab:WATCH"]},
   {"section": "car", "entry": "Controls", "add": ["tab:CAR"]},
-  {"section": "car", "entry": "Battery", "add": ["tab:BATTERY", "settings:12 V battery"]},
+  {"section": "car", "entry": "Battery", "add": ["tab:BATTERY", "settings:battery-12v"]},
   {"section": "car", "entry": "Climate", "add": ["tab:CLIMATE"]},
   {"section": "apps", "entry": "Apps", "add": ["tab:APPS"]},
   {"section": "apps", "entry": "Store", "add": ["tab:STORE"]},
-  {"section": "car-data", "entry": "Car data", "add": ["settings:Car data"]},
-  {"section": "voice", "entry": "Voice commands", "add": ["settings:Voice", "do:try_voice"]},
-  {"section": "copilot", "entry": "*", "add": ["settings:Copilot"]},
-  {"section": "climate", "entry": "climate strip", "add": ["settings:Driftwood while driving"]},
-  {"section": "climate", "entry": "heated seats", "add": ["settings:Driftwood while driving"]},
-  {"section": "climate", "entry": "Set climate", "add": ["settings:Driftwood while driving"]},
-  {"section": "climate", "entry": "start automations", "add": ["settings:Driftwood while driving"]},
+  {"section": "car-data", "entry": "Car data", "add": ["settings:car-data"]},
+  {"section": "voice", "entry": "Voice commands", "add": ["settings:voice", "do:try_voice"]},
+  {"section": "copilot", "entry": "*", "add": ["settings:copilot"]},
+  {"section": "climate", "entry": "climate strip", "add": ["settings:driving"]},
+  {"section": "climate", "entry": "heated seats", "add": ["settings:driving"]},
+  {"section": "climate", "entry": "Set climate", "add": ["settings:driving"]},
+  {"section": "climate", "entry": "start automations", "add": ["settings:driving"]},
   {"section": "climate", "entry": "climate strip", "add": ["tab:CLIMATE"]},
-  {"section": "driving", "entry": "*", "add": ["do:drive_check", "settings:Driftwood while driving"]},
+  {"section": "driving", "entry": "*", "add": ["do:drive_check", "settings:driving"]},
   {"section": "settings", "entry": "About", "add": ["do:tour", "do:drive_check"]},
-  {"section": "updates", "entry": "Updates", "add": ["do:check_updates", "settings:Updates"]},
-  {"section": "coastplay", "entry": "Sharing your trips", "add": ["settings:Trips"]},
-  {"section": "coastplay", "entry": "*", "add": ["settings:Updates"]},
+  {"section": "updates", "entry": "Updates", "add": ["do:check_updates", "settings:updates"]},
+  {"section": "coastplay", "entry": "Sharing your trips", "add": ["settings:trips"]},
+  {"section": "coastplay", "entry": "*", "add": ["settings:updates"]},
   {"section": "trouble", "entry": "mic hears nothing", "add": ["do:test_mic"]},
-  {"section": "trouble", "entry": "Voice isn't set up", "add": ["settings:Voice"]},
-  {"section": "trouble", "entry": "hard to catch", "add": ["settings:Voice"]},
+  {"section": "trouble", "entry": "Voice isn't set up", "add": ["settings:voice"]},
+  {"section": "trouble", "entry": "hard to catch", "add": ["settings:voice"]},
   {"section": "trouble", "entry": "update seems stuck", "add": ["do:check_updates"]},
-  {"section": "trouble", "entry": "sign in again", "add": ["settings:Copilot"]},
-  {"section": "trouble", "entry": "Open Charge Map key", "add": ["settings:Chargers"]},
+  {"section": "trouble", "entry": "sign in again", "add": ["settings:copilot"]},
+  {"section": "trouble", "entry": "Open Charge Map key", "add": ["settings:chargers"]},
   {"section": "trouble", "entry": "disappears when driving", "add": ["do:drive_check"]},
   {"section": "trouble", "entry": "Still stuck", "add": ["do:drive_check"]},
   {"section": "trouble", "entry": "Allow notification access", "add": ["tab:MEDIA"]},
@@ -235,39 +235,72 @@
   {"section": "trouble", "entry": "shows a dash", "add": ["do:tour"]},
   {"section": "bridge", "entry": "How to install", "add": ["do:tour"]},
   {"section": "faq", "entry": "own navigation", "add": ["tab:NAVIGATE"]},
-  {"section": "faq", "entry": "listen all the time", "add": ["settings:Voice"]}
+  {"section": "faq", "entry": "listen all the time", "add": ["settings:voice"]}
  ],
 
+ "settingsIds": {
+  "Car data": "car-data",
+  "Fault code descriptions": "fault-codes",
+  "Driver display": "driver-display",
+  "Driftwood while driving": "driving",
+  "Close apps in the background": "background-apps",
+  "Automatic heated seats": "heated-seats",
+  "Camping mode": "camping",
+  "Car buttons": "car-buttons",
+  "Fisker's launcher": "fisker-launcher",
+  "Charging": "charging",
+  "Tires": "tires",
+  "Profiles": "profiles",
+  "ABRP live data": "abrp",
+  "Theme": "theme",
+  "Motion effects": "motion",
+  "Road view": "road-view",
+  "Quick settings": "quick-settings",
+  "Media": "media",
+  "Wi-Fi": "wifi",
+  "Driving side": "driving-side",
+  "Dock position": "dock-position",
+  "Dock tabs": "dock-tabs",
+  "Dock shortcuts": "dock-shortcuts",
+  "12 V battery": "battery-12v",
+  "Trips": "trips",
+  "Chargers": "chargers",
+  "Voice": "voice",
+  "Copilot": "copilot",
+  "Map": "map",
+  "Route planner": "route-planner",
+  "Updates": "updates"
+ },
  "labels": {
-  "settings:Driver display": "Driver display settings",
-  "settings:Car buttons": "Car buttons settings",
-  "settings:Media": "Media settings",
-  "settings:Fault code descriptions": "Fault code descriptions",
-  "settings:Charging": "Charging settings",
-  "settings:Tires": "Tire settings",
-  "settings:Quick settings": "Quick settings",
-  "settings:Automatic heated seats": "Automatic heated seats",
-  "settings:Camping mode": "Camping mode",
-  "settings:Close apps in the background": "Close apps settings",
-  "settings:Voice": "Voice settings",
-  "settings:Profiles": "Profiles",
-  "settings:Map": "Map settings",
-  "settings:Theme": "Theme",
-  "settings:Dock tabs": "Dock tabs",
-  "settings:Dock position": "Dock position",
-  "settings:Dock shortcuts": "Dock shortcuts",
-  "settings:Driving side": "Driving side",
-  "settings:Chargers": "Charger key",
-  "settings:Copilot": "Copilot and sign-in",
-  "settings:Route planner": "Route planner settings",
-  "settings:Updates": "Update settings",
-  "settings:12 V battery": "12 V battery settings",
-  "settings:Trips": "Trips settings",
-  "settings:Wi-Fi": "Wi-Fi",
-  "settings:Car data": "Car data",
-  "settings:ABRP live data": "ABRP live data",
-  "settings:Motion effects": "Motion effects",
-  "settings:Driftwood while driving": "Driftwood while driving",
+  "settings:driver-display": "Driver display settings",
+  "settings:car-buttons": "Car buttons settings",
+  "settings:media": "Media settings",
+  "settings:fault-codes": "Fault code descriptions",
+  "settings:charging": "Charging settings",
+  "settings:tires": "Tire settings",
+  "settings:quick-settings": "Quick settings",
+  "settings:heated-seats": "Automatic heated seats",
+  "settings:camping": "Camping mode",
+  "settings:background-apps": "Close apps settings",
+  "settings:voice": "Voice settings",
+  "settings:profiles": "Profiles",
+  "settings:map": "Map settings",
+  "settings:theme": "Theme",
+  "settings:dock-tabs": "Dock tabs",
+  "settings:dock-position": "Dock position",
+  "settings:dock-shortcuts": "Dock shortcuts",
+  "settings:driving-side": "Driving side",
+  "settings:chargers": "Charger key",
+  "settings:copilot": "Copilot and sign-in",
+  "settings:route-planner": "Route planner settings",
+  "settings:updates": "Update settings",
+  "settings:battery-12v": "12 V battery settings",
+  "settings:trips": "Trips settings",
+  "settings:wifi": "Wi-Fi",
+  "settings:car-data": "Car data",
+  "settings:abrp": "ABRP live data",
+  "settings:motion": "Motion effects",
+  "settings:driving": "Driftwood while driving",
   "tab:HOME": "Open Home",
   "tab:MEDIA": "Open Media",
   "tab:WATCH": "Open Watch",
@@ -281,13 +314,13 @@
   "tab:APPS": "Open Apps",
   "tab:STORE": "Open Store",
   "tab:ROAD": "Open Road",
-  "settings:Road view": "Road view settings",
+  "settings:road-view": "Road view settings",
   "do:check_updates": "Check for updates now",
   "do:test_mic": "Test microphone",
   "do:tour": "Show the tour again",
   "do:drive_check": "Drive check",
   "do:whos_driving": "Who's driving?",
   "do:try_voice": "Try a command",
-  "settings:Fisker's launcher": "Fisker's launcher settings"
+  "settings:fisker-launcher": "Fisker's launcher settings"
  }
 }
