@@ -46,4 +46,9 @@ fun ScreenAtStartSettings() {
     if (mode == ScreenAtStart.Mode.LAST)
         Text(last?.let { "Last time: ${it.label}" } ?: "No turn with Home held yet: nothing happens until there is one.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    // the screen turns one way in left-hand-drive cars and the other in right-hand-drive ones (icc/ScreenRotation.kt)
+    Text("Is the picture upside down when the screen lies in landscape?", fontSize = NovaType.Body, modifier = Modifier.padding(top = 12.dp))
+    val app = context.applicationContext
+    OutlinedButton(onClick = { kotlin.concurrent.thread(isDaemon = true, name = "turn-round") { runCatching { org.oceanlive.nova.icc.ScreenRotator.turnRound(app) } } },
+        modifier = Modifier.padding(top = 6.dp)) { Text("Turn it round") }
 }

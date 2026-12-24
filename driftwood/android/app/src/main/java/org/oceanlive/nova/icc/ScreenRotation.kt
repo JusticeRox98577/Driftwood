@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   the screen turns to landscape; 0.0 then COMMAND_VALID 1: back to portrait.
  *   FISKER_BUS1_ROTATOR_POS_ROTATOR (557843081) reads 1 portrait, 7 moving, 2 landscape (ROTATOR_POSSTS stays 0.0).
  *   Android then needs accelerometer_rotation 0 and user_rotation 1 (landscape, the picture upright) or 0 (portrait).
+ * In a right-hand-drive car the screen turns the other way round: there landscape needs user_rotation 3, with 1 the
+ * picture is upside down (a driver in the UK, 24 December 2026; [otherWay]).
  *
  * Rules: only when known parked (an unknown gear is not Park, car/Driving.parked; VhalBridge.writeProp checks P
  * again on the head unit's own gear); only exactly 0.0 or 90.0 then 1; never CID_ROT_SPEED, never CID_POS_LEARN (the
@@ -36,9 +38,9 @@ object ScreenRotation {
     /** How often POS_ROTATOR is read while it turns. */
     const val POLL_MS = 300L
 
-    enum class Orientation(val target: String, val userRotation: Int, val label: String) {
-        PORTRAIT("0.0", 0, "portrait"),
-        LANDSCAPE("90.0", 1, "landscape");
+    enum class Orientation(val target: String, val label: String) {
+        PORTRAIT("0.0", "portrait"),
+        LANDSCAPE("90.0", "landscape");
         val other: Orientation get() = if (this == PORTRAIT) LANDSCAPE else PORTRAIT
     }
 
@@ -106,13 +108,23 @@ object ScreenRotation {
         }
     }
 
-    /** Pure: the Android settings for [o]: accelerometer_rotation off, user_rotation 1 landscape / 0 portrait. */
-    fun androidSettings(o: Orientation): List<Pair<String, Int>> =
-        listOf("accelerometer_rotation" to 0, "user_rotation" to o.userRotation)
+    /**
+     * Pure: whether this car's screen turns the other way round: what the driver [chosen] ("Turn it round" in Settings),
+     * else the car's own [handSide] ("right..."; null or blank: it doesn't say), else Driftwood's Driving side ([rhd]).
+     */
+    fun otherWay(chosen: Boolean?, handSide: String?, rhd: Boolean): Boolean =
+        chosen ?: handSide?.trim()?.takeIf { it.isNotEmpty() }?.startsWith("right", ignoreCase = true) ?: rhd
+
+    /**
+     * Pure: the Android settings for [o]: accelerometer_rotation off, user_rotation 0 portrait, 1 landscape, or 3 where
+     * the screen turns the [otherWay] round.
+     */
+    fun androidSettings(o: Orientation, otherWay: Boolean): List<Pair<String, Int>> =
+        listOf("accelerometer_rotation" to 0, "user_rotation" to if (o == Orientation.PORTRAIT) 0 else if (otherWay) 3 else 1)
 
     /** Pure: the same as one shell command (the ADB fallback). */
-    fun shellCommand(o: Orientation): String =
-        androidSettings(o).joinToString("; ") { (k, v) -> "settings put system $k $v" }
+    fun shellCommand(o: Orientation, otherWay: Boolean): String =
+        androidSettings(o, otherWay).joinToString("; ") { (k, v) -> "settings put system $k $v" }
 }
 
 /** Runs a turn (Home held, the "Rotate screen" action): off the main thread, one at a time. */
@@ -205,11 +217,41 @@ object ScreenRotator {
      * settings through the car's local ADB (icc/LocalAdb.kt). False when neither worked.
      */
     fun setAndroid(c: Context, o: ScreenRotation.Orientation): Boolean {
+        val other = otherWay(c)
         val direct = runCatching {
-            for ((k, v) in ScreenRotation.androidSettings(o)) Settings.System.putInt(c.contentResolver, k, v)
+            for ((k, v) in ScreenRotation.androidSettings(o, other)) Settings.System.putInt(c.contentResolver, k, v)
             true
         }.getOrDefault(false)
         if (direct) return true
-        return runCatching { LocalAdb.exec(ScreenRotation.shellCommand(o), 10_000); true }.getOrDefault(false)
+        return runCatching { LocalAdb.exec(ScreenRotation.shellCommand(o, other), 10_000); true }.getOrDefault(false)
+    }
+
+    /** What the driver chose with [turnRound] (absent: the car decides). */
+    private const val KEY_OTHER = "landscapeOtherWay"
+    private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
+
+    /** Whether this car's screen turns the other way round ([ScreenRotation.otherWay]). */
+    fun otherWay(c: Context): Boolean {
+        DriveSide.init(c)
+        val chosen = prefs(c).takeIf { it.contains(KEY_OTHER) }?.getBoolean(KEY_OTHER, false)
+        return ScreenRotation.otherWay(chosen, handSide, DriveSide.rhd)
+    }
+
+    /** The side of the wheel as the car's system has it ("" when an app may not read it). */
+    private val handSide: String by lazy { readHandSide() }
+
+    @android.annotation.SuppressLint("PrivateApi")
+    private fun readHandSide(): String =
+        runCatching { Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "ro.hardware.hand_side") as? String }
+            .getOrNull().orEmpty()
+
+    /**
+     * "Turn it round" in Settings: the landscape picture is upside down in this car. Remembered, and at once when the
+     * screen lies in landscape now. Android's setting only: the screen itself doesn't move. Off the main thread.
+     */
+    fun turnRound(c: Context) {
+        prefs(c).edit().putBoolean(KEY_OTHER, !otherWay(c)).apply()
+        val lies = c.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        if (lies) setAndroid(c, ScreenRotation.Orientation.LANDSCAPE)
     }
 }

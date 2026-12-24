@@ -77,6 +77,7 @@ Values: 1 = face, 2 = face and feet, 3 = feet, 4 = feet and windshield, 5 = wind
 | Position | `FISKER_BUS1_ROTATOR_POS_ROTATOR` (557843081): 1 = portrait, 7 = moving, 2 = landscape |
 | Unusable | `ROTATOR_POSSTS` (float) stayed 0.0 |
 | Android | `settings put system accelerometer_rotation 0`; `user_rotation 1` in landscape (picture upright), `0` in portrait |
+| Android, right-hand drive | the screen turns the other way round: `user_rotation 3` in landscape (with 1 the picture is upside down, seen on a UK car, 2026-12-24). `ScreenRotation.otherWay`: the driver's "Turn it round", else `ro.hardware.hand_side`, else Driving side |
 
 - Driftwood writes only exactly 0.0 or 90.0 to `CID_TARGET_POSITION` and only 1 to `CID_COMMAND_VALID`, in Park only
   (WriteRules enforces both values for every write path).

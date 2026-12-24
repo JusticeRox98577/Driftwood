@@ -47,10 +47,22 @@ class ScreenRotationTest {
     }
 
     @Test fun androidSettings() {
-        assertEquals(listOf("accelerometer_rotation" to 0, "user_rotation" to 1), ScreenRotation.androidSettings(Orientation.LANDSCAPE))
-        assertEquals(listOf("accelerometer_rotation" to 0, "user_rotation" to 0), ScreenRotation.androidSettings(Orientation.PORTRAIT))
+        assertEquals(listOf("accelerometer_rotation" to 0, "user_rotation" to 1), ScreenRotation.androidSettings(Orientation.LANDSCAPE, false))
+        for (other in listOf(false, true))
+            assertEquals(listOf("accelerometer_rotation" to 0, "user_rotation" to 0), ScreenRotation.androidSettings(Orientation.PORTRAIT, other))
         assertEquals("settings put system accelerometer_rotation 0; settings put system user_rotation 1",
-            ScreenRotation.shellCommand(Orientation.LANDSCAPE))
+            ScreenRotation.shellCommand(Orientation.LANDSCAPE, false))
+    }
+
+    /** A driver in the UK, 24 December 2026: the screen turned, the picture was upside down. */
+    @Test fun rightHandDriveTurnsTheOtherWay() {
+        assertEquals(listOf("accelerometer_rotation" to 0, "user_rotation" to 3), ScreenRotation.androidSettings(Orientation.LANDSCAPE, true))
+        assertTrue(ScreenRotation.shellCommand(Orientation.LANDSCAPE, true).endsWith("user_rotation 3"))
+        // the car's own word before Driftwood's Driving side, the driver's before both
+        assertTrue(ScreenRotation.otherWay(null, "right", rhd = false)); assertTrue(ScreenRotation.otherWay(null, "Right_Hand\n", rhd = false))
+        assertFalse(ScreenRotation.otherWay(null, "left", rhd = true))
+        for (unread in listOf(null, "", " ")) { assertTrue(ScreenRotation.otherWay(null, unread, rhd = true)); assertFalse(ScreenRotation.otherWay(null, unread, rhd = false)) }
+        assertFalse(ScreenRotation.otherWay(false, "right", rhd = true)); assertTrue(ScreenRotation.otherWay(true, "left", rhd = false))
     }
 
     @Test fun notes() {
