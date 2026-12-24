@@ -132,8 +132,8 @@ object CarButtons {
     /**
      * The defaults: the rockers do what they're printed for (the volume rocker property never changes on the car: the
      * volume comes as keys, CarKeys); Home: Driftwood's home, held: rotate the screen. Both pads: nothing. The right
-     * pad's top is cruise control and its innermost button the drive mode: the car handles them, Driftwood must not
-     * act on them; the left pad's properties never reported. Each can be given an action in Settings, Car buttons.
+     * pad's top is cruise control and its innermost button the drive mode: the car handles them;
+     * the left pad's properties never reported. Each can be given an action in Settings, Car buttons.
      */
     val DEFAULTS = Config(
         rockers = mapOf(Button.DRIVER_TEMP to Rocker.DRIVER_TEMP, Button.PASSENGER_TEMP to Rocker.PASSENGER_TEMP,

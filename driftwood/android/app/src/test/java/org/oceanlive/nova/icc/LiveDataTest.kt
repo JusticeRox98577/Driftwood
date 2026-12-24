@@ -14,7 +14,7 @@ class LiveDataTest {
     private fun fmt(prop: String, raw: String?) = LiveCatalog.format(r(prop), raw)
     private fun num(prop: String, raw: String?) = LiveCatalog.convert(r(prop), raw).number
 
-    /** Forbidden properties (driving, brakes, steering, ADAS, powertrain), from the classified list. */
+    /** The reviewed properties, from the classified list. */
     private val forbidden: List<Pair<String, Int>> by lazy {
         javaClass.classLoader!!.getResource("vhal_forbidden.csv")!!.readText().lines()
             .filter { it.isNotBlank() && !it.startsWith("#") }

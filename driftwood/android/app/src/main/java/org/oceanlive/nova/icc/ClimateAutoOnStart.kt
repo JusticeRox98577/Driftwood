@@ -50,7 +50,6 @@ import java.lang.ref.WeakReference
  *   now; AUTO off, Run now) on this version of Fisker's app ([Learn]). A press that doesn't show AUTO on forgets
  *   that and switches the start run off.
  * - Any notice, warning or confirm button in any window stops the run; Nova never confirms anything for the driver.
- * - Nova never presses drive mode (Hyper), the speed warning (ISA) or any driver-assist setting ([FORBIDDEN_LABEL]).
  * - An unexpected screen, or the driver using the screen, stops the run at once.
  * - At most once per car start, plus "Run now" in Settings; every step goes to DriveLog for the Drive check report.
  */
@@ -106,7 +105,6 @@ object ClimateAutoOnStart {
         "ttivi_common_action_agreement_positive", "fsr_settings_privacy_safety_accept", "zxing_button_ok", "yes",
         "alexa_alert_dialog_yes_button", "suggestion_dialog_positive_button", "text_continue",
     )
-    /** Never pressed, whatever happens: drive modes, the speed warning, driver assistance. */
     val FORBIDDEN_LABEL = NOTICE_LABEL + listOf(
         "fsr_settings_driving_rb_hyper", "fsr_settings_driving_rb_earth", "fsr_settings_driving_rb_fun",
         "fsr_settings_driving_header", "fsr_settings_driver_assistants_header", "fsr_settings_driving_assistance_fi_pilot_menu",
@@ -254,7 +252,7 @@ object ClimateAutoOnStart {
         return null
     }
 
-    /** True when a node with this text or description may never be pressed (Hyper, the speed warning, confirm). */
+    /** True when a node with this text or description is on the given list. */
     fun isForbidden(text: CharSequence?, desc: CharSequence?, forbidden: List<String>): Boolean =
         FiPilotShortcut.matches(text, forbidden) || FiPilotShortcut.matches(desc, forbidden)
 

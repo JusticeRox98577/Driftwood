@@ -37,8 +37,7 @@ class VhalBridgeTest {
     private val nonProbe get() = sent.drop(1)       // the first line is the availability probe
 
     /**
-     * Every property once classified forbidden (driving, brakes, steering, ADAS, powertrain), with the tier of the
-     * owner-approved review: name, id, tier.
+     * Every reviewed property, with the tier of the owner-approved review: name, id, tier.
      */
     private val reviewed: List<Triple<String, Int, String>> by lazy {
         javaClass.classLoader!!.getResource("vhal_forbidden.csv")!!.readText().lines()

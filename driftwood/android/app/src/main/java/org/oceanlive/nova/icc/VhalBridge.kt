@@ -21,8 +21,7 @@ import java.net.Socket
  * (the probe's "not answering" is logged once per process).
  *
  * Rules, enforced here and unit-tested (VhalBridgeTest):
- * - Reads only for the properties in [VhalProps] (the owner's list of non-forbidden vendor properties). Nothing
- *   classified "forbidden" (driving, brakes, steering, ADAS, powertrain) is ever requested, with one narrow exception:
+ * - Reads only for the properties in [VhalProps] (the owner's list of vendor properties), with one narrow exception:
  *   ADAS: read-only exception for the Road view (VhalProps.ADAS_VIEW), never written, never used to drive anything.
  *   They are not in VhalProps.ALL/byName/byId (so not readable through [read], the Car data list or remote
  *   diagnostics); the Road view reads them only through [readAdasView] and [readAdasViewBatch] (GET lines only). Those are the driver-assist status signals the Road view (beta) draws: tracked objects, lane lines, cruise gap.

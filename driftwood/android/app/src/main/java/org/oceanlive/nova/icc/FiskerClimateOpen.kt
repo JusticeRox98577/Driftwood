@@ -12,8 +12,7 @@ import org.oceanlive.nova.car.Driving
  * the real controls shows. Nothing else is tapped: the driver presses AUTO, defrost or the temperature there.
  *
  * Same rules as climate AUTO at start (ClimateAutoOnStart.kt): Park only (gear P known), checked before the tap;
- * never while another run is going; a button whose text is on the forbidden list (notices, drive modes, driver
- * assistance) is never tapped; gives up quietly after a few seconds.
+ * never while another run is going; gives up quietly after a few seconds.
  */
 object FiskerClimateOpen {
     @Volatile var running = false
