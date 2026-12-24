@@ -252,7 +252,7 @@ fun TripsSettingsPanel() {
     Text("Driftwood records trips and charging sessions by itself (Battery, History).", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
     PriceRow(price)
     if (remember { org.oceanlive.nova.icc.HistoryProvider.coastPlayHere(context.packageManager) == true }) ShareHistoryRow()
-    if (trips.isNotEmpty() || charges.isNotEmpty()) Row(Modifier.padding(top = 12.dp)) {
+    if (trips.isNotEmpty() || charges.isNotEmpty()) Row(Modifier.padding(top = 12.dp).settingsRow("Clear history")) {
         Toggle(if (sure) "Tap again to delete all" else "Clear history", sure, danger = true) {
             if (sure) { TripLog.clearHistory(context); sure = false } else sure = true
         }
@@ -267,7 +267,7 @@ private fun ShareHistoryRow() {
     var on by remember(settled) { mutableStateOf(org.oceanlive.nova.icc.HistoryProvider.shared(context)) }
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Share trips, routes, charges and 12V history with CoastPlay/CoastPilot", fontFamily = Body, fontSize = NovaType.Body)
+            RowTitle("Share trips, routes, charges and 12V history with CoastPlay/CoastPilot", fontFamily = Body, fontSize = NovaType.Body)
             Text("CoastPlay reads the trips, charges and 12 V readings Driftwood has kept so far and every new one, and CoastPilot " +
                 "shows them on phones allowed there. While this is on, new trips are recorded with their route. Turning it off deletes the saved routes at once.", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
         }
@@ -288,7 +288,7 @@ private fun PriceRow(price: Double?) {
         if (text.isBlank()) TripLog.setPricePerKwh(null) else if (p != null) TripLog.setPricePerKwh(p)
     }
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Price per kWh", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary, modifier = Modifier.weight(1f))
+        RowTitle("Price per kWh", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary, modifier = Modifier.weight(1f))
         OutlinedTextField(
             value = text, singleLine = true, placeholder = { Text("not set") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = androidx.compose.ui.text.input.ImeAction.Done),

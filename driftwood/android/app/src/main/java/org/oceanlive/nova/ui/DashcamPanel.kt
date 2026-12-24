@@ -97,7 +97,7 @@ fun DashcamPanel() {
         "screen. Only in Drive. Check your local rules on dashcams before you turn it on.",
         color = NovaColors.Muted, fontSize = NovaType.Secondary)
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Record", fontSize = 20.sp, modifier = Modifier.weight(1f))
+        RowTitle("Record", fontSize = 20.sp, modifier = Modifier.weight(1f))
         NovaSwitch(checked = on, onCheckedChange = { v ->
             on = v; DashcamSettings.setEnabled(context, v)
             if (v) { if (!hasCamera()) askCamera.launch(Manifest.permission.CAMERA) else DashcamService.startIfEnabled(context) }
@@ -108,7 +108,7 @@ fun DashcamPanel() {
     if (note.isNotEmpty()) Text(note, color = NovaColors.Warn, fontSize = NovaType.Body)
     if (saved.isNotEmpty()) Text("$saved (in \"${DashcamStore.BASE}/${DashcamStore.SAVED}\")", color = NovaColors.Good, fontSize = NovaType.Body)
 
-    Text("Record to", fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
+    RowTitle("Record to", fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(DashcamSettings.Storage.INTERNAL to "Car's storage", DashcamSettings.Storage.USB to "USB stick").forEach { (s, label) ->
             FilterChip(selected = storage == s, onClick = {
@@ -161,14 +161,14 @@ fun DashcamPanel() {
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
     }
 
-    Text("Clip length", fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
+    RowTitle("Clip length", fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DashcamPlan.CLIP_MINUTES.forEach { m ->
             FilterChip(selected = clip == m, onClick = { clip = m; DashcamSettings.setClipMinutes(context, m); restart() },
                 label = { Text("$m min") })
         }
     }
-    Text("Space for the loop", fontSize = NovaType.Body, modifier = Modifier.padding(top = 6.dp))
+    RowTitle("Space for the loop", fontSize = NovaType.Body, modifier = Modifier.padding(top = 6.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DashcamSettings.loopGbChoices(context).forEach { gb ->
             FilterChip(selected = loopGb == gb, onClick = { loopGb = gb; DashcamSettings.setLoopGb(context, gb) },
@@ -176,7 +176,7 @@ fun DashcamPanel() {
         }
     }
     Column(Modifier.padding(top = 6.dp)) {
-        Text("Camera", fontSize = NovaType.Body)
+        RowTitle("Camera", fontSize = NovaType.Body)
         if (cams.isEmpty()) Text(if (hasCamera()) "No camera found on this head unit" else "Turn on Record to look for cameras",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

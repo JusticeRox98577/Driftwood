@@ -32,7 +32,7 @@ fun ScreenAtStartSettings() {
     val last = remember { ScreenAtStartRunner.last(context) }
 
     Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-        Text("Screen at start", fontSize = NovaType.Body)
+        RowTitle("Screen at start", fontSize = NovaType.Body)
         Text("The car turns the centre screen back toward portrait when it starts. Driftwood can turn it to your " +
             "orientation once the car is in Park and the screen has stopped moving (at most two turns per start).",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)

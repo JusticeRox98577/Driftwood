@@ -34,7 +34,7 @@ fun NavMapSettings() {
     val mode by MapTheme.mode.collectAsState()
     Column(Modifier.fillMaxWidth()) {
         Text(NavMapSettingsText.ABOUT, color = NovaColors.Muted, fontSize = NovaType.Secondary)
-        Text("Map colours", color = NovaColors.Ink, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
+        RowTitle("Map colours", color = NovaColors.Ink, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             for (m in MapTheme.Mode.entries) FilterChip(selected = m == mode, onClick = { MapTheme.set(context, m) }, label = { Text(m.label) })
         }

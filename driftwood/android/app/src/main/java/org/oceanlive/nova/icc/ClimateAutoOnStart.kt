@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import org.oceanlive.nova.ui.RowTitle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -625,7 +626,7 @@ fun ClimateAutoSetting() {
     val learned = remember(status, running) { ClimateAutoOnStart.learned(context) }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
         Column(Modifier.weight(1f)) {
-            Text("Set climate to Auto at start", fontSize = 16.sp)
+            RowTitle("Set climate to Auto at start", fontSize = 16.sp)
             Text("Once per car start, in Park: Driftwood opens Fisker's climate screen for a few seconds and presses AUTO if it is " +
                 "off, then brings back what you had. It stops at any notice and never confirms one. Needs the Driftwood back button. " +
                 "This may not work on every car software version. Teach it first: turn AUTO on and tap Run now, then turn AUTO " +

@@ -52,7 +52,7 @@ fun BackgroundCloseSettings() {
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Close apps left in the background", fontSize = 20.sp)
+            RowTitle("Close apps left in the background", fontSize = 20.sp)
             Text("An app you leave is closed once it has stayed in the background for the time below; switch back in time " +
                 "and it stays open. Never closed: Driftwood, Fisker's OTA updater (it hosts the bridge), the home screen, " +
                 "the keyboard, accessibility apps, the car's own and system apps, apps set to start with the car, and your " +
@@ -63,7 +63,7 @@ fun BackgroundCloseSettings() {
     }
     if (!config.on) return
 
-    Text("Close after", fontSize = NovaType.Body, color = NovaColors.Ink, modifier = Modifier.padding(top = 12.dp))
+    RowTitle("Close after", fontSize = NovaType.Body, color = NovaColors.Ink, modifier = Modifier.padding(top = 12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (ms in BackgroundClose.DELAYS_MS) FilterChip(selected = config.delayMs == ms, onClick = { save(config.copy(delayMs = ms)) },
             label = { Text(BackgroundClose.delayLabel(ms)) })
@@ -71,14 +71,14 @@ fun BackgroundCloseSettings() {
 
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Keep apps that are playing or navigating", fontSize = NovaType.Body)
+            RowTitle("Keep apps that are playing or navigating", fontSize = NovaType.Body)
             Text("Music or video playing, navigation or another ongoing notification, or a phone call: the app stays open.",
                 color = NovaColors.Muted, fontSize = NovaType.Secondary)
         }
         NovaSwitch(checked = config.keepPlaying, onCheckedChange = { save(config.copy(keepPlaying = it)) })
     }
 
-    Text("Never close these apps", fontSize = NovaType.Body, color = NovaColors.Ink, modifier = Modifier.padding(top = 12.dp))
+    RowTitle("Never close these apps", fontSize = NovaType.Body, color = NovaColors.Ink, modifier = Modifier.padding(top = 12.dp))
     if (config.exceptions.isEmpty()) Text("None yet.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
     for (pkg in config.exceptions.sortedBy { (labels[it] ?: it).lowercase() }) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {

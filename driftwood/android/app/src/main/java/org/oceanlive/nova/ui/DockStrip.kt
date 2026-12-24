@@ -639,7 +639,7 @@ fun DockShortcutsSettings() {
         color = NovaColors.Muted, fontSize = NovaType.Secondary)
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Climate strip on the dock too", fontSize = NovaType.Body, color = NovaColors.Ink)
+            RowTitle("Climate strip on the dock too", fontSize = NovaType.Body, color = NovaColors.Ink)
             Text(if (icc && climate) "Off unless you turn it on: the climate display strip has these shortcuts already, and one place " +
                     "for them is less to look for. On: Climate, AUTO, defrost and the shortcuts at the foot of the dock as well."
                 else "Climate, AUTO, defrost and these shortcuts at the foot of the dock.",

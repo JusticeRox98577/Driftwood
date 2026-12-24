@@ -32,7 +32,7 @@ fun ButtonLightsSettings() {
 
     Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Button lights", fontSize = NovaType.Body)
+            RowTitle("Button lights", fontSize = NovaType.Body)
             Text("The backlight of the floating buttons. Fisker's launcher used to switch these on; Driftwood does now.",
                 color = NovaColors.Muted, fontSize = NovaType.Secondary)
         }

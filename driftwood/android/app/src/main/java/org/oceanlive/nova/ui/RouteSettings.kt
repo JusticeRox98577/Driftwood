@@ -76,7 +76,7 @@ fun RoutePlannerSettings() {
 
 @Composable
 private fun <T> Choice(title: String, options: List<Pair<String, T>>, selected: T, onPick: (T) -> Unit) {
-    Text(title, color = NovaColors.Ink, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
+    RowTitle(title, color = NovaColors.Ink, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         for ((label, v) in options) FilterChip(selected = v == selected, onClick = { onPick(v) }, label = { Text(label) })
     }

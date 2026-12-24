@@ -47,7 +47,7 @@ fun DriverDisplaySettings(prefs: Prefs) {
     Group("Driver display") {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
-                Text("Show Driftwood on driver display", fontSize = 20.sp)
+                RowTitle("Show Driftwood on driver display", fontSize = 20.sp)
                 Text(
                     present?.let { "Driver display connected (${it.width} x ${it.height})." }
                         ?: "No driver display connected. With Driftwood Harbor's second video card the car's own cluster shows until Driftwood takes over.",
@@ -60,7 +60,7 @@ fun DriverDisplaySettings(prefs: Prefs) {
         val displays by ClusterDisplay.all.collectAsState()
         if (displays.size > 1) {
             var chosen by remember(present) { mutableStateOf(prefs.clusterDisplay) }
-            Text("Which screen is the driver display", fontSize = NovaType.Body, modifier = Modifier.padding(top = 12.dp))
+            RowTitle("Which screen is the driver display", fontSize = NovaType.Body, modifier = Modifier.padding(top = 12.dp))
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.FilterChip(selected = chosen < 0, onClick = { chosen = -1; ClusterDisplay.use(context, null) },
                     label = { Text("Automatic") })
@@ -89,7 +89,7 @@ fun DriverDisplaySettings(prefs: Prefs) {
             OutlinedButton(onClick = { ClusterDisplay.preview(context) }) { Text("Preview driver display on this screen") }
         }
 
-        Text("Warning lights", fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
+        RowTitle("Warning lights", fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
         Text("Lights you switch off here stay off on the driver display. Safety lights can't be switched off.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         for (t in Telltale.entries) LightRow(t, Telltales.enabled(t, settings.disabledLights)) { ClusterConfig.setLight(context, t, it) }
@@ -103,7 +103,7 @@ private fun NavAccessRow(title: String, given: String, ask: String) {
     val access by NavNotifications.access.collectAsState()
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 20.sp)
+            RowTitle(title, fontSize = 20.sp)
             Text(
                 if (access == NavAccess.GRANTED) "Allowed. $given"
                 else "$ask With it, quick settings also lists the notifications of your other apps (on the car only; Settings, Quick settings).",
@@ -152,7 +152,7 @@ fun IccClusterNavRows(prefs: Prefs, dev: Boolean) {
     val status by org.oceanlive.nova.icc.IccClusterNav.status.collectAsState()
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Column(Modifier.weight(1f)) {
-            Text("Directions on the car's driver display", fontSize = 20.sp)
+            RowTitle("Directions on the car's driver display", fontSize = 20.sp)
             Text(if (on) status.line else org.oceanlive.nova.icc.ClusterNavStatus.OFF.line, color = NovaColors.Muted, fontSize = NovaType.Secondary)
         }
         NovaSwitch(checked = on, onCheckedChange = { on = it; org.oceanlive.nova.icc.IccClusterNav.setEnabled(context, it) })
@@ -166,7 +166,7 @@ fun IccClusterNavRows(prefs: Prefs, dev: Boolean) {
     if (dev) {
         var o by remember { mutableStateOf(org.oceanlive.nova.icc.IccClusterNav.options) }
         fun set(n: org.oceanlive.nova.nav.guide.ClusterTurnMap.Options) { o = n; org.oceanlive.nova.icc.IccClusterNav.setOptions(context, n) }
-        Text("Car test: turn codes", fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
+        RowTitle("Car test: turn codes", fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = o.swapUTurn, onClick = { set(o.copy(swapUTurn = !o.swapUTurn)) }, label = { Text("Swap U-turn 25/26") })
             FilterChip(selected = o.swapRoundabout, onClick = { set(o.copy(swapRoundabout = !o.swapRoundabout)) }, label = { Text("Other roundabout direction") })
@@ -181,7 +181,7 @@ private fun LightRow(t: Telltale, enabled: Boolean, onChange: (Boolean) -> Unit)
         horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         TelltaleIcon(t, 28.dp, glow = false)
         Column(Modifier.weight(1f)) {
-            Text(t.label, fontSize = NovaType.Body)
+            RowTitle(t.label, fontSize = NovaType.Body)
             if (t.mandatory) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(NovaIcon.LOCK, NovaColors.Muted, 14.dp)
                 Text("Required for safety", color = NovaColors.Muted, fontSize = NovaType.Secondary)

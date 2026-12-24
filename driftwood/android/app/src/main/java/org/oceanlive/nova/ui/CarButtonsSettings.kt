@@ -73,7 +73,7 @@ fun CarButtonsSettings() {
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Use the car's buttons", fontSize = NovaType.Body)
+            RowTitle("Use the car's buttons", fontSize = NovaType.Body)
             Text("The volume roller and the steering-wheel scroll wheel (keys), and temperature, fan and Home under the " +
                 "climate display. Temperature and fan use the same controls as the climate strip, in any gear. " +
                 "Hold Home in Park to turn the screen. The right wheel's cruise and drive mode buttons are the car's own.",
@@ -88,7 +88,7 @@ fun CarButtonsSettings() {
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(14.dp).background(if (service) NovaColors.Cyan else NovaColors.Muted.copy(alpha = .25f), CircleShape))
         Column(Modifier.weight(1f)) {
-            Text("Keys over other apps: " + if (service) "on" else "off", fontSize = NovaType.Body)
+            Text("Keys over other apps: " + if (service) "on" else "off", fontSize = NovaType.Body, modifier = Modifier.settingsRow("Keys over other apps"))
             Text(if (service) "The \"Driftwood car keys\" accessibility service is on: the keys work over Spotify, maps and the rest."
                 else "Without it the keys work only while Driftwood is in front. Turn on \"Driftwood car keys\" in Android's " +
                     "Accessibility settings, or here through the car's ADB. It only sees key presses and passes every key it isn't given.",
@@ -112,7 +112,7 @@ fun CarButtonsSettings() {
     var overProjection by remember { mutableStateOf(org.oceanlive.nova.icc.ProjectionKeys.enabled(context)) }
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Keys over AutoKit", fontSize = NovaType.Body)
+            RowTitle("Keys over AutoKit", fontSize = NovaType.Body)
             Text("The car sends its keys to the app in front, so over AutoKit they never reached Driftwood. With this on, " +
                 "Driftwood holds the keys while AutoKit is in front: volume and the keys you gave an action work, media " +
                 "next and previous still go to CarPlay, and every touch still goes to AutoKit. Turn it off if AutoKit " +
@@ -125,7 +125,7 @@ fun CarButtonsSettings() {
     // ---- learn mode ----
     Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Press a button", fontSize = NovaType.Body)
+            RowTitle("Press a button", fontSize = NovaType.Body)
             Text("Learn mode: press any button in the car and give it an action here. A key nobody gave an action is never taken.",
                 color = NovaColors.Muted, fontSize = NovaType.Secondary)
         }
@@ -134,7 +134,7 @@ fun CarButtonsSettings() {
     if (learning) LearnRow(cfg, keys, actionLabels, rockerLabels, ::save, ::saveKeys)
 
     // ---- keys ----
-    Text("Keys", fontSize = NovaType.Body, modifier = Modifier.padding(top = 16.dp))
+    RowTitle("Keys", fontSize = NovaType.Body, modifier = Modifier.padding(top = 16.dp))
     for (code in keys.codes()) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -147,7 +147,7 @@ fun CarButtonsSettings() {
         color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
 
     // ---- buttons read as properties ----
-    Text("Buttons", fontSize = NovaType.Body, modifier = Modifier.padding(top = 16.dp))
+    RowTitle("Buttons", fontSize = NovaType.Body, modifier = Modifier.padding(top = 16.dp))
     CarButtons.BUTTONS.forEachIndexed { i, b ->
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -184,7 +184,7 @@ fun CarButtonsSettings() {
         "and the wheel pads may never light up: the car sends them as keys, or handles them itself.",
         color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp))
     OutlinedButton(onClick = { save(CarButtons.DEFAULTS); saveKeys(CarKeys.Config()) }, modifier = Modifier.padding(top = 6.dp)) {
-        Text("Back to the defaults")
+        RowTitle("Back to the defaults")
     }
     ButtonLightsSettings()   // the floating buttons' backlight (icc/ButtonLights.kt)
     AmbientLightSettings()   // the cabin's ambient lighting (icc/AmbientLight.kt)

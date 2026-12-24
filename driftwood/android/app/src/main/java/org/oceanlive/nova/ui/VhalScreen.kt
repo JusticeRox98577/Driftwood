@@ -135,10 +135,10 @@ fun VhalSettings() {
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${rows.size} properties", color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.weight(1f))
-            Text("Settable", fontSize = NovaType.Secondary, modifier = Modifier.padding(end = 8.dp))
+            RowTitle("Settable", fontSize = NovaType.Secondary, modifier = Modifier.padding(end = 8.dp))
             NovaSwitch(checked = writableOnly, onCheckedChange = { writableOnly = it })
             Spacer(Modifier.width(12.dp))
-            Text("Live (2 s)", fontSize = NovaType.Secondary, modifier = Modifier.padding(end = 8.dp))
+            RowTitle("Live (2 s)", fontSize = NovaType.Secondary, modifier = Modifier.padding(end = 8.dp))
             NovaSwitch(checked = live, onCheckedChange = { live = it })
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {

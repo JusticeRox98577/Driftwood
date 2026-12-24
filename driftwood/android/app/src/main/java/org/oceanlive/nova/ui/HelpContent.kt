@@ -158,7 +158,7 @@ object HelpContent {
         return hits.sortedWith(compareByDescending<HelpHit> { it.score }.thenBy { it.section }.thenBy { it.entry }).take(limit)
     }
 
-    private val STOP = setOf("the", "a", "an", "to", "of", "in", "on", "is", "it", "my", "i", "how", "do", "does", "what", "why",
+    internal val STOP = setOf("the", "a", "an", "to", "of", "in", "on", "is", "it", "my", "i", "how", "do", "does", "what", "why",
         "can", "and", "or", "for", "with", "nova")
 
     /** Pure: the first line of [e] holding a query word, cut to about [max] characters around it. */
@@ -186,9 +186,10 @@ object HelpContent {
  * Asks Settings to open one of its sections (a Help button: "Voice settings", "Charger key"): the Group with that
  * title opens and scrolls into view (ui/Components.kt Group). [then] is a step for that section to take once
  * ("test_mic": Settings, Voice starts the quick microphone test), kept apart so it outlives the scroll.
+ * Settings' own search also names a row in the section, and the section this one sits in, if any (ui/SettingsSearch.kt).
  */
 object SettingsFocus {
-    data class Request(val group: String, val id: Long, val at: Long)
+    data class Request(val group: String, val id: Long, val at: Long, val outer: String? = null, val dev: Boolean = false)
 
     /** How long a request may still be acted on (Settings has to be composed first). */
     const val FRESH_MS = 4_000L
@@ -202,8 +203,8 @@ object SettingsFocus {
     private var nextId = 1L
 
     @Synchronized
-    fun request(group: String, then: String? = null, now: Long = System.currentTimeMillis()): Request {
-        val r = Request(group, nextId++, now)
+    fun request(group: String, then: String? = null, now: Long = System.currentTimeMillis(), outer: String? = null, dev: Boolean = false): Request {
+        val r = Request(group, nextId++, now, outer, dev)
         _flow.value = r
         _then.value = then?.let { r to it }
         return r
@@ -212,6 +213,10 @@ object SettingsFocus {
     /** Pure: [r] is for the section titled [title] and still fresh at [now]. */
     fun isFor(r: Request?, title: String, now: Long = System.currentTimeMillis()): Boolean =
         r != null && r.group.equals(title, ignoreCase = true) && now - r.at in 0..FRESH_MS
+
+    /** Pure: [r] is for a section inside the one titled [title] (Adapter in Car data), which has to open first. */
+    fun isInside(r: Request?, title: String, now: Long = System.currentTimeMillis()): Boolean =
+        r?.outer != null && r.outer.equals(title, ignoreCase = true) && now - r.at in 0..FRESH_MS
 
     /** The Group opened for [r]. */
     fun done(r: Request) { _flow.compareAndSet(r, null) }
