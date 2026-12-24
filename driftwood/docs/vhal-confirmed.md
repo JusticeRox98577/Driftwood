@@ -30,7 +30,7 @@ front defrost toggles on and off immediately (owner, 2026-12-16). Earlier "nothi
 | Recirculation | marker, `ICC_ECCINTEXTCIRCREQ` (557843870) = 1 | works |
 | Rear defrost | marker, `ICC_REDEFRSTOPENREQ` (557843809) = 1 | works |
 | Steering wheel heat | marker, `ICC_SWH_REQ` (557843842) = 1 | works |
-| Driver seat heat | marker, `ICC_DRVRSEATHEATGREQ` (557843836) = level | works |
+| Driver seat heat | marker, `ICC_DRVRSEATHEATGREQ` (557843836) = 3 low, 2 middle, 1 high, 4 off | 1 and 3 confirmed by the owner 2026-12-24 (Driftwood up to 2.4.0 had them the wrong way round); 4 = off still to check |
 | AUTO | marker, `ICC_ECCAUTOREQ` (557843866) = 1 | works |
 | Fan speed | marker, `ICC_AIRVOLSET` (557843869) = level | works |
 | Ambient light brightness | `ICC_SETATMLAMPBRI` (557843819) | untested: ambient light was off |

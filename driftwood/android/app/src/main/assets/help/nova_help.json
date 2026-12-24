@@ -572,7 +572,7 @@
      "title": "Controls",
      "lines": [
       "• A drawing of your Ocean with the battery % and, when the car warns, Check tires.",
-      "• Moving the windows, locks, tailgate, drive modes and California Mode aren't sent to the car yet. They need Driftwood Harbor.",
+      "• Moving the windows, locks, tailgate and California Mode aren't sent to the car yet. They need Driftwood Harbor.",
       "• Climate card: a temperature that Driftwood only remembers (it doesn't change the car), and buttons for A/C, front defrost (Front heat) and rear defrost (Rear heat). To set the real temperature, use Car → Climate or Driftwood's climate strip, which need the vehicle-data bridge, or the car's own buttons.",
       "• Battery card: charge, range and the 12 V battery. Tap it for more.",
       "• Health list: starts with a headline such as \"Everything looks good\", \"12 V battery is low\" or \"A tire is low\", then the 12 V battery, gear, car on or off, high-voltage battery, tires, doors, car data and Driftwood's version. The gear says \"Unknown\" when Driftwood can't be sure of it. The Ocean itself doesn't report tire pressures, so the Tires line shows only the car's own tire warning (\"OK\" or \"Check tires\"). The Doors line shows a dash for now.",
@@ -819,7 +819,7 @@
      "id": "not-by-voice",
      "title": "Not by voice",
      "lines": [
-      "Not by voice: car controls such as climate, locks, windows, seats and drive modes. Plain voice commands give directions only to chargers, in your maps app; \"Play jazz\" can't search, it just resumes what was playing."
+      "Not by voice: car controls such as climate, locks, windows and seats. Plain voice commands give directions only to chargers, in your maps app; \"Play jazz\" can't search, it just resumes what was playing."
      ],
      "actions": []
     },

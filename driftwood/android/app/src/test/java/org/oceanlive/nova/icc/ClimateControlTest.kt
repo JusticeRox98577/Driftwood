@@ -34,6 +34,18 @@ class ClimateControlTest {
         assertEquals(listOf("SETI 557843898 1", "SETI 557843869 4"), ClimateControl.commands(Control.FAN, 4))
     }
 
+    /** The car's seat codes run the other way: 4 off, 3 low, 2 middle, 1 high (the owner's car, 2026-12-24). */
+    @Test fun seatHeatGoesOutAsTheCarsOwnCode() {
+        for ((c, id) in listOf(Control.DRIVER_SEAT_HEAT to 557843836, Control.PASSENGER_SEAT_HEAT to 557843843))
+            assertEquals(listOf(4, 3, 2, 1).map { listOf("SETI 557843898 1", "SETI $id $it") }, (0..3).map { ClimateControl.commands(c, it) })
+        // the same scale as the status readings shown in Car data
+        val shown = LiveCatalog.ALL.first { it.prop == "FISKER_BUS1_DSMC_DRVRSEATHEATGSTS" }
+        assertEquals("Off", LiveCatalog.format(shown, "${ClimateControl.seatCode(0)}"))
+        for (l in 1..3) assertEquals("Level $l", LiveCatalog.format(shown, "${ClimateControl.seatCode(l)}"))
+        // no other control's value is turned round
+        assertEquals("SETI 557843869 1", ClimateControl.commands(Control.FAN, 1).last())
+    }
+
     @Test fun valuesAndDemo() {
         assertNull(ClimateControl.check(Control.AC, 1, demo = false))
         assertNotNull(ClimateControl.check(Control.AC, 0, demo = false))       // a toggle is only ever pressed

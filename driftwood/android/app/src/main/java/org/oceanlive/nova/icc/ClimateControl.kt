@@ -4,7 +4,8 @@ package org.oceanlive.nova.icc
  * Driftwood's direct climate controls through the owner's VHAL bridge (ui/ClimateControls.kt). Each press is sent the
  * way Fisker's own climate service sends it (seen in its log on the car, docs/vhal-confirmed.md): the "climate request"
  * marker ICC_ECCSYSSWTCMD = 1, then the control's property, once. Toggles (A/C, AUTO, recirculation, defrost, wheel
- * heat) take 1 and a second press turns them off again; seat heat and fan take a level.
+ * heat) take 1 and a second press turns them off again; the fan takes a level; seat heat takes the car's own code for
+ * a level ([seatCode]: 4 off, 3 low, 2 middle, 1 high).
  *
  * These are ordinary climate controls Fisker allows while driving, so they work in any gear (set temperatures too:
  * VhalBridge.writeTemp); never in Demo (no real
@@ -51,12 +52,20 @@ object ClimateControl {
         else -> null
     }
 
-    /** Pure: the bridge commands for one press, in order (global properties: no area). */
+    /**
+     * Pure: what the car takes for seat heat [level] (0 off, 1 low, 2 middle, 3 high): 4, 3, 2, 1, the same codes its
+     * status readings use (LiveData). Everything in Driftwood counts in levels; only [commands] knows the codes. Until
+     * 2.4.0 the level itself was sent, so 1 was the hottest and 3 the lowest (found by the owner, 2026-12-24).
+     */
+    fun seatCode(level: Int): Int = 4 - level
+
+    /** Pure: the bridge commands for one press, in order (global properties: no area). [value]: a seat's level, not its code. */
     fun commands(c: Control, value: Int): List<String> {
         val id = VhalProps.byName.getValue(c.prop).id
-        if (!c.marker) return listOf("SETI $id $value")
+        val sent = if (c == Control.DRIVER_SEAT_HEAT || c == Control.PASSENGER_SEAT_HEAT) seatCode(value) else value
+        if (!c.marker) return listOf("SETI $id $sent")
         val marker = VhalProps.byName.getValue(MARKER).id
-        return listOf("SETI $marker 1", "SETI $id $value")
+        return listOf("SETI $marker 1", "SETI $id $sent")
     }
 
     // ---- airflow mode ----

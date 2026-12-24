@@ -15,7 +15,7 @@ import kotlin.math.min
  * - Battery: drains while driving, charges while plugged in and charging in P, up to the charge limit.
  * - Outside temperature: drifts toward the panel's target.
  * - Climate: a press counts only when the climate marker was written just before it (within markerWindowMs);
- *   toggles flip their status, seat heat and fan take a level. Temperatures apply directly. Mute needs no marker.
+ *   toggles flip their status, the fan takes a level, seat heat a code (4 off .. 1 high). Temperatures apply directly. Mute needs no marker.
  * - Windows: move toward their target over windowTravelSeconds; positions use the catalog's raw scales.
  * - Locks: from the panel. Body requests (windows, locks, California mode) only act when bodyRequestsAct is on:
  *   on the real car they are accepted but nothing happens, which is the default here too.
@@ -159,9 +159,10 @@ class CarSim(private val store: VehicleStore, private val clock: () -> Long) {
         }
     }
 
-    private fun seatHeat(status: String, level: Int) {
-        if (level !in 0..3) return
-        setRole(status, sim.seatHeatStatusCodes[level].toDouble())
+    /** The request takes the status reading's own codes: 4 off, 3 low, 2 middle, 1 high; anything else does nothing. */
+    private fun seatHeat(status: String, code: Int) {
+        if (code !in 1..4) return
+        setRole(status, code.toDouble())
     }
 
     private fun windowRequest(role: String, code: Int) {

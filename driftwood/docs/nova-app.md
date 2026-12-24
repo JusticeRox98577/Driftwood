@@ -18,7 +18,7 @@ identified yet), touch (comes from the video card once cable #28 is understood).
 | Driving rules | `car/Driving.kt` | CarPlay-style: every app opens at any speed except video apps (the video list, or category video), games, photo viewers and web browsers, which open only in Park and are covered by Nova while driving is confirmed (`car/AppKinds.kt`). Ocean Live apps, maps, music, CoastPlay and NewPipe's audio player always open. Unknown gear counts as moving |
 | Look | `ui/Theme.kt`, `ui/Components.kt`, `ui/Icons.kt` | The oceanlive.org look: navy with the blueprint grid and drifting light, frosted rounded glass, the glowing cyan light bar, Space Grotesk and Inter (the website's font files, `res/font`), springy presses. Animations are off in the screenshot tests (`LocalMotion`) |
 | Car drawing | `ui/CarDrawing.kt`, `res/raw/ocean_outline.txt` | The Ocean in side view as lines (the website's drawing, LagzDesign CC BY 4.0, credited in Settings); draws itself in |
-| Home | `ui/HomeScreen.kt`, `NavCard.kt` | Clock, gear (P R N D), readiness, battery ring, the car on the light bar, the map card (opens the installed navigation app), now playing, quick controls. Climate and drive modes are shown as "coming soon" until car controls exist; the Nova/factory screen switch works |
+| Home | `ui/HomeScreen.kt`, `NavCard.kt` | Clock, gear (P R N D), readiness, battery ring, the car on the light bar, the map card (opens the installed navigation app), now playing, quick controls. Climate is shown as "coming soon" until car controls exist; the Nova/factory screen switch works |
 | Media | `ui/MediaScreen.kt`, `media/Media.kt` | What's playing in any app (Spotify, Apple Music...) through Android media sessions, with play/pause/skip and the installed music apps |
 | Demo mode | `Demo.kt` | Sample car data on the screens (labelled "Demo car"), for trying the app without Nova hardware. On by default when there is no supervisor UART; a switch in Settings. Demo data only reaches the screens; the link service, updates and flashing keep the real state. Without Nova hardware the Status tab and the screen switch are hidden |
 | Car data source | `CarSource.kt` | Nova hardware: the Nova link, as always. No hardware: Demo car or OBD adapter, chosen in Settings and remembered. The top bar says which ("Demo car", "OBD adapter connected", "Looking for adapter", "Car asleep") |
@@ -245,7 +245,7 @@ app notices it has no hardware and changes as below.
 
 **What doesn't**
 
-- Anything that needs Nova's hardware: window, California Mode, tailgate, lock, climate and drive-mode
+- Anything that needs Nova's hardware: window, California Mode, tailgate, lock and climate
   controls are hidden (the Car screen says once, in small type, that they come with SuperNova), and so are
   the Status tab, the Nova/factory screen switch and the Nova-only settings.
 - Values the OBD port doesn't give Ocean Live: tire pressures, locks, gear, outside temperature. They are

@@ -53,14 +53,14 @@ class CarSimTest {
         assertEquals("1", car.value("FISKER_BUS1_ECC_ICCSYSSWTCMDFB"))
     }
 
-    @Test fun fanAndSeatHeatTakeLevels() {
+    @Test fun theFanTakesALevelAndSeatHeatACode() {
         press("FISKER_BUS1_ICC_AIRVOLSET", 5)
         assertEquals("5", car.value("FISKER_BUS1_ECC_WINDSPDSTS"))
         assertEquals("5", car.value("FISKER_BUS1_ICC_AIRVOLSET"))   // sticks
         assertEquals("0", car.value("FISKER_BUS1_ECC_AUTOSTS"))     // manual fan leaves AUTO
-        press("FISKER_BUS1_ICC_DRVRSEATHEATGREQ", 3)
-        assertEquals("1", car.value("FISKER_BUS1_DSMC_DRVRSEATHEATGSTS"))   // level 3 -> code 1 (guessed scale)
-        press("FISKER_BUS1_ICC_DRVRSEATHEATGREQ", 0)
+        press("FISKER_BUS1_ICC_DRVRSEATHEATGREQ", 1)
+        assertEquals("1", car.value("FISKER_BUS1_DSMC_DRVRSEATHEATGSTS"))   // 1 = high
+        press("FISKER_BUS1_ICC_DRVRSEATHEATGREQ", 4)
         assertEquals("4", car.value("FISKER_BUS1_DSMC_DRVRSEATHEATGSTS"))
         press("FISKER_BUS1_ICC_PASSSEATHEATGREQ", 2)
         assertEquals("2", car.value("FISKER_BUS1_PSM_PASSSEATHEATGSTS"))
