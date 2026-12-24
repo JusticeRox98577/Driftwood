@@ -46,7 +46,7 @@ import { blake2b } from "@noble/hashes/blake2b";
 import { hex, unhex } from "./dev";
 import type { Env } from "./env";
 import { keepAs, storeUpload } from "./r2file";
-import { bump, json, network, readBytes, sha256 as sha256Text } from "./util";
+import { bump, json, network, plainHeaders, readBytes, sha256 as sha256Text } from "./util";
 
 const eddsa = twistedEdwards({ ...ed25519.CURVE, hash: (m: Uint8Array | string) => blake2b(m, { dkLen: 64 }) });
 export const TARGETS = ["supervisor", "card", "app", "app-icc", "app-icc-public", "app-bridge", "android", "nrf-light", "nrf-nova",
@@ -416,7 +416,19 @@ export async function manifest(env: Env, req: Request, url: URL): Promise<Respon
      AND (channel = 'stable' OR (?2 AND channel = 'beta')) ORDER BY version DESC LIMIT 1`,
   ).bind(target, channel === "beta" ? 1 : 0).first<ReleaseRow>();
   if (!r) return json({ error: "No release yet." }, 404, access?.private ? PRIVATE : {});
-  return json(novaManifest(r, channel, url.origin), 200, access?.private ? PRIVATE : { "Cache-Control": "public, max-age=300" });
+  const answer = novaManifest(r, channel, url.origin);
+  // a private answer is never kept, so it has no tag either
+  if (access?.private) return json(answer, 200, PRIVATE);
+  // Kept but asked for again each time: a new release is seen at once, and "nothing new" is a 304 without a body.
+  const headers = { "Cache-Control": "public, no-cache", ETag: `"${(await sha256Text(JSON.stringify(answer))).slice(0, 32)}"` };
+  if (noneMatch(req.headers.get("If-None-Match"), headers.ETag)) return new Response(null, { status: 304, headers: plainHeaders(headers) });
+  return json(answer, 200, headers);
+}
+
+/** Pure: If-None-Match names [etag]: "x", W/"x" (Cloudflare weakens it when it compresses), a list of them, or *. */
+export function noneMatch(header: string | null, etag: string): boolean {
+  const tags = (header ?? "").split(",").map((t) => t.trim().replace(/^W\//, ""));
+  return tags.includes("*") || tags.includes(etag);
 }
 
 const APP_TARGETS = new Set(["app", "app-icc", "app-icc-public", "app-bridge", ...COMPANION_TARGETS]);
