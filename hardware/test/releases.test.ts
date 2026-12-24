@@ -212,7 +212,7 @@ describe("releases", () => {
         expect(((await c.json()) as any).update.id).toBe(own);
         expect(c.headers.get("Cache-Control")).toBe("public, max-age=300");
         const m = await get("/api/updates/manifest?target=app-icc", lock);
-        expect([m.status, m.headers.get("Cache-Control")]).toEqual([200, "public, max-age=300"]);
+        expect([m.status, m.headers.get("Cache-Control")]).toEqual([200, "public, no-cache"]);
         const f = await get(`/api/updates/file/${own}`, lock);
         expect([f.status, f.headers.get("Cache-Control")]).toEqual([200, "public, max-age=31536000, immutable"]);
         expect(new Uint8Array(await f.arrayBuffer())).toEqual(apk);
@@ -239,6 +239,34 @@ describe("releases", () => {
         const part = await get(`/api/updates/file/${own}`, lock, key, { Range: "bytes=0-99" });
         expect([part.status, part.headers.get("Cache-Control"), part.headers.get("Vary")]).toEqual([404, "no-store", null]);
       }
+    });
+
+    it("tags the public manifest, so asking again costs a 304 and a new release shows at once", async () => {
+      await publish();
+      const MAN = "/api/updates/manifest?target=app-icc-public";
+      const first = await get(MAN, undefined);
+      const etag = first.headers.get("ETag")!;
+      expect([first.status, first.headers.get("Cache-Control")]).toEqual([200, "public, no-cache"]);
+      expect(etag).toMatch(/^"[0-9a-f]{32}"$/);
+      for (const tag of [etag, `W/${etag}`, `"x", ${etag}`, "*"]) {
+        const same = await get(MAN, undefined, undefined, { "If-None-Match": tag });
+        expect([same.status, await same.text(), same.headers.get("ETag"), same.headers.get("Cache-Control")]).toEqual([304, "", etag, "public, no-cache"]);
+      }
+      expect((await get(MAN, undefined, undefined, { "If-None-Match": `"x"` })).status).toBe(200);
+      const cookie = await signIn();
+      await call("/api/admin/releases?target=app-icc-public&version=10000037&label=1.0.0 (build 37) t", { method: "POST", body: apk, cookie });
+      const next = await get(MAN, undefined, undefined, { "If-None-Match": etag });
+      expect([next.status, ((await next.json()) as any).versionCode]).toEqual([200, 10000037]);
+      expect(next.headers.get("ETag")).not.toBe(etag);
+    });
+
+    it("gives a private manifest no tag and never a 304", async () => {
+      await publish();
+      const lock = await hashOf(ownerKey);
+      const open = await get("/api/updates/manifest?target=app-icc", lock, ownerKey, { "If-None-Match": "*" });
+      expect([open.status, open.headers.get("ETag"), open.headers.get("Cache-Control")]).toEqual([200, null, "private, no-store"]);
+      const shut = await get("/api/updates/manifest?target=app-icc", lock, undefined, { "If-None-Match": "*" });
+      expect([shut.status, shut.headers.get("ETag")]).toEqual([404, null]);
     });
 
     it("takes several hashes, so the key can be changed with an overlap", async () => {
@@ -287,7 +315,7 @@ describe("releases", () => {
         expect(((await c.json()) as any).update.id).toBe(pub);
         expect([c.headers.get("Cache-Control"), c.headers.get("Vary")]).toEqual(["public, max-age=300", null]);
         const m = await get("/api/updates/manifest?target=app-icc-public", lock, key);
-        expect([m.status, ((await m.json()) as any).versionCode, m.headers.get("Cache-Control")]).toEqual([200, 10000036, "public, max-age=300"]);
+        expect([m.status, ((await m.json()) as any).versionCode, m.headers.get("Cache-Control")]).toEqual([200, 10000036, "public, no-cache"]);
         const part = await get(`/api/updates/file/${pub}`, lock, key, { Range: "bytes=0-9" });
         expect([part.status, part.headers.get("Cache-Control")]).toEqual([206, "public, max-age=31536000, immutable"]);
         expect(new Uint8Array(await part.arrayBuffer())).toEqual(apk.slice(0, 10));
@@ -418,7 +446,7 @@ describe("releases", () => {
         expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM icc_devices").first("n")).toBe(0);
         // no way into /admin, and the public target is as public as before
         expect((await req("/api/admin/releases", { ...on, device: OWNER })).status).toBe(401);
-        expect(heads(await req("/api/updates/manifest?target=app-icc-public", { ...on, device: OWNER }))).toEqual(["public, max-age=300", null]);
+        expect(heads(await req("/api/updates/manifest?target=app-icc-public", { ...on, device: OWNER }))).toEqual(["public, no-cache", null]);
       });
 
       it("offers no switch without a public 1.0.0 to move to", async () => {
