@@ -8,6 +8,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HelpContentTest {
+    /** Tab and its icons need Android's graphics: this loads them, whichever test runs first. */
+    @get:org.junit.Rule val paparazzi = app.cash.paparazzi.Paparazzi()
+
     private val sample = """
         {"version":1,"title":"Driftwood guide","sections":[
          {"id":"voice","title":"Voice commands","entries":[

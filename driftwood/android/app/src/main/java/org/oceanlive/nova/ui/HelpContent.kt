@@ -242,6 +242,8 @@ object SettingsSections {
     val ICC_ONLY = setOf(SettingsSection.WIFI, SettingsSection.DOCK_POSITION, SettingsSection.ABRP, SettingsSection.DRIVING,
         SettingsSection.START_WITH_CAR, SettingsSection.CAR_BUTTONS, SettingsSection.FISKER_LAUNCHER, SettingsSection.HEATED_SEATS,
         SettingsSection.CHARGING, SettingsSection.TIRES, SettingsSection.BACKGROUND_APPS, SettingsSection.CAMPING)
+    /** Only with Nova hardware. */
+    val HARDWARE_ONLY = setOf(SettingsSection.DEMO, SettingsSection.SCREEN, SettingsSection.DRIFTWOOD_LINK, SettingsSection.THIS_DRIFTWOOD)
     /** Only without Nova hardware (an AI box or the head unit). */
     val NO_HARDWARE_ONLY = setOf(SettingsSection.DRIVING_SIDE, SettingsSection.MOTION, SettingsSection.CAR_DATA)
     /** Only when this Nova has the tab they set up. */
@@ -254,9 +256,25 @@ object SettingsSections {
     fun shown(section: SettingsSection, hardware: Boolean, icc: Boolean, platformTabs: Collection<Tab>, cluster: Boolean = false): Boolean = when {
         section == SettingsSection.DRIVER_DISPLAY -> hardware || icc || cluster
         section in ICC_ONLY -> icc
+        section in HARDWARE_ONLY -> hardware
         section in NO_HARDWARE_ONLY -> !hardware
         else -> WITH_TAB[section]?.let { it in platformTabs } ?: true
     }
+
+    /** The page [section] is on. The dashcam's leftover clips (DashcamLeftover) stay under About while Developer options are off. */
+    fun page(section: SettingsSection, dev: Boolean): SettingsCategory =
+        if (section == SettingsSection.DASHCAM && !dev) SettingsCategory.UPDATES else section.category
+
+    /**
+     * What the start page of Settings lists: each category this Nova has a section for, in order, with the line that
+     * says what is in it. Developer tools only on the head unit while [dev], Developer options, is on.
+     */
+    fun categories(hardware: Boolean, icc: Boolean, platformTabs: Collection<Tab>, cluster: Boolean, dev: Boolean): List<Pair<SettingsCategory, String>> =
+        SettingsCategory.entries.filter { it != SettingsCategory.DEVELOPER || (icc && dev) }.mapNotNull { c ->
+            val here = SettingsSection.entries.filter { it.category == c && it.outer == null && shown(it, hardware, icc, platformTabs, cluster) }
+            if (here.isEmpty()) null
+            else c to here.map { it.says }.filter { it.isNotEmpty() }.joinToString(", ").replaceFirstChar { it.uppercase() }
+        }
 
     /** Whether Help may show a button for [target] here. */
     fun available(target: HelpTarget, hardware: Boolean, icc: Boolean, platformTabs: Collection<Tab>, cluster: Boolean = false): Boolean = when (target) {

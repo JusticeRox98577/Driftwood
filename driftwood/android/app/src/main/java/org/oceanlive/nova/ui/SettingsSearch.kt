@@ -7,8 +7,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,12 +58,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -131,7 +135,7 @@ object SettingsFound {
     internal var target: Target? by mutableStateOf(null)
         private set
 
-    /** Opens [e] in Settings: its section opens (SettingsFocus), then the row scrolls into view. */
+    /** Opens [e] in Settings: its page and its section open (SettingsFocus), then the row scrolls into view. */
     fun open(e: SettingsEntry, now: Long = System.currentTimeMillis()) {
         target = Target(e.section, e.row, now)
         SettingsFocus.request(e.section, now = now)
@@ -224,26 +228,35 @@ fun rememberSettingsSearch(): SettingsSearchState {
 }
 
 /**
- * A page of settings: its [title] (or [onBack]) at the top left, the search at the top right, and the sections, which
- * scroll. The open search takes the page's place, with the same field and results on every page; closed, the sections
- * come back as they were. [toDev]: turns to the page a result is on (Developer tools or the regular settings).
+ * A page of settings: [page], or the start page (null). Its title at the top left, after a Back to the start page, the
+ * search at the top right, and [content], which scrolls and is told how much of it is seen at once. The open search
+ * takes the page's place, with the same field and results on every page; closed, the page comes back as it was. So
+ * does each page when it is opened again: where it was scrolled to, and its open sections.
  */
 @Composable
-fun SettingsPage(title: String, search: SettingsSearchState, here: () -> SettingsHere, toDev: (Boolean) -> Unit, onBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun SettingsPage(page: SettingsCategory?, search: SettingsSearchState, here: () -> SettingsHere, onBack: () -> Unit, content: @Composable ColumnScope.(Dp) -> Unit) {
     val kept = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize().glass().padding(horizontal = 28.dp)) {
         if (search.open) {
-            SearchPane(search, here(), toDev = toDev)
+            SearchPane(search, here())
             return@Column
         }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) OutlinedButton(onClick = onBack) { Text("‹  Back to settings") }
-            Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead, color = NovaColors.Ink, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (onBack != null) 14.dp else 4.dp))
+            if (page != null) OutlinedButton(onClick = onBack, contentPadding = PaddingValues(start = 14.dp, end = 22.dp),
+                modifier = Modifier.height(64.dp).semantics { contentDescription = "Back to settings" }) {
+                Icon(NovaIcon.CHEVRON_LEFT, NovaColors.Cyan, 26.dp)
+                Text("Settings", fontSize = 20.sp, modifier = Modifier.padding(start = 6.dp))
+            }
+            Text(page?.title ?: "Settings", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = if (page == null) NovaType.Lead else 26.sp,
+                color = NovaColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = if (page != null) 18.dp else 4.dp).semantics { heading() })
             SearchButton(NovaIcon.SEARCH, "Search settings") { search.show() }
         }
-        kept.SaveableStateProvider(title) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) { content() }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val seen = maxHeight
+            kept.SaveableStateProvider(page?.id ?: "start") {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) { content(seen) }
+            }
         }
     }
 }
@@ -256,7 +269,7 @@ private fun SearchButton(icon: NovaIcon, label: String, onClick: () -> Unit) =
 
 /** The open search: the field with Clear and Close, and the results as you type. Typing waits for Park, like Help's search. [first]: results to start with (previews). */
 @Composable
-internal fun ColumnScope.SearchPane(search: SettingsSearchState, now: SettingsHere, first: List<SettingsEntry>? = null, toDev: (Boolean) -> Unit = {}) {
+internal fun ColumnScope.SearchPane(search: SettingsSearchState, now: SettingsHere, first: List<SettingsEntry>? = null) {
     val context = LocalContext.current
     val parked by rememberParked()
     // leaving Park: what was typed goes, with its results
@@ -294,7 +307,7 @@ internal fun ColumnScope.SearchPane(search: SettingsSearchState, now: SettingsHe
             SettingsSearch.find(q, now.copy(coastPlay = runCatching { HistoryProvider.coastPlayHere(context.packageManager) == true }.getOrDefault(false)))
         }
     }
-    SearchResults(q, hits, Modifier.weight(1f)) { e -> keyboard?.hide(); search.close(); toDev(e.dev); SettingsFound.open(e) }
+    SearchResults(q, hits, Modifier.weight(1f)) { e -> keyboard?.hide(); search.close(); SettingsFound.open(e) }
 }
 
 /** The results: the title, where it is, and the start of its text. */

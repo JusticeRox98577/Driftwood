@@ -28,7 +28,7 @@ identified yet), touch (comes from the video card once cable #28 is understood).
 | Car | `ui/CarScreen.kt` | The car with tire pressures at the wheels and a health list (12 V, gear, HV battery, tires, doors, link, screen, app version) |
 | Apps | `ui/AppsScreen.kt` | Every installed Android app on rounded tiles, greyed out while driving if it isn't allowed |
 | Status | `ui/StatusScreen.kt` | Supervisor, video card (links, relays, the display wake line on cable #28: held at 12 V or not, read-back level, fault; DIP switch, ICC pixel clock), the cable #28 tap result and its live frames: the same as `fw/tools/novamon.py`, on the car's screen |
-| Settings | `ui/SettingsScreen.kt` | Show Nova at start, the UART path, updates (on/off, beta), the driver display (`ui/ClusterSettings.kt`) |
+| Settings | `ui/SettingsScreen.kt`, `ui/SettingsStart.kt`, `ui/SettingsSection.kt` | A start page with Help and one row per category, each category on its own page. Every section has a fixed id and a category in `SettingsSection`; links, Help's buttons and the search use the id, never the title. Holds Show Nova at start, the UART path, updates (on/off, beta), the driver display (`ui/ClusterSettings.kt`) |
 | Driver display | `cluster/`, `nav/`, `ui/ClusterScreen.kt`, `ui/TelltaleIcons.kt` | The instrument cluster on SuperNova's second video output: speed, gear, battery, power and efficiency, warning lights, turn-by-turn, the reverse camera in R. See "Driver display" below |
 | Updates | `update/Updater.kt`, `link/Flasher.kt` | Checks hardware.oceanlive.org every 6 h; flashes the supervisor and video card, installs its own APK, streams Android A/B updates ([updates.md](updates.md)) |
 | Developer access | `DevAccess.kt` | Check-ins and lease tokens for boxes with a developer certificate ([updates.md](updates.md)) |
@@ -298,6 +298,8 @@ list of sections, topics in big text, and buttons that open the matching setting
 "Test microphone", "Check for updates now", "Profiles", "Map settings", "Charger key", "Open Navigate"...). The
 search box shows only in Park, like every other place Nova takes typing; while driving only the section list
 shows.
+
+A button to a section of Settings is `settings:<id>`, with the id from `ui/SettingsSection.kt`.
 
 The text is `app/src/main/assets/help/nova_help.json`, made from the website's guide so there is one source of
 truth. Don't edit the JSON; change the guide (`site/public/driftwood-guide.html` at the root of this repository) or

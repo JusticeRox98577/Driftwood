@@ -21,9 +21,9 @@ data class SettingsHere(
 class SettingsEntry(val section: SettingsSection, val row: String?, val about: String, val words: String,
                     private val only: SettingsHere.() -> Boolean) {
     val title: String get() = row ?: section.title
-    val dev: Boolean get() = section.dev
-    /** Where it is, for a result: "Settings › Updates". */
-    val place: String get() = listOfNotNull(if (dev) "Developer tools" else "Settings", section.outer?.title, section.title.takeIf { row != null }).joinToString(" › ")
+    val dev: Boolean get() = section.category == SettingsCategory.DEVELOPER
+    /** Where it is, for a result: its page, then its section ("Climate and comfort › Camping mode"). */
+    val place: String get() = listOfNotNull(section.category.title, section.outer?.title, section.title.takeIf { row != null }).joinToString(" › ")
 
     /** Pure: this car, screen and build have it (Developer options' own only while those are on). */
     fun offered(here: SettingsHere): Boolean =

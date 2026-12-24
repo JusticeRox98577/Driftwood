@@ -51,7 +51,7 @@ class SettingsSearchTest {
     @Test fun aSectionComesBeforeItsRowsAndDoesNotBringThemAll() {
         assertEquals("Camping mode", titles("camping").first())
         assertFalse("Quiet" in titles("camping"))
-        assertEquals("Settings › Camping mode", SettingsSearch.find("quiet", here()).first().place)
+        assertEquals("Climate and comfort › Camping mode", SettingsSearch.find("quiet", here()).first().place)
     }
 
     @Test fun developerItemsOnlyWithDeveloperOptions() {
@@ -237,6 +237,6 @@ class SettingsSearchTest {
         val ROW = Regex("(?<!\\w)(?:RowTitle|settingsRow|row|SwitchRow|SubTitle|Choice|NavAccessRow)\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\"(?!\\s*\\+)")
         val CALL = Regex("(?:(?<![\\w.])|org\\.oceanlive\\.nova\\.icc\\.)([A-Z]\\w+)\\(")
         /** Pages of their own, and building blocks. */
-        val NOT_SETTINGS = setOf("HelpScreen", "DriveCheckPage", "Group", "RowTitle", "SettingsPage", "Text", "NovaSwitch")
+        val NOT_SETTINGS = setOf("HelpScreen", "DriveCheckPage", "SettingsStart", "Group", "RowTitle", "SettingsPage", "Text", "NovaSwitch")
     }
 }

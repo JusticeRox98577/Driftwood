@@ -683,7 +683,11 @@ fun BoxFill(content: @Composable BoxScope.() -> Unit) = Box(Modifier.fillMaxSize
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun Group(section: SettingsSection, open: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    var expanded by androidx.compose.runtime.saveable.rememberSaveable(section.id) { androidx.compose.runtime.mutableStateOf(open) }
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable(section.id) {
+        // a link that opened Settings: open from the first frame
+        val f = SettingsFocus.flow.value
+        androidx.compose.runtime.mutableStateOf(open || SettingsFocus.isFor(f, section) || SettingsFocus.isInside(f, section))
+    }
     val turn by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
     val focus by SettingsFocus.flow.collectAsState()
     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
