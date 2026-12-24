@@ -247,7 +247,7 @@ function communityEnv(reply) {
 }
 const NOTES = [
   { id: 7, kind: "fault_code", title: "B208896 <after> a 12V swap", body: "Went away after a new 12 V battery.\n\nCheck __NOTE_TITLE__ & <script>", code: "B208896", created: "2026-11-01T10:00:00Z", updated: "2026-11-03T10:00:00Z", approvedBy: "x@example.com" },
-  { id: 5, kind: "car_fact", title: "Frunk", body: "There's a small frunk.", code: null, created: "2026-10-01T10:00:00Z", updated: "2026-10-01T10:00:00Z" },
+  { id: 5, kind: "car_fact", title: "Frunk", body: "The Fisker Ocean does not have a frunk.", code: null, created: "2026-10-01T10:00:00Z", updated: "2026-10-01T10:00:00Z" },
   { id: 6, kind: "secret", title: "Bad kind", body: "x" },
 ];
 

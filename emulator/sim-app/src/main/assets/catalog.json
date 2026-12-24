@@ -1,7 +1,7 @@
 {
  "format": 1,
  "about": "ICC simulator property catalog: ids, types and directions of the vehicle HAL properties, with the simulator's own defaults and pairings. Data only.",
- "count": 1932,
+ "count": 1931,
  "roles": {
   "power.mode": "FISKER_POWER_MODE",
   "drive.gear": "FISKER_BUS1_VCU_GEARSIG",
@@ -75,7 +75,6 @@
   "door.fr": "FISKER_BUS1_BCM_PASFRNTDOORSTS",
   "door.rl": "FISKER_BUS1_BCM_LEREDOORSTS",
   "door.rr": "FISKER_BUS1_BCM_RIREDOORSTS",
-  "door.frunk": "FISKER_BUS1_BCM_FRNTHOODLIDSTS",
   "california.mode": "FISKER_BUS1_TBOX_CALIFORNIA_MODE",
   "california.req": "FISKER_BUS1_ICC_REQCALIFMODHMIBTN",
   "clock.hour": "FISKER_BUS1_TBOX_CRTTI_HR",
@@ -2163,21 +2162,7 @@
    "driftwood": true,
    "default": 0
   },
-  {
-   "id": 557842929,
-   "hex": "0x214001f1",
-   "name": "FISKER_BUS1_BCM_FRNTHOODLIDSTS",
-   "type": "INT32",
-   "area": "GLOBAL",
-   "category": "comfort/body",
-   "direction": "status",
-   "access": "read",
-   "driftwood": true,
-   "label": "Front trunk",
-   "confidence": "guess",
-   "default": 0
-  },
-  {
+   {
    "id": 557842930,
    "hex": "0x214001f2",
    "name": "FISKER_BUS1_BCM_SUNROOFANTIPINCHSTS",

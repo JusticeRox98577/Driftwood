@@ -246,7 +246,7 @@ seconds, which the capture may not hold. Read "time span" on an earlier capture 
 under about 30 seconds, use the four separate captures.
 
 **Doors.** One capture with every door shut, one with the driver's door open the whole time, then
-`diff`. Repeat per door, the tailgate and the bonnet. Expect one bit per door, often all in one ID on
+`diff`. Repeat per door and the tailgate. Expect one bit per door, often all in one ID on
 the Body channel.
 
 **Speed.** With a passenger doing the clicking, never the driver: hold a steady speed (cruise control,

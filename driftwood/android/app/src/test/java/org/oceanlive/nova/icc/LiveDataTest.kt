@@ -55,6 +55,9 @@ class LiveDataTest {
             LiveCatalog.CLOCK_HR, LiveCatalog.CLOCK_MIN, LiveCatalog.DATE_DAY, LiveCatalog.DATE_MTH, LiveCatalog.DATE_YR) +
             LiveCatalog.WINDOWS + LiveCatalog.DOORS + LiveCatalog.CLIMATE_STATUS.values
         for (n in names) assertTrue(n, n in LiveCatalog.byProp)
+        // the four side doors, and nothing else
+        assertEquals(listOf("FISKER_BUS1_BCM_DRFRNTDOORSTS", "FISKER_BUS1_BCM_PASFRNTDOORSTS", "FISKER_BUS1_BCM_LEREDOORSTS",
+            "FISKER_BUS1_BCM_RIREDOORSTS"), LiveCatalog.DOORS)
         // every climate control has its state reading
         assertEquals(ClimateControl.Control.entries.toSet(), LiveCatalog.CLIMATE_STATUS.keys)
     }

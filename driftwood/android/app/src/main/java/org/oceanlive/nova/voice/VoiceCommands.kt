@@ -360,7 +360,7 @@ object VoiceCommands {
 
     private val CAR_NOUNS = arrayOf(
         "ac", "heat", "heater", "heating", "cooling", "fan", "fans", "defrost", "defroster", "defog", "demister", "seat", "seats",
-        "lights", "light", "headlights", "wipers", "wiper", "hazards", "hazard", "trunk", "frunk", "tailgate", "boot", "window",
+        "lights", "light", "headlights", "wipers", "wiper", "hazards", "hazard", "trunk", "tailgate", "boot", "window",
         "windows", "sunroof", "roof", "door", "doors", "mirror", "mirrors", "horn", "steering", "wheel", "climate",
         "temperature", "aircon", "conditioning", "conditioner", "blower", "recirculation", "vents", "vent", "locks", "lock",
         "precondition", "preconditioning", "cabin",
@@ -627,7 +627,7 @@ object VoiceCommands {
         "am i charging",
         // car controls (recognised so the answer can say they're not available yet)
         "turn on the air conditioning", "turn on the heat", "set the temperature", "make it warmer", "make it cooler", "lock the car",
-        "unlock the car", "open the trunk", "open the front trunk", "heated seats", "defrost",
+        "unlock the car", "open the trunk", "heated seats", "defrost",
         // filler the model should hear rather than guess at
         "hey nova", "nova", "please", "can you", "could you", "i want to", "the", "my", "a", "to", "on",
     )
