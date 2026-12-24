@@ -10,6 +10,8 @@ data class SettingsHere(
     /** Developer options are on. */
     val dev: Boolean,
     val box: Boolean = false, val obd: Boolean = false, val coastPlay: Boolean = false,
+    /** Beta updates are on; more than one second display; the Driftwood product chosen (Prefs.product). */
+    val beta: Boolean = false, val displays: Boolean = false, val product: String = "",
 )
 
 /**
@@ -66,11 +68,11 @@ object SettingsIndex {
             row("Supervisor UART", words = "serial port baud reconnect")
         }
         section("This Driftwood", words = "product model harbor buoy", only = { hardware }) {
-            row("Phones (remote commands from the Driftwood Harbor inside)", words = "pairing remote unpair")
-            row("Pair a phone", words = "pairing qr code unpair")
+            row("Phones (remote commands from the Driftwood Harbor inside)", words = "pairing remote unpair", only = { org.oceanlive.nova.update.NrfLine.of(product) != null })
+            row("Pair a phone", words = "pairing qr code unpair", only = { org.oceanlive.nova.update.NrfLine.of(product) != null })
         }
         section("Car data", words = "source obd bluetooth demo sample head unit") {}
-        section("Adapter", "No adapter chosen yet. Plug it into the car's OBD port, then find it below.", "obd bluetooth vlinker obdlink dongle",
+        section("Adapter", words = "obd bluetooth vlinker obdlink dongle",
             outer = "Car data", only = { !hardware && obd }) {
             row("Choose an adapter", "Bluetooth LE adapters such as vLinker MC+ or OBDLink CX work.", "obd pair find connect")
             row("Find modules (read-only)", words = "ecu control units scan")
@@ -81,7 +83,7 @@ object SettingsIndex {
             "likely causes and what to do.", "dtc error trouble obd codes lookup")
         section("Driver display", words = "instrument cluster dashboard speedometer gauges") {
             row("Show Driftwood on driver display", words = "cluster instrument on off", only = { !icc })
-            row("Which screen is the driver display", words = "cluster second display output", only = { !icc })
+            row("Which screen is the driver display", words = "cluster second display output", only = { !icc && displays })
             row("Turn-by-turn", "The next turn from Google Maps or Waze shows while they navigate.", "navigation directions notification access", only = { !icc })
             row("Warning lights", "Lights you switch off here stay off on the driver display. Safety lights can't be switched off.",
                 "telltales indicators icons", only = { !icc })
@@ -125,7 +127,7 @@ object SettingsIndex {
             row("Turn off after", words = "hours timer")
             row("Keep the car on", words = "workshop mode", only = { org.oceanlive.nova.icc.CampingMode.canKeepOn })
             row("Screen off", "The centre screen goes black at its lowest backlight. Touch it to wake it for 30 seconds.", "dark night backlight")
-            row("Quiet", "Mutes Driftwood's own voice and music. The car's sounds stay on.", "mute chimes sound silent")
+            row("Quiet", words = "mute voice music chimes sound silent")
             row("Lights off", "Ambient lighting off and the interior lamps on their shortest timer.", "ambient interior lamps dark")
             row("Keep fresh air", "Checks the air setting every few seconds and asks for outside air if the car recirculates.", "recirculation ventilation")
             row("Dry mode", "Runs the A/C against fogged windows.", "fog humidity dehumidify windshield")
@@ -217,7 +219,7 @@ object SettingsIndex {
             row("Voice commands", words = "speech assistant talk speak")
             row("Voice model", words = "download english speech vosk language")
             row("Microphone", words = "mic mute permission")
-            row("Test microphone", words = "mic check")
+            row("Test microphone", words = "mic check test all")
             row("While listening", words = "mic music")
             row("Speak replies", "Say the answer aloud too. The answer is always on screen.", "tts talk aloud")
             row("Pause music while listening", "The car's microphone hears the speakers, so music makes commands harder to catch.", "mute duck")
@@ -247,7 +249,7 @@ object SettingsIndex {
             row("Install CoastPlay", "CarPlay and Android Auto, as a separate app next to Driftwood.", "carplay apple iphone android auto", only = { !hardware })
             row("Beta updates (earlier, less tested)", words = "channel preview early test")
             row("Library ID", "Testing new things for Ocean Live? Send them this ID and this car gets the test builds.", "tester beta",
-                only = { !hardware && !org.oceanlive.nova.BuildConfig.NOVA_ICC_TEST })
+                only = { beta && !hardware && !org.oceanlive.nova.BuildConfig.NOVA_ICC_TEST })
             row("Check for updates now", words = "version upgrade refresh", only = { !hardware })
         }
         section("About", "Driftwood is the new name of Nova, the car-screen launcher from Ocean Live.", "version build licence license credits fonts") {

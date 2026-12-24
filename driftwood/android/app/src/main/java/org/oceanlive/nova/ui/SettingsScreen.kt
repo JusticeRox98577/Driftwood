@@ -123,7 +123,8 @@ fun SettingsScreen() {
     }
     val box = LocalPlatform.current == org.oceanlive.nova.Platform.AI_BOX
     // read only once the search is open (ui/SettingsSearch.kt)
-    val here = { SettingsHere(hardware, icc, platformTabs, display, dev, box, source.readsObd) }
+    val here = { SettingsHere(hardware, icc, platformTabs, display, dev, box, source.readsObd,
+        beta = prefs.channel == "beta", displays = org.oceanlive.nova.cluster.ClusterDisplay.all.value.size > 1, product = prefs.product) }
     if (devPage) {
         SettingsPage("Developer tools", search, here, toDev = { devPage = it }, onBack = { devPage = false }) {
             AdbSettings()

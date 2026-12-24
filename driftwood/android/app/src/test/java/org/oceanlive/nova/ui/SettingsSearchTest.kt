@@ -70,6 +70,10 @@ class SettingsSearchTest {
         assertTrue("Adapter" !in titles("adapter") && "Adapter" in titles("adapter", here(obd = true)))
         assertTrue("Show on the car's screen" !in titles("cast") && "Show on the car's screen" in titles("cast", here(icc = false, box = true)))
         assertTrue(titles("share trips").isEmpty() && titles("share trips", here(coastPlay = true)).size == 1)
+        assertTrue("Library ID" !in titles("library id") && "Library ID" in titles("library id", here().copy(beta = true)))
+        val link = here(hardware = true, icc = false)
+        assertTrue("Pair a phone" !in titles("pair", link) && "Pair a phone" in titles("pair", link.copy(product = "supernova")))
+        assertTrue("Which screen is the driver display" !in titles("which screen", link) && "Which screen is the driver display" in titles("which screen", link.copy(displays = true)))
         assertTrue("Warning lights" !in titles("warning lights") && "Warning lights" in titles("warning lights", here(hardware = true, icc = false)))
     }
 
@@ -85,10 +89,26 @@ class SettingsSearchTest {
         SettingsFocus.done(r)
     }
 
+    @Test fun aRowThatIsNotOnThePageLightsUpItsSection() {
+        SettingsFound.open(SettingsIndex.entries.first { it.row == "Survey values" })
+        SettingsFound.rowMissing("Media")
+        assertEquals("Survey values", SettingsFound.target?.row)
+        SettingsFound.rowMissing("Adapter")
+        assertTrue(SettingsFound.isFor(SettingsFound.target, "Adapter", null))
+        // a row that is there keeps its light
+        SettingsFound.open(SettingsIndex.entries.first { it.row == "Clear history" })
+        SettingsFound.target!!.taken = true
+        SettingsFound.rowMissing("Trips")
+        assertEquals("Clear history", SettingsFound.target?.row)
+        SettingsFound.done(SettingsFound.target!!)
+        SettingsFocus.done(SettingsFocus.request("Trips"))
+    }
+
     // ---------------------------------------------------------------- the index against the settings' sources
 
     private val main = File("src/main/java/org/oceanlive/nova")
     private val sources = main.walk().filter { it.name.endsWith(".kt") && it.name != "SettingsIndex.kt" }.associate { it.name to it.readText().replace("\r\n", "\n") }
+
     /** Without comments and without the brackets inside texts (a text's own "${...}" stays), so the code's can be counted. */
     private fun bare(code: String): String = buildString {
         val templates = ArrayDeque<Int>()        // the open brackets inside each "${...}" being read
@@ -194,8 +214,12 @@ class SettingsSearchTest {
         val bad = ArrayList<String>()
         for (d in drawn) for (code in d.code) {
             val lines = code.lines()
+            var last = -1        // the switch before: a title belongs to one switch only
             lines.forEachIndexed { i, l ->
-                if ("NovaSwitch(" in l && lines.subList(maxOf(0, i - 24), minOf(lines.size, i + 3)).none { "RowTitle(" in it || "settingsRow(" in it }) bad += "${d.section}: ${l.trim()}"
+                if ("NovaSwitch(" in l) {
+                    if (lines.subList(maxOf(0, i - 24, last + 1), minOf(lines.size, i + 3)).none { "RowTitle(" in it || "settingsRow(" in it }) bad += "${d.section}: ${l.trim()}"
+                    last = i
+                }
                 if (Regex("(?<!\\w)Text\\(\"[^\"$]+\", fontSize = 20\\.sp").containsMatchIn(l)) bad += "${d.section}: ${l.trim()}"
             }
         }

@@ -137,6 +137,12 @@ object SettingsFound {
     /** The row asked for in [section] is drawn and scrolls to itself. */
     internal fun shownIn(section: String): Boolean = target?.let { it.section == section && it.row != null && it.taken } == true
 
+    /** The row asked for in [section] isn't on the page now (it needs an adapter connected, say): the section lights up instead. */
+    internal fun rowMissing(section: String) {
+        val t = target ?: return
+        if (t.section == section && t.row != null && !t.taken) target = Target(section, null, t.at)
+    }
+
     internal fun done(t: Target) { if (target === t) target = null }
 }
 
@@ -275,7 +281,7 @@ internal fun ColumnScope.SearchPane(search: SettingsSearchState, now: SettingsHe
     val q = if (parked) search.query.trim() else ""
     // off the main thread, once typing pauses for a moment (null: not searched yet; the last results stay meanwhile)
     val hits by produceState(first, q, now) {
-        if (q.isEmpty()) { value = null; return@produceState }
+        if (q.length < 2) { value = null; return@produceState }
         delay(120)
         value = withContext(Dispatchers.Default) {
             SettingsSearch.find(q, now.copy(coastPlay = runCatching { HistoryProvider.coastPlayHere(context.packageManager) == true }.getOrDefault(false)))

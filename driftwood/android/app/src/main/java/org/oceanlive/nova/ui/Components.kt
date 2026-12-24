@@ -692,7 +692,10 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
         expanded = true
         kotlinx.coroutines.delay(420)          // let it open first, so the whole section comes into view
         // a row found by the search scrolls to itself (settingsRow)
-        if (!SettingsFound.shownIn(title)) runCatching { bring.bringIntoView() }
+        if (!SettingsFound.shownIn(title)) {
+            runCatching { bring.bringIntoView() }
+            SettingsFound.rowMissing(title)
+        }
         SettingsFocus.done(f)
     }
     androidx.compose.foundation.layout.Column(
