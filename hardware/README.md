@@ -427,16 +427,16 @@ Set with `npx wrangler secret put <NAME>`; none are in `wrangler.jsonc` or in gi
   - Deploy: migration `0018_icc_devices.sql` must be applied before this code runs (`npm run cf:deploy` applies
     migrations first). Until it is, checks still work, but `/admin` can't list devices.
   - Keep it a secret (`wrangler secret put`), never in `wrangler.jsonc` or in git.
-- `ALLOW_DEVICE_DOWNLOADS` (a var in `wrangler.jsonc`, not a secret; `"0"`: off): `"1"` lets the owner's phone fetch a
-  locked `app-icc` build for a car without internet. `GET /api/updates/manifest?target=app-icc` and `app-icc` files then
-  also answer a request whose `X-Nova-Device` is on `OWNER_DEVICE_IDS`, without the owner key. Checks, uploads and
-  `/admin` stay as they are, any other device gets the same 404 as before, and without `OWNER_DEVICE_IDS` it does nothing.
-  The car gives its hash only to CoastPlay (`UpdateBridge.kt`, `device_id`), for the phone; never the key.
+- `PHONE_DOWNLOAD_DEVICE_IDS` (a secret; unset: off): the cars whose locked `app-icc` build a phone may fetch, because they
+  have no internet of their own. The same hashes as in `OWNER_DEVICE_IDS`, and a car has to be on both lists.
+  `GET /api/updates/manifest?target=app-icc` and `app-icc` files then also answer a request with that car's
+  `X-Nova-Device`, without the owner key. Checks, uploads and `/admin` stay as they are, and any other device, also one
+  that is only on `OWNER_DEVICE_IDS`, gets the same 404 as before. The car gives its hash only to CoastPlay
+  (`UpdateBridge.kt`, `device_id`), for the phone; never the key.
 
-  Things to know before turning it on:
-  - The device hash then works like a password for that car's builds, and it doesn't change or expire by itself. Taking it
-    off `OWNER_DEVICE_IDS` ends it, but also stops the car's own updates, because the car sends the same hash. Setting
-    this back to `"0"` stops the phones only.
+  Things to know before adding a car:
+  - The device hash then works like a password for the `app-icc` builds, and it doesn't change or expire by itself. Taking
+    the car off this list ends that and leaves the car's own updates alone.
   - The APK a phone downloads contains the owner key, like every `app-icc` build. A phone that has fetched one holds both
     the key and the hash, all the car itself uses. So do other phones allowed in that car's CoastPlay.
 - `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`: pre-order payments.

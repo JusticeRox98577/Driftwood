@@ -144,7 +144,7 @@ that restarts at 1** for each; Android's `versionCode` is made from both (0.1.1 
   (they kept failing). Settings, Updates: **Check for updates now**.
 - Published so far: 0.1.0 builds 11–50, then 0.1.1 builds 1–4.
 - For a car without internet, a phone can fetch the build and hand it over (CoastPilot and CoastPlay, `icc/UpdateBridge.kt`).
-  While `app-icc` is locked, that works only with the server's switch `ALLOW_DEVICE_DOWNLOADS`, off by default: the phone
+  While `app-icc` is locked, that works only for the cars on the server's `PHONE_DOWNLOAD_DEVICE_IDS`, empty by default: the phone
   then sends this car's device hash, never the owner key. `hardware/README.md` says what to weigh first.
 
 ### 4.2 Car data (`icc/HeadUnit.kt`, source "Head unit")

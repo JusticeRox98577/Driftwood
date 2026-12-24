@@ -77,9 +77,6 @@
     // Fault-code descriptions for Ocean Live (src/dtccatalog.ts, GET /api/dtc-catalog). "0": the route answers 404
     // even when the file is in the bucket. Set "1" only once the owner approves sharing them.
     "DTC_CATALOG_PUBLIC": "0",
-    // Whether a listed car's device hash alone, without the owner key, may fetch locked app-icc builds (for the owner's
-    // phone). Read ALLOW_DEVICE_DOWNLOADS in the README before setting "1": the phone gets an APK with the owner key in it.
-    "ALLOW_DEVICE_DOWNLOADS": "0",
 
     // The map gateway for Nova's navigation (src/maps.ts; limits, costs and terms are in its header comment).
     // Off until the self-hosted Valhalla (hardware/valhalla) is up: then set "true" here AND the secret

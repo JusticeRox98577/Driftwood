@@ -21,8 +21,8 @@ import java.util.concurrent.Executors
  * downloads and checks the APK (GET hardware.oceanlive.org/api/updates/manifest?target=…&channel=…), CoastPlay hands
  * it over, and Nova checks it again and installs it itself.
  * The owner's private channel (app-icc), once the server locks it: CoastPilot has no owner key (and must never be given
- * it), so it finds no release there, and the owner's car updates only over its own internet (Updater). Only while the
- * server has ALLOW_DEVICE_DOWNLOADS on is this car's device_id (below) enough to fetch its update.
+ * it), so it finds no release there, and the owner's car updates only over its own internet (Updater). Only for the
+ * cars on the server's PHONE_DOWNLOAD_DEVICE_IDS is the car's device_id (below) enough to fetch its update.
  *
  * A ContentProvider (authority [AUTHORITY]) rather than broadcasts: in call() Android names the calling app
  * (Binder.getCallingUid), so only CoastPlay signed with its maintainer's certificate gets in (the car-data

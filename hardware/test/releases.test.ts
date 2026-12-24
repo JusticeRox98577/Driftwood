@@ -305,7 +305,7 @@ describe("releases", () => {
       const dev = (n: number) => n.toString(16).padStart(2, "0").repeat(32);
       const OWNER = dev(0xa1), OTHER = dev(0xb2), OWNER2 = dev(0xc3);
       /** A request with any of: the lock, the device list, the key, the device hash. */
-      async function req(path: string, o: { lock?: string; owners?: string; key?: string; device?: string; cookie?: string; ip?: string; downloads?: string } = {}) {
+      async function req(path: string, o: { lock?: string; owners?: string; key?: string; device?: string; cookie?: string; ip?: string; phones?: string } = {}) {
         const headers: Record<string, string> = {};
         if (o.ip) headers["CF-Connecting-IP"] = o.ip;
         if (o.key !== undefined) headers["X-Nova-Owner-Key"] = o.key;
@@ -313,7 +313,7 @@ describe("releases", () => {
         if (o.cookie) headers.Cookie = o.cookie;
         const ctx = createExecutionContext();
         const res = await worker.fetch(new Request(`${ORIGIN}${path}`, { headers }),
-          { ...testEnv(), OWNER_CHANNEL_KEY_SHA256: o.lock, OWNER_DEVICE_IDS: o.owners, ALLOW_DEVICE_DOWNLOADS: o.downloads }, ctx);
+          { ...testEnv(), OWNER_CHANNEL_KEY_SHA256: o.lock, OWNER_DEVICE_IDS: o.owners, PHONE_DOWNLOAD_DEVICE_IDS: o.phones }, ctx);
         await waitOnExecutionContext(ctx);
         return res;
       }
@@ -385,7 +385,7 @@ describe("releases", () => {
         expect(new Uint8Array(await f.arrayBuffer())).toEqual(apk);
       });
 
-      it("lets a listed device read without the key only while ALLOW_DEVICE_DOWNLOADS is on", async () => {
+      it("lets only the cars on PHONE_DOWNLOAD_DEVICE_IDS read without the key", async () => {
         const { own } = await publish();
         const lock = await hashOf(ownerKey);
         const MAN = "/api/updates/manifest?target=app-icc", FILE = `/api/updates/file/${own}`;
@@ -396,18 +396,20 @@ describe("releases", () => {
           const f = await req(FILE, o), missing = await req(`/api/updates/file/${own + 1000}`, o);
           expect([f.status, await f.text(), [...f.headers]]).toEqual([404, await missing.text(), [...missing.headers]]);
         };
-        for (const downloads of [undefined, "", "0", "true"]) await refused({ lock, owners: OWNER, device: OWNER, downloads });
+        // the lock's list alone is not enough: another car on it, nobody, junk
+        for (const phones of [undefined, "", "1", "true", OWNER2, OWNER.slice(0, 12)]) await refused({ lock, owners: `${OWNER2}, ${OWNER}`, device: OWNER, phones });
 
-        const on = { lock, owners: `${OWNER2}, ${OWNER}`, downloads: "1" };
-        for (const device of [OWNER, OWNER2, DEVICE_VECTOR.hash]) {
-          const o = { ...on, owners: `${on.owners} ${DEVICE_VECTOR.hash}`, device };
+        const on = { lock, owners: `${OWNER2}, ${OWNER}`, phones: `${OWNER} ${OTHER}` };
+        for (const device of [OWNER, DEVICE_VECTOR.hash]) {
+          const o = { ...on, owners: `${on.owners} ${DEVICE_VECTOR.hash}`, phones: `${on.phones},${DEVICE_VECTOR.hash}`, device };
           const m = await req(MAN, o);
           expect([m.status, ((await m.json()) as any).url, ...heads(m)]).toEqual([200, `${ORIGIN}${FILE}`, ...PRIV]);
           const f = await req(FILE, o);
           expect([f.status, ...heads(f)]).toEqual([200, ...PRIV]);
           expect(new Uint8Array(await f.arrayBuffer())).toEqual(apk);
         }
-        for (const device of [undefined, "", "xyz", OTHER, OWNER.slice(2), OWNER.slice(0, 12)]) await refused({ ...on, device });
+        // OTHER is only on the phones' list, OWNER2 only on the lock's
+        for (const device of [undefined, "", "xyz", OTHER, OWNER2, OWNER.slice(2), OWNER.slice(0, 12)]) await refused({ ...on, device });
         // nothing without a list, whatever device asks
         for (const owners of [undefined, "", "junk"]) await refused({ ...on, owners, device: OWNER });
         // the check stays the car's own: no update without the key, and the device isn't recorded

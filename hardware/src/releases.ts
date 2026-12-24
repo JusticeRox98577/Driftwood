@@ -14,8 +14,8 @@
  * app-icc is the owner's own test builds: once the secret OWNER_CHANNEL_KEY_SHA256 is set, check, manifest and file
  * answer for it only to requests whose X-Nova-Owner-Key header hashes to it (anyone else: no update, 404), and
  * those answers are never cached publicly. Without the secret, app-icc is served like every other target.
- * With ALLOW_DEVICE_DOWNLOADS on, a listed X-Nova-Device alone also gets the manifest and the files (readAccess below):
- * for the owner's phone, which fetches the update for a car without internet and is never given the key.
+ * For the cars on PHONE_DOWNLOAD_DEVICE_IDS as well, X-Nova-Device alone also gets the manifest and the files (readAccess
+ * below): for the phone that fetches the update for a car without internet and is never given the key.
  * Newer app-icc builds also send X-Nova-Device (a one-way hash of the device id). With the secret OWNER_DEVICE_IDS
  * set (a list of those hashes), only the listed devices keep app-icc; a device that sends a hash not on the list gets
  * { update: null, switch: { manifest } } from the check instead: the newest app-icc-public build, so the app can
@@ -223,14 +223,15 @@ async function privateAccess(env: Env, req: Request, target: string): Promise<(I
 }
 
 /**
- * privateAccess for the two reads a phone makes for the car, the manifest and the file: with ALLOW_DEVICE_DOWNLOADS "1",
- * a listed device hash is enough, without the owner key. Not for the check, which stays the car's own.
+ * privateAccess for the two reads a phone makes for the car, the manifest and the file: for a car on both
+ * OWNER_DEVICE_IDS and PHONE_DOWNLOAD_DEVICE_IDS the device hash is enough, without the owner key. Not for the check,
+ * which stays the car's own.
  */
 async function readAccess(env: Env, req: Request, target: string): Promise<IccAccess | null> {
   const a = await privateAccess(env, req, target);
-  if (!a || a.serve || env.ALLOW_DEVICE_DOWNLOADS !== "1") return a;
   const device = deviceOf(req);
-  return { ...a, serve: device !== null && hashList(env.OWNER_DEVICE_IDS).includes(device) };
+  if (!a || a.serve || device === null) return a;
+  return { ...a, serve: [env.OWNER_DEVICE_IDS, env.PHONE_DOWNLOAD_DEVICE_IDS].every((l) => hashList(l).includes(device)) };
 }
 
 /** Whether this request comes from a car the owner lets into the owner channel (only asked for the public ICC build). */
