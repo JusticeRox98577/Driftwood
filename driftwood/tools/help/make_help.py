@@ -15,6 +15,8 @@ row or a Questions item), turns the HTML into plain lines, then applies nova-hel
                    title, put in its place (so nothing shows twice);
   - "addLines":    lines added to the end of an entry the website has, for what only the car's Help needs to say;
   - "actions":     buttons on entries ("open the Voice settings", "Check for updates now"), with their labels.
+                   "settings:<id>" opens a section of Settings by its id (ui/SettingsSection.kt), not by its title;
+  - "settingsIds": the guide's names for those sections, and their ids: their topics get a button by themselves.
 
 The result is android/app/src/main/assets/help/nova_help.json, which ui/HelpContent.kt reads. Run it again
 whenever the guide or the extra file changes, and commit both:
@@ -302,9 +304,10 @@ def apply_extra(sections, extra):
             for a in rule["add"]:
                 if a not in e["actions"]:
                     e["actions"].append(a)
-    # every settings-reference entry named like a Settings section gets a button to it
+    # every settings-reference entry about a Settings section gets a button to it
+    ids = extra.get("settingsIds", {})
     for e in by_id.get("settings", {"entries": []})["entries"]:
-        a = "settings:" + e["title"]
+        a = "settings:" + ids.get(e["title"], "")
         if a in labels and a not in e["actions"]:
             e["actions"].append(a)
     out = []

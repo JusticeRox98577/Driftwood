@@ -72,7 +72,7 @@ fun VoiceSettings() {
         }
     }
 
-    Group("Voice") {
+    Group(SettingsSection.VOICE) {
         val on = VoicePrefs.enabled(context)
         var wake by remember { mutableStateOf(org.oceanlive.nova.voice.WakeListener.enabled(context)) }   // "Hey Nova", below
         SwitchRow("Voice commands", VoiceUiText.commandsSub(on && wake), on) {
@@ -156,7 +156,7 @@ fun VoiceSettings() {
         }
         val canTest = !testing && state !is VoiceState.Listening && state !is VoiceState.Thinking
         // Help's "Test microphone" button opens this section and starts the quick test once (ui/HelpContent.kt)
-        LaunchedEffect(Unit) { if (SettingsFocus.takeThen("Voice", "test_mic") && canTest) runTest(false) }
+        LaunchedEffect(Unit) { if (SettingsFocus.takeThen(SettingsSection.VOICE, "test_mic") && canTest) runTest(false) }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(enabled = canTest, onClick = { runTest(false) }, modifier = Modifier.settingsRow("Test microphone")) {
                 Text(if (testing) "Testing… talk or tap the dash" else "Test microphone")

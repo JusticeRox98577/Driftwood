@@ -47,7 +47,7 @@ fun DashcamLeftover() {
     val store = remember { DashcamStore(context) }
     var loopMb by remember { mutableStateOf(0L) }
     androidx.compose.runtime.LaunchedEffect(Unit) { loopMb = withContext(Dispatchers.IO) { store.internalLoopBytes() / 1_000_000 } }
-    if (loopMb > 0) Group("Dashcam (test)") {
+    if (loopMb > 0) Group(SettingsSection.DASHCAM) {
         Text("The dashcam is off, but the clips of its loop are still in the car's own storage.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
         OutlinedButton(onClick = {
             scope.launch { loopMb = withContext(Dispatchers.IO) { store.clearInternalLoop(); store.internalLoopBytes() / 1_000_000 } }

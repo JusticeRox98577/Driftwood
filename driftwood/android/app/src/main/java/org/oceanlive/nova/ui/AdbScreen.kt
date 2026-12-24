@@ -87,7 +87,7 @@ fun AdbSettings() {
         }
     }
 
-    Group("Remote diagnostics") {
+    Group(SettingsSection.REMOTE_DIAGNOSTICS) {
         var on by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.enabled(context)) }
         var st by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.status) }
         var maySet by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.maySet(context)) }
@@ -122,7 +122,7 @@ fun AdbSettings() {
             Text("Last command: " + org.oceanlive.nova.icc.RemoteDiag.last.take(120), fontSize = NovaType.Secondary, color = NovaColors.Dim)
     }
 
-    Group("ADB to my computer") {
+    Group(SettingsSection.ADB_TO_COMPUTER) {
         var on by remember { mutableStateOf(org.oceanlive.nova.icc.AdbBridge.enabled(context)) }
         var addr by remember { mutableStateOf(org.oceanlive.nova.icc.AdbBridge.host(context).let { h ->
             if (h.isEmpty()) "" else "$h:${org.oceanlive.nova.icc.AdbBridge.port(context)}" }) }
@@ -147,7 +147,7 @@ fun AdbSettings() {
         }
     }
 
-    Group("ADB on this car") {
+    Group(SettingsSection.ADB) {
         Text(
             when (ok) {
                 null -> "Checking…"
@@ -219,7 +219,7 @@ fun AdbSettings() {
         if (screenMsg.isNotEmpty()) Text(screenMsg, fontSize = NovaType.Body)
     }
 
-    Group("Car controls (test)") {
+    Group(SettingsSection.CAR_CONTROLS) {
         Text("Through Fisker's own Alexa car controls: Driftwood sends the same message Alexa would, and Fisker's software acts on it. " +
             "Try one at a time in Park, then Check what Fisker did.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
         var ccMsg by remember { mutableStateOf("") }
@@ -249,7 +249,7 @@ fun AdbSettings() {
         }
     }
 
-    Group("Climate check") {
+    Group(SettingsSection.CLIMATE_CHECK) {
         Text("With Fisker's climate buttons on screen, uploads how they're built (the screen's layout and the words on it, the " +
             "windows, the climate values in the log), so Driftwood can get its own climate controls.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
         Row(Modifier.padding(top = 6.dp)) {
@@ -334,7 +334,7 @@ fun AdbSettings() {
         }
     }
 
-    Group("Media sources check") {
+    Group(SettingsSection.MEDIA_SOURCES) {
         Text("Uploads what the car's media service offers (Bluetooth, USB) and the media sessions, to set up Bluetooth audio.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         Row(Modifier.padding(top = 6.dp)) {
@@ -353,7 +353,7 @@ fun AdbSettings() {
         }
     }
 
-    Group("Home screen") {
+    Group(SettingsSection.HOME_SCREEN) {
         Text("Which app the car's Home goes to and starts on. The floating Home button's long press always opens Fisker's.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         Row(Modifier.padding(top = 6.dp)) {
@@ -377,7 +377,7 @@ fun AdbSettings() {
         }
     }
 
-    Group("Stream test (Driftwood Box)") {
+    Group(SettingsSection.STREAM_TEST) {
         Text("Shows video from a computer running tools/stream-test/stream_server.py (port 80) and times each tap " +
             "to the changed picture. Tap the picture a few times, then Stop and upload.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
         val streamPrefs = remember { context.getSharedPreferences("stream_test", android.content.Context.MODE_PRIVATE) }
@@ -395,7 +395,7 @@ fun AdbSettings() {
         }
     }
 
-    Group("Newer Android check") {
+    Group(SettingsSection.NEWER_ANDROID) {
         Text("Read-only: the kernel, partitions, A/B slots, vendor interfaces and HALs, uploaded so we can judge a newer Android. Changes nothing.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         Row(Modifier.padding(top = 6.dp)) {
@@ -418,7 +418,7 @@ fun AdbSettings() {
         }
     }
 
-    Group("App crashes") {
+    Group(SettingsSection.APP_CRASHES) {
         Text("After an app crashes, this uploads why: the crash log, the WebView and Google services versions, and memory.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         Row(Modifier.padding(top = 6.dp)) {
@@ -435,7 +435,7 @@ fun AdbSettings() {
         }
     }
 
-    Group("Memory") {
+    Group(SettingsSection.MEMORY) {
         Text("Closes the background processes of the apps you installed (never Fisker's, Bluetooth or Android's own, " +
             "nothing on screen or playing). Shows the free memory before and after. Speed up all apps compiles " +
             "every installed app fully ahead of time (a few minutes; apps open and run faster afterwards).", color = NovaColors.Muted, fontSize = NovaType.Secondary)
@@ -453,7 +453,7 @@ fun AdbSettings() {
         }
     }
 
-    Group("App library") {
+    Group(SettingsSection.APP_LIBRARY) {
         val libId = remember { org.oceanlive.nova.icc.AppLibrary.id(context) }
         var libApps by remember { mutableStateOf<List<org.oceanlive.nova.icc.AppLibrary.App>>(emptyList()) }
         var libMsg by remember { mutableStateOf("") }
@@ -490,7 +490,7 @@ fun AdbSettings() {
         OutlinedButton(onClick = { loadLibrary() }, modifier = Modifier.padding(top = 6.dp)) { Text("Refresh") }
     }
 
-    Group("Install an app") {
+    Group(SettingsSection.INSTALL_APP) {
         Text("From an https download link (the APK itself, not the web page) or a file on a USB stick. Android's install screen opens in Park: tap Install.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         var link by remember { mutableStateOf("") }
@@ -511,7 +511,7 @@ fun AdbSettings() {
         }
     }
 
-    Group("Commands") {
+    Group(SettingsSection.COMMANDS) {
         OutlinedTextField(value = cmd, onValueChange = { cmd = it }, label = { Text("Command") }, singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
         Row(Modifier.padding(top = 6.dp)) {
@@ -588,7 +588,7 @@ fun AdbSettings() {
 fun DriveSettings() {
     val context = LocalContext.current
     var on by remember { mutableStateOf(org.oceanlive.nova.icc.DriveOverlay.enabled(context)) }
-    Group("Driftwood while driving") {
+    Group(SettingsSection.DRIVING) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 RowTitle("Keep Driftwood on screen in Drive", fontSize = NovaType.Body)

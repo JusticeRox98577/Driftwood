@@ -1,5 +1,7 @@
 package org.oceanlive.nova.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -71,6 +73,8 @@ fun HelpScreen(onBack: () -> Unit, available: (HelpTarget) -> Boolean = { true }
     val list = rememberLazyListState()
     LaunchedEffect(open, jump) { if (open >= 0) list.scrollToItem(if (jump >= 0) jump + 1 else 0) else list.scrollToItem(0) }
 
+    // Back in a topic: the list of topics, as the button at the top (from the list, Settings takes it)
+    if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler(enabled = open >= 0) { open = -1; jump = -1 }
     Column(Modifier.fillMaxSize().glass().padding(horizontal = 28.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { if (open >= 0) { open = -1; jump = -1 } else onBack() }) {

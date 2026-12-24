@@ -51,7 +51,7 @@ class SettingsSearchTest {
     @Test fun aSectionComesBeforeItsRowsAndDoesNotBringThemAll() {
         assertEquals("Camping mode", titles("camping").first())
         assertFalse("Quiet" in titles("camping"))
-        assertEquals("Settings › Camping mode", SettingsSearch.find("quiet", here()).first().place)
+        assertEquals("Climate and comfort › Camping mode", SettingsSearch.find("quiet", here()).first().place)
     }
 
     @Test fun developerItemsOnlyWithDeveloperOptions() {
@@ -80,30 +80,30 @@ class SettingsSearchTest {
     }
 
     @Test fun aResultIsForItsOwnRowAndExpires() {
-        val t = SettingsFound.Target("Updates", "Install CoastPlay", 1_000)
-        assertTrue(SettingsFound.isFor(t, "Updates", "Install CoastPlay", 2_000))
-        assertFalse(SettingsFound.isFor(t, "Media", "Install CoastPlay", 2_000))
-        assertFalse(SettingsFound.isFor(t, "Updates", null, 2_000))
+        val t = SettingsFound.Target(SettingsSection.UPDATES, "Install CoastPlay", 1_000)
+        assertTrue(SettingsFound.isFor(t, SettingsSection.UPDATES, "Install CoastPlay", 2_000))
+        assertFalse(SettingsFound.isFor(t, SettingsSection.MEDIA, "Install CoastPlay", 2_000))
+        assertFalse(SettingsFound.isFor(t, SettingsSection.UPDATES, null, 2_000))
         assertFalse(SettingsFound.isFor(t, null, "Install CoastPlay", 2_000))
-        assertFalse(SettingsFound.isFor(t, "Updates", "Install CoastPlay", 1_000 + SettingsFocus.FRESH_MS + 1))
-        val r = SettingsFocus.request("Adapter", now = 1_000, outer = "Car data")
-        assertTrue(SettingsFocus.isInside(r, "Car data", 2_000) && !SettingsFocus.isInside(r, "Media", 2_000))
+        assertFalse(SettingsFound.isFor(t, SettingsSection.UPDATES, "Install CoastPlay", 1_000 + SettingsFocus.FRESH_MS + 1))
+        val r = SettingsFocus.request(SettingsSection.ADAPTER, now = 1_000)
+        assertTrue(SettingsFocus.isInside(r, SettingsSection.CAR_DATA, 2_000) && !SettingsFocus.isInside(r, SettingsSection.MEDIA, 2_000))
         SettingsFocus.done(r)
     }
 
     @Test fun aRowThatIsNotOnThePageLightsUpItsSection() {
         SettingsFound.open(SettingsIndex.entries.first { it.row == "Survey values" })
-        SettingsFound.rowMissing("Media")
+        SettingsFound.rowMissing(SettingsSection.MEDIA)
         assertEquals("Survey values", SettingsFound.target?.row)
-        SettingsFound.rowMissing("Adapter")
-        assertTrue(SettingsFound.isFor(SettingsFound.target, "Adapter", null))
+        SettingsFound.rowMissing(SettingsSection.ADAPTER)
+        assertTrue(SettingsFound.isFor(SettingsFound.target, SettingsSection.ADAPTER, null))
         // a row that is there keeps its light
         SettingsFound.open(SettingsIndex.entries.first { it.row == "Clear history" })
         SettingsFound.target!!.taken = true
-        SettingsFound.rowMissing("Trips")
+        SettingsFound.rowMissing(SettingsSection.TRIPS)
         assertEquals("Clear history", SettingsFound.target?.row)
         SettingsFound.done(SettingsFound.target!!)
-        SettingsFocus.done(SettingsFocus.request("Trips"))
+        SettingsFocus.done(SettingsFocus.request(SettingsSection.TRIPS))
     }
 
     // ---------------------------------------------------------------- the index against the settings' sources
@@ -159,7 +159,7 @@ class SettingsSearchTest {
         error("no end: " + s.substring(from).take(80))
     }
 
-    private data class Drawn(val section: String, val outer: String?, val rows: MutableSet<String> = sortedSetOf(), val code: MutableList<String> = mutableListOf())
+    private data class Drawn(val section: SettingsSection, val outer: SettingsSection?, val rows: MutableSet<String> = sortedSetOf(), val code: MutableList<String> = mutableListOf())
 
     /** What Settings draws: every Group, with the rows of its own code and of the functions it calls. */
     private val drawn: List<Drawn> by lazy {
@@ -169,7 +169,7 @@ class SettingsSearchTest {
             while (true) {
                 val g = GROUP.find(rest) ?: break
                 val body = block(rest, g.range.last)
-                val d = Drawn(g.groupValues[1], into?.section)
+                val d = Drawn(SettingsSection.valueOf(g.groupValues[1]), into?.section)
                 out += d
                 read(rest.substring(body), file, d, seen)
                 rest = rest.substring(0, g.range.first) + rest.substring(body.last + 1)
@@ -190,11 +190,12 @@ class SettingsSearchTest {
         assertTrue("read ${drawn.size} sections", drawn.size > 55)
         val index = SettingsIndex.entries.groupBy({ it.section }, { it.row })
         val missing = drawn.flatMap { d ->
-            val rows = index[d.section] ?: return@flatMap listOf("section \"${d.section}\"")
-            d.rows.filter { it !in rows && it != d.section }.map { "\"$it\" in \"${d.section}\"" }
+            val rows = index[d.section] ?: return@flatMap listOf("section ${d.section}")
+            d.rows.filter { it !in rows && it != d.section.title }.map { "\"$it\" in ${d.section}" }
         }
         assertEquals("add these to SettingsIndex", emptyList<String>(), missing)
-        for (d in drawn) assertTrue(d.section, SettingsIndex.entries.any { it.section == d.section && it.outer == d.outer })
+        for (d in drawn) assertEquals(d.section.outer, d.outer)
+        assertEquals("sections that are never drawn", emptyList<SettingsSection>(), SettingsSection.entries - drawn.map { it.section }.toSet())
     }
 
     @Test fun theSearchHasNothingThatIsGone() {
@@ -219,10 +220,10 @@ class SettingsSearchTest {
             var last = -1        // the switch before: a title belongs to one switch only
             lines.forEachIndexed { i, l ->
                 if ("NovaSwitch(" in l) {
-                    if (lines.subList(maxOf(0, i - 24, last + 1), minOf(lines.size, i + 3)).none { "RowTitle(" in it || "settingsRow(" in it }) bad += "${d.section}: ${l.trim()}"
+                    if (lines.subList(maxOf(0, i - 24, last + 1), minOf(lines.size, i + 3)).none { "RowTitle(" in it || "settingsRow(" in it }) bad += "${d.section.title}: ${l.trim()}"
                     last = i
                 }
-                if (Regex("(?<!\\w)Text\\(\"[^\"$]+\", fontSize = 20\\.sp").containsMatchIn(l)) bad += "${d.section}: ${l.trim()}"
+                if (Regex("(?<!\\w)Text\\(\"[^\"$]+\", fontSize = 20\\.sp").containsMatchIn(l)) bad += "${d.section.title}: ${l.trim()}"
             }
         }
         // one switch for each app or tab, the network list's own switch, and the section's single switch
@@ -232,10 +233,10 @@ class SettingsSearchTest {
 
     private companion object {
         val FUN = Regex("(?:^|\n)(?:private |internal )?fun (?:<[^>]+> )?(\\w+)\\(")
-        val GROUP = Regex("(?<!\\w)Group\\(\"([^\"]+)\"")
+        val GROUP = Regex("(?<!\\w)Group\\(SettingsSection\\.(\\w+)")
         val ROW = Regex("(?<!\\w)(?:RowTitle|settingsRow|row|SwitchRow|SubTitle|Choice|NavAccessRow)\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\"(?!\\s*\\+)")
         val CALL = Regex("(?:(?<![\\w.])|org\\.oceanlive\\.nova\\.icc\\.)([A-Z]\\w+)\\(")
         /** Pages of their own, and building blocks. */
-        val NOT_SETTINGS = setOf("HelpScreen", "DriveCheckPage", "Group", "RowTitle", "SettingsPage", "Text", "NovaSwitch")
+        val NOT_SETTINGS = setOf("HelpScreen", "DriveCheckPage", "SettingsStart", "Group", "RowTitle", "SettingsPage", "Text", "NovaSwitch")
     }
 }

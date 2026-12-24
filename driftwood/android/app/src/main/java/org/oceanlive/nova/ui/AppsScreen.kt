@@ -173,8 +173,8 @@ object AppSearch {
     }
 }
 
-/** A settings row in Apps: its name, the value now, and the Settings section it opens. */
-private data class SettingsRow(val name: String, val value: String, val group: String?)
+/** A settings row in Apps: its name, the value now, and the Settings section it opens; or [page]: "help", or "send" (Send to car). Neither: Settings itself. */
+private data class SettingsRow(val name: String, val value: String, val section: SettingsSection? = null, val page: String? = null)
 
 /** The Store card (or, when the Store is hidden, a row that brings it back) and the settings rows on the right of Apps. */
 @Composable
@@ -218,25 +218,25 @@ private fun SettingsColumn(modifier: Modifier) {
         Text("Settings", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = NovaColors.Ink,
             modifier = Modifier.padding(top = 6.dp).semantics { heading() })
         val rows = listOf(
-            SettingsRow("Help", "Every space and voice command", "help"),
-            SettingsRow("Look", look.name, "Theme"),
-            SettingsRow("Driving", "Driftwood while driving", "Driftwood while driving"),
-            SettingsRow("Driver display", if (icc) "Driftwood's directions" else "Directions and gauges", "Driver display"),
-            SettingsRow("Profiles", "Who's driving", "Profiles"),
-            SettingsRow("Voice", "Talk to Driftwood", "Voice"),
-            SettingsRow("Updates", "Version $version", "Updates"),
-            SettingsRow("Send to car", "A file from your phone", "send"),
-            SettingsRow("All settings", "", null),
-        ).filter { it.group == null || it.group == "help" || it.group == "send" || SettingsSections.shown(it.group, hardware, icc, platformTabs, cluster) }
+            SettingsRow("Help", "Every space and voice command", page = "help"),
+            SettingsRow("Look", look.name, SettingsSection.THEME),
+            SettingsRow("Driving", "Driftwood while driving", SettingsSection.DRIVING),
+            SettingsRow("Driver display", if (icc) "Driftwood's directions" else "Directions and gauges", SettingsSection.DRIVER_DISPLAY),
+            SettingsRow("Profiles", "Who's driving", SettingsSection.PROFILES),
+            SettingsRow("Voice", "Talk to Driftwood", SettingsSection.VOICE),
+            SettingsRow("Updates", "Version $version", SettingsSection.UPDATES),
+            SettingsRow("Send to car", "A file from your phone", page = "send"),
+            SettingsRow("All settings", ""),
+        ).filter { it.section == null || SettingsSections.shown(it.section, hardware, icc, platformTabs, cluster) }
         for (r in rows) Row(
             Modifier.fillMaxWidth().heightIn(min = 72.dp).press {
-                when (r.group) {
-                    null -> openTab(Tab.SETTINGS)
+                if (r.section != null) SettingsFocus.request(r.section)
+                when (r.page) {
                     // Settings opens on its Help page (the same request as saying "help")
                     "help" -> { org.oceanlive.nova.voice.VoiceNav.open(Tab.SETTINGS, "help"); openTab(Tab.SETTINGS) }
                     // its own screen (ui/SendToCarActivity.kt): the local server runs only while it is open
                     "send" -> SendToCarActivity.open(context)
-                    else -> { SettingsFocus.request(r.group); openTab(Tab.SETTINGS) }
+                    else -> openTab(Tab.SETTINGS)
                 }
             }.glass(rounded(22.dp)).padding(horizontal = 22.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),

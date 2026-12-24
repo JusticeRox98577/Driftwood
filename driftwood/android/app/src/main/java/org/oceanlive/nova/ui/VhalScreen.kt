@@ -49,7 +49,7 @@ import org.oceanlive.nova.icc.VhalProps
  */
 @Composable
 fun VhalSettings() {
-    Group("Car data (VHAL)") {
+    Group(SettingsSection.VHAL) {
         val scope = rememberCoroutineScope()
         val clipboard = LocalClipboardManager.current
         var answers by remember { mutableStateOf(VhalBridge.availableCached()) }

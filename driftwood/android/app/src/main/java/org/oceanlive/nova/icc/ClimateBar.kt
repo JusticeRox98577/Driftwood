@@ -28,7 +28,7 @@ object ClimateBar {
     const val FISKER_UNAVAILABLE = "Fisker's climate bar isn't available (Fisker's launcher is hidden)"
     const val SAFE_START_NOTE = "The climate bar stays as it is until Driftwood resumes after its safe start"
     /** Settings' group that holds the "Driftwood climate strip" switch. */
-    const val SETTINGS_GROUP = "Driftwood while driving"
+    val SETTINGS_SECTION = org.oceanlive.nova.ui.SettingsSection.DRIVING
 
     /** Pure: the stored value as a [Choice]; anything unknown or missing is Driftwood's bar. */
     fun parse(stored: String?): Choice = if (stored?.trim()?.uppercase() == "FISKER") Choice.FISKER else Choice.DRIFTWOOD

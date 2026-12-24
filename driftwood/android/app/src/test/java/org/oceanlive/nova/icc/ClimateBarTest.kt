@@ -53,7 +53,7 @@ class ClimateBarTest {
             assertFalse(d.canChange); assertFalse(d.fiskerSelectable)
             assertEquals(Tap.OPEN_SETTINGS, ClimateBar.tap(d))
         }
-        assertEquals("Driftwood while driving", ClimateBar.SETTINGS_GROUP)
+        assertEquals(org.oceanlive.nova.ui.SettingsSection.DRIVING, ClimateBar.SETTINGS_SECTION)
     }
 
     @Test fun safeStartKeepsTheBarAndLocksTheTile() {

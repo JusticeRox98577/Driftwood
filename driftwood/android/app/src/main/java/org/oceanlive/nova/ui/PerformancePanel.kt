@@ -41,7 +41,7 @@ fun PerformancePanel() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val toast = LocalToast.current
-    Group("Performance") {
+    Group(SettingsSection.PERFORMANCE) {
         // ---- start ----
         val marks = Perf.marks
         val version = remember { Perf.version(context) }

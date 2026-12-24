@@ -1,5 +1,7 @@
 package org.oceanlive.nova.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,7 +35,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,47 +67,55 @@ fun SettingsScreen() {
     val source by CarSource.current.collectAsState()
     val cluster by org.oceanlive.nova.cluster.ClusterDisplay.present.collectAsState()
     val display = cluster != null || source == Source.DEMO
-    fun shows(title: String) = SettingsSections.shown(title, hardware, icc, platformTabs, display)
     // Opening a section reads its settings file; the first read of a file not loaded yet waits on the main thread
     // until its XML is parsed. Load every prefs file off the main thread as Settings opens (sections start closed).
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { SettingsWarmUp.prefs(context) } }
     val dev by DevMode.flow(context).collectAsState()
 
-    // saveable: the floating Nova, made again after a hide, comes back on the same page
-    var devPage by rememberSaveable { mutableStateOf(false) }
-    var drivePage by rememberSaveable { mutableStateOf(false) }
-    var helpPage by rememberSaveable { mutableStateOf(false) }
+    // the start page's categories, and the one whose page is open (ui/SettingsStart.kt)
+    val categories = SettingsSections.categories(hardware, icc, platformTabs, display, dev)
+    val place = rememberSettingsPlace(first = {
+        SettingsFocus.flow.value?.takeIf { SettingsFocus.fresh(it) }?.let { r -> SettingsSections.page(r.section, dev).takeIf { c -> categories.any { it.first == c } } }
+    })
+    val page = place.page?.takeIf { c -> categories.any { it.first == c } }
+    /** Drawn now: on the open page, and this Nova has it. */
+    fun shows(section: SettingsSection) =
+        SettingsSections.page(section, dev) == page && SettingsSections.shown(section, hardware, icc, platformTabs, display)
     val search = rememberSettingsSearch()
     // "help" / "open help", said to Nova (voice/VoiceCommands.kt): Settings opens on the Help page
     val voice by org.oceanlive.nova.voice.VoiceNav.pending.collectAsState()
     LaunchedEffect(voice) {
         val r = voice ?: return@LaunchedEffect
         if (r.tab == Tab.SETTINGS && r.page == "help" && org.oceanlive.nova.voice.VoiceNav.fresh(r)) {
-            helpPage = true; drivePage = false; devPage = false; search.close()
+            place.show(null); place.showHelp(); search.close()
             org.oceanlive.nova.voice.VoiceNav.pendingTaken(r.id)
         }
     }
-    // asked for a section from elsewhere (a shortcut, the quick settings): a page left open over the sections closes
+    // asked for a section from elsewhere (a shortcut, the quick settings): the page it is on opens, and the section
+    // opens there and scrolls into view (Group)
     val focus by SettingsFocus.flow.collectAsState()
     LaunchedEffect(focus) {
         val r = focus ?: return@LaunchedEffect
-        if (SettingsFocus.isFor(r, r.group)) { helpPage = false; drivePage = false; devPage = r.dev; search.close() }
+        if (SettingsFocus.fresh(r)) { place.show(r.section, dev, categories.map { it.first }); search.close() }
     }
-    if (helpPage) {
+    // Back (Android's, the floating button's, the car's): the search closes itself first (SearchPane). No dispatcher in a preview
+    if (LocalOnBackPressedDispatcherOwner.current != null)
+        BackHandler(enabled = !search.open && (place.help || place.driveCheck || page != null)) { place.back() }
+    if (place.help) {
         val openTab = LocalOpenTab.current
         val toast = LocalToast.current
-        HelpScreen(onBack = { helpPage = false }, available = { SettingsSections.available(it, hardware, icc, platformTabs, display) }) { target ->
+        HelpScreen(onBack = { place.back() }, available = { SettingsSections.available(it, hardware, icc, platformTabs, display) }) { target ->
             when (target) {
-                is HelpTarget.Settings -> { helpPage = false; SettingsFocus.request(target.group, target.then) }
+                is HelpTarget.Settings -> { place.back(); SettingsFocus.request(target.section, target.then) }
                 is HelpTarget.OpenTab -> Tab.entries.firstOrNull { it.name == target.tab }?.let { openTab(it) }
                 is HelpTarget.Do -> when (target.what) {
                     "check_updates" -> {
                         if (!hardware) { org.oceanlive.nova.icc.AppUpdates.checkNow(context); toast("Checking for updates…") }
                         else toast("Driftwood checks for updates by itself on this box")
-                        helpPage = false; SettingsFocus.request("Updates")
+                        place.back(); SettingsFocus.request(SettingsSection.UPDATES)
                     }
                     "tour" -> Tour.replay(context)
-                    "drive_check" -> { helpPage = false; drivePage = true }
+                    "drive_check" -> place.showDriveCheck()
                     "whos_driving" -> org.oceanlive.nova.profile.Profiles.showPicker()
                     "try_voice" -> VoiceUi.open(context)
                 }
@@ -114,9 +123,9 @@ fun SettingsScreen() {
         }
         return
     }
-    if (drivePage) {
+    if (place.driveCheck) {
         Column(Modifier.fillMaxSize().glass().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 8.dp)) {
-            DriveCheckPage(onBack = { drivePage = false })
+            DriveCheckPage(onBack = { place.back() })
             Spacer(Modifier.height(24.dp))
         }
         return
@@ -125,28 +134,15 @@ fun SettingsScreen() {
     // read only once the search is open (ui/SettingsSearch.kt)
     val here = { SettingsHere(hardware, icc, platformTabs, display, dev, box, source.readsObd,
         beta = prefs.channel == "beta", displays = org.oceanlive.nova.cluster.ClusterDisplay.all.value.size > 1, product = prefs.product) }
-    if (devPage) {
-        SettingsPage("Developer tools", search, here, toDev = { devPage = it }, onBack = { devPage = false }) {
-            AdbSettings()
-            CarProbeSettings()
-            VhalSettings()
-            PerformancePanel()
-            Spacer(Modifier.height(24.dp))
-        }
-        return
-    }
-    SettingsPage("Settings", search, here, toDev = { devPage = it }) {
+    SettingsPage(page, search, here, onBack = { place.back() }) { height ->
         // Help first: the Nova guide inside Nova (ui/HelpScreen.kt), with buttons back to the right setting
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp).glass(rounded(22.dp), CardFill).press { helpPage = true }
-            .padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Help", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, color = NovaColors.Ink)
-                Text("The Driftwood guide: every tab, voice command and setting. Or say \"help\".", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            }
-            Text("›", fontSize = 26.sp, color = NovaColors.Cyan)
+        if (page == null) {
+            SettingsStart(categories, height, onHelp = { place.showHelp() }) { place.show(it) }
+            return@SettingsPage
         }
+        // The sections, each on its category's page only (SettingsSection.category)
         if (hardware) {
-            Group("Demo") {
+            if (shows(SettingsSection.DEMO)) Group(SettingsSection.DEMO) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) {
                     RowTitle("Demo mode", fontSize = 20.sp)
@@ -158,64 +154,66 @@ fun SettingsScreen() {
             }
             }
             // The takeover, the supervisor link, which Nova this is and phones paired with SuperNova.
-            HardwareSettings(prefs)
-        } else {
+            HardwareSettings(prefs) { shows(it) }
+        } else if (shows(SettingsSection.CAR_DATA)) {
             // A box without Nova hardware: where the car data comes from (ui/ObdSettings.kt).
             CarDataSettings(source)
         }
 
         // Look up what a fault code means (car/FaultDescriptions.kt); lookup only, nothing is read from the car.
-        FaultLookupSettings()
+        if (shows(SettingsSection.FAULT_CODES)) FaultLookupSettings()
 
         // The driver display (instrument cluster): SuperNova's second video output, or a preview in demo mode.
         // On the Ocean's ICC only Nova's directions on the car's own driver display (icc/IccClusterNav.kt): Android's
         // second screens there aren't the driver display (ClusterDisplay.possible).
-        if (icc) IccDriverDisplaySettings(prefs, dev)
-        else if (hardware || source == Source.DEMO || cluster != null) DriverDisplaySettings(prefs)
+        if (shows(SettingsSection.DRIVER_DISPLAY)) {
+            if (icc) IccDriverDisplaySettings(prefs, dev)
+            else DriverDisplaySettings(prefs)
+        }
 
         // On the Ocean's ICC: Nova while driving, and where the dock sits. The test tools are under Developer options.
-        if (shows("Driftwood while driving")) DriveSettings()
+        if (shows(SettingsSection.DRIVING)) DriveSettings()
 
         // On the Ocean's ICC: the owner's apps started at car start, in order (icc/StartWithCar.kt); all off by default.
-        if (shows("Start with the car")) Group("Start with the car") {
+        if (shows(SettingsSection.START_WITH_CAR)) Group(SettingsSection.START_WITH_CAR) {
             StartWithCarSettings()
         }
 
         // On the Ocean's ICC: apps left in the background closed after a while (icc/BackgroundCloser.kt); off by default.
-        if (shows("Close apps in the background")) Group("Close apps in the background") {
+        if (shows(SettingsSection.BACKGROUND_APPS)) Group(SettingsSection.BACKGROUND_APPS) {
             BackgroundCloseSettings()
         }
 
         // On the Ocean's ICC: seat heating on by itself on cold starts (icc/AutoSeatHeat.kt); off by default.
-        if (shows("Automatic heated seats")) Group("Automatic heated seats") {
+        if (shows(SettingsSection.HEATED_SEATS)) Group(SettingsSection.HEATED_SEATS) {
             AutoSeatHeatSettings()
         }
 
         // On the Ocean's ICC: camping mode (icc/CampingMode.kt): Park only, behind its agreement; off until started.
-        if (shows("Camping mode")) Group("Camping mode") {
+        if (shows(SettingsSection.CAMPING)) Group(SettingsSection.CAMPING) {
             CampingModeSettings()
         }
 
         // On the Ocean's ICC: the car's hardware buttons, now that Fisker's home app is disabled (icc/CarButtons.kt).
-        if (shows("Car buttons")) Group("Car buttons") {
+        if (shows(SettingsSection.CAR_BUTTONS)) Group(SettingsSection.CAR_BUTTONS) {
             CarButtonsSettings()
         }
 
         // On the Ocean's ICC: take Fisker's home app off the screen, or bring it back (icc/FiskerLauncher.kt).
-        if (shows("Fisker's launcher")) Group("Fisker's launcher") {
+        if (shows(SettingsSection.FISKER_LAUNCHER)) Group(SettingsSection.FISKER_LAUNCHER) {
             FiskerLauncherSettings()
         }
 
         // On the Ocean's ICC: charge rate and limit, and the tire pressure reset (icc/ChargeTire.kt); untested signals,
         // every change checks itself. Park only.
-        if (shows("Charging")) Group("Charging") {
+        if (shows(SettingsSection.CHARGING)) Group(SettingsSection.CHARGING) {
             ChargingSettings()
         }
-        if (shows("Tires")) Group("Tires") {
+        if (shows(SettingsSection.TIRES)) Group(SettingsSection.TIRES) {
             TiresSettings()
         }
 
-        if (shows("ABRP live data")) Group("ABRP live data") {
+        if (shows(SettingsSection.ABRP)) Group(SettingsSection.ABRP) {
             val a = org.oceanlive.nova.icc.AbrpLink
             var on by remember { mutableStateOf(a.enabled(context)) }
             // drafts: kept over a floating Nova made again, but a code saved since (in the real Nova) wins
@@ -248,17 +246,18 @@ fun SettingsScreen() {
         }
 
         // Who drives this car: each driver's look, places, route settings and media (profile/Profiles.kt).
-        Group("Profiles") {
+        // The only section on its page: open.
+        if (shows(SettingsSection.PROFILES)) Group(SettingsSection.PROFILES, open = true) {
             ProfileSettings()
         }
 
-        Group("Theme") {
+        if (shows(SettingsSection.THEME)) Group(SettingsSection.THEME) {
             ThemePicker()
             // the seasonal space look over the owner's own (ui/Galaxy.kt)
             GalaxySettings()
         }
 
-        if (shows("Motion effects")) Group("Motion effects") {
+        if (shows(SettingsSection.MOTION)) Group(SettingsSection.MOTION) {
             val motion by Motion.flow(context, default = false).collectAsState()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -271,7 +270,7 @@ fun SettingsScreen() {
         }
 
         // The Road view (beta): its small card on Home, where the Road tab is offered (the ICC)
-        if (shows("Road view")) Group("Road view") {
+        if (shows(SettingsSection.ROAD_VIEW)) Group(SettingsSection.ROAD_VIEW) {
             val roadCard by RoadCardPref.flow(context).collectAsState()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -298,11 +297,11 @@ fun SettingsScreen() {
         }
 
         // The swipe down from the top edge (ui/QuickSettings.kt; over other apps: icc/QuickStrip.kt)
-        Group("Quick settings") {
+        if (shows(SettingsSection.QUICK_SETTINGS)) Group(SettingsSection.QUICK_SETTINGS) {
             QuickSettingsSettings(icc)
         }
 
-        Group("Media") {
+        if (shows(SettingsSection.MEDIA)) Group(SettingsSection.MEDIA) {
             var art by remember { mutableStateOf(org.oceanlive.nova.media.ArtLookup.load(context)) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -314,15 +313,15 @@ fun SettingsScreen() {
             }
         }
 
-        if (LocalPlatform.current == org.oceanlive.nova.Platform.AI_BOX) Group("Show on the car's screen", open = true) {
+        if (box && shows(SettingsSection.CAR_SCREEN)) Group(SettingsSection.CAR_SCREEN, open = true) {
             NovaLinkPanel()
         }
 
-        if (shows("Wi-Fi")) Group("Wi-Fi") {
+        if (shows(SettingsSection.WIFI)) Group(SettingsSection.WIFI) {
             WifiPanel()
         }
 
-        if (shows("Driving side")) Group("Driving side") {
+        if (shows(SettingsSection.DRIVING_SIDE)) Group(SettingsSection.DRIVING_SIDE) {
             DriveSidePicker()
             if (icc) {
                 Text("Drag any floating button to move them all; they snap to the nearest spot on the left or right edge.",
@@ -332,7 +331,7 @@ fun SettingsScreen() {
             }
         }
 
-        if (shows("Dock position")) Group("Dock position") {
+        if (shows(SettingsSection.DOCK_POSITION)) Group(SettingsSection.DOCK_POSITION) {
             Text("Move the menu bar up or down until it sits just above the climate buttons. It moves as you slide.",
                 color = NovaColors.Muted, fontSize = NovaType.Secondary)
             DockLiftSlider()   // saved when the drag ends, not on every move
@@ -340,16 +339,16 @@ fun SettingsScreen() {
                 color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
         }
 
-        Group("Dock tabs") {
+        if (shows(SettingsSection.DOCK_TABS)) Group(SettingsSection.DOCK_TABS) {
             DockTabsPanel()
         }
 
         // The shortcuts on the climate display strip's second page (icc/ClimateOverlay.kt) and the dock's strip, if on (ui/DockStrip.kt)
-        Group("Dock shortcuts") {
+        if (shows(SettingsSection.DOCK_SHORTCUTS)) Group(SettingsSection.DOCK_SHORTCUTS) {
             DockShortcutsSettings()
         }
 
-        Group("12 V battery") {
+        if (shows(SettingsSection.BATTERY_12V)) Group(SettingsSection.BATTERY_12V) {
             val alerts by V12AlertsSetting.flow(context).collectAsState()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -365,33 +364,33 @@ fun SettingsScreen() {
             }
         }
 
-        Group("Trips") {
+        if (shows(SettingsSection.TRIPS)) Group(SettingsSection.TRIPS) {
             TripsSettingsPanel()
         }
 
-        if (shows("Chargers")) Group("Chargers") {
+        if (shows(SettingsSection.CHARGERS)) Group(SettingsSection.CHARGERS) {
             ChargersSettingsPanel()
         }
 
         // Voice commands: model, microphone, spoken replies, what you can say (ui/VoiceSettings.kt)
-        VoiceSettings()
+        if (shows(SettingsSection.VOICE)) VoiceSettings()
 
         // The voice copilot: opt-in, privacy, the Ocean Live account link (ui/CopilotSettings.kt)
-        Group("Copilot") {
+        if (shows(SettingsSection.COPILOT)) Group(SettingsSection.COPILOT) {
             CopilotSettings()
         }
 
         // The Navigate map's Day / Night colours (ui/NavMapSettings.kt), where the Navigate tab is offered
-        if (shows("Map")) Group("Map") {
+        if (shows(SettingsSection.MAP)) Group(SettingsSection.MAP) {
             NavMapSettings()
         }
 
         // The energy-aware route planner (ui/RouteSettings.kt), where the Route tab is offered
-        if (shows("Route planner")) Group("Route planner") {
+        if (shows(SettingsSection.ROUTE_PLANNER)) Group(SettingsSection.ROUTE_PLANNER) {
             RoutePlannerSettings()
         }
 
-        Group("Updates") {
+        if (shows(SettingsSection.UPDATES)) Group(SettingsSection.UPDATES) {
         var auto by remember { mutableStateOf(prefs.autoUpdate) }
         var beta by remember { mutableStateOf(prefs.channel == "beta") }
         val updateStatus by Hub.updateStatus.collectAsState()
@@ -454,7 +453,7 @@ fun SettingsScreen() {
         }
         }
 
-        Group("About") {
+        if (shows(SettingsSection.ABOUT)) Group(SettingsSection.ABOUT) {
         // two getPackageInfo calls into the system: once, not on every recomposition of About
         val appVersion = remember { "${BuildConfigInfo.version(context)} (build ${BuildConfigInfo.versionCode(context) % 1000})" }
         Fact("Driftwood app", appVersion)
@@ -472,7 +471,7 @@ fun SettingsScreen() {
         if (icc) OutlinedButton(onClick = { Tour.replay(context) }, modifier = Modifier.padding(bottom = 16.dp)) {
             RowTitle("Show the tour again")
         }
-        if (icc) OutlinedButton(onClick = { drivePage = true }, modifier = Modifier.padding(bottom = 16.dp)) {
+        if (icc) OutlinedButton(onClick = { place.showDriveCheck() }, modifier = Modifier.padding(bottom = 16.dp)) {
             RowTitle("Drive check (Driftwood and CoastPlay while driving)")
         }
         if (icc) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -500,13 +499,21 @@ fun SettingsScreen() {
         // Developer tools on a page of their own (only built while it's open), not under the settings.
         // Dashcam: for testing only until it's proven on a car. Its only camera shares the video input with Fisker's
         // camera system (reverse and 360 views), so it stays off for everyone else (dashcam/DashcamService.kt).
-        if (icc && dev) Group("Dashcam (test)") {
-            DashcamPanel()
-        } else if (icc) DashcamLeftover()
+        if (icc && shows(SettingsSection.DASHCAM)) {
+            if (dev) Group(SettingsSection.DASHCAM) {
+                DashcamPanel()
+            } else DashcamLeftover()
+        }
+        if (page == SettingsCategory.DEVELOPER) {
+            AdbSettings()
+            CarProbeSettings()
+            VhalSettings()
+            PerformancePanel()
+        }
 
-        if (icc && dev) Group("Developer tools") {
+        if (icc && dev && shows(SettingsSection.DEVELOPER_TOOLS)) Group(SettingsSection.DEVELOPER_TOOLS) {
             Text("ADB tools, car checks, tests and uploads.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            Button(onClick = { devPage = true }, modifier = Modifier.padding(top = 8.dp)) { RowTitle("Open developer tools") }
+            Button(onClick = { place.show(SettingsCategory.DEVELOPER) }, modifier = Modifier.padding(top = 8.dp)) { RowTitle("Open developer tools") }
             // The owner's test build only: a second guard, on the owner's own car, against an offer to move to public Nova
             // (handover/SwitchOut.kt). The update server decides first; this only hides the offer on this car.
             if (org.oceanlive.nova.BuildConfig.NOVA_ICC_TEST) {
@@ -527,10 +534,11 @@ fun SettingsScreen() {
 
 /** Show Nova at start, the supervisor UART, which Nova this is and phone pairing: only with Nova hardware. */
 @Composable
-private fun HardwareSettings(prefs: Prefs) {
+private fun HardwareSettings(prefs: Prefs, shows: (SettingsSection) -> Boolean) {
     var atStart by remember { mutableStateOf(prefs.novaAtStart) }
     var uart by remember { mutableStateOf(prefs.uart) }
-    Group("Screen") {
+    // the only section on its page: open
+    if (shows(SettingsSection.SCREEN)) Group(SettingsSection.SCREEN, open = true) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
                 RowTitle("Show Driftwood when the car starts", fontSize = 20.sp)
@@ -545,7 +553,7 @@ private fun HardwareSettings(prefs: Prefs) {
         )
     }
 
-    Group("Driftwood link") {
+    if (shows(SettingsSection.DRIFTWOOD_LINK)) Group(SettingsSection.DRIFTWOOD_LINK) {
         OutlinedTextField(uart, { uart = it }, label = { Text("Supervisor UART") }, singleLine = true, modifier = Modifier.fillMaxWidth().settingsRow("Supervisor UART"))
         Row(Modifier.padding(top = 10.dp)) {
             OutlinedButton(onClick = { prefs.uart = uart; Hub.command(NovaService.Command.Reopen) }) { Text("Save and reconnect") }
@@ -554,7 +562,7 @@ private fun HardwareSettings(prefs: Prefs) {
             color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
     }
 
-    Group("This Driftwood") {
+    if (shows(SettingsSection.THIS_DRIFTWOOD)) Group(SettingsSection.THIS_DRIFTWOOD) {
         var product by remember { mutableStateOf(prefs.product.ifEmpty { "flare" }) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((id, label) in listOf("flare" to "Driftwood Flare", "quasar" to "Driftwood Quasar", "supernova" to "Driftwood Harbor")) {
