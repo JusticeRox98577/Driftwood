@@ -97,7 +97,7 @@ fun CarProbeSettings() {
                     context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
-            }) { Text("Open Accessibility settings") }
+            }) { RowTitle("Open Accessibility settings") }
         }
     }
 
@@ -142,7 +142,7 @@ fun CarProbeSettings() {
                 net = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.NetCheck.run(target) }
                 netReady = true
             }
-        }, modifier = Modifier.padding(top = 8.dp)) { Text("Run network check") }
+        }, modifier = Modifier.padding(top = 8.dp)) { RowTitle("Run network check") }
         if (net.isNotEmpty()) SelectionContainer {
             Text(net, fontFamily = FontFamily.Monospace, fontSize = NovaType.Label, color = NovaColors.Ink, modifier = Modifier.padding(top = 6.dp))
         }

@@ -893,7 +893,7 @@ fun QuickSettingsSettings(icc: Boolean) {
     @Composable fun row(title: String, help: String, on: Boolean, enabled: Boolean = true, set: (Boolean) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 20.sp, color = if (enabled) NovaColors.Ink else NovaColors.Muted)
+                RowTitle(title, fontSize = 20.sp, color = if (enabled) NovaColors.Ink else NovaColors.Muted)
                 Text(help, color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
             NovaSwitch(checked = on, onCheckedChange = set, enabled = enabled)

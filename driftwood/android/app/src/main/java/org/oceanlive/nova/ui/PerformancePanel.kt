@@ -66,13 +66,13 @@ fun PerformancePanel() {
         Mono(frames.line() + if (Perf.measuring) "\nMeasuring now." else "\nNot measuring (only the first 3 minutes after a start, or with the switch on).")
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             NovaSwitch(keep, { keep = it; Perf.setKeepMeasuring(it) })
-            Text("Keep measuring frames (go to Home for 30 s, then come back)", color = NovaColors.Ink, fontSize = NovaType.Body,
+            RowTitle("Keep measuring frames (go to Home for 30 s, then come back)", color = NovaColors.Ink, fontSize = NovaType.Body,
                 modifier = Modifier.weight(1f))
         }
         val motion by Motion.flow(context, default = LocalHardware.current).collectAsState()
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             NovaSwitch(motion, { Motion.set(context, it) })
-            Text("Motion effects (to compare with and without)", color = NovaColors.Ink, fontSize = NovaType.Body, modifier = Modifier.weight(1f))
+            RowTitle("Motion effects (to compare with and without)", color = NovaColors.Ink, fontSize = NovaType.Body, modifier = Modifier.weight(1f))
         }
         var gfx by remember { mutableStateOf("") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
@@ -80,7 +80,7 @@ fun PerformancePanel() {
             OutlinedButton(onClick = {
                 gfx = "Reading Android's frame stats…"
                 scope.launch { gfx = adb("dumpsys gfxinfo ${context.packageName} | grep -E 'Total frames|Janky|percentile|Number '") }
-            }) { Text("Android's frame stats") }
+            }) { RowTitle("Android's frame stats") }
         }
         if (gfx.isNotEmpty()) Mono(gfx)
 
@@ -141,7 +141,7 @@ fun PerformancePanel() {
                 val cm = context.getSystemService(android.content.ClipboardManager::class.java)
                 cm?.setPrimaryClip(android.content.ClipData.newPlainText("Driftwood performance", report()))
                 toast("Report copied")
-            }) { Text("Copy report") }
+            }) { RowTitle("Copy report") }
             // Sends it to hardware.oceanlive.org with the car probe reports (POST /api/box/probe, which takes only
             // texts that start with its "Nova Car Probe report" line), so it can be read in /admin without copying.
             OutlinedButton(enabled = !uploading, onClick = {

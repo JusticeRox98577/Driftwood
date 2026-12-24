@@ -78,7 +78,7 @@ fun StartWithCarSettings() {
         }
     }
     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(onClick = { note = StartWithCar.runNow(context) ?: "Starting the apps…" }) { Text("Run now (in Park)") }
+        OutlinedButton(onClick = { note = StartWithCar.runNow(context) ?: "Starting the apps…" }) { RowTitle("Run now (in Park)") }
         note?.let { Text(it, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(start = 12.dp)) }
     }
 }

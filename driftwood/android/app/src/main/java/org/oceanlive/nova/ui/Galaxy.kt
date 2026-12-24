@@ -417,7 +417,7 @@ fun GalaxySettings() {
     Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         ThemeMiniature(NovaLooks.Galaxy, Modifier.width(196.dp).height(116.dp))
         Column(Modifier.weight(1f).padding(start = 18.dp)) {
-            Text("Galaxy theme", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead, color = NovaColors.Ink)
+            RowTitle("Galaxy theme", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead, color = NovaColors.Ink)
             Text("Deep space, drifting stars and glowing energy accents. \"Only on May 4\" puts it on for the day and brings " +
                 "your own theme back on May 5. Picking a theme above while it shows turns it off for the day.",
                 color = NovaColors.Muted, fontSize = NovaType.Secondary)

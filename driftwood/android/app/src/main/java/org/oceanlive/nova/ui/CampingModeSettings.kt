@@ -125,14 +125,14 @@ fun CampingModeSettings() {
 
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Turn off at battery", fontSize = 20.sp, modifier = Modifier.weight(1f))
+        RowTitle("Turn off at battery", fontSize = 20.sp, modifier = Modifier.weight(1f))
         OutlinedButton(enabled = !st.active, onClick = { floor = CampingModeLogic.socFloor(floor - 5); CampingMode.setSocFloor(context, floor) }) { Text("−") }
         Text("$floor%", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
         OutlinedButton(enabled = !st.active, onClick = { floor = CampingModeLogic.socFloor(floor + 5); CampingMode.setSocFloor(context, floor) }) { Text("+") }
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Turn off after", fontSize = 20.sp, modifier = Modifier.weight(1f))
+        RowTitle("Turn off after", fontSize = 20.sp, modifier = Modifier.weight(1f))
         OutlinedButton(enabled = !st.active, onClick = { save(o.copy(maxHours = CampingCarLogic.maxHours(o.maxHours - 1))) }) { Text("−") }
         Text("${o.maxHours} h", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
         OutlinedButton(enabled = !st.active, onClick = { save(o.copy(maxHours = CampingCarLogic.maxHours(o.maxHours + 1))) }) { Text("+") }
@@ -165,7 +165,7 @@ fun CampingModeSettings() {
         st.after?.let { Text(it, color = NovaColors.Warn, fontSize = NovaType.Label, modifier = warnLine) }
     }
     if (msg.isNotEmpty()) Text(msg, color = NovaColors.Warn, fontSize = NovaType.Label, modifier = Modifier.padding(top = 6.dp))
-    if (CampingMode.agreed(context)) TextButton(onClick = { agreement = true }) { Text("Read the agreement again") }
+    if (CampingMode.agreed(context)) TextButton(onClick = { agreement = true }) { RowTitle("Read the agreement again") }
 
     if (agreement) CampingAgreement(
         alreadyAgreed = CampingMode.agreed(context),
@@ -186,7 +186,7 @@ private fun CampingOptionRows(o: CampingOptions, enabled: Boolean, bridge: Boole
     fun row(title: String, sub: String, on: Boolean, usable: Boolean = true, set: (Boolean) -> Unit) =
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(title, fontSize = 20.sp)
+                RowTitle(title, fontSize = 20.sp)
                 Text(sub, color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
             NovaSwitch(checked = on, onCheckedChange = set, enabled = enabled && usable)
@@ -208,7 +208,7 @@ private fun CampingOptionRows(o: CampingOptions, enabled: Boolean, bridge: Boole
         "went down with them. $untested", o.lightsOff, bridge) { save(o.copy(lightsOff = it)) }
     row("Keep fresh air", "Checks the air setting every few seconds and asks for outside air if the car recirculates. It " +
         "doesn't measure the air: keep a window slightly open too.", o.freshAir, bridge) { save(o.copy(freshAir = it)) }
-    Text("Dry mode", fontSize = 20.sp, modifier = Modifier.padding(top = 12.dp))
+    RowTitle("Dry mode", fontSize = 20.sp, modifier = Modifier.padding(top = 12.dp))
     Text("Runs the A/C against fogged windows. The car has no humidity sensor, so choose how long. The temperature, the air " +
         "source and the vents stay as they are.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
     Row(Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

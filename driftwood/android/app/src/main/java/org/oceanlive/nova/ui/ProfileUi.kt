@@ -164,7 +164,7 @@ fun ProfileSettings() {
         if (parked) {
             var adding by remember { mutableStateOf(false) }
             var name by remember { mutableStateOf("") }
-            if (!adding) OutlinedButton(onClick = { adding = true }, modifier = Modifier.padding(top = 12.dp)) { Text("Add a driver") }
+            if (!adding) OutlinedButton(onClick = { adding = true }, modifier = Modifier.padding(top = 12.dp)) { RowTitle("Add a driver") }
             else Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(value = name, onValueChange = { name = it.take(Profile.MAX_NAME) }, singleLine = true, label = { Text("Name") },
                     modifier = Modifier.weight(1f))
@@ -173,7 +173,7 @@ fun ProfileSettings() {
         } else Text("Add, rename or link drivers while parked.", color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text("Don't ask at start", color = NovaColors.Ink, fontSize = NovaType.Lead)
+                RowTitle("Don't ask at start", color = NovaColors.Ink, fontSize = NovaType.Lead)
                 Text("Driftwood carries on with the last driver when it starts or the car wakes. The driver button at the top still switches.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }

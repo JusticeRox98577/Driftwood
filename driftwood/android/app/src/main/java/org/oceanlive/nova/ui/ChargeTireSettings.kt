@@ -94,7 +94,7 @@ internal fun ChargeLimitRow(snap: ChargeTireRunner.Snapshot?, onBusy: (Boolean) 
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(t.label, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
+            RowTitle(t.label, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
             OutlinedButton(onClick = { press(-1) }, enabled = why == null && !working) { Text("−") }
             Text(if (snap == null) "…" else ChargeTire.statusText(t, current), fontSize = 18.sp,
                 modifier = Modifier.padding(horizontal = 14.dp))
@@ -138,7 +138,7 @@ internal fun ChargeRateRow(snap: ChargeTireRunner.Snapshot?) {
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Charge rate", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
+        RowTitle("Charge rate", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
         for (r in ChargeTire.Rate.entries) {
             val enabled = why == null && !working
             if (r == chosen) Button(onClick = { press(r) }, enabled = enabled, modifier = Modifier.padding(end = 8.dp)) { Text(r.label) }
@@ -203,7 +203,7 @@ internal fun ChargeStartStopControl(snap: ChargeStartStopRunner.Snapshot?, onBus
         }
     }
     if (showState) Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Charging now", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
+        RowTitle("Charging now", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
         Text(ChargeStartStop.stateText(snap?.state), color = NovaColors.Muted)
     }
     val button = snap?.button
@@ -245,7 +245,7 @@ fun TiresSettings() {
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            Text("Calibration", modifier = Modifier.width(150.dp))
+            RowTitle("Calibration", modifier = Modifier.width(150.dp))
             Text(if (snap == null) "…" else ChargeTire.calText(snap.cal) + " (before: " + ChargeTire.calText(snap.calPrev) + ")",
                 color = NovaColors.Muted)
         }
@@ -257,7 +257,7 @@ fun TiresSettings() {
         else -> null
     }
     Button(onClick = { asking = true }, enabled = why == null && !working, modifier = Modifier.padding(top = 12.dp)) {
-        Text("Reset tire pressures")
+        RowTitle("Reset tire pressures")
     }
     (message ?: why?.takeIf { it != "…" })?.let {
         Text(it, color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp))

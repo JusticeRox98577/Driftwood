@@ -272,7 +272,7 @@ fun ChargersSettingsPanel() {
     Text("Optional: with a free Open Charge Map API key, the Charge tab also shows which chargers are working.",
         color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(key, { key = it }, Modifier.weight(1f), singleLine = true, label = { Text("Open Charge Map key") },
+        OutlinedTextField(key, { key = it }, Modifier.weight(1f).settingsRow("Open Charge Map key"), singleLine = true, label = { Text("Open Charge Map key") },
             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
         Toggle("Save", false) {
             val k = key.trim()

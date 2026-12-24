@@ -188,7 +188,7 @@ private fun AdapterPicker() {
                 val ms by Obd.moduleScan.collectAsState()
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (ms.running) OutlinedButton(onClick = { Obd.stopFindModules() }) { Text("Stop") }
-                    else OutlinedButton(onClick = { Obd.findModules() }) { Text("Find modules (read-only)") }
+                    else OutlinedButton(onClick = { Obd.findModules() }) { RowTitle("Find modules (read-only)") }
                 }
                 if (ms.progress.isNotEmpty()) Text(liveNumbers(ms.progress), color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
                 ms.found.forEach { m ->
@@ -211,7 +211,7 @@ private fun AdapterPicker() {
         }
 
         // Picking one: the box's paired adapters, then whatever a search finds.
-        Text("Choose an adapter", fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp))
+        RowTitle("Choose an adapter", fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp))
         val scanning = state.status == ObdStatus.Scanning
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (scanning) OutlinedButton(onClick = { Obd.cancelScan() }) { Text("Stop looking") }
@@ -265,7 +265,7 @@ private fun SurveyPanel(findRunning: Boolean) {
     var ranges by remember { mutableStateOf(DidSurvey.DEFAULT_RANGES) }
     var parked by remember { mutableStateOf(false) }
 
-    Text("Survey values", fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp))
+    RowTitle("Survey values", fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp))
     Text("Reads every value in these ranges from the chosen modules so more of the car can be shown. Read-only (it only " +
         "asks, with ReadDataByIdentifier) and only while parked. Driftwood's own readings pause meanwhile. It can take several " +
         "minutes per module; Stop ends it at any time.", color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))

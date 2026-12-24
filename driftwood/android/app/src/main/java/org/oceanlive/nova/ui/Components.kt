@@ -689,10 +689,15 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     androidx.compose.runtime.LaunchedEffect(focus) {
         val f = focus ?: return@LaunchedEffect
+        if (SettingsFocus.isInside(f, title)) expanded = true
         if (!SettingsFocus.isFor(f, title)) return@LaunchedEffect
         expanded = true
         kotlinx.coroutines.delay(420)          // let it open first, so the whole section comes into view
-        runCatching { bring.bringIntoView() }
+        // a row found by the search scrolls to itself (settingsRow)
+        if (!SettingsFound.shownIn(title)) {
+            runCatching { bring.bringIntoView() }
+            SettingsFound.rowMissing(title)
+        }
         SettingsFocus.done(f)
     }
     androidx.compose.foundation.layout.Column(
@@ -701,7 +706,7 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
         Row(Modifier.fillMaxWidth().press { expanded = !expanded }.padding(horizontal = 20.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 19.sp,
-                color = NovaColors.Ink, modifier = Modifier.weight(1f))
+                color = NovaColors.Ink, modifier = Modifier.weight(1f).foundMark(title, null))
             androidx.compose.material3.Text("⌄", fontSize = 22.sp, color = NovaColors.Cyan,
                 modifier = Modifier.graphicsLayer { rotationZ = turn })
         }
@@ -710,7 +715,9 @@ fun Group(title: String, open: Boolean = false, content: @Composable androidx.co
         // A fade is drawn in the layer only, with one layout when it opens.
         androidx.compose.animation.AnimatedVisibility(expanded,
             enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))) {
-            androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) { content() }
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalSettingsSection provides title) { content() }
+            }
         }
     }
 }

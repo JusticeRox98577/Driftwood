@@ -46,7 +46,7 @@ fun AutoSeatHeatSettings() {
         "heating yourself (here, on the climate strip, or in the car), Driftwood leaves that seat alone for the rest of " +
         "the drive. Nothing happens without the car's climate bridge.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Automatic heated seats", fontSize = 20.sp, modifier = Modifier.weight(1f))
+        RowTitle("Automatic heated seats", fontSize = 20.sp, modifier = Modifier.weight(1f))
         NovaSwitch(checked = s.on, onCheckedChange = { set(s.copy(on = it)) })
     }
     if (!s.on) {
@@ -54,7 +54,7 @@ fun AutoSeatHeatSettings() {
             fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp))
     }
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Turn on below", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(190.dp))
+        RowTitle("Turn on below", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(190.dp))
         OutlinedButton(onClick = { set(s.copy(belowC = AutoSeatHeat.stepBelow(s.belowC, -1, f))) }) { Text("−") }
         Text(AutoSeatHeat.shownText(s.belowC, f) + " outside", fontSize = 18.sp, modifier = Modifier.padding(horizontal = 14.dp))
         OutlinedButton(onClick = { set(s.copy(belowC = AutoSeatHeat.stepBelow(s.belowC, 1, f))) }) { Text("+") }
@@ -81,7 +81,7 @@ fun AutoSeatHeatSettings() {
     }
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Also heat the steering wheel", fontSize = NovaType.Secondary)
+            RowTitle("Also heat the steering wheel", fontSize = NovaType.Secondary)
             Text("Only when the car reads it as off.", color = NovaColors.Muted, fontSize = NovaType.Label)
         }
         NovaSwitch(checked = s.wheel, onCheckedChange = { set(s.copy(wheel = it)) })
@@ -97,7 +97,7 @@ fun AutoSeatHeatSettings() {
 @Composable
 private fun <T> Choice(label: String, options: List<Pair<T, String>>, current: T, set: (T) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(190.dp))
+        RowTitle(label, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(190.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((v, text) in options) {
                 if (current == v) Button(onClick = { set(v) }) { Text(text) } else OutlinedButton(onClick = { set(v) }) { Text(text) }

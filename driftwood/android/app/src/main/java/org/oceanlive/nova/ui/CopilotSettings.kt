@@ -75,7 +75,7 @@ fun CopilotSettings() {
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text("Use the copilot", color = NovaColors.Ink, fontSize = NovaType.Lead)
+                RowTitle("Use the copilot", color = NovaColors.Ink, fontSize = NovaType.Lead)
                 Text("Questions that aren't voice commands go to the copilot. Needs the voice model and the internet.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
@@ -100,7 +100,7 @@ fun CopilotSettings() {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text("Trips from your phone", color = NovaColors.Ink, fontSize = NovaType.Lead)
+                    RowTitle("Trips from your phone", color = NovaColors.Ink, fontSize = NovaType.Lead)
                     Text(CopilotText.PHONE_TRIPS, color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
                 NovaSwitch(checked = trips, onCheckedChange = { trips = it; PhoneTripPoll.setEnabled(context, it) })

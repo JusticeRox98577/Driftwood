@@ -36,7 +36,7 @@ fun AmbientLightSettings() {
 
     Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Ambient lighting", fontSize = NovaType.Body)
+            RowTitle("Ambient lighting", fontSize = NovaType.Body)
             Text("Fisker's launcher used to switch the ambient lighting on; Driftwood does now.",
                 color = NovaColors.Muted, fontSize = NovaType.Secondary)
         }

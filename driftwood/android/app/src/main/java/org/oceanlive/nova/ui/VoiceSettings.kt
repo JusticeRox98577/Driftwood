@@ -158,7 +158,7 @@ fun VoiceSettings() {
         // Help's "Test microphone" button opens this section and starts the quick test once (ui/HelpContent.kt)
         LaunchedEffect(Unit) { if (SettingsFocus.takeThen("Voice", "test_mic") && canTest) runTest(false) }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(enabled = canTest, onClick = { runTest(false) }) {
+            OutlinedButton(enabled = canTest, onClick = { runTest(false) }, modifier = Modifier.settingsRow("Test microphone")) {
                 Text(if (testing) "Testing… talk or tap the dash" else "Test microphone")
             }
             if (!testing) OutlinedButton(enabled = canTest, onClick = { runTest(true) }) { Text("Test all") }
@@ -248,7 +248,7 @@ private fun StepList(title: String, steps: List<MicStep>, chosen: MicConfig?) {
 
 @Composable
 private fun SubTitle(text: String) {
-    Text(text, color = NovaColors.Cyan, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = NovaType.Body,
+    RowTitle(text, color = NovaColors.Cyan, fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = NovaType.Body,
         modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
 }
 
@@ -256,7 +256,7 @@ private fun SubTitle(text: String) {
 private fun SwitchRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = NovaColors.Ink, fontSize = NovaType.Lead, fontWeight = FontWeight.Medium)
+            RowTitle(title, color = NovaColors.Ink, fontSize = NovaType.Lead, fontWeight = FontWeight.Medium)
             Text(sub, color = NovaColors.Muted, fontSize = NovaType.Secondary)
         }
         NovaSwitch(checked, onChange)

@@ -98,7 +98,7 @@ fun AdbSettings() {
         } }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Let Ocean Live run checks on this car remotely", fontSize = NovaType.Body)
+                RowTitle("Let Ocean Live run checks on this car remotely", fontSize = NovaType.Body)
                 Text("Driftwood asks hardware.oceanlive.org for a command every 20 s, runs it through this car's ADB and sends back the " +
                     "output. Only this car (once approved), and only while this is on. The server takes commands only with Ocean Live's " +
                     "release key; the car trusts the server and can't check that itself. " +
@@ -110,7 +110,7 @@ fun AdbSettings() {
         }
         if (on) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Let it change car settings, too", fontSize = NovaType.Body)
+                RowTitle("Let it change car settings, too", fontSize = NovaType.Body)
                 Text("Off: it can't change the car's own settings (climate, lights and the like), but its shell commands can still change " +
                     "Android settings and apps on this screen. On: it can also change what Driftwood's own Set button can, in Park, " +
                     "without asking here each time.", color = NovaColors.Warn, fontSize = NovaType.Secondary)
@@ -173,7 +173,7 @@ fun AdbSettings() {
                     "pm grant $pkg android.permission.ACCESS_COARSE_LOCATION",
                     // the microphone is granted only when voice commands are switched on (Settings, Voice)
                     "dumpsys package $pkg | grep -E 'READ_LOGS|DUMP|WRITE_SECURE|USAGE_STATS|RECORD_AUDIO'")
-            }) { Text("Give Driftwood extra permissions") }
+            }) { RowTitle("Give Driftwood extra permissions") }
         }
         Text("Reading the system log, dumping services, changing secure settings, which apps are used and when, notification " +
             "access (what's playing, and the notifications in quick settings) and the car's location. Driftwood restarts after a " +
@@ -185,7 +185,7 @@ fun AdbSettings() {
                     "dumpsys car_service",
                     "dumpsys activity service com.android.car",
                     "logcat -d -v time -t 3000 | grep -iE 'battery|soc|charg|range|VHAL|Vehicle|kwh|ICC_'")
-            }) { Text("Car data dump (uploads)") }
+            }) { RowTitle("Car data dump (uploads)") }
         }
         Text("What the car service and the log show about the car, uploaded to hardware.oceanlive.org for you.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
@@ -207,12 +207,12 @@ fun AdbSettings() {
                     "pm list packages | grep -iE 'cluster|fisker|harman|tomtom|nav'",
                     "dumpsys package com.harman.car.cluster | grep -iE 'Activity|Service|Receiver|Provider|exported' | head -40",
                     "logcat -d -v brief -t 6000 | grep -iE 'cluster|HDMI|Display[A-Z]|Presentation' | grep -v ipcclient | tail -120")
-            }) { Text("Display check (uploads)") }
+            }) { RowTitle("Display check (uploads)") }
         }
         var screenMsg by remember { mutableStateOf("") }
         Row(Modifier.padding(top = 8.dp)) {
             Button(onClick = { screenMsg = org.oceanlive.nova.icc.ScreenTest.run(context) +
-                "\nLabels close by themselves in ${org.oceanlive.nova.icc.ScreenTest.SECONDS} s." }) { Text("Screen test") }
+                "\nLabels close by themselves in ${org.oceanlive.nova.icc.ScreenTest.SECONDS} s." }) { RowTitle("Screen test") }
         }
         Text("Puts a big \"DISPLAY 1\" (blue) and \"DISPLAY 2\" (green) on the extra screens for 20 s. Tell me where each one appears.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
@@ -245,7 +245,7 @@ fun AdbSettings() {
                     "pm list permissions -f 2>/dev/null | grep -A6 -iE 'alexaautoclientservice|aacs' | head -40",
                     "dumpsys package org.oceanlive.nova | grep -iE 'alexaautoclientservice' ",
                     "dumpsys package com.tomtom.ivi.fisker.product.fiskerapp | grep -iE -A3 'declared permissions|alexaautoclientservice' | head -30")
-            }) { Text("Check what Fisker did (uploads)") }
+            }) { RowTitle("Check what Fisker did (uploads)") }
         }
     }
 
@@ -262,7 +262,7 @@ fun AdbSettings() {
                     "dumpsys car_service | grep -iE -A3 'hvac|climate' | head -60",
                     "getevent -lp 2>&1 | head -200",
                     "dumpsys input | grep -iE -A12 'Device [0-9]+:' | grep -iE 'Device [0-9]+:|Name|Classes|Path|AssociatedDisplay|Touch|X:|Y:' | head -120")
-            }) { Text("Climate check (uploads)") }
+            }) { RowTitle("Climate check (uploads)") }
         }
         Row(Modifier.padding(top = 6.dp)) {
             OutlinedButton(enabled = !busy, onClick = {
@@ -272,7 +272,7 @@ fun AdbSettings() {
                         "dumpsys package \$p | grep -iE 'Action: \\\"[^\\\"]*(hvac|climate|temp|fan|seat|defrost|defog|heat|cool|ac[_.]|alexa|voice|command|intent)' | sort -u | head -40; done",
                     "dumpsys package com.tomtom.ivi.fisker.product.fiskerapp | grep -E '^ +[0-9a-f]+ com\\.tomtom[^ ]* filter|^ +(Action|Scheme|Category):' | head -200",
                     "dumpsys activity providers | grep -iE 'Provider\\{|authority' | grep -iE 'hvac|climate|vehicle|car|fisker|tomtom' | head -40")
-            }) { Text("Climate apps check (uploads)") }
+            }) { RowTitle("Climate apps check (uploads)") }
         }
         Text("Climate screen touches: tap Record, then within 20 seconds press each climate button once, slowly, in this order: " +
             "driver temp up, driver temp down, fan up, fan down, A/C, front defrost, rear defrost, driver seat heat, " +
@@ -286,7 +286,7 @@ fun AdbSettings() {
                     "timeout 20 getevent -lt /dev/input/event1 | grep -E 'POSITION_X|POSITION_Y|BTN_TOUCH|TRACKING_ID'",
                     "screencap -d 1 -p > /data/local/tmp/climate.png 2>/dev/null; ls -l /data/local/tmp/climate.png; " +
                         "echo BEGIN-PNG; base64 /data/local/tmp/climate.png; echo END-PNG; rm -f /data/local/tmp/climate.png")
-            }) { Text("Record climate touches (uploads)") }
+            }) { RowTitle("Record climate touches (uploads)") }
         }
         Text("Climate buttons: tap Listen, then within 25 seconds press the physical buttons slowly: driver temp up, driver " +
             "temp down, fan +, fan −, volume +, volume −, passenger temp up, passenger temp down. Then wait for the upload.",
@@ -299,7 +299,7 @@ fun AdbSettings() {
                     "logcat -d -v brief | grep -oE 'event=on[A-Za-z]+' | sort | uniq -c | sort -rn | head -80",
                     "lshal debug android.hardware.automotive.vehicle@2.0::IVehicle/default 2>&1 | head -300",
                     "dumpsys activity service com.android.car --hal 2>&1 | head -200")
-            }) { Text("Listen to climate buttons (uploads)") }
+            }) { RowTitle("Listen to climate buttons (uploads)") }
         }
         Row(Modifier.padding(top = 6.dp)) {
             OutlinedButton(enabled = !busy, onClick = {
@@ -310,7 +310,7 @@ fun AdbSettings() {
                     }
                     busy = false
                 }
-            }) { Text("Fisker car controls check (uploads)") }
+            }) { RowTitle("Fisker car controls check (uploads)") }
         }
         Text("Adaptive cruise: start this, then use the cruise as normal for 40 s (on, set, + and -, gap, cancel). " +
             "A passenger presses the button; the driver only drives. Driftwood only listens: it never sends anything to the car.",
@@ -319,7 +319,7 @@ fun AdbSettings() {
             Button(enabled = !busy, onClick = {
                 run("cruise listen", true, *org.oceanlive.nova.icc.Cruise.listenCommands(),
                     after = { "seen by Nova: " + org.oceanlive.nova.icc.Cruise.seen().entries.joinToString { "${it.key}=${it.value}" } + "\n" })
-            }) { Text("Listen to cruise (uploads)") }
+            }) { RowTitle("Listen to cruise (uploads)") }
         }
         Row(Modifier.padding(top = 6.dp)) {
             OutlinedButton(enabled = !busy, onClick = {
@@ -330,7 +330,7 @@ fun AdbSettings() {
                     }
                     busy = false
                 }
-            }) { Text("Blocked features check (uploads)") }
+            }) { RowTitle("Blocked features check (uploads)") }
         }
     }
 
@@ -349,7 +349,7 @@ fun AdbSettings() {
                     }
                     busy = false
                 }
-            }) { Text("Media sources check (uploads)") }
+            }) { RowTitle("Media sources check (uploads)") }
         }
     }
 
@@ -361,7 +361,7 @@ fun AdbSettings() {
                 org.oceanlive.nova.icc.HomeRecovery.setOwnerChoseFisker(context, false)
                 run("home screen", false, "cmd package set-home-activity ${context.packageName}/org.oceanlive.nova.ui.MainActivity",
                     "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
-            }) { Text("Make Driftwood the home screen") }
+            }) { RowTitle("Make Driftwood the home screen") }
             OutlinedButton(enabled = !busy, modifier = Modifier.padding(start = 8.dp), onClick = {
                 val fisker = context.packageManager.queryIntentActivities(
                     android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0)
@@ -391,7 +391,7 @@ fun AdbSettings() {
                 val port = streamAddr.substringAfter(':', "80").toIntOrNull() ?: 80
                 context.startActivity(android.content.Intent(context, org.oceanlive.nova.icc.StreamTestActivity::class.java)
                     .putExtra("host", host).putExtra("port", port))
-            }) { Text("Start stream test") }
+            }) { RowTitle("Start stream test") }
         }
     }
 
@@ -414,7 +414,7 @@ fun AdbSettings() {
                     "grep -E 'MemTotal' /proc/meminfo",
                     "ls /dev/kvm /dev/vda* /sys/bus/virtio/devices 2>/dev/null | head -40",
                     "getenforce")
-            }) { Text("Newer Android check (uploads)") }
+            }) { RowTitle("Newer Android check (uploads)") }
         }
     }
 
@@ -431,7 +431,7 @@ fun AdbSettings() {
                     "dumpsys package com.iternio.abrpapp | grep -iE 'versionName|versionCode|primaryCpuAbi|minSdk|targetSdk|flags=' | head",
                     "getprop ro.product.cpu.abilist",
                     "grep -E 'MemTotal|MemAvailable' /proc/meminfo")
-            }) { Text("Crash report (uploads)") }
+            }) { RowTitle("Crash report (uploads)") }
         }
     }
 
@@ -446,10 +446,10 @@ fun AdbSettings() {
                     org.oceanlive.nova.icc.Grants.freeMemoryCommand(context.packageName, org.oceanlive.nova.icc.Grants.keepRunning(context)),
                     "sleep 2; grep -E 'MemAvailable' /proc/meminfo",
                     "dumpsys meminfo | grep -A12 'Total PSS by process' | tail -11")
-            }) { Text("Free memory") }
+            }) { RowTitle("Free memory") }
         OutlinedButton(enabled = !busy, modifier = Modifier.padding(start = 8.dp), onClick = {
             run("speed up apps", false, org.oceanlive.nova.icc.Grants.compileAllCommand())
-        }) { Text("Speed up all apps") }
+        }) { RowTitle("Speed up all apps") }
         }
     }
 
@@ -521,7 +521,7 @@ fun AdbSettings() {
 
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Wi-Fi bridge for a computer", fontSize = NovaType.Body)
+                RowTitle("Wi-Fi bridge for a computer", fontSize = NovaType.Body)
                 Text("Lets a computer on this Wi-Fi run adb connect <car address>:${LocalAdb.BRIDGE_PORT}. Anyone on the same Wi-Fi " +
                     "could use it while it's on: only on your own network. Turns off after 30 minutes.",
                     color = NovaColors.Warn, fontSize = NovaType.Body)
@@ -536,7 +536,7 @@ fun AdbSettings() {
 
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Reverse bridge to a computer", fontSize = NovaType.Body)
+                RowTitle("Reverse bridge to a computer", fontSize = NovaType.Body)
                 Text("For when the computer can't reach the car (the car's firewall refuses incoming connections): " +
                     "Driftwood connects out to the computer, where icc-adb-relay.py runs; then adb connect 127.0.0.1:15555 there. " +
                     "Turns off after 30 minutes.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
@@ -554,7 +554,7 @@ fun AdbSettings() {
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Reconnect automatically", fontSize = NovaType.Body)
+                RowTitle("Reconnect automatically", fontSize = NovaType.Body)
                 Text("Driftwood remembers the address that worked on each Wi-Fi and connects by itself when the car is on that " +
                     "Wi-Fi again (also after a restart), for up to ${org.oceanlive.nova.icc.ReverseAuto.AUTO_MINUTES / 60} hours each time. A Wi-Fi is known by its name " +
                     "only and the computer isn't checked: whoever has that address on that Wi-Fi gets this car's ADB, so switch it on only " +
@@ -591,7 +591,7 @@ fun DriveSettings() {
     Group("Driftwood while driving") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Keep Driftwood on screen in Drive", fontSize = NovaType.Body)
+                RowTitle("Keep Driftwood on screen in Drive", fontSize = NovaType.Body)
                 Text("The car blocks apps that aren't Fisker's once it leaves Park. With this on, Driftwood comes back over that lock " +
                     "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
@@ -601,7 +601,7 @@ fun DriveSettings() {
         var updater by remember { org.oceanlive.nova.car.Driving.load(context); mutableStateOf(org.oceanlive.nova.car.Driving.updaterWhileDriving) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Allow Fisker's updater while driving", fontSize = NovaType.Body)
+                RowTitle("Allow Fisker's updater while driving", fontSize = NovaType.Body)
                 Text("For the vehicle-data bridge, which runs inside Fisker's updater app: lets you open it from the app menu " +
                     "outside Park. It has no video and goes to the background by itself. Don't install updates while driving.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
@@ -611,7 +611,7 @@ fun DriveSettings() {
         var always by remember { mutableStateOf(org.oceanlive.nova.icc.DriveOverlay.alwaysOnTop(context)) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Keep Driftwood on top in every gear", fontSize = NovaType.Body)
+                RowTitle("Keep Driftwood on top in every gear", fontSize = NovaType.Body)
                 Text("Driftwood floats over the car's screen in Park too, so changing gear never flashes Fisker's screen. It still " +
                     "makes way for other apps you open, for Fisker's screen (long press), and for the camera in Reverse.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
@@ -621,7 +621,7 @@ fun DriveSettings() {
         var home by remember { mutableStateOf(org.oceanlive.nova.icc.DriveOverlay.replacesHome(context)) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Open Driftwood instead of Fisker's home", fontSize = NovaType.Body)
+                RowTitle("Open Driftwood instead of Fisker's home", fontSize = NovaType.Body)
                 Text("When the car starts or Fisker's home comes up by itself, Driftwood opens. Long press a floating button " +
                     "for Fisker's screen; it stays until you open Driftwood again.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
@@ -631,7 +631,7 @@ fun DriveSettings() {
         var free by remember { mutableStateOf(np.getBoolean("freeMemoryOnStart", true)) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Free memory when Driftwood starts", fontSize = NovaType.Body)
+                RowTitle("Free memory when Driftwood starts", fontSize = NovaType.Body)
                 Text("Once per car start, in Park: closes the background processes of apps you installed (never Fisker's or the " +
                     "car's own), so Driftwood and your apps run smoother.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
@@ -641,7 +641,7 @@ fun DriveSettings() {
         var fip by remember { mutableStateOf(org.oceanlive.nova.icc.FiPilotShortcut.enabled(context)) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Open FiPilot's speed warning on start", fontSize = NovaType.Body)
+                RowTitle("Open FiPilot's speed warning on start", fontSize = NovaType.Body)
                 Text("When the car starts, Driftwood opens Fisker's Settings, Driving Assistance, FiPilot at Speed Limit Assistance, " +
                     "so you can switch the speed warning off for this drive with one tap. You tap the switch; Driftwood never does. " +
                     "Needs the Driftwood back button turned on.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
@@ -653,7 +653,7 @@ fun DriveSettings() {
         var strip by remember { mutableStateOf(org.oceanlive.nova.icc.ClimateOverlay.enabled(context)) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Driftwood climate strip", fontSize = NovaType.Body)
+                RowTitle("Driftwood climate strip", fontSize = NovaType.Body)
                 Text("Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). " +
                     "Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
@@ -698,7 +698,7 @@ fun BtNetworkPanel(onUse: (String) -> Unit) {
     }
 
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        Text("Network over Bluetooth", fontSize = NovaType.Body)
+        RowTitle("Network over Bluetooth", fontSize = NovaType.Body)
         Text("For when this car's Wi-Fi won't join anything. Pair a phone with this car and turn on its hotspot " +
             "(iPhone: Personal Hotspot, which also shares over Bluetooth; Android: Bluetooth tethering), then join its " +
             "network here. Put the computer on the same phone's hotspot (Wi-Fi or USB), run icc-adb-relay.py there and " +

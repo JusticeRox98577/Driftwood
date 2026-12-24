@@ -122,7 +122,7 @@ fun WifiPanel() {
     OutlinedButton(onClick = {
         runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }, modifier = Modifier.padding(top = 12.dp)) { Text("Android's Wi-Fi settings") }
+    }, modifier = Modifier.padding(top = 12.dp)) { RowTitle("Android's Wi-Fi settings") }
 }
 
 /**
