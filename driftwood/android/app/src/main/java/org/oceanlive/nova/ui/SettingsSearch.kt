@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -71,6 +72,7 @@ import org.oceanlive.nova.icc.HistoryProvider
 
 /** Pure: finds sections and rows of Settings ([SettingsIndex]) by what is typed. */
 object SettingsSearch {
+    private val WIFI = Regex("\\bwi fi\\b", RegexOption.IGNORE_CASE)
     private val MARKS = Regex("\\p{Mn}+")
 
     /** Pure: [s] without accents, so "cámara" and "camara" are the same word. */
@@ -85,15 +87,20 @@ object SettingsSearch {
      * section's name alone (that finds the section).
      */
     fun find(query: String, here: SettingsHere, entries: List<SettingsEntry> = SettingsIndex.entries, limit: Int = 40): List<SettingsEntry> {
-        // "co-pilot" is looked for as typed and as one word
-        val asked = listOf(fold(query), fold(query).replace("-", "")).map { q ->
-            val all = HelpContent.normalize(q).split(' ').filter { it.isNotEmpty() }
-            all.filter { it !in HelpContent.STOP }.ifEmpty { all }
-        }.distinct().filter { words -> words.any { it.length >= 2 } }
-        if (asked.isEmpty()) return emptyList()
-        return entries.filter { it.offered(here) }
-            .mapNotNull { e -> asked.maxOf { score(e, it) }.takeIf { it > 0 }?.let { e to it } }
-            .sortedByDescending { it.second }.map { it.first }.take(limit)
+        // "co-pilot" and "Wi-Fi" are one word here; as two words only when that finds nothing ("wi" alone is also "with")
+        val q = fold(query).replace(WIFI, "wifi")
+        val offered = entries.filter { it.offered(here) }
+        for (words in listOf(asked(q.replace("-", "")), asked(q)).distinct()) {
+            if (words.none { it.length >= 2 }) continue
+            val hits = offered.mapNotNull { e -> score(e, words).takeIf { it > 0 }?.let { e to it } }
+            if (hits.isNotEmpty()) return hits.sortedByDescending { it.second }.map { it.first }.take(limit)
+        }
+        return emptyList()
+    }
+
+    private fun asked(q: String): List<String> {
+        val all = HelpContent.normalize(q).split(' ').filter { it.isNotEmpty() }
+        return all.filter { it !in HelpContent.STOP }.ifEmpty { all }
     }
 
     private fun score(e: SettingsEntry, words: List<String>): Int {
@@ -229,7 +236,7 @@ fun SettingsPage(title: String, search: SettingsSearchState, here: () -> Setting
             SearchPane(search, here(), toDev = toDev)
             return@Column
         }
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) OutlinedButton(onClick = onBack) { Text("‹  Back to settings") }
             Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead, color = NovaColors.Ink, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (onBack != null) 14.dp else 4.dp))
@@ -262,7 +269,7 @@ internal fun ColumnScope.SearchPane(search: SettingsSearchState, now: SettingsHe
         if (search.fresh && parked) runCatching { field.requestFocus(); keyboard?.show() }
         search.fresh = false
     }
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (parked) OutlinedTextField(
             value = search.query, onValueChange = { search.query = it }, singleLine = true,

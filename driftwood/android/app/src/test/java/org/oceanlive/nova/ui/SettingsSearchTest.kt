@@ -21,6 +21,8 @@ class SettingsSearchTest {
 
     @Test fun findsTitlesOtherWordsAndTexts() {
         for (q in listOf("wifi", "Wi-Fi", "wi fi", "WIFI", "wi-f")) assertEquals(q, "Wi-Fi", titles(q).first())
+        for (q in listOf("Wi-Fi", "wi fi")) assertEquals(titles("wifi", here(dev = true)), titles(q, here(dev = true)))
+        assertEquals("Turn-by-turn", titles("turn-by-turn", here(hardware = true, icc = false)).first())
         assertEquals("Map", titles("tomtom").first())
         assertEquals("Install CoastPlay", titles("carplay").first())
         assertEquals("Look up cover art online", titles("album").first())

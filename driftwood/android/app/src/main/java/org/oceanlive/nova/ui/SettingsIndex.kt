@@ -315,7 +315,7 @@ object SettingsIndex {
         section("App library", "Apps chosen for this car on hardware.oceanlive.org.", "library id install", dev = true)
         section("Install an app", "From an https download link (the APK itself, not the web page) or a file on a USB stick.", "apk sideload download", dev = true)
         section("Commands", words = "adb shell terminal", dev = true) {
-            row("Wi-Fi bridge for a computer", "Lets a computer on this Wi-Fi run adb connect", "network pc")
+            row("Wi-Fi bridge for a computer", "Lets a computer on this Wi-Fi run adb", "network pc")
             row("Reverse bridge to a computer", "For when the computer can't reach the car (the car's firewall refuses incoming connections)", "relay network pc")
             row("Reconnect automatically", "Driftwood remembers the address that worked on each Wi-Fi and connects by itself when the car is on that Wi-Fi again", "bridge")
             row("Network over Bluetooth", "For when this car's Wi-Fi won't join anything.", "tethering hotspot pan internet phone")
@@ -326,7 +326,7 @@ object SettingsIndex {
         }
         section("System screens", "Screens of the head unit that any app may open (from the car probe).", "hidden engineering menu", dev = true)
         section("Network check", "This unit's addresses, whether ADB answers on it, and whether your computer is reachable from here.", "ip wifi address", dev = true) {
-            row("Run network check", words = "ip wifi ping")
+            row("Run network check", words = "ip ping")
         }
         section("Car probe", "Lists what this head unit's car interface lets an app read (vehicle properties, sensors, services) and the installed apps, and saves a report.", "vhal report", dev = true)
         section("Car data (VHAL)", "The car's own property values through the VHAL bridge, if this car has it.", "properties signals", dev = true) {
