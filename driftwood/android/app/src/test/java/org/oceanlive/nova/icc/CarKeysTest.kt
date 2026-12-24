@@ -1,5 +1,6 @@
 package org.oceanlive.nova.icc
 
+import android.view.KeyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -127,5 +128,13 @@ class CarKeysTest {
         assertTrue(l.on(287, true, 0, consume).taken)
         assertFalse(l.on(288, false, 0, consume).taken)
         assertTrue(l.on(287, false, 0, consume).taken)
+    }
+
+    /** The floating window closes what is open when Back is let go, once. */
+    @Test fun backCountsWhenItIsLetGo() {
+        assertTrue(isBackPress(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, canceled = false))
+        assertFalse(isBackPress(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, canceled = false))
+        assertFalse(isBackPress(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, canceled = true))
+        assertFalse(isBackPress(KeyEvent.ACTION_UP, 287, canceled = false))
     }
 }

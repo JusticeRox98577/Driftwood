@@ -21,8 +21,12 @@ import android.widget.FrameLayout
 class CarKeyFrame(context: Context, private val where: String) : FrameLayout(context) {
     init { KeyFocus.watch(this) }
 
+    /** Back that nothing in the window took, as an activity's onBackPressed: true when something closed for it. */
+    var onBack: (() -> Boolean)? = null
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        handle(context, event, where) || super.dispatchKeyEvent(event)
+        handle(context, event, where) || super.dispatchKeyEvent(event) ||
+            (isBackPress(event.action, event.keyCode, event.isCanceled) && onBack?.invoke() == true)
 
     companion object {
         /** Whether Driftwood took [event] (CarButtonsRunner.onKey, failures logged and not taken). */
@@ -52,6 +56,10 @@ class CarKeyFrame(context: Context, private val where: String) : FrameLayout(con
         override fun dispatchKeyEvent(event: KeyEvent): Boolean = handle(context, event, where) || orig.dispatchKeyEvent(event)
     }
 }
+
+/** Pure: the release of the Back key, which is when Back counts. */
+internal fun isBackPress(action: Int, code: Int, canceled: Boolean): Boolean =
+    action == KeyEvent.ACTION_UP && code == KeyEvent.KEYCODE_BACK && !canceled
 
 /** Pure (no View): only down and up go to [onKey], as (code, down, repeatCount); other actions pass on, not taken. */
 internal fun carKeyTaken(action: Int, code: Int, repeat: Int, onKey: (Int, Boolean, Int) -> Boolean): Boolean {

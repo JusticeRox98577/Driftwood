@@ -246,6 +246,8 @@ object DriveOverlay {
             setViewTreeLifecycleOwner(o)
             setViewTreeSavedStateRegistryOwner(o)
             setViewTreeViewModelStoreOwner(o)
+            // no activity here to call the screens' BackHandlers
+            onBack = { o.onBackPressedDispatcher.run { hasEnabledCallbacks().also { if (it) onBackPressed() } } }
             addView(v)
         }
         runCatching { wm.addView(f, lp) }.onSuccess {
