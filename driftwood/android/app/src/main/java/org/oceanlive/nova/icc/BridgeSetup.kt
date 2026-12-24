@@ -122,6 +122,48 @@ object BridgeSetup {
         return bridgeUp()
     }
 
+    /**
+     * After a car restart: starts the installed bridge by itself, which has no start of its own. A start goes over the car's
+     * ADB, which may not be ready so early, so it is tried a few times ([TRY_PAUSES_MS]). Blocks until the bridge is up, the
+     * tries are used up or [wanted] says no more. Off the main thread.
+     */
+    fun startByItself(context: Context, wanted: () -> Boolean) {
+        val app = context.applicationContext
+        if (!installed(app)) return
+        tryToStart(wanted, may = {
+            val v = org.oceanlive.nova.Hub.state.value.vehicle
+            val driving = org.oceanlive.nova.car.Driving
+            mayStartByItself(org.oceanlive.nova.update.NovaFront.activityResumed, driving.knownDriving(v), driving.reversing(v), org.oceanlive.nova.Demo.gearIsSample)
+        }, up = ::bridgeUp, start = { ensureStarted(app) }, sleep = Thread::sleep)
+    }
+
+    /**
+     * Pure: whether the bridge may be started without anyone asking. Its start presses Home at the end, and may show
+     * Fisker's updater for a few seconds. So never over the reverse camera or another app, and never on the road: only
+     * while Driftwood's own screen shows ([inFront]) and the car isn't known to drive. An unread gear doesn't hold it back:
+     * with Fisker's launcher removed only the bridge can tell it. With Demo on the gear is made up ([sampleGear]).
+     */
+    fun mayStartByItself(inFront: Boolean, driving: Boolean, reverse: Boolean, sampleGear: Boolean): Boolean =
+        inFront && !driving && !reverse && !sampleGear
+
+    /** The pause before each try: five in about a quarter of an hour, then it is left to Settings. */
+    val TRY_PAUSES_MS = listOf(0L, 20_000L, 60_000L, 180_000L, 600_000L)
+    /** How often it looks whether it may start now. */
+    const val LOOK_MS = 5_000L
+
+    /** [startByItself] without Android; returns the number of tries. */
+    internal fun tryToStart(wanted: () -> Boolean, may: () -> Boolean, up: () -> Boolean, start: () -> Boolean, sleep: (Long) -> Unit): Int {
+        var tries = 0
+        for (pause in TRY_PAUSES_MS) {
+            if (pause > 0) sleep(pause)
+            while (wanted() && !may()) sleep(LOOK_MS)
+            if (!wanted() || up()) return tries
+            tries++
+            if (start()) return tries
+        }
+        return tries
+    }
+
     /** Starts the installed bridge so it stands up the car-data link. */
     fun start(context: Context): Boolean = runCatching {
         val i = Intent().setClassName(PKG, SERVICE)

@@ -43,4 +43,31 @@ class BridgeSetupTest {
         assertEquals("https://cdn.example.com/b.apk",
             BridgeSetup.fullUrl(BridgeSetup.Info("https://cdn.example.com/b.apk", "", 1, 0)))
     }
+
+    /** Its start presses Home: never over the camera or another app, never on the road. */
+    @Test fun itStartsByItselfOnlyUnderDriftwoodAndNotOnTheRoad() {
+        assertTrue(BridgeSetup.mayStartByItself(inFront = true, driving = false, reverse = false, sampleGear = false))
+        assertFalse(BridgeSetup.mayStartByItself(inFront = false, driving = false, reverse = false, sampleGear = false))
+        assertFalse(BridgeSetup.mayStartByItself(inFront = true, driving = true, reverse = false, sampleGear = false))
+        assertFalse(BridgeSetup.mayStartByItself(inFront = true, driving = false, reverse = true, sampleGear = false))
+        assertFalse(BridgeSetup.mayStartByItself(inFront = true, driving = false, reverse = false, sampleGear = true))
+    }
+
+    @Test fun aCarThatIsNotReadyYetIsTriedAgain() {
+        val slept = ArrayList<Long>()
+        fun run(wanted: () -> Boolean = { true }, may: () -> Boolean = { true }, up: () -> Boolean = { false }, start: () -> Boolean): Int {
+            slept.clear(); return BridgeSetup.tryToStart(wanted, may, up, start) { slept += it }
+        }
+        assertEquals("at once", 1, run { true }); assertEquals(emptyList<Long>(), slept)
+        var n = 0
+        assertEquals("the third time", 3, run { ++n == 3 }); assertEquals(listOf(20_000L, 60_000L), slept)
+        assertEquals("it gives up", 5, run { false }); assertEquals(BridgeSetup.TRY_PAUSES_MS.drop(1), slept)
+        assertEquals("up already", 0, run(up = { true }) { error("not started again") })
+        // driving off, or another app in front: it waits, and starts when it may
+        var looks = 0
+        assertEquals(1, run(may = { ++looks > 4 }) { true }); assertEquals(List(4) { BridgeSetup.LOOK_MS }, slept)
+        // the service ended while it waited
+        var left = 3
+        assertEquals(0, run(wanted = { left-- > 0 }, may = { false }) { error("nobody wants it") })
+    }
 }
