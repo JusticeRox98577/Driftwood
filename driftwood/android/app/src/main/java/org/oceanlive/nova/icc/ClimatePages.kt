@@ -304,8 +304,8 @@ object ClimatePages {
         muted = if (Held.VOLUME in held) shown.muted else read.muted,
     )
 
-    /** Pure: a seat's next level for a tap, from its [level] now (null: not known, taken as off): 0, 1, 2, 3, 0. */
-    fun seatNext(level: Int?): Int = ((level ?: 0).coerceIn(0, 3) + 1) % 4
+    /** Pure: a seat's next level for a tap, from its [level] now (null: not known, taken as off): off, 3, 2, 1, off, warmest first. */
+    fun seatNext(level: Int?): Int = if (level == null || level <= 0) 3 else level.coerceAtMost(3) - 1
 
     /** Pure: the value a tap on [s] sends ([level]: a seat's level or the airflow mode now). Toggles send 1. */
     fun valueFor(s: Slot, level: Int? = null): Int = when (s) {

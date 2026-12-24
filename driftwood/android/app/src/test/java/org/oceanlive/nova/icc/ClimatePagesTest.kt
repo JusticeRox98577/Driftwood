@@ -108,12 +108,12 @@ class ClimatePagesTest {
     }
 
     @Test fun seatHeatGoesRoundItsLevels() {
-        assertEquals(1, ClimatePages.seatNext(null))
-        assertEquals(1, ClimatePages.seatNext(0))
-        assertEquals(2, ClimatePages.seatNext(1))
-        assertEquals(3, ClimatePages.seatNext(2))
-        assertEquals(0, ClimatePages.seatNext(3))
-        assertEquals(0, ClimatePages.seatNext(9))
+        assertEquals(3, ClimatePages.seatNext(null))
+        assertEquals(3, ClimatePages.seatNext(0))
+        assertEquals(0, ClimatePages.seatNext(1))
+        assertEquals(1, ClimatePages.seatNext(2))
+        assertEquals(2, ClimatePages.seatNext(3))
+        assertEquals(2, ClimatePages.seatNext(9))
         assertEquals(2, ClimatePages.valueFor(Slot.Seat(true), 1))
         assertEquals(1, ClimatePages.valueFor(Slot.Toggle(Control.RECIRC), 2))
         val r = ClimatePages.Readings(seats = mapOf(true to 2))
