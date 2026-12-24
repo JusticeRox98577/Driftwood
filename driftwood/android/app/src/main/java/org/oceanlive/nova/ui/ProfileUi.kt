@@ -119,7 +119,7 @@ fun ProfilePickerHost() {
                     }
                 }
                 Spacer(Modifier.height(24.dp))
-                Text("Carrying on as ${carryOn.name} in $left s", fontSize = 20.sp, color = NovaColors.Muted)
+                Text(androidx.compose.ui.text.AnnotatedString("Carrying on as ${carryOn.name} in ") + liveNumbers("$left s"), fontSize = 20.sp, color = NovaColors.Muted)
                 Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     OutlinedButton(onClick = { Profiles.closePicker() }, modifier = Modifier.height(56.dp)) { Text("Continue as ${carryOn.name}", fontSize = 18.sp) }
                     if (parked) OutlinedButton(onClick = { Profiles.closePicker(); openTab(Tab.SETTINGS) }, modifier = Modifier.height(56.dp)) {

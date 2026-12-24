@@ -313,7 +313,7 @@ fun RoadScreen(previewScene: RoadScene? = null, ownerDesign: Boolean = org.ocean
             if (debug && stopped) RoadDebugPanel(if (live) null else scene, Modifier.fillMaxSize(), recordAllowed = parked,
                 smoother = smoother) { debug = false; RoadData.io { rec?.stop() } }
             else if (debug) Box(Modifier.fillMaxSize()) {
-                Text(RoadText.recordingLine(recRows), fontFamily = Body, fontSize = NovaType.Caption, color = NovaColors.Muted,
+                Text(liveNumbers(RoadText.recordingLine(recRows)), fontFamily = Body, fontSize = NovaType.Caption, color = NovaColors.Muted,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
             }
         }
@@ -347,7 +347,7 @@ fun RoadScreen(previewScene: RoadScene? = null, ownerDesign: Boolean = org.ocean
             }
             if (debug && stopped) RoadDebugPanel(if (live) null else scene, Modifier.fillMaxSize(), recordAllowed = parked,
                 smoother = smoother) { debug = false; RoadData.io { rec?.stop() } }
-            else if (debug) Text(RoadText.recordingLine(recRows), fontFamily = Body, fontSize = NovaType.Caption, color = NovaColors.Muted,
+            else if (debug) Text(liveNumbers(RoadText.recordingLine(recRows)), fontFamily = Body, fontSize = NovaType.Caption, color = NovaColors.Muted,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
         }
     }
@@ -527,7 +527,7 @@ private fun DrawScope.leadLabel(proj: RoadProjection, o: RoadSmoother.Shown, hel
     val alpha = o.alpha.coerceIn(0f, 1f)
     if (alpha <= 0.05f) return
     val at = proj.toScreenUp(o.latM, o.longM - o.lengthM / 2f, o.heightM + .5f) ?: return
-    val layout = measurer.measure(RoadText.leadLabel(o.longM, heldKmh, org.oceanlive.nova.cluster.ClusterConfig.settings.value.units), style)
+    val layout = measurer.measure(liveNumbers(RoadText.leadLabel(o.longM, heldKmh, org.oceanlive.nova.cluster.ClusterConfig.settings.value.units)), style)
     val padX = 8.dp.toPx(); val padY = 3.dp.toPx()
     val w = layout.size.width + 2 * padX
     val h = layout.size.height + 2 * padY
@@ -764,8 +764,8 @@ fun RoadDebugPanel(previewScene: RoadScene?, modifier: Modifier = Modifier, reco
                 }
             }) { Text(if (on) "Stop" else "Record 3 min") }
             val f = rec.file
-            Text(when {
-                on -> "Recording ${RoadText.age(rec.elapsedMs())}, ${rec.rows} rows"
+            if (on) Text(liveNumbers("Recording ${RoadText.age(rec.elapsedMs())}, ${rec.rows} rows"), fontFamily = Body, fontSize = NovaType.Caption, color = NovaColors.Muted)
+            else Text(when {
                 f != null -> "Saved ${f.absolutePath}"
                 !recordAllowed -> "Recording starts in Park"
                 else -> "Saves the raw samples on this head unit only"

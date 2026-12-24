@@ -290,7 +290,7 @@ private fun RowProgress(job: InstallJob) {
             LinearProgressIndicator(modifier = m, color = tone, trackColor = NovaColors.Panel, strokeCap = StrokeCap.Round)
         }
     }
-    Text(storeProgressText(job), color = tone, fontSize = NovaType.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(liveNumbers(storeProgressText(job), live = phase is InstallPhase.Downloading), color = tone, fontSize = NovaType.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 /** Pure: the words under a Store row's bar. An install screen held out of Park also says when it opens (the card's second line). */

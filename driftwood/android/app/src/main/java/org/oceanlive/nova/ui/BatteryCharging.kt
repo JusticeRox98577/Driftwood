@@ -176,7 +176,7 @@ fun BatteryChargingCard(modifier: Modifier = Modifier) {
             if (open) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 Column(Modifier.weight(1f)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        BigFigure("Power", BatteryCharging.powerText(state?.powerKw))
+                        BigFigure("Power", BatteryCharging.powerText(state?.powerKw), live = true)
                         BigFigure("Battery", BatteryCharging.socText(soc))
                         BigFigure("Range", BatteryCharging.rangeText(range, metric))
                     }
@@ -197,7 +197,7 @@ fun BatteryChargingCard(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun BigFigure(label: String, value: String) = Column {
+private fun BigFigure(label: String, value: String, live: Boolean = false) = Column {
     Text(label, color = NovaColors.Muted, fontSize = NovaType.Secondary)
-    Text(value, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+    Text(liveNumbers(value, live = live), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
 }

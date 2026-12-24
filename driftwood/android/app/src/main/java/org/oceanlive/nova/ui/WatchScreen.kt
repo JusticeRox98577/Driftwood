@@ -175,7 +175,7 @@ fun WatchScreen() {
                 modifier = Modifier.padding(start = 8.dp).background(NovaColors.CyanSoft, PillShape).press { launch(AUTOKIT, "AutoKit") }
                     .padding(horizontal = 14.dp, vertical = 9.dp))
         }
-        if (status.isNotEmpty()) Text(status, color = NovaColors.Warn, fontSize = NovaType.Label, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
+        if (status.isNotEmpty()) Text(liveNumbers(status, live = busy != null), color = NovaColors.Warn, fontSize = NovaType.Label, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
         // wider cards on Driftwood, so names and their lines at the car's text sizes aren't cut short
         LazyVerticalGrid(GridCells.Adaptive(if (LocalNovaLook.current.scenery) 380.dp else 300.dp), Modifier.padding(top = 8.dp).weight(1f),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

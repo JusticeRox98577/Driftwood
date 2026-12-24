@@ -128,7 +128,7 @@ fun LiveRow(r: LiveCatalog.Reading, v: LiveCarData.Value?) {
     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(r.label, color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Body, modifier = Modifier.weight(1f))
         if (r.unconfirmed) UnconfirmedTag(Modifier.padding(horizontal = 8.dp))
-        Text(v?.text ?: LiveCatalog.DASH, color = if (v?.number == null) NovaColors.Dim else NovaColors.Ink, fontFamily = Body,
+        Text(liveNumbers(v?.text ?: LiveCatalog.DASH), color = if (v?.number == null) NovaColors.Dim else NovaColors.Ink, fontFamily = Body,
             fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }

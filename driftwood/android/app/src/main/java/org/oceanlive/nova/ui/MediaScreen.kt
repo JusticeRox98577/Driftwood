@@ -137,8 +137,8 @@ fun ProgressLine(n: NowPlaying?) {
                 .background(Brush.horizontalGradient(listOf(NovaColors.Cyan, Color.White)), ends))
         }
         if (n != null && n.durationMs > 0) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(time(pos), fontFamily = Body, fontSize = NovaType.Label, color = NovaColors.Dim)
-            Text(time(n.durationMs), fontFamily = Body, fontSize = NovaType.Label, color = NovaColors.Dim)
+            Text(liveNumbers(time(pos)), fontFamily = Body, fontSize = NovaType.Label, color = NovaColors.Dim)
+            Text(liveNumbers(time(n.durationMs)), fontFamily = Body, fontSize = NovaType.Label, color = NovaColors.Dim)
         }
     }
 }
@@ -321,8 +321,8 @@ private fun SongWave(n: NowPlaying?, modifier: Modifier) {
             Modifier.fillMaxWidth().height(26.dp), stroke = 6.dp, thumb = NovaColors.Ink,
             label = if (n != null && n.durationMs > 0) "${time(pos)} of ${time(n.durationMs)}" else "No song")
         if (n != null && n.durationMs > 0) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(time(pos), fontFamily = Body, fontSize = NovaType.Label, color = NovaColors.Muted)
-            Text(time(n.durationMs), fontFamily = Body, fontSize = NovaType.Label, color = NovaColors.Muted)
+            Text(liveNumbers(time(pos)), fontFamily = Body, fontSize = NovaType.Label, color = NovaColors.Muted)
+            Text(liveNumbers(time(n.durationMs)), fontFamily = Body, fontSize = NovaType.Label, color = NovaColors.Muted)
         }
     }
 }

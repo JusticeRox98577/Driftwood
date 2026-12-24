@@ -435,7 +435,7 @@ fun SettingsScreen() {
         // line stays for everything else ("Up to date", CoastPlay's answer, a Store install's jobs aside); it's
         // left out only while one of the updater's own jobs says the same thing with a bar.
         val installJobs by org.oceanlive.nova.update.InstallCenter.jobs.collectAsState()
-        if (installJobs.none { org.oceanlive.nova.update.isUpdaterJob(it.id) && !it.phase.finished }) Fact("Status", updateStatus)
+        if (installJobs.none { org.oceanlive.nova.update.isUpdaterJob(it.id) && !it.phase.finished }) Fact("Status", updateStatus, live = updateStatus.startsWith("Downloading"))
         if (installJobs.isNotEmpty()) InstallJobsPanel(Modifier.padding(top = 12.dp))
         if (!hardware) OutlinedButton(onClick = { org.oceanlive.nova.icc.AppUpdates.checkNow(context) }, modifier = Modifier.padding(top = 8.dp)) {
             Text("Check for updates now")
