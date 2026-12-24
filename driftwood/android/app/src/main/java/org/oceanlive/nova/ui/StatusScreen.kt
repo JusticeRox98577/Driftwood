@@ -34,7 +34,7 @@ fun StatusScreen() {
         Fact("Supervisor", if (s.linkUp) "Connected" else "Not connected", if (s.linkUp) NovaColors.Good else NovaColors.Bad)
         err?.let { Fact("UART", it, NovaColors.Bad) }
         Fact("Protocol", s.supervisorVersion?.toString() ?: "–")
-        Fact("Frames", "${s.goodFrames} good, ${s.badFrames} damaged")
+        Fact("Frames", "${s.goodFrames} good, ${s.badFrames} damaged", live = true)
         s.status?.let {
             Fact("Power state", it.power.name.lowercase())
             Fact("On screen", if (it.novaOnScreen) "Driftwood" else "Factory: ${it.why.text}")
@@ -93,7 +93,7 @@ fun StatusScreen() {
                 Fact("Confidence", "${t.confidence} %")
                 Fact("Seen", t.count.toString())
             }
-            for (i in 0..2) Fact("Line ${"ABC"[i]}", "${mv(t.mV[i])}, ${Tap.KINDS.getOrElse(t.lineKind[i]) { "?" }}")
+            for (i in 0..2) Fact("Line ${"ABC"[i]}", "${mv(t.mV[i])}, ${Tap.KINDS.getOrElse(t.lineKind[i]) { "?" }}", live = true)
         }
         Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = { Hub.clearTap(); Hub.command(NovaService.Command.TapControl(Msg.TAPC_RESCAN)) }) { Text("Look again") }

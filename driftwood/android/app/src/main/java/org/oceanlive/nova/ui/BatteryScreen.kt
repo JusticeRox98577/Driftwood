@@ -172,10 +172,10 @@ private fun BatteryDetails() {
             GlassCard(Modifier.weight(1f)) {
                 Column {
                     Label("Cells")
-                    Fact("Highest", BatteryText.v(b.cellMax, 3))
-                    Fact("Lowest", BatteryText.v(b.cellMin, 3))
-                    Fact("Average", BatteryText.v(b.cellAvg, 3))
-                    Fact("Spread", BatteryText.mv(b.cellSpread), BatteryText.spreadColor(b.cellSpread))
+                    Fact("Highest", BatteryText.v(b.cellMax, 3), live = true)
+                    Fact("Lowest", BatteryText.v(b.cellMin, 3), live = true)
+                    Fact("Average", BatteryText.v(b.cellAvg, 3), live = true)
+                    Fact("Spread", BatteryText.mv(b.cellSpread), BatteryText.spreadColor(b.cellSpread), live = true)
                 }
             }
             GlassCard(Modifier.weight(1f)) {
@@ -194,7 +194,7 @@ private fun BatteryDetails() {
                     Fact("12 V battery", BatteryText.v(b.aux12v ?: n(org.oceanlive.nova.icc.LiveCatalog.V12_VOLTS)
                         ?: n(org.oceanlive.nova.icc.LiveCatalog.V12_AMP), 1))
                     Fact("Odometer", BatteryText.odometer(b.odometerKm, units))
-                    Fact("Updated", BatteryText.age(s.lastUpdate, now))
+                    Fact("Updated", BatteryText.age(s.lastUpdate, now), live = true)
                 }
             }
         }
@@ -219,7 +219,7 @@ private fun BatteryDetails() {
                     Label("More")
                     Fact("BMS boards *", "${BatteryText.c(b.balanceTempMax)} / ${BatteryText.c(b.chipTempMax)}")
                     Fact("Isolation − *", BatteryText.kohm(b.isolationNeg))
-                    Fact("Speed", BatteryText.speed(b.speedKmh, units))
+                    Fact("Speed", BatteryText.speed(b.speedKmh, units), live = true)
                 }
             }
         }
@@ -241,7 +241,7 @@ private fun BatteryDetails() {
 @Composable
 private fun Big(label: String, value: String) = Column {
     Text(label, color = NovaColors.Muted, fontSize = NovaType.Secondary)
-    Text(value, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+    Text(liveNumbers(value), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
 }
 
 /** The state of charge as a ring, the number in the middle. */

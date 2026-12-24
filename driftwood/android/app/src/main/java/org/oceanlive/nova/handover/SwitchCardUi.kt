@@ -82,7 +82,7 @@ internal fun SwitchCard(s: SwitchOut.State, onLater: () -> Unit, onAsk: () -> Un
                 fontFamily = org.oceanlive.nova.ui.Display, fontWeight = FontWeight.SemiBold)
             Text(if (s.confirm) SWITCH_CONFIRM_TEXT else SWITCH_TEXT, color = NovaColors.Ink, fontSize = 22.sp, lineHeight = 32.sp)
             when {
-                s.busy -> Text(s.line ?: "Working…", color = NovaColors.Cyan, fontSize = 20.sp)
+                s.busy -> Text(org.oceanlive.nova.ui.liveNumbers(s.line ?: "Working…"), color = NovaColors.Cyan, fontSize = 20.sp)
                 s.error != null -> Text(s.error!!, color = NovaColors.Warn, fontSize = 20.sp)
                 s.line != null -> Text(s.line!!, color = NovaColors.Muted, fontSize = 20.sp)
             }

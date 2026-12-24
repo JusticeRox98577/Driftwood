@@ -103,7 +103,7 @@ fun VoiceSettings() {
         }
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             when {
-                dl != null -> OutlinedButton(onClick = { VoiceEngine.cancelDownload() }) { Text("Pause download (${dl.percent}%)") }
+                dl != null -> OutlinedButton(onClick = { VoiceEngine.cancelDownload() }) { Text(liveNumbers("Pause download (${dl.percent}%)")) }
                 ready -> OutlinedButton(onClick = { VoiceEngine.deleteModel(context) }) { Text(VoiceUiText.modelButton(state, sizeMb, true)) }
                 else -> Button(onClick = { VoiceEngine.downloadModel(context) }) { Text(VoiceUiText.modelButton(state, sizeMb, false, partialMb)) }
             }
@@ -169,7 +169,7 @@ fun VoiceSettings() {
                 progress = { stepFrac }, color = NovaColors.Cyan, trackColor = NovaColors.Panel, strokeCap = StrokeCap.Round,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(6.dp),
             )
-            if (progress.isNotEmpty()) Text(progress, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
+            if (progress.isNotEmpty()) Text(liveNumbers(progress), color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
         }
         exp?.let { e ->
             Text(e.verdict, color = if (e.chosen != null) NovaColors.Good else NovaColors.Warn, fontSize = NovaType.Body,

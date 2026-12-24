@@ -195,13 +195,15 @@ private object CursorBlink {
 fun SectionTitle(text: String) = Label(text, Modifier.padding(top = 22.dp, bottom = 10.dp))
 
 @Composable
-fun Fact(label: String, value: String, color: Color = NovaColors.Ink) {
+fun Fact(label: String, value: String, color: Color = NovaColors.Ink, live: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically) {
         // running text in the look's scale (Driftwood: the car's 18 sp body text)
         val size = NovaType.Body
         Text(label, color = NovaColors.Muted, fontFamily = Body, fontSize = size)
-        Text(value, color = color, fontFamily = Body, fontSize = size, fontWeight = FontWeight.SemiBold)
+        // [live]: the value changes while it's on screen (LiveNumbers.kt)
+        Text(liveNumbers(value, live = live), color = color, fontFamily = Body, fontSize = size,
+            fontWeight = FontWeight.SemiBold)
     }
 }
 

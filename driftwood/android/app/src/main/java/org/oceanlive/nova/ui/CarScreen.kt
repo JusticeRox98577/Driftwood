@@ -63,7 +63,7 @@ private const val TIRE_LOW_PSI = 36.0
 private fun psi(kPa: Double?) = kPa?.let { it * 0.145038 }
 
 /** One health line. [viaObd]: in the "Both" mode, read from the OBD adapter (shown as a small "via OBD" tag). */
-private data class Line(val label: String, val value: String, val color: Color, val viaObd: Boolean = false)
+private data class Line(val label: String, val value: String, val color: Color, val viaObd: Boolean = false, val live: Boolean = false)
 
 private fun health(s: NovaState, sig: Map<String, Double>, appVersion: String, hardware: Boolean, source: Source, sourceLabel: String,
                    from: Map<String, FieldSource> = emptyMap(), units: org.oceanlive.nova.cluster.Units): List<Line> {
@@ -87,7 +87,7 @@ private fun health(s: NovaState, sig: Map<String, Double>, appVersion: String, h
             if (sig[CarKeys.SOC] == null) NovaColors.Dim else NovaColors.Good, via(CarKeys.SOC)),   // the tag follows the battery %
         // Battery power: the pack's, so in the "Both" mode only from the adapter (the head unit's is a latched charge rate).
         if (obd || (both && via(CarKeys.POWER_KW))) Line("Battery power", sig[CarKeys.POWER_KW]?.let { "%.1f kW".format(it) } ?: "–",
-            if (sig[CarKeys.POWER_KW] == null) NovaColors.Dim else NovaColors.Good, via(CarKeys.POWER_KW)) else null,
+            if (sig[CarKeys.POWER_KW] == null) NovaColors.Dim else NovaColors.Good, via(CarKeys.POWER_KW), live = true) else null,
         // Odometer: in the "Both" mode only when the adapter has to give it (hidden with the car's own data, as before).
         if (obd || (both && via(CarKeys.ODOMETER_KM))) Line("Odometer", sig[CarKeys.ODOMETER_KM]?.let { "${units.distance(it).roundToInt()} ${units.distance}" } ?: "–",
             if (sig[CarKeys.ODOMETER_KM] == null) NovaColors.Dim else NovaColors.Good, via(CarKeys.ODOMETER_KM)) else null,
@@ -303,7 +303,8 @@ private fun HealthBox(headline: String, lines: List<Line>) {
                 Dot(l.color)
                 Text(l.label, fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted, modifier = Modifier.padding(start = 10.dp).weight(1f))
                 if (l.viaObd) ViaObdTag(Modifier.padding(end = 8.dp))
-                Text(l.value, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink)
+                Text(liveNumbers(l.value, live = l.live), fontFamily = Body, fontWeight = FontWeight.SemiBold,
+                    fontSize = NovaType.Body, color = NovaColors.Ink)
             }
             if (i < lines.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(NovaColors.haze(0x12)))
         }

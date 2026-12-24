@@ -190,7 +190,7 @@ private fun AdapterPicker() {
                     if (ms.running) OutlinedButton(onClick = { Obd.stopFindModules() }) { Text("Stop") }
                     else OutlinedButton(onClick = { Obd.findModules() }) { Text("Find modules (read-only)") }
                 }
-                if (ms.progress.isNotEmpty()) Text(ms.progress, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
+                if (ms.progress.isNotEmpty()) Text(liveNumbers(ms.progress), color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
                 ms.found.forEach { m ->
                     Text("${m.request} → ${m.response}: ${m.name ?: "?"}" + (m.partNumber?.let { " · $it" } ?: "") + (m.software?.let { " · sw $it" } ?: ""),
                         fontSize = NovaType.Body, modifier = Modifier.padding(top = 4.dp))
@@ -300,7 +300,7 @@ private fun SurveyPanel(findRunning: Boolean) {
             Button(enabled = !sv.uploading, onClick = { Obd.sendSurveyReport() }) { Text(if (sv.uploading) "Sending…" else "Send survey report") }
         }
     }
-    if (sv.progress.isNotEmpty()) Text(sv.progress, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
+    if (sv.progress.isNotEmpty()) Text(liveNumbers(sv.progress), color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
     sv.uploadResult?.let { Text(it, fontSize = NovaType.Body, modifier = Modifier.padding(top = 4.dp)) }
     sv.modules.forEach { m ->
         Text("${m.module}: ${m.values} value(s), ${m.refused} refused" + if (m.skipped) ", stopped answering" else "",

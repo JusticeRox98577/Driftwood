@@ -530,7 +530,8 @@ internal fun VoicePanelContent(modifier: Modifier = Modifier) {
                         maxLines = 6, overflow = TextOverflow.Ellipsis,
                     )
                     if (lines.body.isNotEmpty()) Text(
-                        lines.body, color = NovaColors.Muted, fontFamily = Body, fontSize = 20.sp, lineHeight = 26.sp,
+                        liveNumbers(lines.body, live = state is VoiceState.Downloading),
+                        color = NovaColors.Muted, fontFamily = Body, fontSize = 20.sp, lineHeight = 26.sp,
                         textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
                     )
                     // A copilot question under way: the title says what it is checking; the compact card only shows

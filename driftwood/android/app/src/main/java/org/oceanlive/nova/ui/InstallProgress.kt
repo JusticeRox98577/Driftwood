@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -183,7 +184,7 @@ private fun JobRow(job: InstallJob, board: InstallBoard, modifier: Modifier = Mo
                 Text(label, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = NovaType.Body, color = tone,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            if (pct != null) Text("$pct%", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = NovaColors.Ink)
+            if (pct != null) Text(liveNumbers("$pct%"), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = NovaColors.Ink)
             CloseButton(if (phase.finished) "Dismiss" else "Hide") { board.dismiss(job.id) }
         }
         // waiting for Park can last a whole drive: no bar, a smaller card
@@ -193,7 +194,11 @@ private fun JobRow(job: InstallJob, board: InstallBoard, modifier: Modifier = Mo
         }
         val numbers = InstallText.progressLine(job)
         val detail = InstallText.detailLine(job)
-        val line = listOfNotNull(numbers, detail).joinToString("  ·  ")
+        // the numbers move with the download; the detail (a version, a reason) stands still and keeps its font
+        val line = buildAnnotatedString {
+            if (numbers != null) append(liveNumbers(numbers))
+            if (detail != null) { if (length > 0) append("  ·  "); append(detail) }
+        }
         val action: Pair<String, () -> Unit>? = when {
             phase is InstallPhase.Failed && job.retry != null -> "Retry" to { board.retry(job.id) }
             // held because another app was in front: the owner's tap opens Android's install screen now
