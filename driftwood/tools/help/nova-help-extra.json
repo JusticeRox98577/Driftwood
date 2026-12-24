@@ -1,14 +1,11 @@
 {
- "_about": "Driftwood's in-car Help = the website's Driftwood guide (driftwood-guide.html) + this file (tools/help/make_help.py). Fold these into the website guide when it is next updated, then delete them here. The website describes the released version; what only the next build has (CoastPlay's switches, Trips sharing) goes here until that version is out. Camping mode stands in both: HelpContentTest checks it here, and the entry here takes the website's place.",
+ "_about": "Driftwood's in-car Help = the website's Driftwood guide (driftwood-guide.html) + this file (tools/help/make_help.py). Fold these into the website guide when it is next updated, then delete them here. The website describes the released version; what only the next build has goes here until that version is out. Camping mode stands in both: HelpContentTest checks it here, and the entry here takes the website's place.",
 
  "replace": [
   {"find": "on it again (how).", "with": "on it again (see oceanlive.org/driftwood-shell)."},
   {"find": "Something wrong? Use the Driftwood report form.", "with": "Something wrong? Use the Driftwood report form at oceanlive.org/driftwood/report."},
   {"find": "apps you opened, gear and speed: details)", "with": "apps you opened, gear and speed)"},
   {"find": "email me the ID at justice@oceanlive.org. Or tell us about a problem or idea with the Driftwood report form: reports go", "with": "send the ID with the report form at oceanlive.org/driftwood/report. Use the same form for any problem or idea: reports go"},
-  {"find": "Install and update CoastPlay (on) installs and updates it in Park. Install CoastPlay now does it straight away, also in Park.", "with": "Install CoastPlay (on) installs CoastPlay's stable release when it isn't there. Install CoastPlay now does it straight away."},
-  {"find": "CoastPlay beta (off) takes beta builds as soon as they're out.", "with": "By itself, Driftwood offers each CoastPlay version once, in Park with Driftwood in front. Install CoastPlay now opens Android's install screen at once, in any gear."},
-  {"find": "Installs wait until CoastPlay is closed and no CarPlay or Android Auto session is running.", "with": "CoastPlay gets its own updates, on the stable or beta track chosen in CoastPlay, and offers them when you open it. Driftwood asks it to check whenever Driftwood checks for updates; Update CoastPlay now downloads and installs the update straight away and shows its progress."},
   {"find": "isn't turned on for your account, email me (justice@oceanlive.org).", "with": "isn't turned on for your account, ask with the report form at oceanlive.org/driftwood/report."},
   {"find": "(email me (justice@oceanlive.org) for it; see Privacy)", "with": "(ask for it with the report form at oceanlive.org/driftwood/report; see Privacy)"}
  ],
@@ -106,10 +103,7 @@
   {"section": "settings", "entry": "Tires", "lines": [
     "Reset tire pressures starts the car's tire pressure calibration. Set all four tires to the pressure on the door sticker first; the car relearns while you drive.",
     "Driftwood sends the reset once and says whether the car confirmed it."],
-   "actions": ["settings:Tires"]},
-  {"section": "settings", "entry": "Trips", "lines": [
-    "Share trips, routes, charges and 12V history with CoastPlay/CoastPilot: CoastPlay reads them in the car, and CoastPilot shows them on phones allowed there. While this is on, new trips are recorded with their route. Turning it off deletes the saved routes at once; Clear history deletes them too. Without CoastPlay nothing is shared and the saved routes are deleted; if you turned it off, it stays off when CoastPlay is installed again. Default: On when CoastPlay is installed."],
-   "actions": ["settings:Trips"]}
+   "actions": ["settings:Tires"]}
  ],
 
  "addEntries": [
@@ -173,23 +167,11 @@
    {"title": "Help by voice", "lines": [
     "Say \"Help\" or \"Open help\" to open this guide. \"What can I say?\" lists the commands on screen."]}
   ]},
-  {"section": "updates", "entries": [
-   {"title": "Installs always use Android's install screen", "lines": [
-    "Every install (Driftwood's own updates, CoastPlay's first install and the Store) goes through Android's install screen, where you tap Install. Nothing installs silently.",
-    "Driftwood opens that screen only while Driftwood is in front. If another app is in front, an \"Update ready – tap to install\" card waits for you.",
-    "Installs wait while the car is known to be driving."],
-    "actions": ["do:check_updates"]}
-  ]},
   {"section": "spaces", "entries": [
    {"title": "What the shortcuts do", "lines": [
     "• AUTO and the FiPilot page work in Park only; while driving they say \"Park only\" and do nothing. Driftwood only opens FiPilot's page: you turn the speed warning off yourself.",
     "• Surround view and 3D view open Fisker's own camera views, at parking speeds: in Park, Driftwood brings up Fisker's home screen and presses that button beside the car picture for you, once. While driving they say \"Park only\" and do nothing."],
     "actions": ["settings:Dock shortcuts", "settings:Driftwood while driving"]}
-  ]},
-  {"section": "coastplay", "entries": [
-   {"title": "Phones on the USB port", "lines": [
-    "An iPhone plugged in is given to CoastPlay straight away, for wired CarPlay.",
-    "An Android phone stays in File transfer, so the car's Files app can open it. Start Android Auto in CoastPlay to switch the phone over to it."]}
   ]},
   {"section": "faq", "entries": [
    {"title": "Can Driftwood close apps I leave in the background?", "lines": [
@@ -238,6 +220,7 @@
   {"section": "driving", "entry": "*", "add": ["do:drive_check", "settings:Driftwood while driving"]},
   {"section": "settings", "entry": "About", "add": ["do:tour", "do:drive_check"]},
   {"section": "updates", "entry": "Updates", "add": ["do:check_updates", "settings:Updates"]},
+  {"section": "coastplay", "entry": "Sharing your trips", "add": ["settings:Trips"]},
   {"section": "coastplay", "entry": "*", "add": ["settings:Updates"]},
   {"section": "trouble", "entry": "mic hears nothing", "add": ["do:test_mic"]},
   {"section": "trouble", "entry": "Voice isn't set up", "add": ["settings:Voice"]},

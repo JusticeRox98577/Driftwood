@@ -41,9 +41,9 @@ import org.oceanlive.nova.car.V12Point
  *
  * Who may read: only CoastPlay signed with its maintainer's certificate (CarDataProvider's check; anything else gets a
  * SecurityException), and only while the owner has "Share trips, routes, charges and 12V history with CoastPlay/CoastPilot"
- * on (Settings, Trips; on while that CoastPlay is installed, unless the owner turned it off: [SHARE_BY_DEFAULT]). While it is
- * off "history_shared" is false, every table is empty, no change is notified and no route is recorded. Without that CoastPlay
- * it is off too, whatever the owner chose ([refresh]).
+ * on (Settings, Trips; off until the owner says yes there or on the one-time card, ui/TripsSharedHint.kt). While it is off
+ * "history_shared" is false, every table is empty, no change is notified and no route is recorded. Without that CoastPlay it
+ * is off too, whatever the owner chose ([refresh]).
  */
 class HistoryProvider : ContentProvider() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -119,43 +119,44 @@ class HistoryProvider : ContentProvider() {
 
         /**
          * Settings, Trips, "Share trips, routes, charges and 12V history with CoastPlay/CoastPilot": how it stands while the
-         * owner hasn't chosen and CoastPlay is on the car. The one place to change the default.
+         * owner hasn't chosen. Off: where someone drove is theirs, so nothing is recorded or shared before they say yes.
          */
-        const val SHARE_BY_DEFAULT = true
+        const val SHARE_BY_DEFAULT = false
 
         /** In a file of its own that no backup takes (res/xml/backup_rules.xml), so a restore never brings a choice to another car. */
         const val PREFS = "history_share"
-        /** The owner's own choice; absent: none made. Removing CoastPlay never changes it, so an "off" stays off when it comes back. */
+        /** The owner's own choice, on the card or with the switch; absent: none made. Removing CoastPlay never changes it. */
         const val PREF = "shareHistory"
-        /** What holds now: the choice or the default, and only with CoastPlay here ([refresh]). */
-        private const val ACTIVE = "sharing"
-        /** The one-time card about it was read (ui/TripsSharedHint.kt), or the owner used the switch. */
-        private const val TOLD = "told"
+        /** What holds now: the choice, and only with CoastPlay here ([refresh]). Never read without the choice ([shared]). */
+        internal const val ACTIVE = "sharing"
 
         private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         private val _sharing = MutableStateFlow(false)
-        /** [shared], for the card. */
+        /** [shared] as last settled, for the switch while the card is answered over it. */
         val sharing: StateFlow<Boolean> = _sharing.asStateFlow()
+        private val _offering = MutableStateFlow(false)
+        /** [offered] as last settled, for the card. */
+        val offering: StateFlow<Boolean> = _offering.asStateFlow()
 
         fun shared(c: Context): Boolean = shared(prefs(c))
-        fun shared(p: SharedPreferences): Boolean = p.getBoolean(ACTIVE, false) && p.getBoolean(PREF, true)
+        /** A test build could store [ACTIVE] without the owner having chosen: that isn't a yes. */
+        fun shared(p: SharedPreferences): Boolean = p.getBoolean(ACTIVE, false) && p.getBoolean(PREF, SHARE_BY_DEFAULT)
 
-        /** Whether the owner still has to be told that it is on by itself. */
-        fun untold(c: Context): Boolean = prefs(c).let { !it.contains(PREF) && !it.getBoolean(TOLD, false) }
-        fun setTold(c: Context) = prefs(c).edit().putBoolean(TOLD, true).apply()
+        /** Whether the owner is asked (ui/TripsSharedHint.kt): CoastPlay is [here], and neither "Share" nor "No thanks" was ever said. */
+        fun offered(p: SharedPreferences, here: Boolean?): Boolean = here == true && !p.contains(PREF)
 
-        /** Pure: whether it is shared: never against the owner's [choice] (null: none made) nor without CoastPlay ([here]; null: unknown, then as it [was]). */
+        /** Pure: whether it is shared: only by the owner's [choice] (null: none made) and with CoastPlay ([here]; null: unknown, then as it [was]). */
         fun sharedOf(choice: Boolean?, here: Boolean?, was: Boolean, default: Boolean = SHARE_BY_DEFAULT): Boolean = when {
-            choice == false || here == false -> false
+            !(choice ?: default) || here == false -> false
             here == null -> was
-            else -> choice ?: default
+            else -> true
         }
 
-        /** The owner's switch. */
-        fun setShared(c: Context, on: Boolean) = settle(c) { choose(it, on, coastPlayHere(c.packageManager)) }
+        /** The owner's switch, and the answer on the card. */
+        fun setShared(c: Context, on: Boolean) = settle(c) { p, here -> choose(p, on, here) }
 
         /** At start, and when CoastPlay is installed or removed: without it nothing is shared and the routes go; the owner's choice stays. */
-        fun refresh(c: Context) = settle(c) { settled(it, coastPlayHere(c.packageManager)) }
+        fun refresh(c: Context) = settle(c) { p, here -> settled(p, here) }
 
         /** [setShared] on [p]: on needs CoastPlay [here] (nobody to share with otherwise). */
         fun choose(p: SharedPreferences, on: Boolean, here: Boolean?) {
@@ -171,13 +172,15 @@ class HistoryProvider : ContentProvider() {
         }
 
         @Synchronized
-        private fun settle(c: Context, change: (SharedPreferences) -> Unit) {
+        private fun settle(c: Context, change: (SharedPreferences, Boolean?) -> Unit) {
+            val here = coastPlayHere(c.packageManager)
             val was = shared(c)
-            change(prefs(c))
+            change(prefs(c), here)
             val on = shared(c)
             _sharing.value = on
+            _offering.value = offered(prefs(c), here)
+            TripRoutes.setOn(c, on)      // also when nothing changed: at a start the recorder has yet to hear how it stands
             if (on == was) return
-            TripRoutes.setOn(c, on)
             for (p in listOf(PATH_INFO, PATH_TRIPS, PATH_CHARGES, PATH_V12)) notify(c, p)
         }
 

@@ -329,7 +329,8 @@
             android:foregroundServiceType="camera" />
 
         <!-- Finished trips, charging sessions and 12 V readings for CoastPlay to read, only for its maintainer-signed
-             builds and only once the owner switched it on (icc/HistoryProvider.kt). -->
+             builds and only once the owner switched it on (icc/HistoryProvider.kt). No android:permission yet: the CoastPlay
+             versions in cars don't name one and would be shut out (docs/history-provider.md). -->
         <provider
             android:name=".icc.HistoryProvider"
             android:authorities="org.oceanlive.nova.history"

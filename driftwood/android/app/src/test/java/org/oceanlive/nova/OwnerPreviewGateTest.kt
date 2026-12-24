@@ -36,6 +36,21 @@ class OwnerPreviewGateTest {
         assertTrue(block("create(\"iccPublic\")").contains("initWith(getByName(\"iccFast\"))"))
     }
 
+    @Test fun theTestersBuildIsThePublicOneWithThePreviewFeatures() {
+        val b = block("create(\"iccTester\")")
+        assertTrue(b.contains("initWith(getByName(\"iccPublic\"))"))
+        assertEquals("true", flag(b))
+        // nothing of the owner's: the key, the device id and the update target stay the public build's
+        for (own in listOf("NOVA_OWNER_KEY", "NOVA_ICC_TEST", "signingConfig", "update_app_target")) assertTrue(own, !b.contains(own))
+    }
+
+    @Test fun untriedCarCommandsNeedTheOwnersOwnBuild() {
+        assertEquals(BuildConfig.OWNER_PREVIEW_FEATURES && BuildConfig.NOVA_ICC_TEST, OwnerPreview.untriedCommands)
+        val base = listOf(File("src/main/java"), File("app/src/main/java")).first { it.exists() }
+        val gated = File(base, "org/oceanlive/nova/icc/GatedWrites.kt").readText()
+        assertEquals(2, Regex("ownerBuild(: \\(\\) -> Boolean)? = \\{ org\\.oceanlive\\.nova\\.OwnerPreview\\.untriedCommands }").findAll(gated).count())
+    }
+
     @Test fun theScreensAskTheGate() {
         val base = listOf(File("src/main/java"), File("app/src/main/java")).first { it.exists() }
         val road = File(base, "org/oceanlive/nova/ui/RoadScreen.kt").readText()

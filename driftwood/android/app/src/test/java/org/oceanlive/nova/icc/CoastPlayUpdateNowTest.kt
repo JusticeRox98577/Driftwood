@@ -1,10 +1,12 @@
 package org.oceanlive.nova.icc
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.oceanlive.nova.icc.CoastPlayUpdateNow.Answer
 import org.oceanlive.nova.icc.CoastPlayUpdateNow.Step
+import org.oceanlive.nova.link.Gear as G
 import org.oceanlive.nova.update.InstallPhase
 
 class CoastPlayUpdateNowTest {
@@ -29,6 +31,15 @@ class CoastPlayUpdateNowTest {
         assertEquals(Step.Failed("The update failed"), follow.next(Answer("failed"), 10, 1))
         // started again with the old version
         assertTrue(follow.next(Answer("idle"), 10, 1) is Step.Failed)
+    }
+
+    /** The install would end a running CarPlay or Android Auto session: asked for in Park only (an unknown gear standing still is fine). */
+    @Test fun coastPlayIsAskedToUpdateInParkOnly() {
+        fun out(g: G?, speed: Int?, reversing: Boolean = false) = org.oceanlive.nova.update.outOfPark(g, speed, reversing)
+        for (g in listOf(G.D, G.R, G.N)) for (speed in listOf(0, null, 120)) assertTrue("$g", out(g, speed))
+        for (g in listOf(G.P, G.UNKNOWN, null)) { assertTrue("$g moving", out(g, 120)); assertFalse("$g", out(g, 0)); assertFalse("$g", out(g, null)) }
+        assertTrue(out(G.P, 0, reversing = true))                                 // the real gear behind the Demo car's P
+        assertEquals(CoastPlayUpdateNow.IN_PARK, org.oceanlive.nova.update.InstallText.failedText(CoastPlayUpdateNow.IN_PARK))   // no "Failed:" before it
     }
 
     @Test fun aCoastPlayThatHangsIsGivenUpOn() {

@@ -141,4 +141,30 @@ class UpdateBridgeTest {
         assertTrue("the caller is checked before the method is looked at", check in 0 until call.indexOf("\"show_fisker\""))
         for (f in src.walk().filter { it.extension == "kt" }) assertFalse(f.name, f.readText().contains("action.SHOW_FISKER"))
     }
+
+    /** "Back to Nova" from inside CoastPlay: the checked call, and the broadcast the CoastPlay versions already out still send. */
+    @Test fun backToNovaByTheCheckedCallAndStillByTheBroadcast() {
+        assertEquals("ok" to "", UpdateBridge.showNovaAnswer(true))
+        assertEquals("failed", UpdateBridge.showNovaAnswer(false).first)
+        val src = java.io.File("src/main/java/org/oceanlive/nova/icc")
+        val call = java.io.File(src, "UpdateBridge.kt").readText().substringAfter("override fun call(").substringBefore("private fun info(")
+        val check = call.indexOf("callerPackage(ctx.packageManager, Binder.getCallingUid())")
+        assertTrue(check in 0 until call.indexOf("\"show_nova\""))
+        assertEquals("org.oceanlive.nova.action.SHOW_NOVA", CoastPlaySwap.SHOW_NOVA)
+        assertTrue(java.io.File(src, "BackButtonService.kt").readText().contains("android.content.IntentFilter(CoastPlaySwap.SHOW_NOVA)"))
+    }
+
+    /** CoastPlay's window goes also when CoastPlay put it up without being asked: HIDE goes to it whenever it asks for Fisker's screen. */
+    @Test fun coastPlayAlwaysGetsHideWhenItAsksForFiskersScreen() {
+        val src = java.io.File("src/main/java/org/oceanlive/nova/icc")
+        assertTrue(java.io.File(src, "UpdateBridge.kt").readText().contains("BackButtonService.showFisker(askedBy = caller)"))
+        val open = java.io.File(src, "BackButtonService.kt").readText()
+            .substringAfter("private fun openFisker(askedBy: String? = null) {").substringBefore("\n    }\n")
+        val hide = open.indexOf("if (askedBy != null) sendHide(askedBy)")
+        assertTrue("HIDE, before Fisker's app opens", hide in 0 until open.indexOf("startMain(i)"))
+        val reverse = open.indexOf("if (reversing() && (askedBy != null || coastPackage() != null)) {")
+        assertTrue("HIDE at once, Fisker's app once out of Reverse", reverse in hide until open.indexOf("startMain(i)"))
+        // after "nothing changed" (no Fisker launcher), where CoastPlay keeps its window and opens Fisker's app its own way
+        assertTrue(hide > open.indexOf("return\n"))
+    }
 }

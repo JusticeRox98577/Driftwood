@@ -1,7 +1,9 @@
 package org.oceanlive.nova.icc
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdbBridgeTest {
@@ -42,6 +44,16 @@ class AdbBridgeTest {
         assertEquals(2000L, AdbBridge.backoffMs(0))
         assertEquals(4000L, AdbBridge.backoffMs(1))
         assertEquals(60_000L, AdbBridge.backoffMs(9))
+    }
+
+    /** adb takes what answers on 5555 to 5585 for an emulator and connects by itself: "adb connect" is refused then. */
+    @Test fun theComputersPortIsNotOneAdbTakesForAnEmulator() {
+        val port = Regex("TCP-LISTEN:(\\d+),bind=127\\.0\\.0\\.1").find(AdbBridge.SOCAT)!!.groupValues[1].toInt()
+        assertFalse("$port", port in 5555..5585)
+        // and the screen says to connect to that same port
+        val screen = java.io.File("src/main/java/org/oceanlive/nova/ui/AdbScreen.kt").readText()
+        assertTrue(screen.contains("AdbBridge.SOCAT}, then adb connect 127.0.0.1:$port."))
+        assertFalse(screen.contains("127.0.0.1:5555"))
     }
 
     @Test fun aSwitchOnEndsByItself() {

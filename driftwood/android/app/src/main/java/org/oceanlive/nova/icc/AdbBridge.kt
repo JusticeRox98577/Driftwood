@@ -15,9 +15,10 @@ import kotlin.concurrent.thread
  * else's computer elsewhere); one link at a time; it reconnects (with a growing wait) while it's on.
  *
  * On the computer, a listener has to take the car's connection and hand it to adb, e.g. with socat:
- *   [SOCAT]     then   adb connect 127.0.0.1:5555
- * (5555 only for that computer itself: without "bind" anyone on its network would have the car's shell.) It gives the
- * same rights as Driftwood's own ADB (the shell user): not root.
+ *   [SOCAT]     then   adb connect 127.0.0.1:15555
+ * (15555 only for that computer itself: without "bind" anyone on its network would have the car's shell. Not 5555: adb
+ * takes whatever answers on 5555 to 5585 for an Android emulator and connects to it by itself, which uses up the one link,
+ * so "adb connect" is refused.) It gives the same rights as Driftwood's own ADB (the shell user): not root.
  *
  * The computer's connections ride on ONE kept adbd connection ([keeper], see [AdbdKeeper]): the ICC's adbd exits a few
  * seconds after any of its connections closes, and init then kills every adb link to it (CoastPlay's, Driftwood's own
@@ -26,11 +27,10 @@ import kotlin.concurrent.thread
  */
 object AdbBridge {
     private const val TAG = "AdbBridge"
-    const val ADBD_PORT = 9250
     const val DEFAULT_PORT = 7000
     const val MAX_ON_MS = 2 * 60 * 60 * 1000L     // switches itself off after two hours
     /** What the computer runs. */
-    const val SOCAT = "socat TCP-LISTEN:$DEFAULT_PORT,reuseaddr,fork TCP-LISTEN:5555,bind=127.0.0.1,reuseaddr"
+    const val SOCAT = "socat TCP-LISTEN:$DEFAULT_PORT,reuseaddr,fork TCP-LISTEN:15555,bind=127.0.0.1,reuseaddr"
 
     @Volatile var status = "Off"; private set
     @Volatile private var running = false

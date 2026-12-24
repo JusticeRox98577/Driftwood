@@ -77,7 +77,7 @@
     <div class="sheet">
 <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/driftwood">Driftwood</a></li><li aria-current="page">Driftwood user guide</li></ol></nav>
 
-    <p>Driftwood replaces the Ocean's home screen with its own: navigation, music, chargers, a trip planner, the car's health, climate, voice commands and your apps, in five spaces that stay usable while you drive. This guide covers Driftwood 2.3 on the Ocean's own centre screen. Driftwood also runs on Android AI boxes and on Driftwood Harbor, where some spaces differ; see <a href="/driftwood">Get Driftwood</a>.</p>
+    <p>Driftwood replaces the Ocean's home screen with its own: navigation, music, chargers, a trip planner, the car's health, climate, voice commands and your apps, in five spaces that stay usable while you drive. This guide covers Driftwood 2.4 on the Ocean's own centre screen. Driftwood also runs on Android AI boxes and on Driftwood Harbor, where some spaces differ; see <a href="/driftwood">Get Driftwood</a>.</p>
 
     <ul class="toc" aria-label="Sections">
       <li><a href="#start">The short version</a></li>
@@ -158,7 +158,7 @@
     <p>To see it again: <span class="path"><span>Settings</span><i>→</i><span>About</span><i>→</i><span>Show the tour again</span></span>.</p>
 
     <h3>What needs Park</h3>
-    <p>Driftwood shows <strong>Park</strong> only when the car itself says so. If it can't read the gear, the gear shows as "Unknown" and the things in the right column stay closed until it can. Only Driftwood's own updates and apps from the Store still install then, while the car stands still. An app you already have open in a parked car isn't covered because of that.</p>
+    <p>Driftwood shows <strong>Park</strong> only when the car itself says so. If it can't read the gear, the gear shows as "Unknown" and the things in the right column stay closed until it can. Only Driftwood's own updates, CoastPlay and apps from the Store still install then, while the car stands still. An app you already have open in a parked car isn't covered because of that.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Works while driving</th><th>Waits for Park</th></tr></thead>
@@ -331,7 +331,7 @@
     <ul>
       <li><strong>Dashboard:</strong> a full battery dashboard, from BatteryBuddy by DarrenHD23, with layouts, skins, day and night themes, units, presets and a trip reset in its own Settings button. <strong>A−</strong> and <strong>A+</strong> resize it. It shows a beta notice once each time; tap <strong>Agree</strong>. Some parts need data Driftwood may not have.</li>
       <li><strong>Details:</strong> the high-voltage pack's cells, temperatures and health, and the 12 V battery. The cells, coolant and isolation need a Bluetooth OBD adapter. The 12 V battery shows without one, and with the <a href="#bridge">vehicle-data bridge</a> you also see the car's own pack readings. A cell spread under 30 mV is normal; over 80 mV turns amber.</li>
-      <li><strong>History:</strong> trips and charging sessions that Driftwood records by itself. You see this week's totals and a list; tap an item for energy, efficiency, battery change, a charging curve and cost. Set a price in <span class="path"><span>Settings</span><i>→</i><span>Trips</span></span>.</li>
+      <li><strong>History:</strong> trips and charging sessions that Driftwood records by itself. You see this week's totals and a list; tap an item for energy, efficiency, battery change, a charging curve and cost. Set a price in <span class="path"><span>Settings</span><i>→</i><span>Trips</span></span>. If you use CoastPlay, you can <a href="#coastplay-trips">share this history with it</a>; that's off until you say yes.</li>
     </ul>
     <h4 id="twelve-volt">The 12 V battery guard</h4>
     <p>While the car is awake, its charger holds the 12 V at around 13.5 to 14.8 V, which hides the battery's real health. So Driftwood grades the voltage right as the car wakes, before the charger starts, and the dip at wake. Readings come from an OBD adapter, Driftwood hardware or the car's own 12 V reading.</p>
@@ -545,7 +545,7 @@
           <tr><td>Close apps in the background</td><td>Close apps left in the background</td><td>Off</td><td>Closes an app you've left after 10 seconds, 30 seconds or 2 minutes. Apps that are playing or navigating stay open.</td></tr>
           <tr><td>Automatic heated seats</td><td>Automatic heated seats</td><td>Off</td><td>See <a href="#seat-heat">Automatic heated seats</a>. Needs the vehicle-data bridge.</td></tr>
           <tr><td>Camping mode</td><td>Camping mode</td><td>Off</td><td>See <a href="#camping">Camping mode</a>. Park only.</td></tr>
-          <tr><td>Car buttons</td><td>What each button does</td><td>As printed</td><td>Give the car's volume, temperature, fan and Home buttons another job. Needs the vehicle-data bridge. While Fisker's launcher is still there it keeps these buttons: switch <strong>Use the car's buttons</strong> off and on once to use them in Driftwood anyway. The steering-wheel buttons stay with Fisker's launcher until you remove it. Hold the car's own Home button in Park to turn the screen.</td></tr>
+          <tr><td>Car buttons</td><td>What each button does</td><td>As printed</td><td>Give the car's volume, temperature, fan and Home buttons another job. Needs the vehicle-data bridge. While Fisker's launcher is still there it keeps these buttons: switch <strong>Use the car's buttons</strong> off and on once, here in Driftwood's Settings, to use them in Driftwood anyway. The steering-wheel buttons stay with Fisker's launcher until you remove it. Hold the car's own Home button in Park to turn the screen.</td></tr>
           <tr><td>Car buttons</td><td>Keys over other apps</td><td>Off</td><td>Tap <strong>Turn on</strong> to use the keys over other apps too, not only in Driftwood.</td></tr>
           <tr><td>Car buttons</td><td>Keys over AutoKit</td><td>On</td><td>The volume and media keys work while <a href="#autokit">AutoKit</a> is in front.</td></tr>
           <tr><td>Car buttons</td><td>Button lights, Ambient lighting</td><td>On</td><td>The light behind the car's buttons and the cabin's ambient lighting. While Fisker's launcher is there, it looks after both; once it's removed, Driftwood does. Needs the vehicle-data bridge.</td></tr>
@@ -570,6 +570,7 @@
           <tr><td>Dock shortcuts</td><td>Climate strip on the dock too</td><td>On</td><td>Shows or hides the small strip on the dock.</td></tr>
           <tr><td>12 V battery</td><td>12 V battery alerts</td><td>On</td><td>Alerts when the 12 V gets weak. The guard watches either way.</td></tr>
           <tr><td>Trips</td><td>Price per kWh, Clear history</td><td>–</td><td>Costs for charging sessions. Clear asks you to tap twice.</td></tr>
+          <tr><td>Trips</td><td>Share trips, routes, charges and 12V history with CoastPlay/CoastPilot</td><td>Off</td><td>Shown while CoastPlay is installed. Lets CoastPlay read the trips, charging sessions and 12 V readings kept so far and every new one, and CoastPilot show them on phones allowed there. While it's on, new trips are recorded with their route. Turning it off deletes the saved routes at once. See <a href="#coastplay-trips">Sharing your trips with CoastPlay</a>.</td></tr>
           <tr><td>Chargers</td><td>Open Charge Map key</td><td>Empty</td><td>Optional, free. Adds which chargers are working.</td></tr>
           <tr><td>Voice</td><td>Voice commands</td><td>Off</td><td>Turns on the mic button.</td></tr>
           <tr><td>Voice</td><td>Voice model</td><td>Not downloaded</td><td>English (US), about 40 MB. Download, pause or delete.</td></tr>
@@ -586,7 +587,7 @@
           <tr><td>Route planner</td><td>Chargers to plan with</td><td>50 kW+</td><td>50, 100 or 150 kW+.</td></tr>
           <tr><td>Route planner</td><td>Plan for consumption</td><td>Careful</td><td>Average, Careful or Very careful.</td></tr>
           <tr><td>Route planner</td><td>Units</td><td>By country</td><td>Miles or Kilometres, for all of Driftwood and voice replies.</td></tr>
-          <tr><td>Updates</td><td>Install updates by themselves, Beta updates, Check for updates now, and the CoastPlay switches</td><td>–</td><td>See <a href="#updates">Updates</a> and <a href="#coastplay">CoastPlay</a>.</td></tr>
+          <tr><td>Updates</td><td>Install updates by themselves, Beta updates, Check for updates now, Install CoastPlay, Install or Update CoastPlay now</td><td>–</td><td>See <a href="#updates">Updates</a> and <a href="#coastplay">CoastPlay</a>.</td></tr>
           <tr><td>About</td><td>Show the tour again, Drive check</td><td>–</td><td>Replay the tour, or check that driving features are set up. The version is on the first line of About, for example "2.3.1 (build 53)".</td></tr>
         </tbody>
       </table>
@@ -600,17 +601,38 @@
       <li><strong>Beta updates</strong> (off): earlier, less tested builds.</li>
       <li><strong>Check for updates now</strong> checks straight away. If <strong>Install updates by themselves</strong> is off, it only tells you there's a new version: turn that switch on to install it.</li>
       <li>If your car has the <a href="#bridge">vehicle-data bridge</a>, Driftwood updates that too. You tap <strong>Install</strong> in the same way.</li>
+      <li>Driftwood installs nothing silently: its own updates, CoastPlay and apps from the Store all go through Android's install screen, where you tap <strong>Install</strong>. CoastPlay installs its own updates itself, sometimes without that screen.</li>
       <li>A progress card floats over every space: downloading, checking, waiting for Park, installing, done. ✕ only hides it. <strong>Cancel</strong> stops a download; <strong>Retry</strong> appears after a failure.</li>
     </ul>
 
     <h2 id="coastplay">CoastPlay and AutoKit</h2>
     <h3>CoastPlay</h3>
-    <p>CoastPlay brings CarPlay and Android Auto as a separate app next to Driftwood.</p>
+    <p>CoastPlay brings CarPlay and Android Auto as a separate app next to Driftwood. It's made by another developer.</p>
     <ul>
-      <li><strong>Install and update CoastPlay</strong> (on) installs and updates it in Park. <strong>Install CoastPlay now</strong> does it straight away, also in Park.</li>
-      <li><strong>CoastPlay beta</strong> (off) takes beta builds as soon as they're out.</li>
-      <li>Installs wait until CoastPlay is closed and no CarPlay or Android Auto session is running.</li>
-      <li>The floating swap button (⇄) switches between Driftwood and CoastPlay.</li>
+      <li><strong>Install CoastPlay</strong> (on) installs CoastPlay's stable release when it isn't there. It comes from fiskercharm.com, CoastPlay's own site. <strong>Install CoastPlay now</strong> downloads it straight away and opens Android's install screen in Park.</li>
+      <li>By itself, Driftwood offers to install each CoastPlay version once, in Park with Driftwood in front (while <strong>Install updates by themselves</strong> is on). If the car leaves Park before the install screen opens, a card waits and you can tap <strong>Install</strong> in Park.</li>
+      <li>CoastPlay gets its own updates, on the stable or beta track you choose in CoastPlay, and offers them when you open it. Driftwood asks it to check whenever Driftwood checks for updates.</li>
+      <li><strong>Update CoastPlay now</strong> downloads and installs the update in Park and shows its progress.</li>
+      <li>An older CoastPlay that can't update itself still gets its updates from Driftwood, in Park, once CoastPlay is closed and no CarPlay or Android Auto session is running in it.</li>
+      <li>The CoastPlay beta switch is gone from Driftwood. If you used it, choose the beta track in CoastPlay.</li>
+      <li>The floating swap button (⇄) switches between Driftwood and CoastPlay, also while driving.</li>
+      <li>If you've chosen CoastPlay and your phone isn't connected yet while you drive, Driftwood stays on screen. CoastPlay comes up by itself if the phone connects within 2 minutes. In Reverse it waits until you're out of Reverse. If you park first, CoastPlay opens as an app.</li>
+    </ul>
+
+    <h3 id="coastplay-trips">Sharing your trips with CoastPlay</h3>
+    <p>Off until you say yes. With CoastPlay installed, Driftwood asks on its own screen, in Park; tap <strong>Share</strong> or <strong>No thanks</strong>. You can change it at any time in <span class="path"><span>Settings</span><i>→</i><span>Trips</span></span>.</p>
+    <ul>
+      <li><strong>What is shared:</strong> the trips, charging sessions and 12 V readings Driftwood has kept so far, and every new one. While sharing is on, new trips are recorded with their route: where you drove, and when.</li>
+      <li><strong>With whom:</strong> CoastPlay in the car, and the phones you allow in its phone app, CoastPilot. This sharing sends nothing to Ocean Live.</li>
+      <li><strong>To stop:</strong> turn the switch off. The saved routes are deleted at once. Removing CoastPlay does the same. If you install CoastPlay again, your choice is back: sharing is on again if you had it on.</li>
+      <li><strong>To delete:</strong> <strong>Clear history</strong> deletes the trips, their routes and the charging sessions in Driftwood. What CoastPlay or CoastPilot already have isn't deleted by that: delete it there.</li>
+    </ul>
+    <p>More in the <a href="/privacy#driftwood">privacy policy</a> (oceanlive.org/privacy).</p>
+
+    <h3 id="coastplay-usb">Phones on the USB port</h3>
+    <ul>
+      <li>An iPhone plugged in is given to CoastPlay straight away, for wired CarPlay.</li>
+      <li>An Android phone stays in File transfer, so the car's Files app can open it. Start Android Auto in CoastPlay to switch the phone over to it.</li>
     </ul>
 
     <h3 id="autokit">AutoKit</h3>

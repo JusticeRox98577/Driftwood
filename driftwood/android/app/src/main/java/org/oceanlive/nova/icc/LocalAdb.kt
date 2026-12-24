@@ -429,16 +429,20 @@ object LocalAdb {
     fun newKeeper() = AdbdKeeper { connectAdbd(15_000) }
 
     /**
-     * Serves one computer connection [pc] whose adb hello is [hello] on [keeper], or, when the keeper can't take it (adbd
-     * asked for a key), on an adbd connection of its own, kept in [sockets]. Blocks until the computer's connection ends.
+     * Serves one computer connection [pc] whose adb hello is [hello] on [keeper]. An adbd that asks for a key: on that same
+     * connection, joined as it is and kept in [sockets], so the computer answers the key and waits for Allow. Never on a
+     * second adbd connection: each one that closes makes adbd restart. Any other failure (adbd away, or gone before its
+     * hello) closes the computer's connection, and adb there connects again. Blocks until the computer's connection ends.
      */
     internal fun serveComputer(keeper: AdbdKeeper, pc: Socket, hello: ByteArray, sockets: Sockets) {
-        if (keeper.serve(pc, hello)) return
-        val up = runCatching { connectAdbd(15_000) }.getOrElse { sockets.drop(pc); return }
-        if (!sockets.add(up)) { sockets.drop(pc); return }
-        runCatching { up.getOutputStream().write(hello) }.onFailure { sockets.drop(up); sockets.drop(pc); return }
-        val a = pipe(pc, up, sockets); val b = pipe(up, pc, sockets)
-        a.join(); b.join()
+        keeper.serve(pc, hello, onKey = { k ->
+            if (sockets.add(k.sock) && runCatching { pc.getOutputStream().write(k.auth) }.isSuccess) {
+                val a = pipe(pc, k.sock, sockets); val b = pipe(k.sock, pc, sockets)
+                a.join(); b.join()
+            }
+            sockets.drop(k.sock)
+        })
+        sockets.drop(pc)
     }
 
     /** A new connection to adbd, retried every second while it restarts, up to [waitMs]. */

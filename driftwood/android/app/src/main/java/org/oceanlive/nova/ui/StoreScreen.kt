@@ -185,6 +185,8 @@ fun StoreScreen() {
         val id = Store.jobId(r.pkg)
         // a second quick tap (before the screen redraws) finds the job running and does nothing
         if (InstallCenter.jobs.value.any { Store.pkgOfJob(it.id) != null && storeBusy(it.phase) }) return
+        // downloaded, and Android's screen held for a tap (Prime Video's "Get Firefox"): that, not the download again
+        if (storeAction(InstallCenter.job(id), null, r.versionCode) == StoreAction.OPEN_INSTALLER) { InstallCenter.retry(id); return }
         val target = AppInstaller.Target(r.name, id, InstallKind.STORE_APP, r.pkg, r.sha256)
         InstallCenter.start(r.name, InstallKind.STORE_APP, id = id)   // marks it busy now; fromUrl restarts the same card
         // not tied to this screen: the download goes on (and shows on the card) when the owner switches tabs
@@ -249,23 +251,16 @@ fun StoreScreen() {
                         if (job == null) Text(r.line, color = NovaColors.Muted, fontSize = NovaType.Secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         else RowProgress(job)
                     }
-                    val running = job != null && !job.phase.finished
-                    val label = when {
-                        running && job?.cancel != null -> "Cancel"
-                        running && job?.phase == InstallPhase.WaitingForYou -> "Waiting"
-                        running -> "Installing"
-                        job?.phase is InstallPhase.Failed && job.retry != null -> "Retry"
-                        have == null -> "Install"; have < r.versionCode -> "Update"; else -> "Open"
-                    }
-                    Button(enabled = (busy == null || busy == r.pkg) && (label != "Waiting" && label != "Installing"), onClick = {
-                        when (label) {
-                            "Open" -> status = OpenApp.launch(context, r.pkg, r.name).orEmpty()
-                            "Cancel" -> InstallCenter.cancel(Store.jobId(r.pkg))
-                            "Retry" -> InstallCenter.retry(Store.jobId(r.pkg))
-                            "Waiting", "Installing" -> Unit
-                            else -> if (busy == null) install(r)
+                    val action = storeAction(job, have, r.versionCode)
+                    Button(enabled = (busy == null || busy == r.pkg) && action.enabled, onClick = {
+                        when (action) {
+                            StoreAction.OPEN -> status = OpenApp.launch(context, r.pkg, r.name).orEmpty()
+                            StoreAction.CANCEL -> InstallCenter.cancel(Store.jobId(r.pkg))
+                            StoreAction.RETRY, StoreAction.OPEN_INSTALLER -> InstallCenter.retry(Store.jobId(r.pkg))
+                            StoreAction.WAITING, StoreAction.INSTALLING -> Unit
+                            StoreAction.INSTALL, StoreAction.UPDATE -> if (busy == null) install(r)
                         }
-                    }) { Text(label) }
+                    }) { Text(action.label) }
                     Spacer(Modifier.width(4.dp))
                 }
             }
@@ -295,10 +290,39 @@ private fun RowProgress(job: InstallJob) {
             LinearProgressIndicator(modifier = m, color = tone, trackColor = NovaColors.Panel, strokeCap = StrokeCap.Round)
         }
     }
-    val words = InstallText.phaseLabel(phase, job.kind)
-    val pct = (phase as? InstallPhase.Downloading)?.let { InstallText.percent(it.bytes, it.total) }
-    Text(listOfNotNull(words, pct?.let { "$it%" }, InstallText.progressLine(job)).joinToString(" · "),
-        color = tone, fontSize = NovaType.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(storeProgressText(job), color = tone, fontSize = NovaType.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
+/** Pure: the words under a Store row's bar. An install screen held out of Park also says when it opens (the card's second line). */
+internal fun storeProgressText(job: InstallJob): String {
+    val pct = (job.phase as? InstallPhase.Downloading)?.let { InstallText.percent(it.bytes, it.total) }
+    return listOfNotNull(InstallText.phaseLabel(job.phase, job.kind), pct?.let { "$it%" }, InstallText.progressLine(job),
+        job.detail?.takeIf { job.phase == InstallPhase.ReadyToInstall && it.isNotBlank() }).joinToString(" · ")
+}
+
+/** What a Store row's button does, with its word. */
+internal enum class StoreAction(val label: String, val enabled: Boolean = true) {
+    INSTALL("Install"), UPDATE("Update"), OPEN("Open"), CANCEL("Cancel"), RETRY("Retry"),
+    /** Android's install screen is held because the car left Park: the tap opens it. The floating card, which has this button too, isn't shown on the Store tab. */
+    OPEN_INSTALLER("Tap to install"),
+    WAITING("Waiting", enabled = false), INSTALLING("Installing", enabled = false),
+}
+
+/** Pure: a row's button, from its install [job] (null: none, or done), the version installed ([have], null: none) and the Store's [version]. */
+internal fun storeAction(job: InstallJob?, have: Long?, version: Long): StoreAction {
+    val phase = job?.phase
+    return when {
+        job != null && phase is InstallPhase.Failed && job.retry != null -> StoreAction.RETRY
+        job != null && phase?.finished == false -> when {
+            job.cancel != null -> StoreAction.CANCEL
+            phase == InstallPhase.ReadyToInstall && job.retry != null -> StoreAction.OPEN_INSTALLER
+            phase == InstallPhase.WaitingForYou -> StoreAction.WAITING
+            else -> StoreAction.INSTALLING
+        }
+        have == null -> StoreAction.INSTALL
+        have < version -> StoreAction.UPDATE
+        else -> StoreAction.OPEN
+    }
 }
 
 /** The short confirmation before Android's install screen: name, version, size, new install or update. Park only. */

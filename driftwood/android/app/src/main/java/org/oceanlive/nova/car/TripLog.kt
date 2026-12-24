@@ -104,8 +104,9 @@ data class TripSample(
         (gear == null || gear == Gear.P || gear == Gear.UNKNOWN)
 }
 
-/** What is being recorded right now, for the screens. */
-data class LiveRecording(val trip: Boolean, val since: Long, val km: Double, val kwh: Double, val kw: Double?, val soc: Double?)
+/** What is being recorded right now, for the screens. [sinceMono]: a trip's [since] on the never-jumping clock (null after a restart). */
+data class LiveRecording(val trip: Boolean, val since: Long, val km: Double, val kwh: Double, val kw: Double?, val soc: Double?,
+    val sinceMono: Long? = null)
 
 /** Energy over time from samples of power, with gaps (link down, app stopped) skipped rather than guessed across. */
 class EnergyIntegrator(private val maxGapMs: Long = TripDetector.MAX_GAP_MS) {
@@ -206,6 +207,8 @@ class TripDetector(
         var odoMono: Long? = null,
         /** [start] and [lastMoving] on the never-jumping clock (null after a restart: the wall clock is all there is). */
         val startMono: Long? = null, var lastMovingMono: Long? = startMono,
+        /** [start] by the clock as it is now ([startOf]): moves only when the clock is set, never with the two clocks' jitter. */
+        var wallStart: Long = start,
     )
 
     internal class OpenCharge(
@@ -232,8 +235,8 @@ class TripDetector(
 
     /** What's open now, for the screens. */
     fun live(): LiveRecording? {
-        trip?.let { t -> return LiveRecording(true, startOf(t.start, t.startMono), distance(t).first, t.energy.outKwh - t.energy.inKwh, lastKw, t.socEnd) }
-        charge?.let { c -> return LiveRecording(false, startOf(c.start, c.startMono), 0.0, c.energy.inKwh, lastKw, c.socEnd) }
+        trip?.let { t -> return LiveRecording(true, startOf(t), distance(t).first, t.energy.outKwh - t.energy.inKwh, lastKw, t.socEnd, t.startMono) }
+        charge?.let { c -> return LiveRecording(false, wallAt(c.startMono, c.start), 0.0, c.energy.inKwh, lastKw, c.socEnd) }
         return null
     }
 
@@ -247,7 +250,8 @@ class TripDetector(
         val w = a - (m - mono)
         return if (kotlin.math.abs(w - noted) < CLOCK_SLACK_MS) noted else w
     }
-    private fun startOf(start: Long, startMono: Long?): Long = wallAt(startMono, start)
+    /** A trip's start by the clock as it is now: the same at every reading until the clock is set again (TripRoutes keeps the route under it). */
+    private fun startOf(t: OpenTrip): Long = wallAt(t.startMono, t.wallStart).also { t.wallStart = it }
 
     fun feed(raw: TripSample) {
         val prevAt = lastAt; val prevMono = lastMono
@@ -362,7 +366,7 @@ class TripDetector(
     /** [endMono]: [end] on the never-jumping clock, so a clock set right during the trip changes neither its length nor its place. */
     private fun finishTrip(t: OpenTrip, end: Long, endMono: Long?) {
         trip = null
-        val start = startOf(t.start, t.startMono)
+        val start = startOf(t)
         val stop = if (t.startMono != null) wallAt(endMono, end) else end
         val (km, fromOdo) = distance(t)
         if (km < MIN_TRIP_KM) return
@@ -376,7 +380,7 @@ class TripDetector(
 
     private fun finishCharge(c: OpenCharge, end: Long) {
         charge = null
-        val start = startOf(c.start, c.startMono)
+        val start = wallAt(c.startMono, c.start)
         val stop = if (c.startMono != null) wallAt(c.lastChargingMono, end) else end
         var kwh = c.energy.inKwh
         var est = false
@@ -393,12 +397,12 @@ class TripDetector(
     fun openToJson(): JSONObject? {
         val o = JSONObject()
         trip?.let { t ->
-            o.put("trip", JSONObject().put("s", startOf(t.start, t.startMono)).putOpt("o0", t.odoStart).putOpt("s0", t.socStart).put("km", t.km)
+            o.put("trip", JSONObject().put("s", startOf(t)).putOpt("o0", t.odoStart).putOpt("s0", t.socStart).put("km", t.km)
                 .putOpt("o1", t.odoEnd).putOpt("s1", t.socEnd).put("ts", t.tempSum).put("tn", t.tempN)
                 .putOpt("ps", t.parkedSince).put("po", t.parkedOut).put("pi", t.parkedIn).put("lm", t.lastMoving).put("out", t.energy.outKwh).put("in", t.energy.inKwh))
         }
         charge?.let { c ->
-            o.put("charge", JSONObject().put("s", startOf(c.start, c.startMono)).putOpt("s0", c.socStart).putOpt("s1", c.socEnd).put("pk", c.peak)
+            o.put("charge", JSONObject().put("s", wallAt(c.startMono, c.start)).putOpt("s0", c.socStart).putOpt("s1", c.socEnd).put("pk", c.peak)
                 .put("lc", c.lastCharging).put("in", c.energy.inKwh).put("out", c.energy.outKwh)
                 .put("c", TripStore.curveJson(c.curve.result())).put("b", c.curve.bucket))
         }
@@ -604,7 +608,6 @@ object TripLog {
             val prefs = Prefs(app)
             fun capacity() = try { Battery.of(prefs.obdBattery).usableKwh } catch (e: Exception) { Battery.BIG.usableKwh }
             _trips.value = data.trips; _charges.value = data.charges
-            loaded = true
             var dirty = false
             val det = TripDetector(capacity()).apply {
                 pricePerKwh = _price.value
@@ -613,6 +616,7 @@ object TripLog {
                 // a record already in the history (written just before a crash) isn't reopened
                 restoreOpen(TripStore.withoutFinished(savedOpen, data), System.currentTimeMillis())
             }
+            loaded = true      // only now: the last drive, cut off when the car went to sleep, is back too (TripRoutes deletes routes without a trip)
             var lastCheckpoint = SystemClock.elapsedRealtime()
             var hadOpen = det.live() != null
             var legacyOpen = data.open != null   // an older history file kept the open state inside: rewrite it once

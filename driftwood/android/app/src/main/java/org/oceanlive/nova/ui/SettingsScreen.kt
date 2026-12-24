@@ -399,12 +399,16 @@ fun SettingsScreen() {
         }
         if (!hardware) {
             var coast by remember { mutableStateOf(org.oceanlive.nova.icc.CoastPlayInstall.enabled(context)) }
+            val hadBeta = remember { org.oceanlive.nova.icc.CoastPlayInstall.hadBeta(context) }
             val coastInstalled = remember { org.oceanlive.nova.icc.CoastPlaySwap.installed(context.packageManager) != null }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) {
                     Text("Install CoastPlay", fontSize = 20.sp)
-                    Text("CarPlay and Android Auto, as a separate app next to Driftwood. CoastPlay gets its own updates, on the " +
-                        "track chosen in CoastPlay; Driftwood asks it to check when Driftwood checks.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                    Text("CarPlay and Android Auto, as a separate app next to Driftwood. It comes from fiskercharm.com, CoastPlay's " +
+                        "own site, and installs in Park. CoastPlay gets its own updates, on the track chosen in CoastPlay; Driftwood " +
+                        "asks it to check when Driftwood checks.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                    // the "CoastPlay beta" switch was here: whoever had it on finds where that choice is now
+                    if (hadBeta) Text("You had CoastPlay beta on: choose the beta track in CoastPlay now.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
                 NovaSwitch(checked = coast, onCheckedChange = { coast = it; org.oceanlive.nova.icc.CoastPlayInstall.setEnabled(context, it) })
             }
@@ -415,6 +419,17 @@ fun SettingsScreen() {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Beta updates (earlier, less tested)", fontSize = 20.sp, modifier = Modifier.weight(1f))
             NovaSwitch(checked = beta, onCheckedChange = { beta = it; prefs.channel = if (it) "beta" else "stable" })
+        }
+        // A tester's car: Ocean Live puts its Library ID on the list, and it gets the test builds while Beta updates are on
+        // (update/Updater.kt libraryHeaders). The owner's own build has its own channel.
+        if (beta && !hardware && !org.oceanlive.nova.BuildConfig.NOVA_ICC_TEST) {
+            val libId = remember { org.oceanlive.nova.icc.AppLibrary.id(context) }
+            var fullId by remember { mutableStateOf(false) }
+            Fact("Library ID", if (fullId) libId else org.oceanlive.nova.icc.AppLibrary.short(libId))
+            Text(if (fullId) "It works like a password. Send it to Ocean Live only, and keep it out of public screenshots."
+                else "Testing new things for Ocean Live? Send them this ID and this car gets the test builds.",
+                color = if (fullId) NovaColors.Warn else NovaColors.Muted, fontSize = NovaType.Secondary)
+            OutlinedButton(onClick = { fullId = !fullId }, modifier = Modifier.padding(top = 6.dp)) { Text(if (fullId) "Hide the ID" else "Show full ID") }
         }
         // Installs show as the same jobs (with real bars) as the floating card (which Settings doesn't draw). The status
         // line stays for everything else ("Up to date", CoastPlay's answer, a Store install's jobs aside); it's

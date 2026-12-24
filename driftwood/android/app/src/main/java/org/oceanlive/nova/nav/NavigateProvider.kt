@@ -9,6 +9,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import org.oceanlive.nova.Demo
+import org.oceanlive.nova.Hub
+import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.icc.UpdateBridge
 
 /**
@@ -18,7 +21,7 @@ import org.oceanlive.nova.icc.UpdateBridge
  *
  *   contentResolver.call(Uri.parse("content://org.oceanlive.nova.navigate"), "navigate", null, extras)
  *     extras: name (String), address (String), lat and lon (Double, degrees, both or neither)
- *     -> status: ok | failed, reason
+ *     -> status: ok | failed, reason. failed: nothing was done, CoastPlay's window stays ([refusal]).
  *
  * A provider's call() because Android names its caller (Binder.getCallingUid), which it doesn't for an activity or a
  * broadcast: only CoastPlay signed with its maintainer's certificate gets in, anything else gets a SecurityException. What
@@ -34,12 +37,14 @@ class NavigateProvider : ContentProvider() {
         if (method != METHOD) throw IllegalArgumentException("unknown method")
         val to = Destination.of(extras?.getString("name"), extras?.getString("address"),
             extras?.get("lat") as? Double, extras?.get("lon") as? Double) ?: return answer("failed", "no destination")
+        refusal(NavHandoff.inDock(ctx, Demo.hardwarePresent(ctx)), NavApi.signedIn(ctx), Driving.knownDriving(Hub.state.value.vehicle))
+            ?.let { return answer("failed", it) }
         // planning and Driftwood's coming to the front belong on the main thread; the caller doesn't wait for them
         val app = ctx.applicationContext ?: ctx
         Handler(Looper.getMainLooper()).post {
             runCatching {
                 if (!NavHandoff.offer(app, to.label, to.lat, to.lon, to.query, externalUri = null, externalApp = null, autoStart = false))
-                    NavHandoff.show(app)          // no navigation here (not signed in): the tab says so
+                    NavHandoff.show(app)          // not signed in, and not driving: the tab says so
             }.onFailure { Log.w(TAG, "navigate failed: ${it.javaClass.simpleName}") }
         }
         return answer("ok")
@@ -57,6 +62,16 @@ class NavigateProvider : ContentProvider() {
     companion object {
         private const val TAG = "NovaNavigate"
         const val METHOD = "navigate"
+
+        /**
+         * Pure: why a destination isn't taken now, or null. Without Navigate in the dock ([inDock]) there is nowhere to show
+         * it. Signed out, the tab says so, but not in place of CoastPlay's directions while driving.
+         */
+        internal fun refusal(inDock: Boolean, signedIn: Boolean, driving: Boolean): String? = when {
+            !inDock -> "Navigate isn't in Driftwood's dock"
+            !signedIn && driving -> "Sign in to Ocean Live in Driftwood"
+            else -> null
+        }
     }
 }
 

@@ -3,6 +3,7 @@ package org.oceanlive.nova.icc
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.database.Cursor
 import android.database.MatrixCursor
@@ -11,11 +12,15 @@ import android.os.Binder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -27,39 +32,55 @@ import kotlinx.coroutines.launch
  *   content://org.oceanlive.nova.settings/claimed   ->  rows (kind TEXT, id TEXT, action TEXT, long TEXT): the buttons
  *   and key codes Driftwood acts on now ([claimed]).
  *
- * Both URIs are notified (ContentResolver.notifyChange) whenever one of these settings changes, here or in Driftwood's
- * own Settings, when Fisker's launcher is found shown or hidden, and when Driftwood starts or stops getting the presses
- * ([Reach]).
+ * CoastPlay is told (read both again) whenever one of these settings changes, here or in Driftwood's own Settings, when
+ * Fisker's launcher is found shown or hidden, and when Driftwood starts or stops getting the presses ([Reach]). In two
+ * ways for now ([tell]): the broadcast [ACTION_CHANGED] (no data) to the packages that may read, by name, their
+ * certificate checked each time ([readersOf]); and ContentResolver.notifyChange on both URIs, for the CoastPlay versions
+ * that watch those. Any app may watch an exported provider's URI, and so learns when Driftwood gets or loses the screen
+ * (a signature readPermission would keep CoastPlay out too: it has another signer), so notifyChange goes once CoastPlay
+ * listens for the broadcast.
  *
  * Who may: reading the same as CarDataProvider (CoastPlay signed with its maintainer's certificate), writing through
  * [mayWrite], today the same set. Anything else gets a SecurityException. An unknown key, a read-only key or a value
  * that isn't allowed fails the whole update with an IllegalArgumentException, and nothing is written.
  * A write goes through CarButtonsRunner, as Settings' own does, so the poller and the key handling use it at once. Only
  * what differs from the setting in force is written ([changes]): the same value again changes nothing, and above all
- * doesn't turn a default into the owner's choice. A real change of "carButtonsOn" does count as the owner's choice, as the
- * switch in Settings does; CoastPlay sends it only when its user taps the switch there.
+ * doesn't turn a default into the owner's choice. Nor does a real change of "carButtonsOn", unlike the switch in Settings:
+ * off is saved, on goes back to the default (CarButtons.savedFromCoastPlay). The owner's choice makes Driftwood act on the
+ * buttons next to Fisker's launcher, and only Settings here says so.
  */
 class SettingsProvider : ContentProvider() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** A setting changed (a save of several calls [listener] for each, on the main thread). */
+    private val edited = Channel<Unit>(Channel.CONFLATED)
+
     /** Held here: SharedPreferences keeps its listeners only weakly. */
-    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == null || watched(key)) changed() }
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == null || watched(key)) edited.trySend(Unit) }
 
     override fun onCreate(): Boolean {
         val ctx = context ?: return true
         prefs(ctx).registerOnSharedPreferenceChangeListener(listener)
         // fiskerLauncherHidden and /claimed follow Fisker's launcher, the poller and the key focus. The short wait: one
-        // notification for a focus that only moves between Driftwood's own windows, or a bridge that misses one answer.
+        // notice for a save of several settings, a focus that only moves between Driftwood's own windows, or a bridge that
+        // misses one answer.
         scope.launch {
-            combine(ClimateOverlay.launcher, CarButtonsRunner.status, KeyFocus.held) { l, s, k -> Triple(l, s == CarButtonsRunner.LISTENING, k) }
-                .distinctUntilChanged().drop(1).collectLatest { delay(NOTIFY_AFTER_MS); changed() }
+            val reached = combine(ClimateOverlay.launcher, CarButtonsRunner.status, KeyFocus.held) { l, s, k -> Triple(l, s == CarButtonsRunner.LISTENING, k) }
+                .distinctUntilChanged().drop(1).map { }
+            merge(edited.receiveAsFlow(), reached).collectLatest { delay(NOTIFY_AFTER_MS); tell(ctx) }
         }
         return true
     }
 
-    private fun changed() {
-        val r = context?.contentResolver ?: return
-        runCatching { r.notifyChange(SETTINGS_URI, null); r.notifyChange(CLAIMED_URI, null) }
+    /** Tells CoastPlay to read again. Off the main thread: it reads the packages' certificates. */
+    private fun tell(c: Context) {
+        // the CoastPlay versions out now watch the URIs (see the class comment for when this goes)
+        runCatching { c.contentResolver.notifyChange(SETTINGS_URI, null); c.contentResolver.notifyChange(CLAIMED_URI, null) }
+        // only to a receiver it registered: CoastPlay is never started for this
+        for (p in readersOf { CarDataProvider.certsOf(c.packageManager, it) }) runCatching {
+            c.sendBroadcast(Intent(ACTION_CHANGED).setPackage(p)
+                .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY or Intent.FLAG_RECEIVER_FOREGROUND))
+        }
     }
 
     private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
@@ -95,7 +116,7 @@ class SettingsProvider : ContentProvider() {
             CarButtonsRunner.changing {
                 val now = current(ctx)
                 val new = changes(now, edit(now, asked))            // throws before anything is written
-                new.on?.let { CarButtonsRunner.setEnabled(ctx, it) }
+                new.on?.let { CarButtonsRunner.setEnabledByCoastPlay(ctx, it) }
                 new.buttons?.let { CarButtonsRunner.save(ctx, it, was = now.buttons) }
                 new.keys?.let { CarButtonsRunner.saveKeys(ctx, it) }
             }
@@ -132,13 +153,16 @@ class SettingsProvider : ContentProvider() {
         val SETTINGS_URI: Uri get() = Uri.parse("content://$AUTHORITY/$PATH_SETTINGS")
         val CLAIMED_URI: Uri get() = Uri.parse("content://$AUTHORITY/$PATH_CLAIMED")
 
+        /** Broadcast to CoastPlay only ([readersOf]), without data: something at either path changed. */
+        const val ACTION_CHANGED = "org.oceanlive.nova.settings.CHANGED"
+
         /** Raised when a key, a value or a column changes meaning (a reader checks it before relying on the rest). */
         const val SCHEMA_VERSION = 1
         const val SCHEMA_KEY = "schema"
         /** Read only: Fisker's launcher hidden ("true"), shown ("false"), or not known / not on this car (null). */
         const val FISKER_HIDDEN_KEY = "fiskerLauncherHidden"
 
-        /** Changes of what reaches Driftwood within this long are one notification. */
+        /** Changes within this long are one notice. */
         const val NOTIFY_AFTER_MS = 300L
 
         const val TYPE_INT = "int"
@@ -160,6 +184,10 @@ class SettingsProvider : ContentProvider() {
          */
         fun writeAllowedOf(packages: List<String>, certsOf: (String) -> List<String>): Boolean =
             CarDataProvider.allowedOf(packages, certsOf)
+
+        /** Pure: the packages sent [ACTION_CHANGED]: the ones that may read (CarDataProvider.allowedOf), no other app. */
+        fun readersOf(certsOf: (String) -> List<String>): List<String> =
+            CoastPlaySwap.PACKAGES.filter { CarDataProvider.allowedOf(listOf(it), certsOf) }
 
         private fun watched(key: String) =
             key == CarButtons.ENABLED_KEY || key.startsWith(CarButtons.PREFIX) || key.startsWith(CarKeys.PREFIX)

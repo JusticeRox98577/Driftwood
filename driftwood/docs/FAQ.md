@@ -65,6 +65,7 @@ These depend on other organisations, so an Ocean Live outage doesn't affect them
 | Internet radio | radio-browser.info and the stations | No radio. |
 | Offline speech model download (one time) | alphacephei.com | Can't download it until the site is back. Once it is installed you no longer need the site. |
 | App Store downloads | F-Droid | Can't install new store apps. |
+| CoastPlay (optional) | fiskercharm.com, its developer's site | Can't install or update CoastPlay until the site is back. The installed one keeps working. |
 | Live telemetry to ABRP (optional, off by default) | Iternio / ABRP (needs your ABRP token and an Iternio API key) | No telemetry sent. |
 | Streaming video (Watch screen) | Netflix, Prime Video, etc. | Those apps or sites don't work. |
 
@@ -134,7 +135,7 @@ Things to know:
 | **Voice copilot question with spoken reply** | About 0.2-0.6 MB per question (longer questions and answers use more) | Your question audio goes up, the spoken answer comes back. Commands the car understands itself send no audio. With the natural voice on (it's on by default), their spoken reply is downloaded once (a few KB) and then reused. |
 | Frequent copilot use (about 20 questions an hour) | About 4-12 MB per hour | |
 | **Driftwood update** | About 40-50 MB per update | Always the full app, never a small patch. |
-| CoastPlay update (if you use it) | About 25-30 MB per update | Checked automatically when CoastPlay is installed; you can turn this off. |
+| CoastPlay update (if you use it) | About 25-30 MB per update | CoastPlay downloads its own updates, on the track chosen in CoastPlay (an older one gets them from Driftwood). |
 | Offline speech model (one time) | About 40 MB | Only if you ask for it. |
 
 **About map tiles:** Ocean Live's map tiles are kept on the car for about a day (other map providers set their own times), so a daily commute costs about the same each day.

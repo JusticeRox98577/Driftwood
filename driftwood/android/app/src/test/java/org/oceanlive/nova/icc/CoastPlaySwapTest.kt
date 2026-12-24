@@ -123,11 +123,19 @@ class CoastPlaySwapTest {
     }
 
     @Test fun coastPlayWindowStepsAsideInReverseAndComesBackWhileDriving() {
-        assertTrue(CoastPlaySwap.coastAsideInReverse(reverse = true, coastChosen = true, showing = true, pending = false))
-        assertTrue(CoastPlaySwap.coastAsideInReverse(reverse = true, coastChosen = true, showing = false, pending = true))
-        assertFalse(CoastPlaySwap.coastAsideInReverse(reverse = true, coastChosen = true, showing = false, pending = false))
-        assertFalse(CoastPlaySwap.coastAsideInReverse(reverse = false, coastChosen = true, showing = true, pending = false))
-        assertFalse(CoastPlaySwap.coastAsideInReverse(reverse = true, coastChosen = false, showing = true, pending = true))
+        for (hidden in listOf(true, false)) {      // (HIDE went already, the heartbeat came first: the window goes all the same)
+            assertTrue(CoastPlaySwap.coastAsideInReverse(reverse = true, coastChosen = true, showing = true, pending = false, hidden = hidden))
+            assertTrue(CoastPlaySwap.coastAsideInReverse(reverse = true, coastChosen = true, showing = false, pending = true, hidden = hidden))
+            assertFalse(CoastPlaySwap.coastAsideInReverse(reverse = false, coastChosen = true, showing = true, pending = false, hidden = hidden))
+            assertFalse(CoastPlaySwap.coastAsideInReverse(reverse = true, coastChosen = false, showing = true, pending = true, hidden = hidden))
+        }
+        // none that Nova knows of (it crashed and came back in Reverse, the old window may be up): once per Reverse
+        assertTrue(CoastPlaySwap.coastAsideInReverse(reverse = true, coastChosen = true, showing = false, pending = false, hidden = false))
+        assertFalse(CoastPlaySwap.coastAsideInReverse(reverse = true, coastChosen = true, showing = false, pending = false, hidden = true))
+        // that HIDE alone brings CoastPlay back after a crash, but not over another app that is in front
+        assertTrue(CoastPlaySwap.coastReturns(wanted = false, otherInFront = false))
+        assertFalse(CoastPlaySwap.coastReturns(wanted = false, otherInFront = true))
+        for (other in listOf(true, false)) assertTrue(CoastPlaySwap.coastReturns(wanted = true, otherInFront = other))
         assertTrue(CoastPlaySwap.coastBackAfterReverse(reverse = false, afterReverse = true, parked = false, fiskerChosen = false))
         assertFalse(CoastPlaySwap.coastBackAfterReverse(reverse = true, afterReverse = true, parked = false, fiskerChosen = false))
         assertFalse(CoastPlaySwap.coastBackAfterReverse(reverse = false, afterReverse = false, parked = false, fiskerChosen = false))
@@ -181,8 +189,9 @@ class CoastPlaySwapTest {
         assertEquals(CoastPlaySwap.Declined.ASK_AGAIN, CoastPlaySwap.declinedStep(false, false, CoastPlaySwap.DECLINED_RETRY_MS - 1))
         // too long: the choice ends, as before
         assertEquals(CoastPlaySwap.Declined.GIVE_UP, CoastPlaySwap.declinedStep(false, false, CoastPlaySwap.DECLINED_RETRY_MS))
-        // Reverse: the camera shows, the choice ends as before; Park: the Park path decides
-        assertEquals(CoastPlaySwap.Declined.GIVE_UP, CoastPlaySwap.declinedStep(parked = false, reverse = true, declinedForMs = 0))
+        // Reverse: the camera shows, the choice waits for the end of it, however long it was asked; Park: CoastPlay as an app
+        assertEquals(CoastPlaySwap.Declined.AFTER_REVERSE, CoastPlaySwap.declinedStep(parked = false, reverse = true, declinedForMs = 0))
+        assertEquals(CoastPlaySwap.Declined.AFTER_REVERSE, CoastPlaySwap.declinedStep(false, true, CoastPlaySwap.DECLINED_RETRY_MS))
         assertEquals(CoastPlaySwap.Declined.PARK, CoastPlaySwap.declinedStep(parked = true, reverse = false, declinedForMs = 0))
         assertEquals(CoastPlaySwap.Declined.PARK, CoastPlaySwap.declinedStep(true, false, CoastPlaySwap.DECLINED_RETRY_MS))
         // asked again at the heartbeat's pace, well within the time kept
@@ -207,5 +216,595 @@ class CoastPlaySwapTest {
         assertEquals(0L, w.declinedForMs(60_000))
         w.settled()
         assertFalse(w.declined)
+    }
+
+    @Test fun parkWhileAskingOpensCoastPlayAsAnApp() {
+        val w = CoastPlaySwap.DriveWindow()
+        assertFalse("an app already, or never asked: nothing to open", w.wanted)
+        w.answered(ok = false, now = 0)
+        assertTrue(w.wanted)
+        assertEquals(CoastPlaySwap.Declined.PARK, CoastPlaySwap.declinedStep(parked = true, reverse = false, declinedForMs = w.declinedForMs(3_000)))
+        w.answered(ok = true, now = 3_000)
+        assertTrue(w.wanted)
+        // opened as an app: nothing left to open, and no retry due that would end the choice under it
+        w.showing = false; w.settled()
+        assertFalse(w.wanted); assertFalse(w.declined)
+    }
+
+    /** In Park with an unread gear CoastPlay's own app is in front: nothing to ask for, and the choice doesn't end under it. */
+    @Test fun coastPlaysOwnAppInFrontEndsTheAsking() {
+        assertEquals(CoastPlaySwap.Declined.IS_APP, CoastPlaySwap.declinedStep(parked = false, reverse = false, declinedForMs = 0, asApp = true))
+        assertEquals(CoastPlaySwap.Declined.IS_APP, CoastPlaySwap.declinedStep(false, false, CoastPlaySwap.DECLINED_RETRY_MS, asApp = true))
+        assertEquals("the camera first", CoastPlaySwap.Declined.AFTER_REVERSE, CoastPlaySwap.declinedStep(false, true, 0, asApp = true))
+    }
+
+    @Test fun novaCoversTheLockButNotFiskersScreenWhileAsking() {
+        fun cover(fromFisker: Boolean, fiskerInFront: Boolean, lockUp: Boolean, windowsOnly: Boolean = true) =
+            CoastPlaySwap.coverWhileAsking(windowsOnly, fromFisker, fiskerInFront, lockUp)
+        assertTrue(cover(fromFisker = false, fiskerInFront = false, lockUp = true))
+        assertTrue(cover(fromFisker = false, fiskerInFront = true, lockUp = false))
+        assertFalse("Fisker's screen stays", cover(fromFisker = true, fiskerInFront = true, lockUp = false))
+        assertTrue("declined later on, the lock in front", cover(fromFisker = true, fiskerInFront = true, lockUp = true))
+        assertTrue("another app came up before the answer", cover(fromFisker = true, fiskerInFront = false, lockUp = false))
+        // in Park with an unread gear apps can show: Nova's window would lie over CoastPlay's own app
+        assertFalse(CoastPlaySwap.onlyWindowsShow(Gear.UNKNOWN, 0, lockUp = false))
+        for (a in listOf(true, false)) for (b in listOf(true, false)) for (c in listOf(true, false)) assertFalse(cover(a, b, c, windowsOnly = false))
+    }
+
+    /** CoastPlay's app in front with the lock gone is on screen, whatever the gear reads (P comes late): no window of Nova's over it. */
+    @Test fun nothingCoversCoastPlaysOwnApp() {
+        for (c in CoastPlaySwap.PACKAGES) { assertTrue(CoastPlaySwap.openAsApp(c, lockUp = false)); assertFalse("the lock is over it", CoastPlaySwap.openAsApp(c, lockUp = true)) }
+        for (o in listOf(null, NOVA, FISKER, "org.videolan.vlc")) assertFalse(CoastPlaySwap.openAsApp(o, lockUp = false))
+        for (a in listOf(true, false)) for (b in listOf(true, false))
+            assertFalse(CoastPlaySwap.coverWhileAsking(windowsOnly = true, fromFisker = a, fiskerInFront = b, lockUp = false, asApp = true))
+        // the service: the decline, the cover and a CoastPlay that doesn't answer all ask that, and none of them the gear
+        assertTrue("CoastPlaySwap.openAsApp(lastPkg, lockUp)" in service.substringAfter("private fun coastIsApp()").substringBefore("\n"))
+        assertTrue("asApp = coastIsApp())" in body("private fun declinedNext("))
+        assertTrue("lockUp, coastIsApp())) showOverlay()" in body("private fun coverAsking("))
+        assertTrue("onlyWindowsShow() && !coastIsApp()" in body("private fun coastFailed("))
+        // a CoastPlay already in front changes no window: the service takes Nova's away itself once CoastPlay is started
+        assertTrue("runCatching { startMain(it) }.onSuccess { DriveOverlay.hide(this) }" in body("private fun coastAsApp("))
+    }
+
+    /** Android's Settings, allowed while driving, has screens not named "...Activity"; its pairing question is no screen. */
+    @Test fun settingsIsAnotherAppButItsQuestionsArent() {
+        val s = "com.android.settings"
+        for (c in listOf("$s.Settings", "$s.SubSettings", "$s.Settings\$BluetoothSettingsActivity")) {
+            assertTrue(c, CoastPlaySwap.settingsScreen(s, c)); assertFalse(c, CoastPlaySwap.settingsDialog(s, c))
+        }
+        for (c in listOf("$s.bluetooth.BluetoothPairingDialog", "android.app.Dialog", "android.app.AlertDialog")) {
+            assertFalse(c, CoastPlaySwap.settingsScreen(s, c)); assertTrue(c, CoastPlaySwap.settingsDialog(s, c))
+        }
+        for (c in listOf(null, "android.widget.Toast\$TN", "android.widget.FrameLayout")) {
+            assertFalse(CoastPlaySwap.settingsScreen(s, c)); assertFalse(CoastPlaySwap.settingsDialog(s, c))
+        }
+        assertFalse(CoastPlaySwap.settingsScreen("com.other", "$s.Settings")); assertFalse(CoastPlaySwap.settingsDialog("com.other", "android.app.Dialog"))
+        val event = body("override fun onAccessibilityEvent(")
+        assertTrue("Nova's window goes for both", "coastAsked() && (settings || settingsAsks)" in event)
+        assertTrue("if (floating()) alwaysFront == false else askedUnderSettings || DriveOverlay.endsOverlay(" in event)
+        assertTrue("only a screen ends the choice", "if (askedUnderSettings && settings) leaveCoastPlay()" in event)
+        assertTrue("CoastPlay's own window stays over it", "coastChosen && !coastShowing && " in service.substringAfter("private fun coastAsked()").substringBefore("\n"))
+    }
+
+    /** The Settings page the notice names has that button (an old CoastPlay may have none of its own). */
+    @Test fun theUpdateNoticeNamesAButtonThatIsThere() {
+        assertTrue("(Settings, Update CoastPlay now)" in CoastPlaySwap.UPDATE_NOTICE)
+        assertTrue("\"Update CoastPlay now\"" in java.io.File("src/main/java/org/oceanlive/nova/ui/SettingsScreen.kt").readText())
+    }
+
+    @Test fun aGearStillReadingParkJustAfterTheLockIsNotPark() {
+        val settle = CoastPlaySwap.LOCK_SETTLE_MS
+        // the car leaves Park: the lock is up, the gear still reads P, CoastPlay has no phone session yet and declines
+        fun step(gearP: Boolean, lockUp: Boolean, now: Long) =
+            CoastPlaySwap.declinedStep(CoastPlaySwap.parkHeld(gearP, showing = false, lockUp = lockUp, sinceLockMs = now), reverse = false, declinedForMs = now)
+        assertEquals("the choice is kept", CoastPlaySwap.Declined.ASK_AGAIN, step(true, true, 0))
+        assertEquals(CoastPlaySwap.Declined.ASK_AGAIN, step(true, true, settle - 1))
+        assertEquals("D by the next SHOW", CoastPlaySwap.Declined.ASK_AGAIN, step(false, true, CoastPlaySwap.HEARTBEAT_MS))
+        // P that holds, a lock from earlier in the drive, or no lock at all: Park
+        assertEquals(CoastPlaySwap.Declined.PARK, step(true, true, settle))
+        assertEquals(CoastPlaySwap.Declined.PARK, step(true, true, 100_000))
+        assertEquals(CoastPlaySwap.Declined.PARK, step(true, false, 0))
+        assertTrue("settled before the next SHOW goes", settle < CoastPlaySwap.HEARTBEAT_MS)
+        // CoastPlay's window is up: gone at once on any P, as before (backing out must never leave it over the camera)
+        assertTrue(CoastPlaySwap.parkHeld(parked = true, showing = true, lockUp = true, sinceLockMs = 0))
+        assertFalse(CoastPlaySwap.parkHeld(parked = false, showing = true, lockUp = true, sinceLockMs = 0))
+    }
+
+    @Test fun anotherAppEndsTheChoiceInParkOrWhileOnlyAskedFor() {
+        val nova = "org.oceanlive.nova"; val fisker = "com.tomtom.ivi.fisker.product.fiskerapp"
+        fun ends(pkg: String?, parked: Boolean, asking: Boolean) = CoastPlaySwap.otherAppEnds(pkg, nova, fisker, parked, asking)
+        for (app in listOf("cn.manstep.phonemirrorBox", "org.videolan.vlc")) {
+            assertTrue(ends(app, parked = true, asking = false))
+            assertTrue(ends(app, parked = false, asking = true))
+            assertFalse("CoastPlay's window is up over it", ends(app, parked = false, asking = false))
+        }
+        for (own in listOf(nova, fisker, "com.coastplay", "com.coastplay.hudtest", null)) for (p in listOf(true, false))
+            assertFalse(ends(own, p, asking = true))
+    }
+
+    /** Nova's screen coming up by itself as the car's lock goes doesn't end a choice still asked for, or waiting out Reverse. */
+    @Test fun novaComingUpByItselfKeepsTheChoice() {
+        assertTrue(CoastPlaySwap.choiceStays(wanted = true, pending = false, afterReverse = false, parked = true))
+        assertTrue(CoastPlaySwap.choiceStays(wanted = false, pending = true, afterReverse = false, parked = true))
+        assertTrue(CoastPlaySwap.choiceStays(wanted = false, pending = false, afterReverse = true, parked = true))
+        assertTrue(CoastPlaySwap.choiceStays(wanted = false, pending = false, afterReverse = false, parked = false))
+        assertFalse("CoastPlay closed in Park: the owner is on Nova now",
+            CoastPlaySwap.choiceStays(wanted = false, pending = false, afterReverse = false, parked = true))
+    }
+
+    private val service = java.io.File("src/main/java/org/oceanlive/nova/icc/BackButtonService.kt").readText()
+    private fun body(start: String) = service.substringAfter(start, "").substringBefore("\n    }\n").also { assertTrue(start, it.isNotEmpty()) }
+
+    /** The service side: every way it sees Park while asking opens CoastPlay, once, and never on a P the lock came up with. */
+    @Test fun theServiceOpensCoastPlayInParkWhateverItCameFrom() {
+        val next = body("private fun declinedNext(")
+        assertTrue("CoastPlaySwap.declinedStep(coastParked(), reversing()," in next)
+        assertTrue("Declined.PARK -> coastAsApp()" in next)
+        for (f in listOf("private fun coastDeclined(", "private val askAgain: Runnable")) assertTrue(f, "declinedNext()" in body(f))
+        for (f in listOf("private val watchParkCoast: Runnable", "private val watchPark: Runnable")) {
+            assertTrue(f, "if (!coastParked())" in body(f))
+            assertTrue(f, "coastAsApp()" in body(f))
+        }
+        assertTrue("parked out of Reverse", "coastAsApp()" in
+            body("private val alwaysWatch: Runnable").substringAfter("CoastPlaySwap.coastAppAfterReverse(").substringBefore("}"))
+        val app = body("private fun coastAsApp(")
+        assertTrue("startMain(it)" in app)
+        assertTrue("driveWindow.settled()" in app)
+        assertTrue("the watch after Reverse doesn't open it a second time", "coastAfterReverse = false" in app)
+        for (r in listOf("watchPark", "watchParkCoast", "askAgain", "heartbeat")) assertTrue(r, "main.removeCallbacks($r)" in app)
+        assertTrue("Fisker's screen is not what is under the lock on the next drive", "coastFromFisker = false" in app)
+    }
+
+    /** The service side of Reverse: HIDE whoever finds out first, and no app opened. */
+    @Test fun theServiceKeepsTheCameraFree() {
+        val aside = body("private fun coastAside("); val watch = body("private val alwaysWatch: Runnable")
+        for (x in listOf("sendHide()", "coastShowing = false", "showPending = 0", "coastAfterReverse = true")) assertTrue(x, x in aside)
+        val ask = body("private fun coastWindow(")
+        assertTrue("coastAside()" in ask.substringAfter("if (reversing()) {").substringBefore("return"))
+        assertTrue("an answer that comes in Reverse", "if (reversing()) { coastAside(); return }" in ask.substringAfter("driveWindow.answered("))
+        assertTrue("Declined.AFTER_REVERSE -> coastAside()" in body("private fun declinedNext("))
+        assertTrue("coastAside()" in watch.substringAfter("CoastPlaySwap.coastAsideInReverse(").substringBefore("if (reverse && DriveOverlay.showing"))
+        val failed = body("private fun coastFailed(")
+        assertTrue(failed.indexOf("!reversing()") in 0 until failed.indexOf("openFisker()"))
+        // with Demo on the gear is the sample car's P: Reverse is asked as well, so no app opens over the camera
+        assertTrue("return reversing() || CoastPlaySwap.onlyWindowsShow(" in body("private fun onlyWindowsShow("))
+    }
+
+    /**
+     * In Reverse CoastPlay's window steps aside and comes back after it, but not once the driver went back to Nova meanwhile
+     * (the swap button, CoastPlay's "back to Nova", a destination CoastPlay handed over): Nova comes up after Reverse then.
+     */
+    @Test fun coastPlayLeftInReverseStaysAway() {
+        assertTrue(CoastPlaySwap.coastBackAfterReverse(false, afterReverse = true, parked = false, fiskerChosen = false))
+        assertFalse(CoastPlaySwap.coastBackAfterReverse(false, afterReverse = false, parked = false, fiskerChosen = false))
+        val leave = body("private fun leaveCoastPlay(")
+        assertTrue("also with CoastPlay not chosen yet (the lock came up over it in Reverse)",
+            leave.indexOf("coastAfterReverse = false") in 0 until leave.indexOf("return"))
+        assertTrue(body("private fun novaFromCoast(").let { it.indexOf("leaveCoastPlay()") in 0 until it.indexOf("showOverlay()") })
+    }
+
+    /**
+     * What is asked for in Reverse waits for its end, in any gear: Nova (the swap button, "back to Nova", a destination) and
+     * Fisker's screen. The last wish counts, and so does an app the owner opens meanwhile.
+     */
+    @Test fun whatIsAskedForInReverseIsDoneAfterIt() {
+        assertTrue("askedInReverse = if (reversing()) CoastPlaySwap.Front.NOVA else null" in body("private fun novaFromCoast("))
+        assertTrue("if (s.reversing()) s.askedInReverse = CoastPlaySwap.Front.NOVA" in service.substringAfter("fun backToNova()").substringBefore("/**"))
+        val fisker = body("private fun openFisker(askedBy: String? = null) {")
+        val wait = fisker.indexOf("if (reversing() && (askedBy != null || coastPackage() != null)) {")
+        assertTrue("HIDE goes at once", fisker.indexOf("sendHide(askedBy)") in 0 until wait)
+        assertTrue("the start waits", wait < fisker.indexOf("startMain(i)") && "return" in fisker.substring(wait, fisker.indexOf("startMain(i)")))
+        assertTrue("askedInReverse = CoastPlaySwap.Front.FISKER; askedInReverseBy = askedBy" in fisker)
+        val done = body("private fun doneAfterReverse(")
+        assertTrue("once", done.indexOf("askedInReverse = null") in 0 until done.indexOf("openFisker(by)"))
+        assertTrue("DriveOverlay.enabled(this), org.oceanlive.nova.SafeStart.paused)) novaFromCoast()" in done)
+        val watch = body("private val alwaysWatch: Runnable")
+        assertTrue("before CoastPlay would come back", watch.indexOf("if (!reverse && !ClimateAutoOnStart.busy()) doneAfterReverse()") in
+            0 until watch.indexOf("CoastPlaySwap.coastBackAfterReverse("))
+        for (f in listOf("private fun prepareNova(", "private fun openCoastPlay(")) assertTrue(f, "askedInReverse = null" in body(f))
+        val event = body("override fun onAccessibilityEvent(")
+        assertTrue("CoastPlay's app comes up by itself as the lock goes: that ends nothing",
+            "if (CoastPlaySwap.otherApp(pkg, packageName, FISKER) || (pkg == packageName && askedInReverse == CoastPlaySwap.Front.NOVA)) askedInReverse = null" in event)
+        assertTrue("if (settings) askedInReverse = null" in event)
+        // one HIDE per Reverse is counted apart from "CoastPlay comes back", which an opened app ends
+        assertTrue("showPending != 0, hiddenThisReverse)" in watch)
+        assertTrue("if (!reverse) { reversedAway = false; coastAfterReverse = false; hiddenThisReverse = false }" in watch)
+        assertTrue("hiddenThisReverse = true" in body("private fun coastAside("))
+        assertFalse("never by a window", "hiddenThisReverse" in event)
+    }
+
+    /**
+     * Driftwood coming up by itself (a Home rotation waited for, a phone paired) waits for the end of Reverse too, and stays an
+     * automatic raise then: past its one gate it would fight a home screen that isn't Driftwood.
+     */
+    @Test fun anAutomaticRaiseWaitsForTheEndOfReverse() {
+        val open = body("private fun openNova(")
+        val check = open.indexOf("if (auto && reversing()) {")
+        assertTrue("before anything changes", check in 0 until minOf(open.indexOf("ownerTapped("), open.indexOf("prepareNova("), open.indexOf("NovaLaunch.auto(")))
+        assertTrue("what the owner asked for comes first",
+            "if (askedInReverse == null) {" in open && "askedInReverse = CoastPlaySwap.Front.NOVA; raisedInReverse = reason" in open)
+        assertTrue("return true" in open.substring(check, open.indexOf("ownerTapped(")))
+        assertTrue("a later wish is the owner's", service.substringAfter("private var askedInReverse: CoastPlaySwap.Front? = null")
+            .trimStart().startsWith("set(v) { field = v; raisedInReverse = null }"))
+        val done = body("private fun doneAfterReverse(")
+        assertTrue("read before it is cleared", done.indexOf("val byItself = raisedInReverse") in 0 until done.indexOf("askedInReverse = null"))
+        val auto = done.substringAfter("else if (byItself != null) {").substringBefore("} else if")
+        assertTrue(auto.indexOf("if (coastChosen) return") in 0 until auto.indexOf("NovaLaunch.auto("))
+        assertTrue("if (onlyWindowsShow()) NovaLaunch.auto(this, byItself) { prepareNova(byItself); showOverlay() }" in auto)
+        assertTrue("else openNova(byItself, auto = true)" in auto)
+        // everything that comes up by itself goes this way
+        for (f in listOf("private fun waitForRotation(", "fun showNova(reason: String)")) assertTrue(f, "auto = true)" in service.substringAfter(f).substringBefore("\n    }\n"))
+    }
+
+    // ---- P-D-R-D-P: BackButtonService's CoastPlay part, played with the same pure functions ----
+
+    /**
+     * One car. [coast] and [nova]: whose window is really on screen; [front]: the last app in front; [opened]: the apps
+     * started, by the gear they were started in. CoastPlay answers at once: OK with a [phone], else it declines.
+     */
+    private class Car(var phone: Boolean, val overlayOn: Boolean = true, val safeStart: Boolean = false,
+                      var fromFisker: Boolean = false, var front: String = COAST) {
+        var chosen = true; var coast = false; var nova = false
+        val opened = mutableListOf<Pair<String, Gear>>()
+        val window = CoastPlaySwap.DriveWindow()
+        var gear = Gear.P; var lockUp = false; var afterReverse = false
+        private var hidden = false; private var byItself = false
+        private var asked: Front? = null
+            set(v) { field = v; byItself = false }
+        private var fisker = false; private var dialogAt: Long? = null
+        private var t = 1_000_000L; private var lockAt = 0L; private var novaWaits = false
+        private var askAt: Long? = null; private var beatAt: Long? = null; private var lastShow = 0L
+        private var confirm = org.oceanlive.nova.car.DriveConfirm.State()
+        private val reverse get() = gear == Gear.R
+        private val parked get() = gear == Gear.P
+        private val coastParked get() = CoastPlaySwap.parkHeld(parked, window.showing, lockUp, t - lockAt)
+        private val windowsOnly get() = reverse || CoastPlaySwap.onlyWindowsShow(gear, 0, lockUp)
+
+        fun show() {
+            if (reverse) { aside(); return }
+            lastShow = t; window.answered(phone, t)
+            if (!phone) { beatAt = null; coast = false; if (next() == CoastPlaySwap.Declined.ASK_AGAIN) { cover(); askAt = t + CoastPlaySwap.HEARTBEAT_MS }; return }
+            coast = true; askAt = null
+            if (parked) asApp() else { nova = false; beatAt = t + CoastPlaySwap.HEARTBEAT_MS }
+        }
+        private fun next(): CoastPlaySwap.Declined {
+            val step = CoastPlaySwap.declinedStep(coastParked, reverse, window.declinedForMs(t), asApp = CoastPlaySwap.openAsApp(front, lockUp))
+            when (step) {
+                CoastPlaySwap.Declined.ASK_AGAIN -> {}
+                CoastPlaySwap.Declined.PARK -> asApp()
+                CoastPlaySwap.Declined.AFTER_REVERSE -> aside()
+                CoastPlaySwap.Declined.IS_APP -> { window.settled(); fromFisker = false; askAt = null }
+                CoastPlaySwap.Declined.GIVE_UP -> {
+                    leave(keepFisker = true)
+                    if (fromFisker && !parked && !reverse) open(FISKER) else if (windowsOnly && !CoastPlaySwap.openAsApp(front, lockUp)) overlay()
+                    fromFisker = false
+                }
+            }
+            return step
+        }
+        private fun cover() {
+            if (dialogAt?.let { t - it < 30_000 } == true) return
+            if (CoastPlaySwap.coverWhileAsking(lockUp || windowsOnly, fromFisker, front == FISKER, lockUp, CoastPlaySwap.openAsApp(front, lockUp))) overlay()
+        }
+        private fun overlay() { if (reverse) novaWaits = true else if (overlayOn && !safeStart) nova = true }
+        private fun aside() { coast = false; window.showing = false; askAt = null; beatAt = null; hidden = true; afterReverse = true }
+        /** An app started. Its window takes Driftwood's away, but one already in front (no lock over it) changes no window. */
+        private fun open(app: String) {
+            opened += app to gear
+            if (app == front && !lockUp) return
+            front = app; nova = false; lockUp = false
+        }
+        private fun asApp() {
+            open(COAST); nova = false; coast = false; window.showing = false; window.settled()
+            afterReverse = false; fromFisker = false; askAt = null; beatAt = null
+        }
+        private fun leave(keepFisker: Boolean = false) {
+            afterReverse = false
+            if (!chosen) return
+            chosen = false; coast = false; window.showing = false; window.settled(); askAt = null; beatAt = null
+            if (!keepFisker) fromFisker = false
+        }
+
+        /** The car's driving lock comes up. */
+        fun lock() {
+            dialogAt = null
+            if (!lockUp) { lockUp = true; lockAt = t }
+            if (CoastPlaySwap.novaOverlayOnLock(if (chosen) Front.COASTPLAY else Front.NOVA, true)) overlay()
+            else if (!window.showing) show()
+        }
+        /** [app]'s screen comes to the front, the lock gone. */
+        fun inFront(app: String) {
+            if (app == COAST && !chosen) { chosen = true; fisker = false; window.settled(); askAt = null }   // opened as an app: the choice
+            nova = false; lockUp = false; afterReverse = false; dialogAt = null; front = app
+            if (CoastPlaySwap.otherApp(app, NOVA, FISKER) || (app == NOVA && asked == Front.NOVA)) asked = null
+            if (chosen && CoastPlaySwap.otherAppEnds(app, NOVA, FISKER, parked, window.declined)) leave()
+        }
+        /** A window of Android's Settings, [cls], comes up (its screens aren't named "...Activity": the last app in front stays what it was). */
+        fun settings(cls: String) {
+            val asking = chosen && !window.showing && window.declined
+            val screen = CoastPlaySwap.settingsScreen("com.android.settings", cls); val question = CoastPlaySwap.settingsDialog("com.android.settings", cls)
+            if (question) dialogAt = t else if (screen) dialogAt = null
+            if (asking && (screen || question)) nova = false
+            if (screen) asked = null
+            if (asking && screen) leave()
+        }
+        /** CoastPlay hands over a destination: Driftwood asked to the front (backToNova). */
+        fun destination() {
+            if (reverse) asked = Front.NOVA
+            if (CoastPlaySwap.novaCanShow(windowsOnly, overlayOn, safeStart)) novaFromCoast()
+        }
+        private fun novaFromCoast() {
+            val asApp = !windowsOnly
+            leave(); fisker = false
+            asked = if (reverse) Front.NOVA else null
+            if (asApp) open(NOVA) else overlay()
+        }
+        /** Driftwood comes up by itself (a Home rotation waited for): openNova(auto), the default home being Driftwood. */
+        fun raisedByItself() {
+            if (reverse) { if (asked == null) { asked = Front.NOVA; byItself = true } } else { leave(); fisker = false; open(NOVA) }
+        }
+        /** CoastPlay asks for Fisker's screen (show_fisker). */
+        fun fiskersScreen() {
+            leave(); fisker = true; nova = false
+            asked = if (reverse) Front.FISKER else null
+            if (!reverse) open(FISKER)
+        }
+        /** The car reads [to] now; what follows in the next [forMs]. */
+        fun shift(to: Gear, forMs: Long = 2_000) { gear = to; run(forMs) }
+        fun run(ms: Long) { val end = t + ms; while (t < end) tick() }
+
+        private fun tick() {
+            t += 500
+            val startedBefore = opened.size
+            confirm = org.oceanlive.nova.car.DriveConfirm.step(confirm, gear, 0, t)
+            val auto = byItself
+            if (!reverse) when (asked.also { asked = null }) {
+                Front.FISKER -> fiskersScreen()
+                Front.NOVA -> if (auto) { if (!chosen) { if (windowsOnly) overlay() else raisedByItself() } } else if (CoastPlaySwap.novaCanShow(windowsOnly, overlayOn, safeStart)) novaFromCoast()
+                else -> {}
+            }
+            if (CoastPlaySwap.coastAsideInReverse(reverse, chosen, window.showing, false, hidden)) {
+                val wanted = window.wanted || afterReverse
+                aside()
+                if (!CoastPlaySwap.coastReturns(wanted, otherInFront = !lockUp && CoastPlaySwap.otherApp(front, NOVA, FISKER))) afterReverse = false
+            }
+            if (reverse && nova) { nova = false; novaWaits = true }
+            else if (CoastPlaySwap.coastBackAfterReverse(reverse, afterReverse, parked, fisker)) { afterReverse = false; chosen = true; show() }
+            else if (novaWaits && !reverse && !nova && !parked && !chosen && !fisker) overlay()
+            if (CoastPlaySwap.showDue(chosen, confirm.driving, reverse, false, afterReverse, window.showing, t - lastShow)) show()
+            if (CoastPlaySwap.coastAppAfterReverse(reverse, afterReverse, parked, chosen, fisker)) asApp()
+            if (!reverse) { novaWaits = false; afterReverse = false; hidden = false }
+            if (askAt?.let { t >= it } == true) { askAt = null; if (chosen && window.declined && !afterReverse && next() == CoastPlaySwap.Declined.ASK_AGAIN) show() }
+            if (beatAt?.let { t >= it } == true && window.showing && !parked) show()
+            if (chosen && coastParked && window.wanted) asApp()                  // the Park watches
+            if (reverse) {
+                assertFalse("CoastPlay over the camera", coast); assertFalse("Driftwood over the camera", nova)
+                assertEquals("nothing opens in Reverse", startedBefore, opened.size)
+            }
+        }
+    }
+
+    private fun Car.leavePark(to: Gear = Gear.D, gearLagsMs: Long = 0) { if (gearLagsMs == 0L) gear = to; lock(); run(gearLagsMs); shift(to) }
+
+    @Test fun walkWithCoastPlayUp() {
+        val c = Car(phone = true)
+        c.leavePark(); assertTrue(c.coast); assertFalse(c.nova)
+        c.shift(Gear.R, 30_000); assertTrue(c.chosen)
+        c.shift(Gear.D, 500); assertTrue("back after Reverse", c.coast)
+        c.run(60_000); assertTrue(c.coast)
+        c.shift(Gear.P); assertFalse(c.coast); assertTrue("still the choice", c.chosen)
+        assertEquals("as an app, once", listOf(COAST to Gear.P), c.opened)
+        // backing into the parking spot: out of Reverse straight into Park
+        c.leavePark(); assertTrue(c.coast)
+        c.shift(Gear.R, 10_000); c.shift(Gear.P, 10_000)
+        assertFalse(c.coast); assertTrue(c.chosen); assertEquals(2, c.opened.size)
+        // the gear lags the lock: a window that comes up on a P goes at once (the car may be backing out), and again in D
+        val l = Car(phone = true); l.leavePark(gearLagsMs = 1_000); assertFalse(l.coast)
+        l.run(6_000); assertTrue(l.coast); assertTrue(l.chosen)
+    }
+
+    @Test fun walkWithThePhoneStillConnecting() {
+        val c = Car(phone = false)
+        c.leavePark(gearLagsMs = 1_000)                     // the lock is up before the gear changes: P isn't Park
+        assertTrue(c.chosen); assertTrue("Driftwood covers the lock", c.nova); assertEquals(emptyList<Any>(), c.opened)
+        c.shift(Gear.R, 15_000); assertTrue("Reverse doesn't end the choice", c.chosen)
+        c.shift(Gear.D, 1_000); assertTrue(c.nova)
+        c.phone = true; c.run(3_500); assertTrue("asked again", c.coast); assertFalse(c.nova)
+        c.shift(Gear.P); assertTrue(c.chosen); assertEquals(listOf(COAST to Gear.P), c.opened)
+        // backing out of the parking spot while it connects: P, R, D
+        c.phone = false; c.opened.clear()
+        c.leavePark(Gear.R, gearLagsMs = 1_000); c.shift(Gear.D); assertTrue(c.chosen); assertTrue(c.nova)
+        // parked again without the phone: CoastPlay's app, and no retry left that ends the choice under it
+        c.shift(Gear.P, 200_000); assertTrue(c.chosen); assertFalse(c.nova); assertEquals(listOf(COAST to Gear.P), c.opened)
+        // the next drive has its own time to wait, and a phone that never comes ends the choice
+        c.leavePark(); c.run(100_000); assertTrue(c.chosen)
+        c.run(60_000); assertFalse(c.chosen); assertTrue(c.nova)
+    }
+
+    @Test fun walkWithCoastPlayChosenFromFiskersScreen() {
+        val c = Car(phone = false, fromFisker = true, front = FISKER)
+        c.gear = Gear.D; c.show(); c.run(10_000)
+        assertFalse("Fisker's screen, allowed while driving, stays", c.nova)
+        c.shift(Gear.R, 150_000)                            // longer than the choice is kept: nothing opens there
+        c.shift(Gear.D); assertFalse(c.chosen); assertEquals("back to Fisker's screen after it", listOf(FISKER to Gear.D), c.opened)
+        // and the next drive starts from CoastPlay's app, not from Fisker's screen: the lock is covered
+        val d = Car(phone = false, fromFisker = true, front = FISKER)
+        d.gear = Gear.D; d.show(); d.shift(Gear.P); assertEquals(listOf(COAST to Gear.P), d.opened)
+        d.leavePark(); assertTrue(d.nova)
+    }
+
+    @Test fun walkWithDriftwoodPicked() {
+        val c = Car(phone = true, front = NOVA); c.chosen = false
+        c.leavePark(); assertTrue(c.nova)
+        c.shift(Gear.R, 30_000); c.shift(Gear.D, 500); assertTrue(c.nova)
+        c.shift(Gear.P, 10_000)
+        assertFalse(c.coast); assertFalse(c.chosen); assertEquals(emptyList<Any>(), c.opened)
+    }
+
+    @Test fun walkWithAnotherAppInFront() {
+        val c = Car(phone = false)
+        c.leavePark(); assertTrue(c.nova)
+        c.inFront("cn.manstep.phonemirrorBox")              // AutoKit, allowed while driving
+        assertFalse(c.chosen); c.run(200_000); assertFalse("Driftwood doesn't come back over it", c.nova)
+        c.phone = true; c.shift(Gear.R); c.shift(Gear.D); c.shift(Gear.P)
+        assertFalse(c.coast); assertFalse(c.nova); assertEquals(emptyList<Any>(), c.opened)
+    }
+
+    @Test fun walkWithAnUnreadGear() {
+        // parked, the gear unread, no phone: the swap button, then CoastPlay's own app to connect one
+        val c = Car(phone = false, fromFisker = true, front = FISKER); c.gear = Gear.UNKNOWN
+        c.show(); c.run(6_000); assertFalse("nothing covers a parked screen", c.nova)
+        c.inFront(COAST); c.run(200_000)
+        assertFalse(c.nova); assertTrue("the choice doesn't end under the open app", c.chosen)
+        assertEquals("nor does Fisker's screen come up", emptyList<Any>(), c.opened)
+        c.leavePark(); assertTrue(c.nova)
+        c.phone = true; c.run(3_500); assertTrue(c.coast)
+        c.shift(Gear.R, 10_000); c.shift(Gear.D, 500); assertTrue(c.coast)
+        // the gear stays unread the whole way, only the lock tells
+        val u = Car(phone = false); u.gear = Gear.UNKNOWN
+        u.lock(); u.run(2_000); assertTrue(u.nova)
+        u.phone = true; u.run(3_500); assertTrue(u.coast)
+    }
+
+    @Test fun walkInASafeStart() {
+        val c = Car(phone = false, safeStart = true)
+        c.leavePark(gearLagsMs = 1_000); assertTrue(c.chosen); assertFalse("Driftwood's own window stays away", c.nova)
+        c.phone = true; c.run(3_500); assertTrue(c.coast)
+        c.destination(); c.run(2_000); assertTrue("taken away it would leave just the lock", c.coast)
+        c.shift(Gear.R); c.destination(); c.shift(Gear.D, 500); assertTrue(c.coast)
+        c.phone = false; c.run(4_000); assertTrue(c.chosen)
+        c.shift(Gear.P); assertEquals("no Driftwood window whose watch opens it", listOf(COAST to Gear.P), c.opened)
+    }
+
+    /** Driftwood crashed with CoastPlay's window up and comes back in Reverse: it knows of no window, and HIDE goes all the same. */
+    @Test fun walkAfterACrash() {
+        val c = Car(phone = true); c.gear = Gear.R; c.lockUp = true; c.coast = true
+        c.run(500); assertFalse(c.coast)
+        c.shift(Gear.D, 500); assertTrue(c.coast)
+    }
+
+    /** Backed into a spot, P read late (the car's log, every 10 s): an app opened before that isn't covered by CoastPlay's. */
+    @Test fun walkWithAnAppOpenedWhileReverseIsStillRead() {
+        for (phone in listOf(true, false)) {
+            val c = Car(phone); c.leavePark()
+            c.shift(Gear.R, 5_000); c.inFront("com.spotify.music"); c.run(8_000)
+            c.shift(Gear.P, 10_000); assertEquals("nothing opens over it", emptyList<Any>(), c.opened); assertEquals("com.spotify.music", c.front)
+            // and a reading that flickers is no second Reverse that brings it up
+            val f = Car(phone); f.leavePark(); f.shift(Gear.R, 5_000); f.inFront("com.spotify.music")
+            f.shift(Gear.UNKNOWN, 500); f.shift(Gear.R, 5_000); f.shift(Gear.P, 10_000); assertEquals(emptyList<Any>(), f.opened)
+        }
+    }
+
+    /** Parked while the phone connects, P read late: CoastPlay's app comes up as the lock goes, and Driftwood's window stays off it. */
+    @Test fun walkWithParkReadLate() {
+        val c = Car(phone = false); c.leavePark(); assertTrue(c.nova)
+        c.inFront(COAST); assertFalse(c.nova)
+        repeat(20) { c.run(500); assertFalse("over CoastPlay's app", c.nova) }
+        c.shift(Gear.P, 10_000); assertFalse(c.nova); assertTrue(c.chosen); assertEquals("open already", emptyList<Any>(), c.opened)
+        c.leavePark(); assertTrue("the next drive asks again", c.nova); c.phone = true; c.run(3_500); assertTrue(c.coast)
+        // out of Reverse the same way
+        val r = Car(phone = false); r.leavePark(); r.shift(Gear.R, 5_000); r.inFront(COAST); r.run(8_000); r.shift(Gear.P, 5_000)
+        assertFalse(r.nova); assertTrue(r.chosen)
+    }
+
+    @Test fun walkIntoAndroidsSettings() {
+        val c = Car(phone = false); c.leavePark(); assertTrue(c.nova)
+        c.settings("com.android.settings.SubSettings"); assertFalse("not behind Driftwood's window", c.nova); assertFalse("the owner is there now", c.chosen)
+        c.run(200_000); assertFalse(c.nova); assertFalse(c.coast)
+        // the pairing question shows too, but the choice waits for the phone
+        val q = Car(phone = false); q.leavePark()
+        q.settings("com.android.settings.bluetooth.BluetoothPairingDialog"); q.run(20_000); assertFalse(q.nova); assertTrue(q.chosen)
+        q.lock(); q.run(500); assertTrue("answered: the lock is covered again", q.nova)
+        q.settings("android.app.Dialog"); q.run(40_000); assertTrue("or its end was missed", q.nova)
+        q.phone = true; q.run(3_500); assertTrue(q.coast)
+        // CoastPlay's own window stays over Settings, as over any app
+        val w = Car(phone = true); w.leavePark(); w.settings("com.android.settings.Settings"); w.run(10_000); assertTrue(w.coast); assertTrue(w.chosen)
+    }
+
+    @Test fun walkWithADestinationInReverse() {
+        for (phone in listOf(true, false)) for (lockGoesFirst in listOf(true, false)) {
+            val c = Car(phone); c.leavePark(); c.shift(Gear.R, 5_000); c.destination(); c.run(10_000)
+            if (lockGoesFirst) { c.inFront(COAST); c.run(5_000) }         // CoastPlay's app was under the lock
+            assertEquals(emptyList<Any>(), c.opened)
+            c.shift(Gear.P, 10_000); assertEquals("in Park, once", listOf(NOVA to Gear.P), c.opened); assertFalse(c.chosen); assertFalse(c.coast)
+        }
+        // another app opened meanwhile stays, and so does a CoastPlay chosen again
+        val o = Car(phone = true); o.leavePark(); o.shift(Gear.R); o.destination(); o.inFront("com.spotify.music"); o.shift(Gear.P, 10_000)
+        assertEquals(emptyList<Any>(), o.opened)
+        // "Use Driftwood while driving" off, a safe start: CoastPlay's window comes back while driving, in Park Driftwood opens
+        for (off in listOf(true, false)) {
+            fun car() = Car(phone = true, overlayOn = !off, safeStart = off).also { it.leavePark(); it.shift(Gear.R) }
+            if (off) { val d = car(); d.destination(); d.shift(Gear.D, 5_000); assertTrue(d.coast); d.shift(Gear.P); assertEquals(listOf(COAST to Gear.P), d.opened) }
+            val p = car(); p.destination(); p.shift(Gear.P, 5_000); assertEquals(listOf(NOVA to Gear.P), p.opened)
+        }
+    }
+
+    /** Fisker's home came up as the car left Park, and the wait for a Home rotation ends in Reverse. */
+    @Test fun walkWithAnAutomaticRaiseInReverse() {
+        fun car() = Car(phone = true, front = FISKER).also { it.chosen = false; it.gear = Gear.R; it.run(5_000); it.raisedByItself(); it.run(30_000) }
+        val p = car(); assertEquals("nothing over the camera", emptyList<Any>(), p.opened)
+        p.shift(Gear.P, 10_000); assertEquals("in Park, once", listOf(NOVA to Gear.P), p.opened)
+        val d = car(); d.shift(Gear.D, 10_000); assertTrue("driving: its window", d.nova); assertEquals(emptyList<Any>(), d.opened)
+        // what the owner did meanwhile stays: an app, CoastPlay, Fisker's screen (asked for before or after)
+        val o = car(); o.inFront("com.spotify.music"); o.shift(Gear.P, 10_000); assertEquals(emptyList<Any>(), o.opened)
+        val c = car(); c.inFront(COAST); c.shift(Gear.P, 10_000); assertEquals(emptyList<Any>(), c.opened); assertTrue(c.chosen)
+        val f = car(); f.fiskersScreen(); f.shift(Gear.P, 10_000); assertEquals(listOf(FISKER to Gear.P), f.opened)
+        val b = Car(phone = true, front = FISKER); b.chosen = false; b.gear = Gear.R
+        b.fiskersScreen(); b.raisedByItself(); b.shift(Gear.P, 10_000); assertEquals(listOf(FISKER to Gear.P), b.opened)
+        // and a destination that comes after it is a wish of its own
+        val n = car(); n.destination(); n.shift(Gear.D, 10_000); assertTrue(n.nova)
+    }
+
+    @Test fun walkWithFiskersScreenAskedInEachGear() {
+        for (g in listOf(Gear.P, Gear.D, Gear.UNKNOWN)) {
+            val c = Car(phone = true); c.leavePark(); c.shift(g); c.opened.clear(); c.fiskersScreen()
+            assertEquals("at once", listOf(FISKER to g), c.opened); assertFalse(c.coast)
+        }
+        for (to in listOf(Gear.D, Gear.P)) for (lockGoesFirst in listOf(true, false)) {
+            val c = Car(phone = true); c.leavePark(); c.shift(Gear.R); c.fiskersScreen(); c.run(10_000)
+            assertFalse("CoastPlay's window goes at once", c.coast); assertEquals("nothing opens over the camera", emptyList<Any>(), c.opened)
+            if (lockGoesFirst) { c.inFront(COAST); c.run(5_000) }
+            c.shift(to, 10_000); assertEquals(listOf(FISKER to to), c.opened); assertFalse(c.coast); assertFalse(c.nova); assertFalse(c.chosen)
+        }
+        // the driver changed his mind in Reverse
+        val n = Car(phone = true); n.leavePark(); n.shift(Gear.R); n.fiskersScreen(); n.destination(); n.shift(Gear.D); assertTrue(n.nova)
+        assertEquals(emptyList<Any>(), n.opened)
+    }
+
+    @Test fun walkWithADestinationInEachGear() {
+        for (phone in listOf(true, false)) {
+            val p = Car(phone); p.destination()
+            assertEquals("in Park as an app", listOf(NOVA to Gear.P), p.opened); assertFalse(p.chosen)
+            p.leavePark(); assertTrue(p.nova); assertFalse(p.coast)
+
+            val d = Car(phone); d.leavePark(); d.destination()
+            assertTrue(d.nova); assertFalse(d.coast)
+            d.shift(Gear.R); d.shift(Gear.D); d.run(30_000); assertTrue(d.nova); assertFalse("it stays away", d.coast)
+
+            val r = Car(phone); r.leavePark(); r.shift(Gear.R); r.destination(); r.run(30_000)
+            r.shift(Gear.D, 30_000); assertTrue("Driftwood after Reverse, not CoastPlay", r.nova); assertFalse(r.coast); assertEquals(emptyList<Any>(), r.opened)
+
+            val u = Car(phone); u.gear = Gear.UNKNOWN; u.destination()
+            assertEquals("standing with an unread gear: as an app", listOf(NOVA to Gear.UNKNOWN), u.opened)
+        }
+        // "Use Driftwood while driving" off: CoastPlay's window stays, in Park Driftwood opens
+        val off = Car(phone = true, overlayOn = false); off.leavePark(); off.destination(); assertTrue(off.coast)
+        off.shift(Gear.R); off.destination(); off.shift(Gear.D, 500); assertTrue(off.coast)
+        off.shift(Gear.P); off.inFront(COAST); off.destination(); assertEquals(NOVA to Gear.P, off.opened.last())
+    }
+
+    /** Without the floating buttons' service nothing is asked of CoastPlay, and a tap in Driftwood opens it as an app. */
+    @Test fun walkWithTheFloatingButtonsOff() {
+        for (g in listOf(Gear.P, Gear.D, Gear.R, Gear.UNKNOWN))
+            assertEquals("$g", Route.PLAIN, CoastPlaySwap.route(COAST, serviceRunning = false, canDrive = true, parked = g == Gear.P, reverse = g == Gear.R))
+        // what CoastPlay asks for then is refused, so it does it its own way (UpdateBridge); a destination: NavigateProviderTest
+        assertEquals("failed", UpdateBridge.showNovaAnswer(opened = false).first)
+        assertEquals("failed", UpdateBridge.showFiskerAnswer(opened = false).first)
+    }
+
+    private companion object {
+        const val COAST = "com.coastplay"
+        const val NOVA = "org.oceanlive.nova"
+        const val FISKER = "com.tomtom.ivi.fisker.product.fiskerapp"
     }
 }

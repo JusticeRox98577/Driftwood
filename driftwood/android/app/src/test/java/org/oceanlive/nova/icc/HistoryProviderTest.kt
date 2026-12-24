@@ -111,29 +111,90 @@ class HistoryProviderTest {
         assertEquals("one known is enough", true, HistoryProvider.hereOf { p -> if (p == "com.coastplay") ok else null })
         for (choice in listOf(null, true, false)) for (was in listOf(true, false)) {
             assertFalse("without CoastPlay never", HistoryProvider.sharedOf(choice, here = false, was = was))
-            assertEquals("never changed on a guess", was && choice != false, HistoryProvider.sharedOf(choice, here = null, was = was))
+            assertEquals("never changed on a guess", was && choice == true, HistoryProvider.sharedOf(choice, here = null, was = was))
         }
-        // looked at when the recorder starts, and when CoastPlay is installed or removed
-        val src = java.io.File("src/main/java/org/oceanlive/nova/car/TripRoutes.kt").readText()
-        assertTrue(src.substringAfter("fun start(context: Context) {").substringBefore("scope.launch {").contains("HistoryProvider.refresh(app)"))
-        assertTrue(src.substringAfter("private fun watchCoastPlay(").substringBefore("fun setOn(")
-            .let { "ACTION_PACKAGE_REMOVED" in it && "ACTION_PACKAGE_ADDED" in it && "HistoryProvider.refresh(app)" in it })
+    }
+
+    private fun source(f: String) = java.io.File("src/main/java/org/oceanlive/nova/$f").readText()
+
+    /** Android says "not installed" for a moment while an update of CoastPlay goes in: the routes mustn't go for that. */
+    @Test fun aSecondLookBeforeTheRoutesAreDeleted() {
+        val src = source("car/TripRoutes.kt")
+        val start = src.substringAfter("fun start(context: Context) {").substringBefore("combine(")
+        assertTrue("watched before it is asked", start.indexOf("watchCoastPlay(app)") in 0 until start.indexOf("coastPlayHere("))
+        val (gone, rest) = start.substringAfter("if (HistoryProvider.shared(app) && HistoryProvider.coastPlayHere(app.packageManager) == false)").split("else ", limit = 2)
+        assertTrue(gone.trim() == "scope.launch { delay(LOOK_AGAIN_MS); HistoryProvider.refresh(app) }")
+        assertTrue(rest.startsWith("HistoryProvider.refresh(app)"))
+        assertFalse("nothing is set before that", "setOn(" in start)
+        // installed, updated or removed: looked at; only the removal that is part of an update isn't
+        val watch = src.substringAfter("private fun watchCoastPlay(").substringBefore("fun setOn(")
+        assertTrue("i.action == Intent.ACTION_PACKAGE_REMOVED && i.getBooleanExtra(Intent.EXTRA_REPLACING, false)" in watch)
+        assertTrue("addAction(Intent.ACTION_PACKAGE_ADDED)" in watch && "HistoryProvider.refresh(app)" in watch)
+        // the recorder hears how it stands also when nothing changed (the second look: it was on all along)
+        val settle = source("icc/HistoryProvider.kt").substringAfter("private fun settle(").substringBefore("fun coastPlayHere(")
+        assertTrue(settle.indexOf("TripRoutes.setOn(c, on)") in 0 until settle.indexOf("if (on == was) return"))
     }
 
     private fun Fake.sharedWith(here: Boolean?): Boolean { HistoryProvider.settled(this, here); return HistoryProvider.shared(this) }
 
-    @Test fun onByItselfOnlyWithCoastPlay() {
+    /** Where someone drove is theirs: nothing is shared (and so no route recorded) before they said yes. */
+    @Test fun neverOnByItself() {
+        assertFalse(HistoryProvider.SHARE_BY_DEFAULT)
         val p = Fake()
         assertFalse("nothing looked at yet", HistoryProvider.shared(p))
-        assertFalse("no CoastPlay", p.sharedWith(false))
-        assertFalse("not on a guess", p.sharedWith(null))
-        assertEquals("CoastPlay is there", HistoryProvider.SHARE_BY_DEFAULT, p.sharedWith(true))
-        assertEquals("still, when Android can't say", HistoryProvider.SHARE_BY_DEFAULT, p.sharedWith(null))
+        for (here in listOf(false, null, true, null, true)) assertFalse("$here", p.sharedWith(here))
         assertFalse("no choice was stored for the owner", p.contains(HistoryProvider.PREF))
         // the one constant turns the default around; a choice counts either way
         assertTrue(HistoryProvider.sharedOf(null, here = true, was = false, default = true))
         assertFalse(HistoryProvider.sharedOf(null, here = true, was = false, default = false))
         assertTrue(HistoryProvider.sharedOf(true, here = true, was = false, default = false))
+    }
+
+    /** Asked once: with CoastPlay there, until either button (or the switch) was used. */
+    @Test fun theOfferWaitsForAnAnswer() {
+        for (answer in listOf(true, false)) {
+            val p = Fake()
+            fun offered(here: Boolean?): Boolean { HistoryProvider.settled(p, here); return HistoryProvider.offered(p, here) }
+            assertFalse("nobody to share with", offered(false))
+            assertFalse("not on a guess", offered(null))
+            for (i in 1..3) assertTrue("left alone, it comes back", offered(true))
+            HistoryProvider.choose(p, answer, here = true)
+            assertEquals(answer, HistoryProvider.shared(p))
+            for (here in listOf(true, false, true)) assertFalse("answered: $answer", offered(here))
+            assertEquals("and the answer holds", answer, HistoryProvider.shared(p))
+        }
+        // "Share" with CoastPlay just removed is no answer: asked again once it is back
+        val q = Fake()
+        HistoryProvider.choose(q, on = true, here = false)
+        assertFalse(HistoryProvider.offered(q, false)); assertTrue(HistoryProvider.offered(q, true))
+    }
+
+    /** What a test build stored, which was on by itself: only a choice the owner made counts, and the owner is asked otherwise. */
+    @Test fun aTestBuildsStoredState() {
+        val byItself = Fake(HistoryProvider.ACTIVE to true, "told" to true)
+        assertFalse("not even before the first look", HistoryProvider.shared(byItself))
+        assertFalse(byItself.sharedWith(null)); assertFalse(byItself.sharedWith(true))
+        assertTrue(HistoryProvider.offered(byItself, true))
+        val chosen = Fake(HistoryProvider.ACTIVE to true, HistoryProvider.PREF to true)
+        assertTrue(HistoryProvider.shared(chosen)); assertTrue(chosen.sharedWith(true)); assertFalse(HistoryProvider.offered(chosen, true))
+        assertTrue("an older one kept only the choice", Fake(HistoryProvider.PREF to true).sharedWith(true))
+        val off = Fake(HistoryProvider.ACTIVE to false, HistoryProvider.PREF to false, "told" to true)
+        assertFalse(off.sharedWith(true)); assertFalse(HistoryProvider.offered(off, true))
+    }
+
+    @Test fun theOfferIsOnlyInParkAndOnlyAButtonAnswersIt() {
+        for (offered in listOf(true, false)) for (parked in listOf(true, false)) for (tour in listOf(true, false))
+            assertEquals(offered && parked && !tour, org.oceanlive.nova.ui.showTripsOffer(offered, parked, tour))
+        val card = source("ui/TripsSharedHint.kt").substringAfter("@Composable")
+        assertFalse("no time limit", Regex("delay\\(|LaunchedEffect|Handler|Timer").containsMatchIn(card))
+        assertTrue("rememberParked()" in card)
+        assertTrue("OutlinedButton(onClick = { HistoryProvider.setShared(context, false) }) { Text(\"No thanks\") }" in card)
+        assertTrue("OutlinedButton(onClick = { HistoryProvider.setShared(context, true) }) { Text(\"Share\") }" in card)
+        assertEquals("nothing else answers", 2, card.split("HistoryProvider.setShared(").size - 1)
+        // on Driftwood's own screen only, never in its floating window, and the camera page is drawn over it
+        val main = source("ui/MainActivity.kt")
+        assertTrue(Regex("if \\(LocalDialogsAllowed\\.current && !LocalInspectionMode\\.current\\)\\s+TripsSharedHint\\(").containsMatchIn(main))
+        assertTrue(main.indexOf(" TripsSharedHint(") < main.indexOf(" LiveCameraHost()"))
     }
 
     @Test fun anOwnersOffStaysOffThroughRemovalAndReinstall() {
@@ -162,11 +223,22 @@ class HistoryProviderTest {
         assertFalse("nobody to share with: not taken", p.contains(HistoryProvider.PREF))
     }
 
-    /** What the owner reads says so while it is on by itself. */
+    /** CoastPlay versions already in cars don't name a permission: one here would shut them out. The caller is checked instead. */
+    @Test fun olderCoastPlaysStillGetIn() {
+        val provider = Regex("<provider\\s[^>]*android:name=\"\\.icc\\.HistoryProvider\"[^>]*>").find(java.io.File("src/main/AndroidManifest.xml").readText())!!.value
+        assertTrue("android:authorities=\"${HistoryProvider.AUTHORITY}\"" in provider && "android:exported=\"true\"" in provider)
+        assertFalse(Regex("[pP]ermission|grantUri").containsMatchIn(provider))
+        assertTrue("if (!CarDataProvider.allowedUid(ctx.packageManager, Binder.getCallingUid())) throw SecurityException" in
+            source("icc/HistoryProvider.kt").substringAfter("override fun query(").substringBefore("val path ="))
+    }
+
+    /** What the owner reads before saying yes: what is shared, with whom, and where to change it. */
     @Test fun theOwnerIsTold() {
-        assertTrue(org.oceanlive.nova.ui.TRIPS_SHARED_TEXT.let { "recorded with their route" in it && "Settings, Trips" in it })
+        val card = org.oceanlive.nova.ui.TRIPS_SHARED_TITLE + " " + org.oceanlive.nova.ui.TRIPS_SHARED_TEXT
+        for (said in listOf("CoastPlay", "phones allowed in its CoastPilot app", "trips with their routes", "charging sessions", "12 V battery history",
+            "earlier ones too", "records routes only while you share", "Settings, Trips")) assertTrue(said, said in card)
         val row = java.io.File("src/main/java/org/oceanlive/nova/ui/TripsScreen.kt").readText().substringAfter("private fun ShareHistoryRow(")
-        assertTrue("new trips are recorded with their route" in row)
+        assertTrue("new trips are recorded with their route" in row && "has kept so far" in row)
         // this build's own help: the website's guide describes the released version, which may not have the switch yet
         val help = java.io.File("src/main/assets/help/nova_help.json").readText()
             .substringAfter("12V history with CoastPlay/CoastPilot: ", "").substringBefore('\n')

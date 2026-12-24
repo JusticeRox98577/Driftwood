@@ -302,8 +302,7 @@ shows.
 The text is `app/src/main/assets/help/nova_help.json`, made from the website's guide so there is one source of
 truth. Don't edit the JSON; change the guide (`site/public/driftwood-guide.html` at the root of this repository) or
 `tools/help/nova-help-extra.json` (fixes, more lines and sections for what the website doesn't cover: Navigate,
-profiles, "Hey Nova", natural voice, the music pause, the new mic test, installs only through Android's install
-screen), then run:
+profiles, "Hey Nova", natural voice, the music pause, the new mic test), then run:
 
 ```sh
 python3 tools/help/make_help.py            # reads ../site/public/driftwood-guide.html by default

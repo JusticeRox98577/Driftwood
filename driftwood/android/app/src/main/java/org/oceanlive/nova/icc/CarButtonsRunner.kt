@@ -62,7 +62,14 @@ object CarButtonsRunner {
     private fun prefs(c: Context) = c.getSharedPreferences("nova", Context.MODE_PRIVATE)
 
     fun enabled(c: Context): Boolean = prefs(c).getBoolean(CarButtons.ENABLED_KEY, true)
+    /** The owner's switch in Settings: the owner's choice from then on (FiskerLauncher.defaultMayAct). */
     fun setEnabled(c: Context, on: Boolean) { prefs(c).edit().putBoolean(CarButtons.ENABLED_KEY, on).apply() }
+    /** The same switch from CoastPlay (icc/SettingsProvider.kt): on is the default again, not the owner's choice. */
+    fun setEnabledByCoastPlay(c: Context, on: Boolean) {
+        val e = prefs(c).edit()
+        CarButtons.savedFromCoastPlay(on)?.let { e.putBoolean(CarButtons.ENABLED_KEY, it) } ?: e.remove(CarButtons.ENABLED_KEY)
+        e.apply()
+    }
 
     /** The owner's saved choices. */
     fun load(c: Context): CarButtons.Config {
@@ -184,7 +191,8 @@ object CarButtonsRunner {
                 if (!enabled(c)) { statusState.value = "Off"; engine.reset(); publishHeld(0); Thread.sleep(2_000); continue }
                 // Fisker's launcher (and its input service) shown: it acts on these same buttons, so by default
                 // Driftwood leaves them to it (both acting would double each step and turn the screen twice). The owner
-                // switching "Use the car's buttons" in Settings saves the choice, and then Driftwood acts as well.
+                // switching "Use the car's buttons" in Settings saves the choice, and then Driftwood acts as well
+                // (CoastPlay switching it on doesn't: CarButtons.savedFromCoastPlay).
                 if (!FiskerLauncher.defaultMayAct(prefs(c).contains(CarButtons.ENABLED_KEY), ClimateOverlay.launcher.value)) {
                     val notYet = ClimateOverlay.launcher.value == null
                     statusState.value = if (notYet) "Looking for Fisker's launcher"

@@ -29,6 +29,7 @@ import org.oceanlive.nova.link.Gear
  * - Video apps (car/DriveConfirm.isVideoApp) are never started outside Park (gear P known; unknown is not Park).
  * - Outside Park no app screen opens unless car/Driving.mayOpen allows it (no video, games or browsers);
  *   Driftwood isn't brought to the front either (the driving logic owns the screen then).
+ * - No screen opens in Reverse (the camera shows): the step, and what follows it, waits for the end of it ([outOfReverse]).
  * - No screen opens while CoastPlay's drive window is chosen or showing, nor while one of Driftwood's own start
  *   automations (climate AUTO, the FiPilot page, Fisker's climate or camera) is using Fisker's screen.
  * - Once per car start (Android's boot id); "Run now" in Settings for trying it, in Park only.
@@ -90,19 +91,27 @@ object StartWithCar {
      * Pure: whether a step may run now. Video apps only in Park. Outside Park, a screen opens only for an always-allowed
      * driving app ([mayOpenDriving]) and Driftwood isn't raised; CoastPlay then opens only as the "show first" app
      * (its drive window, the swap button's way), never for a moment. No screen at all while the screen is busy
-     * ([screenBusy]: CoastPlay's drive window, or a start automation using Fisker's screen).
+     * ([screenBusy]: CoastPlay's drive window, or a start automation using Fisker's screen), nor in Reverse ([reverse]).
      */
-    fun allowed(how: How, pkg: String, parked: Boolean, isVideo: Boolean, mayOpenDriving: Boolean, screenBusy: Boolean): Boolean = when {
+    fun allowed(how: How, pkg: String, parked: Boolean, isVideo: Boolean, mayOpenDriving: Boolean, screenBusy: Boolean, reverse: Boolean): Boolean = when {
         isVideo && !parked -> false
         how == How.SERVICE -> true
-        screenBusy -> false
+        screenBusy || reverse -> false
         how == How.NOVA -> parked
         how == How.OPEN && !parked && pkg in CoastPlaySwap.PACKAGES -> false
         else -> parked || mayOpenDriving
     }
 
     /**
-     * Pure: the run, from the owner's [config]. Only installed apps ([apps]), each once, never Driftwood itself ([nova]).
+     * Pure: [action] after [delayMs], by [post]; while the car is in Reverse ([reversing]) it is put off, a second at a time,
+     * for as long as it takes. What comes after it is only posted by it, so that waits too.
+     */
+    internal fun outOfReverse(delayMs: Long, reversing: () -> Boolean, post: (Long, () -> Unit) -> Unit, action: () -> Unit) {
+        post(delayMs) { if (reversing()) outOfReverse(1_000L, reversing, post, action) else action() }
+    }
+
+    /**
+     * Pure: the run, from the owner's [config] (made out of Reverse: [outOfReverse]). Only installed apps ([apps]), each once, never Driftwood itself ([nova]).
      * Steps are [GAP_MS] apart starting at 0. Ends with the "show first" app, or with Driftwood when any screen opened
      * (only services: the screen is left as it is, unless one falls back to its screen at run time: [closeWithNova]). Steps that may not run now ([allowed]) are left out, with the reason.
      */
@@ -110,7 +119,7 @@ object StartWithCar {
              isVideo: (String) -> Boolean, mayOpenDriving: (String) -> Boolean, screenBusy: Boolean = false): Plan {
         val steps = ArrayList<Step>()
         val skipped = ArrayList<Pair<String, String>>()
-        fun ok(how: How, pkg: String) = allowed(how, pkg, parked, isVideo(pkg), mayOpenDriving(pkg), screenBusy)
+        fun ok(how: How, pkg: String) = allowed(how, pkg, parked, isVideo(pkg), mayOpenDriving(pkg), screenBusy, reverse = false)
         fun why(pkg: String) = when {
             isVideo(pkg) && !parked -> "video app, not in Park"
             screenBusy -> "the screen is busy"
@@ -229,6 +238,8 @@ object StartWithCar {
 
     private fun vehicle() = org.oceanlive.nova.Hub.state.value.vehicle
     private fun parked() = Driving.parked(vehicle())
+    private fun later(delayMs: Long, action: () -> Unit) =
+        outOfReverse(delayMs, { Driving.reversing(vehicle()) }, { ms, a -> main.postDelayed(a, ms) }, action)
     private fun automationBusy() =
         ClimateAutoOnStart.running || FiPilotShortcut.running || FiskerClimateOpen.running || FiskerCameraTap.running
     /** CoastPlay was opened by this run (in Park it then counts as chosen): that doesn't hold the next steps back. */
@@ -238,8 +249,8 @@ object StartWithCar {
     /**
      * NovaService started (boot, car start): once per car start, when the owner switched any app on. Waits
      * [START_DELAY_MS] (more when a start automation goes first), then for the gear (up to [GEAR_WAIT_MS]; never read
-     * counts as not parked), outside Park for the installed apps' kinds (up to [KINDS_WAIT_MS]), and while a start
-     * automation uses the screen.
+     * counts as not parked), for the end of Reverse, outside Park for the installed apps' kinds (up to [KINDS_WAIT_MS]),
+     * and while a start automation uses the screen.
      */
     fun atServiceStart(context: Context, alive: () -> Boolean) {
         val c = context.applicationContext
@@ -256,6 +267,8 @@ object StartWithCar {
                 val v = vehicle()
                 val gearKnown = v != null && v.gear != Gear.UNKNOWN
                 if (!gearKnown && waited < wait + GEAR_WAIT_MS) { main.postDelayed(this, 1_000); return }
+                // before the start counts as done (KEY_BOOT): backing out of the garage doesn't cost the owner his apps
+                if (Driving.reversing(v)) { main.postDelayed(this, 1_000); return }
                 // outside Park the plan asks Driving.mayOpen, which needs the installed apps' kinds read first
                 if (!Driving.parked(v) && AppKinds.cache == null && waited < wait + KINDS_WAIT_MS) { main.postDelayed(this, 1_000); return }
                 if (automationBusy()) {
@@ -266,7 +279,7 @@ object StartWithCar {
                 // several package-manager calls per app, with the system at its busiest: never on the main thread here
                 kotlin.concurrent.thread(name = "start-with-car", isDaemon = true) {
                     val apps = runCatching { appFacts(c) }.getOrDefault(emptyMap())
-                    main.post { if (alive()) run(c, "car start", apps) }
+                    later(0) { if (alive()) run(c, "car start", apps) }
                 }
             }
         }
@@ -304,7 +317,8 @@ object StartWithCar {
         var opened = false
         var endShown = false
         fun done() { running = false; status = "Done ($why)" }
-        for ((i, s) in p.steps.withIndex()) main.postDelayed({
+        fun go(i: Int) {
+            val s = p.steps[i]
             var closing = false
             try {
                 val shown = runCatching { step(c, s) }
@@ -314,17 +328,18 @@ object StartWithCar {
                 }
                 if (i == p.steps.lastIndex && closeWithNova(opened, endShown)) {
                     closing = true
-                    main.postDelayed({
+                    later(GAP_MS) {
                         try {
                             runCatching { step(c, Step(c.packageName, How.NOVA, 0)) }
                                 .onFailure { DriveLog.add("start with the car: Driftwood to the front failed: ${it.message}") }
                         } finally { done() }
-                    }, GAP_MS)
+                    }
                 }
             } finally {
-                if (i == p.steps.lastIndex && !closing) done()
+                if (i < p.steps.lastIndex) later(p.steps[i + 1].atMs - s.atMs) { go(i + 1) } else if (!closing) done()
             }
-        }, s.atMs)
+        }
+        later(p.steps.first().atMs) { go(0) }
         return true
     }
 
@@ -334,7 +349,8 @@ object StartWithCar {
         val parked = Driving.parked(v)
         val video = DriveConfirm.isVideoApp(s.pkg)
         val mayOpen = Driving.mayOpen(s.pkg, v)
-        if (!allowed(s.how, s.pkg, parked, video, mayOpen, screenBusy())) {
+        val reverse = Driving.reversing(v)
+        if (!allowed(s.how, s.pkg, parked, video, mayOpen, screenBusy(), reverse)) {
             DriveLog.add("start with the car: ${s.pkg} ${s.how.name.lowercase()} skipped (not allowed now)")
             return false
         }
@@ -345,7 +361,7 @@ object StartWithCar {
                 }.getOrNull() != null
                 if (ok) { DriveLog.add("start with the car: ${s.pkg} service started"); false }
                 // Android refused (an idle app on Android 8): its screen instead, under the same rules
-                else if (allowed(How.OPEN, s.pkg, parked, video, mayOpen, screenBusy())) open(c, s.pkg, front = false)
+                else if (allowed(How.OPEN, s.pkg, parked, video, mayOpen, screenBusy(), reverse)) open(c, s.pkg, front = false)
                 else { DriveLog.add("start with the car: ${s.pkg} service refused"); false }
             }
             How.OPEN -> open(c, s.pkg, front = false)

@@ -287,6 +287,42 @@ class TripLogTest {
         assertEquals(jump + 10 * min, r.trips[0].end)
     }
 
+    /** Drives 20 min with the clock [ahead] of the never-jumping one; the starts it showed on the way, then the finished trip's. */
+    private fun startsWith(ahead: (mono: Long, reading: Int) -> Long): List<Long> {
+        val r = Rec()
+        val starts = ArrayList<Long>()
+        var t = 0L
+        while (t < 20 * min) {
+            r.det.feed(TripSample(t + ahead(t, starts.size), mono = t, gear = Gear.D, speedKmh = 60.0))
+            starts += r.det.live()!!.also { assertEquals(0L, it.sinceMono) }.since
+            t += 2 * sec
+        }
+        // what a restart takes back, and the finished trip, have the same start
+        starts += r.det.openToJson()!!.getJSONObject("trip").getLong("s")
+        r.det.closeAll(Long.MAX_VALUE)
+        starts += r.trips.single().start
+        return starts
+    }
+
+    /** The start names the trip's route (TripRoutes): it moves once when the clock is set, not with every reading. */
+    @Test fun aClockSetInMidTripMovesTheStartOnce() {
+        // the two clocks don't tick over at the same moment, so what is worked out from them wavers by 1 ms
+        val s = startsWith { mono, i -> (if (mono < 10 * min) 0L else 60 * min) + i % 2 }
+        assertEquals("$s", listOf(0L, 60 * min), s.distinct())
+        assertEquals("never moves back", s.sorted(), s)
+        // a jump right at the edge of what counts as one: once at most
+        val edge = startsWith { mono, i -> if (mono < min) 0L else 4_999L + i % 2 }
+        assertTrue("${edge.distinct()}", edge.distinct().size <= 2 && edge.sorted() == edge)
+        assertEquals("no jump, no move", listOf(0L), startsWith { _, i -> (i % 2).toLong() }.distinct())
+    }
+
+    /** TripRoutes deletes routes without a trip once this is loaded: the drive the car's sleep cut off must be back by then. */
+    @Test fun loadedOnlyOnceTheOpenTripIsBack() {
+        val start = File("src/main/java/org/oceanlive/nova/car/TripLog.kt").readText().substringAfter("fun start(context: Context) {").substringBefore("while (true)")
+        assertEquals(1, start.split("loaded = true").size - 1)
+        assertTrue(start.indexOf("restoreOpen(") in 0 until start.indexOf("loaded = true"))
+    }
+
     @Test fun clockSetRightWhileChargingKeepsTheSessionsLength() {
         val r = Rec()
         val jump = 90 * min

@@ -34,6 +34,9 @@ class LocalAdbTest {
         @Volatile var largestWrite = 0
         /** When set, the copy is refused with this text (a FAIL record). */
         @Volatile var failWith: String? = null
+        /** How the fake answers a hello: as the ICC's adbd, by asking for a key, or by closing (adbd just restarting). */
+        enum class Hello { NORMAL, KEY, CLOSE }
+        @Volatile var helloMode = Hello.NORMAL
 
         @BeforeClass @JvmStatic fun start() {
             LocalAdb.resetForTest()
@@ -78,7 +81,13 @@ class LocalAdbTest {
             while (true) {
                 val (f, d) = runCatching { read() }.getOrNull() ?: return
                 when (f[0]) {
-                    0x4e584e43 -> out.write(packet(0x4e584e43, 0x01000000, MAX, "device::fake\u0000".toByteArray()))
+                    0x4e584e43 -> when (helloMode) {
+                        Hello.NORMAL -> out.write(packet(0x4e584e43, 0x01000000, MAX, "device::fake\u0000".toByteArray()))
+                        Hello.KEY -> out.write(packet(AdbdKeeper.AUTH, 1, 0, ByteArray(20) { 7 }))
+                        Hello.CLOSE -> return
+                    }
+                    // the key, answered on the connection that asked for it: allowed
+                    AdbdKeeper.AUTH -> out.write(packet(0x4e584e43, 0x01000000, MAX, "device::fake\u0000".toByteArray()))
                     0x4e45504f -> {
                         val local = f[1]; val r = remote++
                         val service = String(d).trimEnd('\u0000')
@@ -265,6 +274,55 @@ class LocalAdbTest {
 
     private fun closedByCar(s: Socket): Boolean = try { s.getInputStream().read() == -1 }
         catch (e: java.net.SocketTimeoutException) { false } catch (e: java.io.IOException) { true }
+
+    /** One computer served as the bridges do: its end of the connection, and the thread serving the other end. */
+    private fun computer(): Pair<Socket, Thread> {
+        val (near, far) = ServerSocket(0).use { ss -> Socket("127.0.0.1", ss.localPort) to ss.accept() }
+        near.soTimeout = 5000
+        val hello = AdbdKeeper.packet(AdbdKeeper.CNXN, 0x01000001, 1024 * 1024, "host::\u0000".toByteArray())
+        return near to thread(isDaemon = true) { LocalAdb.serveComputer(LocalAdb.newKeeper(), far, hello, LocalAdb.Sockets()) }
+    }
+
+    /**
+     * An adbd that asks for a key asks the computer, on the one connection it was asked on: closing that one for a second
+     * makes this car's adbd restart, before the key is answered or Allow is tapped.
+     */
+    @Test
+    fun aKeyIsAnsweredOnTheConnectionThatAskedForIt() {
+        val before = connections.get()
+        helloMode = Hello.KEY
+        try {
+            val (pc, served) = computer()
+            val inp = DataInputStream(pc.getInputStream())
+            val (asked, token) = AdbdKeeper.read(inp)
+            assertEquals(AdbdKeeper.AUTH, asked[0]); assertEquals(1, asked[1])
+            assertArrayEquals(ByteArray(20) { 7 }, token)
+            pc.getOutputStream().write(AdbdKeeper.packet(AdbdKeeper.AUTH, 2, 0, ByteArray(256)))      // the signed token
+            assertEquals(AdbdKeeper.CNXN, AdbdKeeper.read(inp).first[0])
+            assertEquals("adbd connections", before + 1, connections.get())
+            pc.close()
+            served.join(5000)
+            assertFalse("ends with the computer", served.isAlive)
+        } finally { helloMode = Hello.NORMAL }
+    }
+
+    /** adbd gone before its hello (restarting): the computer is closed, so adb connects again, never a second, unkept connection. */
+    @Test
+    fun anAdbdThatClosesBeforeItsHelloLeavesNoSecondConnection() {
+        val before = connections.get()
+        helloMode = Hello.CLOSE
+        try {
+            val (pc, served) = computer()
+            assertTrue("the computer is closed", closedByCar(pc))
+            served.join(5000)
+            assertFalse(served.isAlive)
+            assertEquals("adbd connections", before + 1, connections.get())
+        } finally { helloMode = Hello.NORMAL }
+        // the next try gets a kept connection
+        val (pc, _) = computer()
+        assertEquals(AdbdKeeper.CNXN, AdbdKeeper.read(DataInputStream(pc.getInputStream())).first[0])
+        pc.close()
+    }
 
     @Test
     fun stoppingTheReverseBridgeClosesTheComputersConnectionsButNotAdbds() {

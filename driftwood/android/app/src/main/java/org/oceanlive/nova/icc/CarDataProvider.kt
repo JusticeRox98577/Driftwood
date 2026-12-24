@@ -98,11 +98,13 @@ class CarDataProvider : ContentProvider() {
 
         private fun allowed(pm: PackageManager, uid: Int, rule: (List<String>, (String) -> List<String>) -> Boolean = ::allowedOf): Boolean {
             val pkgs = pm.getPackagesForUid(uid)?.toList().orEmpty()
-            return rule(pkgs) { p ->
-                @Suppress("DEPRECATION")
-                runCatching { pm.getPackageInfo(p, PackageManager.GET_SIGNATURES).signatures?.map { CoastPlayInstall.certSha256(it.toByteArray()) } }
-                    .getOrNull().orEmpty()
-            }
+            return rule(pkgs) { p -> certsOf(pm, p) }
         }
+
+        /** The digests of the certificates [p] is signed with (none when it isn't installed). */
+        @Suppress("DEPRECATION")
+        fun certsOf(pm: PackageManager, p: String): List<String> =
+            runCatching { pm.getPackageInfo(p, PackageManager.GET_SIGNATURES).signatures?.map { CoastPlayInstall.certSha256(it.toByteArray()) } }
+                .getOrNull().orEmpty()
     }
 }

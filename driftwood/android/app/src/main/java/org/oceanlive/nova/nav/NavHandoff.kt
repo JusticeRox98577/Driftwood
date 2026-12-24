@@ -15,10 +15,11 @@ import org.oceanlive.nova.ui.Tab
  * navigation can work here: signed in to Ocean Live and the Navigate tab is in the dock on this device.
  */
 object NavHandoff {
-    fun available(c: Context, hardware: Boolean): Boolean {
-        val tabs = DockTabs.filter(DockTabs.platformTabs(hardware, org.oceanlive.nova.Platform.get(c)), DockTabs.flow(c).value)
-        return Tab.NAVIGATE in tabs && NavApi.signedIn(c)
-    }
+    fun available(c: Context, hardware: Boolean): Boolean = inDock(c, hardware) && NavApi.signedIn(c)
+
+    /** Whether the Navigate tab is offered on this device and not hidden from the dock. */
+    fun inDock(c: Context, hardware: Boolean): Boolean =
+        Tab.NAVIGATE in DockTabs.filter(DockTabs.platformTabs(hardware, org.oceanlive.nova.Platform.get(c)), DockTabs.flow(c).value)
 
     /**
      * Plans to [lat]/[lon] (or the free-text [query]) and shows the preview on the Navigate tab, which then starts. [externalUri] (a geo:
@@ -46,19 +47,43 @@ object NavHandoff {
     /**
      * The Navigate tab to the front for another app's request, which may come while that app is in front, also while
      * driving: as the swap button brings Driftwood back (CoastPlay's drive window goes, Driftwood's comes over the car's
-     * lock), else (the floating buttons aren't on) as an app.
+     * lock), else (the floating buttons aren't on) as an app. Never over the camera: the floating buttons' service waits for
+     * the end of Reverse by itself, and as an app it stays behind (the route waits on the tab).
      */
     fun show(c: Context) {
+        // a Driftwood that comes up only later (after Reverse, in Park) opens on it too: VoiceNav's request counts for 8 s
+        org.oceanlive.nova.ui.OpenTab.flow.value = Tab.NAVIGATE
+        // the message for people looking in on the pet stays (Dog mode is Park only): the route waits on the tab
+        if (org.oceanlive.nova.icc.DogMode.busy) return
         org.oceanlive.nova.voice.VoiceNav.open(Tab.NAVIGATE)
-        if (!org.oceanlive.nova.icc.BackButtonService.backToNova()) org.oceanlive.nova.voice.VoiceActions.openTab(c, Tab.NAVIGATE)
+        if (opensAsApp(org.oceanlive.nova.icc.BackButtonService.backToNova(), Driving.reversing(Hub.state.value.vehicle)))
+            org.oceanlive.nova.voice.VoiceActions.openTab(c, Tab.NAVIGATE)
     }
+
+    /**
+     * The Navigate tab to the front for a trip that comes and starts by itself (sent from the owner's phone): as an app, but
+     * as little over Dog mode's message or the camera as in [show]. In Reverse the floating buttons' service brings it up
+     * once out of it; without that service the trip waits on the tab.
+     */
+    fun showTrip(c: Context) {
+        org.oceanlive.nova.ui.OpenTab.flow.value = Tab.NAVIGATE
+        if (org.oceanlive.nova.icc.DogMode.busy) return
+        if (Driving.reversing(Hub.state.value.vehicle)) { org.oceanlive.nova.icc.BackButtonService.backToNova(); return }
+        org.oceanlive.nova.voice.VoiceActions.openTab(c, Tab.NAVIGATE)
+    }
+
+    /** Pure: whether [show] opens Driftwood as an app: the floating buttons' service didn't take it ([taken]), and never in Reverse. */
+    internal fun opensAsApp(taken: Boolean, reversing: Boolean): Boolean = !taken && !reversing
 
     /** Pure: what the driver has to do before another app's destination may be planned ([NavSession.plan] would replace it), or null. */
     internal fun inTheWay(ui: NavUi): String? = when {
         ui.phase == NavPhase.GUIDING -> "End this trip"
-        ui.phase == NavPhase.PREVIEW || ui.phase == NavPhase.PLANNING -> "Close this route"
+        ui.phase == NavPhase.PREVIEW || ui.phase == NavPhase.PLANNING -> "Cancel this route"   // the button's word
         else -> null
     }
+
+    /** Pure: the notice the preview keeps from while its route was planned (while [NavPhase.PLANNING] it can only be [offer]'s). */
+    internal fun noticeKept(ui: NavUi): String? = ui.notice?.takeIf { ui.phase == NavPhase.PLANNING }
 
     private fun mapsAppLabel(c: Context, uri: String): String? = runCatching {
         val pm = c.packageManager

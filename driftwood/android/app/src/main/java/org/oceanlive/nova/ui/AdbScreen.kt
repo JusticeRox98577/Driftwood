@@ -128,7 +128,7 @@ fun AdbSettings() {
         WhileShown { while (true) { st = org.oceanlive.nova.icc.AdbBridge.status; on = org.oceanlive.nova.icc.AdbBridge.enabled(context); kotlinx.coroutines.delay(1000) } }
         Text("Driftwood connects out to your computer and joins it to this car's ADB, so adb on the computer reaches the car " +
             "directly. Same rights as Driftwood's ADB, not root. Switches itself off after 2 hours. On the computer run: " +
-            "${org.oceanlive.nova.icc.AdbBridge.SOCAT}, then adb connect 127.0.0.1:5555.",
+            "${org.oceanlive.nova.icc.AdbBridge.SOCAT}, then adb connect 127.0.0.1:15555.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         Text("Only on your own network: the connection isn't encrypted or checked, and whoever answers at that address gets " +
             "the car's ADB while this is on.", color = NovaColors.Warn, fontSize = NovaType.Secondary)

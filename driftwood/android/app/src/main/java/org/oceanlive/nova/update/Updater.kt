@@ -15,6 +15,11 @@ import org.json.JSONObject
 import org.oceanlive.nova.BuildConfigInfo
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.Prefs
+import org.oceanlive.nova.icc.CoastPlayInstall
+import org.oceanlive.nova.icc.CoastPlayInstall.Supplier
+import org.oceanlive.nova.icc.CoastPlaySwap
+import org.oceanlive.nova.icc.CoastPlayUpdateAsk
+import org.oceanlive.nova.icc.CoastPlayUpdateNow
 import org.oceanlive.nova.link.Flasher
 import org.oceanlive.nova.link.Gear
 import org.oceanlive.nova.link.Msg
@@ -65,6 +70,9 @@ class Updater(private val context: Context, private val role: String = "box", pr
     private val prefs = Prefs(context)
     /** This car's id for the owner's channel ([deviceHash]); "" in every build but the owner's test build. Never logged. */
     private val device: String by lazy { ownDeviceHash(context) }
+    /** Every extra header for a request to [url] for [target]; the Library ID only while Beta updates are on. */
+    private fun headersFor(target: String, url: String): Map<String, String> = privateHeaders(target, url, OWNER_KEY, device) +
+        libraryHeaders(target, url, if (prefs.channel == "beta") org.oceanlive.nova.icc.AppLibrary.id(context) else "")
     private val dir = File(context.filesDir, "updates").apply { mkdirs() }
     /** When the next check is due (elapsedRealtime; 0 = at the next tick). Set from each check's outcome: 6 h after a
      *  good one, sooner after a failure or a cancel (see [nextCheckDelay]). */
@@ -113,13 +121,19 @@ class Updater(private val context: Context, private val role: String = "box", pr
     @Volatile private var promptNotBefore = 0L
     /** Settings, "Install CoastPlay now" / "Update CoastPlay now": deal with CoastPlay right away, even with automatic updates off. */
     @Volatile private var coastNow = false
-    /** CoastPlay's install screen was opened since Driftwood started: it isn't opened by itself again (CoastPlayInstall.step). */
+    /** CoastPlay's install screen was opened since Driftwood started: a first install isn't offered by itself again (CoastPlayInstall.mayOffer). */
     @Volatile private var coastOffered = false
+    /** The version of the installed CoastPlay that answered it can't update itself (-1: none): this Updater downloads its updates. */
+    @Volatile private var coastOld = -1L
+    /** The last look for a session in an old CoastPlay ([lookForSession]): when it ended (elapsedRealtime, 0: none that counts), and its answer. */
+    @Volatile private var sessionAt = 0L
+    @Volatile private var sessionBusy = false
+    @Volatile private var sessionLooking = false
     /** The target whose download the owner cancelled on the progress card (the download loop stops on it). */
     @Volatile private var cancelDownload: String? = null
     /** Run after a Retry on the progress card (AppUpdates: a tick right away instead of within the minute). */
     @Volatile var onRetry: (() -> Unit)? = null
-    /** Run when a CoastPlay download is ready to be dealt with (AppUpdates: a tick right away). */
+    /** Run when a CoastPlay download is ready to be dealt with, or the look for its session ended (AppUpdates: a tick right away). */
     @Volatile var onTick: (() -> Unit)? = null
     /**
      * The owner tapped Install on a "Update ready – tap to install" card of the Nova app: the next tick opens it. Only
@@ -141,9 +155,7 @@ class Updater(private val context: Context, private val role: String = "box", pr
         np.edit().remove(LEGACY_NEXT_CHECK_WALL).apply()     // one key for both Updaters: each took on the other's schedule
         // settings of the removed quiet (ADB) install route: every update now opens Android's Install screen in Park
         context.getSharedPreferences("nova", Context.MODE_PRIVATE).edit()
-            .remove("updateWhileDriving").remove("novaSilentFails").remove("novaSilentFailsFor").remove("novaSilentWhy")
-            // the removed "CoastPlay beta" switch: CoastPlay follows the track chosen in CoastPlay itself
-            .remove(org.oceanlive.nova.icc.CoastPlayInstall.OLD_BETA_PREF).apply()
+            .remove("updateWhileDriving").remove("novaSilentFails").remove("novaSilentFailsFor").remove("novaSilentWhy").apply()
     }
 
     /** Deletes what a restart left in the updates folder. */
@@ -153,9 +165,9 @@ class Updater(private val context: Context, private val role: String = "box", pr
         dir.listFiles()?.filter { stalePart(it.name, wall - it.lastModified()) }?.forEach { it.delete() }
         // followed downloads (CoastPlay's newest build, up to 300 MB each) only live in memory: one from before a
         // restart is never installed and was never deleted (a new name each time, so they piled up)
-        // (but not the one saved as waiting: the next check takes it up again, see CoastPlayInstall.fetchFollowed; with
-        // a CoastPlay there no check looks at it, so it goes too)
-        val kept = if (org.oceanlive.nova.icc.CoastPlaySwap.installed(context.packageManager) != null) emptySet()
+        // (but not the one saved as waiting for Park: the next check takes it up again, see CoastPlayInstall.fetchFollowed;
+        // with another build of CoastPlay there no check looks at it, so it goes too)
+        val kept = if (coastSupplier() == Supplier.NOBODY) emptySet()
             else org.oceanlive.nova.icc.CoastPlayInstall.keptFollowFiles(context)
         dir.listFiles()?.filter { orphanFollowed(it.name, wall - it.lastModified(), it.path in heldFiles || it.name in kept) }?.forEach { it.delete() }
     }
@@ -189,7 +201,7 @@ class Updater(private val context: Context, private val role: String = "box", pr
         // (never over a card that's doing something: a newer download, Android's install screen)
         if (state.vehicle?.let { it.gear != Gear.P } == true) for (k in ready.keys) if (!k.startsWith("coastplay")) {
             val id = installJobFor(k).id
-            if (parkWaitApplies(InstallCenter.job(id)?.phase)) InstallCenter.phase(id, InstallPhase.WaitingForPark())
+            if (parkWaitApplies(InstallCenter.job(id)?.phase, held.containsKey(id))) InstallCenter.phase(id, InstallPhase.WaitingForPark())
         }
         // what failed a short while ago waits its turn, and doesn't hold the others up
         val waiting = ready
@@ -252,31 +264,46 @@ class Updater(private val context: Context, private val role: String = "box", pr
     fun tickApp(gear: Gear?, asked: Boolean = false, speedCentiKmh: Int? = null) {
         val manual = coastNow
         val looking = checkAsked
-        if (!prefs.autoUpdate && !manual && !looking) { dropWaiting(ready.keys); return }   // turned off after a download
+        if (!prefs.autoUpdate && !manual && !looking) { dropIdle(ready.keys); return }   // turned off after a download
         val target = context.getString(org.oceanlive.nova.R.string.update_app_target)
         val coast = org.oceanlive.nova.icc.CoastPlayInstall.target(target)
         val withCoast = org.oceanlive.nova.icc.CoastPlayInstall.enabled(context)
+        val coastBy = if (withCoast) coastSupplier() else Supplier.NOBODY
         val now = SystemClock.elapsedRealtime()
+        // a CoastPlay download that isn't for this car any more goes ("Install CoastPlay" off, it is installed by now, or
+        // the CoastPlay there updates itself), before a check could take it up again. `ready` changes on the io thread only
+        val coastHad = ready[coast]
+        val coastGot = coastHad?.takeIf { (r, _) -> CoastPlayInstall.keepsDownload(coastBy, r.version, CoastPlayInstall.installedVersion(context.packageManager)) }
+        if (coastHad != null && coastGot == null && busy == null)
+            io.execute { if (ready[coast] === coastHad) { dropWaiting(listOf(coast)); setReady(coast, null); coastHad.second.delete() } }
         if (now >= nextCheckAt) {
             nextCheckAt = now + CHECK_MS                     // until this check says when the next one is
-            // CoastPlay: downloaded only when it isn't installed (its first install, the public stable build); once
-            // installed it updates itself on the track chosen in CoastPlay, and this check only asks it to look
-            // (CoastPlayUpdateAsk). With automatic updates off, "Install CoastPlay now" / "Update CoastPlay now" deals
-            // only with CoastPlay, and "Check for updates now" only looks whether there's a newer Nova app.
-            val coastPkg = if (withCoast) org.oceanlive.nova.icc.CoastPlaySwap.installed(context.packageManager) else null
+            // CoastPlay: downloaded when it isn't installed (its first install) and for a CoastPlay that can't update
+            // itself, both the public stable build; any other one updates itself on the track chosen in CoastPlay, and
+            // this check only asks it to look (CoastPlayUpdateAsk). Another build of CoastPlay is left alone. With
+            // automatic updates off, "Install CoastPlay now" / "Update CoastPlay now" deals only with CoastPlay, and
+            // "Check for updates now" only looks whether there's a newer Nova app.
             val auto = prefs.autoUpdate
+            val pm = context.packageManager
+            val coastLoads = auto || manual
             val have = mutableMapOf<String, Long>()
             if (auto || looking) have[target] = BuildConfigInfo.versionCode(context)
-            if (withCoast && coastPkg == null && (auto || manual)) have[coast] = 0
-            val askCoast = coastPkg != null && (auto || manual || looking)
+            if (coastLoads && (coastBy == Supplier.NOVA_FIRST || coastBy == Supplier.NOVA_UPDATE)) have[coast] = CoastPlayInstall.installedVersion(pm)
+            val askPkg = if (coastBy == Supplier.COASTPLAY && (coastLoads || looking)) CoastPlaySwap.installed(pm) else null
             val lookOnly = if (auto) emptySet() else setOf(target)
             io.execute {
-                val results = check(have, lookOnly)
-                val coastLine = if (askCoast) org.oceanlive.nova.icc.CoastPlayUpdateAsk.ask(context, coastPkg!!) else null
+                val results = LinkedHashMap(check(have, lookOnly))
+                // (after the Nova app's own check: a CoastPlay that is slow to answer never holds that up)
+                val coastLine = if (askPkg != null) askCoast(askPkg, coast, coastLoads, results)
+                    else if (coastBy == Supplier.NOVA_UPDATE && !coastLoads) CoastPlayUpdateAsk.statusLine(null) else null
                 checkAsked = false
                 val delay = scheduleNext(results)
                 when {
-                    manual && coastLine != null -> { coastNow = false; status(coastLine) }
+                    manual && coastLine != null -> {
+                        coastNow = false
+                        status(coastLine)
+                        installJobFor(coast).id.let { if (InstallCenter.job(it)?.phase == InstallPhase.Checking) InstallCenter.fail(it, coastLine, retryFor(coast)) }
+                    }
                     manual && ready[coast] == null -> {
                         coastNow = false
                         status(coastCheckStatus(results[coast]))
@@ -284,18 +311,16 @@ class Updater(private val context: Context, private val role: String = "box", pr
                     manual -> onTick?.invoke()   // ready: the install below says what happens
                     // every check ends in a clear line: up to date, downloaded (and how it installs), failed or cancelled
                     // (and when Nova tries again); never "Checking…" left over
-                    else -> status(afterCheckStatus(results[target], results[coast], delay, coastLine))
+                    else -> status(afterCheckStatus(results[target], results[coast], delay, coastLine,
+                        coastUpdate = coastSupplier() != Supplier.NOVA_FIRST))
                 }
             }
         }
         if (busy != null) return
-        // CoastPlay's first install (CoastPlayInstall.step): "Install CoastPlay now" opens Android's install screen at
-        // once, in any gear. By itself Driftwood opens it like its own updates (not while the car is known to be driving,
-        // only with Driftwood in front) and only once per start and per version; the download is kept for the button. The
-        // Nova app goes first when both are ready. An installer that didn't open waits [COAST_RETRY_MS]. `ready` changes on the io thread only.
-        // a first-install download is dropped with "Install CoastPlay" off, or once a CoastPlay is there (it updates itself)
-        if (ready[coast] != null && (!withCoast || org.oceanlive.nova.icc.CoastPlaySwap.installed(context.packageManager) != null))
-            io.execute { val old = ready[coast]?.second; dropWaiting(listOf(coast)); setReady(coast, null); old?.delete() }
+        // CoastPlay's install (CoastPlayInstall.step): never while the car is known to be driving, nor over a CoastPlay in
+        // use. "Install CoastPlay now" / "Update CoastPlay now" opens Android's install screen as soon as that allows it, by
+        // itself Driftwood only with Driftwood in front and not again and again (CoastPlayInstall.mayOffer); the download
+        // is kept for the button. The Nova app goes first when both are ready. An installer that didn't open waits [COAST_RETRY_MS].
         // the Nova app's next step, and whether it can start now (a declined Install screen waits before the next one)
         val appRel = ready[target]
         val tapped = asked || appTapped
@@ -306,16 +331,33 @@ class Updater(private val context: Context, private val role: String = "box", pr
         // due, but another app is in front: its card says "Update ready – tap to install" (whatever CoastPlay does next)
         if (appRel != null && prefs.autoUpdate && step == AppInstallStep.PROMPT && now >= promptNotBefore && !appDue) holdForTap(target, appRel.first)
         // (the Nova app goes first only while it has a real chance now)
-        val coastReady = if (withCoast && !appDue && now >= coastNotBefore) ready[coast] else null
-        val coastStep = coastReady?.let { (r, _) ->
-            org.oceanlive.nova.icc.CoastPlayInstall.step(manual, prefs.autoUpdate && !coastOffered &&
-                r.version > org.oceanlive.nova.icc.CoastPlayInstall.offeredVersion(context, coast), gear, speedCentiKmh, novaFront)
+        val coastReady = if (!appDue && now >= coastNotBefore) coastGot else null
+        val coastUpdate = coastBy == Supplier.NOVA_UPDATE
+        var coastWait = CoastPlayInstall.IN_USE
+        var coastStep = coastReady?.let { (r, _) ->
+            val mayOffer = prefs.autoUpdate && CoastPlayInstall.mayOffer(coastUpdate, r.version, CoastPlayInstall.offeredVersion(context, coast),
+                coastOffered, System.currentTimeMillis(), CoastPlayInstall.offeredAt(context, coast))
+            val inUse = coastUpdate && org.oceanlive.nova.icc.BackButtonService.let { CoastPlayInstall.inUse(it.frontPackage, novaFront, it.coastActive()) }
+            CoastPlayInstall.step(manual, mayOffer, gear, speedCentiKmh, novaFront, inUse)
+        }
+        // a CarPlay or Android Auto session (a call, directions) in an old CoastPlay behind Driftwood: the install would end
+        // it. Looked for last, on its own thread (several ADB calls), after a tap too: that one stays valid while it waits
+        if (coastStep == CoastPlayInstall.Step.OPEN && coastUpdate && org.oceanlive.nova.Platform.isIcc(context)) {
+            val session = sessionVerdict(now) ?: run { lookForSession(); return }
+            sessionAt = 0L                                         // used: the next one looks again
+            if (session) {
+                coastNotBefore = now + SESSION_RETRY_MS
+                coastStep = CoastPlayInstall.Step.WAIT_CLOSED
+                coastWait = CoastPlayInstall.SESSION_WAIT
+                if (manual) status(coastWait)
+            }
         }
         when (coastStep) {
             // only the button installs it now: no card that waits for nothing
-            org.oceanlive.nova.icc.CoastPlayInstall.Step.KEEP -> dropWaiting(listOf(coast))
-            org.oceanlive.nova.icc.CoastPlayInstall.Step.WAIT_PARK -> installJobFor(coast).id.let { id ->
-                if (parkWaitApplies(InstallCenter.job(id)?.phase)) InstallCenter.phase(id, InstallPhase.WaitingForPark())
+            CoastPlayInstall.Step.KEEP -> dropIdle(listOf(coast))
+            CoastPlayInstall.Step.WAIT_PARK, CoastPlayInstall.Step.WAIT_CLOSED -> installJobFor(coast).id.let { id ->
+                val why = if (coastStep == CoastPlayInstall.Step.WAIT_CLOSED) coastWait else ""
+                if (parkWaitApplies(InstallCenter.job(id)?.phase, held.containsKey(id))) InstallCenter.phase(id, InstallPhase.WaitingForPark(why))
             }
             org.oceanlive.nova.icc.CoastPlayInstall.Step.CARD -> { holdForTap(coast, coastReady!!.first); return }
             else -> {}
@@ -345,7 +387,7 @@ class Updater(private val context: Context, private val role: String = "box", pr
                             keepFile = !manual && !rel.follow
                             // InstallResult reports the answer to the same card (and may already have held Android's
                             // screen on it, "tap to install", when another app came to the front: that card stays)
-                            if (InstallCenter.job(job.id)?.phase != InstallPhase.ReadyToInstall) job.waitingForYou()
+                            job.waitingForYou()
                             // ... or this does, when the screen is left with Home (8.1 sends no answer then)
                             org.oceanlive.nova.icc.AppInstaller.followAndroid(context, r.pkg, job, since)
                             keep = true                          // for "Install CoastPlay now", until CoastPlay is there
@@ -386,7 +428,7 @@ class Updater(private val context: Context, private val role: String = "box", pr
                 // the card says what it waits for (not over one that's doing something, nor over a failure's reason,
                 // nor over the "Checking…" of a check the owner asked for: its own result comes first)
                 val phase = InstallCenter.job(novaJob)?.phase
-                if (parkWaitApplies(phase) && !(phase == InstallPhase.Checking && checkAsked)) {
+                if (parkWaitApplies(phase, held.containsKey(novaJob)) && !(phase == InstallPhase.Checking && checkAsked)) {
                     // only while a drive gear or a speed is actually read: it ends when the car stops in Park
                     InstallCenter.phase(novaJob, InstallPhase.WaitingForPark(waitParkReason(step)))
                 }
@@ -405,6 +447,39 @@ class Updater(private val context: Context, private val role: String = "box", pr
         busy = target
         io.execute { installReady(target, auto = !tapped, decidedAt = now) }
     }
+
+    /** Who brings CoastPlay's next build to this car (CoastPlayInstall.supplier). */
+    private fun coastSupplier(): Supplier {
+        val pm = context.packageManager
+        val pkg = CoastPlaySwap.installed(pm)
+        val old = pkg != null && (!CoastPlayUpdateAsk.hasProvider(pm, pkg) ||
+            CoastPlayInstall.installedVersion(pm) == coastOld)
+        return CoastPlayInstall.supplier(CoastPlaySwap.present(pm), pkg, old)
+    }
+
+    /**
+     * On [io]: asks the installed CoastPlay [pkg] to check for its update and returns its status line. For one that is too
+     * old to be asked, Nova checks and downloads its update itself, as 2.3.2 did (into [results], with [load]): null then.
+     */
+    private fun askCoast(pkg: String, coast: String, load: Boolean, results: MutableMap<String, CheckResult>): String? {
+        val answer = CoastPlayUpdateAsk.ask(context, pkg)
+        if (answer.status != null) {                      // it updates itself: a build downloaded for it before is of no use
+            CoastPlayInstall.forgetWaiting(context, coast)
+            leftovers(coast, null)
+        }
+        if (!answer.old) return answer.line
+        val installed = CoastPlayInstall.installedVersion(context.packageManager)
+        coastOld = installed
+        if (coastSupplier() != Supplier.NOVA_UPDATE)      // a test build that doesn't know the method
+            return CoastPlayUpdateAsk.statusLine("")
+        if (!load) return answer.line
+        results += check(mapOf(coast to installed))
+        return null
+    }
+
+    /** [dropWaiting] for downloads the tick doesn't install by itself, but not the way to a held install screen ([keepsHeldCard]). */
+    private fun dropIdle(targets: Collection<String>) =
+        dropWaiting(targets.filterNot { keepsHeldCard(it, held.containsKey(installJobFor(it).id), CoastPlayInstall.enabled(context)) })
 
     /**
      * An automatic install held because Nova isn't in front: its card says "Update ready – tap to install" (made once
@@ -431,6 +506,24 @@ class Updater(private val context: Context, private val role: String = "box", pr
         }
     }
     private val tapActions = java.util.concurrent.ConcurrentHashMap<String, () -> Unit>()
+
+    /** The answer of the last look for a session, null when there is none from the last [SESSION_FRESH_MS]. */
+    private fun sessionVerdict(now: Long): Boolean? = if (sessionAt > 0 && now - sessionAt < SESSION_FRESH_MS) sessionBusy else null
+
+    /** Looks for a session in the installed CoastPlay on its own thread (never the install thread, nor this tick); [onTick] runs when it ends. */
+    private fun lookForSession() {
+        if (sessionLooking) return
+        sessionLooking = true
+        kotlin.concurrent.thread(name = "nova-coast-session", isDaemon = true) {
+            try {
+                sessionBusy = runCatching { CoastPlayInstall.sessionBlocks(context) }.getOrDefault(false)
+                sessionAt = SystemClock.elapsedRealtime()
+            } finally {
+                sessionLooking = false
+            }
+            onTick?.invoke()
+        }
+    }
 
     /** Sets when the next check runs from [results] (and counts failures in a row); returns the wait. */
     private fun scheduleNext(results: Map<String, CheckResult>): Long {
@@ -463,16 +556,33 @@ class Updater(private val context: Context, private val role: String = "box", pr
     }
 
     /**
-     * Settings, "Install CoastPlay now" / "Update CoastPlay now": turns CoastPlay on and checks now; with no CoastPlay
-     * installed it downloads and installs the stable build at once (skipping the retry wait), with one installed
-     * CoastPlay updates itself and its card shows how far it is (CoastPlayUpdateNow).
+     * Settings, "Install CoastPlay now" / "Update CoastPlay now": turns CoastPlay on and checks now. With no CoastPlay
+     * installed, or one that can't update itself, Nova downloads the stable build and installs it in Park (skipping the
+     * retry wait); any other CoastPlay updates itself and its card shows how far it is (CoastPlayUpdateNow). Another build
+     * of CoastPlay can't be replaced: the card says why.
      */
     fun installCoastPlayNow() {
-        org.oceanlive.nova.icc.CoastPlayInstall.setEnabled(context, true)
-        org.oceanlive.nova.icc.CoastPlaySwap.installed(context.packageManager)?.let { pkg ->
-            org.oceanlive.nova.icc.CoastPlayUpdateNow.start(context, pkg, ::status)
-            return
+        CoastPlayInstall.setEnabled(context, true)
+        CoastPlayInstall.forgetBeta(context)
+        when (coastSupplier()) {
+            Supplier.COASTPLAY ->
+                CoastPlaySwap.installed(context.packageManager)?.let { pkg ->
+                    CoastPlayUpdateNow.start(context, pkg, ::status) {
+                        coastOld = CoastPlayInstall.installedVersion(context.packageManager)
+                        fetchCoastNow()
+                        onTick?.invoke()
+                    }
+                }
+            Supplier.NOBODY -> {
+                status(CoastPlayInstall.OTHER_BUILD)
+                failFinal("coastplay", null, CoastPlayInstall.OTHER_BUILD)
+            }
+            else -> fetchCoastNow()
         }
+    }
+
+    /** The next tick downloads CoastPlay's stable build and installs it (CoastPlayInstall.step), whatever automatic updates say. */
+    private fun fetchCoastNow() {
         coastNow = true
         coastNotBefore = 0
         nextCheckAt = 0
@@ -532,13 +642,13 @@ class Updater(private val context: Context, private val role: String = "box", pr
             var rel: Release? = null
             cancelDownload = null
             val r: CheckResult? = try {
-                // CoastPlay's first install: the public stable build at its maintainer's link, not this server
+                // CoastPlay: the public stable build at its maintainer's link, not this server
                 if (target.startsWith("coastplay")) {
-                    rel = org.oceanlive.nova.icc.CoastPlayInstall.firstInstallRelease(target)
+                    rel = org.oceanlive.nova.icc.CoastPlayInstall.stableRelease(target)
                     checkOne(target, rel, version, false)
                 } else {
                     val q = "$BASE/api/updates?target=$target&have=$version&channel=${prefs.channel}"
-                    val body = get(q, privateHeaders(target, q, OWNER_KEY, device)).decodeToString()
+                    val body = get(q, headersFor(target, q)).decodeToString()
                     // the owner's test build on a car that isn't the owner's: the server offers the move to public Nova
                     val paused = target == OWNER_TARGET && org.oceanlive.nova.BuildConfig.NOVA_ICC_TEST &&
                         org.oceanlive.nova.handover.SwitchOffer.switchSent(body)
@@ -636,7 +746,7 @@ class Updater(private val context: Context, private val role: String = "box", pr
             status("Downloading ${name(target)} ${rel.label}…")
             val job = begin(target, rel, cancel = cancelFor(target))
             job.downloading(0, rel.size)
-            download(rel, f, privateHeaders(target, rel.url, OWNER_KEY, device), { cancelDownload == target }) { b -> job.downloading(b, rel.size); if (b >= rel.size) job.verifying() }
+            download(rel, f, headersFor(target, rel.url), { cancelDownload == target }) { b -> job.downloading(b, rel.size); if (b >= rel.size) job.verifying() }
             if (!target.startsWith("app") && !target.startsWith("coastplay") && Flasher.imageVersion(f.readBytes(), targetOf(target)) != rel.version) {
                 f.delete()
                 failFinal(target, rel, "the download isn't the right firmware image")
@@ -966,12 +1076,51 @@ class Updater(private val context: Context, private val role: String = "box", pr
         const val EXTRA_AUTO = "org.oceanlive.nova.installAuto"
         /** An install starts only while the tick that decided it (gear, speed, what's in front) is this young. */
         const val DECISION_FRESH_MS = 30_000L
+        /** A look for a session in an old CoastPlay decides its update for this long; one that found a session is made again after this. */
+        const val SESSION_FRESH_MS = 90_000L
+        const val SESSION_RETRY_MS = 5 * 60_000L
         /** An Install tap on a ready card counts as the owner's for this long. */
         const val TAP_FRESH_MS = 120_000L
-        /** An install screen held for the owner's tap (another app was in front): its session, and the card's own Retry. */
-        private class Held(val session: Int, val confirm: Intent, val retry: (() -> Unit)?)
+        /** An install screen held for the owner's tap (another app was in front, or the car left Park): its session, and
+         *  the card's own Retry and second line. */
+        private class Held(val session: Int, val confirm: Intent, val retry: (() -> Unit)?, val detail: String?)
         /** The held ones, by card id. */
         private val held = java.util.concurrent.ConcurrentHashMap<String, Held>()
+        /** The second line of a card whose install screen is held because the car left Park. */
+        private const val OPENS_IN_PARK = "Android's install screen opens in Park"
+
+        /** Whether the install screen for card [job] may not open now, see [screenWaitsForPark]. */
+        private fun waitsForPark(context: Context, job: String?, tapped: Boolean): Boolean {
+            val v = Hub.state.value.vehicle
+            return screenWaitsForPark(job == installJobId(context.packageName, context.packageName), tapped, v?.gear, v?.speedCentiKmh,
+                org.oceanlive.nova.car.Driving.reversing(v))
+        }
+
+        /**
+         * The car left Park, and nothing can hold the screen of [session] until it is back: no card, or CoastPlay brought
+         * Driftwood's update ([bridgeId]) and waits for the answer (its request would block the next one for 20 minutes).
+         */
+        private fun endOutOfPark(context: Context, session: Int, job: String?, bridgeId: String?) {
+            if (session >= 0) {
+                abandoned += session                             // its "aborted" result says nothing new
+                runCatching { context.packageManager.packageInstaller.abandonSession(session) }
+            }
+            Hub.setUpdateStatus("Not installed: the car left Park. Try again in Park")
+            if (job == installJobId(context.packageName, context.packageName)) forgetUpdating(context)
+            if (job == "coastplay") CoastPlayInstall.installLost(context)
+            if (bridgeId != null) org.oceanlive.nova.icc.UpdateBridge.installFailed(context, bridgeId, "the car left Park")
+        }
+
+        /** The Install tap on card [job] with the held screen [h]: opens it; out of Park the card goes on waiting for the next tap. */
+        private fun openHeld(context: Context, job: String, h: Held) {
+            if (waitsForPark(context, job, tapped = true)) {
+                InstallCenter.detail(job, OPENS_IN_PARK)
+                InstallCenter.ready(job) { openHeld(context, job, h) }
+            } else if (held.remove(job, h)) {
+                if (InstallCenter.job(job)?.detail == OPENS_IN_PARK) InstallCenter.detail(job, h.detail)
+                openConfirm(context, h.confirm, job, h.retry)
+            } else InstallCenter.fail(job, "This install can't open any more", h.retry)
+        }
 
         /** The held screens whose session is among [gone] can't open any more: their cards say so, with a Retry that
          *  starts over. [own]: the card of the install that takes their place, which goes on. */
@@ -1033,25 +1182,31 @@ class Updater(private val context: Context, private val role: String = "box", pr
                     @Suppress("DEPRECATION")
                     (intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))?.let { confirm ->
                         val auto = intent.getBooleanExtra(EXTRA_AUTO, false)
-                        if (!NovaFront.mayOpenInstaller(!auto, NovaFront.now(context))) {
-                            // an automatic install while another app came to the front (staging takes a few seconds):
-                            // held on its card until the owner taps Install, never opened over that app
+                        val bridge = intent.getStringExtra(EXTRA_BRIDGE_ID)
+                        val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+                        // staging takes a few seconds. The car left Park meanwhile: no install screen now, least of all
+                        // over the camera (the owner's tap on Driftwood's own update keeps its rule, see screenWaitsForPark)
+                        val parkWait = waitsForPark(context, job, tapped = !auto && bridge == null)
+                        if (parkWait && (bridge != null || job == null || InstallCenter.job(job) == null)) {
+                            endOutOfPark(context, session, job, bridge)
+                            return
+                        }
+                        if (parkWait || !NovaFront.mayOpenInstaller(!auto, NovaFront.now(context))) {
+                            // that, or an automatic install while another app came to the front: held on its card until the
+                            // owner taps Install, never opened over that app
                             if (job != null) {
-                                val h = Held(intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1), confirm, InstallCenter.job(job)?.retry)
+                                val card = InstallCenter.job(job)
+                                val h = Held(session, confirm, card?.retry, card?.detail)
                                 held[job] = h
-                                InstallCenter.ready(job) {
-                                    if (held.remove(job, h)) openConfirm(context, h.confirm, job, h.retry)
-                                    else InstallCenter.fail(job, "This install can't open any more", h.retry)
-                                }
+                                if (parkWait) InstallCenter.detail(job, OPENS_IN_PARK)
+                                InstallCenter.ready(job) { openHeld(context, job, h) }
                             }
                             return
                         }
                         if (!openConfirm(context, confirm, job, null)) {
                             Hub.setUpdateStatus("Android's install screen didn't open")
                             if (job == installJobId(context.packageName, context.packageName)) forgetUpdating(context)
-                            intent.getStringExtra(EXTRA_BRIDGE_ID)?.let { id ->
-                                org.oceanlive.nova.icc.UpdateBridge.installFailed(context, id, "Android's install screen didn't open")
-                            }
+                            bridge?.let { org.oceanlive.nova.icc.UpdateBridge.installFailed(context, it, "Android's install screen didn't open") }
                         }
                     }
                 }
@@ -1142,6 +1297,13 @@ fun spaceNeeded(size: Long): Long = size * 2 + 50L * 1024 * 1024
 /** Pure: whether a download of [size] bytes fits in [usable] free bytes. */
 fun downloadFits(usable: Long, size: Long): Boolean = usable >= spaceNeeded(size)
 
+/**
+ * Pure: whether [target]'s card stays although nothing installs its download by itself: CoastPlay's, while Android's install
+ * screen is [held] on it for the owner's tap (InstallResult). It counts as offered by then, so the card is the only way to
+ * it left. Not with "Install CoastPlay" off ([coastOn]).
+ */
+fun keepsHeldCard(target: String, held: Boolean, coastOn: Boolean): Boolean = target.startsWith("coastplay") && held && coastOn
+
 /** Pure: whether a card in [phase] only waits for its install to start. */
 fun waitsToInstall(phase: InstallPhase): Boolean =
     phase == InstallPhase.Queued || phase is InstallPhase.WaitingForPark || phase == InstallPhase.ReadyToInstall
@@ -1219,6 +1381,25 @@ fun appInstallWay(gear: Gear?, asked: Boolean = false, speedCentiKmh: Int? = nul
     org.oceanlive.nova.car.Driving.knownDriving(gear, speedCentiKmh) -> AppInstallStep.WAIT_PARK
     else -> AppInstallStep.PROMPT
 }
+
+/**
+ * Pure: whether the car is out of Park for CoastPlay's updates and for install screens ([screenWaitsForPark]): known to
+ * be driving (as in [appInstallWay], so an unknown gear standing still isn't), or in Reverse ([reversing] also knows the
+ * real gear behind the Demo car's, Driving.reversing).
+ */
+fun outOfPark(gear: Gear?, speedCentiKmh: Int?, reversing: Boolean): Boolean =
+    reversing || org.oceanlive.nova.car.Driving.knownDriving(gear, speedCentiKmh)
+
+/** [outOfPark] for the car's latest data. */
+fun outOfPark(v: org.oceanlive.nova.link.Vehicle?): Boolean = outOfPark(v?.gear, v?.speedCentiKmh, org.oceanlive.nova.car.Driving.reversing(v))
+
+/**
+ * Pure: whether Android's install screen, ready seconds after the install was decided, waits on its card because the car
+ * left Park meanwhile. The owner's tap ([tapped]) on Driftwood's [own] update keeps its rule, decided in [appInstallWay]:
+ * the screen opens whatever the gear reads (a Park read as D or N). Never in Reverse, where the camera shows.
+ */
+fun screenWaitsForPark(own: Boolean, tapped: Boolean, gear: Gear?, speedCentiKmh: Int?, reversing: Boolean): Boolean =
+    reversing || (outOfPark(gear, speedCentiKmh, reversing) && !(own && tapped))
 
 /** Pure: the update target an updater card [id] belongs to (see [installJobFor]). */
 fun targetOfJob(id: String): String = when {
@@ -1305,15 +1486,16 @@ fun checkingEnd(r: CheckResult): InstallPhase = when (r) {
 }
 
 /**
- * Pure: the Settings status line after a check, from the Nova app's result [app] and CoastPlay's [coast] (its first
- * install; null: not checked), [coastAsked] (the installed CoastPlay's answer when asked to check, CoastPlayUpdateAsk);
- * [retryInMs]: when the next check runs. Never "Checking…".
+ * Pure: the Settings status line after a check, from the Nova app's result [app] and CoastPlay's [coast] (null: Nova
+ * didn't look for it), [coastAsked] (the installed CoastPlay's answer when asked to check, CoastPlayUpdateAsk);
+ * [retryInMs]: when the next check runs; [coastUpdate]: a CoastPlay is installed (the button's name). Never "Checking…".
  */
-fun afterCheckStatus(app: CheckResult?, coast: CheckResult?, retryInMs: Long, coastAsked: String? = null): String {
+fun afterCheckStatus(app: CheckResult?, coast: CheckResult?, retryInMs: Long, coastAsked: String? = null, coastUpdate: Boolean = false): String {
     val how = "it installs in Park: tap Install on Android's screen"
+    val button = if (coastUpdate) "Update CoastPlay now" else "Install CoastPlay now"
     val coastWaiting = when (coast) {
-        is CheckResult.Downloaded -> "CoastPlay ${coast.label} is downloaded: Install CoastPlay now installs it"
-        is CheckResult.AlreadyWaiting -> "CoastPlay ${coast.label} is downloaded: Install CoastPlay now installs it"
+        is CheckResult.Downloaded -> "CoastPlay ${coast.label} is downloaded: $button installs it in Park"
+        is CheckResult.AlreadyWaiting -> "CoastPlay ${coast.label} is downloaded: $button installs it in Park"
         is CheckResult.Failed -> "CoastPlay check failed: ${coast.why}. Trying again in ${waitText(retryInMs)}"
         CheckResult.Cancelled -> "CoastPlay download cancelled; next try in ${waitText(retryInMs)}"
         else -> null
@@ -1356,9 +1538,13 @@ fun mayShowChecking(phase: InstallPhase?): Boolean = when (phase) {
     else -> false
 }
 
-/** Pure: whether a "Waiting for Park" may replace the card [phase]: only one that waits or is about to start. */
-fun parkWaitApplies(phase: InstallPhase?): Boolean = when (phase) {
-    null, InstallPhase.Queued, InstallPhase.Checking, is InstallPhase.WaitingForPark, InstallPhase.ReadyToInstall -> true
+/**
+ * Pure: whether a "Waiting for Park" may replace the card [phase]: only one that waits or is about to start. Not one that
+ * holds Android's install screen ([held]): its Install button is the way to it, and would not come back in Park.
+ */
+fun parkWaitApplies(phase: InstallPhase?, held: Boolean = false): Boolean = when (phase) {
+    InstallPhase.ReadyToInstall -> !held
+    null, InstallPhase.Queued, InstallPhase.Checking, is InstallPhase.WaitingForPark -> true
     else -> false
 }
 
@@ -1417,6 +1603,20 @@ fun deviceHeaders(target: String, url: String, device: String): Map<String, Stri
 /** Pure: every extra header for a request to [url] for [target]: the owner's key ([ownerKeyHeaders]) and this car's id ([deviceHeaders]). */
 fun privateHeaders(target: String, url: String, key: String, device: String): Map<String, String> =
     ownerKeyHeaders(target, url, key) + deviceHeaders(target, url, device)
+
+/** The public ICC build's update target, and the header with this car's Library ID that goes with it ([libraryHeaders]). */
+const val PUBLIC_TARGET = "app-icc-public"
+const val LIBRARY_HEADER = "X-Nova-Library"
+
+/**
+ * Pure: [LIBRARY_HEADER] for a request to [url] for [target]: only for [PUBLIC_TARGET], only with a Library ID ([library],
+ * empty while Beta updates are off), only to the update server itself. A car on Ocean Live's list of testers then gets
+ * the test builds; for every other car the answer is the same as without it. The ID works like a password: never logged.
+ */
+fun libraryHeaders(target: String, url: String, library: String): Map<String, String> {
+    if (target != PUBLIC_TARGET || !Regex("[0-9a-f]{32}").matches(library)) return emptyMap()
+    return if (isUpdateServer(url)) mapOf(LIBRARY_HEADER to library) else emptyMap()
+}
 
 /** Pure: whether progress card [id] is one of the updater's own (Nova, CoastPlay, firmware, Android), see [installJobFor]. */
 fun isUpdaterJob(id: String): Boolean = id == "nova" || id == "coastplay" || id == "android" || id.startsWith("firmware:")

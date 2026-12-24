@@ -20,7 +20,8 @@ import android.content.pm.PackageManager
  * its own window away; any other result keeps Nova on screen, and while driving SHOW is asked again for a while
  * ([declinedStep]): CoastPlay may not have a phone session yet. CoastPlay decides what it shows while driving;
  * CarPlay limits itself when told the car is moving ([EXTRA_PARKED]). A CoastPlay without a receiver for [SHOW]
- * only swaps in Park. To come back to Nova by itself, CoastPlay hides its window and sends [SHOW_NOVA] to Nova.
+ * only swaps in Park. To come back to Nova by itself, CoastPlay hides its window and calls Nova's update provider
+ * ("show_nova", UpdateBridge.kt, which checks who calls); the CoastPlay versions already out send [SHOW_NOVA] instead.
  *
  * CoastPlay must declare its receiver for [SHOW] and [HIDE] in its manifest (exported): Nova looks for it there
  * ([canDrive]), and one manifest receiver gets the two in the order they were sent. Both are sent with
@@ -35,7 +36,10 @@ object CoastPlaySwap {
     const val HIDE = "com.coastplay.action.HIDE_DRIVE_OVERLAY"
     const val EXTRA_PARKED = "parked"
     const val EXTRA_FROM = "from"
-    /** From CoastPlay to Nova: the owner chose Nova inside CoastPlay. */
+    /**
+     * From CoastPlay to Nova: the owner chose Nova inside CoastPlay. A broadcast doesn't say who sent it: this goes once
+     * the CoastPlay in the cars asks through the update provider's "show_nova" (UpdateBridge.kt).
+     */
     const val SHOW_NOVA = "org.oceanlive.nova.action.SHOW_NOVA"
 
     /** Which app the owner last chose to have on screen. */
@@ -90,6 +94,42 @@ object CoastPlaySwap {
     /** Pure: whether a window coming to the front in Park is some other app, which ends the CoastPlay choice. */
     fun otherApp(pkg: String?, nova: String, fisker: String): Boolean =
         pkg != null && pkg != nova && pkg != fisker && pkg !in PACKAGES
+
+    /**
+     * Pure: whether [pkg] coming to the front ends the CoastPlay choice, being some [otherApp]: in Park, and while
+     * driving when CoastPlay's window is only asked for ([asking]: declined and asked again, up to [DECLINED_RETRY_MS]).
+     * Nothing of CoastPlay is on screen then: a choice that stayed would put Nova's window back over an app the car
+     * allows (AutoKit) every few seconds.
+     */
+    fun otherAppEnds(pkg: String?, nova: String, fisker: String, parked: Boolean, asking: Boolean): Boolean =
+        (parked || asking) && otherApp(pkg, nova, fisker)
+
+    /**
+     * Pure: a screen of Android's Settings, whose classes aren't all named "...Activity" (Settings, SubSettings): the car
+     * allows it while driving, so it is another app in front like any [otherApp]. Not its dialogs ([settingsDialog]) or notices.
+     */
+    fun settingsScreen(pkg: String?, className: String?): Boolean =
+        pkg == SETTINGS && className?.startsWith("$SETTINGS.") == true && !settingsDialog(pkg, className)
+
+    /** Pure: a question of Android's Settings (the code while a phone pairs): it must be seen, but the owner is still where he was. */
+    fun settingsDialog(pkg: String?, className: String?): Boolean = pkg == SETTINGS && className?.contains("Dialog") == true
+    private const val SETTINGS = "com.android.settings"
+
+    /**
+     * Pure: whether the CoastPlay choice stays when Nova's own screen comes up without anyone asking (the car's lock went
+     * as it parked, Fisker's app sent "home" while driving): CoastPlay's window is up or asked for ([wanted], [pending]),
+     * stepped aside for the camera ([afterReverse]), or the car isn't in Park. Else the owner is on Nova now.
+     */
+    fun choiceStays(wanted: Boolean, pending: Boolean, afterReverse: Boolean, parked: Boolean): Boolean =
+        wanted || pending || afterReverse || !parked
+
+    /**
+     * Pure: whether Nova can take the screen for a request nobody tapped in Nova (a destination CoastPlay handed over): as
+     * an app, or in its window ([overlayOn]: "Use Driftwood while driving"; not in a safe start). When only a window can
+     * show ([windowsOnly]) and Nova's can't, CoastPlay's stays: taking it away would leave just the car's lock.
+     */
+    fun novaCanShow(windowsOnly: Boolean, overlayOn: Boolean, safeStart: Boolean): Boolean =
+        !windowsOnly || (overlayOn && !safeStart)
 
     /** How Nova opens an app the owner picked inside Nova (Apps, dock, voice, Store, any launcher path). */
     enum class Route {
@@ -156,9 +196,18 @@ object CoastPlaySwap {
         else -> LockStep.DRIVE_WINDOW
     }
 
-    /** Pure: in Reverse CoastPlay's drive window ([showing], or asked for: [pending]) goes, so the camera shows. */
-    fun coastAsideInReverse(reverse: Boolean, coastChosen: Boolean, showing: Boolean, pending: Boolean): Boolean =
-        reverse && coastChosen && (showing || pending)
+    /**
+     * Pure: in Reverse CoastPlay's drive window ([showing], or asked for: [pending]) goes, so the camera shows. Also once
+     * per Reverse ([hidden]: HIDE went in this one) when Nova knows of none: after a crash of Nova the old one may still be up.
+     */
+    fun coastAsideInReverse(reverse: Boolean, coastChosen: Boolean, showing: Boolean, pending: Boolean, hidden: Boolean): Boolean =
+        reverse && coastChosen && (showing || pending || !hidden)
+
+    /**
+     * Pure: whether CoastPlay comes back after a Reverse its HIDE went in. Not when nothing of it was up or asked for
+     * ([wanted]) and another app is what is in front ([otherInFront]): it would open over that app.
+     */
+    fun coastReturns(wanted: Boolean, otherInFront: Boolean): Boolean = wanted || !otherInFront
 
     /** Pure: out of Reverse while driving, CoastPlay's drive window comes back if it stepped aside for the camera. */
     fun coastBackAfterReverse(reverse: Boolean, afterReverse: Boolean, parked: Boolean, fiskerChosen: Boolean): Boolean =
@@ -199,9 +248,13 @@ object CoastPlaySwap {
     enum class Declined {
         /** Still driving, within [DECLINED_RETRY_MS]: Nova's window stays, SHOW again in [HEARTBEAT_MS]. */
         ASK_AGAIN,
-        /** Back in Park: the Park path decides (CoastPlay opens as an app, as chosen). */
+        /** Back in Park: CoastPlay opens as an app, as chosen. */
         PARK,
-        /** Reverse, or too long: the choice ends, as before. */
+        /** Reverse: the camera shows. The choice stays, and SHOW goes again once out of Reverse. */
+        AFTER_REVERSE,
+        /** CoastPlay's own app is in front where apps can show (Park with an unread gear): the choice stays, the next lock asks. */
+        IS_APP,
+        /** Too long: the choice ends, as before. */
         GIVE_UP,
     }
 
@@ -213,6 +266,8 @@ object CoastPlaySwap {
         private var declinedAt: Long? = null
         /** The last answer was a decline that still waits for an OK. */
         val declined: Boolean get() = declinedAt != null
+        /** Up, or declined and asked for again: back in Park CoastPlay opens as an app (else it is one already). */
+        val wanted: Boolean get() = showing || declined
 
         /** An answer to SHOW at [now]. Declined with the window up (the phone session ended): it isn't up any more. */
         fun answered(ok: Boolean, now: Long) {
@@ -227,12 +282,40 @@ object CoastPlaySwap {
         fun settled() { declinedAt = null }
     }
 
-    /** Pure: CoastPlay first declined [declinedForMs] ago. */
-    fun declinedStep(parked: Boolean, reverse: Boolean, declinedForMs: Long): Declined = when {
+    /**
+     * Pure: CoastPlay's own app is in front with no lock over it ([lockUp]: none since that app came up). Apps show then,
+     * whatever the gear reads: P can come up to 10 s after the lock went. A real drive brings the lock, which asks again.
+     */
+    fun openAsApp(lastFrontPkg: String?, lockUp: Boolean): Boolean = !lockUp && lastFrontPkg in PACKAGES
+
+    /** Pure: CoastPlay first declined [declinedForMs] ago. [asApp]: its own app is in front, with nothing over it ([openAsApp]). */
+    fun declinedStep(parked: Boolean, reverse: Boolean, declinedForMs: Long, asApp: Boolean = false): Declined = when {
         parked -> Declined.PARK
-        reverse || declinedForMs >= DECLINED_RETRY_MS -> Declined.GIVE_UP
+        reverse -> Declined.AFTER_REVERSE
+        asApp -> Declined.IS_APP
+        declinedForMs >= DECLINED_RETRY_MS -> Declined.GIVE_UP
         else -> Declined.ASK_AGAIN
     }
+
+    /**
+     * Pure: whether Nova's window covers the screen while CoastPlay's is asked for. Only where no app can show
+     * ([windowsOnly]: in Park with an unread gear it would lie over CoastPlay's own app), and not over CoastPlay's own app
+     * ([asApp], see [openAsApp]). Not over Fisker's own screen, which CoastPlay was chosen from and which is allowed while
+     * driving, as long as it is what is in front ([fiskerInFront], not the car's lock: [lockUp]).
+     */
+    fun coverWhileAsking(windowsOnly: Boolean, fromFisker: Boolean, fiskerInFront: Boolean, lockUp: Boolean, asApp: Boolean = false): Boolean =
+        windowsOnly && !asApp && (!(fromFisker && fiskerInFront) || lockUp)
+
+    /** How long after the driving lock came up a gear that reads P may still be the old reading (see [parkHeld]). */
+    const val LOCK_SETTLE_MS = 1_500L
+
+    /**
+     * Pure: whether P means back in Park for CoastPlay's drive window. The gear reading lags the lock ([lockStep]), so P
+     * just after the lock came up ([lockUp], [sinceLockMs]) is the car leaving Park, not back in it. With CoastPlay's
+     * window up ([showing]) any P counts at once: the car may be backing out, and the window must not stay over the camera.
+     */
+    fun parkHeld(parked: Boolean, showing: Boolean, lockUp: Boolean, sinceLockMs: Long): Boolean =
+        parked && (showing || !lockUp || sinceLockMs >= LOCK_SETTLE_MS)
 
     /**
      * Pure: after Driftwood restarted with CoastPlay chosen, what to do once the gear is read. Driving known: SHOW.
@@ -257,8 +340,8 @@ object CoastPlaySwap {
         lockSeq != shownSeq && (shownAtMs == null || nowMs - shownAtMs >= NOTICE_GAP_MS)
 
     const val NOTICE_GAP_MS = 30_000L
-    /** A CoastPlay without a drive window is also too old to be asked to update (CoastPlayUpdateAsk): done in CoastPlay. */
-    const val UPDATE_NOTICE = "Update CoastPlay to use it while driving (tap Update in CoastPlay)"
+    /** A CoastPlay without a drive window may have no Update button of its own; Driftwood's updates any (Updater.installCoastPlayNow). */
+    const val UPDATE_NOTICE = "Update CoastPlay to use it while driving (Settings, Update CoastPlay now)"
 
     /**
      * Opens [pkg] from inside Nova: CoastPlay goes [route]'s way, so it comes up like Nova does while driving.

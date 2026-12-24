@@ -20,11 +20,17 @@ import kotlin.concurrent.thread
  * chosen in CoastPlay, downloads its maintainer's signed build and installs it (without a question where it can, else on
  * Android's install screen); Driftwood only shows how far it is, on CoastPlay's card.
  *
+ * In Park only: the install replaces CoastPlay, which ends a running CarPlay or Android Auto session (directions, music,
+ * a call), and Android's install screen must never come up over the camera. Driftwood asks only in Park
+ * ([org.oceanlive.nova.update.outOfPark]). For a car that drives off during the download the rule is CoastPlay's to keep:
+ * its install step (state "installing" as well as "confirm") waits for Park and for the end of a session.
+ *
  *   call(content://com.coastplay.nova, "update_now")     -> status: started | running | off
  *   call(content://com.coastplay.nova, "update_status")  -> state, bytes, total, version, reason
  *
- * CoastPlay is replaced by the install, so the end is read from Android: a newer version installed. An older CoastPlay
- * that doesn't know the method is asked to check instead ([CoastPlayUpdateAsk]), as at Driftwood's own checks.
+ * CoastPlay is replaced by the install, so the end is read from Android: a newer version installed. A CoastPlay
+ * that doesn't know the method is asked to check instead ([CoastPlayUpdateAsk]), as at Driftwood's own checks; for one
+ * that doesn't know that either, Driftwood downloads the update itself, as 2.3.2 did.
  */
 object CoastPlayUpdateNow {
     private const val TAG = "CoastPlayUpdateNow"
@@ -40,6 +46,9 @@ object CoastPlayUpdateNow {
     const val STALLED_MS = 6 * 60_000L
     /** Android's install screen waits for the owner; CoastPlay gives up on it by itself before this. */
     const val STALLED_CONFIRM_MS = 15 * 60_000L
+
+    /** The card and the Updates line for a tap outside Park. */
+    const val IN_PARK = "Not now: CoastPlay updates in Park"
 
     private val running = AtomicBoolean(false)
 
@@ -97,13 +106,20 @@ object CoastPlayUpdateNow {
 
     /**
      * Starts the update of the installed CoastPlay [pkg] and follows it on CoastPlay's card; a second tap meanwhile does
-     * nothing. [status]: the Updates line. Never blocks.
+     * nothing. Outside Park only the card says so, with Retry. [status]: the Updates line. [tooOld]: this CoastPlay can't
+     * update itself, Driftwood takes over (its card too). Never blocks.
      */
-    fun start(context: Context, pkg: String, status: (String) -> Unit) {
+    fun start(context: Context, pkg: String, status: (String) -> Unit, tooOld: () -> Unit) {
         if (!running.compareAndSet(false, true)) return
         val app = context.applicationContext
         val ref = installJobFor("coastplay")
-        val retry = { start(app, pkg, status) }
+        val retry = { start(app, pkg, status, tooOld) }
+        if (org.oceanlive.nova.update.outOfPark(org.oceanlive.nova.Hub.state.value.vehicle)) {
+            running.set(false)
+            InstallCenter.start(ref.title, ref.kind, ref.id, retry = retry).fail(IN_PARK)
+            status(IN_PARK)
+            return
+        }
         val job = InstallCenter.start(ref.title, ref.kind, ref.id, phase = InstallPhase.Checking, retry = retry)
         status("Asking CoastPlay to update…")
         thread(name = "coastplay-update-now", isDaemon = true) {
@@ -123,8 +139,11 @@ object CoastPlayUpdateNow {
                     .onFailure { Log.w(TAG, "update_now: ${it.javaClass.simpleName}") }.getOrNull()
                 Log.i(TAG, "$pkg: $started")
                 if (started != "started" && started != "running") {
-                    InstallCenter.dismiss(ref.id)
-                    status(if (started == "off") CoastPlayUpdateAsk.statusLine("off") else CoastPlayUpdateAsk.ask(app, pkg))
+                    val asked = if (started == "off") CoastPlayUpdateAsk.Answer("off") else CoastPlayUpdateAsk.ask(app, pkg)
+                    if (asked.old) { tooOld(); return@thread }
+                    status(asked.line)
+                    // CoastPlay looks by itself now: nothing to follow here. Anything else stays on the card for the owner to see
+                    if (asked.checking) InstallCenter.dismiss(ref.id) else job.fail(asked.line)
                     return@thread
                 }
                 status("CoastPlay is updating")

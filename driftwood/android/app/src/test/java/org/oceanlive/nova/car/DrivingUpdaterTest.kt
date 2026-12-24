@@ -31,7 +31,8 @@ class DrivingUpdaterTest {
         assertFalse(Driving.reversing(null))
         val src = java.io.File("src/main/java/org/oceanlive/nova")
         for (f in listOf("icc/BackButtonService.kt", "icc/CoastPlaySwap.kt", "icc/QuickStrip.kt", "icc/MiniRadarOverlay.kt",
-                "ui/VoiceOverlay.kt", "voice/VoiceActions.kt")) {
+                "ui/VoiceOverlay.kt", "voice/VoiceActions.kt", "nav/NavHandoff.kt", "icc/StartWithCar.kt", "icc/UpdatedReceiver.kt",
+                "copilot/CopilotCarAndroid.kt", "icc/Grants.kt")) {
             val c = src.resolve(f).readText()
             assertTrue(f, "Driving.reversing(" in c)
             assertFalse(f, Regex("""\bGear\.R\b""").containsMatchIn(c))

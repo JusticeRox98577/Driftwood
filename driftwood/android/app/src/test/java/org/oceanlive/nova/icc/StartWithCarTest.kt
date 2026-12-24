@@ -99,9 +99,9 @@ class StartWithCarTest {
         // not as an ordinary step (no plain launch while driving), nor as a refused service's fallback screen
         val p = plan(Config(listOf(Entry(coast, on = true), Entry(music, on = true))), parked = false)
         assertEquals(listOf(music to How.SERVICE), p.steps.map { it.pkg to it.how })
-        assertFalse(StartWithCar.allowed(How.OPEN, coast, parked = false, isVideo = false, mayOpenDriving = true, screenBusy = false))
-        assertTrue(StartWithCar.allowed(How.FRONT, coast, parked = false, isVideo = false, mayOpenDriving = true, screenBusy = false))
-        assertTrue(StartWithCar.allowed(How.OPEN, coast, parked = true, isVideo = false, mayOpenDriving = true, screenBusy = false))
+        assertFalse(StartWithCar.allowed(How.OPEN, coast, parked = false, isVideo = false, mayOpenDriving = true, screenBusy = false, reverse = false))
+        assertTrue(StartWithCar.allowed(How.FRONT, coast, parked = false, isVideo = false, mayOpenDriving = true, screenBusy = false, reverse = false))
+        assertTrue(StartWithCar.allowed(How.OPEN, coast, parked = true, isVideo = false, mayOpenDriving = true, screenBusy = false, reverse = false))
         // shown first: still opens outside Park
         val f = plan(Config(listOf(Entry(coast, on = true), Entry(music, on = true)), front = coast), parked = false)
         assertEquals(listOf(music to How.SERVICE, coast to How.FRONT), f.steps.map { it.pkg to it.how })
@@ -119,15 +119,66 @@ class StartWithCarTest {
     }
 
     @Test fun videoServiceNotOutsidePark() {
-        assertFalse(StartWithCar.allowed(How.SERVICE, video, parked = false, isVideo = true, mayOpenDriving = false, screenBusy = false))
-        assertTrue(StartWithCar.allowed(How.SERVICE, video, parked = true, isVideo = true, mayOpenDriving = false, screenBusy = true))
+        assertFalse(StartWithCar.allowed(How.SERVICE, video, parked = false, isVideo = true, mayOpenDriving = false, screenBusy = false, reverse = false))
+        assertTrue(StartWithCar.allowed(How.SERVICE, video, parked = true, isVideo = true, mayOpenDriving = false, screenBusy = true, reverse = false))
     }
 
     @Test fun busyScreenOnlyLetsServicesThrough() {
         val p = plan(Config(listOf(Entry(tracker, on = true), Entry(music, on = true))), busy = true)
         assertEquals(listOf(music to How.SERVICE), p.steps.map { it.pkg to it.how })
-        assertFalse(StartWithCar.allowed(How.NOVA, nova, parked = true, isVideo = false, mayOpenDriving = true, screenBusy = true))
-        assertFalse(StartWithCar.allowed(How.NOVA, nova, parked = false, isVideo = false, mayOpenDriving = true, screenBusy = false))
+        assertFalse(StartWithCar.allowed(How.NOVA, nova, parked = true, isVideo = false, mayOpenDriving = true, screenBusy = true, reverse = false))
+        assertFalse(StartWithCar.allowed(How.NOVA, nova, parked = false, isVideo = false, mayOpenDriving = true, screenBusy = false, reverse = false))
+    }
+
+    /** The camera shows: no screen of any kind, in any reading of Park, only a service without one. */
+    @Test fun nothingOpensInReverse() {
+        for (pkg in listOf(coast, music, tracker, video, nova)) for (how in How.entries) for (parked in listOf(true, false)) for (may in listOf(true, false)) {
+            val ok = StartWithCar.allowed(how, pkg, parked, isVideo(pkg), may, screenBusy = false, reverse = true)
+            assertEquals("$how $pkg", how == How.SERVICE && (parked || !isVideo(pkg)), ok)
+        }
+        // out of Reverse, and not in Park, the same apps open: an ordinary one, and CoastPlay as "show first"
+        assertTrue(StartWithCar.allowed(How.OPEN, music, parked = false, isVideo = false, mayOpenDriving = true, screenBusy = false, reverse = false))
+        assertTrue(StartWithCar.allowed(How.FRONT, coast, parked = false, isVideo = false, mayOpenDriving = true, screenBusy = false, reverse = false))
+    }
+
+    /** Backing out while the apps start: the step waits and the ones after it with it, none is lost and none comes early. */
+    @Test fun theRunWaitsOutReverse() {
+        var now = 0L; var reverse = false
+        val due = ArrayList<Pair<Long, () -> Unit>>()
+        fun runTo(end: Long) {
+            while (true) {
+                val next = due.filter { it.first <= end }.minByOrNull { it.first } ?: break
+                due.remove(next); now = next.first; next.second()
+            }
+            now = end
+        }
+        val ran = ArrayList<Pair<String, Long>>()
+        fun go(steps: List<String>) {
+            StartWithCar.outOfReverse(StartWithCar.GAP_MS, { reverse }, { ms, a -> due += (now + ms) to a }) {
+                assertFalse(reverse); ran += steps.first() to now
+                if (steps.size > 1) go(steps.drop(1))
+            }
+        }
+        go(listOf(tracker, music, coast))
+        runTo(2_000); assertEquals(listOf(tracker to 1_500L), ran)
+        reverse = true; runTo(600_000); assertEquals("nothing, however long it takes", 1, ran.size)
+        reverse = false; runTo(602_000); assertEquals(listOf(tracker, music), ran.map { it.first })
+        assertEquals("one at a time after it too", 1, due.size)
+        runTo(610_000); assertEquals(listOf(tracker, music, coast), ran.map { it.first })
+        assertEquals(StartWithCar.GAP_MS, ran[2].second - ran[1].second); assertTrue(due.isEmpty())
+    }
+
+    @Test fun everyStepGoesThroughTheWait() {
+        val src = java.io.File("src/main/java/org/oceanlive/nova/icc/StartWithCar.kt").readText()
+        val start = src.substringAfter("fun atServiceStart(").substringBefore("/** Settings, \"Run now\"")
+        assertTrue("before the start counts as done", start.indexOf("if (Driving.reversing(v)) { main.postDelayed(this, 1_000); return }") in
+            0 until start.indexOf("putString(KEY_BOOT, bootId)"))
+        assertTrue("and after the apps were looked up", "later(0) { if (alive()) run(c, \"car start\", apps) }" in start)
+        val run = src.substringAfter("private fun run(c: Context").substringBefore("/** One step, checked again first.")
+        assertFalse("no timer of its own", "postDelayed" in run)
+        assertTrue(src.contains("outOfReverse(delayMs, { Driving.reversing(vehicle()) }"))
+        val step = src.substringAfter("private fun step(c: Context").substringBefore("private fun open(")
+        assertEquals("the step, and a refused service's screen", 2, Regex("screenBusy\\(\\), reverse\\)").findAll(step).count())
     }
 
     @Test fun picksOnlyOneStartableService() {

@@ -114,7 +114,7 @@ open class InstallBoard(
         fun downloading(bytes: Long, total: Long = -1) = board.progress(id, bytes, total)
         fun verifying() = board.phase(id, InstallPhase.Verifying)
         fun waitingForPark(reason: String = "") = board.phase(id, InstallPhase.WaitingForPark(reason))
-        fun waitingForYou() = board.phase(id, InstallPhase.WaitingForYou)
+        fun waitingForYou() = board.waitingForYou(id)
         fun installing() = board.phase(id, InstallPhase.Installing)
         fun phase(phase: InstallPhase) = board.phase(id, phase)
         fun detail(text: String?) = board.detail(id, text)
@@ -182,6 +182,18 @@ open class InstallBoard(
         edit(id) { j ->
             if (j.phase.finished || j.phase == phase) null
             else j.copy(phase = phase, updatedAt = now, retry = retry ?: j.retry, cancel = j.cancel?.takeIf { phase.cancellable })
+        }
+    }
+
+    /**
+     * The install was handed to Android: its screen comes up. Not over a card that holds that screen already
+     * ([ready]: the car left Park while Android read the app), where it would take the Install button away.
+     */
+    fun waitingForYou(id: String) {
+        val now = clock()
+        edit(id) { j ->
+            if (j.phase.finished || j.phase == InstallPhase.WaitingForYou || j.phase == InstallPhase.ReadyToInstall) null
+            else j.copy(phase = InstallPhase.WaitingForYou, updatedAt = now, cancel = null)
         }
     }
 

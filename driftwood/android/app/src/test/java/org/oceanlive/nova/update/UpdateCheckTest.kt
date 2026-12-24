@@ -60,8 +60,11 @@ class UpdateCheckTest {
         assertTrue(afterCheckStatus(CheckResult.Cancelled, null, 60 * min).startsWith("Driftwood app download cancelled; next try in about 1 h"))
         assertTrue(afterCheckStatus(CheckResult.Available("0.1.2"), null, Updater.CHECK_MS).contains("Install updates by themselves"))
         // Nova up to date, CoastPlay waiting: CoastPlay's line stays
-        assertEquals("CoastPlay 5.1 is downloaded: Install CoastPlay now installs it",
+        assertEquals("CoastPlay 5.1 is downloaded: Install CoastPlay now installs it in Park",
             afterCheckStatus(CheckResult.UpToDate, CheckResult.AlreadyWaiting("5.1"), Updater.CHECK_MS))
+        // an update for a CoastPlay that can't update itself: the button has its other name
+        assertEquals("CoastPlay 5.1 is downloaded: Update CoastPlay now installs it in Park",
+            afterCheckStatus(CheckResult.UpToDate, CheckResult.Downloaded("5.1"), Updater.CHECK_MS, coastUpdate = true))
         val results = listOf(null, CheckResult.UpToDate, CheckResult.Failed("x"), CheckResult.Cancelled, CheckResult.Downloaded("1"),
             CheckResult.AlreadyWaiting("1"), CheckResult.Available("1"), CheckResult.Refused("y"))
         for (a in results) for (c in results) {
@@ -129,6 +132,14 @@ class UpdateCheckTest {
     @Test fun onlyWaitingCardsAreDropped() {
         for (p in listOf(InstallPhase.Queued, InstallPhase.WaitingForPark(), InstallPhase.ReadyToInstall)) assertTrue(waitsToInstall(p))
         for (p in listOf(InstallPhase.Checking, InstallPhase.Installing, InstallPhase.WaitingForYou, InstallPhase.Failed("x"))) assertFalse(waitsToInstall(p))
+    }
+
+    /** CoastPlay's install screen held for a tap (another app came to the front, or the car left Park): its card doesn't go at the next tick. */
+    @Test fun aHeldInstallScreenKeepsItsCard() {
+        assertTrue(keepsHeldCard("coastplay-icc", held = true, coastOn = true))
+        assertFalse(keepsHeldCard("coastplay-icc", held = false, coastOn = true))      // offered before: only the button installs it
+        assertFalse(keepsHeldCard("coastplay-icc", held = true, coastOn = false))      // "Install CoastPlay" switched off
+        assertFalse(keepsHeldCard("app-icc", held = true, coastOn = true))             // the Nova app's cards go as before
     }
 
     @Test fun waitsInWords() {

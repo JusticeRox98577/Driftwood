@@ -113,10 +113,12 @@ The key discovery: **adbd listens on 127.0.0.1:9250, answers CNXN with no key**,
 
 - `icc/LocalAdb.kt` speaks the ADB protocol to it directly. adbd stops listening after a connection closes, so Nova
   **keeps one connection open** and reuses it (`exec(command, timeoutMs, limit, waitMs)`).
-- Nova never installs apps through it: every install (Nova's own updates, CoastPlay, apps from the Store, a link or
-  a file) opens Android's install screen in Park and the owner taps Install.
+- Nova never installs apps silently: its own updates, CoastPlay's first install, updates for a CoastPlay too old to
+  update itself, and apps from the Store, a link or a file open Android's install screen in Park and the owner taps
+  Install. A newer CoastPlay installs its own updates (`icc/CoastPlayUpdateAsk.kt`, `icc/CoastPlayUpdateNow.kt`).
 - Bridges for a computer: a Wi-Fi bridge on 5556 (useless: the firewall refuses incoming) and a **reverse
-  bridge** where Nova connects out to a computer on port 80 or 443 running `tools/icc-adb/icc-adb-relay.py`.
+  bridge** where Nova connects out to a computer on port 80 or 443 running `tools/icc-adb/icc-adb-relay.py`. The
+  computers share one kept adbd connection (`icc/AdbdKeeper.kt`), so one that leaves doesn't restart the car's adbd.
 - **What shell can do for Nova:** grant permissions (`READ_LOGS`, `DUMP`, `WRITE_SECURE_SETTINGS`,
   `PACKAGE_USAGE_STATS`, location, notification listener, `SYSTEM_ALERT_WINDOW` through appops), read the whole log,
   dump services, install apps, kill background apps, compile apps, set the home activity, and **write touches to
@@ -259,9 +261,10 @@ anything else gets a SecurityException.
   `CarButtonsRunner` like Settings itself (so it acts at once and Settings shows it); `carKeys.<code>` takes any code
   1..65535. Every key and value is checked first: one unknown key, read-only key or value that isn't allowed fails the
   whole update (IllegalArgumentException) and nothing is written. Only values that differ from the ones in force are
-  written: sending the same value again changes nothing. A real change of `carButtonsOn` counts as the owner's choice, as
-  the switch does (CoastPlay sends it only when its user taps the switch there): the buttons then act even while Fisker's
-  launcher is shown. Writing uses its own check
+  written: sending the same value again changes nothing. A real change of `carButtonsOn` turns the switch, but never
+  counts as the owner's choice: false is saved, true goes back to the default (`CarButtons.savedFromCoastPlay`). While
+  Fisker's launcher is shown the buttons then act only if the owner turns the switch on in Driftwood's own Settings
+  (`/claimed` says what acts now). Writing uses its own check
   (`SettingsProvider.writeAllowedOf`), today the same apps as reading.
 - **Claimed**: `content://org.oceanlive.nova.settings/claimed`, rows (kind, id, action, long): what Driftwood acts on
   now, so CoastPlay can leave those alone. Only presses that reach Driftwood are listed, or nobody would act on them:
@@ -273,8 +276,12 @@ anything else gets a SecurityException.
     media session and isn't listed.
 
   Empty while `carButtonsOn` is false.
-- Both settings URIs are notified (`notifyChange`) when any of these settings change, here or in Settings, when
-  Fisker's launcher is found shown or hidden, and when the poller or the key focus starts or stops.
+- **Changes**: the broadcast `org.oceanlive.nova.settings.CHANGED` when any of these settings change, here or in
+  Settings, when Fisker's launcher is found shown or hidden, and when the poller or the key focus starts or stops
+  (changes within 0.3 s are one). It carries nothing: read both URIs again. Sent only to CoastPlay's packages signed
+  with the maintainer's certificate, and only to a receiver registered while CoastPlay runs (`registerReceiver`,
+  exported on Android 13 and later). Both URIs are still notified (`notifyChange`) as well, for CoastPlay versions that
+  watch them; that goes once CoastPlay uses the broadcast, because any app may observe those.
 
 ## 5. Tried and ruled out
 

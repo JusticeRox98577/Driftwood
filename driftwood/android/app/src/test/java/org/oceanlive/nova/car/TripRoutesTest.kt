@@ -80,6 +80,30 @@ class TripRoutesTest {
         assertEquals(listOf(60, 60, 90), b.points.map { it.sec })
     }
 
+    /** The car's clock is set in mid-trip: the start moves with it, and the route carries on under the new one. */
+    @Test fun theClockBeingSetMovesTheRouteWithItsTrip() {
+        val h = 3_600_000L
+        fun live(since: Long, mono: Long? = 5_000, trip: Boolean = true) = LiveRecording(trip, since, 1.0, 0.0, null, null, mono)
+        assertEquals(t0 + h, TripRoutes.startNow(t0, 5_000, live(t0 + h)))
+        assertEquals("still the same", null, TripRoutes.startNow(t0, 5_000, live(t0)))
+        assertEquals("over", null, TripRoutes.startNow(t0, 5_000, null))
+        assertEquals("another trip", null, TripRoutes.startNow(t0, 5_000, live(t0 + h, mono = 900_000)))
+        assertEquals("a charge", null, TripRoutes.startNow(t0, 5_000, live(t0 + h, trip = false)))
+        assertEquals("after a restart nothing is known of it", null, TripRoutes.startNow(t0, null, live(t0 + h, mono = null)))
+        // a position is timed from the trip's start, whatever the clock says at that moment
+        assertEquals(t0 + 60_000, TripRoutes.wallNow(t0, 5_000, now = 65_000, clock = t0 + h))
+        assertEquals("the clock is all there is", t0 + h, TripRoutes.wallNow(t0, null, now = 65_000, clock = t0 + h))
+        // one route: the points before and after, with their times running on
+        val before = RouteBuilder(t0)
+        for (i in 0..10) before.add(lat(i * 110.0), lon(0.0), 5.0, TripRoutes.wallNow(t0, 5_000, 5_000 + i * 10_000L), 5_000 + i * 10_000L)
+        val after = RouteBuilder(t0 + h, TripRoutes.decode(TripRoutes.encode(before.points)))
+        for (i in 11..20) after.add(lat(i * 110.0), lon(0.0), 5.0, TripRoutes.wallNow(t0 + h, 5_000, 5_000 + i * 10_000L), 5_000 + i * 10_000L)
+        assertEquals(before.points, after.points.take(before.points.size))
+        assertEquals((0..20 step 2).map { it * 10 }, after.points.map { it.sec })
+        val src = File("src/main/java/org/oceanlive/nova/car/TripRoutes.kt").readText().substringAfter("} finally {").substringBefore("private fun dir(")
+        assertTrue("moved, not deleted", src.indexOf("renameTo(file(app, next))") in 0 until src.indexOf("file(app, start).delete()"))
+    }
+
     @Test fun theLastPositionIsTheEnd() {
         val d = Drive(RouteBuilder(t0))
         for (i in 0..12) d.at(i * 30.0, 0.0)

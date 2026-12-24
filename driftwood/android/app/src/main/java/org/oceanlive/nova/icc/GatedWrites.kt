@@ -31,7 +31,7 @@ import org.oceanlive.nova.link.Gear
  * above 16 km/h). The tap, Demo and update rules stay.
  *
  * Workshop mode and the KL15 flag on top of that ([Target.ownerOnly]):
- * - the owner's build only (BuildConfig.OWNER_PREVIEW_FEATURES, [ownerBuild]) and after the caller's agreement;
+ * - the owner's own build only (OwnerPreview.untriedCommands, [ownerBuild]; not the testers') and after the caller's agreement;
  * - locked ([workshopLocked]) until its bench test in the car is done: [WORKSHOP_BENCH_TESTED] and [EPB_APPLIED];
  * - the owner's confirmation each time ([confirm]), not just a tap;
  * - the gear signal itself, valid, and the head unit's gear (never one of them alone), and the parking brake reading
@@ -355,7 +355,7 @@ object GatedWrites {
     @Volatile internal var now: () -> Long = { System.nanoTime() / 1_000_000 }
     @Volatile internal var wallClock: () -> Long = { System.currentTimeMillis() }
     @Volatile internal var sleep: (Long) -> Unit = { Thread.sleep(it) }
-    @Volatile internal var ownerBuild: () -> Boolean = { org.oceanlive.nova.BuildConfig.OWNER_PREVIEW_FEATURES }
+    @Volatile internal var ownerBuild: () -> Boolean = { org.oceanlive.nova.OwnerPreview.untriedCommands }
     @Volatile internal var benchTested = WORKSHOP_BENCH_TESTED
     @Volatile internal var epbApplied: Int? = EPB_APPLIED
     @Volatile internal var sink: (String) -> Unit = { m ->
@@ -604,7 +604,7 @@ object GatedWrites {
         now = { System.nanoTime() / 1_000_000 }
         wallClock = { System.currentTimeMillis() }
         sleep = { Thread.sleep(it) }
-        ownerBuild = { org.oceanlive.nova.BuildConfig.OWNER_PREVIEW_FEATURES }
+        ownerBuild = { org.oceanlive.nova.OwnerPreview.untriedCommands }
         benchTested = WORKSHOP_BENCH_TESTED
         epbApplied = EPB_APPLIED
         sink = { }

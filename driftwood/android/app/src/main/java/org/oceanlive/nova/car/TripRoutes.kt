@@ -118,6 +118,8 @@ object TripRoutes {
     private const val RECORD = 12
     private const val POLL_MS = 2_000L
     private const val SAVE_MS = 60_000L
+    /** Longer than Android takes to put an update of CoastPlay in. */
+    private const val LOOK_AGAIN_MS = 15_000L
     /** A fix older than this is not where the car is now (a tunnel). */
     private const val FRESH_MS = 10_000L
     const val MAX_TOTAL = 6L * 1024 * 1024
@@ -143,12 +145,15 @@ object TripRoutes {
         if (started) return
         started = true
         val app = context.applicationContext
-        HistoryProvider.refresh(app)                   // CoastPlay installed or removed while Driftwood wasn't running
-        setOn(app, HistoryProvider.shared(app))
         watchCoastPlay(app)
+        // CoastPlay may have been installed or removed while Driftwood wasn't running. But Android also says "not installed"
+        // for a moment while an update of it goes in: nothing is recorded then, and it is asked again before the routes go.
+        if (HistoryProvider.shared(app) && HistoryProvider.coastPlayHere(app.packageManager) == false)
+            scope.launch { delay(LOOK_AGAIN_MS); HistoryProvider.refresh(app) }
+        else HistoryProvider.refresh(app)
         scope.launch {
-            combine(TripLog.live, sharing) { l, s -> l?.takeIf { it.trip && s.on }?.let { it.since to s.turn } }.distinctUntilChanged()
-                .collectLatest { if (it != null) record(app, it.first, it.second) }
+            combine(TripLog.live, sharing) { l, s -> l?.takeIf { it.trip && s.on }?.let { Recording(it.since, it.sinceMono, s.turn) } }.distinctUntilChanged()
+                .collectLatest { if (it != null) record(app, it.start, it.startMono, it.turn) }
         }
         scope.launch {
             while (!TripLog.loaded) delay(1_000)
@@ -156,13 +161,16 @@ object TripRoutes {
         }
     }
 
-    /** CoastPlay installed, or removed (not replaced by its update): sharing begins or ends with it, a trip being recorded included. */
+    /** The trip a route is recorded for: its [start] now, and on the never-jumping clock (null after a restart in mid-trip). */
+    private data class Recording(val start: Long, val startMono: Long?, val turn: Int)
+
+    /** CoastPlay installed or updated, or removed (not only replaced by its update): sharing ends or comes back with it, a trip being recorded included. */
     private fun watchCoastPlay(app: Context) {
         runCatching {
             androidx.core.content.ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
                 override fun onReceive(c: Context, i: Intent) {
-                    if (i.data?.schemeSpecificPart in CoastPlaySwap.PACKAGES && !i.getBooleanExtra(Intent.EXTRA_REPLACING, false))
-                        scope.launch { HistoryProvider.refresh(app) }
+                    val replaced = i.action == Intent.ACTION_PACKAGE_REMOVED && i.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+                    if (i.data?.schemeSpecificPart in CoastPlaySwap.PACKAGES && !replaced) scope.launch { HistoryProvider.refresh(app) }
                 }
             }, IntentFilter(Intent.ACTION_PACKAGE_REMOVED).apply { addAction(Intent.ACTION_PACKAGE_ADDED); addDataScheme("package") },
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -191,7 +199,7 @@ object TripRoutes {
         scope.launch { synchronized(lock) { files(app).forEach { (s, f) -> if (s != current) f.delete() } } }
     }
 
-    private suspend fun record(app: Context, start: Long, turn: Int) {
+    private suspend fun record(app: Context, start: Long, startMono: Long?, turn: Int) {
         current = start
         val route = RouteBuilder(start, read(app, start))          // a restart in mid-trip carries on
         var seen: Any? = null
@@ -206,7 +214,7 @@ object TripRoutes {
                     if (l != null && l !== seen) {
                         seen = l
                         if (l.provider == LocationManager.GPS_PROVIDER && (GpsStatus.ageMs(l) ?: Long.MAX_VALUE) in 0..FRESH_MS &&
-                            route.add(l.latitude, l.longitude, if (l.hasAccuracy()) l.accuracy.toDouble() else 0.0, System.currentTimeMillis(), now)) dirty = true
+                            route.add(l.latitude, l.longitude, if (l.hasAccuracy()) l.accuracy.toDouble() else 0.0, wallNow(start, startMono, now), now)) dirty = true
                     }
                     if (dirty && now - savedAt >= SAVE_MS) { savedAt = now; dirty = false; write(app, start, turn, route.points) }
                 }
@@ -214,15 +222,36 @@ object TripRoutes {
             }
         } finally {
             runCatching { LiveMap.endTrip(app) }
-            // the trip was added to the history before it stopped being live; not there: too short, or cleared
+            // the trip was added to the history before it stopped being live; not there: too short, or cleared, or it goes
+            // on under another start
+            val next = startNow(start, startMono, TripLog.live.value)
             runCatching {
                 val trip = TripLog.trips.value.firstOrNull { it.start == start }
-                if (trip != null) write(app, start, turn, route.finish(trip.end)) else synchronized(lock) { file(app, start).delete() }
+                if (trip != null) write(app, start, turn, route.finish(trip.end))
+                else if (next != null) {
+                    synchronized(lock) { file(app, start).renameTo(file(app, next)) }
+                    write(app, next, turn, route.points)            // the next recorder reads it and carries on
+                } else synchronized(lock) { file(app, start).delete() }
             }
             current = null
-            runCatching { HistoryProvider.tripsChanged(app) }      // only now with its route
+            if (next == null) runCatching { HistoryProvider.tripsChanged(app) }      // only now with its route
         }
     }
+
+    /**
+     * Pure: the time a position taken at [now] on the never-jumping clock is given: from the trip's start on that clock, so
+     * one taken between the car's clock being set and the trip's start following it isn't hours off. Without it (after a
+     * restart in mid-trip) the car's clock is all there is.
+     */
+    fun wallNow(start: Long, startMono: Long?, now: Long, clock: Long = System.currentTimeMillis()): Long =
+        if (startMono != null) start + (now - startMono) else clock
+
+    /**
+     * Pure: the new start of the trip that was recorded under [start], when it still goes on ([live]) and the car's clock was
+     * only set right (TripDetector works the start out anew); null when it is over, or its start is the same.
+     */
+    fun startNow(start: Long, startMono: Long?, live: LiveRecording?): Long? =
+        live?.takeIf { it.trip && startMono != null && it.sinceMono == startMono && it.since != start }?.since
 
     private fun dir(c: Context) = File(c.noBackupFilesDir, DIR)
     private fun file(c: Context, start: Long) = File(dir(c), "$start.bin")

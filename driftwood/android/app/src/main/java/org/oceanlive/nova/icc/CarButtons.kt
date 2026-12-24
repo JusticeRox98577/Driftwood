@@ -150,6 +150,12 @@ object CarButtons {
     /** The saved keys ("nova" prefs): carButtons.<BUTTON> = the action's name, carButtons.<BUTTON>.flip = "1". */
     const val PREFIX = "carButtons."
     const val ENABLED_KEY = "carButtonsOn"
+    /**
+     * Pure: what CoastPlay turning "Use the car's buttons" [on] or off saves at [ENABLED_KEY]. Off is kept; on goes back to
+     * the default (null: the key goes), never saved as the owner's choice: that one makes Driftwood act on the buttons
+     * next to Fisker's launcher, so each press would act twice.
+     */
+    fun savedFromCoastPlay(on: Boolean): Boolean? = if (on) null else false
     fun actionKey(b: Button) = PREFIX + b.name
     fun flipKey(b: Button) = PREFIX + b.name + ".flip"
     fun longKey(b: Button) = PREFIX + b.name + ".long"

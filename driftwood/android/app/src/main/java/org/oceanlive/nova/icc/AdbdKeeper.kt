@@ -77,6 +77,12 @@ class AdbdKeeper(private val connect: () -> Socket) {
         fun send(p: ByteArray) = synchronized(this) { out.write(p); out.flush() }
     }
 
+    /**
+     * adbd asked for a key on [sock], with the packet [auth]. The socket is still open: closing it would make adbd restart
+     * before the key is answered or Allow is tapped.
+     */
+    class Keyed(val sock: Socket, val auth: ByteArray)
+
     private val lock = Any()
     private var link: Link? = null
     private var client: Client? = null
@@ -96,22 +102,24 @@ class AdbdKeeper(private val connect: () -> Socket) {
 
     /**
      * Serves one computer connection [pc] whose first packet, adb's hello, is [hello] (a CNXN). Returns when that
-     * connection ends, with [pc] closed. A hello that isn't a CNXN, or an adbd that isn't there or asks for a key, is
-     * not for the keeper: false, and nothing was sent to the computer (the caller pipes it as before). [used] runs for
-     * every packet the computer sends.
+     * connection ends, with [pc] closed. False when this isn't for the keeper, and nothing was sent to the computer then:
+     * a hello that isn't a CNXN, or an adbd that isn't there. An adbd that asks for a key has that connection handed to
+     * [onKey] first, which owns it from then on (the caller pipes the computer to that one, never to a second). [used]
+     * runs for every packet the computer sends.
      */
-    fun serve(pc: Socket, hello: ByteArray, used: () -> Unit = {}): Boolean {
+    fun serve(pc: Socket, hello: ByteArray, onKey: (Keyed) -> Unit = { runCatching { it.sock.close() } }, used: () -> Unit = {}): Boolean {
         val cmd = ByteBuffer.wrap(hello, 0, 4).order(ByteOrder.LITTLE_ENDIAN).int
         if (hello.size < 24 || cmd != CNXN) return false
         val c = Client(pc)
-        val l: Link
-        synchronized(this) {                                           // one adbd connection made at a time
-            val kept = link?.takeIf { !it.dead }
-            l = kept ?: (open(hello) ?: return false)
-            runCatching { c.send(l.hello) }.onFailure { return true }  // the computer left already; the link stays
-            val old = synchronized(lock) { client.also { client = c } }
-            if (old != null) detach(l, old)
+        var keyed: Keyed? = null
+        val l = synchronized(this) {                                   // one adbd connection made at a time
+            (link?.takeIf { !it.dead } ?: open(hello) { keyed = it })?.also { got ->
+                runCatching { c.send(got.hello) }.onFailure { return true }  // the computer left already; the link stays
+                val old = synchronized(lock) { client.also { client = c } }
+                if (old != null) detach(got, old)
+            }
         }
+        if (l == null) { keyed?.let(onKey); return false }              // not under the lock: it lasts as long as the session
         try {
             val inp = DataInputStream(pc.getInputStream().buffered(65536))
             while (!c.closed && !l.dead) {
@@ -137,8 +145,8 @@ class AdbdKeeper(private val connect: () -> Socket) {
         return true
     }
 
-    /** Connects to adbd and says [hello]; null when adbd isn't there or wants a key. */
-    private fun open(hello: ByteArray): Link? {
+    /** Connects to adbd and says [hello]; null when adbd isn't there, or wants a key: [onKey] gets that connection, open. */
+    private fun open(hello: ByteArray, onKey: (Keyed) -> Unit): Link? {
         val s = runCatching { connect() }.getOrNull() ?: return null
         return try {
             runCatching { s.tcpNoDelay = true }
@@ -150,7 +158,11 @@ class AdbdKeeper(private val connect: () -> Socket) {
             while (true) {
                 val (f, body) = read(l.inp)
                 if (f[0] == CNXN) { l.hello = packet(f[0], f[1], f[2], body); break }
-                if (f[0] == AUTH) { runCatching { s.close() }; return null }
+                if (f[0] == AUTH) {
+                    s.soTimeout = 0                                     // Allow can take the owner longer than a hello may
+                    onKey(Keyed(s, packet(f[0], f[1], f[2], body)))
+                    return null
+                }
             }
             s.soTimeout = 0
             connections++

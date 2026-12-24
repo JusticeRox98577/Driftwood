@@ -45,6 +45,31 @@ test("PRIVACY.md and the privacy page name the same companies for Driftwood, and
   assert.deepEqual(long.filter((l, i) => long.indexOf(l) !== i), []);
 });
 
+test("PRIVACY.md and the privacy page say the same about CoastPlay: off by default, what is shared, how to stop and delete", () => {
+  const plain = (s) => s.replace(/<[^>]+>|\*\*/g, "").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
+  const md = plain(readFileSync(join(SITE, "..", "PRIVACY.md"), "utf8"));
+  const page = plain(read("privacy.html"));
+  // from one bold title to the next one's
+  const between = (s, from, to) => { const i = s.indexOf(from); assert.ok(i > 0, from); return s.slice(i, s.indexOf(to, i)); };
+  const sharing = between(md, "Sharing your trips with CoastPlay and CoastPilot (only if you turn it on).", "Notifications. If you give");
+  assert.equal(sharing, between(page, "Sharing your trips with CoastPlay and CoastPilot (only if you turn it on).", "Notifications. If you give"));
+  // the switch by the name it has in the car (ui/TripsScreen.kt)
+  const name = "Share trips, routes, charges and 12V history with CoastPlay/CoastPilot";
+  assert.ok(readFileSync(join(SITE, "../driftwood/android/app/src/main/java/org/oceanlive/nova/ui/TripsScreen.kt"), "utf8").includes(`Text("${name}"`));
+  for (const s of [`"${name}"`, "off by default", "also from before you turned it on", "sends nothing to Ocean Live", "To stop, turn the switch off", "deletes the saved routes",
+    "Clear history", "delete them there"]) assert.ok(sharing.includes(s), s);
+  const coast = between(md, 'CoastPlay. Unless you turn off "Install CoastPlay" in Settings', "Maps, chargers and weather.");
+  assert.equal(coast, between(page, 'CoastPlay. Unless you turn off "Install CoastPlay" in Settings', "Maps, chargers and weather."));
+  assert.equal(/Last updated: ([^(]*)/.exec(md)[1], /Last updated: ([^(]*)/.exec(page)[1]);
+});
+
+test("the launcher demo shows the Driftwood version the report form calls the newest", () => {
+  const newest = /<option value="([\d.]+)">\1 \(the newest\)/.exec(read("driftwood/report.html"))[1];
+  const demo = read("launcher.html");
+  assert.deepEqual([/<b>([\d.]+) · up to date<\/b>/, /data-toast="About Driftwood ([\d.]+)"/, /<b>About Driftwood<\/b><span>([\d.]+)<\/span>/]
+    .map((r) => r.exec(demo)[1]), [newest, newest, newest]);
+});
+
 test("a form whose button waits for its script asks for that script by a versioned address", () => {
   // Under its bare name a browser can still have the script from before, which never switches the button on.
   const html = readdirSync(join(SITE, "public"), { recursive: true }).filter((f) => f.endsWith(".html"));

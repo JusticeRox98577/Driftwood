@@ -6,12 +6,24 @@ are recorded for this, and only while the owner shares them (below).
 
 **Who may read.** Only CoastPlay signed with its maintainer's certificate (`CarDataProvider`'s check); anything else gets
 a SecurityException. All of it also needs the owner's switch: Settings, Trips, "Share trips, routes, charges and 12V
-history with CoastPlay/CoastPilot". It is on when that CoastPlay is installed and the owner hasn't chosen otherwise
-(`HistoryProvider.SHARE_BY_DEFAULT`); a small card on Driftwood's own screen says so once. While it is off,
-`history_shared` is `false`, every table is empty (no error) and no change is notified. Without that CoastPlay it is off
-too, and the routes are deleted (looked at when Driftwood starts and when an app is installed or removed; another app under
-CoastPlay's name but with another signature isn't CoastPlay). The owner's own choice is kept: an "off" stays off when
-CoastPlay is installed again.
+history with CoastPlay/CoastPilot".
+
+**The owner's yes.** The switch is off by default, and nothing is recorded or shared before the owner says yes. With that
+CoastPlay installed and no choice made yet, a card on Driftwood's own screen asks, in Park only: "Share" or "No thanks". Both
+are kept and the card doesn't come again; left unanswered, it does (`ui/TripsSharedHint.kt`). While the switch is off,
+`history_shared` is `false`, every table is empty (no error) and no change is notified. A yes covers the records kept from
+before it too (routes there are none of, below).
+
+Without that CoastPlay the sharing is off, and the routes are deleted (looked at when Driftwood starts and when CoastPlay is
+installed, updated or removed; another app under CoastPlay's name but with another signature isn't CoastPlay). Gone at a start
+of Driftwood, it is looked for again after 15 s first: Android says "not installed" for a moment while an update goes in. The
+owner's own choice is kept: an "off" stays off when CoastPlay is installed again, and an "on" is on again.
+
+**No permission yet.** The provider names no `android:permission`, so any app can be told *that* something changed (never
+what: every query checks the caller), and only while the owner shares. Putting one in now would shut out every CoastPlay
+already in a car. In this order, later: CoastPlay names `org.oceanlive.nova.permission.READ_HISTORY` in a `uses-permission` and
+catches a SecurityException from a query and from `registerContentObserver`; then Driftwood declares it (dangerous), asks for it
+here, and grants it over ADB also to a CoastPlay that was installed before (`icc/CoastPlayUsb.kt`).
 
 | URI | Rows |
 |---|---|
@@ -78,6 +90,7 @@ damaged record is left out).
   trip and 6 MB in all (then the oldest go). Never in a backup, a report, an upload, the hand-over or a log line.
 - **How long.** As long as its trip is in the history (the last 500). "Clear history" deletes them. Switching off deletes
   all of them at once, also the one being recorded.
+- When the car's clock is set during a trip, the trip's start moves with it, once, and the route goes on under the new start.
 - A restart in mid-trip carries on with what was saved. With under 50 MB free, no route is written. The trip history never
   waits for any of this.
 

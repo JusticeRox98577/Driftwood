@@ -101,6 +101,34 @@ class SettingsProviderTest {
         }
     }
 
+    /** The code of SettingsProvider's [from] up to [to] (it needs Android to run). */
+    private fun source(from: String, to: String) = java.io.File("src/main/java/org/oceanlive/nova/icc/SettingsProvider.kt").readText()
+        .substringAfter(from).substringBefore(to)
+
+    /** CoastPlay turning "Use the car's buttons" off and on is not the owner choosing to act next to Fisker's launcher. */
+    @Test fun coastPlaysSwitchIsNotTheOwnersChoice() {
+        assertEquals(false, CarButtons.savedFromCoastPlay(false))
+        assertNull(CarButtons.savedFromCoastPlay(true))                  // the default again: on, and nothing saved
+        val ownerSaved = CarButtons.savedFromCoastPlay(true) != null
+        assertFalse(FiskerLauncher.defaultMayAct(ownerSaved, FiskerLauncher.State.INSTALLED))   // one press acts once
+        assertTrue(FiskerLauncher.defaultMayAct(ownerSaved, FiskerLauncher.State.REMOVED))
+        assertTrue(SettingsProvider.claimed(start, ownerSaved, FiskerLauncher.State.INSTALLED, all).isEmpty())
+        val update = source("override fun update(", "override fun getType(")
+        assertTrue(update.contains("CarButtonsRunner.setEnabledByCoastPlay("))
+        assertFalse(update.contains("CarButtonsRunner.setEnabled("))
+    }
+
+    @Test fun onlyAVerifiedCoastPlayIsToldAboutChanges() {
+        assertEquals(listOf("com.coastplay"), SettingsProvider.readersOf { if (it == "com.coastplay") listOf(pin) else emptyList() })
+        assertEquals(CoastPlaySwap.PACKAGES, SettingsProvider.readersOf { listOf(pin) })
+        assertTrue(SettingsProvider.readersOf { listOf("00".repeat(32)) }.isEmpty())       // another signer
+        assertTrue(SettingsProvider.readersOf { emptyList() }.isEmpty())                   // not installed
+        val tell = source("private fun tell(", "private fun prefs(")
+        assertTrue(tell.contains("Intent(ACTION_CHANGED).setPackage(p)"))                  // by name, never to every app
+        // the CoastPlay versions out now watch the URIs: both notified until they listen for the broadcast
+        assertTrue(tell.contains("notifyChange(SETTINGS_URI, null)") && tell.contains("notifyChange(CLAIMED_URI, null)"))
+    }
+
     @Test fun claimedFollowsTheSettings() {
         val c = SettingsProvider.claimed(start, ownerSaved = false, launcher = FiskerLauncher.State.REMOVED, reach = all)
         val buttons = c.filter { it.kind == "button" }.map { it.id }

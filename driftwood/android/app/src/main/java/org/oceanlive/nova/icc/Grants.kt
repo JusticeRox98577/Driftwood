@@ -100,6 +100,8 @@ object Grants {
 
     /** Back in a second as a fresh process, so a new permission (or freshly compiled code) applies. */
     private fun restart(app: Context) {
+        // the tap that started this is a while ago, and the new process opens Driftwood before it can read the gear
+        while (org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)) Thread.sleep(500)
         val launch = app.packageManager.getLaunchIntentForPackage(app.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return
         val pi = PendingIntent.getActivity(app, 7, launch, PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         app.getSystemService(AlarmManager::class.java)?.set(AlarmManager.RTC, System.currentTimeMillis() + 1500, pi)

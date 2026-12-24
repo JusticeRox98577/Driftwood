@@ -100,7 +100,7 @@ class FakeAdbd:
             self.restarts += 1
             conns, self.conns = self.conns, set()
             self.restart_pending = False
-        self.srv.close()
+        relay.close(self.srv)                              # shutdown too: a close alone leaves accept() on the port
         for c in conns:
             relay.close(c)
         time.sleep(self.DOWN_FOR)
@@ -388,10 +388,49 @@ def test_idle_link_closes():
         c = Client(port)
         time.sleep(1.5)
         check("a link with an adb client stays", not r.link.dead and c.shell("echo in") == "in\n")
+        first = r.link
         c.close()
-        check("a link without one closes after a while", wait_for(lambda: r.link.dead))
+        check("a link without one closes after a while", wait_for(lambda: first.dead))
+        time.sleep(FakeAdbd.RESTART_AFTER + FakeAdbd.DOWN_FOR + 0.5)
+        c = Client(port)                                 # adb connect later: a new link, on the spare
+        check("adb connects again after that", c.shell("echo back") == "back\n" and r.link is not first)
+
+        # an app in the car keeps knocking on a port left by adb reverse: that isn't an adb client
+        busy = r.link
+        with adbd.lock:
+            car = next(iter(adbd.conns))
+        c.close()
+        end = time.time() + 5
+        try:
+            while not busy.dead and time.time() < end:
+                car.sendall(packet(OPEN, 79, 0, b"tcp:1\x00"))
+                time.sleep(0.05)
+        except OSError:
+            pass                                         # closed under it: what we wait for
+        check("a link only the car talks on closes too", busy.dead)
     finally:
         relay.IO_TIMEOUT, relay.IDLE_CLOSE = old
+
+
+def test_leaving_after_a_long_session():
+    """IDLE_CLOSE starts when the client leaves: at no moment does a link just left look unused for longer."""
+    adbd, r, dw, port = setup()
+    c = Client(port)
+    c.shell("echo in")
+    seen = []
+
+    class Watched(relay.CarLink):                        # asks as run() may, between any two steps of detach()
+        def __setattr__(self, name, value):
+            super().__setattr__(name, value)
+            if name in ("client", "left_at"):
+                seen.append(self.unwanted())
+    link = r.link
+    link.left_at = 0                                     # no client since long ago, before this one
+    link.__class__ = Watched
+    c.close()
+    wait_for(lambda: link.client is None and len(seen) >= 2)
+    check("a link just left after a long session isn't closed at once", seen == [False, False] and not link.dead,
+          str(seen))
 
 
 def test_defaults():
@@ -490,6 +529,7 @@ if __name__ == "__main__":
     test_only_the_car()
     test_protocol_edges()
     test_idle_link_closes()
+    test_leaving_after_a_long_session()
     test_plain_shows_bug()
     test_real_adb()
     print("ALL PASSED" if not failures else f"FAILED: {failures}")

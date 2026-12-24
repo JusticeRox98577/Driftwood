@@ -37,7 +37,13 @@ import java.util.concurrent.Executors
  *        calling app, through the car's ADB (the ICC can't show Android's dialog). Blocks up to ~15 s.
  *   contentResolver.call(…, "show_fisker", null, null)
  *     -> status: ok | failed, reason. Fisker's screen, as the swap button's long press opens it (the driver's choice, so
- *        the drive lock leaves it alone). failed: nothing was done, the caller opens Fisker's app its own way.
+ *        the drive lock leaves it alone); in Reverse, once out of it (never over the camera). ok: the caller also gets HIDE (CoastPlaySwap.kt), even for a drive window it put
+ *        up by itself. failed: nothing was done, the caller opens Fisker's app its own way.
+ *   contentResolver.call(…, "show_nova", null, null)
+ *     -> status: ok | failed, reason. The owner chose Nova inside CoastPlay: back to Nova, as the swap button does it (in
+ *        Reverse, once out of it). In place of the broadcast CoastPlaySwap.SHOW_NOVA, which still works for the CoastPlay
+ *        versions already out. failed: nothing was done (the floating buttons' service isn't running, or CoastPlay isn't
+ *        the chosen app).
  *
  * The APK must come from a content provider of the calling app, readable by Nova: CoastPlay calls
  * grantUriPermission("org.oceanlive.nova", uri, FLAG_GRANT_READ_URI_PERMISSION) first. Nova copies it (at most
@@ -60,7 +66,8 @@ class UpdateBridge : ContentProvider() {
             return when (method) {
                 "info" -> info(ctx)
                 "install" -> install(ctx, caller, extras ?: Bundle())
-                "show_fisker" -> showFisker { BackButtonService.showFisker() }
+                "show_fisker" -> showFisker { BackButtonService.showFisker(askedBy = caller) }
+                "show_nova" -> showNova { BackButtonService.novaFromCoastPlay() }
                 "grant_usb" -> grantUsb(ctx, uid, extras?.getString("device"))
                 else -> throw IllegalArgumentException("unknown method: $method")
             }
@@ -176,14 +183,23 @@ class UpdateBridge : ContentProvider() {
             pm.getPackagesForUid(uid)?.firstOrNull { it in CoastPlaySwap.PACKAGES }?.takeIf { CarDataProvider.allowedUid(pm, uid) }
 
         /** "show_fisker": [open] asks the floating buttons' service (false: it isn't running, or Fisker's launcher is hidden or gone). */
-        internal fun showFisker(open: () -> Boolean): Bundle = showFiskerAnswer(open()).let { (status, reason) ->
-            Log.i(TAG, "show_fisker: $status $reason")
+        internal fun showFisker(open: () -> Boolean): Bundle = showBundle("show_fisker", showFiskerAnswer(open()))
+
+        /** "show_nova": [open] asks the floating buttons' service (false: it isn't running, or CoastPlay isn't the chosen app). */
+        internal fun showNova(open: () -> Boolean): Bundle = showBundle("show_nova", showNovaAnswer(open()))
+
+        private fun showBundle(method: String, answer: Pair<String, String>): Bundle = answer.let { (status, reason) ->
+            Log.i(TAG, "$method: $status $reason")
             Bundle().apply { putString("status", status); putString("reason", reason) }
         }
 
         /** Pure: the answer to "show_fisker" (status, reason). */
         fun showFiskerAnswer(opened: Boolean): Pair<String, String> =
             if (opened) "ok" to "" else "failed" to "Driftwood can't open Fisker's screen now"
+
+        /** Pure: the answer to "show_nova" (status, reason). */
+        fun showNovaAnswer(opened: Boolean): Pair<String, String> =
+            if (opened) "ok" to "" else "failed" to "CoastPlay isn't the chosen app in Driftwood now"
 
         /** Pure: why the APK's URI is refused: only content:// served by the calling app itself. */
         fun uriRefusal(scheme: String?, providerOwner: String?, caller: String): String? = when {

@@ -275,7 +275,7 @@ object NavSession {
                     val at = if (autoStart && !handOver) SystemClock.elapsedRealtime() + AUTO_START_MS else null
                     _ui.update { NavUi(phase = NavPhase.PREVIEW, route = r, destination = dest, routeRev = it.routeRev + 1,
                         muted = it.muted, external = external, autoStartAt = at, options = opts, findingStops = finding,
-                        reservePct = inp.reservePct, approxStart = start.approximate) }
+                        reservePct = inp.reservePct, approxStart = start.approximate, notice = NavHandoff.noticeKept(it)) }
                     if (finding) findStops(c, seq, dest, here.latitude, here.longitude, heading, inp)
                     if (at != null) autoStartJob = scope.launch {
                         delay(AUTO_START_MS)
@@ -694,7 +694,7 @@ object NavSession {
         val dest = NavPlace(trip.destination.name, "", trip.destination.lat, trip.destination.lon)
         val via = trip.stops.map { NavEnergy.FixedVia(it.name, it.lat, it.lon, it.kw) }
         planFixed(c, Ask.Phone(dest, if (trip.eco) NavApi.PROFILE_ECO else NavApi.PROFILE_FASTEST, via, ref, trip.origin))
-        org.oceanlive.nova.voice.VoiceActions.openTab(c, org.oceanlive.nova.ui.Tab.NAVIGATE)
+        NavHandoff.showTrip(c)
     }
 
     /** Says that the phone trip [ref] (to [name]) takes over, and offers Undo for a few seconds. */

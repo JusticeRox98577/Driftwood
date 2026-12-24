@@ -226,8 +226,8 @@ class CarLink:
         """Closes [client]'s streams on adbd (CLSE) and its socket; the car link stays."""
         with self.lock:
             if self.client is client:
+                self.left_at = time.time()          # first: run() may ask unwanted() between the two
                 self.client = None
-                self.left_at = time.time()
         if client.closed:
             return
         client.closed = True
@@ -252,6 +252,8 @@ class CarLink:
         try:
             while True:
                 cmd, a0, a1, body = read_packet(self.sock, self.unwanted)
+                if self.unwanted():                 # also while the car talks (an app on a port adb reverse left open)
+                    raise Gone("stopped")
                 self.rx += 24 + len(body)
                 c = self.client
                 if cmd == OPEN:                     # adbd opens a stream (adb reverse): to the client as is

@@ -119,8 +119,8 @@ class CoastPlayInstallTest {
         assertTrue(!CoastPlayInstall.isRefused("k", null, CoastPlayInstall.carState(null, 0)))
     }
 
-    @Test fun theFirstInstallIsTheStableBuildPinnedToTheMaintainer() {
-        val rel = CoastPlayInstall.firstInstallRelease("coastplay-icc")
+    @Test fun theDownloadIsTheStableBuildPinnedToTheMaintainer() {
+        val rel = CoastPlayInstall.stableRelease("coastplay-icc")
         org.junit.Assert.assertEquals("https://fiskercharm.com/download/CoastPlay.apk", rel.url)
         org.junit.Assert.assertTrue(!rel.url.contains("beta", ignoreCase = true))
         org.junit.Assert.assertTrue(rel.follow)
@@ -131,11 +131,171 @@ class CoastPlayInstallTest {
         org.junit.Assert.assertNotNull(CoastPlayInstall.followRefusalOf(listOf("ab".repeat(32)), 7, rel.signer, 0))
     }
 
-    @Test fun aTapInstallsAtOnceByItselfOnlyInParkWithDriftwoodInFront() {
-        fun step(gear: G?, speed: Int? = 0, front: Boolean = true, tapped: Boolean = false, mayOffer: Boolean = true) =
-            CoastPlayInstall.step(tapped, mayOffer, gear, speed, front)
-        for (g in listOf(G.P, G.D, G.R, G.N, G.UNKNOWN, null)) for (front in listOf(true, false)) for (mayOffer in listOf(true, false))
-            assertEquals("tapped in $g", CoastPlayInstall.Step.OPEN, step(g, 120, front, tapped = true, mayOffer = mayOffer))
+    private fun step(gear: G?, speed: Int? = 0, front: Boolean = true, tapped: Boolean = false, mayOffer: Boolean = true, inUse: Boolean = false) =
+        CoastPlayInstall.step(tapped, mayOffer, gear, speed, front, inUse)
+
+    /** The download ends minutes after the tap: in Drive, or in Reverse with the camera up, Android's screen waits for Park. */
+    @Test fun aTapOpensTheInstallScreenInParkOnly() {
+        for (front in listOf(true, false)) for (mayOffer in listOf(true, false)) {
+            for (g in listOf(G.P, G.UNKNOWN, null)) for (speed in listOf(0, null))
+                assertEquals("tapped in $g at $speed", CoastPlayInstall.Step.OPEN, step(g, speed, front, tapped = true, mayOffer = mayOffer))
+            for (g in listOf(G.D, G.R, G.N)) for (speed in listOf(0, null, 120))
+                assertEquals("tapped in $g at $speed", CoastPlayInstall.Step.WAIT_PARK, step(g, speed, front, tapped = true, mayOffer = mayOffer))
+            for (g in listOf(G.P, G.UNKNOWN, null))
+                assertEquals("tapped in $g, moving", CoastPlayInstall.Step.WAIT_PARK, step(g, 120, front, tapped = true, mayOffer = mayOffer))
+        }
+    }
+
+    /** An update for a CoastPlay in use (its screen, a CarPlay session) waits, tapped or not; never before the Park rule. */
+    @Test fun anUpdateWaitsForCoastPlayToBeClosed() {
+        for (tapped in listOf(true, false)) {
+            assertEquals(CoastPlayInstall.Step.WAIT_CLOSED, step(G.P, tapped = tapped, inUse = true))
+            assertEquals(CoastPlayInstall.Step.WAIT_PARK, step(G.D, tapped = tapped, inUse = true))
+        }
+        assertEquals(CoastPlayInstall.Step.KEEP, step(G.P, mayOffer = false, inUse = true))
+        assertTrue(CoastPlayInstall.inUse("com.coastplay", novaFront = false, chosen = false))
+        assertTrue(CoastPlayInstall.inUse("org.oceanlive.nova", novaFront = true, chosen = true))       // its drive window, or chosen
+        assertTrue(!CoastPlayInstall.inUse("com.coastplay", novaFront = true, chosen = false))          // Driftwood is back, the report lags
+        assertTrue(!CoastPlayInstall.inUse("com.spotify.music", novaFront = false, chosen = false))
+        assertTrue(!CoastPlayInstall.inUse(null, novaFront = false, chosen = false))
+        val wait = org.oceanlive.nova.update.InstallPhase.WaitingForPark(CoastPlayInstall.IN_USE)       // the card doesn't say Park
+        assertEquals("Waiting", org.oceanlive.nova.update.InstallText.phaseLabel(wait, org.oceanlive.nova.update.InstallKind.COAST_PLAY))
+    }
+
+    /**
+     * An update for a CoastPlay that can't update itself never ends a CarPlay or Android Auto session, also one that runs
+     * behind Driftwood and also after a tap: looked for right before the install screen would open (2.3.2's look).
+     */
+    @Test fun anUpdateWaitsForTheSessionToEnd() {
+        for (tapped in listOf(true, false)) for (inUse in listOf(true, false))
+            assertEquals(if (inUse) CoastPlayInstall.Step.WAIT_CLOSED else CoastPlayInstall.Step.OPEN, step(G.P, tapped = tapped, inUse = inUse))
+        val wait = org.oceanlive.nova.update.InstallPhase.WaitingForPark(CoastPlayInstall.SESSION_WAIT)       // the card doesn't say Park
+        assertEquals("Waiting", org.oceanlive.nova.update.InstallText.phaseLabel(wait, org.oceanlive.nova.update.InstallKind.COAST_PLAY))
+        val tick = java.io.File("src/main/java/org/oceanlive/nova/update/Updater.kt").readText().substringAfter("fun tickApp(").substringBefore("private fun coastSupplier(")
+        val look = tick.indexOf("if (coastStep == CoastPlayInstall.Step.OPEN && coastUpdate && ")
+        assertTrue(look in 0 until tick.indexOf("CoastPlayInstall.install("))
+        val then = tick.substring(look)
+        assertTrue("nothing opens before the answer", "sessionVerdict(now) ?: run { lookForSession(); return }" in then)
+        assertTrue("coastStep = CoastPlayInstall.Step.WAIT_CLOSED" in then && "coastWait = CoastPlayInstall.SESSION_WAIT" in then)
+        assertTrue("the tap stays valid", "coastNow = false" !in then.substringBefore("when (coastStep) {"))
+        assertTrue(org.oceanlive.nova.update.Updater.SESSION_RETRY_MS > org.oceanlive.nova.update.Updater.SESSION_FRESH_MS)
+    }
+
+    @Test fun seesARunningSession() {
+        assertTrue(CoastPlayInstall.sessionIn("  * ServiceRecord{1 u0 com.coastplay/.Session}\n    isForeground=true foregroundId=7"))
+        assertTrue(!CoastPlayInstall.sessionIn("ACTIVITY MANAGER SERVICES (dumpsys activity services)\n  (nothing)"))
+    }
+
+    /** The live car (CoastPlay 26.12.11.2208, no phone, media STOPPED): its always-on keep-alive is no session. */
+    private val keepAliveOnly = """
+        ACTIVITY MANAGER SERVICES (dumpsys activity services)
+          User 0 active services:
+          * ServiceRecord{cce35c3 u0 com.coastplay/com.shilapi.xcertplay.share.ShareKeepAlive}
+            intent={cmp=com.coastplay/com.shilapi.xcertplay.share.ShareKeepAlive}
+            packageName=com.coastplay
+            isForeground=true foregroundId=8889 foregroundNoti=Notification(channel=coastplay_share_nobadge pri=0)
+            createTime=-2h1m startingBgTimeout=--
+          * ServiceRecord{ab12 u0 com.coastplay/com.shilapi.xcertplay.media.PlayerService}
+            packageName=com.coastplay
+            isForeground=false foregroundId=0 foregroundNoti=null
+    """.trimIndent()
+
+    @Test fun theKeepAliveServiceIsNotASession() {
+        assertTrue(!CoastPlayInstall.sessionIn(keepAliveOnly))
+        // the condensed form (record and flag on one line)
+        assertTrue(!CoastPlayInstall.sessionIn("ServiceRecord{cce35c3 u0 com.coastplay/com.shilapi.xcertplay.share.ShareKeepAlive} isForeground=true foregroundId=8889"))
+        // another foreground service next to it still counts (a future session service)
+        assertTrue(CoastPlayInstall.sessionIn(keepAliveOnly + "\n  * ServiceRecord{77 u0 com.coastplay/com.shilapi.xcertplay.carplay.CarPlaySession}\n    isForeground=true foregroundId=9"))
+    }
+
+    @Test fun mediaSessionPlayingIsASessionStoppedIsNot() {
+        fun dump(pkg: String, state: Int) = """
+            Sessions Stack - have 2 sessions:
+              com.android.car/MediaSession (userId=0)
+                package=com.android.car
+                active=true
+                state=PlaybackState {state=3, position=0, buffered position=0, speed=1.0}
+              CoastPlay (userId=0)
+                ownerPid=4242, ownerUid=10087, userId=0
+                package=$pkg
+                active=true
+                state=PlaybackState {state=$state, position=0, buffered position=0, speed=0.0}
+        """.trimIndent()
+        assertTrue(!CoastPlayInstall.mediaActive(dump("com.coastplay", 1)))      // STOPPED: the live car
+        assertTrue(!CoastPlayInstall.mediaActive(dump("com.coastplay", 2)))      // PAUSED
+        assertTrue(CoastPlayInstall.mediaActive(dump("com.coastplay", 3)))       // PLAYING
+        assertTrue(CoastPlayInstall.mediaActive(dump("com.coastplay", 6)))       // BUFFERING
+        assertTrue(CoastPlayInstall.mediaActive(dump("com.coastplay", 8)))       // CONNECTING
+        assertTrue(!CoastPlayInstall.mediaActive(dump("com.spotify.music", 3)))  // someone else playing
+    }
+
+    @Test fun audioFocusOnlyFromTheFocusStack() {
+        val bt = "Audio Focus stack entries (last is top of stack):\n" +
+            "  source:android.os.BinderProxy@1 -- pack: com.android.car -- client: c1 -- gain: AUDIOFOCUS_GAIN -- flags:  -- loss: none -- notified: true -- uid: 1000\n" +
+            "  source:android.os.BinderProxy@2 -- pack: com.android.bluetooth -- client: c2 -- gain: AUDIOFOCUS_GAIN -- flags:  -- loss: none -- notified: true -- uid: 1002\n" +
+            "\nAudio event log: focus commands as seen by MediaFocusControl\n" +
+            "  12-14 09:00:01.000 requestAudioFocus() from uid/pid 10087/4242 clientId=x callingPack=com.coastplay req=1 flags=0x0 sdk=27\n" +
+            "  12-14 09:00:02.000 abandonAudioFocus() from uid/pid 10087/4242 clientId=x pack: com.coastplay\n"
+        assertTrue(!CoastPlayInstall.holdsAudioFocus(bt))                         // the live car: car and Bluetooth only
+        val coast = bt.replace("pack: com.android.bluetooth", "pack: com.coastplay")
+        assertTrue(CoastPlayInstall.holdsAudioFocus(coast))
+        assertTrue(!CoastPlayInstall.holdsAudioFocus("nothing here"))
+    }
+
+    @Test fun usbEvidenceIsAnIphoneOrAnAndroidAutoPhoneNotTheMirroringBox() {
+        assertTrue(!CoastPlayInstall.usbProjection(listOf(0x0e8d to 0x2028)))      // MediaTek auto2731-ivt (phonemirrorBox)
+        assertTrue(!CoastPlayInstall.usbProjection(emptyList()))
+        assertTrue(CoastPlayInstall.usbProjection(listOf(0x0e8d to 0x2028, 0x05ac to 0x12a8)))   // an iPhone
+        assertTrue(CoastPlayInstall.usbProjection(listOf(0x18d1 to 0x2d00)))      // a phone in AOA (Android Auto) mode
+        assertTrue(CoastPlayInstall.usbProjection(listOf(0x18d1 to 0x2d05)))
+        assertTrue(!CoastPlayInstall.usbProjection(listOf(0x18d1 to 0x4ee7)))     // a Pixel in plain MTP mode
+    }
+
+    /** Who brings CoastPlay's next build: a car with an older CoastPlay isn't left on it, one with another build is left alone. */
+    @Test fun whoDownloadsCoastPlay() {
+        val c = "com.coastplay"; val test = "com.coastplay.hudtest"
+        for (old in listOf(true, false)) {
+            assertEquals(CoastPlayInstall.Supplier.NOVA_FIRST, CoastPlayInstall.supplier(null, null, old))
+            assertEquals(CoastPlayInstall.Supplier.NOBODY, CoastPlayInstall.supplier(c, null, old))          // another signer
+            assertEquals(CoastPlayInstall.Supplier.NOBODY, CoastPlayInstall.supplier(test, null, old))       // a test build
+            assertEquals(CoastPlayInstall.Supplier.COASTPLAY, CoastPlayInstall.supplier(test, test, old))    // (a debug Driftwood)
+        }
+        assertEquals(CoastPlayInstall.Supplier.COASTPLAY, CoastPlayInstall.supplier(c, c, old = false))
+        assertEquals(CoastPlayInstall.Supplier.NOVA_UPDATE, CoastPlayInstall.supplier(c, c, old = true))
+    }
+
+    @Test fun aDownloadIsDroppedOnceItIsOfNoUse() {
+        assertTrue(CoastPlayInstall.keepsDownload(CoastPlayInstall.Supplier.NOVA_FIRST, 41, 0))
+        assertTrue(CoastPlayInstall.keepsDownload(CoastPlayInstall.Supplier.NOVA_UPDATE, 41, 40))
+        assertTrue(!CoastPlayInstall.keepsDownload(CoastPlayInstall.Supplier.NOVA_UPDATE, 41, 41))           // installed since
+        assertTrue(!CoastPlayInstall.keepsDownload(CoastPlayInstall.Supplier.COASTPLAY, 41, 40))
+        assertTrue(!CoastPlayInstall.keepsDownload(CoastPlayInstall.Supplier.NOBODY, 41, 0))
+        // the same for the file a restart left (a CoastPlay update that waited for Park when Driftwood updated itself)
+        val saved = CoastPlayInstall.waitingRecord("coastplay-icc-follow-1.apk", 10, 5, 41, "k|1", "4.1")
+        assertEquals("coastplay-icc-follow-1.apk", CoastPlayInstall.waitingName(saved, 0))
+        assertEquals("coastplay-icc-follow-1.apk", CoastPlayInstall.waitingName(saved, 40))
+        assertNull(CoastPlayInstall.waitingName(saved, 41))
+        assertNull(CoastPlayInstall.waitingName(null, 0))
+        assertNull(CoastPlayInstall.waitingName("junk", 0))
+    }
+
+    @Test fun aFirstInstallIsOfferedOnceAnUpdateAgainLater() {
+        val h = 3_600_000L; val t = 1_800_000_000_000L
+        fun offer(update: Boolean, version: Long = 41, offered: Long = 0, thisStart: Boolean = false, at: Long = 0) =
+            CoastPlayInstall.mayOffer(update, version, offered, thisStart, t, at)
+        assertTrue(offer(update = false))
+        assertTrue(!offer(update = false, offered = 41, at = t - 100 * h))          // once per version, however long ago
+        assertTrue(!offer(update = false, version = 42, offered = 41, thisStart = true))
+        assertTrue(offer(update = false, version = 42, offered = 41))
+        // a CoastPlay that can't update itself: a declined update comes back, as in 2.3.2, but not every minute or start
+        assertTrue(offer(update = true, offered = 41, at = 0))                      // declined in 2.3.2, which kept no time
+        assertTrue(!offer(update = true, offered = 41, at = t - h))
+        assertTrue(offer(update = true, offered = 41, at = t - 6 * h, thisStart = true))
+        assertTrue(offer(update = true, version = 42, offered = 41, at = t - h))    // a newer one: at once
+        assertTrue(offer(update = true, offered = 41, at = t + h))                  // the clock was set back
+    }
+
+    @Test fun byItselfOnlyInParkWithDriftwoodInFront() {
         assertEquals(CoastPlayInstall.Step.OPEN, step(G.P))
         assertEquals(CoastPlayInstall.Step.OPEN, step(G.UNKNOWN))                  // this ICC may never read P: as Driftwood's own updates
         for (g in listOf(G.D, G.R, G.N)) assertEquals("$g", CoastPlayInstall.Step.WAIT_PARK, step(g))

@@ -1,6 +1,6 @@
 # Ocean Live privacy policy
 
-Last updated: 22 December 2026 (new: planning a trip, Security Access, Driftwood Harbor and Buoy, the parts shop, car data upgrades and files you send us; more detail on everything Driftwood sends, how long copies of emails are kept, and signing out everywhere)
+Last updated: 24 December 2026 (new: if you turn it on, Driftwood can share your trips with their routes, your charging and your 12 V battery history with CoastPlay; what else CoastPlay can read and change in Driftwood, and where it gets its updates)
 
 Ocean Live is an independent app for Fisker Ocean owners, made by Ocean Live LLC, a Washington
 company founded by an Ocean owner, Justice MontgomeryWalkup. Ocean Live LLC is responsible for the
@@ -42,8 +42,9 @@ data upgrade form, files you send us and the Driftwood report form.
   things like the battery level or your recent trips when your question needs them, and the text of
   spoken replies while the natural voice is on; trips and files you send to the car from your phone;
   driver profiles you link to your account; ABRP if you set it up; diagnostic reports you send and
-  remote diagnostics you switch on; and the check-ins of a Driftwood Harbor. See
-  [Driftwood](#driftwood-the-car-screen-launcher).
+  remote diagnostics you switch on; and the check-ins of a Driftwood Harbor. Only if you turn it on,
+  it also shares your trip history with CoastPlay, a separate app in the car by another developer,
+  whose phone app can show it. See [Driftwood](#driftwood-the-car-screen-launcher).
 * The parts shop and the car data upgrade form keep what you fill in, so your order can be shipped
   or your upgrade arranged. See [Parts shop and car data
   upgrades](#parts-shop-and-car-data-upgrades-only-if-you-use-them).
@@ -529,14 +530,31 @@ chargers and weather; what the voice copilot looks up on the car to answer your 
 of a reply that the natural voice speaks; a driver profile you link to your account (places and
 routes); ABRP if you set it up; reports you send and remote diagnostics you switch on yourself; and
 a Driftwood Harbor's own check-ins. Trips you send to the car from your phone go through Ocean
-Live's server too.
+Live's server too. If you turn on sharing with CoastPlay (next), its phone app can show your history
+outside the car.
 
-**Trips for CoastPlay and CoastPilot.** When CoastPlay is installed, Driftwood shares your trips,
-charging sessions and 12V battery readings with it on the car, and records new trips with their
-route. This is on when CoastPlay is installed; turn it off in Settings, Trips. CoastPlay's phone app,
-CoastPilot, can show them on phones you allow in CoastPlay. This sharing sends nothing to Ocean Live. Turning
-it off, or removing CoastPlay, stops the sharing and deletes the saved routes from Driftwood; copies
-already on a phone are not deleted by this.
+**Sharing your trips with CoastPlay and CoastPilot (only if you turn it on).** CoastPlay is a
+separate app in the car by another developer; CoastPilot is its phone app. When CoastPlay is
+installed, Driftwood asks on its own screen, in Park, whether to share your trips with it. Until you
+say yes, there or with the switch "Share trips, routes, charges and 12V history with
+CoastPlay/CoastPilot" (Settings, Trips; off by default, and only there while CoastPlay is
+installed), none of your trip, charging or 12 V history is shared and no route is recorded.
+
+While it is on, Driftwood records the GPS route (positions with times) of each new trip, and
+CoastPlay can read the trips Driftwood has kept, also from before you turned it on (times, distance,
+battery %, energy, and where a trip with a route started and ended), their routes, your charging
+sessions (times, battery %, energy and power; not where) and the 12 V battery readings. Other apps
+in the car can't read them. CoastPilot can show them on phones you allow in CoastPlay. This sharing
+sends nothing to Ocean Live. What CoastPlay and CoastPilot do with what they read is up to their
+developer.
+
+To stop, turn the switch off or remove CoastPlay. Either one ends the sharing and deletes the saved
+routes (if Driftwood isn't running when CoastPlay is removed, at its next start). Your trips and
+charging sessions stay in Driftwood as before; Clear history (Settings, Trips) deletes them, with
+their routes. 12 V battery readings are kept for up to 60 days. A route is kept at most as long as
+its trip is in the history (the last 500 trips) and is never in a backup. If you had turned the
+sharing on, it is on again when CoastPlay is installed again. Copies that CoastPlay or CoastPilot
+already have are not deleted by any of this: delete them there.
 
 **Notifications.** If you give Driftwood notification access (for what's playing, or for
 turn-by-turn from Google Maps and Waze), it also lists the notifications of your other apps, with
@@ -544,9 +562,9 @@ their title and text, in its quick settings. They are read on the car only, neve
 sent. You can switch the list off in Driftwood's Settings, Quick settings, Show notifications.
 
 **Update checks.** Driftwood asks hardware.oceanlive.org for updates. Each check sends the Driftwood
-version and build number and which update channel it is on, and the version of what else it keeps up
-to date: CoastPlay if it is installed and, on a Driftwood Harbor, the firmware of its chips and the
-build date of its Android. Test builds (0.1.x) also send a one-way hash of the device's ID (it can't
+version and build number and which update channel it is on and, on a Driftwood Harbor, the firmware of
+its chips and the build date of its Android (Driftwood 2.3.2 and older also send the version of
+CoastPlay if it is installed). Test builds (0.1.x) also send a one-way hash of the device's ID (it can't
 be turned back into the ID), so the server can move test builds to the regular Driftwood
 automatically. The server keeps the hash with the version, when it was first and last seen and how
 many times it checked, for up to 90 days after the last check; only the rows for the developer's own
@@ -556,10 +574,19 @@ can see them. (The counters on hardware.oceanlive.org, here and in the sections 
 SHA-256 hash of the IP address. Someone who got hold of one could find the address by trying them
 all, so it still counts as personal data.)
 
-**CoastPlay.** Unless you turn off "Install and update CoastPlay" in Settings, Driftwood may check
-for and download CoastPlay at fiskercharm.com, the website of CoastPlay's developer; with "CoastPlay
-beta" on, it always does. Like any website, it sees your network address. Nothing else about you or
-the car is sent with it.
+**CoastPlay.** Unless you turn off "Install CoastPlay" in Settings, Driftwood checks for and downloads
+CoastPlay at fiskercharm.com, the website of CoastPlay's developer, while CoastPlay isn't installed,
+or when the CoastPlay in the car is too old to update itself. Like any website, it sees your network
+address. Nothing else about you or the car is sent with it. A newer CoastPlay gets its updates from
+its developer itself; Driftwood only asks it to check. (Driftwood 2.3.2 and older downloaded all of
+CoastPlay's updates.)
+
+While CoastPlay is installed, it can read the car's current values from Driftwood in the car, such
+as the battery, range, odometer, outside temperature, tires, doors and warning lights, and
+Driftwood's version. It can also read and change what the car's buttons do in Driftwood. This has
+nothing to do with the trip sharing above and has no switch of its own; your position isn't in it.
+CoastPlay can also hand Driftwood a place you share from your phone; Driftwood plans a route to it
+like one you search for yourself.
 
 **Maps, chargers and weather.** To search places, name the address you're at, plan routes, find
 chargers along a route and show the weather, Driftwood sends the positions and search words it needs
@@ -754,7 +781,8 @@ weather and charger services named above receive what is described there; **Anth
 copilot questions, what the copilot looks up on the car to answer them, and business searches;
 **LRCLIB** and **Apple** receive the song that is playing; **radio-browser.info** and the radio
 stations receive what you look for and listen to; **Amazon** and **alphacephei.com** are asked for a
-file each.
+file each, and **fiskercharm.com** for CoastPlay. CoastPlay itself gets your trip history only if you
+turn on the sharing.
 
 ## Mailing list (only if you sign up)
 
@@ -1002,6 +1030,11 @@ Ocean Live is meant for vehicle owners and is not directed at children.
 
 If this policy changes, the new version will be posted here with a new date.
 
+* 24 December 2026: added sharing your trips with CoastPlay and its phone app CoastPilot to the
+  Driftwood section (off unless you turn it on): what they can read, that Driftwood records routes
+  for it, how to stop and how to delete. CoastPlay now gets its own updates, so an update check no
+  longer sends its version. Also added what else CoastPlay can read and change in Driftwood while it
+  is installed, and that it can hand over a place.
 * 22 December 2026: added planning a trip, the optional Security Access page, what the Driftwood
   Harbor and Buoy send, the parts shop and car data upgrades, files you send us, and sending trips
   and files to the car. The Driftwood section now says more exactly what is sent: which map services

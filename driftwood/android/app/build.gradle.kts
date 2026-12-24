@@ -110,6 +110,14 @@ android {
             buildConfigField("boolean", "NOVA_ICC_TEST", "false")       // nor the device id, nor the move to public Nova
             buildConfigField("boolean", "OWNER_PREVIEW_FEATURES", "false")  // nor the owner's preview features (initWith copied "true")
         }
+        // The testers' build: the public build (same key, same target, so it installs over it and back) with the owner's
+        // preview features on. Published only to channel "owner", which the update server gives to the cars the owner
+        // put on the list (hardware/src/releases.ts allowCar). No owner key, and no untried commands to the car
+        // (OwnerPreview.untriedCommands).
+        create("iccTester") {
+            initWith(getByName("iccPublic"))
+            buildConfigField("boolean", "OWNER_PREVIEW_FEATURES", "true")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -181,12 +189,12 @@ gradle.taskGraph.whenReady {
 }
 
 /** Pure: whether a build type is one of the ICC-only builds (x86_64 only). */
-fun iccOnly(buildType: String?): Boolean = buildType == "iccFast" || buildType == "iccPublic"
+fun iccOnly(buildType: String?): Boolean = buildType == "iccFast" || buildType == "iccPublic" || buildType == "iccTester"
 
 // Driftwood's version, for both car builds. Every update that is more than a small fix gets a higher one, by its size:
 // 2.1.1 for a round of fixes, 2.2.0 for new features or screens, 3.0.0 for a redesign or a big rework. The build
 // counts go on; they don't start again.
-val driftwoodVersion = "2.3.2"
+val driftwoodVersion = "2.4.0"
 
 // The owner's test build shows that version; its versionCode keeps the 0.1.1 count above, so the owner's car (and the
 // app-icc channel's ordering) carries on unchanged.
@@ -198,8 +206,11 @@ androidComponents {
 
 // The public ICC build has its own build count (the owner's car stays on the 0.1.x count). Its versionCode is made
 // from the version the same way: 2.0.0 build 44 -> 20000044, 2.1.0 build 45 -> 20100045.
+// The testers' build (iccTester) shares that count: publish it after the public build of the same version, with the next
+// number, or a tester's car would go back to the public build.
 androidComponents {
-    onVariants(selector().withBuildType("iccPublic")) { variant ->
+    onVariants(selector().all()) { variant ->
+        if (variant.buildType != "iccPublic" && variant.buildType != "iccTester") return@onVariants
         val build = System.getenv("PUBLIC_BUILD_NUMBER")?.toIntOrNull() ?: 1
         val (maj, min, pat) = driftwoodVersion.split(".").map { it.toInt() }
         variant.outputs.forEach { out ->

@@ -365,7 +365,7 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
 
     override suspend fun navigate(chargerId: String?, place: String?): JSONObject {
         val v = vehicle()
-        if (org.oceanlive.nova.car.Driving.reversing(v)) return JSONObject().put("error", "in_reverse").put("message", "Not while reversing.")
+        if (org.oceanlive.nova.car.Driving.reversing(v)) return inReverse()
         val charger = chargerId?.let { synchronized(idLock) { ids[it] } }
         val stop = chargerId?.let { synchronized(idLock) { stopIds[it] } }
         val picked = chargerId?.let { placeById(it) }
@@ -411,9 +411,13 @@ class CopilotCarAndroid(context: Context) : CopilotCar {
     private fun geoUri(name: String, at: LatLon) =
         "geo:%.6f,%.6f?q=%.6f,%.6f(%s)".format(java.util.Locale.US, at.lat, at.lon, at.lat, at.lon, URLEncoder.encode(name, "UTF-8").replace("+", "%20"))
 
+    private fun inReverse() = JSONObject().put("error", "in_reverse").put("message", "Not while reversing.")
+
     /** Nova's own navigation when it works here, else the installed maps app (within the driving allow-list). */
     private fun open(label: String, uri: String, lat: Double?, lon: Double?, query: String?): JSONObject {
         val v = vehicle()
+        // asked again: the search for the place took a while, and the car may be backing out by now
+        if (org.oceanlive.nova.car.Driving.reversing(v)) return inReverse()
         // Nova's own navigation when it works here (Navigate tab shown, signed in): the route is planned now and
         // guidance starts by itself (no tap while driving); "Open in <maps app>" is there for the external app.
         // The route isn't planned yet, so the answer says "planning", not that it's ready.

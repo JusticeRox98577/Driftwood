@@ -209,7 +209,7 @@ Android Auto and CarPlay.
   climate and your apps, laid out calmly for the road. It is made by the developer of the Ocean Live app.
   It was called Nova until December 2026 (the Driftwood Shell install key was the Nova Pico, the Driftwood
   Harbor box was the SuperNova and the Driftwood Buoy was the Nova Light). The current release is
-  Driftwood 2.3.2 (December 2026).
+  Driftwood 2.4.0 (December 2026).
 * **Where it runs:** on the car's own center screen, on Android AI boxes and Pulse units, and on the
   Driftwood Harbor box (hardware in development; pre-orders at preorder.oceanlive.org).
 * **Installing on the center screen:** with a Driftwood Shell USB key. The owner makes one from a small
@@ -241,9 +241,9 @@ Android Auto and CarPlay.
   while a Driftwood trip runs (Settings, Driver display). It isn't confirmed in a car yet.
 * **Car data:** Driftwood reads the car from the head unit (the car's own computer; "Car's own data" in
   Settings), from a Bluetooth OBD adapter, or from both at the same time (recommended with an adapter).
-  Readings stay on the car unless the owner turns on ABRP live data or asks the copilot a question that
-  needs them. If battery % or 12 V shows a dash or the gear says "Unknown": Settings, About, "Show the
-  tour again", step Setting up, and check that Permissions says On.
+  Readings stay on the car unless the owner turns on ABRP live data, turns on trip sharing with CoastPlay
+  or asks the copilot a question that needs them. If battery % or 12 V shows a dash or the gear says
+  "Unknown": Settings, About, "Show the tour again", step Setting up, and check that Permissions says On.
 * **Vehicle-data bridge (also called the car data bridge):** a small free app that unlocks climate control,
   the charging card, Road view, automatic heated seats, the steering wheel position, the windows and
   doors card, the cameras (version 2 of the bridge; not confirmed in a car yet), driver climate profiles,
@@ -252,6 +252,13 @@ Android Auto and CarPlay.
   again", step Setting up, "Set up" next to Car data bridge, tap Install on Android's screen, come back
   and tap "Set up" again. If that doesn't work, or it already says On but pages still ask for the bridge,
   the owner can reserve a spot for a free remote setup at hardware.oceanlive.org/hand-update.
+* **CoastPlay:** a separate app by another developer that brings CarPlay and Android Auto to the screen.
+  Driftwood can install it in Park (Settings, Updates, "Install CoastPlay now"). After that CoastPlay gets its
+  own updates, on the stable or beta track chosen in CoastPlay; "Update CoastPlay now" in Driftwood starts one,
+  in Park. The floating swap button switches between the two, also while driving. Driftwood can share trips
+  with their routes, charging sessions and 12 V history with CoastPlay and its phone app CoastPilot. That is
+  off until the owner says yes on Driftwood's card or in Settings, Trips; turning it off deletes the saved
+  routes. The privacy policy has the details.
 * **Climate:** with the bridge, Car, Climate and the climate strip set fan, seat heat, airflow, defrost and
   temperature. While Fisker's launcher is still there, the temperature may jump back, because Fisker's app
   sends its own value again; then use the car's own buttons. Without the bridge, use the car's own
