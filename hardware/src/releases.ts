@@ -32,6 +32,7 @@
  *        Offered whatever version the box has ({ update: { follow: true, url, signer, … } }).
  *   POST /api/admin/releases/retire { id }
  *   GET  /api/admin/releases/devices   the devices that checked app-icc with a device hash (icc_devices)
+ *   GET, POST /api/admin/releases/cars   the cars on the owner channel (allowCar: a Library ID; release key or session)
  *
  * Supervisor and card images must be owner-signed .nova files: checked here against OWNER_PUB before they
  * are offered (the boxes check them again). Developer-signed images are refused: developers install their
@@ -126,8 +127,19 @@ export const PRIVATE_TARGET = "app-icc";
 export const OWNER_KEY_HEADER = "X-Nova-Owner-Key";
 /** The header that carries the device hash (64 hex digits: SHA-256 of a prefix and the device id, made on the device). */
 export const DEVICE_HEADER = "X-Nova-Device";
+/**
+ * The header with a car's Library ID (32 hex digits, made on the car: Settings, Updates shows it). Sent by the public
+ * build only while its Beta updates are on. For a car the owner approved (owner-allow/<id>, allowCar below) the check
+ * also looks at channel 'owner' of app-icc-public: the owner's own updates, built with the public build's key so they
+ * install over it. Everyone else gets the same answer as without the header.
+ */
+export const LIBRARY_HEADER = "X-Nova-Library";
+const LIBRARY_ID = /^[0-9a-f]{32}$/;
+const OWNER_ALLOW = "owner-allow/";
 /** Answers about the private target: for this caller only, never kept by a shared cache. */
 const PRIVATE = { "Cache-Control": "private, no-store", Vary: `${OWNER_KEY_HEADER}, ${DEVICE_HEADER}` };
+/** An answer to a request with a Library ID: for that car only. */
+const CAR_ONLY = { "Cache-Control": "private, no-store", Vary: LIBRARY_HEADER };
 /** The public target a device that isn't listed is offered instead (switch). */
 const SWITCH_TARGET = "app-icc-public";
 /** The lowest versionCode a switch may point at (1.0.0). */
@@ -206,6 +218,40 @@ async function privateAccess(env: Env, req: Request, target: string): Promise<(I
   const keyOk = await ownerKeyOk(env, req);
   const a = iccAccess({ locked: locked(env), keyOk, owners: hashList(env.OWNER_DEVICE_IDS), device: deviceOf(req) });
   return { ...a, keyOk };
+}
+
+/** Whether this request comes from a car the owner lets into the owner channel (only asked for the public ICC build). */
+async function onOwnerChannel(env: Env, req: Request, target: string): Promise<boolean> {
+  const id = (req.headers.get(LIBRARY_HEADER) ?? "").trim().toLowerCase();
+  if (target !== SWITCH_TARGET || !LIBRARY_ID.test(id) || !env.RELEASES) return false;
+  return (await env.RELEASES.head(OWNER_ALLOW + id)) !== null;
+}
+
+/**
+ * POST /api/admin/releases/cars { id, name?, allow?: false }   lets a car into the owner channel, or takes that back
+ * (it then keeps the build it has until a public one is newer). The ID opens nothing else: not the app library
+ * (apps-allow/), not remote diagnostics (remote-allow/).
+ */
+export async function allowCar(env: Env, body: Record<string, unknown> | null, now: number): Promise<Response> {
+  const id = String(body?.id ?? "").trim().toLowerCase();
+  if (!LIBRARY_ID.test(id)) return json({ error: "A Library ID is 32 letters and digits (0-9, a-f)." }, 400);
+  if (!env.RELEASES) return json({ error: "The RELEASES bucket isn't set up." }, 500);
+  if (body?.allow === false) { await env.RELEASES.delete(OWNER_ALLOW + id); return json({ ok: true, allowed: false }); }
+  await env.RELEASES.put(OWNER_ALLOW + id, "", { customMetadata: { name: String(body?.name ?? "").trim().slice(0, 60), at: String(now) } });
+  return json({ ok: true, allowed: true });
+}
+
+/** GET /api/admin/releases/cars: the cars on the owner channel. */
+export async function listCars(env: Env): Promise<Response> {
+  if (!env.RELEASES) return json({ cars: [] });
+  const cars: { id: string; name: string; at: number }[] = [];
+  let cursor: string | undefined;
+  do {
+    const r = await env.RELEASES.list({ prefix: OWNER_ALLOW, include: ["customMetadata"], ...(cursor ? { cursor } : {}) } as R2ListOptions);
+    for (const o of r.objects) cars.push({ id: o.key.slice(OWNER_ALLOW.length), name: o.customMetadata?.name ?? "", at: Number(o.customMetadata?.at ?? 0) });
+    cursor = r.truncated ? r.cursor : undefined;
+  } while (cursor);
+  return json({ cars });
 }
 
 /** The newest stable public build, as /api/updates/manifest gives it, if it is one a switch may point at. */
@@ -300,11 +346,15 @@ export async function check(env: Env, req: Request, url: URL, now = Date.now()):
     }
     if (!access.serve) return json({ update: null }, 200, PRIVATE);
   }
+  const owner = await onOwnerChannel(env, req, target);
   const r = await env.DB.prepare(
     `SELECT * FROM releases WHERE target = ?1 AND retired = 0 AND (version > ?2 OR r2_key LIKE 'follow:%')
-     AND (channel = 'stable' OR (?3 AND channel = 'beta')) ORDER BY (r2_key LIKE 'follow:%') DESC, version DESC LIMIT 1`,
-  ).bind(target, have, beta ? 1 : 0).first<ReleaseRow>();
-  return json({ update: r ? update(r) : null }, 200, access?.private ? PRIVATE : { "Cache-Control": "public, max-age=300" });
+     AND (channel = 'stable' OR (?3 AND channel = 'beta') OR (?4 AND channel = 'owner'))
+     ORDER BY (r2_key LIKE 'follow:%') DESC, version DESC LIMIT 1`,
+  ).bind(target, have, beta ? 1 : 0, owner ? 1 : 0).first<ReleaseRow>();
+  // an answer to a request with a Library ID is that car's own, also when it is the public one
+  return json({ update: r ? update(r) : null }, 200,
+    access?.private ? PRIVATE : req.headers.has(LIBRARY_HEADER) ? CAR_ONLY : { "Cache-Control": "public, max-age=300" });
 }
 
 /**
@@ -382,7 +432,8 @@ export async function file(env: Env, req: Request, id: number): Promise<Response
   const a = await privateAccess(env, req, r.target);
   // Exactly the answer for an id that doesn't exist (no-store, nothing else), so ids can't be told apart.
   if (a && !a.serve) return json({ error: "Not found." }, 404);
-  const access = !!a?.private || r.channel === "dev";
+  if (r.channel === "owner" && !(await onOwnerChannel(env, req, r.target))) return json({ error: "Not found." }, 404);
+  const access = !!a?.private || r.channel === "dev" || r.channel === "owner";
   const own = access ? PRIVATE : {};
   const cache = access ? PRIVATE : { "Cache-Control": "public, max-age=31536000, immutable" };
   for (const prefix of [EXT, FOLLOW]) {
@@ -419,10 +470,13 @@ export async function list(env: Env): Promise<Response> {
   return json({ releases: results, storage: !!env.RELEASES });
 }
 
-/** "dev": nrf-light builds for boxes marked dev TX only (callers refuse it for every other target). */
+/**
+ * "dev": nrf-light builds for boxes marked dev TX only; "owner": app-icc-public builds for the cars the owner approved
+ * only (allowCar). Callers refuse both for every other target.
+ */
 function meta(get: (k: string) => unknown) {
   const c = get("channel");
-  const channel = c === "beta" ? "beta" : c === "dev" ? "dev" : "stable";
+  const channel = c === "beta" ? "beta" : c === "dev" ? "dev" : c === "owner" ? "owner" : "stable";
   return { channel, label: String(get("label") ?? "").slice(0, 40), notes: String(get("notes") ?? "").slice(0, 1000) };
 }
 
@@ -443,6 +497,7 @@ export async function upload(env: Env, req: Request, now: number): Promise<Respo
     m.notes = /^\d+\.\d+\.\d+ \(build \d+\)\s+(.*)$/s.exec(url.searchParams.get("label") ?? "")?.[1].trim().slice(0, 1000) ?? "";
   }
   if (m.channel === "dev" && target !== "nrf-light") return json({ error: "The dev channel is only for Driftwood Buoy builds (dev TX boxes)." }, 400);
+  if (m.channel === "owner" && target !== SWITCH_TARGET) return json({ error: "The owner channel is only for app-icc-public builds." }, 400);
   let version: number, size: number, sum: string;
   const keyFor = () => `releases/${target}/${version}-${sum.slice(0, 12)}`;
   if (APP_TARGETS.has(target)) {
@@ -543,6 +598,7 @@ export async function readOtaZip(bucket: R2Bucket, key: string): Promise<{ size:
 /** POST /api/admin/releases/register */
 export async function register(env: Env, body: Record<string, unknown>, now: number): Promise<Response> {
   if (body.channel === "dev") return json({ error: "The dev channel is only for Driftwood Buoy builds (dev TX boxes)." }, 400);
+  if (body.channel === "owner") return json({ error: "Owner channel builds are uploaded as files, never linked." }, 400);
   if (COMPANION_TARGETS.has(String(body.target))) return registerExternal(env, body, now);
   if (!env.RELEASES) return json({ error: "The RELEASES bucket isn't set up." }, 500);
   if (body.target !== "android") return json({ error: "Only Android OTAs are registered from R2." }, 400);

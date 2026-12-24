@@ -267,11 +267,19 @@
         <input class="input" id="rel-signer" placeholder="Following: SHA-256 of the signing certificate (apksigner verify --print-certs)" aria-label="Signing certificate SHA-256" hidden>
         <input class="input" id="rel-version" placeholder="Version: app versionCode, or Android ro.build.date.utc (firmware: read from the file)" aria-label="Version">
         <input class="input" id="rel-label" maxlength="40" placeholder="Label shown to people (optional)" aria-label="Label">
-        <select class="input" id="rel-channel" aria-label="Channel"><option value="stable">Stable: every box</option><option value="beta">Beta: boxes set to beta</option><option value="dev">dev (dev-TX boxes only): Driftwood Buoy builds</option></select>
+        <select class="input" id="rel-channel" aria-label="Channel"><option value="stable">Stable: every box</option><option value="beta">Beta: boxes set to beta</option><option value="dev">dev (dev-TX boxes only): Driftwood Buoy builds</option><option value="owner">Owner: only the cars on your channel (app-icc-public)</option></select>
         <input class="input" id="rel-notes" maxlength="1000" placeholder="Notes (optional)" aria-label="Notes">
         <button class="btn btn-small btn-primary" type="button" id="rel-send">Publish</button>
       </details>
       <ul class="people" id="releases"></ul>
+      <h2 class="section-title">Cars on your channel (<span id="cars-n">0</span>)</h2>
+      <p class="muted small">These cars get your own Driftwood updates, the same day you do. Nobody else sees them. Ask the owner for the <strong>Library ID</strong>: in Driftwood 2.4 or newer, Settings, Updates, turn on Beta updates, then Show full ID. Removing a car stops new ones; it keeps the build it has until a public one is newer.</p>
+      <div class="actions">
+        <input class="input" id="car-id" placeholder="Library ID (32 letters and digits)" aria-label="Library ID" maxlength="40" autocomplete="off" spellcheck="false">
+        <input class="input" id="car-name" placeholder="Whose car (only you see this)" aria-label="Whose car" maxlength="60" autocomplete="off">
+        <button class="btn btn-small btn-primary" type="button" id="car-add">Add car</button>
+      </div>
+      <ul class="people" id="cars"></ul>
       <h2 class="section-title">ICC devices on the private channel (<span id="icc-dev-n">0</span>)</h2>
       <p class="muted small" id="icc-dev-note">Devices whose Driftwood checked the <code>app-icc</code> target with a device hash (newer builds send one). The hash is one-way: it can't be turned back into the device's id. To keep <code>app-icc</code> for your own device only: in Driftwood on your car, open Settings, Updates and note the device ID (12 characters) and tap Check now; find the row with the same device ID here, copy the hash and put it in the <code>OWNER_DEVICE_IDS</code> secret. Then refresh: your row must say Listed. The ID changes after a factory reset, a new system image that wipes data, or a new Android user: add the new hash before removing the old one. Rows not seen for 90 days are dropped (listed ones are kept and flagged after 7 quiet days). Devices that aren't listed are offered the newest public build and switch to it automatically.</p>
       <div class="actions"><button class="btn btn-small btn-ghost" type="button" id="icc-dev-refresh">Refresh</button></div>

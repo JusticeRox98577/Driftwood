@@ -1456,6 +1456,38 @@ async function loadReleases() {
   }) : [el("li", "muted", out.storage ? "No releases yet." : "The RELEASES R2 bucket isn't set up yet.")]));
 }
 
+// The cars on the owner channel (releases.ts allowCar): they get the owner's own Driftwood updates.
+async function loadCars() {
+  const out = await call("/api/admin/releases/cars");
+  if (loadFailed(out, "cars", loadCars)) return;
+  $("cars-n").textContent = String(out.cars.length);
+  $("cars").replaceChildren(...(out.cars.length ? out.cars.sort((a, b) => a.at - b.at).map((c) => {
+    const li = el("li", "person panel");
+    const head = el("div", "person-head");
+    const who = el("div");
+    // the whole ID works like a password for that car's channel: only its start is shown
+    who.append(el("h3", "", c.name || "No name"), el("span", "small muted", `Library ID ${c.id.slice(0, 6)}\u2026 \u00b7 added ${when(c.at)}`));
+    const b = el("button", "btn btn-small btn-ghost btn-danger", "Remove");
+    b.type = "button";
+    b.addEventListener("click", async () => {
+      if (!confirm(`Stop your updates for ${c.name || c.id.slice(0, 6)}?`)) return;
+      const res = await call("/api/admin/releases/cars", { id: c.id, allow: false });
+      if (res.error) return say($("dash-status"), res.error, "error");
+      loadCars();
+    });
+    head.append(who, b);
+    li.append(head);
+    return li;
+  }) : [el("li", "muted", "Only your own car so far.")]));
+}
+$("car-add").addEventListener("click", async () => {
+  const res = await call("/api/admin/releases/cars", { id: $("car-id").value, name: $("car-name").value });
+  if (res.error) return say($("dash-status"), res.error, "error");
+  $("car-id").value = ""; $("car-name").value = "";
+  say($("dash-status"), "Added. That car gets your next update when it checks.", "ok");
+  loadCars();
+});
+
 // Devices that checked app-icc with a device hash (releases.ts icc_devices), so the owner can find their own.
 async function loadIccDevices() {
   const out = await call("/api/admin/releases/devices");
@@ -1751,6 +1783,7 @@ async function load() {
   loadInbox();
   loadReleases();
   loadIccDevices();
+  loadCars();
   loadBoxes();
   loadResearch();
   loadTx();

@@ -641,3 +641,70 @@ describe("novaManifest", () => {
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM releases WHERE target = 'app' AND version = 77").first<{ n: number }>())!.n).toBe(0);
   });
 });
+
+describe("the owner channel for approved cars", () => {
+  const CAR = "0123456789abcdef0123456789abcdef", OTHER_CAR = "f".repeat(32);
+  const check = (have: number, car?: string, more = "") =>
+    call(`/api/updates?target=app-icc-public&have=${have}${more}`, car ? { headers: { "X-Nova-Library": car } } : {});
+  const publish = async (cookie: string, version: number, channel: string, target = "app-icc-public") =>
+    call(`/api/admin/releases?target=${target}&version=${version}&channel=${channel}&label=${encodeURIComponent(`2.5.0 (build ${version % 1000}) x`)}`,
+      { method: "POST", body: Uint8Array.from([0x50, 0x4b, 3, 4, version & 255]), cookie });
+  const post = (cookie: string, body: unknown) =>
+    call("/api/admin/releases/cars", { method: "POST", cookie, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+
+  it("gives an approved car the owner's update, and nobody else a sign of it", async () => {
+    const cookie = await signIn();
+    expect((await publish(cookie, 20500001, "stable")).status).toBe(200);
+    const up = (await (await publish(cookie, 20500002, "owner")).json()) as { id: number };
+    expect((await post(cookie, { id: CAR.toUpperCase(), name: "A friend" })).status).toBe(200);
+
+    const mine = await check(20500000, CAR);
+    const u = ((await mine.json()) as any).update;
+    expect(u.version).toBe(20500002);
+    expect(mine.headers.get("Cache-Control")).toContain("no-store");
+    const file = await call(u.url, { headers: { "X-Nova-Library": CAR } });
+    expect(file.status).toBe(200);
+    expect(file.headers.get("Cache-Control")).toContain("no-store");
+
+    for (const [car, more] of [[undefined, ""], [undefined, "&channel=beta"], [OTHER_CAR, ""], [OTHER_CAR, "&channel=beta"], ["not an id", ""]] as const) {
+      expect(((await (await check(20500000, car, more)).json()) as any).update.version).toBe(20500001);
+    }
+    // the file by its number: the same answer as for a number that doesn't exist
+    const gone = await (await call("/api/updates/file/99999999")).text();
+    for (const headers of [{}, { "X-Nova-Library": OTHER_CAR }] as Record<string, string>[]) {
+      const f = await call(`/api/updates/file/${up.id}`, { headers });
+      expect([f.status, await f.text()]).toEqual([404, gone]);
+    }
+    // nor through the manifest other apps read, on any channel
+    for (const c of ["stable", "beta", "owner"]) {
+      expect(((await (await call(`/api/updates/manifest?target=app-icc-public&channel=${c}`)).json()) as any).versionCode).toBe(20500001);
+    }
+  });
+
+  it("goes back to the public builds when the car is removed, and lists cars for the owner only", async () => {
+    const cookie = await signIn();
+    await publish(cookie, 20500001, "stable");
+    await publish(cookie, 20500002, "owner");
+    await post(cookie, { id: CAR, name: "A friend" });
+    const cars = ((await (await call("/api/admin/releases/cars", { cookie })).json()) as any).cars;
+    expect(cars).toMatchObject([{ id: CAR, name: "A friend" }]);
+    expect((await call("/api/admin/releases/cars")).status).toBe(401);
+    expect((await call("/api/admin/releases/cars", { headers: { Authorization: "Bearer wrong" } })).status).toBe(401);
+    expect((await call("/api/admin/releases/cars", { method: "POST", body: "{}", headers: { "Content-Type": "application/json" } })).status).toBe(401);
+    await post(cookie, { id: CAR, allow: false });
+    expect(((await (await check(20500000, CAR)).json()) as any).update.version).toBe(20500001);
+    expect(((await (await check(20500002, CAR)).json()) as any).update).toBeNull();
+    expect((await post(cookie, { id: "abc" })).status).toBe(400);
+  });
+
+  it("opens nothing else, and holds only Driftwood's public-key builds", async () => {
+    const cookie = await signIn();
+    await post(cookie, { id: CAR });
+    expect(await env.RELEASES!.head(`apps-allow/${CAR}`)).toBeNull();
+    expect(await env.RELEASES!.head(`remote-allow/${CAR}`)).toBeNull();
+    expect((await publish(cookie, 7, "owner", "app")).status).toBe(400);
+    const link = await call("/api/admin/releases/register", { method: "POST", cookie, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target: "coastplay-box", url: "https://example.org/a.apk", size: 10, sha256: "a".repeat(64), version: 3, channel: "owner" }) });
+    expect(link.status).toBe(400);
+  });
+});

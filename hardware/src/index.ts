@@ -193,6 +193,14 @@ async function admin(req: Request, env: Env, ctx: ExecutionContext, path: string
     if (!(await releaseKeyOk(req, env))) return json({ error: "Wrong key." }, 401);
     return appstore.upload(env, req);
   }
+  // The cars on the owner channel (releases.ts allowCar), for build tools: the release key.
+  if (path === "/api/admin/releases/cars" && req.headers.has("Authorization")) {
+    if (!(await releaseKeyOk(req, env))) return json({ error: "Wrong key." }, 401);
+    if (req.method === "GET") return releases.listCars(env);
+    if (req.method !== "POST") return wrongMethod("GET, POST");
+    const body = await readJson(req);
+    return !body || body === "too-big" ? badBody() : releases.allowCar(env, body, now);
+  }
   if (path === "/api/admin/releases" && req.method === "POST" && req.headers.has("Authorization")) {
     if (!(await releaseKeyOk(req, env))) return json({ error: "Wrong key." }, 401);
     const t = new URL(req.url).searchParams.get("target");
@@ -230,6 +238,13 @@ async function admin(req: Request, env: Env, ctx: ExecutionContext, path: string
     return releases.upload(env, req, now);
   }
   if (path === "/api/admin/releases/devices") return req.method === "GET" ? releases.devices(env, now) : wrongMethod("GET");
+  if (path === "/api/admin/releases/cars") {
+    if (req.method === "GET") return releases.listCars(env);
+    if (req.method !== "POST") return wrongMethod("GET, POST");
+    if (!sameOrigin(req)) return json({ error: "Not allowed." }, 403);
+    const body = await readJson(req);
+    return !body || body === "too-big" ? badBody() : releases.allowCar(env, body, now);
+  }
   if (path === "/api/admin/releases/register" || path === "/api/admin/releases/retire") {
     if (req.method !== "POST") return wrongMethod("POST");
     if (!sameOrigin(req)) return json({ error: "Not allowed." }, 403);
