@@ -32,6 +32,8 @@ fun AmbientLightSettings() {
     var drag by remember { mutableStateOf<Float?>(null) }
     val reading by AmbientLightRunner.reading.collectAsState()
     LaunchedEffect(Unit) { AmbientLightRunner.refresh() }
+    // CoastPlay may have changed it (SettingsProvider); each send ends in a new reading
+    LaunchedEffect(reading) { s = AmbientLightRunner.load(context) }
     fun save(x: AmbientLight.Settings) { s = AmbientLight.sanitize(x); AmbientLightRunner.save(context, s) }
 
     Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {

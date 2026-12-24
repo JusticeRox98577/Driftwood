@@ -25,7 +25,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Some of Driftwood's settings for CoastPlay, to read and to change: the car's buttons and keys (Settings, Car buttons),
- * so CoastPlay can offer the same choices and never act on a press Driftwood already acts on.
+ * so CoastPlay can offer the same choices and never act on a press Driftwood already acts on; and "Ambient lighting"
+ * (on and brightness), so CoastPlay's slider changes the one value Driftwood keeps sending instead of fighting it.
  *
  *   content://org.oceanlive.nova.settings/settings  ->  rows (key TEXT, value TEXT, type TEXT): every key of [rows],
  *   plus the row "schema" (type "int", value [SCHEMA_VERSION]). update() with ContentValues (key -> value) changes them.
@@ -48,6 +49,9 @@ import kotlinx.coroutines.launch
  * doesn't turn a default into the owner's choice. Nor does a real change of "carButtonsOn", unlike the switch in Settings:
  * off is saved, on goes back to the default (CarButtons.savedFromCoastPlay). The owner's choice makes Driftwood act on the
  * buttons next to Fisker's launcher, and only Settings here says so.
+ * "Ambient lighting" goes through AmbientLightRunner, which sends it at once. There a value from CoastPlay is the owner's
+ * choice (they moved its slider), also when it is the default in force and nothing was saved yet ([ambientToSave]): else
+ * nothing would be sent next to Fisker's launcher.
  */
 class SettingsProvider : ContentProvider() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -88,7 +92,8 @@ class SettingsProvider : ContentProvider() {
     private fun reach() = Reach(CarButtonsRunner.status.value == CarButtonsRunner.LISTENING, KeyFocus.held.value,
         VhalBridge.availableCached() == true)
 
-    private fun current(c: Context) = State(CarButtonsRunner.enabled(c), CarButtonsRunner.load(c), CarButtonsRunner.loadKeys(c))
+    private fun current(c: Context) = State(CarButtonsRunner.enabled(c), CarButtonsRunner.load(c), CarButtonsRunner.loadKeys(c),
+        AmbientLightRunner.load(c))
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
         val ctx = context ?: throw SecurityException("no context")
@@ -116,9 +121,11 @@ class SettingsProvider : ContentProvider() {
             CarButtonsRunner.changing {
                 val now = current(ctx)
                 val new = changes(now, edit(now, asked))            // throws before anything is written
+                val ambient = ambientToSave(now, asked, AmbientLightRunner.saved(ctx))
                 new.on?.let { CarButtonsRunner.setEnabledByCoastPlay(ctx, it) }
                 new.buttons?.let { CarButtonsRunner.save(ctx, it, was = now.buttons) }
                 new.keys?.let { CarButtonsRunner.saveKeys(ctx, it) }
+                ambient?.let { AmbientLightRunner.save(ctx, it) }
             }
         } finally { Binder.restoreCallingIdentity(id) }
         return asked.size
@@ -129,9 +136,10 @@ class SettingsProvider : ContentProvider() {
     override fun delete(uri: Uri, selection: String?, args: Array<out String>?): Int = throw UnsupportedOperationException("nothing to delete")
 
     /** The settings served here, as Driftwood has them. */
-    data class State(val on: Boolean, val buttons: CarButtons.Config, val keys: CarKeys.Config)
+    data class State(val on: Boolean, val buttons: CarButtons.Config, val keys: CarKeys.Config,
+                     val ambient: AmbientLight.Settings = AmbientLight.Settings())
 
-    /** What a write really changes; null: as it is. */
+    /** What a write really changes in the buttons and keys; null: as it is. The ambient lighting: [ambientToSave]. */
     data class Changes(val on: Boolean?, val buttons: CarButtons.Config?, val keys: CarKeys.Config?)
 
     /**
@@ -190,7 +198,8 @@ class SettingsProvider : ContentProvider() {
             CoastPlaySwap.PACKAGES.filter { CarDataProvider.allowedOf(listOf(it), certsOf) }
 
         private fun watched(key: String) =
-            key == CarButtons.ENABLED_KEY || key.startsWith(CarButtons.PREFIX) || key.startsWith(CarKeys.PREFIX)
+            key == CarButtons.ENABLED_KEY || key.startsWith(CarButtons.PREFIX) || key.startsWith(CarKeys.PREFIX) ||
+                key == AmbientLight.ON_KEY || key == AmbientLight.BRIGHTNESS_KEY
 
         private fun bool(b: Boolean) = if (b) "true" else "false"
 
@@ -198,7 +207,7 @@ class SettingsProvider : ContentProvider() {
          * Pure: the rows of /settings: "schema"; "carButtonsOn"; for each button "carButtons.<BUTTON>" (a rocker: its
          * Rocker and "carButtons.<BUTTON>.flip"; a push button: its Action and "carButtons.<BUTTON>.long", NOTHING for
          * none); "carKeys.<code>" for every key Settings lists or the owner mapped, with what it does now (defaults
-         * included); and "fiskerLauncherHidden" ([launcher]).
+         * included); "ambientLightOn" and "ambientLightBrightness" (0..15); and "fiskerLauncherHidden" ([launcher]).
          */
         fun rows(s: State, launcher: FiskerLauncher.State?): List<Row> = buildList {
             add(Row(SCHEMA_KEY, SCHEMA_VERSION.toString(), TYPE_INT))
@@ -214,6 +223,8 @@ class SettingsProvider : ContentProvider() {
                 }
             }
             for (code in s.keys.codes()) add(Row(CarKeys.key(code), (s.keys.action(code) ?: CarButtons.Action.NOTHING).name, TYPE_ACTION))
+            add(Row(AmbientLight.ON_KEY, bool(s.ambient.on), TYPE_BOOLEAN))
+            add(Row(AmbientLight.BRIGHTNESS_KEY, s.ambient.brightness.toString(), TYPE_INT))
             val hidden = when (launcher) {
                 FiskerLauncher.State.REMOVED -> "true"
                 FiskerLauncher.State.INSTALLED -> "false"
@@ -230,6 +241,15 @@ class SettingsProvider : ContentProvider() {
             next.buttons.takeIf { it != now.buttons }, next.keys.takeIf { it != now.keys })
 
         /**
+         * Pure: the ambient lighting to save after [values] (already checked by [edit]): null when they don't name it, or
+         * when it is the one in force and [saved] before.
+         */
+        fun ambientToSave(now: State, values: Map<String, String?>, saved: Boolean): AmbientLight.Settings? {
+            if (AmbientLight.ON_KEY !in values && AmbientLight.BRIGHTNESS_KEY !in values) return null
+            return edit(now, values).ambient.takeIf { it != now.ambient || !saved }
+        }
+
+        /**
          * Pure: [s] with [values] (key -> value, as in /settings) applied. Every key and value is checked first: an
          * unknown or read-only key, a missing value or one that isn't allowed throws IllegalArgumentException.
          */
@@ -241,6 +261,7 @@ class SettingsProvider : ContentProvider() {
             val flipped = s.buttons.flipped.toMutableSet()
             val longs = s.buttons.longs.toMutableMap()
             var keys = s.keys
+            var ambient = s.ambient
             fun action(k: String, v: String) = CarButtons.Action.entries.firstOrNull { it.name == v }
                 ?: throw IllegalArgumentException("$k: not an action: $v")
             fun boolean(k: String, v: String) = when (v) { "true" -> true; "false" -> false
@@ -249,6 +270,12 @@ class SettingsProvider : ContentProvider() {
                 val v = value ?: throw IllegalArgumentException("$k: no value")
                 when {
                     k == CarButtons.ENABLED_KEY -> on = boolean(k, v)
+                    k == AmbientLight.ON_KEY -> ambient = ambient.copy(on = boolean(k, v))
+                    // the car keeps only the low 4 bits of anything larger: refused, never cut
+                    k == AmbientLight.BRIGHTNESS_KEY -> ambient = ambient.copy(brightness =
+                        v.takeIf { t -> t.isNotEmpty() && t.length <= 2 && t.all { it in '0'..'9' } }?.toInt()
+                            ?.takeIf { it in AmbientLight.RANGE && it.toString() == v }
+                            ?: throw IllegalArgumentException("$k: not ${AmbientLight.RANGE.first} to ${AmbientLight.RANGE.last}: $v"))
                     k == SCHEMA_KEY || k == FISKER_HIDDEN_KEY -> throw IllegalArgumentException("$k is read only")
                     k.startsWith(CarButtons.PREFIX) -> {
                         val rest = k.removePrefix(CarButtons.PREFIX)
@@ -277,7 +304,7 @@ class SettingsProvider : ContentProvider() {
                     else -> throw IllegalArgumentException("unknown setting: $k")
                 }
             }
-            return State(on, CarButtons.Config(rockers, pushes, flipped, longs), keys)
+            return State(on, CarButtons.Config(rockers, pushes, flipped, longs), keys, ambient)
         }
 
         /**

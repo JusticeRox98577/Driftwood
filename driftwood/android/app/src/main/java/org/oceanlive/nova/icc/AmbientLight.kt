@@ -19,6 +19,9 @@ object AmbientLight {
     /** On by default on the ICC, at the owner's "good brightness". */
     const val DEFAULT_ON = true
     const val DEFAULT_BRIGHTNESS = 4
+    /** Where both are saved, and their keys in SettingsProvider. */
+    const val ON_KEY = "ambientLightOn"
+    const val BRIGHTNESS_KEY = "ambientLightBrightness"
     val RANGE = VhalBridge.WriteRules.AMBIENT_BRI_RANGE
 
     const val KEEP_ALIVE_MS = 5 * 60_000L

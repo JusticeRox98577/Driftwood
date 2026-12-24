@@ -258,6 +258,7 @@ anything else gets a SecurityException.
     button's `CarButtons.Action` name (type action); `carButtons.<BUTTON>.flip` (rockers, boolean);
     `carButtons.<BUTTON>.long` (push buttons, action held 800 ms, NOTHING for none);
   - `carKeys.<code>` (action) for each key Settings lists or the owner mapped, defaults included;
+  - `ambientLightOn` (boolean) and `ambientLightBrightness` (int, 0..15): Settings' "Ambient lighting";
   - `fiskerLauncherHidden` (boolean, read only; null while not known or not on this car).
 
   `update()` on the same URI with ContentValues (key -> value) changes any of them except the read-only ones, through
@@ -269,6 +270,11 @@ anything else gets a SecurityException.
   Fisker's launcher is shown the buttons then act only if the owner turns the switch on in Driftwood's own Settings
   (`/claimed` says what acts now). Writing uses its own check
   (`SettingsProvider.writeAllowedOf`), today the same apps as reading.
+
+  The ambient lighting goes through `AmbientLightRunner.save`, so Driftwood sends it at once and stays the only one that
+  keeps sending it. CoastPlay's slider writes both keys. Unlike `carButtonsOn` this is the owner's choice: it is saved
+  even when it is the default in force and nothing was saved yet, so it is sent next to Fisker's launcher too
+  (`SettingsProvider.ambientToSave`). A brightness outside 0..15 is refused (the car would keep its low 4 bits).
 - **Claimed**: `content://org.oceanlive.nova.settings/claimed`, rows (kind, id, action, long): what Driftwood acts on
   now, so CoastPlay can leave those alone. Only presses that reach Driftwood are listed, or nobody would act on them:
   - kind `button` (id a `CarButtons.Button` name): while the button poller gets answers from the vehicle-data bridge and

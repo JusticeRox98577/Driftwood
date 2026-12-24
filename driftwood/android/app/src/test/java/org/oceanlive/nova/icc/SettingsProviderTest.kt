@@ -81,6 +81,11 @@ class SettingsProviderTest {
             mapOf("carButtons.TRUNK" to "HOME"),                           // no such button
             mapOf("carButtons.FAN.flip" to "1"),                           // true or false only
             mapOf("carButtonsOn" to "yes"),
+            mapOf("ambientLightOn" to "1"), mapOf("ambientLightOn" to null),
+            mapOf("ambientLightBrightness" to "16"), mapOf("ambientLightBrightness" to "-1"), mapOf("ambientLightBrightness" to "+4"),
+            mapOf("ambientLightBrightness" to "04"), mapOf("ambientLightBrightness" to "4.0"), mapOf("ambientLightBrightness" to ""),
+            mapOf("ambientLightBrightness" to "٤"), mapOf("ambientLightBrightness" to null),
+            mapOf("ambientLightOn" to "true", "ambientLightBrightness" to "99"),
             mapOf("carKeys.0" to "HOME"), mapOf("carKeys.70000" to "HOME"), mapOf("carKeys.x" to "HOME"),
             mapOf("carKeys.+12" to "HOME"), mapOf("carKeys.0301" to "HOME"), mapOf("carKeys.٣٠١" to "HOME"),
             mapOf("fiskerLauncherHidden" to "true"),                       // read only
@@ -99,6 +104,37 @@ class SettingsProviderTest {
             } catch (_: IllegalArgumentException) {}
             if (written) fail("taken: $values")
         }
+    }
+
+    @Test fun theAmbientLightingIsServedAndChanged() {
+        val rows = SettingsProvider.rows(start, null)
+        assertEquals(SettingsProvider.Row("ambientLightOn", "true", "boolean"), rows.first { it.key == "ambientLightOn" })
+        assertEquals(SettingsProvider.Row("ambientLightBrightness", "4", "int"), rows.first { it.key == "ambientLightBrightness" })
+        for (b in 0..15) {
+            val s = SettingsProvider.edit(start.copy(ambient = AmbientLight.Settings(false, 4)),
+                mapOf("ambientLightOn" to "true", "ambientLightBrightness" to "$b"))
+            assertEquals(AmbientLight.Settings(true, b), s.ambient)
+            assertEquals(start, s.copy(ambient = start.ambient))      // the buttons and keys stay
+        }
+        // the brightness alone leaves the switch as it is
+        assertEquals(AmbientLight.Settings(false, 9), SettingsProvider.edit(
+            start.copy(ambient = AmbientLight.Settings(false, 4)), mapOf("ambientLightBrightness" to "9")).ambient)
+    }
+
+    /** CoastPlay's slider is the owner's choice: the default value counts too while nothing was saved. */
+    @Test fun theAmbientLightingIsSavedWhenChangedOrNeverSaved() {
+        val four = mapOf("ambientLightOn" to "true", "ambientLightBrightness" to "4")
+        assertEquals(AmbientLight.Settings(true, 4), SettingsProvider.ambientToSave(start, four, saved = false))
+        assertNull(SettingsProvider.ambientToSave(start, four, saved = true))
+        assertEquals(AmbientLight.Settings(true, 7), SettingsProvider.ambientToSave(start, four + ("ambientLightBrightness" to "7"), saved = true))
+        assertNull(SettingsProvider.ambientToSave(start, mapOf("carButtonsOn" to "false"), saved = false))
+        // through the runner (it sends at once), and only after every value was checked
+        val update = source("override fun update(", "override fun getType(")
+        assertTrue(update.contains("AmbientLightRunner.save("))
+        assertTrue(update.indexOf("ambientToSave(") < update.indexOf("CarButtonsRunner.setEnabledByCoastPlay("))
+        // and CoastPlay is told when it changes in Settings here
+        val watched = source("private fun watched(", "private fun bool(")
+        assertTrue(watched.contains("AmbientLight.ON_KEY") && watched.contains("AmbientLight.BRIGHTNESS_KEY"))
     }
 
     /** The code of SettingsProvider's [from] up to [to] (it needs Android to run). */

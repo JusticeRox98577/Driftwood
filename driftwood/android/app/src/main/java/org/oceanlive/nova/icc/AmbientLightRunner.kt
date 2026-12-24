@@ -20,8 +20,8 @@ import java.util.concurrent.TimeUnit
 object AmbientLightRunner {
     private const val TAG = "AmbientLight"
     private const val PREFS = "nova"
-    private const val K_ON = "ambientLightOn"
-    private const val K_BRIGHTNESS = "ambientLightBrightness"
+    private const val K_ON = AmbientLight.ON_KEY
+    private const val K_BRIGHTNESS = AmbientLight.BRIGHTNESS_KEY
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -29,6 +29,9 @@ object AmbientLightRunner {
         on = prefs(c).getBoolean(K_ON, AmbientLight.DEFAULT_ON),
         brightness = prefs(c).getInt(K_BRIGHTNESS, AmbientLight.DEFAULT_BRIGHTNESS),
     ))
+
+    /** The owner chose one of the two (here or with CoastPlay's slider): sent next to Fisker's launcher too. */
+    fun saved(c: Context): Boolean = prefs(c).contains(K_ON) || prefs(c).contains(K_BRIGHTNESS)
 
     /** Saves [s] and sends the new brightness at once (when on, the bridge up, not Demo). */
     fun save(c: Context, s: AmbientLight.Settings) {
@@ -93,7 +96,7 @@ object AmbientLightRunner {
         val now = SystemClock.elapsedRealtime()                 // counts sleep: a long gap means the car slept
         val d = demo()
         // Fisker's launcher shown: its own setting is left alone unless the owner chose one here (FiskerLauncher.defaultMayAct)
-        val saved = app?.let { prefs(it).contains(K_ON) || prefs(it).contains(K_BRIGHTNESS) } ?: false
+        val saved = app?.let { saved(it) } ?: false
         val mayAct = FiskerLauncher.defaultMayAct(saved, ClimateOverlay.launcher.value)
         // camping mode switched the ambient lighting off for the night: nothing sent until it ends (then it starts afresh)
         val held = CampingMode.holdsAmbient
