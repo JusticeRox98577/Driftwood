@@ -17,6 +17,21 @@ class UpdateBridgeTest {
         assertEquals("sha256 doesn't match", UpdateBridge.checkFile(10, "abce", 10, "abcd"))
     }
 
+    /** The phone gets this car's hash, from the owner's build only; the owner key never. */
+    @Test fun theDeviceIdIsTheOwnersBuildsOnlyAndTheKeyIsNeverGiven() {
+        // the same pair as in the server's tests (hardware/test/releases.test.ts, DEVICE_VECTOR)
+        val hash = "7ab343a560d05250416214163ca7b7ee17369153dc343ea6d25e7a1b9a125ef6"
+        assertEquals(hash, org.oceanlive.nova.update.deviceHash("0123456789abcdef"))
+        assertEquals(hash, UpdateBridge.deviceIdFor("app-icc", hash))
+        for (t in listOf("app-icc-public", "app", "")) assertNull(t, UpdateBridge.deviceIdFor(t, hash))
+        for (bad in listOf("", "xyz", hash.drop(1), hash.uppercase())) assertNull(bad, UpdateBridge.deviceIdFor("app-icc", bad))
+        val src = java.io.File("src/main/java/org/oceanlive/nova/icc/UpdateBridge.kt").readText()
+        assertFalse(src.contains("NOVA_OWNER_KEY") || src.contains("OWNER_KEY_HEADER") || src.contains("ownerKeyHeaders"))
+        assertFalse(src.substringAfter("private fun info(").substringBefore("private fun install(").contains("Log."))
+        val call = src.substringAfter("override fun call(").substringBefore("private fun info(")
+        assertTrue(call.indexOf("callerPackage(ctx.packageManager, Binder.getCallingUid())") in 0 until call.indexOf("\"info\" -> info(ctx)"))
+    }
+
     @Test fun sizeAndCopyReasons() {
         assertNull(UpdateBridge.sizeRefusal(-1))
         assertNull(UpdateBridge.sizeRefusal(70_393_705))                 // Nova's ICC APK, above the old 64 MB cap

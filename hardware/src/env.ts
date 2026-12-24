@@ -58,6 +58,11 @@ export interface Env extends MapsEnv {
    */
   OWNER_DEVICE_IDS?: string;
   /**
+   * "1" serves the locked app-icc manifest and files to a listed X-Nova-Device without the owner key (releases.ts
+   * readAccess), so the owner's phone can fetch the car's update. Anything else, or unset: the key is needed too.
+   */
+  ALLOW_DEVICE_DOWNLOADS?: string;
+  /**
    * "1" serves the fault-code descriptions at GET /api/dtc-catalog (from RELEASES, private-catalog/ocean-dtc-catalog.json).
    * Anything else, or unset: that route answers 404. Off until the owner approves sharing them.
    */
