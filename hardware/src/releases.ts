@@ -14,6 +14,8 @@
  * app-icc is the owner's own test builds: once the secret OWNER_CHANNEL_KEY_SHA256 is set, check, manifest and file
  * answer for it only to requests whose X-Nova-Owner-Key header hashes to it (anyone else: no update, 404), and
  * those answers are never cached publicly. Without the secret, app-icc is served like every other target.
+ * With ALLOW_DEVICE_DOWNLOADS on, a listed X-Nova-Device alone also gets the manifest and the files (readAccess below):
+ * for the owner's phone, which fetches the update for a car without internet and is never given the key.
  * Newer app-icc builds also send X-Nova-Device (a one-way hash of the device id). With the secret OWNER_DEVICE_IDS
  * set (a list of those hashes), only the listed devices keep app-icc; a device that sends a hash not on the list gets
  * { update: null, switch: { manifest } } from the check instead: the newest app-icc-public build, so the app can
@@ -220,6 +222,17 @@ async function privateAccess(env: Env, req: Request, target: string): Promise<(I
   return { ...a, keyOk };
 }
 
+/**
+ * privateAccess for the two reads a phone makes for the car, the manifest and the file: with ALLOW_DEVICE_DOWNLOADS "1",
+ * a listed device hash is enough, without the owner key. Not for the check, which stays the car's own.
+ */
+async function readAccess(env: Env, req: Request, target: string): Promise<IccAccess | null> {
+  const a = await privateAccess(env, req, target);
+  if (!a || a.serve || env.ALLOW_DEVICE_DOWNLOADS !== "1") return a;
+  const device = deviceOf(req);
+  return { ...a, serve: device !== null && hashList(env.OWNER_DEVICE_IDS).includes(device) };
+}
+
 /** Whether this request comes from a car the owner lets into the owner channel (only asked for the public ICC build). */
 async function onOwnerChannel(env: Env, req: Request, target: string): Promise<boolean> {
   const id = (req.headers.get(LIBRARY_HEADER) ?? "").trim().toLowerCase();
@@ -395,7 +408,7 @@ export async function manifest(env: Env, req: Request, url: URL): Promise<Respon
   const target = url.searchParams.get("target") ?? "";
   const channel = url.searchParams.get("channel") === "beta" ? "beta" : "stable";
   if (!(target in NOVA_MANIFEST_TARGETS)) return json({ error: "target is app-icc or app-icc-public." }, 400);
-  const access = await privateAccess(env, req, target);
+  const access = await readAccess(env, req, target);
   if (access && !access.serve) return json({ error: "No release yet." }, 404, PRIVATE);
   const r = await env.DB.prepare(
     `SELECT * FROM releases WHERE target = ?1 AND retired = 0 AND r2_key NOT LIKE 'follow:%'
@@ -429,7 +442,7 @@ function fileHeaders(r: { target: string; version: number; label: string }): Rec
 export async function file(env: Env, req: Request, id: number): Promise<Response> {
   const r = await env.DB.prepare("SELECT * FROM releases WHERE (id = ?1 AND file_id IS NULL) OR file_id = ?1").bind(id).first<ReleaseRow>();
   if (!r) return json({ error: "Not found." }, 404);
-  const a = await privateAccess(env, req, r.target);
+  const a = await readAccess(env, req, r.target);
   // Exactly the answer for an id that doesn't exist (no-store, nothing else), so ids can't be told apart.
   if (a && !a.serve) return json({ error: "Not found." }, 404);
   if (r.channel === "owner" && !(await onOwnerChannel(env, req, r.target))) return json({ error: "Not found." }, 404);

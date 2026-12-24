@@ -297,10 +297,15 @@ describe("releases", () => {
     });
 
     describe("device hashes (OWNER_DEVICE_IDS, X-Nova-Device)", () => {
+      /** The hash the app makes for this Android ID (the same pair as in Driftwood's UpdateBridgeTest). */
+      const DEVICE_VECTOR = { androidId: "0123456789abcdef", hash: "7ab343a560d05250416214163ca7b7ee17369153dc343ea6d25e7a1b9a125ef6" };
+      it("lists the hash the app makes", async () => {
+        expect(await hashOf(`nova-device-v1:${DEVICE_VECTOR.androidId}`)).toBe(DEVICE_VECTOR.hash);
+      });
       const dev = (n: number) => n.toString(16).padStart(2, "0").repeat(32);
       const OWNER = dev(0xa1), OTHER = dev(0xb2), OWNER2 = dev(0xc3);
       /** A request with any of: the lock, the device list, the key, the device hash. */
-      async function req(path: string, o: { lock?: string; owners?: string; key?: string; device?: string; cookie?: string; ip?: string } = {}) {
+      async function req(path: string, o: { lock?: string; owners?: string; key?: string; device?: string; cookie?: string; ip?: string; downloads?: string } = {}) {
         const headers: Record<string, string> = {};
         if (o.ip) headers["CF-Connecting-IP"] = o.ip;
         if (o.key !== undefined) headers["X-Nova-Owner-Key"] = o.key;
@@ -308,7 +313,7 @@ describe("releases", () => {
         if (o.cookie) headers.Cookie = o.cookie;
         const ctx = createExecutionContext();
         const res = await worker.fetch(new Request(`${ORIGIN}${path}`, { headers }),
-          { ...testEnv(), OWNER_CHANNEL_KEY_SHA256: o.lock, OWNER_DEVICE_IDS: o.owners }, ctx);
+          { ...testEnv(), OWNER_CHANNEL_KEY_SHA256: o.lock, OWNER_DEVICE_IDS: o.owners, ALLOW_DEVICE_DOWNLOADS: o.downloads }, ctx);
         await waitOnExecutionContext(ctx);
         return res;
       }
@@ -378,6 +383,40 @@ describe("releases", () => {
         const f = await req(`/api/updates/file/${own}`, { owners: OWNER, device: OTHER });
         expect([f.status, ...heads(f)]).toEqual([200, ...PRIV]);
         expect(new Uint8Array(await f.arrayBuffer())).toEqual(apk);
+      });
+
+      it("lets a listed device read without the key only while ALLOW_DEVICE_DOWNLOADS is on", async () => {
+        const { own } = await publish();
+        const lock = await hashOf(ownerKey);
+        const MAN = "/api/updates/manifest?target=app-icc", FILE = `/api/updates/file/${own}`;
+        const refused = async (o: Parameters<typeof req>[1]) => {
+          const m = await req(MAN, o);
+          expect([m.status, await m.json(), ...heads(m)]).toEqual([404, { error: "No release yet." }, ...PRIV]);
+          // the file answers exactly like an id that doesn't exist
+          const f = await req(FILE, o), missing = await req(`/api/updates/file/${own + 1000}`, o);
+          expect([f.status, await f.text(), [...f.headers]]).toEqual([404, await missing.text(), [...missing.headers]]);
+        };
+        for (const downloads of [undefined, "", "0", "true"]) await refused({ lock, owners: OWNER, device: OWNER, downloads });
+
+        const on = { lock, owners: `${OWNER2}, ${OWNER}`, downloads: "1" };
+        for (const device of [OWNER, OWNER2, DEVICE_VECTOR.hash]) {
+          const o = { ...on, owners: `${on.owners} ${DEVICE_VECTOR.hash}`, device };
+          const m = await req(MAN, o);
+          expect([m.status, ((await m.json()) as any).url, ...heads(m)]).toEqual([200, `${ORIGIN}${FILE}`, ...PRIV]);
+          const f = await req(FILE, o);
+          expect([f.status, ...heads(f)]).toEqual([200, ...PRIV]);
+          expect(new Uint8Array(await f.arrayBuffer())).toEqual(apk);
+        }
+        for (const device of [undefined, "", "xyz", OTHER, OWNER.slice(2), OWNER.slice(0, 12)]) await refused({ ...on, device });
+        // nothing without a list, whatever device asks
+        for (const owners of [undefined, "", "junk"]) await refused({ ...on, owners, device: OWNER });
+        // the check stays the car's own: no update without the key, and the device isn't recorded
+        const c = await req(CHECK, { ...on, device: OWNER });
+        expect([await c.json(), ...heads(c)]).toEqual([{ update: null }, ...PRIV]);
+        expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM icc_devices").first("n")).toBe(0);
+        // no way into /admin, and the public target is as public as before
+        expect((await req("/api/admin/releases", { ...on, device: OWNER })).status).toBe(401);
+        expect(heads(await req("/api/updates/manifest?target=app-icc-public", { ...on, device: OWNER }))).toEqual(["public, max-age=300", null]);
       });
 
       it("offers no switch without a public 1.0.0 to move to", async () => {

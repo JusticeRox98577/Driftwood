@@ -1571,7 +1571,8 @@ fun isUpdateServer(url: String): Boolean {
 /**
  * This car's id on the owner's channel: lets the update server tell the owner's own car from the other cars a test build
  * reached (docs/nova-switch.md). Sent only by the owner's test build (BuildConfig.NOVA_ICC_TEST), only with
- * [OWNER_TARGET], only to the update server. Never logged.
+ * [OWNER_TARGET], only to the update server. CoastPlay gets it too, for the phone that fetches this car's update
+ * (icc/UpdateBridge.kt, device_id). Never logged.
  */
 const val DEVICE_HEADER = "X-Nova-Device"
 

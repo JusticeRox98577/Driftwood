@@ -20,8 +20,9 @@ import java.util.concurrent.Executors
  * Nova updates carried to the car by CoastPilot (phone) and CoastPlay (car), for cars without internet. CoastPilot
  * downloads and checks the APK (GET hardware.oceanlive.org/api/updates/manifest?target=…&channel=…), CoastPlay hands
  * it over, and Nova checks it again and installs it itself.
- * Not for the owner's private channel (app-icc) once the server locks it: CoastPilot has no owner key (and must never
- * be given it), so it finds no release there, and the owner's car updates only over its own internet (Updater).
+ * The owner's private channel (app-icc), once the server locks it: CoastPilot has no owner key (and must never be given
+ * it), so it finds no release there, and the owner's car updates only over its own internet (Updater). Only while the
+ * server has ALLOW_DEVICE_DOWNLOADS on is this car's device_id (below) enough to fetch its update.
  *
  * A ContentProvider (authority [AUTHORITY]) rather than broadcasts: in call() Android names the calling app
  * (Binder.getCallingUid), so only CoastPlay signed with its maintainer's certificate gets in (the car-data
@@ -29,6 +30,8 @@ import java.util.concurrent.Executors
  *
  *   contentResolver.call(Uri.parse("content://org.oceanlive.nova.update"), "info", null, null)
  *     -> package, version_code, version_name, target, channel, signer, sdk, can_install_now, reason, max_bytes
+ *        and only in the owner's build (app-icc) device_id: this car's hash, which the phone sends to the update server as
+ *        X-Nova-Device. It works like a password for this car's updates: only for that server, never log it.
  *   contentResolver.call(…, "install", null, bundleOf("request_id" to …, "uri" to "content://…", "sha256" to …, "size" to …))
  *     -> status: started | not_now | failed, reason
  *   then broadcast [ACTION_RESULT] to the calling package (explicit; declare a receiver): request_id, status done | failed, reason
@@ -84,6 +87,7 @@ class UpdateBridge : ContentProvider() {
             putString("signer", ownCert(context)); putInt("sdk", Build.VERSION.SDK_INT)
             putBoolean("can_install_now", why == null); putString("reason", why ?: "")
             putLong("max_bytes", MAX_BYTES)
+            deviceIdFor(target(context), org.oceanlive.nova.update.ownDeviceHash(context))?.let { putString("device_id", it) }
         }
     }
 
@@ -200,6 +204,10 @@ class UpdateBridge : ContentProvider() {
         /** Pure: the answer to "show_nova" (status, reason). */
         fun showNovaAnswer(opened: Boolean): Pair<String, String> =
             if (opened) "ok" to "" else "failed" to "CoastPlay isn't the chosen app in Driftwood now"
+
+        /** Pure: "device_id" in "info": this car's [hash], only for the owner's channel (a public build has none to give). */
+        fun deviceIdFor(target: String, hash: String): String? =
+            hash.takeIf { target == org.oceanlive.nova.update.OWNER_TARGET && Regex("[0-9a-f]{64}").matches(it) }
 
         /** Pure: why the APK's URI is refused: only content:// served by the calling app itself. */
         fun uriRefusal(scheme: String?, providerOwner: String?, caller: String): String? = when {
