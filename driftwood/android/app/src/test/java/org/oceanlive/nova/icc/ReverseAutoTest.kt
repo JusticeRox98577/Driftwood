@@ -25,4 +25,11 @@ class ReverseAutoTest {
         assertEquals("addr:Home", ReverseAuto.key("Home"))
         assertEquals("addr:", ReverseAuto.key(null))
     }
+
+    @Test fun theBoxShowsTheAddressThatWorkedThenTheTypedOne() {
+        assertEquals("192.0.2.20:443", ReverseAuto.shown("192.0.2.20:443", "192.0.2.30:443", "192.0.2.10:443"))
+        assertEquals("192.0.2.30:443", ReverseAuto.shown(null, "192.0.2.30:443", "192.0.2.10:443"))
+        assertEquals("192.0.2.10:443", ReverseAuto.shown(null, "", "192.0.2.10:443"))
+        assertEquals("192.0.2.10:443", ReverseAuto.shown(null, null, "192.0.2.10:443"))
+    }
 }

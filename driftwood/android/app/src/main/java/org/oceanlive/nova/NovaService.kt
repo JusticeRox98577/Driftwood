@@ -118,6 +118,11 @@ class NovaService : Service() {
             if (!running) return@afterFirstFrame                                   // the service already ended
             runCatching { org.oceanlive.nova.icc.CoastPlayUsb.start(svc) }    // phones plugged in: USB access for CoastPlay
             runCatching { org.oceanlive.nova.icc.ReverseAuto.start(svc) }     // the reverse bridge on known Wi-Fi
+            // the car-data bridge has no start of its own after a car restart: brought up here when it's installed
+            if (org.oceanlive.nova.Platform.get(svc) == org.oceanlive.nova.Platform.ICC)
+                kotlin.concurrent.thread(name = "bridge-start", isDaemon = true) {
+                    runCatching { org.oceanlive.nova.icc.BridgeSetup.ensureStarted(svc) }
+                }
             // Read-only recorders on background threads (they only read Hub/Obd, never send to the car); once per process.
             runCatching { org.oceanlive.nova.car.Battery12VGuard.start(svc) } // the 12 V battery guard
             runCatching { org.oceanlive.nova.car.TripLog.start(svc) }         // trips and charging history
