@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -148,6 +149,48 @@ class StyleRecolorTest {
         println("look              theme  road  major  highway  label  minorLabel  waterLabel  building  routeCasing")
         for (r in rows) println(String.format(java.util.Locale.US, "%-16s  %-5s  %4.1f  %5.1f  %7.1f  %5.1f  %10.1f  %10.1f  %8.2f  %11.1f",
             r.look, if (r.night) "night" else "day", r.road, r.major, r.highway, r.label, r.soft, r.water, r.building, r.casing))
+    }
+
+    /** The driver display's map: quieter than the big one in every look, with the route and the names still plain to see. */
+    @Test fun quietOnTheDriverDisplay() {
+        for (look in looks) for (night in listOf(true, false)) {
+            val big = palette(look, night); val p = big.calm(); val n = "${look.name} ${if (night) "night" else "day"}"
+            fun c(a: Int) = MapColor.contrast(a, p.land)
+            assertTrue("$n: the route ${c(p.routeLine)}", c(p.routeLine) >= MapPalette.ROUTE_CONTRAST - .01)
+            assertTrue("$n: names", MapColor.contrast(p.label, p.halo) >= MapPalette.LABEL_CONTRAST && c(p.label) >= MapPalette.LABEL_CONTRAST)
+            assertTrue("$n: small streets ${c(p.roadMinor)}, big ones ${c(p.roadMajor)}", c(p.roadMinor) in 1.2..2.2 && c(p.roadMajor) > c(p.roadMinor) + .15 && c(p.roadHighway) >= c(p.roadMajor))
+            assertTrue("$n: the route before every street", c(p.routeLine) > c(p.roadHighway) + 1)
+            for (x in listOf(p.roadMinor, p.roadMajor, p.roadHighway, p.building, p.park, p.water)) assertTrue("$n: quieter", MapColor.contrast(x, p.land) <= maxOf(MapColor.contrast(big.roadHighway, big.land), 2.0))
+            if (night) assertTrue("$n: darker", MapColor.luminance(p.land) < MapColor.luminance(big.land))
+        }
+    }
+
+    /** OV Oops' own purple for the route on the driver display: as chosen, and as plain to see as the others' by day and at night. */
+    @Test fun theLooksOwnRoute() {
+        for ((night, own) in listOf(true to 0xFF8D91D6.toInt(), false to 0xFF5A5D8A.toInt())) {
+            val p = MapPalette.forDriver(tokens(NovaLooks.Stock).copy(routeNight = 0xFF8D91D6.toInt(), routeDay = 0xFF5A5D8A.toInt()), night)
+            assertEquals(own, p.routeLine); assertTrue("${MapColor.contrast(p.routeLine, p.land)}", MapColor.contrast(p.routeLine, p.land) >= MapPalette.ROUTE_CONTRAST)
+            assertEquals("the car's arrow by day too", if (night) 0xFFFFFFFF.toInt() else own, p.puck)
+        }
+    }
+
+    /** What stands on the driver display's map: street names big enough to read there in either style, no shields, no buildings, no places to visit. */
+    @Test fun littleAndBigOnTheDriverDisplay() {
+        for (style in listOf(ocDark, ocLight, ofmDark, ofmPositron, ofmLiberty)) {
+            val ls = layers(StyleTrim.forDriver(style, NavMap.NAME.toDouble()))
+            assertTrue(ls.none { l -> listOf("shield", "building").any { it in l.getString("id") } || l.optString("source-layer") in setOf("poi", "pois", "building", "buildings") })
+            val names = ls.filter { it.getString("type") == "symbol" && it.optString("source-layer") in setOf("roads", "transportation_name") }
+            assertTrue(names.isNotEmpty())
+            for (l in names) for (h in listOf(360, 400, 720)) {
+                val glass = org.oceanlive.nova.cluster.ClusterPlaces.frame(1920f, h.toFloat()).unit
+                val px = l.getJSONObject("layout").getDouble("text-size") * NavMap.pixelRatio(glass)
+                assertTrue("${l.getString("id")} $px px of $h", px >= 24); assertTrue("the route", NavMap.ROUTE_W * NavMap.pixelRatio(glass) >= 12)
+            }
+            for (l in ls) (l.optJSONObject("layout")?.opt("text-size") as? Number)?.let { assertTrue(l.getString("id"), it.toDouble() >= NavMap.NAME - .01) }
+            assertNotNull("the route still knows its place", StyleRecolor.routeBelow(StyleTrim.forDriver(style, NavMap.NAME.toDouble())))
+        }
+        // the arrow is as big as we say, whatever Android says of the display
+        for (g in listOf(1f, 1.11f, 1.5f, 2f)) assertEquals(NavMap.ARROW * g, 63 / (NavMap.arrowDensity(g) / 160f) * NavMap.pixelRatio(g), .2f)
     }
 
     @Test fun theMapTakesTheLooksHue() {

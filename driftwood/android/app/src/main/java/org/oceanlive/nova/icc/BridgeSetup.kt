@@ -130,11 +130,14 @@ object BridgeSetup {
     fun startByItself(context: Context, wanted: () -> Boolean) {
         val app = context.applicationContext
         if (!installed(app)) return
-        tryToStart(wanted, may = {
-            val v = org.oceanlive.nova.Hub.state.value.vehicle
-            val driving = org.oceanlive.nova.car.Driving
-            mayStartByItself(org.oceanlive.nova.update.NovaFront.activityResumed, driving.knownDriving(v), driving.reversing(v), org.oceanlive.nova.Demo.gearIsSample)
-        }, up = ::bridgeUp, start = { ensureStarted(app) }, sleep = Thread::sleep)
+        tryToStart(wanted, may = ::mayStartNow, up = ::bridgeUp, start = { ensureStarted(app) }, sleep = Thread::sleep)
+    }
+
+    /** [mayStartByItself], as it is now. */
+    fun mayStartNow(): Boolean {
+        val v = org.oceanlive.nova.Hub.state.value.vehicle
+        val driving = org.oceanlive.nova.car.Driving
+        return mayStartByItself(org.oceanlive.nova.update.NovaFront.activityResumed, driving.knownDriving(v), driving.reversing(v), org.oceanlive.nova.Demo.gearIsSample)
     }
 
     /**

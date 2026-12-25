@@ -127,6 +127,14 @@ object VoicePrefs {
         org.oceanlive.nova.voice.WakeListener.refresh()
     }
 
+    private val climateState = mutableStateOf<Boolean?>(null)
+    /** "Set it to 70", "fan to three" (voice/ClimateByVoice.kt). Default on; locks, windows and the rest are never by voice. */
+    fun climate(c: Context): Boolean = climateState.value ?: p(c).getBoolean("climate", true).also { climateState.value = it }
+    fun setClimate(c: Context, on: Boolean) {
+        climateState.value = on
+        p(c).edit().putBoolean("climate", on).apply()
+    }
+
     /** Say replies aloud (eSpeak or the default offline voice); the panel always shows them. Default on. */
     fun speakReplies(c: Context): Boolean = (speakState.value ?: p(c).getBoolean("speak_replies", true).also { speakState.value = it })
         .also { VoiceTts.enabled = it }
@@ -137,6 +145,10 @@ object VoicePrefs {
         p(c).edit().putBoolean("speak_replies", on).apply()
     }
 }
+
+/** Whether the climate can be asked for here: on the car's own screen, with the switch on. */
+@Composable
+internal fun climateByVoice(): Boolean = org.oceanlive.nova.Platform.get(LocalContext.current) == org.oceanlive.nova.Platform.ICC && VoicePrefs.climate(LocalContext.current)
 
 /** Pure words and timings for the voice UI (unit-tested in VoiceUiTextTest). */
 object VoiceUiText {
@@ -151,6 +163,10 @@ object VoiceUiText {
     const val MIC_TEST_HINT = "Checks the way Driftwood opens the microphone (a few seconds). \"Test all\" tries every way (up to half a minute)."
     const val NATURAL_VOICE_PRIVACY = "With the natural voice, the text of each reply goes to Ocean Live's server to be spoken. " +
         "The text is not stored; short common replies are kept there as audio so they play at once. Offline, Driftwood uses its offline voice."
+    /** Under "Climate by voice". */
+    const val CLIMATE_SUB = "\"Set it to 70\", \"fan to three\", \"defrost the front\", \"warm up my seat\". Understood on the car; Driftwood says what it did."
+    const val CLIMATE_LINE = "\"Set it to 70\", \"fan to three\", \"warm up my seat\""
+    const val NOT_BY_VOICE = "Locks, windows, lights and the trunk aren't available by voice. Apps that are off the driving list open in Park only."
     const val VOICE_SAMPLE = "Hi, I'm Driftwood. This is how I sound."
     private const val WAKE_SUB = "Say \"Hey Nova\" instead of tapping the mic. Listens on the car only while the screen is on, " +
         "and steps aside for calls, CarPlay and other apps using the microphone. "
@@ -303,6 +319,8 @@ object VoiceUi {
 
     private val _panel = MutableStateFlow(Panel())
     val panel: StateFlow<Panel> = _panel.asStateFlow()
+    /** For the picture tests: the panel as it is then, without a word being said. */
+    internal fun setForPreview(p: Panel) { _panel.value = p }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     @Volatile private var app: Context? = null
@@ -342,7 +360,7 @@ object VoiceUi {
         _panel.value = Panel(open = true, starting = true)
         work = scope.launch {
             val phrases = withContext(Dispatchers.Default) {
-                runCatching { VoiceCommands.vocabulary(VoiceActions.appsQuick(c).map { it.label }) }.getOrNull()
+                runCatching { VoiceCommands.vocabulary(VoiceActions.appsQuick(c).map { it.label }, VoiceActions.places(c)) }.getOrNull()
             }
             if (!_panel.value.open) return@launch
             VoiceEngine.start(c, phrases)
@@ -538,7 +556,7 @@ internal fun VoicePanelContent(modifier: Modifier = Modifier) {
                     // progress (a tap cancels). Once the reply is up the panel shows it, so the card goes.
                     if (panel.reply == null) CopilotCard(compact = true, onTap = { VoiceUi.close() })
                     if (panel.help && panel.reply != null) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        for ((group, phrases) in VoiceCommands.HELP) {
+                        for ((group, phrases) in VoiceCommands.help(climateByVoice())) {
                             Column {
                                 Text(group, color = NovaColors.Cyan, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                                 Text(phrases.take(3).joinToString("  ·  ") { "“$it”" }, color = NovaColors.Ink, fontFamily = Body,

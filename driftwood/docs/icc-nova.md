@@ -218,6 +218,10 @@ Built on that:
   stays in the middle** to come back. Mode is remembered. Confirmed working on the car.
   (Since the climate bar redesign the strip has no swap button: quick settings' **Climate bar** tile swaps Driftwood's
   bar and Fisker's, `icc/ClimateBar.kt`; Fisker's only while its launcher is installed and shown, else Driftwood's stays.)
+  On the **Stock** look the same window shows it as the car's own strip (`icc/StockStripPages.kt`, `icc/StockStripFace.kt`),
+  with a thin scroll bar and two more views beside it: seats, wheel, A/C, AUTO, recirculation and air; then minus and plus,
+  MAX A/C and Climate. It goes back to its first view 20 s after the last touch, and when the screens go dark. A value that was just sent
+  shows in its place at once; words come up only for what can't be seen there. If that one ever fails, today's strip takes its place until Driftwood starts again.
 - **Climate tab** in the dock (big tiles) and a **Climate card** on the Car screen.
 
 ### 4.7 Look and feel
@@ -225,7 +229,12 @@ Built on that:
 - **Settings** as collapsible cards; all test tools under **About, Developer options**.
 - **Dock position** slider (live) so the dock sits just above the climate strip.
 - Big album art on the Media screen.
-- Screen test (labels on displays 1 and 2) to identify screens.
+- Screen test (labels on displays 1 and 2) to identify screens. In Park, standing still; the labels go when that ends.
+- Driver display test (the owner's own car, Park only, 20 s at most per go, after the driver's own tick): a still card with
+  named fields on display 2, to learn whether and in which look (normal, a trip running, charging) the driver display's own
+  picture lets something under it be seen. The window is never more than 1280 x 360, but Android paints every window there into
+  one picture of 1280 x 400: 40 lines more than the driver display has. That is why it is so short. What was tapped is kept
+  over a sleep until "Start over".
 
 ### 4.8 Speed
 
@@ -280,14 +289,23 @@ anything else gets a SecurityException.
   - kind `button` (id a `CarButtons.Button` name): while the button poller gets answers from the vehicle-data bridge and
     `FiskerLauncher.defaultMayAct`;
   - kind `key` (id the key code, the keys `CarKeys.decide` takes): while a Driftwood window has the key focus
-    (`KeyFocus`: the car sends its keys to the focused window) and Fisker's launcher isn't shown (its input service gets
+    (`KeyFocus`: the car sends its keys to the focused window), or, from 2.5.2, while Driftwood reads them in the car's log
+    (`CarKeyLog.takes`), whichever app is in front; never while Fisker's launcher is shown (its input service gets
     them first). Volume keys only while the bridge answers. A media key that only does its own thing goes on to the
-    media session and isn't listed.
+    media session and isn't listed. From the log: only codes from 284 up, and no key whose action is NEXT_TRACK, PREVIOUS_TRACK
+    or PLAY_PAUSE while those are CoastPlay's: with CoastPlay on screen (its app in front, or its drive window up), and with
+    another app in front while CoastPlay is what played last and its media session doesn't say it takes them (PlaybackState
+    actions: next, previous, and play / pause). With those actions Driftwood lists the track keys there and sends them to
+    that session. So over CoastPlay the volume keys are usually listed now, and the track keys come and go as CoastPlay comes
+    on screen and leaves it. For up to a second after it came on screen Driftwood still acts on a track key that the last answer
+    listed: CoastPlay leaves it alone until it has read again.
+    What a row means hasn't changed (`schema` stays 1): listed, Driftwood acts on it; not listed, it doesn't.
 
   Empty while `carButtonsOn` is false.
 - **Changes**: the broadcast `org.oceanlive.nova.settings.CHANGED` when any of these settings change, here or in
-  Settings, when Fisker's launcher is found shown or hidden, and when the poller or the key focus starts or stops
-  (changes within 0.3 s are one). It carries nothing: read both URIs again. Sent only to CoastPlay's packages signed
+  Settings, when Fisker's launcher is found shown or hidden, when the poller, the key focus or the reading of the car's
+  log starts or stops, and, while that log is read, when CoastPlay comes on screen or leaves it, or its media session starts
+  to play behind another app or changes what it takes (changes within 0.3 s are one). It carries nothing: read both URIs again. Sent only to CoastPlay's packages signed
   with the maintainer's certificate, and only to a receiver registered while CoastPlay runs (`registerReceiver`,
   exported on Android 13 and later). Both URIs are still notified (`notifyChange`) as well, for CoastPlay versions that
   watch them; that goes once CoastPlay uses the broadcast, because any app may observe those.
@@ -415,6 +433,8 @@ App (`android/app/src/main/java/org/oceanlive/nova/`):
 | `icc/ClimateStrip.kt`, `icc/ClimateOverlay.kt`, `icc/ClimateBar.kt` | Climate strip touches, Nova's strip, the Climate bar choice |
 | `icc/AlexaCarControl.kt`, `icc/FiskerCarControl.kt` | The closed Alexa route and its check |
 | `icc/CarProbe.kt`, `icc/ScreenTest.kt`, `icc/StreamTestActivity.kt` | Checks and tests |
+| `icc/InlayTest.kt`, `icc/InlayTestRules.kt`, `icc/InlayCard.kt`, `icc/InlayDisplay.kt`, `icc/InlayGuard.kt`, `ui/InlayTestPage.kt` | The driver display test |
+| `icc/RemoteDiag.kt`, `icc/RemoteRead.kt` | Remote diagnostics, and what of it may run outside Park |
 | `media/Media.kt`, `media/BluetoothAudio.kt`, `media/BtDevices.kt`, `media/ArtLookup.kt` | Media and Bluetooth |
 | `ui/AdbScreen.kt`, `ui/CarProbeScreen.kt`, `ui/SettingsScreen.kt` | Settings and developer tools |
 | `ui/ClimateScreen.kt`, `ui/ClimateCard.kt`, `ui/StoreScreen.kt`, `ui/BluetoothPanel.kt` | ICC screens |

@@ -40,6 +40,25 @@ class HelpContentTest {
         assertEquals(listOf("do:test_mic"), doc.sections[0].entries[1].actions.map { it.id })
     }
 
+    /** What only the owner's own car has so far isn't in anybody else's guide. */
+    @Test fun whatOnlyTheOwnerHasStaysThere() {
+        val json = File("src/main/assets/help/nova_help.json").readText()
+        val only = HelpContent.parse(json, owners = true).sections.flatMap { s -> s.entries.map { it.title } } - HelpContent.parse(json, owners = false).sections.flatMap { s -> s.entries.map { it.title } }.toSet()
+        assertEquals(setOf("Sound: equalizer, and where it plays", "Charge in the cheap hours", "Screen sleep time", "Side camera with the turn signal"), only.toSet())
+        for (w in listOf("cheap hours", "Settings → Sound", "center screen stays ready", "2 seconds after the signal")) assertFalse(w, HelpContent.parse(json, owners = false).sections.any { s -> s.entries.any { e -> e.lines.any { w in it } } })
+    }
+
+    /** A key may pick the driver too, and the guide says what nobody has seen yet; the phone's and the climate's own entries promise nothing of it. */
+    @Test fun theKeySaysWhatNobodyHasSeen() {
+        val json = File("src/main/assets/help/nova_help.json").readText()
+        fun titles(preview: Boolean) = HelpContent.parse(json, preview = preview, owners = false).sections.flatMap { it.entries }
+        assertTrue(titles(false).first { it.title == "Knows you by your key" }.lines.any { "marked unconfirmed: nobody has seen yet whether two keys really read differently" in it })
+        for (t in listOf("Knows you by your phone", "My climate")) assertFalse(t, titles(false).first { it.title == t }.lines.any { Regex("""\bkeys?\b""").containsMatchIn(it) })
+        // "Go now" starts by itself, like the tiles for Home and Work
+        val home = titles(false).filter { e -> e.lines.any { "Go now" in it } }
+        assertTrue(home.isNotEmpty()); for (l in home.flatMap { it.lines }.filter { "Go now" in it }) { assertTrue(l, "Cancel stops it" in l); assertFalse(l, "tap Start there" in l) }
+    }
+
     @Test fun brokenJsonGivesAnEmptyGuide() {
         assertTrue(HelpContent.parse("not json").sections.isEmpty())
         assertTrue(HelpContent.parse("{}").sections.isEmpty())
@@ -132,6 +151,17 @@ class HelpContentTest {
         assertEquals(listOf("do:test_mic"), mic.actions.map { it.id })
     }
 
+    /** The list of looks in Help is the picker's, and Stock, whose Settings has other names, is explained. */
+    @Test fun theLooksAreTheOnesInThePicker() {
+        val g = HelpContent.parse(File("src/main/assets/help/nova_help.json").readText())
+        val line = g.sections.first { it.id == "settings" }.entries.first { it.title == "Theme" }.lines.first { it.startsWith("Look: ") }
+        for (l in NovaLooks.all) assertTrue(l.title, l.title in line)
+        assertTrue(line, "(${NovaLooks.all.size - 1} more)" in line)
+        val stock = g.sections.first { it.id == "spaces" }.entries.first { it.title == "The OV Oops look" }.lines.joinToString("\n")
+        for (n in StockName.entries) assertTrue(n.label, n.label in stock)
+        assertEquals("The OV Oops look", HelpContent.search(g, "ov oops").first().title)
+    }
+
     /** Camping mode's entry comes from tools/help/nova-help-extra.json, so making the guide again keeps it; it names nothing the public build doesn't have. */
     @Test fun theCampingEntryIsInTheGuideAndInItsSource() {
         val text = File("src/main/assets/help/nova_help.json").readText()
@@ -141,6 +171,18 @@ class HelpContentTest {
         val extra = File("../../tools/help/nova-help-extra.json").readText()
         for (l in e.lines) assertTrue(l, l.replace("\"", "\\\"") in extra)
         for (s in listOf("Workshop Mode", "Keep the car on")) for (t in listOf(text, extra)) assertFalse(s, t.contains(s, ignoreCase = true))
+    }
+
+    /** What came with the testers' builds first is explained in everybody's guide now, and nothing there waits for a test build. */
+    @Test fun theGuideIsTheSameInEveryBuildButTheOwners() {
+        val json = File("src/main/assets/help/nova_help.json").readText()
+        val new = listOf("While the car charges", "Trips without an adapter", "What is open, and which tire", "Car health and service reminders", "The line with what matters now",
+            "Knows you by your key", "The speed limit the car reads", "Warm me up: your seat")
+        fun titles(json: String, preview: Boolean) = HelpContent.parse(json, preview, owners = false).sections.flatMap { s -> s.entries.map { it.title } }
+        assertTrue(titles(json, false).containsAll(new)); assertEquals(titles(json, true), titles(json, false)); assertFalse("\"preview\":true" in org.json.JSONObject(json).toString())
+        // one marked so would still be kept from the public build
+        val marked = """{"sections":[{"id":"a","title":"A","entries":[{"id":"x","title":"X","lines":["x"]},{"id":"y","title":"Y","lines":["y"],"preview":true}]}]}"""
+        assertEquals(listOf("X"), titles(marked, false)); assertEquals(listOf("X", "Y"), titles(marked, true))
     }
 
     /** Every "settings:" button in the guide names a real section: renaming a Group fails the build, not the car. */

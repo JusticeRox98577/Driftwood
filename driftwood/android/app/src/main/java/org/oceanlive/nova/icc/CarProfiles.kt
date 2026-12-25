@@ -14,12 +14,18 @@ import kotlin.math.abs
 
 /**
  * Driver profiles for the car itself (the Climate screen's "Driver profiles", ui/CarProfilesPanel.kt): a driver's
- * preferred climate (A/C, AUTO, recirculation, fan, seat heat) and a snapshot of their seat position, optionally
- * linked to the key fob the car's keyless module reports. Not the same as Driftwood's look profiles (profile/).
+ * preferred climate (A/C, AUTO, recirculation, both temperatures, fan, air direction, the vents, seat heat) and a snapshot
+ * of their seat position, optionally linked to the key fob the car's keyless module reports. Driftwood's own drivers, with
+ * their look and places, are in profile/; each of them may have one of these as theirs (Profile.climate there).
  *
  * Rules (unit-tested in CarProfilesTest):
- * - The only writes are climate presses through [VhalBridge.writeClimate] (icc/ClimateControl.kt's recipe). No new
+ * - The only writes are climate presses through [VhalBridge.writeClimate] (icc/ClimateControl.kt's recipe), the set
+ *   temperatures (ClimateControl.setTemp) and the vents (StockClimate.vent, once each, up-down then left-right). No new
  *   write path, no raw bridge commands. Any gear (ordinary climate controls), never Demo, never on the main thread.
+ * - Temperatures, air and vents go out only when the car reads another value. AUTO, A/C, recirculation, fan and air stay as
+ *   they are unless the windshield defrost is known to be off: the glass comes first.
+ * - Never beside MAX A/C or a program of ten minutes (icc/ClimatePrograms.kt): that one ends first, one after the other
+ *   ([ClimateActions.gate]). By itself, as a driver gets in, only when nobody in the car wanted another climate ([OwnClimate]).
  * - Reads only [VhalProps] entries ([STATUS], [SEAT], [FOB]). The status values are stored and compared RAW: their
  *   encodings are not confirmed (on the car, 2026-12-16: ACSTS=1, AUTOSTS=0, CIRCSTS=1, seat track 9, height 100,
  *   back 78, PKC_USERPROFILEID=1), so they are never read as "on" or "off" here; [UNCONFIRMED] tags them in the UI.
@@ -50,8 +56,26 @@ object CarProfileModel {
         val fanLevel: Int? = null,
         val driverSeatHeat: Int? = null,
         val passengerSeatHeat: Int? = null,
+        /** Both sides' set temperature in °C, on the half degree, as Driftwood sends it. */
+        val driverC: Double? = null,
+        val passengerC: Double? = null,
+        /** The air direction, 1..5 (ClimateControl.Control.AIRFLOW). */
+        val airflow: Int? = null,
+        /** Where each vent pointed; one that wasn't read isn't there. */
+        val vents: Map<StockClimate.Vent, Vent> = emptyMap(),
     ) {
-        val isEmpty: Boolean get() = listOf(acStatus, autoStatus, recircStatus, fanLevel, driverSeatHeat, passengerSeatHeat).all { it == null }
+        val isEmpty: Boolean get() = listOf(acStatus, autoStatus, recircStatus, fanLevel, driverSeatHeat, passengerSeatHeat, driverC, passengerC, airflow).all { it == null } && vents.isEmpty()
+    }
+
+    /** A vent's place in the car's own codes ([ClimateControl.VENT_CODES]); closed: [ClimateControl.VENT_CLOSED] left-right, nothing up-down. */
+    data class Vent(val upDown: Int?, val leftRight: Int) {
+        val closed: Boolean get() = leftRight == ClimateControl.VENT_CLOSED
+        val valid: Boolean get() = if (closed) upDown == null else upDown != null && upDown in ClimateControl.VENT_CODES && leftRight in ClimateControl.VENT_CODES
+
+        companion object {
+            /** Pure: a vent from its two readings; null: not known, so it is left alone. */
+            fun of(upDown: Int?, leftRight: Int?): Vent? = leftRight?.let { Vent(upDown.takeIf { leftRight != ClimateControl.VENT_CLOSED }, it) }?.takeIf { it.valid }
+        }
     }
 
     /** The driver's seat position when the profile was saved (raw values, display only: the seat is never moved). */
@@ -89,8 +113,42 @@ object CarProfileModel {
             fanLevel = p.climate.fanLevel?.takeIf { it in FAN_RANGE },
             driverSeatHeat = p.climate.driverSeatHeat?.takeIf { it in SEAT_HEAT_RANGE },
             passengerSeatHeat = p.climate.passengerSeatHeat?.takeIf { it in SEAT_HEAT_RANGE },
+            driverC = temp(p.climate.driverC), passengerC = temp(p.climate.passengerC),
+            airflow = p.climate.airflow?.takeIf { it in Control.AIRFLOW.values },
+            vents = p.climate.vents.filterValues { it.valid },
         ),
     )
+
+    /**
+     * Pure: the entry of [list] that is a driver's: their own ([own]), else one that no other driver has ([taken]) with their [key],
+     * or with their [name]: saved before the drivers had one each.
+     */
+    fun of(list: List<Profile>, own: String?, taken: Set<String>, name: String, key: Int? = null): Profile? {
+        val free = list.filter { it.id !in taken }
+        return list.firstOrNull { it.id == own } ?: free.firstOrNull { key != null && it.fobSlot == key } ?: free.firstOrNull { it.name.equals(cleanName(name), ignoreCase = true) }
+    }
+
+    /**
+     * Pure: [list] with [key] given to a driver (null: taken away): the driver's entry ([of], else a new one with [newId]), which
+     * it is kept with, and the others changed, as one key is one driver's. Null: nothing to change.
+     */
+    fun giveKey(list: List<Profile>, own: String?, taken: Set<String>, name: String, key: Int?, newId: String): Pair<Profile, List<Profile>>? {
+        val p = of(list, own, taken, name, key) ?: if (key == null) return null else Profile(newId, cleanName(name))
+        return p.copy(fobSlot = key) to if (key == null) emptyList() else list.filter { it.fobSlot == key && it.id != p.id }.map { it.copy(fobSlot = null) }
+    }
+
+    /**
+     * Pure: what a driver's "Save now" makes of [list]: their entry ([of]), else a new one, with the climate as it was [got]. Its
+     * name, key and seat heat stay.
+     */
+    fun mine(list: List<Profile>, own: String?, taken: Set<String>, name: String, newId: String, got: CarProfiles.Captured): Profile {
+        val p = of(list, own, taken, name) ?: Profile(newId, cleanName(name))
+        return p.copy(climate = got.climate.copy(fanLevel = got.fan, driverSeatHeat = p.climate.driverSeatHeat, passengerSeatHeat = p.climate.passengerSeatHeat),
+            seat = if (got.seat.isEmpty) p.seat else got.seat)
+    }
+
+    /** Pure: a set temperature as it may be sent; one the car can't have is left out. */
+    fun temp(celsius: Double?): Double? = celsius?.takeIf { it in 15.0..35.0 }?.let { ClimateControl.sendableTemp(it) }
 
     // ---- the list (pure) ----
 
@@ -124,6 +182,8 @@ object CarProfileModel {
         put("climate", JSONObject().apply {
             putOpt("ac", p.climate.acStatus); putOpt("autoSts", p.climate.autoStatus); putOpt("recirc", p.climate.recircStatus)
             putOpt("fan", p.climate.fanLevel); putOpt("dSeat", p.climate.driverSeatHeat); putOpt("pSeat", p.climate.passengerSeatHeat)
+            p.climate.driverC?.let { put("dT", it) }; p.climate.passengerC?.let { put("pT", it) }; putOpt("air", p.climate.airflow)
+            if (p.climate.vents.isNotEmpty()) put("vents", JSONObject().apply { for ((v, at) in p.climate.vents) put(v.name, "${at.upDown ?: 0},${at.leftRight}") })
         })
         put("seat", JSONObject().apply { putOpt("track", p.seat.track); putOpt("height", p.seat.height); putOpt("back", p.seat.back) })
         p.autoSeatsOn?.let { put("aSeats", it) }
@@ -135,10 +195,17 @@ object CarProfileModel {
         val id = o.optString("id", "").takeIf { it.isNotBlank() } ?: return null
         val c = o.optJSONObject("climate") ?: JSONObject()
         val s = o.optJSONObject("seat") ?: JSONObject()
+        val vents = c.optJSONObject("vents")?.let { j ->
+            StockClimate.Vent.entries.mapNotNull { v ->
+                val (y, x) = j.optString(v.name).split(',').map { it.toIntOrNull() }.takeIf { it.size == 2 } ?: return@mapNotNull null
+                Vent.of(y?.takeIf { it != 0 }, x)?.let { v to it }
+            }.toMap()
+        }.orEmpty()
         return sanitize(Profile(
             id = id, name = o.optString("name", ""), fobSlot = o.intOrNull("fob"), autoApply = o.optBoolean("auto", false),
             climate = Climate(c.intOrNull("ac"), c.intOrNull("autoSts"), c.intOrNull("recirc"), c.intOrNull("fan"),
-                c.intOrNull("dSeat"), c.intOrNull("pSeat")),
+                c.intOrNull("dSeat"), c.intOrNull("pSeat"),
+                c.optDouble("dT").takeIf { it.isFinite() }, c.optDouble("pT").takeIf { it.isFinite() }, c.intOrNull("air"), vents),
             seat = Seat(s.intOrNull("track"), s.intOrNull("height"), s.intOrNull("back")),
             autoSeatsOn = if (o.has("aSeats") && !o.isNull("aSeats")) o.opt("aSeats") as? Boolean else null,
             autoSeatsLevel = o.intOrNull("aSeatsLvl"),
@@ -184,8 +251,9 @@ object CarProfileModel {
 
 /**
  * Pure: how a profile is applied. [steps] gives the order (AUTO first, since it changes the fan; then A/C and
- * recirculation; then fan and seat heat levels); [run] carries it out through an [Io] (the bridge at runtime, fakes in
- * tests). A toggle is pressed once at most, and never without a fresh reading.
+ * recirculation; then fan, air and seat heat levels); [run] carries it out through an [Io] (the bridge at runtime, fakes in
+ * tests), with both temperatures before the levels and the vents at the end. A toggle is pressed once at most, and never
+ * without a fresh reading.
  */
 object CarProfilePlanner {
     /** How long after a toggle press the status is read again. */
@@ -202,11 +270,18 @@ object CarProfilePlanner {
         DIDNT_CHANGE("didn't change"),
         /** AUTO was right, but the fan level sent afterwards turned it off (a manual fan level usually ends AUTO). */
         CHANGED_BY_FAN("changed by fan level"),
+        /** The same with an air direction sent afterwards. */
+        CHANGED_BY_AIR("changed by the air direction"),
+        /** The windshield defrost is on: the air is what and where the driver needs it. */
+        LEFT_TO_DEFROST("left alone, the windshield defrost is on"),
+        /** It couldn't be read: it may be on. */
+        LEFT_UNREAD("left alone, the windshield defrost can't be read"),
         FAILED("couldn't send"),
     }
 
-    data class ItemResult(val control: Control, val outcome: Outcome, val detail: String? = null) {
-        val text: String get() = "${control.label}: ${outcome.text}" + (detail?.let { " ($it)" } ?: "")
+    /** [control]: null for a temperature or a vent, which [name] names. */
+    data class ItemResult(val control: Control?, val outcome: Outcome, val detail: String? = null, val name: String = control?.label.orEmpty()) {
+        val text: String get() = "$name: ${outcome.text}" + (detail?.let { " ($it)" } ?: "")
     }
 
     /** What apply touches. [readStatus] reads the control's status straight from the car (null: no reading). */
@@ -215,6 +290,14 @@ object CarProfilePlanner {
         /** One press through VhalBridge.writeClimate; null when sent, otherwise why not. */
         fun write(c: Control, value: Int): String?
         fun sleep(ms: Long)
+        /** Whether the windshield defrost is on; null: not read. */
+        fun frontDefrost(): Boolean? = false
+        /** The set temperature the car reads, and setting it (null when sent, otherwise why not). */
+        fun readTemp(t: ClimateControl.Temp): Double? = null
+        fun writeTemp(t: ClimateControl.Temp, celsius: Double): String? = "not here"
+        /** The same for a vent. */
+        fun readVent(v: StockClimate.Vent): CarProfileModel.Vent? = null
+        fun writeVent(v: StockClimate.Vent, at: CarProfileModel.Vent): String? = "not here"
     }
 
     /** Pure: the steps for [t], in order; items left alone (null) are not there. */
@@ -223,6 +306,7 @@ object CarProfilePlanner {
         t.acStatus?.let { add(Step(Control.AC, it)) }
         t.recircStatus?.let { add(Step(Control.RECIRC, it)) }
         t.fanLevel?.takeIf { it in Control.FAN.values }?.let { add(Step(Control.FAN, it)) }
+        t.airflow?.takeIf { it in Control.AIRFLOW.values }?.let { add(Step(Control.AIRFLOW, it)) }
         t.driverSeatHeat?.takeIf { it in Control.DRIVER_SEAT_HEAT.values }?.let { add(Step(Control.DRIVER_SEAT_HEAT, it)) }
         t.passengerSeatHeat?.takeIf { it in Control.PASSENGER_SEAT_HEAT.values }?.let { add(Step(Control.PASSENGER_SEAT_HEAT, it)) }
     }
@@ -238,23 +322,54 @@ object CarProfilePlanner {
      * level was then sent, AUTO is read once more (no press): a manual fan level usually turns AUTO off, so an AUTO
      * that no longer reads the target is reported as [Outcome.CHANGED_BY_FAN] rather than "done".
      */
-    fun run(t: CarProfileModel.Climate, io: Io): List<ItemResult> {
+    fun run(t: CarProfileModel.Climate, io: Io): List<ItemResult> = air(t, io) + vents(t, io)
+
+    /** All of it but the vents. */
+    fun air(t: CarProfileModel.Climate, io: Io): List<ItemResult> {
         val results = runSteps(t, io).toMutableList()
         val autoAt = results.indexOfFirst { it.control == Control.AUTO }
         val autoTarget = t.autoStatus
         val fanSent = results.any { it.control == Control.FAN && it.outcome == Outcome.DONE }
-        if (autoAt >= 0 && autoTarget != null && fanSent &&
+        val airSent = results.any { it.control == Control.AIRFLOW && it.outcome == Outcome.DONE }
+        if (autoAt >= 0 && autoTarget != null && (fanSent || airSent) &&
             results[autoAt].outcome.let { it == Outcome.DONE || it == Outcome.ALREADY }) {
             val after = io.readStatus(Control.AUTO)
             if (after != null && after != autoTarget) {
-                results[autoAt] = ItemResult(Control.AUTO, Outcome.CHANGED_BY_FAN, "reads $after, wanted $autoTarget")
+                results[autoAt] = ItemResult(Control.AUTO, if (fanSent) Outcome.CHANGED_BY_FAN else Outcome.CHANGED_BY_AIR, "reads $after, wanted $autoTarget")
             }
         }
         return results
     }
 
-    private fun runSteps(t: CarProfileModel.Climate, io: Io): List<ItemResult> = steps(t).map { s ->
-        if (!s.toggle) {
+    private fun sent(name: String, err: String?) = if (err == null) ItemResult(null, Outcome.DONE, name = name) else ItemResult(null, Outcome.FAILED, err, name)
+
+    /** Both temperatures. Linked, the passenger's follows the driver's: then it is sent whatever it read before. */
+    private fun temps(t: CarProfileModel.Climate, io: Io): List<ItemResult> = buildList {
+        var driverSent = false
+        for ((side, to) in listOf(ClimateControl.Temp.DRIVER to t.driverC, ClimateControl.Temp.PASSENGER to t.passengerC)) {
+            val c = CarProfileModel.temp(to) ?: continue
+            val name = "${side.label} temperature"
+            if (!driverSent && io.readTemp(side)?.let { ClimateControl.sendableTemp(it) } == c) { add(ItemResult(null, Outcome.ALREADY, name = name)); continue }
+            add(sent(name, io.writeTemp(side, c)).also { if (side == ClimateControl.Temp.DRIVER) driverSent = it.outcome == Outcome.DONE })
+        }
+    }
+
+    fun vents(t: CarProfileModel.Climate, io: Io): List<ItemResult> = t.vents.filterValues { it.valid }.map { (v, at) ->
+        if (io.readVent(v) == at) ItemResult(null, Outcome.ALREADY, name = v.label) else sent(v.label, io.writeVent(v, at))
+    }
+
+    private fun runSteps(t: CarProfileModel.Climate, io: Io): List<ItemResult> {
+        val (keys, levels) = steps(t).partition { it.toggle }
+        // the seats have nothing to do with the glass
+        val glass = if (steps(t).all { it.control in SEATS }) false else io.frontDefrost()
+        fun step(s: Step) = if (glass == false || s.control in SEATS) runStep(s, io) else ItemResult(s.control, if (glass == null) Outcome.LEFT_UNREAD else Outcome.LEFT_TO_DEFROST)
+        return keys.map(::step) + temps(t, io) + levels.map(::step)
+    }
+    private val SEATS = setOf(Control.DRIVER_SEAT_HEAT, Control.PASSENGER_SEAT_HEAT)
+
+    private fun runStep(s: Step, io: Io): ItemResult =
+        if (s.control == Control.AIRFLOW && io.readStatus(Control.AIRFLOW) == s.target) ItemResult(s.control, Outcome.ALREADY)
+        else if (!s.toggle) {
             val err = io.write(s.control, s.target)
             if (err == null) ItemResult(s.control, Outcome.DONE) else ItemResult(s.control, Outcome.FAILED, err)
         } else {
@@ -273,7 +388,6 @@ object CarProfilePlanner {
                 }
             }
         }
-    }
 }
 
 /**
@@ -327,6 +441,10 @@ object CarProfiles {
     private const val KEY_FOB = "fob_baseline"
     const val POLL_MS = 3_000L
     private const val IDLE_MS = 15_000L
+    /** So long a changed key's climate may wait for the climate to come on. */
+    private const val WAIT_MS = 60_000L
+    /** And so long after the start's runs in Fisker's app ([StartRuns]): the readings settle, then one more look. */
+    const val AFTER_RUNS_MS = OwnClimate.SETTLE_MS + 6_000L
 
     /** The status reading for each toggle (raw values; encodings unconfirmed). */
     val STATUS: Map<Control, String> = mapOf(
@@ -340,10 +458,17 @@ object CarProfiles {
     val SEAT = listOf(SEAT_TRACK, SEAT_HEIGHT, SEAT_BACK)
     /** Which key fob / profile slot the keyless module reports. Read only: never written. */
     const val FOB = "FISKER_BUS2_PKC_USERPROFILEID"
+    /** Whether two keys were seen to read differently in a car: so far only a 1 was read (docs/vhal-confirmed.md, A driver's own climate). Until then a key says who drives only for the driver it was chosen for, and is marked there. */
+    const val KEY_CONFIRMED = false
 
-    /** Everything this feature reads; all of it is shown "unconfirmed" (meaning not checked on the car yet). */
-    val READS: List<String> = STATUS.values.toList() + SEAT + FOB
-    val UNCONFIRMED: Set<String> = READS.toSet()
+    /** The temperatures, the air and the vents: read together, in one request. */
+    private val AIR: List<String> = ClimateControl.Temp.entries.map { it.status } + ClimateControl.AIRFLOW_DRIVER_STATUS + LiveCatalog.FAN +
+        LiveCatalog.CLIMATE_STATUS.getValue(Control.FRONT_DEFROST) + ClimateControl.VentControl.entries.flatMap { listOf(it.upDownStatus, it.leftRightStatus) }
+
+    /** What is shown "unconfirmed" (meaning not checked on the car yet). */
+    val UNCONFIRMED: Set<String> = (STATUS.values.toList() + SEAT + FOB).toSet()
+    /** Everything this feature reads. */
+    val READS: List<String> = UNCONFIRMED.toList() + AIR
 
     private val _profiles = MutableStateFlow<List<CarProfileModel.Profile>>(emptyList())
     val profiles: StateFlow<List<CarProfileModel.Profile>> = _profiles.asStateFlow()
@@ -393,15 +518,31 @@ object CarProfiles {
         (VhalBridge.read(p) as? VhalBridge.Result.Ok)?.let { CarProfileModel.parseRaw(it.value) }
     }.getOrNull()
 
-    /** What "Save current" captures: the three statuses (raw), the seat and the fob reported now. */
-    data class Captured(val climate: CarProfileModel.Climate, val seat: CarProfileModel.Seat, val fob: Int?)
+    /**
+     * What "Save current" captures: the climate as it reads, the seat and the fob reported now. [fan]: the fan's level, null
+     * while AUTO sets it.
+     */
+    data class Captured(val climate: CarProfileModel.Climate, val seat: CarProfileModel.Seat, val fob: Int?, val fan: Int? = null)
 
-    fun capture(): Captured = Captured(
-        CarProfileModel.Climate(acStatus = readInt(STATUS.getValue(Control.AC)), autoStatus = readInt(STATUS.getValue(Control.AUTO)),
-            recircStatus = readInt(STATUS.getValue(Control.RECIRC))),
-        readSeat(),
-        readInt(FOB),
-    )
+    fun capture(): Captured {
+        val props = AIR.mapNotNull { VhalProps.byName[it] }
+        val raw = runCatching { VhalBridge.readBatch(props) }.getOrDefault(emptyList()).map { (it as? VhalBridge.Result.Ok)?.value }
+        return captured(CarProfileModel.Climate(acStatus = readInt(STATUS.getValue(Control.AC)), autoStatus = readInt(STATUS.getValue(Control.AUTO)),
+            recircStatus = readInt(STATUS.getValue(Control.RECIRC))), { n -> raw.getOrNull(AIR.indexOf(n)) }, readSeat(), readInt(FOB))
+    }
+
+    /**
+     * Pure: [keys] with the temperatures, the air and the vents from the raw text of each reading ([at]). While AUTO is on or the
+     * windshield defrost has the air, the air direction and the fan are the car's choice, not the driver's: left out.
+     */
+    internal fun captured(keys: CarProfileModel.Climate, at: (String) -> String?, seat: CarProfileModel.Seat, fob: Int?): Captured {
+        val own = keys.autoStatus == 0 && ClimatePages.onOff(at(LiveCatalog.CLIMATE_STATUS.getValue(Control.FRONT_DEFROST))) != true
+        fun code(name: String) = ClimatePages.intOf(at(name), 1..ClimateControl.VENT_CLOSED)
+        return Captured(keys.copy(driverC = CarProfileModel.temp(ClimatePages.tempOf(at(ClimateControl.Temp.DRIVER.status))), passengerC = CarProfileModel.temp(ClimatePages.tempOf(at(ClimateControl.Temp.PASSENGER.status))),
+            airflow = ClimatePages.intOf(at(ClimateControl.AIRFLOW_DRIVER_STATUS), Control.AIRFLOW.values).takeIf { own },
+            vents = StockClimate.Vent.entries.mapNotNull { v -> CarProfileModel.Vent.of(code(v.control.upDownStatus), code(v.control.leftRightStatus))?.let { v to it } }.toMap()),
+            seat, fob, ClimatePages.intOf(at(LiveCatalog.FAN), CarProfileModel.FAN_RANGE).takeIf { own })
+    }
 
     fun readSeat(): CarProfileModel.Seat = CarProfileModel.Seat(readInt(SEAT_TRACK), readInt(SEAT_HEIGHT), readInt(SEAT_BACK))
 
@@ -414,21 +555,101 @@ object CarProfiles {
     private val applying = AtomicBoolean(false)
 
     private val bridgeIo = object : CarProfilePlanner.Io {
-        override fun readStatus(c: Control): Int? = STATUS[c]?.let(::readInt)
+        override fun readStatus(c: Control): Int? = (STATUS[c] ?: LiveCatalog.CLIMATE_STATUS[c]?.takeIf { it in READS })?.let(::readInt)
         override fun write(c: Control, value: Int): String? =
             (VhalBridge.writeClimate(c, value) as? VhalBridge.Result.Err)?.message
-        override fun sleep(ms: Long) = Thread.sleep(ms)
+        override fun sleep(ms: Long) = nap(ms)
+        override fun frontDefrost(): Boolean? = ClimatePages.onOff((VhalBridge.read(LiveCatalog.CLIMATE_STATUS.getValue(Control.FRONT_DEFROST)) as? VhalBridge.Result.Ok)?.value)
+        override fun readTemp(t: ClimateControl.Temp): Double? = ClimatePages.tempOf((VhalBridge.read(t.status) as? VhalBridge.Result.Ok)?.value)
+        override fun writeTemp(t: ClimateControl.Temp, celsius: Double): String? = (ClimateControl.setTemp(t, celsius) as? VhalBridge.Result.Err)?.message
+        override fun readVent(v: StockClimate.Vent): CarProfileModel.Vent? = CarProfileModel.Vent.of(readInt(v.control.upDownStatus), readInt(v.control.leftRightStatus))
+        /** In line with the climate page's own presses: never two vents at once, and a finger on that page comes after this one. */
+        override fun writeVent(v: StockClimate.Vent, at: CarProfileModel.Vent): String? {
+            val q = java.util.concurrent.ArrayBlockingQueue<VhalBridge.Result>(1)
+            if (at.closed) StockClimate.closeVent(v) { q.offer(it) }
+            else StockClimate.vent(v, ClimateControl.ventPercent(at.leftRight)!!, ClimateControl.ventPercent(at.upDown)!!) { q.offer(it) }
+            // no answer: the driver moved that one meanwhile, and theirs went out instead
+            return (q.poll(VENT_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) as? VhalBridge.Result.Err)?.message
+        }
     }
+    private const val VENT_WAIT_MS = 3_000L
+
+    /** The profile applied last, and when (time since boot): the same one isn't sent twice for one start. */
+    @Volatile private var last: Pair<String, Long>? = null
+    fun justApplied(id: String): Boolean = last?.let { it.first == id } == true && justApplied()
+    /** Anybody's. */
+    private fun justApplied(): Boolean = last?.let { clock() - it.second < 2 * 60_000L } == true
 
     data class Report(val profile: String, val items: List<CarProfilePlanner.ItemResult>, val refused: String? = null)
 
-    /** Applies [p]'s climate (off the main thread; any gear, never Demo). One apply at a time. */
-    fun apply(p: CarProfileModel.Profile, why: String = "button"): Report {
+    @Volatile internal var nap: (Long) -> Unit = { Thread.sleep(it) }
+
+    /**
+     * A driver gets in, or a key does: watches from now on whether their saved climate may go out by itself ([OwnClimate]), one
+     * request a look. [woke]: the screen came on again, which had gone dark at [darkSince] (time since boot).
+     */
+    class GetsIn(private val c: Context? = null, woke: Boolean = false, private val darkSince: Long? = null, byHand: Int = VhalBridge.byHand, done: Boolean = false) {
+        private val rules = OwnClimate(byHand, woke, done)
+        val next: OwnClimate.Next get() = rules.next
+        val why: String get() = rules.why
+
+        fun look(): OwnClimate.Next = rules.look(OwnClimate.Look(clock(), if (VhalBridge.available()) ClimatePrograms.read() else emptyMap(),
+            runs = ClimatePrograms.running != null || ClimateActions.maxAc.value.engaged, byHand = VhalBridge.byHand, alone = VhalBridge.alone, starts = waits,
+            door = darkSince != null && OpenWatch.engine.doorSince(darkSince))).also { if (it == OwnClimate.Next.LEAVE) goesOut() }
+
+        /** A run in Fisker's app that is set for the start comes first ([StartRuns]). */
+        val waits: Boolean get() = StartRuns.wait(c)
+
+        /** It goes out now, or never at this start: kept before the first command. */
+        internal fun goesOut() { c?.let(::settle) }
+
+        companion object {
+            /** The car started: what somebody set since this process began counts, and so does what went before if Driftwood itself had to start again. */
+            fun atStart(c: Context): GetsIn = GetsIn(c, byHand = 0, done = settled(c))
+        }
+    }
+
+    private const val KEY_SETTLED = "climate_settled_boot"
+    @Volatile private var settledHere = false
+    /** Whether the climate of this car start is settled: a driver's own went out, or somebody set it. */
+    internal fun settled(c: Context): Boolean = prefs(c).getString(KEY_SETTLED, null) == BootId.now
+    /** Written down at once, off the main thread: Driftwood may end the next moment. */
+    internal fun settle(c: Context) {
+        if (settledHere) return
+        settledHere = settled(c) || prefs(c).edit().putString(KEY_SETTLED, BootId.now).commit()
+    }
+    /** As after a restart of Driftwood: only what was written down is left. */
+    internal fun forgetForTest() { settledHere = false; last = null }
+    private const val BUSY = "Already applying a profile"
+    @Volatile internal var clock: () -> Long = { android.os.SystemClock.elapsedRealtime() }
+
+    /** [p]'s climate by itself, as [first] has watched since: once, or not at all, or not yet ([OwnClimate.Next.WAIT]). */
+    fun byItself(p: CarProfileModel.Profile, first: GetsIn, why: String): Pair<OwnClimate.Next, Report?> {
+        if (demo() || justApplied(p.id)) return OwnClimate.Next.LEAVE to null
+        val r = if (first.look() == OwnClimate.Next.SEND) VhalBridge.byItself { apply(p, why, first) } else null
+        if (r?.refused == BUSY) return OwnClimate.Next.WAIT to null          // somebody else's goes out just now
+        if (first.next == OwnClimate.Next.LEAVE) log("climate left alone ($why): ${first.why}")
+        return first.next to r
+    }
+
+    /**
+     * Applies [p]'s climate (off the main thread; any gear, never Demo). One apply at a time. MAX A/C or a program that runs, or
+     * that still has to give the climate back, ends first, and the car gets the time to follow it; not while the windshield
+     * defrost is on, or may be. [first]: it goes out by itself, and only if that still may be.
+     */
+    fun apply(p: CarProfileModel.Profile, why: String = "button", first: GetsIn? = null): Report {
         if (demo()) return Report(p.name, emptyList(), "Not in Demo: there's no real car")
-        if (!applying.compareAndSet(false, true)) return Report(p.name, emptyList(), "Already applying a profile")
+        if (!applying.compareAndSet(false, true)) return Report(p.name, emptyList(), BUSY)
         try {
             if (!VhalBridge.available()) return Report(p.name, emptyList(), "The car's climate isn't reachable")
-            val items = CarProfilePlanner.run(p.climate, bridgeIo)
+            // the vents go out where the climate page's do, which may wait for the gate: after it
+            val items = synchronized(ClimateActions.gate) {
+                if (first != null && first.look() != OwnClimate.Next.SEND) return Report(p.name, emptyList(), "Left alone: ${first.why}")
+                if (bridgeIo.frontDefrost() == false) alone()?.let { return Report(p.name, emptyList(), it) }
+                last = p.id to clock()
+                first?.goesOut()
+                CarProfilePlanner.air(p.climate, bridgeIo)
+            } + CarProfilePlanner.vents(p.climate, bridgeIo)
             // its place in the list, not its name: the owner may have typed a person's, and the Drive log can be sent in
             log("applied profile ${_profiles.value.indexOfFirst { it.name == p.name } + 1} ($why): " + items.joinToString { it.text }.ifEmpty { "nothing to do" })
             return Report(p.name, items)
@@ -437,7 +658,24 @@ object CarProfiles {
         }
     }
 
+    /** With the gate held: MAX A/C and the programs end and give the climate back; null, or why one of them couldn't. */
+    private fun alone(): String? {
+        val (program, why) = ClimatePrograms.makeWay(Long.MIN_VALUE)
+        if (why != null) return why
+        val (max, not) = ClimateActions.endMaxAc(Long.MIN_VALUE)
+        if (not != null) return not
+        // a key read before the car has followed would be pressed the wrong way
+        if (program != null || max != null) nap(ClimateProgram.LAG_MS)
+        return null
+    }
+
     // ---- auto-apply on fob ----
+
+    /** A key was changed, and its climate waits to go out: whose, what watches for it, and until when. */
+    private class Waits(val slot: Int, val id: String, val first: GetsIn, var until: Long)
+    private var waits: Waits? = null
+    /** How often the climate had been set by hand when the key that was in before was last read. */
+    private var byHandBefore = 0
 
     @Volatile private var watcher: Thread? = null
     @Volatile private var fobState = FobTrigger.State()
@@ -453,7 +691,9 @@ object CarProfiles {
         synchronized(this) {
             if (watcher != null) return
             val p = prefs(app)
-            fobState = FobTrigger.State(baseline = if (p.contains(KEY_FOB)) p.getInt(KEY_FOB, 0) else null)
+            // only Driftwood started again (an update, a crash: CarStart.kt), or its first window comes long after the car's
+            // start: the key is the one that was in already, so what it reads first is learned, and no profile is applied for it
+            fobState = FobTrigger.State(baseline = if (CarStart.justNow(app) && p.contains(KEY_FOB)) p.getInt(KEY_FOB, 0) else null)
             watcher = Thread({ watchLoop(app) }, "CarProfiles").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
         }
     }
@@ -477,11 +717,18 @@ object CarProfiles {
             prefs(c).edit().putInt(KEY_FOB, step.state.baseline).apply()
             log("key fob reported: ${step.state.baseline}")
         }
-        val slot = step.apply ?: return POLL_MS
-        val p = CarProfileModel.forFob(list, slot) ?: return POLL_MS
-        val r = apply(p, "key fob $slot, in Park")
-        _lastAuto.value = "Applied \"${p.name}\" for key fob $slot: " +
-            (r.refused ?: r.items.joinToString(" · ") { it.text }.ifEmpty { "nothing to do" })
+        if (before.pending == null && step.state.candidate.let { it == null || it == before.baseline }) byHandBefore = VhalBridge.byHand
+        step.apply?.let { slot -> waits = CarProfileModel.forFob(list, slot)?.let { Waits(slot, it.id, GetsIn(c, byHand = byHandBefore), clock() + WAIT_MS) } }
+        val w = waits ?: return POLL_MS
+        if (w.first.waits) w.until = maxOf(w.until, clock() + AFTER_RUNS_MS)
+        val p = CarProfileModel.forFob(list, w.slot)?.takeIf { it.id == w.id }
+        // the driver was known already, by this key or by their phone (profile/WhoDrives.kt), or it has become too late
+        if (p == null || justApplied() || clock() > w.until || !FobTrigger.parked(DogMode.gear(), demo())) { waits = null; return POLL_MS }
+        val (next, r) = byItself(p, w.first, "key fob ${w.slot}, in Park")
+        if (next == OwnClimate.Next.WAIT) return POLL_MS
+        waits = null
+        _lastAuto.value = if (r != null && r.refused == null) "Applied \"${p.name}\" for key fob ${w.slot}: " + r.items.joinToString(" · ") { it.text }.ifEmpty { "nothing to do" }
+            else "\"${p.name}\" not applied for key fob ${w.slot}: ${r?.refused ?: w.first.why}"
         return POLL_MS
     }
 }

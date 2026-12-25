@@ -336,7 +336,7 @@ class RoadClutterTest {
         fun v(reply: String) = (VhalBridge.parse(reply) as VhalBridge.Result.Ok).value!!
         for (long in listOf("OK 51.0", "OK 51")) {
             val raw = mapOf(sl.longDist.name to v(long), sl.latDist.name to v("OK 4.0"),
-                sl.longSign.name to v("OK 0"), sl.latSign.name to v("OK 0"),
+                sl.longSign.name to v("OK 0"), sl.latSign.name to v("OK 1"),
                 sl.conf.name to v("OK 1"), sl.id.name to v("OK 8"))
             val o = RoadDecode.decodeObject(sl, raw, 1_000).obj!!
             assertEquals(51f, o.longM, 0f)

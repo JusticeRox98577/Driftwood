@@ -32,7 +32,7 @@ datasheets and 3D models (fetch them from the vendor) are not committed either. 
 
 | Area | Where |
 | --- | --- |
-| Driftwood app (Android, Kotlin/Compose) | [android/](android/), [docs/nova-app.md](docs/nova-app.md), [docs/icc-nova.md](docs/icc-nova.md) |
+| Driftwood app (Android, Kotlin/Compose) | [android/](android/), [docs/nova-app.md](docs/nova-app.md), [docs/driver-display.md](docs/driver-display.md), [docs/icc-nova.md](docs/icc-nova.md) |
 | Driftwood Shell (USB install key) | [tools/nova-key/](tools/nova-key/) |
 | Updates and signing | [docs/updates.md](docs/updates.md) |
 | Driver-display directions | [docs/icc-cluster-nav.md](docs/icc-cluster-nav.md) |

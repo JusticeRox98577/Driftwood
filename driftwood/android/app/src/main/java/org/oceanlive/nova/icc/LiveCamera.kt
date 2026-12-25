@@ -1,98 +1,200 @@
 package org.oceanlive.nova.icc
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Driftwood's own Cameras page (ui/LiveCameraPage.kt): the car's camera picture, drawn by Driftwood. It is part of
- * Driftwood's own screen, not a screen of its own: out of Park the car covers every app's screens, and Driftwood carries
- * on in its floating window (icc/DriveOverlay.kt). So the page is there in both, and stays up from one to the other.
+ * Driftwood's own Cameras page (ui/LiveCameraPage.kt), round the car's own camera picture: the car draws that itself,
+ * above every app, at a fixed place (icc/CameraPlace.kt). Driftwood asks for a side ([SideCamera.openLive]), reads whether
+ * the car sends it, and closes it again; any bridge that answers can do that.
  *
- * Two things pick the picture. The view request ([SideCamera.openLive]) asks the car's camera system for its left or
- * right view; the bridge's CAM START ([CameraBridge.Type]) picks which of the car's two picture services it reads. The
- * request always goes first: the camera system may make no picture at all until a view is asked for.
+ * The page is part of Driftwood's own screen, not a screen of its own: out of Park the car covers every app's screens, and
+ * Driftwood carries on in its floating window (icc/DriveOverlay.kt). So the page is there in both, and stays up from one
+ * to the other.
  *
- * The rule is [GatedWrites.liveReason]: any gear but reverse, at parking speed. The work is in [LiveLoop] and
- * [LiveSession]; what has to be given back is remembered by [SideCamera] (the view) and [CameraHold] (the camera).
+ * The rule is [GatedWrites.liveReason]: any gear but reverse, at parking speed; on the owner's car while driving too, for a
+ * while at a time (icc/DrivingCameras.kt). The work is in [LiveLoop] and
+ * [LiveSession]; what has to be closed is remembered by [SideCamera]. The turn signal shows the page too
+ * ([openBySignal], icc/TurnCamera.kt); a tap on a camera makes it the driver's own. And it comes back by itself as long as
+ * the car still shows a view that is over ([left]).
  */
 object LiveCamera {
-    enum class View(val label: String, val type: CameraBridge.Type, val side: SideCamera.Side?) {
-        LEFT("Left", CameraBridge.Type.SURROUND, SideCamera.Side.LEFT),
-        /** Whatever the surround system is showing: nothing is asked for. */
-        SURROUND("Surround", CameraBridge.Type.SURROUND, null),
-        RIGHT("Right", CameraBridge.Type.SURROUND, SideCamera.Side.RIGHT),
-        REAR("Rear", CameraBridge.Type.REAR, null),
+    /** Whether the page was tried in a car, the rear camera after it above all (docs/vhal-confirmed.md, "Side cameras"); until then it says so. */
+    const val CONFIRMED = false
+
+    enum class View(val label: String, val side: SideCamera.Side) {
+        LEFT("Left", SideCamera.Side.LEFT),
+        RIGHT("Right", SideCamera.Side.RIGHT);
+        companion object { fun of(side: SideCamera.Side): View = entries.first { it.side == side } }
     }
 
-    enum class Phase { OFF, STARTING, WAITING, LIVE, TESTING }
+    enum class Phase {
+        /** Nothing is asked for; the note says why, if there is something to say. */
+        OFF,
+        /** On its way to asking the car. */
+        OPENING,
+        /** Asked for; the car doesn't say yet that it sends it. */
+        ASKED,
+        /** The car sends a view: its picture is up. */
+        SHOWN,
+        /** Asked for, and the car doesn't send it. */
+        MISSING,
+        /** It is over, but the car's picture may still be up: nothing stands in its place, the note says why. */
+        CLOSING,
+    }
 
     /**
-     * What the page shows. [doubt]: the picture may be of another side than the button that is lit. [reverse]: it ended
-     * because the car went into reverse (the page closes itself). [report]: what the camera test found.
+     * What the page shows. [doubt]: the picture is of another side than the button that is lit. [signal]: opened by the
+     * turn signal. [reverse]: it ended because the car went into reverse, [warned]: because the car warns the driver (the page
+     * closes itself at once, [goes]). [passing]: its rule ended it while the page was open (too fast), so the page goes by itself
+     * too, once the note could be read. [leftOver]: nobody has it open any more: it is only there because the car's picture is, or
+     * to say how the turn signal's view ended. [after]: what it says once the picture is gone.
      */
-    data class State(val view: View? = null, val phase: Phase = Phase.OFF, val note: String? = null,
-                     val width: Int = 0, val height: Int = 0, val doubt: Boolean = false,
-                     val reverse: Boolean = false, val report: String? = null)
+    data class State(val view: View? = null, val phase: Phase = Phase.OFF, val note: String? = null, val doubt: Boolean = false,
+                     val signal: Boolean = false, val reverse: Boolean = false, val passing: Boolean = false, val leftOver: Boolean = false,
+                     val warned: Boolean = false, val after: String? = null) {
+        val goes: Boolean get() = reverse || warned
+    }
 
     private val stateFlow = MutableStateFlow(State())
     val state: StateFlow<State> get() = stateFlow
 
-    /** The page's picture area. Both are called off the main thread. */
-    interface Screen { fun draw(picture: Bitmap); fun clear() }
-    @Volatile var screen: Screen? = null
-
     /** The page is open; Driftwood draws it wherever it is on the screen. */
     private val openFlow = MutableStateFlow(false)
     val open: StateFlow<Boolean> get() = openFlow
-    val page = LivePage(later = { ms, then -> android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(then, ms) }) { leave() }
+    var page = LivePage(later = { ms, then -> android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(then, ms) }) { leave() }
+        internal set
 
     private const val PREFS = "nova"
     private const val KEY_LAST = "liveCameraView"
-    private const val KEY_SEEN = "liveCameraBridge"
 
+    /** For [stateFlow] and [openFlow] together: a tap and the turn signal come from different threads. */
+    private val shown = Any()
     @Volatile private var loop: LiveLoop? = null
     private fun loop(app: Context): LiveLoop = loop ?: synchronized(this) {
-        loop ?: LiveLoop(CarIo(app)) { stateFlow.value = it; if (it.reverse) openFlow.value = false }.also { loop = it }
+        loop ?: LiveLoop(CarIo(app)) { say(it) }.also { loop = it }
+    }
+    private fun say(s: State) {
+        synchronized(shown) { stateFlow.value = s; if (s.goes) openFlow.value = false }
+        if (s.passing) page.unless(LivePage.READ_MS) { stateFlow.value != s }
     }
 
-    /** A tap on "Cameras", with Driftwood on the screen or on its way: opens the page on the view used last (the first time: left). */
-    fun open(context: Context) {
+    /**
+     * A tap on "Cameras", with Driftwood on the screen or on its way: opens the page on the view used last (the first time:
+     * left). A tap on a camera's own key gives its [view]: that one is the only one asked for.
+     */
+    fun open(context: Context, view: View? = null) {
         val app = context.applicationContext ?: context
-        val last = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST, null)
-        show(app, View.entries.firstOrNull { it.name == last } ?: View.LEFT)
-        openFlow.value = true
-        page.opened()
+        show(app, firstView(view, app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST, null)))
     }
+
+    /** Pure: the view the page opens on: the [asked] one, else the [last] one used, else left. */
+    internal fun firstView(asked: View?, last: String?): View = asked ?: View.entries.firstOrNull { it.name == last } ?: View.LEFT
 
     /** A tap on a view: only ever called from the tap itself (it is what allows the view request). */
     fun show(context: Context, view: View) {
         val app = context.applicationContext ?: context
+        DrivingCameras.load(app)
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LAST, view.name).apply()
+        opens(view)
         loop(app).show(view, GatedWrites.tap("Cameras page: ${view.label}"))
     }
 
-    /** A tap on "Camera test" ([LiveSession.test]); its answer is [State.report]. */
-    fun test(context: Context) = loop(context.applicationContext ?: context).show(null, GatedWrites.tap("Cameras page: camera test"))
+    /** The page is the driver's and open, before the view is asked for: the turn signal's end may be taking it away just now. */
+    internal fun opens(view: View) {
+        synchronized(shown) { stateFlow.value = State(view, Phase.OPENING); openFlow.value = true }
+        page.opened()
+    }
 
-    /** The page is left (Close, Back, Home, reverse): the view is closed and the camera given back. Safe on the main thread. */
-    fun leave() { openFlow.value = false; loop?.close() }
+    /** The page is left (Close, Back, Home, reverse): the view is closed. Safe on the main thread. */
+    fun leave() {
+        synchronized(shown) { openFlow.value = false; stateFlow.value = State() }
+        loop?.close()
+        TurnCamera.wake()
+    }
+
+    /** The driver's tap on Close. A picture that is still up although its view is over gets one more 0, at any speed. */
+    fun close() {
+        leave()
+        if (SideCamera.going) Thread({ runCatching { SideCamera.again() } }, "camera-again").apply { isDaemon = true; start() }
+    }
+
+    /** Driftwood's own Back: closes the page if it is on the screen; false: Back is for something else. */
+    fun back(): Boolean = (openFlow.value && page.shown).also { if (it) leave() }
+
+    /** Whether the page is open on [view]: a second tap on its shortcut closes it. */
+    fun shows(view: View): Boolean = synchronized(shown) { openFlow.value && stateFlow.value.let { it.view == view && it.phase != Phase.OFF } }
+    /** Whether the driver opened the page. */
+    val byHand: Boolean get() = synchronized(shown) { openFlow.value && stateFlow.value.let { !it.signal && !it.leftOver } }
+    /** Whether the page is open as the turn signal opened it. */
+    val bySignal: Boolean get() = synchronized(shown) { openFlow.value && stateFlow.value.signal }
+
+    /** The turn signal's view is up: the page round it, over whatever Driftwood shows, also over what is left of the last one. Nothing when the driver has the page open. */
+    internal fun openBySignal(view: View) {
+        synchronized(shown) {
+            if (openFlow.value && !stateFlow.value.leftOver) return
+            stateFlow.value = State(view, Phase.SHOWN, signal = true)
+            openFlow.value = true
+        }
+        page.opened()
+    }
+
+    /** The turn signal's view is over; a page the driver has taken over stays. */
+    internal fun leaveSignal(): Unit = synchronized(shown) {
+        if (stateFlow.value.signal) { stateFlow.value = State(); openFlow.value = false }
+    }
 
     /**
-     * Whether to offer the cameras at all: the bridge on this car has them (its app is version 2 or newer, or it once
-     * said so). Blocking, and only asks the bridge until it has said yes.
+     * The same, but the page says [words] first and goes by itself. Not before the car's picture is gone ([gone]): until then
+     * they would stand under it. It is nobody's page any more, so the next signal may open its own.
      */
-    fun offered(context: Context): Boolean {
-        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (p.getBoolean(KEY_SEEN, false)) return BridgeSetup.installed(context) || BridgeSetup.bridgeUp()
-        if (BridgeSetup.installedVersion(context) >= CameraBridge.FIRST_VERSION) return true
-        if (!BridgeSetup.bridgeUp() || CameraBridge.status()?.startsWith("OK") != true) return false
-        p.edit().putBoolean(KEY_SEEN, true).apply()
-        return true
+    internal fun leaveSignal(words: String) {
+        val s = State(phase = Phase.CLOSING, leftOver = true, after = words)
+        synchronized(shown) { if (!openFlow.value || !stateFlow.value.signal) return; stateFlow.value = s }
+        // (asked only now: a picture that went before the page waited for it tells nobody any more)
+        if (SideCamera.left(SideCamera.By.SIGNAL) == null) gone() else page.unless(LivePage.READ_MS) { stateFlow.value != s }
     }
+
+    /** The car no longer sends the view ([SideCamera.onGone]): the page says what it waited to say. */
+    internal fun gone(): Unit = synchronized(shown) {
+        stateFlow.value.takeIf { openFlow.value }?.after?.let { say(State(note = it, passing = true, leftOver = true)) }
+    }
+
+    /**
+     * What the car may still show of a view whose page is gone ([SideCamera.onLeft]; null: nothing any more). The page comes
+     * back for it, says why, and goes with it; closed by hand it stays away. A page that is open says it itself ([LiveLoop]),
+     * but one that is only passing makes room: its words come back once the picture is gone. Never over the car's rear camera.
+     */
+    internal fun left(l: SideCamera.Left?) {
+        synchronized(shown) {
+            val s = stateFlow.value
+            if (l == null) {
+                if (!s.leftOver || s.phase != Phase.CLOSING) return
+                if (s.after != null) gone() else { stateFlow.value = State(); openFlow.value = false }
+                return
+            }
+            if ((openFlow.value && !s.leftOver && !s.passing) || org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)) return
+            stateFlow.value = State(phase = Phase.CLOSING, note = l.words, leftOver = true, after = (s.after ?: s.note.takeIf { s.passing }).takeIf { openFlow.value })
+            openFlow.value = true
+        }
+        page.opened()
+    }
+
+    /** Whether to offer the cameras at all: this car has a bridge. Blocking. */
+    fun offered(context: Context): Boolean = offered(BridgeSetup.installed(context), BridgeSetup::bridgeUp)
+
+    /** Pure: any bridge will do, installed or answering, whatever its version. */
+    internal fun offered(installed: Boolean, answers: () -> Boolean): Boolean = installed || answers()
+
+    /** Whether the car's screen stands upright now. */
+    @Suppress("DEPRECATION")
+    internal fun upright(context: Context): Boolean = runCatching {
+        val p = android.graphics.Point()
+        context.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealSize(p)
+        CameraPlace.upright(p.x, p.y)
+    }.getOrDefault(true)
 
     /** The real car. */
     private class CarIo(private val app: Context) : LiveSession.Io {
@@ -100,63 +202,19 @@ object LiveCamera {
         override fun bridgeUp() = BridgeSetup.bridgeUp()
         override fun bridgeInstalled() = BridgeSetup.installed(app)
         override fun startBridge() = BridgeSetup.ensureStarted(app)
-        override fun bridgeVersion() = CameraBridge.version()?.let { "${it.first} ${it.second}" }
-        @Volatile private var hasCameras = false
-        override fun cameraProblem(): String? {
-            if (hasCameras) return null
-            val s = CameraBridge.status() ?: return LiveSession.BRIDGE_DOWN
-            hasCameras = s.startsWith("OK") || CameraBridge.version() != null
-            return when {
-                hasCameras -> null
-                // the new bridge app is there, but the old one is still the one running
-                BridgeSetup.installedVersion(app) >= CameraBridge.FIRST_VERSION -> LiveSession.BRIDGE_OLD
-                else -> CameraBridge.NO_CAMERAS
-            }
-        }
         override fun tapReason(token: GatedWrites.Token) = GatedWrites.tokenReason(token, GatedWrites.now())
-        override fun readings() = GatedWrites.read()
-        override fun viewStatus() = GatedWrites.cameraViewStatus()
+        override fun look() = GatedWrites.readCamera()
+        override fun upright() = upright(app)
+        override fun inCall() = runCatching { org.oceanlive.nova.voice.MicMute.inCallNow(app) }.getOrDefault(false)
+        override fun showing(): SideCamera.Side? { SideCamera.takeOver(); return SideCamera.showing.takeIf { SideCamera.by == SideCamera.By.PAGE } }
         override fun openSide(side: SideCamera.Side, token: GatedWrites.Token) = SideCamera.openLive(app, side, token)
-        override fun sideShowing() = SideCamera.showing
-        override fun closeSide(why: String) = SideCamera.closeLive(why)
-        override fun startCamera(type: CameraBridge.Type, still: () -> Boolean): String? {
-            CameraHold.load(app)
-            return CameraHold.start(type, still)
-        }
-        override fun probe(still: () -> Boolean): String? { CameraHold.load(app); return CameraHold.probe(still) }
-        override fun releaseCamera() = CameraHold.release()
-        override fun abortWait() = CameraBridge.abort()
-        override fun clear() { screen?.clear() }
+        override fun closeSide(why: String) = SideCamera.close(SideCamera.By.PAGE, why)
+        // (the turn signal's too, once it stays: the driver tapped a camera over it)
+        override fun left() = SideCamera.left(SideCamera.By.PAGE) ?: SideCamera.stuck(SideCamera.By.SIGNAL)
+        override fun again() = SideCamera.again()
+        override fun ended() = DrivingCameras.ended
+        override fun shut() = DrivingCameras.shut.value
         override fun log(line: String) { runCatching { DriveLog.add(line) } }
-        override fun frames(mayDraw: () -> Boolean): LiveSession.Frames = object : LiveSession.Frames {
-            private val pictures = Pictures()
-            private val stream = FrameStream(now = ::now) { data, h -> mayDraw() && pictures.show(data, h) }.also { it.start() }
-            override val lastAt get() = stream.lastAt
-            override val connected get() = stream.connected
-            override val width get() = stream.width
-            override val height get() = stream.height
-            override val behindMs get() = stream.behindMs
-            override fun summary() = stream.summary()
-            override fun settle() = stream.settle()
-            override fun close() = stream.close()
-        }
-    }
-
-    /** Decodes into the same bitmap over and over (a new one per picture would keep the head unit collecting garbage). */
-    private class Pictures {
-        private var reuse: Bitmap? = null
-        fun show(data: ByteArray, h: CameraBridge.Header): Boolean {
-            val o = BitmapFactory.Options().apply {
-                inMutable = true; inSampleSize = 1; inPreferredConfig = Bitmap.Config.RGB_565; inBitmap = reuse
-            }
-            val b = try { BitmapFactory.decodeByteArray(data, 0, h.len, o) } catch (e: IllegalArgumentException) {
-                o.inBitmap = null                               // another size than the last one: a bitmap of its own
-                BitmapFactory.decodeByteArray(data, 0, h.len, o)
-            } ?: return false
-            reuse = b
-            screen?.draw(b)
-            return true
-        }
     }
 }
 
@@ -169,7 +227,12 @@ class LivePage(private val later: (Long, () -> Unit) -> Unit, private val gone: 
     private var on: Any? = null
     private var turn = 0
 
+    /** Driftwood shows it now. */
+    val shown: Boolean get() = synchronized(lock) { on != null }
+
     fun opened() { synchronized(lock) { turn++ }; check(OPEN_MS) }      // (an earlier leaving no longer counts)
+    /** The page goes in [ms], [unless] something else is on it then. */
+    fun unless(ms: Long, unless: () -> Boolean) = later(ms) { if (!unless()) gone() }
     fun on(p: Any) = synchronized(lock) { on = p; turn++; Unit }
     fun off(p: Any) { if (synchronized(lock) { (on === p).also { if (it) { on = null; turn++ } } }) check(MOVE_MS) }
 
@@ -183,363 +246,206 @@ class LivePage(private val later: (Long, () -> Unit) -> Unit, private val gone: 
         const val MOVE_MS = 3_000L
         /** From the tap until Driftwood is on the screen. */
         const val OPEN_MS = 8_000L
+        /** To read why the view closed, before the page goes by itself. */
+        const val READ_MS = 5_000L
     }
 }
 
 /**
- * Runs the page: what is wanted ([show], [close]; both return at once), one worker thread that does it, and one guard
- * thread that watches the gear and the speed and gives everything back. The guard never waits for the camera, so going
- * into reverse, or closing the page, ends a showing whatever the worker is waiting for: the page hears it first.
+ * Runs the page: what is wanted ([show], [close]; both return at once) and one worker thread that does it, looks at the car
+ * every [LiveSession.LOOK_MS] and closes the view when it is over. [SideCamera] watches the gear and the speed on a thread
+ * of its own as well, so a view is closed also while this one waits for an answer.
  */
 internal class LiveLoop(private val io: LiveSession.Io, private val say: (LiveCamera.State) -> Unit) {
-    /** [view] null: the camera test. */
-    private class Want(val view: LiveCamera.View?, val token: GatedWrites.Token)
+    private class Want(val view: LiveCamera.View, val token: GatedWrites.Token)
     private val lock = Object()
     private var want: Want? = null
-    /** What the worker is at. */
-    private var current: Want? = null
     private var worker: Thread? = null
-    private var guard: Thread? = null
-    private val session = LiveSession(io) { s -> synchronized(lock) { if (want != null && want === current) say(s) } }
 
     val idle: Boolean get() = synchronized(lock) { worker == null }
 
-    fun show(view: LiveCamera.View?, token: GatedWrites.Token) = synchronized(lock) {
+    fun show(view: LiveCamera.View, token: GatedWrites.Token) = synchronized(lock) {
         want = Want(view, token)
-        say(LiveCamera.State(view, if (view == null) LiveCamera.Phase.TESTING else LiveCamera.Phase.STARTING))
+        say(LiveCamera.State(view, LiveCamera.Phase.OPENING))
         if (worker == null) worker = Thread(::work, "live-camera").apply { isDaemon = true; start() }
-        if (guard == null) guard = Thread(::watch, "live-camera-guard").apply { isDaemon = true; start() }
         lock.notifyAll()
     }
 
-    fun close() = synchronized(lock) { want = null; say(LiveCamera.State()); lock.notifyAll() }
-
-    private fun wanted(w: Want) = synchronized(lock) { want === w }
-
-    /** [w] is over: said first, then showing [n] is given back. */
-    private fun finish(w: Want, n: Int, end: LiveCamera.State) {
-        synchronized(lock) { if (want !== w) return; want = null; say(end); lock.notifyAll() }
-        session.giveBack(n, end.note ?: "done")
-    }
-
-    private fun watch() {
-        while (true) {
-            runCatching {
-                val n = session.showing
-                val (w, at) = synchronized(lock) {
-                    // a view was tapped during the camera test: its wait for the bridge ends (the worker is still at the test)
-                    if (want != null && want !== current && current != null && current?.view == null) io.abortWait()
-                    want to current
-                }
-                if (w == null) { if (!session.isOver) session.giveBack(n, "the page was left") }
-                // the worker isn't at what is wanted yet: what it is at only ends for reverse
-                else session.look()?.let { end -> if (w === at || end.reverse) finish(w, n, end) }
-            }
-            synchronized(lock) {
-                if (worker == null) { guard = null; return }
-                if (want != null || session.isOver) runCatching { lock.wait(LiveSession.LOOK_MS) }
-            }
-        }
-    }
+    /** (says nothing when nothing was wanted: the turn signal may have the page) */
+    fun close() = synchronized(lock) { if (want != null) { want = null; say(LiveCamera.State()) }; lock.notifyAll() }
 
     private fun work() {
+        val session = LiveSession(io)
+        var at: Want? = null
         while (true) {
             val w = synchronized(lock) { want }
             if (w == null) {
-                session.giveBack(session.showing, "the page was left")
-                if (synchronized(lock) { current = null; (want == null).also { if (it) { worker = null; lock.notifyAll() } } }) return
+                runCatching { io.closeSide("the page was left") }
+                if (synchronized(lock) { (want == null).also { if (it) worker = null } }) return
                 continue
             }
+            val tell = { s: LiveCamera.State -> synchronized(lock) { if (want === w) say(s) } }
             val end = try {
-                if (w === current) session.tick { wanted(w) }
-                else {
-                    synchronized(lock) { current = w }
-                    if (w.view == null) session.test(w.token) { wanted(w) } else session.begin(w.view, w.token) { wanted(w) }
-                }
+                if (w === at) session.look(tell) else { at = w; session.begin(w.view, w.token, tell) { synchronized(lock) { want === w } } }
             } catch (e: Throwable) {
                 runCatching { io.log("camera: ${e.javaClass.simpleName}: ${e.message}") }
                 LiveCamera.State(w.view, note = "The camera stopped (${e.javaClass.simpleName}).")
             }
-            if (end != null) finish(w, session.showing, end)
-            else synchronized(lock) { if (want === w) lock.wait(LiveSession.TICK_MS) }
+            if (end != null && !end.goes) over(w, end)
+            // reverse, or a warning: the page hears of it first; the view is closed right behind it (above)
+            else synchronized(lock) { if (want === w) { if (end != null) { want = null; say(end) } else lock.wait(LiveSession.LOOK_MS) } }
+        }
+    }
+
+    /** It ended. How is said only once the car's picture is gone: until then the words would stand under it, and not be true. */
+    private fun over(w: Want, end: LiveCamera.State) {
+        if (io.left() != null) {
+            synchronized(lock) { if (want === w) say(LiveCamera.State(phase = LiveCamera.Phase.CLOSING)) }
+            runCatching { io.closeSide(end.note ?: "it ended") }
+        }
+        var looks = 0
+        synchronized(lock) {
+            while (want === w) {
+                val left = io.left()
+                if (left == null) { want = null; say(end); return }
+                if (++looks > LiveSession.QUIET_LOOKS && left.words != null) say(LiveCamera.State(phase = LiveCamera.Phase.CLOSING, note = left.words))
+                lock.wait(LiveSession.LOOK_MS)
+            }
         }
     }
 }
 
 /**
- * One showing of the Cameras page, with the car behind [Io] so its order and its rules are testable. The worker calls
- * [begin], then [tick] every [TICK_MS] (or [test]); the guard calls [look] every [LOOK_MS]. Each returns null while it
- * goes on, or the state it ended in; whoever gets one calls [giveBack] with the number of the [showing] it was about.
+ * One view on the Cameras page, with the car behind [Io] so its order and its rules are testable: [begin] once, then
+ * [look] every [LOOK_MS]. Each returns null while it goes on, or the state it ended in.
  */
-internal class LiveSession(private val io: Io, private val say: (LiveCamera.State) -> Unit) {
+internal class LiveSession(private val io: Io) {
     interface Io {
         fun now(): Long
         fun bridgeUp(): Boolean
         fun bridgeInstalled(): Boolean
         /** Starts the bridge and waits for it (up to 25 s). */
         fun startBridge(): Boolean
-        fun bridgeVersion(): String?
-        /** Why this bridge can't show the cameras, or null. Nothing is asked of the car before this is clear. */
-        fun cameraProblem(): String?
         /** Why this tap doesn't count (any more), or null. */
         fun tapReason(token: GatedWrites.Token): String?
-        fun readings(): GatedWrites.Readings
-        /** What the car's camera system says it shows, or null. */
-        fun viewStatus(): Int?
+        /** The gear, the speed, and which view the car sends ([GatedWrites.readCamera]). */
+        fun look(): Pair<GatedWrites.Readings, Int?>
+        fun upright(): Boolean
+        fun inCall(): Boolean
+        /** The side Driftwood has open, the page's from now on. */
+        fun showing(): SideCamera.Side?
         /** Null: asked for. */
         fun openSide(side: SideCamera.Side, token: GatedWrites.Token): String?
-        fun sideShowing(): SideCamera.Side?
         fun closeSide(why: String)
-        /** Null: started. May wait for seconds; [releaseCamera] from the other thread ends the wait. Not sent once [still] is false. */
-        fun startCamera(type: CameraBridge.Type, still: () -> Boolean): String?
-        fun probe(still: () -> Boolean): String?
-        /** Gives the camera back, also when no start was ever answered; nothing when none was asked. */
-        fun releaseCamera()
-        /** Ends a wait of [startCamera] or [probe] for its answer. */
-        fun abortWait()
-        /** The bridge's pictures, drawn while [mayDraw] says so. */
-        fun frames(mayDraw: () -> Boolean): Frames
-        fun clear()
+        /** What the car may still show of the page's view; [SideCamera.Left.OWED] as long as it is open. */
+        fun left(): SideCamera.Left?
+        /** The car may still be sending a view that is over: one more 0 for it. */
+        fun again() {}
+        /** Why the view that was asked for had to end at speed, or null; and why "Side cameras while driving" went off by itself. */
+        fun ended(): DriveGuard.End? = null
+        fun shut(): String? = null
         fun log(line: String)
         fun sleep(ms: Long) = Thread.sleep(ms)
     }
 
-    interface Frames : AutoCloseable {
-        /** When the newest picture was drawn ([Io.now]'s clock; 0: none yet). */
-        val lastAt: Long
-        val connected: Boolean
-        val width: Int
-        val height: Int
-        /** How old the newest picture was when it was drawn, or null when its time can't be right. */
-        val behindMs: Long?
-        fun summary(): String
-        /** Waits for a picture that is being drawn. */
-        fun settle()
-        /** Nothing is drawn after this has returned. */
-        override fun close()
-    }
-
-    private enum class Guard { NOTHING, LIVE, TEST }
-
-    /** Held while everything is given back: a new [begin] waits for it, so an old giving-back never hits a new view. */
-    private val giving = Any()
-    private val lock = Any()
-    @Volatile private var over = true
-    val isOver: Boolean get() = over
-    /** Counts the showings: an end that was found for an earlier one never touches a later one. */
-    @Volatile var showing = 0
-        private set
-    @Volatile private var guard = Guard.NOTHING
-    @Volatile private var view: LiveCamera.View? = null
-    /** The side the car was asked for and is expected to keep. */
-    @Volatile private var side: SideCamera.Side? = null
-    @Volatile private var carView: Int? = null
-    @Volatile private var beganAt = 0L
-    /** No picture is drawn while the view is being changed. */
-    @Volatile private var hidden = true
-    /** The pictures went on through a change of view: they may still be the old side's until the car has said otherwise once. */
-    @Volatile private var unsure = false
+    private var view = LiveCamera.View.LEFT
+    private var askedAt = 0L
+    /** When the car last said that it sends the side asked for (0: not yet). */
+    private var sentAt = 0L
     private var badLooks = 0
-    @Volatile private var type: CameraBridge.Type? = null
-    /** The running picture service was started after a view was asked for. */
-    private var startedWithView = false
-    private var frames: Frames? = null
-    @Volatile private var cleared = true
-    private var goneSince = 0L
-    private var restarts = 0
+    private var looks = 0
+    private var call = false
+    private var said: String? = null
 
-    // ---- the worker ----
-
-    fun begin(view: LiveCamera.View, token: GatedWrites.Token, wanted: () -> Boolean): LiveCamera.State? {
-        ready(view)
-        show(LiveCamera.Phase.STARTING, null)
-        openable(token)?.let { return it }
-        GatedWrites.liveReason(io.readings(), opening = true)?.let { return refused(it, OPENING) }
-        guard = Guard.LIVE
-        // the view first: the camera system may make no picture until one is asked for
-        if (stop(wanted)) return null
-        if (view.side != null) {
-            io.openSide(view.side, token)?.let { return refused(it, OPENING) }
-            side = view.side
-        } else io.closeSide("the ${view.label.lowercase()} view was chosen")
-        // another picture service, or one that was started before any view was asked for and never made a picture
-        val f = synchronized(lock) { frames }
-        val again = f == null || (view.side != null && !startedWithView && f.lastAt == 0L)
-        if (type != view.type || again) {
-            dropFrames()
-            type = null; io.releaseCamera()                     // nothing when nothing is held
-            if (stop(wanted)) return null
-            type = view.type; startedWithView = view.side != null
-            io.startCamera(view.type) { !stop(wanted) }?.let { return if (stop(wanted)) null else ended(it) }
-            synchronized(lock) { if (over) return null; frames = io.frames(::mayDraw) }
-            unsure = false
-        } else unsure = view.side != null
-        beganAt = io.now(); goneSince = 0; restarts = 0
-        hidden = false
-        show(LiveCamera.Phase.WAITING, null)
-        return null
-    }
-
-    /**
-     * The check to run in the car, in Park: asks for the left view first (without a view the camera system may make no
-     * picture, which would look like a camera that is taken), then has the bridge take one picture of each kind.
-     */
-    fun test(token: GatedWrites.Token, wanted: () -> Boolean): LiveCamera.State? {
-        ready(null)
-        dropFrames(); type = null; io.releaseCamera(); io.closeSide("the camera test")
-        openable(token)?.let { return it }
-        GatedWrites.parkReason(io.readings())?.let { return refused(it, TESTING) }
-        guard = Guard.TEST
-        val lines = ArrayList<String>()
-        lines += "Bridge: ${io.bridgeVersion() ?: "no version"}"
-        lines += "Before: the car shows view ${io.viewStatus() ?: "?"}"
-        if (stop(wanted)) return null
-        val asked = io.openSide(SideCamera.Side.LEFT, token)
-        lines += "Left view: ${asked ?: "asked for"}"
-        if (asked == null) side = SideCamera.Side.LEFT
-        for (i in 0 until 8) { if (stop(wanted)) return null; io.sleep(200) }
-        lines += "After: the car shows view ${io.viewStatus() ?: "?"}"
-        if (stop(wanted)) return null
-        lines += "Picture: ${io.probe { !stop(wanted) } ?: "the bridge didn't answer"}"
-        if (stop(wanted)) return null
-        io.log("camera test: " + lines.joinToString("; ").replace('\n', ' '))
-        return LiveCamera.State(report = lines.joinToString("\n"))
-    }
-
-    /** Never asks the bridge anything but, now and then, to start again; so a picture that stops is seen at once. */
-    fun tick(wanted: () -> Boolean): LiveCamera.State? {
-        val f = synchronized(lock) { frames } ?: return null
-        val now = io.now()
-        if (f.lastAt > beganAt && now - f.lastAt <= STALE_MS) {
-            goneSince = 0; cleared = false
-            val doubt = if (otherSide()) otherSideNote() else if (unsure) UNSURE else null
-            show(LiveCamera.Phase.LIVE, doubt ?: slowNote(f), f, doubt != null)
-            return null
-        }
-        if (!cleared) { io.clear(); cleared = true }            // it stopped moving: off the screen, not left standing
-        show(LiveCamera.Phase.WAITING, if (now - maxOf(beganAt, f.lastAt) > PATIENCE_MS) NO_PICTURE else null, f)
-        // the bridge's picture connection went away: ask it to start again, a few times
-        if (f.connected) goneSince = 0
-        else if (goneSince == 0L) goneSince = now
-        else if (now - goneSince > GONE_MS && restarts < MAX_RESTARTS && !stop(wanted)) {
-            restarts++; goneSince = 0
-            type?.let { t -> io.startCamera(t) { !stop(wanted) } }?.let { return if (stop(wanted)) null else ended(it) }
-        }
-        return null
-    }
-
-    // ---- the guard ----
-
-    /** One look at the gear and the speed. Reverse ends it at once; anything else only when it is still so at the next look. */
-    fun look(): LiveCamera.State? {
-        val g = guard
-        if (g == Guard.NOTHING || over) { badLooks = 0; return null }
-        val r = io.readings()
-        val reverse = GatedWrites.knownGear(r) == org.oceanlive.nova.link.Gear.R
-        val why = if (reverse) GatedWrites.LIVE_REVERSE else if (g == Guard.TEST) GatedWrites.parkReason(r) else GatedWrites.liveReason(r, opening = false)
-        badLooks = if (why == null) 0 else badLooks + 1
-        if (over || guard != g) return null                     // it ended, or became something else, while the car was read
-        if (why != null && (reverse || badLooks >= SideCamera.CLOSE_LOOKS)) { badLooks = 0; return refused(why, if (g == Guard.TEST) TESTING else CLOSING) }
-        val s = side ?: return null
-        // closed by its own watch, which reads the speed at other moments: say so when a tap wouldn't open it now either
-        if (io.sideShowing() != s && side == s) return GatedWrites.liveReason(r, opening = true)?.let { refused(it, CLOSING) } ?: ended(VIEW_CLOSED)
-        // (one that can't be read says nothing new)
-        io.viewStatus()?.let { v -> if (side == s) { carView = v; if (v == s.value) unsure = false } }
-        return null
-    }
-
-    // ---- both ----
-
-    /** Gives everything back: the page's picture first, then the camera, then the view. */
-    fun giveBack(n: Int, why: String): Unit = synchronized(giving) {
-        if (n != showing) return
-        val f = synchronized(lock) {
-            over = true; guard = Guard.NOTHING; hidden = true; side = null
-            frames.also { frames = null }
-        }
-        f?.let { runCatching { it.close() } }
-        runCatching { io.clear() }; cleared = true
-        type = null
-        runCatching { io.releaseCamera() }                      // always: a start may have gone out and never been answered
-        runCatching { io.closeSide(why) }
-        f?.let { runCatching { io.log("camera: ${view?.label?.lowercase()}: ${it.summary()}; $why") } }
-    }
-
-    private fun ready(v: LiveCamera.View?) = synchronized(giving) {
-        val f = synchronized(lock) {
-            showing++; over = false; hidden = true; side = null; carView = null; unsure = false; view = v
-            if (guard == Guard.TEST) guard = Guard.NOTHING
-            frames
-        }
-        // the last view's picture never stands under this one's name, not even one that is just being drawn
-        f?.settle()
-        io.clear(); cleared = true
-    }
-
-    private fun stop(wanted: () -> Boolean) = over || !wanted()
-
-    private fun dropFrames() { synchronized(lock) { frames.also { frames = null } }?.let { runCatching { it.close() } } }
-
-    private fun openable(token: GatedWrites.Token): LiveCamera.State? {
-        val started = !io.bridgeUp()
-        if (started) {
+    fun begin(view: LiveCamera.View, token: GatedWrites.Token, say: (LiveCamera.State) -> Unit, wanted: () -> Boolean): LiveCamera.State? {
+        this.view = view; sentAt = 0; badLooks = 0; looks = 0; said = null
+        val had = io.showing()
+        if (!io.upright()) return ended(TURNED)
+        if (!io.bridgeUp()) {
             if (!io.bridgeInstalled()) return ended(NO_BRIDGE)
-            show(if (view == null) LiveCamera.Phase.TESTING else LiveCamera.Phase.STARTING, "Starting the car data bridge…")
+            say(LiveCamera.State(view, LiveCamera.Phase.OPENING, "Starting the car data bridge…"))
             if (!io.startBridge()) return ended(BRIDGE_DOWN)
+            // that can take longer than a tap counts
+            if (io.tapReason(token) != null) return ended("The bridge is ready now. Tap a camera.")
+            if (!wanted()) return null
         }
-        io.cameraProblem()?.let { return ended(it) }
-        // starting the bridge can take longer than a tap counts
-        return io.tapReason(token)?.let { ended(if (started) "The bridge is ready now. Tap a camera." else "Tap a camera") }
+        val (r, sent) = io.look()
+        GatedWrites.liveReason(r, opening = true)?.let { if (!GatedWrites.inReverse(r)) io.again(); return refused(it, OPENING, r.fast) }
+        // up already: the turn signal opened it, or the same camera was tapped again. While driving also on its way: no second request
+        if (had == view.side && (sent == view.side.value || GatedWrites.atSpeed(r))) { askedAt = io.now(); return look(say, r to sent) }
+        if (!wanted()) return null
+        // the same view again: the car would see no change in what is asked for without a 0 in between
+        if (had == view.side) { io.closeSide("asked for again"); io.sleep(AGAIN_MS); if (!wanted()) return null }
+        io.openSide(view.side, token)?.let { if (!it.endsWith(GatedWrites.LIVE_REVERSE)) io.again(); return refused(it, OPENING, r.fast) }
+        askedAt = io.now()
+        say(LiveCamera.State(view, LiveCamera.Phase.ASKED))
+        return null
     }
 
-    /** Whether a picture that arrives now may be drawn: never the old side's under the new side's name while the car changes over. */
-    private fun mayDraw(): Boolean = !over && !hidden &&
-        (io.now() - beganAt > SWITCH_MS || !(otherSide() || unsure))
-
-    /** The car says it is showing the opposite side of the one asked for. */
-    private fun otherSide(): Boolean = side.let { s -> s != null && SideCamera.Side.entries.any { it != s && it.value == carView } }
-    private fun otherSideNote() = "Careful: the car says this is the ${if (side == SideCamera.Side.LEFT) "right" else "left"} side"
-    private fun slowNote(f: Frames): String? = (f.behindMs ?: 0).takeIf { it > SLOW_MS }?.let { "The picture is ${it / 1000}.${it % 1000 / 100} seconds behind" }
-
-    private fun show(p: LiveCamera.Phase, note: String?, f: Frames? = null, doubt: Boolean = false) {
-        if (!over) say(LiveCamera.State(view, p, note, f?.width ?: 0, f?.height ?: 0, doubt))
+    /** One look. Reverse ends it at once; anything else only when it is still so at the next look. */
+    fun look(say: (LiveCamera.State) -> Unit, seen: Pair<GatedWrites.Readings, Int?> = io.look()): LiveCamera.State? {
+        val (r, sent) = seen
+        if (GatedWrites.inReverse(r)) return refused(GatedWrites.LIVE_REVERSE, CLOSING, r.fast)
+        if (!io.upright()) return ended(TURNED)
+        io.ended()?.let { e -> return if (e.page == null) LiveCamera.State(view, warned = true) else ended(e.page).copy(passing = true) }
+        val why = GatedWrites.liveReason(r, opening = false)
+        badLooks = if (why == null) 0 else badLooks + 1
+        if (why != null && badLooks >= SideCamera.CLOSE_LOOKS) return refused(why, CLOSING, r.fast).copy(passing = true)
+        // closed by its own watch, which reads the speed at other moments: say so when a tap wouldn't open it now either
+        if (io.showing() != view.side) return GatedWrites.liveReason(r, opening = true)?.let { refused(it, CLOSING, r.fast).copy(passing = true) } ?: ended(VIEW_CLOSED)
+        val now = io.now()
+        if (sent == view.side.value) sentAt = now
+        if (looks++ % CALL_LOOKS == 0) call = io.inCall()
+        val other = SideCamera.Side.entries.firstOrNull { it != view.side && it.value == sent }
+        val s = when {
+            sent == view.side.value -> LiveCamera.State(view, LiveCamera.Phase.SHOWN, if (call) IN_CALL else null)
+            other != null && now - askedAt > SWITCH_MS -> LiveCamera.State(view, LiveCamera.Phase.SHOWN, "Careful: the car says this is the ${LiveCamera.View.of(other).label.lowercase()} side", doubt = true)
+            now - maxOf(askedAt, sentAt) < PATIENCE_MS -> LiveCamera.State(view, LiveCamera.Phase.ASKED)
+            else -> LiveCamera.State(view, LiveCamera.Phase.MISSING)
+        }
+        if (s.phase != LiveCamera.Phase.ASKED) once("camera: ${view.label.lowercase()}: ${if (s.phase == LiveCamera.Phase.MISSING) "not sent" else "sent"}, the car reports view ${sent ?: "?"}, ${now - askedAt} ms after asking", s)
+        say(s)
+        return null
     }
+
+    /** One line in the Drive log for each thing the car did with a request. */
+    private fun once(line: String, s: LiveCamera.State) { val key = "${s.phase} ${s.doubt}"; if (key != said) { said = key; io.log(line) } }
 
     private fun ended(note: String) = LiveCamera.State(view, note = note)
 
-    /** A refusal in words ("refused: only …" from the gated writer, or a rule's own reason). */
-    private fun refused(why: String, doing: String): LiveCamera.State {
+    /** A refusal in words ("refused: only …" from the gated writer, or a rule's own reason). [fast]: "Side cameras while driving" counts now. */
+    private fun refused(why: String, doing: String, fast: Boolean): LiveCamera.State {
         val w = why.removePrefix("refused: ")
         return when {
             w == GatedWrites.LIVE_REVERSE -> LiveCamera.State(view, note = IN_REVERSE, reverse = true)
-            w == GatedWrites.LIVE_TOO_FAST -> ended(TOO_FAST)
+            w == GatedWrites.LIVE_TOO_FAST -> ended(if (fast) NOT_FORWARD else io.shut() ?: TOO_FAST)
             w == VhalBridge.NOT_AVAILABLE -> ended(BRIDGE_DOWN)
             else -> ended("$doing: $w.")
         }
     }
 
     companion object {
-        const val TICK_MS = 200L
         const val LOOK_MS = 300L
-        /** No new picture for this long: it is taken off the screen. */
-        const val STALE_MS = 1_000L
-        /** No picture for this long: the page says what may be wrong. */
-        const val PATIENCE_MS = 6_000L
-        /** How long the car gets to change views before its pictures are shown anyway, with a warning. */
+        /** The view isn't reported for this long: the page says so. */
+        const val PATIENCE_MS = 4_000L
+        /** How long the car gets to change from one side to the other before the page warns. */
         const val SWITCH_MS = 2_000L
-        const val SLOW_MS = 500L
-        const val GONE_MS = 3_000L
-        const val MAX_RESTARTS = 3
+        /** Between closing a view and asking for the same one again. */
+        const val AGAIN_MS = 700L
+        /** So many looks after the end nothing is said yet about a picture that is still up: closing takes a moment. */
+        const val QUIET_LOOKS = 4
+        /** A call is looked for at every so many looks. */
+        private const val CALL_LOOKS = 4
         private const val OPENING = "The camera didn't open"
         private const val CLOSING = "The camera closed"
-        private const val TESTING = "The camera test is for Park"
-        const val NO_BRIDGE = "The cameras need the car data bridge. Install it in Settings first."
+        const val NO_BRIDGE = "The cameras need the car data bridge.\nInstall it in Settings first."
         const val BRIDGE_DOWN = "The car data bridge didn't answer. Try again in a moment."
-        const val BRIDGE_OLD = "The new car data bridge is installed, but the old one is still running. It changes over when the car's screen restarts."
-        const val TOO_FAST = "The cameras work at parking speed: they open below 14 km/h (9 mph) and close above 16 km/h (10 mph)."
+        const val TOO_FAST = "The cameras are for parking speed.\nThey open below 14 km/h (9 mph)."
+        /** With "Side cameras while driving" the speed is no reason, so it can only be the gear. */
+        const val NOT_FORWARD = "While you drive, the cameras need a forward gear."
         const val IN_REVERSE = "In reverse the car shows its own rear camera."
-        const val NO_PICTURE = "No picture from the car yet. Try another view."
-        const val UNSURE = "Careful: the car hasn't said which side this is"
+        const val TURNED = "The cameras need the upright screen. Turn it upright, then tap a camera."
         const val VIEW_CLOSED = "The car's view was closed. Tap a camera to open it again."
+        const val IN_CALL = "You can't hear the call while a camera is open"
     }
 }

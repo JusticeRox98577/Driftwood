@@ -71,6 +71,9 @@ object FiPilotShortcut {
     @Volatile var running = false
         private set
 
+    /** Whether the page is still to be opened at this car start, as far as the settings say. */
+    internal fun due(c: Context): Boolean = enabled(c) && BootId.now != c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_BOOT, null)
+
     /** Pure: at car start, whether to open the page now, wait for the gear, or not at all (already done, not in Park). */
     fun startCheck(enabled: Boolean, gearKnown: Boolean, parked: Boolean, bootId: String, lastBootId: String?, waitedMs: Long): Start = when {
         !enabled || bootId == lastBootId -> Start.SKIP
@@ -92,8 +95,9 @@ object FiPilotShortcut {
         return when (startCheck(enabled(svc), v != null && v.gear != Gear.UNKNOWN, parked(), BootId.now, prefs.getString(KEY_BOOT, null),
             SystemClock.elapsedRealtime() - since)) {
             Start.WAIT -> { main.postDelayed({ atStart(svc, alive, since, open) }, 1_000); false }
-            Start.SKIP -> false
-            Start.RUN -> run(svc, open).also { if (it) prefs.edit().putString(KEY_BOOT, BootId.now).apply() }
+            // the last of the start's runs: once it is left out or has begun, nothing more is to come (icc/StartRuns.kt)
+            Start.SKIP -> { StartRuns.over(); false }
+            Start.RUN -> run(svc, open).also { if (it) prefs.edit().putString(KEY_BOOT, BootId.now).apply(); StartRuns.over() }
         }
     }
 

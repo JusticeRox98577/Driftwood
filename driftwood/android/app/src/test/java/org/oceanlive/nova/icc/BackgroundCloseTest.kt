@@ -52,6 +52,28 @@ class BackgroundCloseTest {
         assertEquals("Closed Waze (in background 2 min)", BackgroundClose.closedLine("Waze", 120_000))
     }
 
+    // ---- "Close" on an app's icon ----
+
+    /** The driver asks for this very app: the timer's switch doesn't matter, nor that it plays; what must stay, stays, and says why. */
+    @Test fun closeAsksWhatStays() {
+        val off = BackgroundClose.Config()
+        assertNull(BackgroundClose.staysOpen("com.spotify.music", off, facts()))
+        assertNull("it plays", BackgroundClose.staysOpen("com.spotify.music", on, facts(playing = setOf("com.spotify.music"), musicActive = true)))
+        assertNull("it shows the way", BackgroundClose.staysOpen("com.waze", on, facts(ongoing = setOf("com.waze"), importance = 125)))
+        for (p in listOf(nova, BackgroundClose.OTA_UPDATER, "com.android.settings", "com.harman.carlauncher", "com.google.android.inputmethod.latin"))
+            assertEquals(p, BackgroundClose.NEEDED, BackgroundClose.staysOpen(p, off, facts()))
+        assertEquals(BackgroundClose.NEEDED, BackgroundClose.staysOpen("com.maker.app", off, facts(app = BackgroundClose.AppInfo(true, false, null))))
+        assertEquals("It is on your list of apps that stay open", BackgroundClose.staysOpen("com.waze", off.copy(exceptions = setOf("com.waze")), facts()))
+        assertEquals("It starts with the car and stays open", BackgroundClose.staysOpen("com.waze", off, facts(startWithCar = setOf("com.waze"))))
+        assertEquals("It is on the screen right now", BackgroundClose.staysOpen("com.waze", off, facts(front = "com.waze")))
+        assertEquals("It is on the screen right now", BackgroundClose.staysOpen("com.waze", off, facts(importance = BackgroundClose.IMPORTANCE_VISIBLE)))
+        assertEquals("It isn't installed any more", BackgroundClose.staysOpen("com.waze", off, facts(app = null)))
+        // a call keeps the app that has it, not every other one
+        assertEquals("Not during a call", BackgroundClose.staysOpen("com.whatsapp", off, facts(inCall = true, ongoing = setOf("com.whatsapp"))))
+        assertNull(BackgroundClose.staysOpen("com.spotify.music", off, facts(inCall = true)))
+        assertEquals("Waze is closed", BackgroundClose.closedWords("Waze", true)); assertTrue(BackgroundClose.closedWords("Waze", false).startsWith("Waze is still running")); assertEquals("Waze was told to close", BackgroundClose.closedWords("Waze", null))
+    }
+
     // ---- never closed ----
 
     @Test fun otaUpdaterNeverClosed() {

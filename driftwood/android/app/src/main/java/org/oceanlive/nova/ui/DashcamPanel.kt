@@ -4,16 +4,10 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -22,11 +16,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,6 +27,8 @@ import org.oceanlive.nova.dashcam.DashcamRecorder
 import org.oceanlive.nova.dashcam.DashcamService
 import org.oceanlive.nova.dashcam.DashcamSettings
 import org.oceanlive.nova.dashcam.DashcamStore
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.OutlinedButton
 
 /**
  * With Developer options off the dashcam is off and its settings are gone, but the loop it recorded to the car's own
@@ -48,7 +42,7 @@ fun DashcamLeftover() {
     var loopMb by remember { mutableStateOf(0L) }
     androidx.compose.runtime.LaunchedEffect(Unit) { loopMb = withContext(Dispatchers.IO) { store.internalLoopBytes() / 1_000_000 } }
     if (loopMb > 0) Group("Dashcam (test)") {
-        Text("The dashcam is off, but the clips of its loop are still in the car's own storage.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        SettingStatus("The dashcam is off, but the clips of its loop are still in the car's own storage.")
         OutlinedButton(onClick = {
             scope.launch { loopMb = withContext(Dispatchers.IO) { store.clearInternalLoop(); store.internalLoopBytes() / 1_000_000 } }
         }, modifier = Modifier.padding(top = 8.dp)) { Text("Delete the loop ($loopMb MB)") }
@@ -93,33 +87,26 @@ fun DashcamPanel() {
     }
     androidx.compose.runtime.LaunchedEffect(Unit) { refreshCams() }
 
-    Text("Records the car's camera in a loop, to the car's own storage or a USB stick: short clips, oldest deleted first. No sound, nothing on " +
+    SettingNote("Records the car's camera in a loop, to the car's own storage or a USB stick: short clips, oldest deleted first. No sound, nothing on " +
         "screen. Only in Drive. Check your local rules on dashcams before you turn it on.",
-        color = NovaColors.Muted, fontSize = NovaType.Secondary)
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        RowTitle("Record", fontSize = 20.sp, modifier = Modifier.weight(1f))
-        NovaSwitch(checked = on, onCheckedChange = { v ->
-            on = v; DashcamSettings.setEnabled(context, v)
-            if (v) { if (!hasCamera()) askCamera.launch(Manifest.permission.CAMERA) else DashcamService.startIfEnabled(context) }
-            else DashcamService.send(context, DashcamService.ACTION_STOP)
-        })
-    }
-    Text(status, color = if (status.startsWith("Recording")) NovaColors.Good else NovaColors.Muted, fontSize = NovaType.Secondary)
-    if (note.isNotEmpty()) Text(note, color = NovaColors.Warn, fontSize = NovaType.Body)
-    if (saved.isNotEmpty()) Text("$saved (in \"${DashcamStore.BASE}/${DashcamStore.SAVED}\")", color = NovaColors.Good, fontSize = NovaType.Body)
+        line = "Records the car's camera while you drive. Check your local rules first.")
+    SettingSwitch("Record", null, on, { v ->
+        on = v; DashcamSettings.setEnabled(context, v)
+        if (v) { if (!hasCamera()) askCamera.launch(Manifest.permission.CAMERA) else DashcamService.startIfEnabled(context) }
+        else DashcamService.send(context, DashcamService.ACTION_STOP)
+    }, Modifier.padding(top = 8.dp))
+    SettingStatus(status, color = if (status.startsWith("Recording")) NovaColors.Good else NovaColors.Muted)
+    if (note.isNotEmpty()) SettingStatus(note, color = NovaColors.Warn, size = NovaType.Body)
+    if (saved.isNotEmpty()) SettingStatus("$saved (in \"${DashcamStore.BASE}/${DashcamStore.SAVED}\")", color = NovaColors.Good, size = NovaType.Body)
 
-    RowTitle("Record to", fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(DashcamSettings.Storage.INTERNAL to "Car's storage", DashcamSettings.Storage.USB to "USB stick").forEach { (s, label) ->
-            FilterChip(selected = storage == s, onClick = {
-                storage = s; DashcamSettings.setStorage(context, s); loopGb = DashcamSettings.loopGb(context); restart()
-            }, label = { Text(label) })
-        }
+    val places = listOf(DashcamSettings.Storage.INTERNAL to "Car's storage", DashcamSettings.Storage.USB to "USB stick")
+    SettingPick("Record to", places.map { it.second }, places.indexOfFirst { it.first == storage }, Modifier.padding(top = 10.dp)) {
+        storage = places[it].first; DashcamSettings.setStorage(context, storage); loopGb = DashcamSettings.loopGb(context); restart()
     }
     if (storage == DashcamSettings.Storage.INTERNAL) {
-        Text("Clips go to Driftwood's folder on the car (Android/data/org.oceanlive.nova/files/${DashcamStore.BASE}). The loop " +
+        SettingNote("Clips go to Driftwood's folder on the car (Android/data/org.oceanlive.nova/files/${DashcamStore.BASE}). The loop " +
             "stays small and recording pauses if the car has under ${DashcamSettings.INTERNAL_RESERVE_BYTES / (1024L * 1024 * 1024)} GB " +
-            "free. Uninstalling Driftwood deletes them.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            "free. Uninstalling Driftwood deletes them.", line = "Uninstalling Driftwood deletes the clips")
         var savedMb by remember { mutableStateOf(-1L) }
         var loopMb by remember { mutableStateOf(-1L) }
         var confirmDelete by remember { mutableStateOf(false) }
@@ -145,8 +132,7 @@ fun DashcamPanel() {
             }) { Text("Delete the loop ($loopMb MB)") }
         }
     } else {
-        Text(if (tree == null) "No USB stick chosen" else "USB stick: ${tree?.lastPathSegment ?: ""}",
-            fontSize = NovaType.Body, modifier = Modifier.padding(top = 6.dp))
+        SettingStatus(if (tree == null) "No USB stick chosen" else "USB stick: ${tree?.lastPathSegment ?: ""}", Modifier.padding(top = 6.dp), NovaColors.Ink, NovaType.Body)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { runCatching { pick.launch(null) }.onFailure { note = "This head unit has no folder picker" } }) {
                 Text(if (tree == null) "Choose the USB stick" else "Change")
@@ -156,38 +142,22 @@ fun DashcamPanel() {
                 note = ""
             }) { Text("Save last minute") }
         }
-        Text("Clips go to \"${DashcamStore.BASE}/${DashcamStore.LOOP}\". Use a high-endurance stick, formatted exFAT. The loop on the car's " +
-            "storage is deleted once recording to the stick has started.",
-            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        SettingNote("Clips go to \"${DashcamStore.BASE}/${DashcamStore.LOOP}\". Use a high-endurance stick, formatted exFAT. The loop on the car's " +
+            "storage is deleted once recording to the stick has started.", line = "A high-endurance stick, formatted exFAT")
     }
 
-    RowTitle("Clip length", fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        DashcamPlan.CLIP_MINUTES.forEach { m ->
-            FilterChip(selected = clip == m, onClick = { clip = m; DashcamSettings.setClipMinutes(context, m); restart() },
-                label = { Text("$m min") })
-        }
-    }
-    RowTitle("Space for the loop", fontSize = NovaType.Body, modifier = Modifier.padding(top = 6.dp))
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        DashcamSettings.loopGbChoices(context).forEach { gb ->
-            FilterChip(selected = loopGb == gb, onClick = { loopGb = gb; DashcamSettings.setLoopGb(context, gb) },
-                label = { Text("$gb GB") })
-        }
-    }
+    val minutes = DashcamPlan.CLIP_MINUTES
+    SettingPick("Clip length", minutes.map { "$it min" }, minutes.indexOf(clip), Modifier.padding(top = 10.dp), lay = ChoiceRow.SCROLL) { clip = minutes[it]; DashcamSettings.setClipMinutes(context, clip); restart() }
+    val sizes = DashcamSettings.loopGbChoices(context)
+    SettingPick("Space for the loop", sizes.map { "$it GB" }, sizes.indexOf(loopGb), Modifier.padding(top = 6.dp), lay = ChoiceRow.SCROLL) { loopGb = sizes[it]; DashcamSettings.setLoopGb(context, loopGb) }
     Column(Modifier.padding(top = 6.dp)) {
-        RowTitle("Camera", fontSize = NovaType.Body)
-        if (cams.isEmpty()) Text(if (hasCamera()) "No camera found on this head unit" else "Turn on Record to look for cameras",
-            color = NovaColors.Muted, fontSize = NovaType.Secondary)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val auto = DashcamPlan.pickCamera(cams, null)?.id
-            cams.forEach { c ->
-                val facing = when (c.facing) { DashcamPlan.FACING_FRONT -> "front"; DashcamPlan.FACING_BACK -> "back"; DashcamPlan.FACING_EXTERNAL -> "external"; else -> "?" }
-                val best = DashcamPlan.pickSize(c.sizes)?.let { "${it.first}x${it.second}" } ?: "no video sizes"
-                FilterChip(selected = (camera ?: auto) == c.id,
-                    onClick = { camera = c.id; DashcamSettings.setCamera(context, c.id); restart() },
-                    label = { Text("${c.id} · $facing · $best") })
-            }
-        }
+        SettingTitle("Camera")
+        if (cams.isEmpty()) SettingStatus(if (hasCamera()) "No camera found on this head unit" else "Turn on Record to look for cameras")
+        val auto = DashcamPlan.pickCamera(cams, null)?.id
+        if (cams.isNotEmpty()) SettingChoices(cams.map { c ->
+            val facing = when (c.facing) { DashcamPlan.FACING_FRONT -> "front"; DashcamPlan.FACING_BACK -> "back"; DashcamPlan.FACING_EXTERNAL -> "external"; else -> "?" }
+            val best = DashcamPlan.pickSize(c.sizes)?.let { "${it.first}x${it.second}" } ?: "no video sizes"
+            "${c.id} · $facing · $best"
+        }, cams.indexOfFirst { it.id == (camera ?: auto) }, lay = ChoiceRow.SCROLL) { camera = cams[it].id; DashcamSettings.setCamera(context, cams[it].id); restart() }
     }
 }

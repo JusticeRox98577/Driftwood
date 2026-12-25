@@ -92,6 +92,41 @@ class AmpVolumeTest {
         assertTrue(sets.isEmpty())
     }
 
+    /** The amplifier's own mute: one SETI, any gear, only 0 and 1, and the volume's refusals; until it was tried in a car only the owner's car is muted. */
+    @Test fun writeMuteSendsOneSetiInAnyGear() {
+        assertEquals("not confirmed yet", WriteRules.MUTE_CONFIRMED, VhalBridge.mayMute())
+        if (!WriteRules.MUTE_CONFIRMED) { assertTrue(VhalBridge.writeMute(true) is Result.Err); assertTrue(sets.isEmpty()) }
+        VhalBridge.gear = { Gear.D }; assertTrue("the sound may always come back", VhalBridge.writeMute(false).isOk); sent.clear()
+        VhalBridge.ownerBuild = { true }
+        for (g in listOf(Gear.D, Gear.P, null)) { VhalBridge.gear = { g }; assertTrue(VhalBridge.writeMute(true).isOk) }
+        assertTrue(VhalBridge.writeMute(false).isOk)
+        assertEquals(List(3) { "SETI 557843778 1" } + "SETI 557843778 0", sets)
+        assertTrue(logs.any { it.startsWith("mute=true") })
+        sent.clear()
+        VhalBridge.demo = { true }; assertTrue(VhalBridge.writeMute(true) is Result.Err); VhalBridge.demo = { false }
+        VhalBridge.onMainThread = { true }; assertEquals(Result.Err("not on the main thread"), VhalBridge.writeMute(true)); VhalBridge.onMainThread = { false }
+        up = false; assertEquals(Result.Err(VhalBridge.NOT_AVAILABLE), VhalBridge.writeMute(true))
+        assertTrue(sets.isEmpty())
+    }
+
+    // ---- what the car made of it ----
+
+    @Test fun aLevelTheCarDidNotKeepIsNoticed() {
+        val t = AmpVolume.SETTLED_MS
+        assertTrue(AmpVolume.notKept(4, t, 5)); assertTrue(AmpVolume.notKept(4, CarButtons.PENDING_MS, 5))
+        assertFalse(AmpVolume.notKept(4, t, 4))                             // kept
+        assertFalse(AmpVolume.notKept(4, t - 1, 5))                         // the reading may still be on its way
+        assertFalse(AmpVolume.notKept(4, -1, 5))                            // sent after the reading was asked for
+        assertFalse(AmpVolume.notKept(4, CarButtons.PENDING_MS + 1, 5))     // the reading counts anyway by then
+        assertFalse(AmpVolume.notKept(4, t, null)); assertFalse(AmpVolume.notKept(null, t, 5))
+        assertEquals("Volume 5: the car didn't keep 4", AmpVolume.notKeptNote(4, 5))
+        // the strip rereads the car after every press (ClimateOverlay.flash), late enough for this and before PENDING_MS is over
+        val strip = java.io.File("src/main/java/org/oceanlive/nova/icc/ClimateOverlay.kt").readText()
+        val reread = Regex("if \\(refresh\\) \\{ main\\.removeCallbacks\\(poll\\); main\\.postDelayed\\(poll, (\\d+)\\)").find(strip)!!.groupValues[1].toLong()
+        assertTrue("$reread", reread > t && reread < CarButtons.PENDING_MS)
+        assertTrue(strip.contains("if (notKept) heldUntil.remove(ClimatePages.Held.VOLUME)"))
+    }
+
     // ---- one press ----
 
     @Test fun stepsOneFromTheReading() {
@@ -122,6 +157,29 @@ class AmpVolumeTest {
             val p = AmpVolume.plan(base, null, null, d)
             if (p is Plan.Send) { assertEquals(1, Math.abs(p.value - base)); assertTrue(p.value in 0..40) }
         }
+    }
+
+    /** The roller turned faster than the bridge writes: no notch is lost, none runs on after it, and never more than one step each. */
+    @Test fun aQuickRollGoesOutTogether() {
+        val roll = AmpVolume.Roll()
+        assertTrue(roll.press(+1)); assertFalse(roll.press(+1)); assertFalse(roll.press(+1))       // one write is asked for
+        assertEquals(3, roll.take()); assertEquals(0, roll.take())
+        assertTrue(roll.press(-1)); assertFalse(roll.press(+1)); assertEquals(0, roll.take())      // there and back: nothing
+        repeat(9) { roll.press(-1) }; assertEquals(-AmpVolume.ROLL_MAX, roll.take()); assertEquals(0, roll.take())
+        assertEquals(Plan.Send(13), AmpVolume.plan(10, null, null, +1, presses = 3))
+        assertEquals(Plan.Send(7), AmpVolume.plan(20, 10, 300, -1, presses = 3))
+        assertEquals(Plan.Send(14), AmpVolume.plan(10, null, null, +1, presses = 50))
+        assertEquals(Plan.Send(40), AmpVolume.plan(38, null, null, +1, presses = 4)); assertEquals(Plan.AtEnd(40), AmpVolume.plan(40, null, null, +1, presses = 4))
+        assertEquals(Plan.Send(0), AmpVolume.plan(1, null, null, -1, presses = 4))
+        assertEquals(Plan.OutOfRange(49), AmpVolume.plan(49, null, null, -1, presses = 4))
+        // 20 notches, 100 ms apart, each write 200 ms: as CarButtonsRunner.volume sends them
+        var level = 10; var free = 0L; var waits = false; var writes = 0
+        for (t in 0L until 6_000 step 10) {
+            if (t < 2_000 && t % 100 == 0L && roll.press(+1)) waits = true
+            if (waits && t >= free) { waits = false; val n = roll.take(); writes++; free = t + 200; level = (AmpVolume.plan(level, null, null, n, presses = n) as Plan.Send).value }
+            if (t == 2_200L) assertEquals("nothing runs on", 30, level)
+        }
+        assertEquals(30, level); assertTrue("$writes", writes in 10..12)
     }
 
     @Test fun notes() {

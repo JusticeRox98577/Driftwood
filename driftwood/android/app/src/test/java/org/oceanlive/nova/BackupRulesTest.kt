@@ -19,8 +19,8 @@ class BackupRulesTest {
     private val old = excluded("backup_rules.xml", "full-backup-content")
 
     @Test fun secretsAndPlacesStayOut() {
-        val must = listOf("chargers", "copilot", "nova", org.oceanlive.nova.send.SendSecret.PREFS, "nova_route").map { "sharedpref/$it.xml" } +
-            listOf("file/profiles/", "file/adbkey/", "file/trips.json", "file/trips_open.json")
+        val must = listOf("chargers", "copilot", "nova", org.oceanlive.nova.send.SendSecret.PREFS, "nova_route", org.oceanlive.nova.media.PlayedStore.FILE, "open_parts", "car_health").map { "sharedpref/$it.xml" } +
+            listOf("file/profiles/", "file/adbkey/", "file/trips.json", "file/trips_open.json", "file/service.json")
         for (m in must) assertTrue(m, m in old)
     }
 

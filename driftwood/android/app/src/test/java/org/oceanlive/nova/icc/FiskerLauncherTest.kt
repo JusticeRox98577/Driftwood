@@ -393,4 +393,19 @@ class FiskerLauncherTest {
         assertEquals("adb shell pm hide com.tomtom.ivi.fisker.product.fiskerapp", FiskerLauncher.adbCommand(Command.REMOVE))
         assertTrue(Command.REMOVE.line.endsWith(" " + FiskerLauncher.shellCommand(Command.REMOVE)))
     }
+
+    /**
+     * Whoever hides it or brings it back, and whatever the bridge answered: its state is read again, or Driftwood would go on
+     * acting on keys that Fisker's app handles too. The bar on screen stays only while Fisker's launcher is there.
+     */
+    @Test fun itsStateIsReadAgainAfterEveryChange() {
+        fun src(f: String) = java.io.File("src/main/java/org/oceanlive/nova/$f").readText()
+        val ran = src("ui/FiskerLauncherSettings.kt").substringAfter("FiskerLauncher.run(app, c).also {", "").substringBefore("msg = ")
+        assertTrue(ran.contains("ClimateOverlay.refreshLauncher(") && !ran.contains("Outcome"))
+        val r = src("icc/CarButtonsRunner.kt")
+        assertTrue(r.substringAfter("@Synchronized fun start(").substringBefore("generation").contains("watchLauncher(c)"))
+        assertTrue(r.substringAfter("@Synchronized fun stop()").substringBefore("statusState").contains("unregisterReceiver(launcherWatch)"))
+        for (a in listOf("ACTION_PACKAGE_ADDED", "ACTION_PACKAGE_REMOVED", "ACTION_PACKAGE_CHANGED")) assertTrue(a, r.substringAfter("private fun watchLauncher(").substringBefore("onFailure").contains(a))
+        assertTrue(src("icc/ClimateOverlay.kt").contains("if (!keepBar || st != FiskerLauncher.State.INSTALLED) apply(app)"))
+    }
 }

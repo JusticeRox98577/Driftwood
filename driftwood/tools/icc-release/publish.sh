@@ -15,6 +15,10 @@
 # /admin: the server only tells what is out now, so the retired build's number would be used again, and a car that
 # already has it would never see the new one.
 #
+# The owner's car build stops while nobody says whether it has backup drawings of its own (ui/BackupDrawings.kt): the
+# Gradle property driftwoodBackupDrawings in ~/.gradle/gradle.properties, the full path of their folder or "none". On
+# GitHub there are none, so publish that build from the computer that has them, and only "public" there.
+#
 # Run by hand from GitHub: Actions, "Publish Driftwood", Run workflow (.github/workflows/driftwood-publish.yml).
 set -euo pipefail
 LABEL="${1:?what changed}"; WHICH="${2:-both}"

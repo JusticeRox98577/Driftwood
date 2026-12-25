@@ -29,6 +29,17 @@ class TripTextTest {
         assertNull(TripText.avgWhPerKm(emptyList()))
     }
 
+    @Test fun theOneThatUsedMostAndWhy() {
+        val hour = 3_600_000L
+        fun t(km: Double, kwh: Double, c: Double? = null, at: Long = 0) = Trip(at, at + hour, km, true, kwh, 0.0, outsideC = c)
+        val cold = t(100.0, 26.0, -5.0, 3); val all = listOf(t(50.0, 8.0, 20.0), t(80.0, 13.0), cold, t(1.0, 1.5), t(60.0, 0.0))
+        assertEquals("a short hop says little, and one nobody measured nothing", cold, TripText.hungriest(all)); assertNull("nothing to compare with", TripText.hungriest(all.take(1) + cold))
+        assertEquals("100 km/h on average, -5 °C outside", TripText.why(cold, org.oceanlive.nova.cluster.Units.KM)); assertEquals("62 mph on average, 23 °F outside", TripText.why(cold, org.oceanlive.nova.cluster.Units.MI))
+        assertNull(TripText.why(Trip(0, 1, 1.0, true, 0.0, 0.0), org.oceanlive.nova.cluster.Units.KM))
+        val cal = Calendar.getInstance().apply { set(2026, Calendar.DECEMBER, 13, 15, 30) }
+        Calendar.getInstance().apply { timeInMillis = TripText.monthStart(cal.timeInMillis) }.let { assertEquals(1, it.get(Calendar.DAY_OF_MONTH)); assertEquals(Calendar.DECEMBER, it.get(Calendar.MONTH)); assertEquals(0, it.get(Calendar.HOUR_OF_DAY)) }
+    }
+
     @Test fun priceAndCost() {
         assertEquals(0.32, TripText.parsePrice("0,32")!!, 1e-9)
         assertNull(TripText.parsePrice("abc"))
@@ -48,5 +59,12 @@ class TripTextTest {
         val us = Calendar.getInstance(Locale.US).apply { timeInMillis = TripText.weekStart(cal.timeInMillis, Locale.US) }
         assertEquals(13, us.get(Calendar.DAY_OF_MONTH))
         assertEquals("1 h 5 min", TripText.duration(65 * 60_000L))
+    }
+
+    /** A trip on which no power was read used an unknown energy, not none. */
+    @Test fun anEnergyNobodyMeasuredIsADash() {
+        val t = org.oceanlive.nova.car.Trip(0, 1, 12.0, true, 0.0, 0.0)
+        assertEquals(false, t.hasPower); assertEquals(true, t.copy(usedKwh = 2.1).hasPower)
+        assertEquals("–", TripText.kwh(null, 2, " kWh")); assertEquals("2.10 kWh", TripText.kwh(2.1, 2, " kWh")); assertEquals("0.0", TripText.kwh(0.0, 1))
     }
 }

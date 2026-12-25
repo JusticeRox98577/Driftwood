@@ -499,7 +499,9 @@ object CopilotTools {
         val ch = JSONArray()
         for (c in charges.filter { it.end >= since && it.end < until }.sortedByDescending { it.start }.take(5)) {
             val o = JSONObject().put("when", fmt.format(Instant.ofEpochMilli(c.start))).put("added_kwh", round1(c.addedKwh))
-                .put("minutes", (c.durationMs / 60_000).toInt()).put("dc", c.dc).put("peak_kw", c.peakKw.roundToInt())
+            // what wasn't seen isn't told as slow or as 0 kW, nor how long it took
+            if (!c.unseen) o.put("minutes", (c.durationMs / 60_000).toInt())
+            if (c.peakKw > 0) o.put("dc", c.dc).put("peak_kw", c.peakKw.roundToInt())
             c.socStart?.let { o.put("soc_start", it.roundToInt()) }
             c.socEnd?.let { o.put("soc_end", it.roundToInt()) }
             c.cost?.let { o.put("cost", it) }

@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -28,6 +26,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.icc.AutoSeatHeat
 import org.oceanlive.nova.icc.AutoSeatHeatRunner
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.OutlinedButton
 
 /**
  * Settings, "Automatic heated seats" (ICC only; icc/AutoSeatHeat.kt): off by default. Every change is saved at once
@@ -42,23 +42,18 @@ fun AutoSeatHeatSettings() {
     val drive = live ?: remember { AutoSeatHeatRunner.statusNow(context) }
     fun set(n: AutoSeatHeat.Settings) { s = AutoSeatHeat.sanitize(n); AutoSeatHeatRunner.save(context, s) }
 
-    Text("Once per car start, when it's cold outside, Driftwood turns the seat heating on for you. If you change a seat's " +
+    SettingNote("Once per car start, when it's cold outside, Driftwood turns the seat heating on for you. If you change a seat's " +
         "heating yourself (here, on the climate strip, or in the car), Driftwood leaves that seat alone for the rest of " +
-        "the drive. Nothing happens without the car's climate bridge.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        RowTitle("Automatic heated seats", fontSize = 20.sp, modifier = Modifier.weight(1f))
-        NovaSwitch(checked = s.on, onCheckedChange = { set(s.copy(on = it)) })
-    }
-    if (!s.on) {
-        Text("A driver profile (Climate, Driver profiles) can switch it on for its driver.", color = NovaColors.Muted,
-            fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp))
-    }
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        RowTitle("Turn on below", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(190.dp))
+        "the drive. Nothing happens without the car's climate bridge.")
+    OnFirst(StockFirst.SEATS) { SettingSwitch("Automatic heated seats", null, s.on, { set(s.copy(on = it)) }, Modifier.padding(top = 8.dp), line = "Warms your seat when it is cold outside") }
+    if (!s.on) SettingNote("A driver profile (Climate, Driver profiles) can switch it on for its driver.", Modifier.padding(top = 4.dp), size = NovaType.Label)
+    SettingStepper("Turn on below", AutoSeatHeat.shownText(s.belowC, f), "The temperature outside",
+        onStep = { up -> set(s.copy(belowC = AutoSeatHeat.stepBelow(s.belowC, if (up) 1 else -1, f))) }) { Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Turn on below", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(190.dp))
         OutlinedButton(onClick = { set(s.copy(belowC = AutoSeatHeat.stepBelow(s.belowC, -1, f))) }) { Text("−") }
         Text(AutoSeatHeat.shownText(s.belowC, f) + " outside", fontSize = 18.sp, modifier = Modifier.padding(horizontal = 14.dp))
         OutlinedButton(onClick = { set(s.copy(belowC = AutoSeatHeat.stepBelow(s.belowC, 1, f))) }) { Text("+") }
-    }
+    } }
     Choice("Driver seat", AutoSeatHeat.LEVELS.map { it to "Level $it" }, s.driverLevel) { set(s.copy(driverLevel = it)) }
     Choice("Passenger seat", AutoSeatHeat.Passenger.entries.map { it to it.label }, s.passenger) { set(s.copy(passenger = it)) }
     if (s.passenger == AutoSeatHeat.Passenger.OCCUPIED) {
@@ -71,15 +66,15 @@ fun AutoSeatHeatSettings() {
                 delay(bridgeWait(10_000))
             }
         }
-        Text("The passenger seat sensor (the seat belt reminder) reads: " + when {
+        SettingStatus("The passenger seat sensor (the seat belt reminder) reads: " + when {
             !read -> "…"
             seen == true -> "someone in the seat"
             seen == false -> "nobody"
             else -> "no reading (then the passenger seat isn't heated)"
-        } + ". Not yet checked on the car: if it's wrong, choose Off or Same as driver.",
-            color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp))
+        } + ". Not yet checked on the car: if it's wrong, choose Off or Same as driver.", Modifier.padding(top = 4.dp), size = NovaType.Label)
     }
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (Stock.on) SettingSwitch("Steering wheel too", "Only when the car reads it as off", s.wheel, { set(s.copy(wheel = it)) })
+    else Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             RowTitle("Also heat the steering wheel", fontSize = NovaType.Secondary)
             Text("Only when the car reads it as off.", color = NovaColors.Muted, fontSize = NovaType.Label)
@@ -88,14 +83,18 @@ fun AutoSeatHeatSettings() {
     }
     Choice("Step down", AutoSeatHeat.StepDown.entries.map { it to it.label }, s.stepDown) { set(s.copy(stepDown = it)) }
     if (s.stepDown == AutoSeatHeat.StepDown.STANDARD) {
-        Text("Like Tesla: your level for 10 minutes, then 2, then 1 after 20 minutes, off after 30 (the wheel too).",
-            color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp))
+        SettingNote("Like Tesla: your level for 10 minutes, then 2, then 1 after 20 minutes, off after 30 (the wheel too).", Modifier.padding(top = 4.dp),
+            line = "Your level for 10 minutes, then less, off after 30", size = NovaType.Label)
     }
-    drive?.let { Text(it, color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.padding(top = 8.dp)) }
+    drive?.let { SettingStatus(it, Modifier.padding(top = 8.dp), size = NovaType.Label) }
 }
 
 @Composable
 private fun <T> Choice(label: String, options: List<Pair<T, String>>, current: T, set: (T) -> Unit) {
+    if (Stock.on) {
+        SettingPick(label, options.map { it.second }, options.indexOfFirst { it.first == current }) { set(options[it].first) }
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         RowTitle(label, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(190.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

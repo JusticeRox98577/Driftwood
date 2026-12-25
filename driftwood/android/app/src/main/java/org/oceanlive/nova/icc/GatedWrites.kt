@@ -28,7 +28,16 @@ import org.oceanlive.nova.link.Gear
  * One exception (the owner's decision, 2026-12): the camera view request for Driftwood's own Cameras page
  * ([cameraLive], icc/LiveCamera.kt) needs no Park. It has [liveReason] instead: a known gear that isn't reverse, and
  * the car's own valid speed below [LIVE_OPEN_KMH] (Fisker shows its camera views again below that, and closes them
- * above 16 km/h). The tap, Demo and update rules stay.
+ * above 16 km/h). The tap, Demo and update rules stay. On the owner's car "Side cameras while driving" lifts that limit in a
+ * forward gear ([tooFast], icc/DrivingCameras.kt), and only that.
+ *
+ * And one that needs no tap: the camera view request with the turn signal ([cameraTurn], icc/TurnCamera.kt), only in the
+ * owner's build until it was seen to work in a car. In place of the tap it has a [Signal], which counts for
+ * [SIGNAL_TTL_MS] and for its own side alone; in place of Park [turnReason]: the car's own valid signal reads a forward
+ * gear, on top of [liveReason].
+ *
+ * A camera view request looks at the gear signal once more right before it goes out ([lastGearReason]): other writes may
+ * have held it up while the driver selected reverse.
  *
  * Workshop mode and the KL15 flag on top of that ([Target.ownerOnly]):
  * - the owner's own build only (OwnerPreview.untriedCommands, [ownerBuild]; not the testers') and after the caller's agreement;
@@ -54,6 +63,12 @@ object GatedWrites {
     const val CONFIRM_TTL_MS = 30_000L
     /** The Cameras page asks for a view only below this (km/h): where Fisker allows its own again after its 16 km/h limit. */
     const val LIVE_OPEN_KMH = 14.0
+    /** How long a turn signal's lamp that was seen lit counts: a flash takes about 700 ms. */
+    const val SIGNAL_TTL_MS = 700L
+    /** The look at the gear right before a camera request: an answer that took longer doesn't count. */
+    const val LAST_LOOK_MS = 500L
+    /** VCU_GEARSIG's forward gears (D, E, S). */
+    val FORWARD = setOf(4, 6, 7)
     /** Below this (km/h, ESP's own speed, valid) the car counts as stationary. */
     const val STATIONARY_KMH = 0.5
     /** Fisker's own 360 view touch encoding (negative drags are sent with this added). */
@@ -77,6 +92,9 @@ object GatedWrites {
     const val WORKSHOP_AVAILABLE = "FISKER_BUS1_VCU_WRKSHPMODAVLBSTS"
     const val WORKSHOP_FEEDBACK = "FISKER_BUS1_VCU_WRKSHPMODFB"
     const val SPEED_UNIT_PAIR = "FISKER_BUS1_ICC_DISPUNIT"
+    /** Read only: whether the car's camera system sends a view, and which one ([viewSent]). */
+    const val VIEW_SHOWN = "FISKER_BUS2_ADASDC_SVS_SHOWREQ"
+    const val VIEW_STATUS = "FISKER_BUS2_ADASDC_SVS_VIEWSTS"
     /** Read only (the reviewed read-only tier): the parking brake is never written. */
     const val PARKING_BRAKE = "FISKER_BUS1_ESP_SYSSTS_EPB"
 
@@ -157,6 +175,12 @@ object GatedWrites {
     /** Called from the tap that answers workshop mode's own question, asked at every start (ui/CampingModeSettings.kt). */
     fun confirm(source: String): Token = Token(source, now(), confirmed = true)
 
+    /** Proof that the driver signals to [side]: made only by the turn signal's camera ([signal]), from the lamp itself. */
+    class Signal internal constructor(val side: SideCamera.Side, val at: Long)
+
+    /** Called by icc/TurnCamera.kt alone: that side's lamp was seen lit, the other one dark, [at] ([now]'s clock). */
+    internal fun signal(side: SideCamera.Side, at: Long): Signal = Signal(side, at)
+
     /** What the checks see, read just before a write. Null: not read. */
     data class Readings(
         val flashFlag: Int?,
@@ -167,6 +191,8 @@ object GatedWrites {
         val headUnitGear: Gear?,
         val demo: Boolean,
         val parkingBrake: Int? = null,
+        /** "Side cameras while driving" is on, in the owner's build ([DrivingCameras.allowed]). */
+        val fast: Boolean = false,
     )
 
     // ---- pure checks ----
@@ -221,10 +247,58 @@ object GatedWrites {
             gear == Gear.R -> LIVE_REVERSE
             gear == null -> "Driftwood can't read the gear"
             r.speedValid != VALID || r.speedKmh == null || r.speedKmh.isNaN() -> "Driftwood can't read the speed"
-            kotlin.math.abs(r.speedKmh) > SideCamera.CLOSE_KMH || (opening && kotlin.math.abs(r.speedKmh) >= LIVE_OPEN_KMH) -> LIVE_TOO_FAST
+            tooFast(r, opening) -> LIVE_TOO_FAST
             else -> null
         }
     }
+
+    /**
+     * Pure: the one place that says when it is too fast for a side camera: from [LIVE_OPEN_KMH] on for [opening] one, above
+     * [SideCamera.CLOSE_KMH] for one that is open; a speed that isn't read counts as too fast. Only [Readings.fast] lifts
+     * that, and only while the car's own valid signal reads a forward gear.
+     */
+    fun tooFast(r: Readings, opening: Boolean): Boolean {
+        val v = kotlin.math.abs(r.speedKmh ?: return true)
+        return (v > SideCamera.CLOSE_KMH || (opening && v >= LIVE_OPEN_KMH)) && !(r.fast && r.gearSigValid == VALID && r.gearSig in FORWARD)
+    }
+
+    /** Pure: a view may be open although the car is past parking speed. */
+    fun atSpeed(r: Readings): Boolean = r.fast && r.speedKmh.let { it != null && kotlin.math.abs(it) >= LIVE_OPEN_KMH }
+
+    /**
+     * Pure: why the turn signal may not open ([opening]) or keep its camera now, or null: only the car's own valid gear
+     * signal counts, and only a forward gear; the speed as in [liveReason].
+     */
+    fun turnReason(r: Readings, opening: Boolean): String? = when {
+        inReverse(r) -> LIVE_REVERSE
+        r.gearSigValid != VALID || r.gearSig !in FORWARD -> "only in a forward gear"
+        else -> liveReason(r, opening)
+    }
+
+    /** Pure: reverse, by any reading that says so (the gear signal also while it isn't valid). */
+    fun inReverse(r: Readings): Boolean = HeadUnit.gearSigGear(r.gearSig) == Gear.R || knownGear(r) == Gear.R
+
+    /** Pure: null while the turn signal [s] counts for the view [value]. */
+    fun signalReason(s: Signal, value: Int, now: Long): String? = when {
+        value != s.side.value -> "not this signal's camera"
+        now - s.at !in 0..SIGNAL_TTL_MS -> "the signal is over"
+        else -> null
+    }
+
+    /** Pure: which view the car's camera system sends (2 left, 3 right), 0: none; null: it can't be read. */
+    fun viewSent(shown: Int?, status: Int?): Int? = if (shown == null || status == null) null else if (shown == 1 && status in 1..8) status else 0
+
+    /**
+     * Pure: why a camera request doesn't go out after all, from the gear signal read right before it ([sig], null: no
+     * answer): reverse may have been selected while the request waited its turn. Without an answer only a car that has no such
+     * signal ([had] false) goes by the head unit's own gear [now].
+     */
+    fun lastGearReason(sig: Int?, had: Boolean, now: Gear?): String? = when (if (sig != null || had) HeadUnit.gearSigGear(sig) else now) {
+        Gear.R -> LIVE_REVERSE
+        null, Gear.UNKNOWN -> "Driftwood can't read the gear"
+        else -> null
+    }
+
     const val LIVE_REVERSE = "in reverse the car shows its own rear camera"
     const val LIVE_TOO_FAST = "the cameras work at parking speed"
 
@@ -254,13 +328,16 @@ object GatedWrites {
      * Pure: null when writing [value] to [t] passes the common checks (the order rules of the camera pulse and
      * workshop mode come on top, in the actions). [locked]: [workshopLocked]. [epb]: the parking brake's "applied".
      * [lastAt]: when [t] was last written (null: never). [live]: the view request of the Cameras page ([liveReason]
-     * instead of Park and standing still; for every other [t] it changes nothing).
+     * instead of Park and standing still; for every other [t] it changes nothing). [signal]: the view request with the
+     * turn signal; nothing else is ever sent with one. [turnLocked]: why it can't be in this build.
      */
     fun check(t: Target, value: Int, r: Readings, token: Token?, locked: String?, lastAt: Long?, now: Long, epb: Int?,
-              live: Boolean = false): String? {
+              live: Boolean = false, signal: Signal? = null, turnLocked: String? = null): String? {
         if (!t.allows(value)) return "value $value not allowed for ${t.short}"
         if (value in t.releases) return if (r.flashFlag == null || driven(r)) null else flashReason(r)
         if (r.demo) return "not in Demo"
+        // (a forward gear is the car being driven: no update is being installed then)
+        if (signal != null) return if (t != Target.VIEW_REQ) "only for a camera" else turnLocked ?: signalReason(signal, value, now) ?: turnReason(r, opening = true)
         if (live && t == Target.VIEW_REQ) {
             // while the car is being driven no update is being installed, whatever the flag reads when idle ([driven])
             if (!driven(r)) flashReason(r)?.let { return it }
@@ -387,14 +464,21 @@ object GatedWrites {
     fun powerOffPrevent(): Int? = readInt(Target.KL15_PREVENT.propName)
 
     /** The readings, straight from the bridge (one batch), plus the head unit's gear and Demo. */
-    fun read(): Readings {
-        val names = listOf(FLASH_FLAG, GEAR_SIG, GEAR_SIG_VLD, SPEED, SPEED_VLD, PARKING_BRAKE)
+    fun read(): Readings = readWith(emptyList()).first
+
+    /** [read], with the whole numbers of [more] from the same moment (at most 10 of them; null: not read). */
+    fun readWith(more: List<String>): Pair<Readings, List<Int?>> {
+        val names = listOf(FLASH_FLAG, GEAR_SIG, GEAR_SIG_VLD, SPEED, SPEED_VLD, PARKING_BRAKE) + more
         val props = names.mapNotNull { VhalProps.byName[it] }
         val res = if (props.size == names.size) VhalBridge.readBatch(props) else names.map { VhalBridge.Result.Err("missing") }
         fun num(i: Int): Double? = (res.getOrNull(i) as? VhalBridge.Result.Ok)?.value?.trim()?.toDoubleOrNull()?.takeIf { !it.isNaN() }
         return Readings(num(0)?.toInt(), num(1)?.toInt(), num(2)?.toInt(), num(3), num(4)?.toInt(),
-            runCatching { VhalBridge.gear() }.getOrNull(), runCatching { VhalBridge.demo() }.getOrDefault(true), num(5)?.toInt())
+            runCatching { VhalBridge.gear() }.getOrNull(), runCatching { VhalBridge.demo() }.getOrDefault(true), num(5)?.toInt(), DrivingCameras.allowed) to
+            more.indices.map { num(names.size - more.size + it)?.toInt() }
     }
+
+    /** One look for a camera that is open: the readings, and which view the car sends ([viewSent]). */
+    fun readCamera(): Pair<Readings, Int?> = readWith(listOf(VIEW_SHOWN, VIEW_STATUS)).let { (r, v) -> r to viewSent(v[0], v[1]) }
 
     sealed class Outcome {
         data object Done : Outcome()
@@ -402,15 +486,27 @@ object GatedWrites {
         data class Failed(val why: String) : Outcome()
     }
 
-    /** Checks and sends one write (the lock is held). Refusals are logged too, with their reason. */
-    private fun put(t: Target, value: Int, token: Token?, reason: String, r: Readings, live: Boolean = false): Outcome {
+    /**
+     * Checks and sends one write (the lock is held). Refusals are logged too, with their reason. [keepsOffReverse]: this
+     * camera close doesn't go out in reverse. A camera request and such a close look at the gear once more right before.
+     */
+    private fun put(t: Target, value: Int, token: Token?, reason: String, r: Readings, live: Boolean = false, signal: Signal? = null,
+                    keepsOffReverse: Boolean = false): Outcome {
         val n = now()
-        val why = check(t, value, r, token, workshopLocked(), lastAt[t], n, epbApplied, live)
+        val why = check(t, value, r, token, workshopLocked(), lastAt[t], n, epbApplied, live, signal,
+            if (TurnCamera.CONFIRMED || ownerBuild()) null else "only in the owner's build") ?: LIVE_REVERSE.takeIf { keepsOffReverse && inReverse(r) }
         if (why != null) {
             record(t, value, "$reason; refused: $why", r, "not sent")
             return Outcome.Refused(why)
         }
-        val res = VhalBridge.sendGated(t.id, value)
+        val opens = t == Target.VIEW_REQ && value !in t.releases
+        val res = if (!opens && !keepsOffReverse) VhalBridge.sendGated(t.id, value) else VhalBridge.sendGated(t.id, value, VhalProps.byName[GEAR_SIG]) { seen, took ->
+            val sig = (seen as? VhalBridge.Result.Ok)?.value?.trim()?.toDoubleOrNull()?.toInt()
+            if (HeadUnit.gearSigGear(sig) == Gear.R) LIVE_REVERSE
+            else if (!opens) null
+            // waiting its turn may have outlasted the tap or the signal too, and a late answer says nothing about now
+            else lastGearReason(sig.takeIf { took <= LAST_LOOK_MS }, r.gearSig != null, runCatching { VhalBridge.gear() }.getOrNull()) ?: if (signal != null) signalReason(signal, value, now()) else tokenReason(token, now())
+        }
         lastAt[t] = n
         record(t, value, reason, r, res.text())
         return if (res is VhalBridge.Result.Err) Outcome.Failed(res.message) else Outcome.Done
@@ -421,15 +517,18 @@ object GatedWrites {
     // ---- the actions ----
 
     /**
-     * The camera view request and its cancel pulse (icc/SideCamera.kt): [name] "ICC_VIEWREQ" or
-     * "ICC_SVS_CAMVWCNCLREQ". Opening (2 / 3) and the cancel's 1 need a tap and Park; the view request 0 and the
-     * cancel's 0 (only right after its 1) are releases. Returns a [VhalBridge.Result] ("refused: …" when refused).
+     * The camera view request and its cancel pulse: [name] "ICC_VIEWREQ" or "ICC_SVS_CAMVWCNCLREQ". Opening (2 / 3) and
+     * the cancel's 1 need a tap and Park; the view request 0 and the cancel's 0 (only right after its 1) are releases.
+     * Driftwood itself only sends the releases this way now ([cameraAutoClose], [cameraCancelOff]). Returns a
+     * [VhalBridge.Result] ("refused: …" when refused).
      */
-    fun camera(name: String, value: Int, token: Token?, reason: String): VhalBridge.Result = synchronized(lock) {
+    fun camera(name: String, value: Int, token: Token?, reason: String): VhalBridge.Result = camera(name, value, token, reason, false)
+
+    private fun camera(name: String, value: Int, token: Token?, reason: String, keepsOffReverse: Boolean): VhalBridge.Result = synchronized(lock) {
         val t = Target.byName(name)
         if (t != Target.VIEW_REQ && t != Target.CAM_CANCEL) return VhalBridge.Result.Err("refused: not a camera view request")
         if (t == Target.CAM_CANCEL && value == 0 && !cancelPending) return VhalBridge.Result.Err("refused: cancel 0 only after a cancel 1")
-        val o = put(t, value, token, reason, read())
+        val o = put(t, value, token, reason, read(), keepsOffReverse = keepsOffReverse)
         // a 1 that got no answer may have gone out: its 0 stays allowed until one was taken
         val out = o is Outcome.Done || (o is Outcome.Failed && VhalBridge.unanswered(o.why))
         if (t == Target.CAM_CANCEL) { if (value == 1 && out) cancelPending = true else if (value == 0 && o is Outcome.Done) cancelPending = false }
@@ -441,13 +540,15 @@ object GatedWrites {
         result(put(Target.VIEW_REQ, value, token, reason, read(), live = true))
     }
 
-    /** What the car's camera system says it shows (0: nothing; 2 and 3 as asked for with the view request), or null: unread. */
-    fun cameraViewStatus(): Int? = readInt("FISKER_BUS2_ADASDC_SVS_VIEWSTS")
+    /** The view request of the turn signal [s]: no tap, [turnReason] instead. */
+    fun cameraTurn(s: Signal, reason: String): VhalBridge.Result = synchronized(lock) {
+        result(put(Target.VIEW_REQ, s.side.value, null, reason, read(), signal = s))
+    }
 
     /** The cancel's 1 went out (or may have) and no 0 has been taken since. */
     val cameraCancelPending: Boolean get() = cancelPending
 
-    /** Driftwood restarted in the middle of the cancel pulse (icc/SideCamera.kt's saved record): its 0 is still owed. */
+    /** An older Driftwood ended in the middle of the cancel pulse (icc/SideCamera.kt's saved record): its 0 is still owed. */
     fun cameraCancelOwed(): Unit = synchronized(lock) { cancelPending = true }
 
     /** The cancel's 0, no tap needed; refused unless one is owed ([cameraCancelPending]). */
@@ -455,11 +556,12 @@ object GatedWrites {
 
     /**
      * Closes the camera view without a tap (Fisker does above 16 km/h): the cancel's 0 first when one is still owed, then
-     * the view request 0, whose answer is returned.
+     * the view request 0, whose answer is returned. [keepsOffReverse]: not in reverse ("refused: [LIVE_REVERSE]"), by what
+     * is read here and once more right before it goes out.
      */
-    fun cameraAutoClose(reason: String): VhalBridge.Result = synchronized(lock) {
-        if (cancelPending) cameraCancelOff(reason)
-        camera(Target.VIEW_REQ.short, 0, null, reason)
+    fun cameraAutoClose(reason: String, keepsOffReverse: Boolean = false): VhalBridge.Result = synchronized(lock) {
+        if (cancelPending) camera(Target.CAM_CANCEL.short, 0, null, reason, keepsOffReverse).let { if (it.text().endsWith(LIVE_REVERSE)) return it }
+        camera(Target.VIEW_REQ.short, 0, null, reason, keepsOffReverse)
     }
 
     /** The camera's guide-line overlay (write-only: [overlay] keeps the last value sent). Park, a tap. */

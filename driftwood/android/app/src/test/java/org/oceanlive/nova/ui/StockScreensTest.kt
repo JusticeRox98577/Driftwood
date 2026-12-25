@@ -1,0 +1,195 @@
+package org.oceanlive.nova.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import com.android.resources.Density
+import com.android.resources.ScreenOrientation
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.oceanlive.nova.Hub
+import org.oceanlive.nova.Platform
+import org.oceanlive.nova.car.CarKeys
+import org.oceanlive.nova.icc.DriveSide
+import org.oceanlive.nova.icc.ParkSensors
+import org.oceanlive.nova.icc.ParkSensors.Sensor
+import org.oceanlive.nova.icc.StockClimate
+import org.oceanlive.nova.link.Gear
+import org.oceanlive.nova.link.NovaState
+import org.oceanlive.nova.link.Vehicle
+import org.oceanlive.nova.media.Media
+import org.oceanlive.nova.media.NowPlaying
+
+/**
+ * Pictures of the whole of Driftwood in the Stock look (ui/StockFrame.kt): on the Ocean's screen upright (1080 x 1804 px,
+ * and all 1920 of it) and turned, by day and at night, on small screens, with the wheel on
+ * the right, and with pages hidden.
+ */
+class StockScreensTest {
+    private fun screen(w: Int, h: Int, dpi: Int = 128) = DeviceConfig(screenWidth = w, screenHeight = h, xdpi = dpi, ydpi = dpi,
+        orientation = if (w > h) ScreenOrientation.LANDSCAPE else ScreenOrientation.PORTRAIT, density = Density.create(dpi))
+
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = screen(1080, 1804), theme = "android:Theme.Material.NoActionBar", useDeviceResolution = true)
+
+    private val cached = Platform::class.java.getDeclaredField("cached").apply { isAccessible = true }
+    private var was: Any? = null
+
+    /** Hot, air to the windshield and the feet. */
+    private val hot = StockClimate.Readings(power = true, sync = true, ac = true, auto = false, recirc = false, frontDefrost = false, rearDefrost = false, wheel = true,
+        airflow = 4, driverC = 32.5, passengerC = 32.5, fan = 4, driverSeat = 3, passengerSeat = 0, rearLeftSeat = 0, rearRightSeat = 0, rearLocked = true)
+    /** Something near in front: left one ring, right two. */
+    private val near = mapOf(Sensor.F0 to 4, Sensor.F3 to 3)
+
+    @Before fun onTheCar() {
+        was = cached.get(null); cached.set(null, Platform.ICC)
+        Motion.setForPreview(false)
+        (Tour.flow(paparazzi.context) as MutableStateFlow<Boolean?>).value = false
+        OpenTab.flow.value = null
+        coastPlaySeen = "com.coastplay"
+        Hub.setState(NovaState(linkUp = true, vehicle = Vehicle(Gear.P, 0, true)))
+        Hub.setSignals(mapOf(CarKeys.SOC to 78.0, CarKeys.RANGE_KM to 344.0, CarKeys.OUTSIDE_C to 5.0, CarKeys.LOCKED to 1.0))
+        Media.setForPreview(NowPlaying("Midnight Coastline", "Harbor Lights", "Spotify", "com.spotify.music", true, 84_000, 0, 1f, 221_000, null))
+        StockClimate.setForPreview(hot, airbag = false, offers = StockClimate.offers(owner = true))
+        ParkSensors.setForPreview(emptyMap())
+    }
+
+    @After fun back() {
+        cached.set(null, was)
+        side(false); hidden(emptySet()); road(false)
+        coastPlaySeen = null
+        OpenTab.flow.value = null
+        StockClimate.setForPreview(null); ParkSensors.setForPreview(null)
+        Themes.setForPreview(NovaLooks.Ocean, night = false)
+        Hub.setState(NovaState()); Hub.setSignals(emptyMap()); Media.setForPreview(null, allowed = false)
+    }
+
+    private fun side(rhd: Boolean) { (DriveSide.flow(paparazzi.context) as MutableStateFlow<Boolean?>).value = rhd }
+    private fun hidden(tabs: Set<Tab>) { (DockTabs.flow(paparazzi.context) as MutableStateFlow<Set<String>>).value = tabs.map { it.name }.toSet() }
+    private fun road(on: Boolean) { (RoadCardPref.flow(paparazzi.context) as MutableStateFlow<Boolean>).value = on }
+
+    private fun shot(name: String, night: Boolean = true, content: @Composable () -> Unit) {
+        Themes.setForPreview(NovaLooks.Stock, hour = 20f, night = night)
+        paparazzi.snapshot("stock-$name${if (night) "" else "-day"}") {
+            CompositionLocalProvider(LocalMotion provides false, LocalNow provides PREVIEW_NOW, LocalInspectionMode provides true,
+                LocalRoadPreview provides RadarPreview.highway().scene) { NovaTheme { content() } }
+        }
+    }
+
+    private fun app(name: String, tab: Tab, night: Boolean = true) {
+        OpenTab.flow.value = null
+        shot(name, night) { if (tab == Tab.CLIMATE) Climate() else NovaApp(start = tab, hardware = false) }
+    }
+
+    /** Climate as it is with the car answering (the page itself asks for the bridge, which isn't there on a PC). */
+    @Composable
+    private fun Climate(tabs: List<Tab> = DockTabs.platformTabs(false, Platform.ICC)) =
+        CompositionLocalProvider(LocalTabs provides tabs, LocalHardware provides false) {
+            Box(Modifier.fillMaxSize()) {
+                Backdrop()
+                StockFrame(Tab.CLIMATE, tabs, DriveSide.rhd, DockLift.DEFAULT, {}) { m -> Box(m) { StockClimateScreen(bridge = true) } }
+            }
+        }
+
+    /** The whole of the Ocean's screen, with something near in front of the car. */
+    @Test fun wholeScreen() {
+        paparazzi.unsafeUpdateConfig(screen(1080, 1920))
+        ParkSensors.setForPreview(near)
+        app("whole", Tab.CLIMATE)
+        app("whole-home", Tab.HOME)
+    }
+
+    @Test fun upright() {
+        for (night in listOf(true, false)) for ((name, tab) in listOf("home" to Tab.HOME, "climate" to Tab.CLIMATE, "settings" to Tab.SETTINGS, "media" to Tab.MEDIA,
+                "map" to Tab.NAVIGATE, "battery" to Tab.BATTERY, "car" to Tab.CAR, "apps" to Tab.APPS)) app(name, tab, night)
+    }
+
+    /** Away from Wi-Fi: the car's own signal, full and weak and gone. */
+    @Test fun mobileSignal() {
+        for ((name, r) in listOf("4g" to StockRadios(0, true, 4, "4G"), "weak" to StockRadios(null, false, 2, "5G"), "none" to StockRadios(0, null, 0, null)))
+            for (night in listOf(true, false)) shot("signal-$name", night) {
+                CompositionLocalProvider(LocalStockRadios provides r, LocalOsVersion provides "2.5.2") { NovaApp(start = Tab.HOME, hardware = false) }
+            }
+    }
+
+    /** What is behind "More": Home's own, and a page with its way back. */
+    @Test fun more() {
+        shot("home-more") {
+            CompositionLocalProvider(LocalStockFrame provides StockFrameState().apply { homeMore = true }) { NovaApp(hardware = false) }
+        }
+        app("watch", Tab.WATCH)
+        app("chargers", Tab.CHARGE)
+    }
+
+    @Test fun homeWithTheRoadCard() {
+        road(true)
+        app("home-road", Tab.HOME)
+        paparazzi.unsafeUpdateConfig(screen(1920, 964))
+        app("home-road-turned", Tab.HOME)
+    }
+
+    @Test fun turned() {
+        paparazzi.unsafeUpdateConfig(screen(1920, 964))
+        for (night in listOf(true, false)) app("home-turned", Tab.HOME, night)
+        for ((name, tab) in listOf("climate" to Tab.CLIMATE, "settings" to Tab.SETTINGS, "map" to Tab.NAVIGATE, "media" to Tab.MEDIA, "apps" to Tab.APPS,
+                "battery" to Tab.BATTERY, "car" to Tab.CAR, "chargers" to Tab.CHARGE, "watch" to Tab.WATCH)) app("$name-turned", tab)
+    }
+
+    @Test fun small() {
+        paparazzi.unsafeUpdateConfig(screen(800, 480, 160))
+        for ((name, tab) in listOf("home" to Tab.HOME, "climate" to Tab.CLIMATE, "settings" to Tab.SETTINGS, "media" to Tab.MEDIA,
+                "apps" to Tab.APPS, "battery" to Tab.BATTERY, "car" to Tab.CAR, "map" to Tab.NAVIGATE, "watch" to Tab.WATCH)) app("$name-800x480", tab)
+        app("home-800x480", Tab.HOME, night = false)
+        paparazzi.unsafeUpdateConfig(screen(1024, 600, 160))
+        app("home-1024x600", Tab.HOME)
+        paparazzi.unsafeUpdateConfig(screen(720, 1280, 160))
+        app("home-720x1280", Tab.HOME)
+    }
+
+    @Test fun rightHandDrive() {
+        side(true)
+        for ((name, tab) in listOf("home" to Tab.HOME, "climate" to Tab.CLIMATE)) app("$name-rhd", tab)
+    }
+
+    /** The owner hid Climate, the map pages and Apps; no CoastPlay on this car. */
+    @Test fun withPagesHidden() {
+        hidden(setOf(Tab.CLIMATE, Tab.NAVIGATE, Tab.ROUTE, Tab.APPS, Tab.STORE)); coastPlaySeen = null
+        app("home-hidden", Tab.HOME)
+    }
+
+    /** Nothing known: no car, no temperature, no song and no access to it, and the Demo car, which says so. */
+    @Test fun nothingKnown() {
+        Hub.setState(NovaState()); Hub.setSignals(emptyMap()); Media.setForPreview(null, allowed = false)
+        StockClimate.setForPreview(StockClimate.Readings(), offers = StockClimate.offers(owner = false))
+        app("home-no-data", Tab.HOME)
+        org.oceanlive.nova.Demo.setForPreview(true)
+        val source = org.oceanlive.nova.CarSource.current.value
+        org.oceanlive.nova.CarSource.setForPreview(org.oceanlive.nova.Source.DEMO)
+        try { app("media-demo", Tab.MEDIA) } finally {
+            org.oceanlive.nova.Demo.setForPreview(false); org.oceanlive.nova.CarSource.setForPreview(source)
+        }
+    }
+
+    /** The parking sensors round the car: something near in front, everything right at the car, all clear; and the cameras' keys. */
+    @Test fun sensors() {
+        paparazzi.unsafeUpdateConfig(screen(1080, 512))
+        for ((name, zones) in listOf("near" to near, "all-near" to Sensor.entries.associateWith { 1 }, "all-far" to Sensor.entries.associateWith { it.zones }, "clear" to emptyMap())) {
+            ParkSensors.setForPreview(zones)
+            for (night in if (name == "all-near") listOf(true, false) else listOf(true)) shot("sensors-$name", night) { Car(cameras = false) }
+        }
+        ParkSensors.setForPreview(near)
+        shot("sensors-cameras") { Car(cameras = true) }
+    }
+
+    @Composable
+    private fun Car(cameras: Boolean) = CompositionLocalProvider(LocalTabs provides DockTabs.platformTabs(false, Platform.ICC)) {
+        Box(Modifier.fillMaxSize()) { Backdrop(); StockCarArea(Modifier.fillMaxSize(), cameras = cameras) }
+    }
+}

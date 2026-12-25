@@ -130,6 +130,8 @@
 
         <!-- The Car API, where the head unit has it (icc/CarProbe.kt). -->
         <uses-library android:name="android.car" android:required="false" />
+        <!-- The car's own sound library, where the car has it (media/CarSound.kt). -->
+        <uses-library android:name="com.harman.audioeffect" android:required="false" />
 
         <!-- The box's home screen. -->
         <activity
@@ -138,7 +140,7 @@
             android:theme="@style/Theme.Nova.Start"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:windowSoftInputMode="adjustResize"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize"
             android:resizeableActivity="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -280,7 +282,7 @@
             android:resizeableActivity="true"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboardHidden|uiMode|keyboard|navigation|fontScale|locale|layoutDirection"
             android:theme="@style/Theme.Nova.Cluster">
             <!-- Driver display: directions only. -->
             <meta-data android:name="distractionOptimized" android:value="true" />

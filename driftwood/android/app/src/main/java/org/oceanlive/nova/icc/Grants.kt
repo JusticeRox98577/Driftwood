@@ -24,16 +24,17 @@ object Grants {
 
     /**
      * The setup's "Try again" (blocking): grants now, whatever was tried before, and says what Android answered if
-     * READ_LOGS is still missing. When it worked, Nova restarts once so the permission applies.
+     * READ_LOGS is still missing. When it worked, Nova restarts once so the permission applies. [all] false: only what the
+     * car data and the car's settings need (Car buttons, "Keys over other apps"), nothing the owner may have switched off.
      */
-    fun grantNow(context: Context): String? {
+    fun grantNow(context: Context, all: Boolean = true): String? {
         val app = context.applicationContext
         val bridge = runCatching { BridgeSetup.ensureStarted(app) }.getOrDefault(false)   // start the bridge if it's installed
         val adb = LocalAdb.available()
         if (!bridge && !adb) return "The car's ADB didn't answer."
         val pkg = app.packageName
         val out = StringBuilder()
-        runGrants(app, commands(pkg), out, adb)              // the bridge's system shell first, then the car's adbd
+        runGrants(app, if (all) commands(pkg) else carDataCommands(pkg), out, adb)   // the bridge's system shell first, then the car's adbd
         val listed = if (adb) runCatching { LocalAdb.exec("dumpsys package $pkg | grep -i 'read_logs'", 20_000).trim() }
             .getOrElse { "" } else ""
         DriveLog.add("permissions: " + out.toString().replace('\n', ' ') + "| dumpsys: " + listed.replace('\n', ' ').ifEmpty { "nothing" })
@@ -42,7 +43,7 @@ object Grants {
         if (!granted) return "Android didn't grant it. " + out.lineSequence().firstOrNull().orEmpty().take(150) +
             (if (listed.isNotEmpty()) " | Android lists: " + listed.take(120) else "")
         // the whole list was given now: from here on [ensure] only puts back what the car data needs
-        app.getSharedPreferences("grants", Context.MODE_PRIVATE).let { p -> if (!p.contains("tried")) p.edit().putString("tried", "set-up").commit() }
+        if (all) app.getSharedPreferences("grants", Context.MODE_PRIVATE).let { p -> if (!p.contains("tried")) p.edit().putString("tried", "set-up").commit() }
         restart(app)
         return null
     }

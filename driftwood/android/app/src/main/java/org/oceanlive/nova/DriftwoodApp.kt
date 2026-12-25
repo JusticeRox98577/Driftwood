@@ -19,9 +19,16 @@ class DriftwoodApp : Application() {
         super.onCreate()
         CrashGuard.install(this)
         SafeStart.load(this)
+        StockTrial.load(this)
         LaunchRaceGuard.ensure()
+        // the car's screen started, or only Driftwood (an update, a crash)? Noted at every start, before anything asks
+        try { org.oceanlive.nova.icc.CarStart.isStart(this) } catch (_: Throwable) {}
+        // whoever sets the climate from now on: a driver's own stays away at this start, also if Driftwood starts again
+        try { org.oceanlive.nova.icc.VhalBridge.onByHand = { org.oceanlive.nova.icc.CarProfiles.settle(this) } } catch (_: Throwable) {}
         // the installed apps' kinds for the driving rule (car/Driving.kt), read off the main thread
         try { org.oceanlive.nova.car.AppKindsLoader.start(this) } catch (_: Throwable) {}
+        // the owner's car only: whether its new car controls are switched on; off until this has read it
+        if (OwnerPreview.untriedCommands) try { Thread({ OwnerPreview.load(this) }, "owner-preview").start() } catch (_: Throwable) {}
         // spoken replies kept on the car: the ones not played for a month go
         try { Thread({ org.oceanlive.nova.voice.CloudVoice.trimOld(this) }, "tts-trim").apply { isDaemon = true }.start() } catch (_: Throwable) {}
     }

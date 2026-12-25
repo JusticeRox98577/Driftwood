@@ -159,4 +159,48 @@ class QuietWithoutBridgeTest {
         assertEquals(1, batches.size)              // the rest waits for the bridge
         assertTrue(engine.values.value.isEmpty())
     }
+
+    /** The reader in the background: without the bridge only a cheap question every 5 s, asleep or in Demo not even that. */
+    @Test fun theReaderInTheBackgroundIsQuietWithoutTheBridge() {
+        var now = 1_000_000L; var asked = 0; var reads = 0; var demo = false; var screen = true
+        val r = BackgroundCar.Reader(readBatch = { ps -> reads++; ps.map { VhalBridge.Result.Err("no") } }, available = { asked++; false },
+            moving = { BackgroundCar.Moving(org.oceanlive.nova.link.Gear.D, 80.0) }, screenOn = { screen }, demo = { demo }, page = { null }, now = { now })
+        repeat(12) { val wait = r.look(); assertEquals(BackgroundCar.ABSENT_MS, wait); now += wait }
+        assertEquals(0, reads); assertEquals(12, asked); assertTrue(r.signals().isEmpty())
+        demo = true; repeat(12) { now += r.look() }
+        assertEquals(0, reads); assertEquals(12, asked)
+        // it starts with the head unit's own readings only, and only in the builds that try it
+        assertNull(BackgroundCar.doing); assertTrue(BackgroundCar.signals().isEmpty())
+    }
+
+    /** What is open, the car's health and the speed limit read along with that one reader: no bridge, Demo or a sleeping car means nothing for them too. */
+    @Test fun whoReadsAlongIsAsQuiet() {
+        var now = 1_000_000L; var reads = 0; var bridge = false; var demo = false; var screen = true; var gear = org.oceanlive.nova.link.Gear.P
+        val r = BackgroundCar.Reader(readBatch = { ps -> reads++; ps.map { VhalBridge.Result.Ok("0") } }, available = { bridge },
+            moving = { BackgroundCar.Moving(gear, if (gear == org.oceanlive.nova.link.Gear.P) 0.0 else 50.0) }, screenOn = { screen }, demo = { demo }, page = { null }, now = { now })
+        val open = OpenWatch.Engine(OpenParts.Seen(), { now }, { gear == org.oceanlive.nova.link.Gear.P }, { true }, { false }, {}, {}).also { it.pages = 1 }
+        val health = org.oceanlive.nova.car.HealthWatch.Engine({ now }, { now }, {}, {}).also { it.ask() }
+        val got = mutableSetOf<String>()
+        r.also(OpenParts.NAMES, { d, _ -> open.every(d) }) { if (it.isNotEmpty()) got += "open"; open.got(it) }
+        r.also(org.oceanlive.nova.car.CarHealth.NAMES, { d, _ -> health.every(d) }) { if (it.isNotEmpty()) got += "health"; health.got(it) }
+        r.also(org.oceanlive.nova.nav.guide.CarLimit.NAMES, { d, _ -> if (d == BackgroundCar.Doing.DRIVING) 2_000L else null }) { if (it.isNotEmpty()) got += "limit" }
+        fun run(ms: Long) { val end = now + ms; while (now < end) now += r.look() }
+        for (g in listOf(org.oceanlive.nova.link.Gear.D, org.oceanlive.nova.link.Gear.P)) { gear = g; run(120_000) }
+        assertEquals("no bridge", 0, reads); assertTrue(open.raws.value.isEmpty()); assertNull(health.last.value)
+        bridge = true; demo = true; run(120_000); assertEquals("Demo", 0, reads)
+        demo = false; screen = false; run(BackgroundCar.DARK_MS + 60_000); reads = 0; run(600_000); assertEquals("asleep", 0, reads)
+        screen = true; health.ask(); gear = org.oceanlive.nova.link.Gear.D; run(10_000)
+        assertEquals(setOf("open", "health", "limit"), got)
+        // and they have no other way to the car: no bridge, no thread and no write of their own
+        val src = java.io.File("src/main/java/org/oceanlive/nova")
+        for (f in listOf("icc/OpenWatch.kt", "icc/OpenParts.kt", "icc/OpenCard.kt", "car/HealthWatch.kt", "car/CarHealth.kt", "nav/guide/CarLimit.kt", "ui/OpenCar.kt", "ui/HomeNow.kt", "ui/CarHealthPage.kt"))
+            assertFalse(f, Regex("VhalBridge|writeProp|Executors|thread\\(").containsMatchIn(java.io.File(src, f).readText()))
+    }
+
+    /** What sends to the car on a tap, or keeps a time, has one timer at most: nothing there looks at the car again and again. */
+    @Test fun nobodyElseReadsInTheBackground() {
+        val src = java.io.File("src/main/java/org/oceanlive/nova")
+        for (f in listOf("icc/OffPeak.kt", "icc/ClimateProgram.kt", "icc/ClimatePrograms.kt", "media/CarSound.kt", "media/SleepTimer.kt", "media/Played.kt", "media/PlayAgain.kt", "voice/ClimateByVoice.kt", "profile/WhoDrives.kt"))
+            assertFalse(f, Regex("while \\(true\\)|AtFixedRate|WithFixedDelay|BackgroundCar|LiveCarData\\.subscribe").containsMatchIn(java.io.File(src, f).readText()))
+    }
 }

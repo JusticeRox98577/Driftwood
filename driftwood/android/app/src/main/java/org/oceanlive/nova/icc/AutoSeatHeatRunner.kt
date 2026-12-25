@@ -43,7 +43,9 @@ object AutoSeatHeatRunner {
     /** The passenger seat's belt-reminder mat (BCM): someone in the seat. Encoding unconfirmed (AutoSeatHeat.occupiedOf). */
     const val PASSENGER_MAT = "FISKER_BUS1_BCM_SBRMATSTPASS"
     val STATUS: Map<Seat, String> = Seat.entries.associateWith { LiveCatalog.CLIMATE_STATUS.getValue(it.control) }
-    private val READ_NAMES: List<String> = listOf(OUTSIDE, OUTSIDE_VALID, PASSENGER_MAT, CarProfiles.FOB) + Seat.entries.map { STATUS.getValue(it) }
+    /** Whether the climate is on: its switch, and the fan and the A/C, as on the climate strip (StockStripPages.off). */
+    private val CLIMATE: List<String> = listOf(DogModeLogic.CLIMATE_ON, LiveCatalog.FAN, LiveCatalog.CLIMATE_STATUS.getValue(ClimateControl.Control.AC))
+    private val READ_NAMES: List<String> = listOf(OUTSIDE, OUTSIDE_VALID, PASSENGER_MAT, CarProfiles.FOB) + Seat.entries.map { STATUS.getValue(it) } + CLIMATE
 
     // ---- settings ----
 
@@ -116,7 +118,8 @@ object AutoSeatHeatRunner {
     /**
      * NovaService started (ICC): listens for the owner's own presses from now on, and once per car start, when the
      * feature (or a driver profile) has it on, waits for the outside temperature and decides. A Driftwood restart
-     * within the same car start picks up the drive's run where it was (it never starts a second one).
+     * within the same car start picks up the drive's run where it was (it never starts a second one), and with none to
+     * pick up (switched on since the car started) nothing begins before the next car start (CarStart.kt).
      */
     fun atServiceStart(context: Context) {
         val c = context.applicationContext
@@ -127,7 +130,8 @@ object AutoSeatHeatRunner {
             val p = prefs(c)
             val saved = if (p.getString(K_BOOT, null) == bootId) AutoSeatHeat.decode(p.getString(K_STATE, null)) else null
             val s = when {
-                saved != null -> saved
+                saved != null -> AutoSeatHeat.takenUp(saved, CarStart.isStart(c))
+                !CarStart.isStart(c) -> return
                 !load(c).on && CarProfiles.load(c).none { it.autoSeatsOn == true } -> return
                 else -> AutoSeatHeat.start(SystemClock.elapsedRealtime())
             }
@@ -188,6 +192,8 @@ object AutoSeatHeatRunner {
                 outsideValid = valid,
                 status = Seat.entries.associateWith { readInt(at(STATUS.getValue(it))) },
                 occupied = AutoSeatHeat.occupiedOf(readInt(at(PASSENGER_MAT))),
+                climateOff = StockStripPages.off(ClimatePages.Readings(power = StockClimateReader.oneIsOn(at(CLIMATE[0])),
+                    fan = readInt(at(CLIMATE[1])), toggles = mapOf(ClimateControl.Control.AC to ClimatePages.onOff(at(CLIMATE[2]))))),
             )
             fob = readInt(at(CarProfiles.FOB))
         }
@@ -250,6 +256,9 @@ object AutoSeatHeatRunner {
         val p = VhalProps.byName[PASSENGER_MAT] ?: return@runCatching null
         AutoSeatHeat.occupiedOf((VhalBridge.read(p) as? VhalBridge.Result.Ok)?.let { readInt(it.value) })
     }.getOrNull()
+
+    /** Whether the driver's seat is warmed by this right now: it also turns it down again by itself. */
+    fun warmsDriver(): Boolean = state?.let { it.phase == AutoSeatHeat.Phase.ACTIVE && it.seat(Seat.DRIVER).let { s -> s.managed && !s.overridden && s.level > 0 } } == true
 
     /** This drive's line, also when Settings opens before the service ran (from the saved state). */
     fun statusNow(c: Context): String? = _status.value ?: runCatching {

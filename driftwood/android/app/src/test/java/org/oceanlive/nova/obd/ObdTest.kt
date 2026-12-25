@@ -25,6 +25,13 @@ class ObdTest {
     @Test fun batteryTemp() = assertEquals(25.0, Elm.read("6220380096", Pids.tempAvg)!!, 0.01)
     @Test fun coldBattery() = assertEquals(-12.5, Elm.read("622038004B", Pids.tempAvg)!!, 0.01)
     @Test fun cellMillivolts() = assertEquals(3937.0, Elm.read("6221370F61", Pids.cellMax)!!, 0.01)
+    /** Issue 17: the page showed 3944.000 V and a spread of 20000 mV. */
+    @Test fun cellsAreVoltsOnThePage() {
+        val s = Snapshot().withValue("cellMax", 3944.0).withValue("cellMin", 3924.0).withValue("cellAvg", 3937.0)
+        assertEquals(3.944, s.cellMax!!, 1e-9); assertEquals(3.924, s.cellMin!!, 1e-9); assertEquals(3.937, s.cellAvg!!, 1e-9)
+        assertEquals("20 mV", org.oceanlive.nova.ui.BatteryText.mv(s.cellSpread)); assertEquals(0, org.oceanlive.nova.ui.BatteryText.spreadLevel(s.cellSpread))
+        assertNull(s.withValue("cellMax", null).cellMax)
+    }
     @Test fun twelveVolt() = assertEquals(12.6, Elm.read("6221303138", Pids.aux12v)!!, 0.001)
     @Test fun odometer() = assertEquals(12345.67, Elm.read("6234090012D687", Pids.odometer)!!, 0.001)
     @Test fun outOfRangeRejected() = assertNull(Elm.read("622050FFFF", Pids.soc))

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +31,7 @@ import org.oceanlive.nova.icc.DriveOverlay
 import org.oceanlive.nova.icc.Grants
 import org.oceanlive.nova.icc.Setup
 import org.oceanlive.nova.link.Gear
+import org.oceanlive.nova.ui.kit.OutlinedButton
 import org.oceanlive.nova.voice.MicMute
 import org.oceanlive.nova.voice.MicTest
 import org.oceanlive.nova.voice.VoiceEngine

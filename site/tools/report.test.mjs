@@ -254,7 +254,7 @@ test("the release version, the Driftwood Switch install and the optional platfor
   assert.match(text, /Installed with: Moved automatically from a test build \(Driftwood Switch\)/);
   assert.match(text, /Runs on: Centre screen/);
   assert.match(text, /Car data: Both \(recommended\): head unit and OBD adapter/);
-  for (const version of ["2.4", "2.3", "2.2", "2.1", "2.0", "1.0.0", "0.1.x", "unsure"]) assert.equal(validateFields({ ...GOOD, version }).ok, true, version);
+  for (const version of ["2.7", "2.4", "2.3", "2.2", "2.1", "2.0", "1.0.0", "0.1.x", "unsure"]) assert.equal(validateFields({ ...GOOD, version }).ok, true, version);
   const blank = validateFields(GOOD);
   assert.equal(blank.report.platform, "");
   assert.equal(blank.report.source, "");

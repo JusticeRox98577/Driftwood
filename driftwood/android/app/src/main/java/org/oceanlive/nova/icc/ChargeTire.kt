@@ -8,8 +8,8 @@ import org.oceanlive.nova.icc.VhalBridge.WriteRules
  * (docs/vhal-confirmed.md).
  *
  * - The charge rate ([Rate]): ICC_SetACChrgLmtCrt is a 2-bit code, not amps (another owner's CAN captures): 1 = 8 A,
- *   2 = 16 A, 3 = 32 A (0 = no request, never sent); the car keeps it. Its status (the AC current limit, VCU) is
- *   forbidden-classified and not read, so a choice is sent once and can't be checked against a status: when the car is
+ *   2 = 16 A, 3 = 32 A (0 = no request, never sent); the car keeps it. Its status isn't used, as its unit isn't known, so
+ *   a choice is sent once and isn't checked against a status: when the car is
  *   charging, the charging power before and after goes in the Drive log as a hint (ChargeTireEngine.setRate);
  *   otherwise the screen just says it's set ("not confirmed on this car yet"). The last choice sent is remembered
  *   ([migrateRatePref] turns an old saved amps value into a code).
@@ -22,10 +22,10 @@ import org.oceanlive.nova.icc.VhalBridge.WriteRules
  * - Park only (unknown gear is not Park), never in Demo, never on the main thread, every write logged
  *   (ChargeTireEngine, through VhalBridge.writeProp and WriteRules only).
  *
- * Status signals classified "forbidden" (powertrain / brakes modules) are NOT read by Driftwood: the AC current limit
- * status ([RATE_STATUS], VCU), the TPMS calibration status and warning lamps ([TPMS_CAL], [TPMS_CAL_PREV],
- * [TPMS_LAMPS], ESP). They aren't in VhalProps, so VhalBridge refuses them and they show "not read". The charge limit
- * status, the charging power and the charging power limit are readable.
+ * The statuses are only ever read: the AC current limit ([RATE_STATUS]), the TPMS calibration ([TPMS_CAL],
+ * [TPMS_CAL_PREV]) and the four warning lamps ([TPMS_LAMPS]) are in the reviewed read-only list (VhalReviewed.kt), which
+ * no write path takes. What the calibration's codes mean isn't known: they are shown as numbers, and the Drive log has
+ * them before and after a reset. The lamps say which tire is meant (icc/OpenParts.kt, LowTire).
  *
  * Everything in this object is pure (ChargeTireTest).
  */
@@ -39,16 +39,16 @@ object ChargeTire {
     /** How long the tire reset request is held at 1 before it goes back to 0 (a momentary request). */
     const val TPMS_PULSE_MS = 1_000L
 
-    /** AC charge current upper limit status (557843206): forbidden-classified (VCU), not read. May be INT or FLOAT. */
+    /** AC charge current upper limit status (557843206): read only, unit not known, not used yet. May be INT or FLOAT. */
     const val RATE_STATUS = "FISKER_BUS2_VCU_ACCHRGCRTUPPRLMT"
     /** The charge limit the car uses now, % (557847180). Readable. */
     const val LIMIT_STATUS = "FISKER_BUS2_VCU_VEHCRTCHRGENDSOC"
     /** Charging power limit (557847438), information only; unit unknown. Readable. */
     const val POWER_LIMIT = "FISKER_BUS2_VCU_CHRGPWRLIM"
-    /** TPMS calibration status (557843118) and its previous status (557843123): forbidden-classified (ESP), not read. */
+    /** TPMS calibration status (557843118) and its previous status (557843123): read only, codes not known. */
     const val TPMS_CAL = "FISKER_BUS1_ESP_TPMS_CALSTS"
     const val TPMS_CAL_PREV = "FISKER_BUS1_ESP_TPMS_CALPREVNSTS"
-    /** The four TPMS warning lamps (557843119..557843122): forbidden-classified (ESP), not read. */
+    /** The four TPMS warning lamps (557843119..557843122): read only. */
     val TPMS_LAMPS: List<Pair<String, String>> = listOf(
         "Front left" to "FISKER_BUS1_ESP_TPMS_WARNLAMPFL",
         "Front right" to "FISKER_BUS1_ESP_TPMS_WARNLAMPFR",

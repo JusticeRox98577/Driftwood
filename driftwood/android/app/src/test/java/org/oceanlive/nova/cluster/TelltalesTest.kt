@@ -21,10 +21,12 @@ class TelltalesTest {
     /** Every light's own signal switched on. */
     private val everything = Telltale.entries.associate { it.key to 1.0 }
 
-    @Test fun theSafetyFloorIsExactlyTheOwnersList() {
+    /** The lights we want besides the required ones, and those (docs/driver-display.md). */
+    @Test fun theSafetyFloorIsExactlyThis() {
         assertEquals(
             setOf("brake", "abs", "airbag", "belt", "esc", "eps", "powertrain", "reduced", "12v", "lowsoc",
-                "left", "right", "hazard", "highbeam", "door", "tpms"),
+                "left", "right", "hazard", "highbeam", "door", "tpms",
+                "park", "escoff", "aeb", "collision", "handson", "rearfog"),
             Telltales.MANDATORY.map { it.id }.toSet(),
         )
         assertTrue(Telltale.TPMS.mandatory)  // the owner wants TPMS kept
@@ -74,6 +76,7 @@ class TelltalesTest {
         assertFalse(Telltale.LOW_12V in Telltales.active(state(v12mV = 12_500), emptyMap()))
         // low HV battery
         assertTrue(Telltale.LOW_SOC in Telltales.active(state(), mapOf(CarKeys.SOC to 9.0)))
+        assertFalse("no percent a battery has", Telltale.LOW_SOC in Telltales.active(state(), mapOf(CarKeys.SOC to -1.0)))
         assertFalse(Telltale.LOW_SOC in Telltales.active(state(), mapOf(CarKeys.SOC to 40.0)))
         // a soft tire
         assertTrue(Telltale.TPMS in Telltales.active(state(), mapOf(CarKeys.TIRE_FL to 283.0, CarKeys.TIRE_RR to 190.0)))

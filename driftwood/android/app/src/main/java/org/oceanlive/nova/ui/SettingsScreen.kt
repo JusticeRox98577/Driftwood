@@ -2,7 +2,6 @@ package org.oceanlive.nova.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -26,9 +25,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,9 +47,12 @@ import org.oceanlive.nova.BuildConfigInfo
 import org.oceanlive.nova.CarSource
 import org.oceanlive.nova.Source
 import org.oceanlive.nova.Hub
+import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.NovaService
 import org.oceanlive.nova.Prefs
 import org.oceanlive.nova.readsObd
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.OutlinedButton
 
 @Composable
 fun SettingsScreen() {
@@ -123,21 +122,28 @@ fun SettingsScreen() {
     }
     val box = LocalPlatform.current == org.oceanlive.nova.Platform.AI_BOX
     // read only once the search is open (ui/SettingsSearch.kt)
+    val sound = soundOffered()
+    val pages = LocalTabs.current
     val here = { SettingsHere(hardware, icc, platformTabs, display, dev, box, source.readsObd,
-        beta = prefs.channel == "beta", displays = org.oceanlive.nova.cluster.ClusterDisplay.all.value.size > 1, product = prefs.product) }
+        beta = prefs.channel == "beta", displays = org.oceanlive.nova.cluster.ClusterDisplay.all.value.size > 1, product = prefs.product,
+        oops = Stock.on, list = StockSettingsLayout.isList, pages = pages, sound = sound) }
     if (devPage) {
         SettingsPage("Developer tools", search, here, toDev = { devPage = it }, onBack = { devPage = false }) {
             AdbSettings()
             CarProbeSettings()
             VhalSettings()
+            CameraTestSettings()
             PerformancePanel()
             Spacer(Modifier.height(24.dp))
         }
         return
     }
-    SettingsPage("Settings", search, here, toDev = { devPage = it }) {
-        // Help first: the Nova guide inside Nova (ui/HelpScreen.kt), with buttons back to the right setting
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp).glass(rounded(22.dp), CardFill).press { helpPage = true }
+    SettingsFrame(search, here, toDev = { devPage = it }) {
+        // Help first: the Nova guide inside Nova (ui/HelpScreen.kt), with buttons back to the right setting. On Stock it
+        // stands under Software, like every other section under its name (ui/StockSettings.kt).
+        if (Stock.on) Group("Help") {
+            StockSetting("Help", "Every page, voice command and setting explained") { StockButton("Open the guide") { helpPage = true } }
+        } else Row(Modifier.fillMaxWidth().padding(top = 12.dp).glass(rounded(22.dp), CardFill).press { helpPage = true }
             .padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Help", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, color = NovaColors.Ink)
@@ -147,15 +153,9 @@ fun SettingsScreen() {
         }
         if (hardware) {
             Group("Demo") {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) {
-                    RowTitle("Demo mode", fontSize = 20.sp)
-                    Text("Sample car data on the screens, for trying Driftwood without Driftwood hardware. Nothing is sent to a car, " +
-                        "and what waits for Park (video, games, browsers) stays closed.",
-                        color = NovaColors.Muted, fontSize = NovaType.Secondary)
-                }
-                NovaSwitch(checked = source == Source.DEMO, onCheckedChange = { CarSource.choose(context, if (it) Source.DEMO else Source.NOVA) })
-            }
+            SettingSwitch("Demo mode", "Sample car data on the screens, for trying Driftwood without Driftwood hardware. Nothing is sent to a car, " +
+                "and what waits for Park (video, games, browsers) stays closed.", source == Source.DEMO,
+                { CarSource.choose(context, if (it) Source.DEMO else Source.NOVA) }, line = "Sample car data; nothing is sent to a car", stockTitle = "Demo")
             }
             // The takeover, the supervisor link, which Nova this is and phones paired with SuperNova.
             HardwareSettings(prefs)
@@ -175,6 +175,11 @@ fun SettingsScreen() {
 
         // On the Ocean's ICC: Nova while driving, and where the dock sits. The test tools are under Developer options.
         if (shows("Driftwood while driving")) DriveSettings()
+
+        // On the Ocean's ICC: the car's side camera with the turn signal (icc/TurnCamera.kt); off by default, the owner's build only.
+        if (shows("Side camera with the turn signal")) Group("Side camera with the turn signal") {
+            TurnCameraSettings()
+        }
 
         // On the Ocean's ICC: the owner's apps started at car start, in order (icc/StartWithCar.kt); all off by default.
         if (shows("Start with the car")) Group("Start with the car") {
@@ -223,28 +228,20 @@ fun SettingsScreen() {
             var key by rememberDraft(a.apiKey(context))
             var st by remember { mutableStateOf(a.status) }
             WhileShown { while (true) { st = a.status; kotlinx.coroutines.delay(2000) } }
-            Text("Sends the car's battery %, range, speed, power, charging, odometer and temperatures to A Better " +
+            SettingNote("Sends the car's battery %, range, speed, power, charging, odometer and temperatures to A Better " +
                 "Routeplanner (Iternio) while this is on, so it plans with real data. " +
-                "Your token: ABRP, car settings, Live data, Generic.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                "Your token: ABRP, car settings, Live data, Generic.", line = "A Better Routeplanner then plans with your car's real data")
             androidx.compose.material3.OutlinedTextField(value = token, onValueChange = { token = it }, singleLine = true,
                 label = { Text("Your ABRP token") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).settingsRow("Your ABRP token"))
             androidx.compose.material3.OutlinedTextField(value = key, onValueChange = { key = it }, singleLine = true,
-                label = { Text("Iternio API key (from Ocean Live)") },
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).settingsRow("Iternio API key (from Ocean Live)"))
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                RowTitle("Send live data", fontSize = 20.sp, modifier = Modifier.weight(1f))
-                NovaSwitch(checked = on, onCheckedChange = { on = it; a.save(context, it, token, key) })
-            }
+                label = { Text("Iternio API key (from Ocean Live)") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).settingsRow("Iternio API key (from Ocean Live)"))
+            // the first view has the switch once there is a code
+            OnFirst(StockFirst.ABRP, so = remember { a.token(context).isNotBlank() }) { SettingSwitch("Send live data", null, on, { on = it; a.save(context, it, token, key) }, Modifier.padding(top = 6.dp)) }
             var position by remember { mutableStateOf(a.position(context)) }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    RowTitle("Send the position too", fontSize = 20.sp)
-                    Text("Where the car is, so ABRP can follow the trip. Off: ABRP gets the battery and the rest, not the position.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-                }
-                NovaSwitch(checked = position, onCheckedChange = { position = it; a.setPosition(context, it) })
-            }
+            SettingSwitch("Send the position too", "Where the car is, so ABRP can follow the trip. Off: ABRP gets the battery and the rest, not the position.",
+                position, { position = it; a.setPosition(context, it) }, Modifier.padding(top = 6.dp))
             if (on) OutlinedButton(onClick = { a.save(context, true, token, key) }) { Text("Save codes") }
-            Text(st, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
+            SettingStatus(st, Modifier.padding(top = 6.dp))
         }
 
         // Who drives this car: each driver's look, places, route settings and media (profile/Profiles.kt).
@@ -254,47 +251,38 @@ fun SettingsScreen() {
 
         Group("Theme") {
             ThemePicker()
-            // the seasonal space look over the owner's own (ui/Galaxy.kt)
-            GalaxySettings()
+            // the seasonal space look over the owner's own (ui/Galaxy.kt); on Stock behind the picker's "More"
+            if (!Stock.on) GalaxySettings()
         }
+        // Stock has it beside the theme, as the car's own page does; it is the same choice as Map's colours
+        if (Stock.on) Group("Day or night") { StockDayNight() }
 
         if (shows("Motion effects")) Group("Motion effects") {
             val motion by Motion.flow(context, default = false).collectAsState()
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    RowTitle("Moving background and animations", fontSize = 20.sp)
-                    Text("Off keeps Driftwood fastest on this car: the background, wheels, equalizer and art stay still. " +
-                        "Screen changes still animate.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-                }
-                NovaSwitch(checked = motion, onCheckedChange = { Motion.set(context, it) })
-            }
+            SettingSwitch("Moving background and animations", "Off keeps Driftwood fastest on this car: the background, wheels, equalizer and art stay still. " +
+                "Screen changes still animate.", motion, { Motion.set(context, it) }, line = "Moving glow and animations", stockTitle = "Motion effects")
+        }
+
+        // On the Ocean's ICC: how long the centre screen stays ready after the driver left (icc/ScreenSleep.kt)
+        if (shows("Screen sleep time")) Group("Screen sleep time") {
+            if (!LocalStockCompact.current) SettingNote(ScreenSleepText.WHAT + ". The car keeps this time itself.", line = ScreenSleepText.WHAT)
+            ScreenSleepControl()
         }
 
         // The Road view (beta): its small card on Home, where the Road tab is offered (the ICC)
         if (shows("Road view")) Group("Road view") {
             val roadCard by RoadCardPref.flow(context).collectAsState()
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    RowTitle("Road view card on Home (Beta)", fontSize = 20.sp)
-                    Text("What driver assist sees around the car: lanes, other cars and their brake lights, drawn calmly. " +
-                        "Read only, for information only. Needs the vehicle-data bridge. The full view is in Car, Road.",
-                        color = NovaColors.Muted, fontSize = NovaType.Secondary)
-                }
-                NovaSwitch(checked = roadCard, onCheckedChange = { RoadCardPref.set(context, it) })
-            }
-            // The owner's build only (BuildConfig.OWNER_PREVIEW_FEATURES): the redesigned view's floating mini radar
-            if (org.oceanlive.nova.OwnerPreview.enabled) {
-                val mini by MiniRadarPref.flow(context).collectAsState()
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        RowTitle("Floating mini radar (owner preview)", fontSize = 20.sp)
-                        Text("A small Road view over other apps, on the edge opposite the floating buttons, never over the climate bar. " +
-                            "Hidden while Driftwood or its drive screen is in front and in Reverse. Display only.",
-                            color = NovaColors.Muted, fontSize = NovaType.Secondary)
-                    }
-                    NovaSwitch(checked = mini, onCheckedChange = { MiniRadarPref.set(context, it) })
-                }
-            }
+            OnFirst(StockFirst.ROAD) { SettingSwitch("Road view card on Home (Beta)", "What driver assist sees around the car: lanes, other cars and their brake lights, drawn calmly. " +
+                "Read only, for information only. Needs the vehicle-data bridge. The full view is in Car, Road.",
+                roadCard, { RoadCardPref.set(context, it) }, line = "Shows the lanes and cars around you on Home", stockTitle = "Road view on Home") }
+            val mini by MiniRadarPref.flow(context).collectAsState()
+            SettingSwitch("Floating mini radar (Beta)", "A small Road view over other apps, on the edge opposite the floating buttons, never over the climate bar. " +
+                "Hidden while Driftwood or its drive screen is in front and in Reverse. Display only.",
+                mini, { MiniRadarPref.set(context, it) }, Modifier.padding(top = 12.dp), line = "A small road view over other apps", stockTitle = "Floating mini radar")
+            // for a car that has its sides the other way round (road/RoadDecode.kt)
+            val swapped by RoadSidesPref.flow(context).collectAsState()
+            SettingSwitch("Left and right are swapped", "Only if the Road view draws a car on your right on the left: it then draws the cars on the other side. The lane lines stay as they are.",
+                swapped, { RoadSidesPref.set(context, it) }, Modifier.padding(top = 12.dp), line = "Only if cars on your right are drawn on your left")
         }
 
         // The swipe down from the top edge (ui/QuickSettings.kt; over other apps: icc/QuickStrip.kt)
@@ -304,14 +292,14 @@ fun SettingsScreen() {
 
         Group("Media") {
             var art by remember { mutableStateOf(org.oceanlive.nova.media.ArtLookup.load(context)) }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    RowTitle("Look up cover art online", fontSize = 20.sp)
-                    Text("For songs without a picture (Bluetooth sends none): their artist and title are sent to Apple's public music search.",
-                        color = NovaColors.Muted, fontSize = NovaType.Secondary)
-                }
-                NovaSwitch(checked = art, onCheckedChange = { art = it; org.oceanlive.nova.media.ArtLookup.setEnabled(context, it) })
-            }
+            SettingSwitch("Look up cover art online", "For songs without a picture (Bluetooth sends none): their artist and title are sent to Apple's public music search.",
+                art, { art = it; org.oceanlive.nova.media.ArtLookup.setEnabled(context, it) }, line = "Finds a song's picture; artist and title go to Apple",
+                stockTitle = "Cover art")
+        }
+
+        // the car's own sound, where Driftwood can set it (ui/SoundPage.kt)
+        if (shows("Sound") && sound) Group("Sound") {
+            SoundSettings()
         }
 
         if (LocalPlatform.current == org.oceanlive.nova.Platform.AI_BOX) Group("Show on the car's screen", open = true) {
@@ -323,21 +311,20 @@ fun SettingsScreen() {
         }
 
         if (shows("Driving side")) Group("Driving side") {
-            DriveSidePicker()
+            OnFirst(StockFirst.SIDE) { DriveSidePicker() }
             if (icc) {
-                Text("Drag any floating button to move them all; they snap to the nearest spot on the left or right edge.",
-                    color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp))
+                if (Stock.on) SettingTitle("Floating buttons", line = "Drag one to move them all; they snap to the edge")
+                SettingNote("Drag any floating button to move them all; they snap to the nearest spot on the left or right edge.", Modifier.padding(top = 12.dp))
                 OutlinedButton(onClick = { org.oceanlive.nova.icc.BackButtonService.resetFloatingPosition(context) },
                     modifier = Modifier.padding(top = 6.dp)) { RowTitle("Reset floating buttons position") }
             }
         }
 
         if (shows("Dock position")) Group("Dock position") {
-            Text("Move the menu bar up or down until it sits just above the climate buttons. It moves as you slide.",
-                color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            SettingNote("Move the menu bar up or down until it sits just above the climate buttons. It moves as you slide.",
+                line = "How high the page ends above the climate buttons")
             DockLiftSlider()   // saved when the drag ends, not on every move
-            Text("Other apps (maps, ABRP, Firefox) end at the bottom of this dock too, so nothing hides behind the climate strip.",
-                color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
+            SettingNote("Other apps (maps, ABRP, Firefox) end at the bottom of this dock too, so nothing hides behind the climate strip.", Modifier.padding(top = 10.dp))
         }
 
         Group("Dock tabs") {
@@ -351,18 +338,21 @@ fun SettingsScreen() {
 
         Group("12 V battery") {
             val alerts by V12AlertsSetting.flow(context).collectAsState()
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    RowTitle("12 V battery alerts", fontSize = 20.sp)
-                    Text("A message and a highlighted card on Home when the 12 V battery's grade gets worse. The guard keeps " +
-                        "watching either way (Battery, Details).", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-                }
-                NovaSwitch(checked = alerts, onCheckedChange = { V12AlertsSetting.set(context, it) })
-            }
+            SettingSwitch("12 V battery alerts", "A message and a highlighted card on Home when the 12 V battery's grade gets worse. The guard keeps " +
+                "watching either way (Battery, Details).", alerts, { V12AlertsSetting.set(context, it) }, line = "Tells you when the 12 V battery gets weaker",
+                stockTitle = "12 V battery")
             val v12 by org.oceanlive.nova.car.Battery12VGuard.state.collectAsState()
             if (v12.lastAt == null && v12.verdict.health == org.oceanlive.nova.car.V12Health.Unknown) {
-                Text(V12_NO_SOURCE, color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 8.dp))
+                SettingStatus(V12_NO_SOURCE, Modifier.padding(top = 8.dp), NovaColors.Warn, NovaType.Body)
             }
+        }
+
+        // Worn pads, broken lights and the next service (car/CarHealth.kt), and what was left open (icc/OpenWatch.kt)
+        if (shows("Car health")) Group("Car health") { CarHealthLink() }
+        if (shows("Tell me what's open")) Group("Tell me what's open") {
+            val tell by org.oceanlive.nova.icc.OpenWatch.tell.collectAsState()
+            SettingSwitch("Tell me what's open", "One card as you get out, when a window or the trunk is still open. In Park, once per stop; not in camping or dog mode.",
+                tell, { org.oceanlive.nova.icc.OpenWatch.setTell(context, it) }, line = "One card as you get out, if a window or the trunk is open")
         }
 
         Group("Trips") {
@@ -395,57 +385,38 @@ fun SettingsScreen() {
         var auto by remember { mutableStateOf(prefs.autoUpdate) }
         var beta by remember { mutableStateOf(prefs.channel == "beta") }
         val updateStatus by Hub.updateStatus.collectAsState()
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
-                RowTitle("Install updates by themselves", fontSize = 20.sp)
-                Text("Firmware and the Driftwood app install in Park (for the Driftwood app, tap Install on Android's screen); Android installs in the background and starts next time.",
-                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            }
-            NovaSwitch(checked = auto, onCheckedChange = { auto = it; prefs.autoUpdate = it })
-        }
+        OnFirst(StockFirst.AUTO_UPDATE) { SettingSwitch("Install updates by themselves", "Firmware and the Driftwood app install in Park (for the Driftwood app, tap Install on Android's screen); Android installs in the background and starts next time.",
+            auto, { auto = it; prefs.autoUpdate = it }, line = "In Park, as soon as they are out") }
         if (!hardware) {
             var coast by remember { mutableStateOf(org.oceanlive.nova.icc.CoastPlayInstall.enabled(context)) }
             val hadBeta = remember { org.oceanlive.nova.icc.CoastPlayInstall.hadBeta(context) }
             val coastInstalled = remember { org.oceanlive.nova.icc.CoastPlaySwap.installed(context.packageManager) != null }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) {
-                    RowTitle("Install CoastPlay", fontSize = 20.sp)
-                    Text("CarPlay and Android Auto, as a separate app next to Driftwood. It comes from fiskercharm.com, CoastPlay's " +
-                        "own site, and installs in Park. CoastPlay gets its own updates, on the track chosen in CoastPlay; Driftwood " +
-                        "asks it to check when Driftwood checks.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-                    // the "CoastPlay beta" switch was here: whoever had it on finds where that choice is now
-                    if (hadBeta) Text("You had CoastPlay beta on: choose the beta track in CoastPlay now.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-                }
-                NovaSwitch(checked = coast, onCheckedChange = { coast = it; org.oceanlive.nova.icc.CoastPlayInstall.setEnabled(context, it) })
-            }
-            OutlinedButton(onClick = { coast = true; org.oceanlive.nova.icc.AppUpdates.installCoastPlayNow(context) }, modifier = Modifier.padding(top = 8.dp)) {
+            // the "CoastPlay beta" switch was here: whoever had it on finds where that choice is now
+            SettingSwitch("Install CoastPlay", "CarPlay and Android Auto, as a separate app next to Driftwood. It comes from fiskercharm.com, CoastPlay's " +
+                "own site, and installs in Park. CoastPlay gets its own updates, on the track chosen in CoastPlay; Driftwood " +
+                "asks it to check when Driftwood checks." + if (hadBeta) "\n$COASTPLAY_BETA_MOVED" else "", coast,
+                { coast = it; org.oceanlive.nova.icc.CoastPlayInstall.setEnabled(context, it) }, Modifier.padding(top = 8.dp),
+                line = "CarPlay and Android Auto, as an app of its own that updates itself")
+            if (hadBeta && Stock.on) SettingStatus(COASTPLAY_BETA_MOVED)
+            OnFirst(StockFirst.COASTPLAY) { OutlinedButton(onClick = { coast = true; org.oceanlive.nova.icc.AppUpdates.installCoastPlayNow(context) }, modifier = Modifier.padding(top = 8.dp)) {
                 Text(if (coastInstalled) "Update CoastPlay now" else "Install CoastPlay now")
-            }
+            } }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            RowTitle("Beta updates (earlier, less tested)", fontSize = 20.sp, modifier = Modifier.weight(1f))
-            NovaSwitch(checked = beta, onCheckedChange = { beta = it; prefs.channel = if (it) "beta" else "stable" })
-        }
-        // A tester's car: Ocean Live puts its Library ID on the list, and it gets the test builds while Beta updates are on
-        // (update/Updater.kt libraryHeaders). The owner's own build has its own channel.
-        if (beta && !hardware && !org.oceanlive.nova.BuildConfig.NOVA_ICC_TEST) {
-            val libId = remember { org.oceanlive.nova.icc.AppLibrary.id(context) }
-            var fullId by remember { mutableStateOf(false) }
-            Fact("Library ID", if (fullId) libId else org.oceanlive.nova.icc.AppLibrary.short(libId))
-            Text(if (fullId) "It works like a password. Send it to Ocean Live only, and keep it out of public screenshots."
-                else "Testing new things for Ocean Live? Send them this ID and this car gets the test builds.",
-                color = if (fullId) NovaColors.Warn else NovaColors.Muted, fontSize = NovaType.Secondary)
-            OutlinedButton(onClick = { fullId = !fullId }, modifier = Modifier.padding(top = 6.dp).settingsRow("Library ID")) { Text(if (fullId) "Hide the ID" else "Show full ID") }
+        OnFirst(StockFirst.BETA) {
+            SettingSwitch("Beta updates (earlier, less tested)", null, beta, { beta = it; prefs.channel = if (it) "beta" else "stable" }, Modifier.padding(top = 8.dp),
+                line = "Driftwood's newest builds first, less tested", stockTitle = "Beta updates")
+            LibraryIdRow(beta)
         }
         // Installs show as the same jobs (with real bars) as the floating card (which Settings doesn't draw). The status
         // line stays for everything else ("Up to date", CoastPlay's answer, a Store install's jobs aside); it's
         // left out only while one of the updater's own jobs says the same thing with a bar.
         val installJobs by org.oceanlive.nova.update.InstallCenter.jobs.collectAsState()
-        if (installJobs.none { org.oceanlive.nova.update.isUpdaterJob(it.id) && !it.phase.finished }) Fact("Status", updateStatus, live = updateStatus.startsWith("Downloading"))
+        if (installJobs.none { org.oceanlive.nova.update.isUpdaterJob(it.id) && !it.phase.finished }) OnFirst(StockFirst.VERSION) { Fact("Status", updateStatus, live = updateStatus.startsWith("Downloading")) }
         if (installJobs.isNotEmpty()) InstallJobsPanel(Modifier.padding(top = 12.dp))
-        if (!hardware) OutlinedButton(onClick = { org.oceanlive.nova.icc.AppUpdates.checkNow(context) }, modifier = Modifier.padding(top = 8.dp)) {
+        if (!hardware) OnFirst(StockFirst.VERSION) { OutlinedButton(onClick = { org.oceanlive.nova.icc.AppUpdates.checkNow(context) }, modifier = Modifier.padding(top = 8.dp)) {
             RowTitle("Check for updates now")
-        }
+        } }
+        OnFirst(StockFirst.VERSION) { WhatsNewButton() }
         // The owner's test build only: the start of this car's id on the private channel, the same as /admin shows next to
         // each car, so the owner can find their own car there (the full id isn't shown, sent anywhere else, or logged).
         if (org.oceanlive.nova.BuildConfig.NOVA_ICC_TEST) {
@@ -458,42 +429,41 @@ fun SettingsScreen() {
         // two getPackageInfo calls into the system: once, not on every recomposition of About
         val appVersion = remember { "${BuildConfigInfo.version(context)} (build ${BuildConfigInfo.versionCode(context) % 1000})" }
         Fact("Driftwood app", appVersion)
-        Text("Driftwood is the new name of Nova, the car-screen launcher from Ocean Live. Your settings, profiles and updates carry on as before.",
-            color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
-        Text(
-            "Car drawing from \"Fisker Ocean (low-poly)\" by LagzDesign (sketchfab.com/LagzDesign), CC BY 4.0, " +
-                "changed: drawn as lines. Fonts: Sora, Nunito Sans, Space Grotesk and Inter, SIL Open Font License 1.1.",
-            color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
-        )
-        Text(
-            "Battery dashboard from BatteryBuddy by DarrenHD23 (MIT)",
-            color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(bottom = 16.dp),
-        )
-        if (icc) OutlinedButton(onClick = { Tour.replay(context) }, modifier = Modifier.padding(bottom = 16.dp)) {
-            RowTitle("Show the tour again")
+        SettingNote("Driftwood is the new name of Nova, the car-screen launcher from Ocean Live. Your settings, profiles and updates carry on as before.",
+            Modifier.padding(top = 8.dp))
+        SettingStatus("Independent and owner-made. Not affiliated with or endorsed by Fisker, Harman or TomTom.", Modifier.padding(top = 8.dp))
+        val credits = "Car drawing from \"Fisker Ocean (low-poly)\" by LagzDesign (sketchfab.com/LagzDesign), CC BY 4.0, " +
+            "changed: drawn as lines, and for the OV Oops theme rendered from above, its roof lines drawn by us. " +
+            "Fonts: Sora, Nunito Sans, Space Grotesk and Inter, SIL Open Font License 1.1."
+        val dashboard = "Battery dashboard from BatteryBuddy by DarrenHD23 (MIT)"
+        if (Stock.on) StockReadAll("Credits", "$credits\n\n$dashboard")
+        else {
+            Text(credits, color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
+            Text(dashboard, color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(bottom = 16.dp))
         }
+        if (icc) OnFirst(StockFirst.TOUR) { OutlinedButton(onClick = { Tour.replay(context) }, modifier = Modifier.padding(bottom = 16.dp)) {
+            RowTitle("Show the tour again")
+        } }
         if (icc) OutlinedButton(onClick = { drivePage = true }, modifier = Modifier.padding(bottom = 16.dp)) {
             RowTitle("Drive check (Driftwood and CoastPlay while driving)")
         }
-        if (icc) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                RowTitle("Developer options", fontSize = 20.sp)
-                Text("ADB tools, car checks, tests and uploads.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            }
-            // off ends every way in from outside too: remote diagnostics and the ADB bridges (icc/RemoteAccess.kt)
-            NovaSwitch(checked = dev, onCheckedChange = {
-                DevMode.set(context, it)
-                if (it) org.oceanlive.nova.icc.RemoteAccess.resume(context) else org.oceanlive.nova.icc.RemoteAccess.stopAll(context)
-                // the dashcam records only while this is on (DashcamSettings.enabled): it follows at once, not after a restart
-                if (it) org.oceanlive.nova.dashcam.DashcamService.startIfEnabled(context)
-                else org.oceanlive.nova.dashcam.DashcamService.send(context, org.oceanlive.nova.dashcam.DashcamService.ACTION_STOP)
-            })
-        }
+        // off ends every way in from outside too: remote diagnostics and the ADB bridges (icc/RemoteAccess.kt)
+        if (icc) SettingSwitch("Developer options", "ADB tools, car checks, tests and uploads.", dev, {
+            DevMode.set(context, it)
+            if (it) org.oceanlive.nova.icc.RemoteAccess.resume(context) else org.oceanlive.nova.icc.RemoteAccess.stopAll(context)
+            // the dashcam records only while this is on (DashcamSettings.enabled): it follows at once, not after a restart
+            if (it) org.oceanlive.nova.dashcam.DashcamService.startIfEnabled(context)
+            else org.oceanlive.nova.dashcam.DashcamService.send(context, org.oceanlive.nova.dashcam.DashcamService.ACTION_STOP)
+            // their switch goes with Developer tools: what can't be switched off there isn't left on
+            if (!it) OwnerPreview.setNewControls(context, false)
+        })
+        // what the switch is for, right under it (its own section below stands on another page in the OV Oops look)
+        if (icc && dev) Button(onClick = { devPage = true }, modifier = Modifier.padding(top = 8.dp)) { Text("Open developer tools") }
         if (icc && dev) {
             var open by remember { mutableStateOf<List<String>>(emptyList()) }
             WhileShown { while (true) { open = withContext(Dispatchers.IO) { org.oceanlive.nova.icc.RemoteAccess.on(context) }; kotlinx.coroutines.delay(2000) } }
-            if (open.isNotEmpty()) Text("On now, giving a computer or Ocean Live access to this car's ADB: ${open.joinToString()}. " +
-                "Switching Developer options off ends it.", color = NovaColors.Warn, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
+            if (open.isNotEmpty()) SettingStatus("On now, giving a computer or Ocean Live access to this car's ADB: ${open.joinToString()}. " +
+                "Switching Developer options off ends it.", Modifier.padding(top = 6.dp), NovaColors.Warn)
         }
         }
 
@@ -505,24 +475,57 @@ fun SettingsScreen() {
         } else if (icc) DashcamLeftover()
 
         if (icc && dev) Group("Developer tools") {
-            Text("ADB tools, car checks, tests and uploads.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+            SettingNote("ADB tools, car checks, tests and uploads.", line = "ADB tools, car checks, tests and uploads")
             Button(onClick = { devPage = true }, modifier = Modifier.padding(top = 8.dp)) { RowTitle("Open developer tools") }
             // The owner's test build only: a second guard, on the owner's own car, against an offer to move to public Nova
             // (handover/SwitchOut.kt). The update server decides first; this only hides the offer on this car.
             if (org.oceanlive.nova.BuildConfig.NOVA_ICC_TEST) {
                 var mine by remember { mutableStateOf(org.oceanlive.nova.handover.SwitchOut.ownerOverride(context)) }
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        RowTitle("This is the owner's car", fontSize = 20.sp)
-                        Text("Never offer the move to the public Driftwood on this car. Updates still need this car on the private list.",
-                            color = NovaColors.Muted, fontSize = NovaType.Secondary)
-                    }
-                    NovaSwitch(checked = mine, onCheckedChange = { mine = it; org.oceanlive.nova.handover.SwitchOut.setOwnerOverride(context, it) })
-                }
+                SettingSwitch("This is the owner's car", "Never offer the move to the public Driftwood on this car. Updates still need this car on the private list.",
+                    mine, { mine = it; org.oceanlive.nova.handover.SwitchOut.setOwnerOverride(context, it) }, Modifier.padding(top = 12.dp))
+            }
+            // the climate page's controls nobody has tried in a car yet (OwnerPreview.newControls); the owner's car only
+            if (OwnerPreview.untriedCommands) {
+                val new by OwnerPreview.newControlsSwitch.collectAsState()
+                SettingSwitch(OwnerPreview.NEW_CONTROLS_SWITCH, "Climate power, SYNC, the rear seats and the rear panel's lock, on the OV Oops look's climate page and " +
+                    "Home, and Screen sleep time in Settings. Nobody has tried them in a car yet: try them in Park first, and switch this off again if one does something else than it says. " +
+                    "Charge in the cheap hours goes out too: look in the morning whether the car has charged. And Sound, the bass, the treble, where it plays and surround: check that you hear each change. " +
+                    "It also shows the passenger airbag mark at the top, which is only read: compare it with the car's own. And on every look, tapping the " +
+                    "speaker on the lower screen mutes the car itself: check that you still hear the indicator, the seat belt chime and the parking sounds.",
+                    new, { OwnerPreview.setNewControls(context, it) }, Modifier.padding(top = 12.dp), line = "Climate, rear seats, mute, screen sleep, sound, cheap hours. Try them in Park first")
             }
         }
+        if (Stock.on) FiskerSettingsLink()
         Spacer(Modifier.height(24.dp))
     }
+}
+
+/** Said where the "CoastPlay beta" switch was, to whoever had it on, until CoastPlay was updated from here. */
+internal const val COASTPLAY_BETA_MOVED = "You had CoastPlay beta on: choose the beta track in CoastPlay now."
+
+/**
+ * Under "Beta updates" while it is on ([beta]): this car's Library ID, cut short until it is asked for. A tester's car:
+ * Ocean Live puts the ID on its list, and the car gets the test builds while Beta updates are on (update/Updater.kt
+ * libraryHeaders). The owner's own build has its own channel, and a box with Nova hardware none of this.
+ */
+@Composable
+internal fun LibraryIdRow(beta: Boolean) {
+    if (!beta || LocalHardware.current || org.oceanlive.nova.BuildConfig.NOVA_ICC_TEST) return
+    val context = LocalContext.current
+    val libId = remember { org.oceanlive.nova.icc.AppLibrary.id(context) }
+    var fullId by remember { mutableStateOf(false) }
+    Fact("Library ID", if (fullId) libId else org.oceanlive.nova.icc.AppLibrary.short(libId))
+    SettingStatus(if (fullId) "It works like a password. Send it to Ocean Live only, and keep it out of public screenshots."
+        else "Testing new things for Ocean Live? Send them this ID and this car gets the test builds.",
+        color = if (fullId) NovaColors.Warn else NovaColors.Muted)
+    OutlinedButton(onClick = { fullId = !fullId }, modifier = Modifier.padding(top = 6.dp).settingsRow("Library ID")) { Text(if (fullId) "Hide the ID" else "Show full ID") }
+}
+
+/** The page round the sections, with their search: a card that scrolls, or on Stock the names on the left and the open one's sections. */
+@Composable
+private fun SettingsFrame(search: SettingsSearchState, here: () -> SettingsHere, toDev: (Boolean) -> Unit, sections: @Composable () -> Unit) {
+    if (Stock.on) StockSettingsFrame(search, here, toDev, sections = sections)
+    else SettingsPage("Settings", search, here, toDev) { sections() }
 }
 
 /** Show Nova at start, the supervisor UART, which Nova this is and phone pairing: only with Nova hardware. */
@@ -531,18 +534,10 @@ private fun HardwareSettings(prefs: Prefs) {
     var atStart by remember { mutableStateOf(prefs.novaAtStart) }
     var uart by remember { mutableStateOf(prefs.uart) }
     Group("Screen") {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
-                RowTitle("Show Driftwood when the car starts", fontSize = 20.sp)
-                Text("Off: the factory screen stays until you choose Show Driftwood.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            }
-            NovaSwitch(checked = atStart, onCheckedChange = { atStart = it; prefs.novaAtStart = it })
-        }
-        Text(
-            "Reverse always shows the factory camera, and the video card's DIP switch 4 turns the takeover off " +
-                "completely. Those are in the hardware and can't be changed here.",
-            color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp),
-        )
+        SettingSwitch("Show Driftwood when the car starts", "Off: the factory screen stays until you choose Show Driftwood.", atStart,
+            { atStart = it; prefs.novaAtStart = it })
+        SettingNote("Reverse always shows the factory camera, and the video card's DIP switch 4 turns the takeover off " +
+            "completely. Those are in the hardware and can't be changed here.", Modifier.padding(top = 12.dp))
     }
 
     Group("Driftwood link") {
@@ -550,22 +545,17 @@ private fun HardwareSettings(prefs: Prefs) {
         Row(Modifier.padding(top = 10.dp)) {
             OutlinedButton(onClick = { prefs.uart = uart; Hub.command(NovaService.Command.Reopen) }) { Text("Save and reconnect") }
         }
-        Text("${Prefs.BAUD} baud. The Driftwood system image links the right port to ${Prefs.DEFAULT_UART}.",
-            color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
+        SettingNote("${Prefs.BAUD} baud. The Driftwood system image links the right port to ${Prefs.DEFAULT_UART}.", Modifier.padding(top = 8.dp))
     }
 
     Group("This Driftwood") {
         var product by remember { mutableStateOf(prefs.product.ifEmpty { "flare" }) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((id, label) in listOf("flare" to "Driftwood Flare", "quasar" to "Driftwood Quasar", "supernova" to "Driftwood Harbor")) {
-                FilterChip(selected = product == id, onClick = { product = id; prefs.product = id }, label = { Text(label) })
-            }
-        }
+        val products = listOf("flare" to "Driftwood Flare", "quasar" to "Driftwood Quasar", "supernova" to "Driftwood Harbor")
+        SettingChoices(products.map { it.second }, products.indexOfFirst { it.first == product }) { product = products[it].first; prefs.product = product }
         if (org.oceanlive.nova.update.NrfLine.of(product) == null) {
-            Text("Your Driftwood Buoy is a separate box. It runs the Driftwood firmware too and checks in to the same server.",
-                color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
+            SettingNote("Your Driftwood Buoy is a separate box. It runs the Driftwood firmware too and checks in to the same server.", Modifier.padding(top = 8.dp))
         } else {
-            RowTitle("Phones (remote commands from the Driftwood Harbor inside)", fontSize = 20.sp, modifier = Modifier.padding(top = 12.dp))
+            SettingTitle("Phones (remote commands from the Driftwood Harbor inside)", Modifier.padding(top = 12.dp), 20.sp)
             var pairing by remember { mutableStateOf(false) }
             var sure by remember { mutableStateOf(false) }
             var unpairs by remember { mutableStateOf(0) }
@@ -585,10 +575,10 @@ private fun HardwareSettings(prefs: Prefs) {
                 val done = kotlinx.coroutines.withTimeoutOrNull(15_000) { Hub.nrfState.first { it.nrf?.phones == 0 } } != null
                 unpairMsg = if (done) "Unpaired: no phone can send commands any more." else "No answer from the Driftwood Harbor. Check that it's connected and try again."
             }
-            if (unpairMsg.isNotEmpty()) Text(unpairMsg, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
-            Text("Unpairing stops the phones' commands. A phone can still see the car's check-ins, its position too, until you ask " +
-                "for it to be deleted: justice@oceanlive.org.",
-                color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
+            if (unpairMsg.isNotEmpty()) SettingStatus(unpairMsg, Modifier.padding(top = 6.dp))
+            // a matter of who sees the car: said in every look
+            SettingStatus("Unpairing stops the phones' commands. A phone can still see the car's check-ins, its position too, until you ask " +
+                "for it to be deleted: justice@oceanlive.org.", Modifier.padding(top = 8.dp))
             if (pairing) PairDialog { pairing = false }
         }
     }
@@ -599,9 +589,14 @@ private fun HardwareSettings(prefs: Prefs) {
 fun DriveSidePicker() {
     val context = LocalContext.current
     val rhd by org.oceanlive.nova.icc.DriveSide.flow(context).collectAsState()
-    Text("Which side the steering wheel is on. The dock, the floating buttons and the climate controls move to the driver's side.",
-        color = NovaColors.Muted, fontSize = NovaType.Secondary)
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (Stock.on && LocalStockCompact.current) {
+        SettingPick("Driving side", listOf("Left", "Right"), if (rhd == true) 1 else 0, line = "Which side the steering wheel is on") { if ((it == 1) != (rhd == true)) org.oceanlive.nova.icc.DriveSide.set(context, it == 1) }
+        return
+    }
+    SettingNote("Which side the steering wheel is on. The dock, the floating buttons and the climate controls move to the driver's side.",
+        line = "Which side the steering wheel is on")
+    if (Stock.on) SettingChoices(listOf("Left-hand drive", "Right-hand drive"), if (rhd == true) 1 else 0) { if ((it == 1) != (rhd == true)) org.oceanlive.nova.icc.DriveSide.set(context, it == 1) }
+    else Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(false to "Left-hand drive", true to "Right-hand drive").forEach { (r, label) ->
             val on = (rhd == true) == r
             if (on) Button(onClick = {}, Modifier.weight(1f).height(56.dp)) { Text(label, fontSize = NovaType.Lead) }
@@ -621,14 +616,13 @@ fun NovaLinkPanel() {
     WhileShown { while (true) { kotlinx.coroutines.delay(1000)
         status = org.oceanlive.nova.cast.CastService.status; touch = org.oceanlive.nova.cast.CastTouchService.on
         running = org.oceanlive.nova.cast.CastService.on; asking = org.oceanlive.nova.cast.CastService.asking } }
-    Text("Shows this box on the Ocean's screen, with Driftwood there too, over the same Wi-Fi (your phone's hotspot or home Wi-Fi). " +
-        "On the car: Driftwood → Watch → AI box → Show here.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-    Text("Only on your own Wi-Fi: the picture isn't encrypted. This box asks you first about every device that wants to see it and tap on it.",
-        color = NovaColors.Warn, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
-    Text("Now: $status", fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
+    SettingNote("Shows this box on the Ocean's screen, with Driftwood there too, over the same Wi-Fi (your phone's hotspot or home Wi-Fi). " +
+        "On the car: Driftwood → Watch → AI box → Show here.", line = "On the car: Watch, AI box, Show here")
+    SettingStatus("Only on your own Wi-Fi: the picture isn't encrypted. This box asks you first about every device that wants to see it and tap on it.",
+        Modifier.padding(top = 6.dp), NovaColors.Warn)
+    SettingStatus("Now: $status", Modifier.padding(top = 10.dp), NovaColors.Ink, NovaType.Body)
     asking?.let { ip ->
-        Text("$ip on this Wi-Fi asks to show and control this box. Allow only your own car.",
-            color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
+        SettingStatus("$ip on this Wi-Fi asks to show and control this box. Allow only your own car.", Modifier.padding(top = 10.dp), NovaColors.Warn, NovaType.Body)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { org.oceanlive.nova.cast.CastService.answer(context, true); asking = null }) { Text("Allow") }
             OutlinedButton(onClick = { org.oceanlive.nova.cast.CastService.answer(context, false); asking = null }) { Text("Block") }
@@ -641,8 +635,8 @@ fun NovaLinkPanel() {
         }) { Text("Start") }
         else OutlinedButton(onClick = { org.oceanlive.nova.cast.CastService.stop(context) }) { Text("Stop") }
     }
-    Text(if (touch) "Taps from the car: on" else "Taps from the car: off. Switch on \"Driftwood Link touch\" in Accessibility (once).",
-        color = if (touch) NovaColors.Good else NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 10.dp))
+    SettingStatus(if (touch) "Taps from the car: on" else "Taps from the car: off. Switch on \"Driftwood Link touch\" in Accessibility (once).",
+        Modifier.padding(top = 10.dp), if (touch) NovaColors.Good else NovaColors.Warn, NovaType.Body)
     if (!touch) OutlinedButton(onClick = {
         runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -652,12 +646,19 @@ fun NovaLinkPanel() {
 /** Nova's looks as miniatures (background, a card, the accent, the dock), in two rows: Classic and Fun. Tap one to use it, at once. */
 @Composable
 fun ThemePicker() {
-    val context = LocalContext.current
-    // read so the picker redraws on a change (chosenName is plain, and changes only together with Themes.current)
-    Themes.current
+    if (Stock.on) { StockThemePicker(); return }
     Text("The whole look: background, cards, corners, dock, fonts and colours. Driftwood is light by day and turns to the " +
-        "deep sea at night, with the map (Settings, Map: Auto, Day or Night); the others are dark at every hour. " +
+        "deep sea at night, and OV Oops is light and dark with it, as the map is (Settings, Map: Auto, Day or Night); the others are dark at every hour. " +
         "Midnight is the calmest for night driving.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    LookRows()
+}
+
+/** Every look as a miniature, in the two rows. */
+@Composable
+internal fun LookRows() {
+    val context = LocalContext.current
+    // read so the rows redraw on a change (chosenName is plain, and changes only together with Themes.current)
+    Themes.current
     for ((group, title) in listOf(LookGroup.CLASSIC to "Classic", LookGroup.FUN to "Fun")) {
         Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body, color = NovaColors.Ink,
             modifier = Modifier.padding(top = 14.dp))
@@ -670,13 +671,13 @@ fun ThemePicker() {
                 // the owner's own look stays marked while Galaxy shows over it (it is what comes back)
                 val on = base.name == Themes.chosenName
                 Column(Modifier.width(196.dp).press(role = androidx.compose.ui.semantics.Role.RadioButton) { Themes.set(context, base) }
-                    .semantics { contentDescription = "Theme ${look.name}"; selected = on }) {
+                    .semantics { contentDescription = "Theme ${look.title}"; selected = on }) {
                     // the ring in the miniature's own frame, so ring and picture agree (Arcade's steps, Terminal's square)
                     val frame = miniFrame(look)
                     ThemeMiniature(look, Modifier.fillMaxWidth().height(116.dp)
                         .edge(if (on) 3.dp else 1.dp, if (on) NovaColors.Cyan else NovaColors.Edge, frame).padding(if (on) 3.dp else 1.dp))
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(look.name, fontFamily = look.heading, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead,
+                        Text(look.title, fontFamily = look.heading, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Lead,
                             color = if (on) NovaColors.Ink else NovaColors.Muted, modifier = Modifier.weight(1f), maxLines = 1)
                         if (on) Text("✓ In use", color = NovaColors.Cyan, fontSize = NovaType.Body, fontWeight = FontWeight.SemiBold)
                     }
@@ -690,6 +691,7 @@ fun ThemePicker() {
 /** A small picture of [look], drawn with the look's own background, card, light bar and dock (not the current look). */
 @Composable
 fun ThemeMiniature(look: NovaLook, modifier: Modifier = Modifier) {
+    if (look.stock) { StockMiniature(look, modifier.clip(miniFrame(look))); return }
     val p = look.palette
     val small = .34f
     Box(modifier.clip(miniFrame(look))) {
@@ -783,8 +785,9 @@ fun DockTabsPanel() {
     val context = LocalContext.current
     val hidden by DockTabs.flow(context).collectAsState()
     val offered = DockTabs.hideable(DockTabs.platformTabs(LocalHardware.current, LocalPlatform.current))
-    Text("Hide pages you don't use. A space with none left leaves the dock.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    SettingNote("Hide pages you don't use. A space with none left leaves the dock.", line = "Hide the pages you don't use")
     for (t in offered.sortedBy { Spaces.of(it).ordinal }) {
+        if (Stock.on) { StockListRow(t.label) { NovaSwitch(t.name !in hidden, { DockTabs.setShown(context, t, it) }) }; continue }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(t.icon, NovaColors.Dim, 26.dp)
             Column(Modifier.weight(1f).padding(start = 14.dp)) {

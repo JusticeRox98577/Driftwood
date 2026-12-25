@@ -38,6 +38,10 @@ import java.util.concurrent.Executors
  * if there is more than one profile and "ask at start" is on; it carries on with the last driver after 15 s.
  * The first run makes the existing settings into the first profile ("Driver 1", or the copilot account's name).
  *
+ * A driver the car knows by their phone or their key ([WhoDrives]) is chosen by itself in the first minute after a start or a
+ * wake, before the car moves: their settings and, if they saved one, their climate, once per start and never against what
+ * somebody in the car wanted (icc/OwnClimate.kt). One line says who, with "Change".
+ *
  * All changes run on one worker thread, in order; the screens read [state].
  */
 object Profiles {
@@ -51,6 +55,8 @@ object Profiles {
         val pickerSince: Long = 0L,
         /** The picker came up by itself (start or wake), not from the driver button: it stays away while the car drives. */
         val pickerAuto: Boolean = false,
+        /** Who was just known by their phone or key: said in one line for a moment. */
+        val known: Known? = null,
         /** Counts every time a profile's settings were put in place, for screens that read those settings once. */
         val applied: Int = 0,
         /** Words for the driver per profile id (a failed save, a sign-in needed). */
@@ -59,6 +65,9 @@ object Profiles {
     ) {
         val current: Profile? get() = profiles.firstOrNull { it.id == active }
     }
+
+    /** [at]: elapsed realtime. */
+    data class Known(val id: String, val by: WhoDrives.By, val at: Long)
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -76,21 +85,23 @@ object Profiles {
     private var pushJob: Job? = null
     private var pullLoop: Job? = null
     private var screenOffAt: Long? = null
+    private var upAtDark = 0L
 
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
         val file = kv?.fileOf(sp) ?: return@OnSharedPreferenceChangeListener
-        if (key == null || ProfileKeys.of(file, key) != null) scheduleCapture()
+        if (key == null || ProfileKeys.of(file, key) != null || ProfileKeys.here(file, key)) scheduleCapture()
     }
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             val now = SystemClock.elapsedRealtime()
             when (i.action) {
-                Intent.ACTION_SCREEN_OFF -> screenOffAt = now
+                Intent.ACTION_SCREEN_OFF -> { screenOffAt = now; upAtDark = SystemClock.uptimeMillis() }
                 Intent.ACTION_SCREEN_ON -> {
-                    val slept = PickerPolicy.askAfterWake(screenOffAt, now)
+                    val dark = screenOffAt
                     screenOffAt = null
-                    if (slept) worker.launch { woke() }
+                    val slept = dark != null && WhoDrives.slept(now - dark, SystemClock.uptimeMillis() - upAtDark)
+                    if (PickerPolicy.askAfterWake(dark, now)) worker.launch { woke(dark, slept) }
                 }
             }
         }
@@ -111,8 +122,11 @@ object Profiles {
         }
         worker.launch {
             load(c)
-            val s = _state.value
-            if (PickerPolicy.shouldAsk(s.profiles.size, s.askAtStart)) showPicker(auto = true)
+            // the songs played last are each driver's own
+            withContext(Dispatchers.Main) { runCatching { org.oceanlive.nova.media.PlayedStore.driver(c, _state.value.active) } }
+            // only Driftwood started again (an update, a crash), or this is its first window long after the car's start: the
+            // driver sits there already, nobody gets in
+            if (org.oceanlive.nova.icc.CarStart.justNow(c)) whoGetsIn(c, org.oceanlive.nova.icc.CarProfiles.GetsIn.atStart(c)) else ask()
             startPullLoop(c)
         }
     }
@@ -158,41 +172,149 @@ object Profiles {
         _state.update { s -> if (s.picker) s else s.copy(picker = true, pickerSince = SystemClock.elapsedRealtime(), pickerAuto = auto) }
     }
 
-    /** The picker went away untouched for 15 s, or was closed: the driver stays who it was. */
-    fun closePicker() { _state.update { it.copy(picker = false) } }
+    /** Somebody closed the picker: the driver stays who it was, and nobody is looked for any more. */
+    fun closePicker() { looking?.cancel(); hidePicker() }
 
-    private suspend fun woke() {
-        val s = _state.value
-        if (PickerPolicy.shouldAsk(s.profiles.size, s.askAtStart)) showPicker(auto = true)
-        app?.let { c -> s.current?.takeIf { it.syncing }?.let { pull(c, it.id) } }
+    /** The picker goes away by itself (untouched for 15 s, or the car drives); a phone that connects a little later still counts. */
+    fun hidePicker() { _state.update { it.copy(picker = false) } }
+
+    /** Untouched for 15 s: [id] drives. */
+    fun carryOn(context: Context, id: String) { hidePicker(); worker.launch { drives(context.applicationContext, id) } }
+
+    /** "Who's driving?", if there is more than one driver and they want it. */
+    private fun ask() { _state.value.let { if (PickerPolicy.shouldAsk(it.profiles.size, it.askAtStart)) showPicker(auto = true) } }
+
+    /** The screen came on again, after it had been dark since [dark] (elapsed realtime); [slept]: the head unit had slept too, so the car starts anew. */
+    private suspend fun woke(dark: Long?, slept: Boolean) {
+        val c = app ?: return ask()
+        if (WhoDrives.getsIn(org.oceanlive.nova.icc.CampingMode.active, org.oceanlive.nova.icc.DogMode.busy)) whoGetsIn(c, org.oceanlive.nova.icc.CarProfiles.GetsIn(c, woke = !slept, darkSince = dark)) else ask()
+        _state.value.current?.takeIf { it.syncing }?.let { pull(c, it.id) }
+    }
+
+    // ---- known by phone or key
+
+    @Volatile private var looking: Job? = null
+
+    /** The key that was chosen for [p], kept with their own climate (icc/CarProfiles.kt); null: none. */
+    private fun keyOf(c: Context, p: Profile): Int? = p.climate?.let { id -> org.oceanlive.nova.icc.CarProfiles.load(c).firstOrNull { it.id == id }?.fobSlot }
+
+    /** The car started, or woke: looks for a known phone or key for a minute at most, else asks as before. [first]: watches the climate from here on. */
+    private fun whoGetsIn(c: Context, first: org.oceanlive.nova.icc.CarProfiles.GetsIn) {
+        looking?.cancel()
+        val drivers = _state.value.profiles.map { WhoDrives.Driver(it.id, it.phone, keyOf(c, it)) }
+        if (!WhoDrives.looks(drivers) || org.oceanlive.nova.Demo.on.value) { ask(); return }
+        if (drivers.any { it.phone != null }) org.oceanlive.nova.media.BtDevices.start(c)
+        val began = SystemClock.elapsedRealtime()
+        val climates = _state.value.profiles.any { it.climate != null }
+        looking = worker.launch {
+            var asked = false
+            var seen: Long? = null
+            var key: Int? = null
+            while (true) {
+                val (phones, k) = withContext(Dispatchers.IO) {
+                    // how it stood as they got in: what somebody sets before the phone connects isn't undone
+                    if (climates) first.look()
+                    (if (drivers.any { it.phone != null }) org.oceanlive.nova.media.BtDevices.connectedNow() else emptySet()) to
+                        (if (drivers.any { it.key != null }) org.oceanlive.nova.icc.CarProfiles.readFob() else null)
+                }
+                val since = SystemClock.elapsedRealtime() - began
+                if (seen == null && drivers.any { it.phone in phones }) seen = since
+                // a key counts once it reads the same twice
+                val sure = k.takeIf { it == key }
+                key = k
+                val moving = org.oceanlive.nova.car.Driving.knownDriving(org.oceanlive.nova.Hub.state.value.vehicle)
+                when (val n = WhoDrives.next(drivers, phones, sure, since, seen, moving)) {
+                    WhoDrives.Next.Wait -> if (!asked && since >= WhoDrives.ASK_MS) { asked = true; ask() }
+                    is WhoDrives.Next.Known -> {
+                        if (_state.value.profiles.none { it.id == n.id }) return@launch
+                        _state.update { it.copy(picker = false, known = Known(n.id, n.by, SystemClock.elapsedRealtime())) }
+                        drives(c, n.id)
+                        climateByItself(c, n.id, first, until = began + WhoDrives.OVER_MS)
+                        return@launch
+                    }
+                    else -> { if (!asked) ask(); return@launch }
+                }
+                delay(WhoDrives.LOOK_MS)
+            }
+        }
+    }
+
+    /** The line about who was known has been read. */
+    fun knownSeen() { _state.update { it.copy(known = null) } }
+
+    private fun climateOf(c: Context, id: String) = _state.value.profiles.firstOrNull { it.id == id }?.climate?.let { own -> org.oceanlive.nova.icc.CarProfiles.load(c).firstOrNull { it.id == own } }
+
+    /** [id]'s own climate after they were known, once: as soon as [first] says it may go out, [until] then (elapsed realtime) and only while the car stands. */
+    private suspend fun climateByItself(c: Context, id: String, first: org.oceanlive.nova.icc.CarProfiles.GetsIn, until: Long) {
+        // a program from before the start gives the climate back first
+        org.oceanlive.nova.icc.ClimatePrograms.atServiceStart(c)
+        var last = until
+        while (!org.oceanlive.nova.car.Driving.knownDriving(org.oceanlive.nova.Hub.state.value.vehicle)) {
+            val next = withContext(Dispatchers.IO) { climateOf(c, id)?.let { org.oceanlive.nova.icc.CarProfiles.byItself(it, first, "driver known").first } }
+            val now = SystemClock.elapsedRealtime()
+            // it comes after what is set for the start in Fisker's app, however long that takes
+            if (first.waits) last = maxOf(last, now + org.oceanlive.nova.icc.CarProfiles.AFTER_RUNS_MS)
+            if (next != org.oceanlive.nova.icc.OwnClimate.Next.WAIT || now >= last) return
+            delay(WhoDrives.LOOK_MS)
+        }
+    }
+
+    /** [id]'s own climate now, or not at all: they were chosen by a tap. */
+    private suspend fun ownClimate(c: Context, id: String) = withContext(Dispatchers.IO) {
+        val cars = org.oceanlive.nova.icc.CarProfiles
+        climateOf(c, id)?.let { if (org.oceanlive.nova.icc.VhalBridge.available() && !cars.justApplied(it.id)) cars.apply(it, "driver chosen") }
+    }
+
+    /** [phone] ([name]) is how the car knows [id] from now on; null: it doesn't any more. One phone is one driver's. */
+    fun setPhone(id: String, phone: String?, name: String?) {
+        worker.launch { val now = _state.value.profiles; WhoDrives.givePhone(now, id, phone, name).filter { it !in now }.forEach(::put) }
+    }
+
+    /** The driver [id]'s own climate is [climate] (icc/CarProfiles.kt); null: none. */
+    fun setClimate(id: String, climate: String?) {
+        worker.launch { _state.value.profiles.firstOrNull { it.id == id }?.let { if (it.climate != climate) put(it.copy(climate = climate)) } }
     }
 
     // ---- choosing
 
-    /** [id] drives now: their settings go in place (and the account's copy is read, if linked). */
+    /** Somebody tapped [id]: they drive now, and another driver than before gets their own climate too, if they saved one. */
     fun choose(context: Context, id: String) {
         val c = context.applicationContext
-        _state.update { it.copy(picker = false) }
-        worker.launch {
-            flushCapture()
-            val p = _state.value.profiles.firstOrNull { it.id == id } ?: return@launch
-            val was = _state.value.active
-            _state.update { it.copy(active = id, last = id) }
-            saveIndex()
-            if (was != id) applyToApp(c, p.data)
-            if (p.syncing) pull(c, id)
-        }
+        looking?.cancel()
+        _state.update { it.copy(picker = false, known = null) }
+        worker.launch { if (drives(c, id)) ownClimate(c, id) }
     }
 
-    /** The profile's settings into the app's prefs, then the features that keep them in memory read them again. */
-    private suspend fun applyToApp(c: Context, data: ProfileData) {
+    /** [id] drives now: their settings go in place (and the account's copy is read, if linked). Whether it is another driver than before. */
+    private suspend fun drives(c: Context, id: String): Boolean {
+        flushCapture()
+        val p = _state.value.profiles.firstOrNull { it.id == id } ?: return false
+        val was = _state.value.active
+        _state.update { it.copy(active = id, last = id) }
+        saveIndex()
+        if (was != id) applyToApp(c, p.data, p)
+        if (p.syncing) worker.launch { pull(c, id) }
+        return was != id
+    }
+
+    /**
+     * The profile's settings into the app's prefs, then the features that keep them in memory read them again. [other]:
+     * another driver, whose own things of this car go in place too ([Profile.stock], [Profile.apps], [Profile.sound]); null: the same driver's
+     * settings came from the account, which knows nothing of those.
+     */
+    private suspend fun applyToApp(c: Context, data: ProfileData, other: Profile? = null) {
         val k = kv ?: return
         val oldSource = k.get("nova", "mediaSource", KvType.STRING)
         ProfileCodec.apply(data, k)
+        if (other != null) { ProfileCodec.applyStock(other.stock, k); ProfileCodec.applyApps(other.apps, k) }
+        // the car's sound puts it in place itself: a change of the driver before may still be going out
+        if (other != null) runCatching { org.oceanlive.nova.media.CarSound.driver(c) { ProfileCodec.applySound(other.sound, k) } }
         withContext(Dispatchers.Main) {
             runCatching { org.oceanlive.nova.ui.Themes.reload(c) }
             runCatching { org.oceanlive.nova.ui.DockTabs.reload(c) }
             runCatching { org.oceanlive.nova.ui.DockLift.reload(c) }
+            runCatching { org.oceanlive.nova.ui.AppsArranged.reload(c) }
+            if (other != null) runCatching { org.oceanlive.nova.media.PlayedStore.driver(c, other.id) }
             runCatching { org.oceanlive.nova.icc.BackButtonService.floatingAnchorChanged() }
             runCatching { org.oceanlive.nova.nav.map.MapTheme.reload(c) }
             runCatching { org.oceanlive.nova.cluster.ClusterConfig.load(c) }
@@ -222,8 +344,16 @@ object Profiles {
         val k = kv ?: return
         val p = _state.value.current ?: return
         val now = System.currentTimeMillis()
-        val data = ProfileCodec.capture(p.data, k, now) ?: return
-        val q = p.copy(data = data, updated = now, dirty = p.linked || p.dirty)
+        val stock = ProfileCodec.stock(k)
+        val apps = ProfileCodec.apps(k)
+        val sound = ProfileCodec.sound(k)
+        val data = ProfileCodec.capture(p.data, k, now)
+        if (data == null) {
+            // only that Stock is on or off, the order of the apps or the car's sound: nothing for the account
+            if (stock != p.stock || apps != p.apps || sound != p.sound) put(p.copy(stock = stock, apps = apps, sound = sound))
+            return
+        }
+        val q = p.copy(data = data, updated = now, dirty = p.linked || p.dirty, stock = stock, apps = apps, sound = sound)
         put(q)
         if (q.syncing) schedulePush()
     }
@@ -239,6 +369,7 @@ object Profiles {
             val clean = Profile.cleanName(name) ?: ProfileMigration.nextName(s.profiles.map { it.name })
             val base = s.current?.data ?: kv?.let { ProfileCodec.read(it) } ?: ProfileData()
             val p = ProfileMigration.newDriver(id, clean, ProfileColours.next(s.profiles.map { it.colour }), base, System.currentTimeMillis())
+                .copy(stock = s.current?.stock ?: false, apps = s.current?.apps ?: org.oceanlive.nova.ui.AppOrder.Arranged(), sound = s.current?.sound)
             runCatching { store?.save(p) }
             _state.update { it.copy(profiles = it.profiles + p) }
             saveIndex()
@@ -256,6 +387,17 @@ object Profiles {
         }
     }
 
+    /** How a driver is shown: the [picture] ([ProfilePicture.encode]; empty: the first letter) and the [colour]; null: as it is. */
+    fun show(id: String, picture: String? = null, colour: Int? = null) {
+        worker.launch {
+            val p = _state.value.profiles.firstOrNull { it.id == id } ?: return@launch
+            val q = p.copy(picture = picture?.let { ProfilePicture.clean(it) } ?: p.picture, colour = colour?.coerceIn(0, ProfileColours.COUNT - 1) ?: p.colour)
+            if (q == p) return@launch
+            put(q.copy(updated = System.currentTimeMillis(), dirty = p.linked))
+            if (p.syncing) schedulePush()
+        }
+    }
+
     /** Deletes a profile from this car (a linked one stays on the account). The driver now can't be deleted while alone. */
     fun delete(context: Context, id: String) {
         val c = context.applicationContext
@@ -269,7 +411,8 @@ object Profiles {
             _state.update { it.copy(profiles = it.profiles.filter { q -> q.id != id }, active = active, last = if (it.last == id) active else it.last, problems = it.problems - id) }
             saveIndex()
             runCatching { store?.delete(id) }
-            if (s.active == id) applyToApp(c, rest.first().data)
+            org.oceanlive.nova.media.PlayedStore.gone(c, id)
+            if (s.active == id) rest.first().let { applyToApp(c, it.data, it) }
             p.token?.let { ProfileSync.signOut(c, it) }
         }
     }
@@ -356,7 +499,7 @@ object Profiles {
                 is ProfileSync.Put.Saved -> {
                     val cur = _state.value.profiles.firstOrNull { it.id == id } ?: return@withLock
                     // changed again while saving: stays dirty, the next save is based on the new version
-                    val same = cur.data.sameAs(p.data) && cur.name == p.name && cur.colour == p.colour
+                    val same = cur.data.sameAs(p.data) && cur.name == p.name && cur.colour == p.colour && cur.picture == p.picture
                     put(cur.copy(version = r.version, dirty = !same))
                     problem(id, null)
                     if (!same) schedulePush()

@@ -109,7 +109,7 @@ class LiveDataTest {
         assertEquals(d, fmt(LiveCatalog.RANGE, "6553.5"))
         assertEquals(d, fmt(LiveCatalog.RANGE_ADDED, "65535"))
         assertEquals(d, fmt("FISKER_BUS2_VCU_VEHCHRGDCHGMOD", "7"))
-        assertEquals("mode 2", fmt("FISKER_BUS2_VCU_VEHCHRGDCHGMOD", "2"))
+        assertEquals("mode 6", fmt(LiveCatalog.CHARGE_MODE, "6"))
         assertEquals(d, fmt(LiveCatalog.FAN, "8"))
         assertEquals(d, fmt(LiveCatalog.DRIVER_SET, "0"))
         assertEquals(d, fmt(LiveCatalog.PARTICLES, "65535"))
@@ -156,7 +156,7 @@ class LiveDataTest {
         assertEquals("Face and feet", fmt("FISKER_BUS1_ECC_DRVRAIROUTLMOD", "2"))
         assertEquals(LiveCatalog.DASH, fmt("FISKER_BUS1_ECC_DRVRAIROUTLMOD", "6"))
         // unknown codes are shown as their number until they're matched on the car
-        assertEquals("code 3", fmt(LiveCatalog.CHARGE_STATE, "3"))
+        assertEquals("code 9", fmt(LiveCatalog.CHARGE_STATE, "9"))
         assertEquals(3.0, num(LiveCatalog.CHARGE_STATE, "3")!!, 0.0)
         assertEquals(LiveCatalog.DASH, fmt(LiveCatalog.CHARGE_STATE, "3.5"))
         // doors
@@ -283,10 +283,12 @@ class LiveDataTest {
         assertEquals("Outside 4°C", LiveText.climateLine(live, false))
         assertEquals("Outside 39°F", LiveText.climateLine(live, true))
         assertNull(LiveText.climateLine(emptyMap(), false))
+        // the Car page's temperature: the car's own, and no number while it isn't read
+        assertEquals("21.5°", LiveText.driverSet(live, false)); assertEquals("71°", LiveText.driverSet(live, true))
+        assertEquals("LO", LiveText.driverSet(map(LiveCatalog.DRIVER_SET to "17.5"), false))
+        assertEquals("--°", LiveText.driverSet(emptyMap(), true))
         assertEquals("The car reads 12.6 V · 12 V charge 85%", LiveText.v12Line(live))
         assertNull(LiveText.v12Line(emptyMap()))
-        assertEquals("1 window open", LiveText.windowsSummary(live))
-        assertNull(LiveText.windowsSummary(emptyMap()))
         assertFalse(LiveText.hasCharging(live))
         assertTrue(LiveText.hasCharging(map(LiveCatalog.CHARGE_KW to "7.2")))
         assertTrue(LiveText.hasCharging(map(LiveCatalog.CABLE to "2")))
@@ -544,5 +546,40 @@ class LiveDataTest {
         assertFalse(LiveCarData.sameReadings(a, mapOf("y" to LiveCarData.Value("1", 1.0, "1 km", at = 10))))
         assertFalse(LiveCarData.sameReadings(a, emptyMap()))
         assertTrue(LiveCarData.sameReadings(emptyMap(), emptyMap()))
+    }
+
+    /** The charging codes by name, marked as a guess until they were compared with a car at the cable (in the owner's they are being compared). */
+    @Test fun chargingCodesHaveNamesAndAreMarked() {
+        assertFalse(ChargeCodes.CONFIRMED)
+        fun state(raw: String) = LiveCatalog.format(r(LiveCatalog.CHARGE_STATE), raw)
+        fun mode(raw: String) = LiveCatalog.format(r(LiveCatalog.CHARGE_MODE), raw)
+        assertEquals(listOf("Not charging", "Plugged in, not charging", "Charging (AC)", "Charging (DC)", "Finished", "Error", "code 6"), (0..6).map { state("$it") })
+        assertEquals(listOf("mode 0", "In (DC)", "Out of the charge port", "To another car", "In (AC)", "Trunk outlet", "mode 6"), (0..6).map { mode("$it") })
+        assertEquals(LiveCatalog.DASH, mode("7"))
+        for (n in listOf(LiveCatalog.CHARGE_STATE, LiveCatalog.CHARGE_MODE)) assertEquals(n, !org.oceanlive.nova.OwnerPreview.untriedCommands, LiveCatalog.marked(r(n)))
+        assertTrue(LiveCatalog.ALL.filter { it.unconfirmed }.all { LiveCatalog.marked(it) }); assertFalse(LiveCatalog.marked(r(LiveCatalog.CHARGE_LIMIT)))
+    }
+
+    @Test fun theTwoChargeCounters() {
+        val asked = mutableListOf<String>()
+        fun counts(a: VhalBridge.Result, b: VhalBridge.Result) = ChargeCodes.counts { ps -> asked += ps.map { it.name }; listOf(a, b) }
+        fun ok(v: String) = VhalBridge.Result.Ok(v)
+        assertEquals(412 to 87, counts(ok("412"), ok("87")))
+        assertEquals(listOf(ChargeCodes.SLOW_COUNT, ChargeCodes.FAST_COUNT), asked)
+        for (n in asked) assertTrue(n, VhalProps.byName[n]?.let { VhalBridge.readable(it) && it.id in VhalProps.READ_ONLY_IDS } == true)
+        assertEquals(null, counts(ok("412"), VhalBridge.Result.Err("not available"))); assertEquals(null, counts(ok("-1"), ok("87")))
+    }
+
+    /** For the reader in the background: a reading with its real time, only while a screen keeps the polling going. */
+    @Test fun latestHasTheRealTime() {
+        val f = Fake()
+        f.engine.pollOnce()
+        assertNull("nobody watches", f.engine.latest(LiveCatalog.SOC_USABLE))
+        val h = f.engine.subscribe()
+        f.engine.pollOnce(); val first = f.engine.latest(LiveCatalog.CHARGE_KW)!!.at
+        f.clock += 2_000; f.engine.pollOnce()
+        assertTrue("read again, though its value is the same", f.engine.latest(LiveCatalog.CHARGE_KW)!!.at > first)
+        assertEquals("31", f.engine.latest(LiveCatalog.SOC_USABLE)!!.raw)
+        h.close()
     }
 }

@@ -7,11 +7,14 @@ import android.os.Looper
 import android.util.Log
 
 object BuildConfigInfo {
-    fun version(context: Context): String =
-        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
+    /** Picture tests: the version and its code, which their stand-in for Android doesn't know. */
+    @Volatile internal var preview: Pair<String, Long>? = null
 
-    fun versionCode(context: Context): Long =
-        runCatching {
+    fun version(context: Context): String = preview?.first
+        ?: runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
+
+    fun versionCode(context: Context): Long = preview?.second
+        ?: runCatching {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
             @Suppress("DEPRECATION")
             if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()

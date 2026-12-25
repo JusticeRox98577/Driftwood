@@ -20,9 +20,7 @@ import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import androidx.compose.ui.graphics.toArgb
 import org.oceanlive.nova.road.RoadData
-import org.oceanlive.nova.road.RoadObject
 import org.oceanlive.nova.road.RoadSmoother
-import org.oceanlive.nova.road.RoadTrack
 import org.oceanlive.nova.road.radar.MiniRadarPlace
 import org.oceanlive.nova.road.radar.RadarTracks
 import org.oceanlive.nova.road.radar.SensorHealth
@@ -30,8 +28,8 @@ import org.oceanlive.nova.ui.radar.RadarPalette
 import org.oceanlive.nova.ui.radar.RadarRenderer
 
 /**
- * The floating mini radar (owner build only: BuildConfig.OWNER_PREVIEW_FEATURES; off by default, switched in the Road
- * view and Settings): the owner's Road view drawn small in a window over other apps on the main display. Display only:
+ * The floating mini radar (off by default, switched in the Road view and Settings): the Road view drawn small in a window
+ * over other apps on the main display. Display only:
  * it draws the scene the Road view already reads (RoadData, read-only; subscribing shares the one poller and its read
  * rate), never video, nothing to operate. A tap opens the full Road view.
  *
@@ -40,17 +38,17 @@ import org.oceanlive.nova.ui.radar.RadarRenderer
  * - When: hidden while Driftwood itself is in front (it has the full view), while Driftwood's own drive overlay is up
  *   (it covers this window: no drawing or polling for nothing all drive long) and in Reverse (the camera shows; checked
  *   every frame, so it never sits over the camera).
- * - Cost: a hardware-accelerated window like the other overlays; frames at most ~30 a second while anything moves,
- *   10 a second to look for new data otherwise; nothing (and no polling) while the screen is off or it is hidden.
+ * - Cost: a hardware-accelerated window like the other overlays; drawn at most ~30 times a second and only when
+ *   something in it would look different (ui/RoadFrames.kt), a look 10 times a second otherwise; nothing (and no
+ *   polling) while the screen is off or it is hidden.
  */
 object MiniRadarOverlay {
     private val main = Handler(Looper.getMainLooper())
     private var wm: WindowManager? = null
     private var view: MiniRadarView? = null
 
-    /** Whether the owner switched it on (and this is the owner's build). */
-    fun wanted(c: Context): Boolean = org.oceanlive.nova.OwnerPreview.enabled && org.oceanlive.nova.ui.MiniRadarPref.enabled(c) &&
-        !org.oceanlive.nova.SafeStart.paused
+    /** Whether the driver switched it on. */
+    fun wanted(c: Context): Boolean = org.oceanlive.nova.ui.MiniRadarPref.enabled(c) && !org.oceanlive.nova.SafeStart.paused
 
     /** Puts the window up or takes it away, as the setting says (any thread). */
     fun apply(context: Context) {
@@ -61,7 +59,7 @@ object MiniRadarOverlay {
     }
 
     /** Call when Driftwood starts on the ICC. */
-    fun start(context: Context) { if (org.oceanlive.nova.OwnerPreview.enabled) apply(context) }
+    fun start(context: Context) = apply(context)
 
     fun stop() = main.post { remove() }
 
@@ -131,22 +129,22 @@ object MiniRadarOverlay {
 @SuppressLint("ViewConstructor")
 internal class MiniRadarView(context: Context) : View(context), Choreographer.FrameCallback {
     private val renderer = RadarRenderer()
-    private val smoother = RoadSmoother()
     private val tracks = RadarTracks()
-    private val leadSpeed = org.oceanlive.nova.ui.RoadText.LeadSpeed()
-    private val label = org.oceanlive.nova.ui.LeadLabelCache()
+    private val frames = org.oceanlive.nova.ui.RoadFrames(RoadSmoother(), tracks)
     private val health = SensorHealth.Tracker()
     private var healthNote: String? = null
     private var handle: AutoCloseable? = null
     private var running = false
-    private var lastObjects: List<RoadObject>? = null
-    private var lastDraw = 0L
     private var lastCheck = 0L
+    /** What the last picture was drawn with, beside the road users. */
+    private var drawnLanes: org.oceanlive.nova.road.Lanes? = null
+    private var drawnNote: String? = null
     private var hiddenNow = false
     private var paletteKey = 0L
     private val density = resources.displayMetrics.density
     private val note = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f * density; isFakeBoldText = true }
     private val notePill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val guess = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10f * density }
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -189,6 +187,7 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
     private fun resume() {
         if (running) return
         running = true
+        org.oceanlive.nova.ui.RoadSidesPref.apply(context)
         if (handle == null && !hiddenNow) handle = RoadData.subscribe()
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -198,7 +197,7 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
         running = false
         Choreographer.getInstance().removeFrameCallback(this)
         handle?.close(); handle = null
-        smoother.clear(); tracks.clear(); health.reset(); lastObjects = null
+        frames.clear(); health.reset()
     }
 
     override fun doFrame(frameTimeNanos: Long) {
@@ -220,37 +219,36 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
             val s = RoadData.scene.value
             healthNote = health.assess(RoadData.raw.value, s.status, s.lanes.valid, s.egoSpeedMps, now, RoadData.periods).note
         }
-        var dirty = false
         if (!hiddenNow) {
             val scene = RoadData.scene.value
-            if (scene.objects !== lastObjects) {
-                lastObjects = scene.objects
-                smoother.update(scene.objects, now, RoadTrack.roadFrame(scene.lanes), scene.accPrimaryId, scene.egoSpeedMps)
-                dirty = true
-            }
-            val busy = smoother.busy()
-            if (dirty || (busy && now - lastDraw >= FRAME_MS) || now - lastDraw >= REDRAW_MS) invalidate()
+            frames.feed(scene, now)
+            val moved = frames.step(now)
+            if (moved || scene.lanes != drawnLanes || healthNote != drawnNote || lookKey() != paletteKey) invalidate()
             // while moving, the next look after about one 30 fps frame (not every 60 Hz vsync)
-            if (busy) Choreographer.getInstance().postFrameCallbackDelayed(this, BUSY_DELAY_MS)
+            if (frames.nextLookMs(moved) == org.oceanlive.nova.ui.RoadFrames.NEXT_MS) Choreographer.getInstance().postFrameCallbackDelayed(this, org.oceanlive.nova.ui.RoadFrames.NEXT_MS)
             else Choreographer.getInstance().postFrameCallbackDelayed(this, IDLE_MS)
         } else Choreographer.getInstance().postFrameCallbackDelayed(this, HIDDEN_MS)
     }
 
-    override fun onDraw(canvas: Canvas) {
-        val now = RoadData.now()
-        lastDraw = now
-        val scene = RoadData.scene.value
+    /** The look's colours that the picture is painted in, as one number. */
+    private fun lookKey(): Long {
         val look = org.oceanlive.nova.ui.Themes.current.palette
-        val accent = look.accent.toArgb(); val warn = look.warn.toArgb(); val bad = look.bad.toArgb()
-        val key = (accent.toLong() shl 32) xor (warn.toLong() shl 16) xor bad.toLong() xor (if (look.light) 1L shl 62 else 0L)
-        if (key != paletteKey) { paletteKey = key; renderer.setPalette(RadarPalette.of(look.light, accent, warn, bad)) }
-        val shown = smoother.frame(now)
-        tracks.update(shown, scene.egoSpeedMps, now)
-        var lead: RoadSmoother.Shown? = null
-        for (i in shown.indices) if (shown[i].lead) { lead = shown[i]; break }
-        val held = leadSpeed.update(lead?.slot, lead?.relSpeedKmh, now, confident = lead?.speedConfident == true)
-        renderer.draw(canvas, width.toFloat(), height.toFloat(), scene.lanes, shown, tracks, compact = true, density = density,
-            leadLabel = lead?.let { label.text(it.longM, held) })
+        return (look.accent.toArgb().toLong() shl 32) xor (look.warn.toArgb().toLong() shl 16) xor look.bad.toArgb().toLong() xor
+            (if (look.light) 1L shl 62 else 0L)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val lanes = RoadData.scene.value.lanes
+        drawnLanes = lanes; drawnNote = healthNote
+        val key = lookKey()
+        if (key != paletteKey) {
+            paletteKey = key
+            val look = org.oceanlive.nova.ui.Themes.current.palette
+            renderer.setPalette(RadarPalette.of(look.light, look.accent.toArgb(), look.warn.toArgb(), look.bad.toArgb()))
+        }
+        renderer.draw(canvas, width.toFloat(), height.toFloat(), lanes, frames.shown, tracks, compact = true, density = density,
+            leadLabel = frames.label)
+        renderer.camera?.let { frames.focalPx = it.focalPx }
         healthNote?.let { t ->
             val pad = 6f * density
             val tw = note.measureText(t)
@@ -259,17 +257,17 @@ internal class MiniRadarView(context: Context) : View(context), Choreographer.Fr
             note.color = renderer.palette.amber
             canvas.drawText(t, 2 * pad, pad + note.textSize * 1.15f, note)
         }
+        // small and quiet in the corner beside our car
+        org.oceanlive.nova.ui.RoadText.GUESS?.let { t ->
+            guess.color = renderer.palette.text
+            canvas.drawText(t, width - 10f * density - guess.measureText(t), height - 9f * density, guess)
+        }
     }
 
     companion object {
-        const val FRAME_MS = 33L
         const val IDLE_MS = 100L
         const val HIDDEN_MS = 500L
         /** The sensor note's assessment. */
         const val CHECK_MS = 500L
-        /** The wait before the next frame callback while moving: with the vsync wait after it, about [FRAME_MS]. */
-        const val BUSY_DELAY_MS = FRAME_MS - 16L
-        /** Redrawn at least this often (the health note, a late scene) even with nothing moving. */
-        const val REDRAW_MS = 1_000L
     }
 }

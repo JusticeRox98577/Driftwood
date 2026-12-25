@@ -119,7 +119,7 @@ object Dictation {
         }
         val pb = parse(b)
         return when {
-            pb is VoiceIntent.CarControl -> Route.Command(b, Source.DICTATION)   // refused locally, never asked
+            pb is VoiceIntent.CarControl || pb is VoiceIntent.Climate -> Route.Command(b, Source.DICTATION)   // done or refused on the car, never asked
             isCommand(pb) && !looksLikeQuestion(b) -> Route.Command(b, Source.DICTATION)
             wordCount(b) < 2 && isCommand(parse(a)) -> Route.Command(a, Source.GRAMMAR)
             // Road noise or a cough decodes as "the" or "uh huh": never worth a copilot round. Too few real words

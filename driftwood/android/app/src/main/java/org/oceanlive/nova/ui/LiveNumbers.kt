@@ -13,15 +13,19 @@ import androidx.compose.ui.text.withStyle
  */
 val LiveNumberStyle = SpanStyle(fontFamily = FontFamily.Monospace)
 
+/** The same in OV Oops, which keeps its own type: that font's figures of equal width (its headings' stand-in has none, so it is the one its words are in). */
+internal val OopsNumberStyle: SpanStyle get() = SpanStyle(fontFamily = Body, fontFeatureSettings = "tnum")
+
 /**
- * Pure: [text] with its digits in [LiveNumberStyle]. Points and colons keep the text's font: they don't move the line, and
+ * [text] with its digits in [LiveNumberStyle], or as OV Oops has them. Points and colons keep the text's font: they don't move the line, and
  * monospace ones are wide. Not [live]: the text as it is.
  */
 fun liveNumbers(text: String, live: Boolean = true): AnnotatedString = if (!live) AnnotatedString(text) else buildAnnotatedString {
+    val style = if (Stock.on && StockArt.evenFigures) OopsNumberStyle else LiveNumberStyle
     var at = 0
     for (m in DIGITS.findAll(text)) {
         append(text.substring(at, m.range.first))
-        withStyle(LiveNumberStyle) { append(m.value) }
+        withStyle(style) { append(m.value) }
         at = m.range.last + 1
     }
     append(text.substring(at))

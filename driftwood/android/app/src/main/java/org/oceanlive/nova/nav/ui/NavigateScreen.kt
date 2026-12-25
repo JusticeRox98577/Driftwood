@@ -1,5 +1,6 @@
 package org.oceanlive.nova.nav.ui
 
+import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.ui.NovaType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -73,6 +73,7 @@ import org.oceanlive.nova.nav.NavPhase
 import org.oceanlive.nova.nav.NavPlace
 import org.oceanlive.nova.nav.NavPlaces
 import org.oceanlive.nova.nav.NavSession
+import org.oceanlive.nova.nav.guide.CarLimit
 import org.oceanlive.nova.nav.guide.PromptScheduler
 import org.oceanlive.nova.nav.NavUi
 import org.oceanlive.nova.nav.guide.ManeuverMap
@@ -146,15 +147,30 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
         // the left (turn card, next steps, charge advice, arrival bar), with round map buttons on the right.
         val wide = maxWidth > maxHeight && maxWidth >= 760.dp
         val panelW = (maxWidth * .4f).coerceIn(340.dp, 440.dp)
+        val liveMap: @Composable (Modifier) -> Unit = { m ->
+            MapHost(ui, follow, recenter, onGesture = { follow = false; lastGesture = System.currentTimeMillis() }, onFailed = { mapProblem = it }, m)
+        }
+        // the Stock look's page is a map in every state: while this one can't run, the map of its card
+        val stockMap: @Composable (Modifier, androidx.compose.ui.graphics.Color) -> Unit = { m, foot ->
+            org.oceanlive.nova.ui.StockMapView(m, org.oceanlive.nova.ui.Stock.colours.ground, foot)
+        }
+        if (org.oceanlive.nova.ui.Stock.on && !signedIn && !guiding) {
+            org.oceanlive.nova.ui.StockMapSignedOut({ m ->
+                if (!showMap) stockMap(m, org.oceanlive.nova.ui.Stock.colours.body)
+                else Box(m) { liveMap(Modifier.fillMaxSize()); MapCredit(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 4.dp)) }
+            }) {
+                val gps = rememberGpsProblem()
+                gps.value?.let { g -> Box(Modifier.padding(bottom = 40.dp)) { GpsCard(g) { gps.value = it } } }
+            }
+            LimitBadge(null)
+            return@BoxWithConstraints
+        }
         if (showMap) {
-            MapHost(ui, follow, recenter, onGesture = { follow = false; lastGesture = System.currentTimeMillis() },
-                onFailed = { mapProblem = it }, Modifier.fillMaxSize().clip(org.oceanlive.nova.ui.rounded(32.dp)))
-            // the credit of the style on screen: Ocean Live's own (Protomaps) or OpenFreeMap's
-            val mapKind by org.oceanlive.nova.nav.map.MapStyleChoice.Session.active.collectAsState()
-            Text(org.oceanlive.nova.nav.map.MapStyleChoice.attribution(mapKind), color = NovaColors.Muted, fontSize = NovaType.Caption,
-                modifier = Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomStart)
-                    .padding(start = 8.dp, end = if (wide) 20.dp else 0.dp, bottom = if (guiding && !wide) 132.dp else 4.dp)
-                    .background(NovaColors.Deep.copy(alpha = .6f)).padding(horizontal = 4.dp))
+            liveMap(Modifier.fillMaxSize().clip(org.oceanlive.nova.ui.rounded(32.dp)))
+            MapCredit(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomStart)
+                .padding(start = 8.dp, end = if (wide) 20.dp else 0.dp, bottom = if (guiding && !wide) 132.dp else 4.dp))
+        } else if (org.oceanlive.nova.ui.Stock.on && !guiding) {
+            stockMap(Modifier.fillMaxSize(), org.oceanlive.nova.ui.Stock.colours.ground)
         } else if (wide) Box(Modifier.fillMaxSize().clip(org.oceanlive.nova.ui.rounded(32.dp)).background(NovaColors.Panel))
         if (wide) {
             Column(Modifier.width(panelW).fillMaxHeight().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -203,13 +219,18 @@ fun NavigateScreen(modifier: Modifier = Modifier) {
                 if (ui.phase == NavPhase.PREVIEW || ui.phase == NavPhase.PLANNING) Preview(ui, parked)
             }
         }
-        val limit = if (guiding) ui.guidance?.speedLimit?.kmh?.let { NavFormat.speedLimit(it, NavSession.imperial()) } else null
-        // on the passenger side, clear of the floating buttons on the driver's edge
-        val rhd = org.oceanlive.nova.icc.DriveSide.flow(context).collectAsState().value == true
-        limit?.let { SpeedBadge(it, Modifier.align(if (rhd) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 12.dp)) }
+        LimitBadge(if (guiding) ui.guidance?.speedLimit?.kmh?.let { NavFormat.speedLimit(it, NavSession.imperial()) } else null)
         // a trip from the phone started by itself: a short note with Undo, over the screen (never blocking it)
         ui.phoneNote?.let { PhoneTripNote(it, Modifier.align(Alignment.TopCenter).padding(top = if (guiding) 150.dp else 16.dp)) }
     }
+}
+
+/** The credit of the style on screen: Ocean Live's own (Protomaps) or OpenFreeMap's. */
+@Composable
+private fun MapCredit(modifier: Modifier) {
+    val mapKind by org.oceanlive.nova.nav.map.MapStyleChoice.Session.active.collectAsState()
+    Text(org.oceanlive.nova.nav.map.MapStyleChoice.attribution(mapKind), color = NovaColors.Muted, fontSize = NovaType.Caption,
+        modifier = modifier.background(NovaColors.Deep.copy(alpha = .6f)).padding(horizontal = 4.dp))
 }
 
 /** Pure: how long the screen waits before it tries a map style that didn't download again, by [tries] so far. */
@@ -326,6 +347,21 @@ private fun SignedOut() {
     }
 }
 
+/** Why there is no position, while that can be fixed here (permission, location switched off); asked every 3 s. */
+@Composable
+private fun rememberGpsProblem(): androidx.compose.runtime.MutableState<org.oceanlive.nova.nav.GpsState?> {
+    val context = LocalContext.current
+    val s = remember { mutableStateOf<org.oceanlive.nova.nav.GpsState?>(null) }
+    if (!LocalInspectionMode.current) LaunchedEffect(Unit) {
+        while (true) {
+            s.value = withContext(Dispatchers.IO) { org.oceanlive.nova.nav.GpsStatus.state(context) }
+                .takeIf { it == org.oceanlive.nova.nav.GpsState.NO_PERMISSION || it == org.oceanlive.nova.nav.GpsState.LOCATION_OFF }
+            delay(3000)
+        }
+    }
+    return s
+}
+
 @Composable
 private fun SignInCard() {
     val open = LocalOpenTab.current
@@ -360,7 +396,8 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
         while (searching) { delay(250); searchMs = android.os.SystemClock.elapsedRealtime() - t0 }
     }
     var places by remember { mutableStateOf<Pair<List<NavPlace>, List<NavPlace>>>(emptyList<NavPlace>() to emptyList()) }
-    LaunchedEffect(ui.phase) {
+    var saved by remember { mutableIntStateOf(0) }
+    LaunchedEffect(ui.phase, saved) {
         places = withContext(Dispatchers.IO) { runCatching { NavPlaces.favourites(context) to NavPlaces.recents(context) }.getOrDefault(emptyList<NavPlace>() to emptyList()) }
     }
     // leaving Park: the keyboard goes, and so do the results (no lists to read while driving); a search still
@@ -396,7 +433,8 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
     Column(modifier.glass().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (parked) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(query, { query = it.take(200) }, Modifier.weight(1f), singleLine = true,
+                if (org.oceanlive.nova.ui.Stock.on) org.oceanlive.nova.ui.StockSearch(query, { query = it.take(200) }, "Where to?", Modifier.weight(1f)) { submit() }
+                else OutlinedTextField(query, { query = it.take(200) }, Modifier.weight(1f), singleLine = true,
                     label = { Text("Where to?") },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { submit() }))
@@ -448,6 +486,9 @@ private fun Planner(ui: NavUi, parked: Boolean, modifier: Modifier) {
             searchNote?.let { Text(it, color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary) }
         }
         for ((mark, p) in shown) PlaceRow(mark, p, if (results.isNotEmpty()) org.oceanlive.nova.nav.PlaceList.conflictLabel(p, results) else null) { go(p) }
+        // on Stock this is in Home's "More", with the way there (ui/HomeWork.kt)
+        if (parked && results.isEmpty() && ui.phase == NavPhase.IDLE && !org.oceanlive.nova.ui.Stock.on)
+            org.oceanlive.nova.ui.SaveHomeWork(onSaved = { saved++ }) { text, onClick -> NavButton(text, false, onClick = onClick) }
     }
 }
 
@@ -779,13 +820,36 @@ private fun LaneStrip(lanes: List<org.oceanlive.nova.nav.guide.NavLane>, modifie
     }
 }
 
-/** Advisory speed limit (OpenStreetMap data): Nova's own dark tile with a "limit" caption, not a road-sign look. */
+/** The picture tests: the limit the car knows. */
+internal var carLimitPreview: CarLimit.Limit? = null
+
+/**
+ * The speed limit: the one the car itself reads (its camera and map, nav/guide/CarLimit.kt), also without a route, else the
+ * route's ([map]). On the passenger side, clear of the floating buttons on the driver's edge. Shown, never a warning.
+ */
 @Composable
-private fun SpeedBadge(text: String, modifier: Modifier = Modifier) {
-    Column(modifier.size(76.dp).background(NovaColors.Panel, RoundedCornerShape(16.dp)).border(2.dp, NovaColors.Muted, RoundedCornerShape(16.dp)),
+private fun androidx.compose.foundation.layout.BoxScope.LimitBadge(map: String?) {
+    val rhd = org.oceanlive.nova.icc.DriveSide.flow(LocalContext.current).collectAsState().value == true
+    if (!LocalInspectionMode.current) {
+        LifecycleStartEffect(Unit) { val h = CarLimit.subscribe(); onStopOrDispose { h.close() } }
+        // the reader may stop (Demo, no bridge): an old limit goes by itself
+        org.oceanlive.nova.ui.WhileShown { while (true) { delay(1_000); CarLimit.trim(android.os.SystemClock.elapsedRealtime()) } }
+    }
+    val car by CarLimit.now.collectAsState()
+    val read = carLimitPreview ?: car
+    CarLimit.shown(read, map, NavSession.imperial())?.let {
+        SpeedBadge(it, guess = read != null && OwnerPreview.tellsGuess(CarLimit.CONFIRMED), Modifier.align(if (rhd) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 12.dp))
+    }
+}
+
+/** Advisory speed limit (the car's own, or OpenStreetMap data): Nova's own dark tile with a "limit" caption, not a road-sign look. [guess]: what the car says there wasn't compared with the signs yet. */
+@Composable
+private fun SpeedBadge(text: String, guess: Boolean, modifier: Modifier = Modifier) {
+    Column(modifier.then(if (guess) Modifier.size(108.dp, 92.dp) else Modifier.size(76.dp)).background(NovaColors.Panel, RoundedCornerShape(16.dp)).border(2.dp, NovaColors.Muted, RoundedCornerShape(16.dp)),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(text, color = NovaColors.Ink, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = if (text.length > 2) 24.sp else 28.sp)
         Text("limit", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Caption)
+        if (guess) Text("unconfirmed", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Caption, maxLines = 1, softWrap = false)
     }
 }
 
@@ -897,6 +961,7 @@ private fun MapProblem(why: String, onRetry: () -> Unit) {
 
 @Composable
 private fun NavButton(text: String, on: Boolean, onClick: () -> Unit) {
+    if (org.oceanlive.nova.ui.Stock.on) { org.oceanlive.nova.ui.StockButton(text, filled = on, slim = true, onClick = onClick); return }
     Row(Modifier.press(onClick = onClick).glass(PillShape, if (on) NovaColors.CyanSoft else NovaColors.Glass)
         .padding(horizontal = 22.dp, vertical = 14.dp)) {
         Text(text, color = if (on) NovaColors.Ink else NovaColors.Muted, fontFamily = Body, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)

@@ -39,7 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -171,8 +170,10 @@ val QS_MAX_WIDTH = 1120.dp
 @Composable
 fun QsGrabber(modifier: Modifier = Modifier) {
     val p = LocalNovaLook.current.palette
-    Box(modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 6.dp).size(40.dp, 4.dp)
-        .background(p.ink.copy(alpha = .22f), PillShape))
+    // Stock: the car's own mark, in its grey
+    val stock = Stock.on
+    Box(modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = if (stock) 5.5.dp else 6.dp).size(40.dp, if (stock) 5.dp else 4.dp)
+        .background(if (stock) Color(0xFF8C8C8C) else p.ink.copy(alpha = .22f), PillShape))
 }
 
 /**
@@ -298,6 +299,8 @@ data class QsSnapshot(
     val brightnessAuto: Boolean = false,
     /** The sheet turned automatic brightness off: the slider offers "Auto" to give it back. */
     val canAutoBrightness: Boolean = false,
+    /** Driftwood's own "Automatic brightness" (icc/ScreenLight.kt) is on or off; null: not for this car. */
+    val autoLight: Boolean? = null,
 )
 
 /** What the sheet's controls do. */
@@ -310,6 +313,8 @@ class QsActions(
     val dismissNote: (String) -> Unit = {},
     /** Android's automatic brightness back on. */
     val brightnessAuto: () -> Unit = {},
+    /** "Automatic brightness" on or off. */
+    val autoLight: (Boolean) -> Unit = {},
 )
 
 /** The sheet's colours: Shell by day, the deep sea at night (Driftwood); every other look its own ground and cards. */
@@ -323,7 +328,8 @@ private fun qsColours(): QsColours {
     return QsColours(
         ground = p.deep.copy(alpha = 1f), card = p.glass.over(p.deep), on = p.primary, onText = p.onPrimary,
         ink = p.ink, muted = p.muted, edge = p.edge,
-        wave = if (night) listOf(Color(0xFF145068), Color(0xFF0F4257)) else listOf(SEA_FOAM.copy(alpha = .55f), LAGOON.copy(alpha = .35f)),
+        // no wave on Stock: the car's own launcher has none
+        wave = if (LocalNovaLook.current.stock) emptyList() else if (night) listOf(Color(0xFF145068), Color(0xFF0F4257)) else listOf(SEA_FOAM.copy(alpha = .55f), LAGOON.copy(alpha = .35f)),
     )
 }
 
@@ -383,8 +389,9 @@ fun QuickSheet(s: QsSnapshot, act: QsActions, modifier: Modifier = Modifier, det
                     @Composable fun brightness(m: Modifier) = s.brightness?.let { b ->
                         QsSlider(NovaIcon.SUN, "Brightness", b, s.canBrightness, act.brightness, col, m,
                             hint = if (s.canBrightness) null else "Driftwood can't change brightness on this screen yet.",
-                            valueText = if (s.brightnessAuto) "Auto" else null,
-                            extra = if (s.canAutoBrightness && s.canBrightness) ({ QsSmallButton("Auto", col, act.brightnessAuto) }) else null)
+                            valueText = if (s.brightnessAuto && s.autoLight == null) "Auto" else null,
+                            extra = if (s.autoLight != null && s.canBrightness) ({ QsSmallButton("Auto", col, on = s.autoLight, spoken = "Automatic brightness") { act.autoLight(!s.autoLight) } })
+                                else if (s.canAutoBrightness && s.canBrightness) ({ QsSmallButton("Auto", col, onClick = act.brightnessAuto) }) else null)
                     }
                     @Composable fun volume(m: Modifier) = s.volume?.let { v -> QsSlider(NovaIcon.VOLUME, "Media volume", v, true, act.volume, col, m) }
                     if (side && sliders == 2) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -476,7 +483,8 @@ private fun QsTileView(t: QsTile, look: QsLook, col: QsColours, modifier: Modifi
         }
         Column(Modifier.weight(1f)) {
             // two lines rather than an ellipsis if a long name or state ever meets a narrow tile
-            Text(t.label, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Body, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Stock's running words are larger than a tile's name has room for
+            Text(t.label, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = if (Stock.on) StockType.Small else NovaType.Body, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(t.state, fontFamily = Body, fontSize = NovaType.Secondary, color = if (lit) fg else col.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -528,12 +536,13 @@ private fun QsTrack(fraction: Float, enabled: Boolean, col: QsColours) {
     }
 }
 
-/** A small round button inside a card ("Auto" by the brightness slider), still 48 dp tall. */
+/** A small round button inside a card ("Auto" by the brightness slider), still 48 dp tall. [on]: it is a switch, lit while on. */
 @Composable
-private fun QsSmallButton(text: String, col: QsColours, onClick: () -> Unit) {
-    Box(Modifier.heightIn(min = 48.dp).clip(PillShape).background(col.ink.copy(alpha = .08f)).clickable(onClick = onClick)
-        .semantics { role = Role.Button }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-        Text(text, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Secondary, color = col.ink, maxLines = 1)
+private fun QsSmallButton(text: String, col: QsColours, on: Boolean? = null, spoken: String = text, onClick: () -> Unit) {
+    Box(Modifier.heightIn(min = 48.dp).clip(PillShape).background(if (on == true) col.on else col.ink.copy(alpha = .08f)).clickable(onClick = onClick)
+        .semantics { if (on != null) { role = Role.Switch; contentDescription = spoken; stateDescription = if (on) "On" else "Off" } else role = Role.Button }
+        .padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        Text(text, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Secondary, color = if (on == true) col.onText else col.ink, maxLines = 1)
     }
 }
 
@@ -589,6 +598,7 @@ fun rememberQuickSnapshot(): QsSnapshot {
     val barChoice by org.oceanlive.nova.icc.ClimateOverlay.choice(context).collectAsState()
     val fiskerLauncher by org.oceanlive.nova.icc.ClimateOverlay.launcher.collectAsState()
     val safeStart by org.oceanlive.nova.SafeStart.pausedFlow.collectAsState()
+    val autoLight by org.oceanlive.nova.icc.ScreenLightRunner.shown.collectAsState()
     // the car's charging, for the "Stop charging" tile (ICC only; icc/ChargeStartStop.kt)
     val iccHere = remember { runCatching { org.oceanlive.nova.Platform.isIcc(context) }.getOrDefault(false) }
     val charge = rememberChargeStartStop(pause = !iccHere)
@@ -621,6 +631,7 @@ fun rememberQuickSnapshot(): QsSnapshot {
         ),
         brightness = sy?.brightness, canBrightness = sy?.canBrightness == true, volume = sy?.volume,
         brightnessAuto = sy?.brightnessAuto == true, canAutoBrightness = sy?.canAutoBrightness == true,
+        autoLight = autoLight.on.takeIf { autoLight.here && autoLight.seen },
         notes = notes.takeIf { QuickNotes.enabled }.orEmpty(),
         driving = org.oceanlive.nova.car.Driving.knownDriving(state.vehicle),
     )
@@ -743,6 +754,7 @@ fun QuickSettingsLive(c: QsController, openTab: (Tab) -> Unit) {
             },
             brightness = { f -> QuickControls.slideBrightness(context, f) { main.post { hint = "Driftwood can't change brightness on this screen yet." } } },
             brightnessAuto = { scope.launch(Dispatchers.IO) { QuickControls.restoreAutoBrightness(context) } },
+            autoLight = { on -> scope.launch(Dispatchers.IO) { org.oceanlive.nova.icc.ScreenLightRunner.setOn(context, on) } },
             volume = { f -> QuickControls.slideVolume(context, f) },
             openNote = { key ->
                 val pkg = QuickNotes.packageOf(key)
@@ -890,7 +902,8 @@ fun QuickSettingsSettings(icc: Boolean) {
     var notes by remember { mutableStateOf(QuickSettingsPrefs.notes(context)) }
     val mediaAccess by org.oceanlive.nova.media.Media.allowed.collectAsState()
     val navAccess by org.oceanlive.nova.nav.NavNotifications.access.collectAsState()
-    @Composable fun row(title: String, help: String, on: Boolean, enabled: Boolean = true, set: (Boolean) -> Unit) {
+    @Composable fun row(title: String, help: String, on: Boolean, enabled: Boolean = true, line: String? = null, set: (Boolean) -> Unit) {
+        if (Stock.on) { SettingSwitch(title, help, on, set, line = line, enabled = enabled); return }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 RowTitle(title, fontSize = 20.sp, color = if (enabled) NovaColors.Ink else NovaColors.Muted)
@@ -899,15 +912,16 @@ fun QuickSettingsSettings(icc: Boolean) {
             NovaSwitch(checked = on, onCheckedChange = set, enabled = enabled)
         }
     }
-    row("Swipe down for quick settings", "Pull down from the very top of the screen for Wi-Fi, Bluetooth, brightness, volume, " +
+    OnFirst(StockFirst.QUICK) { row("Swipe down for quick settings", "Pull down from the very top of the screen for Wi-Fi, Bluetooth, brightness, volume, " +
         "day or night and more. Big buttons, fine while driving." +
         (if (icc) " Its Climate bar tile swaps the climate display between Driftwood's bar and Fisker's own (while Fisker's " +
-            "launcher is there; hold it for both choices)." else ""), swipe) { QuickSettingsPrefs.setSwipe(context, it) }
+            "launcher is there; hold it for both choices)." else ""), swipe, line = "Pull down from the top edge of the screen") { QuickSettingsPrefs.setSwipe(context, it) } }
     if (icc) row("Over other apps", "The same swipe over maps, music and other apps, through Driftwood's buttons service " +
         "(Accessibility). Pull from the middle of the top edge. Taps there still reach the app, a moment late. " +
-        "Not over CoastPlay: CarPlay and Android Auto keep every touch.", over, enabled = swipe) {
+        "Not over CoastPlay: CarPlay and Android Auto keep every touch.", over, enabled = swipe, line = "The same swipe over maps, music and other apps") {
         QuickSettingsPrefs.setOverApps(context, it) }
+    if (icc) AutoBrightnessSetting()
     if (mediaAccess || navAccess == org.oceanlive.nova.nav.NavAccess.GRANTED)
         row("Show notifications", "The latest notifications under the buttons, with the notification access Driftwood " +
-            "already has. Kept on this screen only, never saved or sent.", notes, enabled = swipe) { notes = it; QuickSettingsPrefs.setNotes(context, it) }
+            "already has. Kept on this screen only, never saved or sent.", notes, enabled = swipe, line = "The latest ones under the buttons, never saved or sent") { notes = it; QuickSettingsPrefs.setNotes(context, it) }
 }

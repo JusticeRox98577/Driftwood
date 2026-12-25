@@ -97,6 +97,16 @@ object ClimateBar {
         else -> Tap.SWAP
     }
 
+    /**
+     * Pure: why a tap on Fisker's bar ([fisker]) or Driftwood's, in Settings on Stock, can't be followed; null: it can. As the
+     * tile: not in a safe start, and Fisker's never while its launcher isn't there to show it (the display would be empty).
+     */
+    fun refused(fisker: Boolean, launcher: FiskerLauncher.State?, safeStart: Boolean): String? = when {
+        safeStart -> SAFE_START_NOTE
+        fisker && !fiskerAvailable(launcher) -> FISKER_UNAVAILABLE
+        else -> null
+    }
+
     /** Pure: the other bar (the swap). */
     fun swapped(d: Decision): Choice = if (d.shown == Shown.FISKER) Choice.DRIFTWOOD else Choice.FISKER
 

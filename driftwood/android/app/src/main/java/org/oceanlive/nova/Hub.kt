@@ -37,6 +37,12 @@ object Hub {
     @Volatile var clusterFrameAt: Long = Long.MIN_VALUE / 2
         private set
     fun clusterFrame(now: Long) { clusterFrameAt = now }
+    /** The driver display goes back to the car's own at once (cluster/RoadUse.kt): as if nothing had been drawn for long. */
+    fun clusterBack() { clusterFrameAt = Long.MIN_VALUE / 2 }
+
+    /** What the box itself says of the car, also while the screens show the Demo car (NovaService writes it). */
+    @Volatile var box: NovaState = NovaState()
+        internal set
 
     /** SuperNova's nRF9151, over its own Nova link (state.nrf, state.bootHello for its bootloader). */
     private val _nrfState = MutableStateFlow(NovaState())
@@ -149,6 +155,11 @@ class Prefs(context: Context) {
     var units: String
         get() = p.getString("units", null) ?: org.oceanlive.nova.cluster.Units.defaultFor(java.util.Locale.getDefault().country).id
         set(v) = p.edit().putString("units", v).apply()
+
+    /** The driver display's layout (cluster/ClusterLayouts.kt); null until one is picked: the look's own. */
+    var clusterLayout: String?
+        get() = p.getString("clusterLayout", null)
+        set(v) = p.edit().putString("clusterLayout", v).apply()
 
     /**
      * Driver-display lights the driver switched off (Telltale ids). Mandatory lights are dropped when

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +34,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +48,8 @@ import org.oceanlive.nova.icc.ClimateActions
 import org.oceanlive.nova.icc.ClimateColours
 import org.oceanlive.nova.icc.ClimateControl
 import org.oceanlive.nova.icc.ClimateControl.Control
+import org.oceanlive.nova.icc.ClimateProgram
+import org.oceanlive.nova.icc.ClimatePrograms
 import org.oceanlive.nova.icc.ClimatePages
 import org.oceanlive.nova.icc.LiveCatalog
 import org.oceanlive.nova.icc.LiveCarData
@@ -79,8 +81,8 @@ fun ClimateFullPanel(live: Map<String, LiveCarData.Value>, fahrenheit: Boolean, 
     val airflow = ClimatePages.intOf(raw(ClimateControl.AIRFLOW_DRIVER_STATUS), 1..5)
     fun on(c: Control): Boolean? = LiveCatalog.CLIMATE_STATUS[c]?.let { ClimatePages.onOff(raw(it)) }
     LaunchedEffect(live) {
-        ClimateActions.observe(ClimatePages.Readings(driverT = driverT, passengerT = passengerT, fan = fan,
-            toggles = mapOf(Control.AC to on(Control.AC), Control.RECIRC to on(Control.RECIRC), Control.AUTO to on(Control.AUTO))))
+        ClimateActions.observe(ClimatePages.Readings(driverT = driverT, passengerT = passengerT, fan = fan, airflow = airflow,
+            toggles = Control.entries.filter { it.toggle }.associateWith { on(it) }))
     }
     fun result(label: String): (VhalBridge.Result) -> Unit = { r -> if (r is VhalBridge.Result.Err) msg = "$label: ${r.message}" }
 
@@ -105,15 +107,27 @@ fun ClimateFullPanel(live: Map<String, LiveCarData.Value>, fahrenheit: Boolean, 
             }
             TempBlock("Passenger", passengerT, fahrenheit) { CarButtonsRunner.temp(false, it) }
         }
-        // toggles
+        // ten minutes each, then the climate from before comes back (icc/ClimatePrograms.kt)
+        val program by ClimatePrograms.state.collectAsState()
+        val busy by ClimatePrograms.busy.collectAsState()
         Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (k in ClimateProgram.Kind.entries) {
+                val runs = ClimatePrograms.shows(k, program, busy)
+                Tile(if (runs && program.kind == k) "${k.title}: ${programLine(k, program)}" else k.title, runs, Modifier.weight(1f),
+                    if (k == ClimateProgram.Kind.WARM) ({ c, p, x, y, s -> StripIcons.seatHeat(c, p, x, y, s, 0, mirror = false) }) else ({ c, p, x, y, s -> StripIcons.frontDefrost(c, p, x, y, s) })) {
+                    ClimatePrograms.press(k) { _, words -> msg = words }
+                }
+            }
+        }
+        // toggles
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Tile("A/C", on(Control.AC), Modifier.weight(1f), { c, p, x, y, s -> StripIcons.snowflake(c, p, x, y, s) }) { ClimateActions.send(Control.AC, 1, result("A/C")) }
             Tile("AUTO", on(Control.AUTO), Modifier.weight(1f), null) { ClimateActions.send(Control.AUTO, 1, result("AUTO")) }
             Tile("Recirculate", on(Control.RECIRC), Modifier.weight(1f), { c, p, x, y, s -> StripIcons.recirc(c, p, x, y, s) }) { ClimateActions.send(Control.RECIRC, 1, result("Recirculate")) }
             Tile("MAX A/C", max.engaged, Modifier.weight(1f), { c, p, x, y, s -> StripIcons.snowflake(c, p, x, y, s) }) { ClimateActions.pressMaxAc { msg = it } }
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Tile("Front defrost", on(Control.FRONT_DEFROST), Modifier.weight(1f), { c, p, x, y, s -> StripIcons.frontDefrost(c, p, x, y, s) }) { ClimateActions.send(Control.FRONT_DEFROST, 1, result("Front defrost")) }
+            Tile("Front defrost", on(Control.FRONT_DEFROST), Modifier.weight(1f), { c, p, x, y, s -> StripIcons.frontDefrost(c, p, x, y, s) }) { ClimateActions.frontDefrost(on(Control.FRONT_DEFROST), result("Front defrost")) }
             Tile("Rear defrost", on(Control.REAR_DEFROST), Modifier.weight(1f), { c, p, x, y, s -> StripIcons.rearDefrost(c, p, x, y, s) }) { ClimateActions.send(Control.REAR_DEFROST, 1, result("Rear defrost")) }
             Tile("Wheel heat", on(Control.WHEEL_HEAT), Modifier.weight(1f), { c, p, x, y, s -> StripIcons.wheelHeat(c, p, x, y, s) }) { ClimateActions.send(Control.WHEEL_HEAT, 1, result("Wheel heat")) }
         }
@@ -143,6 +157,14 @@ fun ClimateFullPanel(live: Map<String, LiveCarData.Value>, fahrenheit: Boolean, 
         if (msg.isNotEmpty()) Text(msg, color = Color(0xFFFFE6B0), fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp))
     }
     }
+}
+
+/** The line of [k], a program of ten minutes: what it does, or how long it still runs. */
+@Composable
+internal fun programLine(k: ClimateProgram.Kind, s: ClimateProgram.State): String {
+    var at by remember(s.since, s.kind) { mutableStateOf(ClimatePrograms.clock()) }
+    if (s.kind == k && !LocalInspectionMode.current) WhileShown { while (true) { at = ClimatePrograms.clock(); delay(5_000) } }
+    return ClimateProgram.line(k, s, at)
 }
 
 /** The panel's colours, for its tiles. */

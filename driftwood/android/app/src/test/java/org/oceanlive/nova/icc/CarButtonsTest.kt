@@ -157,6 +157,19 @@ class CarButtonsTest {
         assertEquals(listOf(Triple(Button.HOME, Action.HOME, false)), r.fired)
     }
 
+    @Test fun aButtonTheFirstPollCouldntReadIsPrimedLater() {
+        val e = CarButtons.Engine(); val r = Rec(); val c = CarButtons.DEFAULTS
+        e.tick(raw(Button.FAN to UNREAD), 0, c, r)                        // Driftwood just started: no answer for the fan yet
+        var t = 80L
+        while (t <= 10_000) { e.tick(raw(Button.FAN to 1), t, c, r); t += 80 }
+        assertTrue("where it was, not a press", r.fired.isEmpty())
+        e.tick(raw(), 10_080, c, r); e.tick(raw(Button.FAN to 1), 10_400, c, r)
+        assertEquals(listOf(Triple(Button.FAN, Action.FAN_UP, false)), r.fired)
+        e.reset()
+        e.tick(raw(Button.FAN to 1), 20_000, c, r); e.tick(raw(Button.FAN to 1), 21_000, c, r)
+        assertEquals("after a reset the same", 1, r.fired.size)
+    }
+
     @Test fun aFailedReadIsNeitherReleaseNorPress() {
         val e = CarButtons.Engine(); val r = Rec(); val c = pads
         e.tick(raw(), 0, c, r)

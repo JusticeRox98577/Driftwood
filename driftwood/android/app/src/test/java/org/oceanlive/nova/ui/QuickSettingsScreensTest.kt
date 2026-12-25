@@ -56,10 +56,10 @@ class QuickSettingsScreensTest {
     )
 
     private fun shot(name: String, s: QsSnapshot, night: Boolean = false, detail: (@androidx.compose.runtime.Composable () -> Unit)? = null,
-                     hint: String? = null) {
+                     hint: String? = null, look: NovaLook = NovaLooks.Driftwood) {
         Hub.setState(NovaState(linkUp = true, supervisorVersion = 1, status = Status(PowerState.RUN, true, Why.NONE, 12650, 0x6F)))
         Hub.setSignals(mapOf("soc" to 78.0, "range_km" to 344.0, "outside_c" to 17.4))
-        Themes.setForPreview(NovaLooks.Driftwood, hour = 20f, night = night)
+        Themes.setForPreview(look, hour = 20f, night = night)
         try {
             paparazzi.snapshot(name) {
                 CompositionLocalProvider(LocalMotion provides false, LocalNow provides PREVIEW_NOW,
@@ -76,6 +76,13 @@ class QuickSettingsScreensTest {
     /** The small AI-box screens: the middle scrolls under the pinned clock, the handle stays in sight. */
     @Test fun aiBox1024x600() { paparazzi.unsafeUpdateConfig(size(1024, 600, Density.MEDIUM)); shot("quick-settings-1024x600", fourNotes) }
     @Test fun aiBox800x480() { paparazzi.unsafeUpdateConfig(size(800, 480, Density.MEDIUM)); shot("quick-settings-800x480-night", fourNotes, night = true) }
+
+    /** The Stock look on the Ocean's upright screen: its larger words still fit their tiles. */
+    @Test fun stock() {
+        paparazzi.unsafeUpdateConfig(size(1080, 1804, Density.create(128)))
+        for (night in listOf(true, false)) shot("stock-quick-settings${if (night) "" else "-day"}", fourNotes, night, look = NovaLooks.Stock)
+        paparazzi.unsafeUpdateConfig(size(800, 480, Density.MEDIUM)); shot("stock-quick-settings-800x480", fourNotes, night = true, look = NovaLooks.Stock)
+    }
 
     /** A wide head unit: four columns and the sliders side by side. */
     @Test fun wide1600x900() { paparazzi.unsafeUpdateConfig(size(1600, 900, Density.MEDIUM)); shot("quick-settings-1600x900", fourNotes) }

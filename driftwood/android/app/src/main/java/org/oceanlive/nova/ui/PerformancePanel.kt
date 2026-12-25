@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -30,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.perf.Perf
 import org.oceanlive.nova.perf.PerfMath
+import org.oceanlive.nova.ui.kit.OutlinedButton
 
 /**
  * Settings, Developer tools, Performance (docs/speed-plan.md, section 5): how fast Nova starts, how smoothly it draws,

@@ -16,8 +16,10 @@ package org.oceanlive.nova.icc
  * Any other code the owner can give an action in Settings, Car buttons (learn mode); a code nobody mapped is never
  * taken.
  *
- * Where they are handled: Driftwood's activities (dispatchKeyEvent) and, while another app is in front, the "Driftwood
- * car keys" accessibility service (icc/CarKeysService.kt), off until the owner turns it on. Both use [decide].
+ * Where they are handled: the car hands the event to the focused window only, so Driftwood's windows get it while one of
+ * them is in front. With another app in front the same press is read from the car's log (icc/CarKeyLog.kt). Both go
+ * through [Path], and a press that comes both ways acts once (icc/CarKeyOnce.kt). An accessibility key filter doesn't see
+ * these keys at all (icc/CarKeysService.kt).
  */
 object CarKeys {
     const val VOLUME_UP = 287
@@ -178,8 +180,8 @@ object CarKeys {
     /**
      * One key event's whole path, without Android (CarButtonsRunner.onKey on the car, CarKeysTest here): the
      * [Latch], the switch ([enabled]: CarButtons.ENABLED_KEY), the owner's map ([config]), [decide], [acts], then
-     * [fire]. Every source (Driftwood's activities, the driving overlay's window, the car keys service) calls [on]
-     * with its name ([where]), and each stage is logged ([log], tag [TAG]) so the car's log shows where a key went.
+     * [fire]. Every source (Driftwood's activities, the driving overlay's window, the car's log, the car keys service)
+     * calls [on] with its name ([where]), and each stage is logged ([log], tag [TAG]) so the car's log shows where a key went.
      * Returns whether Driftwood took the event (the caller then consumes it: nobody else acts on it).
      */
     class Path(
@@ -201,11 +203,12 @@ object CarKeys {
     ) {
         private val latch = Latch()
 
-        fun on(where: String, code: Int, down: Boolean, repeatCount: Int): Boolean {
+        /** [sent]: the repeat count the car gave, where [repeatCount] was put right (CarKeyOnce): the steering column's notches. */
+        fun on(where: String, code: Int, down: Boolean, repeatCount: Int, sent: Int = repeatCount): Boolean {
             val first = down && repeatCount == 0
             val what = if (!down) "up" else if (repeatCount == 0) "down" else "repeat $repeatCount"
             if (first || !down) log("received key $code ($what) from $where")
-            if (runCatching { steering(code, down, repeatCount) }.getOrDefault(false)) {
+            if (runCatching { steering(code, down, sent) }.getOrDefault(false)) {
                 if (first || !down) log("decision key $code: taken (adjusting the steering wheel)")
                 return true
             }

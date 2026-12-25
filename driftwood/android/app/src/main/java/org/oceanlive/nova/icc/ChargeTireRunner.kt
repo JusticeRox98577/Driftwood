@@ -234,8 +234,8 @@ object ChargeTireRunner {
     fun confirmed(c: Context, t: Target): Boolean = runCatching { prefs(c).getBoolean(t.prefKey, false) }.getOrDefault(false)
 
     /**
-     * One status as a whole number, or null. Only [VhalProps] entries are asked for: the forbidden-classified statuses
-     * (ChargeTire's note) aren't, so nothing is sent for them. Off the main thread (VhalBridge refuses it there).
+     * One status as a whole number, or null. Only [VhalProps] entries are asked for. Off the main thread (VhalBridge refuses
+     * it there).
      */
     fun readStatus(name: String): Int? {
         val p = VhalProps.byName[name] ?: return null

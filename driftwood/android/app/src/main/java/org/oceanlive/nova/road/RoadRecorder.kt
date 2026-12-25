@@ -70,7 +70,7 @@ class RoadRecorder(private val dir: File, private val now: () -> Long) {
 
         /** Pure: one CSV row (times relative to the start of the recording). */
         fun row(s: RawSample, startedAt: Long): String {
-            val id = org.oceanlive.nova.icc.VhalProps.adasViewByName[s.propName]?.id?.toString() ?: ""
+            val id = (org.oceanlive.nova.icc.VhalProps.adasViewByName[s.propName] ?: RoadProps.BLIND_SPOT.firstOrNull { it.name == s.propName })?.id?.toString() ?: ""
             return listOf((s.atMs - startedAt).toString(), s.propName, id, s.raw ?: "", s.err ?: "",
                 RoadDecode.describe(s.propName, s.raw)).joinToString(",") { csv(it) }
         }

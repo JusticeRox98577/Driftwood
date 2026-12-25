@@ -477,7 +477,8 @@ object VoiceEngine {
             var ask = false
             if (pcm != null) {
                 val apps = runCatching { VoiceActions.appsQuick(c).map { it.label } }.getOrDefault(emptyList())
-                val parse = { t: String -> VoiceCommands.parse(t, apps) }
+                val places = VoiceActions.places(c)
+                val parse = { t: String -> VoiceCommands.parse(t, apps, places) }
                 // A confident command runs at once; its audio is never sent anywhere. Speech that goes on well past the
                 // grammar's last word is more than a command (a question that starts like one), so it isn't one.
                 if (!Dictation.fastPath(rawA, wordsA, "", parse, pcm.speechEndMs())) {

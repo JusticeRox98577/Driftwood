@@ -40,6 +40,8 @@ data class Trip(
     val outsideC: Double? = null,
 ) {
     val netKwh: Double get() = usedKwh - regenKwh
+    /** Whether any power was read on the way: without it both energies are only 0 because nobody measured them. */
+    val hasPower: Boolean get() = usedKwh > 0 || regenKwh > 0
     val durationMs: Long get() = (end - start).coerceAtLeast(0)
     /** Wh per km over the trip; null when too short to mean anything, or when no power reading came in. */
     val whPerKm: Double? get() = if (distanceKm >= TripDetector.MIN_EFF_KM && usedKwh > 0) netKwh * 1000 / distanceKm else null
@@ -59,6 +61,10 @@ data class ChargeSession(
     val curveKw: List<Float> = emptyList(),
     /** Cost at the price set when the session ended; null when no price was set. */
     val cost: Double? = null,
+    /** What the charger gave by the car's own count, with what is lost and used on the way ([addedKwh] is what reached the battery); null: not read. */
+    val takenKwh: Double? = null,
+    /** Some or all of it went on while nothing was read (the screen asleep): [end] is only when the car was seen again. */
+    val unseen: Boolean = false,
 ) {
     /** A guess: the Ocean's on-board charger tops out at 11 kW, so anything clearly above is a DC fast charger. */
     val dc: Boolean get() = peakKw > TripDetector.DC_KW
@@ -85,6 +91,8 @@ data class TripSample(
      * until the next log line, so it never counts as energy or regen, only as a sign of charging while parked.
      */
     val chargeRateKw: Double? = null,
+    /** The car's count of what chargers gave it (kWh): only its growth during a session means something. */
+    val chargerKwh: Double? = null,
 ) {
     /** Nothing at all known: the car is asleep or no source is live; treated as no reading. */
     val empty: Boolean get() = gear == null && speedKmh == null && powerKw == null && odometerKm == null && soc == null &&
@@ -104,9 +112,24 @@ data class TripSample(
         (gear == null || gear == Gear.P || gear == Gear.UNKNOWN)
 }
 
-/** What is being recorded right now, for the screens. [sinceMono]: a trip's [since] on the never-jumping clock (null after a restart). */
+/**
+ * What is being recorded right now, for the screens. [sinceMono]: a trip's [since] on the never-jumping clock (null after a
+ * restart). [takenKwh]: a charge's [ChargeSession.takenKwh] so far.
+ */
 data class LiveRecording(val trip: Boolean, val since: Long, val km: Double, val kwh: Double, val kw: Double?, val soc: Double?,
-    val sinceMono: Long? = null)
+    val sinceMono: Long? = null, val takenKwh: Double? = null)
+
+/** How much a count grew since a session began. One that starts again from nothing on the way goes on from there. */
+class GrowingCount(var first: Double? = null, var last: Double? = null, var before: Double = 0.0) {
+    fun add(v: Double?) {
+        if (v == null || !v.isFinite() || v < 0) return
+        val l = last
+        if (first == null) first = v
+        else if (l != null && v < l) { before += l - first!!; first = v }
+        last = v
+    }
+    val grown: Double? get() { val f = first ?: return null; return before + (last ?: f) - f }
+}
 
 /** Energy over time from samples of power, with gaps (link down, app stopped) skipped rather than guessed across. */
 class EnergyIntegrator(private val maxGapMs: Long = TripDetector.MAX_GAP_MS) {
@@ -190,8 +213,12 @@ class TripDetector(
     /** Finished records come out here. */
     var onTrip: (Trip) -> Unit = {}
     var onCharge: (ChargeSession) -> Unit = {}
+    /** A finished charge went on where nothing was read: the first is the one handed out before, the second takes its place. */
+    var onChargeGrown: (ChargeSession, ChargeSession) -> Unit = { _, c -> onCharge(c) }
     /** The price per kWh to cost a session with when it ends; null = no cost. */
     var pricePerKwh: Double? = null
+    /** The newest charge handed out ([TripLog] sets the one from the file at the start). */
+    var lastCharge: ChargeSession? = null
 
     internal class OpenTrip(
         val start: Long, var odoStart: Double?, val socStart: Double?,
@@ -221,7 +248,14 @@ class TripDetector(
         var socTop: Double? = socStart, var socRoseAt: Long = start, var socRoseMono: Long? = null,
         /** [start] on the never-jumping clock (null after a restart). */
         val startMono: Long? = null,
+        val count: GrowingCount = GrowingCount(),
+        /** It goes on with the charge handed out last, which was only seen as a jump of the battery %. */
+        val goesOn: Boolean = false,
     )
+
+    /** The car standing still, as the bridge last read it (icc/BackgroundCar.kt). */
+    internal class Rest(val at: Long, val soc: Double, val odo: Double)
+    internal var rest: Rest? = null; private set
 
     internal var trip: OpenTrip? = null; private set
     internal var charge: OpenCharge? = null; private set
@@ -236,7 +270,7 @@ class TripDetector(
     /** What's open now, for the screens. */
     fun live(): LiveRecording? {
         trip?.let { t -> return LiveRecording(true, startOf(t), distance(t).first, t.energy.outKwh - t.energy.inKwh, lastKw, t.socEnd, t.startMono) }
-        charge?.let { c -> return LiveRecording(false, wallAt(c.startMono, c.start), 0.0, c.energy.inKwh, lastKw, c.socEnd) }
+        charge?.let { c -> return LiveRecording(false, wallAt(c.startMono, c.start), 0.0, c.energy.inKwh, lastKw, c.socEnd, takenKwh = taken(c)) }
         return null
     }
 
@@ -269,6 +303,7 @@ class TripDetector(
         // a latched head-unit rate counts only while it isn't known to be stale, and never while moving
         val s = if (raw.chargeRateKw != null && (raw.chargeRateKw == staleRate || raw.moving)) raw.copy(chargeRateKw = null) else raw
         lastAt = s.at; lastMono = s.mono; lastKw = s.powerKw ?: s.chargeRateKw
+        val asleep = missed(s)
 
         // power flowing in counts once it has lasted a while (not a moment of regen while stopping); timed on mono
         if (s.powerIn) { if (powerInSince == null) { powerInSince = s.at; powerInMono = s.mono } } else { powerInSince = null; powerInMono = null }
@@ -294,12 +329,13 @@ class TripDetector(
             // plugging in ends a drive at once
             trip?.let { t -> if (t.parkedSince != null) finishTrip(t, t.parkedSince!!, t.parkedMono) else finishTrip(t, s.at, s.mono) }
             val fromPower = !s.reportsCharging && powerInSince != null
-            val c = charge ?: OpenCharge(if (fromPower) powerInSince!! else s.at, s.soc, startMono = if (fromPower) powerInMono else s.mono)
+            val c = charge ?: OpenCharge(if (fromPower) powerInSince!! else s.at, s.soc, startMono = if (fromPower) powerInMono else s.mono, goesOn = asleep)
                 .also { charge = it; it.socRoseMono = s.mono }
             c.lastCharging = s.at; c.lastChargingMono = s.mono
         }
         charge?.let { c ->
             c.energy.add(s.mono, s.powerKw)   // pack power only: a latched charge rate is not energy
+            c.count.add(s.chargerKwh)
             s.soc?.let { c.socEnd = it }
             if (chargingNow) (s.powerKw ?: s.chargeRateKw)?.let { kw -> if (kw > c.peak) c.peak = kw; c.curve.add(s.mono, kw.coerceAtLeast(0.0)) }
             val lcm = c.lastChargingMono ?: s.mono.also { c.lastChargingMono = it }   // restored: count from now
@@ -345,6 +381,40 @@ class TripDetector(
         else if (pa != null && pm == null && at - pa > STALE_MS) { closeAll(pa); lastAt = null }   // restored, then nothing
     }
 
+    /**
+     * Keeps [rest], and writes down a charge that went on while nothing was read (the head unit sleeps in a locked car): the
+     * battery is clearly fuller than when the car was last read, and the car has hardly moved. Roughly, from its battery %, and
+     * up to now, or to when the driver drove off before the bridge was up; true when there was one, so that a charge still
+     * running goes on with it. Only from the bridge's readings: two sources may be a few percent apart, which isn't a charge.
+     */
+    private fun missed(s: TripSample): Boolean {
+        if (s.chargerKwh == null) return false
+        val soc = s.soc ?: return false
+        val odo = s.odometerKm?.takeIf { it > 0.0 } ?: return false
+        val b = rest
+        if (b != null && s.at < b.at) return false                       // a clock not set yet after a start: later
+        rest = if (s.moving) null else Rest(s.at, soc, odo)
+        if (b == null || charge != null || soc - b.soc < MISSED_SOC || kotlin.math.abs(odo - b.odo) > NEAR_KM) return false
+        val kwh = (soc - b.soc) / 100 * capacityKwh
+        handOut(ChargeSession(b.at, trip?.let { startOf(it).coerceIn(b.at, s.at) } ?: s.at, kwh, estimated = true, socStart = b.soc, socEnd = soc, cost = pricePerKwh?.let { it * kwh }, unseen = true),
+            goesOn = lastCharge?.let { b.at - it.end in 0..CHARGE_END_MS + CLOCK_SLACK_MS } == true)
+        return true
+    }
+
+    /** Hands out a finished charge; [goesOn]: as one with the last. */
+    private fun handOut(c: ChargeSession, goesOn: Boolean) {
+        val old = lastCharge?.takeIf { goesOn }
+        val all = if (old == null) c else joined(old, c, pricePerKwh)
+        lastCharge = all
+        if (old == null) onCharge(all) else onChargeGrown(old, all)
+    }
+
+    /** What [c]'s charger gave so far, by the car's count; null when that makes no sense beside what reached the battery. */
+    private fun taken(c: OpenCharge): Double? {
+        val into = c.energy.inKwh
+        return c.count.grown?.takeIf { it >= MIN_CHARGE_KWH && it in into * .9 - .2..into * 2 + 1 }
+    }
+
     /** Ends whatever is open, at [at] (e.g. the app stopping for good). */
     fun closeAll(at: Long) {
         trip?.let { t ->
@@ -387,10 +457,11 @@ class TripDetector(
         val s0 = c.socStart; val s1 = c.socEnd
         if (kwh < MIN_CHARGE_KWH && s0 != null && s1 != null && s1 > s0) { kwh = (s1 - s0) / 100 * capacityKwh; est = true }
         if (kwh < MIN_CHARGE_KWH) return
-        onCharge(ChargeSession(
+        val taken = if (est) null else taken(c)
+        handOut(ChargeSession(
             start = start, end = maxOf(stop, start), addedKwh = kwh, estimated = est, socStart = s0, socEnd = s1,
-            peakKw = c.peak, curveKw = c.curve.result(), cost = pricePerKwh?.let { it * kwh },
-        ))
+            peakKw = c.peak, curveKw = c.curve.result(), cost = pricePerKwh?.let { it * (taken ?: kwh) }, takenKwh = taken,
+        ), goesOn = c.goesOn)
     }
 
     // ---- saving what's open across an app restart
@@ -404,10 +475,12 @@ class TripDetector(
         charge?.let { c ->
             o.put("charge", JSONObject().put("s", wallAt(c.startMono, c.start)).putOpt("s0", c.socStart).putOpt("s1", c.socEnd).put("pk", c.peak)
                 .put("lc", c.lastCharging).put("in", c.energy.inKwh).put("out", c.energy.outKwh)
+                .putOpt("n0", c.count.first).putOpt("n1", c.count.last).put("nb", c.count.before).put("go", c.goesOn)
                 .put("c", TripStore.curveJson(c.curve.result())).put("b", c.curve.bucket))
         }
         lastAt?.let { o.put("at", it) }
-        return if (o.has("trip") || o.has("charge")) o else null
+        rest?.let { o.put("rest", JSONObject().put("at", it.at).put("soc", it.soc).put("odo", it.odo)) }
+        return if (o.has("trip") || o.has("charge") || o.has("rest")) o else null
     }
 
     /** Takes back what [openToJson] saved. If it's older than [STALE_MS] by [now], it is closed at its last reading. */
@@ -419,13 +492,17 @@ class TripDetector(
                 .also { it.energy.restore(j.optDouble("out", 0.0), j.optDouble("in", 0.0)); it.parkedOut = j.optDouble("po", 0.0); it.parkedIn = j.optDouble("pi", 0.0) }
         }
         o.optJSONObject("charge")?.let { j ->
-            charge = OpenCharge(j.getLong("s"), j.optD("s0"), j.optD("s1"), j.optDouble("pk", 0.0), j.optLong("lc", j.getLong("s")))
+            charge = OpenCharge(j.getLong("s"), j.optD("s0"), j.optD("s1"), j.optDouble("pk", 0.0), j.optLong("lc", j.getLong("s")),
+                count = GrowingCount(j.optD("n0"), j.optD("n1"), j.optDouble("nb", 0.0)), goesOn = j.optBoolean("go"))
                 .also { c ->
                     c.energy.restore(j.optDouble("out", 0.0), j.optDouble("in", 0.0))
                     c.curve.restore(TripStore.curveFrom(j.optJSONArray("c")), j.optLong("b", 15_000))
                 }
         }
         val at = o.optLong("at", now)
+        rest = o.optJSONObject("rest")?.let { j -> Rest(j.getLong("at"), j.optD("soc") ?: return@let null, j.optD("odo") ?: return@let null) }
+            // cut off before it was seen parked: where the drive had got to
+            ?: trip?.let { t -> Rest(at, t.socEnd ?: return@let null, t.odoEnd ?: return@let null) }
         // too old, or "in the future" (the clock was set back after a boot): close it at its last reading
         if (now - at > STALE_MS || now < at) closeAll(at) else lastAt = at
     }
@@ -450,6 +527,18 @@ class TripDetector(
         const val RATE_STALL_MS = 45 * 60_000L
         /** The two clocks further apart than this since a moment was noted: the wall clock was set in between. */
         const val CLOCK_SLACK_MS = 5_000L
+        /** The battery this much fuller than when it was last read: it charged (a point or two may be the battery settling). */
+        const val MISSED_SOC = 3.0
+        /** So little driven since it was last read that the battery % still tells what the charge gave. */
+        const val NEAR_KM = 5.0
+
+        /** Two parts of one charge as one: [a], then [b]. Without a power curve: it would have a hole. */
+        fun joined(a: ChargeSession, b: ChargeSession, pricePerKwh: Double?): ChargeSession {
+            val kwh = a.addedKwh + b.addedKwh
+            val taken = if (a.takenKwh != null && b.takenKwh != null) a.takenKwh + b.takenKwh else null
+            return ChargeSession(a.start, b.end, kwh, a.estimated || b.estimated, a.socStart ?: b.socStart, b.socEnd ?: a.socEnd, maxOf(a.peakKw, b.peakKw),
+                emptyList(), if (a.cost != null && b.cost != null) a.cost + b.cost else pricePerKwh?.let { it * (taken ?: kwh) }, taken, unseen = true)
+        }
 
         /** An odometer change from [prevKm] to [nowKm] (either way) over [dtMs] that no car drives: over 5 km plus 250 km/h. */
         fun odoJumped(prevKm: Double, nowKm: Double, dtMs: Long): Boolean =
@@ -494,7 +583,7 @@ object TripStore {
             d.charges.take(MAX_CHARGES).forEach { c ->
                 a.put(JSONObject().put("s", c.start).put("e", c.end).put("kwh", r(c.addedKwh, 3)).put("est", c.estimated)
                     .putOpt("s0", r(c.socStart, 1)).putOpt("s1", r(c.socEnd, 1)).put("pk", r(c.peakKw, 2))
-                    .put("c", curveJson(c.curveKw)).putOpt("cost", r(c.cost, 2)))
+                    .put("c", curveJson(c.curveKw)).putOpt("cost", r(c.cost, 2)).putOpt("ch", r(c.takenKwh, 3)).apply { if (c.unseen) put("un", true) })
             }
         })
         d.open?.let { o.put("open", it) }
@@ -518,7 +607,7 @@ object TripStore {
             for (i in 0 until a.length()) try {
                 val j = a.getJSONObject(i)
                 charges.add(ChargeSession(j.getLong("s"), j.getLong("e"), j.getDouble("kwh"), j.optBoolean("est"), j.optD("s0"),
-                    j.optD("s1"), j.optDouble("pk", 0.0), curveFrom(j.optJSONArray("c")), j.optD("cost")))
+                    j.optD("s1"), j.optDouble("pk", 0.0), curveFrom(j.optJSONArray("c")), j.optD("cost"), j.optD("ch"), j.optBoolean("un")))
             } catch (e: Exception) { }
         }
         return Data(trips, charges, o.optJSONObject("open"))
@@ -548,7 +637,7 @@ object TripStore {
         fun same(a: Long, b: Long) = kotlin.math.abs(a - b) < TripDetector.CLOCK_SLACK_MS
         o.optJSONObject("trip")?.optLong("s", -1)?.let { s -> if (d.trips.any { same(it.start, s) }) o.remove("trip") }
         o.optJSONObject("charge")?.optLong("s", -1)?.let { s -> if (d.charges.any { same(it.start, s) }) o.remove("charge") }
-        return if (o.has("trip") || o.has("charge")) o else null
+        return if (o.has("trip") || o.has("charge") || o.has("rest")) o else null
     }
 
     fun load(f: File): Data = try { if (f.exists()) decode(f.readText()) else Data() } catch (e: Exception) { Data() }
@@ -613,6 +702,8 @@ object TripLog {
                 pricePerKwh = _price.value
                 onTrip = { t -> _trips.value = (listOf(t) + _trips.value).take(TripStore.MAX_TRIPS); dirty = true }
                 onCharge = { c -> _charges.value = (listOf(c) + _charges.value).take(TripStore.MAX_CHARGES); dirty = true }
+                onChargeGrown = { old, c -> _charges.value = (listOf(c) + _charges.value.filter { it.start != old.start }).take(TripStore.MAX_CHARGES); dirty = true }
+                lastCharge = data.charges.firstOrNull()
                 // a record already in the history (written just before a crash) isn't reopened
                 restoreOpen(TripStore.withoutFinished(savedOpen, data), System.currentTimeMillis())
             }
@@ -622,7 +713,7 @@ object TripLog {
             var legacyOpen = data.open != null   // an older history file kept the open state inside: rewrite it once
             var retryAt = 0L                     // after a failed write (storage full): not before this
             while (true) {
-                if (clearAsked) { clearAsked = false; _trips.value = emptyList(); _charges.value = emptyList(); dirty = true }
+                if (clearAsked) { clearAsked = false; _trips.value = emptyList(); _charges.value = emptyList(); det.lastCharge = null; dirty = true }
                 det.pricePerKwh = _price.value
                 det.capacityKwh = capacity()     // the battery size may be chosen (or corrected) while this runs
                 try { det.feed(sample()) } catch (e: Exception) { }
@@ -673,7 +764,7 @@ object TripLog {
             sig = Hub.signals.value,
             vehicle = Hub.state.value.vehicle,
             snap = if (obd.status == ObdStatus.Live) obd.snapshot else null,
-            chargeRate = powerIsChargeRate(org.oceanlive.nova.CarSource.current.value, org.oceanlive.nova.CarFeed.from.value),
+            chargeRate = powerIsChargeRate(org.oceanlive.nova.CarSource.current.value, org.oceanlive.nova.CarFeed.from.value, Hub.signals.value),
             at = System.currentTimeMillis(),
             mono = SystemClock.elapsedRealtime(),
         )
@@ -682,11 +773,13 @@ object TripLog {
     /**
      * Pure: whether Hub's POWER_KW is the charge rate the ICC's own data logs while plugged in (latched until the next
      * line, icc/HeadUnit.kt), not the pack's power: always with the car's own data alone; in the "Both" mode unless the
-     * merge took it from the OBD adapter (CarFeed.kt), which reads the pack's real power.
+     * merge took it from the OBD adapter (CarFeed.kt), which reads the pack's real power. Never when [sig] marks it as the
+     * pack's own ([CarKeys.POWER_IS_PACK]: read through the bridge, icc/BackgroundCar.kt).
      */
-    fun powerIsChargeRate(source: org.oceanlive.nova.Source, from: Map<String, org.oceanlive.nova.FieldSource>): Boolean = when (source) {
-        org.oceanlive.nova.Source.HEAD_UNIT -> true
-        org.oceanlive.nova.Source.HEAD_UNIT_OBD -> from[CarKeys.POWER_KW] != org.oceanlive.nova.FieldSource.OBD
+    fun powerIsChargeRate(source: org.oceanlive.nova.Source, from: Map<String, org.oceanlive.nova.FieldSource>, sig: Map<String, Double> = emptyMap()): Boolean = when {
+        sig[CarKeys.POWER_IS_PACK] == 1.0 -> false
+        source == org.oceanlive.nova.Source.HEAD_UNIT -> true
+        source == org.oceanlive.nova.Source.HEAD_UNIT_OBD -> from[CarKeys.POWER_KW] != org.oceanlive.nova.FieldSource.OBD
         else -> false
     }
 
@@ -704,5 +797,6 @@ object TripLog {
             charging = sig[CarKeys.CHARGING]?.let { it >= 0.5 },
             driveState = sig[CarKeys.DRIVE_STATE]?.roundToInt(),
             outsideC = sig[CarKeys.OUTSIDE_C],
+            chargerKwh = sig[CarKeys.CHARGER_KWH],
         )
 }

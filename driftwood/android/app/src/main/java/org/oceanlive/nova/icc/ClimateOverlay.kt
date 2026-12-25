@@ -25,6 +25,7 @@ import android.view.WindowManager
 import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.ui.Tab
 import kotlin.concurrent.thread
 
@@ -40,6 +41,11 @@ import kotlin.concurrent.thread
  * Android's media volume without the bridge), MAX A/C as a macro of those
  * (ClimateActions). The values come from the car's status readings: one batched read-only request every
  * [ClimatePages.POLL_MS] while the strip is up (and the car's buttons and the screen's own reads in between).
+ *
+ * On the Stock look the same window, readings and presses are drawn and laid out as the car's own strip
+ * (icc/StockStripPages.kt, icc/StockStripFace.kt). If that ever fails, the strip below takes its place until Driftwood
+ * starts again: this display is never left without its controls.
+ *
  * The windows come from a display context (createDisplayContext) for the climate display.
  *
  * Quick settings' "Climate bar" swaps it for Fisker's own strip (icc/ClimateBar.kt): Driftwood then takes this window
@@ -77,7 +83,7 @@ object ClimateOverlay {
     /**
      * Reads Fisker's launcher state off the main thread (it may ask the car's ADB), then puts up the right bar. A call
      * while a read is running is not dropped: one more read follows it (so the read after a Remove always happens).
-     * [keepBar]: the bar on screen stays (Fisker's launcher just brought back shows its own only after a restart).
+     * [keepBar]: the bar on screen stays while Fisker's launcher is there (just brought back it shows its own only after a restart).
      */
     fun refreshLauncher(context: Context, keepBar: Boolean = false) {
         val app = context.applicationContext ?: context
@@ -88,7 +94,8 @@ object ClimateOverlay {
         thread(name = "climate-bar-launcher", isDaemon = true) {
             while (true) {
                 val st = runCatching { FiskerLauncher.state(app) }.getOrDefault(FiskerLauncher.State.UNKNOWN)
-                main.post { launcherState.value = st; if (!keepBar) apply(app) }
+                main.post { launcherState.value = st; if (!keepBar || st != FiskerLauncher.State.INSTALLED) apply(app) }
+                runCatching { ScreenSleep.launcherSeen(app, st) }     // back by itself, at a screen sleep time it doesn't know?
                 synchronized(launcherLock) {
                     if (launcherPending) launcherPending = false
                     else { readingLauncher = false; return@thread }
@@ -130,6 +137,17 @@ object ClimateOverlay {
         (choice(app) as MutableStateFlow).value = ch
         DriveLog.add("Climate bar: ${ch.label} chosen")
         main.post { apply(app) }
+    }
+
+    /**
+     * A tap on Fisker's or Driftwood's bar in Settings (ui/StockFirst.kt): shows that one, with Driftwood's strip switched on
+     * again if it was off (that switch is another thing: it leaves the display to whatever is there). Returns why it couldn't, or null.
+     */
+    fun pick(c: Context, fisker: Boolean): String? {
+        ClimateBar.refused(fisker, launcherState.value, org.oceanlive.nova.SafeStart.paused)?.let { return it }
+        if (!enabled(c)) setEnabled(c, true)
+        setChoice(c, if (fisker) ClimateBar.Choice.FISKER else ClimateBar.Choice.DRIFTWOOD)
+        return null
     }
 
     /** Main thread: Driftwood's strip up or taken away, as [decision] says (nothing while the strip is off). */
@@ -177,6 +195,8 @@ object ClimateOverlay {
         override fun onDisplayChanged(id: Int) {}
     }
     private var stripDisplay = Display.INVALID_DISPLAY
+    /** The display the strip's window is on (null: it isn't up). Main thread. */
+    internal val displayNow: Int? get() = stripDisplay.takeIf { strip != null }
     private var watching = false
 
     /** Whether this screen has the climate display at all (no display, no "Climate bar" tile). */
@@ -186,10 +206,10 @@ object ClimateOverlay {
     /** Whether the strip is really up on the climate display now (its window added), not just switched on. */
     val shown: StateFlow<Boolean> get() = shownState
 
-    /** The climate display: display 1, else the first 1280 x 400 secondary display. */
+    /** The climate display (InlayDisplay.strip): never the driver display. Until it is there the strip waits ([armRetry], [displays]). */
     private fun display(c: Context): Display? {
         val dm = c.getSystemService(DisplayManager::class.java) ?: return null
-        return dm.getDisplay(1) ?: dm.displays.firstOrNull { it.displayId != Display.DEFAULT_DISPLAY && it.mode.physicalWidth == 1280 && it.mode.physicalHeight == 400 }
+        return InlayDisplay.strip(dm.displays.map { InlayDisplay.Info(it.displayId, true, it.mode.physicalWidth, it.mode.physicalHeight) })?.let(dm::getDisplay)
     }
 
     /** Call when Driftwood starts (ICC only). Asks for the overlay permission through ADB the first time. */
@@ -215,12 +235,58 @@ object ClimateOverlay {
 
     /**
      * Redraws the strip in the current look's colours (Settings, Theme changes, or Driftwood's day and night): they are
-     * read at each draw, with the thin glowing rim of a look that has a strip accent (Galaxy).
+     * read at each draw, with the thin glowing rim of a look that has a strip accent (Galaxy). To or from Stock it is
+     * another strip, which reads the car at once.
      */
-    fun restyle() = main.post { strip?.invalidate() }
+    fun restyle() = main.post {
+        val s = strip ?: return@post
+        s.invalidate()
+        if (stockNow() != stockRead) { main.removeCallbacks(poll); main.post(poll) }
+    }
+
+    // ---- the Stock look's own strip ----
+
+    /** Why the Stock look's strip isn't used any more in this run of Driftwood; null: it works. */
+    @Volatile private var stockBroken: Throwable? = null
+    /** Whether the last look at the car asked for what only the Stock look's strip shows. */
+    @Volatile private var stockRead = false
+
+    /** Whether the strip is the Stock look's: that look, as long as its strip works. */
+    private fun stockNow(): Boolean = org.oceanlive.nova.ui.Themes.current.stock && stockBroken == null
+
+    private fun stockFailed(t: Throwable) {
+        if (stockBroken != null) return
+        stockBroken = t
+        DriveLog.add("climate strip: the Stock look's one failed (${t.javaClass.simpleName}); Driftwood's own shows")
+        strip?.invalidate()
+    }
+
+    /** Where its pictures come from, and what makes it in [View] with a way to take the note away (both replaceable in tests). */
+    private var stockPictures: org.oceanlive.nova.ui.StripPictures = org.oceanlive.nova.ui.StripArt
+    private val ownStockFace: (View, () -> Unit) -> StripFace = { v, noteOff ->
+        StockStripFace(v, { StockStripFace.Shown(readings, fahrenheit(), DriveSide.rhd, OwnerPreview.newControls) }, ::act, noteOff, ::stockFailed, stockPictures)
+    }
+    private var stockFace = ownStockFace
 
     /** For the screenshot tests: the strip view itself, not added to any window. */
     internal fun previewStrip(c: Context): View = StripView(c)
+
+    /**
+     * Tests: shows [r] whatever the car says; [face]: in place of the Stock look's own; [pictures]: in place of its own; as
+     * at the start with nothing given. [up]: a [previewStrip] that counts as the one on the climate display.
+     */
+    internal fun setForPreview(r: ClimatePages.Readings = ClimatePages.Readings(), pictures: org.oceanlive.nova.ui.StripPictures? = null, up: View? = null, face: ((View) -> StripFace)? = null) {
+        readings = r; stockBroken = null; fromBefore = false; frontAt = Long.MIN_VALUE / 2
+        heldUntil.clear(); steppedAt.clear(); seatPress.clear()
+        stockPictures = pictures ?: org.oceanlive.nova.ui.StripArt
+        stockFace = face?.let { f -> { v, _ -> f(v) } } ?: ownStockFace
+        strip = up as StripView?; appContext = up?.context
+    }
+    /** Tests: a note on a [previewStrip]; what the strip shows; the screens went dark; a tap that does [a]. */
+    internal fun previewNote(v: View, text: String) = (v as StripView).note(text)
+    internal val previewReadings: ClimatePages.Readings get() = readings
+    internal fun previewDark() = dark()
+    internal fun previewAct(a: StockStripPages.Act): Boolean = act(a)
 
     private fun removeAll() {
         main.removeCallbacks(poll)
@@ -254,16 +320,31 @@ object ClimateOverlay {
     /**
      * Feedback (the car's buttons, the strip's presses, the screen turn): on the strip when it is up, else a short toast
      * on the main screen. Any thread. [refresh]: reread the car soon after (false for a held rocker's repeats).
+     * [sent]: the value [text] tells of just went out, for a press made at [asked] (elapsedRealtime): the Stock look's
+     * strip shows it in its place at once, and says it in words only where that place isn't in sight.
      */
-    fun flash(text: String, fallback: Context? = null, refresh: Boolean = true) = main.post {
+    fun flash(text: String, fallback: Context? = null, refresh: Boolean = true, sent: ClimatePages.Sent? = null, asked: Long = 0) = main.post {
         val s = strip
-        if (s != null) { s.note(text); if (refresh) { main.removeCallbacks(poll); main.postDelayed(poll, 1200) } }
+        if (s != null) { if (sent == null || !showSent(s, sent, asked)) s.note(text); if (refresh) { main.removeCallbacks(poll); main.postDelayed(poll, 1200) } }
         else (appContext ?: fallback)?.let { c -> runCatching { android.widget.Toast.makeText(c, text, android.widget.Toast.LENGTH_SHORT).show() } }
+    }
+
+    /** [v] on the Stock look's strip at once, as after a step from the strip; whether it can be seen there now. Main thread. */
+    private fun showSent(s: StripView, v: ClimatePages.Sent, asked: Long): Boolean {
+        if (!stockNow()) return false
+        // a step made on the strip since then already shows further on
+        val newer = ClimatePages.heldFor(v).filter { (steppedAt[it] ?: Long.MIN_VALUE) > asked }.toSet()
+        readings = ClimatePages.withSent(readings, v, newer)
+        for (h in ClimatePages.heldFor(v) - newer) hold(h)
+        s.invalidate()
+        return s.showsAlready(v)
     }
 
     // ---- the readings ----
 
     @Volatile private var readings = ClimatePages.Readings()
+    /** The [readings] are from before the screens went dark: no press takes its way from them. Main thread. */
+    private var fromBefore = false
     @Volatile private var reading = false
 
     /** One reused reader thread (not a new thread every [ClimatePages.POLL_MS], which is costly on the head unit). */
@@ -296,11 +377,20 @@ object ClimateOverlay {
         }
     }
 
+    /** What goes with the readings (see StripRequest). [reader]'s alone. */
+    private val request = StripRequest(left = { DriveLog.add("climate strip: no answer with the climate's switch and SYNC in the request; left out") }) { names ->
+        VhalBridge.readBatch(names.mapNotNull { VhalProps.byName[it] })
+    }
+
+    /** The screens are dark, so nothing is read. Main thread. */
+    private fun dark() { fromBefore = true; strip?.rest() }
+
     private val poll = object : Runnable {
         override fun run() {
             val c = appContext ?: return
             if (strip == null) return
             if (!interactive(c)) {
+                dark()
                 main.removeCallbacks(this)
                 main.postDelayed(this, DARK_POLL_MS)
                 return
@@ -308,27 +398,32 @@ object ClimateOverlay {
             lookCheck(c)
             if (!reading) {
                 reading = true
+                val stock = stockNow()
+                stockRead = stock
                 val submitted = runCatching { reader.execute {
+                    val asked = SystemClock.elapsedRealtime()
                     try {
-                        val props = ClimatePages.STATUS_PROPS.mapNotNull { VhalProps.byName[it] }
-                        val raw = if (VhalBridge.available()) runCatching { VhalBridge.readBatch(props) }.getOrDefault(emptyList())
-                            .map { (it as? VhalBridge.Result.Ok)?.value } else emptyList()
-                        var r = ClimatePages.readings(raw, readings).copy(seats = ClimateActions.seats.value)
+                        // the Stock look's strip shows two readings more: in the same request, and only while it shows
+                        val raw = if (VhalBridge.available()) runCatching { request.raw(stock) }.getOrDefault(emptyList()) else emptyList()
+                        var r = StockStripPages.more(raw, ClimatePages.readings(raw, readings).copy(seats = ClimateActions.seats.value))
                         // what is heard is the amplifier's volume (read above); Android's only without it
                         val amp = AmpVolume.reading(raw.getOrNull(ClimatePages.VOLUME_INDEX))
-                        if (amp == null) {
+                        if (amp == null && stock) r = r.copy(volume = null, volumeMax = null)      // no number rather than a wrong one
+                        else if (amp == null) {
                             val (vol, max) = ClimateActions.volumeNow(c)
                             r = r.copy(volume = vol, volumeMax = max)
                         }
                         if (raw.isNotEmpty()) ClimateActions.observe(r)
-                        r = r.copy(maxAc = ClimateActions.maxAc.value.engaged)
-                        // only the amplifier's own level says whether the speakers were turned up again
-                        CarButtonsRunner.observeVolume(c, amp)
+                        r = StockStripPages.shown(r, StockClimate.offers).copy(maxAc = ClimateActions.maxAc.value.engaged)
+                        // only the car itself says whether the speakers are on again, and whether it kept the level sent last
+                        val notKept = CarButtonsRunner.observeVolume(c, amp, asked)
                         r = r.copy(muted = CarButtonsRunner.mutedShown(c, amp))
                         if (CarButtonsRunner.fanOffByStrip && r.toggles[ClimateControl.Control.AC] == true) CarButtonsRunner.fanOffByStrip = false
                         r = r.copy(fanOff = fanOffShown(CarButtonsRunner.fanOffByStrip, r.toggles[ClimateControl.Control.AC]))
                         main.post {
+                            fromBefore = false
                             // values just stepped from here stay as shown until the car's reading catches up
+                            if (notKept) heldUntil.remove(ClimatePages.Held.VOLUME)       // it has, and is another one
                             val shown = ClimatePages.held(r, readings, heldNow())
                             if (shown != readings) { readings = shown; strip?.invalidate() }
                         }
@@ -359,14 +454,22 @@ object ClimateOverlay {
             is ClimatePages.Slot.Toggle, is ClimatePages.Slot.Seat, is ClimatePages.Slot.Airflow -> {
                 val control = ClimatePages.control(s) ?: return
                 val level = when (s) {
-                    is ClimatePages.Slot.Seat -> readings.seats[s.driver]
+                    // a press still on its way counts as sent, or a quick second tap would send its level again
+                    is ClimatePages.Slot.Seat -> seatPress[s.driver]?.level ?: readings.seats[s.driver]
                     is ClimatePages.Slot.Airflow -> readings.airflow
                     else -> null
                 }
                 val value = ClimatePages.valueFor(s, level)
-                ClimateActions.send(control, value) { r ->
+                val press = (s as? ClimatePages.Slot.Seat)?.let { SeatPress(value).also { p -> seatPress[s.driver] = p } }
+                val done = { r: VhalBridge.Result ->
                     if (r is VhalBridge.Result.Err) note("${control.label}: ${r.message}")
-                    else main.post {
+                    main.post {
+                        if (s is ClimatePages.Slot.Seat && seatPress[s.driver] === press) seatPress.remove(s.driver)
+                        if (r is VhalBridge.Result.Err) {
+                            // the defrost didn't go out: the next tap may
+                            if (control == ClimateControl.Control.FRONT_DEFROST) frontAt = Long.MIN_VALUE / 2
+                            return@post
+                        }
                         readings = when (s) {
                             is ClimatePages.Slot.Seat -> readings.copy(seats = readings.seats + (s.driver to value))
                             is ClimatePages.Slot.Airflow -> readings.copy(airflow = value)
@@ -376,57 +479,119 @@ object ClimateOverlay {
                     }
                     reread()
                 }
+                if (control == ClimateControl.Control.FRONT_DEFROST) ClimateActions.frontDefrost(readings.toggles[control], done)
+                else ClimateActions.send(control, value, done)
             }
             else -> {}                                  // adjustable places: their "−" / "+" step (StripView)
         }
     }
 
+    /** The seat levels on their way to the car, by side (driver true). Main thread. */
+    private class SeatPress(val level: Int)
+    private val seatPress = HashMap<Boolean, SeatPress>()
+
+    /** When the windshield defrost was last pressed on the Stock look's strip (uptime ms). Main thread. */
+    private var frontAt = Long.MIN_VALUE / 2
+
+    /**
+     * What a tap on the Stock look's strip does: the presses and steps of every look's strip ([tap], [step]); SYNC and the
+     * climate's switch go the climate page's way. Returns whether it was taken: only then the place lights up.
+     */
+    private fun act(a: StockStripPages.Act): Boolean {
+        when (a) {
+            is StockStripPages.Act.Press -> {
+                if (ClimatePages.control(a.slot) == ClimateControl.Control.FRONT_DEFROST) {
+                    val now = SystemClock.uptimeMillis()
+                    if (!StockStripPages.frontMayGo(now - frontAt)) return false
+                    frontAt = now
+                }
+                tap(a.slot)
+            }
+            is StockStripPages.Act.Step -> return step(a.slot, a.dir)
+            StockStripPages.Act.Mute -> return toggleMute()
+            StockStripPages.Act.Sync -> {
+                val on = readings.sync ?: return notRead("SYNC")
+                StockClimate.sync(!on) { said("SYNC", it) }
+            }
+            StockStripPages.Act.Power -> {
+                if (fromBefore) return notRead("Climate")
+                // off by stepping the fan down past 1: back on the same way
+                if (readings.fanOff && readings.power != false) return step(ClimatePages.Slot.Fan, 1)
+                val on = StockStripPages.powerPress(readings) ?: return notRead("Climate")
+                StockClimate.power(on) { said("Climate", it) }
+            }
+            // for the first the strip slides by itself, and the other is nothing
+            StockStripPages.Act.ToAdjust, StockStripPages.Act.None -> return false
+        }
+        return true
+    }
+
+    /** Nobody knows which way a tap on [what] should go: nothing is sent, and the car is read at once for the next one. */
+    private fun notRead(what: String): Boolean {
+        note("$what: ${StockClimate.NOT_READ}")
+        main.removeCallbacks(poll); main.post(poll)
+        return false
+    }
+
+    private fun said(what: String, r: VhalBridge.Result) {
+        if (r is VhalBridge.Result.Err) note("$what: ${r.message}")
+        reread()
+    }
+
     /** When each value stepped from here stops standing in for the car's reading (uptime ms). Main thread. */
     private val heldUntil = HashMap<ClimatePages.Held, Long>()
+    /** When each was last stepped on the strip itself (elapsedRealtime). Main thread. */
+    private val steppedAt = HashMap<ClimatePages.Held, Long>()
 
     private fun heldNow(): Set<ClimatePages.Held> {
         val now = SystemClock.uptimeMillis()
         return heldUntil.filterValues { it > now }.keys
     }
 
-    private fun hold(s: ClimatePages.Slot) {
-        ClimatePages.heldFor(s)?.let { heldUntil[it] = SystemClock.uptimeMillis() + CarButtons.PENDING_MS }
-    }
+    private fun hold(s: ClimatePages.Slot) { ClimatePages.heldFor(s)?.let { hold(it) } }
+    private fun hold(h: ClimatePages.Held) { heldUntil[h] = SystemClock.uptimeMillis() + CarButtons.PENDING_MS }
 
     /**
      * One step [dir] on a temperature, the fan or the volume (its "−" or "+" tapped), through the same paths as the car's
      * own buttons: CarButtonsRunner.temp / fan / volume (fan "−" at 1: ClimateControl.fanPlan; volume "+" while the
      * speakers are off puts them back on). The new value shows at once, but only when the runner took the step (it
      * drops a press while two changes are in flight: then a note, and the shown value stays), then the car is reread.
-     * Main thread.
+     * Returns whether it did. Main thread.
      */
-    private fun step(s: ClimatePages.Slot, dir: Int) {
-        appContext ?: return
+    private fun step(s: ClimatePages.Slot, dir: Int): Boolean {
+        appContext ?: return false
+        val asked = SystemClock.elapsedRealtime()
         val taken = when (s) {
             is ClimatePages.Slot.Temp -> CarButtonsRunner.temp(s.driver, dir)
             ClimatePages.Slot.Fan -> CarButtonsRunner.fan(dir)
             ClimatePages.Slot.Volume -> CarButtonsRunner.volume(dir) { v, m -> volumeShown(v, m) }
-            else -> return
+            else -> return false
         }
-        if (taken) { readings = ClimatePages.stepped(readings, s, dir, fahrenheit()); hold(s); strip?.invalidate() }
+        if (taken) { ClimatePages.heldFor(s)?.let { steppedAt[it] = asked }; readings = ClimatePages.stepped(readings, s, dir, fahrenheit()); hold(s); strip?.invalidate() }
         else note("Busy, tap again")
         reread()
+        return taken
     }
 
-    /** A volume just set from here, shown at once (and the speaker's slash with it). */
-    private fun volumeShown(v: Int?, m: Int?) {
-        if (v == null) return
+    /** A volume just set from here (the strip, the roller, the wheel, quick settings), shown at once, and the speaker's slash with it. Any thread. */
+    internal fun volumeShown(v: Int?, m: Int?) {
+        // without the bridge it is Android's volume, which isn't what is heard
+        if (v == null || (stockNow() && VhalBridge.availableCached() != true)) return
         val muted = appContext?.let { CarButtonsRunner.mutedShown(it, v) } ?: false
         main.post { readings = readings.copy(volume = v, volumeMax = m, muted = muted); hold(ClimatePages.Slot.Volume); strip?.invalidate() }
     }
 
-    /** The middle of the volume place tapped: speakers off, or back on (CarButtonsRunner.toggleMute). Main thread. */
-    private fun toggleMute() {
-        val app = appContext ?: return
-        // speakers on/off is the amplifier's volume: it needs the bridge (CarButtonsRunner.toggleMute sends nothing without)
-        if (VhalBridge.availableCached() != true) { note("Speakers on/off: bridge not answering"); return }
-        CarButtonsRunner.toggleMute(app) { v, m -> volumeShown(v, m) }
+    /** The middle of the volume place tapped: speakers off, or back on (CarButtonsRunner.toggleMute); whether it was taken. Main thread. */
+    private fun toggleMute(): Boolean {
+        val app = appContext ?: return false
+        // speakers on/off is the amplifier's: it needs the bridge (CarButtonsRunner.toggleMute sends nothing without)
+        if (VhalBridge.availableCached() != true) {
+            note(if (CarButtonsRunner.speakersOff(app)) AmpMute.OFF_NO_BRIDGE else "Speakers on/off: bridge not answering"); return false
+        }
+        val taken = CarButtonsRunner.toggleMute(app) { v, m -> volumeShown(v, m) }
+        if (!taken) note("Busy, tap again")
         reread()
+        return taken
     }
 
     // ---- the view ----
@@ -455,6 +620,8 @@ object ClimateOverlay {
         private var offset = 0f
         private var from: Int? = null
         private var anim: ValueAnimator? = null
+        /** The Stock look's strip while that look is on; null: this one. */
+        private var face: StripFace? = null
         private var noteText: String? = null
         private var noteUntil = 0L
         private val endNote = Runnable { noteText = null; invalidate() }
@@ -462,7 +629,25 @@ object ClimateOverlay {
         fun note(t: String, ms: Long = 3_500) {
             noteText = t; noteUntil = SystemClock.uptimeMillis() + ms
             removeCallbacks(endNote); postDelayed(endNote, ms); invalidate()
+            face?.used()
         }
+        private fun noteOff() { removeCallbacks(endNote); endNote.run() }
+
+        /** The Stock look's strip: a value that was just sent is in sight, so no words are needed. */
+        fun showsAlready(v: ClimatePages.Sent): Boolean = face?.let { it.used(); StockStripPages.inSight(it.page, v, readings) } ?: false
+        /** The screens are dark. */
+        fun rest() { face?.rest() }
+
+        /** Runs [what] on the Stock look's strip; null: another look, or it failed, and the strip below draws and takes the touch. */
+        private inline fun <T : Any> onStock(what: (StripFace) -> T): T? {
+            if (stockNow()) try {
+                return what(face ?: stockFace(this) { noteOff() }.also { face = it })
+            } catch (t: Throwable) { stockFailed(t) }
+            face?.let { f -> face = null; downHit = null; runCatching { f.gone() } }
+            return null
+        }
+
+        override fun onDetachedFromWindow() { super.onDetachedFromWindow(); face?.let { f -> face = null; runCatching { f.gone() } } }
 
         /** The look [fill], [notePaint] and [lit] are made for; null: to make again. */
         private var shownLook: org.oceanlive.nova.ui.NovaLook? = null
@@ -490,6 +675,10 @@ object ClimateOverlay {
         }
 
         override fun onDraw(cv: Canvas) {
+            val whole = cv.save()
+            val drawn = onStock { it.draw(cv, noteText) }
+            cv.restoreToCount(whole)
+            if (drawn != null) return
             colours()
             cv.drawColor(Color.BLACK)
             val r = ClimatePages.Sizes.RADIUS
@@ -613,6 +802,7 @@ object ClimateOverlay {
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(e: MotionEvent): Boolean {
+            if (onStock { it.touch(e) } != null) return true
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     anim?.cancel(); from = null; offset = 0f
@@ -650,8 +840,7 @@ object ClimateOverlay {
         private fun tapped(h: ClimatePages.Hit) {
             val action = ClimatePages.tapAction(h.slot, h.zone)
             if (action == ClimatePages.TapAction.NONE) return
-            performClick()
-            alpha = .85f; animate().alpha(1f).setDuration(250).start()
+            blink()
             when (action) {
                 ClimatePages.TapAction.STEP_DOWN, ClimatePages.TapAction.STEP_UP -> step(h.slot, ClimatePages.stepDir(action))
                 ClimatePages.TapAction.MUTE -> toggleMute()
@@ -659,6 +848,9 @@ object ClimateOverlay {
                 ClimatePages.TapAction.NONE -> {}
             }
         }
+
+        /** The short sign that a tap was taken. */
+        private fun blink() { performClick(); alpha = .85f; animate().alpha(1f).setDuration(250).start() }
 
         override fun performClick(): Boolean { super.performClick(); return true }
 

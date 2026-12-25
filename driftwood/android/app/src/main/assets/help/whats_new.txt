@@ -1,0 +1,39 @@
+2.7.0
+• A new look, OV Oops: laid out like the screen you know from the car, with everything Driftwood has. Your own look stays; to try it, open Settings, Theme.
+• Home and Work: one tap, or "Take me home", and the way there starts. Save them in Park where the car stands; they stay in this car.
+• Go on a charger or a planned trip starts Driftwood's own directions, with your battery on arrival.
+• Climate by voice: "Set it to 70", "Fan to three", "Defrost the front", "Warm up my seat". Warm me up and Clear the windows run for ten minutes, then your climate comes back.
+• Every driver keeps their own temperature, air and vents, saved with one tap, and a picture of their own. Driftwood can know you by your phone as you get in.
+• Side cameras: tap Left or Right and the car's own camera opens, with Driftwood's buttons round it. A parking aid, up to 16 km/h (10 mph). It isn't confirmed in a car yet, so try it in Park first. Surround and Rear are no longer on this page: the shortcuts Surround view and 3D view open the car's own.
+• Search in Settings: type what you look for, in Park, and go straight there.
+• The Road view is drawn anew and bigger, with the cars on the side they are on, and a small one can float over your maps and music. It is still a beta.
+• What is open as you get out, Car health with reminders for the service, one line on Home with what matters now, and the speed limit the car itself reads.
+• Trips and charges with their energy and cost, with nothing plugged into the car. Trips also shows this week and this month.
+• Your apps first: star the ones you use, hide the rest, and hold an app to close it. Media has what you played last, favorites and a sleep timer.
+• The volume in Driftwood is the car's own now, also when you say "louder".
+• With Fisker's launcher hidden, the volume roller, the left scroll wheel and the left pad work over other apps too. That isn't confirmed in a car yet. To switch it off: Settings, Car buttons, Keys over other apps.
+• The volume roller acts at once, also while other pages read the car, and next, previous and play go to the music you hear, also with CarPlay's map on the screen.
+• Automatic brightness: with Fisker's launcher hidden, the center screen follows the light outside. Move the slider and it gets brighter or darker by day and by night. The switch is beside the slider. The driver display doesn't follow yet, and it isn't confirmed in a car.
+• Vents on the climate page in every look: open, close and point each one. For a vent that stays shut after the start: Settings, Driftwood while driving, Open the vents again when the car starts.
+• With Fisker's launcher hidden, the X on the car's own camera picture takes your tap.
+• Updating Driftwood no longer changes your climate, and the keyboard no longer opens by itself.
+• Much of this needs the vehicle-data bridge. "Unconfirmed" beside something means that nobody has compared it with a car yet: look for yourself, and tell us.
+
+2.4.1
+• The seat heat levels are the right way round: 3 is the warmest, 1 the mildest. It was the other way before.
+
+2.4.0
+• CoastPlay updates itself now, on the track you choose in CoastPlay. Driftwood asks it to check when it looks for its own updates.
+• Sharing your trips with CoastPlay is off until you say yes. Turning it off deletes the saved routes.
+• In Reverse nothing opens over the camera. What you asked for comes up once you are out of Reverse.
+• With Beta updates on, Settings shows your car's Library ID, for cars that test new builds for Ocean Live.
+
+2.3.2
+• The climate controls and Driftwood's climate bar on the lower screen are teal.
+• The Road view on Home is bigger.
+
+2.3.1
+• Works with the car's ADB port on early software of the center screen.
+
+2.3.0
+• The car's cameras have a page of their own (Car, Cameras). It needs a vehicle-data bridge with cameras.

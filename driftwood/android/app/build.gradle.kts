@@ -29,6 +29,12 @@ val ownerKey: String = ((findProperty("novaOwnerKey") as String?) ?: System.gete
 if (ownerKey.isNotEmpty() && !Regex("[A-Za-z0-9._~-]+").matches(ownerKey))
     throw GradleException("novaOwnerKey: only letters, digits and . _ ~ - (URL-safe)")
 
+// The folder with this build's own backup drawings, if ~/.gradle/gradle.properties or -P names one that is there (below);
+// "none": it is meant to have none.
+val drawingsAsked: String? = (findProperty("driftwoodBackupDrawings") as String?)?.trim()?.takeIf { it.isNotEmpty() }
+val drawingsFolder: String? = drawingsAsked?.takeIf { it != "none" }
+val ownDrawings: File? = drawingsFolder?.let(::File)?.takeIf { it.isDirectory }
+
 android {
     namespace = "org.oceanlive.nova"
     compileSdk = 35
@@ -52,8 +58,7 @@ android {
         // Only the owner's test build (iccFast): sends this car's id (X-Nova-Device) with app-icc requests and offers the
         // move to public Nova when the server says this isn't the owner's car (handover/SwitchOut.kt, docs/nova-switch.md).
         buildConfigField("boolean", "NOVA_ICC_TEST", "false")
-        // Only the owner's test build (iccFast): features the owner tries first (the redesigned Road view and its floating
-        // mini radar, ui/RadarScreen.kt). Every other build, the public one included, keeps the current screens.
+        // The test builds, the owner's and the testers' (OwnerPreview.kt): what is only shown and hasn't come to every build yet.
         buildConfigField("boolean", "OWNER_PREVIEW_FEATURES", "false")
         buildConfigField("String", "NOVA_DEV_PASSWORD_SHA256", "\"$devPasswordSha256\"")
         // Only the ABIs Nova runs on: the ICC (x86_64 Atom) and the SMARC / AI boxes (arm64). Vosk's libvosk.so is ~10 MB
@@ -89,6 +94,8 @@ android {
         // The over-the-air build for the owner's ICC: optimised like a release (not debuggable, so Android
         // compiles it fully and Compose drops its debug checks), but signed with the same key as the debug
         // builds already on the car, so it installs over them.
+        // It also has the controls nobody has tried in a car (OwnerPreview.untriedCommands): build it for a car of your own only
+        // at your own risk.
         create("iccFast") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
@@ -108,16 +115,21 @@ android {
             resValue("string", "update_app_target", "app-icc-public")
             buildConfigField("String", "NOVA_OWNER_KEY", "\"\"")   // initWith copied iccFast's: everyone else's car has none
             buildConfigField("boolean", "NOVA_ICC_TEST", "false")       // nor the device id, nor the move to public Nova
-            buildConfigField("boolean", "OWNER_PREVIEW_FEATURES", "false")  // nor the owner's preview features (initWith copied "true")
+            buildConfigField("boolean", "OWNER_PREVIEW_FEATURES", "false")  // nor is it a test build (initWith copied "true")
         }
-        // The testers' build: the public build (same key, same target, so it installs over it and back) with the owner's
-        // preview features on. Published only to channel "owner", which the update server gives to the cars the owner
-        // put on the list (hardware/src/releases.ts allowCar). No owner key, and no untried commands to the car
-        // (OwnerPreview.untriedCommands).
+        // The testers' build: the public build (same key, same target, so it installs over it and back) as a test build, for
+        // what is to be looked at before everybody gets it. Published only to channel "owner", which the update server gives to
+        // the cars the owner put on the list (hardware/src/releases.ts allowCar). No owner key, and no untried commands to the
+        // car (OwnerPreview.untriedCommands).
         create("iccTester") {
             initWith(getByName("iccPublic"))
             buildConfigField("boolean", "OWNER_PREVIEW_FEATURES", "true")
         }
+    }
+    // OV Oops' backup drawings (ui/BackupDrawings.kt): a build may bring some of its own. iccFast takes them from the folder
+    // the Gradle property driftwoodBackupDrawings names, wherever that is; without it, and in every other build, there are none.
+    buildTypes.forEach { type ->
+        sourceSets.getByName(type.name).java.srcDir(ownDrawings?.takeIf { type.name == "iccFast" } ?: "src/noBackup/java")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -172,8 +184,9 @@ androidComponents {
     }
 }
 
-// An iccFast build without the owner's key says so (it builds, but the locked app-icc channel won't serve it), or
-// stops with -PnovaRequireOwnerKey=true (a build that is going to be published to app-icc).
+// An iccFast build without the owner's key says so (it builds, but the locked app-icc channel won't serve it), and so
+// does one that isn't told about backup drawings (it would look otherwise than the last); both stop with
+// -PnovaRequireOwnerKey=true (a build that is going to be published to app-icc).
 gradle.taskGraph.whenReady {
     if (allTasks.none { it.project == project && it.name.contains("IccFast") }) return@whenReady
     val required = (findProperty("novaRequireOwnerKey") as String?)?.toBoolean() == true
@@ -183,6 +196,11 @@ gradle.taskGraph.whenReady {
         logger.warn("WARNING: iccFast without novaOwnerKey (or NOVA_OWNER_KEY): this build can't get app-icc updates once that channel is locked.")
     else if (ownerKey.length < 32)
         logger.warn("WARNING: novaOwnerKey is shorter than 32 characters.")
+    if (drawingsFolder != null && ownDrawings == null)
+        throw GradleException("driftwoodBackupDrawings names a folder that isn't there: this build would go without its backup drawings.")
+    if (drawingsAsked == null && required)
+        throw GradleException("iccFast without driftwoodBackupDrawings: it would be published without backup drawings of its own. Name their folder, or -PdriftwoodBackupDrawings=none if it is meant to have none.")
+    if (drawingsAsked == null) logger.warn("WARNING: iccFast without driftwoodBackupDrawings: this build has no backup drawings of its own.")
     // The key only goes with app-icc, which needs the Android 8 build (-PnovaMinSdk=26); otherwise this is the "app" target.
     if ((android.defaultConfig.minSdk ?: 30) >= 30)
         logger.warn("WARNING: iccFast without -PnovaMinSdk=26 takes updates from \"app\", not app-icc (and sends no owner key).")
@@ -193,8 +211,9 @@ fun iccOnly(buildType: String?): Boolean = buildType == "iccFast" || buildType =
 
 // Driftwood's version, for both car builds. Every update that is more than a small fix gets a higher one, by its size:
 // 2.1.1 for a round of fixes, 2.2.0 for new features or screens, 3.0.0 for a redesign or a big rework. The build
-// counts go on; they don't start again.
-val driftwoodVersion = "2.4.2"
+// counts go on; they don't start again. Its notes go into src/main/assets/help/whats_new.txt ("What's new" in Settings;
+// StockFirstTest fails while they are missing).
+val driftwoodVersion = "2.7.0"
 
 // The owner's test build shows that version; its versionCode keeps the 0.1.1 count above, so the owner's car (and the
 // app-icc channel's ordering) carries on unchanged.

@@ -1,0 +1,125 @@
+package org.oceanlive.nova.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import org.oceanlive.nova.icc.DriveOverlay
+
+/** What the frame and Home (which is a page inside it) tell each other. */
+internal class StockFrameState {
+    /** Home's "More" is open: it lies in the page's card like every other one, so the map makes room for it. */
+    var homeMore by mutableStateOf(false)
+    /** The car stands over the page (not on small screens). */
+    var carPicture by mutableStateOf(false)
+    /** A picture test's: the page opens on this part of it ([StockExtra.page]). */
+    var part: String? = null
+}
+
+/** Given by [StockFrame]; a picture test may give its own round the frame. */
+internal val LocalStockFrame = staticCompositionLocalOf<StockFrameState?> { null }
+
+/**
+ * Driftwood in the shape of the launcher the car came with (the Stock look): a thin status bar, the car from above, the
+ * menu down the driver's edge, and beside it the map, the open page and the media bar as dark cards. In place of the dock
+ * and the page header of the other looks; the pages are the same ones ([pages] draws the open one, [shown]).
+ *
+ * [tabs]: the pages offered here; [rhd]: the driver sits on the right, everything mirrored; [liftDp]: the owner's Dock
+ * position, here the gap under the media bar. The sizes are in [StockSizes], the keys in [StockMenu].
+ */
+@Composable
+fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (Tab) -> Unit, pages: @Composable (Modifier) -> Unit) {
+    val context = LocalContext.current
+    val c = Stock.colours
+    val coastPlay = rememberCoastPlay()
+    val keys = remember(tabs, coastPlay) { StockMenu.keys(tabs, coastPlay != null) }
+    val divider = keys.any { StockMenu.dividerOver(it, keys) }
+    val roadOn by RoadCardPref.flow(context).collectAsState()
+    // the CoastPlay key's answer, while CoastPlay isn't there
+    val coastPlayLine by CoastPlayKey.line.collectAsState()
+    val here = rememberHere()
+    val frame = LocalStockFrame.current ?: remember(shown) { StockFrameState() }
+    // goes up with a tap on the key that is lit: its page starts again at its first view
+    var again by remember { mutableIntStateOf(0) }
+    val slot = if (frame.homeMore) StockSizes.Slot.UNDER_MAP else StockSizes.slot(shown)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val z = remember(maxWidth, maxHeight, keys.size, slot, liftDp, rhd, roadOn, divider, tabs) {
+            StockSizes.of(maxWidth.value, maxHeight.value, keys.size, slot, liftDp.toFloat(), rhd, road = roadOn && Tab.ROAD in tabs, divider = divider)
+        }
+        frame.carPicture = z.car != null
+        z.car?.let { StockCarArea(Modifier.at(it)) }
+        // one node on Home and over the other pages: the live map only changes its height
+        z.map?.let { StockMapCard(Modifier.at(it)) }
+        z.road?.let { RoadCard(Modifier.at(it)) }
+        // Home's own notes stand over the car's foot, as wide as the cards
+        if (shown == Tab.HOME && !frame.homeMore) z.car?.let { car ->
+            val cards = z.map ?: z.page
+            Box(Modifier.at(car.copy(x = cards.x, w = cards.w)), contentAlignment = Alignment.BottomCenter) { StockNotes(Modifier.fillMaxWidth().padding(bottom = 16.dp), aside = (car.x + car.w / 2 - cards.x - cards.w / 2).dp) }
+        }
+        CompositionLocalProvider(LocalStockFrame provides frame) {
+            Box(Modifier.at(z.page).then(if (shown != Tab.HOME || frame.homeMore) Modifier.background(c.body, RoundedCornerShape(20.dp)) else Modifier)) {
+                key(shown, again) {
+                    StockPage(shown, tabs, Modifier.fillMaxSize(), inset(shown, z.small).dp, onPick, pages)
+                }
+            }
+        }
+        z.media?.let { StockMediaBar(Modifier.at(it)) }
+        StockMenuColumn(keys, StockMenu.of(shown), z, Modifier.at(z.menu)) { k ->
+            if (k == StockKey.COASTPLAY) coastPlay?.let { CoastPlayKey.tap(context, it, here) }
+            else StockMenu.entry(k, tabs)?.let { t -> if (t == shown) { frame.homeMore = false; again++ } else onPick(t) }
+        }
+        StockStatusBar(z.small, rhd, Modifier.at(z.status))
+        // under the status bar, as wide as the cards
+        coastPlayLine?.let { StockSaid(it, Modifier.absoluteOffset(z.page.x.dp, (z.status.bottom + 10f).dp).width(z.page.w.dp)) }
+    }
+}
+
+/** One line the frame says for a moment, over whatever is there. */
+@Composable
+private fun StockSaid(text: String, modifier: Modifier) {
+    val c = Stock.colours
+    Box(modifier, contentAlignment = Alignment.TopCenter) {
+        StockLine(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }.background(c.control, RoundedCornerShape(28.dp)).padding(horizontal = 28.dp, vertical = 14.dp), align = TextAlign.Center)
+    }
+}
+
+/** Whether Driftwood is what the driver sees: its window over the driving lock is up, or its own screen is in front. */
+@Composable
+internal fun rememberHere(): () -> Boolean {
+    val owner = LocalLifecycleOwner.current
+    return remember(owner) { { DriveOverlay.showing || owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) } }
+}
+
+/**
+ * The room round a page inside its card: it keeps the content off the round corners, so nothing has to be clipped. None
+ * for Home, which has cards of its own, and for the map page, whose map is as big as the card.
+ */
+private fun inset(tab: Tab, small: Boolean): Int = if (tab == Tab.HOME || tab == Tab.NAVIGATE) 0 else if (small) 10 else 20
+
+private fun Modifier.at(p: FrameBox): Modifier = absoluteOffset(p.x.dp, p.y.dp).size(p.w.dp, p.h.dp)

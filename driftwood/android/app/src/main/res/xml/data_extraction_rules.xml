@@ -15,10 +15,14 @@
         <exclude domain="sharedpref" path="abrp.xml" />
         <exclude domain="sharedpref" path="reverse_bridge.xml" />
         <exclude domain="sharedpref" path="history_share.xml" />
+        <exclude domain="sharedpref" path="played.xml" />
+        <exclude domain="sharedpref" path="open_parts.xml" />
+        <exclude domain="sharedpref" path="car_health.xml" />
         <exclude domain="file" path="profiles/" />
         <exclude domain="file" path="adbkey/" />
         <exclude domain="file" path="trips.json" />
         <exclude domain="file" path="trips_open.json" />
+        <exclude domain="file" path="service.json" />
         <exclude domain="root" path="app_webview/" />
         <exclude domain="root" path="." />
         <exclude domain="file" path="." />
@@ -38,10 +42,14 @@
         <exclude domain="sharedpref" path="abrp.xml" />
         <exclude domain="sharedpref" path="reverse_bridge.xml" />
         <exclude domain="sharedpref" path="history_share.xml" />
+        <exclude domain="sharedpref" path="played.xml" />
+        <exclude domain="sharedpref" path="open_parts.xml" />
+        <exclude domain="sharedpref" path="car_health.xml" />
         <exclude domain="file" path="profiles/" />
         <exclude domain="file" path="adbkey/" />
         <exclude domain="file" path="trips.json" />
         <exclude domain="file" path="trips_open.json" />
+        <exclude domain="file" path="service.json" />
         <exclude domain="root" path="app_webview/" />
         <exclude domain="root" path="." />
         <exclude domain="file" path="." />

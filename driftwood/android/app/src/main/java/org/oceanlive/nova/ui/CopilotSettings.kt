@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +26,8 @@ import org.oceanlive.nova.copilot.Copilot
 import org.oceanlive.nova.copilot.CopilotClient
 import org.oceanlive.nova.copilot.CopilotFallback
 import org.oceanlive.nova.nav.phone.PhoneTripPoll
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.OutlinedButton
 
 /** Privacy note shown before the copilot is switched on (and always below it). Pure text, kept here for the UI. */
 object CopilotText {
@@ -71,19 +70,16 @@ fun CopilotSettings() {
     val parked by rememberParked()   // only Park, so a speed update doesn't recompose the email and code fields
 
     Column(Modifier.fillMaxWidth()) {
-        Text(CopilotText.WHAT, color = NovaColors.Muted, fontSize = NovaType.Secondary)
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                RowTitle("Use the copilot", color = NovaColors.Ink, fontSize = NovaType.Lead)
-                Text("Questions that aren't voice commands go to the copilot. Needs the voice model and the internet.",
-                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            }
-            NovaSwitch(checked = status.enabled, onCheckedChange = { Copilot.setEnabled(context, it) })
+        SettingNote(CopilotText.WHAT, line = "Answers your questions about the trip and the car")
+        // what is sent, before the switch on Stock: its short line says that something is, the button says all of it
+        if (Stock.on) SettingNote(CopilotText.PRIVACY + "\n\n" + CopilotText.RULES, line = "Your questions are sent to Ocean Live and Claude to be answered", all = "What is sent")
+        OnFirst(StockFirst.COPILOT, so = status.enabled) { SettingSwitch("Use the copilot", "Questions that aren't voice commands go to the copilot. Needs the voice model and the internet.",
+            status.enabled, { Copilot.setEnabled(context, it) }, Modifier.padding(top = 10.dp), line = "Needs the voice model and the internet", size = NovaType.Lead, end = 12.dp) }
+        if (!Stock.on) {
+            SettingNote(CopilotText.PRIVACY, Modifier.padding(top = 8.dp), color = NovaColors.Dim)
+            SettingNote(CopilotText.RULES, Modifier.padding(top = 4.dp), color = NovaColors.Dim)
         }
-        Text(CopilotText.PRIVACY, color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
-        Text(CopilotText.RULES, color = NovaColors.Dim, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
-        if (status.slowCpu) Text(CopilotFallback.SLOW_CPU, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
+        if (status.slowCpu) SettingStatus(CopilotFallback.SLOW_CPU, Modifier.padding(top = 6.dp))
 
         // ---- the Ocean Live account: shown whenever one is linked, also with the copilot off (Navigate uses it too)
         var signOutNote by remember { mutableStateOf<String?>(null) }
@@ -93,18 +89,11 @@ fun CopilotSettings() {
         }
 
         if (status.signedIn) {
-            Text("Signed in as ${status.email ?: "your Ocean Live account"}.", color = NovaColors.Ink, fontSize = NovaType.Body,
-                modifier = Modifier.padding(top = 12.dp))
-            if (!status.enabled) Text(CopilotText.OFF_SIGNED_IN, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
+            SettingStatus("Signed in as ${status.email ?: "your Ocean Live account"}.", Modifier.padding(top = 12.dp), NovaColors.Ink, NovaType.Body)
+            if (!status.enabled) SettingStatus(CopilotText.OFF_SIGNED_IN, Modifier.padding(top = 4.dp))
             var trips by remember { mutableStateOf(PhoneTripPoll.enabled(context)) }
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    RowTitle("Trips from your phone", color = NovaColors.Ink, fontSize = NovaType.Lead)
-                    Text(CopilotText.PHONE_TRIPS, color = NovaColors.Muted, fontSize = NovaType.Secondary)
-                }
-                NovaSwitch(checked = trips, onCheckedChange = { trips = it; PhoneTripPoll.setEnabled(context, it) })
-            }
+            OnFirst(StockFirst.PHONE_TRIPS) { SettingSwitch("Trips from your phone", CopilotText.PHONE_TRIPS, trips, { trips = it; PhoneTripPoll.setEnabled(context, it) }, Modifier.padding(top = 10.dp),
+                line = "A trip you send from your phone starts here", size = NovaType.Lead, end = 12.dp) }
             var busy by remember { mutableStateOf(false) }
             OutlinedButton(enabled = !busy, modifier = Modifier.padding(top = 6.dp), onClick = {
                 busy = true
@@ -118,10 +107,10 @@ fun CopilotSettings() {
         }
 
         signOutNote?.let { Text(it, color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 12.dp)) }
-        Text("Link Driftwood to your Ocean Live account. A 6-digit code is emailed to you (open it on your phone).",
-            color = NovaColors.Ink, fontSize = NovaType.Body, modifier = Modifier.padding(top = 12.dp))
+        SettingStatus("Link Driftwood to your Ocean Live account. A 6-digit code is emailed to you (open it on your phone).",
+            Modifier.padding(top = 12.dp), NovaColors.Ink, NovaType.Body)
         if (!parked) {
-            Text(CopilotText.PARKED, color = NovaColors.Warn, fontSize = NovaType.Body, modifier = Modifier.padding(top = 6.dp))
+            SettingStatus(CopilotText.PARKED, Modifier.padding(top = 6.dp), NovaColors.Warn, NovaType.Body)
             return@Column
         }
         var email by remember { mutableStateOf(status.email.orEmpty()) }

@@ -1,6 +1,7 @@
 package org.oceanlive.nova.voice
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,7 +16,7 @@ class VoiceCommandsTest {
     }
 
     @Test fun opensTabs() {
-        all(OpenTab(VoiceTab.HOME), "home", "go home", "open home", "take me home", "show the home screen", "hey nova go to the home screen please")
+        all(OpenTab(VoiceTab.HOME), "home", "go home", "open home", "go to home", "show the home screen", "hey nova go to the home screen please")
         all(OpenTab(VoiceTab.MEDIA), "open media", "media", "show me the media tab", "open music", "music", "open now playing", "um open the medium")
         all(OpenTab(VoiceTab.CAR), "open car", "show the car", "car screen", "open vehicle")
         all(OpenTab(VoiceTab.BATTERY), "battery", "open battery", "show me the battery", "go to battery", "open the battery page", "open batter")
@@ -59,7 +60,7 @@ class VoiceCommandsTest {
     @Test fun media() {
         all(VoiceIntent.Media(MediaAction.PLAY), "play", "resume", "play music", "keep playing", "continue", "unpause", "turn on the music",
             "start the music", "hey nova play some music", "play something", "play it", "please resume")
-        all(VoiceIntent.Media(MediaAction.PAUSE), "pause", "stop", "stop the music", "mute", "pause the music", "paws", "pause music please",
+        all(VoiceIntent.Media(MediaAction.PAUSE), "pause", "stop", "stop the music", "pause the music", "paws", "pause music please",
             "turn off the music", "stop playing", "be quiet", "pose")
         all(VoiceIntent.Media(MediaAction.NEXT), "next", "skip", "next song", "next track", "skip this song", "skip it", "play the next song",
             "necks song", "skip this track", "change the song", "next station")
@@ -87,9 +88,24 @@ class VoiceCommandsTest {
     }
 
     @Test fun navigateElsewhereIsNotOffered() {
-        assertTrue(p("navigate to work") is VoiceIntent.NavigateElsewhere)
-        assertTrue(p("navigate home") is VoiceIntent.NavigateElsewhere)
         assertEquals(VoiceIntent.NavigateElsewhere("starbucks"), p("take me to starbucks"))
+        assertTrue(p("navigate to chicago") is VoiceIntent.NavigateElsewhere)
+    }
+
+    /** Home, Work and the saved places: asked for by the car's own list, before anything is asked elsewhere. */
+    @Test fun savedPlaces() {
+        all(VoiceIntent.GoTo("Home"), "take me home", "drive me home", "navigate home", "navigate to my house", "bring me home please", "directions home", "take me to my house")
+        all(VoiceIntent.GoTo("Work"), "go to work", "take me to work", "navigate to work", "drive to the office", "hey nova take me to work")
+        val saved = listOf("Gym", "Mom's place", "12 Elm Street", "Home", "Media Lab")
+        fun q(t: String) = VoiceCommands.parse(t, apps, saved)
+        for ((t, name) in listOf("take me to the gym" to "Gym", "go to the gym" to "Gym", "navigate to moms place" to "Mom's place", "drive to mom's place" to "Mom's place", "navigate to 12 elm street" to "12 Elm Street",
+                "take me to 12 elm streets" to "12 Elm Street", "go to media lab" to "Media Lab", "take me home" to "Home")) assertEquals(t, VoiceIntent.GoTo(name), q(t))
+        // a page, an app, a charger and a place nobody saved stay what they are
+        assertEquals(OpenTab(VoiceTab.MEDIA), q("go to media")); assertEquals("Spotify", (q("go to spotify") as VoiceIntent.OpenApp).label)
+        assertEquals(VoiceIntent.NavigateToCharger(false), q("take me to the nearest charger")); assertEquals(VoiceIntent.NavigateElsewhere("starbucks"), q("take me to starbucks"))
+        assertEquals("the Home page, as ever", OpenTab(VoiceTab.HOME), q("go home"))
+        // done on the car: never a question for the copilot
+        assertTrue(Dictation.isCommand(q("take me to the gym"))); assertFalse(Dictation.isCommand(q("take me to starbucks")))
     }
 
     @Test fun statusQuestions() {
@@ -107,11 +123,10 @@ class VoiceCommandsTest {
             "what is the temp outside")
     }
 
+    /** The climate is done by voice (ClimateWordsTest), the rest of the car isn't. */
     @Test fun carControlsAreDeclined() {
-        for (t in listOf("turn on the ac", "turn on the air conditioning", "set the temperature to 70", "make it warmer", "i'm cold",
-                "turn up the heat", "turn the fan down", "lock the car", "unlock the doors", "open the trunk", "open the frunk",
-                "turn on heated seats", "defrost the windshield", "roll down the windows", "set climate to 21 degrees", "turn on climate",
-                "switch to hyper mode", "honk the horn", "temperature up", "climate off", "precondition the cabin", "turn the heat on"))
+        for (t in listOf("lock the car", "unlock the doors", "open the trunk", "open the frunk", "roll down the windows",
+                "switch to hyper mode", "honk the horn", "precondition the cabin", "turn on the lights", "open the sunroof"))
             assertTrue("\"$t\" -> ${p(t)}", p(t) is VoiceIntent.CarControl)
     }
 
@@ -119,8 +134,8 @@ class VoiceCommandsTest {
         all(VoiceIntent.Navigation(NavAction.STOP), "stop navigation", "hey nova end navigation", "cancel the route", "end the trip")
         all(VoiceIntent.Navigation(NavAction.MUTE), "mute navigation", "mute the directions")
         all(VoiceIntent.Navigation(NavAction.UNMUTE), "unmute navigation", "unmute directions")
-        // plain "mute" is still the music, plain "cancel" still closes the panel
-        assertEquals(VoiceIntent.Media(MediaAction.PAUSE), p("mute"))
+        // plain "mute" is the car's speakers, plain "cancel" still closes the panel
+        assertEquals(VoiceIntent.Media(MediaAction.MUTE), p("mute"))
         assertEquals(VoiceIntent.Cancel, p("cancel"))
     }
 
@@ -191,7 +206,7 @@ class VoiceCommandsTest {
         assertTrue(v.all { it == it.lowercase() && Regex("[a-z0-9' ]+").matches(it) })
         // every phrase in the vocabulary parses to something (the grammar never offers words the parser can't use)
         val known = VoiceCommands.vocabulary()
-        val fillers = setOf("hey nova", "nova", "please", "can you", "could you", "i want to", "the", "my", "a", "to", "on")
+        val fillers = setOf("hey nova", "nova", "please", "can you", "could you", "i want to", "the", "my", "a", "to", "on") + ClimateWords.STEMS + ClimateWords.NUMBERS
         for (ph in known - fillers) assertTrue("\"$ph\" -> ${VoiceCommands.parse(ph)}", VoiceCommands.parse(ph) !is VoiceIntent.Unknown)
     }
 

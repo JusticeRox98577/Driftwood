@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import org.oceanlive.nova.media.Media
 
 /**
  * Runs the car's buttons (icc/CarButtons.kt) while Driftwood's service runs on the ICC and the car is on (screens
@@ -26,10 +27,12 @@ import java.util.concurrent.atomic.AtomicInteger
  *  - volume: the amplifier's volume (VhalBridge.writeVolume, ICC_MAIVOLSET 0..40, any gear: icc/AmpVolume.kt), one
  *    step from its last reading (AMP_MAIVOLSETSTS) or the value just sent; "Volume 11" on the strip. Without the
  *    bridge: Android's media volume (AudioManager, STREAM_MUSIC) as before.
- *  - tracks: Driftwood's own player while it is playing, else a media key to the active media session.
+ *  - tracks: Driftwood's own player while it is playing or was the last to, else the media session that plays or last did
+ *    (CarButtons.sessionScore), else a media key.
  *  - home: Driftwood's home screen to the front; held: the centre screen turns (ScreenRotator, Park only).
- * The car's key events (volume roller, left scroll wheel, wheel presses: icc/CarKeys.kt) come through [onKey], from
- * Driftwood's activities and the car keys accessibility service, and do the same actions.
+ * The car's keys (volume roller, left scroll wheel, left pad, wheel presses: icc/CarKeys.kt) come through [onKey] while one
+ * of Driftwood's windows has the key focus, and from the car's log ([onLogKey]) over any other app; each press does the
+ * same action, once (icc/CarKeyOnce.kt).
  * Presses are acted on at once: a held button's repeat is dropped while a write is still in flight, and a repeat that
  * waited is dropped as stale (CarButtons.admit / stale), so nothing old is ever sent after the owner lets go.
  * Nothing here writes anything else, and the poller's reads are only CarButtons.PROPS.
@@ -41,10 +44,18 @@ object CarButtonsRunner {
     @Volatile private var app: Context? = null
     @Volatile private var config: CarButtons.Config = CarButtons.DEFAULTS
     private val engine = CarButtons.Engine()
-    /** Climate writes, one at a time and never on the poller (a write takes ~100-200 ms). */
-    private val climate = Executors.newSingleThreadExecutor { r -> Thread(r, "car-buttons-climate").apply { isDaemon = true } }
-    /** Presses waiting or running on [climate] (CarButtons.admit). */
-    private val queued = AtomicInteger(0)
+    /**
+     * What presses send, one at a time and never on the poller (a write takes ~100-200 ms). [queued]: presses waiting or
+     * running (CarButtons.admit); [askedAt]: when the one that runs was made (elapsedRealtime; the worker's alone).
+     */
+    private class Lane(name: String) {
+        val worker = Executors.newSingleThreadExecutor { r -> Thread(r, name).apply { isDaemon = true } }
+        val queued = AtomicInteger(0)
+        var askedAt = 0L
+    }
+    /** Fan and temperature; the volume has one of its own, so that it waits for neither of them. */
+    private val air = Lane("car-buttons-climate")
+    private val loud = Lane("car-buttons-volume")
 
     /** What Settings, Car buttons shows live: the buttons held now (bit i = CarButtons.BUTTONS[i]), the last press. */
     private val heldState = MutableStateFlow(0)
@@ -114,20 +125,64 @@ object CarButtonsRunner {
         keys = cfg
     }
 
+    /** Keeps a press that comes both ways, as an event and in the car's log, to one act. */
+    private val once = CarKeyOnce()
+
+    /** The log's keys are followed on a thread of their own: Driftwood opening a page keeps the main one busy for a second. */
+    private val keyThread by lazy { Handler(android.os.HandlerThread("car-keys").apply { start() }.looper) }
+    /** [e] from the car's log (any thread), handled in the order it came. */
+    internal fun postLogKey(c: Context, e: CarKeyLog.Event, at: Long, proven: Boolean) {
+        keyThread.post { runCatching { onLogKey(c, e, at, proven) }.onFailure { keyLog("key ${e.code} from ${CarKeyLogReader.WHERE} failed: $it") } }
+    }
+
     /**
-     * One key event from an activity's dispatchKeyEvent or the car keys service (main thread). Returns whether
-     * Driftwood took it: only codes mapped to an action (CarKeys.decide); everything else goes on untouched, and with
-     * the car buttons switched off nothing is taken.
+     * One key event from an activity's dispatchKeyEvent or the car keys service (main thread), sent at [eventTime]
+     * (KeyEvent.getEventTime). Returns whether Driftwood took it: only codes mapped to an action (CarKeys.decide);
+     * everything else goes on untouched, and with the car buttons switched off nothing is taken.
      */
-    fun onKey(context: Context, code: Int, down: Boolean, repeatCount: Int, where: String = context.javaClass.simpleName): Boolean {
+    fun onKey(context: Context, code: Int, down: Boolean, repeatCount: Int, where: String = context.javaClass.simpleName, eventTime: Long = 0L): Boolean {
         val c = context.applicationContext
         if (app == null) app = c
-        if (down && repeatCount == 0) seenState.value = CarKeys.Seen.Key(code)
-        return keyPath(c).on(where, code, down, repeatCount)
+        val (at, near) = CarKeyOnce.sentAt(eventTime, SystemClock.uptimeMillis(), SystemClock.elapsedRealtime())
+        return once.window(code, down, repeatCount, at, near) { r -> hand(c, where, code, down, r, repeatCount) }
+    }
+
+    /**
+     * One key line of the car's log, written at [at] since boot ([postLogKey]; [proven]: see CarKeyLogReader.takes).
+     * The same path as [onKey]; while Driftwood has the focus the event itself comes, and this waits for it.
+     */
+    internal fun onLogKey(c: Context, e: CarKeyLog.Event, at: Long, proven: Boolean) {
+        if (app == null) app = c
+        val waits = once.log(e.code, e.down, e.repeat, at, KeyFocus.held.value,
+            may = { CarKeyLogReader.takes(c, e.code, (keys ?: loadKeys(c)).action(e.code), proven) },
+        ) { r -> hand(c, CarKeyLogReader.WHERE, e.code, e.down, r, e.repeat) } ?: return
+        keyThread.postDelayed({
+            once.settle(e.code, waits, CarKeyOnce.actsAlone(KeyFocus.held.value, KeyFocus.changedAtMs, at)) { down, r ->
+                hand(c, CarKeyLogReader.WHERE, e.code, down, r, e.repeat)
+            }
+        }, CarKeyOnce.WAIT_MS)
+    }
+
+    /** One event of a press into the key path, whichever way it came; [sent]: the repeat count the car gave. */
+    private fun hand(c: Context, where: String, code: Int, down: Boolean, repeat: Int, sent: Int): Boolean {
+        if (down && repeat == 0) seenState.value = CarKeys.Seen.Key(code)
+        return keyPath(c).on(where, code, down, repeat, sent)
     }
 
     /** Debug lines of the key path and the volume steps (adb logcat -s CarKeys). */
     internal fun keyLog(m: String) { runCatching { android.util.Log.d(CarKeys.TAG, m) } }
+
+    /**
+     * What the last track buttons did, and volumes the car didn't keep, with the time since boot: in [keyLog] and, in memory
+     * only, for the Media sources check (ui/AdbScreen.kt), which the owner sends.
+     */
+    private val notes = ArrayDeque<String>()
+    private const val NOTES = 30
+    private fun note(m: String) {
+        keyLog(m)
+        synchronized(notes) { while (notes.size >= NOTES) notes.removeFirst(); notes.addLast("${SystemClock.elapsedRealtime() / 100 / 10.0} s: $m") }
+    }
+    fun lastNotes(): List<String> = synchronized(notes) { notes.toList() }
 
     /** Each held key's choice from its first down to its up, and the stages after it (CarKeys.Path). */
     @Volatile private var path: CarKeys.Path? = null
@@ -141,17 +196,19 @@ object CarButtonsRunner {
             },
             log = ::keyLog,
             fire = { code, a, repeat -> fireAction(c, CarKeys.label(code), a, repeat) },
-            bridgeUp = { VhalBridge.availableCached() },
+            bridgeUp = { VhalBridge.lately() },
             steering = { code, down, repeat -> SteeringAdjustRunner.keys.on(code, down, repeat) },
         ).also { path = it }
     }
 
     /** Starts the poller (once; NovaService on the ICC). */
     @Synchronized fun start(context: Context) {
-        if (thread?.isAlive == true) return
         val c = context.applicationContext
+        CarKeyLogReader.start(c)                 // the keys over other apps, from the car's log (once, like this)
+        if (thread?.isAlive == true) return
         app = c
         config = load(c)
+        watchLauncher(c)
         // a "not answering" cached earlier in this process (the bridge was down, then re-started) is not trusted:
         // the poller's first tick asks the bridge itself
         runCatching { VhalBridge.recheck() }
@@ -161,27 +218,64 @@ object CarButtonsRunner {
         thread = Thread({ loop(c, gen) }, "car-buttons").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1; start() }
     }
 
+    /**
+     * Fisker's launcher hidden, brought back or switched off, by whoever (a shell, a car update): it handles the same buttons
+     * and keys, so whether they are Driftwood's is looked at again at once. The climate bar on screen stays when it comes
+     * back, as after Settings' own "Bring back" (Fisker's returns with the screen's restart).
+     */
+    private val launcherWatch = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: android.content.Intent) {
+            if (i.data?.schemeSpecificPart != FiskerLauncher.PACKAGE) return
+            DriveLog.add("Fisker's launcher: ${i.action?.substringAfterLast('.')}")
+            ClimateOverlay.refreshLauncher(c, keepBar = true)
+        }
+    }
+
+    private fun watchLauncher(c: Context) {
+        runCatching { c.unregisterReceiver(launcherWatch) }                       // never twice
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(c, launcherWatch, android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_PACKAGE_ADDED); addAction(android.content.Intent.ACTION_PACKAGE_REMOVED)
+                addAction(android.content.Intent.ACTION_PACKAGE_CHANGED); addDataScheme("package")
+            }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        }.onFailure { keyLog("Fisker's launcher isn't watched: $it") }
+    }
+
     /** Counts the pollers: one from before a [stop] that missed its interrupt ends by itself, never two at once. */
     @Volatile private var generation = 0
 
     @Synchronized fun stop() {
         generation++
+        CarKeyLogReader.stop()
+        app?.let { c -> runCatching { c.unregisterReceiver(launcherWatch) } }
         thread?.interrupt(); thread = null
         statusState.value = "Stopped"
     }
 
     /** Whether the car is on for the buttons: screens interactive, the head unit's ignition not off (unknown: on). */
-    private fun carOn(c: Context): Boolean {
+    internal fun carOn(c: Context): Boolean {
         val interactive = runCatching { (c.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)?.isInteractive }.getOrNull()
         val ignition = runCatching { org.oceanlive.nova.CarFeed.lastHeadUnitVehicle().first?.ignition }.getOrNull()
         return CarButtons.carOn(interactive, ignition)
     }
+
+    /** Which camera view the car sends (GatedWrites.viewSent), read with the buttons every [VIEW_MS]. */
+    private val VIEW by lazy { listOf(GatedWrites.VIEW_SHOWN, GatedWrites.VIEW_STATUS).map { VhalProps.byName.getValue(it) } }
+    private const val VIEW_MS = 1_000L
+    @Volatile private var viewNow = 0
+    @Volatile private var viewAt = Long.MIN_VALUE / 2
+    /** That view, if it was read in the last [ms]; else null. */
+    fun viewSent(ms: Long): Int? = viewNow.takeIf { SystemClock.elapsedRealtime() - viewAt in 0..ms }
 
     private fun loop(c: Context, gen: Int) {
         val n = CarButtons.BUTTONS.size
         val raw = IntArray(n)
         val replies = arrayOfNulls<String>(n)
         val batch = VhalBridge.prepareBatch(CarButtons.PROPS)
+        // now and then with which camera view the car sends: two lines more on a connection that is made anyway
+        val more = VhalBridge.prepareBatch(CarButtons.PROPS + VIEW)
+        val moreRaw = IntArray(n + VIEW.size); val moreReplies = arrayOfNulls<String>(n + VIEW.size)
+        var moreAt = Long.MIN_VALUE / 2; var moreFailed = 0; var moreLast = false
         if (batch == null) { statusState.value = "Stopped (button list refused)"; return }
         var failures = 0
         var lastActiveAt: Long? = null
@@ -209,7 +303,18 @@ object CarButtonsRunner {
                     statusState.value = "Waiting for the vehicle-data bridge"
                     backOff(CarButtons.absentBackoffMs(failures)); continue
                 }
-                val ok = VhalBridge.readBatchInto(batch, replies, raw)
+                val withView = more != null && moreFailed < 2 && t0 - moreAt >= VIEW_MS
+                val ok = if (!withView) VhalBridge.readBatchInto(batch, replies, raw) else {
+                    moreAt = t0
+                    VhalBridge.readBatchInto(more, moreReplies, moreRaw).also { got ->
+                        moreRaw.copyInto(raw, 0, 0, n)
+                        if (got > 0) GatedWrites.viewSent(moreRaw[n].takeIf { it != CarButtons.UNREAD }, moreRaw[n + 1].takeIf { it != CarButtons.UNREAD })?.let { viewNow = it; viewAt = t0 }
+                    }
+                }
+                // a car that leaves the camera's question open mustn't lose its buttons over it: asked again without, at once
+                if (withView && ok <= 0) { moreLast = true; continue }
+                if (withView) moreFailed = 0 else if (moreLast && ok > 0) moreFailed++
+                moreLast = false
                 if (ok <= 0) {
                     failures++
                     statusState.value = "Bridge not answering"
@@ -267,8 +372,8 @@ object CarButtonsRunner {
         if (!repeat) lastState.value = "$what: ${a.label}"
         when (a) {
             CarButtons.Action.NOTHING -> {}
-            CarButtons.Action.VOLUME_UP -> volume(+1, repeat)
-            CarButtons.Action.VOLUME_DOWN -> volume(-1, repeat)
+            CarButtons.Action.VOLUME_UP -> volume(+1, repeat) { v, m -> ClimateOverlay.volumeShown(v, m) }
+            CarButtons.Action.VOLUME_DOWN -> volume(-1, repeat) { v, m -> ClimateOverlay.volumeShown(v, m) }
             CarButtons.Action.NEXT_TRACK -> media(c, KeyEvent.KEYCODE_MEDIA_NEXT)
             CarButtons.Action.PREVIOUS_TRACK -> media(c, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
             CarButtons.Action.PLAY_PAUSE -> media(c, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
@@ -297,33 +402,85 @@ object CarButtonsRunner {
      * wheel, the floating buttons' VOLUME actions, the climate strip's speaker): the amplifier's volume through
      * VhalBridge.writeVolume (any gear, 0..40, one step from the last reading or the value just sent: AmpVolume.plan),
      * "Volume 11" on the strip. Without the bridge: Android's media volume, as before. [done] gets the new level and
-     * the maximum (worker thread; nulls when nothing is known). [repeat]: a held key's repeat.
+     * the maximum (worker thread; nulls when nothing is known). [repeat]: a held key's repeat. Presses that come while one
+     * is being sent go out together after it ([roll]); true for those too.
      */
-    fun volume(dir: Int, repeat: Boolean = false, done: (Int?, Int?) -> Unit = { _, _ -> }) = climateTask(repeat) {
+    fun volume(dir: Int, repeat: Boolean = false, done: (Int?, Int?) -> Unit = { _, _ -> }): Boolean {
+        if (repeat) return task(loud, true) { volumeStep(dir, 1, true, done) }
+        if (!roll.press(dir)) return true                          // the one that waits takes it along
+        val taken = task(loud) { roll.take().let { n -> if (n != 0) volumeStep(Integer.signum(n), Math.abs(n), false, done) } }
+        if (!taken) roll.take()
+        return taken
+    }
+    private val roll = AmpVolume.Roll()
+    /** A step that took this long from the key to the car's answer is worth a line. */
+    private const val SLOW_MS = 700L
+
+    /** The amplifier's level as last read, and when that was asked for: a press goes by it (AmpVolume.ahead). */
+    private class LevelRead(val level: Int?, val asked: Long)
+    @Volatile private var levelRead: LevelRead? = null
+
+    /**
+     * A level didn't go through, or got no answer in time: the car may have taken it all the same. So nothing read or sent before
+     * counts any more, and what is asked for right now may still be the old one: the next step asks the car.
+     */
+    private fun levelLost() { pendingVolAt = SystemClock.elapsedRealtime(); pendingVol = null; levelRead = null }
+
+    /** The level a press starts from without asking for it, or null. */
+    private fun levelAhead(now: Long): Int? = levelRead?.let { AmpVolume.ahead(it.level, it.asked, pendingVolAt.takeIf { t -> t != 0L }, now) }
+
+    /** What a press has to know and nobody read lately, on one connection: the level, the mute, and whether the car takes writes now. */
+    private fun readForPress(c: Context?) {
+        val asked = SystemClock.elapsedRealtime()
+        // a mute that never answers would hold each press up: left out, as the strip leaves it out
+        val mute = !muteSilent(asked)
+        val r = VhalBridge.readForPress(if (mute) PRESS else PRESS.filter { it.name != VhalBridge.WriteRules.MUTE_STATUS })
+        val level = r.first()
+        VhalBridge.flashRead(r.last())
+        if (level is VhalBridge.Result.Ok) levelRead = LevelRead(AmpVolume.reading(level.value), asked)
+        if (mute && c != null && asked - muteAt !in 0..CarButtons.PENDING_MS) tookMute(c, r[1], null, muteAt, asked)
+        pressRead = level
+    }
+    private val PRESS by lazy { listOf(AmpVolume.STATUS, VhalBridge.WriteRules.MUTE_STATUS, VhalBridge.FLASH_FLAG).map { VhalProps.byName.getValue(it) } }
+    /** The answer for the level in [readForPress], for the step that asked (the worker's alone). */
+    private var pressRead: VhalBridge.Result? = null
+
+    /** [presses] volume steps in direction [dir], as one level (worker thread). */
+    private fun volumeStep(dir: Int, presses: Int, repeat: Boolean, done: (Int?, Int?) -> Unit) {
         val c = app
         val now = SystemClock.elapsedRealtime()
-        val up = VhalBridge.available()
-        // louder while the speakers were turned off from here: the remembered level comes back (AmpMute.upUnmutes)
-        if (dir > 0 && c != null && muteState(c).muted && unmuteForUp(c, up, now, done)) return@climateTask
-        val step = AmpVolume.step(dir, pendingVol, now - pendingVolAt, up,
-            read = { VhalBridge.read(AmpVolume.STATUS) }, write = { VhalBridge.writeVolume(it) })
-        keyLog("volume ${if (dir > 0) "+1" else "-1"}${if (repeat) " (repeat)" else ""}: bridge ${if (up) "up" else "not answering"} -> $step")
+        val up = VhalBridge.atHand()
+        // the first notch in a while: all it has to know in one go, or nothing at all when the strip has just read it
+        val fresh = pendingVol != null && now - pendingVolAt in 0..CarButtons.PENDING_MS
+        pressRead = null
+        if (up && !fresh && levelAhead(now) == null) readForPress(c)
+        // louder while the speakers are off, whoever turned them off: they come back on, at the level they had (AmpMute.upUnmutes)
+        if (dir > 0 && c != null) {
+            if (up && offNow(c) && unmuteForUp(c, now, done)) return
+            if (!up && muteState(c).muted) ClimateOverlay.flash(AmpMute.OFF_NO_BRIDGE, c, refresh = !repeat)
+        }
+        val step = AmpVolume.step(dir, pendingVol, now - pendingVolAt, up, presses,
+            read = { levelAhead(now)?.let { VhalBridge.Result.Ok("$it") } ?: pressRead?.takeIf { r -> r != VhalBridge.Result.Err(VhalBridge.NO_REPLY) } ?: VhalBridge.read(AmpVolume.STATUS) }, write = { VhalBridge.writeVolume(it) })
+        val took = SystemClock.elapsedRealtime() - loud.askedAt
+        val line = "volume ${if (dir > 0) "+" else "-"}$presses${if (repeat) " (repeat)" else ""}: bridge ${if (up) "up" else "not answering"} -> $step, $took ms after the key"
+        // a slow one is kept for the owner's report
+        if (took >= SLOW_MS) note(line) else keyLog(line)
         when (step) {
-            AmpVolume.Step.Android -> { pendingVol = null; androidVolume(c, dir, done) }
+            AmpVolume.Step.Android -> { pendingVol = null; repeat(presses - 1) { androidVolume(c, dir) { _, _ -> } }; androidVolume(c, dir, done) }
             is AmpVolume.Step.Shown -> {
                 val plan = step.plan
                 ClimateOverlay.flash(AmpVolume.note(plan), c, refresh = !repeat)
                 done((plan as? AmpVolume.Plan.AtEnd)?.level ?: (plan as? AmpVolume.Plan.OutOfRange)?.level, AmpVolume.MAX)
             }
             is AmpVolume.Step.Failed -> {
-                pendingVol = null                      // the next step rereads the car
+                levelLost()
                 ClimateOverlay.flash("Volume: ${step.message}", c, refresh = !repeat)
                 done(null, AmpVolume.MAX)
             }
             is AmpVolume.Step.Sent -> {
-                pendingVol = step.value; pendingVolAt = now
-                if (c != null) observeVolume(c, step.value)
-                ClimateOverlay.flash(AmpVolume.note(AmpVolume.Plan.Send(step.value)), c, refresh = !repeat)
+                pendingVol = step.value; pendingVolAt = SystemClock.elapsedRealtime()
+                if (c != null) saveMute(c, AmpMute.sent(muteState(c), step.value))
+                flashSent(AmpVolume.note(AmpVolume.Plan.Send(step.value)), volumeSent(c, step.value, AmpVolume.MAX), c, repeat)
                 done(step.value, AmpVolume.MAX)
             }
         }
@@ -331,45 +488,117 @@ object CarButtonsRunner {
 
     // ---- speakers on/off (AmpMute: the middle of the strip's volume place, tapped) ----
 
+    /** Tests: as after a start of Driftwood on [c] (null: none yet), with nothing kept but its settings. */
+    internal fun startedForTest(c: Context?) {
+        app = c; mute = null; muteAt = Long.MIN_VALUE / 2; ampRead = null; ampReadAt = Long.MIN_VALUE / 2; ampNoAnswer = 0; pendingVol = null; pendingVolAt = 0L
+        levelRead = null; pairSilent = 0
+    }
+
     @Volatile private var mute: AmpMute.State? = null
 
     /** The speakers' on/off state, read from prefs once (it survives a restart). */
     private fun muteState(c: Context): AmpMute.State = mute ?: prefs(c).let { p ->
-        AmpMute.State(p.getBoolean(AmpMute.PREF_MUTED, false), p.getInt(AmpMute.PREF_SAVED, -1).takeIf { it >= 0 })
+        val off = p.getBoolean(AmpMute.PREF_MUTED, false)
+        // up to 2.5.2 the third wasn't kept, and off was the level 0
+        AmpMute.State(off, p.getInt(AmpMute.PREF_SAVED, -1).takeIf { it >= 0 }, p.getBoolean(AmpMute.PREF_SEEN, off))
     }.also { mute = it }
 
     private fun saveMute(c: Context, s: AmpMute.State) {
         if (s == mute) return
         mute = s
-        prefs(c).edit().putBoolean(AmpMute.PREF_MUTED, s.muted).putInt(AmpMute.PREF_SAVED, s.saved ?: -1).apply()
+        prefs(c).edit().putBoolean(AmpMute.PREF_MUTED, s.muted).putInt(AmpMute.PREF_SAVED, s.saved ?: -1)
+            .putBoolean(AmpMute.PREF_SEEN, s.seen).apply()
     }
 
-    /** When speakers off/on was last sent: readings just after it may still show the old level ([observeVolume]). */
+    /** When speakers off/on was last sent: a reading just after it may still be the old one ([muteNow]). */
     @Volatile private var muteAt = Long.MIN_VALUE / 2
+    /** The amplifier's own mute as last read since then (null: not read), and when it was asked for. */
+    @Volatile private var ampRead: Boolean? = null
+    @Volatile private var ampReadAt = Long.MIN_VALUE / 2
+    /** How often in a row it got no answer: after [NO_ANSWERS] it is asked only every [NO_ANSWER_MS], or each press would wait for it. */
+    @Volatile private var ampNoAnswer = 0
+    private const val NO_ANSWERS = 3
+    private const val NO_ANSWER_MS = 60_000L
+    private fun muteSilent(now: Long) = ampNoAnswer >= NO_ANSWERS && now - ampReadAt in 0..NO_ANSWER_MS
+    /** A reading and a tap that come together: the tap counts. */
+    private val muteLock = Any()
 
     /**
-     * A volume [current]ly read (the strip's poll, a step sent): turned up elsewhere clears "off from here". Ignored for
-     * CarButtons.PENDING_MS after speakers off/on was sent, so a late reading of the old level doesn't undo it.
+     * The speakers as the car has them at the level [current]ly read: the amplifier's own mute is read, except for
+     * CarButtons.PENDING_MS after speakers off/on was sent. Off the main thread.
      */
-    fun observeVolume(c: Context, current: Int?) {
-        if (SystemClock.elapsedRealtime() - muteAt in 0..CarButtons.PENDING_MS) return
-        val s = muteState(c)
-        val next = AmpMute.observe(s, current)
-        if (next != s) saveMute(c, next)
+    private fun muteNow(c: Context, current: Int?): AmpMute.State {
+        val sentAt = muteAt; val asked = SystemClock.elapsedRealtime()
+        if (asked - sentAt in 0..CarButtons.PENDING_MS) return muteState(c)
+        if (muteSilent(asked)) return muteState(c)
+        // with it, on the same connection, what every write has to know first (VhalBridge.flashing): the next press needn't ask
+        val r = if (pairSilent >= 2) runCatching { VhalBridge.read(VhalBridge.WriteRules.MUTE_STATUS) }.getOrNull()
+            else runCatching { VhalBridge.readBatch(PRESS.drop(1)) }.getOrNull()?.also { VhalBridge.flashRead(it.getOrNull(1)) }?.firstOrNull()
+        // twice in a row no answer: one of the two never gives one, so from then on each is asked for by itself
+        if (pairSilent < 2) pairSilent = if ((r as? VhalBridge.Result.Err)?.message == VhalBridge.NO_REPLY) pairSilent + 1 else 0
+        return tookMute(c, r, current, sentAt, asked)
+    }
+    @Volatile private var pairSilent = 0
+
+    /** The amplifier's own mute was read ([r]), asked for at [asked], when the last speakers off/on had gone out at [sentAt]. */
+    private fun tookMute(c: Context, r: VhalBridge.Result?, current: Int?, sentAt: Long, asked: Long): AmpMute.State {
+        if ((r as? VhalBridge.Result.Err)?.message == VhalBridge.NO_REPLY) ampNoAnswer++ else ampNoAnswer = 0
+        val amp = AmpMute.reading((r as? VhalBridge.Result.Ok)?.value)
+        synchronized(muteLock) {
+            if (muteAt != sentAt) return muteState(c)               // a tap went out meanwhile: that one counts
+            ampRead = amp; ampReadAt = asked
+            val s = muteState(c); val next = AmpMute.observe(s, current, amp)
+            if (s.muted != next.muted) note("speakers: the car says they are ${if (next.muted) "off" else "on"} now (volume $current)")
+            saveMute(c, next)
+            return next
+        }
     }
 
     /**
-     * Pure-ish: whether the strip draws the speaker with a slash for a volume [current]ly read (null: not read). Never
-     * without the bridge: Android's media volume isn't what is heard on this car (see [androidVolume]).
+     * Before the volume goes up: whether the speakers are off, also when somebody else muted them. The car is asked only when
+     * nobody has for AmpVolume.AHEAD_MS (the strip does every two seconds): a press waits for no answer it needn't. Turned on from
+     * here but still read as muted: that is sent once more, so that no level rises unheard. Off the main thread, with the bridge.
+     */
+    private fun offNow(c: Context): Boolean {
+        if (muteState(c).muted) return true
+        if (SystemClock.elapsedRealtime() - ampReadAt !in 0..AmpVolume.AHEAD_MS && muteNow(c, null).muted) return true
+        if (ampRead == true) { ampRead = null; VhalBridge.writeMute(false) }
+        return false
+    }
+
+    /**
+     * The strip read the volume ([current]) with a reading asked for at [asked] (elapsedRealtime): the speakers may have been
+     * turned off or on elsewhere, and the car may not have kept the level sent last (AmpVolume.notKept). Then that one
+     * doesn't count any more, the strip says so, and this is true: its number is the reading's. Off the main thread.
+     */
+    fun observeVolume(c: Context, current: Int?, asked: Long): Boolean {
+        val off = muteState(c).muted
+        if (current != null) levelRead = LevelRead(current, asked)
+        if (current != null && !muteNow(c, current).muted && off) ClimateOverlay.flash(AmpMute.note(mute = false, current), c)
+        val sent = pendingVol; val sentAt = pendingVolAt
+        if (sent == null || current == null || !AmpVolume.notKept(sent, asked - sentAt, current) || pendingVolAt != sentAt) return false
+        pendingVol = null
+        ClimateOverlay.flash(AmpVolume.notKeptNote(sent, current), c)
+        note("volume: sent $sent, the car says $current (Fisker's launcher: ${ClimateOverlay.launcher.value ?: "not looked for yet"})")
+        return true
+    }
+
+    /** The speakers are off, as last sent or read. */
+    fun speakersOff(c: Context): Boolean = muteState(c).muted
+
+    /**
+     * Pure-ish: whether the strip draws the speaker with a slash for a volume [current]ly read (null: not read). Without the
+     * bridge only what the car last said about the speakers counts: Android's media volume isn't what is heard on this car
+     * (see [androidVolume]).
      */
     fun mutedShown(c: Context, current: Int?): Boolean =
-        VhalBridge.availableCached() == true && AmpMute.isMuted(muteState(c), current)
+        AmpMute.isMuted(muteState(c), current.takeIf { VhalBridge.availableCached() == true })
 
     /** The volume now: the value just sent while fresh, else the amplifier's reading (null: not read). */
     private fun ampNow(now: Long): Int? {
         val p = pendingVol
         if (p != null && now - pendingVolAt in 0..CarButtons.PENDING_MS) return p
-        return AmpVolume.reading((runCatching { VhalBridge.read(AmpVolume.STATUS) }.getOrNull() as? VhalBridge.Result.Ok)?.value)
+        return levelAhead(now) ?: AmpVolume.reading((runCatching { VhalBridge.read(AmpVolume.STATUS) }.getOrNull() as? VhalBridge.Result.Ok)?.value)
     }
 
     /** Sends [level] (amplifier with the bridge [up], else Android's media volume); the level and maximum, or null. */
@@ -377,11 +606,11 @@ object CarButtonsRunner {
         if (up) {
             return when (val r = runCatching { VhalBridge.writeVolume(level) }.getOrElse { VhalBridge.Result.Err(it.message ?: "failed") }) {
                 is VhalBridge.Result.Err -> {
-                    pendingVol = null
+                    levelLost()
                     ClimateOverlay.flash("Volume: ${if (r.message == VhalBridge.NOT_AVAILABLE) "bridge not answering" else r.message}", c)
                     null
                 }
-                else -> { pendingVol = level; pendingVolAt = now; level to AmpVolume.MAX }
+                else -> { pendingVol = level; pendingVolAt = SystemClock.elapsedRealtime(); level to AmpVolume.MAX }
             }
         }
         val am = audio(c) ?: return null
@@ -399,42 +628,90 @@ object CarButtonsRunner {
         return (0..max) to runCatching { am.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrNull()
     }
 
-    /** Volume up while turned off from here: puts the remembered level back; false when it was an ordinary step. */
-    private fun unmuteForUp(c: Context, up: Boolean, now: Long, done: (Int?, Int?) -> Unit): Boolean {
-        if (!up) return false   // no bridge: the ordinary step (Android's media volume, nothing flashed)
-        val (range, current) = levelNow(c, up, now)
-        if (range.last <= 0) return false
-        val s = muteState(c)
-        val level = AmpMute.upUnmutes(s, current, +1, range) ?: run { observeVolume(c, current); return false }
-        val set = setLevel(c, up, now, level) ?: run { done(null, if (up) AmpVolume.MAX else null); return true }
-        muteAt = SystemClock.elapsedRealtime()
-        saveMute(c, AmpMute.State(false, s.saved))
-        ClimateOverlay.flash("Speakers on: volume ${set.first}", c)
-        done(set.first, set.second)
+    /**
+     * Turns the speakers off or on as [t] says: the amplifier's own mute (VhalBridge.writeMute), then the level that comes
+     * with it; or off by the level 0 alone. False when the car refused; the strip then says why.
+     */
+    private fun speakers(c: Context, now: Long, t: AmpMute.Toggle): Boolean {
+        val r = t.amp?.let { VhalBridge.writeMute(it) }
+        if (r is VhalBridge.Result.Err) {
+            // no answer: it may have gone through all the same, so the next reading says
+            if (VhalBridge.unanswered(r.message)) saveMute(c, muteState(c).copy(seen = true))
+            ClimateOverlay.flash("Speakers: ${if (r.message == VhalBridge.NOT_AVAILABLE) "bridge not answering" else r.message}", c)
+            return false
+        }
+        val ok = t.level == null || setLevel(c, true, now, t.level) != null
+        if (!ok && t.mute) return false
+        synchronized(muteLock) {
+            muteAt = SystemClock.elapsedRealtime(); ampRead = null
+            // back on, but not the level: the next tap sends both again
+            saveMute(c, if (ok) t.state else muteState(c).copy(seen = true))
+        }
+        return ok
+    }
+
+    /** Volume up while the speakers are off: turns them on; false when it was an ordinary step. */
+    private fun unmuteForUp(c: Context, now: Long, done: (Int?, Int?) -> Unit): Boolean {
+        val (range, current) = levelNow(c, true, now)
+        val t = AmpMute.upUnmutes(muteNow(c, current), current, +1, range) ?: return false
+        if (!speakers(c, now, t)) { done(null, AmpVolume.MAX); return true }
+        val level = t.level ?: current
+        val note = AmpMute.note(t.mute, level)
+        if (level != null) flashSent(note, volumeSent(c, level, AmpVolume.MAX), c) else ClimateOverlay.flash(note, c)
+        done(level, AmpVolume.MAX)
         return true
     }
 
     /**
-     * The middle of the strip's volume place tapped: speakers off (volume 0, the level remembered in prefs) or back
-     * on (the remembered level, 10 when it was 0 or not known). The amplifier's volume with the bridge, Android's
-     * media volume without it. [done] gets the new level and the maximum (worker thread; nulls when it failed).
+     * Quick settings' volume slider, and a level said by voice: [level] to the amplifier, as the last value sent from here, so
+     * a step during or right after it goes on from there (one after the other, with the steps). Above 0 it turns the speakers
+     * on. Waits until it is sent; false when the car didn't take it. Off the main thread.
      */
-    fun toggleMute(context: Context, done: (Int?, Int?) -> Unit = { _, _ -> }) = climateTask {
+    fun slideTo(c: Context, level: Int): Boolean =
+        runCatching { loud.worker.submit(java.util.concurrent.Callable { slide(c, level) }).get() }.getOrDefault(false)
+
+    private fun slide(c: Context, level: Int): Boolean {
+        if (VhalBridge.writeVolume(level) is VhalBridge.Result.Err) { levelLost(); return false }
+        val now = SystemClock.elapsedRealtime()
+        pendingVol = level; pendingVolAt = now
+        if (level == 0) saveMute(c, AmpMute.sent(muteState(c), level))
+        else if (offNow(c)) speakers(c, now, AmpMute.Toggle(null, AmpMute.State(false, muteState(c).saved), mute = false))
+        ClimateOverlay.volumeShown(level, AmpVolume.MAX)
+        return true
+    }
+
+    /**
+     * The middle of the strip's volume place tapped: speakers off (the amplifier's mute and its level stays, or the level 0
+     * where the mute may not go out yet: VhalBridge.mayMute) or back on (with the remembered level when the level is 0:
+     * AmpMute.toggle). Only with the bridge. [done] gets the level and the maximum (worker thread; nulls when it failed).
+     */
+    fun toggleMute(context: Context, done: (Int?, Int?) -> Unit = { _, _ -> }) = mute(context, null) { _, v, m -> done(v, m) }
+
+    /**
+     * Speakers off ([off]) or on, as it was said ("mute", "unmute"): nothing goes out when they are so already. null: the
+     * other way round, for a tap. [done] also hears whether it worked.
+     */
+    fun mute(context: Context, off: Boolean?, done: (Boolean, Int?, Int?) -> Unit) = task(loud) {
         val c = context.applicationContext ?: context
         val now = SystemClock.elapsedRealtime()
-        val up = VhalBridge.available()
+        val up = VhalBridge.atHand()
         // no bridge: nothing sent, nothing flashed (Android's media volume isn't what is heard on this car)
-        if (!up) { keyLog("speakers on/off: bridge not answering, nothing sent"); done(null, null); return@climateTask }
+        if (!up) { keyLog("speakers on/off: bridge not answering, nothing sent"); done(false, null, null); return@task }
         val (range, current) = levelNow(c, up, now)
-        if (range.last <= 0) { ClimateOverlay.flash("Volume not read: nothing sent", c); done(null, null); return@climateTask }
-        val t = AmpMute.toggle(muteState(c), current, range)
-        val set = setLevel(c, up, now, t.level)
-        keyLog("speakers ${if (t.mute) "off" else "on"}: bridge ${if (up) "up" else "not answering"}, ${current ?: "not read"} -> ${t.level}${if (set == null) " (failed)" else ""}")
-        if (set == null) { if (!up) ClimateOverlay.flash("Volume: not changed", c); done(null, null); return@climateTask }
-        muteAt = SystemClock.elapsedRealtime()
-        saveMute(c, t.state)
-        ClimateOverlay.flash(if (t.mute) "Speakers off" else "Speakers on: volume ${set.first}", c)
-        done(set.first, set.second)
+        val s = muteNow(c, current)
+        if (off != null && AmpMute.isMuted(s, current) == off) {
+            // turned on from here, but the car still says muted: once more, as with louder (offNow)
+            if (!off && ampRead == true) { ampRead = null; VhalBridge.writeMute(false) }
+            done(true, current, AmpVolume.MAX); return@task
+        }
+        val t = AmpMute.toggle(s, current, VhalBridge.mayMute(), range)
+        val ok = speakers(c, now, t)
+        keyLog("speakers ${if (t.mute) "off" else "on"}: volume ${current ?: "not read"}${t.level?.let { " -> $it" } ?: ""}${if (ok) "" else " (failed)"}")
+        if (!ok) { done(false, null, null); return@task }
+        val level = t.level ?: current
+        val note = AmpMute.note(t.mute, level)
+        if (level != null) flashSent(note, volumeSent(c, level, AmpVolume.MAX), c) else ClimateOverlay.flash(note, c)
+        done(true, level, AmpVolume.MAX)
     }
 
     /**
@@ -449,22 +726,29 @@ object CarButtonsRunner {
 
     /**
      * Driftwood's own player while it is playing (it has no media session), else the key to the active media session
-     * (a paused or focus-lost in-app source keeps its mode: the keys then go to whatever app plays now).
+     * (a paused or focus-lost in-app source keeps its mode: the keys then go to whatever app plays now, and only when
+     * none does and the last key went to Driftwood's player, back to that).
      */
     private fun media(c: Context, code: Int) {
-        main.post {
+        // before what the main thread still has to draw: a page of Driftwood that opens would hold the song up
+        main.postAtFrontOfQueue {
             val inApp = org.oceanlive.nova.bb.InApp
-            if (CarButtons.mediaToInApp(inApp.mode != org.oceanlive.nova.bb.InApp.EXTERNAL, inApp.playing)) {
+            val own = inApp.mode != org.oceanlive.nova.bb.InApp.EXTERNAL
+            val ownPlays = CarButtons.mediaToInApp(own, inApp.playing)
+            val ownLast = own && Media.last.value?.pkg == c.packageName
+            // The playing app's own controls first: this car's Bluetooth player ignores the system-wide media key.
+            if (!ownPlays && sessionControl(c, code, over = if (ownLast) CarButtons.LAST_PAUSED else 0)) return@postAtFrontOfQueue
+            if (ownPlays || ownLast) {
+                Media.lastIsOwn(c.packageName)
                 when (code) {
                     KeyEvent.KEYCODE_MEDIA_NEXT -> inApp.next()
                     KeyEvent.KEYCODE_MEDIA_PREVIOUS -> inApp.prev()
                     else -> inApp.toggle()
                 }
-                return@post
+                return@postAtFrontOfQueue
             }
-            // The playing app's own controls first: this car's Bluetooth player ignores the system-wide media key.
-            if (sessionControl(c, code)) return@post
-            val am = audio(c) ?: return@post
+            val am = audio(c) ?: return@postAtFrontOfQueue
+            note(CarButtons.mediaLine(code, "media key", null, emptyList()))
             runCatching {
                 am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
                 am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
@@ -473,19 +757,28 @@ object CarButtonsRunner {
     }
 
     /** Sends [code] to the best media session's transport controls (needs Driftwood's notification access); false when
-     *  there is no session to send to, so the caller falls back to the system media key. */
-    private fun sessionControl(c: Context, code: Int): Boolean = runCatching {
+     *  there is no session to send to (none that counts more than [over]), so the caller falls back to the system media key. */
+    private fun sessionControl(c: Context, code: Int, over: Int): Boolean = runCatching {
         val msm = c.getSystemService(android.media.session.MediaSessionManager::class.java) ?: return false
-        val list = msm.getActiveSessions(org.oceanlive.nova.media.Media.component(c))
-        val pick = list.maxByOrNull { CarButtons.sessionScore(it.playbackState?.state, it.packageName) } ?: return false
-        if (CarButtons.sessionScore(pick.playbackState?.state, pick.packageName) <= 0) return false
-        val t = pick.transportControls
-        when (code) {
-            KeyEvent.KEYCODE_MEDIA_NEXT -> t.skipToNext()
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> t.skipToPrevious()
-            else -> if (pick.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING) t.pause() else t.play()
+        val front = BackButtonService.frontApp.value ?: BackButtonService.frontPackage
+        val coast = BackButtonService.coastUp.value
+        val last = Media.last.value?.pkg; val aside = Media.besidesCoast.value
+        val list = msm.getActiveSessions(Media.component(c))
+        val states = list.map { it.playbackState?.state }
+        val at = CarButtons.bestSession(list.mapIndexed { i, m ->
+            CarButtons.Session(m.packageName, states[i], CarButtons.sessionFront(m.packageName, front, coast, aside), m.packageName == last) {
+                !m.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank()
+            }
+        }, over) ?: return false
+        val m = list[at]
+        val t = m.transportControls
+        val did = when (code) {
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { t.skipToNext(); "next" }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { t.skipToPrevious(); "previous" }
+            else -> if (CarButtons.sessionActive(states[at])) { t.pause(); "pause" } else { Media.playOn(m); "play" }
         }
-        android.util.Log.d("CarKeys", "media $code -> ${pick.packageName}")
+        if (m.packageName != last) Media.lastIs(m)                // the next press is about this one too, also once it is paused
+        note(CarButtons.mediaLine(code, did, m.packageName, list.mapIndexed { i, s -> s.packageName to states[i] }))
         true
     }.getOrDefault(false)
 
@@ -501,12 +794,13 @@ object CarButtonsRunner {
     @Volatile private var syncReadAt = Long.MIN_VALUE / 2
 
     /**
-     * One climate or volume change, off the caller's thread, one at a time (CarButtons.admit): a held button's repeat
+     * One climate or volume change on its [Lane], off the caller's thread, one at a time (CarButtons.admit): a held button's repeat
      * is dropped while another change is in flight, and when its turn comes too late (CarButtons.stale); a first
      * press may wait behind one. A held rocker never piles up writes behind a slow bridge. True when the change was
      * taken (queued), false when it was dropped (temp / fan / volume / toggleMute return this).
      */
-    private fun climateTask(repeat: Boolean = false, job: () -> Unit): Boolean {
+    private fun task(lane: Lane, repeat: Boolean = false, job: () -> Unit): Boolean {
+        val queued = lane.queued
         while (true) {
             val n = queued.get()
             if (!CarButtons.admit(n, repeat)) { keyLog("dropped: ${if (repeat) "a repeat" else "a press"} while $n change(s) in flight"); return false }
@@ -514,14 +808,19 @@ object CarButtonsRunner {
         }
         val at = SystemClock.elapsedRealtime()
         try {
-            climate.execute {
-                try { if (!CarButtons.stale(at, SystemClock.elapsedRealtime(), repeat)) job() else keyLog("dropped: a stale repeat") }
+            lane.worker.execute {
+                try { if (!CarButtons.stale(at, SystemClock.elapsedRealtime(), repeat)) { lane.askedAt = at; job() } else keyLog("dropped: a stale repeat") }
                 catch (e: Throwable) { keyLog("change failed: $e") }
                 finally { queued.decrementAndGet() }
             }
         } catch (e: Throwable) { queued.decrementAndGet(); return false }
         return true
     }
+
+    /** [text] about [v], which was just sent: the Stock look's strip shows the value itself. In a [task]. */
+    private fun flashSent(text: String, v: ClimatePages.Sent, c: Context?, repeat: Boolean = false) =
+        ClimateOverlay.flash(text, c, refresh = !repeat, sent = v, asked = (if (v is ClimatePages.Sent.Volume) loud else air).askedAt)
+    private fun volumeSent(c: Context?, level: Int, max: Int?) = ClimatePages.Sent.Volume(level, max, c != null && mutedShown(c, level))
 
     /** The climate module's "temperatures linked" reading (LiveCatalog: Temperatures linked). */
     private const val SYNC_STATUS = "FISKER_BUS1_ECC_SYNCSTS"
@@ -535,7 +834,7 @@ object CarButtonsRunner {
      * both sides when linked. Sent through ClimateControl.setTemp (VhalBridge.writeTemp, any gear, LO..HI).
      * [repeat]: a held rocker's repeat (the linked state isn't reread, the strip isn't reread).
      */
-    fun temp(driverSide: Boolean, dir: Int, repeat: Boolean = false) = climateTask(repeat) {
+    fun temp(driverSide: Boolean, dir: Int, repeat: Boolean = false) = task(air, repeat) {
         val now = SystemClock.elapsedRealtime()
         val synced = if (repeat && now - syncReadAt in 0..CarButtons.PENDING_MS) syncRead
             else readDouble(SYNC_STATUS)?.let { it == 1.0 }.also { syncRead = it; syncReadAt = now }
@@ -547,13 +846,13 @@ object CarButtonsRunner {
         val fresh = pending != null && now - pendingTempAt in 0..CarButtons.PENDING_MS
         val current = if (fresh) null else readDouble(first.status)?.takeIf { it in 15.0..35.0 }
         val base = CarButtons.base(current, pending, now - pendingTempAt)
-        if (base == null) { ClimateOverlay.flash("${first.label} temperature not read: nothing sent", app, refresh = !repeat); return@climateTask }
+        if (base == null) { ClimateOverlay.flash("${first.label} temperature not read: nothing sent", app, refresh = !repeat); return@task }
         val fahrenheit = runCatching {
             org.oceanlive.nova.cluster.Units.fahrenheit(org.oceanlive.nova.cluster.ClusterConfig.settings.value.units)
         }.getOrDefault(false)
         val target = ClimateControl.stepTempShown(base, dir, fahrenheit) ?: run {
             ClimateOverlay.flash("${first.label} temperature: already the ${if (dir > 0) "warmest" else "coolest"}", app, refresh = !repeat)
-            return@climateTask
+            return@task
         }
         var err: String? = null
         for (t in targets) {
@@ -565,15 +864,13 @@ object CarButtonsRunner {
         } else {
             pendingTemp = null; pendingTempSide = null      // the next step rereads the car
         }
-        val text = when {
-            err == null -> CarButtons.tempNote(targets, target, fahrenheit)
-            else -> "${first.label} temperature: $err"
-        }
-        ClimateOverlay.flash(text, app, refresh = !repeat)
+        if (err == null) flashSent(CarButtons.tempNote(targets, target, fahrenheit),
+            ClimatePages.Sent.Temp(ClimateControl.Temp.DRIVER in targets, ClimateControl.Temp.PASSENGER in targets, target), app, repeat)
+        else ClimateOverlay.flash("${first.label} temperature: $err", app, refresh = !repeat)
     }
 
     /** One fan step ([dir] +1 faster, -1 slower), shared by the fan rocker and the climate strip's Air page. */
-    fun fan(dir: Int, repeat: Boolean = false) = climateTask(repeat) {
+    fun fan(dir: Int, repeat: Boolean = false) = task(air, repeat) {
         val now = SystemClock.elapsedRealtime()
         val pending = pendingFan
         val fresh = pending != null && now - pendingFanAt in 0..CarButtons.PENDING_MS
@@ -596,20 +893,23 @@ object CarButtonsRunner {
             ClimateControl.FanPlan.AcOn -> {
                 val r = VhalBridge.writeClimate(ClimateControl.Control.AC, 1)
                 if (r !is VhalBridge.Result.Err) { acOnAt = now; fanOffByStrip = false }
-                ClimateOverlay.flash(if (r is VhalBridge.Result.Err) "A/C: ${r.message}" else "Fan on", app, refresh = !repeat)
+                if (r is VhalBridge.Result.Err) ClimateOverlay.flash("A/C: ${r.message}", app, refresh = !repeat)
+                else flashSent("Fan on", ClimatePages.Sent.Fan(null, off = false), app, repeat)
             }
             is ClimateControl.FanPlan.Shown -> ClimateOverlay.flash(
                 if (base == 1 && dir < 0 && now - acOffAt in 0..AC_OFF_HOLD_MS) "Fan off" else plan.note, app, refresh = !repeat)
             ClimateControl.FanPlan.AcOff -> {
                 val r = VhalBridge.writeClimate(ClimateControl.Control.AC, 1)
                 if (r !is VhalBridge.Result.Err) { acOffAt = now; fanOffByStrip = true }
-                ClimateOverlay.flash(if (r is VhalBridge.Result.Err) "A/C: ${r.message}" else "Fan off", app, refresh = !repeat)
+                if (r is VhalBridge.Result.Err) ClimateOverlay.flash("A/C: ${r.message}", app, refresh = !repeat)
+                else flashSent("Fan off", ClimatePages.Sent.Fan(null, off = true), app, repeat)
             }
             is ClimateControl.FanPlan.Send -> {
                 val next = plan.level
                 val r = VhalBridge.writeClimate(ClimateControl.Control.FAN, next)
                 if (r is VhalBridge.Result.Err) pendingFan = null else { pendingFan = next; pendingFanAt = now }
-                ClimateOverlay.flash(if (r is VhalBridge.Result.Err) "Fan: ${r.message}" else "Fan $next of 7", app, refresh = !repeat)
+                if (r is VhalBridge.Result.Err) ClimateOverlay.flash("Fan: ${r.message}", app, refresh = !repeat)
+                else flashSent("Fan $next of 7", ClimatePages.Sent.Fan(next, off = false), app, repeat)
             }
         }
     }

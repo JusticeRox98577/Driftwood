@@ -16,7 +16,8 @@ object Wifi {
         val key: String get() = "$security|$ssid"
     }
 
-    private fun wm(c: Context) = c.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+    /** Null also where asking for it fails (the picture tests' stand-in for Android has none and throws). */
+    private fun wm(c: Context) = runCatching { c.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager }.getOrNull()
 
     fun available(c: Context) = wm(c) != null
     fun isOn(c: Context) = wm(c)?.isWifiEnabled == true

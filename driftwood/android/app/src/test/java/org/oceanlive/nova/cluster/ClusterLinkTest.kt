@@ -1,6 +1,7 @@
 package org.oceanlive.nova.cluster
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,6 +44,21 @@ class ClusterLinkTest {
         for (t in 0L..1000L step 10) s.tick(t)
         assertTrue(w.cluster().isEmpty())
         assertTrue(w.frames.any { it.type == Msg.HEARTBEAT })
+    }
+
+    /** The road given back to the car's own display (cluster/RoadUse.kt): said at once, not after the usual wait for a frame. */
+    @Test fun givenBackAtOnce() {
+        val w = Wire()
+        val s = Session(w::send, "test")
+        s.clusterWanted = true
+        org.oceanlive.nova.Hub.clusterFrame(1_000)
+        for (t in 1_000L..1_050L step 10) { s.clusterFrameAt = org.oceanlive.nova.Hub.clusterFrameAt; s.tick(t) }
+        assertTrue(s.clusterAlive(1_050))
+        org.oceanlive.nova.Hub.clusterBack()
+        s.clusterFrameAt = org.oceanlive.nova.Hub.clusterFrameAt
+        assertFalse(s.clusterAlive(1_060))
+        s.tick(1_110)
+        assertEquals("the next beat says so", 0, w.cluster().last().payload[4].toInt())
     }
 
     @Test fun aliveWhileTheUiDraws() {

@@ -578,6 +578,7 @@ class VhalBridgeTest {
         VhalBridge.flashing = { true }
         assertTrue(VhalBridge.writeProp(prop("FISKER_BUS1_ICC_DRVRSEATHEATGREQ"), "1") is Result.Err)
         assertTrue(VhalBridge.writeVolume(10) is Result.Err)
+        assertTrue(VhalBridge.writeMute(false) is Result.Err)
         assertTrue(VhalBridge.writeBacklight(1) is Result.Err)
         assertTrue(VhalBridge.writeAmbient(50) is Result.Err)
         assertTrue(VhalBridge.writeClimate(ClimateControl.Control.AUTO, 1) is Result.Err)

@@ -12,10 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +28,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.icc.DriveOverlay
 import org.oceanlive.nova.icc.Setup
+import org.oceanlive.nova.ui.kit.SecondButton
+import org.oceanlive.nova.ui.kit.TextButton
 
 /** First-start tour on the Ocean: shown once, replayable from Settings, About. Remembers its step across restarts. */
 object Tour {
@@ -157,7 +157,7 @@ fun Onboarding(onDone: () -> Unit) {
                 StepPage(STEPS[n])
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (i > 0) OutlinedButton(onClick = { go(i - 1) }, Modifier.weight(1f).height(64.dp)) { Text("Back", fontSize = 20.sp) }
+                if (i > 0) SecondButton(onClick = { go(i - 1) }, Modifier.weight(1f).height(64.dp)) { Text("Back", fontSize = 20.sp) }
                 Button(onClick = { if (i == STEPS.lastIndex) onDone() else go(i + 1) }, Modifier.weight(1f).height(64.dp)) {
                     Text(if (i == STEPS.lastIndex) "Start using Driftwood" else "Next", fontSize = 20.sp)
                 }
@@ -172,7 +172,7 @@ private fun StepPage(step: Step) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 40.dp, bottom = 24.dp)) {
         Text(step.title, fontFamily = Display, fontWeight = FontWeight.Light, fontSize = 52.sp, color = NovaColors.Ink, lineHeight = 58.sp)
         Spacer(Modifier.height(24.dp))
-        step.lines.forEach { Text(it, fontSize = 21.sp, lineHeight = 30.sp, color = NovaColors.Muted, modifier = Modifier.padding(bottom = 16.dp)) }
+        step.lines.forEach { Text(inThisLook(it), fontSize = 21.sp, lineHeight = 30.sp, color = NovaColors.Muted, modifier = Modifier.padding(bottom = 16.dp)) }
         step.checks.forEach { CheckRow(it) }
         if (step.side) DriveSidePicker()
         if (step.dock) {
@@ -215,7 +215,7 @@ private fun CheckRow(check: Check) {
                 }, modifier = Modifier.height(56.dp)) { Text(check.fixLabel, fontSize = 18.sp) }
             }
             check.manual?.let { m ->
-                OutlinedButton(onClick = { m(context) }, modifier = Modifier.height(56.dp)) { Text(check.manualLabel, fontSize = 18.sp) }
+                SecondButton(onClick = { m(context) }, modifier = Modifier.height(56.dp)) { Text(check.manualLabel, fontSize = 18.sp) }
             }
         }
         note?.let { Text(it, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp)) }

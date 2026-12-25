@@ -2,6 +2,8 @@ package org.oceanlive.nova.profile
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.oceanlive.nova.ui.AppOrder
+import org.oceanlive.nova.ui.AppsArranged
 
 /**
  * Driver profiles: what one driver's Nova looks like and remembers. Pure (org.json only), so it is unit tested
@@ -10,10 +12,12 @@ import org.json.JSONObject
  * A profile keeps four sections, each with the time it last changed (`_updated`, ms since 1970):
  *  - look: Nova's look (theme), the dock tabs and dock position, the floating buttons' anchor, the map's day/night
  *    choice and the units;
- *  - places: favourites (home and work are favourites named so) and recents, the route planner's own lists;
+ *  - places: favourites (home and work are favourites named so) and recents, the route planner's own lists; those saved
+ *    where the car stood (Place.here) are on this car only;
  *  - routes: the route planner's settings (arrival reserve, charge at each stop, smallest charger, caution, top speed);
  *  - media: the chosen media source (apps or the phone over Bluetooth).
- * Voice and copilot settings are never part of a profile: they stay with the car.
+ * Voice and copilot settings are never part of a profile: they stay with the car. Whether the driver uses the Stock look, and
+ * how they hear the car, is kept on this car only ([Profile.stock], [Profile.sound]).
  */
 object ProfileSections {
     const val LOOK = "look"
@@ -64,6 +68,18 @@ object ProfileKeys {
 
     /** The tracked setting for a prefs change, or null when the change isn't part of a profile. */
     fun of(file: String, key: String?): Tracked? = ALL.firstOrNull { it.file == file && it.key == key }
+
+    /** Whether the driver uses Stock in this car (Themes.STOCK_KEY): beside the profile's settings, never among them ([Profile.stock]). */
+    val STOCK = Tracked(ProfileSections.LOOK, "nova", org.oceanlive.nova.ui.Themes.STOCK_KEY, KvType.BOOL)
+    /** The driver's own order of the apps (ui/AppOrder.kt), beside them too: another car has other apps on it ([Profile.apps]). */
+    val APPS_FIRST = Tracked(ProfileSections.LOOK, AppsArranged.FILE, AppsArranged.FIRST, KvType.STRING)
+    val APPS_HIDDEN = Tracked(ProfileSections.LOOK, AppsArranged.FILE, AppsArranged.HIDDEN, KvType.STRING_SET)
+    /** The car's sound as the driver set it (media/CarSound.kt), beside them as well: another car sounds different ([Profile.sound]). */
+    val SOUND = Tracked(ProfileSections.LOOK, "nova", org.oceanlive.nova.media.CarSound.KEY, KvType.STRING)
+    /** There while that one is the sound of the driver before, and the driver now has set none yet. */
+    val SOUND_BEFORE = Tracked(ProfileSections.LOOK, "nova", org.oceanlive.nova.media.CarSound.KEY_BEFORE, KvType.BOOL)
+    /** What a driver has in this car only. */
+    fun here(file: String, key: String?): Boolean = listOf(STOCK, APPS_FIRST, APPS_HIDDEN, SOUND, SOUND_BEFORE).any { it.file == file && it.key == key }
 }
 
 /** The settings of one profile: a JSON object per section (fields as [ProfileKeys], plus `_updated`). */
@@ -75,6 +91,25 @@ class ProfileData(val sections: Map<String, JSONObject> = emptyMap()) {
 
     /** The sections as one object (the "data" on disk and, plus name and colour, on the server). */
     fun toJson(): JSONObject = JSONObject().also { o -> ProfileSections.ALL.forEach { n -> sections[n]?.let { o.put(n, Json.copy(it)) } } }
+
+    /** What of it may go to the account: all but the places that stay in this car (Place.here: Home and Work saved where it stood). */
+    fun forAccount(): ProfileData = sections[ProfileSections.PLACES]?.let { s ->
+        with(ProfileSections.PLACES, Json.copy(s).apply { for (l in Places.LISTS) if (has(l)) put(l, JSONArray(Places.list(optJSONArray(l)).filterNot(Places::here))) })
+    } ?: this
+
+    /** This, with the places of [local] that stay in this car: the account doesn't know them, so they aren't missing there. */
+    fun withHere(local: ProfileData): ProfileData {
+        val mine = Places.LISTS.associateWith { l -> Places.list(local.section(ProfileSections.PLACES).optJSONArray(l)).filter(Places::here) }.filterValues { it.isNotEmpty() }
+        if (mine.isEmpty()) return this
+        val s = Json.copy(section(ProfileSections.PLACES))
+        for ((l, own) in mine) {
+            val theirs = Places.list(s.optJSONArray(l)); val known = theirs.mapNotNull(Places::key).toSet()
+            // the same spot was saved in another car too: the account has it, so it keeps it, by the name it has here
+            val ours = own.map { if (Places.key(it) in known) Json.without(it, org.oceanlive.nova.route.Place.HERE) else it }
+            s.put(l, JSONArray(Places.union(ours, theirs, emptySet(), Int.MAX_VALUE)))
+        }
+        return with(ProfileSections.PLACES, s)
+    }
 
     /** Same settings (the `_updated` times aside). */
     fun sameAs(other: ProfileData): Boolean = ProfileSections.ALL.all { sameSection(section(it), other.section(it)) }
@@ -109,6 +144,22 @@ data class Profile(
     val dirty: Boolean = false,
     /** The account asked for a new sign-in (the token was refused): still linked by email, not syncing. */
     val needsSignIn: Boolean = false,
+    /**
+     * This driver uses the Stock look in this car. Not in [data], which goes to the account: Stock would come up in the
+     * driver's other cars by itself, and an older Driftwood there doesn't know it. [data] keeps the look they had before.
+     */
+    val stock: Boolean = false,
+    /** What the driver chose to be shown by ([ProfilePicture.encode]); empty: the first letter of the name. */
+    val picture: String = "",
+    /** The driver's own order of the apps, in this car only, as [stock]. */
+    val apps: AppOrder.Arranged = AppOrder.Arranged(),
+    /** The phone the car knows this driver by (its Bluetooth address and name): in this car only, never in [data], a log or a report. */
+    val phone: String? = null,
+    val phoneName: String? = null,
+    /** The driver's own climate, one of those in icc/CarProfiles.kt (its id); in this car only. */
+    val climate: String? = null,
+    /** The driver's own sound, as media/SoundRules.kt writes it; in this car only. Null: none yet, they hear what plays there until they set something. */
+    val sound: String? = null,
 ) {
     val linked: Boolean get() = email != null
     val syncing: Boolean get() = token != null
@@ -116,7 +167,9 @@ data class Profile(
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("colour", colour).put("version", version)
         .put("updated", updated).put("dirty", dirty).put("needsSignIn", needsSignIn).put("data", data.toJson())
-        .apply { email?.let { put("email", it) }; token?.let { put("token", it) } }
+        .apply { email?.let { put("email", it) }; token?.let { put("token", it) }; if (stock) put("stock", true); if (picture.isNotEmpty()) put("picture", picture)
+             phone?.let { put("phone", it) }; phoneName?.let { put("phoneName", it) }; climate?.let { put("climate", it) }; sound?.let { put("sound", it) }
+             if (apps.first.isNotEmpty()) put("appsFirst", apps.first.joinToString(",")); if (apps.hidden.isNotEmpty()) put("appsHidden", JSONArray(apps.hidden.sorted())) }
 
     companion object {
         const val MAX_NAME = 40
@@ -132,6 +185,13 @@ data class Profile(
                 data = ProfileData.fromJson(o.optJSONObject("data")),
                 dirty = o.optBoolean("dirty", false),
                 needsSignIn = o.optBoolean("needsSignIn", false),
+                stock = o.optBoolean("stock", false),
+                picture = ProfilePicture.clean(o.optString("picture")),
+                phone = o.optString("phone").takeIf { it.isNotEmpty() },
+                phoneName = o.optString("phoneName").takeIf { it.isNotEmpty() },
+                climate = o.optString("climate").takeIf { it.isNotEmpty() },
+                sound = o.optString("sound").takeIf { it.isNotEmpty() },
+                apps = AppOrder.Arranged(AppsArranged.first(o.optString("appsFirst")), Places.strings(o.optJSONArray("appsHidden")).toSet()),
             )
         }.getOrNull()
 
@@ -193,7 +253,8 @@ object ProfileCodec {
     /** Places: removed favourites from [before] to [after], plus those taken out now; re-added ones are dropped from the list. */
     private fun carryRemoved(before: JSONObject, after: JSONObject) {
         val nowKeys = Places.keys(after.optJSONArray("favourites"))
-        val gone = Places.keys(before.optJSONArray("favourites")) - nowKeys
+        // one that stayed in this car was never on the account, and its position doesn't go there now either
+        val gone = Places.list(before.optJSONArray("favourites")).filterNot(Places::here).mapNotNull(Places::key) - nowKeys
         val removed = (Places.strings(before.optJSONArray(ProfileSections.REMOVED)) + gone).filter { it !in nowKeys }
             .distinct().takeLast(ProfileSections.MAX_REMOVED)
         if (removed.isNotEmpty()) after.put(ProfileSections.REMOVED, JSONArray(removed))
@@ -207,6 +268,25 @@ object ProfileCodec {
     }
 
     fun apply(data: ProfileData, kv: Kv) = kv.put(changesFor(data))
+
+    /** Whether Stock is the look in this car now, and putting a driver's own answer in place ([Profile.stock]). */
+    fun stock(kv: Kv): Boolean = ProfileKeys.STOCK.let { kv.get(it.file, it.key, it.type) } == true
+    fun applyStock(on: Boolean, kv: Kv) = kv.put(listOf(ProfileKeys.STOCK to if (on) true else null))
+
+    /** The order of the apps in this car now, and putting a driver's own in place ([Profile.apps]). */
+    fun apps(kv: Kv): AppOrder.Arranged = AppOrder.Arranged(AppsArranged.first(ProfileKeys.APPS_FIRST.let { kv.get(it.file, it.key, it.type) } as? String),
+        (ProfileKeys.APPS_HIDDEN.let { kv.get(it.file, it.key, it.type) } as? Set<*>).orEmpty().map { it.toString() }.toSet())
+    fun applyApps(a: AppOrder.Arranged, kv: Kv) = kv.put(listOf(ProfileKeys.APPS_FIRST to a.first.joinToString(",").ifEmpty { null }, ProfileKeys.APPS_HIDDEN to a.hidden.ifEmpty { null }))
+
+    /**
+     * The sound the driver now has of their own, and putting a driver's in place ([Profile.sound]). One who has none yet leaves
+     * what plays there, marked as the driver's before: it doesn't become theirs by itself.
+     */
+    fun sound(kv: Kv): String? = if (kept(kv, ProfileKeys.SOUND_BEFORE) == true) null else kept(kv, ProfileKeys.SOUND) as? String
+    fun applySound(sound: String?, kv: Kv) = kv.put(
+        if (sound != null) listOf(ProfileKeys.SOUND to sound, ProfileKeys.SOUND_BEFORE to null)
+        else listOf(ProfileKeys.SOUND_BEFORE to if (kept(kv, ProfileKeys.SOUND) != null) true else null))
+    private fun kept(kv: Kv, t: Tracked): Any? = kv.get(t.file, t.key, t.type)
 
     private fun valueFor(type: KvType, v: Any): Any? = runCatching {
         when (type) {
@@ -222,6 +302,10 @@ object ProfileCodec {
 
 /** The places lists inside a profile: JSON arrays of RoutePrefs places ({name, lat, lon, kind, detail?}). */
 object Places {
+    val LISTS = listOf("favourites", "recents")
+    /** It stays in this car (Place.here). */
+    fun here(o: JSONObject): Boolean = o.optBoolean(org.oceanlive.nova.route.Place.HERE, false)
+
     /** A place's identity: its position to about 100 m (as RoutePrefs.same). */
     fun key(o: JSONObject?): String? {
         if (o == null) return null
@@ -314,15 +398,18 @@ object ProfileMerge {
     }
 }
 
-/** The profile as the server has it (GET /nova/profile, or the copy in a 409). */
-data class RemoteProfile(val version: Int, val updated: Long, val name: String?, val colour: Int?, val data: ProfileData)
+/**
+ * The profile as the server has it (GET /nova/profile, or the copy in a 409). [picture] empty: the first letter; null: saved
+ * by a Driftwood that doesn't know pictures, which says nothing about it.
+ */
+data class RemoteProfile(val version: Int, val updated: Long, val name: String?, val colour: Int?, val data: ProfileData, val picture: String? = null)
 
 /** The server's wire format (ask-proxy src/profiles.ts). */
 object ProfileWire {
     fun putBody(p: Profile): JSONObject = JSONObject()
         .put("version", p.version)
         .put("updated", iso(p.updated))
-        .put("data", p.data.toJson().put("name", p.name.take(60)).put("colour", p.colour))
+        .put("data", p.data.forAccount().toJson().put("name", p.name.take(60)).put("colour", p.colour).put("picture", p.picture))
 
     fun parse(o: JSONObject?): RemoteProfile? {
         if (o == null) return null
@@ -333,6 +420,7 @@ object ProfileWire {
             name = Profile.cleanName(data.optString("name")),
             colour = if (data.has("colour")) data.optInt("colour", 0).coerceIn(0, ProfileColours.COUNT - 1) else null,
             data = ProfileData.fromJson(data),
+            picture = if (data.has("picture")) ProfilePicture.clean(data.optString("picture")) else null,
         )
     }
 
@@ -350,8 +438,9 @@ object ProfileWire {
     }
 
     /**
-     * This car's copy after the account's: merged section by section ([ProfileMerge]); the name and colour follow the
-     * copy changed last. [dirty] in the result: the merge holds something the account doesn't have yet.
+     * This car's copy after the account's: merged section by section ([ProfileMerge]); the name, colour and picture follow
+     * the copy changed last. A copy an older Driftwood saved has no picture: this car's stays, and is saved again. [dirty]
+     * in the result: the merge holds something the account doesn't have yet.
      */
     fun mergeRemote(local: Profile, remote: RemoteProfile): Profile {
         // Just linked (never saved to the account) to an account that already has the driver's profile: the
@@ -359,18 +448,20 @@ object ProfileWire {
         // come in; only places are merged, so none made on this car are lost. Times can't decide this: a new
         // profile here is stamped "now", which would beat everything on the account.
         if (local.version == 0) {
-            val data = ProfileMerge.adoptAccount(local.data, remote.data)
+            val data = ProfileMerge.adoptAccount(local.data, remote.data).withHere(local.data)
             val name = remote.name ?: local.name
             val colour = remote.colour ?: local.colour
-            return local.copy(name = name, colour = colour, data = data, version = remote.version,
-                updated = maxOf(local.updated, remote.updated), dirty = !data.sameAs(remote.data))
+            val picture = remote.picture ?: local.picture
+            return local.copy(name = name, colour = colour, picture = picture, data = data, version = remote.version,
+                updated = maxOf(local.updated, remote.updated), dirty = !data.forAccount().sameAs(remote.data) || picture != remote.picture.orEmpty())
         }
-        val data = if (local.dirty) ProfileMerge.merge(local.data, remote.data) else remote.data
+        val data = (if (local.dirty) ProfileMerge.merge(local.data, remote.data) else remote.data).withHere(local.data)
         val remoteNewer = remote.updated >= local.updated || !local.dirty
         val name = if (remoteNewer) remote.name ?: local.name else local.name
         val colour = if (remoteNewer) remote.colour ?: local.colour else local.colour
-        val dirty = !data.sameAs(remote.data) || name != (remote.name ?: name) || colour != (remote.colour ?: colour)
-        return local.copy(name = name, colour = colour, data = data, version = remote.version,
+        val picture = if (remoteNewer) remote.picture ?: local.picture else local.picture
+        val dirty = !data.forAccount().sameAs(remote.data) || name != (remote.name ?: name) || colour != (remote.colour ?: colour) || picture != remote.picture.orEmpty()
+        return local.copy(name = name, colour = colour, picture = picture, data = data, version = remote.version,
             updated = maxOf(local.updated, remote.updated), dirty = dirty)
     }
 }

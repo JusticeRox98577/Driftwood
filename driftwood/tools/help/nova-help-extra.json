@@ -11,7 +11,17 @@
  ],
 
  "dropLines": [
-  "With two or more drivers, Driftwood asks Who's driving? when it starts"
+  "With two or more drivers, Driftwood asks Who's driving? when it starts",
+  "In Settings → Profiles, each driver can also have:",
+  "Knows you by your phone: tap Choose beside a name",
+  "My climate: Save now keeps both temperatures",
+  "Picture: one or two letters, an icon or an emoji",
+  "the badge at the map's edge shows the speed limit the car itself knows",
+  "There's no equalizer in Driftwood yet."
+ ],
+
+ "dropEntries": [
+  {"section": "drive", "entry": "Home and Work"}
  ],
 
  "addSections": [
@@ -25,6 +35,18 @@
      "Guidance and its voice keep going when you leave the tab. If the map can't start, the same guidance shows as a list of upcoming turns.",
      "Routes and search come from Ocean Live's map service, so Navigate needs the same Ocean Live sign-in as the copilot (Settings → Copilot)."],
      "actions": ["tab:NAVIGATE", "settings:Copilot"]},
+    {"title": "Go, at a charger or a planned trip", "lines": [
+     "Tap Go on a charger or under a planned trip and Driftwood plans the way there, with your battery on arrival and the charging stops it needs.",
+     "• In Park you see the route first; tap Start. While driving it starts by itself after 5 seconds; Cancel stops it.",
+     "• Go needs the Ocean Live sign-in, like the rest of Navigate. Without it the button is Navigate, for the maps app on the car, or Sign in to navigate if there is none."],
+     "actions": ["tab:CHARGE", "tab:ROUTE"]},
+    {"title": "Home and Work", "lines": [
+     "One tap, or \"Take me home\" and \"Go to work\", and the way there starts after 5 seconds, with your arrival time and battery. Cancel stops it.",
+     "• To save them, park there and save the place: with the OV Oops look tap Save as Home or Save as Work on Home → More, with the others Save this place as Home (or Work) on Drive → Navigate. The car has to know exactly where it is, so give it a moment after a garage.",
+     "• A place saved this way stays in this car: it isn't sent to a linked Ocean Live account. Without the Ocean Live sign-in, and with no maps app, the tap takes you to the sign-in first.",
+     "• With OV Oops both are at the top of Home → More. In the other looks they are tiles on Home. They are also the first of your favourites on Navigate.",
+     "• To change one, take its star away in the trip planner, then save it again at the new place. They count as favourites, of which you can have eight, and each driver has their own."],
+     "actions": ["tab:HOME", "tab:NAVIGATE"]},
     {"title": "Searching for a place", "lines": [
      "• In Park, type a place, an address or a business and tap Search. Nothing is sent until you press Search.",
      "• Results come as a list with the distance to each; far-away ones are marked. Pick the one you mean: Driftwood never picks for you.",
@@ -49,7 +71,12 @@
     {"title": "Navigate by voice", "lines": [
      "Say \"Stop navigation\", \"Mute directions\" or \"Unmute directions\". With the copilot on you can also ask it to plan or start a trip.",
      "If another maps app is guiding, Driftwood's own spoken directions stay quiet (\"Voice off: another maps app is guiding\")."],
-     "actions": ["settings:Voice"]}
+     "actions": ["settings:Voice"]},
+    {"title": "The speed limit the car reads", "lines": [
+     "While you drive with the map open, the badge at its edge shows the speed limit the car knows from its camera and its own map, also without a route. When the car has none, the badge shows the route's, or it goes.",
+     "• It is only shown: no sound and no warning, and nothing is sent to the car. The signs on the road count.",
+     "This is new, so the badge says unconfirmed: compare it with the signs and tell us. It needs the vehicle-data bridge."],
+     "actions": ["tab:NAVIGATE"]}
    ]
   },
   {
@@ -59,7 +86,14 @@
    "entries": [
     {"title": "What a profile keeps", "lines": [
      "Each driver gets their own look and dock (tabs and position), floating buttons, map day/night, units, places (favourites and recents), route planner settings and media source.",
+     "The order of your apps and your own climate are kept for each driver too, in this car only.",
      "Voice and the copilot stay the same for everyone in this car. The settings Driftwood had before profiles became the first profile."],
+     "actions": ["settings:Profiles"]},
+    {"title": "A driver's own picture", "lines": [
+     "Each driver is shown by the first letter of their name on a color. In Park you can choose something else: Settings → Profiles, tap the driver, then Change beside Picture. With the OV Oops look it's also on the first page: Settings → Profile → Your picture.",
+     "• One or two letters of your own, one of 16 icons, or an emoji, and one of eight colors. Each tap counts at once. First letter of the name brings the usual letter back.",
+     "• It shows in the top bar, in \"Who's driving?\" and in Settings. With the OV Oops look the top bar keeps its plain driver icon until you choose a picture.",
+     "• It follows a profile linked to an Ocean Live account to your other cars. A car with an older Driftwood shows the letter, and so does a screen that can't draw the emoji."],
      "actions": ["settings:Profiles"]},
     {"title": "Who's driving?", "lines": [
      "With more than one driver, Driftwood asks \"Who's driving?\" when it starts or the car wakes (never while the car is driving). Tap your name.",
@@ -69,7 +103,27 @@
     {"title": "Adding drivers and linking an account", "lines": [
      "In Park, open Settings → Profiles: Add a driver, Rename, or Manage drivers.",
      "Link to an Ocean Live account: the profile is saved there and comes back after a reinstall or in another Ocean. Unlink keeps the profile on this car only."],
-     "actions": ["settings:Profiles"]}
+     "actions": ["settings:Profiles"]},
+    {"title": "Knows you by your phone", "lines": [
+     "Driftwood can pick the driver by itself when you get in. In Park, open Settings → Profiles, look for Knows you by your phone (with OV Oops it's under Settings → Profile → More), tap Choose beside your name and pick your phone. The phone has to be paired with the car.",
+     "• From then on you are picked in the first minute after the car starts, before it moves: your look, places and settings, and your own climate if you saved one. A line says who it is; tap Change if it's wrong.",
+     "• Your climate comes once per start, and only if nobody has set the climate since. It stays away while the front defrost, MAX A/C, Warm me up or Clear the windows is on, and when only the screen was dark while you sat in the car.",
+     "• Two known phones at once: Driftwood asks who's driving, as before. Without a known phone it asks after 20 seconds, and a phone that connects in the first minute still counts.",
+     "• Which phone is yours stays in this car. It isn't sent to an account, a report or the copilot."],
+     "actions": ["settings:Profiles"]},
+    {"title": "Knows you by your key", "lines": [
+     "Beside the phones, Choose also offers the key that is in the car. It works like the phone: the driver whose key it is, is picked in the first minute after the car starts.",
+     "• It's marked unconfirmed: nobody has seen yet whether two keys really read differently. Look at Choose with one key in the car, then with the other. If both show the same number, use the phones.",
+     "• One key is one driver's. A climate saved with it before is yours from then on.",
+     "• A phone and a key of two people: Driftwood asks who's driving."],
+     "actions": ["settings:Profiles"]},
+    {"title": "My climate", "lines": [
+     "Set the air the way you like it, then tap Save now under My climate in Settings → Profiles (with OV Oops: Settings → Profile). Driftwood keeps both temperatures, A/C, AUTO, recirculation, the fan, the air direction and where each vent points.",
+     "• Use mine sets it again. Driftwood also sets it when it knows you by your phone, and when you pick yourself as the driver in place of someone else.",
+     "• While AUTO is on, the fan and the air direction are up to the car, so they aren't kept. While the front defrost is on, AUTO, A/C, recirculation, the fan and the air direction are left alone, so the glass stays clear.",
+     "• All shows every driver's climate on the climate page. There you can also add seat heat.",
+     "• It needs the vehicle-data bridge."],
+     "actions": ["settings:Profiles", "tab:CLIMATE"]}
    ]
   }
  ],
@@ -80,6 +134,13 @@
     "On the car, Climate bar swaps the climate display between Driftwood's bar and Fisker's own climate strip; hold it for both choices. Fisker's is there only while Fisker's launcher isn't hidden; otherwise Driftwood's stays.",
     "Over other apps, a tap that starts right at the middle of the top edge reaches the app a moment late."],
    "actions": ["settings:Quick settings"]},
+  {"section": "apps", "entry": "Apps", "lines": [
+    "• Arrange, in Park, puts your apps first: a star for up to eight, in the order you give them, and an eye to hide the ones you never open. The search and your voice still find a hidden app. CoastPlay, AutoKit, app stores and Android's settings always show. Each driver has their own order, in this car only.",
+    "• Hold an app for its menu. Close ends that app right now, also while it plays or shows the way. In Park you can also show it first or hide it. Apps the car needs, apps set to start with the car and the ones on your list in Settings → Close apps in the background stay open, and the menu says so."],
+   "actions": ["tab:APPS", "settings:Close apps in the background"]},
+  {"section": "apps", "entry": "Settings", "lines": [
+    "• Can't find something? Tap the magnifier at the top right, in Park, and type a word: heat, camera, dark. Each result says where it stands; tap it, and Settings opens there and lights it up for a moment. Developer tools has the magnifier too.",
+    "• Back closes the search first."]},
   {"section": "car", "entry": "Road (beta)", "lines": [
     "The way the car encodes these values hasn't been confirmed yet, so positions may be off in this beta. Long-press the title for the raw values and to record three minutes of them (saved on the head unit only)."],
    "actions": ["tab:ROAD", "settings:Road view"]},
@@ -108,6 +169,72 @@
 
  "addEntries": [
   {
+   "section": "car",
+   "entries": [
+    {"title": "Side cameras", "lines": [
+     "Tap Left or Right to see that side of the car: on the Cameras card in Car, on the two camera signs beside the car (OV Oops look, Home), or with the Left camera and Right camera shortcuts. The car draws the picture itself, always at the same place on the screen, and Driftwood puts its buttons round it.",
+     "• A parking aid, not a blind-spot camera. Look around the car yourself too.",
+     "• It opens below 14 km/h (9 mph) and closes above 16 km/h (10 mph); the page goes by itself then. In reverse the page closes and the car shows its own rear camera, as always.",
+     "• It needs the vehicle-data bridge and the upright screen. It works with Fisker's launcher hidden too.",
+     "• \"The car isn't sending this camera\" means Driftwood asked and the car didn't answer with a picture. Tap Try again.",
+     "• If the car's picture stays up after you closed it, the page comes back and says why. It goes with the picture.",
+     "• While a camera is open during a phone call, the car mutes the call. Close the camera to hear it again.",
+     "• Surround and Rear are no longer on this page. The shortcuts Surround view and 3D view open the car's own.",
+     "• None of this has been confirmed in a car yet. Try it in Park first."],
+     "actions": ["tab:CAR", "settings:Dock shortcuts"]},
+    {"title": "Side camera with the turn signal", "owner": true, "lines": [
+     "Off at first. Signal left or right below 14 km/h (9 mph) and that side opens over Driftwood; it closes 2 seconds after the signal, and above 16 km/h (10 mph).",
+     "• Hazard lights, reverse, Park, a phone call and another app in front leave it closed. Close it yourself and it stays closed until you signal again.",
+     "• Side cameras while driving, under it, is off at first too, and goes on in Park only. The computer that makes this picture also runs the car's emergency braking. Nobody knows yet whether it brakes as quickly with the picture up, and Driftwood can't tell.",
+     "• With it Left and Right also open while you drive: with the signal for 15 seconds at most, by hand for 30. Not tried at speed yet: start on an empty road, with somebody beside you who looks at the screen.",
+     "• Mirrors and a look over your shoulder first. Cars further away can look different in the picture or be missing.",
+     "• If the car reports a change in its brakes or driver assistance meanwhile, the picture closes. Then the switch turns itself off, or the cameras stay shut while you drive until the reading is as before; the reason stands under the switch.",
+     "• If the picture stays, tap Close. If the page says that Driftwood can't reach the car, let the person beside you tap Left or Right, or stop.",
+     "• This is being tried in this car first; other Driftwoods don't have the switches yet."],
+     "actions": ["settings:Side camera with the turn signal"]}
+   ]
+  },
+  {
+   "section": "settings",
+   "entries": [
+    {"title": "Driver display: layouts and warning lights", "lines": [
+     "For a Driftwood box with a second video output, which is still being built: there Driftwood can draw the whole display behind the wheel. On the Ocean's own screen computer the car goes on drawing it, and Driftwood only adds its directions.",
+     "• Settings → Driver display → Layout: Map, speed, turns has the map with your song on it, the speed in the middle, and the next turn with your arrival time and your battery there. Calm has the turn and the song in words only. Music has the song big in place of the map, and the map while nothing plays. The looks other than OV Oops also have Gauges.",
+     "• While the car charges in Park, the display shows the battery percent big, the limit, the power, the energy added, when it is ready and your range, as far as the car gives them. It goes back by itself.",
+     "• Speed, gear, battery percent and every warning light are in all of them. The lights keep their places and their colors; nothing can hide, move or cover them.",
+     "• A dash means Driftwood can't read it. It doesn't mean off. No position now means the trip waits for it; the map fades until then.",
+     "• Not for the road yet: Driftwood can't read most of the car's warning lights so far, and the box can't switch back to the car's own display by itself. Settings lists what is missing. Until then use it in Park, in the Demo or as a preview only.",
+     "• Preview driver display on this screen shows it all with the Demo car. Tap the label to close it."],
+     "actions": ["settings:Driver display"]},
+    {"title": "Screen sleep time", "owner": true, "lines": [
+     "How long the center screen stays ready after you leave the car, from 10 seconds to 24 hours: minus and plus, in Park. The car keeps the time itself. Driftwood shows what it has, sends a new time once and then looks whether the car took it. If it didn't, a line says so.",
+     "• Longer times use more of the 12 V battery.",
+     "• While Fisker's launcher is on the car, only the times it knows are offered (30 s, 2 h and 24 h; 10 s, 30 min and 24 h on older software). It may stop with an error at any other. Before Driftwood brings a hidden Fisker launcher back, it sets one of those times again; if the car doesn't take it, the launcher stays hidden.",
+     "• Before a factory reset or a Fisker update, choose 30 s, 2 h or 24 h (10 s, 30 min or 24 h on older software). Both can bring Fisker's launcher back. After an update Driftwood sets a time it knows again, in Park. After a factory reset Driftwood isn't there to do that.",
+     "• This is being tried in this car first; other Driftwoods don't have it yet. It stands in Settings under this name; with the OV Oops look under Display."],
+     "actions": ["settings:Screen sleep time"]}
+   ]
+  },
+  {
+   "section": "spaces",
+   "entries": [
+    {"title": "The OV Oops look", "lines": [
+     "Settings → Theme → OV Oops lays Driftwood out like the screen you know from the car: the car from above, the menu down your side, the map and dark cards. It's light by day and dark at night. Everything Driftwood has is still there, a step further in.",
+     "• The menu, from the top: Home, Map, Media, Battery and car, Apps, CoastPlay (where it's installed), Climate and Settings. More on each page has the rest, and a tap on the car opens Car.",
+     "• On the climate page, drag a fan to point that air vent; tap it to close the vent or open it again. This needs the vehicle-data bridge, and air going to the face.",
+     "• The CoastPlay key opens CoastPlay. If it can't come up, a line at the top says why after a few seconds: connect your phone, start the vehicle-data bridge when the gear isn't known, or open it in Park.",
+     "• The icons and the font are the car's own, read on the car. Where Driftwood can't read them, its own icons stand in at the same place.",
+     "• Settings has nine names there: General, Driving, Audio, Connectivity, Display, Profile, Voice Assistant, Software, and Vehicle and Service. Each shows what people look for most; its More has the rest.",
+     "• Rather have it all in one place? Settings → Display → Settings page → One list puts every setting on one page to scroll, each control beside its name. The names on the left then jump to their part of it. Pages brings the nine pages back.",
+     "• Where this Help says Settings → Updates or About, look under Software. Driftwood while driving, Map, Route planner, Road view, Trips, Chargers, Charging and Tires are under Driving; Wi-Fi, Copilot and ABRP live data under Connectivity; Screen, Driver display and the dock's settings under Display; Driving side, Start with the car, Quick settings and Car buttons under General; Car data, 12 V battery, Camping mode and Developer tools under Vehicle and Service. The buttons in this Help open the right place by themselves.",
+     "• Driftwood's climate bar on the lower screen looks like the car's own with OV Oops. Slide it sideways for two more views, and the thin line under it shows where you are: first seat and wheel heat, A/C, AUTO, recirculation and air direction, then minus and plus for the temperatures, the fan and the volume, with MAX A/C and Climate. Front and rear defrost and the speaker switch with a tap. A tap on a temperature or on the fan brings its minus and plus. After 20 seconds without a touch it goes back to the first view, where the defrosts are.",
+     "• OV Oops is kept in this car only. With a profile on your Ocean Live account, the account keeps the look you had before it, so your other cars don't change.",
+     "• If OV Oops can't start a few times in a row, Driftwood comes back in the Driftwood look and says so.",
+     "For another look: Settings → Display → Theme."],
+     "actions": ["settings:Theme"]}
+   ]
+  },
+  {
    "section": "trouble",
    "entries": [
     {
@@ -134,6 +261,27 @@
    ]
   },
   {"section": "media", "entries": [
+   {"title": "Last played, favorites and the sleep timer", "lines": [
+    "With OV Oops they are behind More on the Media page; in the other looks tap Last played or Sleep timer on Media.",
+    "• Last played keeps the last 40 songs and stations you heard, the newest first, from any app and from your phone over Bluetooth. One you skip within 15 seconds isn't kept.",
+    "• The star makes one a favorite: up to 60, kept until you take the star away. Clear the list forgets the rest.",
+    "• Play starts a song again, as far as its app lets others ask for one. If the app isn't running it opens, and some apps only open. What came from your phone has no Play: only the phone can choose it.",
+    "• Sleep timer pauses the music after 15, 30 or 60 minutes, or at the end of the song, also a video or a station. A station has no end, so choose minutes there.",
+    "• The list stays in this car. Each driver has their own."],
+    "actions": ["tab:MEDIA"]},
+   {"title": "Sound: equalizer, and where it plays", "owner": true, "lines": [
+    "Settings → Sound (with OV Oops also Media → More → Sound). It isn't tried on a car yet, so it needs New car controls in Developer tools, and Fisker's launcher has to be hidden: that one sets the sound itself.",
+    "• Equalizer: drag a slider by its knob or tap its line, from −10 to +10. The line across is 0. You hear it while you drag. In a page that scrolls, a swipe beside the knobs only scrolls it.",
+    "• There are three: Bass, Mid and Treble. A car whose sound system has them gets Deep bass and High treble too. Those two need the vehicle-data bridge. A – over one means that you haven't set it yet: the car keeps what it has there.",
+    "• Flat, Bass boost, Voices, Bright and Night set all sliders at once. Mine is what you set by hand last.",
+    "• Hold to hear it flat, to compare. Let go and your own sound is back.",
+    "• Where it plays: drag the point in the car, or tap Everyone, Driver, Passenger, Front or Back.",
+    "• Surround changes in Park only. If neither side is lit, the car hasn't said how it is.",
+    "• Reset puts the sliders and the point back to the middle. What you set is sent again once at every start.",
+    "• Each driver keeps their own sound. A driver who hasn't set any yet hears the one of the driver before, until they change something.",
+    "• None of this changes the volume.",
+    "• \"The car's sound didn't answer\": Driftwood tries again with your next change. The Drive log has what the amplifier said."],
+    "actions": ["settings:Sound"]},
    {"title": "Prime Video", "lines": [
     "Prime Video's app can't run on this car (its car version needs Android 10, the others are made for other chips), so Driftwood plays Amazon's own website, primevideo.com, full screen like the app: no address bar, no browser menus. Sign in once; Driftwood remembers it.",
     "• Open it from Watch (or the Store's Prime Video tile). It plays in Park only. If the car leaves Park (or the gear reading drops out) the film pauses and the picture goes away until Park is read again; nothing plays behind it.",
@@ -164,6 +312,16 @@
     "While it runs, keep talking or tap the dash near the screen so the microphone hears something. Driftwood keeps the way that works.",
     "If Driftwood isn't allowed the microphone yet, tap Grant it."],
     "actions": ["do:test_mic"]},
+   {"title": "Say: climate, seats and vents", "lines": [
+    "Say \"Set it to 70\", \"21.5 degrees\", \"Warmer\", \"Two degrees cooler\", \"I'm cold\": Sets the temperature, 64 to 90 °F or 18 to 32 °C. Add \"for the passenger\" or \"on both sides\".",
+    "Say \"Fan to three\", \"Fan up\", \"More air\": Sets the fan, 1 to 7.",
+    "Say \"A/C on\", \"Climate on auto\", \"Recirculation off\", \"Max A/C\", \"Defrost the front\", \"Rear defrost off\", \"Heat the steering wheel\": Switches it on or off.",
+    "Say \"Warm me up\", \"Clear the windows\": Does it for ten minutes, then your climate comes back. \"Stop warming me up\" ends it sooner.",
+    "Say \"Warm up my seat\", \"Seat heat to low\", \"Turn off my seat heat\", \"Heat both seats\": Heats the front seats: low, medium or high.",
+    "Say \"Point the vents at me\", \"Center the vents\", \"Close the vents\", \"Air to my feet\": Moves the air vents, or sends the air another way. \"Point the vents at me\" is new: if the air misses you, drag the fans on the climate page and tell us.",
+    "Driftwood says what it did, or that it couldn't read the climate and left it alone. It works in every gear and is understood on the car: nothing of it goes to the copilot. It needs the vehicle-data bridge.",
+    "To switch it off: Settings → Voice → Climate by voice."],
+    "actions": ["settings:Voice", "tab:CLIMATE"]},
    {"title": "Help by voice", "lines": [
     "Say \"Help\" or \"Open help\" to open this guide. \"What can I say?\" lists the commands on screen."]}
   ]},
@@ -178,10 +336,31 @@
     "Yes, on the car's screen: Settings → Close apps in the background (off until you switch it on). An app you leave is closed once it has stayed in the background for 10 s, 30 s or 2 min; come back sooner and it stays open.",
     "• Never closed: Driftwood, Fisker's OTA updater (it hosts the bridge), the home screen, the keyboard, accessibility apps, the car's own and system apps, apps set to start with the car, and the apps you add as exceptions.",
     "• With Keep apps that are playing or navigating on (the default), an app playing music or video, navigating or showing an ongoing notification stays open, and nothing is closed during a phone call.",
+    "• To close one app right away, hold its icon in Apps and tap Close. That works with the switch off too.",
     "• Each close is noted in the Drive check log."],
     "actions": ["settings:Close apps in the background"]}
   ]},
+  {"section": "car", "entries": [
+   {"title": "Charge in the cheap hours", "owner": true, "lines": [
+    "Car → Battery and Settings → Charging (with OV Oops: Battery and car). Plug in at home and the car waits until your night rate starts, then stops at the end of it. It isn't tried on a car yet, so it needs New car controls in Developer tools.",
+    "• Set Starts at and Ends at in steps of 15 minutes, then switch it on, in Park. The hours may go over midnight. The car goes by its own clock.",
+    "• \"Plugged in. Starts at 23:00\": the car waits. \"The car started anyway\": it charges outside your hours although nobody tapped Start charging.",
+    "• The car doesn't tell which hours it keeps, so Driftwood says what it sent. \"Not sent to the car yet\": tap Send again.",
+    "• Start charging is there for when you can't wait. Look once in the evening whether the car waits, and in the morning whether it's charged."],
+    "actions": ["tab:BATTERY", "settings:Charging"]}
+  ]},
   {"section": "climate", "entries": [
+   {"title": "Warm me up and Clear the windows", "lines": [
+    "Two keys on the climate page (with OV Oops: Climate → More). Each runs for 10 minutes, then the climate you had comes back by itself. Tap it again to end it sooner.",
+    "• Warm me up: 82 °F (28 °C) on both sides, a strong fan to your face and feet, and the wheel heat. With the front defrost on, the fan and the air stay as they are.",
+    "• Clear the windows: front and rear defrost, A/C on and fresh air from outside, which dries the glass.",
+    "• What you change meanwhile stays as you set it; the rest goes back. Only one of them, or MAX A/C, runs at a time: starting one ends the other.",
+    "• If you switch the climate off or leave the car before the time is up, your climate comes back the next time it's on. Tap the key again once its time is up and the 10 minutes start anew.",
+    "• By voice: \"Warm me up\", \"Clear the windows\". Both need the vehicle-data bridge."],
+    "actions": ["tab:CLIMATE"]},
+   {"title": "Warm me up: your seat", "lines": [
+    "Warm me up also puts your seat on high, and back to how it was after the 10 minutes. This is new: feel whether it really goes off again, and tell us if it doesn't. When Driftwood can't read the seat at the end, it says so."],
+    "actions": ["tab:CLIMATE"]},
    {"title": "Camping mode", "lines": [
     "Settings → Camping mode (off until you start it, Park only): for resting or sleeping in your parked car. Driftwood keeps its screen awake, asks for climate AUTO once, and shows a small chip at the top with how long it has been on, the battery used and an Off button.",
     "• The car powers down by itself, usually after about 10 minutes, and Driftwood can't stop that. Try camping mode in your driveway first.",
@@ -192,6 +371,46 @@
     "• It turns itself off when the car leaves Park, the battery reaches your minimum (20% to begin with, 10% at the lowest), the 12 V battery reads below 12 V, your time limit is over (10 hours to begin with, 24 at most), the car starts powering down, or Driftwood loses its connection to the car. The lights and sounds go back to how they were; if something doesn't, Driftwood keeps trying and tells you. The climate stays on as it is; turn it off yourself to save battery. Dog mode and camping mode can't run together.",
     "• Without Driftwood's vehicle-data connection it only darkens the screen and mutes Driftwood's own sound. It can't watch the battery then. Never leave children or pets alone with it."],
     "actions": ["settings:Camping mode"]}
+  ]},
+  {"section": "car", "entries": [
+   {"title": "While the car charges", "lines": [
+    "Battery says when the car is done and what it took: \"Charging, 80 % at 18:40\", and under it \"6.2 kWh so far, cost 0.93\". Home says when it is done, too. It needs the vehicle-data bridge.",
+    "• The time is the car's own estimate for its charge limit, to the nearest five minutes. When the car gives none, none is shown.",
+    "• The cost needs your price for one kWh: Settings → Trips. Without it you see the energy only.",
+    "• \"Charging error\" means the car itself reports a problem: connect the cable again or try another charger.",
+    "• History, Charging has a line with how often the car has charged slow and fast.",
+    "This is new. Compare it with the car's own charging screen, and tell us when the two don't agree."],
+    "actions": ["tab:BATTERY", "settings:Trips"]},
+   {"title": "Trips without an adapter", "lines": [
+    "With the vehicle-data bridge Driftwood also reads the battery, the range and the power while no page is open. So trips show their energy and battery %, charges are written down, and Navigate and the trip planner start from the real battery %, with nothing plugged into the car.",
+    "• It reads every 5 seconds while you drive or charge, every 30 seconds in Park, and not at all while the car is asleep. It only reads: nothing is sent to the car.",
+    "• A charge that went on while the screen was asleep is worked out from the battery % before and after. It is marked ≈, and its end is when the car was next on.",
+    "• With an OBD adapter the power still comes from the adapter."],
+    "actions": ["tab:BATTERY"]},
+   {"title": "What is open, and which tire", "lines": [
+    "Open doors, windows and the trunk light up on the car from above, and Car says them in words: \"Trunk and rear left window open\". It needs the vehicle-data bridge.",
+    "• A tire the car warns about turns amber at its wheel: \"Rear left tire: check it\". The car has no pressures to show, and \"No warning\" only means that its lamps are off.",
+    "• As you get out, one card names what is still open: windows and the trunk. It comes once per stop, goes when all is closed or another gear is in, and stays away in camping and dog mode. Settings, \"Tell me what's open\" switches it off.",
+    "• Driftwood learns your car: a door or window counts once the car has said both, closed and open. So open and close each of them once. Until then you may read \"Nothing open, as far as the car says\". \"Doors, windows and trunk closed\" comes only when every one of them was read just now.",
+    "• The rear window and the roof aren't told yet: which of their values means closed has to be seen on a car first. Look at them yourself.",
+    "This is new. Look twice before you rely on it, and tell us when a part is wrong."],
+    "actions": ["tab:CAR", "settings:Tell me what's open"]},
+   {"title": "Car health and service reminders", "lines": [
+    "Car, \"Car health\" tells you what you can't see from your seat: a light that doesn't work, worn brake pads, low coolant, a weak battery in your key. Under it stand the 12 V battery and the odometer. It needs the vehicle-data bridge.",
+    "• \"Nothing found\" means the car reported nothing, not that all is well: its own warnings always come first. What couldn't be read is counted there.",
+    "• \"Isn't clear yet\" means the car says something Driftwood can't judge, because this car has never said the opposite: a part that was worn before you had Driftwood reads the same. The page names it. Have it checked.",
+    "• The car is asked once after each start and when you open the page. \"Look again\" asks once more, for example with the lights on. The page says when it was read, or that the car didn't answer.",
+    "• Service reminders: tap \"Remind me\" and choose a distance, a time, or both. Driftwood has no intervals of its own; take them from your service papers. After the job tap \"Done today\". All of it in Park only, and it stays in the car.",
+    "• When something was found or a job is due, Home has one line about it in Park, once a week at most. If you drove off too soon after the start it comes at the next stop."],
+    "actions": ["tab:CAR", "settings:Car health"]}
+  ]},
+  {"section": "home", "entries": [
+   {"title": "The line with what matters now", "lines": [
+    "Home has one line when something matters now, the most urgent first, and none when nothing does: \"Rear left tire: check it\", \"Trunk open\", \"Charging done at 7:40\", \"Rear left window open\". It goes when it is over. A tap opens the page with more.",
+    "• While you drive it tells you only about an open door or trunk and about tires. Open windows are named in Park, not in camping or dog mode.",
+    "• \"Unconfirmed\" after it means that nobody has compared this reading with a car yet: look for yourself.",
+    "• When the 12 V battery's card is there, only what is more urgent takes its place."],
+    "actions": ["tab:HOME"]}
   ]}
  ],
 
@@ -213,6 +432,7 @@
   {"section": "voice", "entry": "Voice commands", "add": ["settings:Voice", "do:try_voice"]},
   {"section": "copilot", "entry": "*", "add": ["settings:Copilot"]},
   {"section": "climate", "entry": "climate strip", "add": ["settings:Driftwood while driving"]},
+  {"section": "climate", "entry": "Vents", "add": ["settings:Driftwood while driving", "tab:CLIMATE"]},
   {"section": "climate", "entry": "heated seats", "add": ["settings:Driftwood while driving"]},
   {"section": "climate", "entry": "Set climate", "add": ["settings:Driftwood while driving"]},
   {"section": "climate", "entry": "start automations", "add": ["settings:Driftwood while driving"]},
@@ -242,13 +462,16 @@
   "settings:Driver display": "Driver display settings",
   "settings:Car buttons": "Car buttons settings",
   "settings:Media": "Media settings",
+  "settings:Sound": "Sound settings",
   "settings:Fault code descriptions": "Fault code descriptions",
   "settings:Charging": "Charging settings",
-  "settings:Tires": "Tire settings",
+  "settings:Tires": "Tire settings", "settings:Car health": "Car health", "settings:Tell me what's open": "Tell me what's open",
   "settings:Quick settings": "Quick settings",
   "settings:Automatic heated seats": "Automatic heated seats",
   "settings:Camping mode": "Camping mode",
   "settings:Close apps in the background": "Close apps settings",
+  "settings:Screen sleep time": "Screen sleep time",
+  "settings:Side camera with the turn signal": "Side camera with the turn signal",
   "settings:Voice": "Voice settings",
   "settings:Profiles": "Profiles",
   "settings:Map": "Map settings",

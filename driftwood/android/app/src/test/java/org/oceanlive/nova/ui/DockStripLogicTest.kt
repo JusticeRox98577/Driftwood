@@ -42,9 +42,8 @@ class DockStripLogicTest {
         assertEquals(QsTileId.LOOK, ShortcutId.LOOK.qsTile)
         assertEquals(QsTileId.DRIVER_DISPLAY, ShortcutId.DRIVER_DISPLAY.qsTile)
         assertEquals(QsTileId.SETTINGS, ShortcutId.SETTINGS.qsTile)
-        // only AUTO, FiPilot and the camera views are Park-only Fisker actions
-        assertEquals(setOf(ShortcutId.CLIMATE_AUTO, ShortcutId.FIPILOT, ShortcutId.SURROUND_VIEW, ShortcutId.VIEW_3D,
-                ShortcutId.LEFT_CAMERA, ShortcutId.RIGHT_CAMERA),
+        // only AUTO, FiPilot and Fisker's own camera views are Park-only Fisker actions
+        assertEquals(setOf(ShortcutId.CLIMATE_AUTO, ShortcutId.FIPILOT, ShortcutId.SURROUND_VIEW, ShortcutId.VIEW_3D),
             ShortcutId.entries.filter { it.fisker }.toSet())
     }
 

@@ -63,6 +63,15 @@ fun BatteryScreen() {
     // In previews and screenshot tests there is no real view system for the dashboard: the details are shown there.
     val preview = LocalInspectionMode.current
     var scale by remember { mutableStateOf(org.oceanlive.nova.bb.BbScale.get(context)) }
+    // Stock: each part is a page of its own behind Battery's first view, named by the header over it (ui/StockMore.kt)
+    if (Stock.on) {
+        when (view) {
+            "trips" -> TripsPanel(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp))
+            "details" -> StockV12Page(Modifier.fillMaxSize())
+            else -> StockDashboard(preview, scale) { scale = it }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.Center) {
             Row(Modifier.glass(PillShape).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -99,6 +108,29 @@ fun BatteryScreen() {
                 view == "details" || preview -> BatteryDetails()
                 else -> key(scale) { BatteryDashboard() }
             }
+        }
+    }
+}
+
+/** "Battery dashboard" on Stock: the dashboard with its size, or every reading of the pack. */
+@Composable
+private fun StockDashboard(preview: Boolean, scale: Float, onScale: (Float) -> Unit) {
+    val context = LocalContext.current
+    var details by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            StockSegments(listOf("Dashboard", "Details"), if (details || preview) 1 else 0) { details = it == 1 }
+            if (!details && !preview) {
+                val step = org.oceanlive.nova.bb.BbScale.STEP
+                fun next(d: Int) = org.oceanlive.nova.bb.BbScale.step(scale + d * step)
+                StockStepper("${(scale * 100).roundToInt()}%", less = "Smaller", more = "Larger", canLess = next(-1) != scale, canMore = next(1) != scale) { up ->
+                    next(if (up) 1 else -1).let { org.oceanlive.nova.bb.BbScale.set(context, it); onScale(it) }
+                }
+            }
+        }
+        if (!preview) BatteryChargingCard(Modifier.padding(bottom = 12.dp))
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (details || preview) BatteryDetails() else Box(Modifier.fillMaxSize().padding(bottom = 20.dp)) { key(scale) { BatteryDashboard() } }
         }
     }
 }
@@ -152,11 +184,14 @@ private fun BatteryDetails() {
     fun n(name: String) = car[name]?.takeIf { org.oceanlive.nova.icc.LiveCatalog.byProp[name]?.unconfirmed == false }?.number
     val soc = b.soc ?: n(org.oceanlive.nova.icc.LiveCatalog.SOC_SHOWN) ?: n(org.oceanlive.nova.icc.LiveCatalog.SOC_USABLE)
     val carBattery = org.oceanlive.nova.icc.LiveCatalog.present(org.oceanlive.nova.icc.LiveCatalog.Group.BATTERY, car).any { it.second.number != null }
-    Column(Modifier.fillMaxSize().glass().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 16.dp)) {
+    // on Stock the page itself is the card, and the 12 V battery has a page of its own (ui/StockV12.kt)
+    val stock = Stock.on
+    Column(if (stock) Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)
+        else Modifier.fillMaxSize().glass().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
             SocRing(soc, Modifier.size(180.dp))
             Column(Modifier.weight(1f)) {
-                Text("Battery", fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+                if (!stock) Text("Battery", fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
                 Text(if (!live && carBattery) "Live from the car" else BatteryText.status(live, s.status, s.message),
                     color = NovaColors.Muted, fontSize = NovaType.Lead)
                 Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -167,9 +202,9 @@ private fun BatteryDetails() {
             }
         }
         // The 12 V battery guard (car/Battery12VGuard.kt): resting voltage, wake dips and the 30-day trend.
-        Battery12VCard(Modifier.padding(top = 18.dp))
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            GlassCard(Modifier.weight(1f)) {
+        if (!stock) Battery12VCard(Modifier.padding(top = 18.dp))
+        val pack: List<@Composable (Modifier) -> Unit> = listOf({ m ->
+            GlassCard(m) {
                 Column {
                     Label("Cells")
                     Fact("Highest", BatteryText.v(b.cellMax, 3), live = true)
@@ -178,7 +213,8 @@ private fun BatteryDetails() {
                     Fact("Spread", BatteryText.mv(b.cellSpread), BatteryText.spreadColor(b.cellSpread), live = true)
                 }
             }
-            GlassCard(Modifier.weight(1f)) {
+        }, { m ->
+            GlassCard(m) {
                 Column {
                     Label("Temperatures")
                     Fact("Pack highest", BatteryText.c(b.tempMax))
@@ -187,7 +223,8 @@ private fun BatteryDetails() {
                     Fact("Coolant in / out", "${BatteryText.c(b.coolantIn)} / ${BatteryText.c(b.coolantOut)}")
                 }
             }
-            GlassCard(Modifier.weight(1f)) {
+        }, { m ->
+            GlassCard(m) {
                 Column {
                     Label("Health")
                     Fact("Isolation", BatteryText.kohm(b.isolation))
@@ -197,24 +234,25 @@ private fun BatteryDetails() {
                     Fact("Updated", BatteryText.age(s.lastUpdate, now), live = true)
                 }
             }
-        }
         // From published research (obd/Pids.kt); the "likely" ones are not yet checked against the car, hence the note.
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            GlassCard(Modifier.weight(1f)) {
+        }, { m ->
+            GlassCard(m) {
                 Column {
                     Label("Cell charge *")
                     Fact("Average", BatteryText.pct(b.socAvgCell))
                     Fact("Highest / lowest", "${BatteryText.pct(b.socMaxCell)} / ${BatteryText.pct(b.socMinCell)}")
                 }
             }
-            GlassCard(Modifier.weight(1f)) {
+        }, { m ->
+            GlassCard(m) {
                 Column {
                     Label("Limits *")
                     Fact("Discharge", BatteryText.limit(b.dischargeLimitA, b.dischargeLimitKw))
                     Fact("Charge / regen", BatteryText.limit(b.chargeLimitA, b.chargeLimitKw))
                 }
             }
-            GlassCard(Modifier.weight(1f)) {
+        }, { m ->
+            GlassCard(m) {
                 Column {
                     Label("More")
                     Fact("BMS boards *", "${BatteryText.c(b.balanceTempMax)} / ${BatteryText.c(b.chipTempMax)}")
@@ -222,6 +260,10 @@ private fun BatteryDetails() {
                     Fact("Speed", BatteryText.speed(b.speedKmh, units), live = true)
                 }
             }
+        })
+        // three abreast; two in Stock's larger words
+        for (row in pack.chunked(if (stock) 2 else 3)) Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            for (card in row) card(Modifier.weight(1f))
         }
         Text("* From the BMS's own names for these values; not yet checked against the car.", color = NovaColors.Muted,
             fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))

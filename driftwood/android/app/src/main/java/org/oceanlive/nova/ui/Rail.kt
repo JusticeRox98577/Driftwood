@@ -259,12 +259,12 @@ private fun brandName(): String {
 @Composable
 fun SegmentChip(text: String, on: Boolean, slim: Boolean = false, onClick: () -> Unit) {
     val look = LocalNovaLook.current
-    val fill = if (on) look.palette.primary else if (look.scenery) NovaColors.Glass else NovaColors.haze(0x1A)
+    val fill = if (look.stock) Stock.chip(on) else if (on) look.palette.primary else if (look.scenery) NovaColors.Glass else NovaColors.haze(0x1A)
     Box(Modifier.press(role = Role.Tab, onClick = onClick).heightIn(min = ChipHeight).background(fill, PillShape)
         .then(if (!on && look.scenery) Modifier.edge(1.dp, NovaColors.Edge, PillShape) else Modifier)
         .semantics { selected = on }.padding(horizontal = if (slim) 18.dp else 24.dp), contentAlignment = Alignment.Center) {
         Text(text, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Body,
-            color = if (on) look.palette.onPrimary else NovaColors.Ink, maxLines = 1, softWrap = false)
+            color = if (on) (if (look.stock) Stock.colours.onKey else look.palette.onPrimary) else NovaColors.Ink, maxLines = 1, softWrap = false)
     }
 }
 

@@ -76,7 +76,15 @@ object RoadProps {
             ACC_PRIMARY_TARGET, ACC_SECOND_TARGET, ACC_STATE)
     }
 
-    /** Every property the Road view may read. */
+    /**
+     * The blind spot warnings, left and right: not drawn, only for [RoadSideCheck]. Ordinary readable properties, read
+     * through the bridge's ordinary path, so not in [ALL].
+     */
+    val BLIND_SPOT: List<VhalProps.Prop> by lazy {
+        listOf("LEDISPREQ", "RIDISPREQ").map { VhalProps.byName.getValue("FISKER_BUS2_ADAS_BSD_CID_$it") }
+    }
+
+    /** Every property the Road view draws from. */
     val ALL: List<VhalProps.Prop> by lazy { SLOTS.flatMap { it.all } + Scene.ALL }
 
     /** The slot a property belongs to (null: a scene signal). */

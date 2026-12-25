@@ -23,7 +23,8 @@ object BtDevices {
     const val A2DP_SINK = 11              // BluetoothProfile.A2DP_SINK (hidden)
     const val HEADSET_CLIENT = 16         // BluetoothProfile.HEADSET_CLIENT (hidden)
 
-    data class Device(val address: String, val name: String, val audio: Boolean, val paired: Boolean)
+    /** [phone]: a phone or another player, not an adapter or a keyboard. */
+    data class Device(val address: String, val name: String, val audio: Boolean, val paired: Boolean, val phone: Boolean = true)
 
     private val _paired = MutableStateFlow<List<Device>>(emptyList())
     val paired: StateFlow<List<Device>> = _paired.asStateFlow()
@@ -128,8 +129,21 @@ object BtDevices {
         val a = adapter ?: return
         val bonded = runCatching { a.bondedDevices.orEmpty() }.getOrDefault(emptySet())
         _paired.value = bonded.map { d ->
-            Device(d.address, d.name ?: d.address, sink?.let { runCatching { it.getConnectionState(d) }.getOrNull() } == BluetoothProfile.STATE_CONNECTED, true)
+            Device(d.address, d.name ?: d.address, sink?.let { runCatching { it.getConnectionState(d) }.getOrNull() } == BluetoothProfile.STATE_CONNECTED, true,
+                playsAudio(runCatching { d.bluetoothClass?.majorDeviceClass }.getOrNull(), runCatching { d.uuids }.getOrNull().orEmpty().map { it.uuid.toString() }))
         }.sortedWith(compareByDescending<Device> { it.audio }.thenBy { it.name.lowercase() })
+    }
+
+    /**
+     * The addresses of the paired devices that are connected right now, for music, calls or anything else: who is in the
+     * car (profile/WhoDrives.kt). Off the main thread. The addresses go nowhere else, no log either.
+     */
+    fun connectedNow(): Set<String> {
+        val a = adapter ?: return emptySet()
+        return runCatching { a.bondedDevices.orEmpty() }.getOrDefault(emptySet()).filter { d ->
+            runCatching { BluetoothDevice::class.java.getMethod("isConnected").invoke(d) as? Boolean }.getOrNull() == true ||
+                listOfNotNull(sink, handsFree).any { p -> runCatching { p.getConnectionState(d) }.getOrNull() == BluetoothProfile.STATE_CONNECTED }
+        }.map { it.address }.toSet()
     }
 
     private fun device(address: String): BluetoothDevice? = runCatching { adapter?.getRemoteDevice(address) }.getOrNull()

@@ -13,8 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +37,8 @@ import kotlinx.coroutines.withContext
 import org.oceanlive.nova.icc.VhalBridge
 import org.oceanlive.nova.icc.VhalCatalog
 import org.oceanlive.nova.icc.VhalProps
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.OutlinedButton
 
 /**
  * Developer tools, "Car data (VHAL)": the owner's VHAL bridge (icc/VhalBridge.kt). Whether it answers, and
@@ -180,5 +180,28 @@ fun VhalSettings() {
                 }
             }
         }
+    }
+}
+
+/** Developer tools, "Camera test" (icc/CameraTest.kt): one tap in Park, and what the car answered. */
+@Composable
+fun CameraTestSettings() {
+    Group("Camera test") {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val scope = rememberCoroutineScope()
+        val parked by rememberParked()
+        var answer by remember { mutableStateOf<String?>(null) }
+        var running by remember { mutableStateOf(false) }
+        Text("Opens the left camera for a few seconds and says what the car answers. In Park only. The cameras don't need this test; it helps when they stay black.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        Button(enabled = parked && !running, modifier = Modifier.padding(top = 8.dp), onClick = {
+            running = true
+            val tap = org.oceanlive.nova.icc.GatedWrites.tap("camera test")
+            scope.launch {
+                answer = withContext(Dispatchers.IO) { runCatching { org.oceanlive.nova.icc.CameraTest.run(context.applicationContext, tap) }.getOrElse { "It stopped: ${it.message}" } }
+                running = false
+            }
+        }) { Text(if (running) "Testing…" else "Test the left camera", Modifier.settingsRow("Test the left camera")) }
+        answer?.let { Text(it, modifier = Modifier.padding(top = 10.dp), fontSize = NovaType.Secondary, color = NovaColors.Ink) }
     }
 }

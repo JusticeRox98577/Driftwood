@@ -68,11 +68,11 @@ object SafeStartRules {
  * the home screen says so, with a button that brings them back, and a toast says so at the start (the home screen may
  * be under the driving lock). The climate display strip and the car buttons poller keep running: they are the car's
  * only climate strip and button handling (Fisker's are disabled), and are plain Views and polling, not the overlays'
- * Compose windows. It ends by itself after [SafeStartRules.EXPIRE_MS] without a crash, at the next boot, or with a new
- * version.
+ * Compose windows. A Stock look gives way to the Driftwood look for good ([StockTrial]). It ends by itself after
+ * [SafeStartRules.EXPIRE_MS] without a crash, at the next boot, or with a new version.
  */
 object SafeStart {
-    private const val PREFS = "driftwood_crash"
+    internal const val PREFS = "driftwood_crash"
     private const val TIMES = "times"
     private const val SAFE = "safe"
     private const val SAFE_VERSION = "safe_version"
@@ -164,6 +164,68 @@ object SafeStart {
 
     /** Tests and previews. */
     internal fun setForTest(on: Boolean) { pausedState.value = on }
+}
+
+/**
+ * The way back from the Stock look: Driftwood is the home screen, so a look that can't start would take the theme picker,
+ * the climate strip and the car's buttons with it. Once per process, before Stock is drawn, Themes.load asks [giveUp]: in a
+ * safe start, or after [MOST] starts in a row that didn't last a minute (a crash too slow or too deep for the crash
+ * window, a hang, a black screen that was ended), it goes back to the Driftwood look and saves that. The home screen says
+ * so ([gaveUp], ui/SafeStartNotice.kt) until the owner has seen it or picked a look.
+ */
+object StockTrial {
+    /** So many starts in a row may end early; the next one gives up. */
+    const val MOST = 3
+    /** A start that runs this long, its main thread answering, counts as a good one. */
+    const val GOOD_MS = 60_000L
+    private const val STARTS = "stock_starts"
+    private const val GAVE_UP = "stock_gave_up"
+
+    private val gaveUpState = MutableStateFlow(false)
+    /** Whether Driftwood went back from Stock by itself, and the owner hasn't been told yet. */
+    val gaveUp: StateFlow<Boolean> get() = gaveUpState
+
+    @Volatile private var asked = false
+    private fun prefs(c: Context) = c.getSharedPreferences(SafeStart.PREFS, Context.MODE_PRIVATE)
+
+    /** Runs a job later on the main thread (replaceable in tests). */
+    internal var later: (Long, () -> Unit) -> Unit = LATER
+
+    /** Application start, after [SafeStart.load]: whether there is still something to say. */
+    fun load(c: Context) { gaveUpState.value = runCatching { prefs(c).getBoolean(GAVE_UP, false) }.getOrDefault(false) }
+
+    /** Whether Stock, the saved look, isn't to be drawn any more: the caller saves the Driftwood look then. Answers once per process. */
+    fun giveUp(c: Context): Boolean {
+        if (asked) return false
+        asked = true
+        return runCatching {
+            val p = prefs(c)
+            val n = p.getInt(STARTS, 0) + 1
+            if (SafeStart.paused || n > MOST) {
+                Log.w(CrashGuard.TAG, "the Stock look is given up: " + if (SafeStart.paused) "safe start" else "$MOST starts didn't last a minute")
+                p.edit().remove(STARTS).putBoolean(GAVE_UP, true).commit()
+                gaveUpState.value = true
+                true
+            } else {
+                // written before anything is drawn: a start that ends early leaves its mark
+                p.edit().putInt(STARTS, n).commit()
+                later(GOOD_MS) { runCatching { p.edit().remove(STARTS).apply() } }
+                false
+            }
+        }.getOrDefault(false)
+    }
+
+    /** The owner picked a look ([stock]: this one, so it gets a new chance, also in a safe start) or read the notice. */
+    fun seen(c: Context, stock: Boolean = false) {
+        if (stock) asked = true
+        gaveUpState.value = false
+        runCatching { prefs(c).edit().remove(GAVE_UP).also { if (stock) it.remove(STARTS) }.apply() }
+    }
+
+    private val LATER: (Long, () -> Unit) -> Unit get() = { ms, job -> Handler(android.os.Looper.getMainLooper()).postDelayed(job, ms) }
+
+    /** Tests: a new process. */
+    internal fun resetForTest() { asked = false; gaveUpState.value = false; later = LATER }
 }
 
 /**

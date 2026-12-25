@@ -66,13 +66,6 @@ class BatteryChargingTest {
         assertNull(BatteryCharging.limitText(null))
     }
 
-    @Test fun timeLeftOnlyWhileCharging() {
-        assertEquals("1 h 20 min to the limit · 2 h 5 min to full (unconfirmed)", BatteryCharging.timeText(Kind.CHARGING, 80.0, 125.0))
-        assertEquals("40 min to full (unconfirmed)", BatteryCharging.timeText(Kind.CHARGING, null, 40.0))
-        assertNull(BatteryCharging.timeText(Kind.CHARGING, null, null))
-        assertNull(BatteryCharging.timeText(Kind.PLUGGED_IN, 80.0, 125.0))
-    }
-
     @Test fun compact() {
         assertEquals("Not plugged in · 72% · 310 km · limit 80 %",
             BatteryCharging.compactText(Kind.NOT_PLUGGED_IN, st(0.0, 1), 72.0, 310.0, true, 80))

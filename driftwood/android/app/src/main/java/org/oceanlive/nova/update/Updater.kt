@@ -1099,13 +1099,14 @@ class Updater(private val context: Context, private val role: String = "box", pr
         /**
          * The car left Park, and nothing can hold the screen of [session] until it is back: no card, or CoastPlay brought
          * Driftwood's update ([bridgeId]) and waits for the answer (its request would block the next one for 20 minutes).
+         * [said]: the status line's words, with the app's name.
          */
-        private fun endOutOfPark(context: Context, session: Int, job: String?, bridgeId: String?) {
+        private fun endOutOfPark(context: Context, session: Int, job: String?, bridgeId: String?, said: String) {
             if (session >= 0) {
                 abandoned += session                             // its "aborted" result says nothing new
                 runCatching { context.packageManager.packageInstaller.abandonSession(session) }
             }
-            Hub.setUpdateStatus("Not installed: the car left Park. Try again in Park")
+            Hub.setUpdateStatus(said)
             if (job == installJobId(context.packageName, context.packageName)) forgetUpdating(context)
             if (job == "coastplay") CoastPlayInstall.installLost(context)
             if (bridgeId != null) org.oceanlive.nova.icc.UpdateBridge.installFailed(context, bridgeId, "the car left Park")
@@ -1168,9 +1169,8 @@ class Updater(private val context: Context, private val role: String = "box", pr
         private fun label(context: Context, pkg: String?): String? = pkg?.let {
             runCatching { context.packageManager.let { pm -> pm.getApplicationInfo(it, 0).loadLabel(pm).toString() } }.getOrNull()
         }
-        private fun text(context: Context, intent: Intent, ok: Boolean): String = pkg(intent).let { p ->
-            installResultText(p, context.packageName, label(context, p), ok, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
-        }
+        private fun text(context: Context, intent: Intent, ok: Boolean, why: String? = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)): String =
+            pkg(intent).let { p -> installResultText(p, context.packageName, label(context, p), ok, why) }
         override fun onReceive(context: Context, intent: Intent) {
             val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
             if (status != PackageInstaller.STATUS_SUCCESS && abandoned.remove(intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1))) return
@@ -1188,7 +1188,7 @@ class Updater(private val context: Context, private val role: String = "box", pr
                         // over the camera (the owner's tap on Driftwood's own update keeps its rule, see screenWaitsForPark)
                         val parkWait = waitsForPark(context, job, tapped = !auto && bridge == null)
                         if (parkWait && (bridge != null || job == null || InstallCenter.job(job) == null)) {
-                            endOutOfPark(context, session, job, bridge)
+                            endOutOfPark(context, session, job, bridge, text(context, intent, ok = false, why = "the car left Park. Try again in Park"))
                             return
                         }
                         if (parkWait || !NovaFront.mayOpenInstaller(!auto, NovaFront.now(context))) {
@@ -1204,7 +1204,7 @@ class Updater(private val context: Context, private val role: String = "box", pr
                             return
                         }
                         if (!openConfirm(context, confirm, job, null)) {
-                            Hub.setUpdateStatus("Android's install screen didn't open")
+                            Hub.setUpdateStatus(text(context, intent, ok = false, why = "Android's install screen didn't open"))
                             if (job == installJobId(context.packageName, context.packageName)) forgetUpdating(context)
                             bridge?.let { org.oceanlive.nova.icc.UpdateBridge.installFailed(context, it, "Android's install screen didn't open") }
                         }
@@ -1485,6 +1485,9 @@ fun checkingEnd(r: CheckResult): InstallPhase = when (r) {
     is CheckResult.Downloaded, is CheckResult.AlreadyWaiting -> InstallPhase.Queued
 }
 
+/** The status line's words for a Driftwood that is up to date; what CoastPlay answered may stand after them. */
+internal const val NEWEST_APP = "No update: this is the newest Driftwood app"
+
 /**
  * Pure: the Settings status line after a check, from the Nova app's result [app] and CoastPlay's [coast] (null: Nova
  * didn't look for it), [coastAsked] (the installed CoastPlay's answer when asked to check, CoastPlayUpdateAsk);
@@ -1509,7 +1512,7 @@ fun afterCheckStatus(app: CheckResult?, coast: CheckResult?, retryInMs: Long, co
         CheckResult.Cancelled -> "Driftwood app download cancelled; next try in ${waitText(retryInMs)} (Retry on the card downloads it now)"
         CheckResult.UpToDate, null -> coastWaiting
             ?: if (app == null) coastAsked ?: "Checked for updates"
-            else listOfNotNull("No update: this is the newest Driftwood app", coastAsked).joinToString(". ")
+            else listOfNotNull(NEWEST_APP, coastAsked).joinToString(". ")
     }
 }
 

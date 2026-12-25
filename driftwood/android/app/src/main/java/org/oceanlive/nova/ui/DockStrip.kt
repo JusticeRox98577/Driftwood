@@ -24,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -61,6 +60,8 @@ import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.Driving
 import org.oceanlive.nova.icc.BackButtonService
 import org.oceanlive.nova.icc.ClimateAutoOnStart
+import org.oceanlive.nova.icc.LiveCamera
+import org.oceanlive.nova.ui.kit.TextButton
 
 /*
  * The climate strip at the foot of the dock (landscape) and at the end of the bottom bar (portrait), in place of the
@@ -165,7 +166,7 @@ internal fun readStates(c: Context) = StripStates(QuickControls.dndOn(c), QuickC
 
 /** An app's name for its shortcut (the end of the package name if it can't be read). */
 @Composable
-private fun appName(pkg: String?): String {
+internal fun shortcutAppName(pkg: String?): String {
     val context = LocalContext.current
     if (pkg == null) return "App"
     if (LocalInspectionMode.current) return pkg.substringAfterLast('.')
@@ -363,7 +364,7 @@ internal fun DockStrip(c: DockColours, slots: Int, across: Boolean, modifier: Mo
                 ShortcutId.DASHCAM -> states.dashcam
                 else -> null
             }
-            val label = if (s.id == ShortcutId.APP) appName(s.pkg) else s.id.short
+            val label = if (s.id == ShortcutId.APP) shortcutAppName(s.pkg) else s.id.short
             val spoken = if (s.id == ShortcutId.APP) "Open $label" else s.id.label
             val item: @Composable (Modifier) -> Unit = { m ->
                 button(label, spoken, iconOf(s.id, look), m, lit = on == true, parkOnly = StripRules.gate(s.id, parked) == StripGate.PARK_ONLY,
@@ -415,19 +416,13 @@ internal object StripActions {
         }
     }
 
-    /** The side camera this shortcut opened is showing, so a tap on it closes it. */
-    private fun closesCamera(id: ShortcutId): Boolean = when (id) {
-        ShortcutId.LEFT_CAMERA -> org.oceanlive.nova.icc.SideCamera.showing == org.oceanlive.nova.icc.SideCamera.Side.LEFT
-        ShortcutId.RIGHT_CAMERA -> org.oceanlive.nova.icc.SideCamera.showing == org.oceanlive.nova.icc.SideCamera.Side.RIGHT
-        else -> false
-    }
-
     /** Runs shortcut [s]; [last] is what the switches showed. Returns what they show now. */
     fun run(h: StripHost, s: Shortcut, parked: Boolean, vehicle: org.oceanlive.nova.link.Vehicle?, look: QsLook, last: StripStates): StripStates {
         val context = h.context
         val toast = h.toast
-        // a side camera that is showing may be closed in any gear (icc/SideCamera.kt can only close it then)
-        if (StripRules.gate(s.id, parked) == StripGate.PARK_ONLY && !closesCamera(s.id)) { toast("${s.id.label}: Park only"); return last }
+        if (StripRules.gate(s.id, parked) == StripGate.PARK_ONLY) { toast("${s.id.label}: Park only"); return last }
+        // Fisker's screen comes to the front: a side camera is closed first, or its late close would end a view opened there
+        if (StripRules.opensFisker(s.id)) LiveCamera.leave()
         // the switches act on their state now, not on the last poll (none yet, or a tap ago)
         val now = if (s.id == ShortcutId.DND || s.id == ShortcutId.DRIVER_DISPLAY || s.id == ShortcutId.DASHCAM) readStates(context) else last
         val tile = s.id.qsTile
@@ -453,17 +448,18 @@ internal object StripActions {
                     else org.oceanlive.nova.icc.FiskerCameraTap.Target.VIEW_3D
                 toast(BackButtonService.openFiskerCamera(t) ?: "Fisker's ${t.what}")
             }
-            // Park only (the gate above, and GatedWrites again): the car's side camera view, tap again to close (any gear)
-            ShortcutId.LEFT_CAMERA -> org.oceanlive.nova.icc.SideCamera.tap(context, org.oceanlive.nova.icc.SideCamera.Side.LEFT, toast)
-            ShortcutId.RIGHT_CAMERA -> org.oceanlive.nova.icc.SideCamera.tap(context, org.oceanlive.nova.icc.SideCamera.Side.RIGHT, toast)
-            // the page has its own rule (parking speed, not in reverse) and says so itself
+            // the page has its own rule (parking speed, not in reverse) and says so itself; a camera that is open closes
             // (from the climate display's strip Driftwood comes to the front first, on the tab it was on)
-            ShortcutId.CAMERAS -> { h.go(OpenTab.flow.value ?: Tab.HOME, null); org.oceanlive.nova.icc.LiveCamera.open(context) }
+            ShortcutId.LEFT_CAMERA, ShortcutId.RIGHT_CAMERA, ShortcutId.CAMERAS -> {
+                val view = when (s.id) { ShortcutId.LEFT_CAMERA -> LiveCamera.View.LEFT; ShortcutId.RIGHT_CAMERA -> LiveCamera.View.RIGHT; else -> null }
+                if (view != null && LiveCamera.shows(view)) LiveCamera.leave()
+                else { h.go(OpenTab.flow.value ?: Tab.HOME, null); LiveCamera.open(context, view) }
+            }
             ShortcutId.DASHCAM -> return now.copy(dashcam = toggleDashcam(context, now.dashcam, toast) { h.go(Tab.SETTINGS, "Dashcam (test)") })
             ShortcutId.APP -> {
                 val pkg = s.pkg ?: return now
                 if (!Driving.mayOpen(pkg, vehicle)) toast("${appName(context, pkg)}: ${Driving.PARK_ONLY.replaceFirstChar { it.lowercase() }}")
-                else if (!openApp(context, pkg)) toast("That app isn't installed any more")
+                else { LiveCamera.leave(); if (!openApp(context, pkg)) toast("That app isn't installed any more") }
             }
             else -> {}
         }
@@ -496,7 +492,7 @@ private fun openApp(c: Context, pkg: String): Boolean {
 }
 
 /** Fisker's app without the Driftwood back button (it isn't running): just its launcher screen. */
-private fun openFiskerApp(c: Context): Boolean = openApp(c, BackButtonService.FISKER)
+internal fun openFiskerApp(c: Context): Boolean = openApp(c, BackButtonService.FISKER)
 
 /**
  * Driftwood on the main screen at [tab] (and Settings' section [focus]), from outside its window (the climate display
@@ -504,7 +500,7 @@ private fun openFiskerApp(c: Context): Boolean = openApp(c, BackButtonService.FI
  * sheet does (the app in Park, its drive overlay while driving), or its launcher activity on display 0.
  */
 internal fun openDriftwoodAt(c: Context, tab: Tab, focus: String?) {
-    org.oceanlive.nova.icc.LiveCamera.leave()                   // the Cameras page lies over every tab
+    LiveCamera.leave()                                          // the Cameras page lies over every tab
     if (focus != null) SettingsFocus.request(focus)
     OpenTab.flow.value = tab
     if (BackButtonService.showNovaAnywhere("climate display strip")) return
@@ -539,7 +535,7 @@ fun DockShortcutsPicker(slots: Int? = null) {
     val chosen = rememberShortcuts()
     var apps by remember { mutableStateOf(false) }
     fun save(l: List<Shortcut>) = DockShortcutsStore.save(context, l, place)
-    Text("Up to ${DockShortcuts.MAX}, " +
+    if (!Stock.on) Text("Up to ${DockShortcuts.MAX}, " +
         "on the dock's second page (swipe the strip or tap its dots). " +
         (if (slots != null) "This screen shows the first $slots. "
             else "The car's screen shows the first 3. ") +
@@ -551,13 +547,14 @@ fun DockShortcutsPicker(slots: Int? = null) {
             onPick = { pkg -> save(DockShortcuts.add(chosen, Shortcut(ShortcutId.APP, pkg))); apps = false }, onBack = { apps = false })
         return
     }
+    if (Stock.on) { StockShortcutRows(chosen, place, ::save) { apps = true }; return }
     if (chosen.isNotEmpty()) {
         Text("On the dock, in order", fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Label, color = NovaColors.Muted,
             modifier = Modifier.padding(top = 12.dp))
         chosen.forEachIndexed { i, s ->
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${i + 1}. " + if (s.id == ShortcutId.APP) "App: ${appName(s.pkg)}" else s.id.label, fontFamily = Body,
+                Text("${i + 1}. " + if (s.id == ShortcutId.APP) "App: ${shortcutAppName(s.pkg)}" else s.id.label, fontFamily = Body,
                     fontSize = NovaType.Body, color = NovaColors.Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 SmallSquare("↑", "Move up", enabled = i > 0) { save(DockShortcuts.move(chosen, i, up = true)) }
                 SmallSquare("↓", "Move down", enabled = i < chosen.size - 1) { save(DockShortcuts.move(chosen, i, up = false)) }
@@ -581,6 +578,33 @@ fun DockShortcutsPicker(slots: Int? = null) {
     }
     if (full) Text("The dock is full: remove one to add another.", fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted)
     ChoiceChip("Back to the usual shortcuts", on = false, Modifier.padding(top = 8.dp)) { DockShortcutsStore.reset(context) }
+}
+
+/** The picker as one of the car's own lists: the chosen ones in order, then every other one with "Add". */
+@Composable
+private fun StockShortcutRows(chosen: List<Shortcut>, place: ShortcutPlace, save: (List<Shortcut>) -> Unit, onApps: () -> Unit) {
+    val context = LocalContext.current
+    @Composable fun name(s: Shortcut) = if (s.id == ShortcutId.APP) shortcutAppName(s.pkg) else s.id.label
+    StockSetting("Yours, in order", if (chosen.isEmpty()) "None yet" else "${chosen.size} of ${DockShortcuts.MAX}", null)
+    chosen.forEachIndexed { i, s ->
+        val name = name(s)
+        StockListRow(name) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StockButton("↑", Modifier.semantics { contentDescription = "Move $name up" }, filled = false, slim = true, enabled = i > 0) { save(DockShortcuts.move(chosen, i, up = true)) }
+                StockButton("↓", Modifier.semantics { contentDescription = "Move $name down" }, filled = false, slim = true, enabled = i < chosen.size - 1) { save(DockShortcuts.move(chosen, i, up = false)) }
+                StockButton("Remove", filled = false, slim = true) { save(DockShortcuts.toggle(chosen, s)) }
+            }
+        }
+    }
+    val full = chosen.size >= DockShortcuts.MAX
+    StockSetting("Add one", if (full) "Remove one first: ${DockShortcuts.MAX} is the most" else "AUTO and FiPilot work in Park only", null)
+    for (id in DockShortcuts.available(place)) {
+        if (id != ShortcutId.APP && chosen.any { it.id == id }) continue
+        StockListRow(id.label, if (id.fisker) "In Park only" else null) {
+            StockButton(if (id == ShortcutId.APP) "Choose" else "Add", slim = true, enabled = !full) { if (id == ShortcutId.APP) onApps() else save(DockShortcuts.toggle(chosen, Shortcut(id))) }
+        }
+    }
+    StockButton("Back to the usual shortcuts", Modifier.padding(top = 28.dp), filled = false) { DockShortcutsStore.reset(context) }
 }
 
 /** A 56 dp square button with a symbol ([text]) in the picker. */
@@ -628,6 +652,12 @@ private fun AppChoice(chosen: Set<String>, onPick: (String) -> Unit, onBack: () 
  */
 @Composable
 fun DockShortcutsSettings() {
+    // the car's own menu has no strip at its foot: they are behind Home's "More" there
+    if (Stock.on) {
+        StockSetting("Dock shortcuts", "On Home, behind More", null)
+        DockShortcutsPicker()
+        return
+    }
     val context = LocalContext.current
     val icc = LocalPlatform.current == org.oceanlive.nova.Platform.ICC
     val climate by org.oceanlive.nova.icc.ClimateOverlay.shown.collectAsState()

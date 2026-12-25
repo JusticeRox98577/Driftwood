@@ -84,9 +84,9 @@ object LocalAdb {
     // link to it (CoastPlay's wheel keys) drops. So the connection is only closed when it is really broken: a command
     // that times out abandons just its own stream (StreamTimeout). Driftwood never restarts adbd or changes its port
     // (no tcpip, setprop or stop/start anywhere); when Driftwood's process ends, Android closes this connection.
-    // The one exception is the log reader's own connection ([logExec], HeadUnit), also kept open for good: the gear it
+    // The exceptions are the log reader's own connection ([logExec], HeadUnit), also kept open for good: the gear it
     // reads goes stale after 30 s, and one long command on the shared connection (a file copy, a clean-up) holds
-    // everybody else up for longer than that.
+    // everybody else up for longer than that; and the one of [follow], whose one command runs on for hours.
     private class Link {
         var sock: Socket? = null
         var inp: DataInputStream? = null
@@ -103,6 +103,7 @@ object LocalAdb {
     }
     private val shared = Link()
     private val log = Link()
+    private val live = Link()
 
     /** Connects (retrying while adbd restarts, up to [waitMs]) and says hello. */
     private fun connect(l: Link, waitMs: Long) {
@@ -199,6 +200,63 @@ object LocalAdb {
     /** [exec] over the log reader's own connection (HeadUnit). */
     fun logExec(command: String, timeoutMs: Int, waitMs: Long = 15_000): String =
         execOn(log, command, timeoutMs, 8 * 1024 * 1024, waitMs, true, timeoutMs * 2L)
+
+    /**
+     * One command that runs on (the car's key lines, icc/CarKeyLogReader.kt), over a connection of its own: nobody else
+     * ever waits for it. [onStart] runs once adbd has started it, [onText] gets what it prints as it comes. After every
+     * packet, and every [lookMs] without one, [keep] is asked whether to go on. Ends only its stream, never the connection
+     * (closing that would restart adbd), so the command must end by itself when its input does. The connection kept from the
+     * last one may have died since (adbd restarted while nobody read): then once more on a new one. Returns whether adbd had
+     * started it. Blocking.
+     */
+    fun follow(command: String, keep: () -> Boolean, onStart: () -> Unit = {}, waitMs: Long = 12_000, lookMs: Int = 1_000, onText: (String) -> Unit): Boolean {
+        var began = false
+        synchronized(live) {
+            for (attempt in 0..1) {
+                if (knownAbsent()) return began
+                val kept = live.sock?.isClosed == false
+                val from = nowMs()
+                try {
+                    connect(live, waitMs)
+                    followOn(live, command, keep, { began = true; onStart() }, lookMs, onText)
+                    return began
+                } catch (e: java.io.IOException) {
+                    live.close()
+                    if (showsAbsent(e, nowMs() - from)) absentUntil = nowMs() + ABSENT_TTL_MS
+                    if (!kept || began || !keep()) return began
+                } catch (e: Throwable) {
+                    live.close()                                    // never keep a connection stopped mid-packet
+                    throw e
+                }
+            }
+        }
+        return began
+    }
+
+    private fun followOn(l: Link, command: String, keep: () -> Boolean, onStart: () -> Unit, lookMs: Int, onText: (String) -> Unit) {
+        val s = l.sock!!; val i = l.inp!!; val o = l.out!!
+        val local = l.nextId++
+        val startBy = nowMs() + FOLLOW_ANSWER_MS
+        var remote = 0
+        send(o, OPEN, local, 0, "shell:$command\u0000".toByteArray())
+        // (not ended before adbd said which stream it is: it couldn't be told which one to close)
+        while (remote == 0 || keep()) {
+            s.soTimeout = lookMs
+            val p = try { read(l, i) { s.soTimeout = FOLLOW_ANSWER_MS.toInt() } } catch (e: java.net.SocketTimeoutException) {
+                if (remote == 0 && nowMs() > startBy) throw java.io.IOException("adbd didn't start it", e)
+                continue
+            }
+            if (p.arg1 != local) continue                           // a late packet of an earlier stream
+            when (p.cmd) {
+                OKAY -> if (remote == 0) { remote = p.arg0; onStart() }
+                WRTE -> { send(o, OKAY, local, p.arg0); onText(String(p.data, Charsets.UTF_8)) }
+                CLSE -> { runCatching { send(o, CLSE, local, remote) }; return }
+            }
+        }
+        send(o, CLSE, local, remote)
+    }
+    /** How long adbd may take to start [follow]'s command, and to finish a packet it began. */
+    private const val FOLLOW_ANSWER_MS = 10_000L
 
     private fun execOn(l: Link, command: String, timeoutMs: Int, limit: Int, waitMs: Long, retry: Boolean, totalMs: Long): String = synchronized(l) {
         for (attempt in 0..1) {
@@ -378,6 +436,7 @@ object LocalAdb {
     internal fun resetForTest() {
         synchronized(shared) { shared.close() }
         synchronized(log) { log.close() }
+        synchronized(live) { live.close() }
         absentUntil = 0L
     }
 

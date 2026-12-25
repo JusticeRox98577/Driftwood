@@ -50,8 +50,12 @@ object HelpContent {
     /** What a "do:" button may ask for; anything else (a newer asset in an older app) shows no button. */
     val DO = setOf("check_updates", "test_mic", "tour", "drive_check", "whos_driving", "try_voice")
 
-    /** Pure: the asset's JSON as a [HelpDoc]. Bad entries are skipped, not fatal; a broken file gives an empty doc. */
-    fun parse(json: String): HelpDoc {
+    /**
+     * Pure: the asset's JSON as a [HelpDoc]. Bad entries are skipped, not fatal; a broken file gives an empty doc. An entry
+     * marked "preview" is about something only the owner's and the testers' builds have: left out without [preview]; one
+     * marked "owner" is about what only the owner's own car has so far ([owners]).
+     */
+    fun parse(json: String, preview: Boolean = org.oceanlive.nova.OwnerPreview.enabled, owners: Boolean = org.oceanlive.nova.OwnerPreview.untriedCommands): HelpDoc {
         val root = runCatching { JSONObject(json) }.getOrNull() ?: return HelpDoc("Driftwood guide", emptyList())
         val sections = root.optJSONArray("sections") ?: JSONArray()
         val out = ArrayList<HelpSection>()
@@ -63,6 +67,7 @@ object HelpContent {
             val es = ArrayList<HelpEntry>()
             for (j in 0 until entries.length()) {
                 val e = entries.optJSONObject(j) ?: continue
+                if (!preview && e.optBoolean("preview") || !owners && e.optBoolean("owner")) continue
                 val et = e.optString("title").trim()
                 val lines = strings(e.optJSONArray("lines"))
                 if (et.isEmpty() || lines.isEmpty()) continue
@@ -186,10 +191,11 @@ object HelpContent {
  * Asks Settings to open one of its sections (a Help button: "Voice settings", "Charger key"): the Group with that
  * title opens and scrolls into view (ui/Components.kt Group). [then] is a step for that section to take once
  * ("test_mic": Settings, Voice starts the quick microphone test), kept apart so it outlives the scroll.
- * Settings' own search also names a row in the section, and the section this one sits in, if any (ui/SettingsSearch.kt).
+ * Settings' own search also names a row in the section, and the section this one sits in, if any (ui/SettingsSearch.kt);
+ * in OV Oops also the option of a first view that is meant, by its name in StockFirst, and not the section behind "More".
  */
 object SettingsFocus {
-    data class Request(val group: String, val id: Long, val at: Long, val outer: String? = null, val dev: Boolean = false)
+    data class Request(val group: String, val id: Long, val at: Long, val outer: String? = null, val dev: Boolean = false, val option: String? = null)
 
     /** How long a request may still be acted on (Settings has to be composed first). */
     const val FRESH_MS = 4_000L
@@ -203,8 +209,8 @@ object SettingsFocus {
     private var nextId = 1L
 
     @Synchronized
-    fun request(group: String, then: String? = null, now: Long = System.currentTimeMillis(), outer: String? = null, dev: Boolean = false): Request {
-        val r = Request(group, nextId++, now, outer, dev)
+    fun request(group: String, then: String? = null, now: Long = System.currentTimeMillis(), outer: String? = null, dev: Boolean = false, option: String? = null): Request {
+        val r = Request(group, nextId++, now, outer, dev, option)
         _flow.value = r
         _then.value = then?.let { r to it }
         return r
@@ -238,7 +244,11 @@ object SettingsSections {
     /** Only on the Ocean's own head unit. */
     val ICC_ONLY = setOf("Wi-Fi", "Dock position", "ABRP live data", "Driftwood while driving", "Start with the car",
         "Car buttons", "Fisker's launcher", "Automatic heated seats", "Charging", "Tires",
-        "Close apps in the background", "Camping mode")
+        "Close apps in the background", "Camping mode", "Sound", "Tell me what's open", "Car health")
+    /** On the Ocean's own head unit, and until it is confirmed in a car only in the owner's build (icc/ScreenSleep.kt). */
+    private const val SLEEP = "Screen sleep time"
+    /** The same (icc/TurnCamera.kt). */
+    private const val TURN = org.oceanlive.nova.icc.TurnCamera.TITLE
     const val DRIVER_DISPLAY = "Driver display"
     /** Only without Nova hardware (an AI box or the head unit). */
     val NO_HARDWARE_ONLY = setOf("Driving side", "Motion effects", "Car data")
@@ -250,6 +260,8 @@ object SettingsSections {
     /** [cluster]: a second display is there, or the demo car runs (without Nova hardware or an ICC, "Driver display" needs one). */
     fun shown(title: String, hardware: Boolean, icc: Boolean, platformTabs: Collection<Tab>, cluster: Boolean = false): Boolean = when {
         title == DRIVER_DISPLAY -> hardware || icc || cluster
+        title == SLEEP -> icc && org.oceanlive.nova.icc.ScreenSleep.offeredHere
+        title == TURN -> icc && org.oceanlive.nova.icc.TurnCamera.offeredHere
         title in ICC_ONLY -> icc
         title in NO_HARDWARE_ONLY -> !hardware
         else -> WITH_TAB[title]?.let { it in platformTabs } ?: true

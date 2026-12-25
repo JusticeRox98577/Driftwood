@@ -32,7 +32,7 @@ class CarKeyFrame(context: Context, private val where: String) : FrameLayout(con
         /** Whether Driftwood took [event] (CarButtonsRunner.onKey, failures logged and not taken). */
         fun handle(context: Context, event: KeyEvent, where: String): Boolean =
             carKeyTaken(event.action, event.keyCode, event.repeatCount) { code, down, repeat ->
-                runCatching { CarButtonsRunner.onKey(context, code, down, repeat, where) }
+                runCatching { CarButtonsRunner.onKey(context, code, down, repeat, where, event.eventTime) }
                     .onFailure { CarButtonsRunner.keyLog("$where: key $code failed: $it") }.getOrDefault(false)
             }
 

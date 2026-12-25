@@ -51,6 +51,28 @@ class RoadSnapshotTest {
         assertEquals(RoadSnapshot.EXTRAS.toSet(), seen)
     }
 
+    /** What a drive needs: the slots with something in them whole, one field of each other one, the slow round now and then. */
+    @Test fun thePlanReadsWhatIsThere() {
+        fun taken(vararg n: Int) = BooleanArray(8) { it + 1 in n }
+        for (t in 0L until 8L) for (who in listOf(taken(), taken(1), taken(2, 5, 7), taken(1, 2, 3, 4, 5, 6, 7, 8))) {
+            val plan = RoadSnapshot.plan(t, who)
+            val all = plan.flatten()
+            assertEquals("nothing twice", all.size, all.toSet().size)
+            for (b in plan) assertNotNull(VhalBridge.adasViewBatchCommands(b))
+            for (s in RoadProps.SLOTS) {
+                if (who[s.n - 1]) assertEquals("slot ${s.n} on one connection", 1, plan.count { b -> RoadSnapshot.core(s).any { it in b } })
+                else assertEquals(listOf(if (t % 2 == 0L) s.longDist else s.length), all.filter { RoadProps.slotOf[it.name] == s.n })
+            }
+            assertEquals("the lanes once a second", t % 4 == 0L, RoadProps.Scene.LEFT_LANE_TYPE in all)
+            assertEquals("the brake lights once a second", t % 4 == 2L && who.any { it }, all.any { it.name.endsWith("BRKLGHT") })
+            // up to three objects: one connection, two when a slow round is due
+            val n = who.count { it }
+            if (n <= 3) assertTrue("$n at $t: ${plan.size}", plan.size <= if (t % 2 == 0L && n == 3) 2 else 1)
+        }
+        assertEquals(listOf(RoadSnapshot.core(RoadProps.slot(3)) + RoadSnapshot.core(RoadProps.slot(8))), RoadSnapshot.whole(listOf(3, 8)))
+        assertTrue(RoadSnapshot.whole(emptyList()).isEmpty())
+    }
+
     // ---- the bridge's batched read: GET lines only, ADAS_VIEW entries only ----
 
     @Test fun theBatchRefusesAnythingElseAndSendsNothing() {

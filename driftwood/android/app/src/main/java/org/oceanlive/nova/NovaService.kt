@@ -80,7 +80,9 @@ class NovaService : Service() {
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC) {
             runCatching { org.oceanlive.nova.icc.VhalBridge.keepFlashIdle(this) }
             runCatching { org.oceanlive.nova.icc.SideCamera.atServiceStart(this) }
-            runCatching { org.oceanlive.nova.icc.CameraHold.atServiceStart(this) }      // and the camera itself given back
+            runCatching { org.oceanlive.nova.icc.CameraBridge.giveBackLeft(this) }     // and the camera an older Driftwood held
+            runCatching { org.oceanlive.nova.icc.CameraCrossRunner.start(this) }       // the X in the car's own camera picture
+            runCatching { org.oceanlive.nova.icc.TurnCamera.start(this) }              // Settings, off by default (icc/TurnCamera.kt)
         }
         // The car's hardware buttons (temperature, fan, volume, home, steering-wheel pads), now that Fisker's home app
         // that handled them is disabled (icc/CarButtonsRunner.kt): read-only polling through the VHAL bridge, nothing
@@ -95,6 +97,14 @@ class NovaService : Service() {
         // Off by default (nothing read or sent then); ICC only; only through VhalBridge.writeClimate.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.AutoSeatHeatRunner.atServiceStart(this) }
+        // "Warm me up" and "Clear the windows" (icc/ClimatePrograms.kt): one that was running goes on, or gives the climate
+        // back after a restart of the car's screen. Nothing read or sent when none was. ICC only.
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.ClimatePrograms.atServiceStart(this) }
+        // Settings, "Sound" (media/CarSound.kt): the equalizer and where it plays, once, if the driver ever chose something. The owner's
+        // own car only, and only while Fisker's launcher is hidden.
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.media.CarSound.atServiceStart(this) }
         // Settings, Car buttons, "Button lights": the floating buttons' backlight level (icc/ButtonLightsRunner.kt), on
         // by default at 255; once the bridge answers, on change, after sleep and every 5 min. ICC only; never Demo.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
@@ -103,6 +113,13 @@ class NovaService : Service() {
         // at brightness 4 (0..15); sent and read back like the button lights. ICC only; never Demo.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.AmbientLightRunner.start(this) }
+        // Settings, "Open the vents again when the car starts" (icc/VentsAtStart.kt): off by default, nothing sent then. ICC only.
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.VentsAtStartRunner.start(this) }
+        // "Automatic brightness" (icc/ScreenLight.kt): the screens by the car's light sensor, where Fisker's launcher is gone,
+        // which did it before; on by default. ICC only; never Demo.
+        if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
+            runCatching { org.oceanlive.nova.icc.ScreenLightRunner.start(this) }
         // Settings, "Camping mode" (icc/CampingMode.kt): nothing starts here; what a run cut off by a restart had changed is
         // put back, and the owner is asked about a Workshop Mode that is still on. ICC only.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
@@ -125,9 +142,15 @@ class NovaService : Service() {
                     runCatching { org.oceanlive.nova.icc.BridgeSetup.startByItself(svc) { running } }
                 }
             // Read-only recorders on background threads (they only read Hub/Obd, never send to the car); once per process.
+            runCatching { org.oceanlive.nova.ui.WhatsNew.start(svc) }         // one line on Home after an update
             runCatching { org.oceanlive.nova.car.Battery12VGuard.start(svc) } // the 12 V battery guard
             runCatching { org.oceanlive.nova.car.TripLog.start(svc) }         // trips and charging history
             runCatching { org.oceanlive.nova.car.TripRoutes.start(svc) }      // their routes, only while the owner shares them
+            // What was left open as the driver gets out, and the car's health once per start
+            if (org.oceanlive.nova.Platform.get(svc) == org.oceanlive.nova.Platform.ICC) {
+                runCatching { org.oceanlive.nova.icc.OpenWatch.start(svc) }
+                runCatching { org.oceanlive.nova.car.HealthWatch.start(svc) }
+            }
         }
     }
 
@@ -145,6 +168,9 @@ class NovaService : Service() {
         runCatching { org.oceanlive.nova.icc.CarButtonsRunner.stop() }
         runCatching { org.oceanlive.nova.icc.ButtonLightsRunner.stop() }
         runCatching { org.oceanlive.nova.icc.AmbientLightRunner.stop() }
+        runCatching { org.oceanlive.nova.icc.ScreenLightRunner.stop() }
+        runCatching { org.oceanlive.nova.icc.CameraCrossRunner.stop() }
+        runCatching { org.oceanlive.nova.icc.VentsAtStartRunner.stop() }
         runCatching { org.oceanlive.nova.icc.ScreenAtStartRunner.stop() }
         loop?.interrupt()
         Hub.sink = null
@@ -287,11 +313,11 @@ class NovaService : Service() {
         session = Session(
             send = sup::write,
             firmware = "nova-app ${BuildConfigInfo.version(this)}",
-            onState = { if (CarSource.current.value == Source.NOVA) Hub.setState(it) },
+            onState = { Hub.box = it; if (CarSource.current.value == Source.NOVA) Hub.setState(it) },
             onCan = { frames ->
                 val tap = frames.filter { it.bus == Msg.BUS_TAP_CAN || it.bus == Msg.BUS_TAP_SERIAL }
                 if (tap.isNotEmpty()) Hub.addTap(tap)
-                if (signals.feed(frames) && CarSource.current.value == Source.NOVA) Hub.setSignals(signals.snapshot())
+                if (signals.feed(frames, SystemClock.elapsedRealtime()) && CarSource.current.value == Source.NOVA) Hub.setSignals(signals.snapshot())
             },
             onShutdown = { Power.shutdown(this) { session.shutdownWanted } },
             onBootHello = { h -> dev.maybeCheckIn(session.state, h, force = true) },
@@ -343,6 +369,8 @@ class NovaService : Service() {
             session.clusterFrameAt = Hub.clusterFrameAt
             // also with the port closed (nothing goes out then): the link times out and an update gives up
             for (s in sessions) s.tick(SystemClock.elapsedRealtime())
+            // a signal that isn't heard any more is taken back: its last value would pass for the car's now
+            if (signals.expire(SystemClock.elapsedRealtime()) && CarSource.current.value == Source.NOVA) Hub.setSignals(signals.snapshot())
             if (now - lastUpdateTick > 5_000) {
                 lastUpdateTick = now
                 try { updater.tick(session.state, session.flasher != null || nrf.flasher != null, nrf.state) }

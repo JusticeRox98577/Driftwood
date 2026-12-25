@@ -7,10 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -36,6 +33,9 @@ import org.oceanlive.nova.BoxApi
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.NovaService
 import org.oceanlive.nova.PhoneKey
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.OutlinedButton
+import org.oceanlive.nova.ui.kit.TextButton
 
 /**
  * Pairing a phone for SuperNova remote commands (docs/nrf.md): a code and QR code on the car screen; the

@@ -18,6 +18,17 @@ class LiveNumbersTest {
         assertEquals(listOf("3", "912"), fixed("3.912 V"))
     }
 
+    /** OV Oops keeps its own type: the figures of equal width that font has. */
+    @Test fun inOvOopsItsOwnFigures() {
+        val was = Themes.current
+        try {
+            Themes.setForPreview(NovaLooks.Stock, night = true)
+            val t = liveNumbers("12.3 of 48 MB")
+            assertEquals("12.3 of 48 MB", t.text); assertEquals(listOf("12", "3", "48"), t.spanStyles.map { t.text.substring(it.start, it.end) })
+            for (s in t.spanStyles) { assertEquals("tnum", s.item.fontFeatureSettings); assertEquals(Body, s.item.fontFamily) }
+        } finally { Themes.setForPreview(was, night = false) }
+    }
+
     @Test fun textWithoutNumbersStaysAsItIs() {
         for (s in listOf("", "–", "Getting ready…", "…")) assertEquals(emptyList<String>(), fixed(s))
         assertEquals(emptyList<Any>(), liveNumbers("26.12.22", live = false).spanStyles)

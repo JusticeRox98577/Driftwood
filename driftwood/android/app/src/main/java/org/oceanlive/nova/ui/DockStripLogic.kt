@@ -26,10 +26,10 @@ enum class ShortcutId(val key: String, val label: String, val short: String, val
     SURROUND_VIEW("surround_view", "Surround view", "Surround", fisker = true),
     /** Fisker's own 3D car view (the circular arrows button under the camera one). */
     VIEW_3D("view_3d", "3D view", "3D", fisker = true),
-    /** The car's left / right side camera view, asked for through the VHAL bridge (icc/SideCamera.kt). Park only. */
-    LEFT_CAMERA("left_camera", "Left camera", "Left", fisker = true),
-    RIGHT_CAMERA("right_camera", "Right camera", "Right", fisker = true),
-    /** Driftwood's own Cameras page (icc/LiveCamera.kt): any gear but reverse, at parking speed. */
+    /** Driftwood's own Cameras page on that side at once (icc/LiveCamera.kt): any gear but reverse, at parking speed. */
+    LEFT_CAMERA("left_camera", "Left camera", "Left"),
+    RIGHT_CAMERA("right_camera", "Right camera", "Right"),
+    /** The same page, on the side used last. */
     CAMERAS("cameras", "Cameras", "Cameras"),
     SETTINGS("settings", "Driftwood Settings", "Settings", qsTile = QsTileId.SETTINGS),
     APP("app", "A favourite app", "App");
@@ -78,9 +78,9 @@ object DockShortcuts {
     fun available(p: ShortcutPlace): List<ShortcutId> = ShortcutId.entries.filter { id ->
         when (id) {
             ShortcutId.CLIMATE_AUTO, ShortcutId.FIPILOT, ShortcutId.DRIVER_DISPLAY, ShortcutId.FISKER,
-            ShortcutId.SURROUND_VIEW, ShortcutId.VIEW_3D, ShortcutId.LEFT_CAMERA, ShortcutId.RIGHT_CAMERA -> p.fisker
+            ShortcutId.SURROUND_VIEW, ShortcutId.VIEW_3D -> p.fisker
             ShortcutId.DASHCAM -> p.fisker && p.devMode
-            ShortcutId.CAMERAS -> p.car
+            ShortcutId.LEFT_CAMERA, ShortcutId.RIGHT_CAMERA, ShortcutId.CAMERAS -> p.car
             ShortcutId.LOOK, ShortcutId.DND, ShortcutId.SETTINGS, ShortcutId.APP -> true
         }
     }
@@ -167,6 +167,9 @@ object StripRules {
      * unknown gear is not Park. Everything else works any time (the app shortcut follows Driving.mayOpen: video, games and browsers only in Park).
      */
     fun gate(id: ShortcutId, parked: Boolean): StripGate = if (id.fisker && !parked) StripGate.PARK_ONLY else StripGate.RUN
+
+    /** Pure: a shortcut that brings Fisker's screen to the front. */
+    fun opensFisker(id: ShortcutId): Boolean = id.fisker || id == ShortcutId.FISKER
 
     /** What the Climate page's AUTO button does. */
     enum class Auto { PARK_ONLY, TEACH, RUN }

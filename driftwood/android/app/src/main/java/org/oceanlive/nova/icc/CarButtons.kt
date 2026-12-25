@@ -244,8 +244,8 @@ object CarButtons {
      * Pure: the press logic for all buttons. [tick] takes one reading per button ([raw], in [Button] order; [UNREAD]
      * where not read) and the time, and fires: once on a press (0 -> non-zero, or a rocker flipped straight from one
      * half to the other), then, for an action that repeats, every [REPEAT_EVERY_MS] after [REPEAT_DELAY_MS] while held
-     * (never past [MAX_HOLD_MS]). The first reading only primes (a button already held at start doesn't fire). A
-     * reading that failed keeps the button as it was (a flaky read is never a release and press).
+     * (never past [MAX_HOLD_MS]). A button's first reading only primes it, whichever poll that is (already held at start,
+     * it doesn't fire). A reading that failed keeps the button as it was (a flaky read is never a release and press).
      */
     class Engine {
         private val n = BUTTONS.size
@@ -256,12 +256,12 @@ object CarButtons {
         private val lastFireDir = IntArray(n)
         /** A press of a button with a hold action, not yet decided (short on release, long at LONG_PRESS_MS). */
         private val pendingHold = BooleanArray(n)
-        private var primed = false
+        private val primed = BooleanArray(n)
 
         /** The direction each button is held now (NONE, UP, DOWN), in [Button] order. */
         fun held(i: Int): Int = dirs[i]
 
-        fun reset() { dirs.fill(NONE); primed = false; lastFireAt.fill(Long.MIN_VALUE / 2); lastFireDir.fill(NONE); pendingHold.fill(false) }
+        fun reset() { dirs.fill(NONE); primed.fill(false); lastFireAt.fill(Long.MIN_VALUE / 2); lastFireDir.fill(NONE); pendingHold.fill(false) }
 
         fun tick(raw: IntArray, now: Long, config: Config, sink: Sink) {
             for (i in 0 until n) {
@@ -269,7 +269,7 @@ object CarButtons {
                 val d = decode(b.kind, if (i < raw.size) raw[i] else UNREAD, config.isFlipped(b))
                 if (d == UNREAD) continue
                 val was = dirs[i]
-                if (!primed) { dirs[i] = d; pressedAt[i] = now; nextRepeat[i] = Long.MAX_VALUE; continue }
+                if (!primed[i]) { primed[i] = true; dirs[i] = d; pressedAt[i] = now; nextRepeat[i] = Long.MAX_VALUE; continue }
                 val hold = config.long(b)
                 if (d == NONE) {
                     // released before the hold time: the short press
@@ -302,7 +302,6 @@ object CarButtons {
                     if (a.repeats) { lastFireAt[i] = now; sink.fire(b, d, a, true) }
                 }
             }
-            primed = true
         }
     }
 
@@ -313,11 +312,75 @@ object CarButtons {
      */
     fun mediaToInApp(inAppSource: Boolean, playing: Boolean): Boolean = inAppSource && playing
 
-    /** Pure: how good a media session is to send the car's track buttons to: playing first (3 = PLAYING), then paused
-     *  (2) or buffering (6); Bluetooth breaks ties. 0 or less: not worth sending to (stopped, error, nothing). */
-    fun sessionScore(state: Int?, pkg: String?): Int {
-        val base = when (state) { 3 -> 100; 2, 6 -> 20; else -> 0 }
-        return if (base > 0 && pkg?.contains("bluetooth", true) == true) base + 5 else base
+    /** Pure: whether a media session in [state] plays or is about to (PlaybackState: 3 playing, 4 to 6 and 8 to 11 winding, buffering, changing songs). */
+    fun sessionActive(state: Int?): Boolean = state != null && (state in 3..6 || state in 8..11)
+
+    /**
+     * Pure: how good a media session is to send the car's track buttons to. What plays comes first, also in the moment
+     * between two songs (a quick second "next" must not end up at the phone); then what is paused (2). One that says it plays
+     * but has no song ([titled]; AutoKit always says so) stands behind one that really does. Among those that play the app in
+     * [front], then Bluetooth, but behind CoastPlay's music where that plays too ([coastPlays]): it is the same phone, and what
+     * Bluetooth says of it is often an old song. While nothing plays: the app on screen, then the one that played [last] (media/Media.kt), also
+     * while it says it stopped, for a moment or for good; so with a map in front "play" goes back to what "pause" stopped,
+     * not to a paused phone. After that Android's own order (the caller keeps it among equals). 0: not worth sending to
+     * (another one that stopped, an error, nothing).
+     */
+    fun sessionScore(state: Int?, pkg: String?, front: Boolean = false, titled: Boolean = true, last: Boolean = false, coastPlays: Boolean = false): Int {
+        val active = sessionActive(state)
+        val base = when {
+            active && titled -> if (state == 3) 100 else 90
+            active -> 40
+            state == 2 -> if (last) LAST_PAUSED else 20
+            last && (state == null || state in 0..1) -> 41
+            else -> return 0
+        }
+        return base + (if (front) 30 else 0) + (if (active && pkg?.contains("bluetooth", true) == true) (if (coastPlays) -5 else 5) else 0)
+    }
+
+    /** [sessionScore] of the one that played last, paused and not on screen. Driftwood's own player counts as much (it has no session). */
+    const val LAST_PAUSED = 42
+
+    /**
+     * Pure: whether [pkg]'s player is the one on screen: the app in [front], or CoastPlay while its window is up ([coast]). Not
+     * CoastPlay while something else is what is heard or was paused there ([aside]: Media.besidesCoast): its map is in front then,
+     * not its music, and "play" goes back to the other one.
+     */
+    fun sessionFront(pkg: String?, front: String?, coast: Boolean, aside: Boolean): Boolean {
+        val its = pkg in CoastPlaySwap.PACKAGES
+        return if (its && aside) false else if (coast) its else pkg == front
+    }
+
+    /** One media session, as [bestSession] looks at it. [titled]: whether it has a song. */
+    class Session(val pkg: String?, val state: Int?, val front: Boolean, val last: Boolean, val titled: () -> Boolean = { true })
+
+    /**
+     * Pure: which of [list] (Android's order: the newest player first) gets a track button ([sessionScore]; among equals the
+     * first), or null when none counts more than [over]. Whether one that says it plays has a song is asked only where that
+     * decides: its cover is unpacked each time.
+     */
+    fun bestSession(list: List<Session>, over: Int = 0): Int? {
+        val active = list.filter { sessionActive(it.state) }
+        val ask = active.size > 1 || (active.isNotEmpty() && over > 0) || (active.any { !it.front } && list.any { it !in active && (it.front || it.last) })
+        val coast = active.any { it.pkg in CoastPlaySwap.PACKAGES && (!ask || it.titled()) }
+        return list.map { sessionScore(it.state, it.pkg, it.front, !ask || it !in active || it.titled(), it.last, coast) }
+            .withIndex().maxByOrNull { it.value }?.takeIf { it.value > over }?.index
+    }
+
+    /**
+     * Pure: the log's line for a track button ([code]): what was sent ([did]) to whom ([to]; null: Android's media key, no
+     * session took it), and every player there was with its state (PlaybackState: 2 paused, 3 playing; "-": it says none).
+     */
+    fun mediaLine(code: Int, did: String, to: String?, players: List<Pair<String, Int?>>): String =
+        "media $code: $did -> ${to ?: "Android"}" +
+            if (to == null) "" else " (${players.joinToString { (pkg, state) -> "$pkg ${state ?: "-"}" }})"
+
+    /**
+     * Pure: whether a media session takes the track buttons, by the [actions] it says it takes (PlaybackState.getActions):
+     * next (32), previous (16), and play / pause (512) or play (4) and pause (2).
+     */
+    fun takesTracks(actions: Long): Boolean {
+        fun all(m: Long) = actions and m == m
+        return all(32L or 16L) && (all(512L) || all(4L or 2L))
     }
 
     /**
@@ -381,7 +444,7 @@ object CarButtons {
     /**
      * Pure: whether a press is taken on ([inFlight]: presses waiting or running now). A held button's repeat only while
      * nothing is in flight (repeats never pile up behind a slow write); a first press while fewer than
-     * [MAX_IN_FLIGHT] are (so a quick second press still counts).
+     * [MAX_IN_FLIGHT] are (so a quick second press still counts; the volume's gather in AmpVolume.Roll).
      */
     fun admit(inFlight: Int, repeat: Boolean): Boolean = if (repeat) inFlight <= 0 else inFlight < MAX_IN_FLIGHT
 

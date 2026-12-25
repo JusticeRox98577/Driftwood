@@ -21,6 +21,8 @@ import org.oceanlive.nova.charge.LatLon
 import org.oceanlive.nova.charge.NearCharger
 import org.oceanlive.nova.cluster.Units
 import org.oceanlive.nova.media.Media
+import org.oceanlive.nova.nav.NavHandoff
+import org.oceanlive.nova.nav.NavPlaces
 import org.oceanlive.nova.obd.Obd
 import org.oceanlive.nova.ui.ChargerText
 import org.oceanlive.nova.ui.Tab
@@ -30,12 +32,12 @@ import kotlin.math.roundToInt
 /** The words Nova answers with. Pure (unit-tested in VoiceActionsTest), so the actions stay thin. */
 object VoiceReplies {
     const val NOT_CAUGHT = "Sorry, I didn't catch that. Say \"what can I say\" for ideas."
-    const val CAR_CONTROLS = "Car controls aren't available by voice yet."
+    const val CAR_CONTROLS = "I can't do that by voice. The climate and the volume, I can."
     const val IN_PARK = "Video, games and browsers open in Park."
     const val CANCEL = "Okay."
     const val NOTHING_PLAYING = "Nothing is playing. Open a music app first."
     const val NO_MEDIA_ACCESS = "Driftwood can't see the music apps yet. Allow it in Settings, Media."
-    const val ONLY_CHARGERS = "I can only give directions to chargers for now."
+    const val ONLY_CHARGERS = "I only know the way to your saved places and to chargers."
     const val IN_REVERSE = "That waits until you're out of Reverse."
     const val HELP = "Here are some things you can say."
 
@@ -44,6 +46,21 @@ object VoiceReplies {
     fun openApp(label: String) = "Opening $label."
     fun noApp(query: String) = if (query.isBlank()) "Which app?" else "I couldn't find an app called $query."
 
+    /** As far as a level is set by voice: past it a misheard number would be a shock. */
+    const val LOUDEST = 25
+    const val TOO_LOUD = "By voice I go up to $LOUDEST. Turn it up from there by hand."
+    fun volume(level: Int) = "Volume $level."
+    const val NO_VOLUME = "The car didn't take the volume."
+
+    /** The way to a saved place starts by itself: first its name and how far it is, so that a wrong one is stopped in time. */
+    fun goingTo(name: String, km: Double?, others: Boolean, units: Units): String =
+        listOfNotNull((if (others && km != null) "The nearer $name" else name), km?.let { dist(it, units) }).joinToString(", ") + ". Starting directions."
+
+    /** [stock]: where Home and Work are saved on that look; elsewhere it is the Navigate page. */
+    fun notSaved(name: String, stock: Boolean) =
+        "$name isn't saved yet. Stop there once, then save it " + (if (stock) "on Home, under More." else "on the Navigate page.")
+    const val SIGN_IN_FIRST = "Sign in to Ocean Live first, then I can take you there."
+
     fun media(a: MediaAction): String = when (a) {
         MediaAction.PLAY -> "Playing."
         MediaAction.PAUSE -> "Paused."
@@ -51,6 +68,9 @@ object VoiceReplies {
         MediaAction.PREVIOUS -> "Going back."
         MediaAction.VOLUME_UP -> "Louder."
         MediaAction.VOLUME_DOWN -> "Quieter."
+        MediaAction.VOLUME -> NO_VOLUME               // its answer has the level (volume)
+        MediaAction.MUTE -> "Speakers off."
+        MediaAction.UNMUTE -> "Speakers on."
     }
 
     fun findCharger(fast: Boolean) = if (fast) "Here are the fast chargers nearby." else "Here are the chargers nearby."
@@ -491,7 +511,8 @@ object SpeechQueue {
 
 /**
  * Carries out a [VoiceIntent] and returns the short reply (also spoken by [VoiceTts] unless [run]'s speak is false).
- * Nova never sends anything to the car here: car and climate controls answer [VoiceReplies.CAR_CONTROLS].
+ * To the car go only the climate (voice/ClimateByVoice.kt) and the volume, the way the climate page's own keys go; locks,
+ * windows and the rest answer [VoiceReplies.CAR_CONTROLS].
  *
  * Threads: [run] does a PackageManager query (cached a minute) and starts activities; call it from a background
  * thread or Dispatchers.Default. Tabs open through [VoiceNav] (Nova's main screen is brought to the front).
@@ -550,8 +571,11 @@ object VoiceActions {
             // again instead of "didn't catch that".
             if (cs.enabled) return VoiceIntent.AskCopilot(st.text)
         }
-        return VoiceCommands.parse(text, appLabels(context))
+        return VoiceCommands.parse(text, appLabels(context), places(context))
     }
+
+    /** The saved places' names: "take me to the gym" is only looked for among them, here on the car. */
+    fun places(context: Context): List<String> = runCatching { NavPlaces.favourites(context).map { it.name } }.getOrDefault(emptyList())
 
     /** Parse and run in one go: returns the reply. */
     fun handle(context: Context, text: String, speak: Boolean = true): String = run(context, parse(context, text), speak)
@@ -560,15 +584,20 @@ object VoiceActions {
         if (intent is VoiceIntent.AskCopilot) return askCopilot(context.applicationContext, intent.question, speak)
         val reply = runCatching { act(context.applicationContext, intent) }.getOrElse { "Sorry, that didn't work." }
         if (intent is VoiceIntent.Cancel) VoiceTts.stop()
+        // a saved place's name and how far away it is stay in the car: never through the online voice
+        else if (speak && staysInTheCar(intent)) VoiceTts.sayNav(context, reply)
         else if (speak) VoiceTts.say(context, reply)
         return reply
     }
+
+    /** Pure: the answer to [intent] names something of the driver's own: spoken by the car's own voice only, or just shown. */
+    internal fun staysInTheCar(intent: VoiceIntent): Boolean = intent is VoiceIntent.GoTo
 
     private fun units(context: Context) = Units.of(Prefs(context).units)
 
     /** Pure: [intent] would put a screen in front (it must wait while the car is in Reverse: the camera shows). */
     fun opensScreen(intent: VoiceIntent): Boolean = intent is VoiceIntent.OpenTab || intent is VoiceIntent.OpenApp ||
-        intent is VoiceIntent.FindCharger || intent is VoiceIntent.NavigateToCharger
+        intent is VoiceIntent.FindCharger || intent is VoiceIntent.NavigateToCharger || intent is VoiceIntent.GoTo
 
     private fun inReverse() = Driving.reversing(Hub.state.value.vehicle)
 
@@ -591,15 +620,18 @@ object VoiceActions {
             }
         }
         is VoiceIntent.OpenApp -> openApp(context, intent)
-        is VoiceIntent.Media -> media(context, intent.action)
+        is VoiceIntent.Media -> media(context, intent.action, intent.level)
         is VoiceIntent.FindCharger -> {
             Chargers.refresh(context)
             if (!tabShown(context, Tab.CHARGE)) VoiceReplies.tabHiddenName("Charge")
             else { openTab(context, Tab.CHARGE, dcFast = intent.fast); VoiceReplies.findCharger(intent.fast) }
         }
         is VoiceIntent.NavigateToCharger -> navigateToCharger(context, intent.fast)
+        is VoiceIntent.GoTo -> goTo(context, intent.name)
         is VoiceIntent.NavigateElsewhere -> VoiceReplies.ONLY_CHARGERS
         is VoiceIntent.Status -> status(context, intent.what)
+        is VoiceIntent.Climate -> if (!org.oceanlive.nova.ui.VoicePrefs.climate(context)) org.oceanlive.nova.ui.inThisLook(ClimatePlan.SWITCHED_OFF)
+            else ClimateByVoice.run(intent, Units.fahrenheit(units(context)), org.oceanlive.nova.icc.DriveSide.flow(context).value == true)
         is VoiceIntent.CarControl -> VoiceReplies.CAR_CONTROLS
         is VoiceIntent.Navigation -> navigation(context, intent.action)
         VoiceIntent.Help -> VoiceReplies.HELP     // the panel lists the phrases (VoiceCommands.HELP)
@@ -631,6 +663,8 @@ object VoiceActions {
 
     /** Brings Nova's main screen to the front on [tab] (its dock rules still apply: a hidden tab stays closed). */
     fun openTab(context: Context, tab: Tab, page: String? = null, dcFast: Boolean? = null) {
+        // the Cameras page lies over every tab, also over the one that is open already
+        org.oceanlive.nova.icc.LiveCamera.leave()
         VoiceNav.open(tab, page, dcFast)
         // (the tab request above still reaches a Driftwood already on its way to the front: NovaLaunch.kt)
         org.oceanlive.nova.icc.NovaLaunch.start(context, Intent(context, org.oceanlive.nova.ui.MainActivity::class.java)
@@ -659,12 +693,54 @@ object VoiceActions {
         }
     }
 
-    private fun media(context: Context, a: MediaAction): String {
+    /** "Louder" is so many of the car's 40 steps: a single one is hardly heard. */
+    private const val CAR_VOLUME_STEPS = 3
+
+    /** A level that was said: the car's own (0 to 40), without the bridge Android's. */
+    private fun volume(context: Context, level: Int): String {
+        if (level > VoiceReplies.LOUDEST) return VoiceReplies.TOO_LOUD
+        val ok = if (org.oceanlive.nova.icc.VhalBridge.available()) org.oceanlive.nova.icc.CarButtonsRunner.slideTo(context, level) else runCatching {
+            (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).let { it.setStreamVolume(AudioManager.STREAM_MUSIC, level.coerceAtMost(it.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0) }
+        }.isSuccess
+        return if (ok) VoiceReplies.volume(level) else VoiceReplies.NO_VOLUME
+    }
+
+    /** The speakers off or on; false: the car didn't take it. Without the bridge there is nothing to mute: null. */
+    private fun speakers(context: Context, off: Boolean): Boolean? {
+        if (!org.oceanlive.nova.icc.VhalBridge.available()) return null
+        val q = java.util.concurrent.ArrayBlockingQueue<Boolean>(1)
+        org.oceanlive.nova.icc.CarButtonsRunner.mute(context, off) { ok, v, m -> org.oceanlive.nova.icc.ClimateOverlay.volumeShown(v, m); q.offer(ok) }
+        return q.poll(3, java.util.concurrent.TimeUnit.SECONDS) ?: false
+    }
+
+    /** "Mute" paused the music instead: "unmute" plays it again. */
+    @Volatile private var mutePaused = false
+
+    /**
+     * Whether "mute" switches the car's own speakers off, or pauses the music: only in Park the speakers, until it was heard in a
+     * car that the indicator and the seat belt chime still sound with them off (VhalBridge.WriteRules.MUTE_CONFIRMED).
+     */
+    internal fun mutesSpeakers(v: org.oceanlive.nova.link.Vehicle?): Boolean = org.oceanlive.nova.icc.VhalBridge.WriteRules.MUTE_CONFIRMED || Driving.parked(v)
+
+    private fun media(context: Context, asked: MediaAction, level: Int? = null): String {
+        // "mute" is the car's own speakers; on the road, and where they can't be reached, it pauses, as ever
+        val road = asked == MediaAction.MUTE && !mutesSpeakers(Hub.state.value.vehicle)
+        val again = asked == MediaAction.UNMUTE && mutePaused
+        if (asked == MediaAction.MUTE || asked == MediaAction.UNMUTE) mutePaused = road
+        val a = if (asked != MediaAction.MUTE && asked != MediaAction.UNMUTE) asked else if (road) MediaAction.PAUSE else when (speakers(context, off = asked == MediaAction.MUTE)) {
+            true -> if (again) MediaAction.PLAY else return VoiceReplies.media(asked)
+            false -> return VoiceReplies.NO_VOLUME
+            null -> if (asked == MediaAction.MUTE) MediaAction.PAUSE else MediaAction.PLAY
+        }
+        if (a == MediaAction.VOLUME) return volume(context, level ?: return VoiceReplies.NOT_CAUGHT)
         when (a) {
             MediaAction.VOLUME_UP, MediaAction.VOLUME_DOWN -> {
-                val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                am.adjustStreamVolume(AudioManager.STREAM_MUSIC,
-                    if (a == MediaAction.VOLUME_UP) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0)
+                val dir = if (a == MediaAction.VOLUME_UP) +1 else -1
+                // in the car the amplifier's volume is what is heard, as with the roller; Android's isn't (icc/AmpVolume)
+                if (org.oceanlive.nova.icc.VhalBridge.availableCached() == true)
+                    repeat(CAR_VOLUME_STEPS) { org.oceanlive.nova.icc.CarButtonsRunner.volume(dir) { v, m -> org.oceanlive.nova.icc.ClimateOverlay.volumeShown(v, m) } }
+                else (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                    if (dir > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0)
                 return VoiceReplies.media(a)
             }
             else -> {}
@@ -681,6 +757,27 @@ object VoiceActions {
             else -> {}
         }
         return VoiceReplies.media(a)
+    }
+
+    /**
+     * "Take me home", "go to work", "take me to the gym": the saved place of that name, on Driftwood's own navigation, which
+     * starts by itself after a few seconds, with Cancel; where that can't work, in the maps app.
+     */
+    private fun goTo(context: Context, name: String): String {
+        val here = org.oceanlive.nova.nav.GpsStatus.freshest(org.oceanlive.nova.nav.NavLocation.last, org.oceanlive.nova.nav.LiveMap.location.value)
+            ?.let { LatLon(it.latitude, it.longitude) }
+        val f = NavPlaces.named(NavPlaces.favourites(context), name, here)
+            ?: return VoiceReplies.notSaved(name, org.oceanlive.nova.ui.Stock.on)
+        val p = f.place
+        val words = VoiceReplies.goingTo(p.name, f.km, f.others, units(context))
+        val geo = org.oceanlive.nova.ui.RouteText.geoUri(p.lat, p.lon, p.name)
+        if (NavHandoff.offer(context, p.name, p.lat, p.lon, null, geo, null)) return words
+        val ways = NavHandoff.ways(context, org.oceanlive.nova.Demo.hardwarePresent(context))
+        if (ways.maps != null) return NavHandoff.openExternal(context, geo) ?: words
+        if (!tabOffered(context, Tab.NAVIGATE)) return "No maps app is installed."
+        if (!ways.shown) return VoiceReplies.tabHiddenName("Navigate")
+        openTab(context, Tab.NAVIGATE)                       // signed out: the page has the button
+        return VoiceReplies.SIGN_IN_FIRST
     }
 
     private fun navigateToCharger(context: Context, fast: Boolean): String {
@@ -706,6 +803,9 @@ object VoiceActions {
             if (tab) openTab(context, Tab.CHARGE, dcFast = false)
             return if (fast) VoiceReplies.noFastChargers() else VoiceReplies.noChargers(onMap = tab)
         }
+        // Driftwood's own navigation where it works: it starts by itself after a few seconds, as the copilot's does
+        if (NavHandoff.offer(context, pick.charger.name.trim().ifEmpty { "Charger" }, pick.charger.lat, pick.charger.lon, null, ChargerText.geoUri(pick.charger), null))
+            return VoiceReplies.navigating(pick, fast, units(context), maps = true)
         val geo = Intent(Intent.ACTION_VIEW, Uri.parse(ChargerText.geoUri(pick.charger)))
         val maps = context.packageManager.resolveActivity(geo, 0)?.activityInfo?.packageName
             ?.takeIf { it != "android" && it != context.packageName }   // "android" = the chooser

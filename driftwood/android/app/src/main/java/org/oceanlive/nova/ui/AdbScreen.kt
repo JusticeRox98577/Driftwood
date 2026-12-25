@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +23,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.icc.CarProbe
 import org.oceanlive.nova.icc.LocalAdb
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.OutlinedButton
 
 /** Settings, "ADB on this car": shell commands through the head unit's own adbd (icc/LocalAdb.kt). */
 @Composable
@@ -87,6 +87,13 @@ fun AdbSettings() {
         }
     }
 
+    // the owner's own car only: the testers' cars and everybody else's don't have it
+    if (org.oceanlive.nova.icc.InlayTest.here(context)) Group("Driver display test", open = true) {
+        Text("Whether a picture of Driftwood's can be seen on the driver display, and where. In Park, about five minutes.",
+            color = NovaColors.Muted, fontSize = NovaType.Secondary)
+        Button(onClick = { org.oceanlive.nova.icc.InlayTest.open(context) }, modifier = Modifier.padding(top = 8.dp)) { RowTitle("Open the driver display test") }
+    }
+
     Group("Remote diagnostics") {
         var on by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.enabled(context)) }
         var st by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.status) }
@@ -102,8 +109,11 @@ fun AdbSettings() {
                 Text("Driftwood asks hardware.oceanlive.org for a command every 20 s, runs it through this car's ADB and sends back the " +
                     "output. Only this car (once approved), and only while this is on. The server takes commands only with Ocean Live's " +
                     "release key; the car trusts the server and can't check that itself. " +
-                    "Shell commands run only in Park; reading car data works while driving, too. Each command shows on the screen " +
-                    "and in the Drive log. Switches itself off after 4 hours.",
+                    (if (org.oceanlive.nova.OwnerPreview.untriedCommands) "In Park every command runs. While driving only those run that just read: logs, displays, memory and car data. " +
+                        "Whatever could change or open something is refused then. "
+                    else "Shell commands run only in Park; reading car data works while driving, too. ") +
+                    "In Park each command shows on the screen; while driving nothing shows. All of them are in the Drive log. " +
+                    "Switches itself off after 4 hours.",
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
             NovaSwitch(checked = on, onCheckedChange = { on = it; if (!it) maySet = false; org.oceanlive.nova.icc.RemoteDiag.setEnabled(context, it) })
@@ -211,10 +221,9 @@ fun AdbSettings() {
         }
         var screenMsg by remember { mutableStateOf("") }
         Row(Modifier.padding(top = 8.dp)) {
-            Button(onClick = { screenMsg = org.oceanlive.nova.icc.ScreenTest.run(context) +
-                "\nLabels close by themselves in ${org.oceanlive.nova.icc.ScreenTest.SECONDS} s." }) { RowTitle("Screen test") }
+            Button(onClick = { screenMsg = org.oceanlive.nova.icc.ScreenTest.run(context) }) { RowTitle("Screen test") }
         }
-        Text("Puts a big \"DISPLAY 1\" (blue) and \"DISPLAY 2\" (green) on the extra screens for 20 s. Tell me where each one appears.",
+        Text("Puts a big \"DISPLAY 1\" (blue) and \"DISPLAY 2\" (green) on the extra screens for 20 s. In Park only. Tell me where each one appears.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         if (screenMsg.isNotEmpty()) Text(screenMsg, fontSize = NovaType.Body)
     }
@@ -335,7 +344,8 @@ fun AdbSettings() {
     }
 
     Group("Media sources check") {
-        Text("Uploads what the car's media service offers (Bluetooth, USB) and the media sessions, to set up Bluetooth audio.",
+        Text("Uploads what the car's media service offers (Bluetooth, USB), the media sessions, which apps make sound now, and " +
+            "what the last presses of the track buttons and the volume did.",
             color = NovaColors.Muted, fontSize = NovaType.Secondary)
         Row(Modifier.padding(top = 6.dp)) {
             Button(enabled = !busy, onClick = {
@@ -343,9 +353,10 @@ fun AdbSettings() {
                 scope.launch {
                     output = withContext(Dispatchers.IO) {
                         val sessions = runCatching { LocalAdb.exec("dumpsys media_session | head -120", 20_000) }.getOrElse { "dumpsys: ${it.message}" }
-                        val audio = runCatching { LocalAdb.exec("dumpsys audio | grep -iE 'bluetooth|a2dp|focus' | head -40", 20_000) }.getOrElse { "" }
+                        val audio = runCatching { LocalAdb.exec("dumpsys audio | grep -iE 'bluetooth|a2dp|focus|state:started' | head -60", 20_000) }.getOrElse { "" }
                         CarProbe.upload("Nova Car Probe report (media sources)\n" + org.oceanlive.nova.media.BluetoothAudio.describe() +
-                            "\n$ dumpsys media_session\n" + sessions + "\n$ dumpsys audio (bluetooth)\n" + audio)
+                            "\n$ dumpsys media_session\n" + sessions + "\n$ dumpsys audio (bluetooth, focus, players)\n" + audio +
+                            "\nLast presses\n" + org.oceanlive.nova.icc.CarButtonsRunner.lastNotes().joinToString("\n"))
                     }
                     busy = false
                 }
@@ -566,7 +577,7 @@ fun AdbSettings() {
                 reverseSaved.forEach { (ssid, addr) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("$ssid → $addr", color = NovaColors.Ink, fontSize = NovaType.Body, modifier = Modifier.weight(1f))
-                        androidx.compose.material3.TextButton(onClick = {
+                        org.oceanlive.nova.ui.kit.TextButton(onClick = {
                             org.oceanlive.nova.icc.ReverseAuto.forget(revCtx, ssid); reverseSaved = org.oceanlive.nova.icc.ReverseAuto.savedAll(revCtx)
                         }) { Text("Forget") }
                     }
@@ -589,77 +600,41 @@ fun DriveSettings() {
     val context = LocalContext.current
     var on by remember { mutableStateOf(org.oceanlive.nova.icc.DriveOverlay.enabled(context)) }
     Group("Driftwood while driving") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                RowTitle("Keep Driftwood on screen in Drive", fontSize = NovaType.Body)
-                Text("The car blocks apps that aren't Fisker's once it leaves Park. With this on, Driftwood comes back over that lock " +
-                    "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.",
-                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            }
-            NovaSwitch(checked = on, onCheckedChange = { on = it; org.oceanlive.nova.icc.DriveOverlay.setEnabled(context, it) })
-        }
+        OnFirst(StockFirst.STAY) { SettingSwitch("Keep Driftwood on screen in Drive", "The car blocks apps that aren't Fisker's once it leaves Park. With this on, Driftwood comes back over that lock " +
+            "(needs the Driftwood back button turned on in Android's Accessibility settings). Other apps can be opened too, but the car may cover them once you leave Park.",
+            on, { on = it; org.oceanlive.nova.icc.DriveOverlay.setEnabled(context, it) }, line = "Driftwood stays when you drive off", size = NovaType.Body) }
         var updater by remember { org.oceanlive.nova.car.Driving.load(context); mutableStateOf(org.oceanlive.nova.car.Driving.updaterWhileDriving) }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-            Column(Modifier.weight(1f)) {
-                RowTitle("Allow Fisker's updater while driving", fontSize = NovaType.Body)
-                Text("For the vehicle-data bridge, which runs inside Fisker's updater app: lets you open it from the app menu " +
-                    "outside Park. It has no video and goes to the background by itself. Don't install updates while driving.",
-                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            }
-            NovaSwitch(checked = updater, onCheckedChange = { updater = it; org.oceanlive.nova.car.Driving.setUpdaterWhileDriving(context, it) })
-        }
+        SettingSwitch("Allow Fisker's updater while driving", "For the vehicle-data bridge, which runs inside Fisker's updater app: lets you open it from the app menu " +
+            "outside Park. It has no video and goes to the background by itself. Don't install updates while driving.",
+            updater, { updater = it; org.oceanlive.nova.car.Driving.setUpdaterWhileDriving(context, it) }, Modifier.padding(top = 10.dp), line = "For the vehicle-data bridge. Don't install updates while driving.", size = NovaType.Body)
         var always by remember { mutableStateOf(org.oceanlive.nova.icc.DriveOverlay.alwaysOnTop(context)) }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-            Column(Modifier.weight(1f)) {
-                RowTitle("Keep Driftwood on top in every gear", fontSize = NovaType.Body)
-                Text("Driftwood floats over the car's screen in Park too, so changing gear never flashes Fisker's screen. It still " +
-                    "makes way for other apps you open, for Fisker's screen (long press), and for the camera in Reverse.",
-                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            }
-            NovaSwitch(checked = always, onCheckedChange = { always = it; org.oceanlive.nova.icc.DriveOverlay.setAlwaysOnTop(context, it) })
-        }
+        SettingSwitch("Keep Driftwood on top in every gear", "Driftwood floats over the car's screen in Park too, so changing gear never flashes Fisker's screen. It still " +
+            "makes way for other apps you open, for Fisker's screen (long press), and for the camera in Reverse.",
+            always, { always = it; org.oceanlive.nova.icc.DriveOverlay.setAlwaysOnTop(context, it) }, Modifier.padding(top = 10.dp), line = "Changing gear never flashes Fisker's screen", size = NovaType.Body)
         var home by remember { mutableStateOf(org.oceanlive.nova.icc.DriveOverlay.replacesHome(context)) }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-            Column(Modifier.weight(1f)) {
-                RowTitle("Open Driftwood instead of Fisker's home", fontSize = NovaType.Body)
-                Text("When the car starts or Fisker's home comes up by itself, Driftwood opens. Long press a floating button " +
-                    "for Fisker's screen; it stays until you open Driftwood again.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            }
-            NovaSwitch(checked = home, onCheckedChange = { home = it; org.oceanlive.nova.icc.DriveOverlay.setReplacesHome(context, it) })
-        }
+        SettingSwitch("Open Driftwood instead of Fisker's home", "When the car starts or Fisker's home comes up by itself, Driftwood opens. Long press a floating button " +
+            "for Fisker's screen; it stays until you open Driftwood again.",
+            home, { home = it; org.oceanlive.nova.icc.DriveOverlay.setReplacesHome(context, it) }, Modifier.padding(top = 10.dp), line = "When the car starts, Driftwood opens", size = NovaType.Body)
         val np = remember { context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE) }
         var free by remember { mutableStateOf(np.getBoolean("freeMemoryOnStart", true)) }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-            Column(Modifier.weight(1f)) {
-                RowTitle("Free memory when Driftwood starts", fontSize = NovaType.Body)
-                Text("Once per car start, in Park: closes the background processes of apps you installed (never Fisker's or the " +
-                    "car's own), so Driftwood and your apps run smoother.",
-                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            }
-            NovaSwitch(checked = free, onCheckedChange = { free = it; np.edit().putBoolean("freeMemoryOnStart", it).apply() })
-        }
+        SettingSwitch("Free memory when Driftwood starts", "Once per car start, in Park: closes the background processes of apps you installed (never Fisker's or the " +
+            "car's own), so Driftwood and your apps run smoother.",
+            free, { free = it; np.edit().putBoolean("freeMemoryOnStart", it).apply() }, Modifier.padding(top = 10.dp), line = "Closes apps you left open, once per start", size = NovaType.Body)
         var fip by remember { mutableStateOf(org.oceanlive.nova.icc.FiPilotShortcut.enabled(context)) }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-            Column(Modifier.weight(1f)) {
-                RowTitle("Open FiPilot's speed warning on start", fontSize = NovaType.Body)
-                Text("When the car starts, Driftwood opens Fisker's Settings, Driving Assistance, FiPilot at Speed Limit Assistance, " +
-                    "so you can switch the speed warning off for this drive with one tap. You tap the switch; Driftwood never does. " +
-                    "Needs the Driftwood back button turned on.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            }
-            NovaSwitch(checked = fip, onCheckedChange = { fip = it; org.oceanlive.nova.icc.FiPilotShortcut.setEnabled(context, it) })
-        }
+        SettingSwitch("Open FiPilot's speed warning on start", "When the car starts, Driftwood opens Fisker's Settings, Driving Assistance, FiPilot at Speed Limit Assistance, " +
+            "so you can switch the speed warning off for this drive with one tap. You tap the switch; Driftwood never does. " +
+            "Needs the Driftwood back button turned on.",
+            fip, { fip = it; org.oceanlive.nova.icc.FiPilotShortcut.setEnabled(context, it) }, Modifier.padding(top = 10.dp), line = "Opens its page, so you can switch it off with one tap", size = NovaType.Body)
         // runs before the FiPilot shortcut at car start and hands over to it (ClimateAutoOnStart.kt)
         org.oceanlive.nova.icc.ClimateAutoSetting()
+        // each vent closed and opened again once per car start (icc/VentsAtStart.kt); off by default
+        VentsAtStartSetting(Modifier.padding(top = 10.dp))
         var strip by remember { mutableStateOf(org.oceanlive.nova.icc.ClimateOverlay.enabled(context)) }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-            Column(Modifier.weight(1f)) {
-                RowTitle("Driftwood climate strip", fontSize = NovaType.Body)
-                Text("Driftwood's own climate strip on the climate display: swipe it for its pages (Climate, Heat, Air). " +
-                    "Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.",
-                    color = NovaColors.Muted, fontSize = NovaType.Secondary)
-            }
-            NovaSwitch(checked = strip, onCheckedChange = { strip = it; org.oceanlive.nova.icc.ClimateOverlay.setEnabled(context, it) })
-        }
+        SettingSwitch("Driftwood climate strip", "Driftwood's own climate strip on the climate display: " +
+            (if (Stock.on) "with OV Oops it looks like the car's own, and sliding it sideways brings two more views (seats, A/C and air; plus and minus). "
+            else "swipe it for its pages (Climate, Heat, Air). ") +
+            "Quick settings' Climate bar tile swaps it for Fisker's own strip while Fisker's launcher is there.",
+            strip, { strip = it; org.oceanlive.nova.icc.ClimateOverlay.setEnabled(context, it) }, Modifier.padding(top = 10.dp), line = "Driftwood's own strip on the climate display", size = NovaType.Body)
     }
 }
 

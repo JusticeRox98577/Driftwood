@@ -13,13 +13,18 @@ import kotlin.concurrent.thread
  * commands only with the release key; the car itself trusts the server (it has no signature to check). Uses the car's
  * library ID. Only while Developer options is on.
  *
- * Commands for the car's shell run only while the gear is read as P, and a command queued more than [MAX_AGE_MS] ago
- * is refused. It switches itself off [MAX_ON_MS] after it was switched on. Changing car settings ("nova-vhal set") needs
- * a second switch, off by default. Every command is noted in the Drive log, and a short message shows it on the screen.
+ * Commands for the car's shell run while the gear is read as P. In any other gear, and without one, only those run that
+ * surely just read, and only on the owner's own car ([RemoteRead]); they get half a minute, so that they don't hold up what
+ * else asks the car on the road. A command queued more than [MAX_AGE_MS] ago is refused. It switches itself off
+ * [MAX_ON_MS] after it was switched on. Changing car settings ("nova-vhal set") needs a second switch, off by default.
+ * Every command is noted in the Drive log, and in Park a short message shows it on the screen: outside Park nothing should
+ * draw the driver's eye.
  */
 object RemoteDiag {
     /** After a command, poll fast for this long. */
     private const val BURST_MS = 180_000L
+    /** The longest a command may take outside Park. */
+    private const val ROAD_MS = 30_000L
     @Volatile private var lastJobAt = Long.MIN_VALUE / 2
 
     @Volatile private var running = false
@@ -120,7 +125,10 @@ object RemoteDiag {
                             lastJobAt = android.os.SystemClock.elapsedRealtime()
                             val fresh = fresh(n, c.date.takeIf { it > 0 } ?: System.currentTimeMillis())
                             DriveLog.add("remote diagnostics${if (fresh) "" else " (too old, refused)"}: ${cmd.replace('\n', ' ').take(80)}")
-                            if (fresh) say(app, "Remote diagnostics: ${cmd.replace('\n', ' ').take(60)}")
+                            // looked at once: whether it is shown and whether it runs go by the same answer
+                            val vehicle = org.oceanlive.nova.Hub.state.value.vehicle
+                            val parked = org.oceanlive.nova.car.Driving.parked(vehicle)
+                            if (fresh && parked) say(app, "Remote diagnostics: ${cmd.replace('\n', ' ').take(60)}")
                             // The camera probe and VHAL commands are handled here; anything else runs in the car's shell.
                             val out = if (!fresh) "(refused: this command was queued more than ${MAX_AGE_MS / 60_000} minutes ago)"
                             else if (cmd.trim() == org.oceanlive.nova.dashcam.CamProbe.COMMAND) {
@@ -129,9 +137,8 @@ object RemoteDiag {
                             } else if (cmd.trim().startsWith(VhalRemote.COMMAND + " ")) {
                                 status = "Car data (VHAL) command"
                                 runCatching { VhalRemote.run(cmd, log = { LocalAdb.exec(it, 30_000) }, maySet = maySet(app)) }.getOrElse { "(failed: ${it.message})" }
-                            } else if (!org.oceanlive.nova.car.Driving.parked(org.oceanlive.nova.Hub.state.value.vehicle))
-                                "(refused: shell commands run only in Park, gear ${org.oceanlive.nova.Hub.state.value.vehicle?.gear ?: "not read"})"
-                            else runCatching { LocalAdb.exec(cmd, 120_000) }.getOrElse { LocalAdb.failedText(it) }
+                            } else RemoteRead.refusal(cmd, parked, org.oceanlive.nova.OwnerPreview.untriedCommands, "${vehicle?.gear ?: "not read"}")
+                                ?: runCatching { if (parked) LocalAdb.exec(cmd, 120_000) else LocalAdb.exec(cmd.trim(), 20_000, totalMs = ROAD_MS) }.getOrElse { LocalAdb.failedText(it) }
                             val p = URL("$base/api/remote/result?id=$id&n=$n").openConnection() as HttpURLConnection
                             try {
                                 p.requestMethod = "POST"; p.doOutput = true; p.connectTimeout = 15_000; p.readTimeout = 30_000

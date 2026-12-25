@@ -1,73 +1,132 @@
 package org.oceanlive.nova.icc
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
+import org.oceanlive.nova.link.Gear
 
 /**
- * The Left camera and Right camera shortcuts (ui/DockStrip.kt, icc/ClimateOverlay.kt): ask the car for its own side
- * camera view through the VHAL bridge, the owner-approved camera view request.
- * Open: ICC_VIEWREQ 2 (left) or 3 (right), nothing else. A second tap on the side that's showing closes it the stock
- * way: the cancel pulse 1, 300 ms, 0, then ICC_VIEWREQ 0, which always goes out, also when the pulse is refused (out of
- * Park). The picture shows in Fisker's camera screen (the video never reaches apps). Park only: every write goes through
- * [GatedWrites.camera] (the gated writer), with the tap's token; it refuses opening outside P, while moving or while the
- * car installs an update.
+ * The car's own side camera view, asked for through the VHAL bridge: ICC_VIEWREQ 2 (left) or 3 (right) opens it, 0
+ * closes it, nothing else is sent. The car draws the picture itself (icc/CameraPlace.kt). Two ask for it: the Cameras
+ * page with a tap (icc/LiveCamera.kt, [openLive]) and the turn signal (icc/TurnCamera.kt, [openTurn]). Every write goes
+ * through the gated writer, which has the rule of each: any gear but reverse, at parking speed, and for the turn signal
+ * only a forward gear. On the owner's car also at speed, with "Side cameras while driving" (icc/DrivingCameras.kt): it is asked
+ * before every request, and its readings are looked at with every [look].
  *
- * No picture while driving: while a view Driftwood opened may be showing, [look] checks the gear and the speed every
- * [WATCH_MS] and sends ICC_VIEWREQ 0 (Fisker's own reset above 16 km/h) as soon as the car isn't known to be in Park.
- * What still has to be closed is saved on the car before it goes out ([save]), so a restart of Driftwood closes it, in
- * any gear ([atServiceStart]). It stays until the car has taken every release that is owed: the view request 0, and the
- * cancel's 0 after a 1.
+ * Whoever opened it: while a view may be open, [look] checks the gear and the speed every [WATCH_MS] and closes it when its
+ * rule no longer holds. What still has to be closed is saved on the car before it goes out ([save]), so a restart of
+ * Driftwood closes it ([atServiceStart]). It stays until the car has taken the 0; then the car is asked whether its picture
+ * went away too ([Gone]), and a tap sends one more 0 as long as it didn't ([again]).
  *
- * Driftwood's own Cameras page (icc/LiveCamera.kt) asks for its views here too ([openLive], [closeLive]), so they are
- * watched, saved and closed the same way. Its rule is [GatedWrites.liveReason] instead of Park: any gear but reverse,
- * at parking speed ([live]).
+ * In reverse the car's own rear camera is up. The page's view is closed then, as Fisker's own launcher does. For the turn
+ * signal's view nothing is sent in reverse, nor while the car shows a view of its own: its 0 follows once that is over
+ * ([held]). One exception: a request that went out just as reverse was selected is taken back at once ([unseen]).
  */
 object SideCamera {
     enum class Side(val value: Int, val what: String) { LEFT(2, "Left camera"), RIGHT(3, "Right camera") }
 
-    /** One step: a write, or a pause (name null) of [value] ms. */
-    data class Step(val name: String?, val value: Int)
+    /** Who asked for the open view. */
+    enum class By { PAGE, SIGNAL }
 
-    const val CANCEL_GAP_MS = 300
+    /** What the car may still show of a view that is over. [words] for the page, [line] for Settings; null: it is only a moment. */
+    enum class Left(val words: String?, val line: String?) {
+        /** The 0 hasn't been taken yet. */
+        OWED("Driftwood can't reach the car, so its picture is still up. It closes as soon as the car data bridge answers. Tap Left or Right to start the bridge.",
+            "not closed yet, Driftwood can't reach the car"),
+        /** The 0 was taken; the car hasn't said yet that its picture is gone. */
+        GOING(null, null),
+        /** The 0 was taken, and the car sends the view all the same. */
+        STILL("The car still shows its camera. Tap Close to try once more.", "closed, but the car still shows it"),
+    }
+
     /** Above this Fisker closes its camera view. */
     const val CLOSE_KMH = 16.0
     const val WATCH_MS = 500L
-    /** Looks in a row that must want it closed: one missed reading in Park doesn't close it. */
+    /** Looks in a row that must want it closed: one missed reading doesn't close it. */
     const val CLOSE_LOOKS = 2
     /** Closing didn't work (an update being flashed, no answer): tried again this often, after [SLOW_AFTER] tries every [SLOW_MS]. */
     const val RETRY_MS = 2_000L
     const val SLOW_AFTER = 60
     const val SLOW_MS = 30_000L
-    private const val NOT_SAVED = "Driftwood couldn't save that it has to be closed again"
+    /** After a close: when the 0 is sent once more if the car still sends the view, and when [Left.STILL] is said. */
+    const val AGAIN_MS = 1_000L
+    const val STILL_MS = 2_500L
+    /** The same for a view that was open with "Side cameras while driving": it may cover the screen on the road, so its 0 goes out this often, after a minute every [SLOW_MS]. */
+    const val OFTEN_MS = 4_000L
+    /** Between the last 0 and the turn signal's next request: the car needs to see the change. */
+    const val PAUSE_MS = 2_000L
+    /** So long a close of the turn signal's view waits for a gear that can't be read: it might be reverse. */
+    const val BLIND_MS = 2_000L
+    const val NOT_SAVED = "Driftwood couldn't save that it has to be closed again"
+    /** Another view is open, or the last one isn't closed yet. */
+    const val BUSY = "a camera is open already"
     private const val KEY_OPEN = "side_camera"
 
     private val lock = Any()
     private var closeLooks = 0
     private var watcher: Thread? = null
+    /** false in tests: they do the looking. */
+    private var watches = true
     /** The side Driftwood last opened and hasn't closed (null: none). */
     @Volatile var showing: Side? = null
         private set
-    /** [showing] was opened by the Cameras page: closed by [GatedWrites.liveReason], not by leaving Park. */
-    @Volatile var live = false
+    /** Who opened [showing]. */
+    @Volatile var by: By? = null
         private set
-    /** Why the view has to be closed whatever the gear: a restart, or a close that didn't go through (null: it may stay in Park). */
+    /** Why the view has to be closed whatever its rule says: it is no longer wanted, a restart, or a close that didn't go through. */
     @Volatile private var mustClose: String? = null
+
+    /** The view that was closed last, until the car no longer sends it. [often]: its 0 goes out until then, not only once more; [lastAt]: the last of those. */
+    private class Gone(val side: Side, val by: By?, val at: Long, val often: Boolean) { var lastAt: Long? = null; var still = false }
+    @Volatile private var gone: Gone? = null
+    /** When the car took the last 0, and when the last view was asked for. */
+    private var closedAt: Long? = null
+    private var askedAt: Long? = null
+
+    /** The car was in reverse when it last said its gear ([backward]), and since when there has been no gear at all. */
+    private var reverse = false
+    private var blindAt: Long? = null
+    /** No look since the turn signal's request has seen another gear than reverse: it may have crossed with it. */
+    private var unseen = false
+    /** Looks in a row that did nothing because the car showed a camera of its own, and which one it last was (-1: none yet). */
+    private var holds = 0
+    private var heldView: Int? = -1
+    /** From before a restart: whether anything is on the screen isn't known, so nothing is said about it. */
+    private var restored = false
+
+    /** Told whenever what is left of a view that is over changes ([OWED], [STILL]; null: nothing). */
+    @Volatile internal var onLeft: ((Left?) -> Unit)? = null
+    /** Told when the car no longer sends a view that was closed, however quickly that went. */
+    @Volatile internal var onGone: (() -> Unit)? = null
+    @Volatile private var toldLeft: Left? = null
+    /** Starts the bridge, for a view that waits to be closed; false: not now. Once for each view. */
+    @Volatile internal var startBridge: (() -> Boolean)? = null
+    @Volatile private var asked = false
 
     /** Keeps the record of an open view on the car ([encode]; null: nothing open); false: it couldn't be saved. */
     @Volatile internal var save: ((String?) -> Boolean)? = null
     private var saved: String? = null
 
-    /** A view may be open, or the cancel's 0 is still owed. */
+    /** A view may be open, or an older Driftwood's cancel still owes its 0. */
     internal val open: Boolean get() = showing != null || GatedWrites.cameraCancelPending
 
-    /** Pure: the record of [side] being open and of a cancel that may stand at 1 ("2", "3c", "0c"); null: nothing to close. */
-    fun encode(side: Side?, cancel: Boolean): String? =
-        if (side == null && !cancel) null else "${side?.value ?: 0}${if (cancel) "c" else ""}"
+    /** What the car may still show of [who]'s view, once that is over ([Left.OWED] as long as Driftwood has it open); null: nothing. */
+    internal fun left(who: By): Left? = if (by == who && showing != null) Left.OWED else gone?.takeIf { it.by == who }?.let { if (it.still) Left.STILL else Left.GOING }
 
-    /** Pure: [encode]'s way back: the side (null: only the cancel), and whether the cancel's 0 is owed. */
-    fun decode(s: String?): Pair<Side?, Boolean> =
-        Side.entries.firstOrNull { it.value.toString() == s?.removeSuffix("c") } to (s?.endsWith("c") == true)
+    /** Why [who]'s view is still up although it is over ([Left.OWED], [Left.STILL]), or null. */
+    internal fun stuck(who: By): Left? = toldLeft?.takeIf { (by ?: gone?.by) == who }
+
+    /** Whether the car may still be sending a view that was closed. */
+    internal val going: Boolean get() = gone != null
+
+    /** Pure: the record of [side] being open, by the turn [signal], at speed ([fast]), and of a cancel that may stand at 1 ("2", "3s", "3sf", "3c", "0c"); null: nothing to close. */
+    fun encode(side: Side?, cancel: Boolean, signal: Boolean = false, fast: Boolean = false): String? =
+        if (side == null && !cancel) null else "${side?.value ?: 0}${if (signal && side != null) "s" else ""}${if (fast && side != null) "f" else ""}${if (cancel) "c" else ""}"
+
+    /** Pure: [encode]'s way back: the side (null: only the cancel), whether the cancel's 0 is owed, and whether the signal opened it. */
+    fun decode(s: String?): Triple<Side?, Boolean, Boolean> = s.orEmpty().let { r ->
+        Triple(Side.entries.firstOrNull { it.value.toString() == r.trimEnd('s', 'f', 'c') }, r.endsWith("c"), "s" in r)
+    }
+    /** Pure: the view of this record was open at speed. */
+    fun atSpeed(s: String?): Boolean = "f" in s.orEmpty()
 
     private fun keep(record: String?): Boolean {
         if (record == saved) return true
@@ -75,8 +134,9 @@ object SideCamera {
         if (ok) saved = record
         return ok
     }
+    private fun keepNow() = keep(encode(showing, GatedWrites.cameraCancelPending, by == By.SIGNAL, DrivingCameras.fast || (restored && atSpeed(saved))))
 
-    /** NovaService started (ICC): closes, in any gear, what Driftwood had open when it was last stopped. */
+    /** NovaService started (ICC): closes what Driftwood had open when it was last stopped. */
     fun atServiceStart(context: Context) {
         val c = context.applicationContext ?: context
         Thread({ runCatching { load(c); watch() } }, "SideCameraStart").apply { isDaemon = true; start() }
@@ -86,84 +146,23 @@ object SideCamera {
     private fun load(c: Context): Unit = synchronized(lock) {
         if (save != null) return
         val p = c.getSharedPreferences(VhalBridge.CAR_STATE_PREFS, Context.MODE_PRIVATE)
+        DrivingCameras.load(c)
         save = { r -> p.edit().apply { if (r == null) remove(KEY_OPEN) else putString(KEY_OPEN, r) }.commit() }
+        startBridge = { BridgeSetup.mayStartNow().also { if (it) BridgeSetup.ensureStarted(c) } }
+        onLeft = LiveCamera::left; onGone = LiveCamera::gone
         restore(p.getString(KEY_OPEN, null))
     }
 
     /** What the last run of Driftwood left open: closed at the next [look]. */
     internal fun restore(record: String?): Unit = synchronized(lock) {
-        val (side, cancel) = decode(record)
+        val (side, cancel, signal) = decode(record)
         saved = record
+        if (atSpeed(record)) DrivingCameras.stopped()
         if (cancel) GatedWrites.cameraCancelOwed()
         if (side == null) return
-        showing = side; live = false
+        showing = side; by = if (signal) By.SIGNAL else By.PAGE
         mustClose = "open since before Driftwood restarted"
-    }
-
-    /** Pure: the steps for a tap on [side] while [showing] is open. */
-    fun plan(side: Side, showing: Side?): List<Step> =
-        if (showing == side) listOf(Step("ICC_SVS_CAMVWCNCLREQ", 1), Step(null, CANCEL_GAP_MS),
-            Step("ICC_SVS_CAMVWCNCLREQ", 0), Step("ICC_VIEWREQ", 0))
-        else listOf(Step("ICC_VIEWREQ", side.value))
-
-    /**
-     * Pure: runs [steps] with [write] and [sleep]. After a refused or failed write only the releases (0) still go out.
-     * Returns null when the last write (the view request itself) went through, otherwise its answer.
-     */
-    fun runSteps(steps: List<Step>, write: (String, Int) -> VhalBridge.Result, sleep: (Long) -> Unit): String? {
-        var failed = false
-        var last: String? = null
-        for (s in steps) {
-            if (failed && (s.name == null || s.value != 0)) continue
-            if (s.name == null) { sleep(s.value.toLong()); continue }
-            last = (write(s.name, s.value) as? VhalBridge.Result.Err)?.message
-            if (last != null) failed = true
-        }
-        return last
-    }
-
-    /** Pure: why an open view has to be closed now; null while the car is known to be in Park. */
-    fun closeReason(r: GatedWrites.Readings): String? =
-        if (r.speedValid == GatedWrites.VALID && r.speedKmh != null && kotlin.math.abs(r.speedKmh) > CLOSE_KMH) "above 16 km/h"
-        else GatedWrites.parkReason(r)
-
-    /** Pure: what the owner sees after a tap. */
-    fun message(side: Side, closing: Boolean, error: String?): String = when {
-        error == VhalBridge.NOT_AVAILABLE -> "${side.what} needs the VHAL bridge"
-        error != null && error.startsWith("refused: only in Park") -> "${side.what}: Park only"
-        error != null -> "${side.what} didn't ${if (closing) "close" else "open"} ($error)"
-        closing -> "${side.what} closed"
-        else -> "${side.what}: it shows on Fisker's camera screen. Tap again to close"
-    }
-
-    /** A tap on [side]: the writes run off the main thread; [toast] is called on the main thread with the outcome. */
-    fun tap(context: Context, side: Side, toast: (String) -> Unit) {
-        val token = GatedWrites.tap("${side.what} button")      // the tap itself, before the background thread
-        val c = context.applicationContext ?: context
-        Thread({
-            load(c)
-            val msg = press(side, token) { Thread.sleep(it) }
-            watch()
-            Handler(Looper.getMainLooper()).post { toast(msg) }
-        }, "SideCamera").start()
-    }
-
-    /** One tap's writes (one tap at a time, off the main thread); what the owner is told. */
-    internal fun press(side: Side, token: GatedWrites.Token, sleep: (Long) -> Unit): String = synchronized(lock) {
-        val closing = showing == side
-        if (!closing && !VhalBridge.available()) return message(side, false, VhalBridge.NOT_AVAILABLE)
-        // on the car first: whatever happens to Driftwood from here, the view (or the cancel's 1) isn't left behind
-        if (!keep(encode(side, closing || GatedWrites.cameraCancelPending)) && !closing) return message(side, false, NOT_SAVED)
-        val err = runSteps(plan(side, showing), { n, v -> GatedWrites.camera(n, v, token, "${side.what} tap") }, sleep)
-        if (closing) {
-            if (err == null) { showing = null; live = false }
-            mustClose = err?.let { "the last close didn't go through" }
-        } else if (err == null || VhalBridge.unanswered(err)) {     // sent, but no answer came: the view may have opened
-            showing = side; mustClose = null; live = false
-        }
-        closeLooks = 0
-        keep(encode(showing, GatedWrites.cameraCancelPending))
-        message(side, closing, err)
+        restored = true; reverse = signal                          // the gear isn't known yet
     }
 
     /** The Cameras page asks for [side] (off the main thread); null when it was asked for, otherwise why not. */
@@ -173,56 +172,224 @@ object SideCamera {
     }
 
     /** [openLive]'s one write. */
-    internal fun pressLive(side: Side, token: GatedWrites.Token): String? = synchronized(lock) {
-        if (!VhalBridge.available()) return VhalBridge.NOT_AVAILABLE
-        if (!keep(encode(side, GatedWrites.cameraCancelPending))) return NOT_SAVED
-        val err = (GatedWrites.cameraLive(side.value, token, "Cameras page: ${side.what}") as? VhalBridge.Result.Err)?.message
-        if (err == null || VhalBridge.unanswered(err)) {           // sent, but no answer came: the view may have opened
-            showing = side; live = true; mustClose = null
-        }
-        closeLooks = 0
-        keep(encode(showing, GatedWrites.cameraCancelPending))
-        err
+    internal fun pressLive(side: Side, token: GatedWrites.Token): String? {
+        DrivingCameras.prepare()
+        return ask(side, By.PAGE) { GatedWrites.cameraLive(side.value, token, "Cameras page: ${side.what}") }
     }
 
-    /** The Cameras page is done with its view: closed now, or by the watch until the car takes it. Off the main thread. */
-    fun closeLive(why: String) {
+    /** The turn signal [s] asks for its side (off the main thread); null when it was asked for, otherwise why not. */
+    fun openTurn(context: Context, s: GatedWrites.Signal): String? {
+        load(context.applicationContext ?: context)
+        return pressTurn(s).also { watch() }
+    }
+
+    /** [openTurn]'s one write. Never over a view that is open, or still to be closed, nor right after one ([PAUSE_MS]; at speed [DrivingCameras.unsettled] too). */
+    internal fun pressTurn(s: GatedWrites.Signal): String? {
+        DrivingCameras.prepare()
+        return synchronized(lock) {
+            if (open || lately(closedAt) || DrivingCameras.unsettled) BUSY else ask(s.side, By.SIGNAL) { GatedWrites.cameraTurn(s, "turn signal: ${s.side.what}") }
+        }
+    }
+    private fun lately(t: Long?): Boolean = t != null && GatedWrites.now() - t < PAUSE_MS
+
+    private fun ask(side: Side, who: By, write: () -> VhalBridge.Result): String? = synchronized(lock) {
+        if (!VhalBridge.available()) return VhalBridge.NOT_AVAILABLE
+        DrivingCameras.ready(side, who, soon = lately(closedAt) || lately(askedAt))?.let { return "refused: $it" }
+        // on the car first: whatever happens to Driftwood from here, the view isn't left behind
+        if (!keep(encode(side, GatedWrites.cameraCancelPending, who == By.SIGNAL, DrivingCameras.fast))) return NOT_SAVED
+        val err = (write() as? VhalBridge.Result.Err)?.message
+        if (err == null || VhalBridge.unanswered(err)) {           // sent, but no answer came: the view may have opened
+            showing = side; by = who; mustClose = null; gone = null; restored = false; asked = false
+            reverse = false; blindAt = null; unseen = who == By.SIGNAL; holds = 0; heldView = -1; askedAt = GatedWrites.now()
+            DrivingCameras.opened(side, who)
+        }
+        closeLooks = 0
+        keepNow(); tell()
+        if (by != By.SIGNAL || showing == null) return err
+        closeOrWait()
+        if (showing == null) "refused: ${GatedWrites.LIVE_REVERSE}" else err
+    }
+
+    /** The driver tapped a camera while the turn signal's view was open: the page has it from now on. Off the main thread. */
+    fun takeOver(): Unit = synchronized(lock) {
+        if (by == By.SIGNAL && mustClose == null) { by = By.PAGE; closeLooks = 0; keepNow(); DrivingCameras.takenOver() }
+    }
+
+    /** [who] is done with its view: closed now, or by the watch until the car takes it. Off the main thread. */
+    fun close(who: By, why: String) {
         synchronized(lock) {
-            if (!live || showing == null) return
-            mustClose = why
+            if (by != who || showing == null) return
+            mustClose = mustClose ?: why
             closeOrWait()
         }
         watch()
     }
 
-    /** One look while something is [open]: closes the view once the car isn't known to be in Park (at once when [mustClose]). */
+    /** One look while something is [open]: closes the view once its rule no longer holds (at once when [mustClose]). Then whether the picture went. */
     internal fun look() {
-        synchronized(lock) { if (open) closeOrWait() }
+        // for the guard the gear is read first: in reverse nothing more is. And in nobody's way: not in the lock
+        val (view, back) = synchronized(lock) { askedAt to reverse }
+        val car = if (DrivingCameras.guards && mustClose == null) GatedWrites.readCamera() else null
+        val seen = if (car == null || back || GatedWrites.inReverse(car.first)) null else DrivingCameras.sample()
+        // (another view was asked for meanwhile: this was read before it)
+        synchronized(lock) { if (open) { if (askedAt == view) closeOrWait(seen, car) else closeOrWait() } else gone?.let { lookAfter(it) } }
+        DrivingCameras.after()
     }
 
-    private fun closeOrWait() {
-        val must = showing == null || mustClose != null
-        val why = if (showing == null) "the cancel's 0 is still owed" else mustClose ?: GatedWrites.read().let { r ->
-            if (live) GatedWrites.liveReason(r, opening = false) else closeReason(r)
+    /** A tap while the car still sends a view that is over: one more 0, at any speed, but not in reverse. Off the main thread. */
+    fun again(): Unit = synchronized(lock) {
+        val g = gone ?: return
+        val (r, sent) = GatedWrites.readCamera()
+        if (sent != g.side.value || GatedWrites.inReverse(r) || GatedWrites.knownGear(r) == null) return
+        if (GatedWrites.cameraAutoClose("side camera: tapped, the car still sends view $sent", keepsOffReverse = true).isOk) closedAt = GatedWrites.now()
+    }
+
+    /**
+     * The X in the car's own picture was tapped (icc/CameraCross.kt), whoever opened that view: closed as a view of Driftwood's is,
+     * with the 0 and what belongs to it, at any speed, but not in reverse and only with a known gear. Null: it went out; else why not.
+     * Off the main thread.
+     */
+    fun cross(): String? {
+        val why = synchronized(lock) {
+            val (r, sent) = GatedWrites.readCamera()
+            when {
+                sent == null || sent == 0 -> "the car doesn't show its camera any more"
+                GatedWrites.inReverse(r) -> GatedWrites.LIVE_REVERSE
+                GatedWrites.knownGear(r) == null -> "Driftwood can't read the gear"
+                showing?.value == sent -> { mustClose = mustClose ?: CROSS; closeOrWait(); null }
+                else -> {
+                    if (showing != null) mustClose = mustClose ?: CROSS
+                    val res = GatedWrites.cameraAutoClose("side camera: $CROSS, the car sends view $sent", keepsOffReverse = true)
+                    if (res.isOk) closedAt = GatedWrites.now()
+                    (res as? VhalBridge.Result.Err)?.message
+                }
+            }
         }
+        watch()
+        return why
+    }
+    private const val CROSS = "its X was tapped"
+
+    /** Pure: the car shows another view ([sent]) than [side], the one the turn signal opened: nothing of Driftwood's is written then. */
+    internal fun held(sent: Int?, side: Side): Boolean = sent != null && sent != 0 && sent != side.value
+
+    /** Whether the car goes backwards: once it said so, until its own valid signal says another gear. No answer isn't one. */
+    private fun backward(r: GatedWrites.Readings): Boolean {
+        val another = r.gearSigValid == GatedWrites.VALID && HeadUnit.gearSigGear(r.gearSig) != Gear.UNKNOWN
+        if (GatedWrites.inReverse(r)) reverse = true else if (another) { reverse = false; unseen = false }
+        blindAt = if (r.gearSig != null || GatedWrites.knownGear(r) != null) null else blindAt ?: GatedWrites.now()
+        return reverse
+    }
+
+    /** [seen]: what the car says about its driver assistance, [car]: the gear, the speed and the view, read for this look; null: read here. */
+    private fun closeOrWait(seen: Map<Watched, Int>? = null, car: Pair<GatedWrites.Readings, Int?>? = null) {
+        val side = showing
+        val signal = by == By.SIGNAL
+        val (r, sent) = if (side != null && (signal || mustClose == null)) car ?: GatedWrites.readCamera() else null to null
+        if (signal && side != null && r != null) {
+            val back = backward(r)
+            if (back && unseen) mustClose = mustClose ?: "asked for as reverse was selected"
+            else if (back || held(sent, side)) {
+                // for the test in the car: what it shows while the request stands
+                if (sent != heldView) { heldView = sent; GatedWrites.sink("side camera: ${if (back) "in reverse " else ""}the car sends view ${sent ?: "?"}, the request ${side.value} stands") }
+                return hold("the car showed its own camera")
+            }
+        }
+        if (side != null && r != null && mustClose == null && !GatedWrites.inReverse(r)) {
+            DrivingCameras.look(r, sent, seen)?.let { mustClose = it }
+            keepNow()                                                  // whether it is up at speed by now
+        }
+        val must = side == null || mustClose != null
+        val why = if (side == null) "the cancel's 0 is still owed"
+            else mustClose ?: if (signal) GatedWrites.turnReason(r!!, opening = false) else GatedWrites.liveReason(r!!, opening = false)
+        if (signal && why != null && !reverse && blindAt.let { it != null && GatedWrites.now() - it < BLIND_MS }) return
+        holds = 0
         closeLooks = if (why == null) 0 else closeLooks + 1
-        if (why == null || (!must && closeLooks < CLOSE_LOOKS) || !VhalBridge.available()) return
-        if (showing == null) GatedWrites.cameraCancelOff("side camera: $why")
-        else if (GatedWrites.cameraAutoClose("side camera: $why").isOk) { showing = null; mustClose = null; live = false }
+        if (why == null || (!must && closeLooks < CLOSE_LOOKS)) return
+        if (VhalBridge.available()) {
+            if (side == null) GatedWrites.cameraCancelOff("side camera: $why")
+            else {
+                val res = GatedWrites.cameraAutoClose("side camera: $why", keepsOffReverse = signal && !(reverse && unseen))
+                if (res.isOk) {
+                    gone = Gone(side, by, GatedWrites.now(), often = DrivingCameras.closed(why) || atSpeed(saved)); closedAt = GatedWrites.now()
+                    showing = null; by = null; mustClose = null; unseen = false
+                } else if (res.text().endsWith(GatedWrites.LIVE_REVERSE)) { reverse = true; return hold(why) }        // selected in between
+            }
+        }
         if (!open) closeLooks = 0
-        keep(encode(showing, GatedWrites.cameraCancelPending))
+        keepNow(); tell()
+    }
+
+    private fun hold(why: String) { mustClose = mustClose ?: why; closeLooks = 0; holds++; tell() }
+
+    /**
+     * The 0 was taken: whether the car stops sending the view. If it doesn't, the 0 goes out once more and that is all
+     * ([Gone.often]: until it does): not in reverse, and only with a gear that says so.
+     */
+    private fun lookAfter(g: Gone) {
+        val (r, sent) = GatedWrites.readCamera()
+        val t = GatedWrites.now() - g.at
+        val gear = GatedWrites.knownGear(r)
+        if (GatedWrites.inReverse(r) || (sent != null && sent != g.side.value) || (sent == null && t >= STILL_MS)) {
+            if (g.still) GatedWrites.sink("side camera: the picture is gone (view ${sent ?: "?"})")
+            gone = null; runCatching { onGone?.invoke() }
+        } else if (sent != null && t >= AGAIN_MS && gear != null && g.lastAt.let { it == null || (g.often && GatedWrites.now() - it >= if (t < 60_000) OFTEN_MS else SLOW_MS) }) {
+            g.lastAt = GatedWrites.now()
+            if (GatedWrites.cameraAutoClose("side camera: the car still sends view $sent", keepsOffReverse = true).isOk) closedAt = GatedWrites.now()
+        } else if (sent != null && t >= STILL_MS && !g.still) {
+            g.still = true
+            GatedWrites.sink("side camera: closed ${t / 1000} s ago, and the car still sends view $sent")
+        }
+        tell()
+    }
+
+    private fun tell() {
+        val now = when {
+            showing != null -> if (mustClose != null && closeLooks >= CLOSE_LOOKS && !restored) Left.OWED else null
+            gone?.still == true -> Left.STILL
+            else -> null
+        }
+        if (now != toldLeft) { toldLeft = now; runCatching { onLeft?.invoke(now) } }
     }
 
     /** Looks until nothing is open any more (one thread at a time). */
     private fun watch(): Unit = synchronized(lock) {
-        if (!open || watcher != null) return
+        if (!busy || watcher != null || !watches) return
         watcher = Thread({
-            while (synchronized(lock) { open.also { if (!it) watcher = null } }) {
-                Thread.sleep(if (closeLooks > SLOW_AFTER) SLOW_MS else if (closeLooks > CLOSE_LOOKS) RETRY_MS else WATCH_MS)
-                runCatching { look() }
+            while (synchronized(lock) { busy.also { if (!it) watcher = null } }) {
+                nap(pause())
+                runCatching { wakeBridge(); look() }
             }
         }, "SideCameraWatch").apply { isDaemon = true; start() }
     }
+    private val busy: Boolean get() = open || gone != null || DrivingCameras.pending
 
-    internal fun resetForTest() { showing = null; live = false; mustClose = null; closeLooks = 0; save = null; saved = null }
+    /** A view waits to be closed and the bridge is gone: started, where that may be done without a tap (not on the road). */
+    internal fun wakeBridge() {
+        if (synchronized(lock) { toldLeft != Left.OWED || asked } || VhalBridge.availableCached() != false) return
+        asked = startBridge?.invoke() == true
+    }
+
+    /** How long until the next look. */
+    internal fun pause(): Long = when {
+        closeLooks > SLOW_AFTER -> SLOW_MS
+        closeLooks > CLOSE_LOOKS || holds > SLOW_AFTER || gone?.still == true -> RETRY_MS
+        else -> if (DrivingCameras.guards) DrivingCameras.LOOK_MS else WATCH_MS
+    }
+
+    /** Sleeps [ms], but no longer than until the bridge is back ([up]: whether it answered last, as far as known). */
+    internal fun nap(ms: Long, up: () -> Boolean? = VhalBridge::availableCached, sleep: (Long) -> Unit = Thread::sleep) {
+        val wasUp = up() == true
+        var rest = ms
+        while (rest > 0) {
+            sleep(minOf(rest, WATCH_MS)); rest -= WATCH_MS
+            if (CarButtons.backoffEndsEarly(wasUp, up())) return
+        }
+    }
+
+    internal fun resetForTest() {
+        showing = null; by = null; mustClose = null; closeLooks = 0; save = null; saved = null; gone = null; closedAt = null; reverse = false; blindAt = null
+        askedAt = null; DrivingCameras.resetForTest()
+        watches = false; unseen = false; holds = 0; heldView = -1; restored = false; onLeft = null; onGone = null; toldLeft = null; startBridge = null; asked = false
+    }
 }

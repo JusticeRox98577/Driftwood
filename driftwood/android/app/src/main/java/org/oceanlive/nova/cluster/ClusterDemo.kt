@@ -16,6 +16,9 @@ import kotlin.math.sin
  * car. Used when Demo mode is on and for the development preview. The centre screen's demo car stays
  * parked (Demo.kt), so the launcher doesn't lock apps; only the driver display drives.
  *
+ * A turn signal is the lamp itself, lit and dark in turn as a car's is; every other light that must be there is read as off,
+ * so the demo has no "can't be read".
+ *
  * The signals here (lights, drive mode, door, battery power on Nova hardware) have no CAN source yet:
  * see the TODO in car/Signals.kt CarKeys.
  */
@@ -24,10 +27,27 @@ object ClusterDemo {
 
     data class Frame(val state: NovaState, val signals: Map<String, Double>, val maneuver: Maneuver?)
 
+    val TURN = Maneuver(Turn.RIGHT, "0.3 mi", "Pacific Coast Hwy", "Google Maps")
+
+    /** One moment of the drive, standing still: for the small pictures in Settings. */
+    fun still(settings: ClusterSettings): ClusterView = frame(4.0).let { f -> ClusterModel.view(f.state, f.signals, TURN, settings, TripStats(176.0, 188.0, 42.3)) }
+
+    /** The demo's way ahead, with an arrival and the battery there. The limit is one the demo's drive never passes. */
+    fun trip(m: Maneuver, nowMs: Long, units: Units): ClusterTrip = ClusterTrip(m.turn, m.distance, m.street, limit = if (units == Units.MI) "70" else "110",
+        arrivalMs = nowMs + 38 * 60_000L, left = "38 min", far = if (units == Units.MI) "24 mi" else "39 km", arrivalPct = 61)
+
+    /** The demo's charge: as much power as [frame] says, a limit, and what came in so far. */
+    fun charge(v: ClusterView, nowMs: Long): ClusterCharge = ClusterCharge.of(v.driveKw, 12.4, 80.0, nowMs + 25 * 60_000L, planned = false)
+
+    /** 75 flashes a minute, half of each lit: within what cars do (60 to 120). */
+    fun lit(s: Double): Boolean = (s / .4).toInt() % 2 == 0
+
     fun frame(t: Double): Frame {
         val s = ((t % LOOP_S) + LOOP_S) % LOOP_S
         val base = Demo.sampleState(t)
         val sig = Demo.sampleSignals(t).toMutableMap()
+        for (k in Telltales.NEEDED) sig[k] = 0.0
+        sig[CarKeys.ODOMETER_KM] = 19_860.0
         sig[CarKeys.DRIVE_MODE] = 0.0
         sig[CarKeys.TT_EARTH_MODE] = 1.0
         sig[CarKeys.TT_AUTO_HIGH_BEAM] = 1.0
@@ -47,7 +67,7 @@ object ClusterDemo {
                 sig[CarKeys.LEAD_SEEN] = 1.0
                 sig[CarKeys.LEAD_DISTANCE_M] = 32.0 + 6.0 * sin(s / 7.0)
                 sig[CarKeys.TT_LANE_KEEP] = 1.0
-                if (s in 20.0..26.0) sig[CarKeys.TT_TURN_RIGHT] = 1.0
+                if (s in 20.0..26.0) sig[CarKeys.TT_TURN_RIGHT] = if (lit(s)) 1.0 else 0.0
                 val toGo = max(0.0, 0.6 - s / 70.0 * 0.6)
                 val m = if (s < 40) Maneuver(Turn.RIGHT, "%.1f mi".format(toGo), "Pacific Coast Hwy", "Google Maps")
                 else Maneuver(Turn.SLIGHT_LEFT, "${(max(1.0, (70 - s) * 30)).toInt()} ft", "Ocean Ave", "Google Maps")

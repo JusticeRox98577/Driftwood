@@ -229,6 +229,35 @@ class AutoSeatHeatTest {
         assertTrue(st.why!!.contains("stepped down"))
     }
 
+    /** An update while it still waited for the temperature: that belonged to the car start, so nothing is switched on any more. */
+    @Test fun anUpdateDuringTheWaitEndsIt() {
+        val waits = a.decode(a.encode(a.tick(a.start(20_000), 25_000, obs(), on, false).state))!!
+        assertEquals(Phase.WAITING, waits.phase)
+        val taken = a.takenUp(waits, carStart = false)
+        assertEquals(Phase.DONE, taken.phase)
+        for (t in listOf(60_000L, 65_000L, 70_000L)) assertTrue(a.tick(taken, t, obs(), on, false).commands.isEmpty())
+        // a crash right at the car start: it goes on
+        assertEquals(waits, a.takenUp(waits, carStart = true))
+        // what warms already is stepped down all the same
+        val warms = decide().state
+        for (start in listOf(true, false)) assertEquals(warms, a.takenUp(warms, start))
+    }
+
+    /** A step-down would switch a climate on that the driver turned off: it waits until it is on again. */
+    @Test fun noStepDownWhileTheClimateIsOff() {
+        val s = on.copy(wheel = true, passenger = Passenger.OFF)
+        var st = decide(s, obs(wheel = 0)).state
+        val t0 = st.activeAt!!
+        st = a.tick(st, t0 + 5_000, obs(wheel = 1, driver = 1), s, false).state
+        st = a.tick(st, t0 + 10_000, obs(wheel = 1, driver = 1), s, false).state
+        for (min in listOf(10L, 15, 20, 30, 40)) {
+            val r = a.tick(st, t0 + min * MIN, obs(wheel = 1, driver = 1).copy(climateOff = true), s, false)
+            assertTrue("$min min: ${r.commands}", r.commands.isEmpty()); assertEquals(Phase.ACTIVE, r.state.phase); st = r.state
+        }
+        val r = a.tick(st, t0 + 41 * MIN, obs(wheel = 1, driver = 1), s, false)
+        assertEquals(listOf(Seat.DRIVER to 0), levels(r.commands)); assertTrue(Command.WheelPress(false) in r.commands)
+    }
+
     @Test fun noStepDownLeavesTheSeatsOnAndStops() {
         val r = decide(on.copy(stepDown = StepDown.OFF))
         assertEquals(listOf(Seat.DRIVER to 3), levels(r.commands))

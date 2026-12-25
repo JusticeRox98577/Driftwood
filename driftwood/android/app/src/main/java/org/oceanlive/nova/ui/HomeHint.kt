@@ -10,7 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.oceanlive.nova.icc.HomeArbiter
 import org.oceanlive.nova.icc.NovaLaunch
+import org.oceanlive.nova.ui.kit.TextButton
 
 /** The hint's title (HomeArbiterTest). */
 const val HOME_HINT_TITLE = "Make Driftwood the home screen"

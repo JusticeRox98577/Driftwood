@@ -86,6 +86,8 @@ enum class BackgroundStyle {
     BLUEPRINT, MIDNIGHT, AURORA, EMBER, TOPO, DOTS,
     /** Driftwood: the plain sand-and-shell ground with a calm swell along the bottom (the beach scene is on Home's card). */
     SHORE,
+    /** Stock: the ground's own colour and nothing else (black at night, white by day). */
+    PLAIN,
     // the fun looks
     NEON_GRID, SCANLINES, PIXEL_STARS, STARFIELD, BLOSSOM, CARBON, DEEP_SEA,
     /** Galaxy (ui/Galaxy.kt): a nebula and a ringed planet drawn once, a few drifting star layers over it. */
@@ -139,6 +141,8 @@ data class TypeScale(
         val Classic = TypeScale(lead = 17.sp, body = 16.sp, secondary = 15.sp, label = 14.sp, caption = 13.sp)
         /** Driftwood on the car: body 18 sp, supporting 16, labels 14, nothing under 13. */
         val Car = TypeScale(lead = 20.sp, body = 18.sp, secondary = 16.sp, label = 14.sp, caption = 13.sp)
+        /** Stock: larger than the other looks ([StockType]), nothing under 18 sp. */
+        val Stock = TypeScale(lead = 22.sp, body = 22.sp, secondary = 18.sp, label = 18.sp, caption = 18.sp)
     }
 }
 
@@ -154,6 +158,7 @@ object NovaType {
 
 /** A whole look: what Settings, Theme switches between. */
 data class NovaLook(
+    /** What it is saved as: never changed, or a car would lose its look. Shown is [title]. */
     val name: String,
     val palette: NovaPalette,
     val background: BackgroundStyle,
@@ -170,6 +175,8 @@ data class NovaLook(
     val titleCursor: Boolean = false,
     /** The accent follows the time of day (Night Sky): see [at]. */
     val timeOfDay: Boolean = false,
+    /** The name drivers see. */
+    val title: String = name,
     /** One line under the miniature in Settings, Theme. */
     val description: String = "",
     val group: LookGroup = LookGroup.CLASSIC,
@@ -177,7 +184,7 @@ data class NovaLook(
     val body: FontFamily = Inter,
     /**
      * The colours after dark, for a look that follows day and night (Driftwood): the same sun-based Auto / Day / Night
-     * as the Navigate map (nav/map/MapTheme.kt, Settings, Map). Null: one palette at every hour.
+     * as the Navigate map (nav/map/MapTheme.kt, Settings, Map). Null: one palette at every hour. Stock has one too.
      */
     val nightPalette: NovaPalette? = null,
     /** Home's greeting card shows the beach scene ([BeachScene]); body text is a size up for the car (18 sp). */
@@ -191,6 +198,11 @@ data class NovaLook(
     val accents: List<Color> = emptyList(),
     /** The ICC's climate strip gets a thin glowing rim in this colour over the look's own (icc/ClimateColours.kt); null: no rim. */
     val stripAccent: Color? = null,
+    /**
+     * The car's own launcher (NovaLooks.Stock): its frame, menu, climate page, settings page and controls (ui/Stock*.kt)
+     * stand in for Driftwood's own, and nothing of them runs while another look is chosen.
+     */
+    val stock: Boolean = false,
 ) {
     fun corner(dp: Dp): Dp = dp * cornerScale
 
@@ -301,8 +313,8 @@ val InterThin = FontFamily(
     variable(R.font.inter, 300, 500), variable(R.font.inter, 350, 600),
 )
 
-/** Running text and labels in the current look: Nunito Sans on Driftwood, Inter on the others. */
-val Body: FontFamily get() = Themes.current.body
+/** Running text and labels in the current look: Nunito Sans on Driftwood, Inter on the others; on Stock the car's own font when it is there. */
+val Body: FontFamily get() = Themes.current.let { if (it.stock) StockArt.body ?: it.body else it.body }
 
 /**
  * Sora (Driftwood's headings, OFL, res/font): bundled as two static weights, 600 and 700. The brand's headings are
@@ -333,8 +345,8 @@ val CondensedBold = system("sans-serif-condensed", FontStyle.Normal, FontWeight.
 /** Deep Sea: narrow and airy (Roboto Condensed at the app's own weights; Carbon's is bold throughout). */
 val Condensed = system("sans-serif-condensed")
 
-/** Headings, numbers and labels: the current look's heading font. */
-val Display: FontFamily @Composable get() = LocalNovaLook.current.heading
+/** Headings, numbers and labels: the current look's heading font; on Stock the car's own when it is there. */
+val Display: FontFamily @Composable get() = LocalNovaLook.current.let { if (it.stock) StockArt.heading ?: it.heading else it.heading }
 
 object NovaLooks {
     /**
@@ -350,6 +362,10 @@ object NovaLooks {
         18f, 72f, 60f, 330f,
         24f, 72f, 50f, 300f,
     )
+
+    /** Stock's app tiles, greys and periwinkles by day and night. (Before the looks: they are built in this order.) */
+    private val STOCK_TILES = listOf(0xFF434546 to 0xFFFFFFFF, 0xFF5A5D8A to 0xFFBEC3E2, 0xFF2F3033 to 0xFF999B9E, 0xFF464769 to 0xFFA4ABD6, 0xFF535658 to 0xFFD6D7DC)
+        .map { (a, b) -> Color(a) to Color(b) }
 
     /**
      * Driftwood (docs/brand-driftwood.md), the default: sunny beach by day, the deep sea at night. By day a Shell ground,
@@ -402,6 +418,51 @@ object NovaLooks {
                 0xFF145068 to 0xFF5CB8C9, 0xFF0B4F6C to 0xFF7FD6CB, 0xFF6A5638 to 0xFFF3DCB0, 0xFF0D3B4F to 0xFF5CB8C9,
             ).map { (a, b) -> Color(a) to Color(b) },
             primary = Color(0xFF7CD5CA), onPrimary = Color(0xFF062A3A),
+        ),
+    )
+
+    /**
+     * Stock: the launcher the car came with, in its layout (ui/StockFrame.kt), its menu and its colours
+     * (ui/StockLook.kt [Stock]); black at night, light by day like its own light theme,
+     * by the same sun as Driftwood. The large shapes, every pill and bubble among them, have [Stock.colours]. Where one of
+     * those is too faint for small words, a lighter shade of it stands in here (by day a darker one), and Material's own small
+     * buttons are a touch darker than the pills, so that white words on them read.
+     * Sora and Inter stand in for its font when that can't be read from the car (ui/StockArt.kt).
+     */
+    val Stock = NovaLook(
+        "Stock",
+        NovaPalette(
+            deep = Color(0xFFFFFFFF), navy = Color(0xFFEAEAEE), panel = Color(0xFFD6D7DC),
+            glass = Color(0xFFEAEAEE), glassDark = Color(0xE6FFFFFF),
+            edge = Color(0xFFB5B6BD), edgeHi = Color(0xFF999B9E),
+            accent = Color(0xFF464769), accentSoft = Color(0x1A8187BF), onAccent = Color(0xFFFFFFFF),
+            ink = Color(0xFF000000), muted = Color(0xFF2F3033), dim = Color(0xFF535658),
+            good = Color(0xFF09592E), warn = Color(0xFF694811), bad = Color(0xFF912E25),
+            dock = Color(0xFFFFFFFF), toast = Color(0xF2D6D7DC),
+            glowA = Color(0x00000000), glowB = Color(0x00000000), line = Color(0xFF808285),
+            mapTop = Color(0xFFEAEAEE), mapBottom = Color(0xFFD6D7DC), coastA = Color(0xFFB5B6BD), coastB = Color(0xFFD6D7DC),
+            mapTint = Color(0xFF808285),
+            tiles = STOCK_TILES,
+            primary = Color(0xFF6F72A4), onPrimary = Color(0xFFFFFFFF),
+        ),
+        // solid cards without a line round them; its 20 dp corners (30 written for Ocean)
+        BackgroundStyle.PLAIN, Surfaces(SurfaceStyle.SOLID, border = 0.dp), cornerScale = .67f, roundPills = true,
+        lightBar = LightBarStyle.NONE, dock = DockStyle.SOLID_BAR, heading = Sora,
+        title = "OV Oops", description = "Laid out like the screen you know from the car",
+        body = Inter, type = TypeScale.Stock, stock = true,
+        nightPalette = NovaPalette(
+            deep = Color(0xFF000000), navy = Color(0xFF232426), panel = Color(0xFF2F3033),
+            glass = Color(0xFF232426), glassDark = Color(0xE6000000),
+            edge = Color(0xFF434546), edgeHi = Color(0xFF535658),
+            accent = Color(0xFFA4ABD6), accentSoft = Color(0x297174A7), onAccent = Color(0xFF000000),
+            ink = Color(0xFFFFFFFF), muted = Color(0xFFD6D7DC), dim = Color(0xFF999B9E),
+            good = Color(0xFF61E29D), warn = Color(0xFFF7B84F), bad = Color(0xFFF69B93),
+            dock = Color(0xFF000000), toast = Color(0xF2434546),
+            glowA = Color(0x00000000), glowB = Color(0x00000000), line = Color(0xFF808285),
+            mapTop = Color(0xFF161816), mapBottom = Color(0xFF0F0F0F), coastA = Color(0xFF232426), coastB = Color(0xFF1B1C1E),
+            mapTint = Color(0xFF808285),
+            tiles = STOCK_TILES,
+            primary = Color(0xFF6F72A4), onPrimary = Color(0xFFFFFFFF),
         ),
     )
 
@@ -754,8 +815,8 @@ object NovaLooks {
 
     private fun Double.roundToIntCompat() = kotlin.math.round(this).toInt()
 
-    /** In the order Settings shows them; Driftwood first (the default). The classic looks, then the fun ones. */
-    val all = listOf(Driftwood, Ocean, Midnight, Aurora, Ember, Forest, Graphite, Synthwave, Terminal, Arcade, NightSky, Blossom, Carbon, DeepSea)
+    /** In the order Settings shows them; Driftwood first (the default), then the car's own. The classic looks, then the fun ones. */
+    val all = listOf(Driftwood, Stock, Ocean, Midnight, Aurora, Ember, Forest, Graphite, Synthwave, Terminal, Arcade, NightSky, Blossom, Carbon, DeepSea)
 
     /** Names the looks had before (saved in prefs by earlier builds), and the look each is now. */
     private val renamed = mapOf("neon drive" to "Synthwave", "starfield" to "Night Sky")
@@ -768,12 +829,21 @@ object NovaLooks {
     }
 }
 
-/** The chosen look, in Compose state: changing it redraws the whole app at once, no restart. Saved in prefs "nova", "theme". */
+/**
+ * The chosen look, in Compose state: changing it redraws the whole app at once, no restart. Saved in prefs "nova", "theme";
+ * Stock beside it, in [STOCK_KEY].
+ */
 object Themes {
     const val KEY = "theme"
     /**
+     * Whether the driver uses Stock in this car. [KEY] keeps the look they had before it: that one belongs to the driver's
+     * profile and goes to the Ocean Live account (profile/Profiles.kt), so another car never turns to Stock by itself, and
+     * one with an older Driftwood, which doesn't know the name, keeps its look.
+     */
+    const val STOCK_KEY = "themeStock"
+    /**
      * The chosen look, at the current [hour] (only Night Sky changes with the hour) and by day or [night] (only
-     * Driftwood changes). Changed only through [show].
+     * Driftwood and Stock change). Changed only through [show].
      */
     var current: NovaLook by mutableStateOf(NovaLooks.Driftwood)
         private set
@@ -783,6 +853,8 @@ object Themes {
 
     /** The owner's own look's name (Settings, Theme marks it), also while Galaxy shows over it. */
     val chosenName: String get() = chosen.name
+    /** The same as it is shown. */
+    val chosenTitle: String get() = chosen.title
 
     /** Whether it is night for the looks that follow day and night (the sun, as the Navigate map decides: [followSun]). */
     var night: Boolean by mutableStateOf(false)
@@ -809,6 +881,8 @@ object Themes {
     private fun show(look: NovaLook) {
         if (look == current) return
         current = look
+        // another look: the pictures and fonts read from the car's own launcher go (nothing to drop before Stock was used)
+        if (!look.stock) StockArt.drop()
         org.oceanlive.nova.icc.ClimateOverlay.restyle()
         org.oceanlive.nova.icc.BackButtonService.restyle()
     }
@@ -838,7 +912,7 @@ object Themes {
         show(resolved())
     }
 
-    /** Day or night changed (Driftwood redraws in its night colours, every other look stays as it is). */
+    /** Day or night changed (Driftwood and Stock redraw in their night colours, every other look stays as it is). */
     fun nightChanged(n: Boolean) {
         if (nightPinned || n == night) return
         night = n
@@ -860,7 +934,15 @@ object Themes {
         if (loaded) return
         loaded = true
         if (!pinned) hour = clockHour()
-        chosen = NovaLooks.byName(prefs(context).getString(KEY, null))
+        val p = prefs(context)
+        chosen = if (p.getBoolean(STOCK_KEY, false)) NovaLooks.Stock
+            // the name alone (from an account) isn't a choice made in this car
+            else NovaLooks.byName(p.getString(KEY, null)).let { if (it.stock) NovaLooks.Driftwood else it }
+        // it couldn't start, again and again: back to the Driftwood look, saved, so that nothing brings it back by itself
+        if (chosen.stock && org.oceanlive.nova.StockTrial.giveUp(context)) {
+            chosen = NovaLooks.Driftwood
+            p.edit().remove(STOCK_KEY).putString(KEY, chosen.name).commit()
+        }
         if (!galaxyPinned) galaxy = runCatching { GalaxyTheme.activeNow(context) }.getOrDefault(false)
         // the first frame already in the right colours (Driftwood at night): the sun is checked once here, then each minute
         if (chosen.nightPalette != null && !nightPinned) nightNow(context)?.let { night = it }
@@ -874,7 +956,8 @@ object Themes {
     }
 
     fun set(context: android.content.Context, look: NovaLook) {
-        prefs(context).edit().putString(KEY, look.name).apply()
+        prefs(context).edit().putBoolean(STOCK_KEY, look.stock).also { if (!look.stock) it.putString(KEY, look.name) }.apply()
+        org.oceanlive.nova.StockTrial.seen(context, stock = look.stock)
         // picking a look while Galaxy shows means "my look now": Galaxy steps aside (for today, or for good if it was On)
         if (galaxy) { GalaxyTheme.ownerPickedLook(context); galaxy = false }
         loaded = true
@@ -1048,11 +1131,11 @@ fun NovaTheme(content: @Composable () -> Unit) {
     }
     val c = look.palette
     val base = Typography()
-    val bodyFont = look.body
-    // Driftwood: the car's body text at 18 sp and nothing under 13 sp (docs/brand-driftwood.md)
-    val big = look.scenery
+    val bodyFont = Body
+    // Driftwood and Stock: the car's body text at 18 sp and nothing under 13 sp (docs/brand-driftwood.md)
+    val big = look.scenery || look.stock
     fun TextStyle.body(size: Int) = copy(fontFamily = bodyFont).let { if (big) it.copy(fontSize = size.sp, lineHeight = (size * 1.35f).sp) else it }
-    val display = look.heading
+    val display = if (look.stock) StockArt.heading ?: look.heading else look.heading
     CompositionLocalProvider(LocalNovaLook provides look) {
         MaterialTheme(
             colorScheme = materialColors(c),

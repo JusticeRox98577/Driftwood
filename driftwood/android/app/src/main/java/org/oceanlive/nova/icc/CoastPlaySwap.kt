@@ -124,6 +124,16 @@ object CoastPlaySwap {
         wanted || pending || afterReverse || !parked
 
     /**
+     * Pure: with the gear unread [choiceStays] can't tell the car leaving Park (it sends "home" then, and its lock follows)
+     * from the owner going back to Nova. So where the Stock look's own key opened CoastPlay as an app with an unread gear
+     * ([unreadApp]), it is looked at once more a moment later ([HOME_SETTLE_MS]): apps still show (no [windowsOnly]) and no
+     * window of CoastPlay's is up, asked for or due. Then the owner is on Nova (Back, or CoastPlay closed), and the choice ends.
+     */
+    fun backOnNova(unreadApp: Boolean, windowsOnly: Boolean, wanted: Boolean, pending: Boolean, afterReverse: Boolean): Boolean =
+        unreadApp && !windowsOnly && !wanted && !pending && !afterReverse
+    const val HOME_SETTLE_MS = 1_500L
+
+    /**
      * Pure: whether Nova can take the screen for a request nobody tapped in Nova (a destination CoastPlay handed over): as
      * an app, or in its window ([overlayOn]: "Use Driftwood while driving"; not in a safe start). When only a window can
      * show ([windowsOnly]) and Nova's can't, CoastPlay's stays: taking it away would leave just the car's lock.
@@ -259,10 +269,10 @@ object CoastPlaySwap {
     }
 
     /** CoastPlay's drive window by what CoastPlay last answered. Pure: up or declined, never both, so a decline always gets its retry. */
-    class DriveWindow {
+    class DriveWindow(private val onShowing: (Boolean) -> Unit = {}) {
         /** CoastPlay answered OK: its window is up. */
         var showing = false
-            set(v) { field = v; if (v) declinedAt = null }
+            set(v) { field = v; if (v) declinedAt = null; onShowing(v) }
         private var declinedAt: Long? = null
         /** The last answer was a decline that still waits for an OK. */
         val declined: Boolean get() = declinedAt != null
@@ -345,21 +355,68 @@ object CoastPlaySwap {
 
     /**
      * Opens [pkg] from inside Nova: CoastPlay goes [route]'s way, so it comes up like Nova does while driving.
-     * Returns false when [pkg] is not CoastPlay, and the caller opens it as before.
+     * Returns false when [pkg] is not CoastPlay, and the caller opens it as before. [unreadAsPark]: the Stock look's own
+     * CoastPlay keys, see [whyNotUp].
      */
-    fun openFromNova(context: Context, pkg: String): Boolean {
+    fun openFromNova(context: Context, pkg: String, unreadAsPark: Boolean = false): Boolean {
         val pm = context.packageManager
         if (pkg !in PACKAGES || !genuine(pm, pkg)) return false
         val v = org.oceanlive.nova.Hub.state.value.vehicle
         val r = route(pkg, BackButtonService.isRunning(), canDrive(pm, pkg),
             org.oceanlive.nova.car.Driving.parked(v), org.oceanlive.nova.car.Driving.reversing(v))
-        if (r == Route.SWAP && BackButtonService.openCoastPlay(pkg)) return true
+        if (r == Route.SWAP && BackButtonService.openCoastPlay(pkg, unreadAsPark)) return true
         // on the main screen (display 0), named: this also runs from the climate display strip's page 2
         pm.getLaunchIntentForPackage(pkg)?.let { org.oceanlive.nova.ui.startOnMainDisplay(context, it) }
         if (r == Route.PLAIN_UPDATE && !BackButtonService.coastUpdateNotice()) {
             runCatching { android.widget.Toast.makeText(context, UPDATE_NOTICE, android.widget.Toast.LENGTH_LONG).show() }
         }
         return true
+    }
+
+    /** How long after a tap on the Stock menu's CoastPlay key the reason may come, at the earliest. */
+    const val KEY_CHECK_MS = 2_500L
+    /** The same with the floating Nova over everything: it only goes with CoastPlay's first window, and starting an app takes a while on this screen. */
+    const val KEY_CHECK_FLOATING_MS = 7_000L
+    /** How long after the tap the key says nothing more. */
+    const val KEY_DONE_MS = 14_000L
+    const val KEY_OPENING = "Opening CoastPlay"
+
+    /**
+     * The car and CoastPlay a moment after that tap. [windowsOnly]: see [onlyWindowsShow]; [showing]: CoastPlay's window is
+     * up; [canDrive]: it has one; [noPhone]: it answered that it has nothing to show yet; [pending]: it was asked for its
+     * window and still has time to answer ([SHOW_TIMEOUT_MS]); [floating]: Nova's own window is up.
+     */
+    data class KeyState(val gearRead: Boolean, val reverse: Boolean, val windowsOnly: Boolean, val showing: Boolean, val canDrive: Boolean, val noPhone: Boolean,
+                        val pending: Boolean = false, val floating: Boolean = false)
+
+    /**
+     * Pure: what the key says [ms] after the tap; null: nothing, now or later. [came]: a screen of CoastPlay's has been in
+     * front since the tap, whatever is there now (the driver may be back already). [here]: Nova is what the driver sees; if
+     * not, CoastPlay is on its way. A reason only comes once it is one: not before CoastPlay had its time to come or to answer.
+     */
+    fun keySays(s: KeyState, here: Boolean, came: Boolean, ms: Long): String? = when {
+        came || s.showing || ms >= KEY_DONE_MS -> null
+        !here || s.pending || ms < (if (s.floating && !s.windowsOnly) KEY_CHECK_FLOATING_MS else KEY_CHECK_MS) -> KEY_OPENING
+        else -> whyNotUp(s)
+    }
+
+    /**
+     * Pure: why CoastPlay isn't on screen some time after its key was tapped ([keySays]), and what to do, in one line.
+     *
+     * With a gear that isn't read (the vehicle-data bridge is down, as after each restart of some cars) the key opens the
+     * app as in Park, unless the car moves or its driving lock is up. That is safe: while the car drives its own lock lies
+     * over every app, this one too, and CoastPlay then gets its window the usual way ([lockStep]); Driftwood opens it from
+     * its page of apps in just the same way. Asking for the window instead, as before, showed nothing at all in Park.
+     */
+    fun whyNotUp(s: KeyState): String = when {
+        s.reverse -> "The camera shows in Reverse. Tap CoastPlay again after it"
+        s.windowsOnly && !s.canDrive -> "This CoastPlay opens in Park only. Update it in Settings, Connectivity"
+        s.windowsOnly && !s.gearRead && s.noPhone -> "CoastPlay needs your phone while the gear isn't known. Connect it, or start the vehicle-data bridge"
+        s.windowsOnly && !s.gearRead -> "CoastPlay didn't answer, and the gear isn't known. Start the vehicle-data bridge, then tap again in Park"
+        s.windowsOnly && s.noPhone -> "CoastPlay is waiting for your phone. Connect it and it comes up. In Park it opens without one"
+        s.windowsOnly -> "CoastPlay didn't answer. Connect your phone and tap again, or open it in Park"
+        !s.gearRead -> "CoastPlay didn't open, and the gear isn't known. Start the vehicle-data bridge, then tap again in Park"
+        else -> "CoastPlay didn't open. Tap again, or update it in Settings, Connectivity"
     }
 
     /** The broadcast asking CoastPlay to show ([show]) or hide its drive window. */

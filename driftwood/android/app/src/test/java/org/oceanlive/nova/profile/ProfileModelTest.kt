@@ -8,6 +8,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.oceanlive.nova.ui.AppOrder
 
 /** SharedPreferences stand-in: file -> key -> value. */
 class MapKv : Kv {
@@ -224,6 +225,84 @@ class ProfileWireTest {
         assertEquals("Aurora", d.getJSONObject("look").getString("theme"))
         assertFalse(b.toString().contains("tok"))           // the token goes in the header only
         assertFalse(b.toString().contains("j@x"))
+    }
+
+    /** The Stock look stays in the car it was chosen in: the account, and so every other car, only hears of the look before it. */
+    @Test fun stockNeverGoesToTheAccount() {
+        val kv = MapKv().apply { set("nova", "theme", "Aurora"); set("nova", "themeStock", true) }
+        assertTrue(ProfileCodec.stock(kv)); assertFalse(ProfileCodec.stock(MapKv()))
+        val data = ProfileCodec.read(kv)
+        assertEquals("Aurora", data.section("look").getString("theme")); assertFalse(data.toJson().toString().contains("tock"))
+        assertNull("switching it on is no change for the account", ProfileCodec.capture(data, kv, 9))
+        val p = Profile("abcdef12", "Jane", version = 2, data = data, token = "tok", email = "j@x", stock = true)
+        assertFalse(ProfileWire.putBody(p).toString().contains("tock"))
+        // kept on this car, for this driver
+        assertTrue(Profile.fromJson(p.toJson())!!.stock); assertFalse(Profile.fromJson(p.copy(stock = false).toJson())!!.stock)
+        // the account's copy changes the look before it, never whether Stock shows
+        val remote = RemoteProfile(3, 900, "Jane", 0, ProfileData(mapOf("look" to JSONObject().put("theme", "Ember").put("_updated", 900))))
+        for (v in listOf(0, 2)) ProfileWire.mergeRemote(p.copy(version = v), remote).let { assertTrue(it.stock); assertEquals("Ember", it.data.section("look").getString("theme")) }
+        assertFalse(ProfileWire.mergeRemote(p.copy(stock = false), remote).stock)
+        // another driver's own answer goes in place with their settings, and not among them
+        ProfileCodec.applyStock(false, kv); assertFalse(ProfileCodec.stock(kv)); ProfileCodec.applyStock(true, kv); assertTrue(ProfileCodec.stock(kv))
+        assertTrue(ProfileCodec.changesFor(data).none { it.first.key == "themeStock" }); assertNull(ProfileKeys.of("nova", "themeStock"))
+        val code = java.io.File("src/main/java/org/oceanlive/nova/profile/Profiles.kt").readText()
+        assertTrue("choosing a driver", "if (was != id) applyToApp(c, p.data, p)" in code)
+        assertTrue("the account's copy leaves it alone", "applyToApp(c, merged.data)" in code)
+    }
+
+    /** How the driver hears the car stays in it too: kept with the driver, put in place with them, and never in the account. */
+    @Test fun theSoundStaysInTheCar() {
+        val sound = "6,-1,2,DRIVER,true,3,5,-10,10"
+        val kv = MapKv().apply { set("nova", "theme", "Aurora"); set("nova", "carSound", sound) }
+        assertEquals(sound, ProfileCodec.sound(kv)); assertNull(ProfileCodec.sound(MapKv()))
+        val data = ProfileCodec.read(kv); assertFalse(sound in data.toJson().toString()); assertNull("no change for the account", ProfileCodec.capture(data, kv, 9)); assertTrue(ProfileKeys.here("nova", "carSound"))
+        val p = Profile("abcdef12", "Jane", version = 2, data = data, token = "tok", email = "j@x", sound = sound)
+        assertFalse(sound in ProfileWire.putBody(p).toString()); assertEquals(sound, Profile.fromJson(p.toJson())!!.sound); assertNull(Profile.fromJson(p.copy(sound = null).toJson())!!.sound)
+        val remote = RemoteProfile(3, 900, "Jane", 0, ProfileData(mapOf("look" to JSONObject().put("theme", "Ember").put("_updated", 900))))
+        for (v in listOf(0, 2)) assertEquals(sound, ProfileWire.mergeRemote(p.copy(version = v), remote).sound)
+        // another driver's goes in place; one who has none yet hears what plays there
+        ProfileCodec.applySound("0,0,3,ALL,", kv); assertEquals("0,0,3,ALL,", ProfileCodec.sound(kv)); ProfileCodec.applySound(null, kv)
+        assertEquals("it goes on playing", "0,0,3,ALL,", kv.get("nova", "carSound", KvType.STRING)); assertNull("but it isn't theirs", ProfileCodec.sound(kv)); assertTrue(ProfileKeys.here("nova", "carSoundOfTheDriverBefore")); assertFalse("OfTheDriverBefore" in ProfileCodec.read(kv).toJson().toString())
+        ProfileCodec.applySound(sound, kv); assertEquals(sound, ProfileCodec.sound(kv)); val empty = MapKv(); ProfileCodec.applySound(null, empty); assertNull(empty.get("nova", "carSoundOfTheDriverBefore", KvType.BOOL))
+    }
+
+    /** So does the order of the apps: another car has other ones. */
+    /** "Save as Home" in the driveway: the spot stays in this car, also once it is a recent place or was taken out again. */
+    @Test fun whereTheCarStoodStaysInTheCar() {
+        fun here(o: JSONObject) = o.put("here", true)
+        val home = here(place("Home", 45.0, 5.0)); val gym = place("Gym", 1.0, 1.0)
+        val kv = MapKv().apply { set("nova_route", "favourites", places(home, gym)); set("nova_route", "recents", places(here(place("Home", 45.0, 5.0)), place("Shop", 2.0, 2.0))) }
+        val data = ProfileCodec.capture(ProfileData(), kv, 100)!!
+        val p = Profile("a", "Jane", 0, "jane@x", "t", version = 3, updated = 100, data = data)
+        fun names(d: ProfileData, l: String) = Places.list(d.section("places").optJSONArray(l)).map { it.getString("name") }
+        ProfileWire.putBody(p).toString().let { assertFalse(it, "45" in it || "Home" in it); assertTrue("Gym" in it && "Shop" in it) }
+        // the account's copy comes back without it: it isn't gone, and there is nothing to send
+        val remote = RemoteProfile(4, 200, "Jane", 0, ProfileData(mapOf("places" to JSONObject().put("favourites", JSONArray(listOf(gym, place("Mom", 3.0, 3.0)))).put("recents", JSONArray()).put("_updated", 200))))
+        for (v in listOf(0, 3)) ProfileWire.mergeRemote(p.copy(version = v), remote).let { m -> assertEquals("Home", names(m.data, "favourites").first()); assertTrue(names(m.data, "favourites").containsAll(listOf("Gym", "Mom"))) }
+        ProfileWire.mergeRemote(p, remote).let { assertFalse("nothing to send", it.dirty); assertFalse("45" in ProfileWire.putBody(it).toString()) }
+        // the other car has saved the same spot: the account keeps it
+        val known = RemoteProfile(4, 200, "Jane", 0, ProfileData(mapOf("places" to JSONObject().put("favourites", JSONArray(listOf(place("My house", 45.0, 5.0)))).put("_updated", 200))))
+        ProfileWire.mergeRemote(p, known).let { assertTrue("Home" in ProfileWire.putBody(it).toString()) }
+        // taken out here: its position doesn't go there as a removed one either
+        kv.set("nova_route", "favourites", places(gym)); kv.set("nova_route", "recents", places())
+        val less = ProfileCodec.capture(data, kv, 300)!!; assertFalse("45" in less.toJson().toString())
+        assertEquals("what was synced is still remembered as removed", 1, ProfileCodec.capture(less, kv.apply { set("nova_route", "favourites", places()) }, 400)!!.section("places").getJSONArray("favouritesRemoved").length())
+        assertEquals(p.data.toJson().toString(), Profile.fromJson(p.toJson())!!.data.toJson().toString())
+    }
+
+    @Test fun theAppsOrderStaysInTheCar() {
+        val mine = AppOrder.Arranged(listOf("com.waze", "com.spotify.music"), setOf("com.dull"))
+        val kv = MapKv().apply { set("nova", "theme", "Aurora") }
+        assertEquals(AppOrder.Arranged(), ProfileCodec.apps(kv))
+        ProfileCodec.applyApps(mine, kv); assertEquals(mine, ProfileCodec.apps(kv))
+        val data = ProfileCodec.read(kv)
+        val p = Profile("abcdef12", "Jane", version = 2, data = data, token = "tok", email = "j@x", apps = mine)
+        for (s in listOf(data.toJson(), ProfileWire.putBody(p))) assertFalse(s.toString().contains("waze") || s.toString().contains("dull"))
+        assertEquals(mine, Profile.fromJson(p.toJson())!!.apps); assertEquals(mine, ProfileWire.mergeRemote(p, RemoteProfile(3, 900, "Jane", 0, ProfileData())).apps)
+        // a driver from before this was kept, and one who arranged nothing: the usual order
+        assertEquals(AppOrder.Arranged(), Profile.fromJson(p.copy(apps = AppOrder.Arranged()).toJson())!!.apps)
+        ProfileCodec.applyApps(AppOrder.Arranged(), kv); assertNull(kv.get("nova", "appsFirst", KvType.STRING)); assertNull(kv.get("nova", "appsHidden", KvType.STRING_SET))
+        assertTrue(ProfileKeys.here("nova", "appsFirst") && ProfileKeys.here("nova", "appsHidden") && ProfileKeys.here("nova", "themeStock")); assertNull(ProfileKeys.of("nova", "appsFirst"))
     }
 
     @Test fun parseServerReply() {

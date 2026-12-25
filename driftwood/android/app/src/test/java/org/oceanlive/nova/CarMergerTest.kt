@@ -350,4 +350,19 @@ class CarMergerTest {
         assertEquals("OBD adapter connected", CarSource.label(Source.HEAD_UNIT_OBD, true, live, headUnitUp = false))
         assertEquals("Reading the car", CarSource.label(Source.HEAD_UNIT_OBD, false, saved, headUnitUp = false))
     }
+
+    /** Read through the bridge the head unit's power is the pack's own: its mark goes with it, and the adapter still comes first. */
+    @Test fun powerComesWithItsMark() {
+        val bridge = huSig + mapOf(CarKeys.POWER_KW to -12.0, CarKeys.POWER_IS_PACK to 1.0)
+        val m = CarMerger()
+        val alone = m.headUnit(huState, bridge, 0)
+        assertEquals(-12.0, alone.signals[CarKeys.POWER_KW]!!, 0.0); assertEquals(1.0, alone.signals[CarKeys.POWER_IS_PACK]!!, 0.0)
+        assertFalse(TripLog.powerIsChargeRate(Source.HEAD_UNIT_OBD, alone.from, alone.signals))
+        val both = m.obd(obdState, obdSig, 1 * sec)
+        assertEquals(-10.0, both.signals[CarKeys.POWER_KW]!!, 1e-9); assertEquals(FieldSource.OBD, both.from[CarKeys.POWER_KW])
+        assertNull("the mark is of the other's", both.signals[CarKeys.POWER_IS_PACK])
+        assertFalse(TripLog.powerIsChargeRate(Source.HEAD_UNIT_OBD, both.from, both.signals))
+        // the log's rate has no mark: no energy from it, as before
+        assertTrue(CarMerger().headUnit(huState, huSig, 0).let { TripLog.powerIsChargeRate(Source.HEAD_UNIT_OBD, it.from, it.signals) })
+    }
 }

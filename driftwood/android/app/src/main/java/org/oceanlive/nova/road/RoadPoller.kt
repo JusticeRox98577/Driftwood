@@ -11,8 +11,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * The Road view's polling (beta). READ-ONLY: it calls [VhalBridge.readAdasViewBatch] (GET lines only) for the
  * properties of [RoadProps] and nothing else (RoadReadOnlyTest, RoadEngineTest). Runs on its own low-priority thread
  * while a Road screen or card is shown (ui/RoadScreen.kt subscribes on ON_START, lets go on ON_STOP) and the car is
- * on. Every [RoadSnapshot.SNAPSHOT_MS] it reads a coherent snapshot of all eight slots ([RoadSnapshot]: each slot's
- * fields on one connection), [RoadDecode] turns each slot into an object (or says why not) and the scene is published.
+ * on. Every [RoadSnapshot.SNAPSHOT_MS] it reads a coherent snapshot ([RoadSnapshot]: each slot's fields on one
+ * connection, the empty slots only looked into), [RoadDecode] turns each slot into an object (or says why not) and the
+ * scene is published.
  */
 object RoadData {
     /** The polling, with its clock, reads and thread start replaceable (tests). */
@@ -30,6 +31,10 @@ object RoadData {
         private val graceMs: Long = GRACE_MS,
         /** Several properties on one connection, one result each in order (VhalBridge.readAdasViewBatch). */
         private val readBatch: (List<VhalProps.Prop>) -> List<VhalBridge.Result> = { ps -> ps.map(read) },
+        /** The car's blind spot warnings (RoadProps.BLIND_SPOT, in order), for [RoadSideCheck]; null: not asked. */
+        private val blindSpot: (() -> List<VhalBridge.Result>)? = null,
+        /** Where what [RoadSideCheck] found is noted. */
+        private val note: (String) -> Unit = {},
     ) {
         private val _scene = MutableStateFlow(RoadScene.EMPTY)
         val scene: StateFlow<RoadScene> = _scene.asStateFlow()
@@ -40,8 +45,16 @@ object RoadData {
         /** Each slot's decode, or why it isn't drawn (the debug panel, Detection details). */
         val decoded: StateFlow<Map<Int, RoadDecode.Decoded>> = _decoded.asStateFlow()
 
-        /** The raw-values panel is open. (Every signal is read in every cycle now; kept for the screens.) */
+        /** The raw values are on the screen: every signal is read then, also those nothing is drawn from. */
         @Volatile var debug: Boolean = false
+        /** The same for the detection details, and for a recording. */
+        @Volatile var details: Boolean = false
+        @Volatile var recording: () -> Boolean = { false }
+        /** This car has left and right the other way round (the switch in the Road view's settings; [RoadDecode.toLeft]). */
+        var swapped: Boolean
+            get() = turned
+            set(v) = synchronized(lock) { if (v != turned) { turned = v; lastObj.clear(); sides.reset() } }
+        @Volatile private var turned = false
         /** Gets every sample read (the recorder), on the poller thread. */
         @Volatile var sink: ((RawSample) -> Unit)? = null
 
@@ -57,6 +70,13 @@ object RoadData {
         private val samples = HashMap<String, RawSample>()
         /** The last object drawn per slot from a real position (held for a moment while its position reads 0). */
         private val lastObj = HashMap<Int, RoadObject>()
+        /** Which slots hold something (index = slot - 1) and so are read whole, and how often in a row each read empty. */
+        private val taken = BooleanArray(RoadProps.SLOT_COUNT) { true }
+        private val empties = IntArray(RoadProps.SLOT_COUNT)
+        /** What an empty slot's distance and length read when it was found empty: that is no new object. */
+        private val leftOver = HashMap<String, String?>()
+        private val sides = RoadSideCheck()
+        private var lastRawAt = Long.MIN_VALUE / 2
         private var lastValidAt: Long? = null
         private var startedAt = 0L
         private var anyRead = false
@@ -101,6 +121,7 @@ object RoadData {
 
         private fun clearLocked() {
             values.clear(); valueAt.clear(); samples.clear(); lastObj.clear(); lastValidAt = null; connTimes.clear()
+            taken.fill(true); empties.fill(0); leftOver.clear()
             _raw.value = emptyMap(); _decoded.value = emptyMap(); _scene.value = RoadScene.EMPTY
         }
 
@@ -166,40 +187,75 @@ object RoadData {
             // a steady cadence; after a long stall (the thread starved) it starts afresh rather than catching up
             nextTickAt = if (nextTickAt == Long.MIN_VALUE || n - nextTickAt >= RoadSnapshot.SNAPSHOT_MS) n + RoadSnapshot.SNAPSHOT_MS
                 else nextTickAt + RoadSnapshot.SNAPSHOT_MS
-            for (batch in RoadSnapshot.batches(tick++)) {
-                val res = runCatching { readBatch(batch) }.getOrElse { e -> batch.map { VhalBridge.Result.Err(e.message ?: "error") } }
-                val t = now()
-                val got = ArrayList<RawSample>(batch.size)
-                synchronized(lock) {
-                    connTimes.addLast(t)
-                    while (connTimes.isNotEmpty() && t - connTimes.first() > RATE_WINDOW_MS) connTimes.removeFirst()
-                    var ok = false
-                    for (i in batch.indices) {
-                        val prop = batch[i]
-                        val sample = when (val r = res.getOrNull(i) ?: VhalBridge.Result.Err("no response")) {
-                            is VhalBridge.Result.Ok -> RawSample(prop.name, r.value ?: "", null, t)
-                            is VhalBridge.Result.Err -> RawSample(prop.name, null, r.message, t, okAtMs = valueAt[prop.name])
-                        }
-                        samples[prop.name] = sample
-                        got += sample
-                        if (sample.raw != null) { ok = true; onValue(prop, sample.raw, t) }
-                    }
-                    if (ok) { anyRead = true; errorsInRow = 0; lastOkAt = t } else errorsInRow++
-                }
-                sink?.let { k -> for (x in got) runCatching { k(x) } }
-                if (res.none { it.isOk } && !available()) {
-                    synchronized(lock) { _raw.value = HashMap(samples) }
-                    publishStatusOnly(Status.NO_BRIDGE)
-                    return NO_BRIDGE_SLEEP_MS
-                }
+            val all = debug || details || recording()
+            val nr = tick++
+            if (all) taken.fill(true)
+            val plan = if (all) RoadSnapshot.batches(nr) else RoadSnapshot.plan(nr, taken)
+            for (batch in plan) if (!readInto(batch)) return NO_BRIDGE_SLEEP_MS
+            // an empty slot has something in it now: the rest of it, at once and from one moment
+            if (!all) {
+                val found = RoadProps.SLOTS.filter { !taken[it.n - 1] && heldIn(RoadSnapshot.probe(it, nr)) }.map { it.n }
+                for (n in found) { taken[n - 1] = true; empties[n - 1] = 0 }
+                for (batch in RoadSnapshot.whole(found)) if (!readInto(batch)) return NO_BRIDGE_SLEEP_MS
             }
             val t = now()
-            // the raw values once per snapshot (not per connection): one map copy every SNAPSHOT_MS
-            val errors = synchronized(lock) { _raw.value = HashMap(samples); build(t); errorsInRow }
+            val errors = synchronized(lock) {
+                // the raw values are looked at now and then only: a copy of them just as often
+                if (all || t - lastRawAt >= RAW_EVERY_MS) { _raw.value = HashMap(samples); lastRawAt = t }
+                build(t); errorsInRow
+            }
+            checkSides(t)
             // the bridge answers but no read works (this car hides these signals, or refuses them): asked now and then
             // only, until one read works again, instead of spending the connections the other car reads need
             if (errors >= FAILING_AFTER) { nextTickAt = t + FAILING_SLEEP_MS; return FAILING_SLEEP_MS }
             return (nextTickAt - t).coerceIn(MIN_SLEEP_MS, RoadSnapshot.SNAPSHOT_MS)
+        }
+
+        /** Whether [p]'s latest value says there is something in its slot: not 0, and not what the empty slot kept standing there. */
+        private fun heldIn(p: VhalProps.Prop): Boolean {
+            val v = samples[p.name]?.raw ?: return false
+            return v != leftOver[p.name] && (RoadDecode.float(v) ?: 0f) != 0f
+        }
+
+        /** While something is near us on one side only, the car's blind spot warnings: do they come on the side it is drawn on? */
+        private fun checkSides(t: Long) {
+            val ask = blindSpot ?: return
+            val objects = _scene.value.objects
+            if (!sides.due(objects, t)) return
+            val r = runCatching { ask() }.getOrNull() ?: return
+            val v = RoadProps.BLIND_SPOT.indices.map { (r.getOrNull(it) as? VhalBridge.Result.Ok)?.value }
+            if (recording()) sink?.let { k -> for ((i, p) in RoadProps.BLIND_SPOT.withIndex()) runCatching { k(RawSample(p.name, v[i], null, t)) } }
+            synchronized(lock) { sides.saw(RoadDecode.int(v[0]), RoadDecode.int(v[1]), objects, t) }?.let { runCatching { note(it) } }
+        }
+
+        /** One connection's reads into the values. False: the bridge is gone (said so already). */
+        private fun readInto(batch: List<VhalProps.Prop>): Boolean {
+            val res = runCatching { readBatch(batch) }.getOrElse { e -> batch.map { VhalBridge.Result.Err(e.message ?: "error") } }
+            val t = now()
+            val got = ArrayList<RawSample>(batch.size)
+            synchronized(lock) {
+                connTimes.addLast(t)
+                while (connTimes.isNotEmpty() && t - connTimes.first() > RATE_WINDOW_MS) connTimes.removeFirst()
+                var ok = false
+                for (i in batch.indices) {
+                    val prop = batch[i]
+                    val sample = when (val r = res.getOrNull(i) ?: VhalBridge.Result.Err("no response")) {
+                        is VhalBridge.Result.Ok -> RawSample(prop.name, r.value ?: "", null, t)
+                        is VhalBridge.Result.Err -> RawSample(prop.name, null, r.message, t, okAtMs = valueAt[prop.name])
+                    }
+                    samples[prop.name] = sample
+                    got += sample
+                    if (sample.raw != null) { ok = true; onValue(prop, sample.raw, t) }
+                }
+                if (ok) { anyRead = true; errorsInRow = 0; lastOkAt = t } else errorsInRow++
+            }
+            sink?.let { k -> for (x in got) runCatching { k(x) } }
+            if (res.none { it.isOk } && !available()) {
+                synchronized(lock) { _raw.value = HashMap(samples) }
+                publishStatusOnly(Status.NO_BRIDGE)
+                return false
+            }
+            return true
         }
 
         /** One value just read (under lock). Another object in the slot (its id changed): its slow attributes are dropped. */
@@ -221,6 +277,8 @@ object RoadData {
         private fun fresh(n: Long): Map<String, String> {
             val out = HashMap<String, String>()
             for ((name, v) in values) {
+                val slot = RoadProps.slotOf[name]
+                if (slot != null && !taken[slot - 1]) continue                  // only looked into: nothing to decode
                 val at = valueAt[name] ?: continue
                 val ttl = if ((RoadSnapshot.PERIODS[name] ?: Long.MAX_VALUE) <= RoadSnapshot.SNAPSHOT_MS) CORE_TTL_MS else SLOW_TTL_MS
                 if (n - at <= ttl) out[name] = v
@@ -233,13 +291,20 @@ object RoadData {
             val objects = ArrayList<RoadObject>()
             val dec = HashMap<Int, RoadDecode.Decoded>()
             for (s in RoadProps.SLOTS) {
+                if (!taken[s.n - 1]) { _decoded.value[s.n]?.let { dec[s.n] = it }; continue }
                 val at = valueAt[s.longDist.name] ?: 0L
                 // another object in the slot (a known id changed): the old one's position says nothing about this one
                 val id = RoadDecode.int(f[s.id.name])
                 val prev = lastObj[s.n]?.takeIf { p -> !(RoadDecode.knownId(id) && RoadDecode.knownId(p.id) && id != p.id) }
                 val last = prev?.let { RoadDecode.Last(it.longM, it.longAtMs, it.latM, it.latAtMs) }
-                val d = RoadDecode.decodeObject(s, f, at, last)
+                val d = RoadDecode.decodeObject(s, f, at, last, turned)
                 dec[s.n] = d
+                val e = if (d.obj == null && d.reason?.startsWith(RoadDecode.EMPTY_PREFIX) == true) empties[s.n - 1] + 1 else 0
+                empties[s.n - 1] = e
+                if (e >= RoadSnapshot.EMPTY_READS) {
+                    taken[s.n - 1] = false
+                    leftOver[s.longDist.name] = values[s.longDist.name]; leftOver[s.length.name] = values[s.length.name]
+                }
                 val o = d.obj?.copy(posPeriodMs = RoadSnapshot.SNAPSHOT_MS)
                 when {
                     o != null -> { objects += o; lastObj[s.n] = o; lastValidAt = n }
@@ -285,6 +350,8 @@ object RoadData {
     /** An unchanged scene is published again this often (the debug panel's read rate). */
     const val REPUBLISH_MS = 1_000L
     const val RATE_WINDOW_MS = 5_000L
+    /** How often the raw values are handed out at most while nobody watches them closely (the sensor strip looks once a second). */
+    const val RAW_EVERY_MS = 500L
     const val PAUSED_SLEEP_MS = 1_000L
     const val NO_BRIDGE_SLEEP_MS = 2_000L
     const val ERROR_SLEEP_MS = 500L
@@ -305,7 +372,8 @@ object RoadData {
         // our speed only while the link is up: on a timeout the last vehicle state is kept, and a stale speed would
         // hide objects (unknown speed falls back to drawing everything)
         speedKmh = { runCatching { org.oceanlive.nova.Hub.state.value.takeIf { it.linkUp }?.vehicle?.speedKmh }.getOrNull() },
-    )
+        blindSpot = { VhalBridge.readBatch(RoadProps.BLIND_SPOT) }, note = { org.oceanlive.nova.icc.DriveLog.add(it) },
+    ).apply { recording = { recorder?.recording == true } }
 
     val scene: StateFlow<RoadScene> get() = engine.scene
     val raw: StateFlow<Map<String, RawSample>> get() = engine.raw
@@ -319,6 +387,14 @@ object RoadData {
     var debug: Boolean
         get() = engine.debug
         set(v) { engine.debug = v }
+    /** The detection details are on the screen (every signal is read then). */
+    var details: Boolean
+        get() = engine.details
+        set(v) { engine.details = v }
+    /** Left and right the other way round (ui/RoadScreen.kt's RoadSidesPref). */
+    var swapped: Boolean
+        get() = engine.swapped
+        set(v) { engine.swapped = v }
 
     /** The engine's clock (ages in the debug panel). */
     fun now(): Long = engine.now()

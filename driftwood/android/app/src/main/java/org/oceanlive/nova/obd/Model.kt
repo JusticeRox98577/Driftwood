@@ -52,9 +52,9 @@ data class Snapshot(
         "tempMin" -> copy(tempMin = value)
         "coolantIn" -> copy(coolantIn = value)
         "coolantOut" -> copy(coolantOut = value)
-        "cellMax" -> copy(cellMax = value)
-        "cellMin" -> copy(cellMin = value)
-        "cellAvg" -> copy(cellAvg = value)
+        "cellMax" -> copy(cellMax = value?.div(1000))      // the battery says millivolts (Pids), a page shows volts
+        "cellMin" -> copy(cellMin = value?.div(1000))
+        "cellAvg" -> copy(cellAvg = value?.div(1000))
         "isolation" -> copy(isolation = value)
         "aux12v" -> copy(aux12v = value)
         "odometer" -> copy(odometerKm = value)

@@ -9,16 +9,15 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 
 /**
- * "Driftwood car keys": an accessibility service that only filters key events (canRequestFilterKeyEvents), so the
- * car's keys (icc/CarKeys.kt: the volume roller, the left scroll wheel, the wheel presses) work while another app
- * (Spotify, a map) is in front. It takes only the keys the owner's map gives an action (CarButtonsRunner.onKey,
- * CarKeys.decide) and passes every other key on untouched. It reads no screen content. Off until the owner turns it
- * on (Settings, Car buttons, or Android's Accessibility settings).
- *
- * Limit (Android 8.1): an accessibility key filter only sees keys from a real input device. The car's own keys
+ * "Driftwood car keys": an accessibility service that only filters key events (canRequestFilterKeyEvents). It is not
+ * what makes the car's keys work over other apps: that is the car's log (icc/CarKeyLog.kt). An accessibility key filter
+ * (Android 8.1) only sees keys from a real input device, a keypad plugged into the USB port say; the car's own keys
  * (287/288 ...) are injected by the car's CarInputService ("HK event received") and go straight to the focused window,
- * past this filter, so they reach Driftwood only through its focused windows: the activities' dispatchKeyEvent and the
- * driving overlay's window (CarKeyFrame). This service still takes keys that do come through the filter.
+ * past this filter.
+ *
+ * It takes only the keys the owner's map gives an action (CarButtonsRunner.onKey, CarKeys.decide) and passes every other
+ * key on untouched. It reads no screen content. Off until the owner turns it on (Settings, Car buttons, or Android's
+ * Accessibility settings).
  */
 class CarKeysService : AccessibilityService() {
     override fun onServiceConnected() {
@@ -36,7 +35,7 @@ class CarKeysService : AccessibilityService() {
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
         if (!down && event.action != KeyEvent.ACTION_UP) return false
-        return runCatching { CarButtonsRunner.onKey(this, event.keyCode, down, event.repeatCount, "car keys service") }
+        return runCatching { CarButtonsRunner.onKey(this, event.keyCode, down, event.repeatCount, "car keys service", event.eventTime) }
             .onFailure { CarButtonsRunner.keyLog("car keys service: key ${event.keyCode} failed: $it") }.getOrDefault(false)
     }
 

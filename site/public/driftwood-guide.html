@@ -77,7 +77,7 @@
     <div class="sheet">
 <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/driftwood">Driftwood</a></li><li aria-current="page">Driftwood user guide</li></ol></nav>
 
-    <p>Driftwood replaces the Ocean's home screen with its own: navigation, music, chargers, a trip planner, the car's health, climate, voice commands and your apps, in five spaces that stay usable while you drive. This guide covers Driftwood 2.4 on the Ocean's own centre screen. Driftwood also runs on Android AI boxes and on Driftwood Harbor, where some spaces differ; see <a href="/driftwood">Get Driftwood</a>.</p>
+    <p>Driftwood replaces the Ocean's home screen with its own: navigation, music, chargers, a trip planner, the car's health, climate, voice commands and your apps, in five spaces that stay usable while you drive. This guide covers Driftwood 2.7 on the Ocean's own centre screen. Driftwood also runs on Android AI boxes and on Driftwood Harbor, where some spaces differ; see <a href="/driftwood">Get Driftwood</a>.</p>
 
     <ul class="toc" aria-label="Sections">
       <li><a href="#start">The short version</a></li>
@@ -109,10 +109,11 @@
         <li>Follow the 10-step tour. It makes Driftwood the home screen and turns on the floating Back and Home buttons.</li>
         <li>Five spaces (Home, Drive, Media, Car and Apps) keep working while you drive. Other apps, such as maps and music, can be opened too, but the car may cover them once you leave Park. Video, games, photo galleries, web browsers and typing wait for Park.</li>
         <li>Swipe down from the top of the screen for quick settings.</li>
+        <li>Want it laid out like the screen you know from the car? Choose the look <a href="#ov-oops">OV Oops</a>.</li>
         <li>Navigation and the route planner need a free <a href="#sign-in">Ocean Live sign-in</a>. You can also <a href="#phone-trips">plan a trip on your phone</a> and send it to the car.</li>
         <li>Have a test build (0.1.x)? Driftwood offers the move to the regular Driftwood in Park; no key needed.</li>
         <li>Voice is off until you switch it on in <span class="path"><span>Settings</span><i>→</i><span>Voice</span></span> and download the voice model.</li>
-        <li>Driftwood finds its own updates; you tap <strong>Install</strong>. Voice and the copilot can't control climate, locks or windows.</li>
+        <li>Driftwood finds its own updates; you tap <strong>Install</strong>. Voice sets the climate and the volume. It can't control locks or windows, and the copilot controls nothing in the car.</li>
         <li>If a page asks for the vehicle-data bridge, see <a href="#bridge">what it is and how to install it</a>.</li>
         <li>Something wrong? Use the <a href="/driftwood/report">Driftwood report form</a>.</li>
       </ul>
@@ -208,11 +209,18 @@
     <h3 id="quick-settings">Quick settings</h3>
     <p>Swipe down from the very top of the screen for big buttons that are fine to use while driving: Wi-Fi, Bluetooth, brightness, volume, day or night, Do not disturb and more. Climate bar, Car data, Driver display, Send to car and, while charging in Park, Stop charging are here too. Hold Wi-Fi or Bluetooth for more. Turning either off takes a second tap, so it can't happen by accident.</p>
     <p>The volume slider needs the <a href="#bridge">vehicle-data bridge</a>. Without it, use the car's own volume control.</p>
+    <p><strong>Automatic brightness:</strong> where Fisker's launcher is hidden, the center screen can follow the light outside, with the vehicle-data bridge. Tap <strong>Auto</strong> beside the brightness slider, or see <span class="path"><span>Settings</span><i>→</i><span>Quick settings</span></span>. Move the slider and it gets brighter or darker by day and by night. It is new and hasn't been confirmed in a car yet, and the driver display doesn't follow yet.</p>
     <p>Over other apps, swipe down from the middle of the top edge (it needs the Driftwood back button). It doesn't work over CoastPlay or AutoKit. Switch the swipe off, or choose whether notifications show there, in <span class="path"><span>Settings</span><i>→</i><span>Quick settings</span></span>.</p>
 
     <h3 id="profiles">Drivers and profiles</h3>
     <p>Each driver can have a profile with their own look, dock, units, places and route planner settings. Tap the driver at the top to switch. Add, rename or link drivers while parked. A profile linked to an Ocean Live account is saved there and follows the driver to another Ocean with Driftwood; the others stay on this car.</p>
     <p>With two or more drivers, Driftwood asks <strong>Who's driving?</strong> when it starts or the car wakes. If nobody taps, it carries on with the last driver after 15 seconds. To skip the question, switch on <strong>Don't ask at start</strong> in <span class="path"><span>Settings</span><i>→</i><span>Profiles</span></span>.</p>
+    <p>In <span class="path"><span>Settings</span><i>→</i><span>Profiles</span></span>, each driver can also have:</p>
+    <ul>
+      <li><strong>Knows you by your phone:</strong> tap <strong>Choose</strong> beside a name and pick that driver's phone, paired with the car. From then on Driftwood picks the driver by itself in the first minute after the car starts. It can go by the car's key too; that is marked unconfirmed, because nobody has seen yet whether two keys read differently.</li>
+      <li><strong>My climate:</strong> <strong>Save now</strong> keeps both temperatures, A/C, AUTO, the fan, the air direction and the vents, to come back when that driver gets in. It needs the <a href="#bridge">vehicle-data bridge</a>.</li>
+      <li><strong>Picture:</strong> one or two letters, an icon or an emoji, on a colour of your own.</li>
+    </ul>
 
     <h3>The floating buttons</h3>
     <ul>
@@ -223,16 +231,29 @@
       <li>The buttons stay together. Drag any one to move them all; they snap to the nearest of five spots on the left or right edge, and Driftwood remembers the spot.</li>
     </ul>
 
+    <h3 id="ov-oops">The OV Oops look</h3>
+    <p><span class="path"><span>Settings</span><i>→</i><span>Theme</span><i>→</i><span>OV Oops</span></span> lays Driftwood out like the screen you know from the car: the car from above, the menu down your side, the map and dark cards. It's light by day and dark at night. Everything Driftwood has is still there, a step further in, behind <strong>More</strong>.</p>
+    <ul>
+      <li>On the car it shows the icons and the font of the car's own launcher. Where it can't read them, Driftwood's own icons stand in. The look isn't made by Fisker.</li>
+      <li>On its climate page, drag a fan to point that air vent; tap it to close the vent or open it again. This needs the vehicle-data bridge, and air going to the face.</li>
+      <li>Driftwood's strip on the lower screen looks like the car's own with it. Slide it sideways for seat and wheel heat, A/C and air, and once more for minus and plus.</li>
+      <li>Settings has nine names there. Rather have it all in one place? <span class="path"><span>Settings</span><i>→</i><span>Display</span><i>→</i><span>Settings page</span><i>→</i><span>One list</span></span>.</li>
+      <li>OV Oops is kept in this car only. For another look: <span class="path"><span>Settings</span><i>→</i><span>Display</span><i>→</i><span>Theme</span></span>.</li>
+    </ul>
+
     <h2 id="home">Home</h2>
     <ul>
-      <li><strong>The beach card:</strong> the day and time, the outside temperature when the car gives it, a greeting, and a trip you might be about to make. <strong>Go now</strong> shows the route in Drive → Navigate; tap <strong>Start</strong> there. <strong>Somewhere else</strong> opens Navigate so you can pick another place. While directions are on, the button opens the map instead.</li>
+      <li><strong>The beach card:</strong> the day and time, the outside temperature when the car gives it, a greeting, and a trip you might be about to make. <strong>Go now</strong> starts the way there after 5 seconds, with your arrival time and battery; <strong>Cancel</strong> stops it. <strong>Somewhere else</strong> opens Navigate so you can pick another place. While directions are on, the button opens the map instead.</li>
       <li><strong>Battery card:</strong> charge % in a ring, the range, and what it means for today, such as "Enough for today and back." "≈" means the range is estimated. It shows a dash until the car reports a level. The line below says how the car is, for example "Ready · parked", "Car is off" or "Waiting for the car".</li>
       <li><strong>Now playing:</strong> title, artist, art and play controls. Tap it to open the music.</li>
-      <li><strong>Four tiles:</strong> Climate, Charge, CoastPlay (or your apps, if CoastPlay isn't installed) and Home. The Home tile opens Drive → Navigate. Saving a place as Home isn't possible yet.</li>
+      <li><strong>Four tiles:</strong> Climate, Charge, CoastPlay (or your apps, if CoastPlay isn't installed) and Home. One tap on Home and the way there starts, with your arrival time and battery; Work gets a tile too once it's saved. See <a href="#home-work">Home and Work</a>.</li>
       <li><strong>12 V line:</strong> appears only when the 12 V battery is a bit low or worse. Tap it for the details.</li>
       <li><strong>Copilot card:</strong> your last question and answer, for about 45 seconds.</li>
       <li><strong>Road view card:</strong> optional, off until you turn it on in <span class="path"><span>Settings</span><i>→</i><span>Road view</span></span>. See <a href="#road">Road</a>.</li>
     </ul>
+
+    <h3 id="now-line">The line with what matters now</h3>
+    <p>Home has one line when something matters now, the most urgent first, and none when nothing does: "Rear left tire: check it", "Trunk open", "Charging done at 7:40". A tap opens the page with more. "Unconfirmed" beside it means that nobody has compared the reading with a car yet, so look for yourself. It needs the <a href="#bridge">vehicle-data bridge</a>.</p>
 
     <h2 id="drive">Drive: Navigate, Route and Charge</h2>
     <h3 id="drive-navigate">Navigate</h3>
@@ -243,10 +264,19 @@
       <li>If the trip needs charging, Driftwood looks for charging stops along the way and adds them.</li>
       <li>A map with your route and the car's position, by day or by night. <strong>Turns</strong> shows the list of turns and <strong>Recenter</strong> centres the map on the car again. With the screen sideways these are round buttons, and <strong>kW</strong> opens the chargers near you.</li>
       <li>A big card with the next turn and how far it is, the lanes to use and the speed limit where the map has them, then a list of the turns after it.</li>
+      <li>With the <a href="#bridge">vehicle-data bridge</a> the badge at the map's edge shows the speed limit the car itself knows, also without a route. It is only shown, with no sound, and marked unconfirmed until it has been compared with real signs. The signs on the road count.</li>
       <li>Your battery on arrival, and whether you need a charging stop.</li>
       <li>Your arrival time, time left and distance. <strong>Mute</strong> turns the spoken directions off. <strong>End</strong> stops directions: tap it twice.</li>
       <li>You can still use Google Maps, Waze, OsmAnd, Organic Maps or ABRP from Apps if you prefer them, but the car may cover them once you leave Park. When another map app is guiding you, Driftwood's voice stays quiet.</li>
       <li>Driftwood also sends the next turn to the driver display, behind the steering wheel, while a Driftwood trip is running. CarPlay and the car's own navigation come first. It's new and not confirmed in a car yet, so please <a href="/driftwood/report">tell us</a> if it works. Turn it off in <span class="path"><span>Settings</span><i>→</i><span>Driver display</span></span>.</li>
+    </ul>
+
+    <h3 id="home-work">Home and Work</h3>
+    <p>One tap, or "Take me home" and "Go to work", and the way there starts after 5 seconds, with your arrival time and battery. <strong>Cancel</strong> stops it.</p>
+    <ul>
+      <li>To save them, park there and tap <strong>Save this place as Home</strong> (or Work) in Drive → Navigate. With the OV Oops look it's <strong>Save as Home</strong> on <span class="path"><span>Home</span><i>→</i><span>More</span></span>.</li>
+      <li>A place saved this way stays in this car: it isn't sent to a linked Ocean Live account. Each driver has their own.</li>
+      <li>To change one, take its star away in Route, then save it again at the new place.</li>
     </ul>
 
     <h3 id="phone-trips">Trips from your phone</h3>
@@ -266,7 +296,7 @@
       <li>Type a place, address or "lat, lon" and tap <strong>Search</strong>. Typing works only in Park; while moving, use Favourites, Recent places or the copilot.</li>
       <li>The result shows battery % on arrival, total time and distance, the numbered charging stops, and a strip of the battery along the route.</li>
       <li>If the trip can't be done, it says why and offers <strong>Find a fast charger</strong>.</li>
-      <li><strong>Navigate</strong> (or <strong>Navigate to stop 1</strong> when the trip needs charging) opens the place in another maps app on the car, such as Google Maps or Organic Maps. Without one it says "No navigation app is installed." For Driftwood's own directions, open Drive → Navigate and pick the place there: it's under Recent.</li>
+      <li><strong>Go</strong> starts the way there with Driftwood's own directions, charging stops included; Navigate looks for the stops itself and shows them, so they may be other ones than the plan's. <strong>Open in Google Maps</strong> (or the maps app you have) is the second button. If you aren't signed in, you see <strong>Navigate</strong> for your maps app as before, or <strong>Sign in to navigate</strong>.</li>
       <li>Tap the star on a Recent place to save it as a favourite.</li>
       <li>Driftwood learns this car's consumption from your own drives and makes the plan on the car. Route needs the internet and the same free <a href="#sign-in">Ocean Live sign-in</a> as Navigate: on the car's screen, routes come from Ocean Live's map server. Tune it in <span class="path"><span>Settings</span><i>→</i><span>Route planner</span></span>.</li>
     </ul>
@@ -275,7 +305,7 @@
     <ul>
       <li>A map of chargers around the car, with distance rings, above a list nearest first. DC fast chargers are bright; AC chargers are muted.</li>
       <li><strong>DC fast</strong> shows only chargers of 40 kW or more. <strong>Refresh</strong> searches again.</li>
-      <li>Tap a charger for its operator, address, points, access and hours. <strong>Navigate</strong> opens it in another maps app on the car; without one you only see <strong>Copy address</strong>. For Driftwood's own directions, pick a charger in Drive → Navigate.</li>
+      <li>Tap a charger for its operator, address, points, access and hours. <strong>Go</strong> starts the way there with Driftwood's own directions; <strong>Open in your maps app</strong> is the second button. If you aren't signed in, you see <strong>Navigate</strong> for your maps app as before, or <strong>Sign in to navigate</strong>.</li>
       <li>Chargers come from OpenStreetMap. Driftwood sends only a position rounded to about 1 km, and keeps results for a day so they work offline.</li>
       <li>Add a free Open Charge Map key in <span class="path"><span>Settings</span><i>→</i><span>Chargers</span></span> to see which chargers are working.</li>
     </ul>
@@ -287,6 +317,14 @@
       <li>Two chips pick what plays: <strong>Apps</strong> (any app on this screen) or <strong>Bluetooth</strong> (your phone). Bluetooth shows your paired phones with Connect, Disconnect and Forget (in Park), and <strong>Pair a new phone</strong>, which opens the car's own Bluetooth screen.</li>
       <li><strong>Karaoke</strong> replaces the cover with the song's words in time with the music. Words come from LRCLIB, a free online lyrics library, and need the internet.</li>
       <li>Chips open installed music apps such as Spotify, YouTube Music, Pandora, Pocket Casts and TuneIn.</li>
+      <li>There's no equalizer in Driftwood yet.</li>
+    </ul>
+
+    <h3 id="last-played">Last played, favorites and the sleep timer</h3>
+    <p>Tap <strong>Last played</strong> or <strong>Sleep timer</strong> on Media; with the OV Oops look they're behind <strong>More</strong>.</p>
+    <ul>
+      <li>Last played keeps the last 40 songs and stations you heard, from any app and from your phone over Bluetooth. The star makes one a favourite. The list stays in this car, and each driver has their own.</li>
+      <li>The sleep timer pauses the music after 15, 30 or 60 minutes, or at the end of the song.</li>
     </ul>
 
     <h3 id="tab-watch">Watch</h3>
@@ -308,14 +346,34 @@
       <li><strong>Climate card:</strong> a temperature that Driftwood only remembers (it doesn't change the car), and buttons for A/C, front defrost (<strong>Front heat</strong>) and rear defrost (<strong>Rear heat</strong>). To set the real temperature, use Car → Climate or Driftwood's climate strip, which need the <a href="#bridge">vehicle-data bridge</a>, or the car's own buttons.</li>
       <li><strong>Battery card:</strong> charge, range and the 12 V battery. Tap it for more.</li>
       <li><strong>Health list:</strong> starts with a headline such as "Everything looks good", "12 V battery is low" or "A tire is low", then the 12 V battery, gear, car on or off, high-voltage battery, tires, doors, car data and Driftwood's version. The gear says "Unknown" when Driftwood can't be sure of it. The Ocean itself doesn't report tire pressures, so the Tires line shows only the car's own tire warning ("OK" or "Check tires"). The Doors line shows a dash for now.</li>
-      <li>With the <a href="#bridge">vehicle-data bridge</a> you also get a <strong>Windows and doors</strong> card, the car's live readings, and the cameras and steering wheel cards below.</li>
+      <li>With the <a href="#bridge">vehicle-data bridge</a> you also get a <strong>Windows and doors</strong> card, the car's live readings, the steering wheel card below and the <a href="#cameras">cameras</a>.</li>
     </ul>
-
-    <h4 id="cameras">Cameras (new)</h4>
-    <p>With version 2 of the vehicle-data bridge there's a <strong>Cameras</strong> card: tap <strong>Open cameras</strong> to see the car's Left, Surround, Right or Rear camera in Driftwood. It works at parking speed only: it opens below 9 mph (14 km/h) and closes above 10 mph (16 km/h). In Reverse the car shows its own camera. It hasn't been confirmed in a car yet. Without that bridge the card isn't there.</p>
 
     <h4 id="steering-wheel">Steering wheel position</h4>
     <p>With the vehicle-data bridge, and in Park only, tap <strong>Adjust</strong> on the steering wheel card, then hold <strong>Up</strong>, <strong>Down</strong>, <strong>In</strong> or <strong>Out</strong>. The wheel stops when you let go. Without Fisker's launcher, the left scroll wheel also moves it up and down, until about a second after the last notch, and the left pad moves it in and out. Tap <strong>Done</strong> when you're finished. It ends by itself after 60 seconds without use, when you leave Park or when you leave the page. This is new in 2.1.2, and so far only Up has been seen working in a car, so please <a href="/driftwood/report">tell us how it went</a>.</p>
+
+    <h3 id="cameras">Side cameras</h3>
+    <p>With the vehicle-data bridge there's a <strong>Cameras</strong> card: tap <strong>Left</strong> or <strong>Right</strong> to see that side of the car. The car draws the picture itself, and Driftwood puts its buttons round it. With the OV Oops look, two camera signs stand beside the car on Home.</p>
+    <ul>
+      <li>A parking aid, not a blind-spot camera. Look around the car yourself too.</li>
+      <li>It opens below 9 mph (14 km/h) and closes by itself above 10 mph (16 km/h). In Reverse the page closes and the car shows its own rear camera, as always.</li>
+      <li>It needs the upright screen, and works with Fisker's launcher or without.</li>
+      <li>It hasn't been confirmed in a car yet, so try it in Park first.</li>
+      <li>Where Fisker's launcher is hidden, Driftwood also takes your tap on the X in the car's own camera picture. The rear camera is left alone.</li>
+      <li>Surround and Rear are no longer on this page. The shortcuts <strong>Surround view</strong> and <strong>3D view</strong> open the car's own.</li>
+    </ul>
+
+    <h3 id="open-parts">What is open, and which tire</h3>
+    <p>With the vehicle-data bridge, open doors, windows and the trunk light up on the car, and Car says them in words: "Trunk and rear left window open". A tire the car warns about turns amber at its wheel.</p>
+    <ul>
+      <li>As you get out, one card names what is still open. <strong>Tell me what's open</strong> in Settings switches it off.</li>
+      <li>Driftwood learns your car: a door or window counts once the car has said both, closed and open. So open and close each of them once.</li>
+      <li>This is new, and marked unconfirmed until it has been compared with a car. Look for yourself before you rely on it.</li>
+    </ul>
+
+    <h3 id="car-health">Car health and service reminders</h3>
+    <p>Car health tells you what you can't see from your seat: a light that doesn't work, worn brake pads, low coolant, a weak battery in your key. It needs the vehicle-data bridge. "Nothing found" means the car reported nothing, not that all is well: its own warnings always come first.</p>
+    <p>Service reminders: tap <strong>Remind me</strong> and choose a distance, a time, or both. Driftwood has no intervals of its own; take them from your service papers.</p>
 
     <h3 id="tab-battery">Battery</h3>
     <p>A switch at the top picks <strong>Dashboard</strong>, <strong>Details</strong> or <strong>History</strong>. The charging card sits under it on all three.</p>
@@ -353,7 +411,7 @@
     <p>The full climate controls: driver and passenger temperature, fan, A/C, AUTO, recirculate, MAX A/C, front and rear defrost, wheel heat, seat heat and airflow, with the car's own readings at the top. They need the <a href="#bridge">vehicle-data bridge</a>, and the page says so when it isn't there. While Fisker's launcher is still there, the temperature may jump back, because Fisker's app sends its own value again. Then use the car's own buttons.</p>
     <p>With the bridge, the page also has:</p>
     <ul>
-      <li><strong>Driver profiles:</strong> <strong>Save current</strong> keeps a driver's climate settings, to bring back later. The seat is never moved.</li>
+      <li><strong>Driver profiles:</strong> <strong>Save current</strong> keeps a driver's climate, with both temperatures, the air direction and the vents, to bring back later. The seat is never moved.</li>
       <li><strong>Dog mode</strong> (Park only): keeps a calm message on the screens while a pet waits, and warns when the battery gets low. Test it with no pet in the car first. Driftwood can't read the cabin temperature. The car may turn the climate off, and dog mode may stop, when the car is locked or goes to sleep. Never leave a pet if you're not sure the climate keeps running.</li>
     </ul>
     <p>For resting in the parked car, see <a href="#camping">Camping mode</a>.</p>
@@ -365,12 +423,13 @@
       <li>It needs the <a href="#bridge">vehicle-data bridge</a>.</li>
       <li>The car shares only a few vehicles, mostly ahead of you and going your way. An empty road on the screen doesn't mean the road is empty, so keep looking out of the window.</li>
       <li>Vehicles show best with adaptive cruise on.</li>
-      <li>You can add a Road view card to Home in <span class="path"><span>Settings</span><i>→</i><span>Road view</span></span>.</li>
+      <li>It hasn't been confirmed on the road yet: distances, bends and sides may be off. If a car on your right is drawn on your left, switch on <strong>Left and right are swapped</strong> in <span class="path"><span>Settings</span><i>→</i><span>Road view</span></span>.</li>
+      <li>You can add a Road view card to Home in <span class="path"><span>Settings</span><i>→</i><span>Road view</span></span>. There you can also switch on a small floating Road view over your other apps.</li>
     </ul>
 
     <h2 id="apps">Apps: Apps, Store and Settings</h2>
     <h3 id="tab-apps">Apps</h3>
-    <p>Every installed app as a tile, sorted by name. You can open apps at any speed, but the car may cover them once you leave Park. Video apps, games, photo galleries and web browsers wait for Park, and are covered if they're open when you drive off.</p>
+    <p>Every installed app as a tile: the ones you star come first, the others by name. Hold an app to show it first, hide it or close it. You can open apps at any speed, but the car may cover them once you leave Park. Video apps, games, photo galleries and web browsers wait for Park, and are covered if they're open when you drive off.</p>
 
     <h3 id="send-to-car">Send to car</h3>
     <p>Send files from your phone or computer to the car: open <strong>Send to car</strong> in Apps or in quick settings and follow the code on the screen. With the phone and the car on the same Wi-Fi, you can send up to 10 files of up to 500 MB each, and they never leave your network. There's also a link that works from anywhere, for one file of up to 200 MB; it's open for 30 minutes. If you send an app, installing it works in Park only, on Android's own install screen.</p>
@@ -383,7 +442,7 @@
     </ul>
 
     <h3 id="apps-settings">Settings</h3>
-    <p>Settings is the third chip in Apps. Every setting is listed in the <a href="#settings">Settings reference</a> below.</p>
+    <p>Settings is the third chip in Apps. In Park, type what you look for in the field at its top ("dark", "home and work", "km") and tap a result: its place opens, scrolls to it and lights up for a moment. Every setting is also listed in the <a href="#settings">Settings reference</a> below.</p>
 
     <h2 id="voice">Voice commands</h2>
     <p>Switch on <span class="path"><span>Settings</span><i>→</i><span>Voice</span><i>→</i><span>Voice commands</span></span> and download the voice model (about 40 MB, once; use Wi-Fi or a hotspot). Then tap the mic and speak. Nothing listens until you tap (unless you turn on "Hey Nova", below), and clear commands are recognized on the car itself.</p>
@@ -402,14 +461,19 @@
           <tr><td>Spaces</td><td>"Home", "Music", "Watch", "Car", "Battery", "Trips", "Chargers", "Trip planner", "Climate", "Road view", "Apps", "Store", "Settings"</td><td>Opens Home, Media → Listen, Media → Watch, Car → Controls, Car → Battery, Car → Battery (History), Drive → Charge, Drive → Route, Car → Climate, Car → Road, Apps, Apps → Store or Apps → Settings.</td></tr>
           <tr><td>Apps</td><td>"Open Spotify", "Open YouTube", "Launch Waze", or just an app's name</td><td>Opens any installed app. Video apps, games, photo galleries and web browsers open in Park only. "Route planner" opens ABRP.</td></tr>
           <tr><td>Music</td><td>"Play", "Resume", "Continue"</td><td>Resumes what was playing.</td></tr>
-          <tr><td>Music</td><td>"Pause", "Stop", "Mute"</td><td>Pauses the music.</td></tr>
+          <tr><td>Music</td><td>"Pause", "Stop"</td><td>Pauses the music.</td></tr>
           <tr><td>Music</td><td>"Next song", "Skip"</td><td>Next track.</td></tr>
           <tr><td>Music</td><td>"Previous song", "Last song", "Play it again"</td><td>Previous track.</td></tr>
-          <tr><td>Music</td><td>"Louder", "Volume up", "Turn it up"</td><td>Doesn't change the car's volume yet. Use the car's own volume control.</td></tr>
-          <tr><td>Music</td><td>"Quieter", "Volume down", "Too loud"</td><td>Doesn't change the car's volume yet. Use the car's own volume control.</td></tr>
+          <tr><td>Music</td><td>"Louder", "Volume up", "Turn it up"</td><td>Turns the car's volume up three steps. "Volume 12" sets it, up to 25.</td></tr>
+          <tr><td>Music</td><td>"Quieter", "Volume down", "Too loud"</td><td>Turns it down three steps. In Park "Mute" switches the car's speakers off, "Unmute" on again; on the road it pauses the music.</td></tr>
+          <tr><td>Climate, seats and vents</td><td>"Set it to 70", "21.5 degrees", "Warmer", "I'm cold"</td><td>Sets the temperature. Add "for the passenger" or "on both sides".</td></tr>
+          <tr><td>Climate, seats and vents</td><td>"Fan to three", "A/C on", "Climate on auto", "Defrost the front", "Heat the steering wheel"</td><td>Sets the fan, or switches it on or off.</td></tr>
+          <tr><td>Climate, seats and vents</td><td>"Warm me up", "Clear the windows"</td><td>Does it for ten minutes, then your climate comes back.</td></tr>
+          <tr><td>Climate, seats and vents</td><td>"Warm up my seat", "Seat heat to low", "Point the vents at me", "Air to my feet"</td><td>Heats the front seats, or sends the air another way. Pointing the vents at you is new: if the air misses you, drag the fans on the climate page. All of these need the <a href="#bridge">vehicle-data bridge</a>. Switch them off in Settings → Voice → Climate by voice.</td></tr>
           <tr><td>Charging</td><td>"Find a charger"</td><td>Opens Drive → Charge and searches.</td></tr>
           <tr><td>Charging</td><td>"Nearest fast charger"</td><td>The same, with the DC fast filter on.</td></tr>
-          <tr><td>Charging</td><td>"Navigate to the nearest charger", "Take me to the nearest fast charger"</td><td>Says the charger's name and distance and opens your maps app there. Without a maps app it shows the charger in Drive → Charge.</td></tr>
+          <tr><td>Charging</td><td>"Navigate to the nearest charger", "Take me to the nearest fast charger"</td><td>Says the charger's name and distance and starts Driftwood's own directions; tap Cancel within 5 seconds to stop them. If you aren't signed in, it opens your maps app there, or shows the charger in Drive → Charge.</td></tr>
+          <tr><td>Directions</td><td>"Take me home", "Go to work", "Take me to" and the name of a saved place</td><td>Says the place and how far it is, then the way there starts; tap Cancel within 5 seconds to stop it. "Go home" opens the Home page.</td></tr>
           <tr><td>Directions</td><td>"Stop navigation"</td><td>Ends the directions.</td></tr>
           <tr><td>Directions</td><td>"Mute directions", "Unmute directions"</td><td>Turns the spoken directions off or on.</td></tr>
           <tr><td>Questions</td><td>"What's my battery?", "Am I charging?"</td><td>Charge in percent, and whether it's charging.</td></tr>
@@ -422,7 +486,7 @@
         </tbody>
       </table>
     </div>
-    <div class="callout sand"><p><strong>Not by voice:</strong> car controls such as climate, locks, windows and seats. Plain voice commands give directions only to chargers, in your maps app; "Play jazz" can't search, it just resumes what was playing.</p></div>
+    <div class="callout sand"><p><strong>Not by voice:</strong> locks, windows, lights, the trunk, and moving a seat, a mirror or the steering wheel. Plain voice commands give directions only to your saved places and to chargers; for any other place, ask the copilot; "Play jazz" can't search, it just resumes what was playing.</p></div>
 
     <h2 id="copilot">The AI copilot</h2>
     <p>The copilot answers questions that aren't voice commands, in your own words. It is off by default and needs the voice model, the internet and an Ocean Live account.</p>
@@ -444,6 +508,9 @@
     <h3>Driftwood's climate strip</h3>
     <p>With the <a href="#bridge">vehicle-data bridge</a>, Driftwood can show its own strip on the lower screen. Swipe it left or right for its three pages: <strong>Climate</strong>, <strong>Heat</strong> and <strong>Air</strong>. Tap the speaker to mute the car. Without the bridge, Fisker's own strip stays in place.</p>
     <p>To swap between the two, swipe down from the top of the screen and tap <strong>Climate bar</strong>. This works while Fisker's launcher is still there. Turn Driftwood's strip off in <span class="path"><span>Settings</span><i>→</i><span>Driftwood while driving</span><i>→</i><span>Driftwood climate strip</span></span>.</p>
+    <h3 id="vents">Vents</h3>
+    <p>With the vehicle-data bridge, Car → Climate opens, closes and points each of the four front vents.</p>
+    <p>If a vent stays shut after the car starts although it says it is open, switch on <strong>Open the vents again when the car starts</strong> in <span class="path"><span>Settings</span><i>→</i><span>Driftwood while driving</span></span> and choose that vent. Once per start Driftwood closes it and opens it again as it was. <strong>Do it now</strong> shows whether it helps. A vent you closed stays closed.</p>
     <h3 id="seat-heat">Automatic heated seats</h3>
     <p>Off until you turn it on in <span class="path"><span>Settings</span><i>→</i><span>Automatic heated seats</span></span>, and it needs the vehicle-data bridge. Once per car start, when it's cold outside, Driftwood turns on the seat heating for you and lowers it step by step until it's off after 30 minutes. It can include the passenger seat and the steering wheel.</p>
     <h3 id="auto-at-start">Set climate to Auto at start</h3>
@@ -461,6 +528,13 @@
       <li><strong>Open FiPilot's speed warning on start</strong> (off): opens FiPilot's speed warning setting at start so you can change it. You tap the switch; Driftwood never does.</li>
       <li><strong>Start with the car</strong>: pick apps that start when the car starts, and which one shows first.</li>
     </ul>
+    <h3 id="warm-clear">Warm me up and Clear the windows</h3>
+    <p>Two keys on the climate page (with the OV Oops look: <span class="path"><span>Climate</span><i>→</i><span>More</span></span>). Each runs for 10 minutes, then the climate you had comes back by itself. Tap it again to end it sooner. They need the vehicle-data bridge.</p>
+    <ul>
+      <li><strong>Warm me up:</strong> 82 °F (28 °C) on both sides, a strong fan to your face and feet, the wheel heat and your seat. That the seat goes off again hasn't been confirmed in a car yet: feel whether it does.</li>
+      <li><strong>Clear the windows:</strong> front and rear defrost, A/C on and fresh air from outside, which dries the glass.</li>
+    </ul>
+
     <h3 id="camping">Camping mode</h3>
     <p><span class="path"><span>Settings</span><i>→</i><span>Camping mode</span></span> (off until you start it, Park only): for resting or sleeping in your parked car. Driftwood keeps its screen awake, asks for climate AUTO once, and shows a small chip at the top with how long it has been on, the battery used and an <strong>Off</strong> button.</p>
     <ul>
@@ -516,8 +590,9 @@
       <li>most of <a href="#camping">camping mode</a>;</li>
       <li>the <a href="#charging">charging card</a>, and the tire pressure reset in Settings;</li>
       <li>the <a href="#steering-wheel">steering wheel position</a>;</li>
-      <li>the windows and doors, the <a href="#cameras">cameras</a> and the car's live readings, in Car → Controls;</li>
-      <li>the volume slider in <a href="#quick-settings">quick settings</a>;</li>
+      <li>the windows and doors, <a href="#open-parts">what is open</a>, the <a href="#cameras">cameras</a>, <a href="#car-health">Car health</a> and the car's live readings;</li>
+      <li>the volume slider in <a href="#quick-settings">quick settings</a>, and climate and volume by voice;</li>
+      <li>trips and charges with their energy when no adapter is plugged in;</li>
       <li>the car's own volume, temperature, fan and Home buttons acting through Driftwood;</li>
       <li>the button lights and the ambient lighting;</li>
       <li>removing Fisker's launcher.</li>
@@ -541,12 +616,13 @@
           <tr><td>Driftwood while driving</td><td>Open FiPilot's speed warning on start</td><td>Off</td><td>Opens FiPilot's speed warning setting at start so you can change it.</td></tr>
           <tr><td>Driftwood while driving</td><td>Set climate to Auto at start</td><td>Off</td><td>Presses AUTO once per start. Teach it first.</td></tr>
           <tr><td>Driftwood while driving</td><td>Driftwood climate strip</td><td>On</td><td>Driftwood's own strip on the lower screen, with three pages. Swap it with the Climate bar button in quick settings. Fisker's strip stays while the vehicle-data bridge isn't there.</td></tr>
+          <tr><td>Driftwood while driving</td><td>Open the vents again when the car starts</td><td>Off</td><td>For a vent that stays shut although it says it is open. See <a href="#vents">Vents</a>.</td></tr>
           <tr><td>Start with the car</td><td>Your apps</td><td>None</td><td>Apps that start with the car, and which one shows first.</td></tr>
           <tr><td>Close apps in the background</td><td>Close apps left in the background</td><td>Off</td><td>Closes an app you've left after 10 seconds, 30 seconds or 2 minutes. Apps that are playing or navigating stay open.</td></tr>
           <tr><td>Automatic heated seats</td><td>Automatic heated seats</td><td>Off</td><td>See <a href="#seat-heat">Automatic heated seats</a>. Needs the vehicle-data bridge.</td></tr>
           <tr><td>Camping mode</td><td>Camping mode</td><td>Off</td><td>See <a href="#camping">Camping mode</a>. Park only.</td></tr>
           <tr><td>Car buttons</td><td>What each button does</td><td>As printed</td><td>Give the car's volume, temperature, fan and Home buttons another job. Needs the vehicle-data bridge. While Fisker's launcher is still there it keeps these buttons: switch <strong>Use the car's buttons</strong> off and on once, here in Driftwood's Settings, to use them in Driftwood anyway. The steering-wheel buttons stay with Fisker's launcher until you remove it. Hold the car's own Home button in Park to turn the screen.</td></tr>
-          <tr><td>Car buttons</td><td>Keys over other apps</td><td>Off</td><td>Tap <strong>Turn on</strong> to use the keys over other apps too, not only in Driftwood.</td></tr>
+          <tr><td>Car buttons</td><td>Keys over other apps</td><td>On</td><td>The volume roller, the left scroll wheel and the left pad also work while another app is in front, such as Apple Music or a map. Over CoastPlay only the volume does; next, previous and play there are still CoastPlay's own. With CoastPlay installed, next, previous and play over other apps need Driftwood's floating buttons switched on. The line under the switch says whether it works in your car or what is missing: if it shows <strong>Allow it</strong>, tap that, and Driftwood restarts once. While Fisker's launcher is still there, it keeps these keys. Changing the volume needs the <a href="#bridge">vehicle-data bridge</a>. This is new and not confirmed in a car yet: if a key does something else than you expect, switch it off here.</td></tr>
           <tr><td>Car buttons</td><td>Keys over AutoKit</td><td>On</td><td>The volume and media keys work while <a href="#autokit">AutoKit</a> is in front.</td></tr>
           <tr><td>Car buttons</td><td>Button lights, Ambient lighting</td><td>On</td><td>The light behind the car's buttons and the cabin's ambient lighting. While Fisker's launcher is there, it looks after both; once it's removed, Driftwood does. Needs the vehicle-data bridge.</td></tr>
           <tr><td>Car buttons</td><td>Screen at start</td><td>Leave as is</td><td>Turns the centre screen the way you choose after every start, in Park. Needs the vehicle-data bridge.</td></tr>
@@ -555,12 +631,16 @@
           <tr><td>Tires</td><td>Reset tire pressures</td><td>–</td><td>Use it after you've set the pressures. Park only, and not confirmed in a car yet. Needs the vehicle-data bridge.</td></tr>
           <tr><td>Profiles</td><td>Drivers</td><td>–</td><td>See <a href="#profiles">Drivers and profiles</a>.</td></tr>
           <tr><td>Profiles</td><td>Don't ask at start</td><td>Off</td><td>Skips Who's driving? and carries on with the last driver.</td></tr>
+          <tr><td>Profiles</td><td>Knows you by your phone, My climate</td><td>–</td><td>Picks the driver by phone or key, and brings their climate back. See <a href="#profiles">Drivers and profiles</a>.</td></tr>
           <tr><td>ABRP live data</td><td>Send live data</td><td>Off</td><td>Sends battery, range, speed, power, charging, odometer and temperatures to A Better Routeplanner. "Send the position too" adds where the car is (off for a new link; it stays on if you used the link before this switch came). Needs your ABRP token (ABRP: car settings, Live data, Generic) and the Iternio API key from Ocean Live (<a href="mailto:justice@oceanlive.org">email me</a> for it; see <a href="/privacy#abrp">Privacy</a>).</td></tr>
-          <tr><td>Theme</td><td>Look</td><td>Driftwood</td><td>Driftwood (default; light by day, deep sea at night), then Ocean, Midnight, Aurora, Ember, Forest, Graphite, Synthwave, Terminal, Arcade, Night Sky, Blossom, Carbon and Deep Sea (13 more). Applies at once.</td></tr>
+          <tr><td>Theme</td><td>Look</td><td>Driftwood</td><td>Driftwood (default; light by day, deep sea at night), then <a href="#ov-oops">OV Oops</a> (laid out like the screen you know from the car), Ocean, Midnight, Aurora, Ember, Forest, Graphite, Synthwave, Terminal, Arcade, Night Sky, Blossom, Carbon and Deep Sea (14 more). Applies at once.</td></tr>
           <tr><td>Theme</td><td>Galaxy theme</td><td>Only on May 4</td><td>A deep-space look for one day a year. Choose <strong>Off</strong>, <strong>On</strong> or <strong>Only on May 4</strong>.</td></tr>
           <tr><td>Motion effects</td><td>Moving background and animations</td><td>Off</td><td>Off keeps Driftwood fastest on this car.</td></tr>
           <tr><td>Road view</td><td>Road view card on Home (Beta)</td><td>Off</td><td>A small version of <a href="#road">Road</a> on Home.</td></tr>
+          <tr><td>Road view</td><td>Floating mini radar (Beta)</td><td>Off</td><td>A small Road view over your other apps.</td></tr>
+          <tr><td>Road view</td><td>Left and right are swapped</td><td>Off</td><td>Only if the Road view draws a car on your right on the left. The lane lines stay as they are.</td></tr>
           <tr><td>Quick settings</td><td>Swipe down for quick settings, Over other apps, Show notifications</td><td>On</td><td>See <a href="#quick-settings">Quick settings</a>.</td></tr>
+          <tr><td>Quick settings</td><td>Automatic brightness</td><td>On</td><td>Only where Fisker's launcher is hidden and the car tells its light sensor. See <a href="#quick-settings">Quick settings</a>.</td></tr>
           <tr><td>Media</td><td>Look up cover art online</td><td>On</td><td>For songs without a picture, sends the artist and title to Apple's public music search.</td></tr>
           <tr><td>Wi-Fi</td><td>Network</td><td>–</td><td>Join a phone hotspot or home Wi-Fi for video and downloads.</td></tr>
           <tr><td>Driving side</td><td>Left- or right-hand drive</td><td>–</td><td>Moves the floating buttons, the driver's climate controls and, with the screen upright, the dock's Home key. <strong>Reset floating buttons position</strong> puts the buttons back.</td></tr>
@@ -569,6 +649,8 @@
           <tr><td>Dock shortcuts</td><td>Your shortcuts</td><td>–</td><td>What the Shortcuts page on the <a href="#dock">dock's strip</a> shows. Up to 4.</td></tr>
           <tr><td>Dock shortcuts</td><td>Climate strip on the dock too</td><td>On</td><td>Shows or hides the small strip on the dock.</td></tr>
           <tr><td>12 V battery</td><td>12 V battery alerts</td><td>On</td><td>Alerts when the 12 V gets weak. The guard watches either way.</td></tr>
+          <tr><td>Car health</td><td>Open car health</td><td>–</td><td>See <a href="#car-health">Car health</a>. Needs the vehicle-data bridge.</td></tr>
+          <tr><td>Tell me what's open</td><td>Tell me what's open</td><td>On</td><td>One card as you get out, when a window or the trunk is still open. Needs the vehicle-data bridge.</td></tr>
           <tr><td>Trips</td><td>Price per kWh, Clear history</td><td>–</td><td>Costs for charging sessions. Clear asks you to tap twice.</td></tr>
           <tr><td>Trips</td><td>Share trips, routes, charges and 12V history with CoastPlay/CoastPilot</td><td>Off</td><td>Shown while CoastPlay is installed. Lets CoastPlay read the trips, charging sessions and 12 V readings kept so far and every new one, and CoastPilot show them on phones allowed there. While it's on, new trips are recorded with their route. Turning it off deletes the saved routes at once. See <a href="#coastplay-trips">Sharing your trips with CoastPlay</a>.</td></tr>
           <tr><td>Chargers</td><td>Open Charge Map key</td><td>Empty</td><td>Optional, free. Adds which chargers are working.</td></tr>
@@ -579,6 +661,7 @@
           <tr><td>Voice</td><td>Natural voice (online)</td><td>On</td><td>A more human voice from Ocean Live's server. Works while the copilot is on and signed in.</td></tr>
           <tr><td>Voice</td><td>Listen for "Hey Nova"</td><td>Off</td><td>Start a command without tapping. Listens on the car only.</td></tr>
           <tr><td>Voice</td><td>Pause music while listening</td><td>On</td><td>Pauses music when the mic opens, a Bluetooth phone too, and resumes only what Driftwood paused.</td></tr>
+          <tr><td>Voice</td><td>Climate by voice</td><td>On</td><td>Lets you set the climate by <a href="#voice">voice</a>. Understood on the car. Needs the vehicle-data bridge.</td></tr>
           <tr><td>Copilot</td><td>Use the copilot</td><td>Off</td><td>Sends questions that aren't commands to the copilot.</td></tr>
           <tr><td>Copilot</td><td>Trips from your phone</td><td>On</td><td>Shows once you're signed in. A <a href="#phone-trips">trip you send</a> starts by itself.</td></tr>
           <tr><td>Map</td><td>Map colours</td><td>Auto</td><td>Auto (light by day, dark at night), Day or Night.</td></tr>
@@ -587,8 +670,8 @@
           <tr><td>Route planner</td><td>Chargers to plan with</td><td>50 kW+</td><td>50, 100 or 150 kW+.</td></tr>
           <tr><td>Route planner</td><td>Plan for consumption</td><td>Careful</td><td>Average, Careful or Very careful.</td></tr>
           <tr><td>Route planner</td><td>Units</td><td>By country</td><td>Miles or Kilometres, for all of Driftwood and voice replies.</td></tr>
-          <tr><td>Updates</td><td>Install updates by themselves, Beta updates, Check for updates now, Install CoastPlay, Install or Update CoastPlay now</td><td>–</td><td>See <a href="#updates">Updates</a> and <a href="#coastplay">CoastPlay</a>.</td></tr>
-          <tr><td>About</td><td>Show the tour again, Drive check</td><td>–</td><td>Replay the tour, or check that driving features are set up. The version is on the first line of About, for example "2.3.1 (build 53)".</td></tr>
+          <tr><td>Updates</td><td>Install updates by themselves, Beta updates, Check for updates now, What's new, Install CoastPlay, Install or Update CoastPlay now</td><td>–</td><td>See <a href="#updates">Updates</a> and <a href="#coastplay">CoastPlay</a>.</td></tr>
+          <tr><td>About</td><td>Show the tour again, Drive check</td><td>–</td><td>Replay the tour, or check that driving features are set up. The version is on the first line of About, for example "2.7.0 (build 60)".</td></tr>
         </tbody>
       </table>
     </div>
@@ -600,6 +683,7 @@
       <li>While you drive, an update waits. If another app is in front, a card says "Update ready – tap to install".</li>
       <li><strong>Beta updates</strong> (off): earlier, less tested builds.</li>
       <li><strong>Check for updates now</strong> checks straight away. If <strong>Install updates by themselves</strong> is off, it only tells you there's a new version: turn that switch on to install it.</li>
+      <li><strong>What's new</strong> lists what your version brings. After an update, a line on Home opens it too, in Park.</li>
       <li>If your car has the <a href="#bridge">vehicle-data bridge</a>, Driftwood updates that too. You tap <strong>Install</strong> in the same way.</li>
       <li>Driftwood installs nothing silently: its own updates, CoastPlay and apps from the Store all go through Android's install screen, where you tap <strong>Install</strong>. CoastPlay installs its own updates itself, sometimes without that screen.</li>
       <li>A progress card floats over every space: downloading, checking, waiting for Park, installing, done. ✕ only hides it. <strong>Cancel</strong> stops a download; <strong>Retry</strong> appears after a failure.</li>

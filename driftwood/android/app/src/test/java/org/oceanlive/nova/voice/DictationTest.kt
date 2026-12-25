@@ -25,8 +25,8 @@ class DictationTest {
     @Test fun noFastPathWhenUnsure() {
         assertFalse(Dictation.fastPath("open media", sure("open media", 0.7), "", parse))       // low confidence
         assertFalse(Dictation.fastPath("find a fast charger [unk] [unk]", sure("find a fast charger"), "", parse))  // [unk]
-        assertFalse(Dictation.fastPath("navigate to work", sure("navigate to work"), "", parse))  // NavigateElsewhere
-        assertFalse(Dictation.fastPath("set temperature to 70", sure("set temperature to 70"), "", parse))  // car control
+        assertFalse(Dictation.fastPath("navigate to starbucks", sure("navigate to starbucks"), "", parse))  // NavigateElsewhere
+        assertFalse(Dictation.fastPath("unlock the car", sure("unlock the car"), "", parse))      // car control
         assertFalse(Dictation.fastPath("banana", sure("banana"), "", parse))                     // Unknown
         assertFalse(Dictation.fastPath("open media", emptyList(), "", parse))                   // no word confidences
     }
@@ -35,6 +35,7 @@ class DictationTest {
         assertFalse(Dictation.fastPath("find a fast charger", sure("find a fast charger"),
             "find a fast charger on my way that has coffee", parse))
         assertFalse(Dictation.fastPath("open media", sure("open media"), "turn on the heated seats", parse))
+        assertFalse(Dictation.fastPath("open media", sure("open media"), "unlock the doors", parse))
     }
 
     @Test fun routeAfterDictation() {
@@ -44,7 +45,7 @@ class DictationTest {
         assertEquals(Dictation.Route.Ask("will i make it to chicago with twenty percent left"),
             Dictation.route("", "will i make it to chicago with twenty percent left", parse))
         // car controls are refused locally, never asked
-        val cc = Dictation.route("", "set the temperature to seventy two", parse)
+        val cc = Dictation.route("", "unlock the car and open the trunk", parse)
         assertTrue(cc is Dictation.Route.Command && parse((cc as Dictation.Route.Command).text) is VoiceIntent.CarControl)
         // a command only dictation caught runs locally
         assertEquals(Dictation.Route.Command("open media", Dictation.Source.DICTATION), Dictation.route("", "open media", parse))

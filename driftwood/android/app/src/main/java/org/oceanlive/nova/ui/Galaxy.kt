@@ -414,6 +414,12 @@ fun GalaxyIntroCard(onDone: () -> Unit, onNotToday: () -> Unit, modifier: Modifi
 fun GalaxySettings() {
     val context = LocalContext.current
     val mode by GalaxyTheme.flow(context).collectAsState()
+    if (Stock.on) {
+        StockSetting("Galaxy theme", "Deep space and drifting stars, for May 4 or any day") {
+            StockChoices(GalaxyMode.entries.map { it.label }, setOf(mode.ordinal)) { GalaxyTheme.setMode(context, GalaxyMode.entries[it]) }
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         ThemeMiniature(NovaLooks.Galaxy, Modifier.width(196.dp).height(116.dp))
         Column(Modifier.weight(1f).padding(start = 18.dp)) {

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.ui.NovaColors
+import org.oceanlive.nova.ui.kit.SecondButton
 
 /** The words on the card (the owner's text; docs/nova-switch.md calls the card "Move to the regular Nova"). */
 const val SWITCH_TITLE = "Move to the regular Driftwood (formerly Nova)"
@@ -89,14 +89,14 @@ internal fun SwitchCard(s: SwitchOut.State, onLater: () -> Unit, onAsk: () -> Un
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (s.confirm) {
-                    OutlinedButton(onClick = onCancel, enabled = !s.busy, modifier = Modifier.weight(1f).height(72.dp)) {
+                    SecondButton(onClick = onCancel, enabled = !s.busy, modifier = Modifier.weight(1f).height(72.dp)) {
                         Text("Cancel", fontSize = 22.sp)
                     }
                     Button(onClick = onStart, enabled = !s.busy, modifier = Modifier.weight(1f).height(72.dp)) {
                         Text("Yes, switch now", fontSize = 22.sp)
                     }
                 } else {
-                    OutlinedButton(onClick = onLater, enabled = !s.busy, modifier = Modifier.weight(1f).height(72.dp)) {
+                    SecondButton(onClick = onLater, enabled = !s.busy, modifier = Modifier.weight(1f).height(72.dp)) {
                         Text("Later", fontSize = 22.sp)
                     }
                     // the first tap only asks again (SWITCH_CONFIRM_TEXT); a retry after an error was already confirmed

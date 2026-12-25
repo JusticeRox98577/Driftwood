@@ -221,7 +221,7 @@ class ScreensTest {
     }
 
     /**
-     * The owner's redesigned Road view (owner build only; RadarScreen.kt): a highway with four vehicles (one closing in
+     * The Road view (RadarScreen.kt): a highway with four vehicles (one closing in
      * fast), a city street with a pedestrian and a cyclist, at night, a camera fault, in landscape, and the floating
      * mini radar. Portrait 1080 x 1920 unless named landscape (1920 x 1080).
      */
@@ -257,7 +257,7 @@ class ScreensTest {
                                         RadarCanvas(s.scene.scene, androidx.compose.ui.Modifier.fillMaxSize(), compact = true, previewShown = s.scene.shown)
                                     }
                                 } else androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().padding(24.dp)) {
-                                    RoadScreen(ownerDesign = true, ownerPreview = s.scene)
+                                    RoadScreen(s.scene)
                                 }
                             }
                         }
@@ -281,8 +281,8 @@ class ScreensTest {
                                 Backdrop()
                                 androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().padding(24.dp),
                                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp)) {
-                                    RoadCard(androidx.compose.ui.Modifier.fillMaxWidth().height(200.dp), previewScene = scene, ownerDesign = false)
-                                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { RoadScreen(previewScene = scene, ownerDesign = false) }
+                                    RoadCard(androidx.compose.ui.Modifier.fillMaxWidth().height(200.dp), previewScene = scene)
+                                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { RoadScreen(RadarPreview.Scene(scene, roadStaticShown(scene), org.oceanlive.nova.road.radar.SensorHealth.Health.OFF)) }
                                 }
                             }
                         }

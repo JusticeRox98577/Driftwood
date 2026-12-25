@@ -8,6 +8,36 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
+/** The car's own codes for charging: its state (VCU_CHRGSTS) and which way the power goes (VCU_VEHCHRGDCHGMOD). */
+object ChargeCodes {
+    /** Whether they were compared with a car at the cable (docs/vhal-confirmed.md); until then what is said by them is marked (OwnerPreview.tellsGuess). */
+    const val CONFIRMED = false
+
+    // the state
+    const val AC = 2
+    const val DC = 3
+    const val FINISHED = 4
+    const val ERROR = 5
+    val STATES = mapOf(0 to "Not charging", 1 to "Plugged in, not charging", AC to "Charging (AC)", DC to "Charging (DC)", FINISHED to "Finished", ERROR to "Error")
+
+    // the way the power goes
+    const val OUT = 2
+    const val OTHER_CAR = 3
+    const val TRUNK = 5
+    val MODES = mapOf(1 to "In (DC)", OUT to "Out of the charge port", OTHER_CAR to "To another car", 4 to "In (AC)", TRUNK to "Trunk outlet")
+
+    /** How often the car charged slow and fast, by the names of its two counters. */
+    const val SLOW_COUNT = "FISKER_BUS2_VCU_SCCHRGCNT"
+    const val FAST_COUNT = "FISKER_BUS2_VCU_FCCHRGCNT"
+
+    /** The two counters, read now (off the main thread): slow, fast; null unless both answer. */
+    fun counts(read: (List<VhalProps.Prop>) -> List<VhalBridge.Result> = { VhalBridge.readBatch(it) }): Pair<Int, Int>? {
+        val res = read(listOf(SLOW_COUNT, FAST_COUNT).map { VhalProps.byName.getValue(it) })
+        val n = res.map { r -> (r as? VhalBridge.Result.Ok)?.value?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() && it in 0.0..1e6 }?.roundToInt() }
+        return (n.getOrNull(0) ?: return null) to (n.getOrNull(1) ?: return null)
+    }
+}
+
 /**
  * The car's live data through the owner's VHAL bridge (VhalBridge.kt), for the whole app: Home, Battery, Charge, Car,
  * Climate and Quick settings read it from [LiveCarData.values] (ui/LiveCar.kt plugs it in).
@@ -21,7 +51,8 @@ import kotlin.math.roundToInt
  *
  * Only screens use it, and only while one is shown: the polling stops when no screen watches. The code without a
  * screen (NavEnergy, RoutePlanner, AbrpLink, TripLog, VoiceActions) keeps reading Hub.signals on purpose, since it can
- * run when no screen is open and these values would be missing or old then.
+ * run when no screen is open and these values would be missing or old then. What it needs comes from BackgroundCar.kt, which
+ * takes this reading's values ([LiveCarData.latest]) while a screen watches.
  *
  * Confidence: [Confidence.CONFIRMED] only for what docs/vhal-confirmed.md records; [Confidence.FISKER] when the name,
  * unit and scale were observed on the car; [Confidence.GUESS] for the rest, including any reading whose scale or
@@ -101,10 +132,8 @@ object LiveCatalog {
         Reading("FISKER_BUS1_VCU_BATTVOLT", Group.BATTERY, "12 V battery voltage", "V", G, Num(1, { it > 0 && it <= 20 }), NORMAL),
 
         // ---- charging ----
-        // The state's numbers aren't known yet (only its names): the code is shown until it is matched on the car.
-        Reading("FISKER_BUS2_VCU_CHRGSTS", Group.CHARGING, "Charging state", "", F, Mapped(emptyMap()), FAST),
-        Reading("FISKER_BUS2_VCU_VEHCHRGDCHGMOD", Group.CHARGING, "Charge / discharge mode", "", F,
-            Num(0, { it in 0.0..6.0 }, text = { "mode ${it.toInt()}" }), NORMAL),
+        Reading("FISKER_BUS2_VCU_CHRGSTS", Group.CHARGING, "Charging state", "", F, Mapped(ChargeCodes.STATES), FAST),
+        Reading("FISKER_BUS2_VCU_VEHCHRGDCHGMOD", Group.CHARGING, "Charge / discharge mode", "", F, Num(0, { it in 0.0..6.0 }, text = { m -> ChargeCodes.MODES[m.toInt()] ?: "mode ${m.toInt()}" }), NORMAL),
         // signed: + = into the battery (charging), - = out (another owner's CAN captures)
         Reading("FISKER_BUS1_VCU_HVBATTACTPWR", Group.CHARGING, "Charging power", "kW", F, Num(1), FAST),
         Reading("FISKER_BUS2_VCU_VEHCRTCHRGENDSOC", Group.CHARGING, "Charge limit", "%", F, Num(0, ::pct), NORMAL),
@@ -187,7 +216,13 @@ object LiveCatalog {
         Reading("FISKER_BUS1_TBOX_CRTTI_DAY", Group.TELEMATICS, "Car date", "", G, Num(0, { it in 1.0..31.0 }), SLOW),
         Reading("FISKER_BUS1_TBOX_CRTTI_MTH", Group.TELEMATICS, "Car date month", "", G, Num(0, { it in 1.0..12.0 }), SLOW, listed = false),
         Reading("FISKER_BUS1_TBOX_CRTTI_YR", Group.TELEMATICS, "Car date year", "", G, Num(0, { it >= 0 }), SLOW, listed = false),
+        // for what is open on the car (OpenParts)
+        Reading(OpenParts.Part.TRUNK.prop, Group.BODY, "Trunk", "", G, Mapped(doorNames), NORMAL),
+        Reading(OpenParts.Part.ROOF.prop, Group.BODY, "Roof", "", G, Num(0), NORMAL),
     )
+
+    /** Whether [r] is shown as a guess: its meaning, or that of its codes, wasn't compared with a car yet. */
+    fun marked(r: Reading): Boolean = r.unconfirmed || (r.prop == CHARGE_STATE || r.prop == CHARGE_MODE) && org.oceanlive.nova.OwnerPreview.tellsGuess(ChargeCodes.CONFIRMED)
 
     private fun seatHeat() = Mapped(mapOf(4 to "Off", 3 to "Level 1", 2 to "Level 2", 1 to "Level 3"),
         levels = mapOf(4 to 0.0, 3 to 1.0, 2 to 2.0, 1 to 3.0), other = Other.INVALID)
@@ -207,6 +242,7 @@ object LiveCatalog {
     const val V12_VOLTS = "FISKER_BUS1_VCU_BATTVOLT"
     const val V12_AMP = "FISKER_BUS1_AMP_INTVOLT"
     const val CHARGE_STATE = "FISKER_BUS2_VCU_CHRGSTS"
+    const val CHARGE_MODE = "FISKER_BUS2_VCU_VEHCHRGDCHGMOD"
     const val CHARGE_KW = "FISKER_BUS1_VCU_HVBATTACTPWR"
     const val CHARGE_LIMIT = "FISKER_BUS2_VCU_VEHCRTCHRGENDSOC"
     const val TIME_TO_LIMIT = "FISKER_BUS2_BMS_RMCHRGTI_TRGTSOC"
@@ -450,6 +486,9 @@ object LiveCarData {
             if (subscribers == 0) releasedAt = now()
         }
 
+        /** [name] as it was last read, with its real time ([values] may keep an older one); null while nothing polls. */
+        fun latest(name: String): Value? = synchronized(lock) { if (running) raw[name] else null }
+
         private fun wanted(): Boolean = subscribers > 0 || now() - releasedAt < graceMs
 
         /** How long a reading is kept without a new read: three of its rounds and 10 s more. */
@@ -559,6 +598,9 @@ object LiveCarData {
 
     /** Starts the polling while the handle is open (screens do this through ui/LiveCar.kt). */
     fun subscribe(): AutoCloseable = engine.subscribe()
+
+    /** One reading as it was last read, for BackgroundCar; null while no screen watches. */
+    fun latest(name: String): Value? = engine.latest(name)
 
     /** How old [v] is now, in ms. */
     fun ageMs(v: Value): Long = engine.now() - v.at

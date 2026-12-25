@@ -9,11 +9,15 @@ import android.graphics.Path
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -36,6 +40,7 @@ import org.maplibre.android.tile.TileOperation
 import org.oceanlive.nova.nav.NavApi
 import org.oceanlive.nova.nav.guide.NavRoute
 import java.io.File
+import kotlin.math.roundToInt
 
 /**
  * Whether to try the vector map at all, and what happened last time. MapLibre needs OpenGL ES 3.0; a native crash
@@ -82,6 +87,11 @@ object NavMapGate {
 
     /** Written at once (commit): it has to be on disk before a native crash could happen. */
     fun begin(c: Context) { p(c).edit().putInt("attemptPid", android.os.Process.myPid()).commit() }
+    /** [begin] off the calling thread, for a screen that must not wait for the disk. Cancelled meanwhile: the note goes again. */
+    suspend fun beginAside(c: Context) {
+        try { withContext(NonCancellable + Dispatchers.IO) { begin(c) } } finally { if (!currentCoroutineContext().isActive) closed(c) }
+        currentCoroutineContext().ensureActive()
+    }
     fun drew(c: Context) { p(c).edit().remove("attemptPid").remove("unfinished").apply() }
     /** Closed normally, or nothing of MapLibre's runs for now (the style is downloading). */
     fun closed(c: Context) { p(c).edit().remove("attemptPid").apply() }
@@ -105,7 +115,14 @@ object NavMapGate {
  * the map (white at night, dark by day), above every road, bridge and tunnel and below the labels
  * ([StyleRecolor.routeBelow]); the car arrow is the accent too.
  */
-class NavMap(private val context: Context, private val onFailed: (String) -> Unit, private val onUserGesture: () -> Unit, private val tokens: MapPalette.Tokens) {
+class NavMap(private val context: Context, private val onFailed: (String) -> Unit, private val onUserGesture: () -> Unit, private var tokens: MapPalette.Tokens,
+    /**
+     * On the driver display: the pixels in one of its units. Everything on the map is as big as the glass needs it ([GLASS]), not
+     * as Android guesses from a display it knows nothing about; in quieter colours ([MapPalette.calm]) and with less on it
+     * ([StyleTrim.forDriver]). Null: the Navigate screen.
+     */
+    private val glass: Float? = null,
+    /** [NavMapGate.beginAside] has run for this map. */ noted: Boolean = false) {
     val view: MapView
     private var map: MapLibreMap? = null
     private var style: Style? = null
@@ -131,14 +148,20 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
     private var pendingView: (() -> Unit)? = null
     /** The last [showCar], done again on each new style: arrow and camera (a parked car may get no other fix for a long time). */
     private var lastCar: (() -> Unit)? = null
+    /** On the driver display ([forDriver]): what covers the map at its two sides, px, and how often it draws. Null: the Navigate screen. */
+    private var driver: Driver? = null
+    private data class Driver(val left: Double, val right: Double, val low: Double, val fps: Int)
+
+    private fun palette(night: Boolean) = if (glass != null) MapPalette.forDriver(tokens, night) else MapPalette.from(tokens, night)
 
     init {
-        NavMapGate.begin(context)
+        if (!noted) NavMapGate.begin(context)
         MapLibre.getInstance(context.applicationContext)
         val opts = MapLibreMapOptions.createFromAttributes(context)
             .compassEnabled(false).logoEnabled(false).attributionEnabled(false)
             .textureMode(false)
-            .foregroundLoadColor(MapPalette.from(tokens, MapTheme.nightNow(context)).background)
+            .foregroundLoadColor(palette(MapTheme.nightNow(context)).background)
+        glass?.let { opts.pixelRatio(pixelRatio(it)) }
         // where the car is, not the middle of the ocean, until the first camera move
         org.oceanlive.nova.nav.LiveMap.location.value?.let {
             opts.camera(CameraPosition.Builder().target(LatLng(it.latitude, it.longitude)).zoom(AREA_ZOOM).build())
@@ -181,6 +204,7 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) onUserGesture()
             }
             pendingView?.invoke(); pendingView = null
+            if (driver != null) m.uiSettings.setAllGesturesEnabled(false)
             loadStyle(m)
             watchTheme()
         }
@@ -196,13 +220,14 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
                 catch (e: Exception) { null }
             if (got == null) { onFailed(NO_STYLE); return@launch }
             // painted in the Nova look for the theme asked for (also when only the other theme's copy could be had)
-            val palette = MapPalette.from(tokens, night)
+            val palette = palette(night)
             val painted = withContext(Dispatchers.Default) {
-                runCatching { StyleRecolor.recolor(got.json, palette) }.getOrDefault(got.json)
+                val json = if (glass == null) got.json else runCatching { StyleTrim.forDriver(got.json, NAME.toDouble()) }.getOrDefault(got.json)
+                runCatching { StyleRecolor.recolor(json, palette) }.getOrDefault(json)
                     .let { it to runCatching { StyleRecolor.routeBelow(it) }.getOrNull() }
             }
             styleKind = got.kind
-            if (!drewOnce) NavMapGate.begin(context)
+            if (!drewOnce) NavMapGate.beginAside(context)
             m.setStyle(Style.Builder().fromJson(painted.first)) { s ->
                 style = s
                 addLayers(s, palette, painted.second)
@@ -235,6 +260,13 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
         if (rev != -1) pending = { showRoute(route, rev) }
         drawnRev = -1; drawnRoute = null
         loadStyle(m)
+    }
+
+    /** The look has other colours now: the same map is painted again. */
+    fun paint(t: MapPalette.Tokens) {
+        if (t == tokens) return
+        tokens = t
+        map?.let { restyle(it) }
     }
 
     /** Our style or its tiles failed: OpenFreeMap for a while ([MapStyleChoice.Session.RETRY_MS]; this map at most once). */
@@ -345,7 +377,7 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
     private fun fresh(f: File) = f.exists() && System.currentTimeMillis() - f.lastModified() < STYLE_MAX_AGE_MS
 
     private fun addLayers(s: Style, palette: MapPalette, below: String?) {
-        s.addImage(PUCK, puck(palette.puck))
+        s.addImage(PUCK, puck(palette.puck).also { b -> glass?.let { b.density = arrowDensity(it) } })
         s.addSource(GeoJsonSource(ROUTE_SRC))
         s.addSource(GeoJsonSource(CAR_SRC))
         val casing = LineLayer("nav-route-casing", ROUTE_SRC).withProperties(
@@ -383,29 +415,45 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
         }
     }
 
-    /** Moves the car arrow, and the camera when following: heading-up, car low on the screen, zoom by speed. */
-    fun showCar(lat: Double, lon: Double, bearing: Double?, speedMps: Double, follow: Boolean) {
-        lastCar = { showCar(lat, lon, bearing, speedMps, follow) }
-        val s = style ?: return
-        val src = s.getSourceAs<GeoJsonSource>(CAR_SRC) ?: return
-        movePuck(src, lat, lon, bearing ?: puckBearing, glide = follow)   // standing still, a fix has no bearing: the last one
-        if (!follow) return
-        val m = map ?: return
-        val h = view.height.toDouble().takeIf { it > 0 } ?: return
-        val zoom = when { speedMps > 25 -> 14.8; speedMps > 14 -> 15.6; else -> 16.4 }
-        val cam = CameraPosition.Builder().target(LatLng(lat, lon)).zoom(zoom).tilt(0.0)
-            .bearing(bearing ?: m.cameraPosition.bearing)
-            .padding(0.0, h * 0.40, 0.0, 0.0)   // centre pushed down: the car sits at ~70% of the height
-            .build()
-        // linear, like the arrow: an ease-in-out would stop between fixes and make the map pulse once a second
-        m.easeCamera(CameraUpdateFactory.newCameraPosition(cam), EASE_MS, false)
+    /**
+     * The map of the driver display (ui/ClusterMap.kt): the car stands in the middle of what [left] and [right] pixels at the
+     * sides leave free and [low] of the height down, the map takes no touches, and it draws [fps] times a second at most, which may change while it runs.
+     */
+    fun forDriver(left: Double, right: Double, low: Double, fps: Int) {
+        val d = Driver(left, right, low, fps)
+        if (d == driver) return
+        if (fps != driver?.fps) view.setMaximumFps(fps)
+        driver = d
+        map?.uiSettings?.setAllGesturesEnabled(false)
     }
 
     /**
-     * The arrow, moved linearly from where it is to the new fix over [EASE_MS] when [glide] (following: matches the
+     * Moves the car arrow, and the camera when following: heading-up, car low on the screen, zoom by speed. [overMs]: how
+     * long until the next position comes, which arrow and camera take to get there.
+     */
+    fun showCar(lat: Double, lon: Double, bearing: Double?, speedMps: Double, follow: Boolean, overMs: Int = EASE_MS) {
+        lastCar = { showCar(lat, lon, bearing, speedMps, follow, overMs) }
+        val s = style ?: return
+        val src = s.getSourceAs<GeoJsonSource>(CAR_SRC) ?: return
+        movePuck(src, lat, lon, bearing ?: puckBearing, glide = follow, overMs)   // standing still, a fix has no bearing: the last one
+        if (!follow) return
+        val m = map ?: return
+        val h = view.height.toDouble().takeIf { it > 0 } ?: return
+        // on the driver display everything is drawn [GLASS] times as big: as much further out, the road ahead stays as long
+        val zoom = when { speedMps > 25 -> 14.8; speedMps > 14 -> 15.6; else -> 16.4 } - if (glass != null) .7 else .0
+        val cam = CameraPosition.Builder().target(LatLng(lat, lon)).zoom(zoom).tilt(0.0)
+            .bearing(bearing ?: m.cameraPosition.bearing)
+            .padding(driver?.left ?: 0.0, h * (2 * (driver?.low ?: .7) - 1), driver?.right ?: 0.0, 0.0)   // centre pushed down: the car sits at 70 % of the height
+            .build()
+        // linear, like the arrow: an ease-in-out would stop between fixes and make the map pulse once a second
+        m.easeCamera(CameraUpdateFactory.newCameraPosition(cam), overMs, false)
+    }
+
+    /**
+     * The arrow, moved linearly from where it is to the new fix over [overMs] when [glide] (following: matches the
      * camera), else at once. A jump of more than [GLIDE_MAX_M] (a new GPS lock) is never animated.
      */
-    private fun movePuck(src: GeoJsonSource, lat: Double, lon: Double, bearing: Double, glide: Boolean) {
+    private fun movePuck(src: GeoJsonSource, lat: Double, lon: Double, bearing: Double, glide: Boolean, overMs: Int) {
         puckAnim?.cancel(); puckAnim = null
         val fromLat = puckLat; val fromLon = puckLon; val fromB = puckBearing
         val far = fromLat.isNaN() || org.oceanlive.nova.nav.guide.NavGeo.distanceM(fromLat, fromLon, lat, lon) > GLIDE_MAX_M
@@ -414,7 +462,7 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
             src.setGeoJson(StyleTrim.pointGeoJson(lat, lon, bearing)); return
         }
         puckAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = EASE_MS.toLong()
+            duration = overMs.toLong()
             interpolator = android.view.animation.LinearInterpolator()
             var drawnMs = 0L
             addUpdateListener { a ->
@@ -423,7 +471,7 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
                 puckLon = fromLon + (lon - fromLon) * t
                 puckBearing = org.oceanlive.nova.nav.guide.NavGeo.lerpBearing(fromB, bearing, t)
                 // the map draws 30 frames a second at most: updates in between would never be seen
-                if (!arrowDue(drawnMs, a.currentPlayTime, end = t >= 1.0)) return@addUpdateListener
+                if (!arrowDue(drawnMs, a.currentPlayTime, end = t >= 1.0, driver?.fps ?: MAX_FPS)) return@addUpdateListener
                 drawnMs = a.currentPlayTime
                 if (style != null) src.setGeoJson(StyleTrim.pointGeoJson(puckLat, puckLon, puckBearing))
             }
@@ -471,8 +519,8 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
             caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         }.getOrDefault(true)
 
-        /** Pure: whether the gliding arrow is drawn at [nowMs] (its time in the glide): at most [MAX_FPS], and always at the [end]. */
-        fun arrowDue(lastMs: Long, nowMs: Long, end: Boolean): Boolean = end || nowMs - lastMs >= 1000L / MAX_FPS
+        /** Pure: whether the gliding arrow is drawn at [nowMs] (its time in the glide): at most [fps] times a second, and always at the [end]. */
+        fun arrowDue(lastMs: Long, nowMs: Long, end: Boolean, fps: Int = MAX_FPS): Boolean = end || nowMs - lastMs >= 1000L / fps
 
         /** With a copy on disk, the newest style gets this long to arrive before the copy is shown. */
         const val SPARE_AFTER_MS = 3_000L
@@ -489,6 +537,20 @@ class NavMap(private val context: Context, private val onFailed: (String) -> Uni
         /** The route line, and how much wider its casing is on each side (dp). */
         const val ROUTE_W = 8f
         const val ROUTE_CASING_EXTRA = 3f
+        /** How big a style's sizes are on the driver display, in its units: [NAME] is then 25 of its 360 lines, the route 13. */
+        const val GLASS = 1.6f
+        /** A street's name in a style's own size. */
+        const val NAME = 15.6f
+        /** The car's arrow on the driver display, in its units, and as [puck] draws it. */
+        const val ARROW = 50f
+        private const val ARROW_DRAWN = 63f
+
+        /** Pure: MapLibre's pixels for one of a style's, on a display with [glass] pixels in a unit. */
+        fun pixelRatio(glass: Float): Float = GLASS * glass
+
+        /** Pure: the arrow's own density, by which MapLibre works out its size: [ARROW] units high whatever the display says of itself. */
+        fun arrowDensity(glass: Float): Int = (160 * pixelRatio(glass) * ARROW_DRAWN / (ARROW * glass)).roundToInt()
+
         private const val ROUTE_SRC = "nav-route"
         private const val CAR_SRC = "nav-car"
         private const val PUCK = "nav-puck"

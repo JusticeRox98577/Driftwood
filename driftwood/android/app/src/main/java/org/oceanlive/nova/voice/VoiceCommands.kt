@@ -7,15 +7,20 @@ sealed interface VoiceIntent {
     data class OpenTab(val tab: VoiceTab, val page: String? = null) : VoiceIntent
     /** Open an installed app. [query]: the words heard; [label]: the matching app's label when the parser was given the app list. */
     data class OpenApp(val query: String, val label: String? = null) : VoiceIntent
-    data class Media(val action: MediaAction) : VoiceIntent
+    /** [level]: the volume that was said, for [MediaAction.VOLUME]. */
+    data class Media(val action: MediaAction, val level: Int? = null) : VoiceIntent
     /** Open the Charge tab (with the DC fast filter when [fast]) and look for chargers. */
     data class FindCharger(val fast: Boolean) : VoiceIntent
     /** Directions (a geo: link) to the nearest charger, DC fast only when [fast]. */
     data class NavigateToCharger(val fast: Boolean) : VoiceIntent
-    /** Directions somewhere other than a charger: not offered yet. */
+    /** The way to a saved place, by its name: Home, Work, or any other favourite. */
+    data class GoTo(val name: String) : VoiceIntent
+    /** Directions to a place that isn't saved: only the copilot can look one up. */
     data class NavigateElsewhere(val place: String) : VoiceIntent
     data class Status(val what: StatusKind) : VoiceIntent
-    /** Climate, locks, windows, seats...: not available by voice in v1. */
+    /** The climate, the seats' heat and the vents (voice/ClimateWords.kt): done on the car, never sent anywhere. */
+    data class Climate(val action: ClimateAction, val value: Double? = null, val side: ClimateSide = ClimateSide.DRIVER) : VoiceIntent
+    /** Locks, windows, lights and the rest of the car: not by voice. */
     data class CarControl(val text: String) : VoiceIntent
     /** Nova's own turn-by-turn: end the trip, or mute / unmute its voice prompts. */
     data class Navigation(val action: NavAction) : VoiceIntent
@@ -38,7 +43,7 @@ enum class VoiceTab(val label: String) {
 
 enum class NavAction { STOP, MUTE, UNMUTE }
 
-enum class MediaAction { PLAY, PAUSE, NEXT, PREVIOUS, VOLUME_UP, VOLUME_DOWN }
+enum class MediaAction { PLAY, PAUSE, NEXT, PREVIOUS, VOLUME_UP, VOLUME_DOWN, VOLUME, MUTE, UNMUTE }
 
 enum class StatusKind { BATTERY, RANGE, BATTERY_12V, OUTSIDE_TEMP }
 
@@ -115,6 +120,7 @@ object VoiceCommands {
 
     /** Multi-word mis-hearings and spellings, on the joined text. */
     private val PHRASE_ALIASES = listOf(
+        Regex("(\\d)[.,](\\d)") to "$1 point $2",        // "21.5", before the signs go
         Regex("\\b(12|twelve)\\s*-?\\s*(v|volts?|vaults?|bolts?|vault|bolt)\\b") to "twelve volt",
         Regex("\\b12v\\b") to "twelve volt",
         Regex("\\bsuper\\s+chargers?\\b") to "supercharger",
@@ -372,11 +378,41 @@ object VoiceCommands {
 
     private val STATUS_ASK = arrayOf("what", "how", "is", "tell", "check", "give", "whats", "much", "many", "do", "am", "level", "report", "read", "say", "status")
 
+    // ---------------------------------------------------------------- saved places
+
+    /** What leads to a place. Not "go" alone: "go home" is the Home page. */
+    private val GO_VERBS = listOf("take me to", "take me", "bring me to", "bring me", "get me to", "get me", "drive me to", "drive me", "drive to", "drive", "navigate me to",
+        "navigate to", "navigate", "directions to", "directions", "give me directions to", "route to", "head to", "head", "go to", "start navigate to", "show me the way to", "the way to")
+        .sortedByDescending { it.length }
+
+    /** "Take me home", "go to work", "drive to the gym" with a place called Gym among [places] (their names), or null. */
+    private fun goTo(s: String, places: Collection<String>): VoiceIntent.GoTo? {
+        val verb = GO_VERBS.firstOrNull { s.startsWith("$it ") } ?: return null
+        val to = s.removePrefix(verb).trim().split(' ').filter { it !in setOf("the", "my", "to") }.joinToString(" ")
+        if (to.isEmpty() || verb == "go to" && to.startsWith("home")) return null
+        savedPlace(to, places)?.let { return VoiceIntent.GoTo(it) }
+        return when {
+            to == "home" || to in setOf("house", "place") && " my " in s -> VoiceIntent.GoTo(org.oceanlive.nova.nav.NavPlaces.HOME)
+            to == "work" || to == "office" -> VoiceIntent.GoTo(org.oceanlive.nova.nav.NavPlaces.WORK)
+            else -> null
+        }
+    }
+
+    /** The one of [places] that [said] names: the same letters, or a near miss of them. */
+    private fun savedPlace(said: String, places: Collection<String>): String? {
+        val q = compact(said)
+        if (q.length < 2) return null
+        fun name(p: String) = compact(clean(p).split(' ').filter { it !in setOf("the", "my") }.joinToString(" "))
+        places.firstOrNull { compact(it) == q || name(it) == q }?.let { return it }
+        return places.map { it to levenshtein(q, name(it)) }.filter { (p, d) -> d <= allowed(minOf(q.length, name(p).length)) }.minByOrNull { it.second }?.first
+    }
+
     /**
      * The intent for [text]. [apps]: labels of the launchable apps; with them, a bare app name ("spotify") or "play
      * spotify" opens the app and [VoiceIntent.OpenApp.label] is filled in. Without them, "open X" still gives OpenApp(X).
+     * [places]: the names of the saved places.
      */
-    fun parse(text: String, apps: Collection<String> = emptyList()): VoiceIntent {
+    fun parse(text: String, apps: Collection<String> = emptyList(), places: Collection<String> = emptyList()): VoiceIntent {
         val s = clean(text)
         if (s.isEmpty()) return VoiceIntent.Unknown("")
         val t = Text(s)
@@ -419,6 +455,17 @@ object VoiceCommands {
         if (chargerish && (strongNav || (weakNav && (t.has(*NEAR) || t.has("charger", "supercharger"))))) return VoiceIntent.NavigateToCharger(fast)
         if (t.phrase("where can i charge", "where do i charge", "where to charge") && strongNav) return VoiceIntent.NavigateToCharger(fast)
 
+        // --- the way to a saved place, and the climate ("go to media", "start climate" are pages)
+        val opensTab = matchOpen(t)
+        if (!t.starts("go to") || opensTab == null) goTo(s, places)?.let { return it }
+        if (opensTab == null) ClimateWords.parse(s)?.let { return it }
+
+        // --- the speakers off and on (after "mute directions")
+        if (t.exactly("mute", "mute it", "mute the sound", "mute the music", "mute music", "mute the car", "mute the radio", "mute the audio", "mute everything", "sound off",
+                "speakers off", "turn off the sound", "turn the sound off", "turn off the speakers")) return VoiceIntent.Media(MediaAction.MUTE)
+        if (t.exactly("unmute", "unmute it", "unmute the sound", "unmute the music", "unmute music", "unmute the car", "unmute the radio", "sound on", "speakers on",
+                "turn on the sound", "turn the sound on", "turn the sound back on", "turn on the speakers")) return VoiceIntent.Media(MediaAction.UNMUTE)
+
         // --- volume (before car controls: "turn it up" has no car noun, "turn up the heat" does)
         val volumeUp = t.has("louder") || t.phrase("volume up", "turn up the volume", "turn the volume up", "increase the volume",
                 "increase volume", "raise the volume", "raise volume", "more volume", "pump it up", "crank it up", "crank it", "make it louder",
@@ -430,17 +477,18 @@ object VoiceCommands {
                 "make it quieter", "down the volume", "volume lower", "turn down the music", "turn the music down", "turn it down",
                 "turn this down", "turn that down", "turn down", "turn the sound down", "turn down the sound", "turn the radio down",
                 "turn down the radio", "not so loud") && !t.has(*CAR_NOUNS)
+        // "volume twelve", "turn it up to 15"; "turn it up two" is only louder
+        if (if (volumeUp || volumeDown) t.has("to") else t.has("volume")) ClimateWords.volume(s)?.let { return VoiceIntent.Media(MediaAction.VOLUME, it) }
         if (volumeUp && !volumeDown) return VoiceIntent.Media(MediaAction.VOLUME_UP)
         if (volumeDown && !volumeUp) return VoiceIntent.Media(MediaAction.VOLUME_DOWN)
-        if (t.exactly("lower", "softer", "volume", "quieter please")) return VoiceIntent.Media(MediaAction.VOLUME_DOWN)
+        if (t.exactly("lower", "softer", "quieter please")) return VoiceIntent.Media(MediaAction.VOLUME_DOWN)
 
         // --- status questions (before car controls: "what is the outside temperature" isn't setting anything)
         val placeToCharge = t.phrase(*WHERE_TO_CHARGE) || t.phrase(*CHARGER_PHRASES)
         statusOf(t)?.takeUnless { it == StatusKind.BATTERY && placeToCharge }?.let { return VoiceIntent.Status(it) }
 
-        // --- car and climate controls (not offered by voice in v1)
+        // --- the rest of the car: refused by voice
         val carVerb = t.has(*CAR_VERBS) || t.phrase("roll down", "roll up")
-        val opensTab = matchOpen(t)
         if (opensTab == null) {
             if ((carVerb && t.has(*CAR_NOUNS)) ||
                 t.phrase("i am cold", "i am hot", "i am freezing", "i am warm", "too hot", "too cold", "it is hot", "it is cold",
@@ -554,10 +602,10 @@ object VoiceCommands {
                 "song back", "play the last", "play the previous", "play previous", "previous station", "previous episode",
                 "previous chapter", "skip back", "skip backwards", "go back one", "the one before", "play that again", "play it again") ||
             (t.has("previous") && songish)) return VoiceIntent.Media(MediaAction.PREVIOUS)
-        if (t.has("pause") || t.exactly("stop", "mute", "silence", "be quiet", "shut up", "hush", "stop it", "hold on", "music off",
+        if (t.has("pause") || t.exactly("stop", "silence", "be quiet", "shut up", "hush", "stop it", "hold on", "music off",
                 "radio off", "stop playing", "stop the music", "stop music", "stop the song", "stop the radio", "stop audio") ||
             t.phrase("stop the music", "stop music", "stop playing", "stop the song", "turn off the music", "turn the music off",
-                "turn off music", "turn off the radio", "turn the radio off", "mute the music", "mute music", "silence the music",
+                "turn off music", "turn off the radio", "turn the radio off", "silence the music",
                 "stop the radio", "kill the music")) return VoiceIntent.Media(MediaAction.PAUSE)
         // "play music on spotify", "play something from pocket casts": open that app
         if (t.has("play", "listen") && (t.has("on") || t.has("from"))) {
@@ -565,7 +613,7 @@ object VoiceCommands {
             val after = raw.substringAfterLast(" on ", "").ifEmpty { raw.substringAfterLast(" from ", "") }
             matchApp(after, apps)?.let { return VoiceIntent.OpenApp(after, it) }
         }
-        if (t.has("resume") || t.exactly("play", "continue", "keep playing", "unmute", "music on", "radio on", "start the music",
+        if (t.has("resume") || t.exactly("play", "continue", "keep playing", "music on", "radio on", "start the music",
                 "start music", "carry on", "go on", "play play") ||
             t.phrase("play music", "play some music", "play the music", "play something", "start playing", "continue playing",
                 "turn on the music", "turn the music on", "turn on music", "turn on the radio", "turn the radio on", "keep playing",
@@ -586,14 +634,21 @@ object VoiceCommands {
 
     // ---------------------------------------------------------------- grammar and help
 
+    /** The group of [HELP] that is only there where the climate can be asked for ([help]). */
+    const val CLIMATE_HELP = "Climate"
+
+    /** [HELP] as this car has it: without the climate where it isn't by voice. */
+    fun help(climate: Boolean): List<Pair<String, List<String>>> = if (climate) HELP else HELP.filter { it.first != CLIMATE_HELP }
+
     /** Example phrases for "what can I say", grouped as shown on screen. */
     val HELP: List<Pair<String, List<String>>> = listOf(
         "Screens" to listOf("Open media", "Show the battery", "Go to settings", "Open trip history"),
         "Apps" to listOf("Open Spotify", "Open YouTube"),
-        "Music" to listOf("Play", "Pause", "Next song", "Previous song", "Louder", "Quieter"),
+        "Music" to listOf("Play", "Pause", "Next song", "Previous song", "Louder", "Quieter", "Volume 12", "Mute"),
+        CLIMATE_HELP to listOf("Warm me up", "Clear the windows", "Set it to 70", "Warm up my seat", "Point the vents at me", "Warmer", "Fan to three", "A/C on", "Defrost the front", "Air to my feet"),
         "Charging" to listOf("Find a charger", "Nearest fast charger", "Navigate to the nearest charger"),
         "Questions" to listOf("What's my battery?", "How much range?", "How's my 12 volt battery?", "What's the outside temperature?"),
-        "Navigation" to listOf("Stop navigation", "Mute directions", "Unmute directions"),
+        "Navigation" to listOf("Take me home", "Go to work", "Stop navigation", "Mute directions", "Unmute directions"),
         "Other" to listOf("Help", "What can I say?", "Cancel"),
     )
 
@@ -619,15 +674,17 @@ object VoiceCommands {
         "navigate to the nearest charger", "navigate to the nearest fast charger", "take me to the nearest charger",
         "take me to the nearest fast charger", "directions to the nearest charger", "directions to a fast charger",
         "navigate to a charger", "drive to the closest charger",
+        // saved places
+        "take me home", "drive me home", "navigate home", "take me to work", "drive me to work", "navigate to work", "go to work",
         // status
         "what's my battery", "what is my battery", "what's my charge", "what's my state of charge", "battery level", "how much battery",
         "how much charge do i have", "how much range", "what's my range", "how far can i go", "how many miles left",
         "how many kilometers left", "how's my twelve volt battery", "how is the twelve volt battery", "twelve volt battery",
         "what's the outside temperature", "what is the temperature outside", "how cold is it", "how hot is it", "outside temperature",
         "am i charging",
-        // car controls (recognised so the answer can say they're not available yet)
-        "turn on the air conditioning", "turn on the heat", "set the temperature", "make it warmer", "make it cooler", "lock the car",
-        "unlock the car", "open the trunk", "open the front trunk", "heated seats", "defrost",
+        "turn on the air conditioning", "turn on the heat", "heated seats", "defrost",
+        // the rest of the car (recognised so the answer can say that it isn't by voice)
+        "set the temperature", "lock the car", "unlock the car", "open the trunk", "open the front trunk",
         // filler the model should hear rather than guess at
         "hey nova", "nova", "please", "can you", "could you", "i want to", "the", "my", "a", "to", "on",
     )
@@ -636,11 +693,16 @@ object VoiceCommands {
 
     /**
      * The phrases for the engine's constrained grammar (VoiceGrammar.json adds "[unk]"). [appLabels]: launchable apps'
-     * labels, so "open <app>" can be recognised; labels are lower-cased and stripped of symbols here.
+     * labels, so "open <app>" can be recognised; labels are lower-cased and stripped of symbols here. [places]: the saved
+     * places' names, for "take me to <place>": they are only listened for on the car.
      */
-    fun vocabulary(appLabels: Collection<String> = emptyList()): List<String> {
+    fun vocabulary(appLabels: Collection<String> = emptyList(), places: Collection<String> = emptyList()): List<String> {
         val out = LinkedHashSet<String>()
         out += PHRASES
+        out += ClimateWords.COMMANDS
+        out += ClimateWords.STEMS
+        out += ClimateWords.NUMBERS
+        for (p in places) norm(p).takeIf { it.length in 2..40 }?.let { n -> for (v in listOf("take me to", "navigate to", "drive to", "go to")) out += "$v $n" }
         for ((_, ws) in TAB_WORDS) for (w in ws.take(3)) {
             out += w
             for (v in TAB_VERBS) out += "$v $w"

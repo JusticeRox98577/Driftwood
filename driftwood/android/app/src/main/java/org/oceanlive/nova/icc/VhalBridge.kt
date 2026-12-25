@@ -62,6 +62,14 @@ object VhalBridge {
     const val PROBE_DOWN_TTL_MS = 2_000L
     /** At most ~20 requests a second, whoever asks. */
     const val MIN_GAP_MS = 50L
+    /**
+     * How many of Driftwood's connections may be at the bridge at once. It answers one after the other and lets only a few
+     * wait: one too many isn't turned away, it is tried again by the system a whole second later. The rest wait here, so there
+     * is always room for what somebody presses ([urgent]).
+     */
+    const val PLACES = 3
+    /** A bridge that answered this short a time ago is there, whatever the last request said ([lately]). */
+    const val LATELY_MS = 15_000L
     const val NOT_AVAILABLE = "bridge not available"
     /** The bridge closed the connection without a reply line. */
     const val NO_RESPONSE = "no response"
@@ -158,10 +166,14 @@ object VhalBridge {
     // ---- the allowlist for writes ----
 
     /**
-     * Two lists: the head unit's own commands ([writable], Park only, [writeProp]); and the climate list, any gear:
+     * Two lists: the head unit's own commands ([writable], Park only, [writeProp]); and the climate lists, any gear:
      * ClimateControl.Control (VhalBridge.writeClimate; airflow mode ICC_DRVRBLOWMODREQ 1..5 added after the in-car
      * test of 2026-12-18) and ClimateControl.Temp ([writeTemp], set temperatures, confirmed in the car the same day),
-     * plus the amplifier's media volume ([VOLUME_SET] 0..40, [writeVolume], confirmed the same day).
+     * ClimateControl.StockControl and VentControl ([writeStock], [writeVent]: not tried in a car yet, [ownerBuild]),
+     * plus the amplifier's media volume ([VOLUME_SET] 0..40, [writeVolume], confirmed the same day) and its mute
+     * ([MUTE_SET] 0 or 1, [writeMute]), and the two outer tones of its equalizer ([writeTone]: not tried in a car yet,
+     * [ownerBuild]). One more, Park only, on a list of its own: the centre screen's sleep time ([SLEEP_SET],
+     * [writeSleep]: not tried in a car yet, [ownerBuild]).
      * docs/vhal-confirmed.md has the tests. The gated-write tier (the camera view request among them) is not here:
      * icc/GatedWrites.kt is its only writer.
      */
@@ -235,6 +247,20 @@ object VhalBridge {
         /** Pure: the set command for an allowed volume (a global INT: no area). */
         fun volumeCommand(value: Int): String = "SETI ${VhalProps.byName.getValue(VOLUME_SET).id} $value"
 
+        /**
+         * Pure: null when the amplifier may be muted ([on]) or unmuted now (any gear, like the volume), otherwise why not. The
+         * sound may always come back. Until [MUTE_CONFIRMED] it is muted only on the [owner]'s car with its switch on.
+         */
+        fun checkMute(on: Boolean, demo: Boolean, owner: Boolean): String? = when {
+            demo -> "not in Demo"
+            on && !mayMute(owner) -> ClimateControl.NOT_TRIED
+            !writable(VhalProps.byName.getValue(MUTE_SET)) -> "not a head-unit command"
+            else -> null
+        }
+
+        /** Pure: the amplifier's mute command (a global INT: no area; 1 mute, 0 unmute). */
+        fun muteCommand(on: Boolean): String = "SETI ${VhalProps.byName.getValue(MUTE_SET).id} ${if (on) 1 else 0}"
+
         // ---- the floating buttons' backlight (any gear: interior illumination; icc/ButtonLights.kt) ----
 
         /**
@@ -303,13 +329,46 @@ object VhalBridge {
         /** Pure: ambient lighting's off command (a global INT: no area). */
         fun ambientOffCommand(): String = "SETI ${VhalProps.byName.getValue(AMBIENT_OPEN_CMD).id} 0"
 
-        // ---- quiet and dark for camping mode (icc/CampingCar.kt; Park only, see docs/vhal-confirmed.md) ----
+        // ---- the centre screen's sleep time (Park only; icc/ScreenSleep.kt) ----
+
+        /**
+         * How long the centre screen stays ready after the driver left the car, in seconds; read back from
+         * [SLEEP_STATUS]. Both INT and global. Not tried in a car yet (ScreenSleep.CONFIRMED, docs/vhal-confirmed.md).
+         * Not on the list of ordinary head-unit commands ([writable]): only [writeSleep] sends it, and only [SLEEP_VALUES].
+         */
+        const val SLEEP_SET = "FISKER_SET_ENERGY_SAVING_MODE"
+        const val SLEEP_STATUS = "FISKER_GET_ENERGY_SAVING_MODE"
+        /** 10 s to 24 h; the times Fisker's launcher has (10, 30, 1800, 7200, 86400) are all among them. */
+        val SLEEP_VALUES = listOf(10, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 28800, 43200, 86400)
+
+        /** Pure: null when the sleep time may be set to [value] now, otherwise why not. [tried]: confirmed in a car, or the owner's own with its switch on. */
+        fun checkSleep(value: Int, gear: Gear?, demo: Boolean, tried: Boolean): String? = when {
+            demo -> "not in Demo"
+            value !in SLEEP_VALUES -> "screen sleep time $value isn't on the list"
+            !tried -> "not tried in a car yet"
+            gear != Gear.P -> "only in Park (gear ${gear?.letter ?: "unknown"})"
+            else -> null
+        }
+
+        /** Pure: the set command for an allowed sleep time (a global INT: no area). */
+        fun sleepCommand(value: Int): String = "SETI ${VhalProps.byName.getValue(SLEEP_SET).id} $value"
+
+        // ---- quiet and dark for camping mode (icc/CampingCar.kt; Park only, see docs/vhal-confirmed.md). The mute is the
+        // strip's speaker too, in any gear ([writeMute]) ----
 
         /**
          * The amplifier's mute: 1 mute, 0 unmute (absolute, not a toggle: Fisker's setVolumeMute sends toInt(on), and
          * confirmed in the owner's car); read back as AMP_MUTECTRLSTS (non-zero: muted, as Fisker reads it).
          */
         const val MUTE_SET = "FISKER_BUS1_ICC_MUTECTRL"
+        /**
+         * Whether the indicator, the seat belt chime and the parking sounds were heard in a car while muted
+         * (docs/vhal-confirmed.md, amplifier volume, test 2). Until then speakers off is the level 0 for everyone but the
+         * owner with "New car controls (untested)" on. Camping mode's own mute (Park only) doesn't ask this.
+         */
+        const val MUTE_CONFIRMED = false
+        /** Pure: whether speakers off may be the amplifier's mute. [owner]: the owner's car, with its switch on ([ownerBuild]). */
+        fun mayMute(owner: Boolean): Boolean = MUTE_CONFIRMED || owner
         const val MUTE_STATUS = "FISKER_BUS1_AMP_MUTECTRLSTS"
         /**
          * The chime and alert volumes. Fisker's app has no code that sends them, so their encoding is not confirmed:
@@ -353,13 +412,61 @@ object VhalBridge {
          * 0 = stop (any gear: it can only end a move).
          */
         const val STEER_ADJUST = "FISKER_BUS1_ICC_STEERWHLELECADJSWTSTS"
+        /**
+         * Charging in the cheap hours (icc/OffPeak.kt): the hour and minute the charge may start and has to end, then 1 keep to
+         * them, 2 don't. Not tried in a car yet. Park only.
+         */
+        const val OFFPEAK_SET = "FISKER_BUS2_ICC_RESVACCHRGSTRTSET"
+        const val OFFPEAK_ON = 1
+        const val OFFPEAK_OFF = 2
+        const val OFFPEAK_START_HR = "FISKER_BUS1_ICC_SCHEDULECHARG_START_HR"
+        const val OFFPEAK_START_MIN = "FISKER_BUS1_ICC_SCHEDULECHARG_START_MINS"
+        const val OFFPEAK_END_HR = "FISKER_BUS1_ICC_SCHEDULECHARG_END_HR"
+        const val OFFPEAK_END_MIN = "FISKER_BUS1_ICC_SCHEDULECHARG_END_MINS"
+        private val OFFPEAK = setOf(OFFPEAK_SET, OFFPEAK_START_HR, OFFPEAK_START_MIN, OFFPEAK_END_HR, OFFPEAK_END_MIN)
+
+        /** Pure: why [plan] can't go out as the cheap hours, or null: only these five, and the 1 only after all four numbers. */
+        fun checkOffPeak(plan: List<Pair<String, Int>>, owner: Boolean, gear: Gear?): String? = when {
+            !owner -> "not tried in a car yet"
+            plan.isEmpty() || plan.any { it.first !in OFFPEAK } || plan.last().first != OFFPEAK_SET || plan.count { it.first == OFFPEAK_SET } != 1 -> "not the cheap hours"
+            plan.last().second == OFFPEAK_ON && plan.map { it.first }.toSet() != OFFPEAK -> "the hours are missing"
+            else -> plan.firstNotNullOfOrNull { (name, v) -> checkProp(VhalProps.byName.getValue(name), v.toString(), gear) }
+        }
+
+        /** Surround sound (media/CarSound.kt): 1 on, 0 off, read back as AMP_SURRNDCTRLSTS. Not tried in a car yet. Park only. */
+        const val SURROUND_SET = "FISKER_BUS1_ICC_SURRNDCTRL"
+
+        // ---- the two outer sliders of the equalizer (any gear, like the volume; media/CarSound.kt) ----
+
+        /**
+         * The deep bass and the high treble of the biggest sound system: a level from -10 to 10 goes out plus 10. Read back as
+         * AMP_SUBBASSFRQAUDIOSETSTS and AMP_HITREBFRQAUDIOSETSTS. Not tried in a car yet: only where [ownerBuild] says so.
+         */
+        const val SUB_BASS_SET = "FISKER_BUS1_ICC_SUBBASSFRQAUDIOSET"
+        const val HIGH_TREBLE_SET = "FISKER_BUS1_ICC_HITREBFRQAUDIOSET"
+        val TONE_LEVELS = -10..10
+        const val TONE_MIDDLE = 10
+        private val TONE_VALUES = 0..20
+
+        /** Pure: null when the outer tone [name] may be set to [level] now (any gear), otherwise why not. */
+        fun checkTone(name: String, level: Int, demo: Boolean, owner: Boolean): String? = when {
+            demo -> "not in Demo"
+            !owner -> "not tried in a car yet"
+            name != SUB_BASS_SET && name != HIGH_TREBLE_SET || !writable(VhalProps.byName.getValue(name)) -> "not an outer tone"
+            level !in TONE_LEVELS -> "level $level out of range (${TONE_LEVELS.first}..${TONE_LEVELS.last})"
+            else -> null
+        }
+
+        /** Pure: the set command for an allowed level (a global INT: no area). */
+        fun toneCommand(name: String, level: Int): String = "SETI ${VhalProps.byName.getValue(name).id} ${level + TONE_MIDDLE}"
+
         /** Momentary requests whose release (0, the idle value) may go out in any gear: it can only end a press. */
         val PULSE_RELEASE = setOf(TPMS_RESET, CHARGE_STOP_BTN, CHARGE_START_BTN, STEER_ADJUST)
 
         /** Head-unit commands whose whole-number values are bounded tighter than 0..65535, on every write path. */
         val RANGES: Map<String, IntRange> = mapOf(VOLUME_SET to VOLUME_RANGE, CHARGE_RATE_SET to CHARGE_RATE_RANGE, BACKLIGHT_SET to BACKLIGHT_RANGE,
             AMBIENT_BRI_SET to AMBIENT_BRI_RANGE, CHIME_VOLUME_SET to VOLUME_RANGE, ALERT_VOLUME_SET to VOLUME_RANGE,
-            LAMP_TIMER_SET to LAMP_TIMER_RANGE)
+            LAMP_TIMER_SET to LAMP_TIMER_RANGE, SUB_BASS_SET to TONE_VALUES, HIGH_TREBLE_SET to TONE_VALUES, OFFPEAK_START_HR to 0..23, OFFPEAK_START_MIN to 0..59, OFFPEAK_END_HR to 0..23, OFFPEAK_END_MIN to 0..59)
 
         val EXACT: Map<String, Set<String>> = mapOf(
             "FISKER_BUS1_ICC_CID_TARGET_POSITION" to setOf("0.0", "90.0"),
@@ -371,6 +478,8 @@ object VhalBridge {
             STEER_ADJUST to setOf("0", "1", "2", "3", "4"),
             AMBIENT_OPEN_CMD to AMBIENT_OPEN_VALUES.map { it.toString() }.toSet(),
             MUTE_SET to setOf("0", "1"),
+            OFFPEAK_SET to setOf(OFFPEAK_ON.toString(), OFFPEAK_OFF.toString()),
+            SURROUND_SET to setOf("0", "1"),
         )
 
         /**
@@ -633,20 +742,29 @@ object VhalBridge {
     }
     @Volatile internal var log: (String) -> Unit = { m -> runCatching { Log.i(TAG, m) } }
 
+    private val places = java.util.concurrent.Semaphore(PLACES, true)
+    /** [talk] with the bridge, once there is room for one more connection ([PLACES]). */
+    private inline fun <T> placed(talk: () -> T): T { places.acquire(); try { return talk() } finally { places.release() } }
+
     private val probeCommand = "GETI ${VhalProps.byName["FISKER_POWER_MODE"]?.id ?: 557844999}"
     @Volatile private var probe = newProbe()
     @Volatile private var pacer = Pacer(MIN_GAP_MS) { now() }
     private val logged = java.util.Collections.synchronizedSet(HashSet<String>())
     private val writeLock = Any()
+    /** The volume's and the mute's own: a climate command that a slow car holds up must not hold them up too. */
+    private val volumeLock = Any()
     /** One SH command at a time; separate from [writeLock] so a slow pm never holds up climate or the car's buttons. */
     private val shLock = Any()
 
     private fun newProbe() = Probe(PROBE_TTL_MS, { now() }, PROBE_DOWN_TTL_MS) {
         val wait = pacer.reserve()                  // the probe counts toward the ~20 a second too
         if (wait > 0) sleep(wait)
-        val r = runCatching { transport.exchange(probeCommand) }.getOrNull()?.trim()
-        r != null && (r.startsWith("OK") || r.startsWith("ERR"))
+        val r = placed { runCatching { transport.exchange(probeCommand) }.getOrNull()?.trim() }
+        (r != null && (r.startsWith("OK") || r.startsWith("ERR"))).also { if (it) repliedAt = now() }
     }
+    /** When the bridge last answered anything ([now]'s clock). */
+    @Volatile private var repliedAt = Long.MIN_VALUE / 2
+    private fun replied() { repliedAt = now(); probe.up() }
 
     private fun logOnce(key: String, message: String) { if (logged.add(key)) log(message) }
 
@@ -661,23 +779,39 @@ object VhalBridge {
     /** The last availability answer without asking (null: not asked yet). Safe on the main thread. */
     fun availableCached(): Boolean? = probe.cached()
 
+    /**
+     * Whether the bridge is there or was a moment ago ([LATELY_MS]): for whose a press is. One request that didn't get through
+     * must not make the volume keys nobody's until the next look. Never blocks.
+     */
+    fun lately(): Boolean = probe.cached() == true || now() - repliedAt in 0..LATELY_MS
+
+    /** [available] for a press: a bridge known to be there isn't asked again first (the press itself finds out). */
+    fun atHand(): Boolean = probe.cached() == true || available()
+
     /** Asks again at the next [available] (the Developer tools' "Check again"). */
     fun recheck() = probe.forget()
 
     /**
      * A request failed with [e]: no connection (or a broken one) marks the bridge as gone until the next probe; only a
      * missing reply doesn't (a slow property, or the car's own service busy), it says so and has the bridge itself
-     * asked before the next request.
+     * asked before the next request. Nor does a connection that took too long: where nobody listens it is refused at once,
+     * so somebody does and has too much to do.
      */
-    private fun failed(e: Exception): Result.Err =
-        if (e is NoReplyException) { probe.doubt(); Result.Err(NO_REPLY) } else { probe.down(); Result.Err(NOT_AVAILABLE) }
+    private fun failed(e: Exception): Result.Err = when (e) {
+        is NoReplyException, is java.net.SocketTimeoutException -> { probe.doubt(); Result.Err(NO_REPLY) }
+        // our thread is asked to stop, which says nothing about the bridge
+        is InterruptedException -> { Thread.currentThread().interrupt(); Result.Err(NO_REPLY) }
+        else -> { probe.down(); Result.Err(NOT_AVAILABLE) }
+    }
 
     /** One request, paced; see [failed] for one that doesn't go through. */
-    private fun send(line: String): Result { pace(); return sendNow(line) }
+    private fun send(line: String): Result { pace(); return placed { sendNow(line) } }
+    /** One request that somebody waits for with a finger on the key: it counts toward the ~20 a second, but waits for nobody. */
+    private fun urgent(line: String): Result { pacer.reserve(); return sendNow(line) }
     private fun pace() { val wait = pacer.reserve(); if (wait > 0) sleep(wait) }
     private fun sendNow(line: String): Result {
         return try {
-            parse(transport.exchange(line)).also { probe.up() }
+            parse(transport.exchange(line)).also { replied() }
         } catch (e: Exception) {
             failed(e)
         }
@@ -742,11 +876,21 @@ object VhalBridge {
         val wait = pacer.reserve()                    // one connection: one request toward the ~20 a second
         if (wait > 0) sleep(wait)
         val replies = try {
-            transport.exchangeAll(cmds).also { probe.up() }
+            placed { transport.exchangeAll(cmds) }.also { replied() }
         } catch (e: Exception) {
             val f = failed(e)
             return props.map { f }
         }
+        return props.indices.map { parse(replies.getOrNull(it)) }
+    }
+
+    /** [readBatch] for a press that has to know something first: it waits for nobody, and a bridge known to be there isn't asked first. */
+    fun readForPress(props: List<VhalProps.Prop>): List<Result> {
+        val cmds = batchCommands(props) ?: return props.map { Result.Err("not a readable property") }
+        if (onMainThread()) return props.map { Result.Err("not on the main thread") }
+        if (!atHand()) return props.map { Result.Err(NOT_AVAILABLE) }
+        pacer.reserve()
+        val replies = try { transport.exchangeAll(cmds).also { replied() } } catch (e: Exception) { val f = failed(e); return props.map { f } }
         return props.indices.map { parse(replies.getOrNull(it)) }
     }
 
@@ -797,8 +941,8 @@ object VhalBridge {
         val wait = pacer.reserve()
         if (wait > 0) sleep(wait)
         try {
-            transport.exchangeInto(batch, replies)
-            probe.up()
+            placed { transport.exchangeInto(batch, replies) }
+            replied()
         } catch (e: Exception) {
             failed(e)
             return BATCH_NOT_READ
@@ -866,7 +1010,7 @@ object VhalBridge {
         val wait = pacer.reserve()                    // one connection: one request toward the ~20 a second
         if (wait > 0) sleep(wait)
         val replies = try {
-            transport.exchangeAll(cmds).also { probe.up() }
+            placed { transport.exchangeAll(cmds) }.also { replied() }
         } catch (e: Exception) {
             val f = failed(e)
             return props.map { f }
@@ -879,9 +1023,10 @@ object VhalBridge {
      * (GatedWritesTest scans the sources). GatedWrites has already checked the value whitelist, Park, stationary,
      * the tap, the rate limit, the update flag and the order; this re-checks what it can on its own: only a
      * [GatedWrites.Target] id with one of its values, never [WriteRules.NEVER_WRITE], never on the main thread, only
-     * while the bridge answers. One global SETI.
+     * while the bridge answers. One global SETI. [first]: read right before it, when nothing is waited for any more;
+     * [why] says from its answer, and how long that took (ms), why the write doesn't go out after all, or null.
      */
-    internal fun sendGated(id: Int, value: Int): Result = synchronized(writeLock) {
+    internal fun sendGated(id: Int, value: Int, first: VhalProps.Prop? = null, why: (Result, Long) -> String? = { _, _ -> null }): Result = synchronized(writeLock) {
         val t = GatedWrites.Target.byId(id)
         if (t == null || !t.allows(value) || id in WriteRules.NEVER_WRITE) {
             logOnce("gated:$id:$value", "gated write refused: $id=$value isn't on GatedWrites' list")
@@ -892,7 +1037,15 @@ object VhalBridge {
             return Result.Err("not on the main thread")
         }
         if (!available()) return Result.Err(NOT_AVAILABLE)
-        send("SETI $id $value")
+        pace()
+        if (first != null) {
+            val cmd = readCommand(first, 0) ?: return Result.Err("refused: ${first.name} can't be read")
+            val began = now()
+            val seen = sendNow(cmd)
+            why(seen, now() - began)?.let { return Result.Err("refused: $it") }
+            pacer.reserve()                              // it counts, but the write doesn't wait for it
+        }
+        sendNow("SETI $id $value")
     }
 
     /**
@@ -991,8 +1144,8 @@ object VhalBridge {
     /** The brightness camping mode has to switch the ambient lighting back on at: [writeAmbient] takes it in Demo too. */
     @Volatile var ambientRestore: Int? = null
 
-    /** What every ordinary write asks right before sending ([what] for the log): null, or why nothing is sent. */
-    private fun notNow(what: String): Result.Err? {
+    /** What every ordinary write asks right before sending ([what] for the log): null, or why nothing is sent. [press]: [atHand]. */
+    private fun notNow(what: String, press: Boolean = false): Result.Err? {
         if (onMainThread()) {
             logOnce("main-write", "write refused on the main thread ($what)")
             return Result.Err("not on the main thread")
@@ -1001,7 +1154,7 @@ object VhalBridge {
             logOnce("flashing", "writes refused: the car reports a software update being flashed (TBOX_FLSFLG)")
             return Result.Err("refused: $FLASHING")
         }
-        return if (available()) null else Result.Err(NOT_AVAILABLE)
+        return if (if (press) atHand() else available()) null else Result.Err(NOT_AVAILABLE)
     }
 
     const val FLASHING = "the car is installing a software update"
@@ -1059,18 +1212,26 @@ object VhalBridge {
         val t = now()
         if (t - flashAt >= FLASH_TTL_MS) {
             flashAt = t
-            (read(FLASH_FLAG) as? Result.Ok)?.value?.trim()?.toDoubleOrNull()?.let { v ->
-                if (v != (flashIdle ?: 0.0) && driven()) {
-                    learnFlashIdle(v.takeIf { it != 0.0 })           // 0 on the road: the other value wasn't idle after all
-                    flashLog("TBOX_FLSFLG reads $v while driving: that is its idle value, not a software update")
-                }
-                val set = v != 0.0 && v != flashIdle
-                if (set != flashSeen) flashLog("TBOX_FLSFLG reads $v: writes ${if (set) "stop" else "go on"}")
-                flashSeen = set
-            }
+            takeFlash((read(FLASH_FLAG) as? Result.Ok)?.value)
         }
         flashSeen
         }
+    }
+    /** What the flag read ([raw]; null, or not a number: it says nothing). Inside [flashLock]. */
+    private fun takeFlash(raw: String?) {
+        val v = raw?.trim()?.toDoubleOrNull() ?: return
+        if (v != (flashIdle ?: 0.0) && driven()) {
+            learnFlashIdle(v.takeIf { it != 0.0 })           // 0 on the road: the other value wasn't idle after all
+            flashLog("TBOX_FLSFLG reads $v while driving: that is its idle value, not a software update")
+        }
+        val set = v != 0.0 && v != flashIdle
+        if (set != flashSeen) flashLog("TBOX_FLSFLG reads $v: writes ${if (set) "stop" else "go on"}")
+        flashSeen = set
+    }
+    /** The flag came along with something else that was read just now ([r]): the next press needn't ask for it first. */
+    fun flashRead(r: Result?) {
+        val raw = (r as? Result.Ok)?.value ?: return
+        synchronized(flashLock) { flashAt = now(); takeFlash(raw) }
     }
     private fun flashLog(m: String) { log(m); runCatching { DriveLog.add(m) } }
     @Volatile internal var flashing: () -> Boolean = carFlashFlag
@@ -1101,9 +1262,77 @@ object VhalBridge {
             if (r is Result.Err) break
         }
         log("climate ${c.label}=$value -> ${r.text()}")
-        if (r is Result.Ok) climateSent?.let { l -> runCatching { l(c, value) } }
+        if (r is Result.Ok) { climateSent?.let { l -> runCatching { l(c, value) } }; if (c !in WARMTH) counted() }
         r
     }
+
+    // ---- who set the climate: icc/OwnClimate.kt leaves it alone once somebody in the car did ----
+
+    /** The heat of the seats and the wheel is nothing a saved climate would undo, and automatic seat heat sends it too. */
+    private val WARMTH = setOf(ClimateControl.Control.DRIVER_SEAT_HEAT, ClimateControl.Control.PASSENGER_SEAT_HEAT, ClimateControl.Control.WHEEL_HEAT)
+    private val own = ThreadLocal<Boolean>()
+    /** How many climate commands went out because somebody tapped or asked, and how many by themselves ([byItself]), since the process started. */
+    @Volatile var byHand = 0
+        private set
+    @Volatile var alone = 0
+        private set
+    /** Told of each one by hand, inside the write lock: kept over a restart of Driftwood (CarProfiles.settle). */
+    @Volatile internal var onByHand: (() -> Unit)? = null
+    private fun counted() { if (own.get() == true) alone++ else { byHand++; onByHand?.let { runCatching(it) } } }       // inside the write lock
+
+    /** What [job] sends on this thread goes out by itself: nobody asked for it just now. */
+    fun <T> byItself(job: () -> T): T { own.set(true); try { return job() } finally { own.set(null) } }
+
+    /** The owner's own car with its switch "New car controls (untested)" on: only there goes out what hasn't been tried in a car yet ([writeStock], [writeVent], [writeSleep]). */
+    @Volatile internal var ownerBuild: () -> Boolean = { org.oceanlive.nova.OwnerPreview.newControls }
+
+    /**
+     * One of the stock climate page's other controls (ClimateControl.StockControl): its one value alone. The rules of
+     * [writeClimate] (any gear, never in Demo, never on the main thread, only that list's properties and values), and
+     * until a control is confirmed in the car only where [ownerBuild] says so. Each one is logged.
+     */
+    fun writeStock(c: ClimateControl.StockControl, value: Int): Result = synchronized(writeLock) {
+        val why = ClimateControl.checkStock(c, value, demo(), ownerBuild())
+        if (why != null) {
+            logOnce("stock:${c.name}:$why", "climate refused: ${c.label}=$value: $why")
+            return Result.Err("refused: $why")
+        }
+        notNow(c.label)?.let { return it }
+        val r = send(ClimateControl.stockCommand(c, value))
+        log("climate ${c.label}=$value -> ${r.text()}")
+        if (r is Result.Ok) counted()
+        r
+    }
+
+    /**
+     * One air vent (ClimateControl.VentControl): [upDown] first, then [leftRight]; closed
+     * is ClimateControl.VENT_CLOSED left-right alone. The rules of [writeStock]. Stops at the first error; logged.
+     * [again]: from "Open the vents again" (icc/VentsAtStart.kt), which asks [ventMoved] whether anybody else was there after it.
+     */
+    fun writeVent(v: ClimateControl.VentControl, upDown: Int?, leftRight: Int, again: Boolean = false): Result = synchronized(writeLock) {
+        val why = ClimateControl.checkVent(v, upDown, leftRight, demo(), ownerBuild())
+        if (why != null) {
+            logOnce("vent:${v.name}:$why", "climate refused: ${v.label}: $why")
+            return Result.Err("refused: $why")
+        }
+        notNow(v.label)?.let { return it }
+        if (again) ventsMoved -= v
+        var r: Result = Result.Ok(null)
+        for (cmd in ClimateControl.ventCommands(v, upDown, leftRight)) {
+            r = send(cmd)
+            if (r is Result.Err) break
+        }
+        log("climate ${v.label}=${upDown ?: "-"}/$leftRight -> ${r.text()}")
+        ventSentAt = now()
+        if (r is Result.Ok) { counted(); if (!again) ventsMoved += v }
+        r
+    }
+    @Volatile private var ventSentAt = Long.MIN_VALUE / 2
+    /** Whether no vent was sent anywhere in the last [ms]. */
+    fun ventsStill(ms: Long): Boolean = now() - ventSentAt >= ms
+    /** The vents that were moved since [writeVent] last sent them something with its "again" (or since the process started). */
+    private val ventsMoved: MutableSet<ClimateControl.VentControl> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    fun ventMoved(v: ClimateControl.VentControl): Boolean = v in ventsMoved
 
     /**
      * Told after every climate press that went through ([writeClimate]: the control and the value), on the sending
@@ -1128,23 +1357,86 @@ object VhalBridge {
         val p = VhalProps.byName.getValue(t.prop)
         val r = send(WriteRules.propCommand(p, ClimateControl.tempText(celsius)))
         log("climate ${t.label} temperature=${ClimateControl.tempText(celsius)} -> ${r.text()}")
+        if (r is Result.Ok) counted()
         r
     }
 
     /**
      * Sets the car's media volume (the amplifier's, [WriteRules.VOLUME_SET]) to [value]: a single SETI, exactly as
      * confirmed in the owner's car. Any gear, like the climate controls; never in Demo, never on the main thread, only
-     * [WriteRules.VOLUME_RANGE] ([WriteRules.checkVolume]). Each one is logged.
+     * [WriteRules.VOLUME_RANGE] ([WriteRules.checkVolume]). Each one is logged. It waits neither for the climate's writes nor for
+     * its turn among the readings: somebody has a finger on the key.
      */
-    fun writeVolume(value: Int): Result = synchronized(writeLock) {
+    fun writeVolume(value: Int): Result = synchronized(volumeLock) {
         val why = WriteRules.checkVolume(value, demo())
         if (why != null) {
             logOnce("volume:$why", "volume refused: $value: $why")
             return Result.Err("refused: $why")
         }
-        notNow("volume")?.let { return it }
-        val r = send(WriteRules.volumeCommand(value))
+        notNow("volume", press = true)?.let { return it }
+        val r = urgent(WriteRules.volumeCommand(value))
         log("volume=$value -> ${r.text()}")
+        r
+    }
+
+    /** Whether [writeMute] may mute now; if not, speakers off is the level 0 ([WriteRules.MUTE_CONFIRMED]). */
+    fun mayMute(): Boolean = WriteRules.mayMute(ownerBuild())
+
+    /**
+     * The cheap hours ([WriteRules.checkOffPeak], icc/OffPeak.kt): [plan]'s commands in their order, each with [writeProp]'s own
+     * checks (Park only, exact values, never in Demo), and until it has worked in a car only where [ownerBuild] says so. Stops
+     * at the first error.
+     */
+    fun writeOffPeak(plan: List<Pair<String, Int>>): Result = synchronized(writeLock) {
+        val why = if (demo()) "not in Demo" else WriteRules.checkOffPeak(plan, ownerBuild(), gear())
+        if (why != null) {
+            logOnce("offpeak:$why", "cheap hours refused: $why")
+            return Result.Err("refused: $why")
+        }
+        var r: Result = Result.Ok(null)
+        for ((name, v) in plan) {
+            r = writeProp(VhalProps.byName.getValue(name), v.toString())
+            if (r is Result.Err) break
+        }
+        r
+    }
+
+    /** Surround sound [on] or off ([WriteRules.SURROUND_SET], media/CarSound.kt), by [writeProp]'s rules (Park only), where [ownerBuild] says so. */
+    fun writeSurround(on: Boolean): Result {
+        val why = if (demo()) "not in Demo" else if (!ownerBuild()) "not tried in a car yet" else null
+        return if (why != null) Result.Err("refused: $why") else writeProp(VhalProps.byName.getValue(WriteRules.SURROUND_SET), if (on) "1" else "0")
+    }
+
+    /**
+     * One of the equalizer's outer tones ([WriteRules.SUB_BASS_SET], [WriteRules.HIGH_TREBLE_SET]) to [level], -10 to 10: a single
+     * SETI, by the volume's rules (any gear, never in Demo, never on the main thread), where [ownerBuild] says so. Each one is logged.
+     */
+    fun writeTone(name: String, level: Int): Result = synchronized(writeLock) {
+        val why = WriteRules.checkTone(name, level, demo(), ownerBuild())
+        if (why != null) {
+            logOnce("tone:$name:$why", "tone refused: $name=$level: $why")
+            return Result.Err("refused: $why")
+        }
+        notNow("tone")?.let { return it }
+        val r = send(WriteRules.toneCommand(name, level))
+        log("tone $name=$level -> ${r.text()}")
+        r
+    }
+
+    /**
+     * Mutes the amplifier ([on]) or unmutes it ([WriteRules.MUTE_SET]): a single SETI, as confirmed in the owner's car. The
+     * volume's rules: any gear, never in Demo, never on the main thread; muting only where [mayMute]. Each one is logged. Sent
+     * by CarButtonsRunner (the strip's speaker, volume up while muted); camping mode mutes through [writeProp].
+     */
+    fun writeMute(on: Boolean): Result = synchronized(volumeLock) {
+        val why = WriteRules.checkMute(on, demo(), ownerBuild())
+        if (why != null) {
+            logOnce("mute:$why", "mute refused: $on: $why")
+            return Result.Err("refused: $why")
+        }
+        notNow("mute", press = true)?.let { return it }
+        val r = urgent(WriteRules.muteCommand(on))
+        log("mute=$on -> ${r.text()}")
         r
     }
 
@@ -1202,6 +1494,33 @@ object VhalBridge {
         notNow("ambient off")?.let { return it }
         val r = send(WriteRules.ambientOffCommand())
         log("ambient open=0 -> ${r.text()}")
+        r
+    }
+
+    /**
+     * Sets how long the centre screen stays ready after the driver left ([WriteRules.SLEEP_SET]) to [value] seconds: a
+     * single SETI. Park only, never in Demo, never on the main thread, only [WriteRules.SLEEP_VALUES], and until it is
+     * confirmed in a car only where [ownerBuild] says so ([WriteRules.checkSleep]). Each one is logged. Sent by
+     * icc/ScreenSleep.kt alone, which knows what Fisker's launcher can read. "refused: ..." always means that nothing went
+     * out, also with no bridge there to take it; any other missing answer may mean that it did ([unanswered]).
+     */
+    fun writeSleep(value: Int): Result = synchronized(writeLock) {
+        fun why(): String? = WriteRules.checkSleep(value, gear(), demo(), ScreenSleep.CONFIRMED || ownerBuild())
+        fun refused(why: String): Result.Err {
+            logOnce("sleep:$why", "screen sleep time refused: $value: $why")
+            return Result.Err("refused: $why")
+        }
+        why()?.let { return refused(it) }
+        notNow("screen sleep time")?.let { return if (it.message == NOT_AVAILABLE) refused(NOT_AVAILABLE) else it }
+        // asking the bridge may have taken seconds: the same check once more, with the gear as it is now
+        why()?.let { return refused(it) }
+        pace()
+        val r = try {
+            parse(transport.exchange(WriteRules.sleepCommand(value))).also { replied() }
+        } catch (e: java.net.ConnectException) {
+            probe.down(); return refused(NOT_AVAILABLE)                // gone since it was last asked: no line was sent
+        } catch (e: Exception) { failed(e) }
+        log("screen sleep time=$value -> ${r.text()}")
         r
     }
 
@@ -1287,12 +1606,13 @@ object VhalBridge {
         onMainThread = { false }
         gear = { null }
         demo = { false }
+        ownerBuild = { org.oceanlive.nova.OwnerPreview.newControls }
         flashing = { false }
         driven = { false }                                           // not whatever another test left in CarFeed
-        ambientRestore = null
+        ambientRestore = null; onByHand = null; byHand = 0; alone = 0; ventsMoved.clear(); ventSentAt = Long.MIN_VALUE / 2
         ownPackage = null
         log = { }
-        probe = newProbe(); pacer = Pacer(MIN_GAP_MS) { now() }
+        probe = newProbe(); pacer = Pacer(MIN_GAP_MS) { now() }; repliedAt = Long.MIN_VALUE / 2
         logged.clear(); pendingRestore.clear()
     }
 }

@@ -29,7 +29,7 @@ import org.oceanlive.nova.nav.Maneuver
 import org.oceanlive.nova.nav.Turn
 
 /**
- * The driver display at three resolutions it might turn out to be (its real one isn't known yet).
+ * The driver display's first layout, Gauges, at the car's own 1920 x 360 and at three taller sizes.
  * Record: ./gradlew :app:recordPaparazziDebug
  *
  * Each picture also checks the no-video rule at the composition level: the camera's picture is composed
@@ -51,7 +51,7 @@ class ClusterScreensTest {
     }
 
     private enum class Res(val w: Int, val h: Int, val d: Density) {
-        R1920x720(1920, 720, Density.HIGH), R1280x480(1280, 480, Density.MEDIUM), R1440x540(1440, 540, Density.MEDIUM)
+        R1920x360(1920, 360, Density.HIGH), R1920x720(1920, 720, Density.HIGH), R1280x480(1280, 480, Density.MEDIUM), R1440x540(1440, 540, Density.MEDIUM)
     }
 
     private fun car(gear: Gear, kmh: Double, ignition: Boolean = true, v12: Int = 12_640) = NovaState(
@@ -59,7 +59,8 @@ class ClusterScreensTest {
         vehicle = Vehicle(gear, (kmh * 100).toInt(), ignition),
     )
 
-    private val battery = mapOf(CarKeys.SOC to 78.0, CarKeys.RANGE_KM to 344.0, CarKeys.DRIVE_MODE to 0.0,
+    /** Every light that must be there read, and off (what isn't read is in ClusterBoardScreensTest). */
+    private val battery = org.oceanlive.nova.cluster.Telltales.NEEDED.associateWith { 0.0 } + mapOf(CarKeys.SOC to 78.0, CarKeys.RANGE_KM to 344.0, CarKeys.DRIVE_MODE to 0.0,
         CarKeys.TIRE_FL to 283.0, CarKeys.TIRE_FR to 283.0, CarKeys.TIRE_RL to 276.0, CarKeys.TIRE_RR to 276.0)
     private val trip = TripStats(recentWhPerKm = 176.0, tripWhPerKm = 188.0, tripKm = 42.3)
 
@@ -95,6 +96,10 @@ class ClusterScreensTest {
     private fun charging(r: Res) = shot(r, car(Gear.P, 0.0, ignition = false),
         battery + mapOf(CarKeys.CHARGING to 1.0, CarKeys.POWER_KW to 48.0, CarKeys.TT_CHARGE_PORT to 1.0, CarKeys.SOC to 64.0, CarKeys.RANGE_KM to 282.0))
 
+    @Test fun drivingNav1920x360() = drivingNav(Res.R1920x360)
+    @Test fun reverse1920x360() = reverse(Res.R1920x360)
+    @Test fun warnings1920x360() = warnings(Res.R1920x360)
+    @Test fun chargingPark1920x360() = charging(Res.R1920x360)
     @Test fun drivingNav1920x720() = drivingNav(Res.R1920x720)
     @Test fun drivingNav1280x480() = drivingNav(Res.R1280x480)
     @Test fun drivingNav1440x540() = drivingNav(Res.R1440x540)

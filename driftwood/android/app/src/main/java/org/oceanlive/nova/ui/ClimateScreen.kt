@@ -51,6 +51,8 @@ fun ClimateScreen() {
             delay(3_000)
         }
     }
+    // the look that follows the car's own launcher has that launcher's climate page (ui/StockClimateScreen.kt)
+    if (Stock.on) { StockClimateScreen(bridge); return }
     if (bridge == true) {
         // the car's own climate readings (outside, set temperatures, each control's state), read-only (LiveCar.kt)
         val car = rememberLiveCar()
@@ -62,6 +64,8 @@ fun ClimateScreen() {
                     modifier = Modifier.padding(top = 10.dp))
             }
             ClimateFullPanel(car, f, Modifier.fillMaxWidth().padding(top = 18.dp))
+            // the four electric vents: open, closed, and where they point (ui/VentsCard.kt)
+            VentsCard(Modifier.fillMaxWidth().padding(top = 22.dp))
             // each driver's climate and seat snapshot (icc/CarProfiles.kt); applying only presses climate controls
             CarProfilesSection(Modifier.fillMaxWidth().padding(top = 22.dp))
             // a calm message on both screens while a pet waits in the car (Park only; ui/DogModeActivity.kt)

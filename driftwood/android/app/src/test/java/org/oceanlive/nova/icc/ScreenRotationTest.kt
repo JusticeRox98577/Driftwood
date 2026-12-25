@@ -54,15 +54,22 @@ class ScreenRotationTest {
             ScreenRotation.shellCommand(Orientation.LANDSCAPE, false))
     }
 
-    /** A driver in the UK, 24 December 2026: the screen turned, the picture was upside down. */
+    /** On a right-hand-drive car the screen turned and the picture was upside down. */
     @Test fun rightHandDriveTurnsTheOtherWay() {
         assertEquals(listOf("accelerometer_rotation" to 0, "user_rotation" to 3), ScreenRotation.androidSettings(Orientation.LANDSCAPE, true))
         assertTrue(ScreenRotation.shellCommand(Orientation.LANDSCAPE, true).endsWith("user_rotation 3"))
         // the car's own word before Driftwood's Driving side, the driver's before both
-        assertTrue(ScreenRotation.otherWay(null, "right", rhd = false)); assertTrue(ScreenRotation.otherWay(null, "Right_Hand\n", rhd = false))
-        assertFalse(ScreenRotation.otherWay(null, "left", rhd = true))
-        for (unread in listOf(null, "", " ")) { assertTrue(ScreenRotation.otherWay(null, unread, rhd = true)); assertFalse(ScreenRotation.otherWay(null, unread, rhd = false)) }
-        assertFalse(ScreenRotation.otherWay(false, "right", rhd = true)); assertTrue(ScreenRotation.otherWay(true, "left", rhd = false))
+        assertTrue(ScreenRotation.otherWay(null, true, rhd = false)); assertFalse(ScreenRotation.otherWay(null, false, rhd = true))
+        assertTrue(ScreenRotation.otherWay(null, null, rhd = true)); assertFalse(ScreenRotation.otherWay(null, null, rhd = false))
+        assertFalse(ScreenRotation.otherWay(false, true, rhd = true)); assertTrue(ScreenRotation.otherWay(true, false, rhd = false))
+    }
+
+    /** A text that says neither side is no answer: it never beats what the driver has set. */
+    @Test fun whichSideTheWheelIsOn() {
+        for (right in listOf("right", "Right_Hand\n", "RIGHT")) assertEquals(right, true, ScreenRotation.wheelRight(right))
+        for (left in listOf("left", " Left_Hand")) assertEquals(left, false, ScreenRotation.wheelRight(left))
+        for (none in listOf(null, "", " ", "unknown", "1", "N60")) assertNull("$none", ScreenRotation.wheelRight(none))
+        assertEquals(true, ScreenRotation.setRight("1\n")); for (none in listOf(null, "", "0", "2", "11", "(failed)")) assertNull("$none", ScreenRotation.setRight(none))
     }
 
     @Test fun notes() {

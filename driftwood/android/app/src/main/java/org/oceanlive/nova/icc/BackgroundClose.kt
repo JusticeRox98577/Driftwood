@@ -120,6 +120,28 @@ object BackgroundClose {
     }
 
     /**
+     * Pure: why a tap on "Close" (hold an app's icon in Apps) leaves [pkg] open, in the driver's words; null: it is closed. The
+     * same apps stay as with the timer, whether that is switched on or not; one that only plays or shows the way is closed,
+     * as the driver asked for this very one.
+     */
+    fun staysOpen(pkg: String, config: Config, f: Facts): String? = when (keep(pkg, config.copy(on = true, keepPlaying = false), f)) {
+        null -> if (f.inCall && (f.ongoing?.contains(pkg) == true || f.importance != null && f.importance <= IMPORTANCE_PERCEPTIBLE)) "Not during a call" else null
+        Keep.NAMED -> if (pkg in config.exceptions) "It is on your list of apps that stay open" else NEEDED
+        Keep.HOME, Keep.KEYBOARD, Keep.ACCESSIBILITY, Keep.SYSTEM -> NEEDED
+        Keep.START_WITH_CAR -> "It starts with the car and stays open"
+        Keep.NOT_INSTALLED -> "It isn't installed any more"
+        else -> "It is on the screen right now"
+    }
+    const val NEEDED = "The car needs it, so it stays open"
+
+    /** Pure: what is said after a tap on "Close": [closed] null: Android doesn't tell. */
+    fun closedWords(label: String, closed: Boolean?): String = when (closed) {
+        true -> "$label is closed"
+        false -> "$label is still running: the car's ADB doesn't answer"
+        null -> "$label was told to close"
+    }
+
+    /**
      * Pure: [pkg] plays. From media sessions when readable; otherwise, while music plays, the last app seen playing, and
      * any app when that isn't known (keeping one too many beats stopping the owner's music).
      */

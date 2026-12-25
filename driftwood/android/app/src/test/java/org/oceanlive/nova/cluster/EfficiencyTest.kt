@@ -79,7 +79,7 @@ class EfficiencyTest {
         val v = ClusterModel.view(s, mapOf(CarKeys.POWER_KW to -18.0), null, ClusterSettings(Units.MI))
         assertEquals(18.0, v.driveKw!!, 0.0)
         assertEquals(180.0, v.instantWhPerKm!!, 1e-9)
-        assertEquals(62, v.speed)
+        assertEquals("62.1 mph: never less than the true speed", 63, v.speed)
         val regen = ClusterModel.view(s, mapOf(CarKeys.POWER_KW to 25.0), null)
         assertTrue(regen.regen)
     }

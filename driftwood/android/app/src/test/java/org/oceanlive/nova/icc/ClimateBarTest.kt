@@ -65,6 +65,16 @@ class ClimateBarTest {
         assertEquals(Tap.PAUSED, ClimateBar.tap(d))
     }
 
+    /** Settings on Stock names both bars: a tap that can't be followed says why and changes nothing. */
+    @Test fun aNamedBarOnlyWhereItCanShow() {
+        for (st in listOf(State.REMOVED, State.UNINSTALLED, State.UNKNOWN, null)) {
+            assertEquals("$st", ClimateBar.FISKER_UNAVAILABLE, ClimateBar.refused(fisker = true, st, safeStart = false))
+            assertNull("$st", ClimateBar.refused(fisker = false, st, safeStart = false))
+        }
+        assertNull(ClimateBar.refused(fisker = true, State.INSTALLED, safeStart = false))
+        for (f in listOf(true, false)) assertEquals(ClimateBar.SAFE_START_NOTE, ClimateBar.refused(f, State.INSTALLED, safeStart = true))
+    }
+
     @Test fun tapSwapsOrSaysWhy() {
         val both = ClimateBar.decide(Choice.DRIFTWOOD, State.INSTALLED, true, false)
         assertTrue(both.canChange); assertTrue(both.fiskerSelectable)

@@ -223,7 +223,7 @@ object ScreenAtStart {
 }
 
 /**
- * Runs [ScreenAtStart] (started from NovaService, ICC only): a start is the service starting, or a wake (a gap of
+ * Runs [ScreenAtStart] (started from NovaService, ICC only): a start is the car's (CarStart.kt), or a wake (a gap of
  * AmbientLight.WAKE_GAP_MS on the clock that counts sleep between two looks, as the ambient and button lights detect
  * it). Off the main thread; nothing in Demo or with "Leave as is"; every step to DriveLog.
  */
@@ -266,7 +266,8 @@ object ScreenAtStartRunner {
             exec = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "screen-at-start").apply { isDaemon = true } }
                 .also { look(it, 1_000) }
         }
-        begin(c, "Driftwood started")
+        // an update or a restart of Driftwood isn't a start (CarStart.kt): the owner may have turned the screen since
+        if (CarStart.isStart(c)) begin(c, "Driftwood started")
     }
 
     /** Looks in [delayMs], then again and again: often while a start is being handled, seldom otherwise. */

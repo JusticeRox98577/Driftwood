@@ -13,11 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,6 +43,10 @@ import org.oceanlive.nova.obd.DidSurvey
 import org.oceanlive.nova.obd.FoundAdapter
 import org.oceanlive.nova.obd.Obd
 import org.oceanlive.nova.obd.ObdStatus
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.Checkbox
+import org.oceanlive.nova.ui.kit.FilterChip
+import org.oceanlive.nova.ui.kit.OutlinedButton
 
 /**
  * Settings on a box without Nova hardware: where the car data comes from (Demo car or OBD adapter; on the Ocean's ICC
@@ -58,17 +58,13 @@ import org.oceanlive.nova.obd.ObdStatus
 fun CarDataSettings(source: Source) {
     val context = LocalContext.current
     Group("Car data") {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // HeadUnit.available() looks a class up by name: once per opening, not on every recomposition
-            val headUnit = remember { org.oceanlive.nova.icc.HeadUnit.available() }
-            for (choice in CarSource.choices(hardware = false, headUnit = headUnit)) {
-                FilterChip(selected = source == choice, onClick = { CarSource.choose(context, choice) }, label = { Text(CarSource.choiceName(choice)) })
-            }
+        // HeadUnit.available() looks a class up by name: once per opening, not on every recomposition
+        val headUnit = remember { org.oceanlive.nova.icc.HeadUnit.available() }
+        val choices = CarSource.choices(hardware = false, headUnit = headUnit)
+        OnFirst(StockFirst.CAR_DATA) {
+            SettingPick("Car data", choices.map { CarSource.choiceName(it) }, choices.indexOf(source), line = "Where Driftwood reads your car's data from", stockOnly = true, lay = ChoiceRow.FLOW) { CarSource.choose(context, choices[it]) }
         }
-        Text(
-            carDataHelp(source),
-            color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp),
-        )
+        SettingNote(carDataHelp(source), Modifier.padding(top = 8.dp), line = if (Stock.on) stockLine(carDataHelp(source)) else null)
         if (source.readsObd) AdapterPicker()
         if (source.readsHeadUnit) {
             var status by remember { mutableStateOf("") }
@@ -79,7 +75,8 @@ fun CarDataSettings(source: Source) {
                     kotlinx.coroutines.delay(2000)
                 }
             }
-            Text(status, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
+            // the reader's own log line: for whoever looks into it, not on Stock's page
+            if (!Stock.on) Text(status, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }
@@ -190,7 +187,7 @@ private fun AdapterPicker() {
                     if (ms.running) OutlinedButton(onClick = { Obd.stopFindModules() }) { Text("Stop") }
                     else OutlinedButton(onClick = { Obd.findModules() }) { RowTitle("Find modules (read-only)") }
                 }
-                if (ms.progress.isNotEmpty()) Text(liveNumbers(ms.progress), color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
+                if (ms.progress.isNotEmpty()) SettingStatus(ms.progress, Modifier.padding(top = 6.dp), live = true)
                 ms.found.forEach { m ->
                     Text("${m.request} → ${m.response}: ${m.name ?: "?"}" + (m.partNumber?.let { " · $it" } ?: "") + (m.software?.let { " · sw $it" } ?: ""),
                         fontSize = NovaType.Body, modifier = Modifier.padding(top = 4.dp))
@@ -211,42 +208,35 @@ private fun AdapterPicker() {
         }
 
         // Picking one: the box's paired adapters, then whatever a search finds.
-        RowTitle("Choose an adapter", fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp))
+        SettingTitle("Choose an adapter", Modifier.padding(top = 18.dp), 20.sp)
         val scanning = state.status == ObdStatus.Scanning
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (scanning) OutlinedButton(onClick = { Obd.cancelScan() }) { Text("Stop looking") }
             else OutlinedButton(onClick = { scope.launch { paired = withContext(Dispatchers.IO) { Obd.paired() }; Obd.scan() } }) { Text("Find adapters") }
         }
         if (scanning) {
-            Text("Looking for adapters… ${AdapterHelp.SCAN_HINT} ${AdapterHelp.SCAN_HINT_ASLEEP}", color = NovaColors.Muted, fontSize = NovaType.Secondary,
-                modifier = Modifier.padding(top = 8.dp))
+            SettingStatus("Looking for adapters… ${AdapterHelp.SCAN_HINT} ${AdapterHelp.SCAN_HINT_ASLEEP}", Modifier.padding(top = 8.dp))
         }
         val list = (paired + found.filterNot { f -> paired.any { it.address == f.address } })
         for (a in list) AdapterRow(a, chosen = a.address == state.adapterAddress) {
             Obd.connect(a.address, a.name)     // ends the search too (cancelScan first would connect the saved adapter in between)
         }
         if (list.isEmpty() && !scanning) {
-            Text("Bluetooth LE adapters such as vLinker MC+ or OBDLink CX work. Classic-only (SPP) adapters don't.",
-                color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp))
+            SettingNote("Bluetooth LE adapters such as vLinker MC+ or OBDLink CX work. Classic-only (SPP) adapters don't.", Modifier.padding(top = 8.dp),
+                line = "Bluetooth LE adapters such as vLinker MC+ or OBDLink CX")
         }
     }
 
     Group("Battery") {
         val prefs = remember { Prefs(context) }
         var battery by remember { mutableStateOf(Battery.of(prefs.obdBattery)) }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (b in Battery.entries) {
-                FilterChip(selected = battery == b, onClick = { battery = b; prefs.obdBattery = b.id; Obd.refresh() }, label = { Text(b.label) })
-            }
-        }
-        Text(
-            "The range is an estimate from the battery level (about 210 Wh per km), shown with ≈. " +
-                "Driftwood reads only while the car is awake and stops when it sleeps, or after 10 minutes parked with Driftwood in the " +
-                "background, so the adapter doesn't keep the car awake. It connects to the adapter again by itself when the car wakes, " +
-                "Driftwood comes back on screen or Bluetooth is turned on, and keeps trying while the car is awake. " +
-                "An adapter left plugged in still draws a little from the 12 V battery.",
-            color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 8.dp),
-        )
+        SettingChoices(Battery.entries.map { it.label }, battery.ordinal, lay = ChoiceRow.FLOW) { battery = Battery.entries[it]; prefs.obdBattery = battery.id; Obd.refresh() }
+        SettingNote("The range is an estimate from the battery level (about 210 Wh per km), shown with ≈. " +
+            "Driftwood reads only while the car is awake and stops when it sleeps, or after 10 minutes parked with Driftwood in the " +
+            "background, so the adapter doesn't keep the car awake. It connects to the adapter again by itself when the car wakes, " +
+            "Driftwood comes back on screen or Bluetooth is turned on, and keeps trying while the car is awake. " +
+            "An adapter left plugged in still draws a little from the 12 V battery.", Modifier.padding(top = 8.dp),
+            line = "For the range estimate, shown with ≈")
     }
 }
 
@@ -265,10 +255,10 @@ private fun SurveyPanel(findRunning: Boolean) {
     var ranges by remember { mutableStateOf(DidSurvey.DEFAULT_RANGES) }
     var parked by remember { mutableStateOf(false) }
 
-    RowTitle("Survey values", fontSize = 20.sp, modifier = Modifier.padding(top = 18.dp))
-    Text("Reads every value in these ranges from the chosen modules so more of the car can be shown. Read-only (it only " +
+    SettingTitle("Survey values", Modifier.padding(top = 18.dp), 20.sp, line = "Reads more of the car's values, only while parked")
+    SettingNote("Reads every value in these ranges from the chosen modules so more of the car can be shown. Read-only (it only " +
         "asks, with ReadDataByIdentifier) and only while parked. Driftwood's own readings pause meanwhile. It can take several " +
-        "minutes per module; Stop ends it at any time.", color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 4.dp))
+        "minutes per module; Stop ends it at any time.", Modifier.padding(top = 4.dp))
     if (!sv.running) {
         FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (m in candidates) {
@@ -287,9 +277,10 @@ private fun SurveyPanel(findRunning: Boolean) {
             Text("The car is parked (in P)", fontSize = NovaType.Body)
         }
     }
-    if (!sv.running && sv.report != null) Text("Send survey report sends the raw values, the control units' names and the Driftwood version to " +
+    // what is sent: in every look
+    if (!sv.running && sv.report != null) SettingStatus("Send survey report sends the raw values, the control units' names and the Driftwood version to " +
         "Ocean Live, where only the developer can read them. The VIN, serial numbers and keys are taken out where Driftwood knows them. " +
-        "More at oceanlive.org/privacy.", color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
+        "More at oceanlive.org/privacy.", Modifier.padding(top = 6.dp))
     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (sv.running) OutlinedButton(onClick = { Obd.stopSurvey() }) { Text("Stop") }
         else OutlinedButton(enabled = !findRunning, onClick = {
@@ -300,7 +291,7 @@ private fun SurveyPanel(findRunning: Boolean) {
             Button(enabled = !sv.uploading, onClick = { Obd.sendSurveyReport() }) { Text(if (sv.uploading) "Sending…" else "Send survey report") }
         }
     }
-    if (sv.progress.isNotEmpty()) Text(liveNumbers(sv.progress), color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 6.dp))
+    if (sv.progress.isNotEmpty()) SettingStatus(sv.progress, Modifier.padding(top = 6.dp), live = true)
     sv.uploadResult?.let { Text(it, fontSize = NovaType.Body, modifier = Modifier.padding(top = 4.dp)) }
     sv.modules.forEach { m ->
         Text("${m.module}: ${m.values} value(s), ${m.refused} refused" + if (m.skipped) ", stopped answering" else "",

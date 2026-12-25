@@ -256,6 +256,7 @@ object StartWithCar {
         val c = context.applicationContext
         val config = load(c)
         if (config.entries.none { it.on } && config.front == null) return
+        if (!CarStart.isStart(c)) return                              // only Driftwood started again (an update, a crash)
         if (prefs(c).getString(KEY_BOOT, null) == bootId) return
         val automations = ClimateAutoOnStart.enabled(c) || FiPilotShortcut.enabled(c)
         val started = SystemClock.elapsedRealtime()

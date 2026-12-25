@@ -88,23 +88,17 @@ object BatteryCharging {
     /** "80 %", or null when not read. */
     fun limitText(limit: Int?): String? = limit?.let { ChargeTire.Target.LIMIT.shown(it) }
 
-    /**
-     * The time left, only while charging: "1 h 20 min to the limit · 2 h 5 min to full" (either part alone when only
-     * one is read); null when not charging or neither is read. The car's figures aren't checked yet: "(unconfirmed)".
-     */
-    fun timeText(k: Kind, toLimitMin: Double?, toFullMin: Double?): String? {
-        if (k != Kind.CHARGING) return null
-        val parts = listOfNotNull(
-            toLimitMin?.takeIf { it >= 0 }?.let { LiveCatalog.minutesText(it.roundToInt()) + " to the limit" },
-            toFullMin?.takeIf { it >= 0 }?.let { LiveCatalog.minutesText(it.roundToInt()) + " to full" },
-        )
-        return if (parts.isEmpty()) null else parts.joinToString(" · ") + " (unconfirmed)"
-    }
-
     /** The compact line: "Not plugged in · 72% · 310 km · limit 80 %". */
     fun compactText(k: Kind, s: ChargeStartStop.State?, soc: Double?, rangeKm: Double?, metric: Boolean, limit: Int?): String =
         listOfNotNull(stateText(k, s), soc?.let { socText(it) }, rangeKm?.let { rangeText(it, metric) },
             limitText(limit)?.let { "limit $it" }).joinToString(" · ")
+
+    /** The line beside the key that starts or stops it ([button]; null: neither is called for now). */
+    fun byHand(button: ChargeStartStop.Action?): String = when (button) {
+        ChargeStartStop.Action.START -> "Start it by hand"
+        ChargeStartStop.Action.STOP -> "Stop it by hand"
+        null -> "Start or stop it here while the car is plugged in"
+    }
 
     /** Which controls show. [note]: the line in their place (no bridge, or checking). */
     data class Controls(val startStop: Boolean, val limit: Boolean, val rate: Boolean, val note: String?)
@@ -118,24 +112,20 @@ object BatteryCharging {
 }
 
 /** What the card reads every 2 s. */
-private data class ChargingReads(val bridge: Boolean?, val startStop: ChargeStartStopRunner.Snapshot?, val tire: ChargeTireRunner.Snapshot?)
+internal data class ChargingReads(val bridge: Boolean?, val startStop: ChargeStartStopRunner.Snapshot?, val tire: ChargeTireRunner.Snapshot?)
 
-/**
- * The Battery page's charging card: the state, the charging power, battery % and range, the time left and the charge
- * limit, with Stop / Start charging, the charge limit and the charge rate (the same controls as Settings, "Charging":
- * ui/ChargeTireSettings.kt, through ChargeStartStopRunner and ChargeTireRunner only). Full while plugged in or charging,
- * one line otherwise (a tap opens the controls). Reads every 2 s while the page is in front, off the main thread;
- * without the vehicle-data bridge it reads nothing else and says so.
- */
+/** For the pictures of a car at the charger. */
+internal var chargingPreview: ChargingReads? = null
+
+/** The charging readings, every 2 s off the main thread while the page is in front; still while a press runs ([busy]). */
 @Composable
-fun BatteryChargingCard(modifier: Modifier = Modifier) {
+internal fun rememberChargingReads(busy: Boolean): ChargingReads {
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val lifeState by lifecycle.currentStateAsState()
     val visible = lifeState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
-    var busy by remember { mutableStateOf(false) }
-    var reads by remember { mutableStateOf(ChargingReads(VhalBridge.availableCached(), null, null)) }
+    var reads by remember { mutableStateOf(chargingPreview ?: ChargingReads(VhalBridge.availableCached(), null, null)) }
     LaunchedEffect(visible, busy) {
-        if (!visible || busy) return@LaunchedEffect
+        if (!visible || busy || chargingPreview != null) return@LaunchedEffect
         while (true) {
             withContext(Dispatchers.IO) {
                 runCatching {
@@ -146,6 +136,20 @@ fun BatteryChargingCard(modifier: Modifier = Modifier) {
             delay(2_000)
         }
     }
+    return reads
+}
+
+/**
+ * The Battery page's charging card: the state, the charging power, battery % and range, the time left and the charge
+ * limit, with Stop / Start charging, the charge limit and the charge rate (the same controls as Settings, "Charging":
+ * ui/ChargeTireSettings.kt, through ChargeStartStopRunner and ChargeTireRunner only). Full while plugged in or charging,
+ * one line otherwise (a tap opens the controls). Reads every 2 s while the page is in front, off the main thread;
+ * without the vehicle-data bridge it reads nothing else and says so.
+ */
+@Composable
+fun BatteryChargingCard(modifier: Modifier = Modifier) {
+    var busy by remember { mutableStateOf(false) }
+    val reads = rememberChargingReads(busy)
     val signals = rememberCarSignals()
     val live = rememberLiveCar()
     val metric = org.oceanlive.nova.cluster.ClusterConfig.settings.collectAsState().value.units == org.oceanlive.nova.cluster.Units.KM
@@ -156,6 +160,9 @@ fun BatteryChargingCard(modifier: Modifier = Modifier) {
     val soc = signals[CarKeys.SOC]
     val range = signals[CarKeys.RANGE_KM]
     val controls = BatteryCharging.controls(reads.bridge, kind)
+    val now = rememberChargeNow(signals, live, reads)
+    val cheap = rememberCheapHours(state)
+    val headline = cheap.over(now.headline ?: BatteryCharging.stateText(kind, state), now.doing).orEmpty()
     val auto = BatteryCharging.open(kind)
     // the owner's choice (More / Less) holds until the car's state changes between open and compact
     var chosen by remember(auto) { mutableStateOf<Boolean?>(null) }
@@ -167,7 +174,7 @@ fun BatteryChargingCard(modifier: Modifier = Modifier) {
             Row(Modifier.fillMaxWidth().press { if (!busy) chosen = !open }, verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Label("Charging")
-                Text(if (open) BatteryCharging.stateText(kind, state)
+                Text(if (open) headline
                     else BatteryCharging.compactText(kind, state, soc, range, metric, limit),
                     fontSize = if (open) 22.sp else NovaType.Secondary, fontWeight = if (open) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (open) NovaColors.Ink else NovaColors.Muted, modifier = Modifier.weight(1f))
@@ -181,15 +188,15 @@ fun BatteryChargingCard(modifier: Modifier = Modifier) {
                         BigFigure("Range", BatteryCharging.rangeText(range, metric))
                     }
                     Fact("Charge limit", BatteryCharging.limitText(limit) ?: if (reads.tire == null && reads.bridge != false) "…" else "not read")
-                    BatteryCharging.timeText(kind, live[LiveCatalog.TIME_TO_LIMIT]?.number, live[LiveCatalog.TIME_TO_FULL]?.number)?.let {
-                        Text(it, color = NovaColors.Muted, fontSize = NovaType.Secondary)
-                    }
+                    // the time stands in the headline then, and here what it took so far
+                    listOfNotNull(chargeSoFar(now), chargeGuess(now)).forEach { Text(it, color = NovaColors.Muted, fontSize = NovaType.Secondary) }
                 }
                 Column(Modifier.weight(1.2f)) {
                     controls.note?.let { Text(it, color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp)) }
                     if (controls.startStop) ChargeStartStopControl(reads.startStop, onBusy = { busy = it }, showState = false)
                     if (controls.limit) ChargeLimitRow(reads.tire, onBusy = { busy = it })
                     if (controls.rate) ChargeRateRow(reads.tire)
+                    if (controls.rate && org.oceanlive.nova.icc.OffPeakRunner.here) OffPeakRow(cheap, headline)
                 }
             }
         }

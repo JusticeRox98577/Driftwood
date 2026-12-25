@@ -119,7 +119,8 @@ object AutoSeatHeat {
     /**
      * What the runner read this time. [status]: each seat's raw status reading (null: not read). [profileKnown]:
      * false while a driver profile could still override on/off or the level but the key fob hasn't been read yet
-     * (the decision then waits, up to [PROFILE_WAIT_MS]).
+     * (the decision then waits, up to [PROFILE_WAIT_MS]). [climateOff]: the climate reads off (a seat or wheel press would
+     * switch it on, docs/vhal-confirmed.md): a step-down waits until it is on again.
      */
     data class Obs(
         val bridge: Boolean,
@@ -128,6 +129,7 @@ object AutoSeatHeat {
         val status: Map<Seat, Int?> = emptyMap(),
         val occupied: Boolean? = null,
         val profileKnown: Boolean = true,
+        val climateOff: Boolean = false,
     )
 
     // ---- state ----
@@ -184,6 +186,13 @@ object AutoSeatHeat {
 
     /** Pure: a new wake at [now]. */
     fun start(now: Long): State = State(wokeAt = now)
+
+    /**
+     * Pure: the drive's run as Driftwood takes it up after it started again. What warms already is still stepped down; one
+     * that hadn't decided yet belongs to the car start alone, so after an update ([carStart] false) nothing is switched on.
+     */
+    fun takenUp(saved: State, carStart: Boolean): State =
+        if (saved.phase == Phase.WAITING && !carStart) saved.copy(phase = Phase.DONE, why = "Driftwood was updated or started again: seats left alone") else saved
 
     /** Pure: the owner changed [seat]'s heat (any thread, any phase): the automation leaves that seat alone from now on. */
     fun manual(state: State, seat: Seat): State {
@@ -317,11 +326,11 @@ object AutoSeatHeat {
             st = st.with(seat, next)
             if (why != null) cmds += Command.Log("${seat.label} $why: left to you for this drive")
         }
-        // 2. step-down: only on a baseline seen to settle, re-checked against this very reading
+        // 2. step-down: only on a baseline seen to settle, re-checked against this very reading; none while the climate is off
         val elapsed = now - (st.activeAt ?: now)
         for (seat in listOf(Seat.DRIVER, Seat.PASSENGER)) {
             val cur = st.seat(seat)
-            if (!cur.managed || cur.overridden || cur.level == 0) continue
+            if (!cur.managed || cur.overridden || cur.level == 0 || obs.climateOff) continue
             val target = levelAt(cur.start, elapsed, s.stepDown)
             if (target == cur.level) continue
             val raw = obs.status[seat]
@@ -337,7 +346,7 @@ object AutoSeatHeat {
             }
         }
         val w = st.seat(Seat.WHEEL)
-        if (w.managed && !w.overridden && w.level == 1 && levelAt(1, elapsed, s.stepDown) == 0) {
+        if (!obs.climateOff && w.managed && !w.overridden && w.level == 1 && levelAt(1, elapsed, s.stepDown) == 0) {
             // a toggle: pressed off only when it reads on (on a settled baseline); otherwise left as it is
             st = if (!w.pending && w.confirmed && wheelOn(obs.status[Seat.WHEEL]) == true && obs.status[Seat.WHEEL] == w.status) {
                 cmds += Command.WheelPress(false)

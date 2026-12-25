@@ -265,6 +265,11 @@ object FiskerLauncher {
         return stateFromPmList(installed, all, enabled)
     }
 
-    /** Sends [c] through the bridge (VhalBridge.fiskerLauncher: Park only, never on the main thread). */
-    fun run(c: Command): Outcome = VhalBridge.fiskerLauncher(c)
+    /**
+     * Sends [c] through the bridge (VhalBridge.fiskerLauncher: Park only, never on the main thread). Before the launcher
+     * comes back, the car gets a screen sleep time again that it knows (icc/ScreenSleep.kt); without that it stays hidden.
+     */
+    fun run(context: Context, c: Command): Outcome =
+        if (c == Command.BRING_BACK) ScreenSleep.beforeLauncher(context, refused = { Outcome.Refused(it) }) { VhalBridge.fiskerLauncher(c) }
+        else VhalBridge.fiskerLauncher(c)
 }

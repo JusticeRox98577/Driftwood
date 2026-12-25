@@ -64,11 +64,12 @@ class VoiceRepliesTest {
         assertEquals("Here's your trip history.", VoiceReplies.openTab(VoiceIntent.OpenTab(VoiceTab.BATTERY, "trips")))
         assertEquals("I couldn't find an app called plex.", VoiceReplies.noApp("plex"))
         assertEquals("Video, games and browsers open in Park.", VoiceReplies.IN_PARK)
-        assertEquals("Car controls aren't available by voice yet.", VoiceReplies.CAR_CONTROLS)
+        assertEquals("I can't do that by voice. The climate and the volume, I can.", VoiceReplies.CAR_CONTROLS)
     }
 
     @Test fun repliesAreShort() {
-        for (a in MediaAction.entries) assertTrue(VoiceReplies.media(a).length <= 12)
+        for (a in MediaAction.entries - MediaAction.VOLUME) assertTrue(VoiceReplies.media(a).length <= 13)
+        assertEquals("Volume 12.", VoiceReplies.volume(12)); assertTrue("${VoiceReplies.LOUDEST}" in VoiceReplies.TOO_LOUD)
         assertTrue(VoiceCommands.HELP_SPOKEN.length < 60)          // the panel lists the phrases; this is only spoken
         assertTrue(VoiceReplies.tabHidden(VoiceIntent.OpenTab(VoiceTab.CLIMATE)).startsWith("Climate is hidden"))
         assertEquals("Status isn't available on this screen.", VoiceReplies.tabNotHere(VoiceIntent.OpenTab(VoiceTab.STATUS)))
@@ -90,11 +91,33 @@ class VoiceRepliesTest {
         assertEquals(espeak, VoiceTts.engineFor(espeak, setOf(espeak)))
     }
 
+    /** The name and how far first: a wrong place is stopped in time. */
+    @Test fun savedPlaces() {
+        assertEquals("Home, 3.2 miles away. Starting directions.", VoiceReplies.goingTo("Home", 5.15, others = false, Units.MI))
+        assertEquals("The nearer Starbucks, 1 kilometer away. Starting directions.", VoiceReplies.goingTo("Starbucks", 1.0, others = true, Units.KM))
+        assertEquals("Work. Starting directions.", VoiceReplies.goingTo("Work", null, others = false, Units.MI))
+        // the driver's own places are never spoken by the online voice
+        assertTrue(VoiceActions.staysInTheCar(VoiceIntent.GoTo("Home"))); assertFalse(VoiceActions.staysInTheCar(VoiceIntent.NavigateToCharger(false)))
+        assertTrue(VoiceReplies.notSaved("Home", stock = true).contains("under More")); assertTrue(VoiceReplies.notSaved("Work", stock = false).contains("Navigate"))
+    }
+
     @Test fun reverseHoldsScreens() {
+        assertTrue(VoiceActions.opensScreen(VoiceIntent.GoTo("Home")))
+        // the climate opens nothing: it works in every gear
+        assertFalse(VoiceActions.opensScreen(VoiceIntent.Climate(ClimateAction.WARMER)))
         assertTrue(VoiceActions.opensScreen(VoiceIntent.OpenTab(VoiceTab.MEDIA)))
         assertTrue(VoiceActions.opensScreen(VoiceIntent.OpenApp("spotify", "Spotify")))
         assertTrue(VoiceActions.opensScreen(VoiceIntent.NavigateToCharger(true)))
         assertFalse(VoiceActions.opensScreen(VoiceIntent.Media(MediaAction.PAUSE)))
         assertFalse(VoiceActions.opensScreen(VoiceIntent.Help))
+    }
+
+    /** On the road "mute" pauses the music: whether the indicator and the seat belt chime are heard with the speakers off wasn't tried yet. */
+    @Test fun muteSwitchesTheSpeakersOffInParkOnly() {
+        fun car(g: org.oceanlive.nova.link.Gear) = org.oceanlive.nova.link.Vehicle(g, 0, true)
+        assertTrue(VoiceActions.mutesSpeakers(car(org.oceanlive.nova.link.Gear.P)))
+        val heard = org.oceanlive.nova.icc.VhalBridge.WriteRules.MUTE_CONFIRMED
+        for (g in org.oceanlive.nova.link.Gear.entries - org.oceanlive.nova.link.Gear.P) assertEquals("$g", heard, VoiceActions.mutesSpeakers(car(g)))
+        assertEquals("the gear isn't read", heard, VoiceActions.mutesSpeakers(null))
     }
 }

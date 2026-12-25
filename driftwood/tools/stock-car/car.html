@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- The Ocean from straight above in a dark finish, on a clear ground (car.js takes the picture). -->
+<style>body{margin:0;background:transparent}</style>
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.min.js","three/addons/":"/vendor/three/addons/"}}</script>
+<script type="module">
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const SIZE = 1200;
+const r = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+r.setSize(SIZE, SIZE); r.setPixelRatio(1); document.body.append(r.domElement);
+r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
+const scene = new T.Scene();
+scene.environment = new T.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture;
+scene.environmentIntensity = .42;
+
+// the model's materials in dark greys: colour, metalness, roughness, how much of the room it mirrors
+const FINISH = {
+  'Material': [0x1f2021, 0, .62, .30], 'Material.001': [0x0c0f10, .3, .5, .7], 'Material.002': [0x050607, .1, .6, .35],
+  'Material.003': [0x050607, .1, .7, .3], 'Material.004': [0x050607, 0, 1, 0], 'Material.005': [0x300504, 0, .8, .2],
+  'Material.006': [0x300504, 0, .8, .2], 'Material.010': [0x0b0d0e, .2, .5, .6],
+};
+
+const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+loader.load('/models/ocean.glb', g => {
+  const car = g.scene; scene.add(car);
+  const box = new T.Box3().setFromObject(car), c = box.getCenter(new T.Vector3()), z = box.getSize(new T.Vector3());
+  car.traverse(m => {
+    const f = m.isMesh && FINISH[m.material.name];
+    if (f) m.material = new T.MeshStandardMaterial({ color: f[0], metalness: f[1], roughness: f[2], envMapIntensity: f[3], side: T.DoubleSide });
+  });
+  // straight down, the nose up
+  const L = Math.max(z.x, z.z) * .55;
+  const cam = new T.OrthographicCamera(-L, L, L, -L, .1, 100);
+  cam.up.set(1, 0, 0); cam.position.set(c.x, c.y + 20, c.z); cam.lookAt(c.x, c.y, c.z);
+  // two low lights, one from each side: they draw the shoulders
+  for (const [side, power] of [[-9, 4.2], [9, 4.6]]) {
+    const l = new T.DirectionalLight(0xbfd0d8, power); l.position.set(c.x - 1, c.y + 3, c.z + side); scene.add(l);
+  }
+  r.render(scene, cam); window.done = true;
+});
+</script>

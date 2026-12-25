@@ -44,6 +44,26 @@ object NavHandoff {
         return true
     }
 
+    /** What leads to a place here (the buttons beside a charger and a planned trip). Asks Android: off the main thread. */
+    fun ways(c: Context, hardware: Boolean): GoWays = GoWays(
+        offered = Tab.NAVIGATE in DockTabs.platformTabs(hardware, org.oceanlive.nova.Platform.get(c)),
+        shown = inDock(c, hardware), signedIn = NavApi.signedIn(c), maps = mapsApp(c)?.second,
+    )
+
+    /**
+     * A tap on "Go" in Driftwood itself: plans the way to [lat]/[lon]; the caller opens the Navigate tab. As a destination
+     * picked there it takes the place of a trip under way once its route is known. [byItself]: it starts after a few
+     * seconds, with Cancel; else the route waits for Start ([startsByItself]).
+     */
+    fun go(c: Context, label: String, lat: Double, lon: Double, byItself: Boolean) {
+        val app = c.applicationContext ?: c
+        val uri = org.oceanlive.nova.ui.RouteText.geoUri(lat, lon, label)
+        NavSession.plan(app, NavPlace(label, "", lat, lon), external = mapsApp(app)?.let { it.second to uri }, autoStart = byItself)
+    }
+
+    /** Pure: in Park the driver has time to look at the route and taps Start; else it starts by itself, as for a voice command. */
+    fun startsByItself(v: org.oceanlive.nova.link.Vehicle?): Boolean = !Driving.parked(v)
+
     /**
      * The Navigate tab to the front for another app's request, which may come while that app is in front, also while
      * driving: as the swap button brings Driftwood back (CoastPlay's drive window goes, Driftwood's comes over the car's
@@ -85,20 +105,22 @@ object NavHandoff {
     /** Pure: the notice the preview keeps from while its route was planned (while [NavPhase.PLANNING] it can only be [offer]'s). */
     internal fun noticeKept(ui: NavUi): String? = ui.notice?.takeIf { ui.phase == NavPhase.PLANNING }
 
-    private fun mapsAppLabel(c: Context, uri: String): String? = runCatching {
+    private fun mapsAppLabel(c: Context, uri: String): String? = mapsApp(c, uri)?.second
+
+    /** The maps app that opens [uri], its package and its name; null: none ("android" is the chooser, not an app). */
+    fun mapsApp(c: Context, uri: String = "geo:0,0"): Pair<String, String>? = runCatching {
         val pm = c.packageManager
-        val pkg = pm.resolveActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)), 0)?.activityInfo?.packageName
-            ?.takeIf { it != "android" && it != c.packageName } ?: return null
-        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+        val geo = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+        val pkg = pm.resolveActivity(geo, 0)?.activityInfo?.packageName?.takeIf { it != "android" && it != c.packageName }
+            ?: pm.queryIntentActivities(geo, 0).firstOrNull()?.activityInfo?.packageName?.takeIf { it != c.packageName }
+            ?: return null
+        pkg to runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault("maps app")
     }.getOrNull()
 
     /** "Open in Google Maps": the geo: link in the installed maps app, only if that app may open now (driving list). */
     fun openExternal(c: Context, uri: String): String? {
         val geo = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
-        val pm = c.packageManager
-        val maps = pm.resolveActivity(geo, 0)?.activityInfo?.packageName?.takeIf { it != "android" && it != c.packageName }
-            ?: pm.queryIntentActivities(geo, 0).firstOrNull()?.activityInfo?.packageName?.takeIf { it != c.packageName }
-            ?: return "No maps app is installed."
+        val maps = mapsApp(c, uri)?.first ?: return "No maps app is installed."
         if (!Driving.mayOpen(maps, Hub.state.value.vehicle)) return "That maps app only opens in Park."
         geo.setPackage(maps).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return if (runCatching { c.startActivity(geo) }.isSuccess) null else "The maps app didn't open."

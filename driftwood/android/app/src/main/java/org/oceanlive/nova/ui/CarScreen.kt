@@ -66,7 +66,7 @@ private fun psi(kPa: Double?) = kPa?.let { it * 0.145038 }
 private data class Line(val label: String, val value: String, val color: Color, val viaObd: Boolean = false, val live: Boolean = false)
 
 private fun health(s: NovaState, sig: Map<String, Double>, appVersion: String, hardware: Boolean, source: Source, sourceLabel: String,
-                   from: Map<String, FieldSource> = emptyMap(), units: org.oceanlive.nova.cluster.Units): List<Line> {
+                   from: Map<String, FieldSource> = emptyMap(), units: org.oceanlive.nova.cluster.Units, shown: OpenShown? = null): List<Line> {
     val v12 = s.status?.v12mV?.takeIf { it > 0 }
     fun via(vararg keys: String) = keys.any { CarFeed.viaObd(from, it) }
     // In the "Both" mode the adapter's extra lines show while it reads them.
@@ -93,7 +93,8 @@ private fun health(s: NovaState, sig: Map<String, Double>, appVersion: String, h
             if (sig[CarKeys.ODOMETER_KM] == null) NovaColors.Dim else NovaColors.Good, via(CarKeys.ODOMETER_KM)) else null,
         // The Ocean's TPMS works from the ABS wheel speeds, with no pressures: only its warning, on or off. Never "OK"
         // before the car said so (no log access yet, or no link: nothing would arrive with the warning lit either).
-        if (tires.isEmpty()) {
+        if (shown != null && shown.tires != "–") Line(org.oceanlive.nova.OwnerPreview.guess("Tires", shown.wheelSettled), shown.tires, if (shown.wheels.isNotEmpty() || shown.tires == TireText.CHECK) NovaColors.Warn else NovaColors.Good)
+        else if (tires.isEmpty()) {
             if (obd) null else when (TireText.warning(sig, s.linkUp)) {
                 true -> Line("Tires", TireText.CHECK, NovaColors.Warn)
                 false -> Line("Tires", "OK", NovaColors.Good)
@@ -117,6 +118,9 @@ internal object TireText {
     const val OK = "Tires OK"
     private val PRESSURES = listOf(CarKeys.TIRE_FL, CarKeys.TIRE_FR, CarKeys.TIRE_RL, CarKeys.TIRE_RR)
 
+    /** Whether a tire's measured pressure is low; one that isn't measured isn't. */
+    fun low(kPa: Double?): Boolean = psi(kPa)?.let { it < TIRE_LOW_PSI } == true
+
     /** Whether a source reports tire pressures (the demo car does; the Ocean's own TPMS has none). */
     fun hasPressures(sig: Map<String, Double>): Boolean = PRESSURES.any { it in sig }
 
@@ -131,18 +135,20 @@ internal object TireText {
     fun onCar(sig: Map<String, Double>): String? = when {
         sig[org.oceanlive.nova.icc.HeadUnit.TIRE_WARNING] == 1.0 -> CHECK
         !hasPressures(sig) -> null
-        PRESSURES.any { k -> psi(sig[k])?.let { it < TIRE_LOW_PSI } == true } -> CHECK
+        PRESSURES.any { k -> low(sig[k]) } -> CHECK
         else -> OK
     }
 }
 
-private fun headline(s: NovaState, sig: Map<String, Double>): String {
+private fun headline(s: NovaState, sig: Map<String, Double>, shown: OpenShown? = null, found: org.oceanlive.nova.car.CarHealth.Result? = null): String {
     val v12 = s.status?.v12mV?.takeIf { it > 0 }
     val tires = listOf(CarKeys.TIRE_FL, CarKeys.TIRE_FR, CarKeys.TIRE_RL, CarKeys.TIRE_RR).mapNotNull { psi(sig[it]) }
     return when {
         !s.linkUp -> "Waiting for the car"
         v12 != null && v12 < 11500 -> "12 V battery is low"
+        shown?.wheelWords != null -> shown.wheelWords!!
         tires.any { it < TIRE_LOW_PSI } || sig[org.oceanlive.nova.icc.HeadUnit.TIRE_WARNING] == 1.0 -> "A tire is low"
+        found != null && found.found.size + found.unclear.size > 0 -> HealthText.summary(found)
         else -> "Everything looks good"
     }
 }
@@ -154,6 +160,13 @@ private fun headline(s: NovaState, sig: Map<String, Double>): String {
  */
 @Composable
 fun CarScreen() {
+    // its health is a page of its own; on Stock ui/StockMore.kt opens it
+    var healthOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val asked by org.oceanlive.nova.voice.VoiceNav.pending.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(asked) {
+        asked?.takeIf { !Stock.on && it.tab == Tab.CAR && it.page == StockMore.HEALTH && org.oceanlive.nova.voice.VoiceNav.fresh(it) }?.let { healthOpen = true; org.oceanlive.nova.voice.VoiceNav.pendingTaken(it.id) }
+    }
+    if (healthOpen && !Stock.on) { CarHealthWhole { healthOpen = false }; return }
     val s by Hub.state.collectAsState()
     val sig = rememberCarSignals()      // with the car's live battery %, range and outside temperature (LiveCar.kt)
     val live = rememberLiveCar()        // the car's own readings through the VHAL bridge (empty on other cars)
@@ -171,32 +184,39 @@ fun CarScreen() {
         source == Source.HEAD_UNIT_OBD && !obdLive -> "Car (OBD not connected)"
         else -> CarSource.name(source)
     }
-    val lines = health(s, sig, version, hardware, source, sourceLabel, from, units)
+    // what is open and which tire the car means, read more often while this page is in front (ui/OpenCar.kt)
+    WatchOpen()
+    val shown = rememberOpen()
+    val lines = health(s, sig, version, hardware, source, sourceLabel, from, units, shown)
+    val round by org.oceanlive.nova.car.HealthWatch.engine.last.collectAsState()
+    val headline = headline(s, sig, shown, (healthPreview ?: round)?.result)
     // The tire row only when a source reports pressures (the demo car does; the Ocean's ABS-based TPMS has none).
     val showTires = TireText.hasPressures(sig)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
         val cards: @Composable (Modifier) -> Unit = { m ->
             Column(m.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                ClimateBox(live)
+                // Stock: Climate has its own key, with the car's own readings; the number here is the one Driftwood keeps
+                if (!Stock.on) ClimateBox(live)
                 BatteryBox(sig, s.status?.v12mV)
                 // the car's own windows (% open) and doors, then every live reading (only with the VHAL bridge)
-                WindowsDoorsCard(live)
-                // the car's cameras on Driftwood's own page (ICC with a bridge that has them; hidden elsewhere)
+                WindowsDoorsCard(live, shown)
+                // the car's side cameras on Driftwood's own page (ICC with a bridge; hidden elsewhere)
                 if (LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !hardware) CamerasCard()
                 // the steering column's electric adjust (ICC with the VHAL bridge only; hidden elsewhere)
                 if (LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !hardware) SteeringWheelCard()
-                HealthBox(headline(s, sig), lines)
+                HealthBox(headline, lines)
+                if (!Stock.on && LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !hardware) CarHealthCard { healthOpen = true }
                 LiveCarDataCard(live)
             }
         }
         // Narrow landscape screens (1024 x 600, 800 x 480): a narrower column so the car keeps its room.
         val side = (maxWidth * .36f).coerceIn(280.dp, 400.dp)
         if (landscape) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            CarStage(s, sig, showTires, Modifier.weight(1f).fillMaxHeight())
+            CarStage(s, sig, showTires, Modifier.weight(1f).fillMaxHeight(), headline, shown)
             cards(Modifier.width(side).fillMaxHeight())
         } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            CarStage(s, sig, showTires, Modifier.weight(1f).fillMaxWidth())
+            CarStage(s, sig, showTires, Modifier.weight(1f).fillMaxWidth(), headline, shown)
             cards(Modifier.weight(1f).fillMaxWidth())
         }
     }
@@ -220,6 +240,8 @@ private fun ClimateBox(live: Map<String, org.oceanlive.nova.icc.LiveCarData.Valu
     val set by CabinTemp.flow(context).collectAsState()
     val f = cabinFahrenheit()
     val icc = LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !LocalHardware.current
+    // in the car itself: what the car is set to, stepped as on the Climate tab, never the number Driftwood keeps
+    val car = if (icc && !androidx.compose.ui.platform.LocalInspectionMode.current) LiveText.driverSet(live, f) else null
     var msg by remember { androidx.compose.runtime.mutableStateOf("") }
     // a press on Fisker's strip only while Driftwood's own window isn't up: on that one the same spot is another control
     fun fiskers() = org.oceanlive.nova.icc.ClimateBar.tapFiskers(org.oceanlive.nova.icc.ClimateOverlay.shown.value,
@@ -232,10 +254,11 @@ private fun ClimateBox(live: Map<String, org.oceanlive.nova.icc.LiveCarData.Valu
     SideCard("Climate") {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             for (up in listOf(false, true)) {
-                if (up) Text(CabinTemp.text(set, f), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 48.sp, color = NovaColors.Ink,
-                    modifier = Modifier.semantics { contentDescription = CabinTemp.spoken(set, f) })
+                if (up) Text(car ?: CabinTemp.text(set, f), fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 48.sp, color = NovaColors.Ink,
+                    modifier = Modifier.semantics { contentDescription = car?.let { "Driver temperature $it" } ?: CabinTemp.spoken(set, f) })
                 val cool = !up
                 Box(Modifier.size(64.dp).press {
+                    if (car != null) { org.oceanlive.nova.icc.CarButtonsRunner.temp(true, if (up) 1 else -1); return@press }
                     CabinTemp.set(context, CabinTemp.step(set, up, f))
                     if (!CabinTemp.canSend) toast("Saved. The car's own buttons set the temperature until Driftwood Harbor")
                 }.background(if (LocalNovaLook.current.scenery && LocalNovaLook.current.palette.light) (if (cool) Color(0xFFE2F5F9) else Color(0xFFFFE7B8)) else NovaColors.haze(0x1F), CircleShape)
@@ -299,7 +322,8 @@ private fun HealthBox(headline: String, lines: List<Line>) {
         .padding(horizontal = 22.dp, vertical = 16.dp)) {
         Text(headline, fontFamily = Body, fontWeight = FontWeight.Bold, fontSize = NovaType.Lead, color = NovaColors.Ink)
         for ((i, l) in lines.withIndex()) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Stock's own row height: with its few lines the list still reaches down its card
+            Row(Modifier.fillMaxWidth().padding(vertical = if (look.stock) 23.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Dot(l.color)
                 Text(l.label, fontFamily = Body, fontSize = NovaType.Secondary, color = NovaColors.Muted, modifier = Modifier.padding(start = 10.dp).weight(1f))
                 if (l.viaObd) ViaObdTag(Modifier.padding(end = 8.dp))
@@ -323,7 +347,7 @@ private fun Hotspot(text: String, spoken: String, modifier: Modifier, on: Boolea
 }
 
 @Composable
-private fun CarStage(s: NovaState, sig: Map<String, Double>, showTires: Boolean, modifier: Modifier) {
+private fun CarStage(s: NovaState, sig: Map<String, Double>, showTires: Boolean, modifier: Modifier, headline: String, shown: OpenShown? = null) {
     val motion = LocalMotion.current
     val toast = LocalToast.current
     val openTab = LocalOpenTab.current
@@ -334,7 +358,9 @@ private fun CarStage(s: NovaState, sig: Map<String, Double>, showTires: Boolean,
         else androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(20f) }
     val rear = listOf(psi(sig[CarKeys.TIRE_RL]), psi(sig[CarKeys.TIRE_RR]))
     val front = listOf(psi(sig[CarKeys.TIRE_FL]), psi(sig[CarKeys.TIRE_FR]))
-    fun ringColor(p: List<Double?>) = if (p.any { it != null && it < TIRE_LOW_PSI }) NovaColors.Warn else NovaColors.Cyan
+    // seen from the side both wheels of an axle are one; which of them is meant stands in the words
+    val meant = shown?.wheels.orEmpty().map { it.name.startsWith("FRONT") }
+    fun ringColor(p: List<Double?>) = if (p.any { it != null && it < TIRE_LOW_PSI } || (p === front) in meant) NovaColors.Warn else NovaColors.Cyan
     val look = LocalNovaLook.current
     val shape = rounded(32.dp)
     val windows by org.oceanlive.nova.car.CarControls.windows.collectAsState()
@@ -343,7 +369,7 @@ private fun CarStage(s: NovaState, sig: Map<String, Double>, showTires: Boolean,
         .then(if (look.scenery) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(
             if (look.palette.light) listOf(Color(0xFFE2F5F9), Color(0xFFF8EEDB)) else listOf(Color(0xFF0D3B4F), Color(0xFF062A3A))), shape)
             else Modifier.glass(shape))
-        .semantics { contentDescription = "Your Ocean: " + headline(s, sig) }) {
+        .semantics { contentDescription = "Your Ocean: $headline" }) {
         Column(Modifier.fillMaxSize().padding(top = 70.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center) {
             TouchCar(Modifier.fillMaxWidth(.84f), animate = false, onTapCar = { if (Tab.BATTERY in tabs) openTab(Tab.BATTERY) }) { sc ->
@@ -392,8 +418,10 @@ private fun CarStage(s: NovaState, sig: Map<String, Double>, showTires: Boolean,
                     Hub.setWantsNova(!wantsNova)
                 }
                 if (Tab.BATTERY in tabs) Hotspot(sig[CarKeys.SOC]?.let { "Battery ${it.roundToInt()}%" } ?: "Battery", "Open Battery", at(.74f, .30f)) { openTab(Tab.BATTERY) }
-                val tireText = TireText.onCar(sig)
-                if (tireText != null) Hotspot(tireText, tireText, at(.04f, .50f), on = tireText == TireText.OK) {
+                // the longer words, with the wheel in them, stand lower: clear of the car's tail
+                val wheel = shown?.wheelWords
+                val tireText = wheel ?: TireText.onCar(sig)
+                if (tireText != null) Hotspot(tireText, tireText, at(.04f, if (wheel != null) .68f else .50f), on = tireText == TireText.OK) {
                     if (Tab.STATUS in tabs) openTab(Tab.STATUS) else toast(tireText)
                 }
             }

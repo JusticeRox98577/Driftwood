@@ -29,7 +29,7 @@ identified yet), touch (comes from the video card once cable #28 is understood).
 | Apps | `ui/AppsScreen.kt` | Every installed Android app on rounded tiles, greyed out while driving if it isn't allowed |
 | Status | `ui/StatusScreen.kt` | Supervisor, video card (links, relays, the display wake line on cable #28: held at 12 V or not, read-back level, fault; DIP switch, ICC pixel clock), the cable #28 tap result and its live frames: the same as `fw/tools/novamon.py`, on the car's screen |
 | Settings | `ui/SettingsScreen.kt` | Show Nova at start, the UART path, updates (on/off, beta), the driver display (`ui/ClusterSettings.kt`) |
-| Driver display | `cluster/`, `nav/`, `ui/ClusterScreen.kt`, `ui/TelltaleIcons.kt` | The instrument cluster on SuperNova's second video output: speed, gear, battery, power and efficiency, warning lights, turn-by-turn, the reverse camera in R. See "Driver display" below |
+| Driver display | `cluster/`, `nav/`, `ui/Cluster*.kt`, `ui/TelltaleIcons.kt` | The instrument cluster on SuperNova's second video output: speed, gear, battery, power and efficiency, warning lights, turn-by-turn, the reverse camera in R. See "Driver display" below |
 | Updates | `update/Updater.kt`, `link/Flasher.kt` | Checks hardware.oceanlive.org every 6 h; flashes the supervisor and video card, installs its own APK, streams Android A/B updates ([updates.md](updates.md)) |
 | Developer access | `DevAccess.kt` | Check-ins and lease tokens for boxes with a developer certificate ([updates.md](updates.md)) |
 
@@ -49,9 +49,16 @@ SuperNova has a second video output: the SMARC's DSI1, through a second FPD-Link
 Ocean's driver display (the cluster, "IDS").
 The card has a relay bypass: while Nova isn't driving it, the car's own cluster picture passes straight
 through. Android sees the cluster as a secondary display, and the app shows `cluster/ClusterActivity` on
-it. Status (Dec 2026): **built and tested as screenshots; no hardware yet.**
+it. Status (Dec 2026): **built and tested as screenshots; no hardware yet, and not for the road:** most of the
+lights such a display must have can't be read on this car yet, so the app gives the road to the car's own display
+by itself (`cluster/RoadUse.kt`).
 
-### What it shows
+**The layouts, what must always be seen, the check of the lights against the public rules and what is missing are in
+[driver-display.md](driver-display.md).** Settings, Driver display, Layout: "Map, speed, turns", Calm and Music
+(`ui/ClusterThirds.kt`) in every look, and in the looks other than OV Oops also Gauges. On the car's display, 1920 x 360, the middle
+third with speed, gear, battery and lights is the same in all of them. Described here is Gauges as it is on a taller display.
+
+### What it shows (Gauges on a taller display)
 
 Same design as the launcher: navy with the blueprint grid, frosted glass panels, the cyan light bar, Space
 Grotesk numbers.
@@ -66,25 +73,27 @@ Grotesk numbers.
   `cluster/Efficiency.kt` (`Efficiency`, `TripMeter`), tested in `EfficiencyTest`.
 - **Right:** the battery (%, a glowing bar, range in the driver's units). While navigating, the next turn
   takes this panel (arrow, distance, street, which app) and the battery shrinks to one line under it.
-- **Top:** the warning and indicator lights, with the turn signals as arrows at the far ends.
-- **Bottom:** time, drive mode (EARTH / FUN / HYPER).
+- **Top:** the warning and indicator lights, each in its own place, on a black ground, with the turn signals as arrows at the
+  far ends.
+- **Bottom:** time, drive mode (EARTH / FUN / HYPER); in the middle, while there are any, the warnings in words.
 - **Reverse:** the camera panel takes the centre and right; speed, gear and battery stay on the left. It
   appears as soon as the gear is R and goes 1 s after leaving R (`cluster/ReverseCamera.kt`
   `ReverseGate`), so a quick R-N-R doesn't flicker. Nova draws its own distance guide lines over it.
 
-**Resolution.** The cluster's resolution isn't known yet. The screen is laid out in a frame 480 units tall
-(as wide as the display's aspect) and scaled to the real display, so it looks the same at 1920 x 720,
-1280 x 480, 1440 x 540 or anything else wide (`ClusterScreensTest` pictures all three).
+**Resolution.** The car's driver display is 1920 x 360, and every layout has its own places for it (driver-display.md). On a taller one
+Gauges is laid out in a frame 480 units tall (as wide as the display's aspect) and scaled, so it looks the same at 1920 x 720,
+1280 x 480 or 1440 x 540 (`ClusterScreensTest` pictures all of them).
 
 ### The no-video rule
 
-**The driver display never shows streaming video or any other app.** It renders only Nova's own Compose UI:
-no other apps' surfaces or activities, no media or video players, no web views, no `Presentation` of
-anyone else's content, no casting or mirroring. The one moving picture is the reverse camera, and only in R
-(plus the 1 s hold). Video in the driver's line of sight is a distraction, and the stock cluster never
+**The driver display never shows streaming video or any other app.** It renders only Nova's own Compose UI and
+Driftwood's own map: no other apps' surfaces or activities, no media or video players, no web views, no `Presentation` of
+anyone else's content, no casting or mirroring. Of the playing song it shows the still cover. The one camera picture is the
+reverse camera, and only in R (plus the 1 s hold). Video in the driver's line of sight is a distraction, and the stock cluster never
 shows any.
 
 Enforced in code:
+- `ui/ClusterMap.kt` is the only file that may hold a view besides the camera's, and only `NavMap`'s.
 - `cluster/ReverseCamera.kt` is the only file of the driver display allowed to touch a camera, a `Surface`
   or a `TextureView`. The camera's picture is composed in one place, the camera panel, which is placed only
   when `ReverseGate` says so.
@@ -105,7 +114,8 @@ adaptive cruise and lane keeping available, auto hold, charge port open, frost) 
 switched off. **The safety floor can't be switched off:** brake system fault, ABS fault, airbag/SRS, seat
 belt reminder, ESC fault, power-steering fault, propulsion fault, reduced power, low 12 V battery or
 charging-system fault, low HV battery, turn signals and hazards, high beam, a door or the trunk open while
-moving, and TPMS (kept at the owner's request). Their switches show locked, "Required for safety".
+moving, TPMS (kept at the owner's request), and since the check against the rules parking brake, stability control off,
+emergency braking fault, collision warning, hands on the wheel and rear fog light. Their switches show locked, "Required for safety".
 
 Why: each one tells the driver about a failed or degraded safety system, about something other road users
 rely on, or about a condition the driver must act on. FMVSS 101 and UN R121 require these telltales in the
@@ -117,13 +127,16 @@ that switches everything off.
 
 Some lights are worked out from what Nova already has: low 12 V from the supervisor (below 11.8 V), low HV
 battery (10 % or less), TPMS (a tire under 212 kPa, 25 % below the 283 kPa placard), door open while
-moving (above 3 km/h), and hazards lighting both arrows.
+moving (above 3 km/h), and hazards lighting both arrows. The arrows follow the car's own lamps, lit and dark, and don't blink
+by themselves. Values that mean nothing count as not read (`Telltales.valid`). A mandatory light nothing is read for shows a dash, not dark (`Telltales.unread`). The lights' colours are the
+same in every look (`TelltaleColor`).
 
 ### Fail-safe heartbeat
 
 If the cluster UI hangs or dies, the car's own cluster must come back by itself. The app side:
 
-- `ClusterApp` records drawn frames (`Hub.clusterFrame`, through the Compose frame clock, every 100 ms).
+- `ClusterApp` records drawn frames (`Hub.clusterFrame`, through the Compose frame clock, every 100 ms), but only while
+  `RoadGate` lets Driftwood have the display; else `Hub.clusterBack` makes the next heartbeat say "not alive".
 - `NovaService` hands that to the link session. While Nova wants the driver display (one is connected and
   Settings allows it), the session sends **CLUSTER_HEARTBEAT (0x28)** every 100 ms: uptime ms u32, alive
   u8. Alive is 1 only if the UI drew a frame in the last 400 ms. Switching it off sends one last alive = 0.
@@ -132,15 +145,17 @@ If the cluster UI hangs or dies, the car's own cluster must come back by itself.
   CLUSTER_HEARTBEAT with alive = 1 arrives at least every 500 ms. It drops them back to the stock cluster
   on alive = 0, a 500 ms gap, or any of the existing reasons (no app heartbeat, card not ready, link not
   locked, DIP switch). The message isn't in `fw/lib/novalink` yet. Older firmware ignores it (unknown types
-  are ignored), so until then the relay stays on the stock cluster.
+  are ignored), so until then the relay stays on the stock cluster. When it is written, `Msg.CLUSTER_SINCE` gets that firmware's
+  version: before, the app doesn't take the display on the road, and Settings says so.
 
 ### Data still waiting for CAN research
 
 The Ocean's CAN frames aren't identified yet ([software.md](software.md), open question 1). These driver
 display values have names in `CarKeys` (`car/Signals.kt`) with a TODO, and no CAN source yet: battery power
 (`power_kw`, only the OBD path has it), every warning light (`tt_*`), door open (`door_open`) and drive
-mode (`drive_mode`). Speed, gear and ignition come from the supervisor's VEHICLE message, and 12 V from
-STATUS. On a real car the missing ones stay blank or dark, never guessed. The demo drive
+mode (`drive_mode`). Gear and ignition come from the supervisor's VEHICLE message, and 12 V from
+STATUS. The speed in VEHICLE is always 0 so far (`report_state` in the supervisor's main.c), so the driver display shows none
+(`Vehicle.SPEED_SENT`). On a real car the missing ones stay blank or dark, never guessed. The demo drive
 (`cluster/ClusterDemo.kt`, a 2-minute loop through driving with turn-by-turn, a turn signal, regen,
 reverse, park and charging) feeds them so the screen can be built and shown.
 
@@ -184,7 +199,9 @@ activity. Settings, Driver display:
   cluster.
 - Units: miles (mph, Wh/mi) or kilometres (km/h, Wh/km).
 - Turn-by-turn access (above).
-- **Preview driver display on this screen**: the cluster on the main screen, for development on a box with
+- **Layout**: four small pictures to pick from (three with OV Oops), and under them "Not for the road yet" with everything
+  that can't be read on this car.
+- **Preview driver display on this screen**: the cluster on the main screen, in the driver display's own shape, for development on a box with
   one display or in demo mode (tap the label to close). With no car connected the preview runs the demo
   drive.
 - The warning lights.
@@ -312,6 +329,26 @@ The script stops if a fix in the extra file no longer matches the website, so a 
 stale fix. When the website catches up, move those parts into the guide and delete them from the extra file.
 `HelpContentTest` checks the parse, the search, the buttons and that the bundled file covers the new features.
 
+## Search in Settings
+
+The magnifier at the top right of Settings and of Developer tools finds every section, row and switch, by its name, other
+words for it ("dark", "blinker", "home and work") and the text under it (`ui/SettingsSearch.kt`; made by cariacou). Typing is for Park.
+A result opens its place, scrolls to it and lights it up for a moment. A few things people look for in Settings stand on
+another page (Home and Work, the sleep timer, your apps first, the cameras): their result opens that page. Home and Work is on
+Navigate in the other looks and behind Home's "More" in OV Oops.
+
+What it knows is written down in `ui/SettingsIndex.kt`, one line for each section and row, with what this car, screen and
+build must have for it (`only`: the same question the page asks, `OwnerPreview` and the rest). **A new section or row needs
+its line there.** `SettingsSearchTest` reads the settings' sources, once as every look draws them and once as OV Oops does, and
+fails while one is missing, renamed, or says another line than the page. It runs in every build: what only the owner's
+build has is asked for there and must not be found in the others.
+
+OV Oops has other names and places: `oops` and `line` are a row's name and line there, `first` the option of a first view that
+the row already is, `within` the option it stands in. `ui/StockFound.kt` has the first views' options themselves and works
+out where each thing stands: on a first view, behind "More", or in the one list, each once. Where the same name is in two
+places ("Natural voice", "Automatic heated seats"), the target says which one is meant (`SettingsFound.Target.option`), and
+`tells` is the line that tells the second one apart. It has the search's own key, field and results too.
+
 ## Build and test
 
 ```sh
@@ -324,7 +361,7 @@ cd android
 `CarTest` covers the signal decoder and the driving rules. `ObdTest`, `TrackerTest`, `SleepPolicyTest` and
 `AdapterHelpTest` are Ocean Live's tests for the ported OBD code; `ReadOnlyTest` checks that the OBD path can't
 write; `CarSourceTest` covers source selection, the top-bar labels and the OBD-to-screen mapping.
-Driver display: `TelltalesTest` (the safety floor), `EfficiencyTest`, `ReverseGateTest` (camera timing),
+Driver display: the tests in [driver-display.md](driver-display.md), `TelltalesTest` (the safety floor), `EfficiencyTest`, `ReverseGateTest` (camera timing),
 `ClusterNoVideoTest` (the no-video rule), `ClusterLinkTest` (heartbeat, display choice, navigation
 notifications) and the `ClusterScreensTest` pictures; `./gradlew testDebugUnitTest verifyPaparazziDebug`
 checks the pictures too.

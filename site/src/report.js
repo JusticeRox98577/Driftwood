@@ -55,7 +55,7 @@ const HOUR_MS = 3600 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
 const KINDS = { problem: "Something doesn't work", idea: "Idea or request", question: "Question" };
-const VERSIONS = { "2.4": "2.4", "2.3": "2.3", "2.2": "2.2", "2.1": "2.1", "2.0": "2.0", "1.0.0": "1.0.0", "0.1.x": "0.1.x (test build)", unsure: "Not sure" };
+const VERSIONS = { "2.7": "2.7", "2.4": "2.4", "2.3": "2.3", "2.2": "2.2", "2.1": "2.1", "2.0": "2.0", "1.0.0": "1.0.0", "0.1.x": "0.1.x (test build)", unsure: "Not sure" };
 const OS_VERSIONS = { "2.1": "2.1", "2.2": "2.2", "2.2.3": "2.2.3", "2.5": "2.5", "2.5.2": "2.5.2", "2.6": "2.6", "2.6.1": "2.6.1", "2.7": "2.7", other: "Other or not sure" };
 const INSTALLED = {
   adb: "adb from a computer",

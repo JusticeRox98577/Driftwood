@@ -87,18 +87,7 @@ fun WatchScreen() {
     }
     val installed = installedOrNull ?: emptySet()
     // Re-read what's installed when coming back from Android's installer, and when an app comes or goes.
-    OnResume { tick++ }
-    DisposableEffect(Unit) {
-        val app = context.applicationContext
-        val watch = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { tick++ } }
-        val ok = runCatching {
-            app.registerReceiver(watch, android.content.IntentFilter().apply {
-                addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_REPLACED)
-                addDataScheme("package")
-            })
-        }.isSuccess
-        onDispose { if (ok) runCatching { app.unregisterReceiver(watch) } }
-    }
+    OnAppsChanged { tick++ }
 
     fun installThen(pkg: String, name: String, after: () -> Unit) {
         busy = pkg; status = "Getting $name…"
@@ -147,13 +136,15 @@ fun WatchScreen() {
 
     val gearRead by rememberGearRead()
     Column(Modifier.fillMaxSize()) {
-        Label("Watch")
+        // on Stock the header over the page has its name already
+        if (!Stock.on) Label("Watch")
         Text((if (box) "Plays in Park. Missing apps open in the box's Play Store." else "Plays in Park. While driving, the car blocks video; NewPipe's audio-only player keeps going.") +
             (if (gearRead) "" else " ${org.oceanlive.nova.car.Driving.NO_GEAR}"),
-            color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 10.dp))
+            color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = if (Stock.on) 0.dp else 10.dp))
         // On the ICC: an AI box's screen, by Nova Link (Nova on the box, same Wi-Fi) or AutoKit when it's there.
         if (!box) Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp).height(96.dp).glass(rounded(26.dp)).padding(horizontal = 18.dp),
+            Modifier.fillMaxWidth().padding(top = 12.dp).then(if (Stock.on) Modifier.heightIn(min = 96.dp) else Modifier.height(96.dp)).glass(rounded(26.dp))
+                .padding(horizontal = 18.dp, vertical = if (Stock.on) 10.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(58.dp).background(badgeFill(NovaColors.Cyan), CircleShape), contentAlignment = Alignment.Center) {
@@ -163,21 +154,21 @@ fun WatchScreen() {
                 Text("AI box", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, color = NovaColors.Ink)
                 Text("USB: plug the box in with USB debugging on. Wi-Fi: Driftwood on the box. AutoKit: CarPlay.", fontSize = NovaType.Secondary, color = NovaColors.Muted)
             }
-            Text("USB", color = NovaColors.OnCyan, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body,
-                modifier = Modifier.background(NovaColors.Cyan, PillShape).press {
+            Text("USB", color = pillInk(true), fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body,
+                modifier = Modifier.background(pillFill(true), PillShape).press {
                     context.startActivity(Intent(context, org.oceanlive.nova.cast.BoxMirrorActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.padding(horizontal = 16.dp, vertical = 9.dp))
-            Text("Wi-Fi", color = NovaColors.Cyan, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body,
-                modifier = Modifier.padding(start = 8.dp).background(NovaColors.CyanSoft, PillShape).press {
+            Text("Wi-Fi", color = pillInk(false), fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body,
+                modifier = Modifier.padding(start = 8.dp).background(pillFill(false), PillShape).press {
                     context.startActivity(Intent(context, org.oceanlive.nova.cast.BoxViewActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.padding(horizontal = 14.dp, vertical = 9.dp))
-            if (AUTOKIT in installed) Text("AutoKit", color = NovaColors.Cyan, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body,
-                modifier = Modifier.padding(start = 8.dp).background(NovaColors.CyanSoft, PillShape).press { launch(AUTOKIT, "AutoKit") }
+            if (AUTOKIT in installed) Text("AutoKit", color = pillInk(false), fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body,
+                modifier = Modifier.padding(start = 8.dp).background(pillFill(false), PillShape).press { launch(AUTOKIT, "AutoKit") }
                     .padding(horizontal = 14.dp, vertical = 9.dp))
         }
         if (status.isNotEmpty()) Text(liveNumbers(status, live = busy != null), color = NovaColors.Warn, fontSize = NovaType.Label, maxLines = 2, modifier = Modifier.padding(top = 8.dp))
-        // wider cards on Driftwood, so names and their lines at the car's text sizes aren't cut short
-        LazyVerticalGrid(GridCells.Adaptive(if (LocalNovaLook.current.scenery) 380.dp else 300.dp), Modifier.padding(top = 8.dp).weight(1f),
+        // wider cards on Driftwood, so names and their lines at the car's text sizes aren't cut short; Stock's are larger still
+        LazyVerticalGrid(GridCells.Adaptive(LocalNovaLook.current.let { if (it.stock) 500.dp else if (it.scenery) 380.dp else 300.dp }), Modifier.padding(top = 8.dp).weight(1f),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             SECTIONS.forEach { (title, sources) ->
                 item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(title) }
@@ -207,16 +198,16 @@ fun WatchScreen() {
                         }
                         // one tap between the two engines: Driftwood's player (default) and Firefox's web app
                         if (s is PrimeSource && !box) Text(if (primeEngine == PrimeVideo.Engine.FIREFOX) "Firefox" else "Driftwood",
-                            color = NovaColors.Cyan, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Label,
-                            modifier = Modifier.padding(end = 8.dp).background(NovaColors.CyanSoft, PillShape).press {
+                            color = pillInk(false), fontWeight = FontWeight.SemiBold, fontSize = NovaType.Label,
+                            modifier = Modifier.padding(end = 8.dp).background(pillFill(false), PillShape).press {
                                 primeEngine = if (primeEngine == PrimeVideo.Engine.FIREFOX) PrimeVideo.Engine.DRIFTWOOD else PrimeVideo.Engine.FIREFOX
                                 PrimeLaunch.setEngine(context, primeEngine)
                                 status = if (primeEngine == PrimeVideo.Engine.FIREFOX) "Prime Video now opens in Firefox. Tap again for Driftwood's player."
                                     else "Prime Video now opens in Driftwood's player."
                             }.padding(horizontal = 12.dp, vertical = 7.dp))
                         Text(when { mine -> "…"; ready || (box && s !is AppSource) -> "Open"; box -> "Get"; s !is AppSource -> "Get Firefox"; else -> "Install" },
-                            color = if (ready) NovaColors.OnCyan else NovaColors.Cyan, fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body,
-                            modifier = Modifier.background(if (ready) NovaColors.Cyan else NovaColors.CyanSoft, PillShape)
+                            color = pillInk(ready), fontWeight = FontWeight.SemiBold, fontSize = NovaType.Body,
+                            modifier = Modifier.background(pillFill(ready), PillShape)
                                 .padding(horizontal = 16.dp, vertical = 9.dp))
                     }
                 }
@@ -231,6 +222,24 @@ private fun isInstalled(c: Context, pkg: String) = runCatching { c.packageManage
 private fun playStore(c: Context, pkg: String) {
     runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         .onFailure { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+}
+
+/** Runs [act] when an app was installed, updated or removed, and each time the screen comes back (from Android's installer). */
+@Composable
+internal fun OnAppsChanged(act: () -> Unit) {
+    val app = LocalContext.current.applicationContext
+    val latest by rememberUpdatedState(act)
+    OnResume { latest() }
+    DisposableEffect(Unit) {
+        val watch = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { latest() } }
+        val ok = runCatching {
+            app.registerReceiver(watch, android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_REPLACED)
+                addDataScheme("package")
+            })
+        }.isSuccess
+        onDispose { if (ok) runCatching { app.unregisterReceiver(watch) } }
+    }
 }
 
 /** Runs [act] each time the screen comes back (ON_RESUME), e.g. to re-read a setting another screen may have changed. */

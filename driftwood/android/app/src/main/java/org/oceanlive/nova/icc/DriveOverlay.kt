@@ -75,6 +75,16 @@ object DriveOverlay {
     /** Pure: whether a window coming to the front is the car's driving lock. */
     fun isDrivingLock(className: String?) = className?.contains("BlockingActivity") == true
 
+    /**
+     * Pure: the app that has the screen, from Android's list of windows ([windows]: AccessibilityWindowInfo's type, its layer
+     * and who owns it): the uppermost app window that isn't Android's own or the car service's (the driving lock); null: none
+     * such, or Android doesn't say yet.
+     */
+    fun frontOf(windows: List<Triple<Int, Int, String?>>): String? = windows.filter { it.first == WINDOW_TYPE_APP }.sortedByDescending { it.second }
+        .mapNotNull { it.third }.firstOrNull { it.isNotEmpty() && it != "android" && it != "com.android.systemui" && !it.startsWith("com.android.car") }
+    /** AccessibilityWindowInfo.TYPE_APPLICATION. */
+    private const val WINDOW_TYPE_APP = 1
+
     /** AccessibilityWindowInfo.TYPE_INPUT_METHOD. */
     const val WINDOW_TYPE_KEYBOARD = 2
 
@@ -246,6 +256,7 @@ object DriveOverlay {
             setViewTreeLifecycleOwner(o)
             setViewTreeSavedStateRegistryOwner(o)
             setViewTreeViewModelStoreOwner(o)
+            QuietKeyboard.hold(this)
             // no activity here to call the screens' BackHandlers
             onBack = { o.onBackPressedDispatcher.run { hasEnabledCallbacks().also { if (it) onBackPressed() } } }
             addView(v)

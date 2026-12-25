@@ -5,10 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +28,9 @@ import org.oceanlive.nova.icc.ChargeTireEngine
 import org.oceanlive.nova.icc.ChargeTireRunner
 import org.oceanlive.nova.icc.ChargeStartStop
 import org.oceanlive.nova.icc.ChargeStartStopRunner
+import org.oceanlive.nova.ui.kit.Button
+import org.oceanlive.nova.ui.kit.OutlinedButton
+import org.oceanlive.nova.ui.kit.TextButton
 
 /** Reads the Charging / Tires statuses every 2 s while the section is on screen (off the main thread). */
 @Composable
@@ -55,12 +55,12 @@ fun ChargingSettings() {
     var working by remember { mutableStateOf(false) }
     val snap = rememberChargeTireSnapshot(pause = working)
 
-    Text("Not yet tested in this car. Park only.", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+    SettingNote("Not yet tested in this car. Park only.", line = "In Park only, and not yet tested in this car")
     ChargeRateRow(snap)
-    ChargeLimitRow(snap, onBusy = { working = it })
+    OnFirst(StockFirst.LIMIT) { ChargeLimitRow(snap, onBusy = { working = it }) }
     ChargeStartStopRow()
-    Text("Charging power limit (information): " + (snap?.powerLimit?.toString() ?: if (snap == null) "…" else "not read"),
-        color = NovaColors.Muted, fontSize = NovaType.Secondary, modifier = Modifier.padding(top = 12.dp))
+    if (org.oceanlive.nova.icc.OffPeakRunner.here) OffPeakControls((if (androidx.compose.ui.platform.LocalInspectionMode.current) null else rememberChargeStartStop(pause = working))?.state)
+    SettingNote("Charging power limit (information): " + (snap?.powerLimit?.toString() ?: if (snap == null) "…" else "not read"), Modifier.padding(top = 12.dp))
 }
 
 /**
@@ -93,13 +93,14 @@ internal fun ChargeLimitRow(snap: ChargeTireRunner.Snapshot?, onBusy: (Boolean) 
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            RowTitle(t.label, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
+        val can = why == null && !working
+        SettingStepper(t.label, if (snap == null) "…" else ChargeTire.statusText(t, current), canLess = can, canMore = can, onStep = { press(if (it) 1 else -1) }) { Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(t.label, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
             OutlinedButton(onClick = { press(-1) }, enabled = why == null && !working) { Text("−") }
             Text(if (snap == null) "…" else ChargeTire.statusText(t, current), fontSize = 18.sp,
                 modifier = Modifier.padding(horizontal = 14.dp))
             OutlinedButton(onClick = { press(1) }, enabled = why == null && !working) { Text("+") }
-        }
+        } }
         // the reason the buttons are off goes first; the last press's result stands until that reason changes
         LaunchedEffect(why) { if (!working) message = null }
         val note = when {
@@ -109,7 +110,7 @@ internal fun ChargeLimitRow(snap: ChargeTireRunner.Snapshot?, onBusy: (Boolean) 
             !confirmed -> "Not confirmed on this car yet"
             else -> null
         }
-        note?.let { Text(it, color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp)) }
+        note?.let { SettingStatus(it, Modifier.padding(top = 4.dp), size = NovaType.Label) }
     }
 }
 
@@ -137,7 +138,10 @@ internal fun ChargeRateRow(snap: ChargeTireRunner.Snapshot?) {
             working = false
         }
     }
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val rates = ChargeTire.Rate.entries
+    if (Stock.on) StockSetting("Charge rate", null) {
+        StockChoices(rates.map { it.label }, setOfNotNull(chosen?.ordinal), enabled = why == null && !working) { press(rates[it]) }
+    } else Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         RowTitle("Charge rate", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
         for (r in ChargeTire.Rate.entries) {
             val enabled = why == null && !working
@@ -147,7 +151,7 @@ internal fun ChargeRateRow(snap: ChargeTireRunner.Snapshot?) {
     }
     LaunchedEffect(why) { if (!working) message = null }
     (message?.takeIf { working } ?: why?.takeIf { it != "…" } ?: message ?: if (chosen != null) "Last sent from Driftwood: ${chosen!!.label}" else null)?.let {
-        Text(it, color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp))
+        SettingStatus(it, Modifier.padding(top = 4.dp), size = NovaType.Label)
     }
 }
 
@@ -195,6 +199,8 @@ internal fun ChargeStartStopControl(snap: ChargeStartStopRunner.Snapshot?, onBus
             try {
                 val o = withContext(Dispatchers.IO) { ChargeStartStopRunner.engine.press(a) }
                 message = ChargeStartStop.outcomeText(a, o)
+                // begun on purpose, outside the cheap hours too
+                if (a == ChargeStartStop.Action.START && o is ChargeStartStop.Outcome.Sent) org.oceanlive.nova.icc.OffPeakRunner.started()
             } finally {
                 // also when the control leaves the screen mid-check, so the caller's reads resume
                 working = false
@@ -202,7 +208,8 @@ internal fun ChargeStartStopControl(snap: ChargeStartStopRunner.Snapshot?, onBus
             }
         }
     }
-    if (showState) Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (showState && Stock.on) StockSetting("Charging now", ChargeStartStop.stateText(snap?.state), null)
+    else if (showState) Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         RowTitle("Charging now", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
         Text(ChargeStartStop.stateText(snap?.state), color = NovaColors.Muted)
     }
@@ -211,9 +218,7 @@ internal fun ChargeStartStopControl(snap: ChargeStartStopRunner.Snapshot?, onBus
         Button(onClick = { if (button == ChargeStartStop.Action.START) asking = true else press(button) },
             enabled = snap.why == null && !working, modifier = Modifier.padding(top = 8.dp)) { Text(button.label) }
     }
-    (message ?: snap?.why?.takeIf { button != null })?.let {
-        Text(it, color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp))
-    }
+    (message ?: snap?.why?.takeIf { button != null })?.let { SettingStatus(it, Modifier.padding(top = 4.dp), size = NovaType.Label) }
     if (asking) NovaAlertDialog(
         onDismissRequest = { asking = false },
         title = { Text(ChargeStartStop.START_QUESTION) },
@@ -237,7 +242,11 @@ fun TiresSettings() {
     var message by remember { mutableStateOf<String?>(null) }
     val snap = rememberChargeTireSnapshot(pause = working)
 
-    Column {
+    if (Stock.on) {
+        StockSetting("Tires", "Starts measuring the tire pressures anew. Set them right first.", null)
+        for ((i, lamp) in ChargeTire.TPMS_LAMPS.withIndex()) StockListRow(lamp.first) { StockLine(if (snap == null) "…" else ChargeTire.lampText(snap.lamps.getOrNull(i))) }
+        StockListRow("Calibration") { StockLine(if (snap == null) "…" else ChargeTire.calText(snap.cal)) }
+    } else Column {
         for ((i, lamp) in ChargeTire.TPMS_LAMPS.withIndex()) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 Text(lamp.first, modifier = Modifier.width(150.dp))
@@ -259,9 +268,7 @@ fun TiresSettings() {
     Button(onClick = { asking = true }, enabled = why == null && !working, modifier = Modifier.padding(top = 12.dp)) {
         RowTitle("Reset tire pressures")
     }
-    (message ?: why?.takeIf { it != "…" })?.let {
-        Text(it, color = NovaColors.Muted, fontSize = NovaType.Label, modifier = Modifier.padding(top = 4.dp))
-    }
+    (message ?: why?.takeIf { it != "…" })?.let { SettingStatus(it, Modifier.padding(top = 4.dp), size = NovaType.Label) }
     if (asking) NovaAlertDialog(
         onDismissRequest = { asking = false },
         title = { Text("Reset tire pressures?") },

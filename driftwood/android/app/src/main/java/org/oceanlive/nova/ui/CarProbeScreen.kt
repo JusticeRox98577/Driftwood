@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.oceanlive.nova.icc.BootState
 import org.oceanlive.nova.icc.CarProbe
+import org.oceanlive.nova.ui.kit.Button
 
 /** Settings, "Car probe": runs [CarProbe] on the head unit Nova is installed on (the Ocean's ICC) and
  *  shows where the report was saved. Read-only. */
@@ -117,7 +117,7 @@ fun CarProbeSettings() {
         )
         var opened by remember { mutableStateOf("") }
         screens.forEach { (label, component) ->
-            androidx.compose.material3.OutlinedButton(onClick = {
+            org.oceanlive.nova.ui.kit.OutlinedButton(onClick = {
                 opened = runCatching {
                     context.startActivity(android.content.Intent().setComponent(android.content.ComponentName.unflattenFromString(component))
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); "Opened: $label"

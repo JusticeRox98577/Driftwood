@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Text
@@ -74,30 +75,48 @@ fun AppsScreen() {
     val s by Hub.state.collectAsState()
     val pm = context.packageManager
     val toast = LocalToast.current
+    val preview = androidx.compose.ui.platform.LocalInspectionMode.current      // a picture test's list is there already
     // the list (with each label resolved once) is read off the main thread; the last list is shown at once on a later
     // visit while a fresh one loads (an app installed or removed since then appears when it is ready)
     val loaded: List<AppsList.Entry>? by androidx.compose.runtime.produceState(AppsList.last) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppsList.load(pm, context.packageName) }
+        if (!preview) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppsList.load(pm, context.packageName, context) }
     }
     val apps = loaded ?: emptyList()
     val parked = Driving.parked(s.vehicle)
     var query by rememberSaveable { mutableStateOf("") }
     // no typing while moving: the search empties and hides when the car leaves Park
     LaunchedEffect(parked) { if (!parked) query = "" }
-    val shown = remember(apps, query) { apps.filter { AppSearch.matches(it.label, query) } }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val arranged by AppsArranged.flow(context).collectAsState()
+    // the search looks through all of them, the hidden ones too
+    val shown = remember(apps, query, arranged) { if (query.isBlank()) AppOrder.grid(apps, arranged) { it.info.activityInfo.packageName } else apps.filter { AppSearch.matches(it.label, query) } }
+    var arranging by rememberSaveable { mutableStateOf(false) }
+    // asked for from the settings search; OV Oops has a page of its own for it (ui/StockMore.kt)
+    val asked by org.oceanlive.nova.voice.VoiceNav.pending.collectAsState()
+    LaunchedEffect(asked) {
+        asked?.takeIf { !Stock.on && parked && it.tab == Tab.APPS && it.page == StockMore.ARRANGE.page && org.oceanlive.nova.voice.VoiceNav.fresh(it) }?.let { arranging = true; org.oceanlive.nova.voice.VoiceNav.pendingTaken(it.id) }
+    }
+    val icc = LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !LocalHardware.current
+    var held by remember { mutableStateOf<HeldApp?>(null) }
+    val places = remember { HoldPlaces() }
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { places.page = it }) {
         val landscape = maxWidth > maxHeight
         val grid: @Composable (Modifier) -> Unit = { m ->
-            Column(m) {
+            BoxWithConstraints(m) {
+              // no room for all three on a small screen: the space's own key says "Apps" there already
+              val named = arranging || maxWidth >= 620.dp
+              Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Apps", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 34.sp, color = NovaColors.Ink,
+                    if (named) Text(if (arranging) "Arrange your apps" else "Apps", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 34.sp, color = NovaColors.Ink,
                         modifier = Modifier.semantics { heading() })
-                    Spacer(Modifier.weight(1f))
-                    if (parked) OutlinedTextField(query, { query = it.take(40) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = false),
+                    if (named) Spacer(Modifier.weight(1f))
+                    if (parked && apps.isNotEmpty()) ChoiceChip(if (arranging) "Done" else "Arrange", on = arranging) { arranging = !arranging }
+                    if (arranging) Unit
+                    else if (parked) OutlinedTextField(query, { query = it.take(40) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = !named),
                         singleLine = true, placeholder = { Text("Search apps") }, shape = PillShape)
                     else Text("${Driving.PARK_ONLY}.", fontFamily = Body, color = NovaColors.Muted, fontSize = NovaType.Secondary)
                 }
-                if (shown.isEmpty()) Text(if (loaded == null) "Finding apps…" else if (apps.isEmpty()) "No apps installed yet." else "No app called \"$query\".", fontFamily = Body,
+                if (arranging) { ArrangeApps(Modifier.weight(1f)) { arranging = false }; return@Column }
+                if (shown.isEmpty()) Text(if (loaded == null) "Finding apps…" else if (apps.isEmpty()) "No apps installed yet." else if (query.isBlank()) "All your apps are hidden. Arrange shows them." else "No app called \"$query\".", fontFamily = Body,
                     color = NovaColors.Muted, fontSize = NovaType.Body, modifier = Modifier.padding(top = 24.dp))
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(132.dp), contentPadding = PaddingValues(top = 22.dp, bottom = 24.dp),
@@ -106,14 +125,17 @@ fun AppsScreen() {
                     itemsIndexed(shown, key = { _, it -> it.info.activityInfo.packageName + "/" + it.info.activityInfo.name }) { i, entry ->
                         val app = entry.info
                         val pkg = app.activityInfo.packageName
+                        val at = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
                         AppTile(entry.label, AppsList.icon(pm, app),
-                            NovaColors.Tiles.let { it[i % it.size] }, Driving.mayOpen(pkg, s.vehicle), i) {
+                            NovaColors.Tiles.let { it[i % it.size] }, Driving.mayOpen(pkg, s.vehicle), i, Modifier.onGloballyPositioned { at[0] = it },
+                            onHold = { if (holdDoes(icc, parked)) held = places.held(entry, at[0]) }) {
                             // CoastPlay comes up like Nova does while driving (its drive window, CoastPlaySwap.openFromNova);
                             // any other tile opens its own screen (an app may have two icons)
                             OpenApp.launch(context, pkg, entry.label, android.content.ComponentName(pkg, app.activityInfo.name))?.let(toast)
                         }
                     }
                 }
+              }
             }
         }
         val sideW = (maxWidth * .34f).coerceIn(280.dp, 400.dp)
@@ -124,6 +146,7 @@ fun AppsScreen() {
             grid(Modifier.weight(1f).fillMaxWidth())
             SettingsColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()))
         }
+        held?.let { h -> AppMenu(h, parked, icc) { held = null } }
     }
 }
 
@@ -138,10 +161,14 @@ object AppsList {
     @Volatile var last: List<Entry>? = null
         private set
 
-    /** Blocking: call off the main thread. */
-    fun load(pm: android.content.pm.PackageManager, self: String): List<Entry> = runCatching {
+    /** For the picture tests. */
+    internal fun setForPreview(list: List<Entry>?) { last = list }
+
+    /** Blocking: call off the main thread. [c]: what is gone from the car also leaves the driver's own order (ui/AppOrder.kt). */
+    fun load(pm: android.content.pm.PackageManager, self: String, c: android.content.Context): List<Entry> = runCatching {
         pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .filter { it.activityInfo.packageName != self }
+            .also { found -> AppsArranged.installed(c, found.map { it.activityInfo.packageName }.toSet()) }
             .map { Entry(it, it.loadLabel(pm).toString()) }
             .sortedBy { it.label.lowercase() }
     }.getOrElse { last ?: emptyList() }.also { last = it }
@@ -251,13 +278,13 @@ private fun SettingsColumn(modifier: Modifier) {
 }
 
 @Composable
-fun AppTile(name: String, icon: androidx.compose.ui.graphics.ImageBitmap?, tint: Pair<Color, Color>, enabled: Boolean, index: Int, onOpen: () -> Unit) {
+fun AppTile(name: String, icon: androidx.compose.ui.graphics.ImageBitmap?, tint: Pair<Color, Color>, enabled: Boolean, index: Int, modifier: Modifier = Modifier, onHold: () -> Unit = {}, onOpen: () -> Unit) {
     val motion = LocalMotion.current
     val inn = remember { Animatable(if (motion) 0f else 1f) }
     LaunchedEffect(Unit) { if (motion) inn.animateTo(1f, tween(600, delayMillis = (index * 40).coerceAtMost(600), easing = Ease)) }
     Column(
-        Modifier.graphicsLayer { alpha = inn.value; translationY = (1 - inn.value) * 16.dp.toPx(); scaleX = .96f + .04f * inn.value; scaleY = scaleX }
-            .alpha(if (enabled) 1f else .38f).press(enabled = enabled, onClick = onOpen),
+        modifier.graphicsLayer { alpha = inn.value; translationY = (1 - inn.value) * 16.dp.toPx(); scaleX = .96f + .04f * inn.value; scaleY = scaleX }
+            .alpha(if (enabled) 1f else .38f).pressHold(enabled, "Close, show first or hide", onHold, onOpen),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val shape = rounded(32.dp)

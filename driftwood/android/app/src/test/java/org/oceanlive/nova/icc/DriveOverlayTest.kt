@@ -172,4 +172,18 @@ class DriveOverlayTest {
         assertFalse(DriveOverlay.restoreAge(DriveOverlay.RESTORE_MS + 1))
         assertFalse(DriveOverlay.restoreAge(-1))                     // never kept
     }
+
+    /** Which app has the screen, asked from Android's windows when the service starts (nobody switched apps since). */
+    @Test fun theAppInFrontFromTheWindows() {
+        fun w(type: Int, layer: Int, pkg: String?) = Triple(type, layer, pkg)
+        val music = "com.apple.android.music"
+        assertEquals(music, DriveOverlay.frontOf(listOf(w(4, 9, "org.oceanlive.nova"), w(3, 8, "android"), w(1, 3, music), w(1, 1, "org.oceanlive.nova"))))
+        assertEquals("com.coastplay", DriveOverlay.frontOf(listOf(w(1, 1, music), w(1, 5, "com.coastplay"))))
+        // the driving lock and Android's own say nothing about the app under them; a window whose owner isn't told either
+        assertEquals(music, DriveOverlay.frontOf(listOf(w(1, 7, "com.android.car"), w(1, 6, "com.android.systemui"), w(1, 5, null), w(1, 2, music))))
+        for (none in listOf(emptyList(), listOf(w(2, 3, "com.android.inputmethod.latin")), listOf(w(1, 7, "com.android.car")), listOf(w(1, 1, "")))) assertNull(DriveOverlay.frontOf(none))
+        val s = java.io.File("src/main/java/org/oceanlive/nova/icc/BackButtonService.kt").readText()
+        assertTrue(s.substringAfter("override fun onServiceConnected()").substringBefore("addButton(").contains("lookForFront()"))
+        assertTrue(s.substringAfter("private fun lookForFront(").substringBefore("val found").contains("lastPkg != null"))
+    }
 }

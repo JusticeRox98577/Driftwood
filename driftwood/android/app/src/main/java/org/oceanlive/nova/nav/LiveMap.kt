@@ -161,8 +161,12 @@ object LiveMap {
         map.tag = p
         // a light look (Driftwood by day) shows OpenStreetMap's own light colours; the dark looks their dark version
         map.overlayManager.tilesOverlay.setColorFilter(if (p.light) null else dark(p))
-        (map.overlays.firstOrNull { it is Marker } as? Marker)?.icon = dot(p)
+        (map.overlays.firstOrNull { it is Marker } as? Marker)?.icon = mark(map, p)
     }
+
+    /** The car's mark in the current look: the Stock look's arrow, every other look's dot. */
+    private fun mark(map: MapView, p: org.oceanlive.nova.ui.NovaPalette): android.graphics.drawable.Drawable =
+        if (org.oceanlive.nova.ui.Themes.current.stock) org.oceanlive.nova.ui.StockArrow(map.resources.displayMetrics.density) else dot(p)
 
     /** The car's position: an accent dot with a ring in the text colour (a different hue from the accent in every look). */
     private fun dot(p: org.oceanlive.nova.ui.NovaPalette) = android.graphics.drawable.GradientDrawable().apply {
@@ -178,12 +182,14 @@ object LiveMap {
         val p = GeoPoint(l.latitude, l.longitude)
         val marker = (map.overlays.firstOrNull { it is Marker } as? Marker) ?: Marker(map).also {
             it.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            it.icon = dot(look)
+            it.icon = mark(map, look)
             it.setInfoWindow(null)
             map.overlays.add(it)
         }
         restyle(map, look)
         marker.position = p
+        // only the arrow turns; standing still a position has no bearing, and it keeps the last one (osmdroid counts the other way round)
+        if (!org.oceanlive.nova.ui.Themes.current.stock) marker.rotation = 0f else if (l.hasBearing()) marker.rotation = -l.bearing
         map.controller.setCenter(p)
         map.invalidate()
     }

@@ -62,11 +62,17 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     GAUGE("M4 17a8 8 0 1 1 16 0M12 17l3.5-4.5M7.5 12.5l-1-.8M12 9V8M16.5 12.5l1-.8"),
     /** The dock strip: the dashcam (a camera). */
     CAMERA("M4 7.5h3l1.5-2h7l1.5 2h3a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1zM15.5 13a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0"),
+    /** Apps, "Arrange" (ui/AppsArrange.kt): an app that comes first, and one that is shown or hidden. */
+    STAR("M12 3.4l2.7 5.5 6 .9-4.4 4.2 1.1 6L12 17.1 6.6 20l1.1-6-4.4-4.2 6-.9z"),
+    STAR_ON("M12 3l2.8 5.7 6.3.9-4.6 4.4 1.1 6.3L12 17.3 6.4 20.3l1.1-6.3-4.6-4.4 6.3-.9z", filled = true),
+    EYE("M2.5 12Q7 5.5 12 5.5T21.5 12Q17 18.5 12 18.5T2.5 12M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0"),
+    EYE_OFF("M2.5 12Q7 5.5 12 5.5T21.5 12Q17 18.5 12 18.5T2.5 12M5.5 4l13 16"),
     /** The dock strip: Fisker's 3D car view (two circular arrows). */
     ROTATE("M4.5 11a7.5 7.5 0 0 1 13.4-3.8M19.5 13a7.5 7.5 0 0 1-13.4 3.8M18.5 3.5v4h-4M5.5 20.5v-4h4"),
     ;
 
-    val path: Path = PathParser().parsePathString(d).toPath()
+    /** Made when it is first drawn: the plain unit tests name icons and tabs without Android's graphics. */
+    val path: Path by lazy(LazyThreadSafetyMode.PUBLICATION) { PathParser().parsePathString(d).toPath() }
 }
 
 @Composable
