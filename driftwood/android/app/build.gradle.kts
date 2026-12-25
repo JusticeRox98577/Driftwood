@@ -219,7 +219,7 @@ fun iccOnly(buildType: String?): Boolean = buildType == "iccFast" || buildType =
 // 2.1.1 for a round of fixes, 2.2.0 for new features or screens, 3.0.0 for a redesign or a big rework. The build
 // counts go on; they don't start again. Its notes go into src/main/assets/help/whats_new.txt ("What's new" in Settings;
 // StockFirstTest fails while they are missing).
-val driftwoodVersion = "2.8.0"
+val driftwoodVersion = "2.9.0"
 
 // The owner's test build shows that version; its versionCode keeps the 0.1.1 count above, so the owner's car (and the
 // app-icc channel's ordering) carries on unchanged.
