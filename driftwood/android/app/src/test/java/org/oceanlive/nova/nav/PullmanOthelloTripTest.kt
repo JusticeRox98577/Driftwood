@@ -28,7 +28,7 @@ import org.oceanlive.nova.ui.RouteText
  */
 class PullmanOthelloTripTest {
     private fun res(n: String) = JSONObject(javaClass.classLoader!!.getResource("route/$n")!!.readText())
-    private val FASTEST_MIN = 114.7
+    private val FASTEST_MIN = 122.1
     private val fit = EnergyModel.priorFit()
     private fun inputs(soc: Double? = 80.0) = EnergyInputs(fit, soc, 2.0, 15.0, 10.0, 0.5, seasonalTemp = true)
 
@@ -40,7 +40,7 @@ class PullmanOthelloTripTest {
             assertEquals(177.45, r.totalKm, 0.1)                       // km whatever units were asked
             val g = Guidance(r, 0).update(Fix(r.lat[0], r.lon[0], 5.0, null, 0.0, 0L))
             assertEquals(FASTEST_MIN * 60, g.remainingS, 60.0)
-            assertEquals("1 h 55", NavFormat.duration(g.remainingS))
+            assertEquals("2 h 02", NavFormat.duration(g.remainingS))
             val p = NavEnergy.profileOf(o)!!
             assertEquals(FASTEST_MIN, p.totalS / 60, 1.0)
             assertEquals(177.45, p.totalKm, 0.5)
@@ -68,7 +68,7 @@ class PullmanOthelloTripTest {
             val fast = opts.first { it.kind == OptionKind.FASTEST }
             assertEquals(NavApi.PROFILE_FASTEST, fast.apiProfile)
             assertEquals(FASTEST_MIN, fast.minutes, 0.5)
-            assertEquals("1 h 55", NavFormat.duration(fast.minutes * 60))
+            assertEquals("2 h 02", NavFormat.duration(fast.minutes * 60))
             for (o in opts) assertTrue("${o.kind} ${o.minutes}", o.minutes < FASTEST_MIN * (1 + org.oceanlive.nova.nav.energy.EcoRule.MAX_EXTRA_FRACTION))
             opts.firstOrNull { it.kind == OptionKind.ECO }?.let { eco ->
                 assertEquals(NavApi.PROFILE_ECO, eco.apiProfile)       // the eco costing's own route, same time
@@ -97,7 +97,7 @@ class PullmanOthelloTripTest {
             val r = PlanBuilder.build(LatLon(46.7313, -117.1796), Place("Othello", to.lat, to.lon), p, SegmentWeather.none(p.size),
                 fit, ChargeCurve.OCEAN_DEFAULT, emptyList(), 80.0, PlanOptions())
             assertEquals(FASTEST_MIN, r.driveMinutes, 1.0)
-            assertEquals("1 h 55", RouteText.duration(r.driveMinutes + r.detourMinutes))
+            assertEquals("2 h 02", RouteText.duration(r.driveMinutes + r.detourMinutes))
             assertEquals(FASTEST_MIN, PlanBuilder.toRoutePlan(r, "Othello").driveMinutes.toDouble(), 1.0)
         }
     }

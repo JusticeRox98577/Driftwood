@@ -93,6 +93,7 @@ class BridgeSetupTest {
         assertEquals(BridgeSetup.NO_ANSWER, BridgeSetup.answer(v3, null))
         assertNull("none there: installed", BridgeSetup.answer(BridgeSetup.Look(0, false, null), info(1)))
         assertEquals(BridgeSetup.NO_DOWNLOAD, BridgeSetup.answer(BridgeSetup.Look(0, false, null), null))
+        assertNull("removed, but its shell still answers", BridgeSetup.answer(BridgeSetup.Look(0, true, 5), info(5)))
         assertEquals("Up to date. ${BridgeSetup.RESTART}", BridgeSetup.answer(BridgeSetup.Look(4, true, 3), info(4)))
         for (g in org.oceanlive.nova.link.Gear.entries) assertEquals("$g", g == org.oceanlive.nova.link.Gear.P || g == org.oceanlive.nova.link.Gear.UNKNOWN, BridgeSetup.mayUpdate(g))
         assertTrue(BridgeSetup.mayUpdate(null))
@@ -110,6 +111,19 @@ class BridgeSetupTest {
         assertFalse(BridgeSetup.checkDue(60_000, 0, org.oceanlive.nova.link.Gear.D, true)); assertFalse(BridgeSetup.checkDue(60_000, 0, p, false))
         assertFalse(BridgeSetup.checkDue(60_000, 60_001, p, true))
         assertEquals(15 * 60_000L, BridgeSetup.checkAgainIn(BridgeSetup.Checked.NO_ANSWER)); assertEquals(6 * 3600_000L, BridgeSetup.checkAgainIn(BridgeSetup.Checked.NOTHING_NEW))
+    }
+
+    @Test fun aFailedUpdateIsNotTriedAgainAtEveryStart() {
+        var version = 0; var at = 0L; var downloads = 0
+        fun start(now: Long, v: Int = 4, install: () -> String) =
+            BridgeSetup.offer(v, version, at, now, { a, b -> version = a; at = b }) { downloads++; install() }
+        val t = 1_800_000_000_000L; val day = 24 * 3600_000L
+        assertEquals(BridgeSetup.Checked.FAILED, start(t) { "Checksum differs" })
+        assertEquals(BridgeSetup.Checked.OFFERED_LATELY, start(t + 60_000) { error("not again") }); assertEquals(1, downloads)
+        assertEquals("a newer one at once, also when it breaks", BridgeSetup.Checked.FAILED, start(t + 120_000, 5) { error("no connection") })
+        assertEquals(BridgeSetup.Checked.OFFERED_LATELY, start(t + 180_000, 5) { error("not again") })
+        assertEquals("a day later", BridgeSetup.Checked.OFFERED, start(t + 120_000 + day, 5) { AppInstaller.OPENED })
+        assertEquals(3, downloads)
     }
 
     /** The row in Settings and on OV Oops' first view, on the car's own screen only. */

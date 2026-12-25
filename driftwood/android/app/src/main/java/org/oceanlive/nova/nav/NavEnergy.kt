@@ -323,6 +323,7 @@ object NavEnergy {
         val picked = plan.stops.take(NavApi.MAX_VIA)
         val via = picked.map { NavPlace(it.charger.charger.name, "", it.charger.charger.lat, it.charger.charger.lon) }
         val reply = NavApi.routeReply(c, fromLat, fromLon, heading, dest, null, imperial, via = via, profile = o.apiProfile)
+        org.oceanlive.nova.route.DriveTime.shareLimits(listOf(reply), o.route)      // timed like the preview it replaces
         val route = NavApi.parseRoute(reply)
         val vp = profileOf(reply, inp.cruiseCapKmh, inp.speedFactor, topSpeedOf(o.apiProfile))
         return applyPlan(o, plan, route, vp, inp, plan.stops.size > picked.size)
@@ -397,9 +398,7 @@ object NavEnergy {
         var note: String? = null
         val fast = fastAsync?.let { optional(it) }
         if (fast != null) {
-            val ecoMin = runCatching { NavApi.parseRoute(first).totalMin }.getOrNull()
-            val fastMin = runCatching { NavApi.parseRoute(fast).totalMin }.getOrNull()
-            if (ecoMin != null && fastMin != null && !org.oceanlive.nova.nav.phone.PhoneTripRules.useEco(ecoMin, fastMin)) {
+            if (ecoTooSlow(first, fast)) {
                 reply = fast; profile = NavApi.PROFILE_FASTEST
                 note = "Eco was much slower on this trip, so Driftwood uses the fastest route."
             }
@@ -411,6 +410,14 @@ object NavEnergy {
         val o = fixedOption(kind, profile, route, vp, via.take(NavApi.MAX_VIA), inp, RoutePlanner.currentCurve())
         val notes = listOfNotNull(note, o.stopsNote).joinToString(" ").ifBlank { null }
         o.copy(stopsNote = notes) to inp
+    }
+
+    /** Whether the [eco] reply takes much longer than the [fast] one, both timed with the same limits. */
+    internal fun ecoTooSlow(eco: JSONObject, fast: JSONObject): Boolean {
+        org.oceanlive.nova.route.DriveTime.shareLimits(listOf(eco, fast))
+        val ecoMin = runCatching { NavApi.parseRoute(eco).totalMin }.getOrNull() ?: return false
+        val fastMin = runCatching { NavApi.parseRoute(fast).totalMin }.getOrNull() ?: return false
+        return !org.oceanlive.nova.nav.phone.PhoneTripRules.useEco(ecoMin, fastMin)
     }
 
     /**

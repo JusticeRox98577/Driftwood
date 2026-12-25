@@ -114,7 +114,7 @@ object BridgeSetup {
     /**
      * The bridge's own over-the-air update: if it's installed and the store (the public `app-bridge` channel, which the
      * owner publishes to from Cloudflare) offers a newer version, downloads it and opens Android's installer (the owner
-     * taps Update), like Driftwood's own updates. The same version is offered by itself once a day at most ([mayOffer]).
+     * taps Update), like Driftwood's own updates. The same version is tried by itself once a day at most ([offer]).
      * Does nothing on a car without the bridge (installing it is the setup flow, not an update). Off the main thread.
      */
     fun updateIfNewer(context: Context, progress: (String) -> Unit): Checked {
@@ -124,11 +124,23 @@ object BridgeSetup {
         if (!isNewer(info, look(app).have)) return Checked.NOTHING_NEW
         val p = app.getSharedPreferences("bridge_update", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
-        if (!mayOffer(info.version, p.getInt("version", 0), p.getLong("at", 0L), now)) return Checked.OFFERED_LATELY
-        progress("Updating the car data bridge…")
-        if (installApk(app, info, auto = true, progress) != AppInstaller.OPENED) return Checked.FAILED
-        p.edit().putInt("version", info.version).putLong("at", now).apply()
-        return Checked.OFFERED
+        return offer(info.version, p.getInt("version", 0), p.getLong("at", 0L), now,
+            tried = { v, at -> p.edit().putInt("version", v).putLong("at", at).apply() }) {
+            progress("Updating the car data bridge…")
+            installApk(app, info, auto = true, progress)
+        }
+    }
+
+    /**
+     * [updateIfNewer] without Android: offers [version] when it may, and notes it ([tried]) however it went. One that
+     * failed counts too, or every start of Driftwood would download it and show its error card again; the button in
+     * Settings doesn't ask.
+     */
+    internal fun offer(version: Int, lastVersion: Int, lastAt: Long, now: Long, tried: (Int, Long) -> Unit, install: () -> String): Checked {
+        if (!mayOffer(version, lastVersion, lastAt, now)) return Checked.OFFERED_LATELY
+        val said = runCatching(install).getOrNull()
+        tried(version, now)
+        return if (said == AppInstaller.OPENED) Checked.OFFERED else Checked.FAILED
     }
 
     /** Pure: whether [version] may be offered by itself now: another than last time, or a day later (either way: the car's clock can jump). */
@@ -160,6 +172,7 @@ object BridgeSetup {
     /** Pure: what to say instead of installing [info] over [look]; null: install it. */
     fun answer(look: Look, info: Info?): String? = when {
         info == null -> if (look.installed == 0L) NO_DOWNLOAD else NO_ANSWER
+        look.installed == 0L -> null            // the old one may still run, but it is gone after the next restart of the screen
         isNewer(info, look.have) -> null
         look.waits -> "Up to date. $RESTART"
         else -> "Up to date"

@@ -123,11 +123,12 @@ class DriveTimeTest {
     }
     private fun kmh(o: JSONObject) = NavApi.parseRoute(o).let { it.totalKm / (it.totalMin / 60) }
 
-    @Test fun normalRoadsKeepTheRoutersTime() {
-        for ((v, limit) in listOf(105.0 to 113, 96.0 to 105, 100.0 to 120, 75.0 to 89, 60.0 to 72, 30.0 to 50, 45.0 to 80)) {
+    @Test fun normalRoadsHardlyChange() {
+        for ((v, limit) in listOf(105.0 to 113, 96.0 to 105, 110.0 to 120, 82.0 to 89, 60.0 to 72, 30.0 to 50, 45.0 to 80)) {
             assertNull("$v in $limit", DriveTime.of(road(30, v, limit), line(30)))
             assertEquals(v, kmh(road(30, v, limit)), 1e-6)
         }
+        for ((v, limit) in listOf(100.0 to 120, 105.0 to 120, 75.0 to 89, 85.0 to 100)) assertEquals("$v in $limit", 1.0, kmh(road(30, v, limit)) / v, 0.06)
         // no limit known, or none at all: nothing to go by
         assertEquals(60.0, kmh(road(30, 60.0, null)), 1e-6); assertEquals(100.0, kmh(road(30, 100.0, "none")), 1e-6)
         assertEquals(60.0, kmh(road(30, 60.0, 105).put("speed_limits", JSONObject.NULL)), 1e-6)
@@ -136,12 +137,42 @@ class DriveTimeTest {
     }
 
     @Test fun onlyAnOpenRoadIsQuicker() {
-        assertEquals(105 * 0.95, kmh(road(30, 74.0, 105)), 0.5)
+        assertEquals(105 * DriveTime.FLOOR_OF_LIMIT, kmh(road(30, 74.0, 105)), 0.5)
         // a pass with the same limit takes as long as the router says
         assertEquals(45.0, kmh(road(30, 45.0, 90, turn = 60.0)), 1e-6)
         // the eco route's own top speed holds
         assertEquals(105.0, kmh(road(30, 74.0, 129, profile = "eco")), 0.5)
-        assertEquals(129 * 0.95, kmh(road(30, 74.0, 129)), 0.5)
+        assertEquals(129 * DriveTime.FLOOR_OF_LIMIT, kmh(road(30, 74.0, 129)), 0.5)
+    }
+
+    /** The more a road turns, the less its limit says: 80, 100, 140 and 155 degrees per km, a slow router. */
+    @Test fun aBendyRoadIsLiftedLess() {
+        val v = listOf(6.0, 16.0, 20.0, 28.0, 31.0).map { kmh(road(30, 45.0, 97, turn = it)) }
+        assertEquals("$v", v.sortedDescending(), v)
+        assertEquals(97 * DriveTime.FLOOR_OF_LIMIT, v[0], 0.5)
+        assertTrue("$v", v[1] in 60.0..75.0 && v[2] in 55.0..67.0 && v[3] in 45.0..52.0)
+        assertEquals("no step at the line", 45.0, v[4], 1.0)
+    }
+
+    /** A slower router never gives a quicker road, nor does a little change of its speed move the time a lot. */
+    @Test fun theTimeNeverFallsAsTheRouterGetsSlower() {
+        for (profile in listOf("fastest", "eco")) for (limit in listOf(89, 105, 113, 129)) for (turn in listOf(0.0, 16.0, 24.0)) {
+            var last = kmh(road(30, 20.0, limit, turn, profile))
+            var r = 20.5
+            while (r <= 125) {
+                val now = kmh(road(30, r, limit, turn, profile))
+                assertTrue("$profile, limit $limit, turn $turn: $last at ${r - 0.5}, $now at $r", now >= last - 1e-6 && now - last < 1.0)
+                last = now; r += 0.5
+            }
+        }
+    }
+
+    /** Whether the router is too slow is judged by the posted limit, so Fastest and Eco are corrected at the same point. */
+    @Test fun ecoIsCorrectedWhereFastestIs() {
+        for ((r, limit) in listOf(88.0 to 113, 94.0 to 120)) {
+            val fast = kmh(road(100, r, limit)); val eco = kmh(road(100, r, limit, profile = "eco"))
+            assertTrue("$r in $limit: $fast, $eco", fast > r && eco > r && fast / eco < 1.02)
+        }
     }
 
     @Test fun anAlternateOnTheSameRoadGetsTheSameTime() {
@@ -150,9 +181,36 @@ class DriveTimeTest {
         main.put("alternates", JSONArray().put(alt))
         val inp = EnergyInputs(EnergyModel.priorFit(), 80.0, 10.0, 15.0, 10.0, 0.5)
         val (a, b) = NavEnergy.candidatesOf(main, NavApi.PROFILE_FASTEST, inp).map { it.route.totalMin }
-        assertEquals(a, b, 0.05); assertTrue(a < 30 / 74.0 * 60 - 5)
+        assertEquals(a, b, 0.05); assertTrue(a < 30 / 74.0 * 60 - 4)
         // another road gets nothing from it
         val other = road(30, 74.0, null, turn = 20.0).apply { remove("speed_limits") }
         DriveTime.shareLimits(listOf(main, other)); assertNull(other.optJSONArray("speed_limits"))
+    }
+
+    /** The gateway's lookup was too slow for the route through the stops, or after a turn: the time stays as it was. */
+    @Test fun aReplyWithoutLimitsIsTimedLikeTheRouteBefore() {
+        for (n in names) {
+            val before = NavApi.parseRoute(res(n))
+            val none = res(n).put("speed_limits", JSONObject.NULL)
+            assertTrue(NavApi.parseRoute(res(n).put("speed_limits", JSONObject.NULL)).totalMin > before.totalMin + 10)
+            DriveTime.shareLimits(listOf(none), before)
+            assertEquals(n, before.totalMin, NavApi.parseRoute(none).totalMin, 0.5)
+            // some of them missing: only the gaps are filled
+            val part = res(n)
+            part.getJSONArray("speed_limits").let { a -> for (i in 0 until a.length()) if (i % 2 == 0) a.getJSONObject(i).put("kmh", JSONObject.NULL) }
+            DriveTime.shareLimits(listOf(part), before)
+            assertEquals(n, before.totalMin, NavApi.parseRoute(part).totalMin, 0.5)
+        }
+    }
+
+    @Test fun aPhoneTripComparesEcoWithTheSameClock() {
+        val eco = road(150, 70.0, 105, profile = "eco").apply { put("speed_limits", JSONObject.NULL) }
+        assertTrue("alone it looks slow", NavApi.parseRoute(eco).totalMin > NavApi.parseRoute(road(150, 74.0, 105)).totalMin * 1.2)
+        assertEquals(false, NavEnergy.ecoTooSlow(eco, road(150, 74.0, 105)))
+        assertEquals("a real detour", true, NavEnergy.ecoTooSlow(road(200, 74.0, 105, profile = "eco"), road(150, 74.0, 105)))
+        // every way a reply replaces a route borrows from it
+        val nav = java.io.File("src/main/java/org/oceanlive/nova/nav")
+        assertEquals(1, Regex("shareLimits\\(listOf\\(reply\\), o\\.route\\)").findAll(java.io.File(nav, "NavEnergy.kt").readText()).count())
+        assertEquals(2, Regex("shareLimits\\(listOf\\(reply\\), (o|_ui\\.value)\\.route\\)").findAll(java.io.File(nav, "NavSession.kt").readText()).count())
     }
 }

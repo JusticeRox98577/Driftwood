@@ -7,7 +7,7 @@
 • Side camera with the turn signal: it opens below 14 km/h (9 mph). Off at first; switch it on in Settings (OV Oops: Driving). Search in Settings finds all of these.
 • The top bar of OV Oops shows the passenger airbag's mark. Driftwood only reads it: go by the car's own.
 • All of these are new and not tried in every car yet, so try them in Park first. If the car doesn't do it, Driftwood says so. The rear seats and the panel in the back are only shown when your car reports them. For the cheap hours, look in the morning whether the car is charged.
-• Drive times are right on open roads: they no longer come out an hour too long where the map plans far below the speed limit.
+• Drive times on open roads are closer to what you really drive, where the map knows the speed limit.
 • When Driftwood looks for charging stops it says why, and always ends with an answer.
 • Car data bridge in Settings, Updates (OV Oops: Software): its version, whether it runs, and Update now. After an update, restart the screen.
 • Automatic brightness never makes the screen dark by day, whatever the car's light sensor says. Your own slider still goes lower.
