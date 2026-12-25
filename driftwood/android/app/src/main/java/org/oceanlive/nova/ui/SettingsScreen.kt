@@ -47,7 +47,6 @@ import org.oceanlive.nova.BuildConfigInfo
 import org.oceanlive.nova.CarSource
 import org.oceanlive.nova.Source
 import org.oceanlive.nova.Hub
-import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.NovaService
 import org.oceanlive.nova.Prefs
 import org.oceanlive.nova.readsObd
@@ -176,7 +175,7 @@ fun SettingsScreen() {
         // On the Ocean's ICC: Nova while driving, and where the dock sits. The test tools are under Developer options.
         if (shows("Driftwood while driving")) DriveSettings()
 
-        // On the Ocean's ICC: the car's side camera with the turn signal (icc/TurnCamera.kt); off by default, the owner's build only.
+        // On the Ocean's ICC: the car's side camera with the turn signal (icc/TurnCamera.kt); off by default.
         if (shows("Side camera with the turn signal")) Group("Side camera with the turn signal") {
             TurnCameraSettings()
         }
@@ -454,8 +453,6 @@ fun SettingsScreen() {
             // the dashcam records only while this is on (DashcamSettings.enabled): it follows at once, not after a restart
             if (it) org.oceanlive.nova.dashcam.DashcamService.startIfEnabled(context)
             else org.oceanlive.nova.dashcam.DashcamService.send(context, org.oceanlive.nova.dashcam.DashcamService.ACTION_STOP)
-            // their switch goes with Developer tools: what can't be switched off there isn't left on
-            if (!it) OwnerPreview.setNewControls(context, false)
         })
         // what the switch is for, right under it (its own section below stands on another page in the OV Oops look)
         if (icc && dev) Button(onClick = { devPage = true }, modifier = Modifier.padding(top = 8.dp)) { Text("Open developer tools") }
@@ -483,16 +480,6 @@ fun SettingsScreen() {
                 var mine by remember { mutableStateOf(org.oceanlive.nova.handover.SwitchOut.ownerOverride(context)) }
                 SettingSwitch("This is the owner's car", "Never offer the move to the public Driftwood on this car. Updates still need this car on the private list.",
                     mine, { mine = it; org.oceanlive.nova.handover.SwitchOut.setOwnerOverride(context, it) }, Modifier.padding(top = 12.dp))
-            }
-            // the climate page's controls nobody has tried in a car yet (OwnerPreview.newControls); the owner's car only
-            if (OwnerPreview.untriedCommands) {
-                val new by OwnerPreview.newControlsSwitch.collectAsState()
-                SettingSwitch(OwnerPreview.NEW_CONTROLS_SWITCH, "Climate power, SYNC, the rear seats and the rear panel's lock, on the OV Oops look's climate page and " +
-                    "Home, and Screen sleep time in Settings. Nobody has tried them in a car yet: try them in Park first, and switch this off again if one does something else than it says. " +
-                    "Charge in the cheap hours goes out too: look in the morning whether the car has charged. And Sound, the bass, the treble, where it plays and surround: check that you hear each change. " +
-                    "It also shows the passenger airbag mark at the top, which is only read: compare it with the car's own. And on every look, tapping the " +
-                    "speaker on the lower screen mutes the car itself: check that you still hear the indicator, the seat belt chime and the parking sounds.",
-                    new, { OwnerPreview.setNewControls(context, it) }, Modifier.padding(top = 12.dp), line = "Climate, rear seats, mute, screen sleep, sound, cheap hours. Try them in Park first")
             }
         }
         if (Stock.on) FiskerSettingsLink()

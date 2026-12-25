@@ -1,4 +1,11 @@
-2.7.1
+2.8.0
+• The climate's power key, SYNC, heat for the rear seats and the lock for the panel in the back: on the climate page of the OV Oops look. "Climate off" by voice works in every look.
+• Sound: an equalizer, where in the car it plays, and surround. Settings, Sound. Fisker's launcher has to be hidden for it.
+• Charge in the cheap hours: plug in, and the car waits for your night rate. On the charging card, and in Settings, Charging.
+• Screen sleep time: how long the center screen stays ready after you leave. It is in Settings, in Park.
+• Side camera with the turn signal, at parking speed. Off at first; switch it on in Settings.
+• The top bar of OV Oops shows the passenger airbag's mark. Driftwood only reads it: go by the car's own.
+• All of these are new and not tried in every car yet, so try them in Park first. If the car doesn't do it, Driftwood says so. What your car doesn't report isn't shown.
 • Automatic brightness never makes the screen dark by day, whatever the car's light sensor says. Your own slider still goes lower.
 • Automatic brightness off gives Android's own back, if it was on before.
 

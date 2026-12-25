@@ -178,11 +178,11 @@ class ClimateByVoiceTest {
         assertEquals(listOf("SETI ${id("ICC_LEOUTLUPDWNMOTACTVCMD")} 4", "SETI ${id("ICC_LEOUTLLERIMOTACTVCMD")} 9", "SETI ${id("ICC_MIDLEOUTLUPDWNMOTACTVCMD")} 4", "SETI ${id("ICC_MIDLEOUTLLERIMOTACTVCMD")} 3"), sent.toList())
     }
 
-    /** Not read, no bridge, the demo car, the car saving its battery, and what isn't tried yet: nothing goes out, and the answer says so. */
+    /** Not read, no bridge, the demo car, the car saving its battery, and a car that doesn't report its climate's switch: nothing goes out, and the answer says so. */
     @Test fun nothingGoesOut() {
         values.remove("FISKER_BUS1_ECC_ACSTS")
         assertEquals(ClimatePlan.NOT_READ, say("ac on"))
-        assertEquals(ClimatePlan.NO_POWER, if (StockClimate.offers.power) ClimatePlan.NO_POWER else say("climate off"))
+        StockClimate.setForPreview(null, offers = StockClimate.Offers.FIRST.copy(power = false)); assertEquals(ClimatePlan.NO_POWER, say("climate off")); StockClimate.setForPreview(null)
         values["FISKER_BUS1_BCM_APPLIANCECLSLVL"] = "3"
         assertTrue(say("warm up my seat").contains("saving its battery"))
         VhalBridge.demo = { true }
@@ -190,6 +190,17 @@ class ClimateByVoiceTest {
         VhalBridge.demo = { false }; up = false; VhalBridge.recheck()
         assertEquals(ClimatePlan.NO_CAR, say("set it to seventy"))
         assertTrue("$sent", sent.isEmpty())
+    }
+
+    /** The whole climate is only said to be off once the car's own reading shows it. */
+    @Test fun theWholeClimate() {
+        val status = "FISKER_BUS1_ECC_ICCSYSSWTCMDFB"; StockClimate.followMs = 5
+        try {
+            values[status] = "1"; assertEquals(ClimatePlan.NOT_SHOWN, say("climate off")); assertEquals("SETI ${id("ICC_ECCSYSSWTCMD")} 2", sent.last())
+            values.remove(status); assertEquals(ClimatePlan.NOT_SHOWN, say("climate off"))
+            values[status] = "2"; assertEquals("The climate is off.", say("climate off"))
+            values[status] = "1"; assertEquals("The climate is on.", say("climate on")); assertEquals(marker, sent.last())
+        } finally { StockClimate.followMs = 500 }
     }
 
     /** Only what the climate page's own keys send, whatever is said. */

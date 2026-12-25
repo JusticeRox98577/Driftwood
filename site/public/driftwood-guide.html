@@ -77,7 +77,7 @@
     <div class="sheet">
 <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/driftwood">Driftwood</a></li><li aria-current="page">Driftwood user guide</li></ol></nav>
 
-    <p>Driftwood replaces the Ocean's home screen with its own: navigation, music, chargers, a trip planner, the car's health, climate, voice commands and your apps, in five spaces that stay usable while you drive. This guide covers Driftwood 2.7 on the Ocean's own centre screen. Driftwood also runs on Android AI boxes and on Driftwood Harbor, where some spaces differ; see <a href="/driftwood">Get Driftwood</a>.</p>
+    <p>Driftwood replaces the Ocean's home screen with its own: navigation, music, chargers, a trip planner, the car's health, climate, voice commands and your apps, in five spaces that stay usable while you drive. This guide covers Driftwood 2.8 on the Ocean's own centre screen. Driftwood also runs on Android AI boxes and on Driftwood Harbor, where some spaces differ; see <a href="/driftwood">Get Driftwood</a>.</p>
 
     <ul class="toc" aria-label="Sections">
       <li><a href="#start">The short version</a></li>
@@ -317,7 +317,7 @@
       <li>Two chips pick what plays: <strong>Apps</strong> (any app on this screen) or <strong>Bluetooth</strong> (your phone). Bluetooth shows your paired phones with Connect, Disconnect and Forget (in Park), and <strong>Pair a new phone</strong>, which opens the car's own Bluetooth screen.</li>
       <li><strong>Karaoke</strong> replaces the cover with the song's words in time with the music. Words come from LRCLIB, a free online lyrics library, and need the internet.</li>
       <li>Chips open installed music apps such as Spotify, YouTube Music, Pandora, Pocket Casts and TuneIn.</li>
-      <li>There's no equalizer in Driftwood yet.</li>
+      <li>For the equalizer, see <a href="#sound">Sound</a>.</li>
     </ul>
 
     <h3 id="last-played">Last played, favorites and the sleep timer</h3>
@@ -325,6 +325,16 @@
     <ul>
       <li>Last played keeps the last 40 songs and stations you heard, from any app and from your phone over Bluetooth. The star makes one a favourite. The list stays in this car, and each driver has their own.</li>
       <li>The sleep timer pauses the music after 15, 30 or 60 minutes, or at the end of the song.</li>
+    </ul>
+
+    <h3 id="sound">Sound: equalizer, and where it plays</h3>
+    <p><span class="path"><span>Settings</span><i>→</i><span>Sound</span></span>, and with the OV Oops look also <span class="path"><span>Media</span><i>→</i><span>More</span><i>→</i><span>Sound</span></span>. Fisker's launcher has to be hidden, because it sets the sound itself. A car whose center screen has no such sound settings doesn't show the page.</p>
+    <ul>
+      <li><strong>Equalizer:</strong> bass, mid and treble, and on cars whose sound system has them deep bass and high treble too. One tap sets Flat, Bass boost, Voices, Bright or Night. Hold <strong>Hold to hear it flat</strong> to compare.</li>
+      <li><strong>Where it plays:</strong> drag the point in the car, or tap Everyone, Driver, Passenger, Front or Back.</li>
+      <li><strong>Surround:</strong> on cars whose sound system has it, in Park only.</li>
+      <li>Each driver keeps their own sound.</li>
+      <li>This is new and hasn't been tried in every car yet, so listen whether you hear each change. If the car shows no change, the page says so.</li>
     </ul>
 
     <h3 id="tab-watch">Watch</h3>
@@ -361,6 +371,15 @@
       <li>It hasn't been confirmed in a car yet, so try it in Park first.</li>
       <li>Where Fisker's launcher is hidden, Driftwood also takes your tap on the X in the car's own camera picture; that hasn't been confirmed in a car yet. The rear camera is left alone.</li>
       <li>Surround and Rear are no longer on this page. The shortcuts <strong>Surround view</strong> and <strong>3D view</strong> open the car's own.</li>
+    </ul>
+
+    <h3 id="turn-camera">Side camera with the turn signal</h3>
+    <p>Off until you switch it on in <span class="path"><span>Settings</span><i>→</i><span>Side camera with the turn signal</span></span> (with the OV Oops look: <span class="path"><span>Settings</span><i>→</i><span>Driving</span></span>). Then signal left or right below 9 mph (14 km/h), and that side's camera opens over Driftwood.</p>
+    <ul>
+      <li>It closes 2 seconds after the signal, and above 10 mph (16 km/h). Close it yourself and it stays closed until you signal again.</li>
+      <li>Not in Park or Reverse, not with the hazard lights, not over another app, and not during a phone call.</li>
+      <li>A parking aid, not a blind-spot camera. Look around the car yourself too.</li>
+      <li>This is new and hasn't been tried in every car yet. Check once, on an empty lot, that the rear camera still comes at once in Reverse with the signal on. If it doesn't, switch this off and <a href="/driftwood/report">tell us</a>.</li>
     </ul>
 
     <h3 id="open-parts">What is open, and which tire</h3>
@@ -406,6 +425,15 @@
     </div>
     <p>Driftwood measures with the car already awake, so these limits are lower than a workshop's resting values. It goes by the last 3 wakes, so one odd reading doesn't alert. A dip under 10.5 V as the car wakes counts as weak too.</p>
     <p>Driftwood alerts only for weak or critical, when the grade gets worse and again every 3 days while it stays bad. "A bit low" shows only as a Home card.</p>
+
+    <h3 id="cheap-hours">Charge in the cheap hours</h3>
+    <p>Plug in at home and the car waits until your night rate starts, then stops when it ends. Set <strong>Starts at</strong> and <strong>Ends at</strong> on the <a href="#charging">charging card</a> or in <span class="path"><span>Settings</span><i>→</i><span>Charging</span></span>, then switch it on, in Park. It needs the <a href="#bridge">vehicle-data bridge</a>.</p>
+    <ul>
+      <li>The hours may go over midnight. The car goes by its own clock.</li>
+      <li><strong>Start charging</strong> is there for when you can't wait.</li>
+      <li>The car doesn't tell which hours it keeps, so Driftwood says what it sent, and whether the car waits or started anyway.</li>
+      <li>This is new and hasn't been tried in every car yet. Look in the evening whether the car waits, and in the morning whether it's charged.</li>
+    </ul>
 
     <h3 id="tab-climate">Climate</h3>
     <p>The full climate controls: driver and passenger temperature, fan, A/C, AUTO, recirculate, MAX A/C, front and rear defrost, wheel heat, seat heat and airflow, with the car's own readings at the top. They need the <a href="#bridge">vehicle-data bridge</a>, and the page says so when it isn't there. While Fisker's launcher is still there, the temperature may jump back, because Fisker's app sends its own value again. Then use the car's own buttons.</p>
@@ -511,6 +539,16 @@
     <h3 id="vents">Vents</h3>
     <p>With the vehicle-data bridge, Car → Climate opens, closes and points each of the four front vents.</p>
     <p>If a vent stays shut after the car starts although it says it is open, switch on <strong>Open the vents again when the car starts</strong> in <span class="path"><span>Settings</span><i>→</i><span>Driftwood while driving</span></span> and choose that vent. Once per start Driftwood closes it and opens it again as it was. <strong>Do it now</strong> shows whether it helps. A vent you closed stays closed.</p>
+    <h3 id="climate-power">Climate power, SYNC and the rear seats</h3>
+    <p>With the <a href="#ov-oops">OV Oops look</a> the climate page has these keys too. They need the vehicle-data bridge.</p>
+    <ul>
+      <li><strong>The power key</strong> switches the whole climate off and on. "Climate off" and "Climate on" by voice do that in every look.</li>
+      <li><strong>SYNC</strong> gives both sides one temperature. On Driftwood's strip on the lower screen, tap a temperature for SYNC and the fan for power.</li>
+      <li><strong>The rear seats' heat</strong> has three levels for each side, and <strong>Rear</strong> locks the climate panel in the back.</li>
+      <li>The top bar shows the passenger airbag's mark. Driftwood only reads it, and nobody has compared it with the car's own yet: go by the car's own.</li>
+      <li>What your car doesn't report isn't shown.</li>
+      <li>These are new and haven't been tried in every car yet, so try them in Park first. After each tap Driftwood looks whether the car did it, and says so if it didn't.</li>
+    </ul>
     <h3 id="seat-heat">Automatic heated seats</h3>
     <p>Off until you turn it on in <span class="path"><span>Settings</span><i>→</i><span>Automatic heated seats</span></span>, and it needs the vehicle-data bridge. Once per car start, when it's cold outside, Driftwood turns on the seat heating for you and lowers it step by step until it's off after 30 minutes. It can include the passenger seat and the steering wheel.</p>
     <h3 id="auto-at-start">Set climate to Auto at start</h3>
@@ -586,11 +624,12 @@
     <h3 id="bridge-for">What needs the bridge</h3>
     <ul>
       <li><a href="#road">Road view</a>;</li>
-      <li>the full <a href="#tab-climate">climate controls</a>, driver climate profiles, dog mode, Driftwood's climate strip and automatic heated seats;</li>
+      <li>the full <a href="#tab-climate">climate controls</a>, <a href="#climate-power">climate power, SYNC and the rear seats</a>, driver climate profiles, dog mode, Driftwood's climate strip and automatic heated seats;</li>
       <li>most of <a href="#camping">camping mode</a>;</li>
-      <li>the <a href="#charging">charging card</a>, and the tire pressure reset in Settings;</li>
+      <li>the <a href="#charging">charging card</a>, <a href="#cheap-hours">charging in the cheap hours</a>, and the tire pressure reset in Settings;</li>
+      <li>Screen sleep time in Settings, and deep bass, high treble and surround in <a href="#sound">Sound</a>;</li>
       <li>the <a href="#steering-wheel">steering wheel position</a>;</li>
-      <li>the windows and doors, <a href="#open-parts">what is open</a>, the <a href="#cameras">cameras</a>, <a href="#car-health">Car health</a> and the car's live readings;</li>
+      <li>the windows and doors, <a href="#open-parts">what is open</a>, the <a href="#cameras">cameras</a>, also <a href="#turn-camera">with the turn signal</a>, <a href="#car-health">Car health</a> and the car's live readings;</li>
       <li>the volume slider in <a href="#quick-settings">quick settings</a>, and climate and volume by voice;</li>
       <li>trips and charges with their energy when no adapter is plugged in;</li>
       <li>the car's own volume, temperature, fan and Home buttons acting through Driftwood;</li>
@@ -617,6 +656,7 @@
           <tr><td>Driftwood while driving</td><td>Set climate to Auto at start</td><td>Off</td><td>Presses AUTO once per start. Teach it first.</td></tr>
           <tr><td>Driftwood while driving</td><td>Driftwood climate strip</td><td>On</td><td>Driftwood's own strip on the lower screen, with three pages. Swap it with the Climate bar button in quick settings. Fisker's strip stays while the vehicle-data bridge isn't there.</td></tr>
           <tr><td>Driftwood while driving</td><td>Open the vents again when the car starts</td><td>Off</td><td>For a vent that stays shut although it says it is open. See <a href="#vents">Vents</a>.</td></tr>
+          <tr><td>Side camera with the turn signal</td><td>Open that side when I signal</td><td>Off</td><td>At parking speed only. See <a href="#turn-camera">Side camera with the turn signal</a>. Needs the vehicle-data bridge.</td></tr>
           <tr><td>Start with the car</td><td>Your apps</td><td>None</td><td>Apps that start with the car, and which one shows first.</td></tr>
           <tr><td>Close apps in the background</td><td>Close apps left in the background</td><td>Off</td><td>Closes an app you've left after 10 seconds, 30 seconds or 2 minutes. Apps that are playing or navigating stay open.</td></tr>
           <tr><td>Automatic heated seats</td><td>Automatic heated seats</td><td>Off</td><td>See <a href="#seat-heat">Automatic heated seats</a>. Needs the vehicle-data bridge.</td></tr>
@@ -628,6 +668,7 @@
           <tr><td>Car buttons</td><td>Screen at start</td><td>Leave as is</td><td>Turns the centre screen the way you choose after every start, in Park. Needs the vehicle-data bridge.</td></tr>
           <tr><td>Fisker's launcher</td><td>Remove Fisker's launcher, Bring back Fisker's launcher</td><td>–</td><td>Hides Fisker's own home app. You lose what lives in it: TomTom navigation and maps, Alexa, and Fisker's phone, contacts and settings screens. Bring back returns them; a factory reset does too, and a Fisker system update may. Both need Park and the vehicle-data bridge, and Remove needs Driftwood as the home screen. Restart the screen afterwards.</td></tr>
           <tr><td>Charging</td><td>Charge limit, charge rate, stop and start</td><td>–</td><td>The same controls as the <a href="#charging">charging card</a>. Park only. Needs the vehicle-data bridge.</td></tr>
+          <tr><td>Charging</td><td>Charge in the cheap hours</td><td>Off</td><td>The car waits for your night rate. See <a href="#cheap-hours">Charge in the cheap hours</a>. Park only. Needs the vehicle-data bridge.</td></tr>
           <tr><td>Tires</td><td>Reset tire pressures</td><td>–</td><td>Use it after you've set the pressures. Park only, and not confirmed in a car yet. Needs the vehicle-data bridge.</td></tr>
           <tr><td>Profiles</td><td>Drivers</td><td>–</td><td>See <a href="#profiles">Drivers and profiles</a>.</td></tr>
           <tr><td>Profiles</td><td>Don't ask at start</td><td>Off</td><td>Skips Who's driving? and carries on with the last driver.</td></tr>
@@ -636,12 +677,14 @@
           <tr><td>Theme</td><td>Look</td><td>Driftwood</td><td>Driftwood (default; light by day, deep sea at night), then <a href="#ov-oops">OV Oops</a> (laid out like the screen you know from the car), Ocean, Midnight, Aurora, Ember, Forest, Graphite, Synthwave, Terminal, Arcade, Night Sky, Blossom, Carbon and Deep Sea (14 more). Applies at once.</td></tr>
           <tr><td>Theme</td><td>Galaxy theme</td><td>Only on May 4</td><td>A deep-space look for one day a year. Choose <strong>Off</strong>, <strong>On</strong> or <strong>Only on May 4</strong>.</td></tr>
           <tr><td>Motion effects</td><td>Moving background and animations</td><td>Off</td><td>Off keeps Driftwood fastest on this car.</td></tr>
+          <tr><td>Screen sleep time</td><td>Shorter or longer</td><td>As the car has it</td><td>How long the center screen stays ready after you leave the car, from 10 seconds to 24 hours. In Park only. Longer times use more of the 12 V battery. While Fisker's launcher is there, only the times it knows are offered. New, not tried in every car yet: Driftwood looks whether the car took the time, and says so if it didn't. Needs the vehicle-data bridge.</td></tr>
           <tr><td>Road view</td><td>Road view card on Home (Beta)</td><td>Off</td><td>A small version of <a href="#road">Road</a> on Home.</td></tr>
           <tr><td>Road view</td><td>Floating mini radar (Beta)</td><td>Off</td><td>A small Road view over your other apps.</td></tr>
           <tr><td>Road view</td><td>Left and right are swapped</td><td>Off</td><td>Only if the Road view draws a car on your right on the left. The lane lines stay as they are.</td></tr>
           <tr><td>Quick settings</td><td>Swipe down for quick settings, Over other apps, Show notifications</td><td>On</td><td>See <a href="#quick-settings">Quick settings</a>.</td></tr>
           <tr><td>Quick settings</td><td>Automatic brightness</td><td>On</td><td>Only where Fisker's launcher is hidden and the car tells its light sensor. See <a href="#quick-settings">Quick settings</a>.</td></tr>
           <tr><td>Media</td><td>Look up cover art online</td><td>On</td><td>For songs without a picture, sends the artist and title to Apple's public music search.</td></tr>
+          <tr><td>Sound</td><td>Equalizer, Where it plays, Surround</td><td>As the car has it</td><td>See <a href="#sound">Sound</a>. Only with Fisker's launcher hidden.</td></tr>
           <tr><td>Wi-Fi</td><td>Network</td><td>–</td><td>Join a phone hotspot or home Wi-Fi for video and downloads.</td></tr>
           <tr><td>Driving side</td><td>Left- or right-hand drive</td><td>–</td><td>Moves the floating buttons, the driver's climate controls and, with the screen upright, the dock's Home key. <strong>Reset floating buttons position</strong> puts the buttons back.</td></tr>
           <tr><td>Dock position</td><td>Slider</td><td>Near the bottom</td><td>With the screen upright, moves the dock up or down so it sits just above the climate buttons.</td></tr>
@@ -671,7 +714,7 @@
           <tr><td>Route planner</td><td>Plan for consumption</td><td>Careful</td><td>Average, Careful or Very careful.</td></tr>
           <tr><td>Route planner</td><td>Units</td><td>By country</td><td>Miles or Kilometres, for all of Driftwood and voice replies.</td></tr>
           <tr><td>Updates</td><td>Install updates by themselves, Beta updates, Check for updates now, What's new, Install CoastPlay, Install or Update CoastPlay now</td><td>–</td><td>See <a href="#updates">Updates</a> and <a href="#coastplay">CoastPlay</a>.</td></tr>
-          <tr><td>About</td><td>Show the tour again, Drive check</td><td>–</td><td>Replay the tour, or check that driving features are set up. The version is on the first line of About, for example "2.7.0 (build 60)".</td></tr>
+          <tr><td>About</td><td>Show the tour again, Drive check</td><td>–</td><td>Replay the tour, or check that driving features are set up. The version is on the first line of About, for example "2.8.0 (build 61)".</td></tr>
         </tbody>
       </table>
     </div>

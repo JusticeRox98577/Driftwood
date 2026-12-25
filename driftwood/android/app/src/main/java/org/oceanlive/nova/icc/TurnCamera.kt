@@ -3,7 +3,6 @@ package org.oceanlive.nova.icc
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.SideCamera.Side
 
 /**
@@ -16,10 +15,9 @@ import org.oceanlive.nova.icc.SideCamera.Side
 object TurnCamera {
     /**
      * Whether it was seen to work in a car, the reverse checks included, with Fisker's launcher as that car has it
-     * (docs/vhal-confirmed.md, "Side camera with the turn signal"). false: only in the owner's build.
+     * (docs/vhal-confirmed.md, "Side camera with the turn signal"); until then the setting says that it is new, and what to check.
      */
     const val CONFIRMED = false
-    val offeredHere: Boolean get() = CONFIRMED || OwnerPreview.untriedCommands
     const val TITLE = "Side camera with the turn signal"
 
     private const val PREFS = "nova"
@@ -32,7 +30,7 @@ object TurnCamera {
     private var again = false
 
     private fun saved(c: Context): MutableStateFlow<Boolean> = synchronized(lock) {
-        flow ?: MutableStateFlow(offeredHere && runCatching { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false) }.getOrDefault(false)).also { flow = it }
+        flow ?: MutableStateFlow(runCatching { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false) }.getOrDefault(false)).also { flow = it }
     }
     /** The switch. */
     fun on(c: Context): StateFlow<Boolean> = saved(c)
@@ -44,7 +42,7 @@ object TurnCamera {
     fun set(c: Context, on: Boolean) {
         val app = c.applicationContext ?: c
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()
-        saved(app).value = on && offeredHere
+        saved(app).value = on
         if (on) { synchronized(lock) { again = true }; start(app) }
         wake()
     }

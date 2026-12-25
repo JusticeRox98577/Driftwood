@@ -89,7 +89,7 @@ internal object StockHomeClimate {
 /**
  * Home's climate card of the Stock look, after the stock home page: the power key, both set temperatures over their glow
  * (one in the middle while SYNC is on), and AUTO, SYNC, recirculation and A/C at the foot. A tap beside the keys opens
- * the climate page ([onOpen]). Every state is the car's reading; a key this build doesn't offer leaves no gap.
+ * the climate page ([onOpen]). Every state is the car's reading; a key this car hasn't got leaves no gap.
  */
 @Composable
 fun StockHomeClimateCard(modifier: Modifier = Modifier, bridge: Boolean? = rememberClimateBridge(), onOpen: () -> Unit) {
@@ -104,7 +104,7 @@ fun StockHomeClimateCard(modifier: Modifier = Modifier, bridge: Boolean? = remem
 
     BoxWithConstraints(modifier.background(c.card, RoundedCornerShape(20.dp)).stockTap(label = "Open climate", onClick = onOpen)
         .semantics { contentDescription = "Climate" }) {
-        val offers = StockClimate.offers
+        val offers by StockClimate.offers.collectAsState()
         val power = offers.power
         val lay = StockHomeClimate.of(maxWidth.value, maxHeight.value, power)
         val scale = lay.scale
@@ -155,7 +155,7 @@ private fun HomeKey(key: Head, on: Boolean?, modifier: Modifier, note: (String) 
 @Composable
 private fun Temperatures(r: StockClimate.Readings, rhd: Boolean) {
     val f = cabinFahrenheit()
-    val lit = r.power != false && r.fan != 0
+    val lit = !StockClimate.off(r.power, r.fan, r.ac) && r.fan != 0
     val leftC = if (rhd) r.passengerC else r.driverC
     val rightC = if (rhd) r.driverC else r.passengerC
     // the glows reach over the numbers' line, but not over the card's sides

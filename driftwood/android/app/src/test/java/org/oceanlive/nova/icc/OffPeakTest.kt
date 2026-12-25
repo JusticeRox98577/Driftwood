@@ -8,7 +8,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.OffPeak.Settings
 import org.oceanlive.nova.icc.OffPeak.State
 import org.oceanlive.nova.icc.VhalBridge.WriteRules
@@ -23,11 +22,11 @@ class OffPeakTest {
     private val context = KeptSettings(android.content.ContextWrapper(null))
 
     @Before fun bridge() {
-        VhalBridge.resetForTest(); VhalBridge.ownerBuild = { true }; VhalBridge.gear = { Gear.P }
+        VhalBridge.resetForTest(); VhalBridge.gear = { Gear.P }
         VhalBridge.transport = VhalBridge.Transport { l -> sent += l; "OK" }
-        OffPeakRunner.forgetForTest(); OwnerPreview.setNewControlsForTest(true)
+        OffPeakRunner.forgetForTest()
     }
-    @After fun away() { VhalBridge.resetForTest(); OffPeakRunner.forgetForTest(); OwnerPreview.setNewControlsForTest(false) }
+    @After fun away() { VhalBridge.resetForTest(); OffPeakRunner.forgetForTest() }
 
     @Test fun theHoursFirstThenTheSwitch() {
         assertTrue(VhalBridge.writeOffPeak(OffPeak.commands(night)).isOk)
@@ -36,12 +35,11 @@ class OffPeakTest {
         assertEquals("off is always the 2, and nothing else", listOf("SETI 557844327 2"), sets)
     }
 
-    /** Park, the owner's car with its switch, never Demo; an hour that isn't one never goes out, on any way there is. */
+    /** Park, never Demo; an hour that isn't one never goes out, on any way there is. */
     @Test fun onlyWhereItMay() {
         val plan = OffPeak.commands(night)
         for (g in listOf(null, Gear.D, Gear.R, Gear.N)) { VhalBridge.gear = { g }; assertFalse("$g", VhalBridge.writeOffPeak(plan).isOk) }
         VhalBridge.gear = { Gear.P }
-        VhalBridge.ownerBuild = { false }; assertFalse(VhalBridge.writeOffPeak(plan).isOk); VhalBridge.ownerBuild = { true }
         VhalBridge.demo = { true }; assertFalse(VhalBridge.writeOffPeak(plan).isOk); VhalBridge.demo = { false }
         assertTrue(sets.isEmpty())
         fun p(n: String) = VhalProps.byName.getValue(n)
@@ -52,7 +50,7 @@ class OffPeakTest {
         }
         // nothing else gets in by this way, and "keep to them" never without all four numbers
         for (bad in listOf(emptyList(), plan.dropLast(1), plan.drop(1), listOf(plan.last()), plan.reversed(), plan + (WriteRules.CHARGE_LIMIT_SET to 80), listOf(WriteRules.CHARGE_START_BTN to 1)))
-            assertNotNull("$bad", WriteRules.checkOffPeak(bad, owner = true, gear = Gear.P))
+            assertNotNull("$bad", WriteRules.checkOffPeak(bad, gear = Gear.P))
     }
 
     @Test fun stepsAndMidnight() {
@@ -84,16 +82,9 @@ class OffPeakTest {
         assertEquals("23:15 to 06:00, sent to the car", OffPeak.line(s, null, true)); assertEquals("Lets the car wait for your night rate", OffPeak.line(State(), null, true)); assertTrue("Sending" in OffPeak.line(s.copy(busy = true, open = true), null, true))
     }
 
-    /** Everyone else's build, the testers' too: not there, and nothing goes out whatever is asked. */
-    @Test fun otherBuildsSendNothing() {
-        org.junit.Assume.assumeFalse(OwnerPreview.untriedCommands)
-        var why: String? = null
-        assertFalse(OffPeakRunner.here); OffPeakRunner.set(context, Settings(true, 60, 300)) { why = it }; OffPeakRunner.settleForTest()
-        assertNotNull(why); assertTrue(sets.isEmpty())
-    }
-
+    /** In every build. */
     @Test fun sentOncePerChange() {
-        org.junit.Assume.assumeTrue(OwnerPreview.untriedCommands)
+        VhalBridge.ownerBuild = { false }
         // the hours alone, while it is off, are nothing for the car
         OffPeakRunner.set(context, Settings(false, 60, 300)); OffPeakRunner.settleForTest(); assertTrue(sets.isEmpty()); assertFalse(OffPeakRunner.flow.value.open)
         OffPeakRunner.set(context, Settings(true, 60, 300)); OffPeakRunner.settleForTest()
@@ -109,9 +100,9 @@ class OffPeakTest {
         OffPeakRunner.forgetForTest(); OffPeakRunner.load(context); assertEquals(State(Settings(false, 105, 300), open = true), OffPeakRunner.flow.value)
         VhalBridge.transport = VhalBridge.Transport { l -> sent += l; "OK" }; sent.clear()
         OffPeakRunner.again(context); OffPeakRunner.settleForTest(); assertEquals(listOf("SETI 557844327 2"), sets); assertFalse(OffPeakRunner.flow.value.open)
-        // the switch for new controls off, or not in Park: nothing goes out
-        sent.clear(); OwnerPreview.setNewControlsForTest(false); OffPeakRunner.set(context, Settings(true, 105, 300)); OffPeakRunner.settleForTest(); assertTrue(sets.isEmpty() && OffPeakRunner.flow.value.open)
-        OwnerPreview.setNewControlsForTest(true); VhalBridge.gear = { Gear.D }; OffPeakRunner.again(context) { why = it }; OffPeakRunner.settleForTest(); assertTrue(sets.isEmpty()); assertEquals("In Park only", why)
+        // the demo car, or not in Park: nothing goes out
+        sent.clear(); VhalBridge.demo = { true }; OffPeakRunner.set(context, Settings(true, 105, 300)); OffPeakRunner.settleForTest(); assertTrue(sets.isEmpty() && OffPeakRunner.flow.value.open)
+        VhalBridge.demo = { false }; VhalBridge.gear = { Gear.D }; OffPeakRunner.again(context) { why = it }; OffPeakRunner.settleForTest(); assertTrue(sets.isEmpty()); assertEquals("In Park only", why)
         OffPeakRunner.started(); OffPeakRunner.observe(car(5.0)); assertTrue(OffPeakRunner.flow.value.byHand); OffPeakRunner.observe(car(0.0, cable = 1)); assertFalse(OffPeakRunner.flow.value.byHand)
     }
 }

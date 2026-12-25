@@ -40,10 +40,8 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
-import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.FiskerLauncher
 import org.oceanlive.nova.icc.VhalBridge
 import org.oceanlive.nova.media.CarSound
@@ -57,7 +55,7 @@ import kotlin.coroutines.ContinuationInterceptor
 class SoundTouchTest {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig(screenWidth = 800, screenHeight = 1000, xdpi = 160, ydpi = 160, orientation = ScreenOrientation.PORTRAIT, density = Density.create(160)),
         theme = "android:Theme.Material.NoActionBar", useDeviceResolution = true)
-    @After fun back() { Themes.setForPreview(NovaLooks.Ocean, night = false); CarSound.forgetForTest(); VhalBridge.resetForTest(); OwnerPreview.setNewControlsForTest(false) }
+    @After fun back() { Themes.setForPreview(NovaLooks.Ocean, night = false); CarSound.forgetForTest(); VhalBridge.resetForTest() }
 
     private val said = mutableListOf<String>()
     private val boxes = arrayOf(Rect.Zero, Rect.Zero, Rect.Zero)
@@ -166,15 +164,15 @@ class SoundTouchTest {
     private val kept by lazy { KeptSettings(paparazzi.context) }
     @Composable private fun Page() = CompositionLocalProvider(LocalContext provides kept) { Column { SoundSettings() } }
     private fun car(s: SoundRules.Settings) {
-        VhalBridge.resetForTest(); CarSound.forgetForTest(); VhalBridge.ownerBuild = { true }; VhalBridge.transport = VhalBridge.Transport { "OK 0" }
-        CarSound.launcher = { FiskerLauncher.State.REMOVED }; OwnerPreview.setNewControlsForTest(true)
+        VhalBridge.resetForTest(); CarSound.forgetForTest(); VhalBridge.transport = VhalBridge.Transport { "OK 0" }
+        CarSound.launcher = { FiskerLauncher.State.REMOVED }
         CarSound.make = { object : CarSound.Effects { override fun level(band: Int, level: Int) {}; override fun balance(value: Int) {}; override fun fade(value: Int) {} } }
         CarSound.setForPreview(CarSound.State(s, here = true, five = true))
     }
 
     /** Both hands: two sliders in the same touch, lifted one right after the other, before the page is drawn again. */
     @Test fun twoFingers() {
-        assumeTrue(OwnerPreview.untriedCommands); car(SoundRules.Settings(Tones(0, 0, 0, 0, 0)))
+        car(SoundRules.Settings(Tones(0, 0, 0, 0, 0)))
         frames("sound-two-fingers", { }, {
             fun knob(name: String, up: Float) = part(name).let { Offset(it.center.x, it.top + 50 + 150 - up) }
             touch(MotionEvent.ACTION_DOWN, knob("Bass", 0f)); touch(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), knob("Bass", 0f), knob("Treble", 0f))

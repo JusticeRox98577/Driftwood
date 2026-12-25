@@ -6,7 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.ClimateControl.StockControl
 import org.oceanlive.nova.icc.ClimateControl.VentControl
 import org.oceanlive.nova.link.Gear
@@ -18,15 +17,26 @@ class StockControlTest {
     private val sent = java.util.Collections.synchronizedList(mutableListOf<String>())
     private val sets get() = synchronized(sent) { sent.filter { it.startsWith("SET") } }
 
-    private fun bridge(owner: Boolean = true, reply: (String) -> String? = { "OK" }) {
+    /**
+     * [reply]: what the car answers. It follows each of these controls at once ([follows]), as its reading shows, unless [reply]
+     * has its own word on that reading.
+     */
+    private fun bridge(follows: Boolean = true, reply: (String) -> String? = { "OK" }) {
         VhalBridge.resetForTest()
-        VhalBridge.ownerBuild = { owner }
-        VhalBridge.transport = VhalBridge.Transport { l -> sent += l; reply(l) }
+        StockClimate.followMs = 2
+        val reads = java.util.concurrent.ConcurrentHashMap<Int, String>()
+        VhalBridge.transport = VhalBridge.Transport { l ->
+            sent += l
+            val p = l.split(' '); val said = reply(l)
+            for (c in StockControl.entries) if (follows && p[0] == "SETI" && p[1].toInt() == VhalProps.byName.getValue(c.prop).id && said?.startsWith("OK") == true) VhalProps.byName.getValue(c.status).id.let { s ->
+                reads[s] = if (c == StockControl.SYNC && reads[s] == "1") "0" else if (c == StockControl.SYNC) "1" else p[2]
+            }
+            if (p[0] == "GETI" && said == "OK") reads[p[1].toInt()]?.let { "OK $it" } ?: said else said
+        }
         StockClimate.clock = { System.nanoTime() / 1_000_000 }
     }
 
-    @After fun tearDown() { VhalBridge.resetForTest(); VhalBridge.climateSent = null; StockClimate.setForPreview(null); ClimateActions.resetSeatsForTest()
-        OwnerPreview.setNewControlsForTest(false) }
+    @After fun tearDown() { VhalBridge.resetForTest(); VhalBridge.climateSent = null; StockClimate.followMs = 500; StockClimate.setForPreview(null); ClimateActions.resetSeatsForTest() }
 
     private fun id(name: String) = VhalProps.byName.getValue("FISKER_BUS1_$name").id
 
@@ -69,24 +79,42 @@ class StockControlTest {
     }
 
     @Test fun nothingIsConfirmedBeforeItsTestInTheCar() {
-        assertTrue(StockControl.entries.none { it.confirmed })
-        assertTrue("pointed, closed and opened in a car", ClimateControl.VENTS_CONFIRMED)
-        val none = StockClimate.offers(owner = false)
-        assertEquals(StockClimate.Offers(power = false, sync = false, vents = true, rearSeats = false, rearLock = false, airbag = false), none)
-        assertEquals(StockClimate.Offers(power = true, sync = true, vents = true, rearSeats = true, rearLock = true, airbag = true), StockClimate.offers(owner = true))
+        assertTrue(StockControl.entries.none { it.confirmed }); assertFalse(ClimateControl.AIRBAG_CONFIRMED)
+        // so the page says it, once, by the names on it; and nothing any more of one that is confirmed, or that the car hasn't got
+        val all = StockClimate.Offers.ALL; val logic = org.oceanlive.nova.ui.StockClimateLogic
+        assertEquals("New, not tried in every car yet: Power, SYNC, Rear and the rear seats", logic.news(all))
+        assertEquals("New, not tried in every car yet: Power and SYNC", logic.news(StockClimate.Offers.FIRST))
+        assertEquals("New, not tried in every car yet: Rear", logic.news(all.copy(power = false, sync = false, rearLeft = false, rearRight = false)))
+        assertEquals("New, not tried in every car yet: SYNC", logic.news(all) { it != StockControl.SYNC }); assertNull(logic.news(all) { true })
     }
 
-    /** The public build, the testers' one, and the owner's with its switch off. */
-    @Test fun withoutTheOwnersSwitchNoneOfThemGoesOut() {
-        bridge(owner = false)
-        for (c in StockControl.entries) for (v in c.values) assertTrue("$c $v", VhalBridge.writeStock(c, v) is VhalBridge.Result.Err)
-        assertEquals(emptyList<String>(), sent.toList())                       // not even the bridge was asked
-        // the vents are confirmed: they don't ask for the switch
-        for (v in VentControl.entries) {
-            assertTrue(VhalBridge.writeVent(v, 6, 6).isOk)
-            assertTrue(VhalBridge.writeVent(v, null, 12).isOk)
+    // ---- which of them this car has ----
+
+    private fun reads(vararg r: Pair<StockControl, String?>, other: String? = "1") = r.associate { (c, v) -> c.status to v } + (LiveCatalog.FAN to other)
+
+    /** Climate power and SYNC are there until the car has answered three times without them; the rear seats and the rear panel come with their first reading, and one that came stays. */
+    @Test fun whatTheCarDoesntReportIsntThere() {
+        val none = arrayOf<Pair<StockControl, String?>>(StockControl.POWER to null, StockControl.SYNC to null, StockControl.REAR_LEFT_SEAT to null, StockControl.REAR_RIGHT_SEAT to null, StockControl.REAR_LOCK to null)
+        val car = StockClimate.CarHas()
+        repeat(9) { assertEquals("the bridge is down: that says nothing about the car", StockClimate.Offers.FIRST, car.heard(reads(*none, other = null))) }
+        repeat(2) { assertEquals(StockClimate.Offers.FIRST, car.heard(reads(*none))) }
+        assertEquals("three answers without them", StockClimate.Offers(power = false, sync = false, rearLeft = false, rearRight = false, rearLock = false), car.heard(reads(*none)))
+        // late is better than never, and one look that misses it takes nothing away
+        assertTrue(car.heard(reads(StockControl.POWER to "2")).power); repeat(5) { assertTrue(car.heard(reads(*none)).power) }
+        // a car without the hardware says 0 for a seat, which is none of its levels; the rear panel's 0 is "locked"
+        val sport = StockClimate.CarHas(); val r = reads(StockControl.POWER to "1", StockControl.SYNC to "0", StockControl.REAR_LEFT_SEAT to "0", StockControl.REAR_RIGHT_SEAT to "7", StockControl.REAR_LOCK to "3")
+        assertEquals(StockClimate.Offers.FIRST, sport.heard(r)); assertEquals(StockClimate.Offers.ALL, sport.heard(reads(StockControl.REAR_LEFT_SEAT to "4", StockControl.REAR_RIGHT_SEAT to "1", StockControl.REAR_LOCK to "0")))
+        // asked for something else: nothing is learned
+        val other = StockClimate.CarHas(); repeat(9) { assertEquals(StockClimate.Offers.FIRST, other.heard(mapOf(LiveCatalog.FAN to "3"))) }
+    }
+
+    /** They go out in every build, and the bridge asks for no switch; the vents as well. */
+    @Test fun everyBuildHasThem() {
+        bridge()
+        for (build in listOf(true, false)) { VhalBridge.ownerBuild = { build }
+            for (c in StockControl.entries) for (v in c.values) assertTrue("$c $v", VhalBridge.writeStock(c, v).isOk)
+            for (v in VentControl.entries) { assertTrue(VhalBridge.writeVent(v, 6, 6).isOk); assertTrue(VhalBridge.writeVent(v, null, 12).isOk) }
         }
-        assertEquals(12, sets.size)
     }
 
     @Test fun onlyTheseValues() {
@@ -195,15 +223,16 @@ class StockControlTest {
     @Test fun syncOnSwitchesTheClimateOnFirstAndNeverTogglesTheWrongWay() {
         var reads = "OK 0"; var now = 1_000_000L
         StockClimate.setForPreview(null)
-        bridge { l -> if (l == "GETI ${id("ECC_SYNCSTS")}") reads else "OK" }
+        var slow = true
+        bridge { l -> if (l == "SETI 557843867 1" && !slow) reads = "OK 0"; if (l == "GETI ${id("ECC_SYNCSTS")}") reads else "OK" }
         StockClimate.clock = { now }
-        assertTrue(press { StockClimate.sync(true, it) }.isOk)
+        assertEquals(StockClimate.NOT_FOLLOWED, (press { StockClimate.sync(true, it) } as VhalBridge.Result.Err).message)
         assertEquals(listOf("SETI 557843898 1", "SETI 557843867 1"), sets)
         // a second quick tap, the car still reading as before: another toggle would switch it off again
         sent.clear(); now += 1_100
         assertEquals(StockClimate.STILL_FOLLOWING, (press { StockClimate.sync(true, it) } as VhalBridge.Result.Err).message)
         assertEquals(emptyList<String>(), sets)
-        now += 3_000; reads = "OK 1"
+        now += 3_000; reads = "OK 1"; slow = false
         assertTrue(press { StockClimate.sync(true, it) }.isOk)                  // on already (pressed on the car): nothing
         assertEquals(emptyList<String>(), sets)
         assertTrue(press { StockClimate.sync(false, it) }.isOk)
@@ -222,19 +251,12 @@ class StockControlTest {
         assertEquals(emptyList<String>(), sets)
         // the page hands on what it reads: the other way from there, or that it doesn't know
         assertTrue("StockClimate.rearLock(r.rearLocked?.not()," in java.io.File("src/main/java/org/oceanlive/nova/ui/StockClimateScreen.kt").readText())
-        // with the owner's switch off the tap still says where that is
-        bridge(owner = false)
-        assertEquals(OwnerPreview.newControlsOff, (press { StockClimate.rearLock(null, it) } as VhalBridge.Result.Err).message)
     }
 
-    /** A wrong airbag mark is worse than none: until it was compared with the car's own, the owner's switch decides. */
-    @Test fun theAirbagMarkOnlyWithTheOwnersSwitch() {
-        assertFalse(ClimateControl.AIRBAG_CONFIRMED)
-        assertFalse(StockClimate.showsAirbag(offered = true, switchOn = false)); assertTrue(StockClimate.showsAirbag(offered = true, switchOn = true))
-        for (on in listOf(true, false)) assertFalse("not offered in this build", StockClimate.showsAirbag(offered = false, switchOn = on))
-        assertTrue(StockClimate.showsAirbag(offered = true, switchOn = false, confirmed = true))
-        val code = java.io.File("src/main/java/org/oceanlive/nova/ui/StockReadings.kt").readText()
-        assertTrue("it follows the switch while the page is open", "OwnerPreview.newControlsSwitch.collectAsState()" in code.substringAfter("fun rememberAirbag()").substringBefore("\n}"))
+    /** Only what the car's own two lamps say, and that nobody has compared it yet. */
+    @Test fun theAirbagMarkSaysThatItIsUnconfirmed() {
+        val bar = java.io.File("src/main/java/org/oceanlive/nova/ui/StockStatusBar.kt").readText()
+        assertTrue("if (org.oceanlive.nova.OwnerPreview.tellsGuess(org.oceanlive.nova.icc.ClimateControl.AIRBAG_CONFIRMED)) StockWord(\"unconfirmed\"" in bar)
     }
 
     /** The defrost's press is a toggle and its reading lags: two quick taps on the air pill end it once, never on again. */
@@ -279,7 +301,6 @@ class StockControlTest {
 
     /** Nothing goes out for a seat while the car saves its battery. */
     @Test fun noSeatHeatWhileTheBatteryIsLow() {
-        StockClimate.setForPreview(null, offers = StockClimate.offers(owner = true))
         bridge { l -> if (l == "GETI ${id("BCM_APPLIANCECLSLVL")}") "OK 3" else "OK" }
         for (r in listOf(press { StockClimate.frontSeat(true, 3, it) }, press { StockClimate.rearSeat(true, 0, it) }))
             assertTrue((r as VhalBridge.Result.Err).message.contains("battery"))
@@ -294,7 +315,6 @@ class StockControlTest {
 
     @Test fun seatsAndLock() {
         bridge()
-        StockClimate.setForPreview(null, offers = StockClimate.offers(owner = true))
         assertTrue(press { StockClimate.frontSeat(true, 3, it) }.isOk)
         assertTrue(press { StockClimate.rearSeat(false, 0, it) }.isOk)
         assertTrue(press { StockClimate.rearLock(true, it) }.isOk)
@@ -303,10 +323,10 @@ class StockControlTest {
         assertEquals(3, ClimateActions.seats.value[true])
     }
 
-    /** The front seats were tried in the car: in every build, with the switch or without, the press of the other climate screens. */
-    @Test fun theFrontSeatsGoOutInEveryBuild() {
-        for (owner in listOf(false, true)) for (level in 0..3) {
-            sent.clear(); bridge(owner); StockClimate.setForPreview(null)
+    /** The press of the other climate screens. */
+    @Test fun theFrontSeats() {
+        for (level in 0..3) {
+            sent.clear(); bridge(); StockClimate.setForPreview(null)
             assertTrue(press { StockClimate.frontSeat(false, level, it) }.isOk)
             assertEquals(ClimateControl.commands(ClimateControl.Control.PASSENGER_SEAT_HEAT, level), sets)
             assertEquals("SETI 557843843 ${4 - level}", sets.last())
@@ -314,43 +334,48 @@ class StockControlTest {
         }
     }
 
-    // ---- the owner's switch ----
+    // ---- whether the car followed ----
 
-    /** Every press of a control nobody has tried. */
-    private val new: List<Pair<String, ((VhalBridge.Result) -> Unit) -> Unit>> = listOf(
-        "power on" to { d -> StockClimate.power(true, d) }, "power off" to { d -> StockClimate.power(false, d) },
-        "sync on" to { d -> StockClimate.sync(true, d) }, "sync off" to { d -> StockClimate.sync(false, d) },
-        "rear left" to { d -> StockClimate.rearSeat(true, 3, d) }, "rear right" to { d -> StockClimate.rearSeat(false, 0, d) },
-        "lock" to { d -> StockClimate.rearLock(true, d) }, "unlock" to { d -> StockClimate.rearLock(false, d) },
-    )
+    /** Every press of a control nobody has seen in a car, and what its reading says once it is done. */
+    private val new: List<Triple<String, Pair<StockControl, String>, ((VhalBridge.Result) -> Unit) -> Unit>> = listOf(
+        Triple("power on", StockControl.POWER to "1") { d -> StockClimate.power(true, d) }, Triple("power off", StockControl.POWER to "2") { d -> StockClimate.power(false, d) },
+        Triple("sync on", StockControl.SYNC to "1") { d -> StockClimate.sync(true, d) }, Triple("sync off", StockControl.SYNC to "0") { d -> StockClimate.sync(false, d) },
+        Triple("rear left", StockControl.REAR_LEFT_SEAT to "1") { d -> StockClimate.rearSeat(true, 3, d) }, Triple("rear right", StockControl.REAR_RIGHT_SEAT to "4") { d -> StockClimate.rearSeat(false, 0, d) },
+        Triple("lock", StockControl.REAR_LOCK to "0") { d -> StockClimate.rearLock(true, d) }, Triple("unlock", StockControl.REAR_LOCK to "1") { d -> StockClimate.rearLock(false, d) })
 
-    /** The owner's car with its switch off: nothing is read or sent (not even the front defrost's toggle), and the tap says where the switch is. */
-    @Test fun switchedOffATapSaysWhereTheSwitchIs() {
-        bridge { "OK 1" }                                                       // the front defrost reads on
-        VhalBridge.ownerBuild = { OwnerPreview.newControls }                    // the real question, not a test's answer
-        assertFalse(OwnerPreview.newControls)
-        for ((name, tap) in new) assertEquals(name, OwnerPreview.newControlsOff, (press(tap) as VhalBridge.Result.Err).message)
-        assertEquals(emptyList<String>(), sent.toList())
-        // the vents are no longer new
-        assertTrue(press { StockClimate.vent(StockClimate.Vent.LEFT, 0, 0, it) }.isOk); assertTrue(press { StockClimate.closeVent(StockClimate.Vent.RIGHT, it) }.isOk)
-        sent.clear()
-        assertTrue("New car controls" in OwnerPreview.NEW_CONTROLS_OFF && "Developer tools" in OwnerPreview.NEW_CONTROLS_OFF && "\n" !in OwnerPreview.NEW_CONTROLS_OFF)
-        // by the names Settings has on OV Oops' pages
-        val tools = org.oceanlive.nova.ui.StockName.of("Developer tools")
-        assertTrue("Settings, ${tools.label}, More, Developer tools" in OwnerPreview.NEW_CONTROLS_OFF)
-        // there are no Developer tools without Developer options: then that comes first
-        assertEquals(OwnerPreview.NEW_CONTROLS_NO_TOOLS, OwnerPreview.newControlsOff(dev = false, oops = true, list = false)); assertEquals(OwnerPreview.NEW_CONTROLS_OFF, OwnerPreview.newControlsOff(dev = true, oops = true, list = false))
-        assertEquals("Settings, ${org.oceanlive.nova.ui.StockFirst.DEVELOPER.under.label}", OwnerPreview.NEW_CONTROLS_NO_TOOLS.substringAfter(": "))
-        try { OwnerPreview.devOptions = { false }; OwnerPreview.oops = { true }
-            assertEquals(OwnerPreview.NEW_CONTROLS_NO_TOOLS, (press { StockClimate.power(true, it) } as VhalBridge.Result.Err).message)
-        } finally { OwnerPreview.devOptions = { true }; OwnerPreview.oops = { org.oceanlive.nova.ui.Stock.on } }
-        // the switch on, and at once each of them goes out
-        org.junit.Assume.assumeTrue(OwnerPreview.untriedCommands)
-        OwnerPreview.setNewControlsForTest(true)
-        for ((name, tap) in new) { sent.clear(); StockClimate.setForPreview(null); press(tap).let { r -> assertTrue("$name $r", r.isOk) } }
-        assertTrue(sets.isNotEmpty())
-        OwnerPreview.setNewControlsForTest(false)
-        sent.clear()
-        assertTrue(press { StockClimate.power(true, it) } is VhalBridge.Result.Err); assertEquals(emptyList<String>(), sent.toList())
+    /** The command alone is no proof: "done" is what the car's own reading shows, and one that shows nothing new says so. */
+    @Test fun aPressThatChangedNothingSaysSo() {
+        for ((name, wants, tap) in new) {
+            val (c, done) = wants; val get = "GETI ${VhalProps.byName.getValue(c.status).id}"
+            // what it read before, the other way round
+            val before = when (done) { "1" -> if (c == StockControl.REAR_LOCK || c == StockControl.POWER || c == StockControl.SYNC) "0" else "4"; "0", "2" -> "1"; else -> "2" }
+            var reads = before; var looks = 0; var after = done
+            fun car() { sent.clear(); StockClimate.setForPreview(null); looks = 0; reads = before
+                bridge(follows = false) { l -> if (l == get) "OK $reads".also { if (++looks == 4) reads = after } else "OK" } }
+            car(); assertTrue("$name: the car takes a moment", press(tap).isOk); assertTrue(sets.isNotEmpty())
+            after = before; car(); assertEquals("$name: it reads as before", StockClimate.NOT_FOLLOWED, (press(tap) as VhalBridge.Result.Err).message); assertTrue(sets.isNotEmpty())
+            // it said how it was, and nothing any more
+            after = ""; car(); val r = press(tap); assertEquals("$name: it says nothing", StockClimate.NOT_SAID, (r as VhalBridge.Result.Err).message)
+            // the car didn't take the command: its own answer, at once
+            sent.clear(); StockClimate.setForPreview(null); bridge(follows = false) { l -> if (l == get) "OK $before" else if (l.startsWith("SETI")) "ERR busy" else "OK" }
+            assertEquals(name, "busy", (press(tap) as VhalBridge.Result.Err).message)
+        }
+        val page = java.io.File("src/main/java/org/oceanlive/nova/ui/StockClimateScreen.kt").readText()
+        for (n in listOf("key.label", "\"Rear panel lock\"", "\"\$who seat heat\"")) assertTrue("the page says it by the control's own name: $n", "stockFailed($n, note)" in page)
+    }
+
+    /** Pressed again before the car followed the first: only the second one is looked at, and the first says nothing. */
+    @Test fun aSecondPressTakesTheFirstOnesPlace() {
+        bridge(follows = false) { l -> if (l == "GETI ${id("DSMC_REARLESEATHEATGSTS")}") "OK 1" else "OK" }; StockClimate.followMs = 60
+        val first = java.util.Collections.synchronizedList(mutableListOf<VhalBridge.Result>())
+        StockClimate.rearSeat(true, 1) { first += it }
+        assertTrue(press { StockClimate.rearSeat(true, 3, it) }.isOk); Thread.sleep(700)
+        assertEquals(emptyList<VhalBridge.Result>(), first.toList())
+    }
+
+    /** A fan that runs, or an A/C that is on, says more than a switch nobody has compared: the vents of a climate that is on are never hidden. */
+    @Test fun offIsOnlyOffWhenNothingRuns() {
+        assertTrue(StockClimate.off(false, 0, false)); assertTrue(StockClimate.off(false, null, null))
+        for ((p, f, ac) in listOf(Triple(false, 3, false), Triple(false, 0, true), Triple(true, 0, false), Triple(null, 0, null))) assertFalse("$p $f $ac", StockClimate.off(p, f, ac))
     }
 }

@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
-import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.DriveLog
 import org.oceanlive.nova.icc.DriveSide
 import org.oceanlive.nova.icc.FiskerLauncher
@@ -22,9 +21,9 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The car's sound on the car: Android's equalizer and the car's own sound library, and where the amplifier has them two car
- * signals for the outer tones ([SoundRules]). Not tried in a car yet, so only the owner's car with its switch "New car
- * controls" on sends anything: while a finger drags at most four times a second, once at its end, and once after the start. Each
- * driver keeps their own (profile/Profiles.kt). Its own thread.
+ * signals for the outer tones ([SoundRules]). It sends while a finger drags at most four times a second, once at its end, and once
+ * after the start; after each change it looks what the amplifier says to it. Each driver keeps their own (profile/Profiles.kt). Its
+ * own thread.
  */
 object CarSound {
     private const val TAG = "CarSound"
@@ -35,6 +34,8 @@ object CarSound {
     /** How big the car's sound system is, as the car says it ([SoundRules.biggest]), and whether its amplifier was seen with the outer tones. */
     private const val KEY_SIZE = "soundSystemSize"
     private const val KEY_OUTER = "soundOuterTones"
+    /** Whether its amplifier has ever said how surround is. */
+    private const val KEY_SURROUND = "soundSurround"
     /** The outer tones that went out from here ever. */
     private const val KEY_TOUCHED = "soundOuterTouched"
     /** The car's sound library (its permission file names it; the manifest asks for it, not required). */
@@ -49,9 +50,11 @@ object CarSound {
 
     /**
      * [here]: the car has the library (null: not looked yet); [five]: its amplifier has the outer tones too; [failed]: it didn't take the last
-     * change; [surround]: as the amplifier reads (null: not read); [flat]: heard flat for a moment, to compare.
+     * change; [surround]: as the amplifier reads (null: not read); [flat]: heard flat for a moment, to compare; [around]: false, once
+     * the amplifier answered and said nothing about surround: this car hasn't got it; [kept]: what the car didn't do of the last change.
      */
-    data class State(val settings: SoundRules.Settings = SoundRules.Settings(), val here: Boolean? = null, val failed: Boolean = false, val surround: Boolean? = null, val five: Boolean = false, val flat: Boolean = false)
+    data class State(val settings: SoundRules.Settings = SoundRules.Settings(), val here: Boolean? = null, val failed: Boolean = false, val surround: Boolean? = null, val five: Boolean = false, val flat: Boolean = false,
+        val around: Boolean = true, val kept: String? = null)
 
     private val state = MutableStateFlow(State())
     val flow: StateFlow<State> get() = state
@@ -83,9 +86,9 @@ object CarSound {
     private fun touched(c: Context): List<SoundRules.Tone> = runCatching { prefs(c).getStringSet(KEY_TOUCHED, null) }.getOrNull().orEmpty().let { names -> SoundRules.OUTER.filter { it.name in names } }
     private fun note(m: String) { runCatching { Log.i(TAG, m) }; runCatching { DriveLog.add("Sound: $m") } }
 
-    /** Whether the page is offered: the owner's own car, whose Android has the library. Looked up once, off the main thread. */
+    /** Whether the page is offered: a car whose Android has the library. Looked up once, off the main thread. */
     fun look(c: Context) {
-        if (!OwnerPreview.untriedCommands || loaded) return
+        if (loaded) return
         loaded = true
         val run = runs.get()
         worker.execute {
@@ -151,8 +154,7 @@ object CarSound {
         outerLater(c, START_LOOKS)
     }
 
-    private fun why(launcher: FiskerLauncher.State?): String? =
-        SoundRules.why(OwnerPreview.newControl(OwnerPreview.enabled, OwnerPreview.untriedCommands, OwnerPreview.newControls), launcher, VhalBridge.demo())
+    private fun why(launcher: FiskerLauncher.State?): String? = SoundRules.why(launcher, VhalBridge.demo())
     private fun whyNot(c: Context): String? = why(runCatching { launcher(c) }.getOrNull())
 
     // ---- while a finger drags ----
@@ -172,7 +174,7 @@ object CarSound {
     fun move(context: Context, change: (SoundRules.Settings) -> SoundRules.Settings) {
         val c = context.applicationContext
         token.incrementAndGet(); held.incrementAndGet()
-        val now = state.updateAndGet { it.copy(settings = change(it.settings), flat = false) }.settings
+        val now = state.updateAndGet { it.copy(settings = change(it.settings), flat = false, kept = null) }.settings
         if (waiting.getAndSet(now) != null) return
         worker.schedule({
             val s = waiting.getAndSet(null)
@@ -192,7 +194,7 @@ object CarSound {
         held.incrementAndGet()
         waiting.set(null)
         val (who, now) = synchronized(keeping) {
-            drivers to state.updateAndGet { s -> change(s.settings).let { n -> s.copy(settings = n, flat = false, surround = if (n.surround != s.settings.surround) n.surround else s.surround) } }.settings
+            drivers to state.updateAndGet { s -> change(s.settings).let { n -> s.copy(settings = n, flat = false, kept = null, surround = if (n.surround != s.settings.surround) n.surround else s.surround) } }.settings
         }
         worker.execute {
             goes = null
@@ -203,7 +205,8 @@ object CarSound {
             fun kept() = saved(c) ?: SoundRules.Settings(before.tones.filled(touched(c)))
             fun no(why: String, failed: Boolean = false) { kept().let { b -> state.update { it.copy(settings = if (mine == token.get()) b else it.settings, surround = null, failed = failed) } }; refresh(c); done(why) }
             whyNot(c)?.let { no(it); return@execute }
-            if (now.surround != before.surround) now.surround?.let { on ->
+            val around = now.surround.takeIf { it != before.surround }
+            around?.let { on ->
                 val r = VhalBridge.writeSurround(on)
                 note("surround ${if (on) "on" else "off"} -> ${r.text()}")
                 if (r is VhalBridge.Result.Err) { no(if ("Park" in r.message) "Surround changes in Park only" else NOT_TAKEN); return@execute }
@@ -218,7 +221,7 @@ object CarSound {
             // another driver sits there by now, whose sound is kept already and goes out next: this one was the last one's
             if (!synchronized(keeping) { (who == drivers).also { if (it) runCatching { prefs(c).edit().putString(KEY, SoundRules.encode(next)).remove(KEY_BEFORE).apply() } } }) { done(null); return@execute }
             state.update { it.copy(failed = false, settings = if (mine == token.get()) next else it.settings) }
-            readBack(c, mine, "sent ${SoundRules.encode(next)}")
+            readBack(c, mine, "sent ${SoundRules.encode(next)}", next, around)
             if (SoundRules.outer(outer, next.tones).isNotEmpty()) outerLater(c, START_LOOKS)
             done(null)
         }
@@ -317,21 +320,57 @@ object CarSound {
 
     // ---- what the amplifier says ----
 
-    /** The amplifier's own words a moment later, for the Drive log, and surround for the page. */
-    private fun readBack(c: Context, mine: Int, what: String) {
+    /** What was kept when the amplifier was last looked at with nothing on its way, and what it read then. */
+    @Volatile private var stood: Pair<SoundRules.Settings, SoundRules.Heard>? = null
+    @Volatile internal var lookBackMs = 1_000L
+    /** Surround and the outer tones may take a moment longer: so many looks before the page says that nothing changed. */
+    private const val BACK_LOOKS = 3
+
+    /**
+     * The amplifier's own words a moment later, for the Drive log, and surround for the page. [now]: the change that went out, and
+     * [around]: surround, if that was set; when the amplifier shows nothing of it, the page says so ([State.kept]).
+     */
+    private fun readBack(c: Context, mine: Int, what: String, now: SoundRules.Settings? = null, around: Boolean? = null, looks: Int = BACK_LOOKS) {
         val own = held.get()
-        worker.schedule({ if (mine == token.get() && own == held.get()) note("$what; the amplifier reads ${words(read(c))}") }, 1_000, TimeUnit.MILLISECONDS)
+        worker.schedule({
+            if (mine != token.get() || own != held.get()) return@schedule
+            val raw = read(c); val reads = heard(raw)
+            if (looks == BACK_LOOKS) note("$what; the amplifier reads ${words(raw)}")
+            if (now == null || !VhalBridge.available()) return@schedule
+            val kept = around?.let { SoundRules.surroundKept(it, state.value.surround) } ?: SoundRules.UNMOVED.takeIf { stood.let { s -> s != null && SoundRules.unmoved(s.first, now, s.second, reads) } }
+            if (kept != null && looks > 1) { readBack(c, mine, what, now, around, looks - 1); return@schedule }
+            if (kept != null) note("$kept; the amplifier reads ${words(raw)}")
+            state.update { it.copy(kept = kept) }
+            stood = now to reads
+        }, lookBackMs, TimeUnit.MILLISECONDS)
+    }
+    /** [STATUS] by what each of them is. */
+    private fun heard(raw: List<Int?>): SoundRules.Heard {
+        fun at(i: Int) = raw.getOrNull(i)
+        return SoundRules.Heard(listOf(SoundRules.Tone.BASS to at(0), SoundRules.Tone.MID to at(1), SoundRules.Tone.TREBLE to at(2), SoundRules.Tone.SUB to at(6), SoundRules.Tone.HIGH to at(7))
+            .mapNotNull { (t, v) -> v?.let { t to it } }.toMap(), at(3), at(4))
     }
 
     private fun read(c: Context): List<Int?> {
         val raw = runCatching { VhalBridge.readBatch(STATUS.map { VhalProps.byName.getValue(it) }) }.getOrDefault(emptyList()).map { (it as? VhalBridge.Result.Ok)?.value?.trim()?.toDoubleOrNull()?.toInt() }
-        state.update { it.copy(surround = raw.getOrNull(STATUS.indexOf(SURROUND_STATUS))?.takeIf { on -> raw.size == STATUS.size && on in 0..1 }?.let { on -> on == 1 }) }
+        val around = raw.getOrNull(STATUS.indexOf(SURROUND_STATUS))?.takeIf { on -> raw.size == STATUS.size && on in 0..1 }?.let { on -> on == 1 }
+        // a car that said it once has it, also when one look misses it
+        val had = runCatching { prefs(c).getBoolean(KEY_SURROUND, false) }.getOrDefault(false)
+        if (around != null && !had) runCatching { prefs(c).edit().putBoolean(KEY_SURROUND, true).apply() }
+        state.update { it.copy(surround = around, around = around != null || had || (it.around && raw.all { v -> v == null })) }
         if (raw.size == STATUS.size) outerSeen(c, raw[STATUS.size - 2], raw[STATUS.size - 1])
         return raw
     }
 
     /** The page is open: what the amplifier reads now. */
-    fun refresh(context: Context) { if (OwnerPreview.untriedCommands) worker.execute { runCatching { if (!VhalBridge.demo() && VhalBridge.available()) read(context.applicationContext) } } }
+    fun refresh(context: Context) {
+        val c = context.applicationContext; val mine = token.get()
+        worker.execute { runCatching {
+            if (VhalBridge.demo() || !VhalBridge.available()) return@runCatching
+            val reads = heard(read(c))
+            if (mine == token.get() && !state.value.flat) stood = (saved(c) ?: SoundRules.Settings()) to reads
+        } }
+    }
 
     // ---- the start, and another driver ----
 
@@ -348,7 +387,6 @@ object CarSound {
      * setting: only at a car start (icc/CarStart.kt), and only when the amplifier reads something else ([surroundLater]).
      */
     fun atServiceStart(context: Context) {
-        if (!OwnerPreview.untriedCommands) return
         val c = context.applicationContext
         look(c)
         worker.execute { saved(c)?.let { again(c, it, token.get(), "at the start", surround = carStarted(c)) } }
@@ -360,12 +398,11 @@ object CarSound {
      * goes on hearing what plays there. Any thread; [put] runs in it, before this returns.
      */
     fun driver(context: Context, put: () -> Unit) {
-        if (!OwnerPreview.untriedCommands) { put(); return }
         val c = context.applicationContext
         val mine = token.incrementAndGet()
         held.incrementAndGet()
         waiting.set(null)
-        synchronized(keeping) { drivers++; put(); state.update { it.copy(settings = saved(c) ?: it.settings, flat = false) } }
+        synchronized(keeping) { drivers++; put(); state.update { it.copy(settings = saved(c) ?: it.settings, flat = false, kept = null) } }
         worker.execute {
             val s = saved(c) ?: return@execute
             again(c, s, mine, "for this driver", surround = !runCatching { prefs(c).getBoolean(KEY_BEFORE, false) }.getOrDefault(false))
@@ -426,7 +463,7 @@ object CarSound {
 
     /** Pictures and tests. */
     internal fun setForPreview(s: State) { state.value = s; loaded = s.here != null }
-    internal fun forgetForTest() { runs.incrementAndGet(); token.incrementAndGet(); held.incrementAndGet(); waiting.set(null); goes = null; size = null; movedAt = null; effects = null; sent = null; outer.clear(); looksLater = false; loaded = false; state.value = State()
+    internal fun forgetForTest() { runs.incrementAndGet(); token.incrementAndGet(); held.incrementAndGet(); waiting.set(null); goes = null; size = null; movedAt = null; effects = null; sent = null; outer.clear(); looksLater = false; loaded = false; stood = null; lookBackMs = 1_000L; state.value = State()
         make = { Library() }; launcher = { FiskerLauncher.state(it) }; carStarted = { org.oceanlive.nova.icc.CarStart.isStart(it) }; drives = { false }; startLookMs = 3_000L; flatMs = FLAT_MS
         there = { false }; sizeOf = { "" }; clock = { System.nanoTime() / 1_000_000 } }
     /** Waits until what was asked for so far has been done. */

@@ -45,7 +45,7 @@ internal class StockStripFace(
     private val failed: (Throwable) -> Unit, private val pictures: StripPictures = StripArt,
 ) : StripFace {
     /** What it shows. */
-    data class Shown(val readings: ClimatePages.Readings, val fahrenheit: Boolean, val rhd: Boolean, val newControls: Boolean)
+    data class Shown(val readings: ClimatePages.Readings, val fahrenheit: Boolean, val rhd: Boolean, val has: StockClimate.Offers)
 
     private val p = StockStripPages
     private val main = Handler(Looper.getMainLooper())
@@ -112,7 +112,7 @@ internal class StockStripFace(
     private val marks = arrayOfNulls<List<StockStripPages.Mark>>(StockStripPages.PAGES)
     private fun marks(page: Int, s: Shown): List<StockStripPages.Mark> {
         if (s != marksFor) { marks.fill(null); marksFor = s; beside = null }
-        return marks[page] ?: p.marks(page, s.readings, s.fahrenheit, s.rhd, s.newControls, width).also { marks[page] = it }
+        return marks[page] ?: p.marks(page, s.readings, s.fahrenheit, s.rhd, s.has, width).also { marks[page] = it }
     }
 
     /** The note that shows (as it was drawn last), and its pill for the view it was made for. */
@@ -129,7 +129,7 @@ internal class StockStripFace(
         val marks = marks(view, s)
         val still = view == page && at == page.toFloat()
         beside?.let { if (still) return it }
-        return p.beside(n, view, marks, s.rhd, s.newControls, (view - at) * p.W, width).also { beside = if (still) it else null }
+        return p.beside(n, view, marks, s.rhd, s.has, (view - at) * p.W, width).also { beside = if (still) it else null }
     }
 
     override fun draw(cv: Canvas, note: String?) {
@@ -243,13 +243,13 @@ internal class StockStripFace(
 
     private fun tap(x: Float) {
         val s = state()
-        val t = p.target(x, page, s.rhd, s.newControls)
+        val t = p.target(x, page, s.rhd, s.has)
         when (t.act) {
             StockStripPages.Act.None -> return
             StockStripPages.Act.ToAdjust -> slideTo(p.ADJUST)
             else -> {
                 if (!act(t.act)) return
-                lit = p.lit(t, page, s.rhd, s.newControls); litOn = page
+                lit = p.lit(t, page, s.rhd, s.has); litOn = page
                 main.removeCallbacks(dim); main.postDelayed(dim, p.LIT_MS)
                 host.invalidate()
             }

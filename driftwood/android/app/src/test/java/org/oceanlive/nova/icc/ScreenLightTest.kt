@@ -117,12 +117,12 @@ class ScreenLightTest {
         assertEquals("Light 900 lux, screen 58 %", AutoBrightnessText.now(on)); assertNull(AutoBrightnessText.now(on.copy(on = false)))
         assertTrue(AutoBrightnessText.now(on.copy(lux = null))!!.contains("nothing gets darker"))
         assertTrue(AutoBrightnessText.line(on.copy(here = false)).startsWith("Fisker's launcher"))
-        assertEquals("only the owner's own car", AutoBrightnessText.NOT_THERE, AutoBrightnessText.driver(on, owner = false, switchedOn = true, switchOff = "x", step = 7))
-        assertNull(AutoBrightnessText.driver(on.copy(here = false), owner = false, switchedOn = true, switchOff = "x", step = 7))
+        assertEquals("only the owner's own car", AutoBrightnessText.NOT_THERE, AutoBrightnessText.driver(on, owner = false, step = 7))
+        assertNull(AutoBrightnessText.driver(on.copy(here = false), owner = false, step = 7))
         // no word promises the driver display where it doesn't follow
         assertTrue("The center screen follows" in AutoBrightnessText.line(on) && "screens" !in AutoBrightnessText.line(on))
         assertTrue(AutoBrightnessText.alone(on, owner = false).endsWith(AutoBrightnessText.NOT_THERE)); assertEquals(AutoBrightnessText.WHAT, AutoBrightnessText.alone(on, owner = true))
         assertTrue(AutoBrightnessText.alone(on.copy(here = false), owner = false).startsWith("Fisker's launcher"))
-        for (w in listOf(true, false)) assertTrue(AutoBrightnessText.driver(on, true, w, "x", 7)!!.contains("not tried in a car yet"))
+        for (step in listOf(7, null)) assertTrue(AutoBrightnessText.driver(on, owner = true, step = step)!!.contains("not tried in a car yet"))
     }
 }

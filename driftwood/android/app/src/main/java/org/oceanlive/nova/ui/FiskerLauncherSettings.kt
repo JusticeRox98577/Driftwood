@@ -27,9 +27,8 @@ import org.oceanlive.nova.ui.kit.Button
 import org.oceanlive.nova.ui.kit.OutlinedButton
 import org.oceanlive.nova.ui.kit.TextButton
 
-/** Pure: whether the launcher is off the screen in a build that can set a screen sleep time it doesn't know. */
-internal fun sleepWarning(state: FiskerLauncher.State?, offered: Boolean = org.oceanlive.nova.icc.ScreenSleep.offeredHere): Boolean =
-    offered && (state == FiskerLauncher.State.REMOVED || state == FiskerLauncher.State.UNINSTALLED)
+/** Pure: whether the launcher is off the screen, so that the car may have a screen sleep time it doesn't know. */
+internal fun sleepWarning(state: FiskerLauncher.State?): Boolean = state == FiskerLauncher.State.REMOVED || state == FiskerLauncher.State.UNINSTALLED
 internal const val SLEEP_WARNING = "Before a factory reset, a Fisker update or bringing it back by hand, set Screen sleep time to one of Fisker's own times. Its launcher may stop with an error at any other."
 
 /**

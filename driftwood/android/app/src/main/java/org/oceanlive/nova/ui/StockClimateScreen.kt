@@ -24,7 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -70,8 +70,8 @@ internal enum class StockClimateView { PAGE, MORE, DRIVERS }
  * four electric vents. What Driftwood adds is behind the footer's "More" (ui/StockClimateMore.kt).
  *
  * Every state is the car's reading (icc/StockClimate.kt), so it is right after a press on the car's own buttons too; only
- * the front seats show the level last sent first, until their reading was checked (StockClimateLogic.seat). The controls go out through ClimateActions and StockClimate only; one this build doesn't offer is left out and its gap
- * closed, and one that is new and still switched off says so when it is tapped (OwnerPreview.newControls). Without the vehicle-data bridge the page says so and shows no controls.
+ * the front seats show the level last sent first, until their reading was checked (StockClimateLogic.seat). The controls go out through ClimateActions and StockClimate only; one this car hasn't got is left out and its gap
+ * closed, and a press that changed nothing says so. Without the vehicle-data bridge the page says so and shows no controls.
  */
 @Composable
 fun StockClimateScreen(bridge: Boolean?) {
@@ -192,6 +192,8 @@ private fun StockClimatePage(r: StockClimate.Readings, note: (String) -> Unit, o
         val outer = LocalDensity.current
         val inner = remember(outer, scale) { Density(outer.density * scale, outer.fontScale) }
         val stage = remember(outer, fit) { Density(outer.density * fit.stage, outer.fontScale) }
+        // a low card has no room for the line about what is new: it is said once, as the page opens
+        if (fit.low) LaunchedEffect(Unit) { if (!newsSaid) StockClimateLogic.news(StockClimate.offers.value)?.let { newsSaid = true; note(it) } }
         CompositionLocalProvider(LocalDensity provides inner) {
             // the card's own corners stay as round as every other card's
             val corner = (20f / scale).dp
@@ -232,7 +234,7 @@ private fun StockClimatePage(r: StockClimate.Readings, note: (String) -> Unit, o
                 }
                 Box(Modifier.fillMaxWidth().height(fit.footer.dp).background(c.footer, RoundedCornerShape(bottomStart = corner, bottomEnd = corner)),
                     contentAlignment = Alignment.Center) {
-                    Box(Modifier.requiredSize(StockClimateLogic.W.dp, StockClimateLogic.FOOTER.dp)) { Footer(r, note, onMore) }
+                    Box(Modifier.requiredSize(StockClimateLogic.W.dp, StockClimateLogic.FOOTER.dp)) { Footer(r, note, news = !fit.low, onMore) }
                 }
             }
         }
@@ -249,7 +251,7 @@ internal fun stockFailed(label: String, note: (String) -> Unit): (VhalBridge.Res
 
 @Composable
 private fun Header(r: StockClimate.Readings, note: (String) -> Unit) {
-    val offers = StockClimate.offers
+    val offers by StockClimate.offers.collectAsState()
     for ((key, x) in remember(offers) { StockClimateLogic.header(offers) }) {
         val on = when (key) { Head.POWER -> r.power; Head.SYNC -> r.sync; Head.AC -> r.ac; Head.AUTO -> r.auto; Head.RECIRC -> r.recirc }
         StockHeadKey(key, on, Modifier.stockAt(x - 90.5f, 0f, 181f, StockClimateLogic.HEADER)) { stockHeadPress(key, on, note) }
@@ -280,9 +282,9 @@ private fun Pills(r: StockClimate.Readings, rhd: Boolean, note: (String) -> Unit
 /** The middle of the page, from the back to the front: the seats, the glow, the dash, the vents, the seat keys. [stage]: its scale. */
 @Composable
 private fun Cabin(r: StockClimate.Readings, rhd: Boolean, stage: Float, note: (String) -> Unit) {
-    val offers = StockClimate.offers
     val day = Themes.current.palette.light
-    val air = StockClimateLogic.glow(r.power, r.fan, r.airflow, r.frontDefrost)
+    val off = StockClimate.off(r.power, r.fan, r.ac)
+    val air = StockClimateLogic.glow(off, r.fan, r.airflow, r.frontDefrost)
     val clock = rememberGlowClock(StockClimateLogic.moves(LocalMotion.current, air, r.fan))
     // each side of the car has its own temperature; the vents and clouds are named by where they are, the seats by who sits there
     val leftC = if (rhd) r.passengerC else r.driverC
@@ -298,7 +300,7 @@ private fun Cabin(r: StockClimate.Readings, rhd: Boolean, stage: Float, note: (S
     }
     StockPicture(StockPic.DASH, 1045.dp, 336.dp, Modifier.stockAt(53f, 186f, 1045f, 336f), mirror = rhd)
 
-    if (StockClimateLogic.knobs(offers.vents, r.power, r.airflow, r.frontDefrost)) for (v in StockClimate.Vent.entries) {
+    if (StockClimateLogic.knobs(off, r.airflow, r.frontDefrost)) for (v in StockClimate.Vent.entries) {
         val left = v == StockClimate.Vent.LEFT || v == StockClimate.Vent.MID_LEFT
         StockVentKnob(v, r.vents[v], ring(if (left) leftC else rightC), air.vents, clock,
             Modifier.stockAt(StockClimateLogic.VENT_X.getValue(v) - StockClimateLogic.FIELD_W / 2, 170f, StockClimateLogic.FIELD_W, StockClimateLogic.FIELD_H), note)
@@ -331,12 +333,11 @@ private fun SeatHeat(left: Boolean, who: String, read: Int?, modifier: Modifier,
 }
 
 @Composable
-private fun Footer(r: StockClimate.Readings, note: (String) -> Unit, onMore: () -> Unit) {
-    val offers = StockClimate.offers
-    // a car without rear seat heat reads none of its codes: no keys for it
-    val rearLeft = offers.rearSeats && rememberSeen(r.rearLeftSeat != null)
-    val rearRight = offers.rearSeats && rememberSeen(r.rearRightSeat != null)
-    for ((key, x) in StockClimateLogic.footer(rearLeft, offers.rearLock, rearRight)) when (key) {
+private fun Footer(r: StockClimate.Readings, note: (String) -> Unit, news: Boolean, onMore: () -> Unit) {
+    // a car without rear seat heat or without the rear panel says so by its readings: no keys for them
+    val has by StockClimate.offers.collectAsState()
+    if (news) StockClimateLogic.news(has)?.let { StockLine(it, Modifier.fillMaxWidth().absoluteOffset(y = NEWS_Y.dp), NovaColors.Muted, TextAlign.Center, small = true) }
+    for ((key, x) in StockClimateLogic.footer(has.rearLeft, has.rearLock, has.rearRight)) when (key) {
         Foot.REAR_LEFT, Foot.REAR_RIGHT -> {
             val left = key == Foot.REAR_LEFT
             val level = if (left) r.rearLeftSeat else r.rearRightSeat
@@ -350,10 +351,6 @@ private fun Footer(r: StockClimate.Readings, note: (String) -> Unit, onMore: () 
     }
 }
 
-/** True from the first time [now] is: a reading that misses a beat doesn't take its key away under the finger. */
-@Composable
-private fun rememberSeen(now: Boolean): Boolean {
-    var seen by remember { mutableStateOf(now) }
-    SideEffect { if (now) seen = true }
-    return seen || now
-}
+/** The line about what is new, under the footer's keys. */
+private const val NEWS_Y = 134f
+private var newsSaid = false

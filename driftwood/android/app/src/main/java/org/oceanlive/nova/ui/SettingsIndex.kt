@@ -4,7 +4,6 @@ import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.cluster.Telltale
 import org.oceanlive.nova.icc.CampingMode
 import org.oceanlive.nova.icc.DrivingCameras
-import org.oceanlive.nova.icc.OffPeakRunner
 import org.oceanlive.nova.media.SoundRules
 import org.oceanlive.nova.update.NrfLine
 
@@ -228,9 +227,9 @@ object SettingsIndex {
             row("Charge rate", words = "ac amps current speed 8 a 16 a 32 a")
             row("Charge limit", words = "percent soc maximum target", first = StockFirst.LIMIT)
             row("Charging now", words = "start stop")
-            row(StockMore.OFF_PEAK.title, words = "night rate off peak tariff schedule timer cheap electricity", only = { OffPeakRunner.here })
-            row("Starts at", words = "night rate cheap hours charging time", line = "When your night rate begins", only = { OffPeakRunner.here })
-            row("Ends at", words = "night rate cheap hours charging time", line = "The car stops charging then", only = { OffPeakRunner.here })
+            row(StockMore.OFF_PEAK.title, words = "night rate off peak tariff schedule timer cheap electricity")
+            row("Starts at", words = "night rate cheap hours charging time", line = "When your night rate begins")
+            row("Ends at", words = "night rate cheap hours charging time", line = "The car stops charging then")
         }
         section("Tires", words = "tyres wheels pressure tpms", line = "Starts measuring the tire pressures anew. Set them right first.") {
             row("Calibration", words = "tpms tire tyre pressure")
@@ -395,8 +394,6 @@ object SettingsIndex {
         section("Developer tools", "ADB tools, car checks, tests and uploads.", "debug advanced", only = { icc && dev }) {
             row("Open developer tools", words = "adb debug")
             row("This is the owner's car", "Never offer the move to the public Driftwood on this car.", only = { org.oceanlive.nova.BuildConfig.NOVA_ICC_TEST })
-            row(OwnerPreview.NEW_CONTROLS_SWITCH, "Nobody has tried them in a car yet: try them in Park first, and switch this off again if one does something else than it says.",
-                "climate power sync rear seats mute sleep sound cheap hours", line = "Climate, rear seats, mute, screen sleep, sound, cheap hours. Try them in Park first", only = { OwnerPreview.untriedCommands })
         }
         section("Fisker's own settings", "Lights, doors and more, on Fisker's screen", "car settings locks lights doors mirrors factory", only = { oops && fisker })
 

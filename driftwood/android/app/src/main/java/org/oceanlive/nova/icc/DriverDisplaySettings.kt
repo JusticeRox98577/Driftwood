@@ -14,8 +14,8 @@ import org.oceanlive.nova.OwnerPreview
  * the same service switch warning lights, show test pictures or reset the display. So there is no way to name another number here,
  * and [send] is the only place that talks to that service (DriverDisplaySettingsTest).
  *
- * Not tried in a car yet: the owner's own car only, with "New car controls (untested)" on, never in Demo, and never while Fisker's
- * launcher is there, which sends its own.
+ * Not seen to work in a car yet, and a display that is too dark hides the speed: the owner's own car only, never in Demo, and never
+ * while Fisker's launcher is there, which sends its own.
  *
  * Driftwood neither starts nor stops that service (it carries the display's whole connection): it waits until the car runs it.
  */
@@ -42,8 +42,8 @@ object DriverDisplaySettings {
     /** The service's one call that takes a setting's number and its value. */
     private const val SET = 1
 
-    /** Whether the owner's switch lets it go out (replaceable in tests). */
-    @Volatile internal var owner: () -> Boolean = { OwnerPreview.newControls }
+    /** The owner's own car (replaceable in tests). */
+    @Volatile internal var owner: () -> Boolean = { OwnerPreview.untriedCommands }
     @Volatile internal var demo: () -> Boolean = { VhalBridge.demo() }
     @Volatile internal var launcherGone: () -> Boolean = { CameraCross.launcherGone(ClimateOverlay.launcher.value) }
     /** The way out: the service's number for the call, and the two whole numbers; false: nobody there. Replaced in tests. */
@@ -95,7 +95,7 @@ object DriverDisplaySettings {
     }
 
     internal fun resetForTest() {
-        owner = { OwnerPreview.newControls }; demo = { VhalBridge.demo() }; launcherGone = { CameraCross.launcherGone(ClimateOverlay.launcher.value) }
+        owner = { OwnerPreview.untriedCommands }; demo = { VhalBridge.demo() }; launcherGone = { CameraCross.launcherGone(ClimateOverlay.launcher.value) }
         out = ::transact; forget()
     }
 }

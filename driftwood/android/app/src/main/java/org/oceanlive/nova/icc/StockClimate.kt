@@ -2,7 +2,6 @@ package org.oceanlive.nova.icc
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.oceanlive.nova.OwnerPreview
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -12,42 +11,55 @@ import java.util.concurrent.TimeUnit
  * Only through VhalBridge.writeStock, writeVent and writeClimate, with their rules: any gear, never in Demo, never on the
  * main thread, only their lists' values.
  *
- * None of the new ones has been tried in a car yet. The owner's car draws them, and they go out once its switch "New car
- * controls (untested)" is on; until then a tap says where that is ([press]). Every other build leaves each one out until
- * it has been tried ([offers]).
+ * None of the new ones has been seen to work in a car yet, so none is taken for done: after each press the car's own reading
+ * is looked at, and a press that changed nothing says so ([follow]). A car that doesn't report one of them hasn't got it, and
+ * its key isn't drawn ([offers]).
  *
  * Presses go out one after the other on ClimateActions' worker, at most [MAX_WRITES] writes a second in all, and two
  * vents at least [VENT_GAP_MS] apart. While one waits, a newer press of the same control takes its place.
  */
 object StockClimate {
-    /** What the page may offer in this build; what isn't is left out and the gap closed. */
-    data class Offers(val power: Boolean, val sync: Boolean, val vents: Boolean, val rearSeats: Boolean, val rearLock: Boolean, val airbag: Boolean)
-
-    /** Pure: [owner]: the owner's own car, where what isn't confirmed yet is tried (OwnerPreview.untriedCommands). */
-    internal fun offers(owner: Boolean) = Offers(
-        power = owner || ClimateControl.POWER_CONFIRMED,
-        // turning SYNC on switches the climate on first, so it needs both
-        sync = owner || (ClimateControl.SYNC_CONFIRMED && ClimateControl.POWER_CONFIRMED),
-        vents = owner || ClimateControl.VENTS_CONFIRMED,
-        rearSeats = owner || ClimateControl.REAR_SEATS_CONFIRMED,
-        rearLock = owner || ClimateControl.REAR_LOCK_CONFIRMED,
-        airbag = owner || ClimateControl.AIRBAG_CONFIRMED,
-    )
-    /**
-     * Pure: [r] as a page shows it. What climate power and SYNC read when they are on nobody has seen in a car yet, so where
-     * their keys aren't offered ([o]) they count as not read: the fan alone says whether the climate runs, and each side has
-     * its own temperature. Read the wrong way round they would hide the vents of a climate that is on.
-     */
-    internal fun shown(r: Readings, o: Offers): Readings = r.copy(power = r.power.takeIf { o.power }, sync = r.sync.takeIf { o.sync })
-    private val built = offers(OwnerPreview.untriedCommands)
-    val offers: Offers get() = previewOffers ?: built
+    /** Which of the controls the car may lack it has; the key of one it hasn't is left out and the gap closed. */
+    data class Offers(val power: Boolean, val sync: Boolean, val rearLeft: Boolean, val rearRight: Boolean, val rearLock: Boolean) {
+        companion object {
+            val ALL = Offers(power = true, sync = true, rearLeft = true, rearRight = true, rearLock = true)
+            /** Before the car has said anything: what belongs to every climate, and nothing of what depends on the trim. */
+            val FIRST = Offers(power = true, sync = true, rearLeft = false, rearRight = false, rearLock = false)
+        }
+    }
 
     /**
-     * Pure: whether the passenger airbag mark is drawn where it is [offered]: until it was compared with the car's own
-     * ([confirmed]), only while the owner has the new car controls switched on. The wrong way round it would say the
-     * opposite of the truth with somebody in that seat.
+     * What the car has said about each of them since Driftwood started; the one place that decides what is offered. One whose
+     * reading came once stays: a look that misses it doesn't take its key away under the finger. Climate power and SYNC are
+     * there from the start and go when the car has answered [LOOKS] times without them; the rear seats' heat and the rear
+     * panel, which not every trim has, come with their first reading.
      */
-    internal fun showsAirbag(offered: Boolean, switchOn: Boolean, confirmed: Boolean = ClimateControl.AIRBAG_CONFIRMED): Boolean = offered && (confirmed || switchOn)
+    internal class CarHas {
+        private val seen = java.util.EnumSet.noneOf(ClimateControl.StockControl::class.java)
+        private val missed = java.util.EnumMap<ClimateControl.StockControl, Int>(ClimateControl.StockControl::class.java)
+
+        /** One answer of the car, by the names that were asked for (null: nothing came for that one). A car that said nothing at all says nothing about its controls either. */
+        @Synchronized fun heard(raw: Map<String, String?>): Offers {
+            if (raw.values.any { it != null }) for (c in ClimateControl.StockControl.entries) if (c.status in raw) {
+                if (StockClimateReader.says(c, raw[c.status])) seen += c else missed[c] = (missed[c] ?: 0) + 1
+            }
+            fun there(c: ClimateControl.StockControl) = c in seen || (missed[c] ?: 0) < LOOKS
+            return Offers(there(ClimateControl.StockControl.POWER), there(ClimateControl.StockControl.SYNC), ClimateControl.StockControl.REAR_LEFT_SEAT in seen,
+                ClimateControl.StockControl.REAR_RIGHT_SEAT in seen, ClimateControl.StockControl.REAR_LOCK in seen)
+        }
+        companion object { const val LOOKS = 3 }
+    }
+    @Volatile private var has = CarHas()
+    private val offersNow = MutableStateFlow(Offers.FIRST)
+    val offers: StateFlow<Offers> get() = previewOffers ?: offersNow
+    /** The page's reader and the lower screen's strip tell here what each of their requests brought. */
+    internal fun heard(raw: Map<String, String?>) { offersNow.value = has.heard(raw) }
+
+    /**
+     * Pure: the climate is off. A fan that runs, or an A/C that is on, says more than the switch's own reading ([power]), which
+     * nobody has compared with a car yet: read the wrong way round it would hide the vents of a climate that is on.
+     */
+    fun off(power: Boolean?, fan: Int?, ac: Boolean?): Boolean = power == false && (fan ?: 0) == 0 && ac != true
 
     /** The four air vents, as seen from the seats. */
     enum class Vent(internal val control: ClimateControl.VentControl) {
@@ -81,11 +93,12 @@ object StockClimate {
         now = { clock() },
         launch = { r -> Thread(r, "stock-climate").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start() },
         sleep = { ms -> synchronized(wake) { if (!woken) wake.wait(ms); woken = false } },
+        heard = ::heard,
     )
 
     private var previewReadings: StateFlow<Readings>? = null
     private var previewAirbag: StateFlow<Boolean?>? = null
-    private var previewOffers: Offers? = null
+    private var previewOffers: StateFlow<Offers>? = null
     internal val previewing: Boolean get() = previewReadings != null
 
     val readings: StateFlow<Readings> get() = previewReadings ?: reader.run { forgetOld(); readings }
@@ -155,18 +168,36 @@ object StockClimate {
     private val line = Line { clock() }
 
     /**
-     * One press of [key], sent when its turn comes. One of the new controls ([tried] false) on a car whose switch is off:
-     * nothing is read or sent for it, and [done] hears where the switch is.
+     * One press of [key], sent when its turn comes. [follows]: what the car reads for it now, true: as it was pressed, null: it
+     * doesn't say; with it [done] hears how that went ([follow]), without it only whether the car took the command.
      */
-    private fun press(key: Any, writes: Int, done: (VhalBridge.Result) -> Unit, tried: Boolean = true, send: () -> VhalBridge.Result) {
-        if (!tried && !VhalBridge.ownerBuild()) { ClimateActions.run { done(VhalBridge.Result.Err(OwnerPreview.newControlsOff)) }; return }
+    private fun press(key: Any, writes: Int, done: (VhalBridge.Result) -> Unit, follows: (() -> Boolean?)? = null, send: () -> VhalBridge.Result) {
+        val mine = presses.merge(key, 1, Int::plus)
         line.add(Line.Press(key, writes) {
             val r = runCatching(send).getOrElse { VhalBridge.Result.Err(it.message ?: "failed") }
             soon()
-            done(r)
+            if (follows == null || !r.isOk) done(r) else follow(FOLLOW_LOOKS) { left ->
+                if (presses[key] != mine) return@follow true                       // pressed again meanwhile: that one is looked at
+                val now = follows()
+                val end = if (now == true) r else if (left > 0) null else VhalBridge.Result.Err(if (now == null) NOT_SAID else NOT_FOLLOWED)
+                end?.let(done)
+                end != null
+            }
         })
         pump()
     }
+
+    /** How often each control was pressed. */
+    private val presses = java.util.concurrent.ConcurrentHashMap<Any, Int>()
+    /** The car gets five seconds to show what a press did. */
+    @Volatile internal var followMs = 500L
+    private const val FOLLOW_LOOKS = 10
+    /** What a press says that the car took without its reading changing, and one it says nothing about. */
+    internal const val NOT_FOLLOWED = "sent, but the car shows no change"
+    internal const val NOT_SAID = "sent, but the car doesn't say whether it did it"
+
+    /** [look] every [followMs] until it is over; it hears how many looks are left. */
+    private fun follow(looks: Int, look: (Int) -> Boolean) { later(followMs) { if (!look(looks - 1)) follow(looks - 1, look) } }
 
     /** Sends what may go now, on ClimateActions' worker; the rest when its time has come (the worker isn't kept waiting). */
     private fun pump(): Unit = ClimateActions.run {
@@ -179,6 +210,8 @@ object StockClimate {
 
     private fun write(c: ClimateControl.StockControl, value: Int) = VhalBridge.writeStock(c, value)
     private fun read(status: String): String? = (VhalBridge.read(status) as? VhalBridge.Result.Ok)?.value
+    /** Climate power and SYNC as the car reads them right now. */
+    private fun reads(c: ClimateControl.StockControl): Boolean? = StockClimateReader.oneIsOn(read(c.status))
 
     /** How long the front defrost and SYNC may still read as before after their press. */
     private const val TOGGLE_LAG_MS = 3_000L
@@ -216,7 +249,7 @@ object StockClimate {
     }
 
     /** Climate power. Off, with the front defrost on: the defrost is switched off first. */
-    fun power(on: Boolean, done: (VhalBridge.Result) -> Unit = {}) = press(ClimateControl.StockControl.POWER, if (on) 1 else 3, done, ClimateControl.POWER_CONFIRMED) {
+    fun power(on: Boolean, done: (VhalBridge.Result) -> Unit = {}) = press(ClimateControl.StockControl.POWER, if (on) 1 else 3, done, { reads(ClimateControl.StockControl.POWER)?.let { it == on } }) {
         val r = if (on) VhalBridge.Result.Ok(null) else endDefrost()
         if (r.isOk) write(ClimateControl.StockControl.POWER, if (on) 1 else 2) else r
     }
@@ -237,8 +270,8 @@ object StockClimate {
      * also switches the climate on.
      */
     fun sync(on: Boolean, done: (VhalBridge.Result) -> Unit = {}) =
-        press(ClimateControl.StockControl.SYNC, if (on) 2 else 1, done, ClimateControl.SYNC_CONFIRMED && ClimateControl.POWER_CONFIRMED) {
-        when (StockClimateReader.oneIsOn(read(ClimateControl.StockControl.SYNC.status))) {
+        press(ClimateControl.StockControl.SYNC, if (on) 2 else 1, done, { reads(ClimateControl.StockControl.SYNC)?.let { it == on } }) {
+        when (reads(ClimateControl.StockControl.SYNC)) {
             on -> return@press VhalBridge.Result.Ok(null)
             null -> return@press VhalBridge.Result.Err(NOT_READ)
             else -> if (clock() - syncAt < TOGGLE_LAG_MS) return@press VhalBridge.Result.Err(STILL_FOLLOWING)
@@ -266,12 +299,13 @@ object StockClimate {
     /** A rear seat's heat [level], by the car's code. */
     fun rearSeat(left: Boolean, level: Int, done: (VhalBridge.Result) -> Unit = {}) {
         val c = if (left) ClimateControl.StockControl.REAR_LEFT_SEAT else ClimateControl.StockControl.REAR_RIGHT_SEAT
-        press(c, 1, done, ClimateControl.REAR_SEATS_CONFIRMED) { unlessLow { write(c, ClimateControl.seatCode(level)) } }
+        val code = ClimateControl.seatCode(level)
+        press(c, 1, done, { ClimatePages.intOf(read(c.status), 1..4)?.let { it == code } }) { unlessLow { write(c, code) } }
     }
 
     /** The rear passengers' climate panel; [locked] null: it isn't read, so nobody knows which way a tap should go, and nothing is sent. */
     fun rearLock(locked: Boolean?, done: (VhalBridge.Result) -> Unit = {}) =
-        press(ClimateControl.StockControl.REAR_LOCK, 1, done, ClimateControl.REAR_LOCK_CONFIRMED) {
+        press(ClimateControl.StockControl.REAR_LOCK, 1, done, { StockClimateReader.lockedOf(read(ClimateControl.StockControl.REAR_LOCK.status))?.let { it == locked } }) {
             if (locked == null) VhalBridge.Result.Err(NOT_READ) else write(ClimateControl.StockControl.REAR_LOCK, if (locked) 0 else 1)
         }
 
@@ -280,17 +314,18 @@ object StockClimate {
      * dragging. [done] isn't called for a place that a newer one replaced before it was sent.
      */
     fun vent(v: Vent, x: Int, y: Int, done: (VhalBridge.Result) -> Unit = {}) =
-        press(v, 2, done, ClimateControl.VENTS_CONFIRMED) { VhalBridge.writeVent(v.control, ClimateControl.ventCode(y), ClimateControl.ventCode(x)) }
+        press(v, 2, done) { VhalBridge.writeVent(v.control, ClimateControl.ventCode(y), ClimateControl.ventCode(x)) }
 
     /** Closes [v]; [vent] opens it again. */
     fun closeVent(v: Vent, done: (VhalBridge.Result) -> Unit = {}) =
-        press(v, 1, done, ClimateControl.VENTS_CONFIRMED) { VhalBridge.writeVent(v.control, null, ClimateControl.VENT_CLOSED) }
+        press(v, 1, done) { VhalBridge.writeVent(v.control, null, ClimateControl.VENT_CLOSED) }
 
-    /** Tests and previews: shows [r] and [airbag] whatever the car says, as a build that offers [offers]; null: the car again. */
+    /** Tests and previews: shows [r] and [airbag] whatever the car says, as a car that has [offers] (null: what [r] says); [r] null: the car again. */
     internal fun setForPreview(r: Readings?, airbag: Boolean? = null, offers: Offers? = null) {
-        defrostAt = Long.MIN_VALUE / 2; defrostTo = null; syncAt = Long.MIN_VALUE / 2; line.clear()
+        defrostAt = Long.MIN_VALUE / 2; defrostTo = null; syncAt = Long.MIN_VALUE / 2; line.clear(); presses.clear()
         previewReadings = r?.let { MutableStateFlow(it) }
         previewAirbag = r?.let { MutableStateFlow(airbag) }
-        previewOffers = offers
+        previewOffers = (offers ?: r?.let { Offers.FIRST.copy(rearLeft = it.rearLeftSeat != null, rearRight = it.rearRightSeat != null, rearLock = it.rearLocked != null) })?.let { MutableStateFlow(it) }
+        has = CarHas(); offersNow.value = Offers.FIRST
     }
 }

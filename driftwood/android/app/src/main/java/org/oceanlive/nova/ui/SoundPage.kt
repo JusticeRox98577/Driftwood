@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.ClimateOverlay
 import org.oceanlive.nova.icc.DriveSide
 import org.oceanlive.nova.icc.FiskerLauncher
@@ -37,7 +38,7 @@ import org.oceanlive.nova.media.SoundRules
 import org.oceanlive.nova.ui.kit.OutlinedButton
 import kotlin.math.roundToInt
 
-/** Whether this car's sound can be set at all (media/CarSound.kt): the owner's own car with the car's sound library. */
+/** Whether this car's sound can be set at all (media/CarSound.kt): one with the car's sound library. */
 @Composable
 internal fun soundOffered(): Boolean {
     val context = LocalContext.current
@@ -84,7 +85,7 @@ internal fun SoundSettings() {
     if (launcher == FiskerLauncher.State.INSTALLED) {
         SettingStatus(SoundRules.LAUNCHER + ".", color = NovaColors.Warn)
         OutlinedButton(onClick = { SettingsFocus.request("Fisker's launcher"); openTab(Tab.SETTINGS) }, modifier = Modifier.padding(top = 12.dp)) { Text("Fisker's launcher") }
-    } else if (s.failed) SettingStatus(CarSound.FAILED + ".", color = NovaColors.Warn)
+    } else (if (s.failed) CarSound.FAILED else s.kept)?.let { SettingStatus("$it.", color = NovaColors.Warn) }
 
     val low = LocalConfiguration.current.screenHeightDp < 600
     val high = if (low) 220.dp else 300.dp                                // upright all of it is there without scrolling
@@ -113,11 +114,14 @@ internal fun SoundSettings() {
         }
     }
     val surround: @Composable () -> Unit = {
-        // as the amplifier says it, else as it was chosen here; neither: no side is lit
-        val on = (s.surround ?: now.surround)?.let { if (it) 1 else 0 }
-        val line = "Sound from all around you. In Park only"
-        if (Stock.on) SettingPick("Surround", listOf("Off", "On"), on, line = line) { i -> set { it.copy(surround = i == 1) } }
-        else { SoundTitle("Surround", line, 32.dp); SoundChoices(listOf("Off", "On"), on, apart) { i -> set { it.copy(surround = i == 1) } } }
+        // a car whose amplifier says nothing about it hasn't got it
+        if (s.around) {
+            // as the amplifier says it, else as it was chosen here; neither: no side is lit
+            val on = (s.surround ?: now.surround)?.let { if (it) 1 else 0 }
+            val line = "Sound from all around you. In Park only"
+            if (Stock.on) SettingPick("Surround", listOf("Off", "On"), on, line = line) { i -> set { it.copy(surround = i == 1) } }
+            else { SoundTitle("Surround", line, 32.dp); SoundChoices(listOf("Off", "On"), on, apart) { i -> set { it.copy(surround = i == 1) } } }
+        }
     }
     val note: @Composable () -> Unit = { SettingNote(NOTE + ".", Modifier.padding(top = 18.dp), line = NOTE) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -128,7 +132,7 @@ internal fun SoundSettings() {
     }
 }
 
-private const val NOTE = "Each driver keeps their own sound. Not tried in this car yet"
+private val NOTE = "Each driver keeps their own sound" + if (SoundRules.CONFIRMED) "" else ". ${OwnerPreview.NEW}: listen to each change"
 private val BETWEEN = 40.dp
 private const val LEFT = 6f
 private const val RIGHT = 5f

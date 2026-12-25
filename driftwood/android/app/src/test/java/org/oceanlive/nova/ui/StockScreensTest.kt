@@ -57,7 +57,7 @@ class StockScreensTest {
         Hub.setState(NovaState(linkUp = true, vehicle = Vehicle(Gear.P, 0, true)))
         Hub.setSignals(mapOf(CarKeys.SOC to 78.0, CarKeys.RANGE_KM to 344.0, CarKeys.OUTSIDE_C to 5.0, CarKeys.LOCKED to 1.0))
         Media.setForPreview(NowPlaying("Midnight Coastline", "Harbor Lights", "Spotify", "com.spotify.music", true, 84_000, 0, 1f, 221_000, null))
-        StockClimate.setForPreview(hot, airbag = false, offers = StockClimate.offers(owner = true))
+        StockClimate.setForPreview(hot, airbag = false, offers = StockClimate.Offers.ALL)
         ParkSensors.setForPreview(emptyMap())
     }
 
@@ -167,7 +167,7 @@ class StockScreensTest {
     /** Nothing known: no car, no temperature, no song and no access to it, and the Demo car, which says so. */
     @Test fun nothingKnown() {
         Hub.setState(NovaState()); Hub.setSignals(emptyMap()); Media.setForPreview(null, allowed = false)
-        StockClimate.setForPreview(StockClimate.Readings(), offers = StockClimate.offers(owner = false))
+        StockClimate.setForPreview(StockClimate.Readings())
         app("home-no-data", Tab.HOME)
         org.oceanlive.nova.Demo.setForPreview(true)
         val source = org.oceanlive.nova.CarSource.current.value

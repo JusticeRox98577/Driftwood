@@ -44,8 +44,12 @@ class HelpContentTest {
     @Test fun whatOnlyTheOwnerHasStaysThere() {
         val json = File("src/main/assets/help/nova_help.json").readText()
         val only = HelpContent.parse(json, owners = true).sections.flatMap { s -> s.entries.map { it.title } } - HelpContent.parse(json, owners = false).sections.flatMap { s -> s.entries.map { it.title } }.toSet()
-        assertEquals(setOf("Sound: equalizer, and where it plays", "Charge in the cheap hours", "Screen sleep time", "Side camera with the turn signal"), only.toSet())
-        for (w in listOf("cheap hours", "Settings → Sound", "center screen stays ready", "2 seconds after the signal")) assertFalse(w, HelpContent.parse(json, owners = false).sections.any { s -> s.entries.any { e -> e.lines.any { w in it } } })
+        assertEquals(listOf("Side cameras while driving"), only)
+        for (w in listOf("Side cameras while driving", "also open while you drive", "emergency braking")) assertFalse(w, HelpContent.parse(json, owners = false).sections.any { s -> s.entries.any { e -> e.lines.any { w in it } } })
+        // what every car has now, and that it is new, each once
+        val all = HelpContent.parse(json, owners = false).sections.flatMap { it.entries }
+        for (t in listOf("Sound: equalizer, and where it plays", "Charge in the cheap hours", "Screen sleep time", "Side camera with the turn signal")) assertTrue(t, all.filter { it.title == t }.maxBy { it.lines.size }.lines.count { "New, not tried in every car yet" in it } == 1)
+        assertTrue(all.single { it.title == "Climate power, SYNC and the rear seats" }.lines.any { "haven't been tried in every car yet" in it })
     }
 
     /** A key may pick the driver too, and the guide says what nobody has seen yet; the phone's and the climate's own entries promise nothing of it. */

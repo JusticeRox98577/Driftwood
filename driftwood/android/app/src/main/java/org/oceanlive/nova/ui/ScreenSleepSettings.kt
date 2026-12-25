@@ -9,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -36,11 +35,10 @@ internal object ScreenSleepText {
     /** The value between minus and plus. */
     fun value(s: ScreenSleep.Shown): String = s.at?.let { ScreenSleep.label(it) } ?: if (s.asked) "Not read" else "…"
 
-    /** What stands under the pill, the most important first: why it can't be changed, how the last change went, what is offered, what to do before the launcher can come back. */
-    fun lines(s: ScreenSleep.Shown, mayChange: Boolean, parked: Boolean, switchOff: String): List<String> = listOfNotNull(
+    /** What stands under the pill, the most important first: why it can't be changed, how the last change went, what is offered, what to do before the launcher can come back, and that it is new. */
+    fun lines(s: ScreenSleep.Shown, parked: Boolean): List<String> = listOfNotNull(
         when {
             s.asked && s.now == null -> ScreenSleep.NO_BRIDGE
-            !mayChange -> "To change it, $switchOff"
             s.wanted != null -> "Sending ${ScreenSleep.label(s.wanted)}"
             s.note != null -> s.note
             !parked -> "Change it in Park"
@@ -53,6 +51,7 @@ internal object ScreenSleepText {
         },
         beforeReset(s).takeIf { !s.foreign },
         BATTERY,
+        OwnerPreview.NEW.takeIf { !ScreenSleep.CONFIRMED },
     )
 }
 
@@ -63,12 +62,9 @@ internal fun ScreenSleepControl() {
     val preview = LocalInspectionMode.current
     val s by ScreenSleep.shown.collectAsState()
     val parked by rememberParked()
-    val switched by OwnerPreview.newControlsSwitch.collectAsState()
-    val may = remember(switched) { ScreenSleep.mayChange }
     LaunchedEffect(Unit) { if (!preview) ScreenSleep.refresh(context) }
-    val can = may && parked
-    val less = can && s.step(up = false) != null
-    val more = can && s.step(up = true) != null
+    val less = parked && s.step(up = false) != null
+    val more = parked && s.step(up = true) != null
     val step = { up: Boolean -> ScreenSleep.step(context, up) }
     Column(Modifier.fillMaxWidth()) {
         val keys = @Composable { StockStepper(ScreenSleepText.value(s), less = "Shorter", more = "Longer", canLess = less, canMore = more, onStep = step) }
@@ -80,6 +76,6 @@ internal fun ScreenSleepControl() {
             Text(ScreenSleepText.value(s), fontWeight = FontWeight.SemiBold, fontSize = 20.sp, modifier = Modifier.padding(horizontal = 18.dp))
             OutlinedButton(onClick = { step(true) }, enabled = more) { Text("+") }
         }
-        for (l in ScreenSleepText.lines(s, may, parked, OwnerPreview.newControlsOff)) SettingStatus(l, Modifier.padding(top = 6.dp))
+        for (l in ScreenSleepText.lines(s, parked)) SettingStatus(l, Modifier.padding(top = 6.dp))
     }
 }

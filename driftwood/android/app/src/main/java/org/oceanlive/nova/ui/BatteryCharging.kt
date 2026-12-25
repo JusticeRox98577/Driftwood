@@ -196,7 +196,7 @@ fun BatteryChargingCard(modifier: Modifier = Modifier) {
                     if (controls.startStop) ChargeStartStopControl(reads.startStop, onBusy = { busy = it }, showState = false)
                     if (controls.limit) ChargeLimitRow(reads.tire, onBusy = { busy = it })
                     if (controls.rate) ChargeRateRow(reads.tire)
-                    if (controls.rate && org.oceanlive.nova.icc.OffPeakRunner.here) OffPeakRow(cheap, headline)
+                    if (controls.rate) OffPeakRow(cheap, headline)
                 }
             }
         }

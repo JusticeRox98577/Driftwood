@@ -78,7 +78,7 @@ object StockMore {
     /** Apps' "Arrange": in Park only, a page of its own (ui/AppsArrange.kt). */
     val ARRANGE = StockExtra("Your apps first", "Star the ones you use, hide the rest", Tab.APPS, "arrange", "Arrange")
 
-    /** Battery's cheap hours (ui/OffPeakPage.kt), on the owner's own car for now. */
+    /** Battery's cheap hours (ui/OffPeakPage.kt). */
     val OFF_PEAK = StockExtra("Charge in the cheap hours", "Lets the car wait for your night rate", Tab.BATTERY, "cheap", "Set up")
     /** The car's sound, behind Media's "More" (ui/SoundPage.kt), where it can be set. */
     val SOUND = StockExtra("Sound", "Equalizer, and where it plays", Tab.MEDIA, "sound", "Adjust")

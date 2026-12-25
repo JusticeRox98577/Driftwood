@@ -90,21 +90,18 @@ object ClimateControl {
     // ---- the stock climate page's other controls (ui/StockClimateScreen.kt, icc/StockClimate.kt) ----
 
     /*
-     * Whether each of them was tried in the owner's car. None has been yet: false = the owner's car only, and only with
-     * its switch "New car controls (untested)" on (OwnerPreview.newControls); every other build leaves the control out,
-     * and VhalBridge refuses to send it. docs/vhal-confirmed.md, "Stock climate page", has each one's test: set a
-     * constant to true only after its test went well.
+     * Whether each of them was seen to work in a car. Every build has them all; as long as one is false the climate page
+     * says that it is new (StockClimateLogic.news), and a press looks whether the car followed (StockClimate). docs/vhal-confirmed.md,
+     * "Stock climate page", has each one's test: set a constant to true only after its test went well.
      */
     const val POWER_CONFIRMED = false
     const val SYNC_CONFIRMED = false
     /** The front seats were tried (levels 1 to 3) and go out as [Control.DRIVER_SEAT_HEAT]; the rear ones not. */
     const val REAR_SEATS_CONFIRMED = false
     const val REAR_LOCK_CONFIRMED = false
-    /** All four were pointed, closed and opened again in a car. */
-    const val VENTS_CONFIRMED = true
     /** Only read: whether the front seats' level was seen to follow a press (docs/vhal-confirmed.md, test 3). Until then the level last sent counts first. */
     const val FRONT_SEAT_READING_CONFIRMED = false
-    /** Only read: whether the passenger airbag mark was compared with the car's own (a wrong one is worse than none). */
+    /** Only read: whether the passenger airbag mark was compared with the car's own; until then it says that it is unconfirmed. */
     const val AIRBAG_CONFIRMED = false
 
     /**
@@ -153,10 +150,9 @@ object ClimateControl {
         else -> null
     }
 
-    /** Pure: null when [value] may be sent for [c], otherwise why not. [owner]: the owner's car, with its switch on (VhalBridge.ownerBuild). */
-    fun checkStock(c: StockControl, value: Int, demo: Boolean, owner: Boolean): String? = when {
+    /** Pure: null when [value] may be sent for [c], otherwise why not. */
+    fun checkStock(c: StockControl, value: Int, demo: Boolean): String? = when {
         demo -> "not in Demo"
-        !c.confirmed && !owner -> "${c.label}: $NOT_TRIED"
         value !in c.values -> "value $value not allowed for ${c.label}"
         else -> null
     }
@@ -165,14 +161,12 @@ object ClimateControl {
      * Pure: null when [v] may be sent there, otherwise why not: a direction is both codes 1..11, closed is
      * [VENT_CLOSED] left-right with nothing up-down.
      */
-    fun checkVent(v: VentControl, upDown: Int?, leftRight: Int, demo: Boolean, owner: Boolean): String? = when {
+    fun checkVent(v: VentControl, upDown: Int?, leftRight: Int, demo: Boolean): String? = when {
         demo -> "not in Demo"
-        !VENTS_CONFIRMED && !owner -> "${v.label}: $NOT_TRIED"
         upDown == null && leftRight == VENT_CLOSED -> null
         upDown != null && upDown in VENT_CODES && leftRight in VENT_CODES -> null
         else -> "place ${upDown ?: "-"}/$leftRight not allowed for ${v.label}"
     }
-    internal const val NOT_TRIED = "not tried in a car yet: only on the owner's, with its switch on"
 
     /** Pure: the bridge command for an allowed [value] of [c] (a global INT: no area). */
     fun stockCommand(c: StockControl, value: Int): String = "SETI ${VhalProps.byName.getValue(c.prop).id} $value"

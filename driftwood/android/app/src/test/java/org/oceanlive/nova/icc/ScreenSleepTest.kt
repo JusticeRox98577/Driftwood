@@ -30,14 +30,13 @@ class ScreenSleepTest {
 
     @Before fun start() {
         car.install()
-        VhalBridge.ownerBuild = { true }
         car.values[ScreenSleep.GET] = "7200"
         car.onSet = { n, v -> if (n == ScreenSleep.SET && takes) car.values[ScreenSleep.GET] = v }
         ScreenSleep.resetForTest()
         ScreenSleep.sleep = { car.clock += it }
-        ScreenSleep.launcherState = { launcher }; ScreenSleep.launcherVersion = { version }; ScreenSleep.here = { true }
+        ScreenSleep.launcherState = { launcher }; ScreenSleep.launcherVersion = { version }
     }
-    @After fun end() { car.uninstall(); ScreenSleep.resetForTest(); OwnerPreview.setNewControlsForTest(false) }
+    @After fun end() { car.uninstall(); ScreenSleep.resetForTest() }
 
     private val W = VhalBridge.WriteRules
 
@@ -52,27 +51,16 @@ class ScreenSleepTest {
         assertEquals("SETI 557845016 300", W.sleepCommand(300))
     }
 
-    @Test fun onlyTheseInParkAndOnlyWhereItMayBeTried() {
+    @Test fun onlyTheseAndOnlyInPark() {
         assertFalse("not before its test in the car", ScreenSleep.CONFIRMED)
         for (v in listOf(-1, 0, 5, 45, 29, 86401, 65536)) assertTrue("$v", VhalBridge.writeSleep(v) is VhalBridge.Result.Err)
         for (g in listOf(null, Gear.D, Gear.R, Gear.N, Gear.UNKNOWN)) { VhalBridge.gear = { g }; assertTrue("$g", VhalBridge.writeSleep(300) is VhalBridge.Result.Err) }
         VhalBridge.gear = { Gear.P }
-        VhalBridge.ownerBuild = { false }; assertTrue("the public build, the testers', the switch off", VhalBridge.writeSleep(300) is VhalBridge.Result.Err)
-        VhalBridge.ownerBuild = { true }
         VhalBridge.demo = { true }; assertTrue(VhalBridge.writeSleep(300) is VhalBridge.Result.Err); VhalBridge.demo = { false }
         VhalBridge.onMainThread = { true }; assertTrue(VhalBridge.writeSleep(300) is VhalBridge.Result.Err); VhalBridge.onMainThread = { false }
         VhalBridge.flashing = { true }; assertTrue(VhalBridge.writeSleep(300) is VhalBridge.Result.Err); VhalBridge.flashing = { false }
         assertEquals(emptyList<String>(), car.sets)
-        assertTrue(VhalBridge.writeSleep(300).isOk); assertEquals(listOf("SETI 557845016 300"), car.sets)
-    }
-
-    /** The one switch of the owner's car, asked by the setting and by the bridge alike. */
-    @Test fun theSwitchForNewControls() {
-        assertEquals(BuildConfig.OWNER_PREVIEW_FEATURES && BuildConfig.NOVA_ICC_TEST, ScreenSleep.offeredHere)
-        assertFalse(ScreenSleep.mayChange)
-        OwnerPreview.setNewControlsForTest(true); assertEquals(OwnerPreview.untriedCommands, ScreenSleep.mayChange)
-        val bridge = File("src/main/java/org/oceanlive/nova/icc/VhalBridge.kt").readText()
-        assertTrue("WriteRules.checkSleep(value, gear(), demo(), ScreenSleep.CONFIRMED || ownerBuild())" in bridge)
+        VhalBridge.ownerBuild = { false }; assertTrue("in every build", VhalBridge.writeSleep(300).isOk); assertEquals(listOf("SETI 557845016 300"), car.sets)
     }
 
     @Test fun oneWriterAlone() {
@@ -205,8 +193,8 @@ class ScreenSleepTest {
 
     @Test fun whyNotInADriversWords() {
         VhalBridge.gear = { Gear.D }; assertEquals(Outcome.No("Only in Park"), ScreenSleep.set(context, 300))
-        VhalBridge.gear = { Gear.P }; VhalBridge.ownerBuild = { false }
-        assertEquals(Outcome.No("To change it, ${OwnerPreview.newControlsOff}"), ScreenSleep.set(context, 300))
+        VhalBridge.gear = { Gear.P }; VhalBridge.demo = { true }
+        assertEquals(Outcome.No("Not while the demo car is on"), ScreenSleep.set(context, 300))
         assertEquals(emptyList<String>(), car.sets)
     }
 
@@ -227,12 +215,12 @@ class ScreenSleepTest {
         // a launcher whose times are known comes back at one of those and nothing else, whoever set the number and whatever came before
         for (now in ScreenSleep.STEPS + listOf(45, 0)) for (own in listOf(new, old)) for (before in listOf(null, 10, 30, 1800, 7200, 86400)) for (touched in listOf(true, false))
             when (val b = ScreenSleep.back(now, own, before, touched)) {
-                Back.Go -> assertTrue("$now $own $before", now in own)
+                Back.Go -> assertTrue("$now $own $before", now in own || (!touched && now !in ScreenSleep.STEPS))
                 is Back.Put -> { assertTrue("$now $own $before", b.seconds in own); assertFalse(now in own) }
                 Back.Stop -> assertTrue("only when it isn't read", false)
             }
-        // a build without the setting, in a car it never touched: as it always was
-        for (now in ScreenSleep.STEPS + listOf(45, 0, null)) for (own in listOf(new, old, null)) assertEquals(Back.Go, ScreenSleep.back(now, own, null, touched = false, here = false))
+        // a number no Driftwood can have sent, in a car it never touched: that car's own affair
+        for (now in listOf(45, 0, null)) for (own in listOf(new, old, null)) assertEquals(Back.Go, ScreenSleep.back(now, own, null, touched = false))
     }
 
     /** After a reinstall nothing is known any more, and the car may have a time of the other list from the Driftwood before. */
@@ -242,17 +230,13 @@ class ScreenSleepTest {
         assertEquals(listOf("SETI 557845016 7200"), car.sets)
     }
 
-    /** The public and the testers' build can't set a time: they never send one, and never point to a switch they don't have. */
-    @Test fun aBuildWithoutTheSetting() {
-        // the owner's build set it, and this one was installed over it
-        assertEquals(Outcome.Done(300), ScreenSleep.set(context, 300)); car.sent.clear()
-        ScreenSleep.here = { false }; VhalBridge.ownerBuild = { false }
-        var back = false
-        val why = ScreenSleep.beforeLauncher(context, { it }) { back = true; "" }
-        assertFalse(back); assertEquals(emptyList<String>(), car.sets)
-        assertTrue(why, "stays hidden" in why && "The car has 5 min" in why && "Set 2 h with the Driftwood that has Screen sleep time" in why && "Developer tools" !in why)
-        // a time the launcher knows, or 24 h: it comes back
-        for (v in listOf("30", "86400")) { car.values[ScreenSleep.GET] = v; assertEquals("back", ScreenSleep.beforeLauncher(context, { it }) { "back" }) }
+    /** A time from an install before that the car doesn't let go: only one Driftwood knows to be its own keeps the launcher away. */
+    @Test fun aCarThatKeepsItNeverLocksTheLauncherOut() {
+        car.values[ScreenSleep.GET] = "1800"; takes = false
+        assertEquals("back", ScreenSleep.beforeLauncher(context, { it }) { "back" }); assertEquals("tried once", 1, car.sets.size)
+        context.getSharedPreferences("nova", 0).edit().clear().commit(); takes = true; car.values[ScreenSleep.GET] = "7200"
+        assertEquals(Outcome.Done(300), ScreenSleep.set(context, 300)); takes = false
+        assertTrue("stays hidden" in ScreenSleep.beforeLauncher(context, { it }) { "back" })
     }
 
     // ---- the launcher came back without Driftwood
@@ -281,7 +265,6 @@ class ScreenSleepTest {
         assertEquals(Outcome.Done(300), ScreenSleep.set(context, 300)); car.sent.clear()
         launcher = FiskerLauncher.State.INSTALLED; takes = false
         assertTrue(ScreenSleep.mend(context)); assertEquals(1, car.sets.size)
-        VhalBridge.ownerBuild = { false }; car.sent.clear(); assertTrue("the switch is off: nothing is even read", ScreenSleep.mend(context)); assertEquals(emptyList<String>(), car.sent)
         // asked at each look for the launcher, the first one when Driftwood starts
         val strip = File("src/main/java/org/oceanlive/nova/icc/ClimateOverlay.kt").readText()
         assertTrue("ScreenSleep.launcherSeen(app, st)" in strip.substringAfter("fun refreshLauncher(").substringBefore("\n    }\n"))
@@ -311,42 +294,41 @@ class ScreenSleepTest {
         // its number can't be read, or it mayn't be set now: the same
         val was = car.values.remove(ScreenSleep.GET)
         assertTrue(FiskerLauncher.run(context, FiskerLauncher.Command.BRING_BACK) is FiskerLauncher.Outcome.Refused); car.values[ScreenSleep.GET] = was!!
-        takes = true; VhalBridge.ownerBuild = { false }
+        takes = true; VhalBridge.flashing = { true }
         assertTrue(FiskerLauncher.run(context, FiskerLauncher.Command.BRING_BACK) is FiskerLauncher.Outcome.Refused)
         assertEquals(emptyList<String>(), shell)
     }
 
-    /** A car whose time Driftwood never touched: bringing the launcher back is what it was, with nothing sent. */
-    @Test fun withoutAChangeNothingIsDifferent() {
-        VhalBridge.ownerBuild = { false }; ScreenSleep.here = { false }
-        for (known in listOf(null, "APK-1.1.49-RC81", "APK-1.1.51-RC193")) for (v in listOf("30", "7200", "86400", "10", "1800", "0", "45", "60", "300", "3600", null)) {
-            context.getSharedPreferences("nova", 0).edit().clear().commit(); version = known
+    /** A car whose time Driftwood never touched: the launcher comes back whatever it is, and a time it knows, or no Driftwood sends, stays as it is. */
+    @Test fun withoutAChangeItAlwaysComesBack() {
+        for (known in listOf(null, "APK-1.1.49-RC81", "APK-1.1.51-RC193")) for (v in listOf("30", "7200", "86400", "10", "1800", "0", "45", "60", "300", "3600", null)) for (t in listOf(true, false)) {
+            context.getSharedPreferences("nova", 0).edit().clear().commit(); version = known; takes = t; car.sent.clear()
             if (v == null) car.values.remove(ScreenSleep.GET) else car.values[ScreenSleep.GET] = v
             assertEquals("$known $v", "back", ScreenSleep.beforeLauncher(context, { it }) { "back" })
+            val n = v?.toInt(); val own = ScreenSleep.ownTimes(known, null)
+            if (n == null || n !in ScreenSleep.STEPS || (own?.let { n in it } ?: (n in ScreenSleep.OLDER + ScreenSleep.NEWER))) assertEquals("$known $v", emptyList<String>(), car.sets)
         }
-        assertEquals("hiding it asks nothing", 0, car.sets.size)
-        car.sent.clear(); FiskerLauncher.run(context, FiskerLauncher.Command.REMOVE); assertFalse(car.sent.any { "55784501" in it })
+        car.sent.clear(); FiskerLauncher.run(context, FiskerLauncher.Command.REMOVE); assertFalse("hiding it asks nothing", car.sent.any { "55784501" in it })
     }
 
     // ---- the words
 
     @Test fun plainWords() {
-        val off = OwnerPreview.NEW_CONTROLS_OFF
-        fun lines(s: ScreenSleep.Shown, may: Boolean = true, parked: Boolean = true) = ScreenSleepText.lines(s, may, parked, off)
+        fun lines(s: ScreenSleep.Shown, parked: Boolean = true) = ScreenSleepText.lines(s, parked).also { assertEquals("said last, and once", OwnerPreview.NEW, it.last()) }.dropLast(1)
         val hidden = ScreenSleep.Shown(now = 300, asked = true, reads = false, own = ScreenSleep.NEWER)
         // as long as it isn't one of Fisker's: what to do before its launcher can come back without Driftwood
         val before = "Before a factory reset or a Fisker update, choose 30 s, 2 h or 24 h"
-        assertEquals(listOf(before, ScreenSleepText.BATTERY), lines(hidden)); assertTrue(before in lines(hidden, may = false))
+        assertEquals(listOf(before, ScreenSleepText.BATTERY), lines(hidden))
         for (v in ScreenSleep.NEWER) assertEquals(listOf(ScreenSleepText.BATTERY), lines(hidden.copy(now = v))); assertTrue("at the tap already", before in lines(hidden.copy(now = 30, wanted = 60)))
         assertEquals("Before a factory reset or a Fisker update, choose 10 s, 30 min or 24 h", ScreenSleepText.beforeReset(hidden.copy(own = ScreenSleep.OLDER)))
         assertEquals("Before a factory reset or a Fisker update, choose 24 h", ScreenSleepText.beforeReset(hidden.copy(own = null))); assertNull(ScreenSleepText.beforeReset(ScreenSleep.Shown()))
         val help = File("src/main/assets/help/nova_help.json").readText()
         assertTrue("$before (10 s, 30 min or 24 h on older software)" in help)
         for (s in FiskerLauncher.State.entries + null) {
-            assertEquals("$s", s == FiskerLauncher.State.REMOVED || s == FiskerLauncher.State.UNINSTALLED, org.oceanlive.nova.ui.sleepWarning(s, offered = true)); assertFalse(org.oceanlive.nova.ui.sleepWarning(s, offered = false))
+            assertEquals("$s", s == FiskerLauncher.State.REMOVED || s == FiskerLauncher.State.UNINSTALLED, org.oceanlive.nova.ui.sleepWarning(s))
         }
         assertTrue("always said", listOf(hidden, ScreenSleep.Shown(), hidden.copy(note = "x")).all { ScreenSleepText.BATTERY in lines(it) } && "12 V battery" in ScreenSleepText.BATTERY)
-        assertEquals("Change it in Park", lines(hidden, parked = false).first()); assertEquals("To change it, $off", lines(hidden, may = false).first())
+        assertEquals("Change it in Park", lines(hidden, parked = false).first())
         assertEquals(ScreenSleep.NO_BRIDGE, lines(ScreenSleep.Shown(asked = true)).first()); assertEquals("Sending 10 min", lines(hidden.copy(wanted = 600)).first())
         assertEquals("The car kept 5 min. It didn't take the new time", lines(hidden.copy(note = ScreenSleep.words(Outcome.Kept(300)))).first())
         assertTrue(ScreenSleepText.FISKERS in lines(hidden.copy(reads = true, now = 30, own = ScreenSleep.NEWER)))

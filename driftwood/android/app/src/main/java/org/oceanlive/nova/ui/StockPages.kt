@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import org.oceanlive.nova.CarSource
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.car.CarKeys
-import org.oceanlive.nova.icc.OffPeakRunner
 import kotlin.math.roundToInt
 
 /**
@@ -132,7 +131,7 @@ internal fun StockChargingPage(modifier: Modifier = Modifier, extras: List<Stock
     val own = buildList<@Composable () -> Unit> {
         if (controls.limit) add { StockChargeLimit(reads, page = false) { busy = it } }
         else if (icc) add { StockOption("Charge limit and rate", "In Park only") { StockButton("Open") { SettingsFocus.request("Charging"); openTab(Tab.SETTINGS) } } }
-        if (OffPeakRunner.here && icc) add { StockOption(StockMore.OFF_PEAK.title, cheap.under(words)) { StockButton(if (cheap.s.want.on) "Change" else StockMore.OFF_PEAK.button) { onExtra(StockMore.OFF_PEAK) } } }
+        if (icc) add { StockOption(StockMore.OFF_PEAK.title, cheap.under(words)) { StockButton(if (cheap.s.want.on) "Change" else StockMore.OFF_PEAK.button) { onExtra(StockMore.OFF_PEAK) } } }
         // a charge that runs or went wrong stands large above, with its key beside it
         if (controls.startStop && now.matters != true) add {
             // its state stands at the top already

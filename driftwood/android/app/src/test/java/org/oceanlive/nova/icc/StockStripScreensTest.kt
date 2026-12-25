@@ -85,8 +85,8 @@ class StockStripScreensTest {
         override fun onDraw(cv: Canvas) = face.draw(cv, note)
     }
 
-    private fun shot(name: String, r: Readings, at: Float = 0f, f: Boolean = true, rhd: Boolean = false, new: Boolean = true, note: String? = null): Strip =
-        drawn(Alone(paparazzi.context, StockStripFace.Shown(r, f, rhd, new), at, note), name).also { s ->
+    private fun shot(name: String, r: Readings, at: Float = 0f, f: Boolean = true, rhd: Boolean = false, has: StockClimate.Offers = StockClimate.Offers.FIRST, note: String? = null): Strip =
+        drawn(Alone(paparazzi.context, StockStripFace.Shown(r, f, rhd, has), at, note), name).also { s ->
             // the bar: whole, and nothing within two rows of it
             if (note == null) for (y in listOf(57, 58, 64, 65)) for (x in 515..765) assertEquals("$name: $x, $y", BLACK, s[x, y])
             for (x in 523..756) assertNotEquals("$name: the bar at $x", BLACK, s[x, 61])
@@ -96,7 +96,7 @@ class StockStripScreensTest {
     @Test fun views() {
         shot("1-stock", usual); shot("1-sync-hi-muted", synced)
         shot("2-comfort", usual, 1f); shot("2-comfort-on", usual.copy(toggles = quiet.mapValues { true }, seats = mapOf(true to 3, false to 0), sync = true, airflow = 4), 1f)
-        shot("2-comfort-no-sync", usual.copy(airflow = 1), 1f, new = false); shot("2-comfort-air", usual.copy(airflow = 5, seats = emptyMap()), 1f)
+        shot("2-comfort-no-sync", usual.copy(airflow = 1), 1f, has = StockClimate.Offers.FIRST.copy(sync = false)); shot("2-comfort-air", usual.copy(airflow = 5, seats = emptyMap()), 1f)
         shot("3-adjust", usual, 2f); shot("3-adjust-max-muted", usual.copy(maxAc = true, muted = true, driverT = 17.5, passengerT = 17.5, fan = 7), 2f)
     }
 
@@ -112,7 +112,7 @@ class StockStripScreensTest {
         shot("3-note-long", usual, 2f, note = "Driver temperature: already the warmest"); shot("2-note", usual, 1f, note = "Driver 73°")
         for (rhd in listOf(false, true)) shot("3-note-longest" + (if (rhd) "-rhd" else ""), usual, 2f, rhd = rhd, note = "MAX A/C: bridge not available; press again to finish putting the climate back")
         for ((page, x) in listOf(0 to 742f, 0 to 40f, 0 to 1200f, 1 to 80f, 1 to 400f, 2 to 200f, 2 to 922f, 2 to 562f)) {
-            val v = Alone(paparazzi.context, StockStripFace.Shown(usual, true, false, true), page.toFloat())
+            val v = Alone(paparazzi.context, StockStripFace.Shown(usual, true, false, StockClimate.Offers.FIRST), page.toFloat())
             v.tap(x); drawn(v, "${page + 1}-lit-${x.toInt()}")
         }
     }
@@ -179,7 +179,7 @@ class StockStripScreensTest {
         val want = shot("1-stock", usual).px.asList(); val second = shot("2-comfort", usual, 1f).px.asList()
         val later = Later(); var failed: Throwable? = null
         val v = object : View(paparazzi.context) {
-            val face = StockStripFace(this, { StockStripFace.Shown(usual, true, false, true) }, { true }, {}, { failed = it }, later)
+            val face = StockStripFace(this, { StockStripFace.Shown(usual, true, false, StockClimate.Offers.FIRST) }, { true }, {}, { failed = it }, later)
             override fun onDraw(cv: Canvas) = face.draw(cv, null)
         }
         fun now(at: Float) = v.face.standAt(at).let { drawn(v, "later").px.asList() }
@@ -194,13 +194,13 @@ class StockStripScreensTest {
     private fun Alone.tap(x: Float) { e(MotionEvent.ACTION_DOWN, x); e(MotionEvent.ACTION_UP, x + 3) }
 
     @Test fun fingers() {
-        val v = Alone(paparazzi.context, StockStripFace.Shown(usual, true, false, false))
+        val v = Alone(paparazzi.context, StockStripFace.Shown(usual, true, false, StockClimate.Offers.FIRST.copy(power = false, sync = false)))
         drawn(v, "fingers")
         v.tap(742f); assertEquals(listOf<Act>(Act.Press(ClimatePages.Slot.Toggle(Control.REAR_DEFROST))), v.acts); v.acts.clear()
         // a finger that slid and came back is no tap, and one that only wobbled is
         v.e(MotionEvent.ACTION_DOWN, 742f); v.e(MotionEvent.ACTION_MOVE, 700f); v.e(MotionEvent.ACTION_MOVE, 741f); v.e(MotionEvent.ACTION_UP, 741f)
         assertTrue(v.acts.isEmpty())
-        // without the new controls a temperature sends nothing: the strip slides
+        // in a car without SYNC a temperature sends nothing: the strip slides
         v.e(MotionEvent.ACTION_CANCEL, 0f); v.face.standAt(0f); v.tap(40f); assertTrue(v.acts.isEmpty())
         // it slides now: a finger on it holds it, and presses nothing
         v.tap(40f); assertTrue(v.acts.toString(), v.acts.isEmpty())
@@ -211,7 +211,7 @@ class StockStripScreensTest {
 
     /** A finger that was on the strip before this one took its place (the look just changed) moves and presses nothing. */
     @Test fun aFingerFromBefore() {
-        val v = Alone(paparazzi.context, StockStripFace.Shown(usual, true, false, true))
+        val v = Alone(paparazzi.context, StockStripFace.Shown(usual, true, false, StockClimate.Offers.FIRST))
         val still = drawn(v, "fingers").px.asList()
         v.e(MotionEvent.ACTION_MOVE, 400f); assertEquals(still, drawn(v, "fingers").px.asList())
         v.e(MotionEvent.ACTION_UP, 10f, 10f); assertTrue(v.acts.isEmpty()); assertEquals(0, v.face.page)
@@ -221,7 +221,7 @@ class StockStripScreensTest {
     /** A note takes the taps on it: it goes away, and the control it stands over isn't pressed. A slide from there still works. */
     @Test fun aTapOnANote() {
         for (page in 0..2) for (rhd in listOf(false, true)) {
-            val v = Alone(paparazzi.context, StockStripFace.Shown(usual, true, rhd, true), page.toFloat(), "Busy, tap again")
+            val v = Alone(paparazzi.context, StockStripFace.Shown(usual, true, rhd, StockClimate.Offers.FIRST), page.toFloat(), "Busy, tap again")
             drawn(v, "fingers")
             for (x in listOf(640f, 560f, 715f)) v.tap(x)
             assertEquals("view $page", 3, v.notesOff); assertTrue("${v.acts}", v.acts.isEmpty())
@@ -231,7 +231,7 @@ class StockStripScreensTest {
             v.tap(10f); assertEquals(1, v.acts.size)
             v.acts.clear(); v.note = null; drawn(v, "fingers"); v.tap(640f); assertEquals("view $page, without it", 1, v.acts.size)
         }
-        val v = Alone(paparazzi.context, StockStripFace.Shown(usual, true, false, true), 0f, "Busy, tap again")
+        val v = Alone(paparazzi.context, StockStripFace.Shown(usual, true, false, StockClimate.Offers.FIRST), 0f, "Busy, tap again")
         drawn(v, "fingers")
         v.e(MotionEvent.ACTION_DOWN, 640f); v.e(MotionEvent.ACTION_MOVE, 500f); v.e(MotionEvent.ACTION_UP, 500f)
         assertEquals(1, v.face.page); assertEquals(0, v.notesOff)
@@ -239,7 +239,7 @@ class StockStripScreensTest {
 
     /** A tap that was taken lights up its place for a moment, and only that; one that wasn't doesn't. */
     @Test fun theSignOfATap() {
-        val v = Alone(paparazzi.context, StockStripFace.Shown(usual, true, false, true))
+        val v = Alone(paparazzi.context, StockStripFace.Shown(usual, true, false, StockClimate.Offers.FIRST))
         val before = drawn(v, "fingers")
         v.takes = false; v.tap(742f); assertEquals(before.px.asList(), drawn(v, "fingers").px.asList())
         v.takes = true; v.tap(742f); val lit = drawn(v, "fingers")
@@ -250,7 +250,7 @@ class StockStripScreensTest {
 
     /** It goes back to the first view, where the defrosts are, 20 s after the last touch or note, and never from under a finger; and as the screens go dark. */
     @Test fun backToTheFirstView() {
-        fun swiped() = Alone(paparazzi.context, StockStripFace.Shown(usual, true, false, true)).also { v ->
+        fun swiped() = Alone(paparazzi.context, StockStripFace.Shown(usual, true, false, StockClimate.Offers.FIRST)).also { v ->
             drawn(v, "fingers"); v.e(MotionEvent.ACTION_DOWN, 900f); v.e(MotionEvent.ACTION_MOVE, 700f); v.e(MotionEvent.ACTION_UP, 700f); assertEquals(1, v.face.page)
         }
         var v = swiped(); pass(19_000); assertEquals(1, v.face.page); pass(20_500); assertEquals(0, v.face.page)
@@ -371,12 +371,9 @@ class StockStripScreensTest {
     @Test fun nothingGoesByAnOldReading() {
         val power = VhalProps.byName.getValue(ClimateControl.StockControl.POWER.prop).id
         fun powers() = synchronized(sent) { sent.filter { it.startsWith("SETI $power ") } }
-        org.oceanlive.nova.OwnerPreview.setNewControlsForTest(true)
-        try {
-            up(usual.copy(toggles = quiet)); ClimateOverlay.previewDark()
-            assertFalse(ClimateOverlay.previewAct(Act.Power)); settle(); assertEquals(emptyList<String>(), powers())
-            up(usual.copy(toggles = quiet)); assertTrue(ClimateOverlay.previewAct(Act.Power)); settle(); assertEquals(listOf("SETI $power 2"), powers())
-        } finally { org.oceanlive.nova.OwnerPreview.setNewControlsForTest(false) }
+        up(usual.copy(toggles = quiet)); ClimateOverlay.previewDark()
+        assertFalse(ClimateOverlay.previewAct(Act.Power)); settle(); assertEquals(emptyList<String>(), powers())
+        up(usual.copy(toggles = quiet)); assertTrue(ClimateOverlay.previewAct(Act.Power)); settle(); assertEquals(listOf("SETI $power 2"), powers())
         assertFalse("without the bridge the speakers stay as they are, and so does the strip", up().let { VhalBridge.resetForTest(); ClimateOverlay.previewAct(Act.Mute) })
     }
 

@@ -59,7 +59,7 @@ fun ChargingSettings() {
     ChargeRateRow(snap)
     OnFirst(StockFirst.LIMIT) { ChargeLimitRow(snap, onBusy = { working = it }) }
     ChargeStartStopRow()
-    if (org.oceanlive.nova.icc.OffPeakRunner.here) OffPeakControls((if (androidx.compose.ui.platform.LocalInspectionMode.current) null else rememberChargeStartStop(pause = working))?.state)
+    OffPeakControls((if (androidx.compose.ui.platform.LocalInspectionMode.current) null else rememberChargeStartStop(pause = working))?.state)
     SettingNote("Charging power limit (information): " + (snap?.powerLimit?.toString() ?: if (snap == null) "…" else "not read"), Modifier.padding(top = 12.dp))
 }
 

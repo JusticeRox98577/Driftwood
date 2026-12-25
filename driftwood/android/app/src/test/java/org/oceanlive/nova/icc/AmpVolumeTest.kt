@@ -94,7 +94,8 @@ class AmpVolumeTest {
 
     /** The amplifier's own mute: one SETI, any gear, only 0 and 1, and the volume's refusals; until it was tried in a car only the owner's car is muted. */
     @Test fun writeMuteSendsOneSetiInAnyGear() {
-        assertEquals("not confirmed yet", WriteRules.MUTE_CONFIRMED, VhalBridge.mayMute())
+        assertEquals("the owner's car, without a switch", WriteRules.MUTE_CONFIRMED || org.oceanlive.nova.OwnerPreview.untriedCommands, VhalBridge.mayMute())
+        VhalBridge.ownerBuild = { false }; assertEquals("nobody else's", WriteRules.MUTE_CONFIRMED, VhalBridge.mayMute())
         if (!WriteRules.MUTE_CONFIRMED) { assertTrue(VhalBridge.writeMute(true) is Result.Err); assertTrue(sets.isEmpty()) }
         VhalBridge.gear = { Gear.D }; assertTrue("the sound may always come back", VhalBridge.writeMute(false).isOk); sent.clear()
         VhalBridge.ownerBuild = { true }

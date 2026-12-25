@@ -1,5 +1,6 @@
 package org.oceanlive.nova.ui
 
+import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.ClimateControl
 import org.oceanlive.nova.icc.ClimatePages
 import org.oceanlive.nova.icc.StockClimate
@@ -73,7 +74,7 @@ object StockClimateLogic {
     /** How wide (in the stage's own dp at [stage]) a key's touch has to be to take 48 dp: as wide as the key where that is more. */
     fun touch(key: Float, stage: Float): Float = maxOf(key, 48f / stage)
 
-    // ---- header and footer: what isn't offered leaves no gap ----
+    // ---- header and footer: what the car hasn't got leaves no gap ----
 
     enum class Head(val label: String) { POWER("Climate"), SYNC("SYNC"), AC("A/C"), AUTO("AUTO"), RECIRC("Recirculation") }
 
@@ -127,13 +128,26 @@ object StockClimateLogic {
         else -> NONE
     }
 
-    /** What glows: the outlets in use, and nothing at all while the climate or its fan reads off. */
-    fun glow(power: Boolean?, fan: Int?, airflow: Int?, frontDefrost: Boolean?): Air =
-        if (power == false || fan == 0) NONE else outlets(airflow, frontDefrost)
+    /** What glows: the outlets in use, and nothing at all while the climate is [off] (StockClimate.off) or its fan reads off. */
+    fun glow(off: Boolean, fan: Int?, airflow: Int?, frontDefrost: Boolean?): Air =
+        if (off || fan == 0) NONE else outlets(airflow, frontDefrost)
 
-    /** The knobs belong to the dash vents: shown while air goes there and the climate isn't off. */
-    fun knobs(offered: Boolean, power: Boolean?, airflow: Int?, frontDefrost: Boolean?): Boolean =
-        offered && power != false && outlets(airflow, frontDefrost).vents
+    /** The knobs belong to the dash vents: shown while air goes there and the climate isn't [off]. */
+    fun knobs(off: Boolean, airflow: Int?, frontDefrost: Boolean?): Boolean = !off && outlets(airflow, frontDefrost).vents
+
+    /**
+     * The one line about the controls nobody has seen work in a car yet, by what this car has of them ([o]); null: all are
+     * [confirmed]. Not on each key: once, at the foot of the page.
+     */
+    fun news(o: StockClimate.Offers, confirmed: (ClimateControl.StockControl) -> Boolean = { it.confirmed }): String? {
+        fun new(vararg c: ClimateControl.StockControl) = c.any { !confirmed(it) }
+        val names = listOfNotNull(
+            "Power".takeIf { o.power && new(ClimateControl.StockControl.POWER) }, "SYNC".takeIf { o.sync && new(ClimateControl.StockControl.SYNC) },
+            "Rear".takeIf { o.rearLock && new(ClimateControl.StockControl.REAR_LOCK) },
+            "the rear seats".takeIf { (o.rearLeft || o.rearRight) && new(ClimateControl.StockControl.REAR_LEFT_SEAT, ClimateControl.StockControl.REAR_RIGHT_SEAT) })
+        if (names.isEmpty()) return null
+        return OwnerPreview.NEW + ": " + if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " and " + names.last()
+    }
 
     /** The glow moves only with a fan that reads as running and Motion effects on; else it is lit and at rest. */
     fun moves(motion: Boolean, air: Air, fan: Int?): Boolean = motion && air.any && (fan ?: 0) > 0
@@ -318,12 +332,12 @@ object StockClimateLogic {
      * (they are on the climate display already). Both temperatures stand side by side, as the seats do. [icc]: with what
      * only the Ocean's own head unit has.
      */
-    fun more(vents: Boolean, icc: Boolean): List<More> {
+    fun more(icc: Boolean): List<More> {
         val first = buildList {
             add(More.WARM); add(More.CLEAR)
             add(More.MAX_AC); add(More.FRONT_DEFROST); add(More.REAR_DEFROST)
             if (icc) add(More.AUTO_SEATS)
-            if (vents) add(More.VENTS)
+            add(More.VENTS)
             add(More.DOG)
             if (icc) add(More.CAMPING)
             add(More.DRIVERS)

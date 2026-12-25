@@ -31,8 +31,8 @@ import org.oceanlive.nova.link.Gear
  * above 16 km/h). The tap, Demo and update rules stay. On the owner's car "Side cameras while driving" lifts that limit in a
  * forward gear ([tooFast], icc/DrivingCameras.kt), and only that.
  *
- * And one that needs no tap: the camera view request with the turn signal ([cameraTurn], icc/TurnCamera.kt), only in the
- * owner's build until it was seen to work in a car. In place of the tap it has a [Signal], which counts for
+ * And one that needs no tap: the camera view request with the turn signal ([cameraTurn], icc/TurnCamera.kt), once the driver
+ * has switched that on. In place of the tap it has a [Signal], which counts for
  * [SIGNAL_TTL_MS] and for its own side alone; in place of Park [turnReason]: the car's own valid signal reads a forward
  * gear, on top of [liveReason].
  *
@@ -329,15 +329,15 @@ object GatedWrites {
      * workshop mode come on top, in the actions). [locked]: [workshopLocked]. [epb]: the parking brake's "applied".
      * [lastAt]: when [t] was last written (null: never). [live]: the view request of the Cameras page ([liveReason]
      * instead of Park and standing still; for every other [t] it changes nothing). [signal]: the view request with the
-     * turn signal; nothing else is ever sent with one. [turnLocked]: why it can't be in this build.
+     * turn signal; nothing else is ever sent with one.
      */
     fun check(t: Target, value: Int, r: Readings, token: Token?, locked: String?, lastAt: Long?, now: Long, epb: Int?,
-              live: Boolean = false, signal: Signal? = null, turnLocked: String? = null): String? {
+              live: Boolean = false, signal: Signal? = null): String? {
         if (!t.allows(value)) return "value $value not allowed for ${t.short}"
         if (value in t.releases) return if (r.flashFlag == null || driven(r)) null else flashReason(r)
         if (r.demo) return "not in Demo"
         // (a forward gear is the car being driven: no update is being installed then)
-        if (signal != null) return if (t != Target.VIEW_REQ) "only for a camera" else turnLocked ?: signalReason(signal, value, now) ?: turnReason(r, opening = true)
+        if (signal != null) return if (t != Target.VIEW_REQ) "only for a camera" else signalReason(signal, value, now) ?: turnReason(r, opening = true)
         if (live && t == Target.VIEW_REQ) {
             // while the car is being driven no update is being installed, whatever the flag reads when idle ([driven])
             if (!driven(r)) flashReason(r)?.let { return it }
@@ -493,8 +493,7 @@ object GatedWrites {
     private fun put(t: Target, value: Int, token: Token?, reason: String, r: Readings, live: Boolean = false, signal: Signal? = null,
                     keepsOffReverse: Boolean = false): Outcome {
         val n = now()
-        val why = check(t, value, r, token, workshopLocked(), lastAt[t], n, epbApplied, live, signal,
-            if (TurnCamera.CONFIRMED || ownerBuild()) null else "only in the owner's build") ?: LIVE_REVERSE.takeIf { keepsOffReverse && inReverse(r) }
+        val why = check(t, value, r, token, workshopLocked(), lastAt[t], n, epbApplied, live, signal) ?: LIVE_REVERSE.takeIf { keepsOffReverse && inReverse(r) }
         if (why != null) {
             record(t, value, "$reason; refused: $why", r, "not sent")
             return Outcome.Refused(why)

@@ -96,8 +96,8 @@ Fisker's launcher hidden on the owner's car, so nothing overrides the write any 
   step per press or repeat from the last `AMP_MAIVOLSETSTS` reading (or the value it just sent, for 2.5 s), any gear,
   never in Demo (`VhalBridge.writeVolume`, `icc/AmpVolume.kt`). Without the bridge it falls back to Android's volume.
 - Mute (`ICC_MUTECTRL`, above): the strip's speaker can send it, in any gear (`VhalBridge.writeMute`, `icc/AmpVolumeMute.kt`);
-  the level stays. Until test 2 below went well only the owner's car does, with "New car controls (untested)" on
-  (`WriteRules.MUTE_CONFIRMED`: then set it to true). Every other car gets the level 0, as in every version up to 2.5.2, which
+  the level stays. Until test 2 below went well only the owner's car does (`VhalBridge.mayMute`; `WriteRules.MUTE_CONFIRMED`:
+  then set it to true), as the mute may silence the car's chimes too. Every other car gets the level 0, as in every version up to 2.5.2, which
   Fisker's launcher undoes within half a second (it sends its own level all the time, but only reads the mute).
 - Unmute goes out from every car, in any gear: speakers on, "louder" and the quick settings slider while they are off.
 - `AMP_MUTECTRLSTS` hasn't been looked at in a car. The strip asks for it every 2 s and "louder" before it goes up, so a mute from
@@ -110,7 +110,7 @@ Fisker's launcher hidden on the owner's car, so nothing overrides the write any 
 To test in the car (only 10 and 11 are confirmed):
 
 1. In Park, music on, step from 6 down to 0: every level stays, and 0 is silent.
-2. With "New car controls (untested)" on, the strip's speaker: silent at once, the strip says Off. While muted: are the
+2. On the owner's car, the strip's speaker: silent at once, the strip says Off. While muted: are the
    indicator, the seat belt chime and the parking sounds still heard? If not, `MUTE_CONFIRMED` stays false. Until it is true,
    "mute" by voice switches the speakers off in Park only and pauses the music on the road (`VoiceActions.mutesSpeakers`).
 3. `AMP_MUTECTRLSTS` (557842822) follows: 0, after the tap 1, after the next one 0. The sound comes back with a second tap and
@@ -425,14 +425,14 @@ Android's own screen brightness, as the slider does. Nobody has read the sensor 
 counts after ten seconds; right after dark screens it takes the screen down to a middle level at once.
 
 The driver display (`icc/DriverDisplaySettings.kt`) goes through the car's setting service for that display and gets two settings only:
-33099 = brightness, steps 5 to 10 of 10 (5 is the floor), and 33102 = 0 day, 1 night. Only the owner's car, only with "New car
-controls (untested)" on, never while Fisker's launcher is there. The numbers beside them switch warning lights, show test pictures or
+33099 = brightness, steps 5 to 10 of 10 (5 is the floor), and 33102 = 0 day, 1 night. Only the owner's car, never while Fisker's
+launcher is there. Nobody has seen in a car what they do. The numbers beside them switch warning lights, show test pictures or
 reset the display, and are never sent.
 
 **Test.** 1. By day, Settings, Quick settings, Automatic brightness: which lux does it say in the sun, in the shade, in a garage? If
 it stays at "Waiting", read 557842928 in Car data. 2. Drive through a tunnel or into a garage: calm, no jumps? 3. Slider up a little:
-does it stay there? 4. In Park, the switch on: slider from low to high. Does the driver display follow, and are speed, gear and warning
-lights as clear as before at its lowest? Does it turn dark at night? Switch off again if anything else changes there.
+does it stay there? 4. On the owner's car, in Park: slider from low to high. Does the driver display follow, and are speed, gear and warning
+lights as clear as before at its lowest? Does it turn dark at night? Switch Automatic brightness off if anything else changes there.
 
 ### Vents once more at the start (to confirm in the car)
 
@@ -448,10 +448,10 @@ switch on, only that vent, and the next morning again. The Drive log has "Vents 
 
 ### Side camera with the turn signal (Settings; to confirm in the car)
 
-**Not tried in a car. Only the owner's own build has it, and building it for a car of your own is at your own risk. Don't send it by
-hand.**
+**In every build, as a setting that is off at first, and still not confirmed in a car: using it is at your own risk. Its page says
+that it is new and what to check. Don't send it by hand.**
 
-`icc/TurnCamera.kt`, only in the owner's build until `TurnCamera.CONFIRMED`, off at first. It reads, five times a second in a
+`icc/TurnCamera.kt`, the same in every build; `TurnCamera.CONFIRMED` only takes the "New" line away. It reads, five times a second in a
 forward gear below 25 km/h with Driftwood on the screen and once a second otherwise:
 
 | Property | Driftwood takes |
@@ -483,7 +483,7 @@ what the last signal did.
 2. In Park, signal left: nothing may open. Then D with the foot on the brake, wait 5 seconds, signal left: the left camera opens.
    Signal off: it closes after about 2 seconds. The same on the right. Hazard lights: nothing.
 3. Signal left, tap Close: it stays closed while the signal is on, and opens with the next one.
-4. **Reverse check, needed before everyone gets this.** Fisker's launcher as the car normally has it: hidden, if it is hidden. Note
+4. **Reverse check, the first thing to do in any car.** Fisker's launcher as the car normally has it: hidden, if it is hidden. Note
    which. Foot on the brake, signal left in D until the camera is up, then select R with the signal still on: the rear camera comes
    as fast as ever, Driftwood's page is gone, and out of R no side picture stays. Three times on the left, three times on the
    right. If the rear camera is late or missing even once: switch this off and say so. Afterwards Settings, Drive check has the
@@ -493,7 +493,7 @@ what the last signal did.
 
 ### Side cameras while driving (Settings, under the switch above; to confirm in the car)
 
-**Not tried in a car. Only the owner's own build has this, and building it for a car of your own is at your own risk, above all the
+**Not tried in a car, and only in the owner's own build. Building it for a car of your own is at your own risk, above all the
 test on the road below. Don't send a view by hand while driving.**
 
 `icc/DrivingCameras.kt` and `icc/DriveGuard.kt`, only in the owner's build (`OwnerPreview.untriedCommands`), off at first, and
@@ -560,31 +560,35 @@ page says that Driftwood can't reach the car, the second person taps Left or Rig
 
 ### Stock climate page (to confirm in the car)
 
-**Climate power, SYNC, the rear seats' heat and the rear panel's lock haven't been tried in a car. Only the owner's own build has
-them, and building it for a car of your own is at your own risk. Don't send any of them by hand.**
+**Climate power, SYNC, the rear seats' heat and the rear panel's lock are in every build now, and still not confirmed in a car: using
+them is at your own risk. The page says that they are new. Don't send any of them by hand.**
 
 The climate controls of the "Stock" look that Driftwood's other climate screens don't have (`icc/StockClimate.kt`,
 `ClimateControl.StockControl` and `VentControl`, `VhalBridge.writeStock` and `writeVent`). The vents are confirmed
-(pointed by dragging, closed and opened by a tap), so every build has them. None of the
-others has been tried in a car. Each one has a constant in `icc/ClimateControl.kt` (`POWER_CONFIRMED`, `SYNC_CONFIRMED`,
-`REAR_SEATS_CONFIRMED`, `REAR_LOCK_CONFIRMED`; `AIRBAG_CONFIRMED` for the mark that is only read), false until then
-(`VENTS_CONFIRMED` is true). Any gear, never in Demo, only these values, at most 4 writes a second. All INT, global; the names start with
+(pointed by dragging, closed and opened by a tap). None of the
+others has been seen to work in a car. Each one has a constant in `icc/ClimateControl.kt` (`POWER_CONFIRMED`, `SYNC_CONFIRMED`,
+`REAR_SEATS_CONFIRMED`, `REAR_LOCK_CONFIRMED`; `AIRBAG_CONFIRMED` for the mark that is only read), false until then. Any gear, never in Demo, only these values, at most 4 writes a second. All INT, global; the names start with
 `FISKER_BUS1_`. When a test below went well: set its constant to true and move its row up.
 
-Who gets one that isn't confirmed (`OwnerPreview.newControls`, the one place that decides):
+Which car gets one is up to what it reports (`StockClimate.CarHas`, the one place that decides), the same in every build:
 
-| Build | "New car controls (untested)" in Developer tools | On the screen | Sent |
-|---|---|---|---|
-| public | isn't there | left out | never |
-| testers' | isn't there | left out | never |
-| the owner's | off, as it is at first | drawn; a tap says where the switch is | never |
-| the owner's | on | drawn | yes |
+| Control | On the screen |
+|---|---|
+| Climate power, SYNC | from the start; gone once the car has answered three times without that reading |
+| Rear left and right seat heat | once its reading is one of 1 to 4 |
+| Rear panel lock | once its reading is 0 or 1 |
 
-On the lower screen's strip (Stock look) a tap on a temperature is SYNC and a tap on the fan is climate power, only in the
-last row of that table; in every other case nothing is sent for them, the strip slides to its minus and plus instead, and
-SYNC isn't drawn. The strip reads both feedbacks (`ECC_ICCSYSSWTCMDFB`, `ECC_SYNCSTS`) in its own request on every build. The owner's
-shows OFF while the climate reads off (unless the fan or the A/C reads on), and the link beside the temperatures while SYNC reads on;
-in every other build neither counts yet, on the strip or on the climate page (`StockClimate.shown`): there the fan alone says it.
+A reading that came once keeps its key until Driftwood starts again. A car without the rear panel may read 0 there all the time, which is
+"locked": then a tap says that the car shows no change.
+
+After each press the reading is looked at every half second for five seconds (`StockClimate.follow`). Unless it says what was pressed, a
+line says "sent, but the car shows no change", or "sent, but the car doesn't say whether it did it".
+
+On the lower screen's strip (Stock look) a tap on a temperature is SYNC and a tap on the fan is climate power; in a car that doesn't report
+the one or the other nothing is sent for it, the strip slides to its minus and plus instead, and SYNC isn't drawn. The strip reads both
+feedbacks (`ECC_ICCSYSSWTCMDFB`, `ECC_SYNCSTS`) in its own request. It shows OFF while the climate reads off, unless the fan or the A/C
+reads on, and the link beside the temperatures while SYNC reads on. The climate page goes by the same rule before it hides the vents
+(`StockClimate.off`), as nobody has seen yet what the switch reads.
 A request that gets no answer goes out again without the two, and after the second time in a row they stay out until Driftwood starts again
 (a line in the drive log says so), so they never cost the other readings.
 To check with tests 1 and 2: that it shows neither at the wrong time.
@@ -623,11 +627,11 @@ doesn't send them.
 
 Passenger airbag mark, read only: `ACU_PASS_AIRBAG_LED` (557847233). 1 = "off" lit, 2 = "on" lit; everything else (0 neither,
 3 both: the start-up check, 4 to 6 not used, 7 invalid) shows nothing, and so does a reading older than 25 s. Until it is
-confirmed only the owner's own build shows it, and only with the switch on.
+confirmed (`AIRBAG_CONFIRMED`) "unconfirmed" stands beside it in every build but the owner's, whose car it is being compared in.
 
-Tests, in Park, awake, Fisker's launcher removed, Car data (VHAL) open to read (or, with the switch on, on the climate page):
+Tests, in Park, awake, Fisker's launcher removed, Car data (VHAL) open to read, or on the climate page:
 
-1. Power (with New car controls on, as for tests 2, 4 and 5): tap Power on the page: the air stops and 557847245 no longer reads 1.
+1. Power: tap Power on the page: the air stops and 557847245 no longer reads 1.
    Tap it again: air again, reads 1.
 2. SYNC: with 557842707 not reading 1, tap SYNC: it reads 1 and the passenger's side follows. Tap it again: it no longer reads 1.
 3. Front seats: the levels 1 to 3 went well. Still open: 4 is off, and the reading
@@ -637,9 +641,7 @@ Tests, in Park, awake, Fisker's launcher removed, Car data (VHAL) open to read (
 4. Rear seats: tap each through its levels: 557843011 (left) and 557843012 (right) follow with the same codes. A car without them
    reads none of 1 to 4.
 5. Rear lock: tap the lock: the rear panel stops answering, 557843025 reads 0. Tap it again: it works again, reads 1.
-6. Vents, one at a time, air to the face. Left vent: `SETI 557843713` 1, 11, 6 (top, bottom, middle; 557842718 follows),
-   `SETI 557843714` 1, 11, 6 (left, right, middle; 557842719 follows), 12 (closed; reads 12), 6 (open). Then the other three.
-   Done on the owner's car from the climate page. The place the car tells lags behind the motor and is one of 11 steps, so
+6. Vents: done from the climate page (557843713 up-down and 557843714 left-right for the left one, and so on). The place the car tells lags behind the motor and is one of 11 steps, so
    the page keeps a knob where the finger left it (`StockClimateLogic.VentPlace`): the reading counts from 9 s after a
    press, and only when it is two steps or more away.
 7. Airbag mark: passenger seat empty, then with an adult belted in: 557847233 against the car's own mark.
@@ -651,15 +653,15 @@ seat and wheel heat too. Its 2 is the "climate off" that `ClimateControl.FanPlan
 
 ### Screen sleep time (Settings, Display; to confirm in the car)
 
-**Not tried in a car. Only the owner's own build has it, and building it for a car of your own is at your own risk. Don't send it by
+**In every build now, and still not confirmed in a car: using it is at your own risk. The setting says that it is new. Don't send it by
 hand.**
 
 How long the centre screen stays ready after the driver left the car, in seconds (`icc/ScreenSleep.kt`,
 `VhalBridge.writeSleep`, `WriteRules.SLEEP_VALUES`). Read: `FISKER_GET_ENERGY_SAVING_MODE` (557845015, 0x21400a17). Set:
 `FISKER_SET_ENERGY_SAVING_MODE` (557845016, 0x21400a18). Both INT, global. Only these are ever sent: 10, 30, 60, 120, 300, 600,
 900, 1800, 3600, 7200, 14400, 28800, 43200, 86400. Park only, never in Demo, once per change and only after the car's own number
-was read; then read back for up to 4 s. Until the test below went well (`ScreenSleep.CONFIRMED`) it goes by the table above
-("New car controls (untested)"): only the owner's car has it, and only with the switch on.
+was read; then read back for up to 4 s, and a line says whether the car took it. `ScreenSleep.CONFIRMED` only takes the "New" line away
+once the test below went well.
 
 Fisker's launcher reads the same number and knows three: 30, 7200 and 86400 (1.1.51, software 2.5 and 2.6), or 10, 1800 and 86400
 (1.1.49 and before, software 2.2). At any other it may stop with an error. So while it is installed and not hidden only its
@@ -667,7 +669,8 @@ own are offered, beside the number the car has (its version isn't known: 86400 a
 back Fisker's launcher" first sets one of them, waits until it reads back, and otherwise leaves the launcher hidden. The
 launcher can also come back without that button. After a Fisker update, or `pm unhide` over ADB, Driftwood finds it at its next
 start and sets one of its times once, in Park (`ScreenSleep.launcherSeen`); until then the launcher may stop. After a factory
-reset Driftwood is gone and nothing puts it right.
+reset Driftwood is gone and nothing puts it right. A number that Driftwood never set, and can't have set, is left alone; and where
+Driftwood never changed anything in this install, the launcher comes back even if the car doesn't take the time.
 
 **Before a factory reset or a Fisker update, choose 30 s, 2 h or 24 h** (10 s, 30 min or 24 h on software 2.2), and read it back.
 
@@ -693,7 +696,8 @@ No new signal: a spoken command (`voice/ClimateWords.kt`) goes out through the s
 gear, never in Demo. The climate is read in one batch right before it: a key that switches back and forth (A/C, AUTO,
 recirculation, both defrosts, wheel heat) is pressed only when its state was read and is the other one; "warmer", "cooler", "fan
 up" and "fan down" need the reading they start from. Temperatures 18 to 32 °C on the half degree (64 to 90 °F), fan 1 to 7, volume
-0 to 25. "Climate off" and "climate on" (`ICC_ECCSYSSWTCMD` 2 and 1, above) only on the owner's car with its switch on.
+0 to 25. "Climate off" and "climate on" (`ICC_ECCSYSSWTCMD` 2 and 1, above) only in a car that reports its climate's switch, and only
+said to be done once it reads so.
 The rear seats, locks, windows and the rest are refused.
 
 **Not seen yet: where "point the vents at me" really points.** The places are worked out from where the vents sit in the dash: each
@@ -764,11 +768,11 @@ To try, in Park, the climate page open:
 
 ### Charging in the cheap hours (to try in the car)
 
-**Not tried in a car. Only the owner's own build has it, and building it for a car of your own is at your own risk. Don't send it by
-hand.**
+**In every build now, and still not confirmed in a car: using it is at your own risk, so look in the morning whether the car is charged.
+Its page says that it is new. Don't send it by hand.**
 
-Battery and car, "Charge in the cheap hours", and Settings, Charging (`icc/OffPeak.kt`, `VhalBridge.writeOffPeak`): only in the
-owner's build with "New car controls" on, in Park, never in Demo. One send for a change (a few quick taps on the hours go out as
+Battery and car, "Charge in the cheap hours", and Settings, Charging (`icc/OffPeak.kt`, `VhalBridge.writeOffPeak`): in Park, never in
+Demo. One send for a change (a few quick taps on the hours go out as
 one, 1.5 s after the last), never by itself, in this order:
 
 | Property | Value |
@@ -795,7 +799,10 @@ To try, at home on AC:
 
 ### Sound: equalizer, place, surround (to try in the car)
 
-Settings, Sound, and Media, More (`media/CarSound.kt`): only in the owner's build with "New car controls" on, and only while Fisker's
+**In every build now, and still not confirmed in a car: using it is at your own risk. Its page says that it is new. Don't send it by
+hand.**
+
+Settings, Sound, and Media, More (`media/CarSound.kt`): only in a car whose Android has the car's sound library, and only while Fisker's
 launcher is hidden, which sets the same things itself. Bass, mid, treble and place are no car signals: Android's `Equalizer(0, 1)`,
 bands 0 to 2 with the plain numbers -10 to 10, and the car's own library `com.harman.audioeffect`, `Balance(1, 1)` (left -10, right 10)
 and `Fade(1, 1)` (front 10, back -10). For the place only -10, 0 and 10 are known to be used; whether the steps between work is to be tried.
@@ -832,7 +839,9 @@ bridge and the gear come later than Driftwood then, so it looks every 3 s for 5 
 
 After each change the Drive log has the amplifier's answers a second later, in this order: `AMP_LOFRQAUDIOSETSTS`, `AMP_MIDFRQAUDIOSETSTS`,
 `AMP_HIFRQAUDIOSETSTS`, `AMP_BALSETSTS`, `AMP_FADERSETSTS`, `AMP_SURRNDCTRLSTS`, `AMP_SUBBASSFRQAUDIOSETSTS`, `AMP_HITREBFRQAUDIOSETSTS`
-(`-`: nothing came). Their scale isn't known; if the last two follow the written value, flat is 10.
+(`-`: nothing came). Their scale isn't known; if the last two follow the written value, flat is 10. When none of the readings for what was
+changed has moved after three looks, the page says "The car shows no change", and for surround what the car kept (`SoundRules.unmoved`,
+`surroundKept`). An amplifier that answers and says nothing about surround has none: then its row isn't there.
 
 To try, music on, the volume low at first. The outer two first:
 

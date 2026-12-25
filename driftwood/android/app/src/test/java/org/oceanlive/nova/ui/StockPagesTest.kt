@@ -110,7 +110,7 @@ class StockPagesTest {
             airflow = 2, driverC = 19.0, passengerC = 24.5, fan = 4, driverSeat = 2, passengerSeat = 0, rearLeftSeat = 1, rearRightSeat = 0, rearLocked = true,
             vents = mapOf(StockClimate.Vent.LEFT to StockClimate.VentAt(-40, 30, false), StockClimate.Vent.MID_LEFT to StockClimate.VentAt(0, 0, false),
                 StockClimate.Vent.MID_RIGHT to StockClimate.VentAt(null, null, true), StockClimate.Vent.RIGHT to StockClimate.VentAt(55, -45, false))),
-            airbag = if (on) false else null, offers = StockClimate.offers(owner = true))
+            airbag = if (on) false else null, offers = StockClimate.Offers.ALL)
         flow<List<Trip>>(TripLog, "_trips").value = if (!on) emptyList() else List(3) { Trip(now - (it + 1) * 26 * hour, now - (it + 1) * 26 * hour + hour / 2, 21.4 + it, true, 4.2, .6, 80.0, 74.0, 5.0) }
         flow<List<ChargeSession>>(TripLog, "_charges").value = if (!on) emptyList() else listOf(ChargeSession(now - 30 * hour, now - 24 * hour, 38.5, false, 31.0, 80.0, 10.8, List(40) { 10f + it % 3 * .2f }))
         flow<ChargersState>(Chargers, "_state").value = if (!on) ChargersState() else ChargersState(ChargersState.Status.READY, LatLon(37.8, -122.4), List(9) {
@@ -165,7 +165,7 @@ class StockPagesTest {
     @Test fun everyPageWithNothingToShowYet() { data(false); all("-none"); full() }
     @Test fun everyPageByDay() { data(true); all("-day", night = false); full() }
 
-    /** Home's climate card, on every screen of the Ocean and in both builds: no hole over or under what this build leaves out. */
+    /** Home's climate card, on every screen of the Ocean, and in a car without climate power and SYNC: no hole over or under what isn't there. */
     @Test fun homesClimateCard() {
         for ((w, h) in listOf(W to H, 1920 to 964)) {
             paparazzi.unsafeUpdateConfig(DeviceConfig(screenWidth = w, screenHeight = h, xdpi = 128, ydpi = 128, density = Density.create(128),
@@ -173,12 +173,12 @@ class StockPagesTest {
             val z = StockSizes.of(w / density, h / density, StockMenu.keys(icc, true).size, StockSizes.Slot.HOME)
             // beside the media card, by the shares of ui/StockHome.kt
             val card = z.page.copy(w = (z.page.w - 13f) * 485f / (485f + 653f))
-            for (owner in listOf(true, false)) for (on in listOf(true, false)) {
+            for (has in listOf(true, false)) for (on in listOf(true, false)) {
                 data(on)
                 StockClimate.setForPreview(if (on) StockClimate.Readings(power = true, sync = false, ac = true, auto = true, recirc = false, fan = 4, airflow = 2, driverC = 19.0, passengerC = 24.5)
-                    else StockClimate.Readings(), offers = StockClimate.offers(owner))
+                    else StockClimate.Readings(), offers = StockClimate.Offers.FIRST.copy(power = has, sync = has))
                 OpenTab.flow.value = null
-                val name = "home${if (w > h) "-turned" else ""}${if (owner) "" else "-public"}${if (on) "" else "-none"}"
+                val name = "home${if (w > h) "-turned" else ""}${if (has) "" else "-less"}${if (on) "" else "-none"}"
                 shot("stock-page-$name", true) { NovaApp(hardware = false) }
                 look(name, card, true)
             }
@@ -195,7 +195,7 @@ class StockPagesTest {
             shot("stock-page-home-more$state", true) { CompositionLocalProvider(LocalStockFrame provides StockFrameState().apply { homeMore = true }) { NovaApp(hardware = false) } }
             look("home-more$state", card(Tab.CLIMATE), true)
             StockClimate.setForPreview(if (on) StockClimate.Readings(ac = true, auto = true, recirc = false, fan = 4, driverSeat = 2, passengerSeat = 0, driverC = 21.0, passengerC = 21.0) else StockClimate.Readings(),
-                offers = StockClimate.offers(owner = true))
+                offers = StockClimate.Offers.ALL)
             StockClimateAsk.drivers = true
             page("climate-drivers$state", Tab.CLIMATE)
         }

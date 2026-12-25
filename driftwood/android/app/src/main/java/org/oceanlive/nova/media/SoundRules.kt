@@ -1,6 +1,5 @@
 package org.oceanlive.nova.media
 
-import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.FiskerLauncher
 import org.oceanlive.nova.icc.VhalBridge.WriteRules
 import kotlin.math.abs
@@ -11,6 +10,8 @@ import kotlin.math.ceil
  * Levels and places are the plain numbers the car takes, -10 to 10. [CarSound] sends them.
  */
 object SoundRules {
+    /** Whether it was heard in a car (docs/vhal-confirmed.md); until then the page says that it is new. */
+    const val CONFIRMED = false
     val LEVELS = -10..10
 
     /**
@@ -161,15 +162,37 @@ object SoundRules {
     fun outer(was: Map<Tone, Int>, now: Tones): List<Tone> = OUTER.filter { t -> now.level(t).let { it != null && it != was[t] } }
 
     /** Why nothing is sent now, in words; null: it goes out. Fisker's launcher sets the sound itself, and both would fight. */
-    fun why(control: OwnerPreview.NewControl, launcher: FiskerLauncher.State?, demo: Boolean): String? = when {
+    fun why(launcher: FiskerLauncher.State?, demo: Boolean): String? = when {
         demo -> "Not in Demo: there is no real car"
-        control == OwnerPreview.NewControl.NOT_HERE -> "Not on this car"
-        control == OwnerPreview.NewControl.SWITCHED_OFF -> OwnerPreview.newControlsOffSaid
         launcher == null -> "Still looking for Fisker's launcher. Try again"
         launcher == FiskerLauncher.State.INSTALLED -> LAUNCHER
         else -> null
     }
     const val LAUNCHER = "Fisker's launcher sets the sound itself. Hide it first"
+
+    // ---- what the amplifier shows of it ----
+
+    /** What the amplifier read for the [tones], for the [side] and for front and back ([ends]); what isn't there wasn't read. */
+    data class Heard(val tones: Map<Tone, Int>, val side: Int?, val ends: Int?)
+
+    /**
+     * Whether the amplifier shows nothing of the change from [before] to [after]: it read numbers for what changed, and not one of
+     * them moved from [was] to [now]. Their scale isn't known, so more than that can't be told; and what it says nothing about
+     * isn't held against it.
+     */
+    fun unmoved(before: Settings, after: Settings, was: Heard, now: Heard): Boolean {
+        val read = Tone.entries.filter { t -> after.tones.level(t) != null && before.tones.level(t) != after.tones.level(t) }.map { was.tones[it] to now.tones[it] } +
+            listOfNotNull((was.side to now.side).takeIf { before.place.side != after.place.side }, (was.ends to now.ends).takeIf { before.place.front != after.place.front })
+        val both = read.filter { it.first != null && it.second != null }
+        return both.isNotEmpty() && both.all { it.first == it.second }
+    }
+    const val UNMOVED = "The car shows no change. Listen whether you hear one"
+    /** What becomes of surround that was set to [want], by what the amplifier [reads] then; null: it is so. */
+    fun surroundKept(want: Boolean, reads: Boolean?): String? = when (reads) {
+        want -> null
+        null -> "The car doesn't say whether surround is ${if (want) "on" else "off"} now"
+        else -> "The car kept surround ${if (reads) "on" else "off"}"
+    }
 
     // ---- kept ----
 

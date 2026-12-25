@@ -18,8 +18,9 @@ import org.oceanlive.nova.ui.StockClimateLogic.More
 
 /** The pure parts of the Stock look's climate page (ui/StockClimateLogic.kt). */
 class StockClimateLogicTest {
-    private val all = StockClimate.offers(owner = true)
-    private val public = StockClimate.offers(owner = false)
+    private val all = StockClimate.Offers.ALL
+    /** A car that reports neither climate power nor SYNC. */
+    private val neither = all.copy(power = false, sync = false)
 
     // ---- size ----
 
@@ -73,9 +74,9 @@ class StockClimateLogicTest {
 
     @Test fun headerPlaces() {
         assertEquals(listOf(Head.POWER to 159f, Head.SYNC to 365f, Head.AC to 579f, Head.AUTO to 786f, Head.RECIRC to 998f), StockClimateLogic.header(all))
-        // the public build: no power, no SYNC, and no gap where they were
-        assertEquals(listOf(Head.AC, Head.AUTO, Head.RECIRC), StockClimateLogic.header(public).map { it.first })
-        for (o in listOf(all, public, all.copy(power = false), all.copy(sync = false))) {
+        // no power, no SYNC, and no gap where they were
+        assertEquals(listOf(Head.AC, Head.AUTO, Head.RECIRC), StockClimateLogic.header(neither).map { it.first })
+        for (o in listOf(all, neither, all.copy(power = false), all.copy(sync = false))) {
             val x = StockClimateLogic.header(o).map { it.second }
             assertEquals(159f, x.first(), .01f); assertEquals(998f, x.last(), .01f)
             val gaps = x.zipWithNext { a, b -> b - a }
@@ -92,7 +93,7 @@ class StockClimateLogicTest {
     // ---- air and glow ----
 
     @Test fun whatGlowsWithWhichAir() {
-        fun glow(mode: Int?, defrost: Boolean? = false) = StockClimateLogic.glow(true, 3, mode, defrost)
+        fun glow(mode: Int?, defrost: Boolean? = false) = StockClimateLogic.glow(false, 3, mode, defrost)
         assertEquals("face", Air(vents = true, feet = false, window = false), glow(1))
         assertEquals("face and feet", Air(vents = true, feet = true, window = false), glow(2))
         assertEquals("feet", Air(vents = false, feet = true, window = false), glow(3))
@@ -104,10 +105,10 @@ class StockClimateLogicTest {
 
     @Test fun nothingGlowsWhileItIsOff() {
         for (m in 1..5) for (defrost in listOf(true, false)) {
-            assertFalse(StockClimateLogic.glow(false, 3, m, defrost).any)
-            assertFalse(StockClimateLogic.glow(true, 0, m, defrost).any)
+            assertFalse(StockClimateLogic.glow(true, 3, m, defrost).any)
+            assertFalse(StockClimateLogic.glow(false, 0, m, defrost).any)
             // not read isn't off
-            assertTrue(StockClimateLogic.glow(null, null, m, defrost).any)
+            assertTrue(StockClimateLogic.glow(false, null, m, defrost).any)
         }
     }
 
@@ -121,11 +122,10 @@ class StockClimateLogicTest {
     }
 
     @Test fun knobsBelongToTheDashVents() {
-        for (m in 0..5) assertEquals("$m", m == 1 || m == 2, StockClimateLogic.knobs(true, true, m, false))
-        assertFalse("front defrost", StockClimateLogic.knobs(true, true, 1, true))
-        assertFalse("climate off", StockClimateLogic.knobs(true, false, 1, false))
-        assertFalse("not offered", StockClimateLogic.knobs(false, true, 1, false)); assertTrue("in every build", public.vents)
-        assertFalse("air not read", StockClimateLogic.knobs(true, true, null, null))
+        for (m in 0..5) assertEquals("$m", m == 1 || m == 2, StockClimateLogic.knobs(false, m, false))
+        assertFalse("front defrost", StockClimateLogic.knobs(false, 1, true))
+        assertFalse("climate off", StockClimateLogic.knobs(true, 1, false))
+        assertFalse("air not read", StockClimateLogic.knobs(false, null, null))
     }
 
     @Test fun thePillFollowsTheCar() {
@@ -348,11 +348,11 @@ class StockClimateLogicTest {
 
     @Test fun moreHoldsEverythingOnce() {
         assertEquals(listOf(More.WARM, More.CLEAR, More.MAX_AC, More.FRONT_DEFROST, More.REAR_DEFROST, More.AUTO_SEATS, More.VENTS, More.DOG, More.CAMPING, More.DRIVERS),
-            StockClimateLogic.more(vents = true, icc = true).take(10))
-        for (vents in listOf(true, false)) for (icc in listOf(true, false)) {
-            val m = StockClimateLogic.more(vents, icc)
+            StockClimateLogic.more(icc = true).take(10))
+        for (icc in listOf(true, false)) {
+            val m = StockClimateLogic.more(icc)
             assertEquals("nothing twice", m.size, m.toSet().size)
-            val without = setOfNotNull(More.VENTS.takeIf { !vents }, More.AUTO_SEATS.takeIf { !icc }, More.CAMPING.takeIf { !icc })
+            val without = setOfNotNull(More.AUTO_SEATS.takeIf { !icc }, More.CAMPING.takeIf { !icc })
             assertEquals(More.entries.toSet() - without, m.toSet())
             // two abreast: the driver's and the passenger's temperature stand in one row
             assertEquals("$m", 0, m.indexOf(More.TEMP_LEFT) % 2)

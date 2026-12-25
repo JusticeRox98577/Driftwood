@@ -8,7 +8,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.GatedWrites.Target
 import org.oceanlive.nova.icc.SideCamera.By
 import org.oceanlive.nova.icc.SideCamera.Side
@@ -113,7 +112,7 @@ class TurnCameraTest {
             "not offered" to { car.values[OFFERS_L] = "0"; car.values[OFFERS_R] = "0" }, "the offer not read" to { car.values.remove(OFFERS_L); car.values.remove(OFFERS_R) },
             "another app in front" to { screen = false }, "a phone call" to { call = true }, "opened by hand" to { hand = true; page = Side.LEFT },
             "Demo" to { VhalBridge.demo = { true } }, "reads too slowly" to { reading = 501 }, "no bridge" to { bridge = false },
-            "the screen is off" to { carOn = false }, "not the owner's build" to { GatedWrites.ownerBuild = { false } },
+            "the screen is off" to { carOn = false },
         )
         for (s in Side.entries) for ((why, shut) in gates) {
             again(); ready(); signal(s); shut(); run(8_000)
@@ -298,13 +297,12 @@ class TurnCameraTest {
     /** With a signal only its own side's view goes out, only while it counts; without one nothing changes. */
     @Test fun theWritersOwnRule() {
         val now = car.clock; val r = GatedWrites.read()
-        fun check(t: Target, v: Int, s: GatedWrites.Signal?, with: GatedWrites.Readings = r, locked: String? = null) =
-            GatedWrites.check(t, v, with, null, "locked", null, now, null, signal = s, turnLocked = locked)
+        fun check(t: Target, v: Int, s: GatedWrites.Signal?, with: GatedWrites.Readings = r) =
+            GatedWrites.check(t, v, with, null, "locked", null, now, null, signal = s)
         val s = GatedWrites.signal(Side.LEFT, now)
         assertNull(check(Target.VIEW_REQ, 2, s)); assertNotNull("the other side", check(Target.VIEW_REQ, 3, s)); assertNotNull("no signal, no tap", check(Target.VIEW_REQ, 2, null))
         assertNull(check(Target.VIEW_REQ, 2, GatedWrites.signal(Side.LEFT, now - GatedWrites.SIGNAL_TTL_MS)))
         for (at in listOf(now - GatedWrites.SIGNAL_TTL_MS - 1, now + 1)) assertNotNull("$at", check(Target.VIEW_REQ, 2, GatedWrites.signal(Side.LEFT, at)))
-        assertNotNull("another build", check(Target.VIEW_REQ, 2, s, locked = "only in the owner's build"))
         for (t in Target.entries) if (t != Target.VIEW_REQ) for (v in t.values.take(20)) if (v !in t.releases) assertNotNull("$t=$v", check(t, v, s))
         for (bad in listOf(r.copy(gearSig = R), r.copy(gearSig = P), r.copy(gearSig = N), r.copy(gearSigValid = null), r.copy(gearSig = null, headUnitGear = Gear.D), r.copy(speedKmh = 14.0), r.copy(speedKmh = null), r.copy(speedValid = 0), r.copy(demo = true)))
             assertNotNull("$bad", check(Target.VIEW_REQ, 2, s, bad))
@@ -312,16 +310,17 @@ class TurnCameraTest {
         assertNull(check(Target.VIEW_REQ, 2, s, r.copy(flashFlag = 1)))
     }
 
-    /** One switch, off by default, and only in the owner's build until it was seen to work. */
-    @Test fun onlyTheOwnersAndOffAtFirst() {
-        assertFalse(TurnCamera.CONFIRMED); assertEquals(OwnerPreview.untriedCommands, TurnCamera.offeredHere)
+    /** One switch, in every build, and off until the driver turns it on: it opens something by itself. */
+    @Test fun offAtFirstInEveryBuild() {
+        assertFalse(TurnCamera.CONFIRMED)
         val src = File("src/main/java/org/oceanlive/nova")
         val code = File(src, "icc/TurnCamera.kt").readText()
-        assertTrue("getBoolean(KEY, false)" in code); assertTrue("offeredHere && runCatching" in code)
+        assertTrue("getBoolean(KEY, false)" in code)
         // proof of a signal is made there and nowhere else
         for (f in src.walkTopDown().filter { it.extension == "kt" && it.name != "GatedWrites.kt" }) assertEquals(f.name, f.name == "TurnCamera.kt", "GatedWrites.signal(" in f.readText())
-        assertTrue("if (TurnCamera.CONFIRMED || ownerBuild()) null" in File(src, "icc/GatedWrites.kt").readText())
+        // what no car has shown yet is said under the switch, with the one thing to look at
+        assertTrue("if (!TurnCamera.CONFIRMED) SettingStatus(TurnCameraText.NEW, modifier)" in File(src, "ui/TurnCameraSettings.kt").readText())
         assertFalse(org.oceanlive.nova.ui.SettingsSections.shown(TurnCamera.TITLE, hardware = false, icc = false, platformTabs = emptyList()))
-        assertEquals(TurnCamera.offeredHere, org.oceanlive.nova.ui.SettingsSections.shown(TurnCamera.TITLE, hardware = false, icc = true, platformTabs = emptyList()))
+        assertTrue(org.oceanlive.nova.ui.SettingsSections.shown(TurnCamera.TITLE, hardware = false, icc = true, platformTabs = emptyList()))
     }
 }

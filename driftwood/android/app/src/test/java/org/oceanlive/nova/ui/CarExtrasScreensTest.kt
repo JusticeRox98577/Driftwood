@@ -110,7 +110,7 @@ class CarExtrasScreensTest {
 
     /** A tap beside a knob and a drag on one do the same on the pages they stand on: nothing round them takes the finger first. */
     @Test fun aFingerOnEachPage() {
-        org.junit.Assume.assumeTrue(org.oceanlive.nova.OwnerPreview.untriedCommands); val finger = Fingers(paparazzi)
+        val finger = Fingers(paparazzi)
         // the one list with the sound alone in it: other sections want Android's main thread
         val list: @Composable () -> Unit = { CompositionLocalProvider(LocalStockSettings provides StockSettingsState(StockName.AUDIO, list = true).apply { whole = "Sound" }, LocalPlatform provides Platform.ICC) { StockSettingsFrame { Group("Sound") { SoundSettings() } } } }
         for ((name, look, page) in listOf(Triple("media", NovaLooks.Stock, page(Tab.MEDIA, "sound")), Triple("list", NovaLooks.Stock, list))) {

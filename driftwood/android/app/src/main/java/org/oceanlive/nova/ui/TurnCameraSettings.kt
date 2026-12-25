@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.DrivingCameras
 import org.oceanlive.nova.icc.TurnCamera
 
@@ -25,6 +26,8 @@ internal object TurnCameraText {
     const val NOT = "Not in Park or reverse, not with the hazard lights, not over another app, and not during a phone call: the car mutes the " +
         "call while a camera is open."
     const val AID = "A parking aid, not a blind-spot camera. Look around the car yourself too."
+    /** As long as no car has shown it: with the one thing to look at. */
+    const val NEW = "${OwnerPreview.NEW}. Check once, on an empty lot, that the rear camera still comes at once in reverse. If not, turn this off."
     fun last(line: String): String = "Last signal, $line"
 
     // ---- "Side cameras while driving" (icc/DrivingCameras.kt): the switch itself, and what it changes in the lines above ----
@@ -92,5 +95,6 @@ private fun TurnCameraWords(on: Boolean, modifier: Modifier = Modifier) {
     val last by TurnCamera.last.collectAsState()
     SettingStatus(TurnCameraText.NOT, modifier)
     SettingStatus(TurnCameraText.AID, modifier)
+    if (!TurnCamera.CONFIRMED) SettingStatus(TurnCameraText.NEW, modifier)
     last?.takeIf { on }?.let { SettingStatus(TurnCameraText.last(it), modifier, NovaColors.Ink) }
 }

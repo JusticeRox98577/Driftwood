@@ -13,8 +13,6 @@ import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.Platform
 import org.oceanlive.nova.cluster.Telltale
 import org.oceanlive.nova.icc.DrivingCameras
-import org.oceanlive.nova.icc.OffPeakRunner
-import org.oceanlive.nova.icc.ScreenSleep
 import org.oceanlive.nova.icc.TurnCamera
 import org.oceanlive.nova.media.SoundRules
 
@@ -124,18 +122,17 @@ class SettingsSearchTest {
         val all = SettingsIndex.entries
         for (h in listOf(here(dev = true).copy(sound = true), oops(dev = true))) {
             fun offered(title: String) = SettingsIndex.of(h).any { it.title == title }
-            assertEquals(OffPeakRunner.here, offered("Charge in the cheap hours"))
-            assertEquals(TurnCamera.offeredHere, offered("Side camera with the turn signal")); assertEquals(DrivingCameras.offeredHere, offered("Side cameras while driving"))
-            assertEquals(ScreenSleep.offeredHere, offered("Screen sleep time"))
+            for (t in listOf("Charge in the cheap hours", "Side camera with the turn signal", "Screen sleep time")) assertTrue(t, offered(t))
+            assertEquals(DrivingCameras.offeredHere, offered("Side cameras while driving")); assertEquals(OwnerPreview.untriedCommands, offered("Keep it on"))
             for (t in listOf("Car health", "Tell me what's open", if (h.oops) "Floating mini radar" else "Floating mini radar (Beta)")) assertTrue(t, offered(t))
-            assertEquals(OwnerPreview.untriedCommands, offered("New car controls (untested)")); assertEquals(OwnerPreview.untriedCommands, offered("Driver display test"))
+            assertFalse(offered("New car controls (untested)")); assertEquals(OwnerPreview.untriedCommands, offered("Driver display test"))
             assertTrue(offered("Sound"))
         }
         assertTrue("without the car's sound library there is no Sound", titles("bass").isEmpty() && titles("bass", oops().copy(sound = false)).isEmpty())
         assertTrue("no bridge: no cameras", "Cameras" !in titles("cameras") && "Cameras" in titles("cameras", oops()))
         // and it says so with the page's own words, not with a build's name written down again
         val index = File(main, "ui/SettingsIndex.kt").readText()
-        for (ask in listOf("DrivingCameras.offeredHere", "OffPeakRunner.here", "OwnerPreview.untriedCommands")) assertTrue(ask, "only = { $ask }" in index)
+        for (ask in listOf("DrivingCameras.offeredHere", "OwnerPreview.untriedCommands")) assertTrue(ask, "only = { $ask }" in index)
         assertTrue(all.isNotEmpty())
     }
 
@@ -274,7 +271,7 @@ class SettingsSearchTest {
         }
         assertEquals(StockFirst.UNITS, meant("miles", "Units")); assertEquals(StockFirst.BLUETOOTH, meant("bluetooth", "Bluetooth"))
         if (DrivingCameras.offeredHere) assertEquals(StockFirst.TURN, meant("side cameras while driving", "Side cameras while driving"))
-        if (TurnCamera.offeredHere) assertEquals(StockFirst.TURN, meant("side camera", StockFirst.TURN.title))
+        assertEquals(StockFirst.TURN, meant("side camera", StockFirst.TURN.title))
         assertNull("behind More", meant("clear history", "Clear history")); assertNull(meant("miles", "Units", oops(list = true)))
         assertEquals(StockFirst.LAYOUT, meant("one list", "Settings page", oops(list = true)))
         // a plain link means the option only when that is all there is in the section
@@ -564,10 +561,9 @@ class SettingsSearchTest {
         val ROW = Regex("(?<!\\w)(?<!fun )(RowTitle|settingsRow|row|SwitchRow|SubTitle|Choice|NavAccessRow|SettingSwitch|SettingTitle|SettingPick|SettingStepper|StepRow|SoundTitle|StockSetting|StockSettingAs|StockListRow|StockOptionOr)\\(")
         val CALL = Regex("(?:(?<![\\w.])|org\\.oceanlive\\.nova\\.icc\\.)([A-Z]\\w+)\\(")
         /** Titles that have a name of their own in the code. */
-        val NAMED = mapOf("DrivingCameras.TITLE" to DrivingCameras.TITLE, "TurnCamera.TITLE" to TurnCamera.TITLE, "OwnerPreview.NEW_CONTROLS_SWITCH" to OwnerPreview.NEW_CONTROLS_SWITCH, "StockMore.OFF_PEAK.title" to StockMore.OFF_PEAK.title)
+        val NAMED = mapOf("DrivingCameras.TITLE" to DrivingCameras.TITLE, "TurnCamera.TITLE" to TurnCamera.TITLE, "StockMore.OFF_PEAK.title" to StockMore.OFF_PEAK.title)
         /** What only some builds have, by the question its page asks too: elsewhere the search must not find it. */
-        val ONLY_IN = mapOf("Side camera with the turn signal" to TurnCamera.offeredHere, DrivingCameras.TITLE to DrivingCameras.offeredHere, "Screen sleep time" to ScreenSleep.offeredHere,
-            "Charge in the cheap hours" to OffPeakRunner.here)
+        val ONLY_IN = mapOf(DrivingCameras.TITLE to DrivingCameras.offeredHere)
         val STEPPERS = setOf("Turn off at battery", "Turn off after")
         /** Pages of their own, and building blocks. */
         val NOT_SETTINGS = setOf("HelpScreen", "DriveCheckPage", "Group", "RowTitle", "SettingsPage", "StockToolsPage", "SettingsFrame", "StockGroup", "HealthContent", "ProfilePictureDialog", "KnownChoice", "NovaDialog", "PairDialog", "CampingAgreement",

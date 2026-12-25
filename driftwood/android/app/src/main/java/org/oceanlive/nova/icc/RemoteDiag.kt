@@ -69,9 +69,11 @@ object RemoteDiag {
         if (enabled(c)) { stop(); start(c) }                 // the poller takes its time limit when it starts
     }
 
+    /** Pure: whether this build switches it on by itself now: only one of the [owners] own that says so ([own]), and only once. Never on anybody else's car. */
+    internal fun givesOnce(own: Boolean, owners: Boolean, given: Boolean): Boolean = own && owners && !given
     /** A build that comes with it on (BuildConfig.OWN_SWITCHES) switches it on once; off stays off after that. */
     private fun giveOnce(c: Context) {
-        if (!org.oceanlive.nova.OwnerPreview.givesOnce(org.oceanlive.nova.BuildConfig.OWN_SWITCHES, org.oceanlive.nova.OwnerPreview.untriedCommands, prefs(c).getBoolean(KEY_GIVEN, false))) return
+        if (!givesOnce(org.oceanlive.nova.BuildConfig.OWN_SWITCHES, org.oceanlive.nova.OwnerPreview.untriedCommands, prefs(c).getBoolean(KEY_GIVEN, false))) return
         prefs(c).edit().putBoolean(KEY_GIVEN, true).putBoolean(KEY_STAYS, true).putBoolean("remoteDiag", true).putLong(KEY_UNTIL, System.currentTimeMillis() + MAX_ON_MS).apply()
         DriveLog.add("remote diagnostics on, and stay on")
     }

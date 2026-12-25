@@ -79,11 +79,11 @@ object StockStripPages {
     private fun round(item: Item, mid: Float, half: Float) = Box(item, mid - half, mid + half)
 
     /** From the driver's side, for a car with the wheel on the left. */
-    private fun boxes(page: Int, newControls: Boolean): List<Box> = when (page) {
+    private fun boxes(page: Int, has: StockClimate.Offers): List<Box> = when (page) {
         STOCK -> listOf(dp(Item.DRIVER, 0f, 215f), dp(Item.FAN, 370f, 160f), dp(Item.FRONT, 688f, 116f), dp(Item.REAR, 944f, 116f),
             dp(Item.VOLUME, 1205f, 200f), Box(Item.PASSENGER, W - EDGE - 215f * DP, W - EDGE))
         COMFORT -> listOf(Item.DRIVER_SEAT, Item.WHEEL, Item.AC, Item.AUTO, Item.SYNC, Item.RECIRC, Item.AIR, Item.PASSENGER_SEAT)
-            .filter { it != Item.SYNC || newControls }.let { l -> l.mapIndexed { i, s -> Box(s, W / l.size * i, W / l.size * (i + 1)) } }
+            .filter { it != Item.SYNC || has.sync }.let { l -> l.mapIndexed { i, s -> Box(s, W / l.size * i, W / l.size * (i + 1)) } }
         // the same space between all of them, so that no plus looks like a pair with the next one's minus
         else -> listOf(round(Item.DRIVER, 116f, 102f), round(Item.FAN, 352.8f, 112f), round(Item.MAX_AC, 561.6f, 74f), round(Item.CLIMATE, 720.4f, 62f),
             round(Item.VOLUME, 922.2f, 117f), round(Item.PASSENGER, W - 116f, 102f))
@@ -91,10 +91,10 @@ object StockStripPages {
 
     /**
      * Pure: the places of [page] from left to right. Neighbours meet half way between their boxes and the end ones reach
-     * the display's edge, so every pixel belongs to one of them. [newControls]: SYNC may go out (OwnerPreview).
+     * the display's edge, so every pixel belongs to one of them. SYNC has a place of its own where the car [has] it.
      */
-    fun places(page: Int, rhd: Boolean, newControls: Boolean): List<Place> {
-        val b = boxes(page, newControls).let { l -> if (rhd) l.map { Box(it.item, W - it.to, W - it.from) }.reversed() else l }
+    fun places(page: Int, rhd: Boolean, has: StockClimate.Offers): List<Place> {
+        val b = boxes(page, has).let { l -> if (rhd) l.map { Box(it.item, W - it.to, W - it.from) }.reversed() else l }
         return b.mapIndexed { i, x ->
             Place(x.item, x.from, x.to, if (i == 0) 0f else (b[i - 1].to + x.from) / 2, if (i == b.lastIndex) W else (x.to + b[i + 1].from) / 2)
         }
@@ -147,10 +147,10 @@ object StockStripPages {
 
     /**
      * Pure: where [page] takes taps and what each one does, from left to right without a gap. On the first view a
-     * temperature is SYNC on and off and the fan the climate on and off, as in the car; without the [newControls] nothing
-     * is sent for either and the strip slides to the third view instead.
+     * temperature is SYNC on and off and the fan the climate on and off, as in the car; for one that this car hasn't got
+     * ([has]) nothing is sent and the strip slides to the third view instead.
      */
-    fun targets(page: Int, rhd: Boolean, newControls: Boolean): List<Target> = places(page, rhd, newControls).flatMap { p ->
+    fun targets(page: Int, rhd: Boolean, has: StockClimate.Offers): List<Target> = places(page, rhd, has).flatMap { p ->
         fun whole(a: Act) = listOf(Target(p.left, p.right, a))
         val s = slot(p.item)
         when {
@@ -160,15 +160,15 @@ object StockStripPages {
             page == ADJUST && ClimatePages.adjustable(s) ->
                 listOf(Target(p.left, p.mid - STILL_HALF, Act.Step(s, -1)), Target(p.mid - STILL_HALF, p.mid + STILL_HALF, Act.None), Target(p.mid + STILL_HALF, p.right, Act.Step(s, 1)))
             p.item == Item.VOLUME -> whole(Act.Mute)
-            p.item == Item.FAN -> whole(if (newControls) Act.Power else Act.ToAdjust)
-            s is Slot.Temp -> whole(if (newControls) Act.Sync else Act.ToAdjust)
+            p.item == Item.FAN -> whole(if (has.power) Act.Power else Act.ToAdjust)
+            s is Slot.Temp -> whole(if (has.sync) Act.Sync else Act.ToAdjust)
             else -> whole(Act.Press(s))
         }
     }
 
     /** Pure: what a tap at [x] is on; outside the display's edge the end place counts. */
-    fun target(x: Float, page: Int, rhd: Boolean, newControls: Boolean): Target = targets(page, rhd, newControls).let { t -> t.firstOrNull { x < it.right } ?: t.last() }
-    fun hit(x: Float, page: Int, rhd: Boolean, newControls: Boolean): Act = target(x, page, rhd, newControls).act
+    fun target(x: Float, page: Int, rhd: Boolean, has: StockClimate.Offers): Target = targets(page, rhd, has).let { t -> t.firstOrNull { x < it.right } ?: t.last() }
+    fun hit(x: Float, page: Int, rhd: Boolean, has: StockClimate.Offers): Act = target(x, page, rhd, has).act
 
     /** How long the touched place stays lit, the sign that a tap was taken, and how high it is. */
     const val LIT_MS = 250L
@@ -176,8 +176,8 @@ object StockStripPages {
     const val LIT_BOTTOM = 56f
 
     /** Pure: the stretch that lights up behind the sign of [t]; an end place's goes on past the display's edge. */
-    fun lit(t: Target, page: Int, rhd: Boolean, newControls: Boolean): Pair<Float, Float> {
-        val p = places(page, rhd, newControls).first { (t.left + t.right) / 2 < it.right }
+    fun lit(t: Target, page: Int, rhd: Boolean, has: StockClimate.Offers): Pair<Float, Float> {
+        val p = places(page, rhd, has).first { (t.left + t.right) / 2 < it.right }
         val (from, to) = when {
             t.act is Act.Step -> (if (t.act.dir < 0) p.from + SIGN_IN else p.to - SIGN_IN).let { it - 30f to it + 30f }
             t.w < p.right - p.left -> t.left to t.right
@@ -204,8 +204,8 @@ object StockStripPages {
         return r.copy(power = on(0), sync = on(1))
     }
 
-    /** Pure: [r] as the strip shows it: the two only where their keys are offered ([o]), as on the climate page (StockClimate.shown). */
-    fun shown(r: Readings, o: StockClimate.Offers): Readings = r.copy(power = r.power.takeIf { o.power }, sync = r.sync.takeIf { o.sync })
+    /** Pure: which of the names in the strip's request brought something, as StockClimate.heard wants it: the two count as asked for also once they are left out. */
+    fun heard(raw: List<String?>): Map<String, String?> = (ClimatePages.STATUS_PROPS + MORE_STATUS).withIndex().associate { (i, n) -> n to raw.getOrNull(i) }
 
     // ---- what is drawn ----
 
@@ -238,8 +238,8 @@ object StockStripPages {
     private const val LINK_AT = 100f
     private const val LINK_GAP = 6f
 
-    /** Pure: the climate reads off. A fan that runs, or an A/C that is on, says more than the switch's own reading. */
-    fun off(r: Readings): Boolean = r.power == false && (r.fan ?: 0) == 0 && r.toggles[Control.AC] != true
+    /** Pure: the climate reads off ([StockClimate.off]). */
+    fun off(r: Readings): Boolean = StockClimate.off(r.power, r.fan, r.toggles[Control.AC])
 
     /** Pure: a set temperature's words and their colour. */
     fun temp(celsius: Double?, off: Boolean, fahrenheit: Boolean): Pair<String, Ink> = when {
@@ -261,9 +261,9 @@ object StockStripPages {
      * Pure: everything on [page] for [r], the bar and the notes aside. [width] measures a text at a size in the font it is
      * drawn in, so a longer number makes room for itself.
      */
-    fun marks(page: Int, r: Readings, fahrenheit: Boolean, rhd: Boolean, newControls: Boolean, width: (String, Float) -> Float): List<Mark> = buildList {
+    fun marks(page: Int, r: Readings, fahrenheit: Boolean, rhd: Boolean, has: StockClimate.Offers, width: (String, Float) -> Float): List<Mark> = buildList {
         val off = off(r)
-        val places = places(page, rhd, newControls)
+        val places = places(page, rhd, has)
         val temps = mapOf(Item.DRIVER to temp(r.driverT, off, fahrenheit), Item.PASSENGER to temp(r.passengerT, off, fahrenheit))
         val tempPx = fit(TEXT_PX, width, *temps.values.map { it.first to TEMP_ROOM }.toTypedArray())
         // the words of one view are of one size
@@ -371,9 +371,9 @@ object StockStripPages {
     private const val NOTE_CLEAR = 4f
 
     /** Pure: [n] over [page] with its [marks], while the view stands [dx] beside its place; the result is in the view's own pixels. */
-    fun beside(n: Note, page: Int, marks: List<Mark>, rhd: Boolean, newControls: Boolean, dx: Float, width: (String, Float) -> Float): Beside {
+    fun beside(n: Note, page: Int, marks: List<Mark>, rhd: Boolean, has: StockClimate.Offers, dx: Float, width: (String, Float) -> Float): Beside {
         val from = (W - n.w) / 2 - dx; val to = from + n.w
-        val places = places(page, rhd, newControls)
+        val places = places(page, rhd, has)
         // a picture and its figure go together, a minus or a plus alone
         fun part(x: Float, dir: Int) = places.indexOfFirst { x < it.right } to dir
         fun span(m: Mark): Pair<Float, Float> = when (m) {
@@ -385,7 +385,7 @@ object StockStripPages {
         val touched = spans.filter { it.third }.map { it.second }.toSet()
         // no minus or plus without the figure it belongs to
         val gone = touched + touched.filter { it.second == 0 }.flatMap { (i, _) -> listOf(i to -1, i to 1) }
-        val under = if (gone.isEmpty()) emptyList() else targets(page, rhd, newControls).filter { t -> part((t.left + t.right) / 2, (t.act as? Act.Step)?.dir ?: 0) in gone }
+        val under = if (gone.isEmpty()) emptyList() else targets(page, rhd, has).filter { t -> part((t.left + t.right) / 2, (t.act as? Act.Step)?.dir ?: 0) in gone }
         return Beside(if (gone.isEmpty()) marks else spans.filter { it.second !in gone }.map { it.first }, min(from, under.minOfOrNull { it.left } ?: from), max(to, under.maxOfOrNull { it.right } ?: to))
     }
 

@@ -19,6 +19,8 @@ internal class StockClimateReader(
     private val launch: (Runnable) -> Unit,
     /** Waits so long, or until [soon] wakes it. */
     private val sleep: (Long) -> Unit,
+    /** Hears what each request brought, by name (null: nothing for that one): which of the controls the car has (StockClimate.CarHas). */
+    private val heard: (Map<String, String?>) -> Unit = {},
 ) {
     private class Read(val raw: String, val at: Long)
 
@@ -99,9 +101,10 @@ internal class StockClimateReader(
             val props = names.mapNotNull { VhalProps.byName[it] }
             val at = now()                                    // from the asking on: the answer may be slow
             val res = if (props.size == names.size) readBatch(props) else emptyList()
+            val got = names.withIndex().associate { (i, n) -> n to (res.getOrNull(i) as? VhalBridge.Result.Ok)?.value }
+            heard(got)
             synchronized(lock) {
-                for ((i, n) in names.withIndex())
-                    (res.getOrNull(i) as? VhalBridge.Result.Ok)?.value?.let { raw[n] = Read(it, at) }
+                for ((n, v) in got) if (v != null) raw[n] = Read(v, at)
                 publish()
             }
         }
@@ -149,6 +152,13 @@ internal class StockClimateReader(
 
         /** Pure: a reading that says 1 for on and any other number for off (climate power, SYNC). */
         fun oneIsOn(raw: String?): Boolean? = ClimatePages.intOf(raw, Int.MIN_VALUE..Int.MAX_VALUE)?.let { it == 1 }
+
+        /** Pure: whether [raw] is a reading of [c] at all: a car without that seat's heat or without the rear panel says something else, or nothing. */
+        fun says(c: ClimateControl.StockControl, raw: String?): Boolean = when (c) {
+            ClimateControl.StockControl.POWER, ClimateControl.StockControl.SYNC -> oneIsOn(raw) != null
+            ClimateControl.StockControl.REAR_LEFT_SEAT, ClimateControl.StockControl.REAR_RIGHT_SEAT -> ClimateControl.seatLevel(ClimatePages.intOf(raw, 1..4)) != null
+            ClimateControl.StockControl.REAR_LOCK -> lockedOf(raw) != null
+        }
 
         /** Pure: the rear panel: 0 locked, 1 not; anything else isn't known. */
         fun lockedOf(raw: String?): Boolean? = when (ClimatePages.intOf(raw, 0..1)) { 0 -> true; 1 -> false; else -> null }

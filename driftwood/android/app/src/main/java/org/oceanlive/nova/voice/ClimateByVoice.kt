@@ -1,6 +1,5 @@
 package org.oceanlive.nova.voice
 
-import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.CarButtons
 import org.oceanlive.nova.icc.ClimateActions
 import org.oceanlive.nova.icc.ClimateControl
@@ -18,9 +17,9 @@ import java.util.concurrent.TimeUnit
 
 /**
  * A climate command by voice: the climate is read once, right then, [ClimatePlan] says what goes out and what is
- * answered, and it goes out the way the climate page's own keys do (icc/ClimateActions.kt, icc/StockClimate.kt). Only
- * what was tried in a car: turning the whole climate on or off is the owner's to try (StockClimate.offers), and refused
- * everywhere else. Blocks: on VoiceActions' background thread.
+ * answered, and it goes out the way the climate page's own keys do (icc/ClimateActions.kt, icc/StockClimate.kt). Turning
+ * the whole climate on or off is refused in a car that doesn't report it (StockClimate.offers), and only said to be done
+ * once the car's reading shows it. Blocks: on VoiceActions' background thread.
  */
 object ClimateByVoice {
     /** The longest the car may take for all of it; four vents need about two seconds. */
@@ -37,7 +36,7 @@ object ClimateByVoice {
     fun run(c: VoiceIntent.Climate, fahrenheit: Boolean, rhd: Boolean): String {
         if (VhalBridge.demo()) return ClimatePlan.DEMO
         if (!VhalBridge.available()) return ClimatePlan.NO_CAR
-        val plan = ClimatePlan.of(c, read(), fahrenheit, rhd, power = StockClimate.offers.power, maxOn = ClimateActions.maxAc.value.engaged,
+        val plan = ClimatePlan.of(c, read(), fahrenheit, rhd, power = StockClimate.offers.value.power, maxOn = ClimateActions.maxAc.value.engaged,
             running = ClimatePrograms.running)
         for (step in plan.steps) {
             val r = send(step)
@@ -113,7 +112,8 @@ object ClimatePlan {
     const val NO_CAR = "I can't reach the car's climate right now."
     const val DEMO = "This is the demo car: nothing was changed."
     const val NOT_READ = "I couldn't read the climate, so I left it as it is."
-    const val NO_POWER = "I can't switch the whole climate yet. I can turn the A/C on or off."
+    const val NO_POWER = "I can't switch the whole climate in this car. I can turn the A/C on or off."
+    const val NOT_SHOWN = "I sent it, but the car doesn't show it. Look at the climate before you ask again."
     const val SWITCHED_OFF = "Climate by voice is off. Turn it on in Settings, Voice."
 
     /** Pure: the words for a command the car, or its bridge, didn't take. */
@@ -122,8 +122,7 @@ object ClimatePlan {
         "saving its battery" in message -> "Not now: the car is saving its battery."
         VhalBridge.FLASHING in message -> "Not now: the car is installing a software update."
         "not read" in message -> NOT_READ
-        // the owner's car only: where its switch for new controls is
-        OwnerPreview.saysNewControlsOff(message) -> "That one is new. First $message."
+        message == StockClimate.NOT_FOLLOWED || message == StockClimate.NOT_SAID -> NOT_SHOWN
         else -> "That didn't work. Look at the climate before you ask again."
     }
 

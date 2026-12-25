@@ -6,7 +6,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.FiskerLauncher
 import org.oceanlive.nova.media.SoundRules.Area
 import org.oceanlive.nova.media.SoundRules.Place
@@ -126,9 +125,19 @@ class SoundRulesTest {
     }
 
     @Test fun whyNot() {
-        val on = OwnerPreview.NewControl.ON
-        assertNull(SoundRules.why(on, FiskerLauncher.State.REMOVED, false)); assertNull(SoundRules.why(on, FiskerLauncher.State.UNKNOWN, false))
-        assertEquals(SoundRules.LAUNCHER, SoundRules.why(on, FiskerLauncher.State.INSTALLED, false)); assertNotNull(SoundRules.why(on, null, false)); assertTrue("Demo" in SoundRules.why(on, FiskerLauncher.State.REMOVED, true)!!)
-        assertEquals("Not on this car", SoundRules.why(OwnerPreview.NewControl.NOT_HERE, FiskerLauncher.State.REMOVED, false)); assertEquals(OwnerPreview.newControlsOffSaid, SoundRules.why(OwnerPreview.NewControl.SWITCHED_OFF, FiskerLauncher.State.REMOVED, false))
+        assertNull(SoundRules.why(FiskerLauncher.State.REMOVED, false)); assertNull(SoundRules.why(FiskerLauncher.State.UNKNOWN, false))
+        assertEquals(SoundRules.LAUNCHER, SoundRules.why(FiskerLauncher.State.INSTALLED, false)); assertNotNull(SoundRules.why(null, false)); assertTrue("Demo" in SoundRules.why(FiskerLauncher.State.REMOVED, true)!!)
+    }
+
+    /** Whether the amplifier shows anything of a change: only what changed counts, only where it read a number before and after, and one that moved is enough. */
+    @Test fun whatTheAmplifierShowsOfIt() {
+        fun heard(bass: Int? = 0, sub: Int? = null, side: Int? = null) = SoundRules.Heard(listOf(Tone.BASS to bass, Tone.SUB to sub).mapNotNull { (t, v) -> v?.let { t to it } }.toMap(), side, null)
+        val was = Settings(); val louder = Settings(Tones(bass = 4)); val here = louder.copy(place = Area.DRIVER.place)
+        assertTrue(SoundRules.unmoved(was, louder, heard(0), heard(0))); assertFalse(SoundRules.unmoved(was, louder, heard(0), heard(4)))
+        assertFalse("not read: nobody knows", SoundRules.unmoved(was, louder, heard(null), heard(0)) || SoundRules.unmoved(was, louder, heard(0), heard(null)))
+        assertFalse("nothing changed", SoundRules.unmoved(louder, louder, heard(0), heard(0))); assertFalse("the bass doesn't count for the place", SoundRules.unmoved(louder, here, heard(0), heard(0)))
+        assertFalse("one of the two moved", SoundRules.unmoved(was, here, heard(0, side = 0), heard(0, side = -10))); assertTrue(SoundRules.unmoved(was, here, heard(0, side = 0), heard(0, side = 0)))
+        assertTrue(SoundRules.unmoved(was, was.copy(tones = Tones(sub = 3)), heard(sub = 10), heard(sub = 10)))
+        for (want in listOf(true, false)) { assertNull(SoundRules.surroundKept(want, want)); assertEquals("The car kept surround ${if (want) "off" else "on"}", SoundRules.surroundKept(want, !want)); assertTrue("doesn't say" in SoundRules.surroundKept(want, null)!!) }
     }
 }

@@ -16,8 +16,7 @@
   "Knows you by your phone: tap Choose beside a name",
   "My climate: Save now keeps both temperatures",
   "Picture: one or two letters, an icon or an emoji",
-  "the badge at the map's edge shows the speed limit the car itself knows",
-  "There's no equalizer in Driftwood yet."
+  "the badge at the map's edge shows the speed limit the car itself knows"
  ],
 
  "dropEntries": [
@@ -182,15 +181,19 @@
      "• Surround and Rear are no longer on this page. The shortcuts Surround view and 3D view open the car's own.",
      "• None of this has been confirmed in a car yet. Try it in Park first."],
      "actions": ["tab:CAR", "settings:Dock shortcuts"]},
-    {"title": "Side camera with the turn signal", "owner": true, "lines": [
+    {"title": "Side camera with the turn signal", "lines": [
      "Off at first. Signal left or right below 14 km/h (9 mph) and that side opens over Driftwood; it closes 2 seconds after the signal, and above 16 km/h (10 mph).",
      "• Hazard lights, reverse, Park, a phone call and another app in front leave it closed. Close it yourself and it stays closed until you signal again.",
-     "• Side cameras while driving, under it, is off at first too, and goes on in Park only. The computer that makes this picture also runs the car's emergency braking. Nobody knows yet whether it brakes as quickly with the picture up, and Driftwood can't tell.",
+     "• A parking aid, not a blind-spot camera. Look around the car yourself too.",
+     "• If the picture stays, tap Close. If the page says that Driftwood can't reach the car, let the person beside you tap Left or Right, or stop.",
+     "• New, not tried in every car yet. Check once, on an empty lot, that the rear camera still comes at once in reverse with the signal on. If it doesn't, turn this off and tell us."],
+     "actions": ["settings:Side camera with the turn signal"]},
+    {"title": "Side cameras while driving", "owner": true, "lines": [
+     "A switch under Side camera with the turn signal. It is off at first and goes on in Park only. The computer that makes this picture also runs the car's emergency braking. Nobody knows yet whether it brakes as quickly with the picture up, and Driftwood can't tell.",
      "• With it Left and Right also open while you drive: with the signal for 15 seconds at most, by hand for 30. Not tried at speed yet: start on an empty road, with somebody beside you who looks at the screen.",
      "• Mirrors and a look over your shoulder first. Cars further away can look different in the picture or be missing.",
      "• If the car reports a change in its brakes or driver assistance meanwhile, the picture closes. Then the switch turns itself off, or the cameras stay shut while you drive until the reading is as before; the reason stands under the switch.",
-     "• If the picture stays, tap Close. If the page says that Driftwood can't reach the car, let the person beside you tap Left or Right, or stop.",
-     "• This is being tried in this car first; other Driftwoods don't have the switches yet."],
+     "• This is being tried in this car first; other Driftwoods don't have the switch yet."],
      "actions": ["settings:Side camera with the turn signal"]}
    ]
   },
@@ -206,12 +209,12 @@
      "• Not for the road yet: Driftwood can't read most of the car's warning lights so far, and the box can't switch back to the car's own display by itself. Settings lists what is missing. Until then use it in Park, in the Demo or as a preview only.",
      "• Preview driver display on this screen shows it all with the Demo car. Tap the label to close it."],
      "actions": ["settings:Driver display"]},
-    {"title": "Screen sleep time", "owner": true, "lines": [
+    {"title": "Screen sleep time", "lines": [
      "How long the center screen stays ready after you leave the car, from 10 seconds to 24 hours: minus and plus, in Park. The car keeps the time itself. Driftwood shows what it has, sends a new time once and then looks whether the car took it. If it didn't, a line says so.",
      "• Longer times use more of the 12 V battery.",
      "• While Fisker's launcher is on the car, only the times it knows are offered (30 s, 2 h and 24 h; 10 s, 30 min and 24 h on older software). It may stop with an error at any other. Before Driftwood brings a hidden Fisker launcher back, it sets one of those times again; if the car doesn't take it, the launcher stays hidden.",
      "• Before a factory reset or a Fisker update, choose 30 s, 2 h or 24 h (10 s, 30 min or 24 h on older software). Both can bring Fisker's launcher back. After an update Driftwood sets a time it knows again, in Park. After a factory reset Driftwood isn't there to do that.",
-     "• This is being tried in this car first; other Driftwoods don't have it yet. It stands in Settings under this name; with the OV Oops look under Display."],
+     "• New, not tried in every car yet. It stands in Settings under this name; with the OV Oops look under Display."],
      "actions": ["settings:Screen sleep time"]}
    ]
   },
@@ -269,14 +272,15 @@
     "• Sleep timer pauses the music after 15, 30 or 60 minutes, or at the end of the song, also a video or a station. A station has no end, so choose minutes there.",
     "• The list stays in this car. Each driver has their own."],
     "actions": ["tab:MEDIA"]},
-   {"title": "Sound: equalizer, and where it plays", "owner": true, "lines": [
-    "Settings → Sound (with OV Oops also Media → More → Sound). It isn't tried on a car yet, so it needs New car controls in Developer tools, and Fisker's launcher has to be hidden: that one sets the sound itself.",
+   {"title": "Sound: equalizer, and where it plays", "lines": [
+    "Settings → Sound (with OV Oops also Media → More → Sound). Fisker's launcher has to be hidden: that one sets the sound itself. A car whose center screen has no such sound settings doesn't show the page.",
+    "• New, not tried in every car yet: listen whether you hear each change. \"The car shows no change\" means that its own reading stayed as it was.",
     "• Equalizer: drag a slider by its knob or tap its line, from −10 to +10. The line across is 0. You hear it while you drag. In a page that scrolls, a swipe beside the knobs only scrolls it.",
     "• There are three: Bass, Mid and Treble. A car whose sound system has them gets Deep bass and High treble too. Those two need the vehicle-data bridge. A – over one means that you haven't set it yet: the car keeps what it has there.",
     "• Flat, Bass boost, Voices, Bright and Night set all sliders at once. Mine is what you set by hand last.",
     "• Hold to hear it flat, to compare. Let go and your own sound is back.",
     "• Where it plays: drag the point in the car, or tap Everyone, Driver, Passenger, Front or Back.",
-    "• Surround changes in Park only. If neither side is lit, the car hasn't said how it is.",
+    "• Surround changes in Park only, and is there only on a car whose sound system reports it. If neither side is lit, the car hasn't said how it is.",
     "• Reset puts the sliders and the point back to the middle. What you set is sent again once at every start.",
     "• Each driver keeps their own sound. A driver who hasn't set any yet hears the one of the driver before, until they change something.",
     "• None of this changes the volume.",
@@ -341,12 +345,13 @@
     "actions": ["settings:Close apps in the background"]}
   ]},
   {"section": "car", "entries": [
-   {"title": "Charge in the cheap hours", "owner": true, "lines": [
-    "Car → Battery and Settings → Charging (with OV Oops: Battery and car). Plug in at home and the car waits until your night rate starts, then stops at the end of it. It isn't tried on a car yet, so it needs New car controls in Developer tools.",
+   {"title": "Charge in the cheap hours", "lines": [
+    "Car → Battery and Settings → Charging (with OV Oops: Battery and car). Plug in at home and the car waits until your night rate starts, then stops at the end of it. It needs the vehicle-data bridge.",
     "• Set Starts at and Ends at in steps of 15 minutes, then switch it on, in Park. The hours may go over midnight. The car goes by its own clock.",
     "• \"Plugged in. Starts at 23:00\": the car waits. \"The car started anyway\": it charges outside your hours although nobody tapped Start charging.",
     "• The car doesn't tell which hours it keeps, so Driftwood says what it sent. \"Not sent to the car yet\": tap Send again.",
-    "• Start charging is there for when you can't wait. Look once in the evening whether the car waits, and in the morning whether it's charged."],
+    "• Start charging is there for when you can't wait.",
+    "• New, not tried in every car yet: look once in the evening whether the car waits, and in the morning whether it's charged."],
     "actions": ["tab:BATTERY", "settings:Charging"]}
   ]},
   {"section": "climate", "entries": [
@@ -432,6 +437,7 @@
   {"section": "voice", "entry": "Voice commands", "add": ["settings:Voice", "do:try_voice"]},
   {"section": "copilot", "entry": "*", "add": ["settings:Copilot"]},
   {"section": "climate", "entry": "climate strip", "add": ["settings:Driftwood while driving"]},
+  {"section": "climate", "entry": "Climate power", "add": ["tab:CLIMATE"]},
   {"section": "climate", "entry": "Vents", "add": ["settings:Driftwood while driving", "tab:CLIMATE"]},
   {"section": "climate", "entry": "heated seats", "add": ["settings:Driftwood while driving"]},
   {"section": "climate", "entry": "Set climate", "add": ["settings:Driftwood while driving"]},

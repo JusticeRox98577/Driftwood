@@ -57,7 +57,7 @@ internal class CheapHours(val s: OffPeak.State, val does: OffPeak.Does?, val min
 @Composable
 internal fun rememberCheapHours(c: ChargeStartStop.State?): CheapHours {
     val context = LocalContext.current
-    if (OffPeakRunner.here && !LocalInspectionMode.current) {
+    if (!LocalInspectionMode.current && LocalPlatform.current == org.oceanlive.nova.Platform.ICC) {
         LaunchedEffect(Unit) { withContext(Dispatchers.IO) { OffPeakRunner.load(context) } }
         LaunchedEffect(c) { OffPeakRunner.observe(c) }
     }
@@ -77,14 +77,14 @@ internal fun OffPeakControls(c: ChargeStartStop.State?) {
     val parked = Driving.parked(Hub.state.collectAsState().value.vehicle)
     val want = h.s.want
     fun told(why: String?) { if (why != null) say(if ("Park" in why) "In Park only. Send it again there" else "The car didn't take it. Send it again") }
-    fun set(x: OffPeak.Settings) { if (OwnerPreview.newControls) OffPeakRunner.set(context, x, ::told) else say(OwnerPreview.newControlsOffSaid) }
+    fun set(x: OffPeak.Settings) = OffPeakRunner.set(context, x, ::told)
     SettingSwitch(StockMore.OFF_PEAK.title, h.line, want.on, { set(want.copy(on = it)) }, Modifier.padding(top = 12.dp), line = h.line, enabled = parked)
-    if (h.s.open && !h.s.busy) OutlinedButton(onClick = { if (OwnerPreview.newControls) OffPeakRunner.again(context, ::told) else say(OwnerPreview.newControlsOffSaid) }, enabled = parked, modifier = Modifier.padding(top = 12.dp)) { Text("Send again") }
+    if (h.s.open && !h.s.busy) OutlinedButton(onClick = { OffPeakRunner.again(context, ::told) }, enabled = parked, modifier = Modifier.padding(top = 12.dp)) { Text("Send again") }
     StepRow("Starts at", OffPeak.clock(want.start, h.h24), "When your night rate begins", canLess = parked, canMore = parked) { set(OffPeak.start(want, it)) }
     StepRow("Ends at", OffPeak.clock(want.end, h.h24), "The car stops charging then", canLess = parked, canMore = parked) { set(OffPeak.end(want, it)) }
     DayBar(h)
-    SettingNote("In Park only. Not tried on this car yet: look in the evening whether it waits, and in the morning whether it is charged.", Modifier.padding(top = 12.dp),
-        line = if (parked) "Not tried on this car yet: look whether it waits, and whether it is full in the morning" else "In Park only")
+    val new = if (OffPeak.CONFIRMED) "" else "${OwnerPreview.NEW}: look whether it waits, and whether it is charged in the morning"
+    if (new.isNotEmpty() || !parked) SettingNote("In Park only. $new".trim(), Modifier.padding(top = 12.dp), line = if (parked) new else "In Park only")
 }
 
 /** A day from midnight to midnight with the cheap hours lit, and a mark where it is now. */

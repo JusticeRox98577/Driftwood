@@ -224,9 +224,9 @@ write({
           <div class="report-field">
             <label class="list-label" for="r-version">Driftwood version <span class="report-req">required</span></label>
             <select class="list-input report-select" id="r-version" name="version" required aria-describedby="r-version-help">
-              <option value="">Choose…</option>${opts([["2.7", "2.7 (the newest)"], ["2.4", "2.4"], ["2.3", "2.3"], ["2.2", "2.2"], ["2.1", "2.1"], ["2.0", "2.0"], ["1.0.0", "1.0.0"], ["0.1.x", "0.1.x (test build)"], ["unsure", "Not sure"]])}
+              <option value="">Choose…</option>${opts([["2.8", "2.8 (the newest)"], ["2.7", "2.7"], ["2.4", "2.4"], ["2.3", "2.3"], ["2.2", "2.2"], ["2.1", "2.1"], ["2.0", "2.0"], ["1.0.0", "1.0.0"], ["0.1.x", "0.1.x (test build)"], ["unsure", "Not sure"]])}
             </select>
-            <p class="report-help" id="r-version-help">In Settings → About, on the first line, for example "2.7.0 (build 60)".</p>
+            <p class="report-help" id="r-version-help">In Settings → About, on the first line, for example "2.8.0 (build 61)".</p>
           </div>
           <div class="report-field">
             <label class="list-label" for="r-build">Build number <span class="report-req">required</span></label>

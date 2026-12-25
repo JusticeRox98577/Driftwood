@@ -35,7 +35,7 @@ val drawingsAsked: String? = (findProperty("driftwoodBackupDrawings") as String?
 val drawingsFolder: String? = drawingsAsked?.takeIf { it != "none" }
 val ownDrawings: File? = drawingsFolder?.let(::File)?.takeIf { it.isDirectory }
 
-// iccFast only: whether this build switches its own developer switches on by itself, once (OwnerPreview.kt, icc/RemoteDiag.kt).
+// iccFast only: whether this build switches remote diagnostics on by itself, once (icc/RemoteDiag.kt).
 val ownSwitches: Boolean = (findProperty("driftwoodOwnSwitches") as String?)?.trim() == "on"
 
 android {
@@ -98,8 +98,8 @@ android {
         // The over-the-air build for the owner's ICC: optimised like a release (not debuggable, so Android
         // compiles it fully and Compose drops its debug checks), but signed with the same key as the debug
         // builds already on the car, so it installs over them.
-        // It also has the controls nobody has tried in a car (OwnerPreview.untriedCommands): build it for a car of your own only
-        // at your own risk.
+        // It also has what stays on the owner's car because nobody has seen it in one (OwnerPreview.untriedCommands): build it for
+        // a car of your own only at your own risk.
         create("iccFast") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
@@ -219,7 +219,7 @@ fun iccOnly(buildType: String?): Boolean = buildType == "iccFast" || buildType =
 // 2.1.1 for a round of fixes, 2.2.0 for new features or screens, 3.0.0 for a redesign or a big rework. The build
 // counts go on; they don't start again. Its notes go into src/main/assets/help/whats_new.txt ("What's new" in Settings;
 // StockFirstTest fails while they are missing).
-val driftwoodVersion = "2.7.1"
+val driftwoodVersion = "2.8.0"
 
 // The owner's test build shows that version; its versionCode keeps the 0.1.1 count above, so the owner's car (and the
 // app-icc channel's ordering) carries on unchanged.

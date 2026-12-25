@@ -91,12 +91,13 @@ class StockReadingsTest {
     private val asked = mutableListOf<List<String>>()
     private val car = HashMap<String, String>()
     private var up = true
+    private val told = mutableListOf<Map<String, String?>>()
     private fun reader() = StockClimateReader(
         readBatch = { ps ->
             asked += ps.map { it.name }
             ps.map { p -> if (!up) VhalBridge.Result.Err(VhalBridge.NOT_AVAILABLE) else car[p.name]?.let { VhalBridge.Result.Ok(it) } ?: VhalBridge.Result.Err("no") }
         },
-        now = { now }, launch = { }, sleep = { },
+        now = { now }, launch = { }, sleep = { }, heard = { told += it },
     )
     private val power = ClimateControl.StockControl.POWER.status
     private val lock = ClimateControl.StockControl.REAR_LOCK.status
@@ -112,6 +113,13 @@ class StockReadingsTest {
         assertEquals(listOf("fast+slow", "fast", "fast+slow", "fast"), seen)
         asked.clear(); r.look(); r.look()
         assertEquals("not twice at one time", 2, asked.size)
+    }
+
+    /** What each request brought is told by name, also what didn't come: that decides which controls the car has. */
+    @Test fun whatCameIsTold() {
+        val r = reader(); car[power] = "1"; r.page(); r.look()
+        assertEquals(listOf(StockClimateReader.FAST.toSet(), StockClimateReader.SLOW.toSet()), told.map { it.keys }); assertEquals("1", told[0][power]); assertNull(told[1][lock])
+        up = false; now += 2_000; r.look(); assertTrue(told.last().values.all { it == null })
     }
 
     @Test fun anOldReadingIsGone() {
@@ -189,12 +197,13 @@ class StockReadingsTest {
     @Test fun aPreviewIsShownInsteadOfTheCar() {
         StockClimate.clock = { now }
         val shown = StockClimate.Readings(power = true, driverC = 21.0)
-        val none = StockClimate.offers(owner = false)
+        val none = StockClimate.Offers(power = false, sync = false, rearLeft = false, rearRight = false, rearLock = false)
         StockClimate.setForPreview(shown, airbag = false, offers = none)
         assertTrue(StockClimate.previewing)
-        assertEquals(shown, StockClimate.readings.value); assertEquals(false, StockClimate.airbag.value); assertEquals(none, StockClimate.offers)
+        assertEquals(shown, StockClimate.readings.value); assertEquals(false, StockClimate.airbag.value); assertEquals(none, StockClimate.offers.value)
+        StockClimate.setForPreview(shown.copy(rearLeftSeat = 0)); assertEquals("what the readings say", StockClimate.Offers.FIRST.copy(rearLeft = true), StockClimate.offers.value)
         StockClimate.setForPreview(null)
         assertFalse(StockClimate.previewing); assertNull(StockClimate.readings.value.power); assertNull(StockClimate.airbag.value)
-        assertEquals(StockClimate.offers(org.oceanlive.nova.OwnerPreview.untriedCommands), StockClimate.offers)
+        assertEquals(StockClimate.Offers.FIRST, StockClimate.offers.value)
     }
 }

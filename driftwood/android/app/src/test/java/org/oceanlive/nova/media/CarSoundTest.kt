@@ -8,7 +8,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.FiskerLauncher
 import org.oceanlive.nova.icc.VhalBridge
 import org.oceanlive.nova.icc.VhalBridge.WriteRules
@@ -31,15 +30,16 @@ class CarSoundTest {
     /** What the amplifier reads for the outer tones (null: the car has no such reading), and whether it takes them. */
     @Volatile private var outer: String? = null
     @Volatile private var takes = true
+    /** What it reads for surround. */
+    @Volatile private var surround: String? = "0"
 
     @Before fun car() {
         VhalBridge.resetForTest(); fresh()
-        VhalBridge.ownerBuild = { true }; VhalBridge.gear = { Gear.P }
+        VhalBridge.gear = { Gear.P }
         VhalBridge.transport = VhalBridge.Transport { l -> if (!up) throw java.net.ConnectException("refused"); sent += l
-            if (l.startsWith("SET")) (if (takes || SUB !in l && HIGH !in l) "OK" else "ERR no") else if ("557847228" in l || "557847229" in l) outer?.let { "OK $it" } ?: "ERR no such property" else "OK 0" }
-        OwnerPreview.setNewControlsForTest(true)
+            if (l.startsWith("SET")) (if (takes || SUB !in l && HIGH !in l) "OK" else "ERR no") else if ("557847228" in l || "557847229" in l) outer?.let { "OK $it" } ?: "ERR no such property" else if ("$SURROUND" in l) surround?.let { "OK $it" } ?: "ERR no such property" else "OK 0" }
     }
-    @After fun away() { CarSound.forgetForTest(); VhalBridge.resetForTest(); OwnerPreview.setNewControlsForTest(false) }
+    @After fun away() { CarSound.forgetForTest(); VhalBridge.resetForTest() }
 
     /** Driftwood as it starts: it knows nothing any more, but what is kept is kept. */
     private fun fresh(here: Boolean = false) {
@@ -56,17 +56,16 @@ class CarSoundTest {
     private fun clear() { calls.clear(); sent.clear() }
     private fun soon(what: String = "", ok: () -> Boolean) { val t = System.currentTimeMillis(); while (!ok()) { assertTrue("$what $calls $sets", System.currentTimeMillis() - t < 5_000); Thread.sleep(5) } }
     private fun kept() = SoundRules.decode(context.getSharedPreferences("nova", 0).getString(CarSound.KEY, null))
-    private fun mine() = org.junit.Assume.assumeTrue(OwnerPreview.untriedCommands)
+    /** The words on the page about the last change, once the amplifier was looked at. */
+    private fun kept(what: String?) { soon("$what, not ${CarSound.flow.value.kept}") { CarSound.flow.value.kept == what } }
 
-    /** Everyone else's build, the testers' too: not there, and nothing goes out whatever is asked. */
-    @Test fun otherBuildsSendNothing() {
-        org.junit.Assume.assumeFalse(OwnerPreview.untriedCommands)
-        assertEquals("Not on this car", set(Settings(Tones(bass = 4), Area.DRIVER.place, true)))
-        CarSound.move(context) { Settings(Tones(bass = 4)) }; CarSound.flat(context, true); CarSound.settleForTest(); assertTrue(calls.isEmpty() && sets.isEmpty())
+    /** Every build has it: the page's own keys ask for no switch. */
+    @Test fun everyBuildHasIt() {
+        for (build in listOf(true, false)) { VhalBridge.ownerBuild = { build }; five(); clear()
+            assertNull(set(Settings(Tones(sub = if (build) 3 else 4, bass = if (build) 4 else 5), Area.DRIVER.place, build))); assertEquals(2, sets.size); assertTrue(calls.isNotEmpty()) }
     }
 
     @Test fun onlyWhatChanged() {
-        mine()
         assertNull(set(Settings(Tones(bass = 4)))); assertEquals(listOf("band0=4", "band1=0", "band2=0", "balance=0", "fade=0"), calls.toList())
         clear(); set(Settings(Tones(bass = 4), Area.DRIVER.place)); assertEquals(listOf("balance=-10", "fade=10"), calls.toList())
         clear(); set(Settings(Tones(bass = 4), Area.DRIVER.place)); assertTrue(calls.isEmpty())
@@ -76,11 +75,9 @@ class CarSoundTest {
     }
 
     @Test fun nothingWithFiskersLauncherOnTheScreen() {
-        mine()
         fun no(): String? { CarSound.move(context) { Settings(Tones(bass = 2)) }; return set(Settings(Tones(bass = 4), surround = true)) }
         for (st in listOf(FiskerLauncher.State.INSTALLED, null)) { CarSound.launcher = { st }; assertNotNull("$st", no()); assertEquals("as it was", Settings(), CarSound.flow.value.settings) }
         CarSound.launcher = { FiskerLauncher.State.REMOVED }
-        OwnerPreview.setNewControlsForTest(false); assertEquals(OwnerPreview.newControlsOffSaid, no()); OwnerPreview.setNewControlsForTest(true)
         VhalBridge.demo = { true }; assertTrue("Demo" in no()!!)
         assertTrue(calls.isEmpty() && sets.isEmpty()); assertNull(kept())
     }
@@ -89,7 +86,7 @@ class CarSoundTest {
 
     /** A second of dragging: the first step at once, then one in a quarter of a second at most, always the latest; the end is what is kept. */
     @Test fun fourTimesASecondWhileAFingerDrags() {
-        mine(); set(Settings()); clear()
+        set(Settings()); clear()
         val began = System.nanoTime(); var steps = 0
         while (System.nanoTime() - began < 1_000_000_000L) { val l = steps++ % 21 - 10; CarSound.move(context) { Settings(Tones(mid = l)) }; Thread.sleep(4) }
         val during = calls.toList(); assertTrue("$steps steps, sent $during", steps > 50 && during.size in 2..6); assertNull("nothing is kept yet", kept()!!.mine)
@@ -100,7 +97,7 @@ class CarSoundTest {
 
     /** It isn't taken: one try under a finger, not four a second, and the end of the drag says why and puts the page back. */
     @Test fun aDragThatIsntTaken() {
-        mine(); set(Settings(Tones(bass = 2))); clear(); broken = true
+        set(Settings(Tones(bass = 2))); clear(); broken = true
         var asked = 0; CarSound.launcher = { asked++; FiskerLauncher.State.REMOVED }; CarSound.clock = { 1_000_000_000L * asked }
         for (l in 3..9) { CarSound.move(context) { Settings(Tones(bass = l)) }; CarSound.settleForTest(); Thread.sleep(10) }
         assertEquals("the launcher is looked for once a finger", 1, asked)
@@ -109,7 +106,7 @@ class CarSoundTest {
 
     /** Two sliders at once, each told only of its own: both are heard and kept, whichever finger lifts first. */
     @Test fun twoFingers() {
-        mine(); set(Settings()); clear()
+        set(Settings()); clear()
         fun bass(l: Int): (Settings) -> Settings = { it.copy(tones = it.tones.copy(bass = l)) }
         fun treble(l: Int): (Settings) -> Settings = { it.copy(tones = it.tones.copy(treble = l)) }
         for (l in 1..6) { CarSound.move(context, bass(l)); CarSound.move(context, treble(-l)) }
@@ -122,7 +119,7 @@ class CarSoundTest {
 
     /** A preset tapped while another finger drags: the slider goes on from there. */
     @Test fun aPresetDuringADrag() {
-        mine(); set(Settings()); clear(); val night = SoundRules.Preset.NIGHT.tones.on(false)
+        set(Settings()); clear(); val night = SoundRules.Preset.NIGHT.tones.on(false)
         CarSound.move(context) { it.copy(tones = it.tones.copy(treble = 3)) }
         CarSound.set(context, { SoundRules.choose(it, SoundRules.Preset.NIGHT.ordinal, false) }); assertEquals(night, CarSound.flow.value.settings.tones); CarSound.settleForTest(); assertEquals(night, kept()!!.tones); assertNull(kept()!!.mine)
         CarSound.move(context) { it.copy(tones = it.tones.copy(treble = 4)) }; CarSound.set(context, { it.copy(tones = it.tones.copy(treble = 4)) }); CarSound.settleForTest()
@@ -131,22 +128,22 @@ class CarSoundTest {
 
     // ---- the outer two ----
 
-    /** Exactly these two signals and 0 to 20: the level plus 10. In any gear, as the volume, and only on the owner's car. */
+    /** Exactly these two signals and 0 to 20: the level plus 10. In any gear, as the volume. */
     @Test fun theOuterTonesValues() {
         assertEquals(listOf(557847181, 557847182), listOf(WriteRules.SUB_BASS_SET, WriteRules.HIGH_TREBLE_SET).map { VhalProps.byName.getValue(it).id })
         for (n in listOf(WriteRules.SUB_BASS_SET, WriteRules.HIGH_TREBLE_SET)) {
-            for (l in -10..10) { assertNull("$l", WriteRules.checkTone(n, l, demo = false, owner = true)); assertEquals("SETI ${VhalProps.byName.getValue(n).id} ${l + 10}", WriteRules.toneCommand(n, l)) }
-            for (l in listOf(-11, 11, 100)) assertNotNull("$l", WriteRules.checkTone(n, l, demo = false, owner = true))
-            assertNotNull(WriteRules.checkTone(n, 0, demo = true, owner = true)); assertNotNull(WriteRules.checkTone(n, 0, demo = false, owner = false))
+            for (l in -10..10) { assertNull("$l", WriteRules.checkTone(n, l, demo = false)); assertEquals("SETI ${VhalProps.byName.getValue(n).id} ${l + 10}", WriteRules.toneCommand(n, l)) }
+            for (l in listOf(-11, 11, 100)) assertNotNull("$l", WriteRules.checkTone(n, l, demo = false))
+            assertNotNull(WriteRules.checkTone(n, 0, demo = true))
             for (v in listOf("21", "-1", "x")) assertNotNull("any other way it is written: $v", WriteRules.checkProp(VhalProps.byName.getValue(n), v, Gear.P))
         }
-        for (other in listOf("FISKER_BUS1_ICC_LOFRQAUDIOSET", WriteRules.VOLUME_SET, WriteRules.CHIME_VOLUME_SET, WriteRules.ALERT_VOLUME_SET, WriteRules.SURROUND_SET)) assertNotNull(other, WriteRules.checkTone(other, 0, demo = false, owner = true))
-        for (p in listOf<() -> Unit>({ VhalBridge.ownerBuild = { false } }, { VhalBridge.demo = { true } }, { VhalBridge.onMainThread = { true } })) { p(); assertFalse(VhalBridge.writeTone(WriteRules.SUB_BASS_SET, 3).isOk) }
+        for (other in listOf("FISKER_BUS1_ICC_LOFRQAUDIOSET", WriteRules.VOLUME_SET, WriteRules.CHIME_VOLUME_SET, WriteRules.ALERT_VOLUME_SET, WriteRules.SURROUND_SET)) assertNotNull(other, WriteRules.checkTone(other, 0, demo = false))
+        for (p in listOf<() -> Unit>({ VhalBridge.demo = { true } }, { VhalBridge.onMainThread = { true } })) { p(); assertFalse(VhalBridge.writeTone(WriteRules.SUB_BASS_SET, 3).isOk) }
         assertTrue(sets.isEmpty())
     }
 
     @Test fun fiveTonesOnTheBiggestSoundSystem() {
-        mine(); five(); VhalBridge.gear = { Gear.D }
+        five(); VhalBridge.gear = { Gear.D }
         assertNull(set(Settings(Tones(sub = 4, bass = 6, high = -3)))); assertEquals(listOf("SETI $SUB 14", "SETI $HIGH 7"), sets); assertTrue("band0=6" in calls)
         clear(); assertNull(set(Settings(Tones(sub = 5, bass = 6, high = -3)))); assertEquals(listOf("SETI $SUB 15"), sets); assertTrue(calls.isEmpty())
         // the car says no: all of it as it was, and the page too
@@ -163,7 +160,7 @@ class CarSoundTest {
      * is a clear answer, and both are in the Drive log after every start.
      */
     @Test fun whichCarHasFive() {
-        mine(); val asked = java.util.concurrent.atomic.AtomicInteger(); val prefs = context.getSharedPreferences("nova", 0)
+        val asked = java.util.concurrent.atomic.AtomicInteger(); val prefs = context.getSharedPreferences("nova", 0)
         /** A start of a car that answers [size], or not at all; [new]: one that never started before. */
         fun start(size: String?, new: Boolean = true): Boolean {
             if (new) prefs.edit().remove("soundSystemSize").remove("soundOuterTones").apply()
@@ -185,7 +182,7 @@ class CarSoundTest {
 
     /** An outer tone the driver never set stays as the car has it: with the page open, at the start, at another change, held flat. */
     @Test fun anOuterToneNobodySetIsLeftAlone() {
-        mine(); outer = "16"
+        outer = "16"
         // kept by a Driftwood that knew three tones
         context.getSharedPreferences("nova", 0).edit().putString(CarSound.KEY, "4,0,0,ALL,").apply()
         fresh(); CarSound.there = { true }; CarSound.atServiceStart(context); soon { CarSound.flow.value.five && "band0=4" in calls }
@@ -200,7 +197,7 @@ class CarSoundTest {
 
     /** The first change of an outer tone isn't taken after all: what stood there is gone, so it is 0, on the page and in the car. */
     @Test fun aFirstOuterToneThatIsntKept() {
-        mine(); five(); assertNull(set(Settings(Tones(bass = 2)))); clear()
+        five(); assertNull(set(Settings(Tones(bass = 2)))); clear()
         CarSound.move(context) { it.copy(tones = it.tones.copy(sub = 5)) }; soon { "SETI $SUB 15" in sets }; broken = true
         assertEquals(CarSound.FAILED, set(Settings(Tones(sub = 6, bass = 3)))); assertEquals("SETI $SUB 10", sets.last()); assertEquals(Tones(0, 2, 0, 0, null), CarSound.flow.value.settings.tones)
     }
@@ -208,7 +205,7 @@ class CarSoundTest {
     // ---- heard flat ----
 
     @Test fun heldFlatAndBack() {
-        mine(); five(); val own = Settings(Tones(3, 6, -1, 2, 5), Area.DRIVER.place); assertNull(set(own)); clear()
+        five(); val own = Settings(Tones(3, 6, -1, 2, 5), Area.DRIVER.place); assertNull(set(own)); clear()
         CarSound.flat(context, true); CarSound.settleForTest(); assertTrue(CarSound.flow.value.flat)
         assertEquals(listOf("band0=0", "band1=0", "band2=0"), calls.toList()); assertEquals(listOf("SETI $SUB 10", "SETI $HIGH 10"), sets)
         assertEquals("the sliders stay, and so does what is kept", own.tones, CarSound.flow.value.settings.tones); assertEquals(own.tones, kept()!!.tones)
@@ -223,7 +220,7 @@ class CarSoundTest {
 
     /** Held right after a preset, while the car still has to take that: the preset goes out and is kept, and comes back after the hold. */
     @Test fun heldWhileAChangeStillWaits() {
-        mine(); five(); assertNull(set(Settings(Tones(sub = 0, bass = 2, high = 0)))); clear()
+        five(); assertNull(set(Settings(Tones(sub = 0, bass = 2, high = 0)))); clear()
         val busy = java.util.concurrent.CountDownLatch(1); val b = SoundRules.Preset.BASS
         // the sound's thread waits for an answer
         CarSound.launcher = { busy.await(); FiskerLauncher.State.REMOVED }; CarSound.set(context, { it.copy(place = Area.FRONT.place) })
@@ -238,7 +235,7 @@ class CarSoundTest {
 
     /** It isn't there as the finger lifts: the driver's own is tried again until it is. */
     @Test fun flatNeverStays() {
-        mine(); five(); assertNull(set(Settings(Tones(sub = 4, bass = 6)))); CarSound.startLookMs = 20L
+        five(); assertNull(set(Settings(Tones(sub = 4, bass = 6)))); CarSound.startLookMs = 20L
         CarSound.flat(context, true); CarSound.settleForTest(); broken = true; up = false; VhalBridge.recheck(); clear()
         CarSound.flat(context, false); CarSound.settleForTest(); assertTrue(CarSound.flow.value.failed); assertTrue(calls.isEmpty() && sets.isEmpty())
         broken = false; up = true; VhalBridge.recheck(); soon("the library") { "band0=6" in calls }; soon("the outer tone") { "SETI $SUB 14" in sets }; soon { !CarSound.flow.value.failed }
@@ -252,7 +249,7 @@ class CarSoundTest {
     // ---- another driver ----
 
     @Test fun eachDriverTheirOwn() {
-        mine(); five(); assertNull(set(Settings(Tones(sub = 4, bass = 6), Area.DRIVER.place))); clear()
+        five(); assertNull(set(Settings(Tones(sub = 4, bass = 6), Area.DRIVER.place))); clear()
         next(Settings(Tones(treble = 3), Area.ALL.place)); CarSound.settleForTest()
         // the deep bass was never this driver's own, and the one before had changed it: 0, not what that one left there
         assertEquals(listOf("band0=0", "band2=3", "balance=0", "fade=0"), calls.toList()); assertEquals(listOf("SETI $SUB 10"), sets); assertEquals(Tones(sub = 0, treble = 3), CarSound.flow.value.settings.tones)
@@ -263,7 +260,7 @@ class CarSoundTest {
 
     /** Another driver while a change of the one before is still going out: that change never becomes theirs. */
     @Test fun aLateChangeOfTheDriverBefore() {
-        mine(); five(); assertNull(set(Settings(Tones(0, 1, 0, 0, 0)))); clear()
+        five(); assertNull(set(Settings(Tones(0, 1, 0, 0, 0)))); clear()
         val on = java.util.concurrent.CountDownLatch(1); val go = java.util.concurrent.CountDownLatch(1)
         CarSound.launcher = { on.countDown(); go.await(); FiskerLauncher.State.REMOVED }
         CarSound.set(context, { it.copy(tones = Tones(5, 6, 0, 0, 0)) }); on.await()
@@ -277,7 +274,7 @@ class CarSoundTest {
 
     /** One who has no sound of their own goes on hearing what plays there, but it isn't theirs until they set something. */
     @Test fun aDriverWithoutOne() {
-        mine(); val kv = object : org.oceanlive.nova.profile.Kv {
+        val kv = object : org.oceanlive.nova.profile.Kv {
             val p = context.getSharedPreferences("nova", 0)
             override fun get(file: String, key: String, type: org.oceanlive.nova.profile.KvType): Any? = p.all[key]
             override fun put(changes: List<Pair<org.oceanlive.nova.profile.Tracked, Any?>>) { for ((k, v) in changes) p.edit().run { when (v) { null -> remove(k.key); is Boolean -> putBoolean(k.key, v); else -> putString(k.key, v as String) } } }
@@ -293,23 +290,45 @@ class CarSoundTest {
     // ---- surround, and the start ----
 
     @Test fun surroundInParkOnly() {
-        mine()
         assertEquals(557843784, VhalProps.byName.getValue(WriteRules.SURROUND_SET).id)
         assertNull(set(Settings(surround = true))); assertEquals(listOf("SETI 557843784 1"), sets)
         VhalBridge.gear = { Gear.D }; sent.clear(); assertEquals("Surround changes in Park only", set(Settings(surround = false))); assertTrue(sets.isEmpty())
         // the tones may change on the road
         assertNull(set(Settings(Tones(treble = 2), surround = true))); assertTrue("band2=2" in calls)
         for (v in listOf("2", "-1", "x")) assertNotNull(v, WriteRules.checkProp(VhalProps.byName.getValue(WriteRules.SURROUND_SET), v, Gear.P))
-        VhalBridge.gear = { Gear.P }; VhalBridge.ownerBuild = { false }; assertFalse(VhalBridge.writeSurround(true).isOk)
+        VhalBridge.gear = { Gear.P }; VhalBridge.demo = { true }; assertFalse(VhalBridge.writeSurround(true).isOk)
+    }
+
+    // ---- what the amplifier says to it ----
+
+    /** A change it shows nothing of is said on the page, until the next one; one it follows, or says nothing about, is not. */
+    @Test fun aChangeThatChangedNothing() {
+        five(); CarSound.lookBackMs = 5L; outer = "10"; set(Settings(Tones(sub = 0))); CarSound.refresh(context); CarSound.settleForTest(); kept(null)
+        // the deep bass stays at its 10 whatever goes out; the middle three read 0 all the time in this car
+        set(Settings(Tones(sub = 5))); kept(SoundRules.UNMOVED); set(Settings(Tones(sub = 0, bass = 3))); kept(SoundRules.UNMOVED)
+        CarSound.move(context) { it.copy(tones = it.tones.copy(sub = 1)) }; assertNull("a new one: nothing is said yet", CarSound.flow.value.kept)
+        outer = "17"; set(Settings(Tones(sub = 7, bass = 3))); Thread.sleep(80); CarSound.settleForTest(); assertNull("it follows", CarSound.flow.value.kept)
+    }
+
+    /** Surround is what the amplifier says. A car whose amplifier never says it hasn't got it, and the page has no key for it. */
+    @Test fun surroundThatStays() {
+        CarSound.lookBackMs = 5L; surround = "1"; set(Settings(surround = true)); Thread.sleep(60); CarSound.settleForTest(); assertNull(CarSound.flow.value.kept); assertEquals(true, CarSound.flow.value.surround)
+        set(Settings(surround = false)); kept("The car kept surround on"); assertEquals("the page shows how it is", true, CarSound.flow.value.surround)
+        surround = null; set(Settings(surround = true)); kept("The car doesn't say whether surround is on now")
+        assertTrue("one look that misses it doesn't take it away", CarSound.flow.value.around)
+        context.getSharedPreferences("nova", 0).edit().clear().commit(); fresh(here = true); assertTrue("not asked yet", CarSound.flow.value.around)
+        up = false; VhalBridge.recheck(); CarSound.refresh(context); CarSound.settleForTest(); assertTrue("the bridge is down", CarSound.flow.value.around)
+        up = true; VhalBridge.recheck(); CarSound.refresh(context); CarSound.settleForTest(); assertFalse(CarSound.flow.value.around)
+        surround = "0"; CarSound.refresh(context); CarSound.settleForTest(); assertTrue(CarSound.flow.value.around)
+        val page = java.io.File("src/main/java/org/oceanlive/nova/ui/SoundPage.kt").readText(); assertTrue("if (s.around) {" in page.substringAfter("val surround: @Composable () -> Unit = {"))
     }
 
     @Test fun nothingAtTheStartBeforeTheFirstChange() {
-        mine(); fresh(here = true); five(); CarSound.carStarted = { true }; CarSound.atServiceStart(context); CarSound.driver(context) { }; Thread.sleep(60); CarSound.settleForTest(); assertTrue(calls.isEmpty() && sets.isEmpty())
+        fresh(here = true); five(); CarSound.carStarted = { true }; CarSound.atServiceStart(context); CarSound.driver(context) { }; Thread.sleep(60); CarSound.settleForTest(); assertTrue(calls.isEmpty() && sets.isEmpty())
     }
 
     /** After a car start all of it goes out once; after an update only what ended with the old Driftwood: surround is the car's own. */
     @Test fun surroundOnlyWhenTheCarStarted() {
-        mine()
         assertNull(set(Settings(Tones(bass = 4), surround = true)))
         for (car in listOf(false, true)) {
             fresh(here = true); CarSound.carStarted = { car }; clear()
@@ -321,7 +340,6 @@ class CarSoundTest {
 
     /** After a restart of the screen the bridge and the gear come later than Driftwood: surround and the outer tones wait for them, and go out once. */
     @Test fun surroundWaitsForTheBridgeAndPark() {
-        mine()
         fun start(gear: Gear? = null, up: Boolean = true, drives: Boolean = false) {
             VhalBridge.gear = { Gear.P }; assertNull(set(Settings(Tones(sub = 2, bass = 4), surround = true)))
             fresh(here = true); if (!up) five(); CarSound.carStarted = { true }; CarSound.drives = { this.drives }; this.up = up; this.drives = drives; VhalBridge.gear = { gear }
@@ -339,7 +357,6 @@ class CarSoundTest {
 
     /** The library goes away: said, the page shows what still holds, and the next change sends all of it anew. */
     @Test fun whenItDoesntAnswer() {
-        mine()
         set(Settings(Tones(bass = 2))); broken = true
         assertEquals(CarSound.FAILED, set(Settings(Tones(bass = 6)))); assertTrue(CarSound.flow.value.failed); assertEquals(2, CarSound.flow.value.settings.tones.bass)
         broken = false; clear(); assertNull(set(Settings(Tones(bass = 4)))); assertEquals(5, calls.size); assertFalse(CarSound.flow.value.failed)
@@ -352,5 +369,5 @@ class CarSoundTest {
         for (no in listOf("writeVolume", "writeMute", "AudioManager", "VOLUME", "CHIME", "ALERT")) assertFalse(no, no in code)
     }
 
-    private companion object { const val SUB = "557847181"; const val HIGH = "557847182" }
+    private companion object { const val SUB = "557847181"; const val HIGH = "557847182"; const val SURROUND = "557842811" }
 }

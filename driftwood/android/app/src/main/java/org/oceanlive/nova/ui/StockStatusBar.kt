@@ -215,8 +215,12 @@ private fun Radios(k: Float, reversed: Boolean) {
     val wifiPage = LocalPlatform.current == org.oceanlive.nova.Platform.ICC && !LocalHardware.current
     val parts = listOf<@Composable () -> Unit>(
         {
-            if (airbag != null) StockPicture(if (airbag) StockPic.AIRBAG_ON else StockPic.AIRBAG_OFF, (126 * k).dp, (30 * k).dp,
-                description = if (airbag) "Passenger airbag on" else "Passenger airbag off")
+            // nobody has compared it with the car's own mark yet: it says so where it stands
+            if (airbag != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                StockPicture(if (airbag) StockPic.AIRBAG_ON else StockPic.AIRBAG_OFF, (126 * k).dp, (30 * k).dp,
+                    description = if (airbag) "Passenger airbag on" else "Passenger airbag off")
+                if (org.oceanlive.nova.OwnerPreview.tellsGuess(org.oceanlive.nova.icc.ClimateControl.AIRBAG_CONFIRMED)) StockWord("unconfirmed", NovaColors.Muted, NovaType.Label * k)
+            }
         },
         {
             StockStatus.net(radios.wifi, radios.bars)?.let { pic ->

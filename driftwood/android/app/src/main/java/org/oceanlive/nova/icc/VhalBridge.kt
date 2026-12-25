@@ -169,11 +169,11 @@ object VhalBridge {
      * Two lists: the head unit's own commands ([writable], Park only, [writeProp]); and the climate lists, any gear:
      * ClimateControl.Control (VhalBridge.writeClimate; airflow mode ICC_DRVRBLOWMODREQ 1..5 added after the in-car
      * test of 2026-12-18) and ClimateControl.Temp ([writeTemp], set temperatures, confirmed in the car the same day),
-     * ClimateControl.StockControl and VentControl ([writeStock], [writeVent]: not tried in a car yet, [ownerBuild]),
+     * ClimateControl.StockControl and VentControl ([writeStock], [writeVent]),
      * plus the amplifier's media volume ([VOLUME_SET] 0..40, [writeVolume], confirmed the same day) and its mute
-     * ([MUTE_SET] 0 or 1, [writeMute]), and the two outer tones of its equalizer ([writeTone]: not tried in a car yet,
-     * [ownerBuild]). One more, Park only, on a list of its own: the centre screen's sleep time ([SLEEP_SET],
-     * [writeSleep]: not tried in a car yet, [ownerBuild]).
+     * ([MUTE_SET] 0 or 1, [writeMute]: on the owner's own car alone, [ownerBuild]), and the two outer tones of its
+     * equalizer ([writeTone]). One more, Park only, on a list of its own: the centre screen's sleep time ([SLEEP_SET],
+     * [writeSleep]).
      * docs/vhal-confirmed.md has the tests. The gated-write tier (the camera view request among them) is not here:
      * icc/GatedWrites.kt is its only writer.
      */
@@ -249,11 +249,11 @@ object VhalBridge {
 
         /**
          * Pure: null when the amplifier may be muted ([on]) or unmuted now (any gear, like the volume), otherwise why not. The
-         * sound may always come back. Until [MUTE_CONFIRMED] it is muted only on the [owner]'s car with its switch on.
+         * sound may always come back. Until [MUTE_CONFIRMED] it is muted only on the [owner]'s car.
          */
         fun checkMute(on: Boolean, demo: Boolean, owner: Boolean): String? = when {
             demo -> "not in Demo"
-            on && !mayMute(owner) -> ClimateControl.NOT_TRIED
+            on && !mayMute(owner) -> "it may silence the car's chimes: only on the owner's car until that was heard"
             !writable(VhalProps.byName.getValue(MUTE_SET)) -> "not a head-unit command"
             else -> null
         }
@@ -333,7 +333,7 @@ object VhalBridge {
 
         /**
          * How long the centre screen stays ready after the driver left the car, in seconds; read back from
-         * [SLEEP_STATUS]. Both INT and global. Not tried in a car yet (ScreenSleep.CONFIRMED, docs/vhal-confirmed.md).
+         * [SLEEP_STATUS]. Both INT and global. Not seen to work in a car yet (ScreenSleep.CONFIRMED, docs/vhal-confirmed.md).
          * Not on the list of ordinary head-unit commands ([writable]): only [writeSleep] sends it, and only [SLEEP_VALUES].
          */
         const val SLEEP_SET = "FISKER_SET_ENERGY_SAVING_MODE"
@@ -341,11 +341,10 @@ object VhalBridge {
         /** 10 s to 24 h; the times Fisker's launcher has (10, 30, 1800, 7200, 86400) are all among them. */
         val SLEEP_VALUES = listOf(10, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 28800, 43200, 86400)
 
-        /** Pure: null when the sleep time may be set to [value] now, otherwise why not. [tried]: confirmed in a car, or the owner's own with its switch on. */
-        fun checkSleep(value: Int, gear: Gear?, demo: Boolean, tried: Boolean): String? = when {
+        /** Pure: null when the sleep time may be set to [value] now, otherwise why not. */
+        fun checkSleep(value: Int, gear: Gear?, demo: Boolean): String? = when {
             demo -> "not in Demo"
             value !in SLEEP_VALUES -> "screen sleep time $value isn't on the list"
-            !tried -> "not tried in a car yet"
             gear != Gear.P -> "only in Park (gear ${gear?.letter ?: "unknown"})"
             else -> null
         }
@@ -363,11 +362,11 @@ object VhalBridge {
         const val MUTE_SET = "FISKER_BUS1_ICC_MUTECTRL"
         /**
          * Whether the indicator, the seat belt chime and the parking sounds were heard in a car while muted
-         * (docs/vhal-confirmed.md, amplifier volume, test 2). Until then speakers off is the level 0 for everyone but the
-         * owner with "New car controls (untested)" on. Camping mode's own mute (Park only) doesn't ask this.
+         * (docs/vhal-confirmed.md, amplifier volume, test 2). Until then speakers off is the level 0 everywhere but on the
+         * owner's own car. Camping mode's own mute (Park only) doesn't ask this.
          */
         const val MUTE_CONFIRMED = false
-        /** Pure: whether speakers off may be the amplifier's mute. [owner]: the owner's car, with its switch on ([ownerBuild]). */
+        /** Pure: whether speakers off may be the amplifier's mute. [owner]: the owner's car ([ownerBuild]). */
         fun mayMute(owner: Boolean): Boolean = MUTE_CONFIRMED || owner
         const val MUTE_STATUS = "FISKER_BUS1_AMP_MUTECTRLSTS"
         /**
@@ -414,7 +413,7 @@ object VhalBridge {
         const val STEER_ADJUST = "FISKER_BUS1_ICC_STEERWHLELECADJSWTSTS"
         /**
          * Charging in the cheap hours (icc/OffPeak.kt): the hour and minute the charge may start and has to end, then 1 keep to
-         * them, 2 don't. Not tried in a car yet. Park only.
+         * them, 2 don't. Not seen to work in a car yet. Park only.
          */
         const val OFFPEAK_SET = "FISKER_BUS2_ICC_RESVACCHRGSTRTSET"
         const val OFFPEAK_ON = 1
@@ -426,21 +425,20 @@ object VhalBridge {
         private val OFFPEAK = setOf(OFFPEAK_SET, OFFPEAK_START_HR, OFFPEAK_START_MIN, OFFPEAK_END_HR, OFFPEAK_END_MIN)
 
         /** Pure: why [plan] can't go out as the cheap hours, or null: only these five, and the 1 only after all four numbers. */
-        fun checkOffPeak(plan: List<Pair<String, Int>>, owner: Boolean, gear: Gear?): String? = when {
-            !owner -> "not tried in a car yet"
+        fun checkOffPeak(plan: List<Pair<String, Int>>, gear: Gear?): String? = when {
             plan.isEmpty() || plan.any { it.first !in OFFPEAK } || plan.last().first != OFFPEAK_SET || plan.count { it.first == OFFPEAK_SET } != 1 -> "not the cheap hours"
             plan.last().second == OFFPEAK_ON && plan.map { it.first }.toSet() != OFFPEAK -> "the hours are missing"
             else -> plan.firstNotNullOfOrNull { (name, v) -> checkProp(VhalProps.byName.getValue(name), v.toString(), gear) }
         }
 
-        /** Surround sound (media/CarSound.kt): 1 on, 0 off, read back as AMP_SURRNDCTRLSTS. Not tried in a car yet. Park only. */
+        /** Surround sound (media/CarSound.kt): 1 on, 0 off, read back as AMP_SURRNDCTRLSTS. Not seen to work in a car yet. Park only. */
         const val SURROUND_SET = "FISKER_BUS1_ICC_SURRNDCTRL"
 
         // ---- the two outer sliders of the equalizer (any gear, like the volume; media/CarSound.kt) ----
 
         /**
          * The deep bass and the high treble of the biggest sound system: a level from -10 to 10 goes out plus 10. Read back as
-         * AMP_SUBBASSFRQAUDIOSETSTS and AMP_HITREBFRQAUDIOSETSTS. Not tried in a car yet: only where [ownerBuild] says so.
+         * AMP_SUBBASSFRQAUDIOSETSTS and AMP_HITREBFRQAUDIOSETSTS. Not seen to work in a car yet.
          */
         const val SUB_BASS_SET = "FISKER_BUS1_ICC_SUBBASSFRQAUDIOSET"
         const val HIGH_TREBLE_SET = "FISKER_BUS1_ICC_HITREBFRQAUDIOSET"
@@ -449,9 +447,8 @@ object VhalBridge {
         private val TONE_VALUES = 0..20
 
         /** Pure: null when the outer tone [name] may be set to [level] now (any gear), otherwise why not. */
-        fun checkTone(name: String, level: Int, demo: Boolean, owner: Boolean): String? = when {
+        fun checkTone(name: String, level: Int, demo: Boolean): String? = when {
             demo -> "not in Demo"
-            !owner -> "not tried in a car yet"
             name != SUB_BASS_SET && name != HIGH_TREBLE_SET || !writable(VhalProps.byName.getValue(name)) -> "not an outer tone"
             level !in TONE_LEVELS -> "level $level out of range (${TONE_LEVELS.first}..${TONE_LEVELS.last})"
             else -> null
@@ -1283,16 +1280,16 @@ object VhalBridge {
     /** What [job] sends on this thread goes out by itself: nobody asked for it just now. */
     fun <T> byItself(job: () -> T): T { own.set(true); try { return job() } finally { own.set(null) } }
 
-    /** The owner's own car with its switch "New car controls (untested)" on: only there goes out what hasn't been tried in a car yet ([writeStock], [writeVent], [writeSleep]). */
-    @Volatile internal var ownerBuild: () -> Boolean = { org.oceanlive.nova.OwnerPreview.newControls }
+    /** The owner's own car: only there the amplifier's own mute goes out ([writeMute]), as it may silence the car's chimes. */
+    @Volatile internal var ownerBuild: () -> Boolean = { org.oceanlive.nova.OwnerPreview.untriedCommands }
 
     /**
      * One of the stock climate page's other controls (ClimateControl.StockControl): its one value alone. The rules of
-     * [writeClimate] (any gear, never in Demo, never on the main thread, only that list's properties and values), and
-     * until a control is confirmed in the car only where [ownerBuild] says so. Each one is logged.
+     * [writeClimate]: any gear, never in Demo, never on the main thread, only that list's properties and values. Each one
+     * is logged. StockClimate, its only caller, looks whether the car followed.
      */
     fun writeStock(c: ClimateControl.StockControl, value: Int): Result = synchronized(writeLock) {
-        val why = ClimateControl.checkStock(c, value, demo(), ownerBuild())
+        val why = ClimateControl.checkStock(c, value, demo())
         if (why != null) {
             logOnce("stock:${c.name}:$why", "climate refused: ${c.label}=$value: $why")
             return Result.Err("refused: $why")
@@ -1310,7 +1307,7 @@ object VhalBridge {
      * [again]: from "Open the vents again" (icc/VentsAtStart.kt), which asks [ventMoved] whether anybody else was there after it.
      */
     fun writeVent(v: ClimateControl.VentControl, upDown: Int?, leftRight: Int, again: Boolean = false): Result = synchronized(writeLock) {
-        val why = ClimateControl.checkVent(v, upDown, leftRight, demo(), ownerBuild())
+        val why = ClimateControl.checkVent(v, upDown, leftRight, demo())
         if (why != null) {
             logOnce("vent:${v.name}:$why", "climate refused: ${v.label}: $why")
             return Result.Err("refused: $why")
@@ -1384,11 +1381,10 @@ object VhalBridge {
 
     /**
      * The cheap hours ([WriteRules.checkOffPeak], icc/OffPeak.kt): [plan]'s commands in their order, each with [writeProp]'s own
-     * checks (Park only, exact values, never in Demo), and until it has worked in a car only where [ownerBuild] says so. Stops
-     * at the first error.
+     * checks (Park only, exact values, never in Demo). Stops at the first error.
      */
     fun writeOffPeak(plan: List<Pair<String, Int>>): Result = synchronized(writeLock) {
-        val why = if (demo()) "not in Demo" else WriteRules.checkOffPeak(plan, ownerBuild(), gear())
+        val why = if (demo()) "not in Demo" else WriteRules.checkOffPeak(plan, gear())
         if (why != null) {
             logOnce("offpeak:$why", "cheap hours refused: $why")
             return Result.Err("refused: $why")
@@ -1401,18 +1397,16 @@ object VhalBridge {
         r
     }
 
-    /** Surround sound [on] or off ([WriteRules.SURROUND_SET], media/CarSound.kt), by [writeProp]'s rules (Park only), where [ownerBuild] says so. */
-    fun writeSurround(on: Boolean): Result {
-        val why = if (demo()) "not in Demo" else if (!ownerBuild()) "not tried in a car yet" else null
-        return if (why != null) Result.Err("refused: $why") else writeProp(VhalProps.byName.getValue(WriteRules.SURROUND_SET), if (on) "1" else "0")
-    }
+    /** Surround sound [on] or off ([WriteRules.SURROUND_SET], media/CarSound.kt), by [writeProp]'s rules (Park only, never in Demo). */
+    fun writeSurround(on: Boolean): Result =
+        if (demo()) Result.Err("refused: not in Demo") else writeProp(VhalProps.byName.getValue(WriteRules.SURROUND_SET), if (on) "1" else "0")
 
     /**
      * One of the equalizer's outer tones ([WriteRules.SUB_BASS_SET], [WriteRules.HIGH_TREBLE_SET]) to [level], -10 to 10: a single
-     * SETI, by the volume's rules (any gear, never in Demo, never on the main thread), where [ownerBuild] says so. Each one is logged.
+     * SETI, by the volume's rules (any gear, never in Demo, never on the main thread). Each one is logged.
      */
     fun writeTone(name: String, level: Int): Result = synchronized(writeLock) {
-        val why = WriteRules.checkTone(name, level, demo(), ownerBuild())
+        val why = WriteRules.checkTone(name, level, demo())
         if (why != null) {
             logOnce("tone:$name:$why", "tone refused: $name=$level: $why")
             return Result.Err("refused: $why")
@@ -1499,13 +1493,13 @@ object VhalBridge {
 
     /**
      * Sets how long the centre screen stays ready after the driver left ([WriteRules.SLEEP_SET]) to [value] seconds: a
-     * single SETI. Park only, never in Demo, never on the main thread, only [WriteRules.SLEEP_VALUES], and until it is
-     * confirmed in a car only where [ownerBuild] says so ([WriteRules.checkSleep]). Each one is logged. Sent by
+     * single SETI. Park only, never in Demo, never on the main thread, only [WriteRules.SLEEP_VALUES]
+     * ([WriteRules.checkSleep]). Each one is logged. Sent by
      * icc/ScreenSleep.kt alone, which knows what Fisker's launcher can read. "refused: ..." always means that nothing went
      * out, also with no bridge there to take it; any other missing answer may mean that it did ([unanswered]).
      */
     fun writeSleep(value: Int): Result = synchronized(writeLock) {
-        fun why(): String? = WriteRules.checkSleep(value, gear(), demo(), ScreenSleep.CONFIRMED || ownerBuild())
+        fun why(): String? = WriteRules.checkSleep(value, gear(), demo())
         fun refused(why: String): Result.Err {
             logOnce("sleep:$why", "screen sleep time refused: $value: $why")
             return Result.Err("refused: $why")
@@ -1606,7 +1600,7 @@ object VhalBridge {
         onMainThread = { false }
         gear = { null }
         demo = { false }
-        ownerBuild = { org.oceanlive.nova.OwnerPreview.newControls }
+        ownerBuild = { org.oceanlive.nova.OwnerPreview.untriedCommands }
         flashing = { false }
         driven = { false }                                           // not whatever another test left in CarFeed
         ambientRestore = null; onByHand = null; byHand = 0; alone = 0; ventsMoved.clear(); ventSentAt = Long.MIN_VALUE / 2

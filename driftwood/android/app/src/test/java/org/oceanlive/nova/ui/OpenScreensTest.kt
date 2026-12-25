@@ -73,7 +73,7 @@ class OpenScreensTest {
         car(Gear.P)
         Hub.setSignals(mapOf(CarKeys.SOC to 78.0, CarKeys.RANGE_KM to 344.0, CarKeys.OUTSIDE_C to 5.0, CarKeys.LOCKED to 0.0, CarKeys.ODOMETER_KM to 21_340 * Units.KM_PER_MI))
         Media.setForPreview(NowPlaying("Midnight Coastline", "Harbor Lights", "Spotify", "com.spotify.music", true, 84_000, 0, 1f, 221_000, null))
-        StockClimate.setForPreview(StockClimate.Readings(power = true, ac = true, auto = true, driverC = 21.0, passengerC = 21.0, fan = 3), offers = StockClimate.offers(owner = true))
+        StockClimate.setForPreview(StockClimate.Readings(power = true, ac = true, auto = true, driverC = 21.0, passengerC = 21.0, fan = 3), offers = StockClimate.Offers.ALL)
     }
 
     @After fun back() {

@@ -15,7 +15,6 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.OpenWatch
 import org.oceanlive.nova.icc.ParkSensors
 import org.oceanlive.nova.icc.StockClimate
@@ -73,22 +72,17 @@ private fun WatchCar(preview: Boolean, subscribe: () -> AutoCloseable) {
     }
 }
 
-/** The stock climate page's readings (icc/StockClimate.kt): the car's own, null where it wasn't read, is old, or isn't to be shown yet ([StockClimate.shown]). */
+/** The stock climate page's readings (icc/StockClimate.kt): the car's own, null where it wasn't read or is old. */
 @Composable
 fun rememberStockClimate(): StockClimate.Readings {
     WatchCar(StockClimate.previewing) { StockClimate.subscribe() }
     val r by StockClimate.readings.collectAsState()
-    return remember(r) { StockClimate.shown(r, StockClimate.offers) }
+    return r
 }
 
-/**
- * The passenger airbag mark: true ON, false OFF, null: show nothing (not read, old, not offered in this build, or not
- * confirmed yet and the owner's new car controls switched off: StockClimate.showsAirbag).
- */
+/** The passenger airbag mark: true ON, false OFF, null: show nothing (not read, old, or a car that doesn't say). */
 @Composable
 fun rememberAirbag(): Boolean? {
-    val switchOn by OwnerPreview.newControlsSwitch.collectAsState()
-    if (!StockClimate.showsAirbag(StockClimate.offers.airbag, switchOn || StockClimate.previewing)) return null
     WatchCar(StockClimate.previewing) { StockClimate.subscribeAirbag() }
     val on by StockClimate.airbag.collectAsState()
     return on

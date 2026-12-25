@@ -101,8 +101,8 @@ class NovaService : Service() {
         // back after a restart of the car's screen. Nothing read or sent when none was. ICC only.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.icc.ClimatePrograms.atServiceStart(this) }
-        // Settings, "Sound" (media/CarSound.kt): the equalizer and where it plays, once, if the driver ever chose something. The owner's
-        // own car only, and only while Fisker's launcher is hidden.
+        // Settings, "Sound" (media/CarSound.kt): the equalizer and where it plays, once, if the driver ever chose something. Only
+        // while Fisker's launcher is hidden.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC)
             runCatching { org.oceanlive.nova.media.CarSound.atServiceStart(this) }
         // Settings, Car buttons, "Button lights": the floating buttons' backlight level (icc/ButtonLightsRunner.kt), on

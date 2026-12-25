@@ -25,7 +25,6 @@ import android.view.WindowManager
 import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.ui.Tab
 import kotlin.concurrent.thread
 
@@ -264,7 +263,7 @@ object ClimateOverlay {
     /** Where its pictures come from, and what makes it in [View] with a way to take the note away (both replaceable in tests). */
     private var stockPictures: org.oceanlive.nova.ui.StripPictures = org.oceanlive.nova.ui.StripArt
     private val ownStockFace: (View, () -> Unit) -> StripFace = { v, noteOff ->
-        StockStripFace(v, { StockStripFace.Shown(readings, fahrenheit(), DriveSide.rhd, OwnerPreview.newControls) }, ::act, noteOff, ::stockFailed, stockPictures)
+        StockStripFace(v, { StockStripFace.Shown(readings, fahrenheit(), DriveSide.rhd, StockClimate.offers.value) }, ::act, noteOff, ::stockFailed, stockPictures)
     }
     private var stockFace = ownStockFace
 
@@ -414,7 +413,10 @@ object ClimateOverlay {
                             r = r.copy(volume = vol, volumeMax = max)
                         }
                         if (raw.isNotEmpty()) ClimateActions.observe(r)
-                        r = StockStripPages.shown(r, StockClimate.offers).copy(maxAc = ClimateActions.maxAc.value.engaged)
+                        val had = StockClimate.offers.value
+                        if (stock) StockClimate.heard(StockStripPages.heard(raw))
+                        val changed = StockClimate.offers.value != had
+                        r = r.copy(maxAc = ClimateActions.maxAc.value.engaged)
                         // only the car itself says whether the speakers are on again, and whether it kept the level sent last
                         val notKept = CarButtonsRunner.observeVolume(c, amp, asked)
                         r = r.copy(muted = CarButtonsRunner.mutedShown(c, amp))
@@ -425,7 +427,7 @@ object ClimateOverlay {
                             // values just stepped from here stay as shown until the car's reading catches up
                             if (notKept) heldUntil.remove(ClimatePages.Held.VOLUME)       // it has, and is another one
                             val shown = ClimatePages.held(r, readings, heldNow())
-                            if (shown != readings) { readings = shown; strip?.invalidate() }
+                            if (shown != readings || changed) { readings = shown; strip?.invalidate() }
                         }
                     } finally { reading = false }
                 } }.isSuccess
@@ -512,6 +514,7 @@ object ClimateOverlay {
             StockStripPages.Act.Sync -> {
                 val on = readings.sync ?: return notRead("SYNC")
                 StockClimate.sync(!on) { said("SYNC", it) }
+                reread()
             }
             StockStripPages.Act.Power -> {
                 if (fromBefore) return notRead("Climate")
@@ -519,6 +522,7 @@ object ClimateOverlay {
                 if (readings.fanOff && readings.power != false) return step(ClimatePages.Slot.Fan, 1)
                 val on = StockStripPages.powerPress(readings) ?: return notRead("Climate")
                 StockClimate.power(on) { said("Climate", it) }
+                reread()
             }
             // for the first the strip slides by itself, and the other is nothing
             StockStripPages.Act.ToAdjust, StockStripPages.Act.None -> return false

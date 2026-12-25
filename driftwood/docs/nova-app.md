@@ -338,7 +338,7 @@ another page (Home and Work, the sleep timer, your apps first, the cameras): the
 Navigate in the other looks and behind Home's "More" in OV Oops.
 
 What it knows is written down in `ui/SettingsIndex.kt`, one line for each section and row, with what this car, screen and
-build must have for it (`only`: the same question the page asks, `OwnerPreview` and the rest). **A new section or row needs
+build must have for it (`only`: the same question the page asks, `DrivingCameras.offeredHere` and the rest). **A new section or row needs
 its line there.** `SettingsSearchTest` reads the settings' sources, once as every look draws them and once as OV Oops does, and
 fails while one is missing, renamed, or says another line than the page. It runs in every build: what only the owner's
 build has is asked for there and must not be found in the others.

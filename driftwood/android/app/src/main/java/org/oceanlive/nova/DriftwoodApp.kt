@@ -27,8 +27,6 @@ class DriftwoodApp : Application() {
         try { org.oceanlive.nova.icc.VhalBridge.onByHand = { org.oceanlive.nova.icc.CarProfiles.settle(this) } } catch (_: Throwable) {}
         // the installed apps' kinds for the driving rule (car/Driving.kt), read off the main thread
         try { org.oceanlive.nova.car.AppKindsLoader.start(this) } catch (_: Throwable) {}
-        // the owner's car only: whether its new car controls are switched on; off until this has read it
-        if (OwnerPreview.untriedCommands) try { Thread({ OwnerPreview.load(this) }, "owner-preview").start() } catch (_: Throwable) {}
         // spoken replies kept on the car: the ones not played for a month go
         try { Thread({ org.oceanlive.nova.voice.CloudVoice.trimOld(this) }, "tts-trim").apply { isDaemon = true }.start() } catch (_: Throwable) {}
     }

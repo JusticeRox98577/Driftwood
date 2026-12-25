@@ -172,14 +172,10 @@ class DriverPictureScreensTest {
     @Test fun screenSleepTime() {
         val fiskers = ScreenSleep.Shown(now = 7200, asked = true, own = ScreenSleep.NEWER)
         val states = listOf("fisker" to fiskers, "hidden" to fiskers.copy(reads = false, now = 300, note = "The car has it now: 5 min"), "foreign" to fiskers.copy(now = 300), "none" to ScreenSleep.Shown(asked = true))
-        org.oceanlive.nova.OwnerPreview.setNewControlsForTest(true)
-        try {
-            for ((n, s) in states) for (look in listOf(NovaLooks.Stock, NovaLooks.Ocean)) {
-                ScreenSleep.setForPreview(s)
-                shot("sleep-$n-${look.name.lowercase()}", look) { Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(40.dp)) { StockOptionLike { ScreenSleepControl() } } }
-            }
-        } finally { org.oceanlive.nova.OwnerPreview.setNewControlsForTest(false) }
-        shot("sleep-switch-off") { Column(Modifier.fillMaxSize().padding(40.dp)) { ScreenSleepControl() } }
+        for ((n, s) in states) for (look in listOf(NovaLooks.Stock, NovaLooks.Ocean)) {
+            ScreenSleep.setForPreview(s)
+            shot("sleep-$n-${look.name.lowercase()}", look) { Column(Modifier.fillMaxSize().background(NovaColors.Deep).padding(40.dp)) { StockOptionLike { ScreenSleepControl() } } }
+        }
         shot("sleep-page") {
             CompositionLocalProvider(LocalStockSettings provides StockSettingsState(StockName.DISPLAY, StockSettingsState.ALL, down = 700)) { SettingsScreen() }
         }

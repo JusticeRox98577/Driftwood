@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.oceanlive.nova.OwnerPreview
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
@@ -16,6 +15,8 @@ import java.util.concurrent.TimeUnit
  * page says what was sent, and goes by the charging power.
  */
 object OffPeak {
+    /** Whether it was seen to work in a car (docs/vhal-confirmed.md); until then its page says that it is new. */
+    const val CONFIRMED = false
     private const val DAY = 24 * 60
     const val STEP = 15
 
@@ -90,18 +91,14 @@ object OffPeak {
 }
 
 /**
- * The cheap hours on the car. Not tried in a car yet: only the owner's car with its switch "New car controls" on sends them, in
- * Park only. Sent once for each change; a few taps on the hours go out as one, a moment after the last. Never sent again by
- * itself.
+ * The cheap hours on the car, in Park only. Sent once for each change; a few taps on the hours go out as one, a moment after
+ * the last. Never sent again by itself.
  */
 object OffPeakRunner {
     private const val PREFS = "nova"
     private const val WANT = "offPeak"
     private const val OPEN = "offPeakOpen"
     private const val SETTLE_MS = 1_500L
-
-    /** Whether it is offered at all: the owner's own build. */
-    val here: Boolean get() = OwnerPreview.untriedCommands
 
     private val state = MutableStateFlow(OffPeak.State())
     val flow: StateFlow<OffPeak.State> get() = state
@@ -119,7 +116,6 @@ object OffPeakRunner {
     /** Why nothing can be changed now, or null. */
     fun why(): String? = when {
         VhalBridge.demo() -> "Not in Demo: there is no real car"
-        !OwnerPreview.newControls -> OwnerPreview.newControlsOffSaid
         VhalBridge.gear() != org.oceanlive.nova.link.Gear.P -> "In Park only"
         else -> null
     }

@@ -56,8 +56,9 @@ class StockClimateScreensTest {
 
     private fun side(rhd: Boolean) { (DriveSide.flow(paparazzi.context) as kotlinx.coroutines.flow.MutableStateFlow<Boolean?>).value = rhd }
 
-    private val owner = StockClimate.offers(owner = true)
-    private val public = StockClimate.offers(owner = false)
+    private val has = StockClimate.Offers.ALL
+    /** A car that reports neither climate power, nor SYNC, nor anything of the rear seats. */
+    private val less = StockClimate.Offers(power = false, sync = false, rearLeft = false, rearRight = false, rearLock = false)
 
     /** Everything on, air to the face and the feet, cold. */
     private val cool = Readings(power = true, sync = true, ac = true, auto = true, recirc = true, frontDefrost = false, rearDefrost = true, wheel = false,
@@ -81,7 +82,7 @@ class StockClimateScreensTest {
     private fun Card(r: Readings, w: Dp = 1151.dp, h: Dp = 1086.dp, view: StockClimateView = StockClimateView.PAGE) =
         Box(Modifier.size(w, h).background(Stock.colours.body, RoundedCornerShape(20.dp))) { StockClimateViews(r, view) {} }
 
-    private fun page(name: String, r: Readings, night: Boolean = true, offers: StockClimate.Offers = owner, view: StockClimateView = StockClimateView.PAGE) {
+    private fun page(name: String, r: Readings, night: Boolean = true, offers: StockClimate.Offers = has, view: StockClimateView = StockClimateView.PAGE) {
         StockClimate.setForPreview(r, offers = offers)
         shot(name, night) { Card(r, view = view) }
     }
@@ -99,7 +100,7 @@ class StockClimateScreensTest {
         paparazzi.unsafeUpdateConfig(car(1080, 1610))
         val temps = listOf("cold" to (17.5 to 17.5), "middle" to (22.5 to 22.5), "hot" to (32.5 to 32.5), "two-sides" to (18.0 to 31.0))
         for ((name, t) in temps) for (night in if (name == "two-sides") listOf(true, false) else listOf(true)) {
-            StockClimate.setForPreview(cool, offers = owner)
+            StockClimate.setForPreview(cool, offers = has)
             shot("stock-glow-$name${if (night) "" else "-day"}", night) {
                 Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     for (row in listOf(1, 2, 3, 4, 5, 0).chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -113,8 +114,9 @@ class StockClimateScreensTest {
     @Test fun states() {
         page("stock-climate-off", cool.copy(power = false, ac = false, auto = false, sync = false, recirc = false, fan = 0, wheel = false))
         page("stock-climate-unknown", Readings())
-        // the public build, and a car that doesn't say what its vents do
-        page("stock-climate-public", cool, offers = public)
+        // a car with a climate for the front seats alone, one that reports less still, and one that doesn't say what its vents do
+        page("stock-climate-front", cool, offers = StockClimate.Offers.FIRST)
+        page("stock-climate-less", cool, offers = less)
         page("stock-climate-vents", cool.copy(airflow = 1, sync = false, driverC = 20.0, passengerC = 28.0, vents = mapOf(
             Vent.LEFT to VentAt(-95, -95, false), Vent.MID_LEFT to VentAt(null, 0, true), Vent.MID_RIGHT to VentAt(95, 95, false))))
         side(true)
@@ -123,7 +125,7 @@ class StockClimateScreensTest {
 
     @Test fun more() {
         for (night in listOf(true, false)) page("stock-climate-more${if (night) "" else "-day"}", cool, night, view = StockClimateView.MORE)
-        page("stock-climate-more-unknown", Readings(), offers = public, view = StockClimateView.MORE)
+        page("stock-climate-more-unknown", Readings(), offers = less, view = StockClimateView.MORE)
         page("stock-climate-drivers", cool, view = StockClimateView.DRIVERS)
     }
 
@@ -156,7 +158,7 @@ class StockClimateScreensTest {
 
     @Test fun smallCards() {
         paparazzi.unsafeUpdateConfig(car(800, 480))
-        StockClimate.setForPreview(cool, offers = owner)
+        StockClimate.setForPreview(cool, offers = has)
         shot("stock-climate-small") { Card(cool, 760.dp, 400.dp) }
         shot("stock-climate-small-more") { Card(cool, 760.dp, 400.dp, StockClimateView.MORE) }
     }
@@ -164,7 +166,7 @@ class StockClimateScreensTest {
     @Test fun home() {
         paparazzi.unsafeUpdateConfig(car(1240, 610))
         for (night in listOf(true, false)) {
-            StockClimate.setForPreview(cool.copy(sync = false, driverC = 21.0, passengerC = 28.0), offers = owner)
+            StockClimate.setForPreview(cool.copy(sync = false, driverC = 21.0, passengerC = 28.0), offers = has)
             shot("stock-home-climate${if (night) "" else "-day"}", night) {
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     StockHomeClimateCard(Modifier.size(485.dp, 717.dp)) {}
@@ -173,7 +175,7 @@ class StockClimateScreensTest {
                 }
             }
         }
-        StockClimate.setForPreview(cool, offers = owner)
+        StockClimate.setForPreview(cool, offers = has)
         shot("stock-home-climate-sync") { StockHomeClimateCard(Modifier.size(485.dp, 717.dp)) {} }
         // without the vehicle-data bridge: what is missing, and the way to the page that says what it needs
         shot("stock-home-climate-no-bridge") {
@@ -182,7 +184,7 @@ class StockClimateScreensTest {
                 StockHomeClimateCard(Modifier.size(300.dp, 330.dp), bridge = false) {}
             }
         }
-        StockClimate.setForPreview(Readings(), offers = public)
-        shot("stock-home-climate-public-unknown") { StockHomeClimateCard(Modifier.size(485.dp, 717.dp)) {} }
+        StockClimate.setForPreview(Readings(), offers = less)
+        shot("stock-home-climate-less-unknown") { StockHomeClimateCard(Modifier.size(485.dp, 717.dp)) {} }
     }
 }

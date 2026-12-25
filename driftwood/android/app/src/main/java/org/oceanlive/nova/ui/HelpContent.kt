@@ -244,11 +244,7 @@ object SettingsSections {
     /** Only on the Ocean's own head unit. */
     val ICC_ONLY = setOf("Wi-Fi", "Dock position", "ABRP live data", "Driftwood while driving", "Start with the car",
         "Car buttons", "Fisker's launcher", "Automatic heated seats", "Charging", "Tires",
-        "Close apps in the background", "Camping mode", "Sound", "Tell me what's open", "Car health")
-    /** On the Ocean's own head unit, and until it is confirmed in a car only in the owner's build (icc/ScreenSleep.kt). */
-    private const val SLEEP = "Screen sleep time"
-    /** The same (icc/TurnCamera.kt). */
-    private const val TURN = org.oceanlive.nova.icc.TurnCamera.TITLE
+        "Close apps in the background", "Camping mode", "Sound", "Tell me what's open", "Car health", "Screen sleep time", org.oceanlive.nova.icc.TurnCamera.TITLE)
     const val DRIVER_DISPLAY = "Driver display"
     /** Only without Nova hardware (an AI box or the head unit). */
     val NO_HARDWARE_ONLY = setOf("Driving side", "Motion effects", "Car data")
@@ -260,8 +256,6 @@ object SettingsSections {
     /** [cluster]: a second display is there, or the demo car runs (without Nova hardware or an ICC, "Driver display" needs one). */
     fun shown(title: String, hardware: Boolean, icc: Boolean, platformTabs: Collection<Tab>, cluster: Boolean = false): Boolean = when {
         title == DRIVER_DISPLAY -> hardware || icc || cluster
-        title == SLEEP -> icc && org.oceanlive.nova.icc.ScreenSleep.offeredHere
-        title == TURN -> icc && org.oceanlive.nova.icc.TurnCamera.offeredHere
         title in ICC_ONLY -> icc
         title in NO_HARDWARE_ONLY -> !hardware
         else -> WITH_TAB[title]?.let { it in platformTabs } ?: true

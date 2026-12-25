@@ -67,7 +67,7 @@ class ChargingScreensTest {
         OpenTab.flow.value = null; coastPlaySeen = "com.coastplay"
         Hub.setState(NovaState(linkUp = true, vehicle = Vehicle(Gear.P, 0, true)))
         Media.setForPreview(NowPlaying("Midnight Coastline", "Harbor Lights", "Spotify", "com.spotify.music", true, 84_000, 0, 1f, 221_000, null))
-        StockClimate.setForPreview(StockClimate.Readings(power = true, ac = true, auto = true, driverC = 21.0, passengerC = 21.0, fan = 3), offers = StockClimate.offers(owner = true))
+        StockClimate.setForPreview(StockClimate.Readings(power = true, ac = true, auto = true, driverC = 21.0, passengerC = 21.0, fan = 3), offers = StockClimate.Offers.ALL)
         flow<Double?>("_price").value = .15
     }
 

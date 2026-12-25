@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.link.Gear
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
@@ -24,17 +23,8 @@ import kotlin.math.ln
  * reset it isn't there any more, so the setting asks for one of Fisker's times before (ui/ScreenSleepSettings.kt).
  */
 object ScreenSleep {
-    /**
-     * Whether it was tried in the owner's car (docs/vhal-confirmed.md, "Screen sleep time"). false: the owner's car only,
-     * and only with its switch "New car controls (untested)" on (OwnerPreview.newControls); every other build leaves the
-     * setting out, and VhalBridge refuses to send it.
-     */
+    /** Whether it was seen to work in a car (docs/vhal-confirmed.md, "Screen sleep time"); until then the setting says that it is new. */
     const val CONFIRMED = false
-
-    /** Whether the setting is drawn in this build. */
-    val offeredHere: Boolean get() = CONFIRMED || OwnerPreview.untriedCommands
-    /** Whether it may go out now. */
-    val mayChange: Boolean get() = CONFIRMED || OwnerPreview.newControls
 
     const val GET = VhalBridge.WriteRules.SLEEP_STATUS
     const val SET = VhalBridge.WriteRules.SLEEP_SET
@@ -97,16 +87,16 @@ object ScreenSleep {
 
     /**
      * Pure: [now] the car's number (null: not read), [own] the launcher's times (null: not known), [before] what the car had
-     * before Driftwood set it, [touched]: Driftwood has sent one, or may have (in this install). [here]: this build has the
-     * setting. Where the launcher's times are known it comes back at one of those alone, whoever set the number.
+     * before Driftwood set it, [touched]: Driftwood has sent one, or may have (in this install). Where the launcher's times
+     * are known it comes back at one of those alone, whoever set the number.
      */
-    fun back(now: Int?, own: Set<Int>?, before: Int?, touched: Boolean, here: Boolean = true): Back = when {
-        // nothing of Driftwood's doing, and it couldn't set another: as it was before there was this setting
-        !touched && !here -> Back.Go
+    fun back(now: Int?, own: Set<Int>?, before: Int?, touched: Boolean): Back = when {
         now == null -> if (touched) Back.Stop else Back.Go
         now == DAY || (own != null && now in own) -> Back.Go
-        // not known which launcher, and Driftwood never set it: one of Fisker's six, or a number Driftwood can't have sent
-        !touched && own == null && (now !in STEPS || now in OLDER || now in NEWER) -> Back.Go
+        // Driftwood never set it in this install, nor can one before have: whatever the car has there is its own affair
+        !touched && now !in STEPS -> Back.Go
+        // the same for one of Fisker's six, where it isn't known which launcher this is
+        !touched && own == null && (now in OLDER || now in NEWER) -> Back.Go
         before != null && (own == null || before in own) -> Back.Put(before)
         own != null -> Back.Put(own.minByOrNull { abs(ln(it.toDouble()) - ln(now.coerceAtLeast(1).toDouble())) } ?: DAY)
         else -> Back.Put(DAY)
@@ -155,8 +145,6 @@ object ScreenSleep {
     @Volatile internal var sleep: (Long) -> Unit = { Thread.sleep(it) }
     @Volatile internal var launcherState: (Context) -> FiskerLauncher.State = { FiskerLauncher.state(it) }
     @Volatile internal var launcherVersion: (Context) -> String? = { versionOf(it) }
-    /** Whether this build has the setting ([offeredHere]). */
-    @Volatile internal var here: () -> Boolean = { offeredHere }
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("nova", Context.MODE_PRIVATE)
     private const val KEY_BEFORE = "screenSleepBefore"
@@ -220,7 +208,6 @@ object ScreenSleep {
     internal fun refusal(message: String): String = when {
         "Park" in message -> "Only in Park"
         "Demo" in message -> "Not while the demo car is on"
-        "not tried" in message -> "To change it, ${OwnerPreview.newControlsOff}"
         VhalBridge.FLASHING in message -> "Not now: ${VhalBridge.FLASHING}"
         VhalBridge.NOT_AVAILABLE in message -> "Nothing was changed. $NO_BRIDGE"
         else -> NOT_TAKEN
@@ -238,14 +225,15 @@ object ScreenSleep {
         val now = read()
         if (now != null) remember(c, now)
         val stays = "Fisker's launcher stays hidden: it may stop with an error at a screen sleep time it doesn't know"
-        when (val b = back(now, own(c), before(c), ours(c).isNotEmpty(), here())) {
+        val touched = ours(c).isNotEmpty()
+        when (val b = back(now, own(c), before(c), touched)) {
             Back.Go -> then()
             Back.Stop -> refused("$stays, and the car's own couldn't be read. Try again")
-            is Back.Put -> if (!here()) refused("$stays. The car has ${now?.let { label(it) }}, and this Driftwood can't change that. Set ${label(b.seconds)} with the Driftwood that has Screen sleep time, then try again")
-                else when (val o = put(c, b.seconds)) {
-                    is Outcome.Done -> { putFor(b.seconds); then() }
-                    else -> refused("$stays, and ${label(b.seconds)} couldn't be set. ${words(o)}")
-                }
+            is Back.Put -> when (val o = put(c, b.seconds)) {
+                is Outcome.Done -> { putFor(b.seconds); then() }
+                // a number Driftwood never touched is the launcher's own affair: it isn't kept away for that
+                else -> if (touched) refused("$stays, and ${label(b.seconds)} couldn't be set. ${words(o)}") else then()
+            }
         }
     }
     private fun putFor(seconds: Int) { state.value = state.value.copy(now = seconds, wanted = null, note = "Set to ${label(seconds)} for Fisker's launcher") }
@@ -263,7 +251,7 @@ object ScreenSleep {
      */
     fun launcherSeen(context: Context, launcher: FiskerLauncher.State) {
         val c = context.applicationContext ?: context
-        if (!here() || ours(c).isEmpty()) return
+        if (ours(c).isEmpty()) return
         worker.execute { mending?.cancel(false); mending = null; if (there(launcher)) mendIn(c, 0) }
     }
     private fun there(launcher: FiskerLauncher.State) = launcherReads(launcher) && launcher != FiskerLauncher.State.UNKNOWN
@@ -273,7 +261,6 @@ object ScreenSleep {
 
     /** See [launcherSeen]. Whether that is settled; false: not now, try again. Blocks, off the main thread. */
     internal fun mend(c: Context): Boolean = synchronized(lock) {
-        if (!CONFIRMED && !VhalBridge.ownerBuild()) return true       // nothing may go out: the setting says what to do
         if (VhalBridge.gear() != Gear.P) return false
         val now = read() ?: return false
         if (now !in ours(c) || !there(launcherState(c))) return true
@@ -335,6 +322,6 @@ object ScreenSleep {
     internal fun setForPreview(s: Shown) { state.value = s }
     internal fun resetForTest() {
         waiting?.cancel(false); state.value = Shown()
-        sleep = { Thread.sleep(it) }; launcherState = { FiskerLauncher.state(it) }; launcherVersion = { versionOf(it) }; here = { offeredHere }
+        sleep = { Thread.sleep(it) }; launcherState = { FiskerLauncher.state(it) }; launcherVersion = { versionOf(it) }
     }
 }

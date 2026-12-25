@@ -34,11 +34,10 @@ internal object AutoBrightnessText {
     fun now(s: Shown): String? = if (!s.works) null else if (s.lux == null) "The light isn't read now, so nothing gets darker"
         else "Light ${s.lux} lux" + (s.level?.let { ", screen $it %" } ?: "")
 
-    /** What becomes of the driver display: it is set in the owner's own build only, as nobody has tried that in a car yet. */
-    fun driver(s: Shown, owner: Boolean, switchedOn: Boolean, switchOff: String, step: Int?): String? = when {
+    /** What becomes of the driver display: it is set on the owner's own car only, as nobody has seen that in a car yet. */
+    fun driver(s: Shown, owner: Boolean, step: Int?): String? = when {
         !s.here -> null
         !owner -> NOT_THERE
-        !switchedOn -> "The driver display too (not tried in a car yet): $switchOff"
         step == null -> "Driver display: not set yet (not tried in a car yet)"
         else -> "Driver display: step $step of 10, never below ${ScreenLight.DRIVER_STEPS.first} (not tried in a car yet)"
     }
@@ -49,13 +48,12 @@ internal object AutoBrightnessText {
 internal fun AutoBrightnessSetting() {
     val context = LocalContext.current
     val s by org.oceanlive.nova.icc.ScreenLightRunner.shown.collectAsState()
-    val switched by OwnerPreview.newControlsSwitch.collectAsState()
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         OnFirst(StockFirst.BRIGHTNESS) {
             SettingSwitch("Automatic brightness", AutoBrightnessText.line(s) + ".", s.on, { org.oceanlive.nova.icc.ScreenLightRunner.setOn(context, it) }, line = AutoBrightnessText.line(s))
         }
         AutoBrightnessText.now(s)?.let { SettingStatus(it, Modifier.padding(top = 4.dp)) }
-        AutoBrightnessText.driver(s, OwnerPreview.untriedCommands, switched && OwnerPreview.newControls, OwnerPreview.newControlsOff, DriverDisplaySettings.last(DriverDisplaySettings.Setting.BRIGHTNESS))
+        AutoBrightnessText.driver(s, OwnerPreview.untriedCommands, DriverDisplaySettings.last(DriverDisplaySettings.Setting.BRIGHTNESS))
             ?.let { SettingStatus(it, Modifier.padding(top = 4.dp)) }
     }
 }

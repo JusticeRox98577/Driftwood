@@ -44,7 +44,6 @@ import org.oceanlive.nova.ui.kit.OutlinedButton
  */
 @Composable
 fun VentsCard(modifier: Modifier = Modifier) {
-    if (!StockClimate.offers.vents) return
     val r = rememberStockClimate()
     var note by remember { mutableStateOf("") }
     LaunchedEffect(note) { if (note.isNotEmpty()) { delay(5_000); note = "" } }
@@ -99,7 +98,6 @@ private fun VentKey(sign: String, spoken: String, enabled: Boolean, onClick: () 
 /** "Open the vents again when the car starts" (icc/VentsAtStart.kt), with which ones, and once right now to see whether it helps. */
 @Composable
 fun VentsAtStartSetting(modifier: Modifier = Modifier) {
-    if (!StockClimate.offers.vents) return
     val context = LocalContext.current
     var on by remember { mutableStateOf(VentsAtStartRunner.on(context)) }
     var which by remember { mutableStateOf(VentsAtStartRunner.which(context)) }

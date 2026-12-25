@@ -63,9 +63,8 @@ import org.oceanlive.nova.ui.kit.TextButton
  */
 @Composable
 internal fun StockClimateMore(r: StockClimate.Readings, note: (String) -> Unit, onBack: () -> Unit, onDrivers: () -> Unit) {
-    val vents = StockClimate.offers.vents
     val icc = LocalPlatform.current == Platform.ICC
-    val items = remember(vents, icc) { StockClimateLogic.more(vents, icc) }
+    val items = remember(icc) { StockClimateLogic.more(icc) }
     StockMorePage("More climate", onBack, options = items.map { m -> { MoreOption(m, r, note, onDrivers) } })
 }
 
