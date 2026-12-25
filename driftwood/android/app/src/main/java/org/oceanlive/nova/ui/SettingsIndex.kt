@@ -375,6 +375,8 @@ object SettingsIndex {
                 line = "Driftwood's newest builds first, less tested", first = StockFirst.BETA)
             row("Library ID", "Testing new things for Ocean Live? Send them this ID and this car gets the test builds.", "tester beta", within = StockFirst.BETA,
                 only = { beta && !hardware && !org.oceanlive.nova.BuildConfig.NOVA_ICC_TEST })
+            row("Car data bridge", "The small app that gives Driftwood the car's live data.", "vehicle data vhal injector version update install restart",
+                line = "Its version, and a button to update it", first = StockFirst.BRIDGE, only = { icc })
             row("Check for updates now", words = "version upgrade refresh", first = StockFirst.VERSION, only = { !hardware })
             row("What's new", words = "release notes news changes version changelog", first = StockFirst.VERSION)
         }

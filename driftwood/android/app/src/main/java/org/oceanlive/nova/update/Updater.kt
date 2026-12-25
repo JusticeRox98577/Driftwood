@@ -1212,7 +1212,7 @@ class Updater(private val context: Context, private val role: String = "box", pr
                 }
                 PackageInstaller.STATUS_SUCCESS -> {
                     Hub.setUpdateStatus(text(context, intent, ok = true))
-                    job?.let { InstallCenter.done(it) }
+                    job?.let { InstallCenter.done(it, org.oceanlive.nova.icc.BridgeSetup.installedWord(pkg(intent))) }
                 }
                 else -> {
                     Hub.setUpdateStatus(text(context, intent, ok = false))

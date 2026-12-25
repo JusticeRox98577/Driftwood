@@ -143,7 +143,7 @@ object GatewayParse {
     private fun pt(p: LatLon) = JSONObject().put("lat", Math.round(p.lat * 1e6) / 1e6).put("lon", Math.round(p.lon * 1e6) / 1e6)
 
     /**
-     * A route reply as the planner's [RawRoute] (source "gateway") and the turn-by-turn data. Edge speeds come from
+     * A route reply as the planner's [RawRoute] (source "gateway") and the turn-by-turn data, timed by [DriveTime]. Edge speeds come from
      * each maneuver's km and minutes over its shape span (shape_index is already global across legs); elevation
      * nulls are filled. Throws on a reply that isn't a route (the caller then falls back).
      */
@@ -156,9 +156,10 @@ object GatewayParse {
         val speeds = FloatArray(pts.size - 1) { Float.NaN }
         val ms = o.optJSONArray("maneuvers") ?: JSONArray()
         val mans = ArrayList<NavManeuver>()
+        val times = DriveTime.of(o, pts)
         for (i in 0 until ms.length()) {
             val m = ms.getJSONObject(i)
-            mans.add(maneuver(m))
+            mans.add(maneuver(m).let { x -> if (times == null) x else x.copy(min = times.stepMin[i]) })
             val b = m.optInt("shape_index", 0).coerceIn(0, speeds.size)
             val e = (if (i + 1 < ms.length()) ms.getJSONObject(i + 1).optInt("shape_index", pts.size - 1) else pts.size - 1).coerceIn(b, speeds.size)
             val km = m.optDouble("km", 0.0); val min = m.optDouble("min", 0.0)
@@ -177,8 +178,9 @@ object GatewayParse {
         val totalKm = o.optDouble("km", 0.0)
         val edgeSpeeds = o.optJSONArray("edge_speeds")?.let { steps(it) }?.takeIf { it.isNotEmpty() }
         if (edgeSpeeds != null) perEdge(pts, totalKm, edgeSpeeds).forEachIndexed { k, v -> if (!v.isNaN() && v >= 3f) speeds[k] = v }
+        times?.edgeKmh?.copyInto(speeds)
         val limitSteps = o.optJSONArray("speed_limits")?.let { steps(it, noLimitKmh = NO_LIMIT_CRUISE_KMH) }?.takeIf { it.isNotEmpty() }
-        val raw = RawRoute(pts, speeds, elev, step, totalKm, o.optDouble("min", 0.0) * 60, "gateway",
+        val raw = RawRoute(pts, speeds, elev, step, totalKm, (times?.totalMin ?: o.optDouble("min", 0.0)) * 60, "gateway",
             limitSteps?.let { perEdge(pts, totalKm, it) })
         val limits = o.optJSONArray("speed_limits")?.let { a ->
             (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { l ->

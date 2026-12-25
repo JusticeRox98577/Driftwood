@@ -124,6 +124,7 @@ internal object StockFound {
             StockFirst.VERSION to OptionSaid("Your version, what's new, and Check now", "version number build what's new notes update check now", own = true),
             StockFirst.AUTO_UPDATE to OptionSaid("Gets new versions for you, in Park", "automatic install"),
             StockFirst.BETA to OptionSaid("New things early, less tested", "channel test early"),
+            StockFirst.BRIDGE to OptionSaid("The small app that reads the car: its version, and Update now", "vehicle data vhal injector update install restart", own = true),
             StockFirst.HELP to OptionSaid("Every page and setting explained", "guide manual questions how"),
             StockFirst.TOUR to OptionSaid("The first steps again", "tutorial welcome introduction"),
             StockFirst.LAUNCHER to OptionSaid("Hides Fisker's own home app, or brings it back", "", door = true),

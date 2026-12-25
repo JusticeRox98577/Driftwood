@@ -260,8 +260,8 @@
     <p>Driftwood has its own navigation. It needs the internet, location access and a free Ocean Live sign-in, the same one as the copilot. Search for a place in Park, or pick a favourite, a recent place or a charger at any time.</p>
     <p id="sign-in"><strong>To sign in,</strong> in Park: open <span class="path"><span>Settings</span><i>→</i><span>Copilot</span></span>, switch on <strong>Use the copilot</strong>, type your email, tap <strong>Email me a code</strong>, type the code and tap <strong>Sign in</strong>. You can switch the copilot off again afterwards; navigation keeps working.</p>
     <ul>
-      <li>Before you go, you see the route with <strong>Fastest</strong> and <strong>Eco</strong> side by side, each with its time and your battery on arrival. Eco saves energy and is offered only when it takes at most about 20% longer (or 10 minutes, on short trips). Tap Fastest or Eco, then <strong>Start</strong>. Trips you send from your phone or ask the copilot for start by themselves.</li>
-      <li>If the trip needs charging, Driftwood looks for charging stops along the way and adds them.</li>
+      <li>Before you go, you see the route with <strong>Fastest</strong> and <strong>Eco</strong> side by side, each with its time and your battery on arrival. On open roads the time goes by the speed limit where the map knows it, never above it; Driftwood doesn't know about traffic. Eco saves energy and is offered only when it takes at most about 20% longer (or 10 minutes, on short trips). Tap Fastest or Eco, then <strong>Start</strong>. Trips you send from your phone or ask the copilot for start by themselves.</li>
+      <li>If you would arrive below your reserve, or close to it, Driftwood looks for charging stops along the way and adds them. It says so when no stop is needed, or why it found none.</li>
       <li>A map with your route and the car's position, by day or by night. <strong>Turns</strong> shows the list of turns and <strong>Recenter</strong> centres the map on the car again. With the screen sideways these are round buttons, and <strong>kW</strong> opens the chargers near you.</li>
       <li>A big card with the next turn and how far it is, the lanes to use and the speed limit where the map has them, then a list of the turns after it.</li>
       <li>With the <a href="#bridge">vehicle-data bridge</a> the badge at the map's edge shows the speed limit the car itself knows, also without a route. It is only shown, with no sound, and marked unconfirmed until it has been compared with real signs. The signs on the road count.</li>
@@ -620,6 +620,7 @@
       <li><span>If <strong>Car data bridge</strong> says <strong>Not yet</strong>, tap <strong>Set up</strong>, then <strong>Install</strong> on Android's screen.</span></li>
       <li><span>Come back to the tour and tap <strong>Set up</strong> again. It takes up to half a minute to start.</span></li>
     </ol>
+    <p>You can also install it in <span class="path"><span>Settings</span><i>→</i><span>Updates</span></span> (with the OV Oops look: <span class="path"><span>Settings</span><i>→</i><span>Software</span></span>), under <strong>Car data bridge</strong>: tap <strong>Install</strong>, then <strong>Start</strong>.</p>
     <p>If that doesn't work, or if it already says <strong>On</strong> but pages still ask for the bridge, it isn't running on your car. Reserve a spot at <a href="https://hardware.oceanlive.org/hand-update">hardware.oceanlive.org/hand-update</a>, say which of the things below you're after, and I'll set it up remotely. That's free too; you need a laptop on the same Wi-Fi as the car.</p>
     <h3 id="bridge-for">What needs the bridge</h3>
     <ul>
@@ -713,7 +714,7 @@
           <tr><td>Route planner</td><td>Chargers to plan with</td><td>50 kW+</td><td>50, 100 or 150 kW+.</td></tr>
           <tr><td>Route planner</td><td>Plan for consumption</td><td>Careful</td><td>Average, Careful or Very careful.</td></tr>
           <tr><td>Route planner</td><td>Units</td><td>By country</td><td>Miles or Kilometres, for all of Driftwood and voice replies.</td></tr>
-          <tr><td>Updates</td><td>Install updates by themselves, Beta updates, Check for updates now, What's new, Install CoastPlay, Install or Update CoastPlay now</td><td>–</td><td>See <a href="#updates">Updates</a> and <a href="#coastplay">CoastPlay</a>.</td></tr>
+          <tr><td>Updates</td><td>Install updates by themselves, Beta updates, Check for updates now, What's new, Car data bridge, Install CoastPlay, Install or Update CoastPlay now</td><td>–</td><td>See <a href="#updates">Updates</a> and <a href="#coastplay">CoastPlay</a>.</td></tr>
           <tr><td>About</td><td>Show the tour again, Drive check</td><td>–</td><td>Replay the tour, or check that driving features are set up. The version is on the first line of About, for example "2.8.0 (build 61)".</td></tr>
         </tbody>
       </table>
@@ -727,7 +728,8 @@
       <li><strong>Beta updates</strong> (off): earlier, less tested builds.</li>
       <li><strong>Check for updates now</strong> checks straight away. If <strong>Install updates by themselves</strong> is off, it only tells you there's a new version: turn that switch on to install it.</li>
       <li><strong>What's new</strong> lists what your version brings. After an update, a line on Home opens it too, in Park.</li>
-      <li>If your car has the <a href="#bridge">vehicle-data bridge</a>, Driftwood updates that too. You tap <strong>Install</strong> in the same way.</li>
+      <li><strong>Car data bridge</strong> shows the version of the <a href="#bridge">vehicle-data bridge</a> and whether it runs. <strong>Update now</strong> checks for a newer one and installs it, in Park; Android asks you to tap <strong>Update</strong>. Driftwood also looks by itself and offers the same version once a day at most.</li>
+      <li>After a bridge update, restart the screen: until then the old one keeps running, and the row says so.</li>
       <li>Driftwood installs nothing silently: its own updates, CoastPlay and apps from the Store all go through Android's install screen, where you tap <strong>Install</strong>. CoastPlay installs its own updates itself, sometimes without that screen.</li>
       <li>A progress card floats over every space: downloading, checking, waiting for Park, installing, done. ✕ only hides it. <strong>Cancel</strong> stops a download; <strong>Retry</strong> appears after a failure.</li>
     </ul>

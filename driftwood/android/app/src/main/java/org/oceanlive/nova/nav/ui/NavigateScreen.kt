@@ -631,7 +631,7 @@ private fun Preview(ui: NavUi, parked: Boolean) {
             val finding = ui.findingStops && opt.needsCharging
             // while the stops are being found, the direct route's "not enough battery" isn't the trip's outcome
             if (!finding) opt.warning?.let { Text(it, color = NovaColors.Warn, fontFamily = Body, fontSize = NovaType.Lead, fontWeight = FontWeight.SemiBold) }
-            if (finding) Text("This trip needs charging: finding stops along the route…", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
+            if (finding) Text(org.oceanlive.nova.nav.NavEnergy.findingText(opt, ui.reservePct), color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
             // the charging stops of the picked route: three at most (the preview doesn't scroll), then a count
             for ((k, st) in opt.stops.take(MAX_STOP_ROWS).withIndex()) StopRow(k + 1, st)
             if (opt.stops.size > MAX_STOP_ROWS) {

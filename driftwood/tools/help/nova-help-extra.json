@@ -459,7 +459,7 @@
   {"section": "trouble", "entry": "Allow notification access", "add": ["tab:MEDIA"]},
   {"section": "trouble", "entry": "The gear says", "add": ["do:tour"]},
   {"section": "trouble", "entry": "shows a dash", "add": ["do:tour"]},
-  {"section": "bridge", "entry": "How to install", "add": ["do:tour"]},
+  {"section": "bridge", "entry": "How to install", "add": ["do:tour", "settings:Updates"]},
   {"section": "faq", "entry": "own navigation", "add": ["tab:NAVIGATE"]},
   {"section": "faq", "entry": "listen all the time", "add": ["settings:Voice"]}
  ],

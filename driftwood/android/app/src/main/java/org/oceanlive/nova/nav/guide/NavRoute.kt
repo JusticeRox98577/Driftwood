@@ -2,7 +2,9 @@ package org.oceanlive.nova.nav.guide
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.oceanlive.nova.charge.LatLon
 import org.oceanlive.nova.nav.Turn
+import org.oceanlive.nova.route.DriveTime
 
 /** One lane at a maneuver, as the gateway sends it (Valhalla's bitmasks turned into words server-side). */
 data class NavLane(
@@ -27,7 +29,7 @@ data class NavStep(
     val street: String,
     /** Length of this step, km [km]. */
     val km: Double,
-    /** Time of this step, minutes [min]. */
+    /** Time of this step, minutes ([min], made believable by route/DriveTime). */
     val min: Double,
     /** Index into the route's shape where the maneuver happens [shape_index]. */
     val shapeIndex: Int,
@@ -83,7 +85,8 @@ class NavRoute(
     companion object {
         /**
          * Parses POST /api/maps/route's answer. Throws IllegalArgumentException when there is no usable shape.
-         * Metre marks come from our own decode of the polyline (so snapping and maneuvers agree), the totals from the server.
+         * Metre marks come from our own decode of the polyline (so snapping and maneuvers agree), the length from the server,
+     * the times from it through [DriveTime].
          */
         fun fromGateway(o: JSONObject): NavRoute {
             val polyline = o.optString("polyline")
@@ -91,10 +94,11 @@ class NavRoute(
             require(pts.size >= 2) { "route has no shape" }
             val cum = Polyline6.cumulativeM(pts)
             val steps = ArrayList<NavStep>()
+            val times = DriveTime.of(o, List(pts.size) { LatLon(pts.lat[it], pts.lon[it]) })
             val ms = o.optJSONArray("maneuvers") ?: JSONArray()
             for (k in 0 until ms.length()) {
                 val m = ms.optJSONObject(k) ?: continue
-                steps.add(step(m, pts.size))
+                steps.add(step(m, pts.size, times?.stepMin?.get(k)))
             }
             val stepM = DoubleArray(steps.size) { cum[steps[it].shapeIndex.coerceIn(0, pts.size - 1)] }
             // speed limits: km_from_start in km, kmh a number, null (unknown) or "none" (no limit)
@@ -122,7 +126,7 @@ class NavRoute(
             return NavRoute(
                 pts.lat, pts.lon, cum, steps, stepM, limits,
                 totalKm = o.optDouble("km", cum[cum.size - 1] / 1000.0).takeUnless { it.isNaN() } ?: (cum[cum.size - 1] / 1000.0),
-                totalMin = o.optDouble("min", 0.0).takeUnless { it.isNaN() } ?: 0.0,
+                totalMin = (times?.totalMin ?: o.optDouble("min", 0.0)).takeUnless { it.isNaN() } ?: 0.0,
                 destinationName = dest,
                 attribution = o.optString("attribution", "© OpenStreetMap contributors"),
                 polyline = polyline,
@@ -132,7 +136,7 @@ class NavRoute(
 
         private fun str(o: JSONObject, k: String): String? = if (o.isNull(k)) null else o.optString(k).ifBlank { null }
 
-        private fun step(m: JSONObject, n: Int): NavStep {
+        private fun step(m: JSONObject, n: Int, min: Double?): NavStep {
             val lanes = ArrayList<NavLane>()
             m.optJSONArray("lanes")?.let { a ->
                 for (k in 0 until a.length()) {
@@ -150,7 +154,7 @@ class NavRoute(
                 verbalAlert = str(m, "verbal_alert"),
                 street = m.optString("street"),
                 km = m.optDouble("km", 0.0),
-                min = m.optDouble("min", 0.0),
+                min = min ?: m.optDouble("min", 0.0),
                 shapeIndex = m.optInt("shape_index", 0).coerceIn(0, n - 1),
                 leg = m.optInt("leg", 0),
                 lanes = lanes,

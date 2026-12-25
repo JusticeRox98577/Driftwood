@@ -100,7 +100,7 @@ class RawRoute(
 /**
  * A route cut into ~1 km segments, as parallel arrays (a 1000 km route is ~30 KB). Segment i starts at
  * ([lat][i], [lon][i]) [startKm][i] km and [etaS][i] s from the origin. [shape] is a thinned line for drawing.
- * [speedKmh] is the router's speed (the ETA, base load and climate time); [cruiseKmh] the speed the car is expected
+ * [speedKmh] is the speed its time comes from (the router's, or [DriveTime]'s on open roads: the ETA, base load and climate time); [cruiseKmh] the speed the car is expected
  * to really drive there (posted limit and traffic flow, ProfileBuilder.cruiseKmh): the drag speed of the energy model.
  */
 class RouteProfile(

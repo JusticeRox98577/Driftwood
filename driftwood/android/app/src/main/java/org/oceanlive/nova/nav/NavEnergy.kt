@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.oceanlive.nova.Hub
@@ -134,10 +135,11 @@ object NavEnergy {
     /** A route candidate before scoring. */
     class Candidate(val route: NavRoute, val profile: RouteProfile?, val apiProfile: String)
 
-    /** Pure: the candidates of one gateway reply: its main route and each alternate. */
+    /** Pure: the candidates of one gateway reply: its main route and each alternate, timed alike ([DriveTime.shareLimits]). */
     fun candidatesOf(o: JSONObject, apiProfile: String, inp: EnergyInputs): List<Candidate> {
         val out = ArrayList<Candidate>()
         val top = topSpeedOf(apiProfile)
+        org.oceanlive.nova.route.DriveTime.shareLimits(listOf(o))
         out.add(Candidate(NavApi.parseRoute(o), profileOf(o, inp.cruiseCapKmh, inp.speedFactor, top), apiProfile))
         val alts = o.optJSONArray("alternates")
         if (alts != null) for (i in 0 until alts.length()) {
@@ -178,6 +180,39 @@ object NavEnergy {
     }
 
     /**
+     * Pure: the line while the stops are being looked for. The search starts when the cautious arrival is under the
+     * reserve plus 5 %, so the card's own (likely) figure can still look fine: then the line says why it looks anyway.
+     */
+    fun findingText(o: RouteOption, reservePct: Double): String {
+        val a = o.arrivalPct
+        val r = "your ${Math.round(reservePct)}% reserve"
+        return if (a != null && a >= reservePct) "You would arrive close to $r. Looking for charging stops…"
+        else "You would arrive below $r. Looking for charging stops…"
+    }
+
+    /** One route's search for charging stops may take this long in all (the planner's 40 s, then the route through them). */
+    const val STOPS_LIMIT_MS = 75_000L
+    const val STOPS_TOO_SLOW = "The search for charging stops took too long. Check your chargers before you go."
+
+    /**
+     * [find]'s answer for [o], or [noPlan] with a plain word when it fails, takes over [limitMs] or a request inside it
+     * ran out of time (which arrives as a cancellation, and used to leave the preview searching for ever).
+     */
+    internal suspend fun stopsOrWord(o: RouteOption, limitMs: Long = STOPS_LIMIT_MS, find: suspend () -> RouteOption): RouteOption {
+        val got = try { withTimeoutOrNull(limitMs) { find() } }
+            catch (e: kotlinx.coroutines.CancellationException) { kotlinx.coroutines.currentCoroutineContext().ensureActive(); null }
+            catch (e: Exception) { return noPlan(o, "Couldn't plan charging stops: ${failWord(e)}.") }
+        return when { got == null -> noPlan(o, STOPS_TOO_SLOW); got.needsCharging -> noPlan(got, null); else -> got }
+    }
+
+    /** Pure: why it failed, for the driver: our own words when there are some, never Java's ("Unable to resolve host"). */
+    private fun failWord(e: Exception): String = when (e) {
+        is NavApi.NavError, is org.oceanlive.nova.route.RouteException -> e.message?.trimEnd('.')?.ifBlank { null }
+        is java.io.IOException -> null
+        else -> "something went wrong"
+    } ?: "no connection to the map service"
+
+    /**
      * Pure: Fastest and (when it saves enough) Eco from the candidates, each with its energy, arrival battery %,
      * reserve warning and whether it needs charging. The first candidate is the gateway's fastest answer.
      */
@@ -188,7 +223,7 @@ object NavEnergy {
         val kwh = est.map { it?.kwh }
         val usable = inp.cond.usableKwh
         val scored = cands.indices.filter { kwh[it] != null }.map { ScoredRoute(it, cands[it].route.totalMin, cands[it].route.totalKm, kwh[it]!!) }
-        // Fastest is the quickest route by the router's time, scored or not: a route whose energy couldn't be scored
+        // Fastest is the quickest route by its driving time (route/DriveTime), scored or not: a route whose energy couldn't be scored
         // (no profile) must not hand the Fastest card to a slower alternate; then there is no Eco to compare
         val quickest = cands.indices.minWith(compareBy<Int> { cands[it].route.totalMin.takeIf { m -> m.isFinite() } ?: Double.MAX_VALUE }.thenBy { it })
         val d = EcoRule.decide(scored, usable)?.takeIf { it.fastest == quickest }
@@ -259,6 +294,7 @@ object NavEnergy {
                     profile = NavApi.PROFILE_ECO) }.getOrNull()
             }
         }
+        org.oceanlive.nova.route.DriveTime.shareLimits(listOfNotNull(fast, ecoReply))
         val cands = candidatesOf(fast, NavApi.PROFILE_FASTEST, inp0) +
             (ecoReply?.let { runCatching { candidatesOf(it, NavApi.PROFILE_ECO, inp0) }.getOrNull() } ?: emptyList())
         // the forecast along the trip (temperature and wind per segment, as the stop planner uses), once for all routes
@@ -292,6 +328,8 @@ object NavEnergy {
         return applyPlan(o, plan, route, vp, inp, plan.stops.size > picked.size)
     }
 
+    const val NO_STOP_NEEDED = "No charging stop needed."
+
     /**
      * Pure: [o] when [plan] has no stops to route through, else null. A feasible plan without stops means the car
      * arrives above the reserve without charging ([needsCharging] looks 5 % above it): [o] as it is. With no plan at
@@ -299,7 +337,8 @@ object NavEnergy {
      */
     fun withoutStops(o: RouteOption, plan: PlanResult): RouteOption? = when {
         !plan.feasible -> noPlan(o, plan.notes.take(2).joinToString(" ").ifBlank { null })
-        plan.stops.isEmpty() -> o.copy(needsCharging = false)
+        // the search ends with a word; a reserve warning, when there is one, already says how it stands
+        plan.stops.isEmpty() -> o.copy(needsCharging = false, stopsNote = if (o.warning == null) NO_STOP_NEEDED else null)
         else -> null
     }
 

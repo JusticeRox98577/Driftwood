@@ -99,6 +99,12 @@ class SettingsSearchTest {
         assertTrue("Developer tools / ADB on this car" in places("adb", oops(dev = true)))
     }
 
+    @Test fun theBridgeIsFoundWithTheUpdates() {
+        for (h in listOf(here(), oops(), oops(list = true))) for (q in listOf("bridge", "car data bridge", "bridge update", "injector")) assertTrue("$q: ${titles(q, h)}", "Car data bridge" in titles(q, h))
+        assertEquals("Settings › Updates", SettingsSearch.find("car data bridge", here()).first().place)
+        assertTrue("Car data bridge" !in titles("bridge", here(icc = false)))
+    }
+
     @Test fun onlyWhatThisCarOffers() {
         assertTrue("Camping mode" in titles("camping") && titles("camping", here(icc = false)).isEmpty())
         assertTrue(titles("demo mode").isEmpty())
@@ -478,7 +484,7 @@ class SettingsSearchTest {
         assertEquals(emptyList<String>(), StockFound.OPTIONS.filter { (_, o) -> o.line !in first && !o.own }.map { it.key.name })
         // one whose line changes with the car has the search's own: none of them says nothing
         assertEquals(emptyList<String>(), StockFound.OPTIONS.filter { (_, o) -> o.line.isBlank() }.map { it.key.name })
-        assertEquals(setOf("BRIGHTNESS", "PLAYING", "MY_CLIMATE", "PLACES", "VERSION", "CAR_DATA"), StockFound.OPTIONS.filter { it.value.own }.map { it.key.name }.toSet())
+        assertEquals(setOf("BRIGHTNESS", "PLAYING", "MY_CLIMATE", "PLACES", "VERSION", "CAR_DATA", "BRIDGE"), StockFound.OPTIONS.filter { it.value.own }.map { it.key.name }.toSet())
         // and it is the line of that very row: what the source has beside its name in OV Oops
         // ("Off now" is how it is and not what it does)
         val lines = oopsDrawn.flatMap { d -> d.rows.mapNotNull { r -> r.line?.let { l -> words(l) }?.firstOrNull()?.takeIf { it != "Off now" }?.let { (d.section to r.title) to it } } }.groupBy({ it.first }, { it.second })

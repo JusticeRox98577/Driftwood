@@ -335,9 +335,7 @@ object NavSession {
             val done = opts.map { o ->
                 async {
                     if (!o.needsCharging) o
-                    else try { NavEnergy.withStops(c, o, dest, lat, lon, heading, imperial(), inp) }
-                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (e: Exception) { NavEnergy.noPlan(o, "Couldn't plan charging stops: ${(e.message ?: "no connection").trimEnd('.')}.") }
+                    else NavEnergy.stopsOrWord(o) { NavEnergy.withStops(c, o, dest, lat, lon, heading, imperial(), inp) }
                 }
             }.awaitAll().let { NavEnergy.withDelta(it) }   // Eco's line against Fastest, after charging
             // under the lock [start] takes, so a trip is either still a preview (and starts with its stops) or has started
@@ -373,7 +371,7 @@ object NavSession {
                         }
                         clearNoticeLater(line)
                         say(c, if (st.size == 1) "A charging stop was added to the route." else "${st.size} charging stops were added to the route.")
-                    } else if (o?.stopsNote != null) {
+                    } else if (o?.stopsNote != null && o.warning == NavEnergy.CHARGING_NEEDED) {
                         // planning failed after the trip started: say so once (the preview's note isn't on screen now)
                         _ui.update { it.copy(notice = o.stopsNote) }
                         clearNoticeLater(o.stopsNote)

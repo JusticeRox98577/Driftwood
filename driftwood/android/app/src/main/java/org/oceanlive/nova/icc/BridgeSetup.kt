@@ -60,15 +60,15 @@ object BridgeSetup {
      */
     fun download(context: Context, progress: (String) -> Unit): String {
         val info = latest() ?: return NO_DOWNLOAD
-        return installApk(context, info, progress)
+        return installApk(context, info, progress = progress)
     }
 
     /** Installs one [Info] (the newer bridge, or the first one): the checksum must be there, then Android's installer. */
-    private fun installApk(context: Context, info: Info, progress: (String) -> Unit): String {
+    private fun installApk(context: Context, info: Info, auto: Boolean = false, progress: (String) -> Unit): String {
         // the bridge isn't pinned to a signing key here, so its checksum is the only proof the download is the real one
         if (info.sha256.isBlank()) return NO_CHECKSUM
         return AppInstaller.fromUrl(context, fullUrl(info),
-            AppInstaller.Target(title = "Car data bridge", id = "bridge", pkg = PKG, sha256 = info.sha256.ifBlank { null }),
+            AppInstaller.Target(title = "Car data bridge", id = "bridge", pkg = PKG, sha256 = info.sha256.ifBlank { null }, auto = auto),
             progress)
     }
 
@@ -82,23 +82,101 @@ object BridgeSetup {
     fun isNewer(latest: Info?, installed: Long): Boolean = latest != null && latest.version > installed
 
     /**
-     * The bridge's own over-the-air update: if it's installed and the store (the public `app-bridge` channel, which the
-     * owner publishes to from Cloudflare) offers a newer version, downloads it and opens Android's installer (the owner
-     * taps Update), like Driftwood's own updates. Does nothing on a car without the bridge (installing it is the setup
-     * flow, not an update) or when there's nothing newer. Off the main thread.
+     * The bridge as Settings shows it. [installed]: the installed version (0: none); [up]: whether it answers; [running]:
+     * the version that answers (null: it doesn't say). A bridge just updated runs its old self until the car's screen
+     * is restarted, so the two can differ.
      */
-    fun updateIfNewer(context: Context, progress: (String) -> Unit): String? {
-        val app = context.applicationContext
-        if (!installed(app)) return null
-        val info = latest() ?: return null
-        // the running bridge's own VER (bridge v2) or the installed app, whichever is newer: a bridge just updated runs
-        // its old self until it is next started, and mustn't be offered the same update every few hours until then
-        val have = maxOf((if (bridgeUp()) CameraBridge.version()?.first?.toLong() else null) ?: 0L, installedVersion(app))
-        if (!isNewer(info, have)) return null
-        progress("Updating the car data bridge…")
-        return installApk(app, info, progress)
+    data class Look(val installed: Long, val up: Boolean, val running: Int?) {
+        /** The newest the car has: the running one's own word or the installed app, so an update isn't offered twice meanwhile. */
+        val have: Long get() = maxOf(running?.toLong() ?: 0L, installed)
+        /** An update is installed that isn't running yet. */
+        val waits: Boolean get() = up && running != null && running < installed
+        val line: String get() = when {
+            installed == 0L && up -> "Version ${running ?: 1} is running"
+            installed == 0L -> NOT_THERE
+            !up -> "Version $installed, not running"
+            running == null -> "Version $installed, running"
+            running.toLong() == installed -> "Version $installed, running"
+            waits -> "Version $installed installed, version $running still runs. $RESTART"
+            else -> "Version $installed installed, version $running runs"
+        }
     }
 
+    /** The bridge now. Asks it, so off the main thread. */
+    fun look(context: Context): Look {
+        val up = bridgeUp()
+        return Look(installedVersion(context.applicationContext), up, if (up) runCatching { CameraBridge.version()?.first }.getOrNull() else null)
+    }
+
+    /** What the check by itself did: whether the store answered (else it is asked again sooner). */
+    enum class Checked { NOT_HERE, NO_ANSWER, NOTHING_NEW, OFFERED_LATELY, OFFERED, FAILED }
+
+    /**
+     * The bridge's own over-the-air update: if it's installed and the store (the public `app-bridge` channel, which the
+     * owner publishes to from Cloudflare) offers a newer version, downloads it and opens Android's installer (the owner
+     * taps Update), like Driftwood's own updates. The same version is offered by itself once a day at most ([mayOffer]).
+     * Does nothing on a car without the bridge (installing it is the setup flow, not an update). Off the main thread.
+     */
+    fun updateIfNewer(context: Context, progress: (String) -> Unit): Checked {
+        val app = context.applicationContext
+        if (!installed(app)) return Checked.NOT_HERE
+        val info = latest() ?: return Checked.NO_ANSWER
+        if (!isNewer(info, look(app).have)) return Checked.NOTHING_NEW
+        val p = app.getSharedPreferences("bridge_update", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (!mayOffer(info.version, p.getInt("version", 0), p.getLong("at", 0L), now)) return Checked.OFFERED_LATELY
+        progress("Updating the car data bridge…")
+        if (installApk(app, info, auto = true, progress) != AppInstaller.OPENED) return Checked.FAILED
+        p.edit().putInt("version", info.version).putLong("at", now).apply()
+        return Checked.OFFERED
+    }
+
+    /** Pure: whether [version] may be offered by itself now: another than last time, or a day later (either way: the car's clock can jump). */
+    fun mayOffer(version: Int, lastVersion: Int, lastAt: Long, now: Long): Boolean =
+        version != lastVersion || kotlin.math.abs(now - lastAt) >= OFFER_AGAIN_MS
+    const val OFFER_AGAIN_MS = 24 * 3600_000L
+
+    /** Pure: whether to look for a newer bridge at [now]; [free]: [mayStartNow], the rule for what comes by itself. */
+    fun checkDue(now: Long, next: Long, gear: org.oceanlive.nova.link.Gear?, free: Boolean): Boolean =
+        now >= next && mayUpdate(gear) && free
+
+    /** Pure: until the next look: six hours, or a quarter of an hour when the car wasn't online yet (just started). */
+    fun checkAgainIn(did: Checked): Long = if (did == Checked.NO_ANSWER) 15 * 60_000L else 6 * 3600_000L
+
+    /**
+     * The button in Settings: checks and updates now, whatever was offered before; without a bridge it installs it. Park
+     * only: a car known to drive gets [IN_PARK]. Returns what happened, for the driver. Off the main thread.
+     */
+    fun updateNow(context: Context, progress: (String) -> Unit): String {
+        val app = context.applicationContext
+        if (!mayUpdate(org.oceanlive.nova.Hub.state.value.vehicle?.gear)) return IN_PARK
+        progress("Checking…")
+        val look = look(app)
+        val info = latest()
+        answer(look, info)?.let { return it }
+        return installApk(app, info!!, progress = progress)
+    }
+
+    /** Pure: what to say instead of installing [info] over [look]; null: install it. */
+    fun answer(look: Look, info: Info?): String? = when {
+        info == null -> if (look.installed == 0L) NO_DOWNLOAD else NO_ANSWER
+        isNewer(info, look.have) -> null
+        look.waits -> "Up to date. $RESTART"
+        else -> "Up to date"
+    }
+
+    /** Pure: the bridge is updated in Park; an unknown gear isn't waited on. */
+    fun mayUpdate(gear: org.oceanlive.nova.link.Gear?): Boolean =
+        gear == null || gear == org.oceanlive.nova.link.Gear.P || gear == org.oceanlive.nova.link.Gear.UNKNOWN
+
+    /** What the installer's card says once [pkg] is in: a bridge that was running goes on running its old self. */
+    fun installedWord(pkg: String?, up: Boolean? = VhalBridge.availableCached()): String =
+        if (pkg == PKG && up == true) "Installed. $RESTART" else ""
+
+    const val NOT_THERE = "Not installed. It gives Driftwood the car's live data"
+    const val RESTART = "Restart the screen to use the new one"
+    const val IN_PARK = "Put the car in Park first"
+    const val NO_ANSWER = "Couldn't check. Try again when the car is online"
     const val NO_DOWNLOAD = "The bridge download isn't ready yet. Please try again later."
     const val NO_CHECKSUM = "The bridge download is missing its checksum, so it wasn't installed."
     const val NOT_INSTALLED = "Install the car data bridge first."

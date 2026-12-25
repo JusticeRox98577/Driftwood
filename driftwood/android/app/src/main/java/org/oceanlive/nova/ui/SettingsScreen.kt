@@ -406,6 +406,8 @@ fun SettingsScreen() {
                 line = "Driftwood's newest builds first, less tested", stockTitle = "Beta updates")
             LibraryIdRow(beta)
         }
+        // the small app the car's data comes through (icc/BridgeSetup.kt): the car's own screen only
+        if (icc) OnFirst(StockFirst.BRIDGE) { BridgeRow(Modifier.padding(top = 12.dp)) }
         // Installs show as the same jobs (with real bars) as the floating card (which Settings doesn't draw). The status
         // line stays for everything else ("Up to date", CoastPlay's answer, a Store install's jobs aside); it's
         // left out only while one of the updater's own jobs says the same thing with a bar.

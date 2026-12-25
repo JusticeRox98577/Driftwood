@@ -158,6 +158,7 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
     VERSION("Driftwood", StockName.SOFTWARE, "Updates"),
     AUTO_UPDATE("Update by itself", StockName.SOFTWARE, "Updates"),
     BETA("Beta updates", StockName.SOFTWARE, "Updates"),
+    BRIDGE("Car data bridge", StockName.SOFTWARE, "Updates"),
     HELP("Help", StockName.SOFTWARE, "Help", whole = true),
     TOUR("Take the tour again", StockName.SOFTWARE, "About"),
     LAUNCHER("Fisker's launcher", StockName.SOFTWARE, "Fisker's launcher"),
@@ -175,7 +176,7 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
 
     companion object {
         /** On the head unit only, though the section they are in is elsewhere too. */
-        private val ICC = setOf(KEYS, AUTOKIT, SCREEN, BRIGHTNESS, STRIP, AMBIENT, AUTO_CLIMATE, LIGHTS, TOUR, DEVELOPER, DIRECTIONS)
+        private val ICC = setOf(KEYS, AUTOKIT, SCREEN, BRIGHTNESS, STRIP, AMBIENT, AUTO_CLIMATE, LIGHTS, TOUR, DEVELOPER, DIRECTIONS, BRIDGE)
 
         /** In the one list (ui/StockSettingsList.kt): what no section has, over the sections of its name and under them. The rest of the options is in the sections. */
         val TOP = setOf(VERSION, FROM, KARAOKE, PLAYING, LAYOUT)
@@ -546,6 +547,13 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
             Option(o, "New things early, less tested") { Column {
                 StockSwitch(on, { on = it; prefs.channel = if (it) "beta" else "stable" }, Modifier.semantics { contentDescription = o.title })
                 LibraryIdRow(on)
+            } }
+        }
+        StockFirst.BRIDGE -> {
+            val b = rememberBridge()
+            Option(o, b.line) { StockPills {
+                StockButton(b.button, filled = b.look?.installed == 0L, enabled = !b.busy) { b.update() }
+                if (b.canStart) StockButton("Start", enabled = !b.busy) { b.start() }
             } }
         }
         StockFirst.HELP -> Opens(o, "Every page and setting explained", "Open") { org.oceanlive.nova.voice.VoiceNav.open(Tab.SETTINGS, "help") }
