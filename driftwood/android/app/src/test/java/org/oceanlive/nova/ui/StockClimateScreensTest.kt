@@ -163,6 +163,15 @@ class StockClimateScreensTest {
         shot("stock-climate-small-more") { Card(cool, 760.dp, 400.dp, StockClimateView.MORE) }
     }
 
+    /** What is new is told once by name, wherever that is first, and kept: Home and the strip name their two, the page the others too. */
+    @Test fun whatIsNewIsToldOnce() {
+        val c = KeptSettings(paparazzi.context); val first = StockClimateNews.keys(has)
+        org.junit.Assert.assertEquals("New, not tried in every car yet: Power and SYNC", StockClimateNews.take(c, first))
+        org.junit.Assert.assertNull(StockClimateNews.take(c, first))
+        org.junit.Assert.assertEquals("New, not tried in every car yet: Rear and the rear seats", StockClimateNews.take(c, has))
+        org.junit.Assert.assertNull(StockClimateNews.take(c, has)); org.junit.Assert.assertNull(StockClimateNews.take(c, less))
+    }
+
     @Test fun home() {
         paparazzi.unsafeUpdateConfig(car(1240, 610))
         for (night in listOf(true, false)) {

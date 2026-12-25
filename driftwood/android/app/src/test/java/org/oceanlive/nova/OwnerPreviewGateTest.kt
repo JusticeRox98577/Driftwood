@@ -114,7 +114,9 @@ class OwnerPreviewGateTest {
         assertEquals("New, not tried in every car yet", OwnerPreview.NEW)
         assertEquals(mapOf("StockClimateLogic.kt" to 1, "ScreenSleepSettings.kt" to 1, "OffPeakPage.kt" to 1, "TurnCameraSettings.kt" to 1, "SoundPage.kt" to 1),
             everything.filter { it.key != "OwnerPreview.kt" }.mapValues { Regex("OwnerPreview\\.NEW\\b").findAll(it.value).count() }.filter { it.value > 0 })
-        assertEquals("on the climate page once, and not on its keys", 2, Regex("StockClimateLogic\\.news\\(").findAll(code("ui/StockClimateScreen.kt")).count())
+        assertEquals("on the climate page once, and not on its keys", 1, Regex("StockClimateLogic\\.news\\(").findAll(code("ui/StockClimateScreen.kt")).count())
+        // where the page has no room for the line, on Home and on the lower screen's strip: one note for all of them, each name once
+        for (f in listOf("ui/StockClimateScreen.kt", "ui/StockHomeClimateCard.kt", "icc/ClimateOverlay.kt")) assertEquals(f, 1, Regex("StockClimateNews\\.take\\(").findAll(code(f)).count())
         // what is only read may be a guess, and then says so, but for the owner's car, where it is being compared
         assertTrue(OwnerPreview.tellsGuess(confirmed = false, owners = false)); assertTrue(!OwnerPreview.tellsGuess(confirmed = false, owners = true)); assertTrue(!OwnerPreview.tellsGuess(confirmed = true, owners = false))
         assertEquals(!OwnerPreview.untriedCommands, OwnerPreview.tellsGuess(confirmed = false))

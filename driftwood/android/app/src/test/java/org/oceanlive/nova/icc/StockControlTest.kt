@@ -104,6 +104,9 @@ class StockControlTest {
         // a car without the hardware says 0 for a seat, which is none of its levels; the rear panel's 0 is "locked"
         val sport = StockClimate.CarHas(); val r = reads(StockControl.POWER to "1", StockControl.SYNC to "0", StockControl.REAR_LEFT_SEAT to "0", StockControl.REAR_RIGHT_SEAT to "7", StockControl.REAR_LOCK to "3")
         assertEquals(StockClimate.Offers.FIRST, sport.heard(r)); assertEquals(StockClimate.Offers.ALL, sport.heard(reads(StockControl.REAR_LEFT_SEAT to "4", StockControl.REAR_RIGHT_SEAT to "1", StockControl.REAR_LOCK to "0")))
+        // a rear panel that has only ever said 0 and doesn't move: after the second press that changed nothing its key goes, until it says 1
+        assertTrue("once may be anything", sport.lockStayed().rearLock); assertFalse(sport.lockStayed().rearLock); assertFalse(sport.heard(reads(StockControl.REAR_LOCK to "0")).rearLock)
+        assertTrue(sport.heard(reads(StockControl.REAR_LOCK to "1")).rearLock); assertTrue("it is there", sport.lockStayed().rearLock)
         // asked for something else: nothing is learned
         val other = StockClimate.CarHas(); repeat(9) { assertEquals(StockClimate.Offers.FIRST, other.heard(mapOf(LiveCatalog.FAN to "3"))) }
     }
@@ -362,6 +365,63 @@ class StockControlTest {
         }
         val page = java.io.File("src/main/java/org/oceanlive/nova/ui/StockClimateScreen.kt").readText()
         for (n in listOf("key.label", "\"Rear panel lock\"", "\"\$who seat heat\"")) assertTrue("the page says it by the control's own name: $n", "stockFailed($n, note)" in page)
+    }
+
+    /** And the lock's own press tells it. */
+    @Test fun aDeadRearKeyGoes() {
+        val lock = "GETI ${VhalProps.byName.getValue(StockControl.REAR_LOCK.status).id}"
+        bridge(follows = false) { l -> if (l == lock) "OK 0" else "OK" }
+        StockClimate.heard(reads(StockControl.REAR_LOCK to "0")); assertTrue(StockClimate.offers.value.rearLock)
+        repeat(2) { assertTrue(StockClimate.offers.value.rearLock); assertEquals(StockClimate.NOT_FOLLOWED, (press { d -> StockClimate.rearLock(false, d) } as VhalBridge.Result.Err).message) }
+        assertFalse(StockClimate.offers.value.rearLock)
+    }
+
+    /** The rear seat's reading stays at off: with the page's own rule the key still goes high, middle, low, off, however long between the taps. */
+    @Test fun aRearSeatGoesOffAlsoWhenItsReadingStaysAtOff() {
+        assertFalse(ClimateControl.REAR_SEATS_CONFIRMED); val logic = org.oceanlive.nova.ui.StockClimateLogic
+        for (left in listOf(true, false)) {
+            val c = if (left) StockControl.REAR_LEFT_SEAT else StockControl.REAR_RIGHT_SEAT
+            sent.clear(); StockClimate.setForPreview(null); bridge(follows = false) { l -> if (l == "GETI ${VhalProps.byName.getValue(c.status).id}") "OK 4" else "OK" }
+            val stuck = StockClimate.Readings(rearLeftSeat = 0, rearRightSeat = 0)
+            repeat(5) { i ->
+                val r = press { StockClimate.rearSeat(left, logic.seatNext(logic.rearSeat(stuck, left, StockClimate.rearSeats.value))!!, it) }
+                assertEquals("$i", if (i == 3) VhalBridge.Result.Ok::class else VhalBridge.Result.Err::class, r::class)
+            }
+            assertEquals(listOf(1, 2, 3, 4, 1).map { "SETI ${VhalProps.byName.getValue(c.prop).id} $it" }, sets); assertEquals(setOf(left), StockClimate.rearSeats.value.keys)
+        }
+        // what never went out counts for nothing; without an answer it may have
+        StockClimate.setForPreview(null); bridge { l -> if (l.startsWith("SETI")) "ERR busy" else "OK" }; press { StockClimate.rearSeat(true, 3, it) }; assertEquals(emptyMap<Boolean, Int>(), StockClimate.rearSeats.value)
+        bridge { l -> if (l.startsWith("SETI")) "" else "OK" }; press { StockClimate.rearSeat(true, 3, it) }; assertEquals(mapOf(true to 3), StockClimate.rearSeats.value)
+        assertEquals("before anything was sent the reading counts", 2, logic.rearSeat(StockClimate.Readings(rearLeftSeat = 2), true, mapOf(false to 1)))
+        assertEquals("once confirmed it counts first", 0, logic.rearSeat(StockClimate.Readings(rearLeftSeat = 0), true, mapOf(true to 3), readingFirst = true))
+        assertTrue("StockClimateLogic.rearSeat(r, left, sent)" in java.io.File("src/main/java/org/oceanlive/nova/ui/StockClimateScreen.kt").readText())
+    }
+
+    /** The key of the climate page and of Home: the other way from what it shows, and nothing while the switch isn't read. */
+    @Test fun thePowerKeyNeverGuesses() {
+        val head = org.oceanlive.nova.ui.StockClimateLogic.Head.POWER
+        fun tap(r: StockClimate.Readings): Pair<List<String>, String> {
+            sent.clear(); StockClimate.setForPreview(null); bridge(); var said = ""
+            val goes = org.oceanlive.nova.ui.stockHeadPress(head, r) { said = it }
+            if (goes) { val end = System.nanoTime() + 5_000_000_000; while (sets.isEmpty() && System.nanoTime() < end) Thread.sleep(5) } else Thread.sleep(50)
+            return sets.toList() to said
+        }
+        assertEquals(emptyList<String>() to "Climate: not read yet", tap(StockClimate.Readings(fan = 3, ac = true)))
+        val on = listOf("SETI 557843898 1"); val off = listOf("SETI 557843898 2")
+        assertEquals("on, and the switch says so", off, tap(StockClimate.Readings(power = true, fan = 3)).first)
+        assertEquals("the fan blows, whatever the switch says", off, tap(StockClimate.Readings(power = false, fan = 3)).first)
+        assertEquals(on, tap(StockClimate.Readings(power = false, fan = 0)).first); assertEquals("the A/C's reading alone keeps nobody from switching on", on, tap(StockClimate.Readings(power = false, fan = 0, ac = true)).first)
+        assertEquals("on without air: off, so that no tap does nothing", off, tap(StockClimate.Readings(power = true, fan = 0)).first)
+        assertEquals(true, StockClimate.runs(false, null, true)); assertEquals(false, StockClimate.runs(false, null, null)); assertEquals(null, StockClimate.runs(null, 3, true))
+    }
+
+    /** A slow bridge gets fewer looks, not more time. */
+    @Test fun theLookingEndsByTheClock() {
+        val get = "GETI ${VhalProps.byName.getValue(StockControl.POWER.status).id}"; var looks = 0
+        bridge(follows = false) { l -> if (l == get) { looks++; Thread.sleep(120); "OK 1" } else "OK" }
+        StockClimate.followMostMs = 300
+        try { assertEquals(StockClimate.NOT_FOLLOWED, (press { StockClimate.power(false, it) } as VhalBridge.Result.Err).message) } finally { StockClimate.followMostMs = 6_000 }
+        assertTrue("$looks", looks in 1..4)
     }
 
     /** Pressed again before the car followed the first: only the second one is looked at, and the first says nothing. */

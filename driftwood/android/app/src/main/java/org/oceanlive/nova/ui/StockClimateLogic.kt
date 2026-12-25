@@ -139,14 +139,18 @@ object StockClimateLogic {
      * The one line about the controls nobody has seen work in a car yet, by what this car has of them ([o]); null: all are
      * [confirmed]. Not on each key: once, at the foot of the page.
      */
-    fun news(o: StockClimate.Offers, confirmed: (ClimateControl.StockControl) -> Boolean = { it.confirmed }): String? {
+    fun news(o: StockClimate.Offers, confirmed: (ClimateControl.StockControl) -> Boolean = { it.confirmed }): String? = news(newNames(o, confirmed))
+
+    fun news(names: List<String>): String? =
+        if (names.isEmpty()) null else OwnerPreview.NEW + ": " + if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " and " + names.last()
+
+    /** Pure: their names, as on the page. */
+    fun newNames(o: StockClimate.Offers, confirmed: (ClimateControl.StockControl) -> Boolean = { it.confirmed }): List<String> {
         fun new(vararg c: ClimateControl.StockControl) = c.any { !confirmed(it) }
-        val names = listOfNotNull(
+        return listOfNotNull(
             "Power".takeIf { o.power && new(ClimateControl.StockControl.POWER) }, "SYNC".takeIf { o.sync && new(ClimateControl.StockControl.SYNC) },
             "Rear".takeIf { o.rearLock && new(ClimateControl.StockControl.REAR_LOCK) },
             "the rear seats".takeIf { (o.rearLeft || o.rearRight) && new(ClimateControl.StockControl.REAR_LEFT_SEAT, ClimateControl.StockControl.REAR_RIGHT_SEAT) })
-        if (names.isEmpty()) return null
-        return OwnerPreview.NEW + ": " + if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " and " + names.last()
     }
 
     /** The glow moves only with a fan that reads as running and Motion effects on; else it is lit and at rest. */
@@ -174,6 +178,12 @@ object StockClimateLogic {
     fun seat(r: StockClimate.Readings, driver: Boolean, sent: Map<Boolean, Int>, readingFirst: Boolean = ClimateControl.FRONT_SEAT_READING_CONFIRMED): Int? {
         val read = if (driver) r.driverSeat else r.passengerSeat
         return if (readingFirst) read ?: sent[driver] else sent[driver] ?: read
+    }
+
+    /** A rear seat's level, by the same rule as [seat] and for the same reason: its reading was never seen to follow either. */
+    fun rearSeat(r: StockClimate.Readings, left: Boolean, sent: Map<Boolean, Int>, readingFirst: Boolean = ClimateControl.REAR_SEATS_CONFIRMED): Int? {
+        val read = if (left) r.rearLeftSeat else r.rearRightSeat
+        return if (readingFirst) read ?: sent[left] else sent[left] ?: read
     }
 
     /** A rear seat's next level for a tap: off, 3, 2, 1, off, as every seat's (ClimatePages.seatNext); null, not read: it sends nothing then. */
@@ -345,4 +355,24 @@ object StockClimateLogic {
         val temps = listOf(More.TEMP_LEFT, More.TEMP_RIGHT)
         return if (first.size % 2 == 1) first + More.FAN + temps + More.WINDSHIELD else first + temps + More.FAN + More.WINDSHIELD
     }
+}
+
+/**
+ * Which of the new climate controls a driver was told about, kept over restarts: by a line on the climate page, or where the
+ * page has no room for it, and on Home and the lower screen's strip, by one note at the first press. Each name once.
+ */
+internal object StockClimateNews {
+    private const val KEY = "climateNewsSaid"
+
+    /** What Home and the strip have of them. */
+    fun keys(o: StockClimate.Offers) = StockClimate.Offers(o.power, o.sync, rearLeft = false, rearRight = false, rearLock = false)
+
+    /** The words for those of [o] that weren't named yet, and they count as named from now on; null: all of them were. */
+    fun take(context: android.content.Context, o: StockClimate.Offers): String? = runCatching {
+        val p = context.applicationContext.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE)
+        val said = p.getStringSet(KEY, null).orEmpty().toSet()
+        val new = StockClimateLogic.newNames(o) - said
+        if (new.isNotEmpty()) p.edit().putStringSet(KEY, said + new).apply()
+        StockClimateLogic.news(new)
+    }.getOrNull()
 }

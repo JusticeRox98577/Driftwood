@@ -236,7 +236,22 @@ class ScreenSleepTest {
         assertEquals("back", ScreenSleep.beforeLauncher(context, { it }) { "back" }); assertEquals("tried once", 1, car.sets.size)
         context.getSharedPreferences("nova", 0).edit().clear().commit(); takes = true; car.values[ScreenSleep.GET] = "7200"
         assertEquals(Outcome.Done(300), ScreenSleep.set(context, 300)); takes = false
-        assertTrue("stays hidden" in ScreenSleep.beforeLauncher(context, { it }) { "back" })
+        repeat(2) { assertTrue("stays hidden" in ScreenSleep.beforeLauncher(context, { it }) { "back" }) }
+    }
+
+    /** What the car didn't take is not its number: the launcher comes back the second time as well, whichever way it was tried. */
+    @Test fun notTheSecondTimeEither() {
+        takes = false
+        for ((had, tried) in listOf("1800" to null, "0" to 10, "0" to 300, "45" to 300, "1800" to 300)) {
+            context.getSharedPreferences("nova", 0).edit().clear().commit(); car.values[ScreenSleep.GET] = had; launcher = FiskerLauncher.State.REMOVED
+            if (tried != null) assertEquals(Outcome.Kept(had.toInt()), ScreenSleep.set(context, tried))
+            repeat(3) { assertEquals("$had $tried", "back", ScreenSleep.beforeLauncher(context, { it }) { "back" }) }
+            // not read: nothing of Driftwood's is in the car, so that is no reason either
+            car.values.remove(ScreenSleep.GET); assertEquals("$had $tried, not read", "back", ScreenSleep.beforeLauncher(context, { it }) { "back" })
+        }
+        // one it did take, long ago, and then another number of its own
+        takes = true; car.values[ScreenSleep.GET] = "7200"; assertEquals(Outcome.Done(300), ScreenSleep.set(context, 300)); takes = false
+        car.values[ScreenSleep.GET] = "0"; assertEquals("back", ScreenSleep.beforeLauncher(context, { it }) { "back" })
     }
 
     // ---- the launcher came back without Driftwood

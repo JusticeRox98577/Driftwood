@@ -190,8 +190,8 @@ object StockStripPages {
     const val FRONT_AGAIN_MS = 2_000L
     fun frontMayGo(sinceMs: Long): Boolean = sinceMs >= FRONT_AGAIN_MS
 
-    /** Pure: what a tap on the fan asks of the climate: true on, false off; null: not read, so nobody knows which way and nothing is sent. */
-    fun powerPress(r: Readings): Boolean? = if (r.power == null) null else off(r) || r.fan == 0
+    /** Pure: what a tap on the fan asks of the climate: true on, false off ([StockClimate.runs]); a fan that stands is to blow. Null: not read, nothing is sent. */
+    fun powerPress(r: Readings): Boolean? = StockClimate.runs(r.power, r.fan, r.toggles[Control.AC])?.let { !it || r.fan == 0 }
 
     // ---- the readings only this strip shows ----
 

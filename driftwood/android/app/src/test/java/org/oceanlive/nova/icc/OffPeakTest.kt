@@ -76,6 +76,12 @@ class OffPeakTest {
         assertNull("not read", OffPeak.does(s, car(null), noon)); assertNull(OffPeak.does(s, null, noon)); assertNull(OffPeak.does(s, car(6.0, cable = null), noon))
         for (code in listOf(ChargeCodes.FINISHED, ChargeCodes.ERROR)) assertNull("full, or gone wrong: it waits for nothing", OffPeak.does(s, car(-.5, code = code), noon))
         assertEquals(OffPeak.Does.WAITS, OffPeak.does(s, car(-.5, code = 1), noon))
+        // in the hours: it should charge by now
+        val not = OffPeak.Does.NOT_CHARGING; val start = night.start
+        assertEquals(not, OffPeak.does(s, car(-1.2), 30)); assertEquals(not, OffPeak.does(s, car(0.0, code = 1), 359)); assertEquals("Plugged in, but not charging in these hours", OffPeak.line(s, not, true))
+        assertNull("it has a moment to begin", OffPeak.does(s, car(-1.2), start + OffPeak.BEGINS_IN - 1)); assertEquals(not, OffPeak.does(s, car(-1.2), start + OffPeak.BEGINS_IN))
+        for (c in listOf(car(null), car(-1.2, cable = 1), car(120.0, cable = 0), car(-1.2, code = ChargeCodes.FINISHED), car(-1.2, code = ChargeCodes.ERROR))) assertNull("$c", OffPeak.does(s, c, 30))
+        assertNull(OffPeak.does(s.copy(open = true), car(-1.2), 30))
         // off, or it never reached the car: nothing is claimed
         for (x in listOf(State(night.copy(on = false)), s.copy(open = true))) assertNull(OffPeak.does(x, car(-1.2), noon))
         assertEquals("Not sent to the car yet", OffPeak.line(s.copy(open = true), null, true)); assertEquals("Not sent to the car yet", OffPeak.line(State(night.copy(on = false), open = true), null, true))

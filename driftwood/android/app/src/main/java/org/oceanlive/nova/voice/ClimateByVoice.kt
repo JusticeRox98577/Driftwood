@@ -24,6 +24,8 @@ import java.util.concurrent.TimeUnit
 object ClimateByVoice {
     /** The longest the car may take for all of it; four vents need about two seconds. */
     private const val WAIT_MS = 6_000L
+    /** The climate's switch is looked at afterwards, up to StockClimate.followMostMs, and what that showed is the answer. */
+    private const val POWER_MS = 9_000L
     /** A program waits until the car shows its windshield defrost. */
     private const val PROGRAM_MS = 15_000L
 
@@ -77,7 +79,7 @@ object ClimateByVoice {
                 ClimateActions.pressMaxAc { note -> done(if (ClimateActions.maxAc.value.engaged != was) VhalBridge.Result.Ok(null) else VhalBridge.Result.Err(note)) }
             }
         }
-        return q.poll(WAIT_MS, TimeUnit.MILLISECONDS) ?: VhalBridge.Result.Err(VhalBridge.NO_REPLY)
+        return q.poll(if (s is ClimatePlan.Step.Power) POWER_MS else WAIT_MS, TimeUnit.MILLISECONDS) ?: VhalBridge.Result.Err(VhalBridge.NO_REPLY)
     }
 }
 

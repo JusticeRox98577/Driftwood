@@ -59,13 +59,16 @@ object OffPeak {
         val kept: Settings? get() = want.takeIf { it.on && !open }
     }
 
-    /** What the car does about it: it waits for the hours, or charges outside them though nobody asked it to; null: neither. */
-    enum class Does { WAITS, STARTED_ANYWAY }
+    /** What the car does about it: it waits for the hours, charges outside them though nobody asked it to, or doesn't charge in them; null: none of it. */
+    enum class Does { WAITS, STARTED_ANYWAY, NOT_CHARGING }
+    /** So many minutes into the hours the car has to have begun. */
+    const val BEGINS_IN = 10
 
     /** From the charging state [c] at [minute] of the day. Only a charger at home counts (AC): a fast charger starts at once. */
     fun does(s: State, c: ChargeStartStop.State?, minute: Int): Does? {
         val k = s.kept ?: return null
-        if (c == null || c.cable != ChargeStartStop.PLUGGED_IN || c.powerKw == null || inside(k, minute)) return null
+        if (c == null || c.cable != ChargeStartStop.PLUGGED_IN || c.powerKw == null) return null
+        if (inside(k, minute)) return Does.NOT_CHARGING.takeIf { Math.floorMod(minute - k.start, DAY) >= BEGINS_IN && !ChargeStartStop.charging(c) && c.status != ChargeCodes.FINISHED && c.status != ChargeCodes.ERROR }
         // full, or gone wrong: the car says so, and waits for nothing
         return if (!ChargeStartStop.charging(c)) Does.WAITS.takeIf { c.status != ChargeCodes.FINISHED && c.status != ChargeCodes.ERROR } else if (s.byHand) null else Does.STARTED_ANYWAY
     }
@@ -79,6 +82,7 @@ object OffPeak {
             !s.want.on -> "Lets the car wait for your night rate"
             d == Does.WAITS -> "Plugged in. Starts at ${clock(s.want.start, h24)}"
             d == Does.STARTED_ANYWAY -> "The car started anyway"
+            d == Does.NOT_CHARGING -> "Plugged in, but not charging in these hours"
             else -> "$hours, sent to the car"
         }
     }

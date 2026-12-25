@@ -70,7 +70,7 @@ internal enum class StockClimateView { PAGE, MORE, DRIVERS }
  * four electric vents. What Driftwood adds is behind the footer's "More" (ui/StockClimateMore.kt).
  *
  * Every state is the car's reading (icc/StockClimate.kt), so it is right after a press on the car's own buttons too; only
- * the front seats show the level last sent first, until their reading was checked (StockClimateLogic.seat). The controls go out through ClimateActions and StockClimate only; one this car hasn't got is left out and its gap
+ * the seats show the level last sent first, until their reading was checked (StockClimateLogic.seat, rearSeat). The controls go out through ClimateActions and StockClimate only; one this car hasn't got is left out and its gap
  * closed, and a press that changed nothing says so. Without the vehicle-data bridge the page says so and shows no controls.
  */
 @Composable
@@ -192,8 +192,15 @@ private fun StockClimatePage(r: StockClimate.Readings, note: (String) -> Unit, o
         val outer = LocalDensity.current
         val inner = remember(outer, scale) { Density(outer.density * scale, outer.fontScale) }
         val stage = remember(outer, fit) { Density(outer.density * fit.stage, outer.fontScale) }
-        // a low card has no room for the line about what is new: it is said once, as the page opens
-        if (fit.low) LaunchedEffect(Unit) { if (!newsSaid) StockClimateLogic.news(StockClimate.offers.value)?.let { newsSaid = true; note(it) } }
+        // a low card has no room for the line about what is new: it is said once, when the car has told what it has
+        val offers by StockClimate.offers.collectAsState()
+        val context = LocalContext.current
+        val answered = r.power != null || r.fan != null
+        LaunchedEffect(fit.low, answered, offers) {
+            if (!answered) return@LaunchedEffect
+            if (fit.low) delay(NEWS_AFTER_MS)
+            StockClimateNews.take(context, offers)?.let { if (fit.low) note(it) }
+        }
         CompositionLocalProvider(LocalDensity provides inner) {
             // the card's own corners stay as round as every other card's
             val corner = (20f / scale).dp
@@ -253,18 +260,34 @@ internal fun stockFailed(label: String, note: (String) -> Unit): (VhalBridge.Res
 private fun Header(r: StockClimate.Readings, note: (String) -> Unit) {
     val offers by StockClimate.offers.collectAsState()
     for ((key, x) in remember(offers) { StockClimateLogic.header(offers) }) {
-        val on = when (key) { Head.POWER -> r.power; Head.SYNC -> r.sync; Head.AC -> r.ac; Head.AUTO -> r.auto; Head.RECIRC -> r.recirc }
-        StockHeadKey(key, on, Modifier.stockAt(x - 90.5f, 0f, 181f, StockClimateLogic.HEADER)) { stockHeadPress(key, on, note) }
+        StockHeadKey(key, stockHeadOn(key, r), Modifier.stockAt(x - 90.5f, 0f, 181f, StockClimateLogic.HEADER)) { stockHeadPress(key, r, note) }
     }
 }
 
-/** What a tap on a header key sends: power and SYNC as a state, the others as the toggle the car knows. */
-internal fun stockHeadPress(key: Head, on: Boolean?, note: (String) -> Unit) = when (key) {
-    Head.POWER -> StockClimate.power(on != true, stockFailed(key.label, note))
-    Head.SYNC -> StockClimate.sync(on != true, stockFailed(key.label, note))
-    Head.AC -> stockPress(Control.AC, 1, key.label, note)
-    Head.AUTO -> stockPress(Control.AUTO, 1, key.label, note)
-    Head.RECIRC -> stockPress(Control.RECIRC, 1, key.label, note)
+/** What a header key, here and on Home, shows; null: not known. */
+internal fun stockHeadOn(key: Head, r: StockClimate.Readings): Boolean? = when (key) {
+    Head.POWER -> StockClimate.runs(r.power, r.fan, r.ac)
+    Head.SYNC -> r.sync
+    Head.AC -> r.ac
+    Head.AUTO -> r.auto
+    Head.RECIRC -> r.recirc
+}
+
+/**
+ * What a tap on a header key sends: power and SYNC as the other state than the one shown, and nothing while that isn't
+ * known; the others as the toggle the car knows. Returns whether something went on its way.
+ */
+internal fun stockHeadPress(key: Head, r: StockClimate.Readings, note: (String) -> Unit): Boolean {
+    val on = stockHeadOn(key, r)
+    if (on == null && (key == Head.POWER || key == Head.SYNC)) { note("${key.label}: ${StockClimate.NOT_READ}"); StockClimate.soon(); return false }
+    when (key) {
+        Head.POWER -> StockClimate.power(on != true, stockFailed(key.label, note))
+        Head.SYNC -> StockClimate.sync(on != true, stockFailed(key.label, note))
+        Head.AC -> stockPress(Control.AC, 1, key.label, note)
+        Head.AUTO -> stockPress(Control.AUTO, 1, key.label, note)
+        Head.RECIRC -> stockPress(Control.RECIRC, 1, key.label, note)
+    }
+    return true
 }
 
 /** The line over the dash: the wheel's heat and the air directions. */
@@ -336,11 +359,12 @@ private fun SeatHeat(left: Boolean, who: String, read: Int?, modifier: Modifier,
 private fun Footer(r: StockClimate.Readings, note: (String) -> Unit, news: Boolean, onMore: () -> Unit) {
     // a car without rear seat heat or without the rear panel says so by its readings: no keys for them
     val has by StockClimate.offers.collectAsState()
+    val sent by StockClimate.rearSeats.collectAsState()
     if (news) StockClimateLogic.news(has)?.let { StockLine(it, Modifier.fillMaxWidth().absoluteOffset(y = NEWS_Y.dp), NovaColors.Muted, TextAlign.Center, small = true) }
     for ((key, x) in StockClimateLogic.footer(has.rearLeft, has.rearLock, has.rearRight)) when (key) {
         Foot.REAR_LEFT, Foot.REAR_RIGHT -> {
             val left = key == Foot.REAR_LEFT
-            val level = if (left) r.rearLeftSeat else r.rearRightSeat
+            val level = StockClimateLogic.rearSeat(r, left, sent)
             val label = if (left) "Rear left" else "Rear right"
             SeatHeat(left, label, level, Modifier.stockAt(x - 50f, 32f, 100f, 100f), note, StockClimateLogic::seatNext) { l, done -> StockClimate.rearSeat(left, l, done) }
         }
@@ -353,4 +377,5 @@ private fun Footer(r: StockClimate.Readings, note: (String) -> Unit, news: Boole
 
 /** The line about what is new, under the footer's keys. */
 private const val NEWS_Y = 134f
-private var newsSaid = false
+/** The rear seats and the rear panel are read a moment after the rest. */
+private const val NEWS_AFTER_MS = 2_500L

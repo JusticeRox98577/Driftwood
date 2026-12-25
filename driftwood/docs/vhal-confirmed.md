@@ -579,29 +579,31 @@ Which car gets one is up to what it reports (`StockClimate.CarHas`, the one plac
 | Rear panel lock | once its reading is 0 or 1 |
 
 A reading that came once keeps its key until Driftwood starts again. A car without the rear panel may read 0 there all the time, which is
-"locked": then a tap says that the car shows no change.
+"locked": then a tap says that the car shows no change, and after the second such tap the key goes, until a 1 was read once.
 
-After each press the reading is looked at every half second for five seconds (`StockClimate.follow`). Unless it says what was pressed, a
+After each press the reading is looked at every half second, ten times or for six seconds at most (`StockClimate.follow`). Unless it says what was pressed, a
 line says "sent, but the car shows no change", or "sent, but the car doesn't say whether it did it".
 
 On the lower screen's strip (Stock look) a tap on a temperature is SYNC and a tap on the fan is climate power; in a car that doesn't report
 the one or the other nothing is sent for it, the strip slides to its minus and plus instead, and SYNC isn't drawn. The strip reads both
 feedbacks (`ECC_ICCSYSSWTCMDFB`, `ECC_SYNCSTS`) in its own request. It shows OFF while the climate reads off, unless the fan or the A/C
 reads on, and the link beside the temperatures while SYNC reads on. The climate page goes by the same rule before it hides the vents
-(`StockClimate.off`), as nobody has seen yet what the switch reads.
+(`StockClimate.off`), as nobody has seen yet what the switch reads. For the same reason every key that switches the climate goes by
+the switch and the fan together (`StockClimate.runs`): while the fan blows, a tap sends off. While the switch isn't read, nothing is sent.
 A request that gets no answer goes out again without the two, and after the second time in a row they stay out until Driftwood starts again
 (a line in the drive log says so), so they never cost the other readings.
 To check with tests 1 and 2: that it shows neither at the wrong time.
 
 The front seats aren't new: they go out as on every other climate screen (marker, then the code; the table at the top).
 For a seat (all four) nothing is sent while `BCM_APPLIANCECLSLVL` (557842956) reads 3, the car's battery-low level (read
-just before each press; not read counts as not low), and for a rear seat also while its level isn't read. The air direction
+just before each press; not read counts as not low), and for a rear seat also while its level isn't read and none was sent yet. The air direction
 ends the front defrost first (`ICC_MAXFRNTDEFRSTSET` = 1, a toggle) only while `ECC_MAXFRNTDEFRST` reads on, and not twice
 within 3 s: the reading lags, and a second toggle would switch it on again. SYNC is a toggle too: nothing is sent for it while
 `ECC_SYNCSTS` isn't read, nor twice within 3 s; and nothing for the rear panel's lock while it isn't read. A tap says so.
 
 The front seats show the level last sent from Driftwood first, as every other climate screen does, and the car's reading only
-before that (`FRONT_SEAT_READING_CONFIRMED` false; true turns it round, once test 3 showed that the reading follows).
+before that (`FRONT_SEAT_READING_CONFIRMED` false; true turns it round, once test 3 showed that the reading follows). The rear seats do the same (`REAR_SEATS_CONFIRMED`): with a reading that stays at off, the key still
+goes high, middle, low, off, however long between the taps.
 
 | Control | Command | Values | Order | Read back | Meaning |
 |---|---|---|---|---|---|
@@ -670,7 +672,7 @@ back Fisker's launcher" first sets one of them, waits until it reads back, and o
 launcher can also come back without that button. After a Fisker update, or `pm unhide` over ADB, Driftwood finds it at its next
 start and sets one of its times once, in Park (`ScreenSleep.launcherSeen`); until then the launcher may stop. After a factory
 reset Driftwood is gone and nothing puts it right. A number that Driftwood never set, and can't have set, is left alone; and where
-Driftwood never changed anything in this install, the launcher comes back even if the car doesn't take the time.
+the number the car has isn't one it took from Driftwood in this install, the launcher comes back even if the car doesn't take the time.
 
 **Before a factory reset or a Fisker update, choose 30 s, 2 h or 24 h** (10 s, 30 min or 24 h on software 2.2), and read it back.
 
@@ -782,7 +784,8 @@ one, 1.5 s after the last), never by itself, in this order:
 | `FISKER_BUS2_ICC_RESVACCHRGSTRTSET` (557844327) | then 1 = keep to them; switched off only this one goes out: 2 |
 
 No reading says what the car keeps. The page says "sent to the car" and goes by the charging power: plugged in on AC (cable 2)
-outside the hours and no power is "Starts at …", power there is "The car started anyway", unless Start charging was tapped. While
+outside the hours and no power is "Starts at …", power there is "The car started anyway", unless Start charging was tapped;
+no power from ten minutes into the hours on is "Plugged in, but not charging in these hours". While
 `VCU_CHRGSTS` says finished (4) or error (5, "Charging in plain words" below) that is said instead.
 
 To try, at home on AC:

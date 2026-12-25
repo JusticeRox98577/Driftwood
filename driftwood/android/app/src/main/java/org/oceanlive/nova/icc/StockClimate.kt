@@ -32,10 +32,13 @@ object StockClimate {
      * What the car has said about each of them since Driftwood started; the one place that decides what is offered. One whose
      * reading came once stays: a look that misses it doesn't take its key away under the finger. Climate power and SYNC are
      * there from the start and go when the car has answered [LOOKS] times without them; the rear seats' heat and the rear
-     * panel, which not every trim has, come with their first reading.
+     * panel, which not every trim has, come with their first reading. The panel's 0 is "locked", and may as well be all that a
+     * car without one ever says: after [LOOKS_LOCK] presses that changed nothing its key goes, until a 1 was read once.
      */
     internal class CarHas {
         private val seen = java.util.EnumSet.noneOf(ClimateControl.StockControl::class.java)
+        private var unlocked = false
+        private var stuck = 0
         private val missed = java.util.EnumMap<ClimateControl.StockControl, Int>(ClimateControl.StockControl::class.java)
 
         /** One answer of the car, by the names that were asked for (null: nothing came for that one). A car that said nothing at all says nothing about its controls either. */
@@ -43,11 +46,19 @@ object StockClimate {
             if (raw.values.any { it != null }) for (c in ClimateControl.StockControl.entries) if (c.status in raw) {
                 if (StockClimateReader.says(c, raw[c.status])) seen += c else missed[c] = (missed[c] ?: 0) + 1
             }
+            if (StockClimateReader.lockedOf(raw[ClimateControl.StockControl.REAR_LOCK.status]) == false) unlocked = true
+            return now()
+        }
+
+        /** A press on the rear panel's lock went out, and its reading stayed as it was. */
+        @Synchronized fun lockStayed(): Offers { stuck++; return now() }
+
+        private fun now(): Offers {
             fun there(c: ClimateControl.StockControl) = c in seen || (missed[c] ?: 0) < LOOKS
             return Offers(there(ClimateControl.StockControl.POWER), there(ClimateControl.StockControl.SYNC), ClimateControl.StockControl.REAR_LEFT_SEAT in seen,
-                ClimateControl.StockControl.REAR_RIGHT_SEAT in seen, ClimateControl.StockControl.REAR_LOCK in seen)
+                ClimateControl.StockControl.REAR_RIGHT_SEAT in seen, ClimateControl.StockControl.REAR_LOCK in seen && (unlocked || stuck < LOOKS_LOCK))
         }
-        companion object { const val LOOKS = 3 }
+        companion object { const val LOOKS = 3; const val LOOKS_LOCK = 2 }
     }
     @Volatile private var has = CarHas()
     private val offersNow = MutableStateFlow(Offers.FIRST)
@@ -60,6 +71,18 @@ object StockClimate {
      * nobody has compared with a car yet: read the wrong way round it would hide the vents of a climate that is on.
      */
     fun off(power: Boolean?, fan: Int?, ac: Boolean?): Boolean = power == false && (fan ?: 0) == 0 && ac != true
+
+    /**
+     * Pure: whether the climate runs, for every key that switches it: what the key shows, and a tap asks for the other. The
+     * switch's reading alone isn't enough ([off]): where it says off while the fan blows, a tap has to switch off. Null: not
+     * read, so nobody knows which way and nothing is sent.
+     */
+    fun runs(power: Boolean?, fan: Int?, ac: Boolean?): Boolean? = when {
+        power == null -> null
+        power -> true
+        fan != null -> fan > 0
+        else -> ac == true
+    }
 
     /** The four air vents, as seen from the seats. */
     enum class Vent(internal val control: ClimateControl.VentControl) {
@@ -176,7 +199,10 @@ object StockClimate {
         line.add(Line.Press(key, writes) {
             val r = runCatching(send).getOrElse { VhalBridge.Result.Err(it.message ?: "failed") }
             soon()
-            if (follows == null || !r.isOk) done(r) else follow(FOLLOW_LOOKS) { left ->
+            val until = System.nanoTime() + followMostMs * 1_000_000
+            if (follows == null || !r.isOk) done(r) else follow(FOLLOW_LOOKS) { looks ->
+                // a slow bridge gets fewer looks, not more time
+                val left = if (System.nanoTime() >= until) 0 else looks
                 if (presses[key] != mine) return@follow true                       // pressed again meanwhile: that one is looked at
                 val now = follows()
                 val end = if (now == true) r else if (left > 0) null else VhalBridge.Result.Err(if (now == null) NOT_SAID else NOT_FOLLOWED)
@@ -192,6 +218,7 @@ object StockClimate {
     /** The car gets five seconds to show what a press did. */
     @Volatile internal var followMs = 500L
     private const val FOLLOW_LOOKS = 10
+    @Volatile internal var followMostMs = 6_000L
     /** What a press says that the car took without its reading changing, and one it says nothing about. */
     internal const val NOT_FOLLOWED = "sent, but the car shows no change"
     internal const val NOT_SAID = "sent, but the car doesn't say whether it did it"
@@ -296,16 +323,23 @@ object StockClimate {
         press(c, 2, done) { unlessLow { VhalBridge.writeClimate(c, l) }.also { if (it.isOk) ClimateActions.noteSeat(driver, l) } }
     }
 
+    private val rearSent = MutableStateFlow<Map<Boolean, Int>>(emptyMap())
+    /** The level last sent to each rear seat (left true), kept also when the car showed no change (StockClimateLogic.rearSeat). */
+    val rearSeats: StateFlow<Map<Boolean, Int>> get() = rearSent
+
     /** A rear seat's heat [level], by the car's code. */
     fun rearSeat(left: Boolean, level: Int, done: (VhalBridge.Result) -> Unit = {}) {
         val c = if (left) ClimateControl.StockControl.REAR_LEFT_SEAT else ClimateControl.StockControl.REAR_RIGHT_SEAT
         val code = ClimateControl.seatCode(level)
-        press(c, 1, done, { ClimatePages.intOf(read(c.status), 1..4)?.let { it == code } }) { unlessLow { write(c, code) } }
+        press(c, 1, done, { ClimatePages.intOf(read(c.status), 1..4)?.let { it == code } }) {
+            // without a clear answer it may have gone out all the same
+            unlessLow { write(c, code) }.also { if (it !is VhalBridge.Result.Err || VhalBridge.unanswered(it.message)) rearSent.value += (left to level.coerceIn(0, 3)) }
+        }
     }
 
     /** The rear passengers' climate panel; [locked] null: it isn't read, so nobody knows which way a tap should go, and nothing is sent. */
     fun rearLock(locked: Boolean?, done: (VhalBridge.Result) -> Unit = {}) =
-        press(ClimateControl.StockControl.REAR_LOCK, 1, done, { StockClimateReader.lockedOf(read(ClimateControl.StockControl.REAR_LOCK.status))?.let { it == locked } }) {
+        press(ClimateControl.StockControl.REAR_LOCK, 1, { r -> if ((r as? VhalBridge.Result.Err)?.message == NOT_FOLLOWED) offersNow.value = has.lockStayed(); done(r) }, { StockClimateReader.lockedOf(read(ClimateControl.StockControl.REAR_LOCK.status))?.let { it == locked } }) {
             if (locked == null) VhalBridge.Result.Err(NOT_READ) else write(ClimateControl.StockControl.REAR_LOCK, if (locked) 0 else 1)
         }
 
@@ -322,7 +356,7 @@ object StockClimate {
 
     /** Tests and previews: shows [r] and [airbag] whatever the car says, as a car that has [offers] (null: what [r] says); [r] null: the car again. */
     internal fun setForPreview(r: Readings?, airbag: Boolean? = null, offers: Offers? = null) {
-        defrostAt = Long.MIN_VALUE / 2; defrostTo = null; syncAt = Long.MIN_VALUE / 2; line.clear(); presses.clear()
+        defrostAt = Long.MIN_VALUE / 2; defrostTo = null; syncAt = Long.MIN_VALUE / 2; line.clear(); presses.clear(); rearSent.value = emptyMap()
         previewReadings = r?.let { MutableStateFlow(it) }
         previewAirbag = r?.let { MutableStateFlow(airbag) }
         previewOffers = (offers ?: r?.let { Offers.FIRST.copy(rearLeft = it.rearLeftSeat != null, rearRight = it.rearRightSeat != null, rearLock = it.rearLocked != null) })?.let { MutableStateFlow(it) }

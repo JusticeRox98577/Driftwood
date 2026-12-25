@@ -25,6 +25,7 @@ import android.view.WindowManager
 import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.oceanlive.nova.ui.StockClimateNews
 import org.oceanlive.nova.ui.Tab
 import kotlin.concurrent.thread
 
@@ -514,6 +515,7 @@ object ClimateOverlay {
             StockStripPages.Act.Sync -> {
                 val on = readings.sync ?: return notRead("SYNC")
                 StockClimate.sync(!on) { said("SYNC", it) }
+                sayNew()
                 reread()
             }
             StockStripPages.Act.Power -> {
@@ -522,6 +524,7 @@ object ClimateOverlay {
                 if (readings.fanOff && readings.power != false) return step(ClimatePages.Slot.Fan, 1)
                 val on = StockStripPages.powerPress(readings) ?: return notRead("Climate")
                 StockClimate.power(on) { said("Climate", it) }
+                sayNew()
                 reread()
             }
             // for the first the strip slides by itself, and the other is nothing
@@ -529,6 +532,9 @@ object ClimateOverlay {
         }
         return true
     }
+
+    /** The first press of climate power or SYNC, wherever that is, says once that they are new. */
+    private fun sayNew() { appContext?.let { StockClimateNews.take(it, StockClimateNews.keys(StockClimate.offers.value)) }?.let(::note) }
 
     /** Nobody knows which way a tap on [what] should go: nothing is sent, and the car is read at once for the next one. */
     private fun notRead(what: String): Boolean {

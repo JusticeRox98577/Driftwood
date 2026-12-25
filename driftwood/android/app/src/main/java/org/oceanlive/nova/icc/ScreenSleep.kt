@@ -182,10 +182,11 @@ object ScreenSleep {
         if (now == value) return Outcome.Done(value)
         // as it is now: the launcher may have come back since the page was opened
         if (value !in offered(now, launcherReads(launcherState(c)), own(c))) return Outcome.No("Fisker's launcher doesn't know ${label(value)}, so nothing was changed")
-        put(c, value)
+        put(c, value, now)
     }
 
-    private fun put(c: Context, value: Int): Outcome {
+    /** [was]: what the car had just before. */
+    private fun put(c: Context, value: Int, was: Int): Outcome {
         val had = ours(c)
         // kept before it goes out: whatever happens then, Driftwood knows that the number may be its own
         setOurs(c, had + value)
@@ -201,6 +202,8 @@ object ScreenSleep {
             last = read() ?: last
             if (last == value) return Outcome.Done(value)
         }
+        // it has the one from before: what was sent isn't its number, and whoever sets that later isn't Driftwood
+        if (last == was) setOurs(c, had)
         return last?.let { Outcome.Kept(it) } ?: Outcome.NotRead
     }
 
@@ -225,13 +228,14 @@ object ScreenSleep {
         val now = read()
         if (now != null) remember(c, now)
         val stays = "Fisker's launcher stays hidden: it may stop with an error at a screen sleep time it doesn't know"
-        val touched = ours(c).isNotEmpty()
+        // a number that was read counts as Driftwood's only when it is one that Driftwood sent
+        val touched = if (now == null) ours(c).isNotEmpty() else now in ours(c)
         when (val b = back(now, own(c), before(c), touched)) {
             Back.Go -> then()
             Back.Stop -> refused("$stays, and the car's own couldn't be read. Try again")
-            is Back.Put -> when (val o = put(c, b.seconds)) {
+            is Back.Put -> when (val o = put(c, b.seconds, now!!)) {
                 is Outcome.Done -> { putFor(b.seconds); then() }
-                // a number Driftwood never touched is the launcher's own affair: it isn't kept away for that
+                // a number that isn't Driftwood's is the launcher's own affair: it isn't kept away for that
                 else -> if (touched) refused("$stays, and ${label(b.seconds)} couldn't be set. ${words(o)}") else then()
             }
         }
@@ -265,7 +269,7 @@ object ScreenSleep {
         val now = read() ?: return false
         if (now !in ours(c) || !there(launcherState(c))) return true
         val to = (back(now, own(c), before(c), touched = true) as? Back.Put)?.seconds ?: return true
-        val o = put(c, to)
+        val o = put(c, to, now)
         runCatching { android.util.Log.i("ScreenSleep", "Fisker's launcher is back at a screen sleep time it doesn't know: $now -> $to: ${words(o)}") }
         if (o is Outcome.Done) putFor(to)
         !(o is Outcome.No && o.why != NOT_TAKEN)

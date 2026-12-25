@@ -101,11 +101,16 @@ fun StockHomeClimateCard(modifier: Modifier = Modifier, bridge: Boolean? = remem
     var msg by remember { mutableStateOf("") }
     LaunchedEffect(msg) { if (msg.isNotEmpty()) { toast(msg); msg = "" } }
     val note: (String) -> Unit = remember { { msg = it } }
+    val context = LocalContext.current
+    fun tap(k: Head) {
+        if (stockHeadPress(k, r, note) && (k == Head.POWER || k == Head.SYNC)) StockClimateNews.take(context, StockClimateNews.keys(StockClimate.offers.value))?.let(toast)
+    }
 
     BoxWithConstraints(modifier.background(c.card, RoundedCornerShape(20.dp)).stockTap(label = "Open climate", onClick = onOpen)
         .semantics { contentDescription = "Climate" }) {
         val offers by StockClimate.offers.collectAsState()
         val power = offers.power
+        val runs = stockHeadOn(Head.POWER, r)
         val lay = StockHomeClimate.of(maxWidth.value, maxHeight.value, power)
         val scale = lay.scale
         val outer = LocalDensity.current
@@ -116,9 +121,9 @@ fun StockHomeClimateCard(modifier: Modifier = Modifier, bridge: Boolean? = remem
             }
             else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(lay.top.dp))
-                if (power) Box(Modifier.press { stockHeadPress(Head.POWER, r.power, note) }
-                    .semantics { contentDescription = "Climate, ${stockState(r.power)}" }) {
-                    StockPicture(StockPic.POWER, 110.dp, 110.dp, if (r.power == null) Modifier.alpha(.5f) else Modifier, on = r.power == true)
+                if (power) Box(Modifier.press { tap(Head.POWER) }
+                    .semantics { contentDescription = "Climate, ${stockState(runs)}" }) {
+                    StockPicture(StockPic.POWER, 110.dp, 110.dp, if (runs == null) Modifier.alpha(.5f) else Modifier, on = runs == true)
                 }
                 Spacer(Modifier.height(lay.mid.dp))
                 Temperatures(r, rhd == true)
@@ -126,9 +131,9 @@ fun StockHomeClimateCard(modifier: Modifier = Modifier, bridge: Boolean? = remem
                 Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = StockHomeClimate.FOOT.dp), verticalArrangement = Arrangement.spacedBy(StockHomeClimate.BETWEEN.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(19.dp)) {
                         for (k in listOf(Head.AUTO, Head.SYNC, Head.RECIRC)) if (k != Head.SYNC || offers.sync)
-                            HomeKey(k, when (k) { Head.AUTO -> r.auto; Head.SYNC -> r.sync; else -> r.recirc }, Modifier.weight(1f).height(lay.key.dp), note)
+                            HomeKey(k, stockHeadOn(k, r), Modifier.weight(1f).height(lay.key.dp)) { tap(k) }
                     }
-                    HomeKey(Head.AC, r.ac, Modifier.fillMaxWidth().height(lay.key.dp), note)
+                    HomeKey(Head.AC, r.ac, Modifier.fillMaxWidth().height(lay.key.dp)) { tap(Head.AC) }
                 }
             }
         }
@@ -137,11 +142,11 @@ fun StockHomeClimateCard(modifier: Modifier = Modifier, bridge: Boolean? = remem
 
 /** One of the card's keys: periwinkle while it is on, grey while off, half faded while not known. */
 @Composable
-private fun HomeKey(key: Head, on: Boolean?, modifier: Modifier, note: (String) -> Unit) {
+private fun HomeKey(key: Head, on: Boolean?, modifier: Modifier, onClick: () -> Unit) {
     val c = Stock.colours
     // by day the card and the usual key are the same grey: a step darker, as the page's body
     val off = if (c === Stock.Night) c.control else c.body
-    Box(modifier.press { stockHeadPress(key, on, note) }.background(if (on == true) c.homeOn else off, RoundedCornerShape(20.dp))
+    Box(modifier.press(onClick = onClick).background(if (on == true) c.homeOn else off, RoundedCornerShape(20.dp))
         .semantics { contentDescription = "${key.label}, ${stockState(on)}" }, contentAlignment = Alignment.Center) {
         val faded = if (on == null) Modifier.alpha(.5f) else Modifier
         // by day the picture is black; on a lit key everything is white
