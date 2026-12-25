@@ -79,6 +79,23 @@ class ScreenLightTest {
         assertEquals("ten seconds of it are the dark", 14, h.run(0, 0, 5).single())
     }
 
+    /** A sensor that reads 0 by day, or in other steps than lux: the screen, with the rear camera on it, stays easy to see. */
+    @Test fun byDayItNeverGoesDarkByItself() {
+        fun ScreenLight.Follow.day(lux: Int?, from: Long, looks: Int, day: Boolean = true) = (0 until looks).mapNotNull { look(lux, from + it * look, day = day) }
+        for (lux in listOf(0, 1, 5, 60, 150)) {
+            val f = ScreenLight.Follow(); f.look(20_000, 0, day = true)
+            assertEquals("$lux", ScreenLight.DAY_LEVEL, f.day(lux, 100_000, 60).last())
+            assertTrue("$lux", f.day(lux, 400_000, 60, day = false).let { it.isNotEmpty() && it.last() < ScreenLight.DAY_LEVEL })     // the sun is down
+        }
+        // bright light is as it was, and the driver's own slider goes lower
+        assertEquals(60, ScreenLight.Follow().look(1_000, 0, day = true))
+        val g = ScreenLight.Follow(); g.look(1_000, 0, day = true); g.byHand(20)
+        assertEquals(emptyList<Int>(), g.day(1_050, look, 20)); assertEquals(20, g.set)
+        assertTrue(g.day(0, 100_000, 60).all { it < ScreenLight.DAY_LEVEL })
+        val u = ScreenLightRunner.Shown(here = true, seen = true, allowed = false)
+        assertTrue(AutoBrightnessText.line(u).startsWith("Android doesn't let Driftwood")); assertEquals(AutoBrightnessText.line(u), AutoBrightnessText.alone(u, owner = false))
+    }
+
     @Test fun theHandMovesTheWholeCurve() {
         val f = ScreenLight.Follow()
         assertEquals(60, f.look(1_000, 0))

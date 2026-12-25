@@ -142,6 +142,9 @@ object QuickControls {
         Settings.System.putInt(c.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC)
     }.getOrDefault(false).also { if (it) p(c).edit().remove(WAS_AUTO).apply() }
 
+    /** Android's automatic brightness back on, only where it was on before Driftwood first set the brightness. */
+    fun giveBackAuto(c: Context) { if (runCatching { p(c).getBoolean(WAS_AUTO, false) }.getOrDefault(false)) restoreAutoBrightness(c) }
+
     // Do not disturb: only with notification-policy access, which Android gives the notification listener the owner
     // already allowed (Driftwood never asks for it); otherwise the tile is left out.
     private fun nm(c: Context) = c.getSystemService(NotificationManager::class.java)

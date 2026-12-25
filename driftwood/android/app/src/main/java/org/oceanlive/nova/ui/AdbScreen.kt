@@ -98,9 +98,11 @@ fun AdbSettings() {
         var on by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.enabled(context)) }
         var st by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.status) }
         var maySet by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.maySet(context)) }
+        var stays by remember { mutableStateOf(org.oceanlive.nova.icc.RemoteDiag.stays(context)) }
         WhileShown(on) { while (true) {
             st = org.oceanlive.nova.icc.RemoteDiag.status
             if (on && !org.oceanlive.nova.icc.RemoteDiag.enabled(context)) { on = false; maySet = false }   // its time was up
+            if (maySet && !org.oceanlive.nova.icc.RemoteDiag.maySet(context)) maySet = false
             kotlinx.coroutines.delay(1000)
         } }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -113,11 +115,14 @@ fun AdbSettings() {
                         "Whatever could change or open something is refused then. "
                     else "Shell commands run only in Park; reading car data works while driving, too. ") +
                     "In Park each command shows on the screen; while driving nothing shows. All of them are in the Drive log. " +
-                    "Switches itself off after 4 hours.",
+                    (if (stays) "Stays on until you switch it off." else "Switches itself off after 4 hours."),
                     color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
             NovaSwitch(checked = on, onCheckedChange = { on = it; if (!it) maySet = false; org.oceanlive.nova.icc.RemoteDiag.setEnabled(context, it) })
         }
+        // the owner's own car only
+        if (on && org.oceanlive.nova.OwnerPreview.untriedCommands) SettingSwitch("Keep it on", "No limit of 4 hours, also after the car was off. What may change car settings still ends after 4 hours.",
+            stays, { stays = it; org.oceanlive.nova.icc.RemoteDiag.setStays(context, it) }, Modifier.padding(top = 6.dp), line = "No limit of 4 hours, also after the car was off")
         if (on) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
             Column(Modifier.weight(1f)) {
                 RowTitle("Let it change car settings, too", fontSize = NovaType.Body)

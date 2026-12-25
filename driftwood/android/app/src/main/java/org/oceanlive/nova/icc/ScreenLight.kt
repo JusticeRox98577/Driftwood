@@ -42,8 +42,17 @@ object ScreenLight {
     /** How far the slider moves the curve, up or down. */
     const val SHIFT = 70
 
-    /** Pure: the level for the light [e] with the driver's own [shift]. */
-    fun level(e: Double, shift: Int): Int = (curve(e) + shift).roundToInt().coerceIn(FLOOR, 100)
+    /**
+     * While the sun is up the curve goes no lower than this, whatever the sensor says: nobody has compared it with a car yet, and the
+     * rear camera's picture is on the same screen. The driver's own slider still goes below it.
+     */
+    const val DAY_LEVEL = 40
+
+    /** Pure: [curve], by [day] not below [DAY_LEVEL]. */
+    fun curve(e: Double, day: Boolean): Double = curve(e).let { if (day) it.coerceAtLeast(DAY_LEVEL.toDouble()) else it }
+
+    /** Pure: the level for the light [e] with the driver's own [shift]; [day]: the sun is up. */
+    fun level(e: Double, shift: Int, day: Boolean = false): Int = (curve(e, day) + shift).roundToInt().coerceIn(FLOOR, 100)
 
     /**
      * The driver display has ten steps. It carries the speed and the warnings, so it is never set below the middle one, whatever the
@@ -66,11 +75,14 @@ object ScreenLight {
             private set
         /** The curve's own level when the driver moved the slider: until the light really changes, theirs stays. */
         private var hand: Double? = null
+        /** The sun was up at the last look. */
+        private var day = false
         /** Whether the light is known. */
         val known: Boolean get() = light != null
 
-        /** The light reads [lux] (null: not read) at [now]; [shows]: what the screen has now. The level to set, or null: as it is. */
-        fun look(lux: Int?, now: Long, shows: Int? = set): Int? {
+        /** The light reads [lux] (null: not read) at [now]; [shows]: what the screen has now; [day]: the sun is up. The level to set, or null: as it is. */
+        fun look(lux: Int?, now: Long, shows: Int? = set, day: Boolean = false): Int? {
+            this.day = day
             // the car's 0 may only mean that nothing was measured yet: it counts once it stays
             if (lux == 0) { if (zeroSince == null) zeroSince = now } else zeroSince = null
             val reads = lux != null && (lux > 0 || now - zeroSince!! >= ZERO_MS)
@@ -78,7 +90,7 @@ object ScreenLight {
             val before = light
             if (!reads) {
                 // the screen just came on, and by all it says it is dark: not as bright as by day until that is certain
-                val half = level(eye(HALF_LUX), shift)
+                val half = level(eye(HALF_LUX), shift, day)
                 if (lux != 0 || before != null || shows == null || shows - half < STEP) return null
                 set = half; hand = null
                 return half
@@ -89,8 +101,8 @@ object ScreenLight {
             val l = if (before == null || since > LOST_MS) e
                 else before + (e - before) * (1 - exp(-since / (if (e > before) BRIGHTER_MS else DARKER_MS)))
             light = l
-            hand?.let { if (abs(curve(l) - it) < HAND_HOLDS) return null else hand = null }
-            val want = level(l, shift)
+            hand?.let { if (abs(curve(l, day) - it) < HAND_HOLDS) return null else hand = null }
+            val want = level(l, shift, day)
             val was = set
             // the screen just came on, or nobody has set it yet: at once; else in steps that nobody notices
             val next = if (was == null || before == null) want else if (abs(want - was) < STEP) return null
@@ -103,7 +115,7 @@ object ScreenLight {
         /** The driver (or somebody else) set [level]: the whole curve moves there. Returns the new [shift]. */
         fun byHand(level: Int): Int {
             set = level
-            light?.let { shift = (level - curve(it)).roundToInt().coerceIn(-SHIFT, SHIFT); hand = curve(it) }
+            light?.let { shift = (level - curve(it, day)).roundToInt().coerceIn(-SHIFT, SHIFT); hand = curve(it, day) }
             return shift
         }
 

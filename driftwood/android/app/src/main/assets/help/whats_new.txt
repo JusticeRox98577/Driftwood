@@ -1,3 +1,7 @@
+2.7.1
+• Automatic brightness never makes the screen dark by day, whatever the car's light sensor says. Your own slider still goes lower.
+• Automatic brightness off gives Android's own back, if it was on before.
+
 2.7.0
 • A new look, OV Oops: laid out like the screen you know from the car, with everything Driftwood has. Your own look stays; to try it, open Settings, Theme.
 • Home and Work: one tap, or "Take me home", and the way there starts. Save them in Park where the car stands; they stay in this car.
@@ -14,8 +18,8 @@
 • With Fisker's launcher hidden, the volume roller, the left scroll wheel and the left pad work over other apps too. That isn't confirmed in a car yet. To switch it off: Settings, Car buttons, Keys over other apps.
 • The volume roller acts at once, also while other pages read the car, and next, previous and play go to the music you hear, also with CarPlay's map on the screen.
 • Automatic brightness: with Fisker's launcher hidden, the center screen follows the light outside. Move the slider and it gets brighter or darker by day and by night. The switch is beside the slider. The driver display doesn't follow yet, and it isn't confirmed in a car.
-• Vents on the climate page in every look: open, close and point each one. For a vent that stays shut after the start: Settings, Driftwood while driving, Open the vents again when the car starts.
-• With Fisker's launcher hidden, the X on the car's own camera picture takes your tap.
+• Vents on the climate page in every look: open, close and point each one. For a vent that stays shut after the start: Settings, Driftwood while driving, Open the vents again when the car starts. It is new too: tell us whether it helps.
+• With Fisker's launcher hidden, the X on the car's own camera picture takes your tap. That isn't confirmed in a car yet.
 • Updating Driftwood no longer changes your climate, and the keyboard no longer opens by itself.
 • Much of this needs the vehicle-data bridge. "Unconfirmed" beside something means that nobody has compared it with a car yet: look for yourself, and tell us.
 

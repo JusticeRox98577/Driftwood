@@ -35,6 +35,9 @@ val drawingsAsked: String? = (findProperty("driftwoodBackupDrawings") as String?
 val drawingsFolder: String? = drawingsAsked?.takeIf { it != "none" }
 val ownDrawings: File? = drawingsFolder?.let(::File)?.takeIf { it.isDirectory }
 
+// iccFast only: whether this build switches its own developer switches on by itself, once (OwnerPreview.kt, icc/RemoteDiag.kt).
+val ownSwitches: Boolean = (findProperty("driftwoodOwnSwitches") as String?)?.trim() == "on"
+
 android {
     namespace = "org.oceanlive.nova"
     compileSdk = 35
@@ -60,6 +63,7 @@ android {
         buildConfigField("boolean", "NOVA_ICC_TEST", "false")
         // The test builds, the owner's and the testers' (OwnerPreview.kt): what is only shown and hasn't come to every build yet.
         buildConfigField("boolean", "OWNER_PREVIEW_FEATURES", "false")
+        buildConfigField("boolean", "OWN_SWITCHES", "false")
         buildConfigField("String", "NOVA_DEV_PASSWORD_SHA256", "\"$devPasswordSha256\"")
         // Only the ABIs Nova runs on: the ICC (x86_64 Atom) and the SMARC / AI boxes (arm64). Vosk's libvosk.so is ~10 MB
         // per ABI (stored uncompressed), so the other ABIs would add ~20 MB more to every APK update for nothing.
@@ -106,6 +110,7 @@ android {
             buildConfigField("String", "NOVA_OWNER_KEY", "\"$ownerKey\"")
             buildConfigField("boolean", "NOVA_ICC_TEST", "true")
             buildConfigField("boolean", "OWNER_PREVIEW_FEATURES", "true")
+            buildConfigField("boolean", "OWN_SWITCHES", "$ownSwitches")
         }
         // The public ICC build: the same app for everyone else's car, signed with Ocean Live's release key and updated
         // from its own channel (app-icc-public), so it never mixes with the owner's test-key builds.
@@ -116,6 +121,7 @@ android {
             buildConfigField("String", "NOVA_OWNER_KEY", "\"\"")   // initWith copied iccFast's: everyone else's car has none
             buildConfigField("boolean", "NOVA_ICC_TEST", "false")       // nor the device id, nor the move to public Nova
             buildConfigField("boolean", "OWNER_PREVIEW_FEATURES", "false")  // nor is it a test build (initWith copied "true")
+            buildConfigField("boolean", "OWN_SWITCHES", "false")
         }
         // The testers' build: the public build (same key, same target, so it installs over it and back) as a test build, for
         // what is to be looked at before everybody gets it. Published only to channel "owner", which the update server gives to
@@ -213,7 +219,7 @@ fun iccOnly(buildType: String?): Boolean = buildType == "iccFast" || buildType =
 // 2.1.1 for a round of fixes, 2.2.0 for new features or screens, 3.0.0 for a redesign or a big rework. The build
 // counts go on; they don't start again. Its notes go into src/main/assets/help/whats_new.txt ("What's new" in Settings;
 // StockFirstTest fails while they are missing).
-val driftwoodVersion = "2.7.0"
+val driftwoodVersion = "2.7.1"
 
 // The owner's test build shows that version; its versionCode keeps the 0.1.1 count above, so the owner's car (and the
 // app-icc channel's ordering) carries on unchanged.

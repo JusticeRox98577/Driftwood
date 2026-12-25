@@ -26,7 +26,9 @@ object ScreenLightRunner {
     private const val FAR_MS = 10_000L
 
     /** What the pages show. [here]: Fisker's launcher is gone; [seen]: this car tells the light; [lux]: as read last; [level]: percent. */
-    data class Shown(val on: Boolean = true, val here: Boolean = false, val seen: Boolean = false, val lux: Int? = null, val level: Int? = null) {
+    data class Shown(val on: Boolean = true, val here: Boolean = false, val seen: Boolean = false, val lux: Int? = null, val level: Int? = null,
+                     /** Android lets Driftwood set the brightness. */
+                     val allowed: Boolean = true) {
         /** It sets the screens now. */
         val works: Boolean get() = on && here && seen
     }
@@ -44,6 +46,8 @@ object ScreenLightRunner {
     @Volatile private var handAt = Long.MIN_VALUE / 2
     private var thread: Thread? = null
     private val wake = Object()
+    /** Each start and stop moves this on: a thread from before that missed its interrupt then ends. */
+    private val runs = java.util.concurrent.atomic.AtomicInteger()
 
     @Synchronized fun start(context: Context) {
         if (thread?.isAlive == true) return
@@ -52,15 +56,16 @@ object ScreenLightRunner {
         savedShift = p.getInt(K_SHIFT, 0)
         synchronized(lock) { follow = ScreenLight.Follow(savedShift) }
         state.value = Shown(on = p.getBoolean(K_ON, true), seen = p.getBoolean(K_SEEN, false))
+        val mine = runs.incrementAndGet()
         thread = Thread({
-            while (!Thread.currentThread().isInterrupted) {
+            while (runs.get() == mine && !Thread.currentThread().isInterrupted) {
                 val wait = runCatching { step(c) }.getOrDefault(FAR_MS)
                 try { synchronized(wake) { wake.wait(wait) } } catch (_: InterruptedException) { return@Thread }
             }
         }, "screen-light").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
     }
 
-    @Synchronized fun stop() { thread?.interrupt(); thread = null }
+    @Synchronized fun stop() { runs.incrementAndGet(); thread?.interrupt(); thread = null }
 
     /** The switch. On again it starts from the light as it is now, with the driver's own shift. */
     fun setOn(c: Context, on: Boolean) {
@@ -69,6 +74,7 @@ object ScreenLightRunner {
         synchronized(lock) { follow.forget() }
         handAt = Long.MIN_VALUE / 2
         log(if (on) "automatic on" else "automatic off")
+        if (!on) QuickControls.giveBackAuto(c)              // Android's own, if it was on before this set the screen
         synchronized(wake) { wake.notifyAll() }
     }
 
@@ -110,6 +116,7 @@ object ScreenLightRunner {
         if (!state.value.seen) {
             if (lux == null || lux == 0) return FAR_MS
             prefs(c).edit().putBoolean(K_SEEN, true).apply()
+            state.value = state.value.copy(seen = true)
             log("this car tells the light ($lux lux)")
         }
         val now = SystemClock.elapsedRealtime()
@@ -119,10 +126,12 @@ object ScreenLightRunner {
         if (ours != null && at != null && Math.abs(at - ours) > 2 && now - handAt >= HAND_MS) moved(at)
         // the driver's own is kept once the finger is off the slider
         if (now - handAt >= HAND_MS) synchronized(lock) { follow.shift }.let { if (it != savedShift) { savedShift = it; prefs(c).edit().putInt(K_SHIFT, it).apply() } }
-        val next = if (now - handAt < HAND_MS) null else synchronized(lock) { follow.look(lux, now, at) }
-        if (next != null && !QuickControls.setBrightness(c, next / 100f)) { synchronized(lock) { follow.forget() }; return FAR_MS }       // not allowed yet
+        val next = if (now - handAt < HAND_MS) null else synchronized(lock) { follow.look(lux, now, at, day = !org.oceanlive.nova.nav.map.MapTheme.darkOutside(c)) }
+        if (next != null && !QuickControls.setBrightness(c, next / 100f)) {      // not allowed yet
+            synchronized(lock) { follow.forget() }; state.value = state.value.copy(lux = lux, allowed = false); return FAR_MS
+        }
         val level = next ?: synchronized(lock) { follow.set } ?: at
-        state.value = state.value.copy(seen = true, lux = lux, level = level)
+        state.value = state.value.copy(seen = true, lux = lux, level = level, allowed = true)
         // a light that isn't known changes nothing there either
         if (level != null && synchronized(lock) { follow.known }) driver(level)
         return ScreenLight.LOOK_MS

@@ -72,6 +72,10 @@ object OwnerPreview {
     /** Pure: whether [message] is one of these. */
     fun saysNewControlsOff(message: String): Boolean = listOf(NEW_CONTROLS_OFF, NEW_CONTROLS_NO_TOOLS).any { message.startsWith(it.substringBefore(": ") + ": ", ignoreCase = true) }
     private const val KEY = "newCarControls"
+    /** A build that comes with it on (BuildConfig.OWN_SWITCHES) did so once: whoever switches it off afterwards keeps it off. */
+    private const val KEY_GIVEN = "newCarControlsGiven"
+    /** Pure: whether this build switches it on by itself now. */
+    internal fun givesOnce(own: Boolean, untried: Boolean, given: Boolean): Boolean = own && untried && !given
     private val switch = MutableStateFlow(false)
 
     /** The switch, off until the owner turns it on (and until [load] has read it). It counts for nothing in the other builds: ask [newControls]. */
@@ -87,6 +91,7 @@ object OwnerPreview {
         val app = c.applicationContext
         devOptions = { org.oceanlive.nova.ui.DevMode.on(app) }
         oneList = { org.oceanlive.nova.ui.StockSettingsLayout.flow(app).value }
+        runCatching { prefs(c).let { p -> if (givesOnce(BuildConfig.OWN_SWITCHES, untriedCommands, p.getBoolean(KEY_GIVEN, false))) p.edit().putBoolean(KEY, true).putBoolean(KEY_GIVEN, true).apply() } }
         switch.value = untriedCommands && runCatching { prefs(c).getBoolean(KEY, false) }.getOrDefault(false)
     }
 

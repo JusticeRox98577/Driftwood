@@ -54,12 +54,12 @@ class HomeNowTest {
     /** After an update one line says so, in Park and after everything else, once for each version, and never after a first install. */
     @Test fun whatIsNewIsSaidOnce() {
         fun news(parked: Boolean = true, open: List<Part> = emptyList(), weak12: Boolean = false) =
-            HomeNow.pick(OpenParts.Now(open = open, read = true), emptyList(), "–", parked, !parked, false, null, null, null, weak12, news = "2.7.0")?.text
-        assertEquals("Driftwood 2.7.0: what's new", news()); assertNull("not on the road", news(parked = false)); assertNull(news(weak12 = true))
+            HomeNow.pick(OpenParts.Now(open = open, read = true), emptyList(), "–", parked, !parked, false, null, null, null, weak12, news = "2.7.1")?.text
+        assertEquals("Driftwood 2.7.1: what's new", news()); assertNull("not on the road", news(parked = false)); assertNull(news(weak12 = true))
         assertEquals("Trunk open", news(open = listOf(Part.TRUNK)))
-        assertTrue("from a Driftwood that didn't have this line yet", WhatsNew.due(null, "2.7.0", updated = true)); assertTrue(WhatsNew.due("2.7.0", "2.8.0", updated = true))
-        for (updated in listOf(true, false)) assertTrue("read, or driven with it", !WhatsNew.due("2.7.0", "2.7.0", updated))
-        assertTrue("a first install", !WhatsNew.due(null, "2.7.0", updated = false))
+        assertTrue("from a Driftwood that didn't have this line yet", WhatsNew.due(null, "2.7.1", updated = true)); assertTrue(WhatsNew.due("2.7.1", "2.8.0", updated = true))
+        for (updated in listOf(true, false)) assertTrue("read, or driven with it", !WhatsNew.due("2.7.1", "2.7.1", updated))
+        assertTrue("a first install", !WhatsNew.due(null, "2.7.1", updated = false))
     }
 
     @Test fun aTapLeadsWhereItBelongs() {

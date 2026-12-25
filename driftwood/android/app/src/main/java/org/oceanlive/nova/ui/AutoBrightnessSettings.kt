@@ -24,10 +24,11 @@ internal object AutoBrightnessText {
     fun line(s: Shown): String = when {
         !s.here -> "Fisker's launcher does this itself while it is there"
         !s.seen -> "Waiting for the car's light sensor"
+        !s.allowed -> "Android doesn't let Driftwood change the brightness yet"
         else -> WHAT
     }
     /** [line] where nothing stands under it (OV Oops' Display page): with what becomes of the driver display. */
-    fun alone(s: Shown, owner: Boolean): String = if (owner || !s.here || !s.seen) line(s) else "The center screen follows the light outside. $NOT_THERE"
+    fun alone(s: Shown, owner: Boolean): String = if (owner || !s.here || !s.seen || !s.allowed) line(s) else "The center screen follows the light outside. $NOT_THERE"
 
     /** What it does now; null: nothing to say. */
     fun now(s: Shown): String? = if (!s.works) null else if (s.lux == null) "The light isn't read now, so nothing gets darker"

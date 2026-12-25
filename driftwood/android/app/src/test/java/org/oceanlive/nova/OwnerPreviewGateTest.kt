@@ -129,6 +129,20 @@ class OwnerPreviewGateTest {
         for (f in src.walkTopDown().filter { it.extension == "kt" && it.name != "OwnerPreview.kt" }) assertTrue(f.name, "NEW_CONTROLS_OFF" !in f.readText() && "NEW_CONTROLS_NO_TOOLS" !in f.readText())
     }
 
+    /** A build that comes with its switches on: only the owner's kind, once, and only where the build says so. */
+    @Test fun ownSwitchesOnce() {
+        for (own in listOf(false, true)) for (untried in listOf(false, true)) for (given in listOf(false, true))
+            assertEquals(own && untried && !given, OwnerPreview.givesOnce(own, untried, given))
+        val g = listOf(File("build.gradle.kts"), File("app/build.gradle.kts")).first { it.exists() }.readText()
+        val field = Regex("""buildConfigField\("boolean", "OWN_SWITCHES", "([^"]+)"\)""")
+        assertEquals("everybody's, the owner's, and the public one again (it copies the owner's)", listOf("false", "\$ownSwitches", "false"), field.findAll(g).map { it.groupValues[1] }.toList())
+        assertEquals(1, field.findAll(g.substringAfter("getByName(\"iccFast\"))").substringBefore("OWNER_PREVIEW_FEATURES\", \"true\"")).count())
+        val base = listOf(File("src/main/java"), File("app/src/main/java")).first { it.exists() }
+        val diag = File(base, "org/oceanlive/nova/icc/RemoteDiag.kt").readText()
+        assertTrue("no other car keeps it on", "fun stays(c: Context): Boolean = org.oceanlive.nova.OwnerPreview.untriedCommands &&" in diag)
+        assertTrue("only with Developer options", diag.indexOf("DevMode.on(app)) return") in 1 until diag.indexOf("        giveOnce(app)"))
+    }
+
     /** One place decides: the bridge asks it at the start and after a reset, the page draws by the build, and nobody goes by [OwnerPreview.enabled]. */
     @Test fun oneSwitchForTheNewControls() {
         val base = listOf(File("src/main/java"), File("app/src/main/java")).first { it.exists() }

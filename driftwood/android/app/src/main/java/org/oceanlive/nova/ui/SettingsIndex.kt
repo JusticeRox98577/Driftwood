@@ -416,6 +416,7 @@ object SettingsIndex {
         }
         section("Remote diagnostics", words = "support help upload", dev = true) {
             row("Let Ocean Live run checks on this car remotely", "Driftwood asks hardware.oceanlive.org for a command every 20 s, runs it through this car's ADB and sends back the output.", "support adb")
+            row("Keep it on", "No limit of 4 hours, also after the car was off.", "permanent always", line = "No limit of 4 hours, also after the car was off", only = { OwnerPreview.untriedCommands })
             row("Let it change car settings, too", "Off: it can't change the car's own settings (climate, lights and the like)", "support remote")
         }
         section("ADB to my computer", "Driftwood connects out to your computer and joins it to this car's ADB, so adb on the computer reaches the car directly.", "debug bridge pc laptop", dev = true)
