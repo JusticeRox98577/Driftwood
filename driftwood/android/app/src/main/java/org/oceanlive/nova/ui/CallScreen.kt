@@ -113,14 +113,17 @@ internal fun PhoneWords(text: String, size: TextUnit, modifier: Modifier = Modif
 
 @Composable internal fun PhoneQuiet(text: String, modifier: Modifier = Modifier, lines: Int = 3, align: TextAlign? = null) = PhoneWords(text, StockType.Body, modifier, quiet, lines = lines, align = align)
 
-/** A key with its sign over its word, or just the word. [fill] null: the look's own key. */
+/** What decides where the keys of [calls] are, and what each is for: once it changes, a tap waits a moment ([Steady]). */
+internal fun keysOf(calls: List<PhoneCall>): Any = calls.map { Triple(it.id, it.rings, it.state == CallState.HELD) }
+
+/** A key with its sign over its word, or just the word; it counts only where it has been for a moment ([Steady]). [fill] null: the look's own key. */
 @Composable
 internal fun CallKey(text: String, icon: NovaIcon?, modifier: Modifier, fill: Color? = null, enabled: Boolean = true, says: String = text, wide: Boolean = false, onClick: () -> Unit) {
     val c = Stock.colours
     val ground = fill ?: if (Stock.on) c.control else NovaColors.haze(0x1A)
     val on = if (fill != null) Color.White else ink
     val shape = RoundedCornerShape(25.dp)
-    val base = modifier.press(enabled = enabled, onClick = onClick).alpha(if (enabled) 1f else .4f).background(ground, shape).semantics { contentDescription = says }.padding(horizontal = 10.dp)
+    val base = modifier.press(enabled = enabled, onClick = steady(onClick)).alpha(if (enabled) 1f else .4f).background(ground, shape).semantics { contentDescription = says }.padding(horizontal = 10.dp)
     if (wide) Row(base, Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         if (icon != null) Icon(icon, on, 36.dp)
         if (text.isNotEmpty()) PhoneWords(text, if (text.length > 10) StockType.Body else StockType.Title, Modifier.weight(1f, fill = false), on, bold = true, lines = 2, align = TextAlign.Center)
@@ -161,7 +164,7 @@ internal fun CallScreen(u: CallsUi, modifier: Modifier = Modifier) {
     val rings = u.calls.filter { it.rings }
     val main = CallRules.front(u.calls.filter { !it.rings })
     var keypad by rememberSaveable { mutableStateOf(false) }
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    Steady(keysOf(u.calls)) { BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 700.dp
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = if (wide) 40.dp else 16.dp, vertical = if (wide) 30.dp else 12.dp),
             Arrangement.spacedBy(if (wide) 26.dp else 14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
@@ -172,7 +175,7 @@ internal fun CallScreen(u: CallsUi, modifier: Modifier = Modifier) {
             if (main != null) Running(u, main, wide, keypad) { keypad = it }
             u.note?.let { PhoneWords(it, StockType.Body, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, NovaColors.Warn, lines = 2, align = TextAlign.Center) }
         }
-    }
+    } }
 }
 
 @Composable

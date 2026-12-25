@@ -48,7 +48,11 @@ object Calls {
     private val state = MutableStateFlow(CallsUi())
     val ui: StateFlow<CallsUi> = state.asStateFlow()
     /** Any call at all; for the other parts of Driftwood, cheap. */
-    @Volatile var live = false; private set
+    val live: Boolean get() = waits.on
+    private val waits = AfterCall()
+
+    /** [f] when the last call is over, a moment later so that the car has its sound back; false: no call is on, nothing is kept. */
+    fun afterCall(f: () -> Unit): Boolean = waits.keep(f)
     /** Goes up with every change of the two switches. */
     private val switched = MutableStateFlow(0)
     val switches: StateFlow<Int> = switched.asStateFlow()
@@ -62,6 +66,8 @@ object Calls {
     private var next: ScheduledFuture<*>? = null
     /** Switched off in the middle of a call: looked after until it ends, without a screen. */
     private var leaving = false
+    /** From the moment it is switched off: a reading that is still under way shows nothing any more and reads no contacts. */
+    @Volatile private var off = false
     @Volatile private var chosen: String? = null
     private var receiver: BroadcastReceiver? = null
     private var listener: PhoneStateListener? = null
@@ -86,6 +92,7 @@ object Calls {
         app = c
         if (demo == null) demo = scope.launch { org.oceanlive.nova.Demo.on.collect { if (it) stop() else if (enabled(c)) start(c) } }
         if (!enabled(c) || org.oceanlive.nova.Demo.on.value) { leftovers(c); return }
+        off = false
         BtDevices.start(c)
         BtDevices.onHandsFree = ::look
         if (receiver == null) receiver = object : BroadcastReceiver() {
@@ -111,15 +118,17 @@ object Calls {
 
     @Synchronized fun stop() {
         val c = app ?: return
+        off = true
         BtDevices.onHandsFree = null
         receiver?.let { runCatching { c.unregisterReceiver(it) } }; receiver = null
         scope.launch { listener?.let { l -> runCatching { @Suppress("DEPRECATION") c.getSystemService(TelephonyManager::class.java)?.listen(l, PhoneStateListener.LISTEN_NONE) } }; listener = null }
         PhoneBook.clear()
         state.value = CallsUi(); chosen = null
         worker.execute {
-            // the microphone and the echo line go back when the call is over, not in the middle of it
-            if (desk?.busy == true && live) leaving = true else end()
-            around(c, false)
+            // the microphone, the echo line and the rest of Driftwood go back when the call is over, not in the middle of it
+            if (desk?.busy == true && live) leaving = true else { end(); around(c, false) }
+            // once more: a reading that had begun before may have written both again
+            if (off) { PhoneBook.clear(); state.value = CallsUi() }
         }
     }
 
@@ -167,7 +176,8 @@ object Calls {
             if (calls.isEmpty() && !live) { if (CareEnv(c).kept != null && androidIdle(c) != false) k.recover() }
             else k.tick(active = calls.any { it.state == CallState.ACTIVE }, any = calls.isNotEmpty())
         }
-        if (leaving) { if (calls.isEmpty()) { live = false; end() }; return }
+        if (leaving) { if (calls.isEmpty()) { end(); around(c, false) }; return }
+        if (off) return
         around(c, calls.isNotEmpty())
         state.value = u.copy(mutedByCar = u.muted == true && k?.driverMuted != true)
         val says = "call: " + (u.front?.state?.name?.lowercase() ?: "none")
@@ -178,7 +188,7 @@ object Calls {
     /** The rest of Driftwood makes room for a call, from its first ring on; none of it is about who calls. */
     private fun around(c: Context, on: Boolean) {
         if (on == live) return
-        live = on
+        val kept = waits.set(on)
         org.oceanlive.nova.voice.VoiceTts.inCall = on
         scope.launch {
             if (on) {
@@ -186,8 +196,11 @@ object Calls {
                 runCatching { org.oceanlive.nova.icc.CampingScreen.wake() }
             }
             runCatching { org.oceanlive.nova.voice.WakeListener.refresh() }
+            if (kept.isNotEmpty()) { kotlinx.coroutines.delay(AFTER_MS); for (f in kept) runCatching { f() } }
         }
     }
+
+    private const val AFTER_MS = 1_500L
 
     private fun log(m: String) { runCatching { android.util.Log.i("NovaPhone", m) } }
 
@@ -201,15 +214,16 @@ object Calls {
         val u = state.value
         return DialRules.check(raw, u.phone, u.calls) { isEmergency(c, it) }.also { tap { d -> d.dial(raw) } }
     }
-    fun answer(call: PhoneCall) = tap { it.answer(call.id) }
-    fun decline(call: PhoneCall) = tap { it.decline(call.id) }
-    fun hangUp(call: PhoneCall) = tap { it.hangUp(call.id) }
-    fun hold(call: PhoneCall) = tap { it.hold(call.id) }
-    fun resume(call: PhoneCall) = tap { it.resume(call.id) }
+    fun answer(call: PhoneCall) = tap { it.answer(call) }
+    fun decline(call: PhoneCall) = tap { it.decline(call) }
+    fun hangUp(call: PhoneCall) = tap { it.hangUp(call) }
+    fun hold(call: PhoneCall) = tap { it.hold(call) }
+    fun resume(call: PhoneCall) = tap { it.resume(call) }
     fun tone(c: Char) = tap { it.tone(c) }
     fun useCar(inCar: Boolean) = tap { it.useCar(inCar) }
     fun mute(on: Boolean) = tap { if (live) care?.mute(on) }
-    fun phoneKey() = tap { it.phoneKey() }
+    /** The wheel's button, for the call that is in front as it goes down. */
+    fun phoneKey() { val pressed = state.value.front; tap { it.phoneKey(pressed) } }
     fun askPhoneForEmergency(number: String) = tap { it.askPhoneForEmergency(number) }
     fun closeEmergency() = tap { it.closeEmergency() }
     /** The phone to call with; forgotten when it goes. */
@@ -253,15 +267,40 @@ object Calls {
         override fun echo(on: Boolean) { runCatching { audio(c)?.setParameters(ECHO + if (on) "1" else "0") } }
         override var kept: CallCare.Kept?
             get() = p.takeIf { it.getString("boot", null) == BootId.now }?.let {
-                CallCare.Kept(if (it.contains("muted")) it.getBoolean("muted", false) else null, it.getBoolean("echo", false), it.getBoolean("driver", false))
+                CallCare.Kept(if (it.contains("muted")) it.getBoolean("muted", false) else null, it.getBoolean("echo", false), it.getBoolean("driver", false),
+                    if (it.contains("wrote")) it.getBoolean("wrote", false) else null)
             }
             set(v) {
-                p.edit().clear().apply { if (v != null) { putString("boot", BootId.now); v.mutedBefore?.let { putBoolean("muted", it) }; putBoolean("echo", v.echo); putBoolean("driver", v.driver) } }.commit()
+                p.edit().clear().apply { if (v != null) { putString("boot", BootId.now); v.mutedBefore?.let { putBoolean("muted", it) }; v.wrote?.let { putBoolean("wrote", it) }; putBoolean("echo", v.echo); putBoolean("driver", v.driver) } }.commit()
             }
     }
 
     /** Pure: Fisker's launcher surely doesn't run, however it was taken off; not known counts as there. */
     fun gone(s: FiskerLauncher.State?): Boolean = s == FiskerLauncher.State.REMOVED || s == FiskerLauncher.State.DISABLED || s == FiskerLauncher.State.UNINSTALLED
 
-    internal fun setForPreview(u: CallsUi, on: Boolean = u.calls.isNotEmpty()) { state.value = u; live = on }
+    internal fun setForPreview(u: CallsUi, on: Boolean = u.calls.isNotEmpty()) { state.value = u; waits.set(on) }
+
+    /**
+     * Gets what the page reads and reads it, on a scope of its own: "Turn on" leaves the screen as soon as the page is on. [ask]:
+     * Android's own question, where nothing else can grant it.
+     */
+    fun turnOn(c: Context, ask: () -> Unit, granted: () -> Unit) {
+        setEnabled(c, true)
+        scope.launch { allow({ kotlinx.coroutines.withContext(Dispatchers.IO) { org.oceanlive.nova.icc.Grants.grantPhone(c) } }, ask, granted) }
+    }
+
+    /** [turnOn] without Android (PhoneTurnOnTest): [grant] waits for the car; a refusal is still followed by a reading, which says so. */
+    internal suspend fun allow(grant: suspend () -> String?, ask: () -> Unit, granted: () -> Unit) {
+        val r = runCatching { grant() }.getOrDefault(org.oceanlive.nova.icc.Grants.NO_ADB)
+        if (r == org.oceanlive.nova.icc.Grants.NO_ADB) ask() else granted()
+    }
+}
+
+/** What has to wait until no call is on: music that Driftwood paused for its microphone must not start into the ring. */
+internal class AfterCall {
+    @Volatile var on = false; private set
+    private val kept = ArrayList<() -> Unit>()
+    @Synchronized fun keep(f: () -> Unit): Boolean { if (on) kept += f; return on }
+    /** A call is there, or none is any more; then what waited comes back, once. */
+    @Synchronized fun set(now: Boolean): List<() -> Unit> { on = now; return if (now) emptyList() else kept.toList().also { kept.clear() } }
 }

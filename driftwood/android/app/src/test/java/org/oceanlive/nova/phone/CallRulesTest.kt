@@ -26,7 +26,7 @@ import org.oceanlive.nova.ui.Tab
 /** What is sent for a call and what is on screen for it. */
 class CallRulesTest {
     private var n = 0
-    private fun call(s: CallState, phone: String = "A", number: String = "5550100", out: Boolean = false, at: Long = 0, group: Boolean = false) = PhoneCall("c${n++}", phone, number, s, out, at, group)
+    private fun call(s: CallState, phone: String = "A", number: String = "5550100", out: Boolean = false, group: Boolean = false) = PhoneCall("c${n++}", phone, number, s, out, group)
     private val sos = { x: String -> x == "911" }
 
     @Test fun theLinksStates() {
@@ -70,12 +70,23 @@ class CallRulesTest {
     }
 
     @Test fun oneCallNotTwo() {
-        val asked = call(ASKED, out = true, at = 100); val real = call(DIALING, number = "+15550100", out = true, at = 200)
-        assertEquals(listOf(real), CallRules.clean(listOf(asked, real))); assertEquals(listOf(asked), CallRules.clean(listOf(asked)))
-        // one that was there before it, one that comes in, one on the other phone: not the same
-        for (o in listOf(real.copy(at100 = 50), call(RINGING, at = 200), real.copy(phone = "B"))) assertEquals(listOf(asked, o), CallRules.clean(listOf(asked, o)))
+        val asked = call(ASKED, out = true); val real = call(DIALING, number = "+15550100", out = true)
+        fun clean(l: List<PhoneCall>, after: Boolean = true) = CallRules.clean(l) { _, _ -> after }
+        assertEquals(listOf(real), clean(listOf(asked, real))); assertEquals(listOf(asked), clean(listOf(asked))); assertEquals("it was there before", listOf(asked, real), clean(listOf(asked, real), after = false))
+        // one that comes in, one on the other phone: not the same
+        for (o in listOf(call(RINGING), real.copy(phone = "B"))) assertEquals(listOf(asked, o), clean(listOf(asked, o)))
     }
-    private fun PhoneCall.copy(at100: Long) = copy(createdMs = at100)
+
+    @Test fun theSameCaller() {
+        for ((a, b) in listOf("555-0101" to "5550101", "" to "555-0101", "555-0101" to "", "+1 212 555 0101" to "(212) 555-0101")) assertTrue("$a $b", CallRules.sameCaller(a, b))
+        for ((a, b) in listOf("555-0101" to "555-0102", "110" to "+12125550110", "0101" to "555-0101")) assertFalse("$a $b", CallRules.sameCaller(a, b))
+    }
+
+    /** While it rings the window wakes the screen; no kind of it ever takes the keys. */
+    @Test fun aRingWakesTheScreen() {
+        val on = android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON; val keys = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        assertEquals(on, CallWindow.flags(true) and on); assertEquals(0, CallWindow.flags(false) and on); for (r in listOf(true, false)) assertEquals(keys, CallWindow.flags(r) and keys)
+    }
 
     @Test fun theWheelsPhoneButton() {
         assertEquals(Key.NONE, CallRules.phoneKey(emptyList(), sos)); assertEquals(Key.ANSWER, CallRules.phoneKey(listOf(call(RINGING)), sos)); assertEquals(Key.ANSWER, CallRules.phoneKey(listOf(call(ACTIVE), call(WAITING)), sos))
@@ -115,8 +126,8 @@ class CallRulesTest {
     }
 
     @Test fun thePageIsOnlySeenWhenItIs() {
-        fun seen(tab: Tab? = Tab.PHONE, resumed: Boolean = true, own: Boolean = false, lock: Boolean = false, camera: Boolean = false) = CallWindow.pageSeen(tab, resumed, own, lock, camera)
-        assertTrue(seen()); assertFalse(seen(lock = true)); assertTrue(seen(lock = true, own = true)); assertTrue(seen(resumed = false, own = true)); assertFalse(seen(resumed = false)); assertFalse(seen(tab = Tab.HOME)); assertFalse(seen(tab = null)); assertFalse(seen(camera = true, own = true))
+        fun seen(tab: Tab? = Tab.PHONE, resumed: Boolean = true, own: Boolean = false, lock: Boolean = false, camera: Boolean = false, drawn: Boolean = true) = CallWindow.pageSeen(tab, resumed, own, lock, camera, drawn)
+        assertTrue(seen()); assertFalse(seen(lock = true)); assertTrue(seen(lock = true, own = true)); assertTrue(seen(resumed = false, own = true)); assertFalse(seen(resumed = false)); assertFalse(seen(tab = Tab.HOME)); assertFalse(seen(tab = null)); assertFalse(seen(camera = true, own = true)); assertFalse("its tab is hidden: Home is there instead", seen(drawn = false)); assertFalse(seen(drawn = false, own = true))
     }
 
     @Test fun whatIsOpenWhileDriving() {

@@ -5,10 +5,10 @@ enum class CallState { RINGING, WAITING, ASKED, DIALING, ACTIVE, HELD }
 
 /**
  * One call, as the car's hands-free link lists it. [id]: the link's own mark of this very call; [phone]: the address of the
- * phone it is on; [number]: "" when the caller hides it; [createdMs]: since boot, 0 unknown; [group]: joined with another
- * one on the phone. Never logged: toString says its state only.
+ * phone it is on; [number]: "" when the caller hides it; [group]: joined with another one on the phone. The time the link
+ * gives a call is left out on purpose: it is made up anew at every reading. Never logged: toString says its state only.
  */
-data class PhoneCall(val id: String, val phone: String, val number: String, val state: CallState, val outgoing: Boolean, val createdMs: Long = 0L, val group: Boolean = false) {
+data class PhoneCall(val id: String, val phone: String, val number: String, val state: CallState, val outgoing: Boolean, val group: Boolean = false) {
     val rings: Boolean get() = state == CallState.RINGING || state == CallState.WAITING
     override fun toString(): String = "call($state)"
 }
@@ -29,10 +29,20 @@ object CallRules {
 
     /**
      * The list as it is shown: an [CallState.ASKED] call goes as soon as its phone lists another outgoing one that came after
-     * it. They are the same call, which the phone reports with its number written in another way.
+     * it. They are the same call, which the phone reports with its number written in another way. [after]: whether the first
+     * one came after the second, by what [CallDesk] saw itself.
      */
-    fun clean(calls: List<PhoneCall>): List<PhoneCall> = calls.filterNot { a ->
-        a.state == CallState.ASKED && calls.any { it.phone == a.phone && it.outgoing && it.state != CallState.ASKED && (it.createdMs == 0L || a.createdMs == 0L || it.createdMs >= a.createdMs) }
+    fun clean(calls: List<PhoneCall>, after: (PhoneCall, PhoneCall) -> Boolean): List<PhoneCall> = calls.filterNot { a ->
+        a.state == CallState.ASKED && calls.any { it.phone == a.phone && it.outgoing && it.state != CallState.ASKED && after(it, a) }
+    }
+
+    /**
+     * Whether two readings of a caller's number can be the same caller: one of them may be hidden or not there yet, and the
+     * phone may write it with or without the country.
+     */
+    fun sameCaller(a: String, b: String): Boolean {
+        val x = a.filter { it in '0'..'9' }; val y = b.filter { it in '0'..'9' }
+        return x.isEmpty() || y.isEmpty() || x == y || (x.length >= 7 && y.length >= 7 && x.takeLast(7) == y.takeLast(7))
     }
 
     private val ORDER = listOf(CallState.RINGING, CallState.WAITING, CallState.ASKED, CallState.DIALING, CallState.ACTIVE, CallState.HELD)
@@ -66,6 +76,10 @@ object CallRules {
     /** Whether hanging up [call] ends every joined call at once: the phone has them as one. */
     fun endsAll(call: PhoneCall, calls: List<PhoneCall>): Boolean =
         call.group && call.state == CallState.ACTIVE && calls.count { it.phone == call.phone && it.state == CallState.ACTIVE } >= 2
+
+    /** Whether hanging up [call] ends an emergency call: it is one, or one of the joined calls that go with it is. */
+    fun endsEmergency(call: PhoneCall, calls: List<PhoneCall>, isEmergency: (String) -> Boolean): Boolean = isEmergency(call.number) ||
+        (endsAll(call, calls) && calls.any { it.phone == call.phone && it.state == CallState.ACTIVE && isEmergency(it.number) })
 
     enum class Key { ANSWER, HANG_UP, NONE }
 

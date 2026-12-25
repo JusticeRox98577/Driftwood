@@ -76,6 +76,8 @@ object CallWindow {
     private var view: ComposeView? = null
     private var owner: Owner? = null
     private var at = Show.NOTHING
+    /** It rings: the window then wakes the screen and keeps it on. */
+    private var rings = false
     /** What the window draws (Compose state). */
     private var drawn by mutableStateOf(Show.NOTHING)
     /** Android refused the window: Driftwood draws the same itself ([CallHere]), and it is tried again with the next call. */
@@ -111,22 +113,28 @@ object CallWindow {
         return CallRules.show(ui.calls, reverse = Driving.reversing(v), gearRead = Driving.gearRead(v),
             projection = !own && (BackButtonService.coastUp.value || ProjectionFront.isProjection(front) || front in org.oceanlive.nova.icc.CoastPlaySwap.PACKAGES),
             fiskerFront = !own && !lock && !BackButtonService.coastUp.value && front == BackButtonService.FISKER,
-            pageSeen = pageSeen(OpenTab.flow.value, NovaFront.activityResumed, own, lock, LiveCamera.open.value))
+            pageSeen = pageSeen(OpenTab.flow.value, NovaFront.activityResumed, own, lock, LiveCamera.open.value, PhonePage.up))
     }
 
-    /** Pure: the Phone page is what the driver sees: open, and in Driftwood's window ([own]) or its screen, not under the driving lock or a camera. */
-    internal fun pageSeen(tab: Tab?, resumed: Boolean, own: Boolean, lock: Boolean, camera: Boolean): Boolean = tab == Tab.PHONE && !camera && (own || (resumed && !lock))
+    /** Pure: the Phone page is what the driver sees: open and really [drawn] (its tab may be hidden), and in Driftwood's window ([own]) or its screen, not under the driving lock or a camera. */
+    internal fun pageSeen(tab: Tab?, resumed: Boolean, own: Boolean, lock: Boolean, camera: Boolean, drawn: Boolean): Boolean = tab == Tab.PHONE && drawn && !camera && (own || (resumed && !lock))
 
-    private fun look() { if (service != null) set(now(Calls.ui.value)); if (!Calls.live) refused = false }
+    private fun look() { if (service != null) set(now(Calls.ui.value), Calls.ui.value.front?.rings == true); if (!Calls.live) refused = false }
 
-    private fun set(s: Show) {
-        if (s == at && (s == Show.NOTHING) == (view == null)) return
-        at = s
+    private fun set(s: Show, ring: Boolean = false) {
+        if (s == at && ring == rings && (s == Show.NOTHING) == (view == null)) return
+        // only a window that comes up wakes the screen, not one that is there and changes
+        if (ring && !rings) remove()
+        at = s; rings = ring
         if (s == Show.NOTHING) { remove(); return }
         drawn = s
         val v = view
         if (v == null) { if (!refused) add(raise = true) } else runCatching { v.context.getSystemService(WindowManager::class.java)?.updateViewLayout(v, place(v.context, s)) }
     }
+
+    /** Pure: it never takes the keys; while it rings ([ring]) the screen comes on for it and stays on, afterwards it may sleep as ever. */
+    internal fun flags(ring: Boolean): Int = WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or if (ring) WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON else 0
 
     private fun place(c: Context, s: Show): WindowManager.LayoutParams {
         val m = c.resources.displayMetrics
@@ -134,8 +142,7 @@ object CallWindow {
         fun px(dp: Int) = (dp * m.density).toInt()
         val (w, h) = if (s == Show.RING_CARD) CARD else PILL
         return WindowManager.LayoutParams(minOf(px(w), m.widthPixels - px(24)), px(h), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT,
+            flags(rings), PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = maxOf(bar, px(80)) + px(10); title = "Driftwood phone call" }
     }
 
@@ -183,11 +190,11 @@ object CallWindow {
     internal val PILL = 720 to 84
 }
 
-/** The card or the pill, as [show] says. */
+/** The card or the pill, as [show] says; its keys count once it has been there for a moment, and again after each change of the calls. */
 @Composable
 internal fun CallOver(u: CallsUi, show: Show, modifier: Modifier = Modifier) {
     val c = u.front ?: return
-    when (show) { Show.RING_CARD -> CallCard(u, c, modifier); Show.PILL -> CallPill(u, c, modifier); Show.NOTHING -> Unit }
+    Steady(show to keysOf(u.calls)) { when (show) { Show.RING_CARD -> CallCard(u, c, modifier); Show.PILL -> CallPill(u, c, modifier); Show.NOTHING -> Unit } }
 }
 
 private val ground get() = if (Stock.on) Stock.colours.body else NovaColors.Panel
@@ -230,7 +237,7 @@ internal fun CallHere(modifier: Modifier = Modifier) {
     val u by Calls.ui.collectAsState()
     val tab by OpenTab.flow.collectAsState()
     val state by Hub.state.collectAsState()
-    if (u.calls.isEmpty() || tab == Tab.PHONE || Driving.reversing(state.vehicle)) return
+    if (u.calls.isEmpty() || (tab == Tab.PHONE && PhonePage.up) || Driving.reversing(state.vehicle)) return
     val show = CallRules.show(u.calls, reverse = false, gearRead = Driving.gearRead(state.vehicle), projection = false, fiskerFront = false, pageSeen = false)
     val (w, h) = if (show == Show.RING_CARD) CallWindow.CARD else CallWindow.PILL
     Box(modifier.padding(horizontal = 12.dp).widthIn(max = w.dp).height(h.dp)) { CallOver(u, show, Modifier.fillMaxSize()) }

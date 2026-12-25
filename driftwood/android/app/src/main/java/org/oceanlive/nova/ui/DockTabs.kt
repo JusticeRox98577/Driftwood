@@ -34,6 +34,12 @@ object DockTabs {
     /** [tabs] less the [hidden] names, in the same order; Home and Settings always stay, unknown names are ignored. */
     fun filter(tabs: List<Tab>, hidden: Set<String>): List<Tab> = tabs.filter { it in ALWAYS || it.name !in hidden }
 
+    /**
+     * Pure: [hidden] while a phone call is on ([inCall]) or its page is the [open] one: a page that was hidden is there for
+     * the call, or its keys could be reached from nowhere, and goes again when it is left.
+     */
+    fun forCall(hidden: Set<String>, inCall: Boolean, open: Tab?): Set<String> = if (inCall || open == Tab.PHONE) hidden - Tab.PHONE.name else hidden
+
     /** The tabs the owner may switch off (for the Settings list). */
     fun hideable(tabs: List<Tab>): List<Tab> = tabs.filter { it !in ALWAYS }
 

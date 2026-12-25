@@ -6,7 +6,7 @@ package org.oceanlive.nova.phone
  * milliseconds; [now] is the tests' to move.
  */
 internal class FakePhone : HandsFree {
-    class C(val id: String, val number: String, var state: Int, val out: Boolean, var nr: Int, val at: Long, var group: Boolean = false)
+    class C(val id: String, var number: String, var state: Int, val out: Boolean, var nr: Int, var group: Boolean = false)
 
     var now = 1_000L
     var able = true
@@ -22,13 +22,13 @@ internal class FakePhone : HandsFree {
 
     fun phone(a: String) = connected.getOrPut(a) { ArrayList() }
     fun add(phone: String, state: Int, number: String = "555-0100", out: Boolean = false, nr: Int = next, group: Boolean = false): C =
-        C("id${next++}", number, state, out, nr, now, group).also { phone(phone) += it }
+        C("id${next++}", number, state, out, nr, group).also { phone(phone) += it }
     private fun of(phone: String, vararg s: Int) = s.asSequence().mapNotNull { x -> connected[phone]?.firstOrNull { it.state == x } }.firstOrNull()
 
     override fun ready() = able
     override fun phones() = connected.keys.toList()
     override fun calls(phone: String): List<PhoneCall>? = if (phone in silent) null else connected[phone]?.mapNotNull { c ->
-        CallRules.state(c.state, c.nr)?.let { PhoneCall(c.id, phone, c.number, it, c.out, c.at, c.group) } }
+        CallRules.state(c.state, c.nr)?.let { PhoneCall(c.id, phone, c.number, it, c.out, c.group) } }
 
     override fun dial(phone: String, number: String): Boolean { sent += "dial $number"; if (takesDial) add(phone, 2, number, out = true, nr = -1); return true }
     override fun answer(phone: String): Boolean { sent += "answer"; if (obeys) accept(phone, 0); return true }

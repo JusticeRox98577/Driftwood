@@ -1070,19 +1070,22 @@ Before the page is switched on, with Fisker's launcher hidden:
 Then tap the phone in the menu, "Turn on":
 
 2. Contacts and Recents: is it your phone's own list, with names? Is the text about Bluetooth settings there although contacts are allowed?
-3. The friend calls: does the card come? Answer, talk for a minute, mute, unmute, hang up. Again, and decline.
+3. The friend calls: does the card come? Answer, talk for a minute, mute, unmute, hang up. Again, and decline. A third time with the
+   screen asleep: does it wake for the card? The keys count once they have been there for a second.
 4. Call the friend from Recents and hang up while it rings. Call again and talk: do you hear it ring, then both voices?
 5. Call a number with a menu: do the keys work? In the same call "Use the phone", then "Use the car": does the sound move?
 6. Foot on the brake, Reverse while it rings, then during a call: nothing over the camera, and the card or pill comes back after it.
    Where is the sound then? If on the phone: does "Use the car" bring it back?
 7. Music before and after a call: does it stop and go on? With directions on: nothing spoken during the call. Play / pause on the wheel does nothing.
+   A ring while Driftwood listens to a voice command: the music stays silent until the call is over, then it goes on.
 8. A second call while you talk: "Answer and hold", then "Swap", then hang up both, one by one.
 9. A second phone connected too: it rings while you talk on the first. Decline is there, Answer isn't. Hang up, then answer the second.
    Connect or pair a phone during a call: the call stays.
 10. Settings, General, Car buttons, "Press a button": the phone button on the wheel. Is it key 284? Only then switch on "Phone button on
-    the wheel" (Fisker's launcher hidden): one press answers, one hangs up. The left scroll wheel pressed in a call mutes.
+    the wheel" (Fisker's launcher hidden): one press answers, one hangs up (not in
+    the first two seconds after answering). The left scroll wheel pressed in a call mutes.
 11. During a call close Driftwood (`adb shell am crash org.oceanlive.nova`): the call goes on, the pill comes back. After it: is the
-    microphone as before?
+    microphone as before? The same after a call in which you muted it and hung up.
 12. An iPhone in CarPlay: the page says to call from CarPlay. Another phone rings while CoastPlay is in front: the small pill.
 13. Start a call on the phone, then wake the car with it: is it on the page, is it heard, does "No sound? Use the phone" come?
 14. Contacts switched off on the phone: the hint comes. On again and "Read again": the names come.

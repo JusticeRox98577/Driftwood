@@ -32,6 +32,21 @@ class CallCareTest {
         repeat(5) { k.tick(true, true) }; assertTrue(c.wrote.isEmpty()); k.mute(false); assertEquals(listOf("mute false"), c.wrote); k.tick(true, true); k.tick(false, false); assertEquals(1, c.wrote.size); assertNull(c.kept)
     }
 
+    /** The driver's own mute ends with the call, whatever is known of Fisker's app; also after a crash. */
+    @Test fun theDriversMuteEndsWithTheCall() {
+        for (gone in listOf(true, false)) for (crash in listOf(true, false)) {
+            val c = Car(gone, false); var k = CallCare(c); k.tick(true, true); k.mute(true); assertEquals(true, c.mic)
+            if (crash) { k = CallCare(c); k.tick(true, true); assertTrue(k.driverMuted); assertEquals(true, c.mic) }
+            k.tick(false, false); assertEquals("$gone $crash", false, c.mic); assertNull(c.kept)
+            CallCare(c).apply { tick(true, true); mute(true) }; CallCare(c).recover(); assertEquals("over while Driftwood was away", false, c.mic); assertNull(c.kept)
+        }
+        // somebody else opened it meanwhile, and closed it: theirs stays
+        val c = Car(false, false); CallCare(c).apply { tick(true, true); mute(true); c.mic = false; c.wrote.clear(); tick(false, false) }; assertTrue(c.wrote.isEmpty())
+        // Fisker's app had muted it in the call, the driver opened it: it isn't muted again afterwards
+        c.mic = true; CallCare(c).apply { tick(true, true); mute(false); tick(false, false) }; assertEquals(false, c.mic)
+        c.mic = true; CallCare(c).apply { tick(true, true); mute(false); mute(true); tick(false, false) }; assertEquals(false, c.mic)
+    }
+
     @Test fun afterACrash() {
         val c = Car(true, true); CallCare(c).tick(true, true)
         // in the call still: nothing is lost, nothing is said twice

@@ -9,6 +9,7 @@ import org.oceanlive.nova.Platform
 import org.oceanlive.nova.icc.Grants
 import org.oceanlive.nova.perf.CompilePolicy
 import org.oceanlive.nova.ui.DockTabs
+import org.oceanlive.nova.ui.SettingsIndex
 import org.oceanlive.nova.ui.SettingsSections
 import org.oceanlive.nova.ui.StockKey
 import org.oceanlive.nova.ui.StockMenu
@@ -66,11 +67,32 @@ class PhoneGateTest {
         }
         val calls = all["phone/Calls.kt"]!!; assertEquals("one place that logs", 1, Regex("util\\.Log\\.").findAll(calls).count())
         for (l in calls.lines().filter { Regex("\\blog\\(").containsMatchIn(it) && "fun log" !in it }) for (w in listOf("number", "name(", "phone.", "calls)", "\$u", "\$c")) assertFalse(l, w in l.substringAfter("log("))
-        assertEquals("the page's switch, the wheel's, and what a crash leaves", setOf("ON", "WHEEL", "\"boot\"", "\"muted\"", "\"echo\"", "\"driver\""), Regex("put(?:Boolean|String)\\(([^,]+),").findAll(calls).map { it.groupValues[1] }.toSet())
+        assertEquals("the page's switch, the wheel's, and what a crash leaves", setOf("ON", "WHEEL", "\"boot\"", "\"muted\"", "\"echo\"", "\"driver\"", "\"wrote\""), Regex("put(?:Boolean|String)\\(([^,]+),").findAll(calls).map { it.groupValues[1] }.toSet())
         // nobody else reads the lists: only the page and what lies over it
         assertEquals(setOf("phone/Calls.kt", "phone/PhoneBook.kt", "ui/CallScreen.kt", "ui/PhoneScreen.kt"), all.filter { "PhoneBook." in it.value && it.key != "phone/PhoneBook.kt" || it.key == "phone/PhoneBook.kt" }.keys)
         for (f in listOf("ui/PhoneScreen.kt", "ui/CallScreen.kt", "ui/CallWindow.kt")) for (w in listOf("DriveLog", "Log.", "getSharedPreferences", "rememberDraft", "VoiceTts.say")) assertFalse("$f: $w", w in all[f]!!)
         for (typed in listOf("var find by remember {", "var number by remember {")) assertTrue("not into Android's saved state", typed in all["ui/PhoneScreen.kt"]!!)
+    }
+
+    /** The settings search says nothing of a page the build doesn't have. */
+    @Test fun nothingInTheSearch() {
+        val words = SettingsIndex.entries.first { it.title == "Dock tabs" }.words.lowercase().split(' '); assertEquals(Calls.OFFERED, "phone" in words); assertTrue("media" in words)
+    }
+
+    /** What calls, answers or ends something counts only once it has been under the finger for a moment (ui/SteadyTaps.kt). */
+    @Test fun noKeyIsNew() {
+        val page = all["ui/PhoneScreen.kt"]!!; val call = all["ui/CallScreen.kt"]!!; val over = all["ui/CallWindow.kt"]!!
+        assertTrue("Steady(part) { when (part)" in page); assertTrue("Steady(keysOf(u.calls))" in call); assertTrue("Steady(show to keysOf(u.calls))" in over); assertTrue("onClick = steady(onClick)" in call.substringAfter("fun CallKey(").substringBefore("\n}"))
+        for (f in listOf("private fun Line(", "private fun CallSign(")) assertTrue(f, "steady(onClick)" in page.substringAfter(f).substringBefore(".padding(horizontal")); assertTrue("steady { onPerson(p) }" in page)
+        for (l in call.lines() + over.lines()) if (Regex("Calls\\.(answer|decline|hangUp|hold|resume)\\(").containsMatchIn(l)) assertTrue(l, "CallKey(" in l)
+    }
+
+    /** "Turn on" goes on when its own part of the page is gone, and what is switched off stays empty. */
+    @Test fun switchingOnAndOff() {
+        val page = all["ui/PhoneScreen.kt"]!!; val switch = page.substringAfter("fun rememberPhoneSwitch(").substringBefore("\nprivate fun TurnOn("); assertFalse("rememberCoroutineScope" in switch); assertTrue("Driving.knownDriving" in switch)
+        assertEquals("above the parts of the page", 1, page.split("= rememberPhoneSwitch").size - 1); assertTrue(page.indexOf("= rememberPhoneSwitch") < page.indexOf("Steady(part)"))
+        val calls = all["phone/Calls.kt"]!!; val publish = calls.substringAfter("private fun publish(").substringBefore("private fun around("); assertTrue(publish.indexOf("if (off) return") in 0 until publish.indexOf("state.value ="))
+        val stop = calls.substringAfter("fun stop()").substringBefore("private fun end()"); assertTrue(stop.indexOf("off = true") in 0 until stop.indexOf("PhoneBook.clear()")); assertTrue("PhoneBook.clear()" in stop.substringAfter("worker.execute"))
     }
 
     /** The window: gone in Reverse before anything else, no keys, and put back over Driftwood's own window under the buttons. */
@@ -80,7 +102,15 @@ class PhoneGateTest {
         assertTrue("DriveOverlay.show(this) { raiseButtons() }" in all["icc/BackButtonService.kt"]!!)
     }
 
+    /** Hidden in Dock tabs, the page is there for a call and until it is left. */
+    @Test fun aHiddenPageIsThereForACall() {
+        val hidden = setOf("PHONE", "WATCH")
+        assertEquals(hidden, DockTabs.forCall(hidden, inCall = false, open = Tab.HOME)); assertEquals(hidden, DockTabs.forCall(hidden, false, null))
+        assertEquals(setOf("WATCH"), DockTabs.forCall(hidden, inCall = true, open = Tab.HOME)); assertEquals(setOf("WATCH"), DockTabs.forCall(hidden, false, Tab.PHONE)); assertFalse("not in a build without it", Tab.PHONE in DockTabs.filter(DockTabs.platformTabs(false, Platform.ICC, phone = false), DockTabs.forCall(hidden, true, Tab.PHONE)))
+    }
+
     @Test fun theRestOfDriftwoodWaits() {
+        val pauser = all["media/MediaPauser.kt"]!!; for (f in listOf("fun resume() {", "private fun resumeLate(")) assertTrue(f, pauser.substringAfter(f).substringBefore("play(").contains("Calls.afterCall"))
         assertFalse(CompilePolicy.mayRestart(true, true, 1_000_000, false, false, false, false, false, inCall = true)); assertTrue(CompilePolicy.mayRestart(true, true, 1_000_000, false, false, false, false, false))
         assertFalse(NovaFront.mayOpenInstaller(tapped = false, novaFront = true, inCall = true)); assertTrue(NovaFront.mayOpenInstaller(true, false, inCall = true)); assertTrue(NovaFront.mayOpenInstaller(false, true, inCall = false))
         assertTrue("Calls.live ||" in all["voice/MicMute.kt"]!!); assertEquals(2, all["voice/VoiceActions.kt"]!!.split("quiet || inCall ||").size - 1)

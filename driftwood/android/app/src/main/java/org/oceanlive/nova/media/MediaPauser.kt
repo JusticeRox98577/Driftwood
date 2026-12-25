@@ -156,6 +156,7 @@ class MediaPauser(context: Context) {
     private fun resumeLate(mine: Int, left: Int) {
         main.postDelayed({
             synchronized(this) {
+                if (org.oceanlive.nova.phone.Calls.afterCall { if (pauses.get() == mine) resumeLate(mine, left) }) return@postDelayed
                 if (pauses.get() == mine) {
                     play(book.toResumeLate(view(sessions().orEmpty())))
                     if (book.waiting && left > 1) { resumeLate(mine, left - 1); return@postDelayed }
@@ -167,6 +168,9 @@ class MediaPauser(context: Context) {
 
     /** Nova is done: resume what it paused (still paused), nothing else. */
     @Synchronized fun resume() {
+        // a phone rings or a call runs: the music would start into it. It goes on afterwards, if no microphone opened since
+        val mine = pauses.get()
+        if (org.oceanlive.nova.phone.Calls.afterCall { if (pauses.get() == mine) resume() }) return
         val list = sessions().orEmpty()
         play(book.toResume(view(list), justPaused = SystemClock.elapsedRealtime() - pausedAt < SLOW_PAUSE_MS))
         if (book.resumeByKey(runCatching { am?.isMusicActive == true }.getOrDefault(false))) {

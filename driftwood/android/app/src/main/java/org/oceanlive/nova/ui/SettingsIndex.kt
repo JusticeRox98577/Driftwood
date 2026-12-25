@@ -309,7 +309,7 @@ object SettingsIndex {
         }
         section("Dock position", "Move the menu bar up or down until it sits just above the climate buttons.", "height menu bar bottom",
             line = "How high the page ends above the climate buttons")
-        section("Dock tabs", words = "menu bar pages hide show order " + Tab.entries.joinToString(" ") { it.label },
+        section("Dock tabs", words = "menu bar pages hide show order " + Tab.entries.filter { it != Tab.PHONE || org.oceanlive.nova.phone.Calls.OFFERED }.joinToString(" ") { it.label },
             line = "Hide the pages you don't use") {
             row("Show all pages", words = "tabs unhide reset")
         }

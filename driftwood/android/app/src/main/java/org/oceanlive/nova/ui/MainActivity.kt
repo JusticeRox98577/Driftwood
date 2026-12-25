@@ -245,11 +245,12 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
     val platform = remember { org.oceanlive.nova.Platform.get(context) }
     // The platform rules (DockTabs.platformTabs), then the owner's choice (Settings, Dock), applied live.
     val hiddenTabs by DockTabs.flow(context).collectAsState()
-    val tabs = remember(hw, platform, hiddenTabs) { DockTabs.filter(DockTabs.platformTabs(hw, platform), hiddenTabs) }
+    val sharedTab by OpenTab.flow.collectAsState()
+    val hiddenNow = DockTabs.forCall(hiddenTabs, rememberInCall(), sharedTab)
+    val tabs = remember(hw, platform, hiddenNow) { DockTabs.filter(DockTabs.platformTabs(hw, platform), hiddenNow) }
     // The last tab opened in either Nova (the real one or the floating one, which is made again each time it comes
     // back): a new one opens on it, and each follows the other's changes (OpenTab.kt).
     var tab by rememberSaveable { mutableStateOf(OpenTab.startTab(OpenTab.flow.value, start, tabs)) }
-    val sharedTab by OpenTab.flow.collectAsState()
     LaunchedEffect(sharedTab) { sharedTab?.let { if (it != tab && it in tabs) tab = it } }
     LaunchedEffect(tab) { OpenTab.flow.value = tab }
     // the segment last open in each space, so a tap on the space in the dock comes back to it

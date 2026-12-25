@@ -44,7 +44,10 @@ class CarHandsFree(private val proxy: () -> Any?, private val device: (String) -
 
     override fun ready(): Boolean {
         val c = proxy()?.javaClass ?: return false
-        return METHODS.all { (name, args) -> method(c, name, args) != null }
+        if (!METHODS.all { (name, args) -> method(c, name, args) != null }) return false
+        // a call that can't be read could be started, but neither shown nor ended
+        val call = method(c, "dial", 2)?.returnType ?: return false
+        return CALL.all { method(call, it, 0) != null }
     }
 
     override fun phones(): List<String> = (ask("getConnectedDevices") as? List<*>).orEmpty().mapNotNull { d -> d?.let(address) }
@@ -61,7 +64,7 @@ class CarHandsFree(private val proxy: () -> Any?, private val device: (String) -
         val state = get(c, "getState") as? Int ?: return null
         val nr = get(c, "getId") as? Int ?: return null
         PhoneCall(id, phone, get(c, "getNumber") as? String ?: "", CallRules.state(state, nr) ?: return@mapNotNull null,
-            outgoing = get(c, "isOutgoing") == true, createdMs = get(c, "getCreationElapsedMilli") as? Long ?: 0L, group = get(c, "isMultiParty") == true)
+            outgoing = get(c, "isOutgoing") == true, group = get(c, "isMultiParty") == true)
     }
 
     override fun dial(phone: String, number: String): Boolean = device(phone)?.let { ask("dial", it, number) }.let { it != null && it != false }
@@ -78,6 +81,8 @@ class CarHandsFree(private val proxy: () -> Any?, private val device: (String) -
     override fun sound(phone: String, inCar: Boolean) = tell(if (inCar) "connectAudio" else "disconnectAudio", phone)
 
     private companion object {
+        /** What is asked of a call itself; dialing gives one back, so its class is known before there is any. */
+        val CALL = listOf("getUUID", "getId", "getState", "getNumber", "isOutgoing", "isMultiParty")
         val METHODS = listOf("getConnectedDevices" to 0, "getCurrentCalls" to 1, "dial" to 2, "acceptCall" to 2, "rejectCall" to 1, "holdCall" to 1, "terminateCall" to 2,
             "sendDTMF" to 2, "getAudioState" to 1, "connectAudio" to 1, "disconnectAudio" to 1)
     }
