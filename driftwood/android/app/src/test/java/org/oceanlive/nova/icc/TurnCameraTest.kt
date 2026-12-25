@@ -19,7 +19,7 @@ class TurnCameraTest {
     private companion object {
         const val P = 1; const val N = 2; const val R = 3; const val D = 4
         const val VIEW = "SETI 557844372"
-        val LEFT = TurnCamera.PROPS[0]; val RIGHT = TurnCamera.PROPS[1]; val HAZARD = TurnCamera.PROPS[2]; val OFFERS_L = TurnCamera.PROPS[5]; val OFFERS_R = TurnCamera.PROPS[6]
+        val LEFT = TurnCamera.PROPS[0]; val RIGHT = TurnCamera.PROPS[1]; val HAZARD = TurnCamera.PROPS[2]
     }
     private lateinit var car: FakeCar
     private var side: Side? = null; private var hazards = false; private var lampsFrom = 0L
@@ -55,7 +55,6 @@ class TurnCameraTest {
     @Before fun setUp() {
         car = FakeCar().install(); SideCamera.resetForTest(); turns = TurnCamera.Turns(io)
         for (p in TurnCamera.PROPS) car.values[p] = "0"
-        car.values[OFFERS_L] = "1"; car.values[OFFERS_R] = "1"
         VhalBridge.gear = { null }; drive(D, 8.0)
         car.onSet = { n, v -> if (n.endsWith("ICC_VIEWREQ")) { asked = v.toInt(); askedAt = car.clock; if (asked == 0) sends(0) } }
     }
@@ -109,7 +108,6 @@ class TurnCameraTest {
             "14 km/h" to { drive(D, 14.0) }, "fast" to { drive(D, 60.0) }, "speed not valid" to { car.values[GatedWrites.SPEED_VLD] = "0" }, "speed not read" to { car.values.remove(GatedWrites.SPEED) },
             "hazard switch" to { car.values[HAZARD] = "1" }, "hazard switch not read" to { car.values.remove(HAZARD) }, "both lamps" to { hazards = true },
             "a view is up" to { sends(8) }, "the view not read" to { car.values.remove(GatedWrites.VIEW_STATUS) },
-            "not offered" to { car.values[OFFERS_L] = "0"; car.values[OFFERS_R] = "0" }, "the offer not read" to { car.values.remove(OFFERS_L); car.values.remove(OFFERS_R) },
             "another app in front" to { screen = false }, "a phone call" to { call = true }, "opened by hand" to { hand = true; page = Side.LEFT },
             "Demo" to { VhalBridge.demo = { true } }, "reads too slowly" to { reading = 501 }, "no bridge" to { bridge = false },
             "the screen is off" to { carOn = false },
@@ -185,7 +183,7 @@ class TurnCameraTest {
         fun later(what: String) { run(12_000); assertEquals("$what: the same signal", 1, opens().size); signal(null); run(2_500); signal(Side.LEFT); run(6_000); assertEquals("$what: the next one", 2, opens().size) }
         for ((why, hiccup) in listOf<Pair<String, () -> Unit>>(
             "the bridge for a moment" to { bridge = false; run(3_500); bridge = true }, "a reading" to { car.values.remove(GatedWrites.SPEED); run(400); drive(D, 5.0) },
-            "the lamps" to { val was = car.values.remove(OFFERS_L); run(200); car.values[OFFERS_L] = was!! }, "a long gap" to { car.clock += 9_000 }, "faster for a while" to { drive(D, 40.0); run(20_000); drive(D, 5.0) },
+            "the lamps" to { val was = car.values.remove(HAZARD); run(200); car.values[HAZARD] = was!! }, "a long gap" to { car.clock += 9_000 }, "faster for a while" to { drive(D, 40.0); run(20_000); drive(D, 5.0) },
             "the hazard lights" to { hazards = true; run(3_000); hazards = false }, "another app" to { screen = false; run(9_000); screen = true },
         )) {
             again(); ready(); signal(Side.LEFT); run(1_500); page = null; run(3_000); hiccup(); later(why)

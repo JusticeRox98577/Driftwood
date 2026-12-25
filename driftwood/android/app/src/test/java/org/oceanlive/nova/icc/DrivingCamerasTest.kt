@@ -276,12 +276,12 @@ class DrivingCamerasTest {
         signal(null); run(3_000); drive(D, 10.0); run(6_000); signal(Side.LEFT); run(1_500); assertEquals("below 14 it works", 2, opens().size); drive(D, 17.0); run(700); assertEquals("and closes at 16", "$VIEW 0", sets.last())
     }
 
-    /** Nothing is asked for at speed without the readings, with a warning on, or when the car doesn't offer the view. */
+    /** Nothing is asked for at speed without the readings, or with a warning on. */
     @Test fun notAskedForWhenTheCarSaysNo() {
         for ((why, no) in listOf<Pair<String, () -> Unit>>(
             "a warning" to { set(Watched.BRAKING_WARNS, 1) }, "take over" to { set(Watched.TAKE_OVER, 2) }, "no emergency braking to read" to { set(Watched.BRAKING, null) },
             "a fault that wasn't there in Park" to { turnOnInPark(); drive(D, 52.0); set(Watched.FAULT_LAMP, 0) }, "one that was read in Park and isn't now" to { turnOnInPark(); drive(D, 52.0); set(Watched.ABS_LAMP, null) },
-            "nothing about faults" to { listOf(Watched.LIMITED, Watched.FAULT, Watched.FAULT_LAMP).forEach { set(it, null) } }, "not offered" to { set(Watched.OFFERS_LEFT, 0) }, "the offer not read" to { set(Watched.OFFERS_LEFT, null) },
+            "nothing about faults" to { listOf(Watched.LIMITED, Watched.FAULT, Watched.FAULT_LAMP).forEach { set(it, null) } },
         )) {
             tearDown(); setUp(); no(); run(6_000); signal(Side.LEFT); run(6_000); assertTrue("$why: $sets", sets.isEmpty()); assertTrue(DrivingCameras.on.value)
             signal(null); run(3_000); val err = SideCamera.pressLive(Side.LEFT, GatedWrites.tap("t")); assertNotNull("$why by hand", err); assertTrue("$why: $err", err!!.startsWith("refused: ")); assertTrue(sets.isEmpty())
@@ -410,11 +410,11 @@ class DrivingCamerasTest {
         drive(D, 20.0); run(5_000, signals = false); assertTrue(SideCamera.open); assertNull(DrivingCameras.ended); SideCamera.close(By.PAGE, "t"); assertTrue(notes().last(), "opened at 8 km/h" in notes().last() && "none of 26 readings" in notes().last())
     }
 
-    /** By hand to the other side at speed: what the car offers and warns of now counts, not what it did when the first one opened. */
+    /** By hand to the other side at speed: what the car offers doesn't count: it says 0 in every forward gear, also where it sends the view, not what it did when the first one opened. */
     @Test fun changingSidesGoesByTheLatestReadings() {
         fun left() { tearDown(); setUp(); drive(D, 8.0); run(3_000, signals = false); assertNull(SideCamera.pressLive(Side.LEFT, GatedWrites.tap("t"))); run(2_000, signals = false); drive(D, 60.0) }
         left(); run(5_000, signals = false); assertNull(SideCamera.pressLive(Side.RIGHT, GatedWrites.tap("t")))
-        left(); set(Watched.OFFERS_RIGHT, 0); run(5_000, signals = false); assertEquals("refused: the car doesn't offer this camera at 60 km/h (37 mph)", SideCamera.pressLive(Side.RIGHT, GatedWrites.tap("t"))); assertEquals(listOf("$VIEW 2"), opens())
+        left(); set(Watched.OFFERS_LEFT, 0); set(Watched.OFFERS_RIGHT, 0); run(5_000, signals = false); assertNull(SideCamera.pressLive(Side.RIGHT, GatedWrites.tap("t")))
     }
 
     // ---- the car goes on sending its picture ----

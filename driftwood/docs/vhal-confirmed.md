@@ -458,9 +458,9 @@ forward gear below 25 km/h with Driftwood on the screen and once a second otherw
 |---|---|
 | `FISKER_BUS1_BCM_LETRUNLAMPOUTPCMD` (557842917), `BCM_RITRUNLAMPOUTPCMD` (557842918) | not 0 = that lamp is lit (it flashes) |
 | `FISKER_BUS1_BCM_DANGERALRMLAMPSWTSTS` (557842913) | not 0 = hazard lights; both lamps lit count as hazard lights too |
-| `FISKER_BUS2_ADASDC_SVS_LEFTFLNK3DBTTNSHW` (557847373), `RIGHTFLNK3DBTTNSHW` (557847374) | not 0 = the car offers that side's view |
+| `FISKER_BUS2_ADASDC_SVS_LEFTFLNK3DBTTNSHW` (557847373), `RIGHTFLNK3DBTTNSHW` (557847374) | not used: 1 in Park and 0 in every forward gear on a car that sends the view there all the same |
 
-It opens with one lamp flashing alone, gear signal valid and D, E or S, below 14 km/h for 2 s, no view up, the view offered,
+It opens with one lamp flashing alone, gear signal valid and D, E or S, below 14 km/h for 2 s, no view up,
 no phone call, and every reading there for 5 s. It closes above 16 km/h, 2 s after the lamp was last lit, and as soon as one
 reading is missing. At most six times a minute, 2 s between two. A view the car doesn't send within 1.5 s is closed and not
 asked for again with that signal; after three of them not until the car was parked with its screens off, or the switch was turned

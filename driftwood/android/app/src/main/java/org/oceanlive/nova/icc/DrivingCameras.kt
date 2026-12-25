@@ -252,7 +252,7 @@ object DrivingCameras {
 
     /**
      * Why [side] may not be asked for now, or null. At parking speed never a word: everything there is as ever. At speed the
-     * readings have to be there and as they have to be ([waitsFor]), no warning may be on, the car has to offer this view, and by
+     * readings have to be there and as they have to be ([waitsFor]), no warning may be on, and by
      * hand the last request has to be a moment ago ([soon]: it isn't); the turn signal has a pause of its own. With a view up its
      * latest readings count, not those from before it.
      */
@@ -267,7 +267,7 @@ object DrivingCameras {
             who == By.PAGE && (soon || unsettled) -> "that was too soon after the last one, tap it again"
             !Watched.enough(now) || synchronized(lock) { parked.keys.any { it !in now } } -> DriveGuard.UNREAD
             warns != null -> warns.about!!.words
-            else -> synchronized(lock) { waitsFor(now) } ?: if ((now[Watched.offers(side)] ?: 0) == 0) "the car doesn't offer this camera at $at" else return null
+            else -> synchronized(lock) { waitsFor(now) } ?: return null
         }
         say("${side.name.lowercase()} not asked for at $at, $why${if (warns != null) ": ${warns.log} ${now[warns]}" else ""}")
         return why

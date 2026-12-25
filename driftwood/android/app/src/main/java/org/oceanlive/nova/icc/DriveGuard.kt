@@ -64,7 +64,6 @@ internal enum class Watched(val prop: String, val log: String, val rule: Rule, v
         val NOTED: List<Watched> = entries.filter { it.rule == Rule.NOTED }
         /** Faults and warning lights: at speed they have to be what they were in Park, when the switch was turned on. */
         val FAULTS: List<Watched> = listOf(FAULT, FAULT_KIND, FAULT_LAMP, ABS_LAMP, BRAKE_LAMP)
-        fun offers(side: Side): Watched = if (side == Side.LEFT) OFFERS_LEFT else OFFERS_RIGHT
 
         /** Pure: whether [now] says enough to guard a view at speed: the emergency braking, its warning, and something about faults. */
         fun enough(now: Map<Watched, Int>): Boolean = BRAKING in now && BRAKING_WARNS in now && listOf(LIMITED, FAULT, FAULT_LAMP).any { it in now }

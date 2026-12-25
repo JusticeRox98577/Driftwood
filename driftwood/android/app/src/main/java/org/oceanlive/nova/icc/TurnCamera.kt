@@ -118,7 +118,7 @@ object TurnCamera {
             val (r, v) = io.read()
             val at = io.now()
             val look = TurnRule.Look(at, at - began, r, left = v[0], right = v[1], hazard = v[2], view = GatedWrites.viewSent(v[3], v[4]),
-                offersLeft = v[5], offersRight = v[6], screen = io.onScreen(), mine = io.mine(), byHand = io.byHand(), page = io.pageUp(),
+                screen = io.onScreen(), mine = io.mine(), byHand = io.byHand(), page = io.pageUp(),
                 call = io::inCall, ended = io.ended())
             when (val a = rule.step(look)) {
                 null -> {}
@@ -144,7 +144,7 @@ object TurnCamera {
 
     /** What is read with every look, in the order [Turns.tick] takes it. */
     internal val PROPS = listOf("FISKER_BUS1_BCM_LETRUNLAMPOUTPCMD", "FISKER_BUS1_BCM_RITRUNLAMPOUTPCMD", "FISKER_BUS1_BCM_DANGERALRMLAMPSWTSTS",
-        GatedWrites.VIEW_SHOWN, GatedWrites.VIEW_STATUS, "FISKER_BUS2_ADASDC_SVS_LEFTFLNK3DBTTNSHW", "FISKER_BUS2_ADASDC_SVS_RIGHTFLNK3DBTTNSHW")
+        GatedWrites.VIEW_SHOWN, GatedWrites.VIEW_STATUS)
 
     private class CarIo(private val app: Context) : Turns.Io {
         override fun now() = GatedWrites.now()
@@ -175,7 +175,7 @@ object TurnCamera {
  * (TurnCameraTest). [step] gets one look at the car and says what to do, null: nothing.
  *
  * It opens only when all of this is known and so: one side's lamp flashes and the other stays dark, no hazard lights, a
- * forward gear, below 14 km/h for [SLOW_FOR_MS], the car sends no view and offers this one, Driftwood is on the screen and
+ * forward gear, below 14 km/h for [SLOW_FOR_MS], the car sends no view, Driftwood is on the screen and
  * the driver hasn't opened the cameras, no phone call, and every reading has been there for [GOOD_FOR_MS]. It closes above
  * 16 km/h, [HOLD_MS] after the lamp was last lit, and as soon as anything else of this no longer holds. A view the driver
  * closed stays closed until the next signal, and so does one the car doesn't send ([done]). After [MAX_FAILS] of those nothing is
@@ -187,7 +187,7 @@ object TurnCamera {
 internal class TurnRule {
     /** One look at the car; null: not read. [took]: how long reading took. [mine]: the open view is the turn signal's; [page]: so is the page. */
     class Look(val at: Long, val took: Long, val r: GatedWrites.Readings, val left: Int?, val right: Int?, val hazard: Int?, val view: Int?,
-               val offersLeft: Int?, val offersRight: Int?, val screen: Boolean, val mine: Boolean, val byHand: Boolean, val page: Boolean,
+               val screen: Boolean, val mine: Boolean, val byHand: Boolean, val page: Boolean,
                val call: () -> Boolean, val ended: DriveGuard.End? = null)
 
     sealed interface Act {
@@ -336,7 +336,6 @@ internal class TurnRule {
             !lasts(goodSince, GOOD_FOR_MS) || !lasts(slowSince, SLOW_FOR_MS) || closedAt.let { it != null && at - it < PAUSE_MS } -> return null
             l.view != 0 -> "the car shows another camera".also { log = "the car shows view ${l.view} already" }
             l.mine -> "the last one isn't closed yet"
-            (if (s == Side.LEFT) l.offersLeft else l.offersRight).let { it == null || it == 0 } -> "the car doesn't offer this view now"
             fails >= MAX_FAILS -> "the car didn't send it $MAX_FAILS times. Turn this off and on to try again, or wait until the car's screens were off"
             opened.count { at - it < 60_000 } >= PER_MINUTE -> "it opened $PER_MINUTE times in a minute"
             l.call() -> CALL
