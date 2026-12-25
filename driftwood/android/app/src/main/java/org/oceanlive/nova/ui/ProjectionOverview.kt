@@ -1,0 +1,59 @@
+package org.oceanlive.nova.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
+
+/** The native car and Road cards keep their tap targets. Home notes sit above both pages. */
+@Composable
+internal fun ProjectionOverview(
+    modifier: Modifier, initialPage: Int, onPage: (Int) -> Unit, panel: ProjectionPanel?,
+) {
+    // Parking arcs must stay visible, even when Road view was the last page selected.
+    if (rememberParkSensors().isNotEmpty()) {
+        StockCarArea(modifier)
+        return
+    }
+    val pager = rememberPagerState(initialPage = initialPage) { 2 }
+    val window = LocalWindowInfo.current
+    val currentPanel by rememberUpdatedState(panel)
+    val currentOnPage by rememberUpdatedState(onPage)
+    LaunchedEffect(pager) {
+        while (true) {
+            snapshotFlow { pager.isScrollInProgress }.first { it }
+            snapshotFlow { pager.isScrollInProgress }.first { !it }
+            currentOnPage(pager.settledPage)
+            // Touching Driftwood can put the freeform window behind it. Bring it back
+            // only after a swipe, never on composition, a camera tap or a tab change.
+            currentPanel?.let { if (window.isWindowFocused && !it.bounds.isEmpty) it.open() }
+        }
+    }
+    val c = Stock.colours
+    Box(modifier) {
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().semantics {
+            stateDescription = if (pager.currentPage == 0) "Car overview, 1 of 2" else "Road view, 2 of 2"
+        }, pageSpacing = 16.dp) { page ->
+            if (page == 0) StockCarArea(Modifier.fillMaxSize())
+            else RoadCard(Modifier.fillMaxSize())
+        }
+        Row(Modifier.align(Alignment.BottomStart).padding(16.dp)
+            .background(c.card, CircleShape).padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(2) { index ->
+                val selected = pager.currentPage == index
+                Spacer(Modifier.size(if (selected) 26.dp else 10.dp, 10.dp)
+                    .background(if (selected) c.ink else c.quiet.copy(alpha = .45f), CircleShape))
+            }
+        }
+    }
+}
