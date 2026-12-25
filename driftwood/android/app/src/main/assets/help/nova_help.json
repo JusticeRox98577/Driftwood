@@ -47,7 +47,7 @@
      "id": "install",
      "title": "Install",
      "lines": [
-      "1. Plug the key (a home-made one with its data cable) into the diagnostic USB port in the passenger footwell, a normal full-size USB-A socket. The other USB ports won't work.",
+      "1. Plug the key into the diagnostic USB port in the passenger footwell, a normal full-size USB-A socket. With a home-made key, plug the cable in first, then the board into the cable: if you carry them from the computer still joined, nothing may happen. The other USB ports won't work.",
       "2. Files opens by itself on the key (no \"open with\" window). Give it a few seconds.",
       "3. Files shows the setup app, Driftwood Setup.apk. Press and hold it, open the ⋮ menu, choose Copy to…, pick the car's storage, open Manual and tap Copy. Android won't install straight from the key.",
       "4. Open Manual, tap the file, then Install. If Android says it isn't allowed to install apps from this source, tap Settings, switch it on, go back and tap Install.",
@@ -55,7 +55,7 @@
       "6. Android asks once more: tap Install. If it says it isn't allowed to install apps from this source, do the same as in step 4, this time for Driftwood Setup.",
       "7. When Setup says Driftwood is installed, tap Open Driftwood and follow its setup. If the car asks which home app to use, choose Driftwood and tap Always. Don't choose Fisker: its screen has no list of apps to get back from.",
       "8. Unplug the key. From then on Driftwood finds its own updates.",
-      "Nothing opens when you plug the key in? First check that it's in the diagnostic USB port in the passenger footwell: in the other USB ports nothing happens. If the key is on a cable, make sure it's a data cable. Then open the Files app by hand and look for Driftwood Shell under the drives. If it isn't there, or won't open, unplug it, wait 5 seconds and plug it in again. If it still does nothing in the diagnostic port, or shows an \"open with\" window, it has old firmware: put driftwood-shell.uf2 on it again (see oceanlive.org/driftwood-shell).",
+      "Nothing opens when you plug the key in? First check that it's in the diagnostic USB port in the passenger footwell: in the other USB ports nothing happens. If the key is on a cable, unplug the board from the cable and plug it back in, and make sure it's a data cable. Then open the Files app by hand and look for Driftwood Shell under the drives. If it isn't there, or won't open, unplug it, wait 5 seconds and plug it in again. If it still does nothing in the diagnostic port, or shows an \"open with\" window, it has old firmware: put driftwood-shell.uf2 on it again (see oceanlive.org/driftwood-shell).",
       "Nothing installs without Android's own install screen. If Driftwood Setup says \"That file isn't signed by Ocean Live\", it refuses to install it. If the download is cut off or fails, check the car is online and tap Try again. If the install screen went behind something, tap Show it again. The newest Driftwood is also at oceanlive.org/latest, if you'd like to download the file yourself on another device."
      ],
      "actions": []

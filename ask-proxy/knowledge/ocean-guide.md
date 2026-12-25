@@ -222,7 +222,9 @@ Android Auto and CarPlay.
   asks which home app to use: Driftwood, then Always. After that Driftwood finds its own updates; the
   owner taps Install. The key never changes the car by itself.
 * **The key does nothing?** First check that it is in the diagnostic USB port in the passenger footwell
-  and, if it's on a cable, that it's a data cable. Then look for Driftwood Shell in the Files app, or
+  and, if it's on a cable, that it's a data cable. With a
+  home-made key, unplug the board from its cable and plug it back in: carried from the computer to
+  the car still joined, it may do nothing. Then look for Driftwood Shell in the Files app, or
   unplug the key, wait 5 seconds and plug it in again. Only if it still does nothing in that port, or
   shows an "open with" window, does it have old firmware: copy driftwood-shell.uf2 onto it again.
 * **Test builds (0.1.x):** owners with an old test build don't need a key: in Park, Driftwood offers
