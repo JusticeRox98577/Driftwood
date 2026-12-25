@@ -34,7 +34,7 @@ sealed interface VoiceIntent {
 
 /**
  * Nova's tabs as the parser knows them: the same names as ui/MainActivity.kt's Tab (VoiceActions maps them with
- * Tab.valueOf), kept separate so the parser stays free of Compose and runs in plain unit tests.
+ * Tab.valueOf; the Phone page isn't among them: nothing about calls goes by voice), kept separate so the parser stays free of Compose and runs in plain unit tests.
  */
 enum class VoiceTab(val label: String) {
     HOME("Home"), MEDIA("Media"), WATCH("Watch"), CAR("Car"), BATTERY("Battery"), CHARGE("Charge"), ROUTE("Route"), CLIMATE("Climate"),

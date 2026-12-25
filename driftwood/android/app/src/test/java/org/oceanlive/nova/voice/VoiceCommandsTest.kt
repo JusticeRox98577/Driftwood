@@ -221,7 +221,8 @@ class VoiceCommandsTest {
         val src = java.io.File("src/main/java/org/oceanlive/nova/ui/MainActivity.kt").readText()
         val body = Regex("enum class Tab\\([^)]*\\)\\s*\\{(.*?)\\}", RegexOption.DOT_MATCHES_ALL).find(src)!!.groupValues[1]
         val names = Regex("\\b([A-Z_]+)\\(\"").findAll(body).map { it.groupValues[1] }.toSet()
-        assertEquals(names, VoiceTab.entries.map { it.name }.toSet())
+        // nothing about phone calls goes by voice (phone/Calls.kt)
+        assertEquals(names - "PHONE", VoiceTab.entries.map { it.name }.toSet())
     }
 
     @Test fun neverThrowsOnOddInput() {

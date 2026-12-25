@@ -14,7 +14,7 @@ package org.oceanlive.nova.ui
 enum class Space(val label: String, val icon: NovaIcon, val tabs: List<Tab>) {
     HOME("Home", NovaIcon.HOME, listOf(Tab.HOME)),
     DRIVE("Drive", NovaIcon.NAVIGATE, listOf(Tab.NAVIGATE, Tab.ROUTE, Tab.CHARGE)),
-    MEDIA("Media", NovaIcon.MUSIC, listOf(Tab.MEDIA, Tab.WATCH)),
+    MEDIA("Media", NovaIcon.MUSIC, listOf(Tab.MEDIA, Tab.PHONE, Tab.WATCH)),
     CAR("Car", NovaIcon.CAR, listOf(Tab.CAR, Tab.BATTERY, Tab.CLIMATE, Tab.STATUS, Tab.ROAD)),
     APPS("Apps", NovaIcon.APPS, listOf(Tab.APPS, Tab.STORE, Tab.SETTINGS)),
 }

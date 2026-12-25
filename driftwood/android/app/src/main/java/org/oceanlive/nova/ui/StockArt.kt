@@ -76,8 +76,8 @@ private fun l(vararg names: String): List<String> = names.asList()
  * Every picture of the Stock look, with the names the car's own launcher has it under: at night, by day (none: the one
  * for both), and when it is on (none: the same one, asked for its "selected" state). Of several names the first one that
  * works counts. Whatever can't be had is drawn by us instead, that one picture alone (ui/StockDrawings.kt,
- * stockFallback). Two are always ours and have no name here: [HOME], the menu's Home key, is Driftwood's own mark, and
- * [CAR_TOP] a picture of our own (res/drawable-nodpi/car_top.webp).
+ * stockFallback). Three are always ours and have no name here: [HOME], the menu's Home key, is Driftwood's own mark, [PHONE] a
+ * handset, and [CAR_TOP] a picture of our own (res/drawable-nodpi/car_top.webp).
  *
  * Only names are here. The files stay on the car: nothing of the launcher's is in Driftwood, its tests or its logs.
  */
@@ -86,7 +86,7 @@ enum class StockPic(
 ) {
     /** Only drawn for the open page's key. */
     MENU_KEY(l("menu_item_background"), l("menu_item_background_light")),
-    HOME(emptyList()), NAV("menu_item_nav"), MUSIC("menu_item_music"), CAR("menu_item_car"), APPS("menu_item_apps"),
+    HOME(emptyList()), NAV("menu_item_nav"), MUSIC("menu_item_music"), PHONE(emptyList()), CAR("menu_item_car"), APPS("menu_item_apps"),
     COASTPLAY(l("frs_car_play_dark"), l("frs_car_play_light"), dayOn = l("frs_car_play_dark")),
     CLIMATE("menu_item_climate"), SETTINGS("menu_item_settings"),
 
@@ -178,6 +178,7 @@ internal fun stockEnough(own: Boolean): Float = if (own) SHARP_FROM else ENLARGE
  * wherever a picture was named first, and each picture would be a set of its own.
  */
 private val SETS: List<List<StockPic>> by lazy { listOf(
+    // (not the handset: it is always ours, and one key in our lines is no reason to draw them all)
     listOf(StockPic.NAV, StockPic.MUSIC, StockPic.CAR, StockPic.APPS, StockPic.COASTPLAY, StockPic.CLIMATE, StockPic.SETTINGS),
     listOf(StockPic.WIFI_0, StockPic.WIFI_1, StockPic.WIFI_2, StockPic.WIFI_3, StockPic.WIFI_FULL),
     listOf(StockPic.SIGNAL_0, StockPic.SIGNAL_2, StockPic.SIGNAL_3, StockPic.SIGNAL_4),
@@ -200,6 +201,7 @@ internal fun stockPlace(pic: StockPic): StockPlace {
         StockPic.HOME -> key(50f, 50f)
         StockPic.NAV -> key(40f, 59f)
         StockPic.MUSIC -> key(45f, 42f)
+        StockPic.PHONE -> key(45f, 45f)
         StockPic.CAR -> key(55f, 30f)
         StockPic.APPS -> key(45f, 45f)
         StockPic.COASTPLAY -> key(65f, 45f)

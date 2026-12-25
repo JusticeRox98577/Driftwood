@@ -198,6 +198,7 @@ object CarButtonsRunner {
             fire = { code, a, repeat -> fireAction(c, CarKeys.label(code), a, repeat) },
             bridgeUp = { VhalBridge.lately() },
             steering = { code, down, repeat -> SteeringAdjustRunner.keys.on(code, down, repeat) },
+            call = { code, down, repeat -> CallKeys.on(c, code, down, repeat) },
         ).also { path = it }
     }
 
@@ -730,6 +731,8 @@ object CarButtonsRunner {
      * none does and the last key went to Driftwood's player, back to that).
      */
     private fun media(c: Context, code: Int) {
+        // it talks to the player itself: music would start into a phone call
+        if (org.oceanlive.nova.phone.Calls.live) { note("key $code: nothing, a call is on"); return }
         // before what the main thread still has to draw: a page of Driftwood that opens would hold the song up
         main.postAtFrontOfQueue {
             val inApp = org.oceanlive.nova.bb.InApp

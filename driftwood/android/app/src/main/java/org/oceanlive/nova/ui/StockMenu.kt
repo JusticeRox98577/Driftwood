@@ -32,13 +32,14 @@ import org.oceanlive.nova.icc.CoastPlaySwap
 
 /**
  * The Stock look's menu keys, from the top, in their order. Each opens one plain page; the
- * other tabs of a key are behind that page's "More" (ui/StockMore.kt). There is no phone key, as Driftwood has no phone
- * page: the keys around it close up.
+ * other tabs of a key are behind that page's "More" (ui/StockMore.kt).
  */
 enum class StockKey(val label: String, val pic: StockPic, val tabs: List<Tab>) {
     HOME("Home", StockPic.HOME, listOf(Tab.HOME)),
     NAV("Map", StockPic.NAV, listOf(Tab.NAVIGATE, Tab.ROUTE)),
     MUSIC("Media", StockPic.MUSIC, listOf(Tab.MEDIA, Tab.WATCH)),
+    /** Only in a build that has the Phone page (phone/Calls.kt); without it the keys close up. */
+    PHONE("Phone", StockPic.PHONE, listOf(Tab.PHONE)),
     CAR("Battery and car", StockPic.CAR, listOf(Tab.BATTERY, Tab.CAR, Tab.CHARGE, Tab.STATUS, Tab.ROAD)),
     /** The divider is above this one. */
     APPS("Apps", StockPic.APPS, listOf(Tab.APPS, Tab.STORE)),
@@ -50,7 +51,7 @@ enum class StockKey(val label: String, val pic: StockPic, val tabs: List<Tab>) {
 
 /** Pure: which keys there are, what each opens, and that every page offered here can be reached. */
 object StockMenu {
-    private val ABOVE = setOf(StockKey.HOME, StockKey.NAV, StockKey.MUSIC, StockKey.CAR)
+    private val ABOVE = setOf(StockKey.HOME, StockKey.NAV, StockKey.MUSIC, StockKey.PHONE, StockKey.CAR)
 
     /** The key a [tab] belongs to (every tab is in exactly one): the one that is lit. */
     fun of(tab: Tab): StockKey = StockKey.entries.first { tab in it.tabs }

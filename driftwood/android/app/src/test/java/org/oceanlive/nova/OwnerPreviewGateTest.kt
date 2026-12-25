@@ -145,7 +145,7 @@ class OwnerPreviewGateTest {
         assertTrue("if (on && org.oceanlive.nova.OwnerPreview.untriedCommands) SettingSwitch(\"Keep it on\"" in code("ui/AdbScreen.kt"))
         // nobody else asks for the owner's car: each of these has the one question of its own
         val asks = everything.filter { (n, t) -> n != "OwnerPreview.kt" && "OwnerPreview.untriedCommands" in t }.keys
-        assertEquals(setOf("HelpContent.kt", "StockFirst.kt", "AutoBrightnessSettings.kt", "AdbScreen.kt", "SettingsIndex.kt", "VhalBridge.kt", "GatedWrites.kt", "RemoteDiag.kt", "InlayTest.kt", "DriverDisplaySettings.kt", "DrivingCameras.kt"), asks)
+        assertEquals(setOf("HelpContent.kt", "StockFirst.kt", "AutoBrightnessSettings.kt", "AdbScreen.kt", "SettingsIndex.kt", "VhalBridge.kt", "GatedWrites.kt", "RemoteDiag.kt", "InlayTest.kt", "DriverDisplaySettings.kt", "DrivingCameras.kt", "Calls.kt"), asks)
     }
 
     /** Remote diagnostics never goes on by itself on anybody else's car: only the owner's kind of build, once, and only where the build says so. */

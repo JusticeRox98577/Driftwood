@@ -22,9 +22,10 @@ import kotlinx.coroutines.flow.asStateFlow
 object BtDevices {
     const val A2DP_SINK = 11              // BluetoothProfile.A2DP_SINK (hidden)
     const val HEADSET_CLIENT = 16         // BluetoothProfile.HEADSET_CLIENT (hidden)
+    private const val CONTACTS_CLIENT = 17        // BluetoothProfile.PBAP_CLIENT (hidden)
 
-    /** [phone]: a phone or another player, not an adapter or a keyboard. */
-    data class Device(val address: String, val name: String, val audio: Boolean, val paired: Boolean, val phone: Boolean = true)
+    /** [phone]: a phone or another player, not an adapter or a keyboard. [calls]: connected for phone calls. */
+    data class Device(val address: String, val name: String, val audio: Boolean, val paired: Boolean, val phone: Boolean = true, val calls: Boolean = false)
 
     private val _paired = MutableStateFlow<List<Device>>(emptyList())
     val paired: StateFlow<List<Device>> = _paired.asStateFlow()
@@ -38,6 +39,8 @@ object BtDevices {
     private val adapter: BluetoothAdapter? get() = BluetoothAdapter.getDefaultAdapter()
     @Volatile private var sink: BluetoothProfile? = null
     @Volatile private var handsFree: BluetoothProfile? = null
+    /** The car's reader of a phone's contacts; asked for only by [contactsAgain]. */
+    @Volatile private var contacts: BluetoothProfile? = null
     private var receiver: BroadcastReceiver? = null
     /**
      * Profiles asked for and not closed since. Android keeps such a request (it connects when Bluetooth comes on or the
@@ -54,11 +57,18 @@ object BtDevices {
 
     private val listener = object : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
-            if (profile == A2DP_SINK) sink = proxy else if (profile == HEADSET_CLIENT) handsFree = proxy
+            if (profile == A2DP_SINK) sink = proxy else if (profile == HEADSET_CLIENT) handsFree = proxy else if (profile == CONTACTS_CLIENT) contacts = proxy
             refresh()
+            if (profile == HEADSET_CLIENT) onHandsFree?.invoke()
         }
-        override fun onServiceDisconnected(profile: Int) { if (profile == A2DP_SINK) sink = null else if (profile == HEADSET_CLIENT) handsFree = null }
+        override fun onServiceDisconnected(profile: Int) { if (profile == A2DP_SINK) sink = null else if (profile == HEADSET_CLIENT) { handsFree = null; onHandsFree?.invoke() } else if (profile == CONTACTS_CLIENT) contacts = null }
     }
+
+    /** The link phone calls go through (phone/HandsFree.kt); null: not there yet, or Bluetooth is off. [onHandsFree]: it came or went. */
+    internal fun handsFree(): BluetoothProfile? = handsFree
+    @Volatile internal var onHandsFree: (() -> Unit)? = null
+    internal fun phoneAt(address: String): BluetoothDevice? = device(address)
+    internal fun addressOf(d: Any): String? = (d as? BluetoothDevice)?.address
 
     /** On [worker]. */
     private fun askProfiles(c: Context, a: BluetoothAdapter) {
@@ -70,6 +80,8 @@ object BtDevices {
     private fun closeProfiles(a: BluetoothAdapter) {
         sink?.let { runCatching { a.closeProfileProxy(A2DP_SINK, it) }; sink = null; asked.remove(A2DP_SINK) }
         handsFree?.let { runCatching { a.closeProfileProxy(HEADSET_CLIENT, it) }; handsFree = null; asked.remove(HEADSET_CLIENT) }
+        contacts?.let { runCatching { a.closeProfileProxy(CONTACTS_CLIENT, it) }; contacts = null; asked.remove(CONTACTS_CLIENT) }
+        onHandsFree?.invoke()
     }
 
     private fun startNow(c: Context) {
@@ -130,7 +142,8 @@ object BtDevices {
         val bonded = runCatching { a.bondedDevices.orEmpty() }.getOrDefault(emptySet())
         _paired.value = bonded.map { d ->
             Device(d.address, d.name ?: d.address, sink?.let { runCatching { it.getConnectionState(d) }.getOrNull() } == BluetoothProfile.STATE_CONNECTED, true,
-                playsAudio(runCatching { d.bluetoothClass?.majorDeviceClass }.getOrNull(), runCatching { d.uuids }.getOrNull().orEmpty().map { it.uuid.toString() }))
+                playsAudio(runCatching { d.bluetoothClass?.majorDeviceClass }.getOrNull(), runCatching { d.uuids }.getOrNull().orEmpty().map { it.uuid.toString() }),
+                calls = handsFree?.let { runCatching { it.getConnectionState(d) }.getOrNull() } == BluetoothProfile.STATE_CONNECTED)
         }.sortedWith(compareByDescending<Device> { it.audio }.thenBy { it.name.lowercase() })
     }
 
@@ -152,24 +165,76 @@ object BtDevices {
         proxy.javaClass.getMethod(method, BluetoothDevice::class.java).invoke(proxy, d) as? Boolean ?: true
     }.getOrDefault(false)
 
+    /** One thing asked of the car: [profile] of the phone at [address] on or off. */
+    internal data class Step(val profile: Int, val address: String, val on: Boolean)
+
+    /**
+     * Pure: what "Connect" does for [address] while [playing] play: they go first, with their calls. During a phone call
+     * ([inCall]) only the music moves: any phone's hands-free link that goes, or comes in between, could take the call off the car.
+     */
+    internal fun connectSteps(address: String, playing: List<String>, inCall: Boolean): List<Step> {
+        val links = if (inCall) listOf(A2DP_SINK) else listOf(A2DP_SINK, HEADSET_CLIENT)
+        return playing.filter { it != address }.flatMap { p -> links.map { Step(it, p, false) } } + links.map { Step(it, address, true) }
+    }
+
+    private fun take(s: Step): Boolean = device(s.address)?.let { d ->
+        call(if (s.profile == A2DP_SINK) sink else handsFree, if (s.on) "connect" else "disconnect", d) } == true
+
     /** Plays this phone's audio in the car (and takes its calls); another phone playing is disconnected first. */
     fun connect(address: String) {
         val d = device(address) ?: return
-        _paired.value.filter { it.audio && it.address != address }.forEach { disconnect(it.address) }
-        val ok = call(sink, "connect", d)
-        call(handsFree, "connect", d)
+        val done = connectSteps(address, _paired.value.filter { it.audio }.map { it.address }, org.oceanlive.nova.phone.Calls.live).associateWith(::take)
+        val ok = done.any { (s, ok) -> ok && s.address == address && s.profile == A2DP_SINK }
         _status.value = if (ok) "Connecting ${d.name ?: address}…" else "The car refused to connect ${d.name ?: address}."
     }
 
+    /** Only for phone calls: the music stays where it is (the Phone page). */
+    fun connectCalls(address: String) {
+        val d = device(address) ?: return
+        val ok = take(Step(HEADSET_CLIENT, address, true))
+        _status.value = if (ok) "Connecting ${d.name ?: address}…" else "The car refused to connect ${d.name ?: address}."
+    }
+
+    /** A second tap within 5 s cuts off a phone that is in a call; the first one says so. */
+    private var cutAsked: Pair<String, Long>? = null
+    internal fun cuts(address: String, inCall: Boolean, now: Long): Boolean {
+        if (!inCall) return true
+        val sure = cutAsked?.let { (a, at) -> a == address && now - at in 0..5_000L } == true
+        cutAsked = if (sure) null else address to now
+        return sure
+    }
+    private fun mayCut(address: String): Boolean = cuts(address, org.oceanlive.nova.phone.Calls.inCall(address), android.os.SystemClock.elapsedRealtime())
+        .also { if (!it) _status.value = "This phone is in a call. Tap again to take it off the car." }
+
     fun disconnect(address: String) {
         val d = device(address) ?: return
+        if (!mayCut(address)) return
         call(sink, "disconnect", d); call(handsFree, "disconnect", d)
         _status.value = "Disconnecting ${d.name ?: address}…"
+    }
+
+    /**
+     * Has the car read this phone's contacts and calls again: its reader is disconnected and connected. Nothing is changed in what
+     * the car does by itself. [refused] on a thread of this one's, when it can't be done.
+     */
+    fun contactsAgain(context: Context, address: String, refused: () -> Unit) {
+        val c = context.applicationContext
+        worker.execute {
+            val a = adapter; val d = device(address)
+            if (a == null || d == null) { refused(); return@execute }
+            if (CONTACTS_CLIENT !in asked && runCatching { a.getProfileProxy(c, listener, CONTACTS_CLIENT) }.getOrDefault(false)) asked += CONTACTS_CLIENT
+            for (i in 0 until 20) { if (contacts != null) break; Thread.sleep(100) }
+            val p = contacts
+            if (!call(p, "disconnect", d)) { refused(); return@execute }
+            for (i in 0 until 30) { if (runCatching { p?.getConnectionState(d) }.getOrNull() == BluetoothProfile.STATE_DISCONNECTED) break; Thread.sleep(100) }
+            if (!call(p, "connect", d)) refused()
+        }
     }
 
     /** Forgets a paired phone. */
     fun forget(address: String) {
         val d = device(address) ?: return
+        if (!mayCut(address)) return
         runCatching { d.javaClass.getMethod("removeBond").invoke(d) }
         _status.value = "Forgot ${d.name ?: address}"
         refresh()

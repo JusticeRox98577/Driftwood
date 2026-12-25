@@ -105,6 +105,8 @@ class MainActivity : ComponentActivity() {
             runCatching { org.oceanlive.nova.icc.MiniRadarOverlay.start(this) }
             // driver profiles' auto-apply on key fob (icc/CarProfiles.kt): reads the car only while a profile has it on
             org.oceanlive.nova.icc.CarProfiles.startWatch(this)
+            // phone calls on this screen, where the page is offered and switched on
+            org.oceanlive.nova.phone.Calls.start(this)
             // GPS only once the first frame is up (the Navigate card asks for it itself when it shows)
             val app = applicationContext
             org.oceanlive.nova.perf.Perf.afterFirstFrame { org.oceanlive.nova.nav.LiveMap.start(app) }
@@ -217,7 +219,7 @@ class MainActivity : ComponentActivity() {
 }
 
 enum class Tab(val label: String, val icon: NovaIcon) {
-    HOME("Home", NovaIcon.HOME), MEDIA("Media", NovaIcon.MUSIC), WATCH("Watch", NovaIcon.TV), CAR("Car", NovaIcon.CAR), BATTERY("Battery", NovaIcon.BOLT),
+    HOME("Home", NovaIcon.HOME), MEDIA("Media", NovaIcon.MUSIC), WATCH("Watch", NovaIcon.TV), PHONE("Phone", NovaIcon.PHONE), CAR("Car", NovaIcon.CAR), BATTERY("Battery", NovaIcon.BOLT),
     CHARGE("Charge", NovaIcon.PLUG), ROUTE("Route", NovaIcon.ROUTE), NAVIGATE("Navigate", NovaIcon.NAVIGATE),
     CLIMATE("Climate", NovaIcon.CLIMATE), APPS("Apps", NovaIcon.APPS), STORE("Store", NovaIcon.STORE), STATUS("Status", NovaIcon.PULSE), ROAD("Road", NovaIcon.ROAD), SETTINGS("Settings", NovaIcon.SETTINGS),
 }
@@ -299,6 +301,7 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                                 Tab.NAVIGATE -> org.oceanlive.nova.nav.ui.NavigateScreen()
                                 Tab.APPS -> AppsScreen()
                                 Tab.WATCH -> WatchScreen()
+                                Tab.PHONE -> PhoneScreen()
                                 Tab.STORE -> StoreScreen()
                                 Tab.CLIMATE -> ClimateScreen()
                                 Tab.STATUS -> StatusScreen()
@@ -368,6 +371,8 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                 Modifier.safeDrawingPadding(), rhd = rhdCard == true, closeKey = tab,
                 hide = { j -> jobsShown.hidesCard(tab == Tab.SETTINGS) || (tab == Tab.STORE && org.oceanlive.nova.icc.Store.pkgOfJob(j.id) != null) },
             )
+            // A phone call away from its page: here only when the buttons service can't show it in its own window (CallWindow.kt).
+            if (!LocalInspectionMode.current && org.oceanlive.nova.phone.Calls.OFFERED) CallHere(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 80.dp))
             // The voice panel (ui/VoiceOverlay.kt): drawn here only when the buttons service can't show it in its own window.
             if (!LocalInspectionMode.current) VoiceOverlay()
             // "Who's driving?" when Nova starts or the car wakes (more than one driver), or from the top bar's driver button.

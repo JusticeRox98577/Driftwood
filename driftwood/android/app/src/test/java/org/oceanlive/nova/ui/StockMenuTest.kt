@@ -18,11 +18,12 @@ class StockMenuTest {
         for (t in Tab.entries) assertTrue(t in StockMenu.of(t).tabs)
     }
 
-    @Test fun theStockKeysInTheStockOrderAndNoPhone() {
-        assertEquals(listOf("Home", "Map", "Media", "Battery and car", "Apps", "CoastPlay", "Climate", "Settings"), StockMenu.keys(icc, coastPlay = true).map { it.label })
+    @Test fun theStockKeysInTheStockOrder() {
+        assertEquals(listOfNotNull("Home", "Map", "Media", "Phone".takeIf { org.oceanlive.nova.phone.Calls.OFFERED }, "Battery and car", "Apps", "CoastPlay", "Climate", "Settings"), StockMenu.keys(icc, coastPlay = true).map { it.label })
         // CoastPlay's key only where CoastPlay is
         assertEquals(StockMenu.keys(icc, true) - StockKey.COASTPLAY, StockMenu.keys(icc, false))
-        assertTrue(StockKey.entries.none { it.label.contains("phone", ignoreCase = true) })
+        // no phone key where there is no Phone page
+        assertEquals(listOf("Home", "Map", "Media", "Battery and car", "Apps", "CoastPlay", "Climate", "Settings"), StockMenu.keys(DockTabs.platformTabs(false, Platform.ICC, phone = false), coastPlay = true).map { it.label })
     }
 
     /** Installed or removed while Driftwood is open: the key comes and goes, and Settings' button with it. */
@@ -63,7 +64,7 @@ class StockMenuTest {
     }
 
     @Test fun aKeyOpensItsPlainPage() {
-        for ((key, tab) in mapOf(StockKey.HOME to Tab.HOME, StockKey.NAV to Tab.NAVIGATE, StockKey.MUSIC to Tab.MEDIA, StockKey.CAR to Tab.BATTERY,
+        for ((key, tab) in mapOf(StockKey.HOME to Tab.HOME, StockKey.NAV to Tab.NAVIGATE, StockKey.MUSIC to Tab.MEDIA, StockKey.PHONE to Tab.PHONE, StockKey.CAR to Tab.BATTERY,
                 StockKey.APPS to Tab.APPS, StockKey.CLIMATE to Tab.CLIMATE, StockKey.SETTINGS to Tab.SETTINGS)) assertEquals(tab, StockMenu.entry(key, all))
         assertNull(StockMenu.entry(StockKey.COASTPLAY, all))
         // the owner hid it: the key's next page, and no key once all are hidden

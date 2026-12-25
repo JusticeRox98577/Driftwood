@@ -1055,6 +1055,42 @@ note which picture it is, its place is in `stockPlace`. A picture with too few p
 enlarged along smooth curves (`stockEnlarge`), down to 30 % (`ENLARGE_FROM`). In a build that brings backup drawings of its own (`ui/BackupDrawings.kt`)
 those are drawn instead, for it and the others of its set (`stockSet`: the menu, the Wi-Fi signs, ...), lit or not; the log then says once "stock art: too few pixels in some of the car's own". The log line "stock art: 46 of 56" says how many are the car's own.
 
+### Phone calls (owner's car only; to try in the car)
+
+The Phone page makes and takes calls through the phone that is connected by Bluetooth, the way a headset does (`phone/Calls.kt`).
+It writes nothing to the car's signals. Not proven yet: whether the phone follows every key, the sound with Fisker's launcher hidden,
+the wheel's button, and what the car does with a call in Reverse. All in Park, with a friend who has a second phone. **Never dial
+an emergency number to try it.** Once with Fisker's launcher hidden, then steps 2 to 7 again with it shown.
+
+Before the page is switched on, with Fisker's launcher hidden:
+
+1. The friend calls. Does the car ring? Answer on the phone itself, choose the car for the sound there, talk for a minute: do both
+   hear each other, is there an echo? Silent with the car chosen: stop here, it isn't Driftwood.
+
+Then tap the phone in the menu, "Turn on":
+
+2. Contacts and Recents: is it your phone's own list, with names? Is the text about Bluetooth settings there although contacts are allowed?
+3. The friend calls: does the card come? Answer, talk for a minute, mute, unmute, hang up. Again, and decline.
+4. Call the friend from Recents and hang up while it rings. Call again and talk: do you hear it ring, then both voices?
+5. Call a number with a menu: do the keys work? In the same call "Use the phone", then "Use the car": does the sound move?
+6. Foot on the brake, Reverse while it rings, then during a call: nothing over the camera, and the card or pill comes back after it.
+   Where is the sound then? If on the phone: does "Use the car" bring it back?
+7. Music before and after a call: does it stop and go on? With directions on: nothing spoken during the call. Play / pause on the wheel does nothing.
+8. A second call while you talk: "Answer and hold", then "Swap", then hang up both, one by one.
+9. A second phone connected too: it rings while you talk on the first. Decline is there, Answer isn't. Hang up, then answer the second.
+   Connect or pair a phone during a call: the call stays.
+10. Settings, General, Car buttons, "Press a button": the phone button on the wheel. Is it key 284? Only then switch on "Phone button on
+    the wheel" (Fisker's launcher hidden): one press answers, one hangs up. The left scroll wheel pressed in a call mutes.
+11. During a call close Driftwood (`adb shell am crash org.oceanlive.nova`): the call goes on, the pill comes back. After it: is the
+    microphone as before?
+12. An iPhone in CarPlay: the page says to call from CarPlay. Another phone rings while CoastPlay is in front: the small pill.
+13. Start a call on the phone, then wake the car with it: is it on the page, is it heard, does "No sound? Use the phone" come?
+14. Contacts switched off on the phone: the hint comes. On again and "Read again": the names come.
+15. Switch the page off in Settings: a call works as before.
+
+One step fails: switch the page off, nothing else has to be undone. All good: one drive with a passenger who taps, with a ring just as
+the car leaves Park. Then `Calls.CONFIRMED`, and the two permissions move to the main manifest.
+
 ### Signals the write checks rely on (to be read in the car)
 
 First reading, one car, parked, about a minute after the head unit started, screen asleep:

@@ -295,6 +295,12 @@ object SettingsIndex {
         section("Wi-Fi", "Use your phone's hotspot or home Wi-Fi, for video and downloads without the car's own data.", "wireless network internet hotspot password wlan") {
             row("Android's Wi-Fi settings", words = "wireless network system")
         }
+        section("Phone", "Calls, contacts and recent calls of the phone that is connected by Bluetooth.", "call dial telephone contacts recents handsfree hands-free bluetooth mobile cell") {
+            row("Calls on this screen", "Calls, contacts and recent calls of the phone that is connected by Bluetooth. They stay in the car.", "phone dial contacts recents address book on off",
+                line = "Your phone's calls, contacts and recent calls")
+            row("Phone button on the wheel", "It answers and hangs up while Fisker's launcher is hidden.", "steering wheel answer hang up key 284",
+                line = "Answers and hangs up. Check first that Car buttons calls it key 284")
+        }
         section("Driving side", "Which side the steering wheel is on. The dock, the floating buttons and the climate controls move to the driver's side.",
             "left right hand rhd lhd uk steering wheel", line = "Which side the steering wheel is on") {
             row("Floating buttons", words = "home back bubble move drag", line = "Drag one to move them all; they snap to the edge", only = { oops && icc })

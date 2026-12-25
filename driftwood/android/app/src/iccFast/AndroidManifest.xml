@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the owner's own car (phone/Calls.kt, OFFERED): what its Phone page reads of the phone that is connected. No other
+     build asks for either; they move to the main manifest when every build has the page. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+</manifest>

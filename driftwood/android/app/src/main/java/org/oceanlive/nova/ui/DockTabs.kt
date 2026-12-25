@@ -14,7 +14,13 @@ object DockTabs {
     val ALWAYS: Set<Tab> = setOf(Tab.HOME, Tab.SETTINGS)
 
     /** The tabs this device offers before the owner's choice (the platform rules). */
-    fun platformTabs(hardware: Boolean, platform: org.oceanlive.nova.Platform): List<Tab> = when {
+    fun platformTabs(hardware: Boolean, platform: org.oceanlive.nova.Platform, phone: Boolean = org.oceanlive.nova.phone.Calls.OFFERED): List<Tab> = when {
+        // the Phone page: the Ocean's own screen, in a build that has it (phone/Calls.kt)
+        hardware || platform != org.oceanlive.nova.Platform.ICC || !phone -> others(hardware, platform) - Tab.PHONE
+        else -> others(hardware, platform)
+    }
+
+    private fun others(hardware: Boolean, platform: org.oceanlive.nova.Platform): List<Tab> = when {
         // Road (beta) reads driver assist through the head unit's vehicle-data bridge: the ICC only.
         hardware -> Tab.entries - Tab.STORE - Tab.CLIMATE - Tab.WATCH - Tab.ROAD
         // An AI box: no car log (Car), no climate strip, and its own Play Store instead of Nova's (x86) store.

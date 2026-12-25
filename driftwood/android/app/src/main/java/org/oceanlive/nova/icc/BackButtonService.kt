@@ -68,7 +68,7 @@ class BackButtonService : AccessibilityService() {
         if (!org.oceanlive.nova.ui.Stock.on || !org.oceanlive.nova.update.NovaFront.now(this)) return null
         val m = resources.displayMetrics
         val tab = org.oceanlive.nova.ui.OpenTab.flow.value ?: org.oceanlive.nova.ui.Tab.HOME
-        val z = org.oceanlive.nova.ui.StockSizes.of(m.widthPixels / m.density, m.heightPixels / m.density, org.oceanlive.nova.ui.StockKey.entries.size,
+        val z = org.oceanlive.nova.ui.StockSizes.of(m.widthPixels / m.density, m.heightPixels / m.density, org.oceanlive.nova.ui.StockKey.entries.size - if (org.oceanlive.nova.phone.Calls.OFFERED) 0 else 1,
             org.oceanlive.nova.ui.StockSizes.slot(tab), org.oceanlive.nova.ui.DockLift.flow(this).value.toFloat(), DriveSide.rhd)
         fun px(b: org.oceanlive.nova.ui.FrameBox) = FloatingGroup.Rect((b.x * m.density).toInt(), (b.y * m.density).toInt(), (b.w * m.density).toInt(), (b.h * m.density).toInt())
         return Oops(px(z.menu), z.car?.let(::px), tab == org.oceanlive.nova.ui.Tab.NAVIGATE)
@@ -190,6 +190,9 @@ class BackButtonService : AccessibilityService() {
         // (ui/VoiceOverlay.kt); the mic button above Back starts a voice command. Only while voice is on (Settings, Voice).
         // (Both overlays wait in a safe start after repeated crashes, CrashGuard.kt: the home screen's notice resumes them.)
         if (!org.oceanlive.nova.SafeStart.paused) org.oceanlive.nova.ui.VoiceOverlayWindow.install(this)
+        // A phone call over other apps and the driving lock (ui/CallWindow.kt), where the Phone page is offered and on.
+        org.oceanlive.nova.phone.Calls.start(this)
+        if (!org.oceanlive.nova.SafeStart.paused) org.oceanlive.nova.ui.CallWindow.install(this)
         refreshMicButton()
         // Quick settings over other apps: the thin strip along the top edge, pull down for the sheet (QuickStrip.kt)
         if (!org.oceanlive.nova.SafeStart.paused) QuickStrip.install(this)
@@ -1506,8 +1509,9 @@ class BackButtonService : AccessibilityService() {
     }
 
     /** Puts the floating buttons, and the CoastPlay update notice, back above the Drive overlay (and camping mode's windows above them). */
-    private fun raiseButtons() {
+    private fun raiseButtons(call: Boolean = true) {
         val wm = getSystemService(WindowManager::class.java) ?: return
+        if (call) org.oceanlive.nova.ui.CallWindow.again()       // a phone call lies over Driftwood's window, under the buttons
         (buttons + listOfNotNull(noticeView)).forEach { v -> if (v.parent != null) runCatching { wm.removeView(v) } }
         raiseTries = 0
         addMissing()
@@ -1711,6 +1715,7 @@ class BackButtonService : AccessibilityService() {
             s.main.post {
                 if (s.destroyed) return@post
                 runCatching { org.oceanlive.nova.ui.VoiceOverlayWindow.install(s) }
+                runCatching { org.oceanlive.nova.ui.CallWindow.install(s) }
                 runCatching { QuickStrip.install(s) }
                 s.overlayFailed = null; s.alwaysRetryAt = 0L
             }
@@ -1725,6 +1730,12 @@ class BackButtonService : AccessibilityService() {
         fun raiseFloating() {
             val s = running?.get() ?: return
             s.main.post { if (!s.destroyed) s.raiseButtons() }
+        }
+
+        /** A phone call's window was just added: only the buttons go back over it. */
+        fun raiseOverCall() {
+            val s = running?.get() ?: return
+            s.main.post { if (!s.destroyed) s.raiseButtons(call = false) }
         }
 
         /** Whether the floating mic button is up (then Nova's top bar leaves its own mic out). */
@@ -1764,6 +1775,7 @@ class BackButtonService : AccessibilityService() {
         coastShowing = false; showPending = 0
         DriveOverlay.hide(this)
         org.oceanlive.nova.ui.VoiceOverlayWindow.uninstall()
+        org.oceanlive.nova.ui.CallWindow.uninstall()
         QuickStrip.uninstall()
         org.oceanlive.nova.voice.WakeListener.stop()
         val wm = getSystemService(WindowManager::class.java)

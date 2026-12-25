@@ -200,6 +200,8 @@ object CarKeys {
          * wheel and pad move the steering column while it is being adjusted).
          */
         private val steering: (code: Int, down: Boolean, repeatCount: Int) -> Boolean = { _, _, _ -> false },
+        /** Asked next: what the wheel does in a phone call (CallKeys.kt). True: taken there. */
+        private val call: (code: Int, down: Boolean, repeatCount: Int) -> Boolean = { _, _, _ -> false },
     ) {
         private val latch = Latch()
 
@@ -210,6 +212,10 @@ object CarKeys {
             if (first || !down) log("received key $code ($what) from $where")
             if (runCatching { steering(code, down, sent) }.getOrDefault(false)) {
                 if (first || !down) log("decision key $code: taken (adjusting the steering wheel)")
+                return true
+            }
+            if (runCatching { call(code, down, repeatCount) }.getOrDefault(false)) {
+                if (first || !down) log("decision key $code: taken (phone call)")
                 return true
             }
             val pick = latch.on(code, down, repeatCount) {

@@ -195,6 +195,8 @@ object VoiceTts {
     @Volatile var enabled = true
     /** Camping mode's quiet option (icc/CampingMode.kt): nothing is spoken while it runs, replies are text only. */
     @Volatile var quiet = false
+    /** A phone call rings or runs (phone/Calls.kt): nothing is spoken into it; the turn stays on the map and the driver display. */
+    @Volatile var inCall = false
 
     private const val RETRY_MS = 60_000L
 
@@ -210,7 +212,7 @@ object VoiceTts {
     /** A copilot reply or command answer. Waits for a navigation prompt that is being spoken, never cuts it off. */
     @Synchronized
     fun say(context: Context, text: String) {
-        if (!enabled || quiet || text.isBlank()) return
+        if (!enabled || quiet || inCall || text.isBlank()) return
         queuedReply = null                                  // a newer reply replaces one still waiting
         speakReply(context.applicationContext, text)
     }
@@ -222,7 +224,7 @@ object VoiceTts {
      */
     @Synchronized
     fun sayNav(context: Context, text: String) {
-        if (!enabled || quiet || text.isBlank()) return
+        if (!enabled || quiet || inCall || text.isBlank()) return
         val app = context.applicationContext
         appRef = app
         cloudReply?.let { r -> queuedReply = r; CloudVoice.stop(); cloudReply = null }

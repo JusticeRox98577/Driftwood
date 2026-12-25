@@ -80,7 +80,7 @@ enum class StockName(val label: String, vararg val groups: String) {
     GENERAL("General", "Driving side", "Start with the car", "Quick settings", "Car buttons", "Close apps in the background", "Motion effects"),
     DRIVING("Driving", "Driftwood while driving", "Side camera with the turn signal", "Map", "Route planner", "Road view", "Trips", "Chargers", "Charging", "Tires"),
     AUDIO("Audio", "Media", "Sound"),
-    CONNECTIVITY("Connectivity", "Wi-Fi", "Copilot", "ABRP live data", "Driftwood link", "Show on the car's screen"),
+    CONNECTIVITY("Connectivity", "Wi-Fi", "Phone", "Copilot", "ABRP live data", "Driftwood link", "Show on the car's screen"),
     DISPLAY("Display", "Theme", "Day or night", "Screen", "Screen sleep time", "Driver display", "Dock tabs", "Dock shortcuts", "Dock position"),
     PROFILE("Profile", "Profiles"),
     VOICE("Voice Assistant", "Voice"),

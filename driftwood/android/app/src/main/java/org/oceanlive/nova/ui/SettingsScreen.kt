@@ -309,6 +309,11 @@ fun SettingsScreen() {
             WifiPanel()
         }
 
+        // calls on the car's screen (phone/Calls.kt), in a build that has the page
+        if (shows("Phone")) Group("Phone") {
+            PhoneSettings()
+        }
+
         if (shows("Driving side")) Group("Driving side") {
             OnFirst(StockFirst.SIDE) { DriveSidePicker() }
             if (icc) {

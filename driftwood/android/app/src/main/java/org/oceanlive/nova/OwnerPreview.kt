@@ -13,6 +13,7 @@ package org.oceanlive.nova
  *  - the amplifier's own mute, which may silence the car's chimes (icc/AmpVolumeMute.kt),
  *  - the driver display's brightness and its day or night look (icc/DriverDisplaySettings.kt),
  *  - the side cameras above parking speed (icc/DrivingCameras.kt) and the driver display test (icc/InlayTest.kt),
+ *  - the Phone page: calls, contacts and recent calls (phone/Calls.kt),
  *  - Workshop Mode (icc/CampingMode.kt), remote reading outside Park, and "Keep it on" of remote diagnostics (icc/RemoteDiag.kt).
  * Everywhere else none of these is drawn, found by the search or sent. Nobody has seen in a car what they do: a build of your own
  * that has them on is at your own risk.
