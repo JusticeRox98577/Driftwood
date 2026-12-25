@@ -259,6 +259,7 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
     // The open tab was hidden (or isn't offered here): Home at once in this very frame (so the dock bubble doesn't
     // jump to the first key first), and saved as the open tab.
     val shown = if (tab in tabs) tab else Tab.HOME
+    var restorePanel by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(tabs) { if (tab !in tabs) tab = Tab.HOME }
     // "Open the battery tab" and friends, said to Nova (voice/VoiceNav.kt): this screen and the driving overlay's each act once
     val navRequest by org.oceanlive.nova.voice.VoiceNav.requests.collectAsState()
@@ -287,13 +288,15 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                     AnimatedContent(
                         shown, Modifier.fillMaxSize(), label = "tab",
                         transitionSpec = {
-                            (fadeIn(tween(420)) + slideInVertically(tween(520)) { it / 30 } + scaleIn(tween(520), initialScale = .985f))
+                            if (targetState == Tab.HOME && restorePanel && !landscape)
+                                fadeIn(tween(120)).togetherWith(fadeOut(tween(100)))
+                            else (fadeIn(tween(420)) + slideInVertically(tween(520)) { it / 30 } + scaleIn(tween(520), initialScale = .985f))
                                 .togetherWith(fadeOut(tween(220)))
                         },
                     ) { t ->
                         Box(Modifier.fillMaxSize()) {
                             when (t) {
-                                Tab.HOME -> HomeScreen()
+                                Tab.HOME -> HomeScreen(shown == Tab.HOME, restorePanel) { restorePanel = it }
                                 Tab.MEDIA -> MediaScreen()
                                 Tab.CAR -> CarScreen()
                                 Tab.BATTERY -> BatteryScreen()
@@ -318,7 +321,7 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                 if (LocalNovaLook.current.stock) {
                     val lift by DockLift.flow(context).collectAsState()
                     val rhd by org.oceanlive.nova.icc.DriveSide.flow(context).collectAsState()
-                    StockFrame(shown, tabs, rhd == true, if (platform == org.oceanlive.nova.Platform.ICC) lift else 2, onPick = { tab = it }, pages = pages)
+                    StockFrame(shown, tabs, rhd == true, if (platform == org.oceanlive.nova.Platform.ICC) lift else 2, onPick = { tab = it }, restorePanel = restorePanel, onRestore = { restorePanel = it }, pages = pages)
                     return@BoxWithConstraints
                 }
                 // The five spaces (Spaces.kt): the tall dock on the left in landscape, a bar at the bottom in portrait

@@ -11,6 +11,20 @@ import org.oceanlive.nova.ui.StockSizes.Slot
 
 /** The Stock look's frame: its sizes on the car's screen, and nothing over anything else on any screen. */
 class StockSizesTest {
+    @Test fun dockedOverviewGainsTheEntireDividerChange() {
+        for (rhd in listOf(false, true)) {
+            fun split(topPx: Int) = StockSizes.of(1350f, (1920 - topPx - 8 - 38) / .8f,
+                8, Slot.HOME, rhd = rhd).withDockedOverview()
+            val before = split(943)
+            val after = split(802)
+            assertEquals(141f, (after.car!!.h - before.car!!.h) * .8f, .5f)
+            assertEquals(before.page.h, after.page.h, .5f)
+            assertEquals(before.page.y * .8f + 943, after.page.y * .8f + 802, .5f)
+            assertFalse(after.car!!.overlaps(after.page))
+            assertNull(after.map)
+        }
+    }
+
     private fun StockSizes.parts(): Map<String, FrameBox> = listOfNotNull("status" to status, "menu" to menu, car?.let { "car" to it }, map?.let { "map" to it },
         road?.let { "road" to it }, "page" to page, media?.let { "media" to it }).toMap()
 

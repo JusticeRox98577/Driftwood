@@ -187,3 +187,30 @@ data class StockSizes(
         return copy(menu = menu.m(), car = car?.m(), map = map?.m(), road = road?.m(), page = page.m(), media = media?.m())
     }
 }
+
+/** Portrait Home only. Reserve space for the car and all menu keys before sizing projection. */
+internal fun StockSizes.withProjection(keys: Int, divider: Boolean): StockSizes? {
+    if (kind != StockSizes.Kind.UPRIGHT || car == null || map == null) return null
+    val inset = 24f
+    val width = status.w - 2 * inset
+    val top = status.bottom + StockSizes.GAP
+    val div = if (divider) StockSizes.DIVIDER_LINE + 2 * dividerGap else 0f
+    val height = minOf(width * 793f / 1042f, page.y - top - 2 * StockSizes.GAP - StockSizes.CAR_MIN,
+        menu.bottom - top - StockSizes.GAP - div - keys * StockSizes.KEY_MIN)
+    if (height < 400f || width < 700f) return null
+    val y = top + height + StockSizes.GAP
+    val rail = menu.copy(y = y, h = menu.bottom - y)
+    val key = minOf(keyH, (rail.h - div) / keys.coerceAtLeast(1))
+    return copy(map = FrameBox(inset, top, width, height), road = null,
+        car = FrameBox(page.x, y, page.w, page.y - StockSizes.GAP - y),
+        menu = rail, keyH = key, icon = minOf(icon, key / StockSizes.KEY_H))
+}
+
+/** Keep the OV Oops controls at their 50/50 split height on the portrait ICC.
+ * The overview receives all additional space when the divider moves up. */
+internal fun StockSizes.withDockedOverview(): StockSizes {
+    val region = map ?: return this
+    val extra = (page.h - 743f).coerceAtLeast(0f)
+    return copy(car = region.copy(h = region.h + extra), map = null,
+        page = page.copy(y = page.y + extra, h = page.h - extra))
+}

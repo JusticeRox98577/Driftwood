@@ -54,7 +54,7 @@ internal val LocalStockFrame = staticCompositionLocalOf<StockFrameState?> { null
  * position, here the gap under the media bar. The sizes are in [StockSizes], the keys in [StockMenu].
  */
 @Composable
-fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (Tab) -> Unit, pages: @Composable (Modifier) -> Unit) {
+fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (Tab) -> Unit, restorePanel: Boolean = false, onRestore: (Boolean) -> Unit = {}, pages: @Composable (Modifier) -> Unit) {
     val context = LocalContext.current
     val c = Stock.colours
     val coastPlay = rememberCoastPlay()
@@ -66,20 +66,48 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
     val here = rememberHere()
     val frame = LocalStockFrame.current ?: remember(shown) { StockFrameState() }
     // goes up with a tap on the key that is lit: its page starts again at its first view
+    var overviewPage by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     var again by remember { mutableIntStateOf(0) }
     val slot = if (frame.homeMore) StockSizes.Slot.UNDER_MAP else StockSizes.slot(shown)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val z = remember(maxWidth, maxHeight, keys.size, slot, liftDp, rhd, roadOn, divider, tabs) {
+        val base = remember(maxWidth, maxHeight, keys.size, slot, liftDp, rhd, roadOn, divider, tabs) {
             StockSizes.of(maxWidth.value, maxHeight.value, keys.size, slot, liftDp.toFloat(), rhd, road = roadOn && Tab.ROAD in tabs, divider = divider)
         }
+        val target = if (slot == StockSizes.Slot.HOME && HomeProjection.available(context))
+            base.withProjection(keys.size, divider) else null
+        val panel = rememberHomeProjection(target != null && restorePanel, shown == Tab.HOME, restorePanel, onRestore)
+        val docked = android.os.Build.VERSION.SDK_INT == 27 && HomeProjection.available(context) &&
+            base.small && base.map != null && slot == StockSizes.Slot.HOME &&
+            (context as? android.app.Activity)?.isInMultiWindowMode == true
+        val z = when {
+            docked -> base.withDockedOverview()
+            panel != null && target != null -> target
+            else -> base
+        }
         frame.carPicture = z.car != null
-        z.car?.let { StockCarArea(Modifier.at(it)) }
+        z.car?.let { car ->
+            if ((panel != null || docked) && Tab.ROAD in tabs) {
+                ProjectionOverview(Modifier.at(car), overviewPage, { overviewPage = it }, panel)
+            } else StockCarArea(Modifier.at(car))
+        }
         // one node on Home and over the other pages: the live map only changes its height
-        z.map?.let { StockMapCard(Modifier.at(it)) }
+        z.map?.let { region ->
+            if (panel == null) {
+                StockMapCard(Modifier.at(region))
+                if (target != null) Box(Modifier.at(region), contentAlignment = Alignment.BottomEnd) {
+                    Box(Modifier.padding(20.dp)) { BigButton("Open CoastPlay here", true) { onRestore(true) } }
+                }
+            } else ProjectionSlot(Modifier.at(region), panel) {
+                androidx.compose.foundation.layout.Row(Modifier.align(Alignment.Center), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp)) {
+                    BigButton("Restore map", false) { onRestore(false) }
+                    BigButton("Open CoastPlay here", true, onClick = panel.open)
+                }
+            }
+        }
         z.road?.let { RoadCard(Modifier.at(it)) }
         // Home's own notes stand over the car's foot, as wide as the cards
         if (shown == Tab.HOME && !frame.homeMore) z.car?.let { car ->
-            val cards = z.map ?: z.page
+            val cards = if (panel != null) z.page else z.map ?: z.page
             Box(Modifier.at(car.copy(x = cards.x, w = cards.w)), contentAlignment = Alignment.BottomCenter) { StockNotes(Modifier.fillMaxWidth().padding(bottom = 16.dp), aside = (car.x + car.w / 2 - cards.x - cards.w / 2).dp) }
         }
         CompositionLocalProvider(LocalStockFrame provides frame) {
@@ -91,7 +119,9 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
         }
         z.media?.let { StockMediaBar(Modifier.at(it)) }
         StockMenuColumn(keys, StockMenu.of(shown), z, Modifier.at(z.menu)) { k ->
-            if (k == StockKey.COASTPLAY) coastPlay?.let { CoastPlayKey.tap(context, it, here) }
+            if (k == StockKey.COASTPLAY && target != null) {
+                if (panel == null) onRestore(true) else panel.open()
+            } else if (k == StockKey.COASTPLAY) coastPlay?.let { CoastPlayKey.tap(context, it, here) }
             else StockMenu.entry(k, tabs)?.let { t -> if (t == shown) { frame.homeMore = false; again++ } else onPick(t) }
         }
         StockStatusBar(z.small, rhd, Modifier.at(z.status))
