@@ -1,3 +1,6 @@
+2.8.5
+• Driftwood's own icons have smooth edges on the car's screen: they were drawn small and stretched.
+
 2.8.4
 • The doggy windows (the two small ones behind the rear doors) are back, for both kinds of car: "partly open" or "all the way down". Driftwood learns how your car reports them the first time it sees them closed. Please check once that it's right.
 
