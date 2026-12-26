@@ -136,7 +136,9 @@ class GatedWritesTest {
         for ((t, v) in releases) {
             assertNull("$t", check(t, v, moving, token = null, locked = "locked"))
             val flashed = parked.copy(flashFlag = 1)
-            assertNotNull("$t", check(t, v, flashed, token = null))
+            // the cancel's 0 alone always goes: only sent after its 1, which must not stay
+            val always = t == Target.CAM_CANCEL
+            assertEquals("$t", always, check(t, v, flashed, token = null) == null)
             // no update is installed while the car is driven: the flag's value is its idle one, and nothing is held back
             for (r in listOf(flashed.copy(speedKmh = 3.0), flashed.copy(speedKmh = -20.0), flashed.copy(gearSig = 4), flashed.copy(gearSig = 3),
                     flashed.copy(gearSig = 2, speedKmh = null))) {
@@ -147,7 +149,7 @@ class GatedWritesTest {
             for (r in listOf(flashed.copy(speedKmh = 2.9), flashed.copy(speedKmh = 50.0, speedValid = 0), flashed.copy(speedKmh = 50.0, speedValid = null),
                     flashed.copy(gearSig = 4, gearSigValid = 0), flashed.copy(gearSig = 4, gearSigValid = null), flashed.copy(gearSig = 0),
                     flashed.copy(headUnitGear = Gear.D)))
-                assertNotNull("$t $r", check(t, v, r, token = null))
+                assertEquals("$t $r", always, check(t, v, r, token = null) == null)
             assertNull("$t: an unread flag doesn't leave it on", check(t, v, moving.copy(flashFlag = null), token = null))
             assertNull("$t: nor does Demo", check(t, v, parked.copy(demo = true), token = null))
         }

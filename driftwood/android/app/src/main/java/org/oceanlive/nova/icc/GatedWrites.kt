@@ -329,13 +329,16 @@ object GatedWrites {
      * workshop mode come on top, in the actions). [locked]: [workshopLocked]. [epb]: the parking brake's "applied".
      * [lastAt]: when [t] was last written (null: never). [live]: the view request of the Cameras page ([liveReason]
      * instead of Park and standing still; for every other [t] it changes nothing). [signal]: the view request with the
-     * turn signal; nothing else is ever sent with one.
+     * turn signal; nothing else is ever sent with one. [dismiss]: the cancel's 1 of [cameraDismiss], which only ends a picture.
      */
     fun check(t: Target, value: Int, r: Readings, token: Token?, locked: String?, lastAt: Long?, now: Long, epb: Int?,
-              live: Boolean = false, signal: Signal? = null): String? {
+              live: Boolean = false, signal: Signal? = null, dismiss: Boolean = false): String? {
         if (!t.allows(value)) return "value $value not allowed for ${t.short}"
+        // a cancel that may stand at 1 goes back to 0 whatever else is known ([camera]: only while one is owed)
+        if (t == Target.CAM_CANCEL && value == 0) return null
         if (value in t.releases) return if (r.flashFlag == null || driven(r)) null else flashReason(r)
         if (r.demo) return "not in Demo"
+        if (dismiss) return if (t != Target.CAM_CANCEL) "only to close a camera" else dismissReason(r)
         // (a forward gear is the car being driven: no update is being installed then)
         if (signal != null) return if (t != Target.VIEW_REQ) "only for a camera" else signalReason(signal, value, now) ?: turnReason(r, opening = true)
         if (live && t == Target.VIEW_REQ) {
@@ -491,9 +494,9 @@ object GatedWrites {
      * camera close doesn't go out in reverse. A camera request and such a close look at the gear once more right before.
      */
     private fun put(t: Target, value: Int, token: Token?, reason: String, r: Readings, live: Boolean = false, signal: Signal? = null,
-                    keepsOffReverse: Boolean = false): Outcome {
+                    keepsOffReverse: Boolean = false, dismiss: Boolean = false): Outcome {
         val n = now()
-        val why = check(t, value, r, token, workshopLocked(), lastAt[t], n, epbApplied, live, signal) ?: LIVE_REVERSE.takeIf { keepsOffReverse && inReverse(r) }
+        val why = check(t, value, r, token, workshopLocked(), lastAt[t], n, epbApplied, live, signal, dismiss) ?: LIVE_REVERSE.takeIf { keepsOffReverse && inReverse(r) }
         if (why != null) {
             record(t, value, "$reason; refused: $why", r, "not sent")
             return Outcome.Refused(why)
@@ -502,6 +505,7 @@ object GatedWrites {
         val res = if (!opens && !keepsOffReverse) VhalBridge.sendGated(t.id, value) else VhalBridge.sendGated(t.id, value, VhalProps.byName[GEAR_SIG]) { seen, took ->
             val sig = (seen as? VhalBridge.Result.Ok)?.value?.trim()?.toDoubleOrNull()?.toInt()
             if (HeadUnit.gearSigGear(sig) == Gear.R) LIVE_REVERSE
+            else if (dismiss) lastGearReason(sig.takeIf { took <= LAST_LOOK_MS }, r.gearSig != null, runCatching { VhalBridge.gear() }.getOrNull())
             else if (!opens) null
             // waiting its turn may have outlasted the tap or the signal too, and a late answer says nothing about now
             else lastGearReason(sig.takeIf { took <= LAST_LOOK_MS }, r.gearSig != null, runCatching { VhalBridge.gear() }.getOrNull()) ?: if (signal != null) signalReason(signal, value, now()) else tokenReason(token, now())
@@ -562,6 +566,40 @@ object GatedWrites {
         if (cancelPending) camera(Target.CAM_CANCEL.short, 0, null, reason, keepsOffReverse).let { if (it.text().endsWith(LIVE_REVERSE)) return it }
         camera(Target.VIEW_REQ.short, 0, null, reason, keepsOffReverse)
     }
+
+    /**
+     * Ends whatever picture the car's camera system shows, also one the car opened by itself, for which the view request alone
+     * does nothing as it already stands at 0: the cancel's 1, [CANCEL_MS] later its 0, then the view request 0. At any speed, but
+     * the 1 only with a gear that is known and isn't reverse ([dismissReason]); once it may be out, its 0 follows whatever the gear
+     * is by then, and at once when the 1 went unanswered. It opens nothing. The caller has seen that a view is sent. "refused: …" when the
+     * 1 wasn't sent; the view request's 0 is then sent all the same, unless it's reverse.
+     */
+    fun cameraDismiss(reason: String): VhalBridge.Result = synchronized(lock) {
+        val r = read()
+        if (inReverse(r)) return VhalBridge.Result.Err("refused: $LIVE_REVERSE")
+        if (cancelPending) camera(Target.CAM_CANCEL.short, 0, null, reason).let { if (!it.isOk) return it }
+        val one = put(Target.CAM_CANCEL, 1, null, reason, r, keepsOffReverse = true, dismiss = true)
+        val out = one is Outcome.Done || (one is Outcome.Failed && VhalBridge.unanswered(one.why))
+        if (out) {
+            cancelPending = true
+            if (one is Outcome.Done) sleep(CANCEL_MS)
+            camera(Target.CAM_CANCEL.short, 0, null, reason)
+        }
+        val end = camera(Target.VIEW_REQ.short, 0, null, reason, keepsOffReverse = true)
+        // (reverse selected during the pulse: the rear camera's turn, and nothing is left to do)
+        if (one !is Outcome.Done || end.text().endsWith(LIVE_REVERSE)) result(one) else end
+    }
+
+    /** Pure: why the cancel's 1 doesn't go out, or null. */
+    fun dismissReason(r: Readings): String? = when {
+        inReverse(r) -> LIVE_REVERSE
+        knownGear(r) == null -> "Driftwood can't read the gear"
+        // (as for every release: it only ends something)
+        else -> if (r.flashFlag == null || driven(r)) null else flashReason(r)
+    }
+
+    /** How long the cancel stands at 1. */
+    const val CANCEL_MS = 300L
 
     /** The camera's guide-line overlay (write-only: [overlay] keeps the last value sent). Park, a tap. */
     fun setOverlay(on: Boolean, token: Token?): Outcome = synchronized(lock) {

@@ -45,6 +45,7 @@ class TurnCameraTest {
         override fun pageUp() = page != null && !hand
         override fun ask(s: GatedWrites.Signal) = SideCamera.pressTurn(s)
         override fun mine() = SideCamera.by == By.SIGNAL
+        override fun crosses() = SideCamera.crosses
         override fun stuck() = SideCamera.stuck(By.SIGNAL)
         override fun show(side: Side) { page = side }
         override fun hide() { if (!hand) page = null }
@@ -92,6 +93,13 @@ class TurnCameraTest {
             while (sets.size == 1 && car.clock - dark < 5_000) run(100)
             assertTrue("${car.clock - dark}", car.clock - dark in 1_700..2_200); assertEquals("$VIEW 0", sets.last()); assertNull(page); assertFalse(SideCamera.open)
         }
+    }
+
+    /** The X tapped on a view of the car's own while the signal is on: the signal doesn't bring a camera back; the next one does. */
+    @Test fun anXKeepsTheCameraShutForThisSignal() {
+        ready(); sends(8); signal(Side.LEFT); run(2_000); assertTrue(opens().isEmpty())
+        assertNull(SideCamera.cross()); run(10_000); assertTrue("$sets", opens().isEmpty()); assertNull(page)
+        signal(null); run(4_000); signal(Side.LEFT); run(1_500); assertEquals(1, opens().size)
     }
 
     /** The page comes when the car says that it sends the view, not before: nothing goes black for nothing. */

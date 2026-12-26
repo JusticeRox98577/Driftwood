@@ -97,6 +97,8 @@ object TurnCamera {
             fun close(why: String)
             /** Why the view that was asked for had to end at speed, or null. */
             fun ended(): DriveGuard.End? = null
+            /** How often the driver tapped the X in the car's picture so far. */
+            fun crosses(): Int = 0
             /** No view is up: what "Side cameras while driving" wants to know then. [signals]: a signal is on. */
             fun quiet(r: GatedWrites.Readings, signals: Boolean) {}
             /** [line] for Settings, [log] for the Drive log. */
@@ -105,6 +107,7 @@ object TurnCamera {
 
         private val rule = TurnRule()
         private var lastClock: Long? = null
+        private var crosses = io.crosses()
 
         /** Returns how long until the next one. */
         fun tick(): Long {
@@ -119,7 +122,7 @@ object TurnCamera {
             val at = io.now()
             val look = TurnRule.Look(at, at - began, r, left = v[0], right = v[1], hazard = v[2], view = GatedWrites.viewSent(v[3], v[4]),
                 screen = io.onScreen(), mine = io.mine(), byHand = io.byHand(), page = io.pageUp(),
-                call = io::inCall, ended = io.ended())
+                call = io::inCall, ended = io.ended(), crossed = io.crosses().let { n -> (n != crosses).also { crosses = n } })
             when (val a = rule.step(look)) {
                 null -> {}
                 is TurnRule.Act.Open -> {
@@ -158,6 +161,7 @@ object TurnCamera {
         override fun byHand() = LiveCamera.byHand
         override fun pageUp() = LiveCamera.bySignal
         override fun ask(s: GatedWrites.Signal) = SideCamera.openTurn(app, s)
+        override fun crosses() = SideCamera.crosses
         override fun mine() = SideCamera.by == SideCamera.By.SIGNAL
         override fun stuck() = SideCamera.stuck(SideCamera.By.SIGNAL)
         override fun show(side: Side) = LiveCamera.openBySignal(LiveCamera.View.of(side))
@@ -188,7 +192,7 @@ internal class TurnRule {
     /** One look at the car; null: not read. [took]: how long reading took. [mine]: the open view is the turn signal's; [page]: so is the page. */
     class Look(val at: Long, val took: Long, val r: GatedWrites.Readings, val left: Int?, val right: Int?, val hazard: Int?, val view: Int?,
                val screen: Boolean, val mine: Boolean, val byHand: Boolean, val page: Boolean,
-               val call: () -> Boolean, val ended: DriveGuard.End? = null)
+               val call: () -> Boolean, val ended: DriveGuard.End? = null, val crossed: Boolean = false)
 
     sealed interface Act {
         data class Open(val side: Side, val lampAt: Long) : Act
@@ -259,7 +263,7 @@ internal class TurnRule {
         if (!good) goodSince = null else if (goodSince == null) goodSince = at
         if (!good || GatedWrites.tooFast(l.r, opening = true)) slowSince = null else if (slowSince == null) slowSince = at
         ended(l, gap); lamps(l)
-        if (l.byHand && side != null) done = side
+        if ((l.byHand || l.crossed) && side != null) done = side
         return own?.let { keep(it, l, good) } ?: if (own == null) open(l, good) else null
     }
 

@@ -1,3 +1,6 @@
+2.8.1
+• Cameras close again: tap the X at the top right of the car's camera picture, parked or driving, also when the car opened it by itself. Try it in Park first. If the picture stays, Driftwood says so.
+
 2.8.0
 • The climate's power key, SYNC, heat for the rear seats and the lock for the panel in the back: on the climate page of the OV Oops look. "Climate off" by voice works in every look.
 • On the lower strip of OV Oops a tap on the fan now switches the climate off and on, and a tap on a temperature is SYNC. Slide it for minus and plus.
