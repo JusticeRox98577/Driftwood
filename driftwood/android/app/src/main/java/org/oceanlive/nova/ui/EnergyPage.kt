@@ -28,6 +28,8 @@ import kotlinx.coroutines.withContext
 import org.oceanlive.nova.car.*
 import org.oceanlive.nova.cluster.ClusterConfig
 import org.oceanlive.nova.cluster.Units
+import org.oceanlive.nova.nav.CoastRoute
+import org.oceanlive.nova.nav.NavNotifications
 import org.oceanlive.nova.nav.NavPhase
 import org.oceanlive.nova.nav.NavSession
 import kotlin.math.roundToInt
@@ -40,7 +42,8 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     var live by remember { mutableStateOf(EnergyData()) }
     var reading by remember { mutableStateOf<EnergyReading?>(null) }
     var forecast by remember { mutableStateOf<Forecast?>(null) }
-    var arrival by remember { mutableStateOf<Double?>(null) }
+    var phoneRoute by remember { mutableStateOf<CoastRoute?>(null) }
+    var nativeArrival by remember { mutableStateOf<Double?>(null) }
     var stops by remember { mutableStateOf(false) }
     val trips by TripLog.trips.collectAsState()
     val charges by TripLog.charges.collectAsState()
@@ -58,8 +61,10 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                     val history = TripLog.energyHistory
                     live = currentEnergy()
                     reading = history.reading(now)
-                    val nav = NavSession.ui.value.takeIf { it.phase == NavPhase.GUIDING && !it.rerouting }
-                    arrival = nav?.energy?.destPct?.takeIf { it.isFinite() && it <= 100 }
+                    val guiding = NavSession.ui.value.takeIf { it.phase == NavPhase.GUIDING }
+                    phoneRoute = if (guiding == null) NavNotifications.coastRoute else null
+                    val nav = guiding?.takeUnless { it.rerouting }
+                    nativeArrival = nav?.energy?.destPct?.takeIf { it.isFinite() && it <= 100 }
                     stops = nav?.stops?.isNotEmpty() == true
                     val key = history to (live.remaining != null)
                     if (now >= deadline || key != previous) {
@@ -74,7 +79,8 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                 live = EnergyData()
                 reading = null
                 forecast = null
-                arrival = null
+                nativeArrival = null
+                phoneRoute = null
             }
         }
     }
@@ -88,6 +94,8 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     val points = reading?.points.orEmpty()
     val speeds = forecast?.speeds.orEmpty()
     val range = forecast?.km ?: live.range
+    val route = phoneRoute
+    val arrival = nativeArrival ?: route?.arrivalPercent(live.soc, range)
     val efficiency = reading?.instant
     val active = TripLog.live.collectAsState().value?.takeIf { it.trip && it.km.isFinite() && it.km > 0 && reading != null }
     val recorded = remember(charges) { charges.filter { !it.estimated && it.addedKwh.isFinite() && it.addedKwh > 0 } }
@@ -107,12 +115,17 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (page == "Now" || page == "Range") {
-                    if (range != null || live.soc != null || arrival != null) Column(panel, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (range != null || live.soc != null || arrival != null || route != null) Column(panel, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             range?.let { EnergyFigure("Current range", distance(it), ink) }
                             live.soc?.let { EnergyFigure("Battery", "%.0f%%".format(it), ink) }
                             arrival?.let {
-                                EnergyFigure("Charge at arrival", if (it < 0) "Charge needed" else "%.0f%%".format(it), ink)
+                                val label = when {
+                                    route == null -> "Charge at arrival"
+                                    route.stop -> "Est. at stop"
+                                    else -> "Est. at arrival"
+                                }
+                                EnergyFigure(label, if (it < 0) "Charge needed" else "%.0f%%".format(it), ink)
                             }
                         }
                         live.soc?.let {
@@ -125,6 +138,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                                 Box(Modifier.fillMaxHeight().fillMaxWidth(it.toFloat()/100f).background(fill, RoundedCornerShape(12.dp)))
                             }
                         }
+                        if (route != null) CoastRouteLine(route, units, quiet, page == "Range")
                         if (arrival != null && stops) Text("Arrival includes planned charging", color = quiet)
                     }
                 }
@@ -397,4 +411,28 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
         }) { Text("Save") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { close() }) { Text("Cancel") } }
     )
+}
+
+@Composable
+private fun CoastRouteLine(route: CoastRoute, units: Units, color: Color, showRoad: Boolean) {
+    val context = LocalContext.current
+    val details = buildList {
+        add(if (route.stop) "CoastPlay · Next stop" else "CoastPlay")
+        route.destination?.let { add(it) }
+        if (route.recalculating) {
+            add("Recalculating…")
+        } else {
+            route.remainingMeters?.let { add("%.1f ".format(units.distance(it / 1000.0)) + units.distance) }
+            val now = System.currentTimeMillis()
+            route.remainingSeconds?.takeIf { it <= (Long.MAX_VALUE - now) / 1000 }?.let {
+                val eta = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(now + it * 1000))
+                add("ETA $eta")
+            }
+        }
+    }
+    Text(details.joinToString(" · "), color = color, fontSize = 19.sp, maxLines = 2,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    if (showRoad) route.currentRoad?.let {
+        Text(it, color = color, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
 }

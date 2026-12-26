@@ -25,3 +25,11 @@ The Android entry point is [SolarBridge.latest](../../android/app/src/main/java/
 Supply power in W with the sampling time from Android elapsedRealtime in milliseconds. Live watts expire after 30 seconds. Supply counters in kWh, with the local date of the annual reading in through. Supply date-keyed kWh totals only for measured days, including any known partial total today. Leave unknown values null and unknown dates absent. Publish a fresh empty report on disconnect or vehicle change. Do not infer daily production from annual or lifetime totals.
 
 The native page supports daily history, recorded-period totals, range equivalent and electricity value where inputs allow them. Hourly curves, seasonal insights and fault classifications remain design examples. Range equivalent uses recorded driving efficiency and does not measure a change in battery charge.
+
+### CoastPlay navigation
+
+Enable notification access for Driftwood’s navigation listener in Driver display and leave direction sharing enabled under CoastPlay → Settings → Navigation. The [CoastPlay v1 fields](https://github.com/JusticeRox98577/Driftwood/pull/22#issuecomment-8096754139) are available starting with beta 26.12.26.0035. Android apps with notification access can also read these fields.
+
+Now and Range show the destination, remaining distance and ETA when supplied. Range also shows the current road. An active Driftwood route takes priority. For a phone route, estimated arrival charge equals current battery percentage multiplied by the fraction of current range left after driving the remaining distance. For example, at 80% with 200 km of range and 50 km to go, the estimate is 60%. A stop is labeled separately when CoastPlay identifies one. The estimate excludes future charging and route elevation. It disappears while rerouting or when inputs are missing.
+
+The receiver keeps only the latest snapshot in memory. It clears on arrival, removal or listener disconnect. No destination lookup or parallel routing is performed. The receiver has unit tests with sample extras. Live delivery on a Fisker ICC still needs verification.
