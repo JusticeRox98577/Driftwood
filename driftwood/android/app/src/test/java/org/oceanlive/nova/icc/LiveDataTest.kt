@@ -196,7 +196,7 @@ class LiveDataTest {
 
     @Test fun doggyWindowsAreTheCarsOwnNumber() {
         assertEquals("92.5", fmt("FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", "92.5")); assertEquals("127.5", fmt("FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", "127.5"))
-        assertEquals("Closed", fmt("FISKER_BUS2_BCM_AP_TL_RIREWINSTS", "0")); assertEquals("Open", fmt("FISKER_BUS2_BCM_AP_TL_RIREWINSTS", "1"))
+        assertEquals("0", fmt("FISKER_BUS2_BCM_AP_TL_RIREWINSTS", "0")); assertEquals("1", fmt("FISKER_BUS2_BCM_AP_TL_RIREWINSTS", "1"))
     }
 
     @Test fun minutes() {

@@ -275,7 +275,7 @@ Rear "dog" windows (the small rear quarter glass, California mode). Cars have **
 | `FISKER_BUS2_BCM_AP_TL_LEREWINSTS` (557843303), `..._RIREWINSTS` (557843304), int | not read yet | 0 closed, 1 from the first opening until it is shut |
 
 `OpenParts.Scale`: the scale is the one whose closed end the position stands at while the status reads 0; it is kept on the car, and the newest
-one counts. Afterwards position and status have to agree, else nothing is said. The first car goes by the 127.5 alone until its status was read.
+one counts, but 0 with status 0 only turns a 127.5 car round once its status was seen at 1. Afterwards position and status have to agree, else nothing is said. The first car goes by the 127.5 alone until its status was read.
 **To read there:** both statuses closed, half way and all the way down. If they say the same, take `owners` out of `OpenParts`.
 
 `FISKER_BUS2_BCM_AP_RW_WINPOSNINFO` (0x21600366) is then probably the rear (tailgate) glass; not yet checked.

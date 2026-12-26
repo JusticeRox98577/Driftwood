@@ -195,10 +195,10 @@ object LiveCatalog {
         Reading("FISKER_BUS2_BCM_AP_FL_RIREWINPOSNINFO", Group.BODY, "Rear right window", "%", G, Window(96.5), NORMAL),
         // the car's own number: cars have two scales (OpenParts.Scale)
         Reading("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", Group.BODY, "Left doggy window, position", "", G, Num(1), NORMAL),
-        Reading("FISKER_BUS2_BCM_AP_TL_LEREWINSTS", Group.BODY, "Left doggy window", "", G, Mapped(doorNames), NORMAL),
+        Reading("FISKER_BUS2_BCM_AP_TL_LEREWINSTS", Group.BODY, "Left doggy window, status", "", G, Num(0), NORMAL),
         // the car's own number: cars have two scales (OpenParts.Scale)
         Reading("FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", Group.BODY, "Right doggy window, position", "", G, Num(1), NORMAL),
-        Reading("FISKER_BUS2_BCM_AP_TL_RIREWINSTS", Group.BODY, "Right doggy window", "", G, Mapped(doorNames), NORMAL),
+        Reading("FISKER_BUS2_BCM_AP_TL_RIREWINSTS", Group.BODY, "Right doggy window, status", "", G, Num(0), NORMAL),
         Reading("FISKER_BUS2_BCM_AP_RW_WINPOSNINFO", Group.BODY, "Tailgate glass", "", G, Num(1), NORMAL),
         Reading("FISKER_BUS1_BCM_DRFRNTDOORSTS", Group.BODY, "Driver door", "", G, Mapped(doorNames), NORMAL),
         Reading("FISKER_BUS1_BCM_PASFRNTDOORSTS", Group.BODY, "Passenger door", "", G, Mapped(doorNames), NORMAL),

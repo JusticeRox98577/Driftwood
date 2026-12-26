@@ -159,13 +159,30 @@ class OpenPartsTest {
         // the position alone, without the status: what 2.8.2 got wrong
         for (v in listOf("0", "64", "92.5", "127.5")) for (s in listOf(null) + OpenParts.Scale.entries) assertNull("$v $s", at(v, s))
         // both ends with a status that says open, no scale yet; and what nobody knows
-        for (v in listOf("0/1", "127.5/1", "64/0", "110/1", "64/2", "-1/1", "255/1", "x/1", null)) assertNull("$v", at(v))
-        assertEquals("open on either scale", true, at("64/1")); assertNull("but how far isn't known", OpenParts.amount(p, "64/1", null, false))
+        for (v in listOf("0/1", "127.5/1", "64/0", "110/0", "64/2", "-1/1", "255/1", "x/1", null)) assertNull("$v", at(v))
+        assertEquals("only one scale goes so far, and it is open there", true, at("110/1")); assertEquals("open on either scale", true, at("64/1")); assertNull("but how far isn't known", OpenParts.amount(p, "64/1", null, false))
         val n = OpenParts.now(Seen()) { if (it == p) "64/1" else null }; assertEquals(listOf(p), n.maybe); assertTrue(n.open.isEmpty())
         // the status and the scale disagree
         assertNull(at("64/0", OpenParts.Scale.ZERO)); assertNull(at("0/1", OpenParts.Scale.ZERO)); assertNull(at("127.5/1", OpenParts.Scale.HIGH)); assertNull(at("127.5/0", OpenParts.Scale.ZERO))
         // the owner's car goes by the position alone at that end, as it was looked at there
         assertEquals(OpenParts.Scale.HIGH, OpenParts.scale(p, "127.5", owners = true)); assertNull(OpenParts.scale(p, "127.5", owners = false)); assertNull(OpenParts.scale(p, "0", owners = true))
+    }
+
+    /** Down at 0 beside a status that is never filled in, on a car known by its 127.5: not closed, and not open either. */
+    @Test fun aStatusThatNeverMovesClosesNothing() {
+        val p = Part.SMALL_LEFT; fun one(v: String): (Part) -> String? = { if (it == p) v else null }
+        var s = Seen().with(one("127.5/0")); s = s.with(one("0/0")); assertEquals(OpenParts.Scale.HIGH, s.scales[p])
+        val n = OpenParts.now(s, one("0/0")); assertTrue(p !in n.closed && n.open.isEmpty() && n.maybe.isEmpty())
+        // one that was seen at 1 works: then 0 and 0 is closed, also after a stray 127.5 from the wake-up
+        s = s.with(one("41/1")); assertEquals(s, Seen.of(s.text())); assertTrue(p in OpenParts.now(s, one("0/0")).closed); s = s.with(one("0/0")); assertEquals(OpenParts.Scale.ZERO, s.scales[p])
+        // turned round, 1 at the closed end: that isn't a status that works
+        assertTrue(Seen().with(one("127.5/1")).works.isEmpty())
+    }
+
+    /** Its status says open and nobody can tell yet: then not "nothing open" either. */
+    @Test fun notNothingOpenWhileOneSaysSo() {
+        fun says(v: String) = OpenParts.words(OpenParts.now(Seen()) { when (it) { Part.SMALL_LEFT -> v; in doggies -> null; else -> shut(it) } })
+        assertNull(says("0/1")); assertEquals("Left doggy window may be open", says("110/1")); assertEquals("Nothing open, as far as the car says", says("0/0"))
     }
 
     /** Zeros from before the car was awake teach the wrong scale only until the next reading. */
