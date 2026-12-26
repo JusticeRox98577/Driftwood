@@ -142,7 +142,7 @@ class StockLookTest {
         val all = Tab.entries.toList()
         assertEquals(listOf(Tab.BATTERY, Tab.CHARGE, Tab.ROUTE, Tab.ROAD, Tab.CAR, Tab.HOME, Tab.SETTINGS), StockMore.of(Tab.HOME, all).map { it.tab })
         assertEquals(listOf(Tab.WATCH), StockMore.of(Tab.MEDIA, all).map { it.tab }); assertEquals(listOf(StockMore.ARRANGE.title, "Store"), StockMore.of(Tab.APPS, all).map { it.title })
-        assertEquals(listOf("Chargers", "Trip planner", "12 V battery", "Trips", "Battery dashboard"), StockMore.of(Tab.BATTERY, all).map { it.title })
+        assertEquals(listOf("Chargers", "Trip planner", "12 V battery", "Trips", "BatteryBuddy"), StockMore.of(Tab.BATTERY, all).map { it.title })
         for (t in all) for (e in StockMore.of(t, all)) {
             assertTrue("${t.name}: ${e.title}", e.tab != t || e.page != null)
             assertTrue("${e.title}: one short plain line", e.line.length in 4..60 && '\n' !in e.line && !e.line.endsWith("."))

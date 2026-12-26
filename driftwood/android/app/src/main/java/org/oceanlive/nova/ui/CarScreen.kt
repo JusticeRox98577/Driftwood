@@ -417,7 +417,7 @@ private fun CarStage(s: NovaState, sig: Map<String, Double>, showTires: Boolean,
                 if (hardware) Hotspot(if (wantsNova) "Driftwood screen" else "Factory screen", if (wantsNova) "Screen: Driftwood. Tap for the factory screen" else "Screen: factory. Tap for Driftwood", at(.74f, .08f), on = wantsNova) {
                     Hub.setWantsNova(!wantsNova)
                 }
-                if (Tab.BATTERY in tabs) Hotspot(sig[CarKeys.SOC]?.let { "Battery ${it.roundToInt()}%" } ?: "Battery", "Open Battery", at(.74f, .30f)) { openTab(Tab.BATTERY) }
+                if (Tab.BATTERY in tabs) Hotspot(sig[CarKeys.SOC]?.let { "Battery ${it.roundToInt()}%" } ?: "Battery", "Open Energy", at(.74f, .30f)) { openTab(Tab.BATTERY) }
                 // the longer words, with the wheel in them, stand lower: clear of the car's tail
                 val wheel = shown?.wheelWords
                 val tireText = wheel ?: TireText.onCar(sig)

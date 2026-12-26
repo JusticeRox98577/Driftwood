@@ -41,7 +41,7 @@ internal object StockV12Facts {
 /**
  * The 12 V battery on Stock, a page of its own behind Battery: its voltage large, the grade in a word, and the last 30
  * days; without a reading, what helps, and what will stand here. All measured by the guard (car/Battery12VGuard.kt); the
- * big battery's cells and limits are under "Battery dashboard".
+ * big battery's cells and limits are under Energy → Battery → Pack details.
  */
 @Composable
 internal fun StockV12Page(modifier: Modifier = Modifier) {

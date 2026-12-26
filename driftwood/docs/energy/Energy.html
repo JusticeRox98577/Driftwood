@@ -1,0 +1,1621 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Energy · Fisker Ocean</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b0c11;color:#f4f5ff;font:16px/1.4 -apple-system,BlinkMacSystemFont,Arial,sans-serif;font-variant-numeric:tabular-nums;--ice:#8ee7d4;--lav:#c4bcff;--sun:#ffd48d;--mut:#abb2c6;--line:#333641;color-scheme:dark}main,footer{max-width:990px;margin:auto;padding:20px 24px 100px}header,.row,.line,nav,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.row,header,.line{justify-content:space-between}.eyebrow,header small{letter-spacing:1.7px;text-transform:uppercase;font-size:12px;font-weight:650}.eyebrow{color:var(--ice)}h1,h2,h3,p{margin:0}h1{letter-spacing:-1px;font-size:34px}h2{font-size:20px;letter-spacing:-.4px}h3{font-size:16px}p,small,label,summary{color:var(--mut)}small{font-size:14px}p{font-size:15px;margin-top:9px}b{font-weight:600}button,select,input{font:inherit;color:inherit;accent-color:var(--lav);min-width:0;cursor:pointer}button,select,input[type=time]{background:#292c38;border:0;border-radius:12px;padding:10px 15px;min-height:43px;font-weight:550}button:hover,select:hover,summary:hover{background:#393c51}button:focus-visible,summary:focus-visible{outline:2px solid var(--ice)}button[aria-pressed=true],.primary{background:var(--lav);color:#1b1739}nav{margin:16px 0;gap:4px;padding:5px;background:#191b23;border-radius:16px}nav button{flex:auto;padding:10px;background:none;color:#c8ccdf}article,.tile,.card{border-radius:20px;background:#191c25;padding:20px;min-width:0}article,.grid,.tools{margin:12px 0}.grid{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:12px}.tile,button.tile{text-align:left;display:flex;flex-direction:column;justify-content:space-between;padding:16px;gap:4px}.tile strong{font-size:clamp(20px,3.2vw,32px);letter-spacing:-.7px;line-height:1.25}.tile small{font-weight:450}.tile button{margin-top:10px}.hero{background:radial-gradient(ellipse at 86% 0%,#34314d 0%,transparent 62%),linear-gradient(110deg,#222934,#191c27);padding:24px}.number{display:block;font-size:clamp(43px,7vw,72px);font-weight:580;line-height:1.15;letter-spacing:-2.6px;margin:6px 0}.number em,strong em{font-size:.48em;font-style:normal;letter-spacing:0;color:var(--mut)}.hero .row{align-items:flex-start}.ice,output{color:var(--ice)}.sun{color:var(--sun)}.lav{color:var(--lav)}.meter{height:9px;background:#3b404d;overflow:hidden;border-radius:20px;margin:9px 0}.meter span{display:block;height:100%;border-radius:20px;background:var(--ice)}.line{border-top:1px solid var(--line);padding:13px 0}.line:last-child{padding-bottom:0}h2+.line,.row+.line{margin-top:14px}.line>span{color:var(--mut)}.tools{gap:7px}.tools button{font-size:15px}.plot{width:100%;display:block;overflow:visible;margin:12px 0 4px}.bars{display:flex;align-items:flex-end;height:155px;gap:1%;margin:20px 0 8px;background:repeating-linear-gradient(to top,#ffffff15 0 1px,transparent 1px 25%);position:relative}.bars button{padding:0;flex:1;opacity:.8;border-radius:5px 5px 0 0;min-height:3px}.bars button:hover,.bars button[aria-pressed=true]{outline:2px solid white;opacity:1}.bars i{position:absolute;width:100%;border-top:2px dashed #eee9;pointer-events:none}.bars+div{font-size:13px;color:var(--mut)}output{display:block;margin-top:10px}summary{cursor:pointer;padding:12px 0;color:inherit;font-weight:600}details+details{border-top:1px solid var(--line)}details[open]{padding-bottom:12px}input[type=range]{display:block;width:100%;margin:12px 0 4px}.sliders{gap:18px 30px}.sliders b{color:white}.sliders label{font-size:15px}.chip{border-radius:50px;padding:6px 12px;font-size:13px;background:#182d2b;color:var(--ice)}.label{padding:8px 0}.br{height:1px;background:var(--line);margin:16px 0}footer{position:fixed;bottom:0;left:0;right:0;padding:0 24px 9px;background:linear-gradient(transparent,#0b0c11 55%);z-index:3}footer>div{background:#242631;border-radius:15px;padding:5px 10px;box-shadow:0 6px 28px #0008}footer button{padding:6px 10px;background:none}footer .row{flex-wrap:nowrap}footer small{font-size:12px}.album{height:36px;width:36px;background:linear-gradient(35deg,#924770,#524896 45%,#ffbc85);border-radius:7px;display:grid;place-items:center}.cell{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;margin:14px 0}.cell i{height:24px;border-radius:4px}.track{height:10px;border-radius:30px;display:flex;overflow:hidden;margin:16px 0}.track span{height:100%}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}article .grid .tile{background:#252834}.hint{font-size:13px;color:var(--mut)}.section{margin-top:22px}button.tile:hover{background:#2e3141}.center{text-align:center}
+@media(max-width:710px){main{padding:14px 12px 92px}footer{padding:0 10px 6px}.hero,article{padding:16px}.grid{gap:8px}.tile,button.tile{padding:12px}.grid[style*="--n:4"]{grid-template-columns:1fr 1fr}nav button{flex:1 1 21%;font-size:14px}header small,.eyebrow{font-size:10px}.tools button,button,select{font-size:14px;padding:9px 11px}small{font-size:12px}.number{font-size:42px}.tile strong{font-size:20px}.tile{overflow-wrap:anywhere}.sliders{gap:16px}.sliders label{font-size:13px}.hero .row{gap:12px}footer .row{gap:3px}.album{display:none}h1{font-size:28px}}
+@media(max-width:470px){.grid[style*="--n:3"]{grid-template-columns:repeat(2,minmax(0,1fr))}.grid[style*="--n:3"]>:last-child:nth-child(odd){grid-column:span 2}.number{font-size:36px}header .row{gap:5px}.hero .row>div{flex:1}.hero .row>div:last-child:nth-child(3){flex-basis:100%}.hero .row>div:last-child:nth-child(3) .number{font-size:32px}.sliders{grid-template-columns:1fr}.line{font-size:14px}.tools{gap:5px}footer button{padding:4px 6px}}
+</style>
+<style>
+body{background:var(--ground);color:var(--ink);--line:color-mix(in srgb,var(--ink) 15%,transparent);--lav:var(--accent)}
+body.light{color-scheme:light}.light .sliders b{color:var(--ink)}.light .bars{background:repeating-linear-gradient(to top,#14162d22 0 1px, transparent 1px 25%)}.light .bars i{border-color:#212737}.light .bars button:hover,.light .bars button[aria-pressed=true]{outline-color:var(--ink)}
+article,nav,.tile,button.tile,footer>div{background:var(--card)}article .grid .tile,button,select,input[type=time],.meter{background:var(--control)}nav button,footer button{background:transparent;color:var(--ink)}
+button:hover,summary:hover,button.tile:hover{background:color-mix(in srgb,var(--accent) 20%,var(--control))}
+button[aria-pressed=true],.primary{background:var(--accent);color:var(--on)}
+footer{background:linear-gradient(transparent,var(--ground) 70%)}footer>div{border:1px solid var(--line)}.chip{background:color-mix(in srgb,var(--ice) 10%,var(--card))}
+.hero{background:linear-gradient(125deg,var(--card),color-mix(in srgb,var(--accent) 14%,var(--card)))}
+.stock .hero{background:var(--card)}.stock article,.stock .tile,.stock nav,.stock footer>div{border-radius:10px}.stock button:not(.tile),.stock select{border-radius:30px}.stock .number{font-weight:480}.stock .grid#pack{grid-template-columns:1fr 1fr}.stock #pack>:last-child{grid-column:span 2}
+.nova article,.nova .tile,.nova nav{box-shadow:inset 0 0 0 1px var(--line)}.nova .hero{border-top:2px solid var(--accent)}
+.square :is(nav,article,button,select,.tile,footer>div){border-radius:3px}.mono{font-family:ui-monospace,monospace}.stars{background-image:radial-gradient(white .6px, transparent .8px),radial-gradient(#aaa .7px,transparent 1px);background-size:71px 81px,107px 111px}
+.light .cell i{background-color:#227160!important}button:focus-visible{outline-offset:2px}
+@media(max-width:560px){header>.row{width:100%;justify-content:flex-start;gap:8px}header .chip{order:3}header small{letter-spacing:1px}footer small{font-size:10px}}
+
+dialog{background:var(--card);color:var(--ink);padding:22px;border:1px solid var(--line);border-radius:20px;width:min(580px,95vw);max-height:93dvh}
+dialog::backdrop{background:#000a}dialog input{min-height:25px}.preferences{margin:16px 0}.preferences select{display:block;margin-top:5px;width:100%}.preferences label{flex:1}
+.chargeRow{display:flex;align-items:center;gap:20px;margin-top:20px}.chargeRow strong{font-size:26px;min-width:66px}
+.trackSOC{position:relative;height:48px;flex:1;border-radius:24px;background:color-mix(in srgb,var(--ink) 17%,var(--card));overflow:hidden}
+.trackSOC i{display:block;height:100%;width:var(--pct);background:var(--charge);border-radius:inherit}
+body{--green:#69dcaa;--amber:#ffbf53;--red:#ff7379}body.light{--green:#137a57;--amber:#a56100;--red:#c32f40}
+#headline .regen .number,#headline .regen em{color:var(--green)}
+#headline{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:20px}
+#headline .number{font-size:clamp(34px,6vw,60px)}#headline em{font-size:clamp(15px,2.1vw,23px)}#headline small{font-size:17px}
+#headline b{white-space:nowrap}#headline .stop{font-size:clamp(22px,3.8vw,34px);color:var(--sun);white-space:normal}
+@media(max-width:700px){#headline{grid-template-columns:1fr 1fr;gap:12px}#headline>div:nth-child(3){grid-column:1/-1}#headline small{font-size:14px}#headline .number{font-size:30px;white-space:normal;letter-spacing:-1px}#headline em{white-space:nowrap;letter-spacing:0}dialog{padding:14px}}
+
+#forecast{padding:18px 24px}#forecast .number{margin:0}#forecast #headline small:empty{display:none}#forecast .chargeRow{margin-top:10px}
+.analysisCards{display:grid;grid-template-columns:1.05fr 1fr;gap:12px}.analysisCards article{margin:0}.analysisCards h2{margin-bottom:5px}
+.keyRow{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0;color:var(--mut);font-size:14px}
+.keyRow span:before{content:"";display:inline-block;width:22px;border-top:3px solid var(--ice);vertical-align:middle;margin-right:6px}
+.keyRow span:nth-child(2):before{border-top:3px dashed var(--mut)}.keyRow span:nth-child(3):before{border-top-style:dotted}
+.tripPlot{display:block;width:100%;overflow:visible;margin:0 0 8px}.tripPlot text{fill:var(--mut);font-size:16px}
+.speeds{margin:12px 0;display:grid;gap:4px}
+.speeds .speedChoice{display:grid;grid-template-columns:65px 1fr 64px;align-items:center;text-align:left;gap:10px;background:none;color:var(--ink);border:1px solid transparent;width:100%;padding:10px 8px;border-radius:10px;font-size:15px}
+.speedChoice b{text-align:right}.speeds button[aria-pressed=true],.speeds button:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--card))}
+.speedTrack{background:var(--line);height:10px;border-radius:10px;overflow:hidden}.speedTrack i{display:block;height:100%;background:var(--mut);border-radius:inherit}
+[aria-pressed=true] .speedTrack i{background:var(--ice)}#trade{font-size:15px;color:var(--ice);min-height:42px}#impacts small{display:block;margin-bottom:14px}
+@media(max-width:720px){.analysisCards{grid-template-columns:1fr}.tripPlot text{font-size:23px}.tripPlot{margin-top:16px}.keyRow{gap:10px;font-size:12px}#forecast{padding:16px}#progress{padding:16px 12px}}
+.battery{font-size:calc(16px * var(--scale))}
+.battery h2{font-size:1.28em}.battery small,.battery button,.battery summary,.battery p{font-size:.93em}
+.battery .number{font-size:clamp(28px,5vw,3em);letter-spacing:-1px}
+.battery .number em{font-size:.5em}.battery .tools{margin:0;gap:4px}
+.battery .tools button{padding:8px 12px}.battery .line{gap:6px;padding:9px 0}
+.battery .row{gap:12px}.battery .line span,.battery .scale{color:var(--mut)}
+.bthree,.btwo,.bhealth{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.btwo{grid-template-columns:1fr 1fr}.bhealth{grid-template-columns:1fr 1.26fr;gap:30px;margin-top:12px}
+.battery .bvalue{display:block;font-size:1.45em;letter-spacing:-.6px}
+.battery .scale{font-size:.85em;display:flex;justify-content:space-between;gap:4px;margin-top:6px}
+.battery .history{width:100%;display:block;touch-action:pan-y;cursor:crosshair}
+.battery .inspect{margin-top:12px;min-height:1.5em;color:var(--ice);font-weight:550}
+.battery .hist{min-width:0;background:color-mix(in srgb,var(--control) 60%,transparent);padding:14px;border-radius:12px}
+.battery .bthree{margin:14px 0}.battery .hero .bthree{margin-top:0}
+.battery .cgrid{display:grid;grid-template-columns:repeat(12,1fr);gap:5px;margin:12px 0}
+.battery .cgrid button{background:var(--shade);color:var(--ink);padding:0;min-height:36px;border-radius:6px;font-size:.83em}
+.battery .cgrid button:is(:hover,[aria-pressed=true]){outline:2px solid var(--ink);outline-offset:1px}
+.battery .cgrid button.extreme{font-weight:800;box-shadow:inset 0 0 0 2px var(--edge)}
+.battery .ramp{height:12px;border-radius:16px;background:linear-gradient(90deg,var(--ice),var(--mut),var(--sun));position:relative;margin:22px 6px 12px}
+.ramp i{position:absolute;top:-6px;width:6px;height:24px;border-radius:5px;background:var(--ink);box-shadow:0 0 0 2px var(--card)}
+.battery .binfo{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.battery .hist svg text{font-size:14px;fill:var(--mut)}
+.battery .line b{text-align:right}.battery details{margin:0}.battery summary{color:var(--ink);font-weight:600}
+@media(max-width:740px){.bhealth,.btwo{grid-template-columns:1fr;gap:14px}.battery .cgrid{grid-template-columns:repeat(8,1fr)}.battery .bthree{gap:10px}.battery .number{font-size:1.86em}.battery .bvalue{font-size:1.18em}}
+@media(max-width:560px){.battery .bthree{grid-template-columns:1fr 1fr}.battery .bthree>div:last-child{grid-column:1/-1}.battery .cgrid{grid-template-columns:repeat(6,1fr)}.battery .tools button{padding:6px 9px}.battery .hist{padding:10px}.battery .number{font-size:1.6em}.battery .hist svg text{font-size:17px}}
+
+.stateTag{display:inline-flex;align-items:center;gap:.4em;font-size:.94em;font-weight:650;color:var(--tone);line-height:1.4}
+.stateTag::before{content:"";width:.58em;height:.58em;border-radius:50%;background:currentColor}
+.stateTag.warn::before,.stateTag.critical::before{content:"!";width:1.18em;height:1.18em;line-height:1.18em;text-align:center;border-radius:50%;color:var(--ground);background:var(--tone);font-weight:800}
+.stateTag.unknown::before{background:none;border:2px solid currentColor}
+.battery .hero .number{color:var(--reading,var(--ink))}
+.battery .hero small .stateTag{display:flex;width:fit-content;font-size:1em}
+.battery .hero small .stateTag+span{display:block;margin-top:2px}
+.battery .alertLink{display:block;text-align:left;background:none;color:inherit;padding:0;min-width:0;border-radius:6px}
+.battery .alertLink:hover{background:var(--line)}
+.battery .alertLink .number{font-size:clamp(28px,5vw,3em)}
+.battery .hero .bthree{align-items:start}
+.battery article[id]{scroll-margin-top:12px}
+@media(max-width:560px){.battery .hero .bthree>:last-child{grid-column:1/-1}.battery .alertLink .number{font-size:1.6em}}
+.tripPeriods{gap:5px}.tripPeriods button{flex:auto;padding:10px 8px}
+.trips .number{font-size:clamp(26px,4.5vw,46px);letter-spacing:-1.4px}
+.trips .number em{white-space:nowrap}.trips .bthree{gap:14px}.trips .bvalue{display:block;font-size:clamp(18px,3vw,25px)}
+.trips .binfo{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.trips .line{padding:10px 0}.trips .line b{text-align:right}
+.trips .compare{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:12px 8px;margin-top:16px}
+.compare>:not(:nth-child(3n+1)){text-align:right}.compare span{color:var(--mut)}
+.tplot{margin:18px 0 4px;--gutter:48px;--use:#88bdff}.light .tplot{--use:#155eba}
+.tplot .plotTitle{border-top:1px solid var(--line);padding-top:10px;margin-bottom:18px}
+.tplot output{margin:0}.tripCurve{position:relative;height:178px;margin:0 10px 0 var(--gutter);cursor:crosshair;touch-action:pan-y;user-select:none}
+.tripCurve svg{position:absolute;width:100%;height:100%;overflow:visible;pointer-events:none}
+.tripCurve .reading{position:absolute;width:7px;height:7px;background:var(--dot);border-radius:50%;transform:translate(-50%,-50%);z-index:1}
+.tripCurve .chosen{width:14px;height:14px;border:2px solid var(--card);outline:2px solid var(--dot)}
+.tripCurve .cursor{position:absolute;inset-block:0;border-left:1px solid var(--mut)}
+.tripCurve .yTick,.tripCurve .avgLine,.tripCurve .usualLine{position:absolute;width:100%;left:0;border-top:1px solid var(--line)}
+.tripCurve .zero{border-color:var(--mut)}.yTick small{position:absolute;right:calc(100% + 9px);transform:translateY(-50%);font-size:12px}
+.tripCurve .avgLine{border-color:var(--ink);opacity:.8}.tripCurve .usualLine{border-top:2px dashed var(--sun)}
+.tripAxis{margin:14px 0 0 var(--gutter);display:flex;justify-content:space-between;gap:3px}
+.tripAxis small:only-child{margin:auto}.tripAxis small{font-size:12px}
+.legend{margin-top:10px}.legend small:first-child{color:var(--ink)}.legend small:last-child{color:var(--sun)}
+.trips output{font-size:14px}.trips .track{height:16px}
+#logs summary small,.meterRow small{display:block;margin-top:5px;font-weight:450}
+.meterRow{border-top:1px solid var(--line);padding:10px 0;gap:6px}.meterRow button:first-child{flex:1;text-align:left;background:transparent}
+.meterName,.meterRow{overflow-wrap:anywhere}.meterName>div{min-width:0}
+#meterForm label,#gasFields label{display:block;margin:12px 0}
+#meterForm input:not([type=checkbox]),.costPref input[type=number]{display:block;border:1px solid var(--line);background:var(--control);padding:10px;color:var(--ink);font-size:16px;border-radius:9px;width:100%;margin:5px 0 10px}
+@media(max-width:600px){.trips .bthree{grid-template-columns:1fr 1fr}.trips .bthree>:last-child{grid-column:1/-1}.trips .compare{font-size:13px}.tripPeriods button{font-size:13px;min-width:22%}.tripCurve{height:144px}.tplot .plotTitle{gap:4px}.tplot output{font-size:12px}.trips .number{white-space:normal}.trips .number em{font-size:14px}.trips .hero{padding:14px}.tripPeriods button:last-child{min-width:30%}.trips .legend{gap:4px}}
+#rateBox{width:min(390px,95vw);padding:20px}
+#rateKeys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+#rateKeys button{font-size:24px;height:clamp(45px,8vh,62px)}
+#rateBox output{display:block;font-size:38px;line-height:1.3;color:var(--ink);text-align:right;margin:14px 0 0;padding:8px 14px;background:var(--control);border-radius:12px}
+#rateBox .actions{display:flex;gap:10px}#rateBox .actions button{flex:1;min-height:48px}
+#rateBox button:disabled{opacity:.4;cursor:default}
+.rateEdit{color:var(--ice);font-size:15px}.rateEdit span{color:var(--ink);margin-right:12px}
+.chartTabs .tools{margin:18px 0 0;gap:4px}
+.chartTabs button{flex:1;max-width:180px}
+.milePlot{margin:18px 0 4px}
+.milePlot .row:first-child small{color:var(--sun)}
+.mileBars,.mileLabels{margin-left:58px}
+.mileBars{position:relative;display:flex;height:178px;gap:clamp(2px,.55vw,7px);margin-top:18px;margin-bottom:14px}
+.mileTick{position:absolute;left:0;right:0;border-top:1px solid var(--line);pointer-events:none}
+.mileTick:first-child{border-color:var(--mut)}
+.mileTick small{position:absolute;right:calc(100% + 8px);transform:translateY(-50%);font-size:12px;white-space:nowrap}
+.mileBars button,.mileBars button:is(:hover,[aria-pressed=true]){flex:1;display:flex;justify-content:center;align-items:flex-end;background:none;padding:0;border-radius:0}
+.mileBars span{background:var(--ice);opacity:.7;width:100%;max-width:100px;min-height:2px;border-radius:5px 5px 0 0}
+.mileBars button:is(:hover,[aria-pressed=true]) span{opacity:1;outline:2px solid var(--ink)}
+.mileBars i{position:absolute;width:100%;border-top:2px dashed var(--sun);pointer-events:none}
+.mileLabels{display:grid;grid-template-columns:repeat(var(--count),minmax(0,1fr));gap:clamp(2px,.55vw,7px)}
+.mileLabels small{justify-self:center;white-space:nowrap;font-size:12px}
+.mileLabels small:first-child:not(:only-child){justify-self:safe center}
+.mileLabels small:last-child:not(:only-child){justify-self:end;width:max(100%, 46px);text-align:center}
+.projection{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.projection small{display:block}.projection strong{font-size:24px}
+@media(max-width:580px){.mileBars{height:144px}.mileBars span{border-radius:3px 3px 0 0}}
+.chargingPage .number{font-size:clamp(27px,4.6vw,46px);letter-spacing:-1.3px}
+.chargingPage .hero .row{align-items:center}
+.chargingPage .chargeTop{padding-bottom:12px;border-bottom:1px solid var(--line)}
+.chargingPage .targetMark{position:absolute;top:0;bottom:0;width:4px;transform:translateX(-50%);background:var(--ink);box-shadow:0 0 0 2px var(--ground)}
+.chargingPage .chargeRow{margin-bottom:10px}
+.chargeSteps{margin-top:18px;text-align:center}
+.chargeSteps .stepper{display:grid;grid-template-columns:56px minmax(90px,1fr) 56px;align-items:center;max-width:285px;margin:10px auto 6px}
+.chargingPage .stepper button{height:56px;padding:0;font-size:30px;line-height:1}
+.chargeSteps button:disabled{opacity:.32;cursor:default}
+.chargeSteps output{font-size:28px;font-weight:600;color:var(--ink);margin:0}
+@media(min-width:620px){.chargingPage .chargeSteps{grid-template-columns:1fr 1fr}}
+.chargingPage .line{overflow-wrap:anywhere}
+.chargingPage #chargeLogs summary small{display:block;margin-top:5px;font-weight:400}
+.chargeCurve .reading:not(.chosen){opacity:0}
+.chargeCurve{height:160px;margin-top:18px}
+.curveHead small:last-child{color:var(--sun)}
+.chargingPage .chargeBars button{flex-direction:column-reverse;justify-content:flex-start;align-items:center}
+.chargingPage .chargeBars span{min-height:0;border-radius:2px}
+.chargingPage .chargeBars span+span{background:var(--sun)}
+.chargingPage .mileBars{height:160px}
+.chargingPage .tplot output{display:block;min-height:24px;margin-top:8px}
+.chargingPage .binfo{margin-top:16px}
+#chargeHistory>.tools button{flex:auto}
+@media(max-width:580px){.chargingPage .number{font-size:28px}.chargingPage .tripAxis small{font-size:11px}.chargingPage .chargeCurve{margin-left:34px}.chargingPage .rateEdit{font-size:14px}}
+.sky{--gold:#ffc45b;--roofInk:#ffd471;--roofMuted:var(--mut)}
+.light .sky{--gold:#995300;--roofInk:#9e5800}
+.sky .sunText,.sky .sunText .number,.sky output{color:var(--gold)}
+.sky .number{font-size:clamp(28px,4.6vw,48px);letter-spacing:-1px}
+.sky .number em{white-space:nowrap}
+.sky .bvalue{font-size:clamp(20px,3vw,30px);letter-spacing:-.6px;display:block}
+.sky .bthree{margin:14px 0;gap:14px}
+.sky .skyHero{background:radial-gradient(ellipse at 50% 52%,color-mix(in srgb,var(--gold) 12%,transparent),transparent 73%),var(--card)}
+.skyHero .bthree{text-align:center}
+.skyHero .number{line-height:1.1}
+.skyHero .tools{margin:0}
+.skyHero .row>button{font-size:14px}
+.sky .line{padding:11px 0}.sky .line b{text-align:right}
+.sky .skyCar{position:relative;max-width:418px;margin:0 auto;width:85%}
+.sky .skyCar svg{display:block;width:100%;overflow:visible}
+.sky .skyCar:before,.sky .skyCar:after{position:absolute;content:"";top:50%;width:30%;height:1px;background:linear-gradient(90deg,transparent,var(--line))}
+.sky .skyCar:before{right:103%}.sky .skyCar:after{left:103%;transform:rotate(180deg)}
+.sky .skyHero{overflow:hidden}
+.sky .skyTabs button{flex:1;white-space:nowrap}
+.sky .tools button[aria-pressed=true]{background:var(--gold);color:var(--ground)}
+.sky .tplot{margin:16px 0 0}
+.sky .tripCurve{margin-left:35px}
+.sky .reading:not(.chosen):not(.high){opacity:0}
+.sky .tripCurve .reading.high{opacity:1;outline:2px solid var(--card);height:10px;width:10px}
+.sky .curveHead{margin-bottom:18px}
+.sky .curveHead small:last-child{color:var(--mut)}
+.sky .mileBars span,.sky .solarMeter span{background:var(--gold)}
+.sky .milePlot .row:first-child small{color:var(--gold)}
+.sky .mileBars i{border-color:var(--gold)}
+.sky .mileLabels,.sky .mileBars{margin-left:46px}
+.sky .solarMeter{height:15px;background:var(--line);border-radius:18px;margin:16px 0;overflow:hidden}
+.sky .solarMeter span{display:block;height:100%;border-radius:inherit}
+.sky .subline{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.sky .skyMeta{font-size:14px;color:var(--mut)}
+.sky .statSplit{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.sky .legend small{color:var(--mut)}
+.sky .legend small:first-child{color:var(--gold)}
+.sky .roofCaption{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.sky a{color:var(--ice)}
+.sky details>summary{font-size:18px}
+.sky .skyHistory{margin-top:20px}
+.sky .skyHistory .tools{margin:0}
+.sky .skyHistory button{font-size:14px}
+@media(max-width:720px){.sky .skyTabs{gap:4px}.sky .skyTabs button{padding:9px 7px;font-size:13px;flex:auto}.sky .bthree{gap:8px}.sky .bvalue{font-size:19px}.sky .statSplit{grid-template-columns:1fr;gap:4px}.sky .skyHero .bthree{grid-template-columns:repeat(3,minmax(0,1fr))}.sky .skyHero .bthree>div:last-child{grid-column:auto}.sky .skyHero small{font-size:12px}.sky .skyHero .number{font-size:clamp(21px,5.7vw,32px)}.sky .skyHero .number em{font-size:13px}.sky .skyHero{padding:14px 10px}.sky .skyHero .bthree>div{min-width:0}.sky .skyCar{width:82%}.sky .tripAxis small{font-size:11px}}
+@media(max-width:560px){.sky .bthree{grid-template-columns:1fr 1fr}.sky .bthree>:last-child{grid-column:1/-1}.sky .line{font-size:14px}.sky .skyHistory>.row{gap:8px}.sky .skyHistory .tools{width:100%}.sky .skyHistory button{flex:1}}
+
+.roofBase{stroke:#32b9c9;stroke-width:2.4}
+.roofPulse{display:none;stroke:#c4fff8;stroke-width:3.4;stroke-dasharray:17 103}
+.generating .roofPulse{display:block}
+.generating .roofPulse path{animation:roofFlow 2.8s linear var(--lag) infinite}
+.generating.still .roofPulse path{animation-play-state:paused}
+@keyframes roofFlow{from{stroke-dashoffset:18}to{stroke-dashoffset:-102}}
+@media(prefers-reduced-motion:reduce){.generating .roofPulse{display:none}.generating .roofPulse path{animation:none}}
+#parkPanel{scroll-margin-top:24px}#parkPanel>summary small{display:block;font-weight:400;margin-top:4px}
+#parkPanel[open]>summary small{display:none}
+#parkPanel .tools{margin-top:16px}
+#parkPanel .tools button{flex:auto}
+#parkPanel .mileLabels small,#parkPanel .mileTick small{font-size:12px}
+#parkPanel .mileBars button{padding:0}
+#parkPanel .mileBars,#parkPanel .mileLabels{margin-left:48px}
+.parkWarning{display:block;margin-top:14px;text-align:left}
+@media(max-width:560px){#parkPanel .tools button{padding:8px 5px;font-size:13px}}
+</style><main><header><div><small>Fisker Ocean &nbsp; / &nbsp; <span id=lookName>OV Oops</span></small><h1>Energy</h1></div><div class=row><span class=chip>● Simulated data</span><button onclick="settings()">Settings</button></div></header>
+<nav id=tabs></nav><div id=view></div></main>
+<dialog id=rateBox aria-labelledby=rateTitle>
+<div class=row><h2 id=rateTitle>Electricity rate</h2><button onclick="rateKey('Clear')">Clear</button></div>
+<output id=rateDisplay aria-label="Price in dollars per kWh"></output>
+<p>Enter dollars per kWh, e.g. 0.16 for 16¢.</p>
+<div id=rateKeys></div>
+<div class=actions><button onclick="rateBoxCancel()">Cancel</button><button id=rateSave class=primary onclick="applyRate()">Save rate</button></div>
+</dialog>
+<dialog id=tripBox aria-label="My trips"></dialog><dialog id=prefs aria-label="Energy settings">
+<div class=row><h2>Settings</h2><button onclick="closePrefs()">Done</button></div>
+<div class="row preferences"><label>Efficiency <select id=unit aria-label="Efficiency units"><option>kWh/mi</option><option>mi/kWh</option><option>Wh/mi</option><option>kWh/100 km</option></select></label><label>Theme <select id=look aria-label="Theme preview"></select></label></div>
+<div class="row preferences"><label>Battery text size<select id=batSize onchange="setScale(this.value)"><option value="0.9">90%</option><option value="1">100%</option><option value="1.15">115%</option><option value="1.3">130%</option></select></label></div>
+<div class=br></div><div class=row><h2>Charge bar</h2><strong id=testPct></strong></div>
+<label>Preview battery level<input type=range id=level min=0 max=100 oninput="setLevel(+this.value)"></label>
+<div id=levels class=tools></div>
+<div id=chargePreview></div>
+<p>Demo thresholds · green above 20%, amber at 11–20%, red at 10% or less. The percentage stays visible.</p>
+<div class=br></div><details class=costPref><summary>Driving costs</summary>
+<label>Electricity · $/kWh<input type=number min=0 max=999.9999 step=.0001 id=tripRate onchange="updateGas()"></label>
+<label><input type=checkbox id=compareGas onchange="updateGas()"> Compare with gasoline</label>
+<div id=gasFields><label>Gasoline · $/gallon<input type=number min=0 max=25 step=.01 id=gasPrice onchange="updateGas()"></label>
+<label>Comparison vehicle · mpg<input type=number min=1 max=200 step=1 id=gasMpg onchange="updateGas()"></label></div></details>
+<div class=br></div><h2>Demo controls</h2><div id=modes></div><small>12 V health</small><div id=auxOptions></div><small>Pack temperature</small><div id=tempOptions></div><small>Battery · cell data</small><div id=cellOptions></div><small>Parked consumption</small><div id=parkOptions></div>
+<div class=row><button id=routeBtn onclick="setRoute(!route)"></button><button id=freeze onclick="freeze=!freeze;refresh()"></button></div>
+<p>All readings and controls are simulated. No car or navigation app is connected.</p>
+</dialog>
+<footer><div class=row><div class=row><button aria-label="Previous sample" onclick="music(-1)">◀◀</button><button id=play aria-label="Toggle simulated playback" onclick="music(0)">Ⅱ</button><button aria-label="Next sample" onclick="music(1)">▶▶</button><b class=album>♫</b> <b id=song>Pacific Coast</b></div><small>CoastPlay · Preview</small></div></footer>
+<script>
+const $=id=>document.getElementById(id), put=(id,v)=>{if($(id))$(id).innerHTML=v}, f=(v,d=1)=>Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}), sum=a=>a.reduce((n,x)=>n+x,0),round=Math.round,seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)),money=n=>'$'+f(n,2)
+let song=0,playing=true
+function music(d){if(d)song=(song+d+3)%3;else playing=!playing;put('song',['Pacific Coast','Slow Current','Night Drive'][song]);put('play',playing?'Ⅱ':'▶')}
+const pages=['Now','Range','Battery','Trips','Charging','SolarSky'],colors=['#91e5d4','#bbb5fc','#ffcc83','#81bdf6','#bbbed1']
+let page=0,period=0,solarPeriod=0,mode=0,route=false,tick=0,freeze=false,zoom=1,limit=80,amps=32,price=.16,scheduled=false,start='23:00',end='06:00',charging=false,plug=false,chosen=0,loaded=4
+const S={soc:71,cap:106,mph:65,temp:54,wind:3,hvac:1.2,miles:120,rise:600,drag:0}
+const unit=()=>$('unit').value,eff=v=>[f(v,3),v>0?f(1/v,2):'—',f(v*1000,0),f(v*100/1.609344,1)][$('unit').selectedIndex]
+const grid=(n,html,cls='')=>'<div class="grid '+cls+'" style="--n:'+n+'">'+html+'</div>',tile=(label,value,sub='',action='')=>'<'+(action?'button onclick="'+action+'"':'div')+' class=tile><small>'+label+(action?' ↗':'')+'</small><strong>'+value+'</strong><small>'+sub+'</small></'+(action?'button':'div')+'>',line=(name,value)=>'<div class=line><span>'+name+'</span><b>'+value+'</b></div>',rows=a=>a.map(x=>line(...x)).join(''),buttons=(names,current,fn)=>'<div class=tools>'+names.map((v,i)=>'<button aria-pressed="'+(current===i)+'" onclick="'+fn+'('+i+')">'+v+'</button>').join('')+'</div>',num=(label,v,u,sub='')=>'<div><small>'+label+'</small><b class=number>'+v+' <em>'+u+'</em></b><small>'+sub+'</small></div>',bar=(pct,c=colors[0])=>'<div class=meter><span style="width:'+Math.min(100,Math.max(0,pct))+'%;background:'+c+'"></span></div>',fold=(title,body,open=false)=>'<details '+(open?'open':'')+'><summary>'+title+'</summary>'+body+'</details>'
+function simulatedUse(speed=S.mph,wind=S.wind){
+ const temp=(S.temp-32)/1.8,km=1.609344,roll=.080*km*(1+.004*Math.max(0,15-temp)),air=.127*km*((speed+wind)*km/100)**2*288/(273+temp)*(1+S.drag/100),aux=(.35+S.hvac+.035*Math.max(0,10-temp))/speed
+ return roll+air+aux
+}
+// Use a short, distance-normalized net power sample instead of instantaneous draw.
+let heldConsumption=null, rangeCache=null
+// Per-second displays use fresh samples. The driving forecast can lag by up to 30 s.
+function forecastModel(){
+ const c=rangeCache
+ if(c && tick-c.at<30 && c.charge===S.soc && c.route===route &&
+    c.miles===S.miles && c.mode===mode && c.plug===plug && c.charging===charging)return c.value
+ const value=model()
+ rangeCache={at:tick,charge:S.soc,route,miles:S.miles,mode,plug,charging,value}
+ return value
+}
+function model(speed=S.mph,withRoute=route){
+ const recent=sum(drive.slice(-5))/5 // five 2-mile intervals
+ const driving=mode===0&&!plug&&!charging
+ const sample=driving?sum(seq(60,i=>drivePower(tick-i,speed)))/(60*speed):null
+ if(speed===S.mph && sample>0)heldConsumption=sample
+ const current=sample>0?sample:(heldConsumption??recent)
+ const use=.7*recent+.3*current
+ const left=S.cap*S.soc/100
+ return {recent,current,sample,use,left,...distanceEstimate(use,left,withRoute)}
+}
+// Mock elevation in feet. Limit grades on the short charger examples.
+function terrain(use){
+ const ft=[0,120,460,1130,1800,1780,1320,530,120,-170,320,700,600]
+ const energy=[0],step=S.miles/(ft.length-1)
+ for(let i=1;i<ft.length;i++){
+   const change=(ft[i]-ft[i-1])*Math.min(1,S.miles/120)
+   const wheel=step*use*.88+2524*9.81*change*.3048/3600000
+   energy.push(energy.at(-1)+(wheel>=0?wheel/.88:wheel*.65))
+ }
+ return energy
+}
+function distanceEstimate(use,left,withRoute){
+ const profile=withRoute?terrain(use):[0]
+ const miles=withRoute?S.miles:0
+ const need=profile.at(-1),climb=need-miles*use
+ function distance(kwh){
+  if(kwh<=0)return 0
+  for(let i=1;i<profile.length;i++)if(profile[i]>=kwh){
+    return Math.floor(miles*(i-1+(kwh-profile[i-1])/(profile[i]-profile[i-1]))/(profile.length-1))
+  }
+  return Math.floor((kwh-climb)/use)
+ }
+ return {climb,need,distance,remaining:distance(left),arr:Math.min(100,(left-need)/S.cap*100)}
+}
+const drive=[.52,.42,.36,.39,.34,.31,.33,.46,-.08,.58,.38,.36],base=sum(drive)/12
+function graph(a,lo,hi,c=colors[0],height=130){
+const y=v=>height*(hi-v)/(hi-lo),pts=a.map((v,i)=>[i*800/(a.length-1),y(v)]),d=pts.map(p=>p.join(',')).join(' '),z=y(Math.max(lo,0))
+return '<svg aria-hidden=true class=plot viewBox="0 -5 800 '+(height+10)+'"><path d="'+[0,.25,.5,.75,1].map(t=>'M0 '+t*height+'h800').join('')+'" stroke="#ffffff18"/><polygon points="0,'+z+' '+d+' 800,'+z+'" fill="'+c+'" opacity=".10"/><path d="M0 '+z+'h800" stroke="#ffffff88" stroke-dasharray="6 6"/><polyline points="'+d+'" fill="none" stroke="'+c+'" stroke-width="3.5" stroke-linejoin="round"/><circle cx="800" cy="'+pts.at(-1)[1]+'" r="5" fill="'+c+'"/></svg>'
+}
+function split(names,pcts,total){return '<div class=track>'+pcts.map((v,i)=>'<span style="width:'+v+'%;background:'+colors[i]+'"></span>').join('')+'</div>'+names.map((n,i)=>line('<i class=dot style="background:'+colors[i]+'"></i>'+n,pcts[i]+'% &nbsp; · &nbsp; '+f(total*pcts[i]/100,2)+' kWh')).join('')}
+function go(i){page=i;render();window.scrollTo(0,0)}
+function render(){
+ $('tabs').innerHTML=pages.map((n,i)=>'<button aria-pressed="'+(page===i)+'" onclick="go('+i+')">'+n+'</button>').join('')
+ $('view').innerHTML=[now,range,battery,trips,charge,roof][page]();if(page===2)drawBattery();refresh()
+}
+
+function savePrefs(){try{localStorage.setItem('ocean.energy.prefs',JSON.stringify([null,unit(),$('look').value,zoom]))}catch{}}
+$('unit').onchange=()=>{savePrefs();render()}
+function chargeBar(){
+ const pct=S.soc,level=pct<=10?'red':pct<=20?'amber':'green'
+ return '<div class=chargeRow><strong>'+pct+'%</strong><div role=meter aria-label="Battery charge" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100" class="trackSOC" style="--charge:var(--'+level+');--pct:'+pct+'%"><i></i></div></div>'
+}
+function settings(){
+ tripCostSettings()
+ $('level').value=S.soc;previewCharge();demoControls()
+ if(!$('prefs').open)$('prefs').showModal()
+}
+function closePrefs(){$('prefs').close()}
+$('prefs').onclose=()=>{if(location.hash==='#bars')try{history.replaceState(null,'',location.pathname)}catch{}}
+function previewCharge(){
+ put('testPct',S.soc+'%')
+ put('levels',[8,15,50,80,100].map(n=>'<button aria-pressed="'+(n===S.soc)+'" onclick="setLevel('+n+')">'+n+'%</button>').join(''))
+ put('chargePreview',chargeBar())
+}
+function setLevel(n){S.soc=n;elapsedCharge=0;sessionStart=Math.min(sessionStart,n);if(plug&&chargeState!==7){if(n>=limit)chargeStatus(5);else if(chargeState===5)chargeStatus(4)}$('level').value=n;previewCharge();demoControls();render()}
+function demoControls(){
+ put('auxOptions',buttons(['Healthy','Watch','Weak','Critical','Unknown'],auxMode,'setAux'))
+ put('tempOptions',buttons(['Normal','Cold','Warm','Hot','Missing'],tempMode,'setTemp'))
+ put('parkOptions',buttons(['Typical','Higher loss'],parkScenario,'changeParking'))
+ put('cellOptions',buttons(['Balanced','Wide spread','Missing'],cellMode,'setCells'))
+ put('modes',buttons(['Drive','Regen','Park','Charging'],charging?3:plug?-1:mode,'changeMode'))
+ put('routeBtn',route?'End sample route':'Start sample route')
+}
+function changeMode(i){
+ if(i===3){
+   chargeScenario(1);$('level').value=S.soc;previewCharge();if(page!==2&&page!==4)go(0)
+ }else liveMode(i)
+ demoControls()
+}
+function setRoute(active){route=active;demoControls();render()}
+function arrival(m){return m.arr<0?'<div><small>Charge at arrival</small><b class="number stop">Charging stop needed</b></div>':num('Charge at arrival',f(m.arr,0),'%')}
+function drivePower(t,speed){
+ const q=(t%42+42)%42
+ return q>=32&&q<38?-12-10*Math.sin((q-32)*.55):simulatedUse(speed)*speed+6*Math.sin(t/3)+3*Math.cos(t/1.7)
+}
+function power(t){return charging?-chargePower(S.soc)*(dc()?.95:.92):plug?.32:mode===1?-18-9*Math.sin(t/5):mode===2?.42+.1*Math.sin(t/5):drivePower(t,S.mph)}
+const volts=()=>340+.72*S.soc-power(tick)*.13
+function liveMode(i){mode=i;station=0;chargeStatus(0);render()}
+function currentEfficiency(){
+ if(plug||mode===2)return num('Current efficiency','—','')
+ // Constant simulated speed. Net energy divided by distance over the same five seconds.
+ const rate=sum(seq(5,i=>power(tick-i)))/(5*S.mph)
+ const magnitude=Math.abs(rate)
+ if(unit()==='mi/kWh'&&magnitude<.01)return num('Current efficiency','—','','Near zero power')
+ const text=eff(magnitude)
+ const recovering=rate<0 && Number(text)!==0
+ return '<div class="'+(recovering?'regen':'')+'">'+num('Current efficiency',(recovering?'−':'')+text,unit(),'Last 5 seconds')+'</div>'
+}
+function headline(m){
+ if(charging){
+   const minutes=Math.ceil(chargeEstimate(S.soc,limit)*60)
+   const time=minutes<60?minutes:Math.floor(minutes/60)+':'+String(minutes%60).padStart(2,'0')
+   const atLimit=m.distance(limit*S.cap/100)
+   return num('Charging',f(Math.abs(power(tick))),'kW','Into battery')+
+     num('To '+limit+'%',time,minutes<60?'min':'h:mm')+num('Range at '+limit+'%',atLimit,'mi')+(route?arrival(m):'')
+ }
+ return currentEfficiency()+num('Current range',m.remaining,'mi')+(route?arrival(m):'')
+}
+function now(){
+ const {v,aux,thermal,pack}=batteryState()
+ return '<article class=hero><div id=headline>'+headline(forecastModel())+'</div>'+chargeBar()+parkNotice()+'</article>'+
+ '<article><div class=row><h2 id=flow></h2><small>Last minute</small></div><div id=flowPlot></div><div class=row><small>60 sec ago</small><small>Now</small></div></article>'+
+ grid(3,tile('Pack temperature',thermal?thermal[2]+' °F':'—',pack,"jumpBattery('thermal')")+
+ tile('High voltage','<span id=packVoltage></span>','<span id=packAmps></span>','go(2)')+
+ tile('12 V battery',v==null?'—':f(v)+' V',aux,'v12()'),'batterySummary')
+}
+function refresh(){
+ put('freeze',freeze?'Resume live':'Pause live')
+ if(page===1){
+   const m=forecastModel()
+   if(m!==drawnModel||!$('forecast').firstChild){
+     put('forecast',forecast(m));put('progress',rangeStudy(m));put('impacts',impacts(m))
+     put('costs',costs(m));updateSpeeds(m);drawnModel=m
+   }
+   return
+ }
+ if(page===5){updateSolar();return}
+ if(page!==0 && page!==2)return
+ const p=power(tick),dir=charging?'Charging':p<0?'Regeneration':plug||mode===2?'Parked draw':'Pack draw'
+ if(page===0){
+   put('headline',headline(forecastModel()))
+   put('packVoltage',f(volts(),0)+' V')
+   put('packAmps',f(Math.abs(p*1000/volts()))+' A · '+(p<0?'in':'out'))
+ }
+ put('flow',charging?'Charging power':dir+' · '+f(Math.abs(p))+' kW')
+ if($('flowPlot')){let a=seq(61,i=>power(tick+i-60));put('flowPlot',graph(a,mode===2&&!plug?0:Math.min(-5,Math.min(...a)-3),mode===2&&!plug?.8:Math.max(5,Math.max(...a)+4),p<0?'var(--green)':colors[0]))}
+ if(page===2)put('pack',tile('Power',f(Math.abs(p))+' kW',dir)+tile('Pack voltage',f(volts())+' V','High voltage')+tile('Current',f(p*1000/volts())+' A','Positive = draw'))
+
+}
+setInterval(()=>{
+ if(freeze||document.hidden)return
+ tick++
+ if(page===4&&tick%5===0&&!document.querySelector('dialog[open]')){
+   if(charging||chargeState===3)chargeClock+=55000
+   if(followWindow())put('chargeLive',liveCharging())
+   else simulateMinute()
+ }
+ if(page===0||page===2||page===5||(page===1 && (!rangeCache||tick-rangeCache.at>=30)))refresh()
+},1000)
+function costs(m){
+ const items=[['Last 10 miles · 70%',eff(m.recent)+' '+unit()],['Last minute of driving · 30%',eff(m.current)+' '+unit()],['Energy remaining',f(m.left)+' kWh']]
+ if(route)items.push(['Elevation adjustment',f(m.climb,2)+' kWh'],['Energy for '+S.miles+' mi',f(m.need)+' kWh'])
+ return rows(items)
+}
+// Demonstration only. Compare a fixed departure plan with measured trip samples.
+let compareSpeed=55,drawnModel=null,speedModel=null
+const speedRows=new Map()
+function rangeStudy(m){
+ const spent=sum(drive)*2, start=Math.min(100,S.soc+100*spent/S.cap)
+ const past=[start], planned=[start], factor=(start-S.soc)/spent
+ for(const v of drive)past.push(past.at(-1)-2*v*factor)
+ past[past.length-1]=S.soc
+ const planUse=.39
+ for(let i=1;i<=drive.length;i++)planned.push(start-2*i*planUse*factor)
+ const future=route?terrain(m.use):[0]
+ const planFuture=route?terrain(planUse):[0]
+ const planEnd=planned.at(-1)-100*planFuture.at(-1)/S.cap
+ const difference=route?round(m.arr)-round(planEnd):+(S.soc-planned.at(-1)).toFixed(1)
+ const note=route&&m.arr<0?'Charging stop needed':difference===0?'On plan':f(Math.abs(difference),route?0:1)+' '+(Math.abs(difference)===1?'point':'points')+(difference>0?' above plan':' below plan')
+ const X=i=>68+676*i/(route?24+S.miles:24)
+ const ceiling=Math.max(5,Math.ceil((start+.1)/5)*5),floor=Math.max(0,Math.floor((Math.min(S.soc,planEnd,route?m.arr:100)-.1)/5)*5)
+ const Y=v=>15+160*(ceiling-v)/(ceiling-floor)
+ const series=(a,b)=>a.map((v,i)=>[2*i,v]).concat(b.slice(1).map((v,i)=>[24+S.miles*(i+1)/(b.length-1),a.at(-1)-100*v/S.cap]))
+ function stroke(data,color,dash=''){
+   const line=[]
+   for(let i=0;i<data.length;i++){
+     let [x,y]=data[i]
+     if(y<0){if(i===0)break;const [px,py]=data[i-1];line.push([X(px+(x-px)*py/(py-y)),Y(0)]);break}
+     line.push([X(x),Y(y)])
+   }
+   return '<polyline points="'+line.join(' ')+'" fill="none" stroke="'+color+'" stroke-width="3.6" stroke-linejoin="round" stroke-dasharray="'+dash+'"/>'
+ }
+ const projection=series(past,future),plan=series(planned,planFuture)
+ const pin=X(24),mid=Y(S.soc)
+ const chart='<svg class=tripPlot viewBox="0 0 760 215" role=img aria-label="Battery percentage by distance. '+note+'">'+
+ [ceiling,(ceiling+floor)/2,floor].map(v=>'<path d="M68 '+Y(v)+'H744" stroke="var(--line)"/><text x="0" y="'+(Y(v)+6)+'">'+v+'%</text>').join('')+
+ '<path d="M'+pin+' 12V178" stroke="var(--mut)" opacity=".55"/>'+
+ stroke(plan,'var(--mut)','9 7')+stroke(projection.slice(12),'var(--ice)','3 5')+stroke(projection.slice(0,13),'var(--ice)')+
+ '<circle cx="'+pin+'" cy="'+mid+'" r="6" fill="var(--ice)" stroke="var(--card)" stroke-width="2"/>'+
+ '<text x="68" y="206">'+(route?'Start':'0 mi')+'</text>'+(route?'':'<text x="293" y="206" text-anchor="middle">8 mi</text><text x="519" y="206" text-anchor="middle">16 mi</text>')+(route&&S.miles>35?'<text x="'+pin+'" y="206" text-anchor="middle">Now</text>':'')+
+ '<text x="744" y="206" text-anchor="end">'+(route?'Destination · '+S.miles+' mi ahead':'Now · 24 mi')+'</text></svg>'
+ return '<div class=row><h2>'+(route?'Arrival outlook':'Battery this drive')+'</h2><b class="'+(difference>=0&&(!route||m.arr>=0)?'ice':'sun')+'">'+note+'</b></div>'+
+ '<div class=keyRow><span>Actual</span><span>Original plan</span>'+(route?'<span>Forecast</span>':'')+'</div>'+chart+
+ (route?'<div class=row><small>Planned arrival · '+(planEnd<0?'Stop needed':round(planEnd)+'%')+'</small><small>Updated arrival · '+(m.arr<0?'Stop needed':round(m.arr)+'%')+'</small></div>':'<small>Compared with a starting estimate of '+eff(planUse)+' '+unit()+'.</small>')
+}
+function forecast(m){
+ return '<div id=headline>'+num('Current range',m.remaining,'mi')+(route?arrival(m):'')+'</div>'+chargeBar()
+}
+function speedEstimate(m,s){
+ if(m!==speedModel){speedRows.clear();speedModel=m}
+ if(speedRows.has(s))return speedRows.get(s)
+ const use=m.use*simulatedUse(s)/simulatedUse()
+ const test=distanceEstimate(use,m.left,route)
+ const row={mi:test.remaining,arrival:round(test.arr),stop:test.arr<0}
+ speedRows.set(s,row)
+ return row
+}
+function compareText(m){
+ const v=speedEstimate(m,compareSpeed),delta=v.mi-m.remaining,time=round(60*S.miles*(1/compareSpeed-1/S.mph))
+ return '<b>'+compareSpeed+' mph</b> · '+(delta===0?'Current estimate':Math.abs(delta)+' mi '+(delta>0?'more':'less'))+(route?' · '+(v.stop?'Stop needed':v.arrival+'% at arrival')+(time?' · '+Math.abs(time)+' min '+(time>0?'later':'sooner'):''):'')
+}
+function selectSpeed(s){
+ compareSpeed=s
+ document.querySelectorAll('.speedChoice').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.speed===s))
+ put('trade',compareText(drawnModel))
+}
+function updateSpeeds(m){
+ const best=Math.max(1,speedEstimate(m,45).mi)
+ for(let s of [45,55,65,75]){
+   const v=speedEstimate(m,s)
+   put('distance'+s,v.mi+' mi')
+   $('speed'+s).style.width=(v.mi/best*100)+'%'
+ }
+ put('trade',compareText(m))
+}
+function impacts(m){
+ // Sequential counterfactuals, each relative to the preceding estimate.
+ const flat=use=>Math.floor(m.left/use),km=1.609344
+ const mild=.080*km+.127*km*(S.mph*km/100)**2*288/293+.35/S.mph
+ const dry=simulatedUse(S.mph,0)-S.hvac/S.mph
+ const values=[flat(mild),flat(dry),flat(dry+S.hvac/S.mph),flat(simulatedUse()),flat(m.use),m.remaining]
+ const names=['Outside temperature','Cabin climate','Headwind','Driving efficiency','Terrain ahead']
+ return '<small>Compared with '+values[0]+' mi at 65 mph in mild, still air.</small>'+
+ names.slice(0,route?5:4).map((name,i)=>{
+ const delta=values[i+1]-values[i]
+ return '<div class=line><span>'+name+'</span><b class="'+(delta>0?'ice':delta<0?'sun':'')+'">'+(delta>0?'+':'')+delta+' mi</b></div>'
+ }).join('')
+}
+function range(){
+ return '<article class=hero id=forecast></article><article id=progress></article><div class=analysisCards><article><h2>Range at speed</h2><small>Tap a speed to compare with 65 mph.</small><div class=speeds>'+
+ [45,55,65,75].map(s=>'<button class=speedChoice data-speed="'+s+'" aria-pressed="'+(compareSpeed===s)+'" onclick="selectSpeed('+s+')"><span>'+s+' mph</span><span class=speedTrack><i id="speed'+s+'"></i></span><b id="distance'+s+'"></b></button>').join('')+
+ '</div><div id=trade></div></article><article><h2>What changes your range</h2><div id=impacts></div></article></div>'+
+ '<article>'+fold('How this estimate works','<div id=costs></div><p>The demo blends the last 10 miles (70%) with the last minute of driving (30%). The route adds simulated hills and partial energy recovery on descents. The original forecast uses the same sample terrain.</p><p>Speed comparisons assume steady travel. The impact estimates change one condition at a time. Driving efficiency is the remaining difference between modeled and recent consumption. These are examples, not measured losses or a guarantee of arrival.</p>')+'</article>'
+}
+// Fixed sample histories for comparing the same pack across views.
+const spans={health:['1 year','3 years','All time'],balance:['24 h','7 days','30 days'],auxiliary:['24 h','7 days','30 days']}
+const selectedSpan={health:2,balance:0,auxiliary:0}
+let cellMode=0,selectedCell=16,historySamples={}
+const active12=()=>mode!==2||charging
+let auxMode=0,tempMode=0
+function setAux(i){auxMode=i;demoControls();if(page===0||page===2)render()}
+function setTemp(i){tempMode=i;demoControls();if(page===0||page===2)render()}
+function statusTag(level,label){
+ const tone={ok:'green',warn:'amber',critical:'red',unknown:'mut'}[level]
+ return '<span class="stateTag '+level+'" style="--tone:var(--'+tone+')">'+label+'</span>'
+}
+// Scenario labels only. Never infer battery health from the live converter voltage.
+function batteryState(){
+ const rest=[12.41,12.31,12.08,11.68,null][auxMode]
+ const dip=[11.96,11.55,11.12,10.64,null][auxMode]
+ const v=active12()?13.8:auxMode===0?12.6:rest
+ const aux=statusTag(['ok','warn','warn','critical','unknown'][auxMode],['Healthy','Watch','Weak battery','Critical','Health unknown'][auxMode])
+ const normal=charging?['Cooling',84,90,94,77,83]:mode===2?['Idle',68,72,74,70,70]:['Circulating',72,78,82,73,76]
+ const thermal=[normal,['Heating',20,26,30,44,38],['Cooling',95,101,106,84,92],['Cooling',113,121,127,96,105],null][tempMode]
+ const pack=statusTag(['ok','warn','warn','critical','unknown'][tempMode],['Normal','Cold','Warm','High temperature','No data'][tempMode])
+ return {rest,dip,v,aux,thermal,pack}
+}
+function jumpBattery(id){if(page!==2)go(2);$(id).scrollIntoView()}
+function quickStatus(title,value,unit,tag,sub,id){
+ return '<button class=alertLink onclick="jumpBattery(&quot;'+id+'&quot;)"><small>'+title+'</small><b class=number>'+value+' <em>'+unit+'</em></b><small>'+tag+'<span>'+sub+'</span></small></button>'
+}
+const batteryStat=(name,value,sub='')=>'<div><small>'+name+'</small><b class=bvalue>'+value+'</b><small>'+sub+'</small></div>'
+function batteryTrend(key,index){
+ selectedSpan[key]=index
+ const {rest,v}=batteryState()
+ const isHealth=key==='health',isAux=key==='auxiliary'
+ const months=[12,36,48][index], count=isHealth?months:[24,28,30][index]
+ const now=new Date(), dates=[],activity=[]
+ const samples=seq(count+1,i=>{
+   const age=count-i,dt=new Date(now)
+   if(isHealth){dt.setDate(1);dt.setMonth(now.getMonth()-age)}
+   else dt.setTime(+now-age*[1,6,24][index]*3600000)
+   const date=dt.toLocaleDateString('en-US',isHealth?{month:'short',year:'numeric'}:{month:'short',day:'numeric'})
+   dates.push(!isHealth&&index<2?date+' · '+dt.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):date)
+   if(isHealth)return age===0?96.2:100-3.8*Math.pow((48-age)/48,.74)+.08*Math.sin(age*1.65)
+   if(isAux){
+     const hoursAgo=age*[1,6,24][index]
+     if(hoursAgo===0){activity.push(active12()?'DC-DC active':'Parked');return v}
+     if(hoursAgo>=2&&hoursAgo<=10){
+       activity.push('Parked')
+       return rest+(12.65-rest)*(hoursAgo-2)/8
+     }
+     const on=age===0?active12():hoursAgo===1||hoursAgo===11||age%11===3||age%11===4||age%11===9
+     activity.push(on?'DC-DC active':'Parked')
+     return on?13.8:age===0?12.6:hoursAgo===17?12.27:12.56+.12*Math.cos(age*1.2)
+   }
+   return age===0?(cellMode===1?62:18):round(17+3*Math.sin(age*.9)+2*Math.cos(age*2)+(cellMode===1?45*Math.max(0,1-age/6):0))
+ })
+ const suffix=isHealth?'%':isAux?' V':' mV',fmt=v=>f(v,isHealth?1:isAux?2:0)+suffix
+ const lo=isHealth?95:isAux?(auxMode===3?11:12):10, hi=isHealth?100:isAux?14:cellMode===1?70:26
+ const X=i=>68+322*i/count,Y=v=>12+108*(hi-v)/(hi-lo)
+ const points=samples.map((v,i)=>X(i)+','+Y(v)).join(' ')
+ const color=key==='balance'&&cellMode===1?'var(--amber)':'var(--ice)'
+ historySamples[key]={samples,dates,fmt,activity,X,Y}
+ const chart='<svg class=history viewBox="0 0 400 136" role=slider tabindex=0 aria-label="'+({health:'State of health',auxiliary:'12 V voltage',balance:'Cell spread'})[key]+'" aria-valuemin="0" aria-valuemax="'+count+'" onpointerdown="probe(event,this)" onpointermove="if(event.buttons)probe(event,this)" onkeydown="probeKey(event,this)">'+
+ [hi,(hi+lo)/2,lo].map(v=>'<text x="0" y="'+(Y(v)+5)+'">'+f(v,isHealth||isAux&&auxMode===3?1:0)+(isHealth?'%':isAux?' V':' mV')+'</text><path d="M68 '+Y(v)+'H390" stroke="var(--line)"/>').join('')+
+ '<polygon points="68,120 '+points+' 390,120" fill="'+color+'" opacity=".12"/><polyline points="'+points+'" fill="none" stroke="'+color+'" stroke-width="3" stroke-linejoin="round"/><g><path d="M0 12V120" stroke="var(--mut)" stroke-dasharray="3 3"/><circle r="5" fill="'+color+'"/></g></svg>'
+ const low=samples.indexOf(Math.min(...samples))
+ put(key,'<div class=row>'+buttons(spans[key],index,'span'+key)+'</div><div class=inspect aria-live=polite></div>'+chart+'<div class=scale><span>'+(isHealth?dates[0]:spans[key][index]+' ago')+'</span><span>Now</span></div>'+
+ (isAux?'<p>Low '+fmt(samples[low])+' · '+dates[low]+'</p>':''))
+ pointAt($(key).querySelector('svg'),count)
+}
+function spanhealth(i){batteryTrend('health',i)}
+function spanbalance(i){batteryTrend('balance',i)}
+function spanauxiliary(i){batteryTrend('auxiliary',i)}
+function probe(e,svg){const r=svg.getBoundingClientRect();pointAt(svg,round(((e.clientX-r.left)*400/r.width-68)/322*+svg.getAttribute('aria-valuemax')))}
+function probeKey(e,svg){
+ const delta={ArrowLeft:-1,ArrowRight:1,Home:-100,End:100}[e.key]
+ if(delta){e.preventDefault();pointAt(svg,+svg.getAttribute('aria-valuenow')+delta)}
+}
+function pointAt(svg,i){
+ const {samples,dates,fmt,activity,X,Y}=historySamples[svg.parentNode.id]
+ i=Math.max(0,Math.min(i,samples.length-1))
+ const text=fmt(samples[i])+' · '+dates[i]+(activity[i]?' · '+activity[i]:'')
+ svg.previousElementSibling.textContent=text
+ svg.setAttribute('aria-valuenow',i);svg.setAttribute('aria-valuetext',text)
+ svg.querySelector('g').setAttribute('transform','translate('+X(i)+' 0)')
+ svg.querySelector('circle').setAttribute('cy',Y(samples[i]))
+}
+function cellValues(){
+ const mid=round(3400+7.2*S.soc)
+ return seq(96,i=>mid+(i===16?(cellMode===1?-53:-9):i===81?9:round(5*Math.sin(i*7)+2*Math.cos(i*2))))
+}
+function pickCell(i){
+ selectedCell=i
+ for(const b of $('blocks').children)b.setAttribute('aria-pressed',+b.dataset.i===i)
+ const data=cellValues(),v=data[i],delta=round(v-sum(data)/96)
+ put('cellRead','Cell '+(i+1)+' · '+f(v/1000,3)+' V · '+(delta>0?'+':'')+delta+' mV from average')
+}
+function cellPanel(){
+ if(cellMode===2)return '<p>Waiting for cell data</p><p>No voltage readings from vLinker. Pack and 12 V readings are still available in this simulation.</p>'
+ const data=cellValues(),low=Math.min(...data),high=Math.max(...data),mean=sum(data)/data.length
+ return '<div class=bthree>'+batteryStat('Voltage spread',(high-low)+' mV','Average '+f(sum(data)/96000,3)+' V')+
+ batteryStat('Lowest · #17',f(low/1000,3)+' V')+batteryStat('Highest · #82',f(high/1000,3)+' V')+'</div>'+
+ '<div class="row binfo"><small>Tap a cell to inspect it</small><small>Sample taken '+new Date().toLocaleTimeString('en-US')+'</small></div>'+
+ '<div id=blocks class=cgrid>'+data.map((v,i)=>{
+ const edge=v<mean?'var(--ice)':'var(--sun)'
+ const shade='color-mix(in srgb,'+edge+' '+Math.min(58,round(Math.abs(v-mean)*5))+'%,var(--control))'
+ return '<button data-i="'+i+'" onclick="pickCell('+i+')" class="'+(v===high||v===low?'extreme':'')+'" style="--shade:'+shade+';--edge:'+edge+'" aria-label="Cell '+(i+1)+', '+f(v/1000,3)+' volts">'+(i+1)+'</button>'
+ }).join('')+'</div><div class=row><strong id=cellRead aria-live=polite></strong><small><span class=ice>Lower</span> · <span class=sun>Higher</span></small></div>'+
+ '<div class=binfo>'+fold('Voltage spread history','<div class=hist id=balance></div>')+'</div>'
+}
+function battery(){
+ const live=active12(),health=96.2,original=S.cap*100/health
+ const {rest,dip,v,aux,thermal,pack}=batteryState()
+ const [state,cold,avg,hot,inlet,outlet]=thermal||[]
+ const cells=cellMode===2?statusTag('unknown','No cell data'):cellMode===1?statusTag('warn','Wide spread'):statusTag('ok','Balanced')
+ const converter=live?'DC-DC active':'DC-DC off'
+ return '<div class=battery style="--scale:'+zoom+'"><article class=hero><div class=bthree>'+
+ num('Usable energy',f(S.soc*S.cap/100),'kWh','Of '+S.cap+' kWh')+
+ quickStatus('Pack temperature',avg??'—','°F',pack,thermal?cold+'–'+hot+' °F':'Waiting for readings','thermal')+
+ quickStatus('12 V battery',v==null?'—':f(v),'V',aux,converter,'aux')+
+ '</div>'+chargeBar()+parkNotice()+(cellMode===1?'<button class="alertLink binfo" onclick="jumpBattery(&quot;cellSection&quot;)">'+statusTag('warn','Wide cell spread · 62 mV')+' ↗</button>':'')+'</article>'+
+ '<article><div class=row><h2>Battery health</h2><small>Simulated estimate</small></div><div class=bhealth><div>'+
+ num('State of health','96.2','%','3.8% capacity loss')+
+ rows([['Usable capacity',f(S.cap)+' kWh'],['Original capacity',f(original)+' kWh'],['Equivalent full cycles','312'],['DC fast charges','47']])+
+ '</div><div class=hist id=health></div></div></article>'+
+ '<article id=cellSection><div class=row><h2>Cell balance</h2>'+cells+'</div>'+cellPanel()+'</article>'+
+ '<article id=thermal><div class=row><h2>Thermal management</h2>'+pack+'</div>'+(thermal?'<p>'+state+'</p>'+
+ '<div class=scale><span>Coldest</span><span>Average</span><span>Warmest</span></div><div class=ramp><i style="left:'+100*(avg-cold)/(hot-cold)+'%"></i></div>'+
+ '<div class=row><b>'+cold+' °F</b><b>'+avg+' °F</b><b>'+hot+' °F</b></div><div class="bthree binfo">'+batteryStat('Coolant in',inlet+' °F')+batteryStat('Coolant out',outlet+' °F')+batteryStat('Outside',S.temp+' °F')+'</div>':'<p>Waiting for pack temperature readings.</p>')+'</article>'+
+ '<article id=aux><div class=row><h2>12 V battery</h2>'+aux+'</div><div class=bhealth><div>'+
+ num('Current voltage',v==null?'—':f(v),'V',converter)+
+ (rest==null?'<p>Waiting for resting and wake readings.</p>':rows([['Last resting voltage',f(rest,2)+' V'],['Low at wake',f(dip,2)+' V'],['Last parked interval','8 hours'],['While parked','12.65 → '+f(rest,2)+' V'],['Voltage change','−'+f(12.65-rest,2)+' V']]))+
+ '<p>Health reflects resting voltage and dips at wake. The converter can raise the live reading.</p></div><div class=hist id=auxiliary>'+(rest==null?'No voltage history yet':'')+'</div></div></article>'+
+ parkPanel()+
+ '<article>'+fold('Advanced diagnostics','<div id=pack class=grid style="--n:3"></div>'+rows([
+ ['Battery status',charging?'Charging':plug?'Plugged in':'Unplugged'],['Discharge limit','480 A · 186 kW'],['Charge / regen limit','260 A · 101 kW'],
+ ['Cell charge · low / high',cellMode===2?'Unavailable':f(Math.max(0,S.soc-.4))+' / '+f(Math.min(100,S.soc+.4))+'%'],
+ ['Charge cycles · slow / fast','312 / 47'],['BMS boards','79 / 84 °F'],['Isolation','1,820 kΩ'],['Isolation −','1,760 kΩ'],['Speed',mode===2||plug?'0 mph':S.mph+' mph'],['Odometer','24,682 mi'],['Source','Demo · simulated']]))+
+ '</article><div class=row><button onclick="go(4)">Charge settings</button><small>Sample data only · No vehicle connected</small></div></div>'
+}
+function drawBattery(){
+ spanhealth(selectedSpan.health);if(auxMode!==4)spanauxiliary(selectedSpan.auxiliary)
+ if(cellMode!==2){pickCell(selectedCell);spanbalance(selectedSpan.balance)}
+}
+function setCells(i){cellMode=i;demoControls();if(page===2)render()}
+function setScale(v){zoom=+v;savePrefs();if(page===2)render()}
+
+function v12(){jumpBattery('aux')}
+// Trips use local dates, with one fixed sample drive per day plus optional demo drives.
+const periods=['This drive','Since charge','7 days','30 days','365 days','All time']
+const dayKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+function ago(i){const d=new Date();d.setDate(d.getDate()-i);return dayKey(d)}
+const shortDate=(key,year=false)=>new Date(key+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric',...(year?{year:'numeric'}:{})})
+const safeName=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const tripKey='ocean.trips.demo.v2'
+let tripPrefs={items:[{name:'Trip A',from:ago(4)},{name:'Trip B',from:ago(36)}],extra:[],gas:false,mpg:28,gal:3.65}
+try{const saved=JSON.parse(localStorage.getItem(tripKey));if(saved?.items?.length>=2)tripPrefs=saved}catch{}
+let custom=-1,tripView=[],tripCache,storageIssue=false
+function saveTrips(){try{localStorage.setItem(tripKey,JSON.stringify(tripPrefs))}catch{storageIssue=true}}
+function makeTrip(i,date,id){
+ const mi=i===0?24:i===1?20:12+(i*11)%31
+ const v=i===0?base:i===1?.39:.393+.05*Math.cos(i/58)+.054*Math.sin(i*1.65)
+ const regen=i===0?1.6:mi*(.035+.024*(1+Math.sin(i*.83)))
+ const speed=i===0?38:24+i*7%43,temp=i===0?54:round(55+22*Math.sin(i/48))
+ const climate=round(6+Math.abs(69-temp)*.31),thermal=round(3+Math.abs(69-temp)*.12)
+ const k=mi*v,gross=k+regen,soc=i===0?71:42+i*7%32
+ return {id,date,mi,v,k,regen,speed,temp,hours:mi/speed,gross,soc,shares:[96-climate-thermal,climate,thermal,4],time:id>0?'Demo '+id:i===5?'6:15 PM':i%2?'4:30 PM':'8:00 AM'}
+}
+function allDrives(){
+ if(tripCache?.today!==ago(0)){
+ const log=seq(420,i=>makeTrip(i,ago(i===5?6:i),-i)).concat(tripPrefs.extra.map((date,i)=>makeTrip(i+421,date,i+1)))
+ log.sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id)
+ const since=ago(89)
+ tripCache={today:ago(0),log,avg:stats(log),year:sum(log.filter(t=>t.date>=since).map(t=>t.mi))*365/90}
+ }
+ return tripCache.log
+}
+function stats(a){
+ const total=key=>a.reduce((n,t)=>n+t[key],0)
+ const mi=total('mi'),k=total('k'),regen=total('regen'),gross=k+regen,hours=total('hours')
+ return {mi,k,regen,gross,hours,v:k/mi,speed:mi/hours,temp:total('temp')/a.length,
+ shares:seq(4,i=>a.reduce((n,t)=>n+t.shares[i]*t.gross,0)/gross)}
+}
+function pickPeriod(i){period=i;custom=-1;loaded=4;render()}
+function chooseTrip(i){custom=i;period=-1;loaded=4;$('tripBox').close();render();window.scrollTo(0,0)}
+function tripDialog(content){
+ const d=$('tripBox');d.innerHTML=content
+ if(!d.open)d.showModal()
+}
+function tripMenu(){
+ tripDialog('<div class=row><h2>My trips</h2><button onclick="closeTrips()">Done</button></div><p>Each meter tracks drives independently. Resetting one keeps your drive history.</p>'+
+ tripPrefs.items.map((item,i)=>{
+ const a=selection(i),mi=sum(a.map(t=>t.mi))
+ return '<div class="row meterRow"><button onclick="chooseTrip('+i+')"><b>'+safeName(item.name)+'</b><small>'+f(mi)+' mi · '+(item.to?'Ended '+shortDate(item.to,true):'Since '+shortDate(item.from,true))+'</small></button><button onclick="editMeter('+i+')">Edit</button><button onclick="confirmMeter('+i+',false)">Reset</button></div>'
+ }).join('')+'<button class=primary onclick="editMeter(-1)">+ New trip</button>')
+}
+function closeTrips(){$('tripBox').close()}
+function editMeter(i){
+
+ const t=tripPrefs.items[i]||{name:'',from:ago(0)}
+ tripDialog('<h2>'+(i<0?'New trip':'Edit trip')+'</h2><form id=meterForm><label>Name<input id=mName required maxlength=36 placeholder="Weekend getaway"></label><label>Start date<input type=date id=mFrom required></label><label>End date · optional<input type=date id=mTo></label><p>Leave the end date blank to keep tracking. Dates include the whole day.</p>'+
+ (i<0?'<label><input type=checkbox id=mNow> Start at zero from now</label>':'')+
+ '<div class=tools><button type=button onclick="tripMenu()">Cancel</button><button class=primary>Save trip</button>'+(i>=2?'<button type=button onclick="confirmMeter('+i+',true)">Delete</button>':'')+'</div></form>')
+ $('mName').value=t.name;$('mFrom').value=t.from;$('mTo').value=t.to||''
+ $('mFrom').max=$('mTo').max=ago(0)
+ $('mFrom').min=$('mTo').min=ago(419)
+ $('mFrom').oninput=()=>{$('mTo').min=$('mFrom').value}
+ $('mFrom').oninput()
+ if(i<0)$('mNow').onchange=()=>{$('mFrom').disabled=$('mTo').disabled=$('mNow').checked}
+ $('mName').oninput=()=>$('mName').setCustomValidity('')
+ $('meterForm').onsubmit=e=>{
+ e.preventDefault()
+ const name=$('mName').value.trim(),now=$('mNow')?.checked
+ if(!name||tripPrefs.items.some((v,j)=>i!==j&&v.name.toLowerCase()===name.toLowerCase())){
+ $('mName').setCustomValidity('Choose a unique trip name');$('mName').reportValidity();return}
+ const from=now?ago(0):$('mFrom').value
+ const item={name,from,to:now?'':$('mTo').value,after:now?tripPrefs.extra.length:from===t.from?t.after:undefined}
+ const idx=i<0?tripPrefs.items.length:i
+ tripPrefs.items[idx]=item;saveTrips();chooseTrip(idx)
+ }
+}
+function confirmMeter(i,remove){
+ tripDialog('<h2>'+(remove?'Delete ':'Reset ')+safeName(tripPrefs.items[i].name)+'?</h2><p>'+(remove?'Remove this saved trip.':'Start this meter at zero from now.')+' Other meters and drive history will stay intact.</p><div class=tools><button onclick="tripMenu()">Cancel</button><button class=primary id=confirmMeterAction>'+(remove?'Delete trip':'Reset meter')+'</button></div>')
+ $('confirmMeterAction').onclick=()=>{
+ if(remove){tripPrefs.items.splice(i,1);saveTrips();closeTrips();pickPeriod(0)}
+ else{tripPrefs.items[i]={name:tripPrefs.items[i].name,from:ago(0),after:tripPrefs.extra.length};saveTrips();chooseTrip(i)}
+ }
+}
+function selection(i){
+ const log=allDrives()
+ if(i>=0){const t=tripPrefs.items[i];return log.filter(d=>d.date>=t.from&&(!t.to||d.date<=t.to)&&(t.after==null||d.date>t.from||d.id>t.after))}
+ if(period===0)return log.slice(0,1)
+ if(period===5)return log
+ const startDay=tripStart()
+ return log.filter(t=>t.date>=startDay)
+}
+function addDrive(){tripPrefs.extra.push(ago(0));tripCache=null;saveTrips();if(page===3)render()}
+const rateText=amount=>'$'+amount.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:4})+'/kWh'
+function rateButton(){return '<button class=rateEdit aria-haspopup=dialog onclick="openRate()"><span>'+rateText(price)+'</span>Edit rate</button>'}
+let draftRate='',replaceRate=true
+let rateFor=-1,paidEntry=false
+function openRate(index=-1,paid=false){
+ rateFor=index;paidEntry=paid
+ const t=sessions[index-4]
+ const initial=t?(paid?sessionCost(t):chargePrefs.edits[t.id]?.rate??t.rate):index<0?price:chargePrefs.rates[index]
+ $('rateTitle').textContent=paid?'Amount paid':t?'Session rate':index<0?'Electricity rate':tariffNames[index]
+ $('rateDisplay').setAttribute('aria-label',paid?'Amount paid in dollars':'Price in dollars per kWh')
+ $('rateDisplay').nextElementSibling.textContent=paid?'Total cost for this session in dollars.':'Enter dollars per kWh, e.g. 0.16 for 16¢.'
+ $('rateSave').textContent=paid?'Save amount':'Save rate'
+ draftRate=paid?initial.toFixed(2):rateText(initial).slice(1,-4)
+ replaceRate=true
+ drawRate()
+ $('rateBox').showModal()
+ $('rateBox').focus()
+}
+function drawRate(){
+ $('rateDisplay').textContent=draftRate?'$'+draftRate:'$—'
+ $('rateSave').disabled=!draftRate
+}
+function rateKey(key){
+ if(key==='Clear')draftRate=''
+ else if(key==='Backspace')draftRate=draftRate.slice(0,-1)
+ else{
+ const base=replaceRate?'':draftRate
+ const next=key==='.'&&!base?'0.':base==='0'&&key!=='.'?key:base+key
+ if(!(paidEntry?/^[0-9]{1,5}([.][0-9]{0,2})?$/:/^[0-9]{1,3}([.][0-9]{0,4})?$/).test(next))return
+ draftRate=next
+ }
+ replaceRate=false
+ drawRate()
+}
+function rateBoxCancel(){$('rateBox').close()}
+function applyRate(){
+ if(!draftRate)return
+ if(rateFor>=0){
+  const value=Number(draftRate)
+  if(rateFor<4)chargePrefs.rates[rateFor]=value
+  else chargePrefs.edits[rateFor-4]=paidEntry?{paid:value}:{rate:value}
+  storeCharge();rateBoxCancel()
+  if(rateFor>=4)redrawHistory()
+  else{put('chargeLive',liveCharging());$('rateArea').innerHTML=ratePanel();$('rateArea').querySelector('details').open=true}
+  return
+ }
+ price=tripPrefs.rate=Number(draftRate)
+ saveTrips()
+ rateBoxCancel()
+ tripCostSettings()
+ const openRows=[...document.querySelectorAll('#logs details')].map(row=>row.open)
+ const scroll=window.scrollY
+ render()
+ document.querySelectorAll('#logs details').forEach((row,i)=>{if(openRows[i])row.open=true})
+ window.scrollTo(0,scroll)
+}
+for(const key of '123456789.0⌫'){
+ const b=document.createElement('button')
+ b.textContent=key
+ if(key==='⌫')b.setAttribute('aria-label','Backspace')
+ b.onclick=()=>rateKey(key==='⌫'?'Backspace':key)
+ $('rateKeys').appendChild(b)
+}
+$('rateBox').onkeydown=e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey)return
+ if(/^[0-9.]$/.test(e.key)||e.key==='Backspace'||e.key==='Delete'){
+ e.preventDefault();rateKey(e.key==='Delete'?'Clear':e.key)
+ }else if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();applyRate()}
+}
+function tripCostSettings(){
+ $('compareGas').checked=tripPrefs.gas
+ $('gasPrice').value=tripPrefs.gal;$('gasMpg').value=tripPrefs.mpg
+ $('gasFields').hidden=!tripPrefs.gas
+ $('tripRate').value=price
+}
+function updateGas(){
+ tripPrefs.gas=$('compareGas').checked
+ for(const [k,id] of [['gal','gasPrice'],['mpg','gasMpg'],['rate','tripRate']]){
+ const input=$(id)
+ if(!input.checkValidity()||input.value==='')continue
+ if(k==='rate')price=+input.value
+ else tripPrefs[k]=+input.value
+ }
+ tripPrefs.rate=price;saveTrips();tripCostSettings();render()
+}
+if(tripPrefs.rate!=null)price=tripPrefs.rate
+const duration=h=>{const m=round(h*60);return (m>=60?Math.floor(m/60)+' h ':'')+m%60+' min'}
+const effText=v=>(v<0?'−':'')+eff(Math.abs(v))+' '+unit()
+function segments(t){
+ const rates=drive
+ const adjust=(t.v*12-sum(rates))/11
+ return rates.map((r,i)=>({distance:t.mi,v:i===8?r:r+adjust,label:f(i*t.mi/12,1)+'–'+f((i+1)*t.mi/12,1)+' mi'}))
+}
+function groupsFor(a){
+ if(period===0)return segments(a[0])
+ if(period===1||custom>=0&&a.length<=12)return [...a].reverse().map(t=>({v:t.v,label:shortDate(t.date)+' · '+t.time}))
+ const monthly=mileageWindow().monthly,groups=new Map()
+ for(const t of [...a].reverse()){
+ const key=monthly?t.date.slice(0,7):t.date
+ if(!groups.has(key))groups.set(key,[])
+ groups.get(key).push(t)
+ }
+ return [...groups].map(([key,list])=>({v:stats(list).v,label:monthly?new Date(key+'-01T12:00').toLocaleDateString('en-US',{month:'short',year:'numeric'}):shortDate(key)}))
+}
+let tripPlotId=0
+function tripPlot(groups,avg){
+ const idx=$('unit').selectedIndex
+ const conv=v=>[v,v?1/v:0,v*1000,v*100/1.609344][idx]
+ const data=groups.map(g=>conv(g.v)),usual=conv(tripCache.avg.v),selected=conv(avg)
+ const min=Math.min(...data,usual,selected),max=Math.max(...data,usual,selected)
+ const stepBase=Math.max((max-min)/4,max*.045)
+ const power=10**Math.floor(Math.log10(stepBase))
+ const step=[1,2,2.5,5,10].find(n=>n*power>=stepBase)*power
+ const lo=Math.floor(min/step)*step,hi=Math.ceil(max/step)*step
+ const y=v=>100*(hi-v)/(hi-lo),n=data.length,mi=groups[0].distance
+ const x=i=>100*(mi?(i+.5)/n:n===1?.5:i/(n-1)),id='tripInk'+(++tripPlotId)
+ const ticks=seq(1+round((hi-lo)/step),i=>{
+   const val=hi-i*step
+   return '<span class="yTick'+(Math.abs(val)<1e-7?' zero':'')+'" style="top:'+y(val)+'%"><small>'+f(Math.abs(val)<1e-7?0:val,idx===0?(step>=.1?1:step>=.05?2:3):idx===2?0:2)+'</small></span>'
+ }).join('')
+ const points=data.map((v,i)=>x(i)+','+y(v)).join(' ')
+ const zero=Math.min(100,y(0)),ink=lo<0?'url(#'+id+')':'var(--use)'
+ const svg='<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+
+ '<linearGradient id="'+id+'" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop offset="'+zero+'%" stop-color="var(--use)"/><stop offset="'+zero+'%" stop-color="var(--green)"/></linearGradient>'+
+ '<polygon points="'+x(0)+','+zero+' '+points+' '+x(n-1)+','+zero+'" fill="'+ink+'" opacity=".12"/>'+
+ '<polyline vector-effect="non-scaling-stroke" points="'+points+'" fill="none" stroke="'+ink+'" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>'
+ const markers=groups.map((g,i)=>'<i class="reading'+(n===1?' chosen':'')+'" style="left:'+x(i)+'%;top:'+y(data[i])+'%;--dot:var(--'+(g.v<0?'green':'use')+')" data-value="'+g.label+' · '+effText(g.v)+(g.v<0?' · Regen':'')+'"></i>').join('')
+ const count=Math.min(n,innerWidth<580?3:5)
+ const labels=mi?seq(count,i=>f(i*mi/(count-1),mi%(count-1)?1:0)+' mi'):seq(count,i=>{
+   const at=round(i*(n-1)/Math.max(count-1,1))
+   return groups[at].label.split(' · ')[0]
+ })
+ const same=Math.abs(selected-usual)<.000001
+ return '<div class=tplot><div class="row plotTitle"><small>'+unit()+'</small><output>'+(n===1?groups[0].label+' · '+effText(avg):'Tap or drag to inspect')+'</output></div>'+
+ '<div class=tripCurve role=slider tabindex=0 aria-label="Trip efficiency" aria-valuemin="0" aria-valuemax="'+(n-1)+'" aria-valuenow="0" aria-valuetext="'+groups[0].label+' · '+effText(groups[0].v)+'" onpointerdown="traceTrip(this,event)" onpointermove="if(event.buttons)traceTrip(this,event)" onkeydown="traceTrip(this,event)">'+ticks+
+ '<span class=avgLine style="top:'+y(selected)+'%"></span>'+(same?'':'<span class=usualLine style="top:'+y(usual)+'%"></span>')+svg+markers+'<span class=cursor hidden></span></div>'+
+ '<div class=tripAxis>'+labels.map(l=>'<small>'+l+'</small>').join('')+'</div>'+
+ '<div class="row legend"><small>━ '+(same?'Long-term average':'Average')+' '+effText(avg)+'</small>'+(same?'':'<small>┄ Long-term '+effText(tripCache.avg.v)+'</small>')+'</div></div>'
+}
+function traceTrip(chart,e){
+ const points=chart.querySelectorAll('.reading'),last=points.length-1
+ let i=+chart.getAttribute('aria-valuenow')
+ if(e.type==='keydown'){
+   const change={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1,Home:-last,End:last}[e.key]
+   if(change==null)return
+   e.preventDefault();i+=change
+ }else{
+   if(e.type==='pointerdown'&&chart.hasPointerCapture(e.pointerId)===false&&e.isTrusted)chart.setPointerCapture(e.pointerId)
+   const r=chart.getBoundingClientRect(),p=100*(e.clientX-r.left)/r.width
+   i=last?round(last*(p-parseFloat(points[0].style.left))/(parseFloat(points[last].style.left)-parseFloat(points[0].style.left))):0
+ }
+ i=Math.max(0,Math.min(last,i))
+ const dot=points[i],cursor=chart.querySelector('.cursor')
+ chart.querySelector('.chosen')?.classList.remove('chosen')
+ dot.classList.add('chosen');cursor.hidden=false;cursor.style.left=dot.style.left
+ chart.setAttribute('aria-valuenow',i);chart.setAttribute('aria-valuetext',dot.dataset.value)
+ chart.parentNode.querySelector('output').textContent=dot.dataset.value
+}
+function breakdown(s){
+ const shares=s.shares.map(v=>round(v*10)/10)
+ shares[0]+=100-sum(shares)
+ return '<div class=track>'+shares.map((p,i)=>'<span style="width:'+p+'%;background:'+colors[i]+'"></span>').join('')+'</div>'+
+ ['Driving','Cabin climate','Battery conditioning','Accessories'].map((name,i)=>line('<i class=dot style="background:'+colors[i]+'"></i>'+name,f(shares[i])+'% · '+f(s.gross*s.shares[i]/100,2)+' kWh')).join('')
+}
+function routePreview(t){
+ const bend=30+Math.abs(t.id*13)%62
+ return '<svg role=img aria-label="Simulated route from start to finish" viewBox="0 0 540 126" style="width:100%;background:var(--control);border-radius:12px;margin-top:14px"><path stroke="var(--mut)" opacity=".24" stroke-width="2" d="'+seq(14,i=>'M'+i*45+' 0l-40 130').join('')+'M0 20H540M0 66H540M0 102H540"/><path d="M38 102H131L155 '+bend+'H263L316 66H391L405 20H505" fill="none" stroke="var(--ice)" stroke-width="6" stroke-linejoin="round"/><circle cx="38" cy="102" r="8" fill="var(--ink)"/><circle cx="505" cy="20" r="8" fill="var(--sun)"/><g font-size="16" fill="var(--ink)"><text x="18" y="82">Start</text><text x="467" y="52">Finish</text></g></svg><small>Sample route · simulated streets</small>'
+}
+function tripDetails(el,i){
+ if(!el.open||el.children.length>1)return
+ const t=tripView[i]
+ el.insertAdjacentHTML('beforeend',tripPlot(segments(t),t.v)+rows([['Time',duration(t.hours)],['Average speed',t.speed+' mph'],['Battery',f(t.soc+100*t.k/S.cap)+'% → '+t.soc+'%'],['Energy drawn',f(t.gross,2)+' kWh'],['Recovered',f(t.regen,2)+' kWh'],['Net used',f(t.k,2)+' kWh'],['Outside',t.temp+' °F']])+breakdown(t)+(t.id%3===0?routePreview(t):'<p>No route recorded</p>'))
+}
+function historyRows(offset=0){
+ const list=tripView.slice(offset,loaded)
+ return list.map((t,i)=>'<details ontoggle="tripDetails(this,'+(i+offset)+')"><summary>'+shortDate(t.date,true)+' · '+t.time+'<small>'+f(t.mi)+' mi · '+duration(t.hours)+' · '+effText(t.v)+' · '+money(price*t.k)+'</small></summary></details>').join('')+(loaded<tripView.length?'<button onclick="moreTrips(this)">Show more drives</button>':'')
+}
+function moreTrips(btn){const from=loaded;loaded+=10;btn.outerHTML=historyRows(from)}
+function highlights(a){
+ const best=(label,t,metric)=>line(label+' · '+shortDate(t.date,true),metric)
+ const min=a.reduce((u,t)=>u.v<t.v?u:t),max=a.reduce((u,t)=>u.v>t.v?u:t),far=a.reduce((u,t)=>u.mi>t.mi?u:t)
+ return '<article><h2>Highlights</h2>'+best('Most efficient',min,effText(min.v))+best('Least efficient',max,effText(max.v))+best('Longest',far,f(far.mi)+' mi')+'</article>'
+}
+let distanceView=false
+function tripStart(){
+ if(custom>=0)return tripPrefs.items[custom].from
+ if(period===5)return allDrives().at(-1).date
+ return ago(period===1?sessions[0].day-1:[0,0,6,29,364][period])
+}
+function mileageWindow(){
+ const from=tripStart(),to=tripPrefs.items[custom]?.to||ago(0)
+ // UTC dates count local calendar days without losing a day at DST changes.
+ const days=1+(Date.parse(to)-Date.parse(from))/86400000
+ return {from,to,days,monthly:period===4||period===5||(custom>=0&&days>31)}
+}
+function mileBins(a,w){
+ const bins=new Map(),key=date=>w.monthly?date.slice(0,7):date
+ for(let dt=new Date(w.from);dt.toISOString().slice(0,10)<=w.to;){
+   bins.set(key(dt.toISOString().slice(0,10)),0)
+   if(w.monthly)dt.setUTCMonth(dt.getUTCMonth()+1,1)
+   else dt.setUTCDate(dt.getUTCDate()+1)
+ }
+ for(const t of a)bins.set(key(t.date),bins.get(key(t.date))+t.mi)
+ return [...bins].map(([date,mi])=>{
+   if(!w.monthly)return {mi,label:shortDate(date),long:shortDate(date,true)}
+   const d=new Date(date+'-01T12:00'),start=date+'-01'
+   const end=dayKey(new Date(d.getFullYear(),d.getMonth()+1,0))
+   const label=d.toLocaleDateString('en-US',{month:'short',year:'2-digit'})
+   const long=start<w.from||end>w.to?shortDate(start<w.from?w.from:start)+' – '+shortDate(end>w.to?w.to:end,true):d.toLocaleDateString('en-US',{month:'long',year:'numeric'})
+   return {mi,label,long}
+ })
+}
+function milePlot(a,w){
+ const bins=mileBins(a,w),avg=sum(bins.map(b=>b.mi))/bins.length
+ const top=Math.max(1,...bins.map(b=>b.mi))*1.05
+ const scale=10**Math.floor(Math.log10(top/4))
+ const step=[1,2,2.5,5,10].find(v=>v*scale>=top/4)*scale
+ const intervals=Math.ceil(top/step),peak=intervals*step
+ const ticks=seq(intervals+1,i=>'<div class=mileTick style="bottom:'+100*i/intervals+'%"><small>'+(i*step).toLocaleString('en-US')+' mi</small></div>').join('')
+ const bars=bins.map(b=>{
+   const text=b.long+' · '+f(b.mi)+' mi'
+   return '<button aria-pressed="false" aria-label="'+text+'" title="'+text+'" onclick="inspectMiles(this)"><span style="height:'+100*b.mi/peak+'%"></span></button>'
+ }).join('')
+ const count=Math.min(bins.length,innerWidth<580?3:7)
+ const labels=seq(count,i=>{
+   const index=round(i*(bins.length-1)/Math.max(1,count-1))
+   return '<small style="grid-column:'+(index+1)+'">'+bins[index].label+'</small>'
+ }).join('')
+ return '<div class=milePlot><div class=row><strong>'+(w.monthly?'Monthly':'Daily')+' mileage</strong><small>┄ Average '+f(avg)+' mi</small></div>'+
+ '<div class=mileBars>'+ticks+bars+'<i style="bottom:'+100*avg/peak+'%"></i></div>'+
+ '<div class=mileLabels style="--count:'+bins.length+'">'+labels+'</div><output>Tap a bar for mileage'+(w.monthly?' · Includes partial months':' · Includes days without driving')+'</output></div>'
+}
+function inspectMiles(btn){
+ const box=btn.closest('.milePlot')
+ box.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed',false)
+ btn.setAttribute('aria-pressed',true)
+ box.querySelector('output').textContent=btn.title
+}
+function tripChart(a,avg,w){
+ if(period===0)return tripPlot(groupsFor(a),avg)
+ return '<div class=chartTabs>'+buttons(['Efficiency','Distance'],Number(distanceView),'switchTripChart')+'</div><div id=tripGraph>'+
+ (distanceView?milePlot(a,w):tripPlot(groupsFor(a),avg))+'</div>'
+}
+function switchTripChart(i){
+ distanceView=!!i
+ document.querySelectorAll('.chartTabs button').forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+ put('tripGraph',distanceView?milePlot(tripView,mileageWindow()):tripPlot(groupsFor(tripView),stats(tripView).v))
+}
+function annualMileage(){
+ return '<div class="row projection"><div><b>Projected annual mileage</b><small>Based on the last 90 days</small></div><strong>'+f(tripCache.year,0)+' mi</strong></div>'
+}
+
+function trips(){
+ const a=tripView=selection(custom),all=tripCache.avg,t=tripPrefs.items[custom],w=mileageWindow()
+ const start='<div class=trips><div class="tools tripPeriods">'+periods.map((p,i)=>'<button aria-pressed="'+(i===period)+'" onclick="pickPeriod('+i+')">'+p+'</button>').join('')+'<button aria-pressed="'+!!t+'" onclick="tripMenu()">My trips ▾</button></div>'+
+ (storageIssue?'<p>Changes are available only until this page reloads.</p>':'')+
+ (t?'<div class="row meterName"><div><h2>'+safeName(t.name)+'</h2><small>'+shortDate(t.from,true)+' – '+(t.to?shortDate(t.to,true):'ongoing')+'</small></div><div class=tools><button onclick="editMeter('+custom+')">Edit</button><button onclick="confirmMeter('+custom+',false)">Reset</button></div></div>':'')
+ if(!a.length)return start+'<article><h2>0.0 mi</h2><small>0.0 mi/day</small><p>No drives recorded for this trip yet.</p>'+(!t?.to?'<div class=tools><button onclick="addDrive()">Add sample drive</button></div>':'')+'</article></div>'
+ const s=stats(a),rec=x=>100*x.regen/x.gross,delta=(1-s.v/all.v)*100,better=delta>0,similar=Math.abs(delta)<1
+ const verdict=similar?'Typical efficiency':f(Math.abs(delta))+'% '+(better?'better':'worse')+' than usual'
+ const compare=period===5?'Since tracking began':'<span style="color:var(--'+(similar?'mut':better?'green':'amber')+')">'+verdict+'</span>'
+ const cost=s.k*price,gas=s.mi/tripPrefs.mpg*tripPrefs.gal
+ const labels=['Speed','Outside temperature','Efficiency','Regeneration','Climate share']
+ const values=x=>[f(x.speed)+' mph',round(x.temp)+' °F',effText(x.v),f(rec(x))+'%',f(x.shares[1])+'%']
+ const current=values(s),usual=values(all)
+ const story=similar?'Energy use per mile is close to your long-term average.':'You used '+f(Math.abs(delta))+'% '+(better?'less':'more')+' energy per mile than usual.'
+ const recovery=rec(s)-rec(all)
+ return start+'<article class=hero><div class=bthree>'+
+ num('Average efficiency',eff(s.v),unit(),compare)+num('Distance',f(s.mi),'mi',period===0?duration(s.hours):f(s.mi/w.days)+' mi/day')+
+ num('Net energy',f(s.k,2),'kWh',period===0?f(s.k/S.cap*100)+'% of pack':a.length+(a.length===1?' drive':' drives'))+'</div>'+
+ (period===5?'<p>'+a.length+' drives since '+shortDate(a.at(-1).date,true)+' · Vehicle odometer '+f(24682+sum(a.filter(d=>d.id>0).map(d=>d.mi)),0)+' mi</p><small>Totals cover recorded drives only. Earlier energy use is unknown.</small>':'')+
+ tripChart(a,s.v,w)+'</article>'+
+ '<article><div class=row><h2>Where energy went</h2><small>Simulated breakdown</small></div>'+breakdown(s)+
+ '<div class="bthree binfo">'+batteryStat('Drawn',f(s.gross,2)+' kWh')+batteryStat('Recovered','<span style="color:var(--green)">'+f(s.regen,2)+' kWh</span>')+batteryStat('Net used',f(s.k,2)+' kWh')+'</div><p>Regeneration recovered '+f(rec(s))+'% of the energy drawn.</p></article>'+
+ '<article><h2>Driving insights</h2>'+(period===5?'':'<p>'+story+(Math.abs(recovery)>=.5?' Regeneration was '+f(Math.abs(recovery))+' percentage points '+(recovery>0?'higher.':'lower.'):'')+'</p><div class=compare><small>Average</small><small>Selected</small><small>Long-term</small>'+labels.map((l,i)=>'<span>'+l+'</span><b>'+current[i]+'</b><b>'+usual[i]+'</b>').join('')+'</div>')+annualMileage()+'</article>'+
+ '<article><div class=row><h2>Driving costs</h2>'+rateButton()+'</div>'+
+ rows([['Estimated electricity',money(cost)],['Cost per mile',f(100*cost/s.mi,1)+'¢']])+
+ (tripPrefs.gas?rows([['Gasoline at '+tripPrefs.mpg+' mpg',money(gas)],[gas>=cost?'Estimated savings':'Additional EV cost',money(Math.abs(gas-cost))]]):'')+
+ '<p>Net battery energy at the current rate, excluding charging losses.</p></article>'+
+ (a.length>1?highlights(a):'')+
+ '<article><div class=row><h2>Drive history</h2><small>'+a.length+(a.length===1?' drive':' drives')+'</small></div><p>Tap a drive in this selection for details.</p><div id=logs>'+historyRows()+'</div></article>'+
+ (t&&!t.to?'<button onclick="addDrive()">Add sample drive</button>':'')+'</div>'
+}
+
+// Charging preview. Historical tariff snapshots never follow changes to today's rates.
+const tariffNames=['Home · Off-peak','Home · Peak','Public AC','DC fast']
+const defaultRates=[.12,.24,.30,.48]
+const chargePrefs={rates:defaultRates.slice(),edits:{},offPeak:'23:00',peak:'06:00'}
+try{Object.assign(chargePrefs,JSON.parse(localStorage.getItem('ocean.charge.v1')||'{}'))}catch{}
+function storeCharge(){
+ try{localStorage.setItem('ocean.charge.v1',JSON.stringify(chargePrefs))}catch{storageIssue=true}
+}
+const sessions=seq(359,i=>{
+ const source=i%8===1||[4,12].includes(i)?3:i%5===2?2:i%4===3?1:0
+ const k=i===0?31.8:6+(i*7)%15,endPct=i===0?80:70+i*5%31
+ const eff=source===3?.932+.004*(i%6):.886+.005*(i%8)
+ const rate=defaultRates[source],wall=k/eff
+ return {id:i,source,k,wall,day:2+round(i*1.16),endPct,begin:endPct-k*100/S.cap,rate}
+})
+let sessionPeriod=1,chargeMetric=0,shownSessions=4,station=0,chargeState=0,sessionStart=41,elapsedCharge=0
+const stateNames=['Unplugged','AC charging','DC fast charging','Scheduled','Paused','Complete','Interrupted','Fault']
+const sourceNames=['Home','Public AC','DC fast']
+const dc=()=>station===2
+const hm=d=>d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})
+const inWindow=(time,a,b)=>a<b?time>=a&&time<b:time>=a||time<b
+let chargeClock=0,followSchedule=false
+const previewTime=()=>new Date(Date.now()+chargeClock)
+const clockTime=()=>previewTime().toTimeString().slice(0,5)
+function followWindow(){
+ if(!followSchedule||!scheduled||station!==0||!plug||chargeState===5||chargeState>=6)return false
+ const next=inWindow(clockTime(),start,end)?1:3
+ if(next===chargeState)return false
+ chargeStatus(next)
+ return true
+}
+function tariffAt(date){
+ const time=date.toTimeString().slice(0,5)
+ return station===0?(inWindow(time,chargePrefs.offPeak,chargePrefs.peak)?0:1):station+1
+}
+function chargePower(pct,isDC=dc(),current=amps){
+ if(!isDC)return current*.24*(pct>95?1-.085*(pct-95):1)
+ const curve=[65,115,151,155,148,130,118,96,75,43,14]
+ const i=Math.max(0,Math.min(9,Math.floor(pct/10)))
+ return curve[i]+(curve[i+1]-curve[i])*(pct/10-i)
+}
+function chargeEstimate(from,to,isDC=dc(),current=amps){
+ const efficiency=isDC?.95:.92
+ let hours=0
+ for(let p=from;p<to;p+=1){
+  const delta=Math.min(to-p,1)
+  hours+=delta*S.cap/100/efficiency/chargePower(p+delta/2,isDC,current)
+ }
+ return hours
+}
+function chargeCost(from,to,at){
+ let cost=0,time=+at
+ for(let p=from;p<to;p+=1){
+  const delta=Math.min(to-p,1),ms=chargeEstimate(p,p+delta)*3600000
+  cost+=delta*S.cap/100/(dc()?.95:.92)*chargePrefs.rates[tariffAt(new Date(time+ms/2))]
+  time+=ms
+ }
+ return cost
+}
+function chargeStatus(next){
+ chargeState=next;plug=next!==0;charging=next===1||next===2
+ if(plug)mode=2
+}
+function chargeScenario(i){
+ chargeClock=0;followSchedule=i===3
+ station=i===2?2:0
+ if(i===3)scheduled=true
+ if(i===5)S.soc=limit
+ else if(i&&S.soc>=limit)S.soc=limit-10
+ chargeStatus(i)
+ sessionStart=i===3?S.soc:Math.max(0,S.soc-(dc()?48:30))
+ elapsedCharge=0
+ demoControls();render()
+}
+function plugAction(action){
+ followSchedule=action===3&&scheduled&&station===0
+ if(action===0){chargeStatus(0);station=0}
+ else if(action===1){
+   if(!plug){sessionStart=S.soc;elapsedCharge=0}
+   chargeStatus(S.soc>=limit?5:dc()?2:1)
+ }else if(action===3){
+   sessionStart=S.soc;elapsedCharge=0
+   chargeStatus(S.soc>=limit?5:followSchedule?(inWindow(clockTime(),start,end)?1:3):4)
+ }else chargeStatus(4)
+ render()
+}
+function stationChoice(i){
+ if(i===station)return
+ followSchedule=false;station=i
+ if(plug){chargeStatus(S.soc>=limit?5:charging?(dc()?2:1):4);sessionStart=S.soc;elapsedCharge=0}
+ render()
+}
+function syncLimit(value){
+ limit=+value
+ if(plug&&chargeState!==7){
+ if(S.soc>=limit)chargeStatus(5)
+ else if(chargeState===5)chargeStatus(4)
+ }
+}
+function chargeStepper(target){
+ const label=target?'Charge limit':'AC current',value=target?limit:amps
+ return '<div><b>'+label+'</b><div class=stepper role=group aria-label="'+label+'">'+
+ '<button aria-label="Decrease '+label+'" onclick="stepCharge(this,'+target+',-1)"'+(value===(target?50:8)?' disabled':'')+'>−</button>'+
+ '<output>'+value+(target?'%':' A')+'</output>'+
+ '<button aria-label="Increase '+label+'" onclick="stepCharge(this,'+target+',1)"'+(value===(target?100:32)?' disabled':'')+'>+</button></div>'+
+ (target?'':'<small id=acEstimate>'+f(amps*.24)+' kW at 240 V</small>')+'</div>'
+}
+function stepCharge(button,target,delta){
+ const min=target?50:8,max=target?100:32
+ const next=Math.min(max,Math.max(min,(target?limit:amps)+delta))
+ if(target)syncLimit(next);else amps=next
+ const group=button.parentElement
+ group.querySelector('output').value=next+(target?'%':' A')
+ group.firstElementChild.disabled=next===min
+ group.lastElementChild.disabled=next===max
+ const top=group.getBoundingClientRect().top
+ put('chargeLive',liveCharging())
+ put('acEstimate',f(amps*.24)+' kW at 240 V')
+ window.scrollBy(0,group.getBoundingClientRect().top-top)
+}
+function switchSchedule(){
+ scheduled=!scheduled
+ followSchedule=scheduled&&station===0&&plug
+ if(!scheduled&&chargeState===3)chargeStatus(4)
+ else followWindow()
+ render()
+}
+function setWindow(i,time){
+ if(!time||time===[end,start,chargePrefs.peak,chargePrefs.offPeak][i]){render();return}
+ if(i===0)start=time
+ if(i===1)end=time
+ if(i===2)chargePrefs.offPeak=time
+ if(i===3)chargePrefs.peak=time
+ if(i<2){followSchedule=scheduled&&station===0&&plug;followWindow()}
+ storeCharge();render()
+ if(i>=2)$('rateArea').querySelector('details').open=true
+}
+function clockInputs(rate){
+ const a=rate?chargePrefs.offPeak:start,b=rate?chargePrefs.peak:end
+ return '<div class=tools><label>From <input type=time value="'+a+'" onchange="setWindow('+(rate?2:0)+',this.value)"></label><label>Until <input type=time value="'+b+'" onchange="setWindow('+(rate?3:1)+',this.value)"></label></div>'
+}
+function chargeControls(){
+ return '<article id=chargeSettings><div class=row><h2>Settings</h2><small>Park only · Preview</small></div>'+
+ '<div class="btwo chargeSteps">'+chargeStepper(true)+chargeStepper(false)+'</div>'+
+ '<div class="row binfo"><h2>Charge scheduling</h2><button aria-pressed="'+scheduled+'" onclick="switchSchedule()">'+(scheduled?'On':'Off')+'</button></div>'+
+ (scheduled?clockInputs(false)+'<small>Home AC · Charge now overrides the wait.</small>':'')+'</article>'
+}
+
+function ratePanel(){
+ return '<article>'+fold('Charging rates', '<p>Home estimates use local time. Select a source in the session preview.</p>'+
+ tariffNames.map((name,i)=>'<div class=line><span>'+name+'</span><button class=rateEdit onclick="openRate('+i+')">'+rateText(chargePrefs.rates[i])+' · Edit</button></div>').join('')+
+ '<h3 class=binfo>Off-peak pricing hours</h3>'+clockInputs(true)+'<p>Changing a rate leaves saved sessions unchanged. Trips uses its own blended electricity rate.</p><div class=row><span>Trips rate</span>'+rateButton()+'</div>')+'</article>'
+}
+function curvePlot(from,to,isDC,current=amps,id=0){
+ const span=to-from
+ if(span<=0)return '<p>Waiting for the first charge reading.</p>'
+ const peak=isDC?180:Math.ceil(current*.24/2)*2,pts=seq(31,i=>from+i*span/30)
+ const points=pts.map((p,i)=>chargePower(p,isDC,current)*(1-(i===30?0:.025*(1+Math.cos(i*.9+id)))))
+ const x=i=>i/30*100,y=v=>100*(1-v/peak)
+ const path=a=>a.map((v,i)=>x(i)+','+y(v)).join(' ')
+ const historical=pts.map((p,i)=>chargePower(p,isDC,current)*(.88+.04*Math.cos(i/6)))
+ return '<div class="row curveHead"><small>Charging power · kW</small><small>┄ Similar '+(isDC?'DC':'AC')+' sessions</small></div>'+
+ '<div class="tripCurve chargeCurve" role=slider tabindex=0 aria-label="Power by battery charge" aria-valuemin=0 aria-valuemax=30 aria-valuenow=30 onpointerdown="traceTrip(this,event)" onpointermove="if(event.buttons)traceTrip(this,event)" onkeydown="traceTrip(this,event)">'+
+ seq(5,i=>'<span class=yTick style="top:'+i*25+'%"><small>'+f(peak*(4-i)/4,peak%4?1:0)+'</small></span>').join('')+
+ '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,100 '+path(points)+' 100,100" fill="var(--ice)" opacity=".12"/><polyline points="'+path(historical)+'" fill="none" stroke="var(--sun)" stroke-dasharray="6 5" stroke-width="2" vector-effect="non-scaling-stroke"/><polyline points="'+path(points)+'" fill="none" stroke="var(--ice)" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>'+
+ points.map((v,i)=>'<i class="reading'+(i===30?' chosen':'')+'" style="left:'+x(i)+'%;top:'+y(v)+'%;--dot:var(--ice)" data-value="'+f(pts[i])+'% · '+f(v)+' kW"></i>').join('')+
+ '<span class=cursor hidden></span></div><div class=tripAxis>'+seq(5,i=>'<small>'+f(from+i*span/4,span<5?2:1)+'%</small>').join('')+'</div><output>Tap or drag to inspect charging power</output>'
+}
+function liveCharging(){
+ const m=forecastModel(),left=Math.max(0,limit-S.soc),at=m.distance(S.cap*limit/100)
+ const now=previewTime(),kw=chargePower(S.soc),rate=chargePrefs.rates[tariffAt(now)]
+ const remain=chargeEstimate(S.soc,limit),ready=new Date(+now+remain*3600000)
+ const elapsed=chargeEstimate(sessionStart,S.soc),k=Math.max(0,S.soc-sessionStart)*S.cap/100
+ const received=k/(dc()?.95:.92),addedCost=chargeCost(sessionStart,S.soc,+now-elapsed*3600000)
+ const status=chargeState===7?'critical':[4,6].includes(chargeState)?'warn':!plug||chargeState===3?'unknown':'ok'
+ const volts=dc()?400:240,rateName=tariffNames[tariffAt(now)]
+ const eta=remain<1?Math.ceil(remain*60):Math.floor(Math.ceil(remain*60)/60)+':'+String(Math.ceil(remain*60)%60).padStart(2,'0')
+ const target=num('Range at '+limit+'%',at,'mi',left?'+'+(at-m.remaining)+' mi to go':S.soc===limit?'Target reached':'Above target')
+ const head=charging?num('Charging power',f(kw),'kW','+'+round(kw*(dc()?.95:.92)/m.use)+' mi/hr')+
+ num('Time remaining',eta,remain>=1?'h:mm':'min','Ready '+hm(ready))+target:
+ num('Current charge',S.soc,'% ',f(m.left)+' kWh')+num('Current range',m.remaining,'mi','Estimated')+target
+ const actions=charging?'<button onclick="plugAction(4)">Stop charging</button>':!plug?'<button class=primary onclick="plugAction(3)">Simulate plug-in</button>':
+ (left&&chargeState!==7?'<button class=primary onclick="plugAction(1)">'+(chargeState===3?'Charge now':'Start charging')+'</button>':'')+'<button onclick="plugAction(0)">Unplug</button>'
+ const detail=charging?volts+' V · '+round(kw*1000/volts)+' A · '+rateText(rate):chargeState===3?'Scheduled from '+start+' to '+end:chargeState===7?'Charging unavailable · Simulated fault':chargeState===6?'Power interrupted':rateName
+ const top='<article class=hero><div class="row chargeTop">'+statusTag(status,stateNames[chargeState])+'<small>'+detail+'</small></div><div class=bthree>'+head+'</div>'+
+ chargeBar().replace('<i></i>','<i></i><span class=targetMark style="left:clamp(3px,'+limit+'%,calc(100% - 3px))"></span>')+
+ '<div class=row><small>Target '+limit+'%</small><div class=tools>'+actions+'</div></div>'+
+ (charging?'<div class=line><span>Estimated cost remaining</span><b>'+money(chargeCost(S.soc,limit,now))+'</b></div>':'')+'</article>'
+ if(!plug||!k||chargeState===7)return top
+ const peak=Math.max(...seq(31,i=>chargePower(sessionStart+i*(S.soc-sessionStart)/30)))
+ return top+'<article><div class=row><h2>'+(charging?'Live charging curve':'Session so far')+'</h2><small>'+duration(elapsed)+' elapsed</small></div><div class=tplot>'+
+ curvePlot(sessionStart,S.soc,dc())+'</div><div class=bthree>'+batteryStat('Power now',charging?f(kw)+' kW':'0 kW')+batteryStat('Peak',f(peak)+' kW')+batteryStat('Average',f(received/elapsed)+' kW')+'</div>'+
+ '<div class="bthree binfo">'+batteryStat('Energy added',f(k)+' kWh')+batteryStat('Range added','+'+(m.remaining-m.distance(sessionStart*S.cap/100))+' mi')+batteryStat('Session cost',money(addedCost),'Estimated')+'</div></article>'
+}
+function simulateMinute(){
+ if(!charging||page!==4)return
+ // Accelerated demo clock, one minute of charge per five seconds.
+ elapsedCharge+=chargePower(S.soc)*(dc()?.95:.92)/60
+ const step=S.cap/100
+ if(elapsedCharge>=step){
+ const change=Math.floor(elapsedCharge/step)
+ S.soc=Math.min(limit,S.soc+change);elapsedCharge-=change*step
+ if(S.soc>=limit)chargeStatus(5)
+ put('chargeLive',liveCharging())
+ }
+}
+function sessionCost(s){
+ const edit=chargePrefs.edits[s.id]
+ return edit?.paid??(edit?.rate??s.rate)*s.wall
+}
+function editSession(i,kind){
+ if(kind===2){chargePrefs.edits[i]={paid:0};storeCharge();redrawHistory();return}
+ openRate(4+i,kind===1)
+}
+function sessionDetail(el,i){
+ if(!el.open||el.children.length>1)return
+ const t=sessions[i],fast=t.source===3,amp=t.source===2?30:32
+ const first=[23,17,12,14][t.source],date=new Date(ago(t.day)+'T00:00')
+ date.setHours(first,i%4*12)
+ const hrs=sessionHours(t)
+ const finish=new Date(+date+hrs*3600000)
+ const peak=Math.max(...seq(31,j=>chargePower(t.begin+j*(t.endPct-t.begin)/30,fast,amp)))
+ const rate=chargePrefs.edits[i]?.rate??t.rate
+ const paid=chargePrefs.edits[i]?.paid
+ el.insertAdjacentHTML('beforeend','<div class=tplot>'+curvePlot(t.begin,t.endPct,fast,amp,i)+'</div>'+rows([
+ ['Location',['Home','Home','Market garage','Highway rest area'][t.source]],
+ ['Time',hm(date)+' – '+hm(finish)+(dayKey(date)!==dayKey(finish)?' (+1 day)':'')],
+ ['Charge level',f(t.begin)+'% → '+t.endPct+'%'],['Peak / average',f(peak)+' / '+f(t.wall/hrs)+' kW'],
+ ['From charger',f(t.wall,2)+' kWh'],['Stored in battery',f(t.k,2)+' kWh'],['Charging efficiency',f(100*t.k/t.wall)+'%'],
+ ['Pack temperature',fast?'85 → 102 °F':'74 → 80 °F'],[paid!=null?'Amount paid':'Saved rate',paid!=null?money(paid):rateText(rate)]])+
+ '<div class=tools><button onclick="editSession('+i+',0)">Edit rate</button><button onclick="editSession('+i+',1)">Enter amount paid</button><button onclick="editSession('+i+',2)">Free charge</button></div>')
+}
+function chargeRow(t){
+ return '<details id="session'+t.id+'" ontoggle="sessionDetail(this,'+t.id+')"><summary>'+shortDate(ago(t.day),true)+' · '+tariffNames[t.source]+(t.source<2?' · AC':'')+
+ '<small>'+f(t.begin)+'% → '+t.endPct+'% · '+f(t.k)+' kWh · '+duration(sessionHours(t))+' · '+money(sessionCost(t))+'</small></summary></details>'
+}
+function chargePeriod(i){sessionPeriod=i;shownSessions=4;redrawHistory(false)}
+function chargeMeasure(i){chargeMetric=i;redrawHistory()}
+function redrawHistory(keep=true){
+ const opened=keep?[...document.querySelectorAll('#chargeLogs details[open]')].map(d=>d.id):[]
+ put('chargeHistory',chargingHistory())
+ for(const id of opened)if($(id))$(id).open=true
+}
+function chargePlot(list,days){
+ const monthly=days>31,metric=chargeMetric
+ const bins=new Map()
+ for(let i=days-1;i>=0;i--){
+ const key=ago(i).slice(0,monthly?7:10)
+ if(!bins.has(key))bins.set(key,{ac:0,dc:0,k:0,wall:0})
+ }
+ for(const t of list){
+ const b=bins.get(ago(t.day).slice(0,monthly?7:10))
+ b[t.source===3?'dc':'ac']+=metric===1?sessionCost(t):t.wall
+ b.k+=t.k;b.wall+=t.wall
+ }
+ const data=[...bins].map(([key,b])=>({...b,label:monthly?new Date(key+'-01T12:00').toLocaleDateString('en-US',{month:'short',year:'2-digit'}):shortDate(key),v:metric===2?(b.wall?100*b.k/b.wall:0):b.ac+b.dc}))
+ const fmt=v=>metric===1?money(v):f(v)+(metric===2?'%':' kWh')
+ const raw=Math.max(1,...data.map(b=>b.v))/4
+ const order=10**Math.floor(Math.log10(raw)),step=metric===2?25:[1,2,2.5,5,10].find(x=>x*order>=raw)*order
+ const peak=step*4
+ const ticks=seq(5,i=>'<div class=mileTick style="bottom:'+25*i+'%"><small>'+(metric===1?'$':'')+f(i*step,Number.isInteger(step)?0:2)+(metric===2?'%':'')+'</small></div>').join('')
+ const bars=data.map(b=>{
+ const text=b.label+' · '+(!b.wall?'No session':metric===2?fmt(b.v):fmt(b.v)+' · AC '+fmt(b.ac)+' · DC '+fmt(b.dc))
+ return '<button title="'+text+'" aria-label="'+text+'" onclick="inspectMiles(this)">'+(metric===2?'<span style="height:'+b.v+'%"></span>':'<span style="height:'+b.ac*100/peak+'%"></span><span style="height:'+b.dc*100/peak+'%"></span>')+'</button>'
+ }).join('')
+ const count=Math.min(data.length,innerWidth<580?3:5)
+ const labels=seq(count,i=>{const at=round(i*(data.length-1)/(count-1));return '<small style="grid-column:'+(at+1)+'">'+data[at].label+'</small>'}).join('')
+ const avg=metric===2?100*sum(data.map(d=>d.k))/sum(data.map(d=>d.wall)):sum(data.map(d=>d.v))/data.length
+ return '<div class=milePlot><div class=row><strong>'+['Energy supplied · kWh','Charging cost · $','Charging efficiency · %'][metric]+'</strong><small>┄ Average '+fmt(avg)+'</small></div>'+
+ '<div class="mileBars chargeBars">'+ticks+bars+'<i style="bottom:'+avg*100/peak+'%"></i></div><div class=mileLabels style="--count:'+data.length+'">'+labels+'</div>'+
+ (metric===2?'':'<div class=keyRow><b class=ice>● AC</b><b class=sun>● DC</b></div>')+'<output>Tap a '+(monthly?'month':'day')+' for details</output></div>'
+}
+function chargingHistory(){
+ const days=[7,30,365,sessions.at(-1).day+1][sessionPeriod],list=sessions.filter(t=>t.day<days)
+ const added=sum(list.map(t=>t.k)),wall=sum(list.map(t=>t.wall)),total=sum(list.map(sessionCost)),dcList=list.filter(t=>t.source===3),dcK=sum(dcList.map(t=>t.wall))
+ const saved=sum(list.filter(t=>t.source===0).map(t=>Math.max(0,defaultRates[1]*t.wall-sessionCost(t))))
+ const eff=100*added/wall,net=wall-added
+ const avg=fn=>sum(list.map(fn))/list.length
+ const annual=sum(sessions.filter(t=>t.day<90).map(sessionCost))*365/90
+ const share=100*dcK/wall
+ return '<h2 class=section>Charging history</h2>'+buttons(['7 days','30 days','365 days','All time'],sessionPeriod,'chargePeriod')+
+ '<article><div class=bthree>'+batteryStat('Energy supplied',f(wall)+' kWh',f(wall/days)+' kWh/day')+batteryStat('Cost',money(total),'$'+f(total/wall,3)+'/kWh')+batteryStat('Sessions',list.length,(list.length-dcList.length)+' AC · '+dcList.length+' DC')+'</div>'+
+ buttons(['Energy','Cost','Efficiency'],chargeMetric,'chargeMeasure')+chargePlot(list,days)+'</article>'+
+ '<article><div class=row><h2>Charging efficiency</h2><strong class=ice>'+f(eff)+'%</strong></div>'+
+ split(['Stored in battery','Battery conditioning','Cabin climate','Other losses'],[eff,(100-eff)*.37,(100-eff)*.23,(100-eff)*.4].map(p=>+p.toFixed(1)),wall)+
+ '<p>'+f(net)+' kWh used or lost during charging. Subsystem shares are illustrative.</p></article>'+
+ '<article><h2>Charging insights</h2>'+rows([['Average cost','$'+f(total/wall,3)+'/kWh'],['AC / DC energy',f(100-share)+'% / '+f(share)+'%'],['Average session',duration(avg(sessionHours))],['Typical charge',f(avg(t=>t.begin))+'% → '+f(avg(t=>t.endPct))+'%'],['Off-peak savings',money(saved)],['Projected annual cost',money(annual)]])+'<p>Annual cost uses the last 90 days. Savings compare off-peak sessions with the original home peak rate.</p></article>'+
+ '<article id=chargeLogs><h2>Charging sessions</h2><p>Open a session to see its curve or correct its cost.</p>'+list.slice(0,shownSessions).map(chargeRow).join('')+(list.length>shownSessions?'<button onclick="shownSessions+=10;redrawHistory()">Show more</button>':'')+'</article>'
+}
+function sessionHours(t){
+ return t.hours??(t.hours=chargeEstimate(t.begin,t.endPct,t.source===3,t.source===2?30:32)*(t.source===3?.95:.92)*t.wall/t.k)
+}
+function charge(){
+ return '<div class="battery chargingPage"><div class=row><button onclick="previewChargeStates()">Preview charging states</button><button onclick="showStations()">Find chargers ↗</button></div><div id=chargeLive>'+liveCharging()+'</div>'+chargeControls()+'<div id=rateArea>'+ratePanel()+'</div>'+
+ '<div class=row><small>Simulated source</small>'+buttons(sourceNames,station,'stationChoice')+'</div>'+
+ '<div id=chargeHistory>'+chargingHistory()+'</div></div>'
+}
+function showStations(){
+ tripDialog('<div class=row><h2>Sample chargers</h2><button onclick="closeTrips()">Done</button></div><p>Choose a stop to preview the range forecast.</p>'+['Market · 11 kW','Rest area · 150 kW','Harbor · 350 kW'].map((name,i)=>'<div class=line>'+name+'<button onclick="closeTrips();S.miles='+[2,48,112][i]+';route=true;go(1)">'+[2,48,112][i]+' mi →</button></div>').join(''))
+}
+function previewChargeStates(){
+ tripDialog('<div class=row><h2>Charging preview</h2><button onclick="closeTrips()">Done</button></div>'+buttons(stateNames,chargeState,'pickChargeState')+'<p>One simulated minute passes every five seconds on Charging. Preview sessions do not change your saved history.</p>')
+}
+function pickChargeState(i){closeTrips();chargeScenario(i);window.scrollTo(0,0)}
+
+// SolarSky study. No vehicle or weather services. Simulated samples are kept separate from vehicle counters.
+const roofStates=['Sun','Clouds','Shade','Night','No data','Fault']
+const roofWindows=['Today','7 days','30 days','365 days','All time']
+let roofMode=0,roofMetric=0,roofCache=null
+const roofHour=h=>(h%12||12)+(h<12?' am':' pm')
+const roofEnergy=k=>k<1?f(1000*k,0)+' Wh':f(k,2)+' kWh'
+const roofMiles=(k,use)=>f(k/use)+' mi'
+const roofPct=(k,den)=>den>0?f(100*k/den)+'%':'—'
+const roofStatus=()=>statusTag(['ok','ok','ok','unknown','unknown','critical'][roofMode],['Producing','Producing · Cloudy','Low output · Shade','Inactive · Night','Reading unavailable','Roof fault'][roofMode])
+function solar(){
+ if(roofMode>=4)return null
+ if(roofMode===3)return 0
+ return round([186+9*Math.sin(tick/8),94+25*Math.sin(tick/7),16+4*Math.cos(tick/6)][roofMode])
+}
+function roofPreview(){
+ tripDialog('<div class=row><h2>SolarSky preview</h2><button onclick="closeTrips()">Done</button></div>'+buttons(roofStates,roofMode,'switchRoof')+'<p>Try changing sunlight or losing the roof signal. The history stays available if a reading drops out.</p>')
+}
+function switchRoof(i){roofMode=i;closeTrips();render()}
+function setRoof(i){solarPeriod=i;render()}
+function setRoofMetric(i){
+ roofMetric=i
+ put('skyPlot',solarPlot(roofData()))
+ document.querySelectorAll('#roofSwitch button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i))
+}
+function solarDays(){
+ const log=allDrives()
+ if(roofCache?.log===log)return roofCache
+ const last30=ago(29),use=stats(log.filter(t=>t.date>=last30)).v
+ const list=seq(420,i=>{
+  const date=ago(i),d=new Date(date+'T12:00')
+  const season=1+.42*Math.cos((d.getMonth()-5)*Math.PI/6)
+  const k=+(season*(.85+.35*Math.cos(i*.74)+.22*Math.sin(i*3.6))).toFixed(3)
+  return {date,k}
+ })
+ // Hourly points in local demo time. Gaps after the last sample remain empty.
+ const typical=[0,0,0,0,0,0,0,14,49,91,128,159,182,184,170,140,98,55,19,0,0,0,0,0,0]
+ const watts=[0,0,0,0,0,0,0,16,64,113,159,197,222,248,202,186,128,62,21,0,0,0,0,0,0]
+ const days90=ago(89)
+ roofCache={log,list,use,typical,watts,days90}
+ return roofCache
+}
+function roofData(){
+ const {log,list,use,typical,watts,days90}=solarDays()
+ const hour=roofMode===3?21:roofMode>=4?14:15
+ const samples=watts.slice(0,hour+1)
+ if(roofMode<3)samples[hour]=[186,94,16][roofMode]
+ const today=sum(samples.map((v,i)=>i?(v+samples[i-1])/2000:0))
+ list[0].k=today
+ const n=[1,7,30,365,420][solarPeriod]
+ const days=list.slice(0,n),total=sum(days.map(d=>d.k))
+ const driveK=sum(log.filter(t=>t.date>=days.at(-1).date).map(t=>t.k))
+ const recorded=sum(list.map(d=>d.k)),life=recorded+247.8
+ const annual=sum(list.filter(d=>d.date>=days90).map(d=>d.k))*365/90
+ const months=new Map()
+ for(const d of list){
+  const key=d.date.slice(0,7)
+  months.set(key,(months.get(key)||0)+d.k)
+ }
+ const best=list.reduce((a,b)=>a.k>b.k?a:b),bestMonth=[...months].sort((a,b)=>b[1]-a[1])[0]
+ const year=sum(list.filter(d=>d.date.slice(0,4)===ago(0).slice(0,4)).map(d=>d.k))
+ return {samples,typical,hour,today,n,days,total,driveK,use,recorded,life,annual,best,bestMonth,year,peak:Math.max(...samples)}
+}
+function skyCar(){
+ // Match the paired stepped paths in Driftwood's stock-car/comp.py, in the cropped image coordinates.
+ const traces=[[76,402,576],[57,412,558],[38,402,540],[19,412,522],
+               [74,706,612],[53,706,626],[32,706,640]]
+ const paths=traces.map(([dx,edge,inner],i)=>{
+   const turn=inner-Math.sign(inner-edge)*12
+   const d='M'+dx+' '+edge+'V'+turn+'h-9V'+inner+'H0'
+   return '<path d="'+d+'" pathLength="100" style="--lag:-'+(i%4)*.32+'s"/>'
+ }).join('')
+ return '<div class=skyCar><svg role=img aria-label="Fisker Ocean solar roof showing current generation" viewBox="0 0 620 278">'+
+ '<g transform="translate(620 0) rotate(90)"><image width="278" height="620" href="data:image/webp;base64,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"/>'+
+ '<g id=lightRoof opacity="0" transform="translate(138.5 -26.5) scale(.82)" fill="none" stroke-linecap="round" stroke-linejoin="round">'+
+ '<g id=solarTracks class="roofBase">'+paths+'<g transform="scale(-1 1)">'+paths+'</g></g>'+
+ '<g class="roofPulse">'+paths+'<g transform="scale(-1 1)">'+paths+'</g></g></g></g></svg></div>'
+}
+function updateSolar(){
+ const w=solar()
+ put('roofW',w===null?'—':w+' <em>W</em>')
+ const roof=$('lightRoof')
+ if(roof){
+   roof.setAttribute('opacity',w?Math.min(1,.38+w/300):0)
+   roof.classList.toggle('generating',w>0)
+   roof.classList.toggle('still',freeze)
+ }
+}
+function solarLine(values,typical,peak){
+ const x=i=>i/24*100,y=v=>100-v/3
+ const coords=a=>a.map((v,i)=>x(i)+','+y(v)).join(' ')
+ const high=values.indexOf(peak)
+ return '<div class=tplot><div class="row curveHead"><strong>Roof power · W</strong><small>Peak '+peak+' W · '+roofHour(high)+'</small></div>'+
+ '<div class="tripCurve" tabindex=0 role=slider aria-label="Solar output by hour" aria-valuemin=0 aria-valuemax="'+(values.length-1)+'" aria-valuenow="'+high+'" aria-valuetext="'+roofHour(high)+' · '+peak+' W" onpointerdown="traceTrip(this,event)" onpointermove="if(event.buttons)traceTrip(this,event)" onkeydown="traceTrip(this,event)">'+
+ [300,200,100,0].map(v=>'<span class=yTick style="top:'+y(v)+'%"><small>'+v+'</small></span>').join('')+
+ '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden=true><defs><linearGradient id=sunFill x1="0" y1="0" x2="0" y2="1"><stop stop-color="var(--gold)" stop-opacity=".40"/><stop offset="1" stop-color="var(--gold)" stop-opacity=".03"/></linearGradient></defs>'+
+ '<polygon points="0,100 '+coords(values)+' '+x(values.length-1)+',100" fill="url(#sunFill)"/>'+
+ '<polyline fill="none" stroke="var(--mut)" stroke-width="2" stroke-dasharray="6 6" vector-effect="non-scaling-stroke" points="'+coords(typical)+'"/>'+
+ '<polyline fill="none" stroke="var(--gold)" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linejoin="round" points="'+coords(values)+'"/></svg>'+
+ values.map((v,i)=>'<i class="reading'+(i===high?' high':'')+'" data-value="'+roofHour(i)+' · '+v+' W · Typical '+typical[i]+' W" style="left:'+x(i)+'%;top:'+y(v)+'%;--dot:var(--gold)"></i>').join('')+
+ '<span class=cursor hidden></span></div><div class=tripAxis>'+['12 am','6 am','Noon','6 pm','12 am'].map(h=>'<small>'+h+'</small>').join('')+'</div>'+
+ '<div class="row legend"><small>━ Today</small><small>┄ Typical day</small></div><output>Tap or drag to compare hourly readings</output></div>'
+}
+function solarPlot(d){
+ if(solarPeriod===0)return solarLine(d.samples,d.typical,d.peak)
+ const w={from:d.days.at(-1).date,to:ago(0),monthly:d.n>31}
+ const bins=mileBins(d.days.map(t=>({date:t.date,mi:t.k})),w)
+ const values=bins.map(b=>roofMetric?b.mi/d.use:b.mi)
+ const unit=roofMetric?'mi':'kWh',title=roofMetric?'Range equivalent':'Energy generated'
+ const avg=sum(values)/values.length,top=Math.max(...values)*1.05/4,base=10**Math.floor(Math.log10(top))
+ const step=base*[1,2,2.5,5,10].find(s=>s*base>=top)
+ const ticks=seq(5,i=>'<div class=mileTick style="bottom:'+i*25+'%"><small>'+f(i*step,Number.isInteger(step)?0:Number.isInteger(step*10)?1:2)+'</small></div>').join('')
+ const bars=bins.map((b,i)=>{
+   const text=b.long+' · '+roofEnergy(b.mi)+' · ≈ '+roofMiles(b.mi,d.use)
+   return '<button title="'+text+'" aria-label="'+text+'" onclick="inspectMiles(this)"><span style="height:'+values[i]*25/step+'%"></span></button>'
+ }).join('')
+ const count=Math.min(values.length,innerWidth<580?3:6)
+ const labels=seq(count,i=>{const j=round(i*(values.length-1)/(count-1));return '<small style="grid-column:'+(j+1)+'">'+bins[j].label+'</small>'}).join('')
+ return '<div class=milePlot><div class=row><strong>'+title+' · '+unit+'</strong><small>┄ Average '+f(avg,2)+' '+unit+'</small></div>'+
+ '<div class=mileBars>'+ticks+bars+'<i style="bottom:'+avg*25/step+'%"></i></div><div class=mileLabels style="--count:'+values.length+'">'+labels+'</div><output>Tap a '+(w.monthly?'month':'day')+' for details</output></div>'
+}
+function skyLifetime(d){
+ const longUse=tripCache.avg.v
+ return '<article><div class=row><h2>Lifetime SolarSky</h2><small>Simulated vehicle counter</small></div><div class=bthree>'+
+ batteryStat('Generation',f(d.life)+' kWh')+batteryStat('Range equivalent',f(d.life/longUse,0)+' mi')+batteryStat('At current rate',money(d.life*price))+'</div>'+
+ line('Year to date',roofEnergy(d.year))+
+ '<p>Uses your recorded long-term average of '+effText(longUse)+'. The lifetime counter includes production before tracking began.</p>'+
+ fold('Recorded highlights',rows([
+ ['Daily average · 420 days',roofEnergy(d.recorded/420)],['Best day · '+shortDate(d.best.date,true),roofEnergy(d.best.k)],
+ ['Best month · '+new Date(d.bestMonth[0]+'-01T12:00').toLocaleDateString('en-US',{month:'short',year:'numeric'}),roofEnergy(d.bestMonth[1])],
+ ['Highest recorded power','276 W'],['Driving energy equivalent',roofPct(d.recorded,tripCache.avg.k)],['Lifetime pack equivalents',f(d.life/S.cap,2)]]))+'</article>'
+}
+function skyInsights(d){
+ const list=solarDays().list.slice(0,365)
+ const buckets=seq(4,()=>[])
+ for(const t of list)buckets[Math.floor(((new Date(t.date+'T12:00').getMonth()+1)%12)/3)].push(t.k)
+ return '<article><h2>Solar insights</h2><div class=bthree>'+
+ batteryStat('Annual projection',f(d.annual,0)+' kWh','Based on the last 90 days')+batteryStat('Annual value',money(d.annual*price),'At current rate')+batteryStat('Annual range',f(d.annual/d.use,0)+' mi','Equivalent')+'</div>'+
+ '<p>Production varies by season. This projection assumes the recent daily average continues.</p>'+
+ '<div class=subline>'+fold('Seasonal trends · last 365 days','<p>Average generation per day</p>'+buckets.map((a,i)=>{const k=sum(a)/a.length;return line(['Dec – Feb','Mar – May','Jun – Aug','Sep – Nov'][i],roofEnergy(k))+'<div class=solarMeter><span style="width:'+Math.min(100,k*50)+'%"></span></div>'}).join(''))+
+ fold('Average output by hour',rows(d.typical.slice(6,20).map((v,i)=>[roofHour(i+6),v+' W']))+'<small>Simulated daylight profile. Other hours average 0 W.</small>')+'</div></article>'
+}
+function roof(){
+ const d=roofData(),lost=roofMode>=4,from=shortDate(d.days.at(-1).date,true)
+ const tag=lost?'Through 2 pm':roofMode===3?'Sunset passed':'Through 3 pm'
+ return '<div class=sky><article class="hero skyHero"><div class=row>'+roofStatus()+'<button onclick="roofPreview()">Preview sunlight</button></div>'+
+ '<div class=bthree><div class=sunText><small>Generating now</small><b class=number id=roofW>—</b><small>Peak '+d.peak+' W</small></div>'+
+ num('Today',f(d.today,2),'kWh',tag)+num('Range equivalent',f(d.today/d.use),'mi','Today')+'</div>'+
+ skyCar()+'<div class=roofCaption><small>'+(lost?'Simulated roof data · Last successful reading at 2 pm':'SolarSky · '+roofStates[roofMode]+' preview')+'</small></div></article>'+
+ '<div class=skyTabs>'+buttons(roofWindows,solarPeriod,'setRoof')+'</div>'+
+ '<article class=skyHistory><div class=row><h2>'+(solarPeriod===0?'Today’s generation':'Generation history')+'</h2>'+
+ (solarPeriod===0?'':'<div id=roofSwitch>'+buttons(['Energy','Range'],roofMetric,'setRoofMetric')+'</div>')+'</div>'+
+ (solarPeriod===0?'':'<div class=bthree>'+batteryStat('Generated',roofEnergy(d.total))+batteryStat('Daily average',roofEnergy(d.total/d.n))+batteryStat('Range equivalent',roofMiles(d.total,d.use))+'</div>')+
+ '<div id=skyPlot>'+solarPlot(d)+'</div>'+(solarPeriod===5?'<p>420 recorded days since '+from+'. Earlier production appears only in the lifetime counter.</p>':'')+'</article>'+
+ '<article><div class=row><h2>Solar contribution</h2><small>'+roofWindows[solarPeriod]+'</small></div>'+
+ '<div class=row><strong class=sunText style="font-size:32px">'+roofPct(d.total,d.driveK)+'</strong><small>of driving energy equivalent</small></div>'+
+ '<div class=solarMeter><span style="width:'+(d.driveK?Math.min(100,100*d.total/d.driveK):0)+'%"></span></div>'+
+ '<div class=statSplit><div>'+rows([['Solar generated',roofEnergy(d.total)],['Driving energy',roofEnergy(d.driveK)]])+'</div><div>'+
+ rows([['Electricity value',money(d.total*price)],['Full pack equivalents',f(d.total/S.cap,3)]])+'</div></div>'+
+ '<div class="row subline"><small>Electricity rate</small>'+rateButton()+'</div>'+
+ '<p>Range uses your 30-day average of '+effText(d.use)+'. The roof can power loads directly, so these estimates describe equivalent energy, not miles added to the battery.</p></article>'+
+ skyLifetime(d)+skyInsights(d)+
+ '<p class=skyMeta>Vehicle artwork adapted by Driftwood from <a href="https://skfb.ly/oR7xy">Fisker Ocean (low-poly)</a> by LagzDesign under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. SolarSky adds an illuminated overlay.</p></div>'
+}
+
+// Mock paired battery readings across stationary, unplugged intervals.
+let parkPeriod=1,parkScenario=0,parkCount=3,parkCache
+function parkingData(){
+ const today=ago(0)
+ if(parkCache?.date===today&&parkCache.scenario===parkScenario&&parkCache.aux===auxMode)return parkCache
+ const list=seq(420,i=>{
+  const hours=i===0?8:i%13===8?2:7+i*5%9
+  const end=i===0?71:48+i*11%36
+  const drop=i===0?(parkScenario===1?2.2:.4):round(hours*(.045+.02*Math.sin(i*.73)+.01*Math.cos(i*1.4))*10)/10
+  const temp=i===0?54:round(55+23*Math.sin(i*.12))
+  return {date:ago(i),hours,end,drop,temp,kwh:drop*S.cap/100}
+ })
+ const rate=a=>24*sum(a.map(t=>t.drop))/sum(a.map(t=>t.hours))
+ const long=list.filter(t=>t.hours>=6)
+ const baseline=rate(long.slice(1,31))
+ const latest=list[0],daily=rate(long.filter(t=>t.date>=ago(29)))
+ const high=latest.drop>baseline*latest.hours/24*2&&latest.drop>=1
+ parkCache={date:today,scenario:parkScenario,aux:auxMode,list,latest,daily,baseline,high,rate}
+ return parkCache
+}
+function parkNotice(){
+ if(!parkingData().high)return ''
+ return '<button class=parkWarning onclick="showParked()">'+statusTag('warn','Higher than usual parked loss')+' ↗</button>'
+}
+function showParked(){
+ if(page!==2)go(2)
+ $('parkPanel').open=true
+ loadParked()
+ $('parkPanel').scrollIntoView({block:'start'})
+}
+function parkPanel(){
+ const {latest,high}=parkingData()
+ return '<article id=parkCard><details id=parkPanel ontoggle="if(this.open)loadParked()"><summary>Parked consumption<small>'+f(latest.kwh,2)+' kWh estimated over '+latest.hours+' hours · '+(high?'Higher than usual':'Within your usual range')+'</small></summary><div id=parkBody></div></details></article>'
+}
+function changeParking(i){
+ parkScenario=i
+ demoControls()
+ if(page===0||page===2)render()
+}
+function parkRange(i){parkPeriod=i;parkCount=3;loadParked(true)}
+function parkedPlot(list,monthly,rate){
+ const groups=new Map()
+ for(const t of [...list].reverse()){
+  const key=t.date.slice(0,monthly?7:10)
+  if(!groups.has(key))groups.set(key,[])
+  if(t.hours>=6)groups.get(key).push(t)
+ }
+ const bins=[...groups].map(([key,items])=>({label:monthly?new Date(key+'-01T12:00').toLocaleDateString('en-US',{month:'short',year:'2-digit'}):shortDate(key),value:items.length?rate(items):null}))
+ const avg=rate(list.filter(t=>t.hours>=6))
+ const top=Math.max(2,Math.ceil(Math.max(...bins.map(t=>t.value||0))/2)*2)
+ const ticks=seq(5,i=>'<div class=mileTick style="bottom:'+25*i+'%"><small>'+f(top*i/4)+'%</small></div>').join('')
+ const bars=bins.map(b=>{
+  const label=b.label+' · '+(b.value===null?'Short session excluded':f(b.value,2)+'% per 24 h')
+  return '<button title="'+label+'" aria-label="'+label+'" onclick="inspectMiles(this)">'+(b.value===null?'':'<span style="height:'+100*b.value/top+'%"></span>')+'</button>'
+ }).join('')
+ const n=Math.min(bins.length,innerWidth<580?3:5)
+ const labels=seq(n,i=>{const j=round(i*(bins.length-1)/(n-1));return '<small style="grid-column:'+(j+1)+'">'+bins[j].label+'</small>'}).join('')
+ return '<div class=milePlot><div class=row><strong>Estimated loss per 24 h</strong><small>┄ Average '+f(avg)+'%</small></div><div class=mileBars>'+ticks+bars+'<i style="bottom:'+avg*100/top+'%"></i></div><div class=mileLabels style="--count:'+bins.length+'">'+labels+'</div><output>Tap a '+(monthly?'month':'day')+' for details</output></div>'
+}
+function parkRows(list,offset=0){
+ const use=tripCache.avg.v
+ return list.slice(offset,parkCount).map((t,i)=>{
+  const rest=offset+i===0?batteryState().rest:null
+  return fold(shortDate(t.date,true)+' · '+t.hours+' h · '+f(t.kwh,2)+' kWh',rows([
+   ['Battery',f(t.end+t.drop)+'% → '+t.end+'%'],
+   ['Range equivalent',f(t.kwh/use)+' mi'],['Estimated cost',money(t.kwh*price)],
+   ['Outside temperature',t.temp+' °F'],['12 V at rest',rest==null?'Unavailable':f(rest,2)+' V'],
+   ['24-hour equivalent',t.hours<6?'Too short':f(t.drop*24/t.hours,2)+'%']
+  ]))
+ }).join('')+(list.length>parkCount?'<button onclick="moreParked(this)">Show more</button>':'')
+}
+function parkedList(){return parkingData().list.slice(0,[7,30,365,420][parkPeriod])}
+function moreParked(b){const from=parkCount;parkCount+=10;b.outerHTML=parkRows(parkedList(),from)}
+function loadParked(force=false){
+ if(!$('parkBody')||(!force&&$('parkBody').firstChild))return
+ const {latest,daily,baseline,high,rate}=parkingData(),list=parkedList()
+ allDrives()
+ put('parkBody','<div class=bthree>'+batteryStat('Last parked',f(latest.kwh,2)+' kWh',latest.hours+' hours')+
+ batteryStat('Per 24 h',f(daily)+'%','Last 30 days')+batteryStat('Range equivalent',f(latest.kwh/tripCache.avg.v)+' mi','Last session')+'</div>'+
+ statusTag(high?'warn':'ok',high?'Higher than usual':'Within your usual range')+
+ '<p>Charge fell '+f(latest.drop)+' percentage points in '+latest.hours+' hours. Your usual drop over that time is about '+f(baseline*latest.hours/24)+' points.</p>'+
+ buttons(['7 days','30 days','365 days','All time'],parkPeriod,'parkRange')+parkedPlot(list,parkPeriod>=2,rate)+
+ '<p>Estimated from charge readings before and after parking while unplugged. Temperature and rounding can affect the result. Sessions under six hours are excluded from daily rates.</p>'+
+ '<div class=binfo><h3>Parked sessions</h3>'+parkRows(list)+'</div>')
+}
+const themes={"OV Oops · Night":["#000","#232426","#363739","#7174A7","#fff","#fff","#c1c3c6","#90e3cb","#ffd48d"],"OV Oops · Day":["#fff","#eaeaee","#d6d7dc","#5A5D8A","#fff","#101116","#434546","#106652","#855405"],"Driftwood":["#FBF4E6","#FFFFFF","#EEF5F3","#1D6F86","#FFFFFF","#0E2A36","#2E4A55","#1E7343","#8A5300"],"Ocean":["#050F22","#0B2545","#0F2D52","#5CE1E6","#04223A","#EAF4FF","#B6CEE8","#86E28E","#F6C977"],"Midnight":["#000000","#0A0B0D","#131518","#5CE1E6","#002428","#F2F6F8","#A9B5BE","#86E28E","#F6C977"],"Aurora":["#0E0820","#1A1036","#241748","#5EEAD4","#062A24","#F3EEFF","#C4B8E6","#A0EA7A","#F6C977"],"Ember":["#151210","#1F1B18","#2A2420","#FF9A52","#2B1300","#FBF3EC","#D4C2B2","#8EDBA0","#F5E05C"],"Forest":["#07140F","#0D2119","#142D23","#7FF0C2","#04281B","#ECFFF6","#AACDBE","#ADEA6A","#F6C977"],"Graphite":["#111213","#1A1B1D","#242528","#8AB4F8","#0B1A33","#F4F4F5","#B5B7BB","#7EE0B5","#F6C977"],"Synthwave":["#0D0618","#170B2B","#22103D","#FF5FD7","#2A0024","#FBF0FF","#D6C0F0","#6FF0A0","#FFC15C"],"Terminal":["#000000","#050A06","#0A140C","#39FF6A","#002B0C","#E3FFE6","#A6D8AD","#48E0A8","#FFC857"],"Arcade":["#080B24","#0F1433","#161C45","#4DB2FF","#001B33","#FFFFFF","#C3C8EE","#5CF08A","#FFD23F"],"Blossom":["#1A1024","#261733","#321E42","#FF8FD0","#3A0626","#FFF2F8","#E3C6DC","#9BE59A","#F7C56E"],"Carbon":["#0C0C0D","#151517","#1E1E21","#FF4343","#1F0000","#F5F5F6","#BDBEC2","#7EE0A0","#FFC85A"],"Deep Sea":["#02111A","#061C27","#0A2733","#3DF2D2","#00261F","#E8FBFF","#A8D4DE","#B6EB72","#F6C977"],"Night Sky":["#080f24","#17223e","#243353","#95c9ff","#13213d","#fff","#c1d4ed","#8ae5cd","#ffcc85"]}
+$('look').innerHTML=Object.keys(themes).map(n=>'<option>'+n+'</option>').join('')
+function theme(){
+const name=$('look').value,p=themes[name],stock=name.startsWith('OV Oops'),light=name==='Driftwood'||name.endsWith('Day')
+document.body.className=[stock?'stock':'nova',light?'light':'',/Arcade|Terminal|Graphite|Carbon/.test(name)?'square':'',/Terminal|Arcade/.test(name)?'mono':'',name==='Night Sky'?'stars':''].join(' ')
+;['ground','card','control','accent','on','ink','mut','ice','sun'].forEach((v,i)=>document.body.style.setProperty('--'+v,p[i]))
+colors[0]=stock&&!light?'#adb1ed':p[3];colors[1]=p[7];colors[2]=p[8]
+put('lookName',name);render()
+}
+
+$('look').onchange=()=>{theme();savePrefs()}
+try{
+ const [,u,t,z]=JSON.parse(localStorage.getItem('ocean.energy.prefs')||'[]')
+ if([...$('unit').options].some(o=>o.value===u))$('unit').value=u
+ if([.9,1,1.15,1.3].includes(z)){$('batSize').value=z;zoom=z}
+ if(Object.hasOwn(themes,t))$('look').value=t
+}catch{}
+theme()
+function hashPrefs(){
+ if(location.hash==='#parked'){showParked();return}
+ if(location.hash==='#solarsky'){go(5);return}
+ if(location.hash==='#charging'){go(4);return}
+ if(location.hash==='#trips'){go(3);return}
+ if(location.hash==='#battery'){go(2);return}
+ if(location.hash==='#range'||location.hash==='#route'){route=location.hash==='#route';go(1);return}
+ if(location.hash==='#bars')settings()}
+window.addEventListener('hashchange',hashPrefs);hashPrefs()
+</script></html>

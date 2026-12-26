@@ -105,7 +105,7 @@ private fun StockRangeCard(low: Boolean, modifier: Modifier) {
     val metric = ClusterConfig.settings.collectAsState().value.units == Units.KM
     val c = Stock.colours
     val soc = signals[CarKeys.SOC]
-    BoxWithConstraints(modifier.background(c.card, RoundedCornerShape(20.dp)).then(if (opens) Modifier.stockTap(label = "Open Battery") { openTab(Tab.BATTERY) } else Modifier)
+    BoxWithConstraints(modifier.background(c.card, RoundedCornerShape(20.dp)).then(if (opens) Modifier.stockTap(label = "Open Energy") { openTab(Tab.BATTERY) } else Modifier)
         .semantics(mergeDescendants = true) { }) {
         // on a narrow card the numbers get the room, then the bar
         val slim = low || maxWidth < 340.dp
