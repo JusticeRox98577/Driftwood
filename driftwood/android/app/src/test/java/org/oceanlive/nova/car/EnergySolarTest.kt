@@ -2,6 +2,8 @@ package org.oceanlive.nova.car
 
 import org.junit.Assert.*
 import org.junit.Test
+import org.oceanlive.nova.icc.VhalBridge.Result
+import org.oceanlive.nova.cluster.Units
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -43,5 +45,42 @@ class EnergySolarTest {
         assertEquals(50.0, p.contribution!!, .0001)
         assertNull(p.cost)
         assertNull(solarPeriod(days, date, 1, listOf(drive.copy(usedKwh = 0.0, regenKwh = 0.0)), null, zone)!!.contribution)
+    }
+
+    private fun car(power: String?, lifetime: String?) = SolarBridge.read(1000L) { fields ->
+        assertEquals(listOf(557847313, 557847314), fields.map { it.id })
+        listOf(power, lifetime).map { if (it == null) Result.Err("missing") else Result.Ok(it) }
+    }
+
+    @Test fun stockLifetimeRoundsTo293AndActivityHasNoAssumedUnit() {
+        val roof = car("78", "292510").validated(2000, date)
+        assertEquals(292.510, roof.lifetimeKwh!!, .00001)
+        assertTrue(roof.active == true)
+        assertNull(roof.watts)
+        assertNull(roof.yearKwh)
+        assertTrue(roof.days.isEmpty())
+        assertEquals(false, car("0", "292510").active)
+        assertNull(roof.validated(32000, date).active)
+    }
+
+    @Test fun unsupportedAndInvalidRoofsStayEmpty() {
+        assertTrue(car(null, null).empty)
+        assertTrue(car("0", "0").empty)
+        assertTrue(car("1023", "16777215").empty)
+        assertTrue(car("-1", "NaN").empty)
+        assertNull(car(null, "292510").active)
+        assertNull(car("78", null).lifetimeKwh)
+    }
+
+    @Test fun bcmOdometerUsesKilometersAndIgnoresBadReplies() {
+        val km = energyOdometerKm { name ->
+            assertEquals("FISKER_BUS2_BCM_TOTMILG_ODO", name)
+            Result.Ok("16093.44")
+        }!!
+        assertEquals(10000L, Math.round(Units.MI.distance(km)))
+        assertEquals(16093.44, Units.KM.distance(km), .001)
+        assertNull(energyOdometerKm { Result.Err("unavailable") })
+        for (bad in listOf("0", "-1", "NaN", "Infinity", "invalid"))
+            assertNull(energyOdometerKm { Result.Ok(bad) })
     }
 }

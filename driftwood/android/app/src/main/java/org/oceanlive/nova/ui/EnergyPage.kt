@@ -222,8 +222,11 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                             else -> Color(0xffe5ab38)
                         }) }
                     }
-                    "SolarSky" -> SolarSkyPage(trips, units, panel, ink, quiet)
-                    "Trips" -> EnergyTrips(trips, units, panel, ink, active)
+                    "SolarSky" -> SolarSkyPage(trips, units, panel, ink, quiet, icc && !demo)
+                    "Trips" -> {
+                        if (icc && !demo) VehicleOdometer(panel, units)
+                        EnergyTrips(trips, units, panel, ink, active)
+                    }
                     "Charging" -> {
                         if (live.charging) Column(panel) {
                             live.chargingKw?.let { EnergyFact("Charging power", "%.1f kW".format(it)) }
@@ -300,6 +303,22 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
         Text(title, color = if (Stock.on) Stock.colours.quiet else NovaColors.Muted, fontSize = 19.sp)
         Text(value, color = color ?: if (Stock.on) Stock.colours.ink else NovaColors.Ink, fontSize = 21.sp)
     }
+}
+
+@Composable private fun VehicleOdometer(panel: Modifier, units: Units) {
+    val owner = LocalLifecycleOwner.current
+    var km by remember { mutableStateOf<Double?>(null) }
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                while (true) {
+                    km = withContext(Dispatchers.IO) { energyOdometerKm() }
+                    delay(60_000)
+                }
+            } finally { km = null }
+        }
+    }
+    km?.let { Column(panel) { EnergyFact("Odometer", BatteryText.odometer(it, units)) } }
 }
 
 @Composable private fun EnergyTrips(trips: List<Trip>, units: Units, panel: Modifier, ink: Color, active: LiveRecording?) {

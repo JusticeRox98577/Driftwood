@@ -25,7 +25,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.oceanlive.nova.R
 import org.oceanlive.nova.car.*
 import org.oceanlive.nova.cluster.Units
@@ -33,32 +35,26 @@ import org.oceanlive.nova.cluster.Units
 private fun solarEnergy(kwh: Double) =
     if (kwh < 1) "%.0f Wh".format(kwh * 1000) else "%.2f kWh".format(kwh)
 
-@Composable internal fun SolarSkyPage(trips: List<Trip>, units: Units, panel: Modifier, ink: Color, quiet: Color) {
+@Composable internal fun SolarSkyPage(trips: List<Trip>, units: Units, panel: Modifier, ink: Color, quiet: Color, readCar: Boolean) {
     val owner = LocalLifecycleOwner.current
     var today by remember { mutableStateOf(LocalDate.now()) }
     var report by remember { mutableStateOf(SolarReport()) }
-    LaunchedEffect(owner) {
+    LaunchedEffect(owner, readCar) {
+        if (!readCar) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             try {
-                var previous: SolarReport? = null
                 while (true) {
-                    val date = LocalDate.now()
-                    val input = SolarBridge.latest
-                    val now = SystemClock.elapsedRealtime()
-                    if (previous !== input || today != date) {
-                        today = date
-                        report = input.validated(now, date)
-                        previous = input
-                    } else if (report.watts != null && now - (report.sampledAtElapsedMs ?: 0L) > 30000L) {
-                        report = report.copy(watts = null)
-                    }
-                    delay(2000)
+                    val input = withContext(Dispatchers.IO) { SolarBridge.read(SystemClock.elapsedRealtime()) }
+                    today = LocalDate.now()
+                    report = input.validated(SystemClock.elapsedRealtime(), today)
+                    delay(10_000)
                 }
             } finally { report = SolarReport() }
         }
     }
     val sun = Color(0xffffbf57)
-    val producing = (report.watts ?: 0.0) > 0
+    val generating = report.watts?.let { it > 0 } ?: report.active
+    val producing = generating == true
     val price by TripLog.pricePerKwh.collectAsState()
     var editing by remember { mutableStateOf(false) }
     val date = today
@@ -66,14 +62,14 @@ private fun solarEnergy(kwh: Double) =
     Column(panel, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("SolarSky", fontSize = 24.sp, color = ink)
-            report.watts?.let { Text(if (producing) "Generating" else "Idle", color = if (producing) sun else quiet, fontSize = 19.sp) }
+            generating?.let { Text(if (producing) "Generating" else "Idle", color = if (producing) sun else quiet, fontSize = 19.sp) }
         }
         if (report.empty) Text("Solar roof data is unavailable from the vehicle bridge.", color = quiet, fontSize = 18.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             report.watts?.let { EnergyFigure("Roof output", "%.0f W".format(it), if (producing) sun else ink) }
             days[date]?.let { EnergyFigure("Today", solarEnergy(it), ink) }
         }
-        SolarRoof(producing, sun)
+        SolarRoof(producing)
     }
     if (days.isNotEmpty()) {
         val periods = remember(days, date) {
@@ -101,8 +97,6 @@ private fun solarEnergy(kwh: Double) =
                 summary.equivalentKm?.let { EnergyFact("Range equivalent", "%.1f ".format(units.distance(it)) + units.distance) }
                 summary.contribution?.let { EnergyFact("Share of recorded driving energy", "%.1f%%".format(it)) }
                 summary.cost?.let { EnergyFact("Electricity value", TripText.money(it)) }
-                Text(price?.let { "Edit electricity rate  ·  %.3f / kWh".format(it) } ?: "Set price per kWh",
-                    color = ink, fontSize = 18.sp, modifier = Modifier.clickable { editing = true }.padding(vertical = 16.dp))
                 if (summary.equivalentKm != null)
                     Text("Range uses measured driving on the recorded days. Roof power can also supply vehicle systems.", color = quiet)
             }
@@ -115,6 +109,10 @@ private fun solarEnergy(kwh: Double) =
             EnergyFact("Lifetime generation", solarEnergy(lifetime))
             price?.let { EnergyFact("Value at current rate", TripText.money(lifetime * it)) }
         }
+    }
+    if (days.isNotEmpty() || report.lifetimeKwh != null) {
+        Text(price?.let { "Edit electricity rate  ·  %.3f / kWh".format(it) } ?: "Set price per kWh",
+            color = ink, fontSize = 18.sp, modifier = Modifier.clickable { editing = true }.padding(vertical = 16.dp))
     }
     if (editing) EnergyPriceDialog { editing = false }
 }
@@ -139,13 +137,13 @@ private fun solarEnergy(kwh: Double) =
     }
 }
 
-@Composable private fun SolarRoof(producing: Boolean, sun: Color) {
+@Composable private fun SolarRoof(producing: Boolean) {
     val car = ImageBitmap.imageResource(R.drawable.car_top)
     val phase = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(producing) {
         while (producing) {
-            phase.floatValue = (SystemClock.elapsedRealtime() % 1800) / 1800f
-            delay(80)
+            phase.floatValue = (SystemClock.elapsedRealtime() % 2000) / 2000f
+            delay(50)
         }
     }
     val paths = remember {
@@ -153,33 +151,45 @@ private fun solarEnergy(kwh: Double) =
         listOf(Triple(76,402,576), Triple(57,412,558), Triple(38,402,540), Triple(19,412,522),
             Triple(74,706,612), Triple(53,706,626), Triple(32,706,640)).map { (dx, edge, end) ->
             val turn = end + if (end > edge) -12 else 12
-            Path().apply {
+            val trace = Path().apply {
                 moveTo(dx.toFloat(), edge.toFloat())
                 lineTo(dx.toFloat(), turn.toFloat())
                 lineTo(dx - 9f, turn.toFloat())
                 lineTo(dx - 9f, end.toFloat())
                 lineTo(0f, end.toFloat())
             }
+            PathMeasure().apply { setPath(trace, false) }
         }
     }
+    val segment = remember { Path() }
+    val stroke = remember { Stroke(4f, cap = StrokeCap.Round, join = StrokeJoin.Round) }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Canvas(Modifier.widthIn(max = 540.dp).fillMaxWidth().aspectRatio(620f/278f)) {
             withTransform({
-                translate(size.width, 0f)
-                rotate(90f, Offset.Zero)
+                translate(0f, size.height)
+                rotate(-90f, Offset.Zero)
                 scale(size.width / 620f, size.width / 620f, Offset.Zero)
             }) {
                 drawImage(car, dstSize = IntSize(278, 620))
                 if (producing) {
-                    val pulse = Stroke(3.5f, cap = StrokeCap.Round, join = StrokeJoin.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(26f, 65f), -phase.floatValue * 91f))
-                    for (sign in listOf(1f, -1f)) withTransform({
+                    // Move the leading and trailing edges along each trace at the same normalized pace.
+                    fun travel(t: Float): Float {
+                        val u = (t / .76f).coerceIn(0f, 1f)
+                        return u * u * (3f - 2f * u)
+                    }
+                    val t = phase.floatValue
+                    val start = travel(t - .18f)
+                    val end = travel(t)
+                    val lime = Color(0xffcaff60).copy(alpha = ((end - start) * 6f).coerceAtMost(1f))
+                    if (end > start) for (sign in listOf(1f, -1f)) withTransform({
                         translate(138.5f, -26.5f)
                         scale(sign * .82f, .82f, Offset.Zero)
                     }) {
                         for (path in paths) {
-                            drawPath(path, sun.copy(alpha = .38f), style = Stroke(3f))
-                            drawPath(path, sun, style = pulse)
+                            segment.reset()
+                            if (path.getSegment(start * path.length, end * path.length, segment)) {
+                                drawPath(segment, lime, style = stroke)
+                            }
                         }
                     }
                 }

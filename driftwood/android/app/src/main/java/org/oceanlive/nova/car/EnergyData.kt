@@ -1,6 +1,7 @@
 package org.oceanlive.nova.car
 
 import org.oceanlive.nova.icc.LiveCarData
+import org.oceanlive.nova.icc.VhalBridge
 import org.oceanlive.nova.icc.LiveCatalog as C
 import org.oceanlive.nova.obd.Obd
 import org.oceanlive.nova.obd.ObdStatus
@@ -66,4 +67,10 @@ internal fun currentEnergy(): EnergyData {
         return resolved[id]?.number
     }
     return energyData(::read, obd?.snapshot, guard?.verdict?.health)
+}
+
+// Read only for the Trips display. Keep the vehicle odometer separate from recorded trip distance.
+internal fun energyOdometerKm(read: (String) -> VhalBridge.Result = { VhalBridge.read(it) }): Double? {
+    val reply = read("FISKER_BUS2_BCM_TOTMILG_ODO") as? VhalBridge.Result.Ok
+    return reply?.value?.toDoubleOrNull()?.takeIf { it > 0 && it < 10_000_000 }
 }

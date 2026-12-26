@@ -10,21 +10,21 @@ Try changing the drive state on Now, exploring a route on Range, and editing the
 
 The preview shows the intended design. The Android screen currently displays the measurements available through Driftwood and omits unsupported figures. The roof stays still when output is zero or unavailable. The price per kWh comes from the same setting as Trips.
 
-### SolarSky bridge handoff for Justice
+### Vehicle checks and questions for Justice
 
-The Android entry point is [SolarBridge.latest](../../android/app/src/main/java/org/oceanlive/nova/car/EnergySolar.kt). Please publish an immutable SolarReport from the existing reader after confirming the following fields. The emulator catalog initializes these properties to zero, which cannot establish whether a roof is present or producing power.
+We compared raw bridge replies on an Ocean running Driftwood 2.8.3 with the car’s displays. The app changes have been built locally and still need an in-car UI test.
 
-| Candidate BMS PVIU property | Needed from the bridge |
-| --- | --- |
-| FISKER_BUS1_BMS_PVIU_ACTPOWER | Confirm scale in watts, invalid values and update interval |
-| FISKER_BUS1_BMS_PVIU_ACTUALPOWER_STATUS | Identify valid, unavailable and fault states |
-| FISKER_BUS1_BMS_PVIU_ACTENGYYEAR | Confirm annual counter units and rollover date |
-| FISKER_BUS1_BMS_PVIU_ENERGYOVERALL | Confirm lifetime scale, precision and reset behavior |
-| FISKER_BUS1_BMS_PVIU_ENERGYCOUNTERACTUAL_STATUS | Identify which counter readings are valid |
+| Signal | Observation | How Energy uses it |
+| --- | --- | --- |
+| `FISKER_BUS2_BCM_TOTMILG_ODO` | Converted from km and rounded to the mile, it matched the cluster. Both ICC odometer reads failed. | Trips shows the vehicle odometer separately from Driftwood’s recorded distance. |
+| `FISKER_BUS1_BMS_PVIU_ENERGYOVERALL` | 292510 Wh gives 292.51 kWh. Stock showed 293 kWh. | Lifetime generation and value at the shared electricity rate. |
+| `FISKER_BUS1_BMS_PVIU_ACTPOWER` | 77–78 in sun and 72 on a later read. | Positive values drive the synchronized two-second roof pulse. The page leaves out numerical power pending confirmation. |
 
-Supply power in W with the sampling time from Android elapsedRealtime in milliseconds. Live watts expire after 30 seconds. Supply counters in kWh, with the local date of the annual reading in through. Supply date-keyed kWh totals only for measured days, including any known partial total today. Leave unknown values null and unknown dates absent. Publish a fresh empty report on disconnect or vehicle change. Do not infer daily production from annual or lifetime totals.
+[The SolarSky reader](../../android/app/src/main/java/org/oceanlive/nova/car/EnergySolar.kt) batches the two roof properties every ten seconds while SolarSky is visible on the ICC. Trips reads the BCM odometer once a minute while visible. Neither reader runs in demo mode. Missing fields remain hidden. An all-zero roof response alone cannot establish that the car has a solar roof.
 
-The native page supports daily history, recorded-period totals, range equivalent and electricity value where inputs allow them. Hourly curves, seasonal insights and fault classifications remain design examples. Range equivalent uses recorded driving efficiency and does not measure a change in battery charge.
+**Justice, can you confirm the units and status flags?** BatteryBuddy displays CAN solar power in W. Does the ICC’s ACTPOWER use that same scale? ACTUALPOWER_STATUS and ENERGYCOUNTERACTUAL_STATUS each returned both 0 and 1. Which values indicate valid readings? The annual and lifetime counters were unchanged across samples about 22 minutes apart. When do they update, and does ACTENGYYEAR count Wh since January 1?
+
+The stock screen showed 931.6 miles added. We have no verified formula for that figure. The app leaves out annual totals and daily history until validated readings are available. The interactive design preview demonstrates these with simulated data.
 
 ### CoastPlay navigation
 
