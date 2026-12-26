@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class Glass(val label: String, val key: String) {
     FRONT("Front window", "win_fl"),
     REAR("Rear window", "win_rl"),
-    QUARTER("Rear quarter glass", "win_ql"),
+    QUARTER("Doggy window", "win_ql"),
     TAILGATE("Tailgate glass", "win_tg"),
 }
 

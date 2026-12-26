@@ -122,6 +122,9 @@ class OpenScreensTest {
         open(Part.DRIVER_DOOR, Part.PASSENGER_DOOR, Part.REAR_LEFT_DOOR, Part.REAR_RIGHT_DOOR, Part.TRUNK, Part.FRONT_LEFT, Part.FRONT_RIGHT, Part.REAR_LEFT, Part.REAR_RIGHT, Part.SMALL_LEFT, Part.SMALL_RIGHT, wheels = Wheel.entries.take(3))
         both("open-car-everything") { n, night -> app(n, Tab.CAR, night = night) }
         open(); app("open-car-closed", Tab.CAR)
+        // the doggy windows: one half way, one all the way down
+        openPreview = OpenShown(OpenParts.Now(listOf(Part.SMALL_LEFT, Part.SMALL_RIGHT), read = true, amount = mapOf(Part.SMALL_LEFT to .5f, Part.SMALL_RIGHT to 1f)), emptyList(), "No warning")
+        both("open-car-doggy") { n, night -> app(n, Tab.CAR, night = night) }
         open(maybe = listOf(Part.REAR_RIGHT), tires = TireText.CHECK); app("open-car-maybe", Tab.CAR)
         side(true); open(Part.DRIVER_DOOR, Part.SMALL_RIGHT); app("open-car-rhd", Tab.CAR); side(false)
         open(Part.DRIVER_DOOR, Part.REAR_LEFT, wheels = listOf(Wheel.FRONT_LEFT))

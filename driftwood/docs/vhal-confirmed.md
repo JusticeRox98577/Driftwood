@@ -951,7 +951,7 @@ When these went well: set `ChargeCodes.CONFIRMED` to true.
 | Driver, passenger, rear left, rear right door | `FISKER_BUS1_BCM_DRFRNTDOORSTS` (557846579), `BCM_PASFRNTDOORSTS` (557846580), `BCM_LEREDOORSTS` (557842940), `BCM_RIREDOORSTS` (557842939) | 0 closed, 1 open |
 | Trunk | `FISKER_BUS1_PLGM_TRSTS` (557843022) | 0 closed, 1 open |
 | Door windows | `FISKER_BUS2_BCM_AP_FL_LEFRNT/RIFRNT/LERE/RIREWINPOSNINFO` | 0 up, 96.5 down (seen for the front left one) |
-| Small rear windows | `FISKER_BUS2_BCM_AP_TL_LERE/RIREWINPOSNINFO` | 127.5 up, 0 down (seen) |
+| Small rear windows ("doggy windows"; at 95 % down they count as all the way down) | `FISKER_BUS2_BCM_AP_TL_LERE/RIREWINPOSNINFO` | 127.5 up, 0 down (seen) |
 | Rear window | `FISKER_BUS2_BCM_AP_RW_WINPOSNINFO` (559940454) | a guess: as the small windows |
 | Roof | `FISKER_BUS1_BCM_SUNROOFPOSNINFO` (557842952) | a guess: 0 closed, 1 to 100 open |
 | Tire lamps | `FISKER_BUS1_ESP_TPMS_WARNLAMPFL/FR/RL/RR` (557843119 to 557843122) | 0 off, 1 lit, 2 blinking; all four alike: it doesn't say which |

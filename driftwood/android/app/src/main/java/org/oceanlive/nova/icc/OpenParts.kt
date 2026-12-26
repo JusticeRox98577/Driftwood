@@ -26,9 +26,9 @@ object OpenParts {
         FRONT_RIGHT("front right window", "FISKER_BUS2_BCM_AP_FL_RIFRNTWINPOSNINFO", Kind.WINDOW),
         REAR_LEFT("rear left window", "FISKER_BUS2_BCM_AP_FL_LEREWINPOSNINFO", Kind.WINDOW),
         REAR_RIGHT("rear right window", "FISKER_BUS2_BCM_AP_FL_RIREWINPOSNINFO", Kind.WINDOW),
-        /** The two small ones behind the rear doors. */
-        SMALL_LEFT("small left window", "FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", Kind.WINDOW, settled = true),
-        SMALL_RIGHT("small right window", "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", Kind.WINDOW, settled = true),
+        /** The two small ones behind the rear doors, which the Ocean's drivers call the doggy windows. */
+        SMALL_LEFT("left doggy window", "FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", Kind.WINDOW, settled = true),
+        SMALL_RIGHT("right doggy window", "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", Kind.WINDOW, settled = true),
         /** The glass of the tailgate; taken to have the small windows' scale. */
         REAR_WINDOW("rear window", "FISKER_BUS2_BCM_AP_RW_WINPOSNINFO", Kind.REAR_WINDOW),
         ROOF("roof", "FISKER_BUS1_BCM_SUNROOFPOSNINFO", Kind.ROOF);
@@ -54,12 +54,24 @@ object OpenParts {
         return when (p.kind) {
             Kind.DOOR, Kind.TRUNK -> when (v) { 0.0 -> false; 1.0 -> true; else -> null }
             Kind.ROOF -> when { v == 0.0 -> false; v > 0 && v <= 100 -> true; else -> null }
-            Kind.WINDOW, Kind.REAR_WINDOW -> {
-                val small = p == Part.SMALL_LEFT || p == Part.SMALL_RIGHT || p == Part.REAR_WINDOW
-                val open = if (small) (SMALL_UP - v) / SMALL_UP * 100 else v / DOWN * 100
-                if (v < 0 || v > (if (small) 130.0 else 100.0)) null else open >= SHUT
-            }
+            Kind.WINDOW, Kind.REAR_WINDOW -> percent(p, v)?.let { it >= SHUT }
         }
+    }
+
+    /** How far down the window [p] is, in percent; null: a value nobody knows. */
+    private fun percent(p: Part, v: Double): Double? {
+        val small = p == Part.SMALL_LEFT || p == Part.SMALL_RIGHT || p == Part.REAR_WINDOW
+        return if (v < 0 || v > (if (small) 130.0 else 100.0)) null else if (small) (SMALL_UP - v) / SMALL_UP * 100 else v / DOWN * 100
+    }
+
+    /** From this share on a window is all the way down: it rests a little before its end. */
+    const val ALL_DOWN = .95f
+
+    /** Pure: how far down the window [p] is, 0 up .. 1 down; null: no window, not read, or nobody knows its scale. */
+    fun amount(p: Part, raw: String?): Float? {
+        if (p.kind != Kind.WINDOW) return null
+        val v = raw?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
+        return percent(p, v)?.let { (it / 100).toFloat().coerceIn(0f, 1f) }
     }
 
     /** Which parts this car has been seen closed, and open; kept on the car (icc/OpenWatch.kt). */
@@ -85,8 +97,9 @@ object OpenParts {
         }
     }
 
-    /** The parts as they are now: [open] and [closed] ones that count, [maybe]: reads open, but was never seen closed. [read]: any answer at all. */
-    data class Now(val open: List<Part> = emptyList(), val maybe: List<Part> = emptyList(), val closed: Set<Part> = emptySet(), val read: Boolean = false)
+    /** The parts as they are now: [open] and [closed] ones that count, [maybe]: reads open, but was never seen closed. [read]: any answer at all. [amount]: how far down each open window is ([OpenParts.amount]). */
+    data class Now(val open: List<Part> = emptyList(), val maybe: List<Part> = emptyList(), val closed: Set<Part> = emptySet(), val read: Boolean = false,
+                   val amount: Map<Part, Float> = emptyMap())
 
     fun now(seen: Seen, raw: (Part) -> String?): Now {
         val open = ArrayList<Part>(); val maybe = ArrayList<Part>(); val closed = HashSet<Part>()
@@ -99,7 +112,25 @@ object OpenParts {
                 is0 -> maybe += p
             }
         }
-        return Now(open, maybe, closed, read)
+        return Now(open, maybe, closed, read, open.mapNotNull { p -> amount(p, raw(p))?.let { p to it } }.toMap())
+    }
+
+    private val DOGGY = setOf(Part.SMALL_LEFT, Part.SMALL_RIGHT)
+    /** "partly open", "all the way down"; "open" where nobody knows how far. */
+    private fun how(a: Float?): String = when { a == null -> "open"; a >= ALL_DOWN -> "all the way down"; else -> "partly open" }
+
+    /** Pure: [parts], which are open, with how far where that says something: "Trunk open, both doggy windows partly open". */
+    fun opened(parts: List<Part>, amount: Map<Part, Float>): String {
+        val doggy = parts.filter { it in DOGGY }.takeIf { d -> d.isNotEmpty() && d.all { it in amount } }.orEmpty()
+        val rest = parts - doggy.toSet()
+        val out = ArrayList<String>()
+        if (rest.isNotEmpty()) out += names(rest) + " " + how(rest.singleOrNull()?.let { amount[it] })
+        if (doggy.size == 1) out += doggy[0].label + " " + how(amount[doggy[0]])
+        if (doggy.size == 2) {
+            val (l, r) = listOf(Part.SMALL_LEFT, Part.SMALL_RIGHT).map { how(amount[it]) }
+            out += if (l == r) "both doggy windows $l" else "left doggy window $l, right one $r"
+        }
+        return big(out.joinToString(", "))
     }
 
     /** "Trunk", "Trunk and rear left window", "2 doors, trunk and 3 windows": several of a kind are counted. */
@@ -121,7 +152,7 @@ object OpenParts {
      */
     fun words(n: Now): String? = when {
         !n.read -> null
-        n.open.isNotEmpty() -> big(names(n.open)) + " open"
+        n.open.isNotEmpty() -> opened(n.open, n.amount)
         n.maybe.isNotEmpty() -> big(names(n.maybe)) + " may be open"
         n.closed.size == Part.entries.size -> "All closed"
         else -> {
@@ -132,8 +163,11 @@ object OpenParts {
         }
     }
 
-    /** The card's sentence as the driver gets out: "The rear left window is still open". */
-    fun stillOpen(parts: List<Part>): String = "The " + names(parts) + (if (parts.size == 1) " is" else " are") + " still open"
+    /** The card's sentence as the driver gets out: "The rear left window is still partly open". */
+    fun stillOpen(parts: List<Part>, amount: Map<Part, Float> = emptyMap()): String {
+        val how = parts.map { how(amount[it]) }.distinct().singleOrNull() ?: "open"
+        return if (parts.toSet() == DOGGY) "Both doggy windows are still $how" else if (parts.size == 1) "The ${parts[0].label} is still $how" else "The " + names(parts) + " are still open"
+    }
 
     /** What one forgets when getting out. The doors aren't in it: they stand open just then because people get out. */
     fun left(n: Now): List<Part> = n.open.filter { it.kind != Kind.DOOR }

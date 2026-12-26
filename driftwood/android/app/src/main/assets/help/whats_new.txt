@@ -1,3 +1,6 @@
+2.8.2
+• Car now says how far a window is down: "partly open" or "all the way down". That goes for the doggy windows (the two small ones behind the rear doors) too, in words and on the picture of the car.
+
 2.8.1
 • Cameras close again: tap the X at the top right of the car's camera picture, parked or driving, also when the car opened it by itself. Try it in Park first. If the picture stays, Driftwood says so.
 
