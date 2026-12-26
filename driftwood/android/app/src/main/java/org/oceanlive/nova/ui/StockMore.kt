@@ -88,6 +88,7 @@ object StockMore {
 
     private val CHARGERS = StockExtra("Chargers", "Fast chargers near you", Tab.CHARGE)
     private val PLANNER = StockExtra("Trip planner", "A route with its charging stops", Tab.ROUTE)
+    val ENERGY = StockExtra("Energy", "Range, battery and driving history", Tab.BATTERY, "energy")
     val TRIPS = StockExtra("Trips", "Where you drove, and what it used", Tab.BATTERY, "trips")
     private val ROAD = StockExtra("Road view", "The lanes and cars around you", Tab.ROAD)
     private val CAMERAS_PAGE = StockExtra("Cameras", camerasLine(false), Tab.CAR, CAMERAS)
@@ -99,7 +100,7 @@ object StockMore {
         Tab.HOME to listOf(TRIPS, CHARGERS, PLANNER, ROAD, CAMERAS_PAGE, StockExtra("Files from your phone", "Sends a file to this screen", Tab.HOME, SEND),
             StockExtra("Help", "Every page and setting explained", Tab.SETTINGS, "help")),
         Tab.MEDIA to listOf(StockExtra("Watch", "Video while you are parked", Tab.WATCH)),
-        Tab.BATTERY to listOf(CHARGERS, PLANNER, V12, TRIPS, DASH),
+        Tab.BATTERY to listOf(CHARGERS, PLANNER, V12, TRIPS, DASH, ENERGY),
         Tab.APPS to listOf(ARRANGE, StockExtra("Store", "Apps for your car", Tab.STORE)),
         Tab.CAR to listOf(HEALTH_PAGE, StockExtra("Status", "How your car is doing", Tab.STATUS), CAMERAS_PAGE,
             StockExtra("Car data", "Everything the car reports", Tab.CAR, ALL), ROAD),

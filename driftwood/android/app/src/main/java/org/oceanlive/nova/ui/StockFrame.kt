@@ -36,6 +36,7 @@ import org.oceanlive.nova.icc.DriveOverlay
 internal class StockFrameState {
     /** Home's "More" is open: it lies in the page's card like every other one, so the map makes room for it. */
     var homeMore by mutableStateOf(false)
+    var energyOpen by mutableStateOf(false)
     /** The car stands over the page (not on small screens). */
     var carPicture by mutableStateOf(false)
     /** A picture test's: the page opens on this part of it ([StockExtra.page]). */
@@ -67,7 +68,11 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
     val frame = LocalStockFrame.current ?: remember(shown) { StockFrameState() }
     // goes up with a tap on the key that is lit: its page starts again at its first view
     var again by remember { mutableIntStateOf(0) }
-    val slot = if (frame.homeMore) StockSizes.Slot.UNDER_MAP else StockSizes.slot(shown)
+    val slot = when {
+        shown == Tab.BATTERY && frame.energyOpen -> StockSizes.Slot.WIDE
+        frame.homeMore -> StockSizes.Slot.UNDER_MAP
+        else -> StockSizes.slot(shown)
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val z = remember(maxWidth, maxHeight, keys.size, slot, liftDp, rhd, roadOn, divider, tabs) {
             StockSizes.of(maxWidth.value, maxHeight.value, keys.size, slot, liftDp.toFloat(), rhd, road = roadOn && Tab.ROAD in tabs, divider = divider)

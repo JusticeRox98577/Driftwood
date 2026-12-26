@@ -653,6 +653,8 @@ object TripStore {
  * without rewriting the whole history on the ICC's eMMC.
  */
 object TripLog {
+    @Volatile internal var energyHistory = EnergyHistory()
+        private set
     private const val POLL_MS = 2_000L
     private const val CHECKPOINT_MS = 60_000L
     private const val FILE = "trips.json"
@@ -693,6 +695,8 @@ object TripLog {
             val data = withContext(Dispatchers.IO) { TripStore.load(file) }
             val savedOpen = withContext(Dispatchers.IO) { TripStore.loadOpen(openFile) } ?: data.open
             val sp = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            energyHistory.restore(sp.getString("cruise", null))
+            var demo = false
             _price.value = sp.getFloat("price", -1f).takeIf { it >= 0f }?.toDouble()
             val prefs = Prefs(app)
             fun capacity() = try { Battery.of(prefs.obdBattery).usableKwh } catch (e: Exception) { Battery.BIG.usableKwh }
@@ -713,13 +717,28 @@ object TripLog {
             var legacyOpen = data.open != null   // an older history file kept the open state inside: rewrite it once
             var retryAt = 0L                     // after a failed write (storage full): not before this
             while (true) {
-                if (clearAsked) { clearAsked = false; _trips.value = emptyList(); _charges.value = emptyList(); det.lastCharge = null; dirty = true }
+                if (clearAsked) {
+                    energyHistory = EnergyHistory()
+                    sp.edit().remove("cruise").apply()
+                    clearAsked = false; _trips.value = emptyList(); _charges.value = emptyList(); det.lastCharge = null; dirty = true }
                 det.pricePerKwh = _price.value
                 det.capacityKwh = capacity()     // the battery size may be chosen (or corrected) while this runs
-                try { det.feed(sample()) } catch (e: Exception) { }
+                val reading = runCatching { sample() }.getOrNull()
+                if (reading != null) try { det.feed(reading) } catch (e: Exception) { }
                 val live = det.live()
                 _live.value = live
                 val now = SystemClock.elapsedRealtime()
+                val simulated = org.oceanlive.nova.Demo.on.value
+                if (simulated != demo) {
+                    demo = simulated
+                    energyHistory = EnergyHistory().also { if (!demo) it.restore(sp.getString("cruise", null)) }
+                }
+                if (reading != null) {
+                    val adapter = Obd.state.value
+                    val stale = adapter.status == ObdStatus.Live && reading.at - adapter.lastUpdate !in 0L..15000L
+                    energyHistory.record(if (stale || demo) TripSample(reading.at, reading.mono) else reading, live)
+                    if (!demo) energyHistory.checkpoint(now)?.let { sp.edit().putString("cruise", it).apply() }
+                }
                 val history = dirty || legacyOpen
                 if (now >= retryAt && (history || (live != null && now - lastCheckpoint >= CHECKPOINT_MS) || (hadOpen && live == null))) {
                     val open = det.openToJson()
@@ -745,6 +764,7 @@ object TripLog {
         _trips.value = emptyList(); _charges.value = emptyList()
         TripRoutes.clearFinished(context)
         if (started) { clearAsked = true; return }   // the recorder's own loop writes the file (no race with a new trip)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("cruise").apply()
         val f = File(context.applicationContext.filesDir, FILE)
         scope.launch(Dispatchers.IO) { runCatching { f.delete() } }
     }

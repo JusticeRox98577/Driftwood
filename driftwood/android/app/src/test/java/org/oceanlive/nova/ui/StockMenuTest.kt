@@ -12,6 +12,12 @@ class StockMenuTest {
     private val all = Tab.entries.toList()
     private val icc = DockTabs.platformTabs(false, Platform.ICC)
 
+    @Test fun rangeAlongsideExistingBatteryPages() {
+        val pages = StockMore.of(Tab.BATTERY, icc)
+        assertTrue(pages.containsAll(listOf(StockMore.ENERGY, StockMore.DASH, StockMore.TRIPS, StockMore.V12)))
+        assertEquals(1, pages.count { it.page == "energy" })
+    }
+
     @Test fun everyTabIsInExactlyOneKey() {
         for (t in Tab.entries) assertEquals("$t", 1, StockKey.entries.count { t in it.tabs })
         assertEquals(Tab.entries.toSet(), StockKey.entries.flatMap { it.tabs }.toSet())

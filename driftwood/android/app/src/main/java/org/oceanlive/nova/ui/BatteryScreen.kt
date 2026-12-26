@@ -56,7 +56,7 @@ fun BatteryScreen() {
     var voiceHandled by remember { mutableStateOf(0L) }
     androidx.compose.runtime.LaunchedEffect(voice) {
         org.oceanlive.nova.voice.VoiceNav.take(voice?.takeIf { it.tab == Tab.BATTERY }, voiceHandled)?.let { r ->
-            voiceHandled = r.id; r.page?.takeIf { it in setOf("dash", "details", "trips") }?.let { p -> view = p; prefs.edit().putString("batteryView", p).apply() }
+            voiceHandled = r.id; r.page?.takeIf { it in setOf("dash", "details", "trips", "energy") }?.let { p -> view = p; prefs.edit().putString("batteryView", p).apply() }
             org.oceanlive.nova.voice.VoiceNav.pendingTaken(r.id)    // applied once: coming back to the tab keeps the owner's choice
         }
     }
@@ -66,6 +66,7 @@ fun BatteryScreen() {
     // Stock: each part is a page of its own behind Battery's first view, named by the header over it (ui/StockMore.kt)
     if (Stock.on) {
         when (view) {
+            "energy" -> EnergyPage()
             "trips" -> TripsPanel(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp))
             "details" -> StockV12Page(Modifier.fillMaxSize())
             else -> StockDashboard(preview, scale) { scale = it }
@@ -75,7 +76,7 @@ fun BatteryScreen() {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.Center) {
             Row(Modifier.glass(PillShape).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                for ((label, v) in listOf("Dashboard" to "dash", "Details" to "details", "History" to "trips")) {
+                for ((label, v) in listOf("Dashboard" to "dash", "Details" to "details", "History" to "trips", "Energy" to "energy")) {
                     val on = view == v
                     Box(
                         Modifier.press { view = v; prefs.edit().putString("batteryView", v).apply() }
@@ -98,11 +99,12 @@ fun BatteryScreen() {
                 }
             }
         }
-        // Charging (ui/BatteryCharging.kt): on every view of the page, full while plugged in or charging, one line
+        // Charging (ui/BatteryCharging.kt): Energy has its own controls, full while plugged in or charging, one line
         // otherwise. Not in previews and screenshot tests (nothing to read there).
-        if (!preview) BatteryChargingCard(Modifier.padding(bottom = 12.dp))
+        if (!preview && view != "energy") BatteryChargingCard(Modifier.padding(bottom = 12.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
+                view == "energy" -> EnergyPage()
                 view == "trips" -> TripsPanel(Modifier.fillMaxSize().glass().verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 16.dp))
                 view == "details" || preview -> BatteryDetails()
