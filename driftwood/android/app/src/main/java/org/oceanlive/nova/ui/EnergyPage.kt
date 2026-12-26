@@ -33,12 +33,7 @@ import org.oceanlive.nova.nav.NavSession
 import kotlin.math.roundToInt
 
 @Composable
-internal fun EnergyPage() {
-    val frame = LocalStockFrame.current
-    DisposableEffect(frame) {
-        frame?.energyOpen = true
-        onDispose { frame?.energyOpen = false }
-    }
+internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (String) -> Unit) {
     val owner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val units = ClusterConfig.settings.collectAsState().value.units
@@ -47,7 +42,6 @@ internal fun EnergyPage() {
     var forecast by remember { mutableStateOf<Forecast?>(null) }
     var arrival by remember { mutableStateOf<Double?>(null) }
     var stops by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf("Now") }
     val trips by TripLog.trips.collectAsState()
     val charges by TripLog.charges.collectAsState()
     val demo by Demo.on.collectAsState()
@@ -97,24 +91,17 @@ internal fun EnergyPage() {
     val efficiency = reading?.instant
     val active = TripLog.live.collectAsState().value?.takeIf { it.trip && it.km.isFinite() && it.km > 0 && reading != null }
     val recorded = remember(charges) { charges.filter { !it.estimated && it.addedKwh.isFinite() && it.addedKwh > 0 } }
-    val pages = buildList {
-        if (range != null || live.soc != null || arrival != null || efficiency != null || live.power != null) add("Now")
-        if (points.size > 1 || speeds.isNotEmpty()) add("Range")
-        if (live.battery || reading?.parkedKwh != null) add("Battery")
-        if (trips.isNotEmpty() || active != null) add("Trips")
-        if (live.charging || recorded.isNotEmpty()) add("Charging")
-        add("SolarSky")
-    }
-    if (demo) {
-        Text("No energy readings available", color = quiet, modifier = Modifier.padding(24.dp))
-        return
-    }
-    val page = selected.takeIf { it in pages } ?: pages.first()
+    val pages = listOf("Now", "Range", "Battery", "Trips", "Charging", "SolarSky")
+    val openTab = LocalOpenTab.current
+    val tabs = LocalTabs.current
+    val icc = LocalPlatform.current == org.oceanlive.nova.Platform.ICC
+    val stock = Stock.on
+    val tools = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (title in pages) Text(title, color = if (page == title) ink else quiet, fontSize = 21.sp,
                 modifier = Modifier.background(if (page == title) card else Color.Transparent, RoundedCornerShape(28.dp))
-                    .clickable { selected = title }.padding(horizontal = 20.dp, vertical = 14.dp))
+                    .clickable { select(title) }.padding(horizontal = 20.dp, vertical = 14.dp))
         }
         key(page) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
@@ -143,6 +130,12 @@ internal fun EnergyPage() {
                 }
                 when (page) {
                     "Now" -> {
+                        if (range == null && live.soc == null && arrival == null && efficiency == null && live.power == null) {
+                            Column(panel) {
+                                Text("Waiting for vehicle readings", color = quiet, fontSize = 20.sp)
+                                EnergyLink("Car data settings", ink, carDataLink())
+                            }
+                        }
                         efficiency?.let {
                             Column(panel) {
                                 EnergyFigure("Current efficiency", "%.0f ".format(units.whPer(it * 1000)) + units.efficiency,
@@ -156,6 +149,9 @@ internal fun EnergyPage() {
                         }
                     }
                     "Range" -> {
+                        if (points.size < 2 && speeds.isEmpty())
+                            Text("The battery chart appears after driving. Speed comparisons need readings from two drives.", color = quiet)
+
                         if (points.size > 1) {
                             Column(panel, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("Battery this drive", color = ink, fontSize = 23.sp)
@@ -191,7 +187,7 @@ internal fun EnergyPage() {
                                     "  ·  " + distance(row.sampledKm) + " sampled", distance(row.km))
                         }
                     }
-                    "Battery" -> Column(panel) {
+                    "Battery" -> if (live.battery || reading?.parkedKwh != null) Column(panel) {
                         live.soc?.let { EnergyFact("Battery", "%.0f%%".format(it)) }
                         live.remaining?.let { EnergyFact("Energy remaining", "%.1f kWh".format(it)) }
                         live.capacity?.let { EnergyFact("Pack capacity", "%.1f kWh".format(it)) }
@@ -222,7 +218,7 @@ internal fun EnergyPage() {
                             live.added?.let { EnergyFact("Energy added", "%.1f kWh".format(it)) }
                             live.addedKm?.let { EnergyFact("Range added", distance(it)) }
                         }
-                        if (live.charging) EnergyControls(panel, ink)
+                        if (!demo && icc) EnergyControls(panel, ink)
                         if (recorded.isNotEmpty()) Column(panel) {
                             Text("Recent charging", color = ink, fontSize = 23.sp)
                             for (c in recorded.take(10)) EnergyFact(
@@ -231,9 +227,34 @@ internal fun EnergyPage() {
                         }
                     }
                 }
+                when (page) {
+                    "Battery" -> Row(tools) {
+                        EnergyLink(if (stock) "12 V details" else "Battery details", ink) { openDetail("details") }
+                        if (stock) EnergyLink("Pack details", ink) { openDetail("pack") }
+                        EnergyLink("BatteryBuddy", ink) { openDetail("dash") }
+                    }
+                    "Trips" -> EnergyLink("Trip and charging history", ink) { openDetail("trips") }
+                    "Charging" -> Row(tools) {
+                        if (icc) EnergyLink("Charge scheduling", ink) {
+                            if (stock) openDetail("cheap") else {
+                                SettingsFocus.request("Charging")
+                                openTab(Tab.SETTINGS)
+                            }
+                        }
+                        if (Tab.CHARGE in tabs) EnergyLink("Chargers", ink) { openTab(Tab.CHARGE) }
+                        if (Tab.ROUTE in tabs) EnergyLink("Trip planner", ink) { openTab(Tab.ROUTE) }
+                        EnergyLink("Charging history", ink) { openDetail("trips") }
+                    }
+                }
             }
         }
     }
+}
+
+@Composable private fun EnergyLink(label: String, ink: Color, open: () -> Unit) {
+    Text(label, color = ink, fontSize = 19.sp, modifier = Modifier.padding(4.dp)
+        .background(ink.copy(alpha = .09f), RoundedCornerShape(24.dp)).clickable(onClick = open)
+        .padding(horizontal = 20.dp, vertical = 14.dp))
 }
 
 @Composable private fun EnergyControls(panel: Modifier, ink: Color) {
@@ -243,14 +264,13 @@ internal fun EnergyPage() {
     val controls = BatteryCharging.controls(reads.bridge, BatteryCharging.kind(reads.bridge, state))
     val limit = controls.limit && reads.tire?.limit != null
     val rate = controls.rate && reads.tire != null
-    if (!limit && !rate) return
+    val startStop = controls.startStop && reads.startStop?.button != null
+    if (!limit && !rate && !startStop) return
     Column(panel) {
         Text("Settings", color = ink, fontSize = 23.sp)
+        if (startStop) ChargeStartStopControl(reads.startStop, onBusy = { busy = it }, showState = true)
         if (limit) ChargeLimitRow(reads.tire) { busy = it }
-        if (rate) {
-            ChargeRateRow(reads.tire)
-            OffPeakRow(rememberCheapHours(state), null)
-        }
+        if (rate) ChargeRateRow(reads.tire)
     }
 }
 

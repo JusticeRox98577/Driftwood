@@ -219,7 +219,7 @@ class MainActivity : ComponentActivity() {
 }
 
 enum class Tab(val label: String, val icon: NovaIcon) {
-    HOME("Home", NovaIcon.HOME), MEDIA("Media", NovaIcon.MUSIC), WATCH("Watch", NovaIcon.TV), PHONE("Phone", NovaIcon.PHONE), CAR("Car", NovaIcon.CAR), BATTERY("Battery", NovaIcon.BOLT),
+    HOME("Home", NovaIcon.HOME), MEDIA("Media", NovaIcon.MUSIC), WATCH("Watch", NovaIcon.TV), PHONE("Phone", NovaIcon.PHONE), CAR("Car", NovaIcon.CAR), BATTERY("Energy", NovaIcon.BOLT),
     CHARGE("Charge", NovaIcon.PLUG), ROUTE("Route", NovaIcon.ROUTE), NAVIGATE("Navigate", NovaIcon.NAVIGATE),
     CLIMATE("Climate", NovaIcon.CLIMATE), APPS("Apps", NovaIcon.APPS), STORE("Store", NovaIcon.STORE), STATUS("Status", NovaIcon.PULSE), ROAD("Road", NovaIcon.ROAD), SETTINGS("Settings", NovaIcon.SETTINGS),
 }

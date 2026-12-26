@@ -327,7 +327,7 @@ object SettingsIndex {
             "service maintenance bulb brakes coolant repair wear", line = "Lights, brake pads, coolant and the next service")
         section("Tell me what's open", "One card as you get out, when a window or the trunk is still open.", "windows trunk hatch doors left open reminder warning forgot",
             line = "One card as you get out, if a window or the trunk is open")
-        section("Trips", "Driftwood records trips and charging sessions by itself (Battery, History).", "log history journeys drives", line = "Records your trips and charging by itself") {
+        section("Trips", "Driftwood records trips and charging sessions by itself (Energy → Trips → Trip and charging history).", "log history journeys drives", line = "Records your trips and charging by itself") {
             row("Price per kWh", words = "cost electricity money tariff currency", first = StockFirst.PRICE)
             row("Share trips, routes, charges and 12V history with CoastPlay/CoastPilot", "CoastPlay reads the trips, charges and 12 V readings Driftwood has kept so far and every new one",
                 "phone privacy", oops = "Share trips with CoastPlay",

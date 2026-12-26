@@ -786,7 +786,7 @@ fun DockTabsPanel() {
             Icon(t.icon, NovaColors.Dim, 26.dp)
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(Spaces.of(t).let { sp -> if (sp.tabs.size > 1) "${sp.label} · ${Spaces.segmentLabel(t)}" else t.label }, fontSize = 20.sp)
-                if (t == Tab.BATTERY) Text("Also has History (trips, charging) and the 12 V details", color = NovaColors.Muted, fontSize = NovaType.Secondary)
+                if (t == Tab.BATTERY) Text("Includes trip history, charging and 12 V details", color = NovaColors.Muted, fontSize = NovaType.Secondary)
             }
             NovaSwitch(checked = t.name !in hidden, onCheckedChange = { DockTabs.setShown(context, t, it) })
         }

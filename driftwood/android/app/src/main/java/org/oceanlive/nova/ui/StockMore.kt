@@ -88,19 +88,18 @@ object StockMore {
 
     private val CHARGERS = StockExtra("Chargers", "Fast chargers near you", Tab.CHARGE)
     private val PLANNER = StockExtra("Trip planner", "A route with its charging stops", Tab.ROUTE)
-    val ENERGY = StockExtra("Energy", "Range, battery and driving history", Tab.BATTERY, "energy")
     val TRIPS = StockExtra("Trips", "Where you drove, and what it used", Tab.BATTERY, "trips")
     private val ROAD = StockExtra("Road view", "The lanes and cars around you", Tab.ROAD)
     private val CAMERAS_PAGE = StockExtra("Cameras", camerasLine(false), Tab.CAR, CAMERAS)
     val HEALTH_PAGE = StockExtra("Car health", "Broken lights, brake pads and the next service", Tab.CAR, HEALTH)
-    val DASH = StockExtra("Battery dashboard", "Every reading of the battery", Tab.BATTERY, "dash")
+    val DASH = StockExtra("BatteryBuddy", "Every reading of the battery", Tab.BATTERY, "dash")
     val V12 = StockExtra("12 V battery", "The small battery that wakes the car", Tab.BATTERY, "details")
 
     private val table: Map<Tab, List<StockExtra>> = mapOf(
         Tab.HOME to listOf(TRIPS, CHARGERS, PLANNER, ROAD, CAMERAS_PAGE, StockExtra("Files from your phone", "Sends a file to this screen", Tab.HOME, SEND),
             StockExtra("Help", "Every page and setting explained", Tab.SETTINGS, "help")),
         Tab.MEDIA to listOf(StockExtra("Watch", "Video while you are parked", Tab.WATCH)),
-        Tab.BATTERY to listOf(CHARGERS, PLANNER, V12, TRIPS, DASH, ENERGY),
+        Tab.BATTERY to listOf(CHARGERS, PLANNER, V12, TRIPS, DASH),
         Tab.APPS to listOf(ARRANGE, StockExtra("Store", "Apps for your car", Tab.STORE)),
         Tab.CAR to listOf(HEALTH_PAGE, StockExtra("Status", "How your car is doing", Tab.STATUS), CAMERAS_PAGE,
             StockExtra("Car data", "Everything the car reports", Tab.CAR, ALL), ROAD),
@@ -207,7 +206,7 @@ fun StockMorePage(title: String, onBack: () -> Unit, modifier: Modifier = Modifi
  */
 @Composable
 fun StockPage(tab: Tab, tabs: List<Tab>, modifier: Modifier = Modifier, inset: Dp = 0.dp, onPick: (Tab) -> Unit, page: @Composable (Modifier) -> Unit) {
-    if (tab == Tab.HOME || tab == Tab.CLIMATE || tab == Tab.SETTINGS) { page(modifier); return }
+    if (tab == Tab.HOME || tab == Tab.BATTERY || tab == Tab.CLIMATE || tab == Tab.SETTINGS) { page(modifier); return }
     val behind = StockMore.behind(tab, tabs)
     if (behind != null) { StockUnder(StockMore.title(tab), modifier, inset, StockMore.runsOn(tab, null), onBack = { onPick(behind) }, page); return }
     val extras = StockMore.of(tab, tabs)
@@ -227,7 +226,6 @@ fun StockPage(tab: Tab, tabs: List<Tab>, modifier: Modifier = Modifier, inset: D
         null -> Column(modifier.fillMaxSize()) {
             val room = Modifier.weight(1f).fillMaxWidth()
             when (tab) {
-                Tab.BATTERY -> StockChargingPage(room, extras, open)
                 Tab.CAR -> StockCarPage(room, extras, open)
                 Tab.MEDIA -> StockMediaPage(room, extras, open) { view = StockMore.MORE }
                 Tab.APPS -> StockAppsPage(room, extras, open)

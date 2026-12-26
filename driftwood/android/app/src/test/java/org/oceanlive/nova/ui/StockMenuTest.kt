@@ -12,10 +12,14 @@ class StockMenuTest {
     private val all = Tab.entries.toList()
     private val icc = DockTabs.platformTabs(false, Platform.ICC)
 
-    @Test fun rangeAlongsideExistingBatteryPages() {
+    @Test fun energyIsTheBatteryDestination() {
         val pages = StockMore.of(Tab.BATTERY, icc)
-        assertTrue(pages.containsAll(listOf(StockMore.ENERGY, StockMore.DASH, StockMore.TRIPS, StockMore.V12)))
-        assertEquals(1, pages.count { it.page == "energy" })
+        assertTrue(pages.containsAll(listOf(StockMore.DASH, StockMore.TRIPS, StockMore.V12)))
+        assertEquals("Energy", Tab.BATTERY.label)
+        assertTrue(pages.none { it.page == "energy" })
+        assertNull(energyDetail(null))
+        assertNull(energyDetail("energy"))
+        for (page in listOf("trips", "details", "cheap", "dash")) assertEquals(page, energyDetail(page))
     }
 
     @Test fun everyTabIsInExactlyOneKey() {
@@ -25,11 +29,11 @@ class StockMenuTest {
     }
 
     @Test fun theStockKeysInTheStockOrder() {
-        assertEquals(listOfNotNull("Home", "Map", "Media", "Phone".takeIf { org.oceanlive.nova.phone.Calls.OFFERED }, "Battery and car", "Apps", "CoastPlay", "Climate", "Settings"), StockMenu.keys(icc, coastPlay = true).map { it.label })
+        assertEquals(listOfNotNull("Home", "Map", "Media", "Phone".takeIf { org.oceanlive.nova.phone.Calls.OFFERED }, "Energy and car", "Apps", "CoastPlay", "Climate", "Settings"), StockMenu.keys(icc, coastPlay = true).map { it.label })
         // CoastPlay's key only where CoastPlay is
         assertEquals(StockMenu.keys(icc, true) - StockKey.COASTPLAY, StockMenu.keys(icc, false))
         // no phone key where there is no Phone page
-        assertEquals(listOf("Home", "Map", "Media", "Battery and car", "Apps", "CoastPlay", "Climate", "Settings"), StockMenu.keys(DockTabs.platformTabs(false, Platform.ICC, phone = false), coastPlay = true).map { it.label })
+        assertEquals(listOf("Home", "Map", "Media", "Energy and car", "Apps", "CoastPlay", "Climate", "Settings"), StockMenu.keys(DockTabs.platformTabs(false, Platform.ICC, phone = false), coastPlay = true).map { it.label })
     }
 
     /** Installed or removed while Driftwood is open: the key comes and goes, and Settings' button with it. */
