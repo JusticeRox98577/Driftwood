@@ -193,8 +193,8 @@ object LiveCatalog {
         Reading("FISKER_BUS2_BCM_AP_FL_RIFRNTWINPOSNINFO", Group.BODY, "Front right window", "%", G, Window(96.5), NORMAL),
         Reading("FISKER_BUS2_BCM_AP_FL_LEREWINPOSNINFO", Group.BODY, "Rear left window", "%", G, Window(96.5), NORMAL),
         Reading("FISKER_BUS2_BCM_AP_FL_RIREWINPOSNINFO", Group.BODY, "Rear right window", "%", G, Window(96.5), NORMAL),
-        Reading("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", Group.BODY, "Left doggy window", "%", C, Window(127.5, reversed = true, maxRaw = 130.0), NORMAL),
-        Reading("FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", Group.BODY, "Right doggy window", "%", C, Window(127.5, reversed = true, maxRaw = 130.0), NORMAL),
+        doggy("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", "Left doggy window"),
+        doggy("FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", "Right doggy window"),
         Reading("FISKER_BUS2_BCM_AP_RW_WINPOSNINFO", Group.BODY, "Tailgate glass", "", G, Num(1), NORMAL),
         Reading("FISKER_BUS1_BCM_DRFRNTDOORSTS", Group.BODY, "Driver door", "", G, Mapped(doorNames), NORMAL),
         Reading("FISKER_BUS1_BCM_PASFRNTDOORSTS", Group.BODY, "Passenger door", "", G, Mapped(doorNames), NORMAL),
@@ -267,6 +267,11 @@ object LiveCatalog {
     const val DATE_DAY = "FISKER_BUS1_TBOX_CRTTI_DAY"
     const val DATE_MTH = "FISKER_BUS1_TBOX_CRTTI_MTH"
     const val DATE_YR = "FISKER_BUS1_TBOX_CRTTI_YR"
+
+    /** How far a doggy window is down: the scale was seen on one car alone (OpenParts), so elsewhere this is the car's own number and no percent. */
+    private fun doggy(prop: String, label: String) = if (org.oceanlive.nova.OwnerPreview.untriedCommands)
+        Reading(prop, Group.BODY, label, "%", Confidence.CONFIRMED, Window(127.5, reversed = true, maxRaw = 130.0), NORMAL)
+    else Reading(prop, Group.BODY, label, "", Confidence.GUESS, Num(1), NORMAL)
 
     val WINDOWS = listOf("FISKER_BUS2_BCM_AP_FL_LEFRNTWINPOSNINFO", "FISKER_BUS2_BCM_AP_FL_RIFRNTWINPOSNINFO",
         "FISKER_BUS2_BCM_AP_FL_LEREWINPOSNINFO", "FISKER_BUS2_BCM_AP_FL_RIREWINPOSNINFO",

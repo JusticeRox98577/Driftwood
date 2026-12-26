@@ -67,9 +67,11 @@ class LiveDataTest {
     @Test fun confidence() {
         assertEquals(LiveCatalog.Confidence.FISKER, r(LiveCatalog.SOC_USABLE).confidence)   // not in vhal-confirmed.md yet
         assertFalse(r(LiveCatalog.SOC_USABLE).unconfirmed)
-        assertEquals(LiveCatalog.Confidence.CONFIRMED, r("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO").confidence)
+        // the doggy windows' scale was seen on the owner's car alone
+        val own = org.oceanlive.nova.OwnerPreview.untriedCommands
+        assertEquals(!own, r("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO").unconfirmed)
         // only what docs/vhal-confirmed.md records is CONFIRMED
-        assertEquals(setOf("FISKER_BUS2_BCM_AP_FL_LEFRNTWINPOSNINFO", "FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO"),
+        assertEquals(setOf("FISKER_BUS2_BCM_AP_FL_LEFRNTWINPOSNINFO") + if (own) setOf("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO") else emptySet(),
             LiveCatalog.ALL.filter { it.confidence == LiveCatalog.Confidence.CONFIRMED }.map { it.prop }.toSet())
         // conversions not yet observed on the car are unconfirmed
         for (p in listOf(LiveCatalog.DRIVER_SET, LiveCatalog.PASSENGER_SET, "FISKER_BUS1_DSMC_DRVRSEATHEATGSTS",
@@ -194,6 +196,7 @@ class LiveDataTest {
     }
 
     @Test fun quarterWindowsAreReversed() {
+        if (!org.oceanlive.nova.OwnerPreview.untriedCommands) return      // elsewhere the car's own number (OpenPartsTest)
         val p = "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO"      // 127.5 = closed, 0 = fully down
         assertEquals("Closed", fmt(p, "127.5"))
         assertEquals("Fully open", fmt(p, "0"))

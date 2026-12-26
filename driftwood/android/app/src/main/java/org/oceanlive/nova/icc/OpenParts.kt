@@ -1,5 +1,7 @@
 package org.oceanlive.nova.icc
 
+import org.oceanlive.nova.OwnerPreview
+
 /**
  * What is open on the car, in plain words: the doors, the trunk, the windows, the rear window and the roof, from the car's
  * own readings (OpenPartsTest). Nothing is read here: icc/OpenWatch.kt does that, ui/OpenCar.kt draws it.
@@ -26,9 +28,12 @@ object OpenParts {
         FRONT_RIGHT("front right window", "FISKER_BUS2_BCM_AP_FL_RIFRNTWINPOSNINFO", Kind.WINDOW),
         REAR_LEFT("rear left window", "FISKER_BUS2_BCM_AP_FL_LEREWINPOSNINFO", Kind.WINDOW),
         REAR_RIGHT("rear right window", "FISKER_BUS2_BCM_AP_FL_RIREWINPOSNINFO", Kind.WINDOW),
-        /** The two small ones behind the rear doors, which the Ocean's drivers call the doggy windows. */
-        SMALL_LEFT("left doggy window", "FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", Kind.WINDOW, settled = true),
-        SMALL_RIGHT("right doggy window", "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", Kind.WINDOW, settled = true),
+        /**
+         * The two small ones behind the rear doors, which the Ocean's drivers call the doggy windows. Their scale was seen on one car
+         * alone: others say something else when these are closed. So they count on that car only, until somebody has read them on another.
+         */
+        SMALL_LEFT("left doggy window", "FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", Kind.WINDOW, settled = OwnerPreview.untriedCommands),
+        SMALL_RIGHT("right doggy window", "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", Kind.WINDOW, settled = OwnerPreview.untriedCommands),
         /** The glass of the tailgate; taken to have the small windows' scale. */
         REAR_WINDOW("rear window", "FISKER_BUS2_BCM_AP_RW_WINPOSNINFO", Kind.REAR_WINDOW),
         ROOF("roof", "FISKER_BUS1_BCM_SUNROOFPOSNINFO", Kind.ROOF);
@@ -37,7 +42,7 @@ object OpenParts {
          * Which end of its scale is closed is a guess: having seen both doesn't tell which is which, so it is never open and never
          * closed here. Once it was seen on a car (docs/vhal-confirmed.md), it is no guess any more.
          */
-        val guess: Boolean get() = kind == Kind.REAR_WINDOW || kind == Kind.ROOF
+        val guess: Boolean get() = kind == Kind.REAR_WINDOW || kind == Kind.ROOF || (name.startsWith("SMALL") && !settled)
     }
 
     val NAMES: List<String> = Part.entries.map { it.prop }
@@ -156,8 +161,11 @@ object OpenParts {
         n.maybe.isNotEmpty() -> big(names(n.maybe)) + " may be open"
         n.closed.size == Part.entries.size -> "All closed"
         else -> {
-            fun whole(k: Kind) = Part.entries.filter { it.kind == k }.all { it in n.closed }
-            val known = listOfNotNull("doors".takeIf { whole(Kind.DOOR) }, "windows".takeIf { whole(Kind.WINDOW) }, "trunk".takeIf { whole(Kind.TRUNK) },
+            // the doggy windows, where they don't count: then it is the doors' windows that are closed, and it says so
+            val of = Part.entries.filter { it.kind != Kind.WINDOW || !it.guess }
+            fun whole(k: Kind) = of.filter { it.kind == k }.all { it in n.closed }
+            val windows = if (Part.entries.any { it.kind == Kind.WINDOW && it.guess }) "door windows" else "windows"
+            val known = listOfNotNull("doors".takeIf { whole(Kind.DOOR) }, windows.takeIf { whole(Kind.WINDOW) }, "trunk".takeIf { whole(Kind.TRUNK) },
                 "rear window".takeIf { whole(Kind.REAR_WINDOW) }, "roof".takeIf { whole(Kind.ROOF) })
             if (known.size < 2 && !whole(Kind.DOOR) && !whole(Kind.WINDOW)) "Nothing open, as far as the car says" else big(list(known)) + " closed"
         }
