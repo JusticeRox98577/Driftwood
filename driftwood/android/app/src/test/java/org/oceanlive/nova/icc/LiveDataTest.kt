@@ -67,11 +67,10 @@ class LiveDataTest {
     @Test fun confidence() {
         assertEquals(LiveCatalog.Confidence.FISKER, r(LiveCatalog.SOC_USABLE).confidence)   // not in vhal-confirmed.md yet
         assertFalse(r(LiveCatalog.SOC_USABLE).unconfirmed)
-        // the doggy windows' scale was seen on the owner's car alone
-        val own = org.oceanlive.nova.OwnerPreview.untriedCommands
-        assertEquals(!own, r("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO").unconfirmed)
+        // cars have two scales for the doggy windows, so theirs is the bare number
+        assertTrue(r("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO").unconfirmed)
         // only what docs/vhal-confirmed.md records is CONFIRMED
-        assertEquals(setOf("FISKER_BUS2_BCM_AP_FL_LEFRNTWINPOSNINFO") + if (own) setOf("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO") else emptySet(),
+        assertEquals(setOf("FISKER_BUS2_BCM_AP_FL_LEFRNTWINPOSNINFO"),
             LiveCatalog.ALL.filter { it.confidence == LiveCatalog.Confidence.CONFIRMED }.map { it.prop }.toSet())
         // conversions not yet observed on the car are unconfirmed
         for (p in listOf(LiveCatalog.DRIVER_SET, LiveCatalog.PASSENGER_SET, "FISKER_BUS1_DSMC_DRVRSEATHEATGSTS",
@@ -195,14 +194,9 @@ class LiveDataTest {
         assertEquals(LiveCatalog.DASH, fmt(p, "101"))
     }
 
-    @Test fun quarterWindowsAreReversed() {
-        if (!org.oceanlive.nova.OwnerPreview.untriedCommands) return      // elsewhere the car's own number (OpenPartsTest)
-        val p = "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO"      // 127.5 = closed, 0 = fully down
-        assertEquals("Closed", fmt(p, "127.5"))
-        assertEquals("Fully open", fmt(p, "0"))
-        assertEquals("50% open", fmt(p, "63.75"))
-        assertEquals("Closed", fmt(p, "129"))                 // a little over closed
-        assertEquals(LiveCatalog.DASH, fmt(p, "131"))
+    @Test fun doggyWindowsAreTheCarsOwnNumber() {
+        assertEquals("92.5", fmt("FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", "92.5")); assertEquals("127.5", fmt("FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", "127.5"))
+        assertEquals("Closed", fmt("FISKER_BUS2_BCM_AP_TL_RIREWINSTS", "0")); assertEquals("Open", fmt("FISKER_BUS2_BCM_AP_TL_RIREWINSTS", "1"))
     }
 
     @Test fun minutes() {

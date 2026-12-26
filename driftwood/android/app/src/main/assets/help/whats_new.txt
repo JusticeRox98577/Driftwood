@@ -1,3 +1,6 @@
+2.8.4
+• The doggy windows (the two small ones behind the rear doors) are back, for both kinds of car: "partly open" or "all the way down". Driftwood learns how your car reports them the first time it sees them closed. Please check once that it's right.
+
 2.8.3
 • The doggy windows (the two small ones behind the rear doors) are no longer called open while they are closed. Cars report them differently, so Driftwood says nothing about them until it knows how to read yours.
 

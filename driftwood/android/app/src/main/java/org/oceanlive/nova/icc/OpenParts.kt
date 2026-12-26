@@ -17,8 +17,8 @@ object OpenParts {
 
     enum class Kind { DOOR, TRUNK, WINDOW, REAR_WINDOW, ROOF }
 
-    /** [settled]: both ends of its scale were seen on a car already. */
-    enum class Part(val label: String, val prop: String, val kind: Kind, val settled: Boolean = false) {
+    /** [settled]: both ends of its scale were seen on a car already. [status]: the car's own word beside it, 0 closed, 1 open. */
+    enum class Part(val label: String, val prop: String, val kind: Kind, val settled: Boolean = false, val status: String? = null) {
         DRIVER_DOOR("driver door", "FISKER_BUS1_BCM_DRFRNTDOORSTS", Kind.DOOR),
         PASSENGER_DOOR("passenger door", "FISKER_BUS1_BCM_PASFRNTDOORSTS", Kind.DOOR),
         REAR_LEFT_DOOR("rear left door", "FISKER_BUS1_BCM_LEREDOORSTS", Kind.DOOR),
@@ -28,12 +28,9 @@ object OpenParts {
         FRONT_RIGHT("front right window", "FISKER_BUS2_BCM_AP_FL_RIFRNTWINPOSNINFO", Kind.WINDOW),
         REAR_LEFT("rear left window", "FISKER_BUS2_BCM_AP_FL_LEREWINPOSNINFO", Kind.WINDOW),
         REAR_RIGHT("rear right window", "FISKER_BUS2_BCM_AP_FL_RIREWINPOSNINFO", Kind.WINDOW),
-        /**
-         * The two small ones behind the rear doors, which the Ocean's drivers call the doggy windows. Their scale was seen on one car
-         * alone: others say something else when these are closed. So they count on that car only, until somebody has read them on another.
-         */
-        SMALL_LEFT("left doggy window", "FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", Kind.WINDOW, settled = OwnerPreview.untriedCommands),
-        SMALL_RIGHT("right doggy window", "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", Kind.WINDOW, settled = OwnerPreview.untriedCommands),
+        /** The two small ones behind the rear doors, which the Ocean's drivers call the doggy windows. Cars disagree on their scale ([Scale]). */
+        SMALL_LEFT("left doggy window", "FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", Kind.WINDOW, settled = true, status = "FISKER_BUS2_BCM_AP_TL_LEREWINSTS"),
+        SMALL_RIGHT("right doggy window", "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", Kind.WINDOW, settled = true, status = "FISKER_BUS2_BCM_AP_TL_RIREWINSTS"),
         /** The glass of the tailgate; taken to have the small windows' scale. */
         REAR_WINDOW("rear window", "FISKER_BUS2_BCM_AP_RW_WINPOSNINFO", Kind.REAR_WINDOW),
         ROOF("roof", "FISKER_BUS1_BCM_SUNROOFPOSNINFO", Kind.ROOF);
@@ -42,19 +39,69 @@ object OpenParts {
          * Which end of its scale is closed is a guess: having seen both doesn't tell which is which, so it is never open and never
          * closed here. Once it was seen on a car (docs/vhal-confirmed.md), it is no guess any more.
          */
-        val guess: Boolean get() = kind == Kind.REAR_WINDOW || kind == Kind.ROOF || (name.startsWith("SMALL") && !settled)
+        val guess: Boolean get() = kind == Kind.REAR_WINDOW || kind == Kind.ROOF
     }
 
-    val NAMES: List<String> = Part.entries.map { it.prop }
+    private val DOGGY = setOf(Part.SMALL_LEFT, Part.SMALL_RIGHT)
+    val NAMES: List<String> = Part.entries.map { it.prop } + Part.entries.mapNotNull { it.status }
 
-    /** Down at 96.5, up at 0; the small ones the other way round, up at 127.5. */
+    /** Down at 96.5, up at 0; the rear window is taken to be the other way round, up at 127.5. */
     private const val DOWN = 96.5
     private const val SMALL_UP = 127.5
     /** Less than this much open, in percent, is closed: a window's rest isn't quite its end. */
     private const val SHUT = .5
 
+    /** Pure: what the car says of [p], from its [answer] to each name: the value alone, or with the status behind it ("92.5/1"). */
+    fun raw(p: Part, answer: (String) -> String?): String? {
+        val v = answer(p.prop) ?: return null
+        val s = p.status?.let(answer) ?: return v
+        return "$v/$s"
+    }
+
+    /**
+     * The two scales a doggy window was seen with: [ZERO] reads 0 closed and 92.5 all the way down, [HIGH] 127.5 closed and 0 all the
+     * way down. Which one a car has, it says itself whenever the window is closed: the status is 0 then, and the position at that end.
+     */
+    enum class Scale { ZERO, HIGH }
+    private const val ZERO_DOWN = 92.5
+    /** From here on it stands at the closed end of [Scale.HIGH]; [Scale.ZERO] never reads more than 100. */
+    private const val HIGH_SHUT = SMALL_UP - SMALL_UP * SHUT / 100
+
+    private class Doggy(val at: Double, val status: Int?)
+    private fun doggy(raw: String?): Doggy? {
+        val (v, s) = (raw ?: return null).split('/').let { it[0].trim().toDoubleOrNull() to it.getOrNull(1)?.trim()?.toDoubleOrNull() }
+        if (v == null || !v.isFinite() || v < 0 || v > 130) return null
+        return Doggy(v, when (s) { 0.0 -> 0; 1.0 -> 1; else -> null })
+    }
+
+    /**
+     * Pure: the scale this reading shows, or null. [owners]: the car whose 127.5 was looked at with the window closed; whether its
+     * status says 0 then hasn't been read yet, so there the position does.
+     */
+    fun scale(p: Part, raw: String?, owners: Boolean = OwnerPreview.untriedCommands): Scale? {
+        val d = (if (p in DOGGY) doggy(raw) else null) ?: return null
+        return when {
+            d.at >= HIGH_SHUT && (d.status == 0 || owners) -> Scale.HIGH
+            d.status == 0 && d.at / ZERO_DOWN * 100 < SHUT -> Scale.ZERO
+            else -> null
+        }
+    }
+
+    /** How far down in percent on [scale]; null: not on that scale, or the status says otherwise ([owners]: not looked at, see [scale]). */
+    private fun percent(d: Doggy, scale: Scale, owners: Boolean): Double? {
+        val pc = if (scale == Scale.HIGH) (SMALL_UP - d.at) / SMALL_UP * 100 else if (d.at > 100) return null else d.at / ZERO_DOWN * 100
+        val byStatus = d.status?.let { it == 1 } ?: return pc.takeIf { owners && scale == Scale.HIGH }
+        return pc.takeIf { (pc >= SHUT) == byStatus || (owners && scale == Scale.HIGH) }
+    }
+
     /** Pure: whether [raw] (the car's own value) says [p] is open; null: not read, or a value nobody knows. */
-    fun isOpen(p: Part, raw: String?): Boolean? {
+    fun isOpen(p: Part, raw: String?, scale: Scale? = scale(p, raw), owners: Boolean = OwnerPreview.untriedCommands): Boolean? {
+        if (p in DOGGY) {
+            val d = doggy(raw) ?: return null
+            if (scale != null) return percent(d, scale, owners)?.let { it >= SHUT }
+            // the scale isn't known yet: open is only what is open on both of them, and says so itself
+            return if (d.status == 1 && d.at / ZERO_DOWN * 100 >= SHUT && d.at <= 100) true else null
+        }
         val v = raw?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
         return when (p.kind) {
             Kind.DOOR, Kind.TRUNK -> when (v) { 0.0 -> false; 1.0 -> true; else -> null }
@@ -65,7 +112,7 @@ object OpenParts {
 
     /** How far down the window [p] is, in percent; null: a value nobody knows. */
     private fun percent(p: Part, v: Double): Double? {
-        val small = p == Part.SMALL_LEFT || p == Part.SMALL_RIGHT || p == Part.REAR_WINDOW
+        val small = p == Part.REAR_WINDOW
         return if (v < 0 || v > (if (small) 130.0 else 100.0)) null else if (small) (SMALL_UP - v) / SMALL_UP * 100 else v / DOWN * 100
     }
 
@@ -73,31 +120,39 @@ object OpenParts {
     const val ALL_DOWN = .95f
 
     /** Pure: how far down the window [p] is, 0 up .. 1 down; null: no window, not read, or nobody knows its scale. */
-    fun amount(p: Part, raw: String?): Float? {
+    fun amount(p: Part, raw: String?, scale: Scale? = scale(p, raw), owners: Boolean = OwnerPreview.untriedCommands): Float? {
         if (p.kind != Kind.WINDOW) return null
+        if (p in DOGGY) return doggy(raw)?.let { d -> scale?.let { percent(d, it, owners) } }?.let { (it / 100).toFloat().coerceIn(0f, 1f) }
         val v = raw?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
         return percent(p, v)?.let { (it / 100).toFloat().coerceIn(0f, 1f) }
     }
 
     /** Which parts this car has been seen closed, and open; kept on the car (icc/OpenWatch.kt). */
-    data class Seen(val closed: Set<Part> = emptySet(), val open: Set<Part> = emptySet()) {
+    data class Seen(val closed: Set<Part> = emptySet(), val open: Set<Part> = emptySet(), val scales: Map<Part, Scale> = emptyMap()) {
         /** Both of its values are known, and which is which, so what it says now counts. */
-        fun both(p: Part): Boolean = p.settled || !p.guess && p in closed && p in open
+        fun both(p: Part): Boolean = if (p in DOGGY) p in scales else p.settled || !p.guess && p in closed && p in open
 
         /** With what the car says now; this very object when that is nothing new. */
         fun with(raw: (Part) -> String?): Seen {
-            val now = Part.entries.associateWith { isOpen(it, raw(it)) }
+            // the doggy windows' scale is the newest one the car showed: a value from before it was awake doesn't stay
+            val s = scales + DOGGY.mapNotNull { p -> scale(p, raw(p))?.let { p to it } }
+            val now = (Part.entries - DOGGY).associateWith { isOpen(it, raw(it)) }
             val c = closed + now.filterValues { it == false }.keys; val o = open + now.filterValues { it == true }.keys
-            return if (c.size == closed.size && o.size == open.size) this else Seen(c, o)
+            return if (c.size == closed.size && o.size == open.size && s == scales) this else Seen(c, o, s)
         }
 
-        fun text(): String = closed.joinToString(",") { it.name } + ";" + open.joinToString(",") { it.name }
+        fun text(): String = closed.joinToString(",") { it.name } + ";" + open.joinToString(",") { it.name } +
+            if (scales.isEmpty()) "" else ";" + scales.entries.joinToString(",") { "${it.key.name}=${it.value.name}" }
 
         companion object {
             fun of(text: String?): Seen {
                 val (c, o) = (text ?: "").split(';').let { it.getOrElse(0) { "" } to it.getOrElse(1) { "" } }
                 fun parts(s: String) = s.split(',').mapNotNull { n -> Part.entries.firstOrNull { it.name == n } }.toSet()
-                return Seen(parts(c), parts(o))
+                val scales = (text ?: "").split(';').getOrElse(2) { "" }.split(',').mapNotNull { e ->
+                    val p = DOGGY.firstOrNull { it.name == e.substringBefore('=') }; val s = Scale.entries.firstOrNull { it.name == e.substringAfter('=', "") }
+                    if (p != null && s != null) p to s else null
+                }.toMap()
+                return Seen(parts(c) - DOGGY, parts(o) - DOGGY, scales)
             }
         }
     }
@@ -109,18 +164,20 @@ object OpenParts {
     fun now(seen: Seen, raw: (Part) -> String?): Now {
         val open = ArrayList<Part>(); val maybe = ArrayList<Part>(); val closed = HashSet<Part>()
         var read = false
+        val amount = HashMap<Part, Float>()
         for (p in Part.entries) {
-            val is0 = isOpen(p, raw(p)).takeIf { !p.guess } ?: continue
+            val scale = scale(p, raw(p)) ?: seen.scales[p]
+            val is0 = isOpen(p, raw(p), scale).takeIf { !p.guess } ?: continue
             read = true
+            if (is0) amount(p, raw(p), scale)?.let { amount[p] = it }
             when {
-                seen.both(p) -> if (is0) open += p else closed += p
+                seen.both(p) || scale != null -> if (is0) open += p else closed += p
                 is0 -> maybe += p
             }
         }
-        return Now(open, maybe, closed, read, open.mapNotNull { p -> amount(p, raw(p))?.let { p to it } }.toMap())
+        return Now(open, maybe, closed, read, amount.filterKeys { it in open })
     }
 
-    private val DOGGY = setOf(Part.SMALL_LEFT, Part.SMALL_RIGHT)
     /** "partly open", "all the way down"; "open" where nobody knows how far. */
     private fun how(a: Float?): String = when { a == null -> "open"; a >= ALL_DOWN -> "all the way down"; else -> "partly open" }
 
@@ -161,10 +218,10 @@ object OpenParts {
         n.maybe.isNotEmpty() -> big(names(n.maybe)) + " may be open"
         n.closed.size == Part.entries.size -> "All closed"
         else -> {
-            // the doggy windows, where they don't count: then it is the doors' windows that are closed, and it says so
-            val of = Part.entries.filter { it.kind != Kind.WINDOW || !it.guess }
-            fun whole(k: Kind) = of.filter { it.kind == k }.all { it in n.closed }
-            val windows = if (Part.entries.any { it.kind == Kind.WINDOW && it.guess }) "door windows" else "windows"
+            // a car that says nothing clear of its doggy windows: then it is the doors' windows that are closed, and it says so
+            val all = Part.entries.filter { it.kind == Kind.WINDOW }.all { it in n.closed }
+            fun whole(k: Kind) = Part.entries.filter { it.kind == k && it !in DOGGY }.all { it in n.closed }
+            val windows = if (all) "windows" else "door windows"
             val known = listOfNotNull("doors".takeIf { whole(Kind.DOOR) }, windows.takeIf { whole(Kind.WINDOW) }, "trunk".takeIf { whole(Kind.TRUNK) },
                 "rear window".takeIf { whole(Kind.REAR_WINDOW) }, "roof".takeIf { whole(Kind.ROOF) })
             if (known.size < 2 && !whole(Kind.DOOR) && !whole(Kind.WINDOW)) "Nothing open, as far as the car says" else big(list(known)) + " closed"

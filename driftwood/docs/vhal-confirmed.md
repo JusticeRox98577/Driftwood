@@ -267,12 +267,16 @@ requests (windows, mirrors, trunk, California mode) are accepted by the VHAL but
 
 The other door windows (RIFRNT, LERE, RIRE) probably use the same scale; not yet checked.
 
-Rear "dog" windows (the small rear quarter glass, California mode), confirmed by the owner:
+Rear "dog" windows (the small rear quarter glass, California mode). Cars have **two scales**, both seen:
 
-| Property | Values |
-|---|---|
-| `FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO` (0x21600364, float) | 0 = fully down ... 127.5 = fully up (closed): reversed |
-| `FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO` (0x21600365, float) | same scale. **On that one car only**: others don't read 127.5 when closed |
+| Property | One car (the first one read) | Another car (issue 24) |
+|---|---|---|
+| `FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO` (0x21600364), `..._RIREWINPOSNINFO` (0x21600365), float | 127.5 closed ... 0 all the way down | 0 closed ... 92.5 all the way down |
+| `FISKER_BUS2_BCM_AP_TL_LEREWINSTS` (557843303), `..._RIREWINSTS` (557843304), int | not read yet | 0 closed, 1 from the first opening until it is shut |
+
+`OpenParts.Scale`: the scale is the one whose closed end the position stands at while the status reads 0; it is kept on the car, and the newest
+one counts. Afterwards position and status have to agree, else nothing is said. The first car goes by the 127.5 alone until its status was read.
+**To read there:** both statuses closed, half way and all the way down. If they say the same, take `owners` out of `OpenParts`.
 
 `FISKER_BUS2_BCM_AP_RW_WINPOSNINFO` (0x21600366) is then probably the rear (tailgate) glass; not yet checked.
 
@@ -951,7 +955,7 @@ When these went well: set `ChargeCodes.CONFIRMED` to true.
 | Driver, passenger, rear left, rear right door | `FISKER_BUS1_BCM_DRFRNTDOORSTS` (557846579), `BCM_PASFRNTDOORSTS` (557846580), `BCM_LEREDOORSTS` (557842940), `BCM_RIREDOORSTS` (557842939) | 0 closed, 1 open |
 | Trunk | `FISKER_BUS1_PLGM_TRSTS` (557843022) | 0 closed, 1 open |
 | Door windows | `FISKER_BUS2_BCM_AP_FL_LEFRNT/RIFRNT/LERE/RIREWINPOSNINFO` | 0 up, 96.5 down (seen for the front left one) |
-| Small rear windows ("doggy windows"; at 95 % down they count as all the way down) | `FISKER_BUS2_BCM_AP_TL_LERE/RIREWINPOSNINFO` | 127.5 up, 0 down: seen on one car only. Others say something else when closed (reported 26 Dec), so they count on that car alone. Needed: the raw number of both, closed, half way and all the way down, from another car |
+| Small rear windows ("doggy windows"; at 95 % down they count as all the way down) | `FISKER_BUS2_BCM_AP_TL_LERE/RIREWINPOSNINFO` with `..._LERE/RIREWINSTS` | two scales, see "Windows" above (both seen) |
 | Rear window | `FISKER_BUS2_BCM_AP_RW_WINPOSNINFO` (559940454) | a guess: as the small windows |
 | Roof | `FISKER_BUS1_BCM_SUNROOFPOSNINFO` (557842952) | a guess: 0 closed, 1 to 100 open |
 | Tire lamps | `FISKER_BUS1_ESP_TPMS_WARNLAMPFL/FR/RL/RR` (557843119 to 557843122) | 0 off, 1 lit, 2 blinking; all four alike: it doesn't say which |
@@ -959,8 +963,8 @@ When these went well: set `ChargeCodes.CONFIRMED` to true.
 The hood isn't in it: whether `BCM_FRNTHOODLIDSTS` is the hood is in doubt.
 
 A part counts (it lights up, is told on the card and on Home, and can be said to be closed) only once this car has said both,
-closed and open. What was seen is kept on the car (`open_parts`). The front left window and the two small ones count from the
-start. Before that an open door or window reads "may be open". The rear window and the roof never count, not even once both of their
+closed and open. What was seen is kept on the car (`open_parts`). The front left window counts from the
+start, a small one once it was seen closed. Before that an open door or window reads "may be open". The rear window and the roof never count, not even once both of their
 values were seen, as nobody knows which of the two is closed (`Part.guess`): so the page says "Doors, windows and trunk closed", and
 "All closed" only comes back with test 1. A value that isn't in the table is no reading.
 

@@ -15,7 +15,7 @@ package org.oceanlive.nova
  *  - the side cameras above parking speed (icc/DrivingCameras.kt) and the driver display test (icc/InlayTest.kt),
  *  - the Phone page: calls, contacts and recent calls (phone/Calls.kt),
  *  - Workshop Mode (icc/CampingMode.kt), remote reading outside Park, and "Keep it on" of remote diagnostics (icc/RemoteDiag.kt).
- * And the doggy windows are only told there: their scale was read on that car, and others say something else (icc/OpenParts.kt).
+ * And the doggy windows go by their position alone there, whose closed end was looked at; elsewhere the car's status has to agree (icc/OpenParts.kt).
  * Everywhere else none of these is drawn, found by the search or sent. Nobody has seen in a car what they do: a build of your own
  * that has them on is at your own risk.
  */

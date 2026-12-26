@@ -12,7 +12,7 @@ import org.oceanlive.nova.link.Gear
  * Reads what is open (icc/OpenParts.kt) along with the one reader in the background (BackgroundCar.also), and says once per
  * stop what was left open as the driver gets out (icc/OpenCard.kt). Read only.
  *
- * Read are the thirteen parts, in one request: every 2 s for the first minute of a stop, then every 5 s for ten minutes or
+ * Read are the thirteen parts and the doggy windows' two statuses, in one request: every 2 s for the first minute of a stop, then every 5 s for ten minutes or
  * until the driver's door was opened and closed again; every 2 s while the Car page is in front. Else not at all: the other
  * pages have the slower readings of LiveCarData. Without the bridge, in Demo and asleep the reader itself is quiet.
  */
@@ -105,12 +105,13 @@ object OpenWatch {
             if (answers.isEmpty()) return            // nothing was answered: that says nothing about any part
             synchronized(lock) {
                 val t = now()
-                for (p in Part.entries) answers[p.prop]?.let { reads[p] = BackgroundCar.Read(it, t) }
+                val said = { p: Part -> OpenParts.raw(p) { answers[it] } }
+                for (p in Part.entries) said(p)?.let { reads[p] = BackgroundCar.Read(it, t) }
                 trim()
-                learn { answers[it.prop] }
-                if (Part.DRIVER_DOOR in OpenParts.now(_seen.value) { answers[it.prop] }.open) doorAt = t
+                learn(said)
+                if (Part.DRIVER_DOOR in OpenParts.now(_seen.value, said).open) doorAt = t
                 if (stopAt != null && tells()) {
-                    val left = OpenParts.left(OpenParts.now(_seen.value) { answers[it.prop] })
+                    val left = OpenParts.left(OpenParts.now(_seen.value, said))
                     show(rules.step(t, OpenParts.isOpen(Part.DRIVER_DOOR, answers[Part.DRIVER_DOOR.prop]), left, may = !meant()))
                 }
             }
@@ -124,7 +125,7 @@ object OpenWatch {
         }
 
         /** What earlier runs have seen ([keep]). */
-        fun recall(s: OpenParts.Seen) = synchronized(lock) { _seen.value = _seen.value.let { OpenParts.Seen(it.closed + s.closed, it.open + s.open) } }
+        fun recall(s: OpenParts.Seen) = synchronized(lock) { _seen.value = _seen.value.let { OpenParts.Seen(it.closed + s.closed, it.open + s.open, s.scales + it.scales) } }
 
         /** Drops what is too old; also called by the pages, for the reader may have stopped. */
         fun trim() = synchronized(lock) {
