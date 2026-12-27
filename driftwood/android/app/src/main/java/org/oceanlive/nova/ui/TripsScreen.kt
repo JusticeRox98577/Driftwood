@@ -319,7 +319,7 @@ fun TripsSettingsPanel() {
     var sure by remember { mutableStateOf(false) }
     LaunchedEffect(sure) { if (sure) { kotlinx.coroutines.delay(4000); sure = false } }
     if (Stock.on) StockSetting("Trips", "Records your trips and charging by itself", null)
-    else Text("Driftwood records trips and charging sessions by itself (Battery, History).", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
+    else Text("Driftwood records trips and charging sessions by itself (Energy → Trips → Trip and charging history).", color = NovaColors.Muted, fontFamily = Body, fontSize = NovaType.Secondary)
     OnFirst(StockFirst.PRICE) { PriceRow(price) }
     if (remember { org.oceanlive.nova.icc.HistoryProvider.coastPlayHere(context.packageManager) == true }) ShareHistoryRow()
     if (trips.isNotEmpty() || charges.isNotEmpty()) Row(Modifier.padding(top = if (Stock.on) 24.dp else 12.dp).settingsRow("Clear history")) {

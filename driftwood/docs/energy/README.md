@@ -1,0 +1,41 @@
+# Energy dashboard design preview
+
+Download [Energy.html](Energy.html) using GitHub’s **Download raw file** button, then open it locally in a browser. It runs offline with simulated readings. Its preferences and sample trips stay in browser storage. It has no connection to a vehicle.
+
+Try changing the drive state on Now, exploring a route on Range, and editing the electricity price in Trips. On SolarSky, select **Preview sunlight** to compare generation, shade, night, unavailable readings and a roof fault.
+
+![SolarSky design preview with simulated solar output](SolarSky.png)
+
+## Native implementation
+
+The preview shows the intended design. The Android screen currently displays the measurements available through Driftwood and omits unsupported figures. The roof stays still when output is zero or unavailable. The price per kWh comes from the same setting as Trips.
+
+SolarSky uses the same `car_top.webp` as the OV Oops overview. The animation follows the seven mirrored paths in [the stock car drawing script](../../tools/stock-car/comp.py#L51-L58).
+
+The main range is the validated vehicle reading or a labelled head-unit estimate. The separate driving estimate needs 20 miles (32.2 km) of measured driving. It uses up to the last 40 miles, weighting the most recent minute at 10% when usable. Speed comparisons need 20 miles at that speed over at least two drives. Unconfirmed remaining energy is flagged. Phone arrival charge uses the main range.
+
+### Vehicle checks and open questions
+
+**Tested in a Fisker Ocean on Android 8.1.** With the combined Driftwood 2.9.1-local.7 build, the first visit to Energy showed the previous 60 seconds of pack draw. Leaving and reopening the page preserved the trace. SolarSky displayed live generation in watts. The vehicle reported 92 W during testing.
+
+The original signal comparisons below used Driftwood 2.8.3. The standalone Energy branch also includes subsequent layout refinements to the first frame and tall chart. Those refinements were checked in screenshot tests.
+
+| Signal | Observation | How Energy uses it |
+| --- | --- | --- |
+| `FISKER_BUS2_BCM_TOTMILG_ODO` | Converted from km and rounded to the mile, it matched the cluster. Both ICC odometer reads failed. | Trips shows the vehicle odometer separately from Driftwood’s recorded distance. |
+| `FISKER_BUS1_BMS_PVIU_ENERGYOVERALL` | 292510 Wh gives 292.51 kWh. Stock showed 293 kWh. | Lifetime generation and value at the shared electricity rate. |
+| `FISKER_BUS1_BMS_PVIU_ACTPOWER` | 77–78 in sun, then 72 and 92. | Positive values drive the synchronized two-second roof pulse. The owner confirmed 92 W on this Ocean. Display the live value in watts. |
+
+[The SolarSky reader](../../android/app/src/main/java/org/oceanlive/nova/car/EnergySolar.kt) batches the two roof properties every five seconds while SolarSky is visible on the ICC. Trips reads the BCM odometer once a minute while visible. Neither reader runs in demo mode. Missing fields remain hidden. An all-zero roof response alone cannot establish that the car has a solar roof.
+
+**Which units and status flags are valid?** Does the same watt scale apply across ICC versions? ACTUALPOWER_STATUS and ENERGYCOUNTERACTUAL_STATUS each returned both 0 and 1. Which values indicate valid readings? The annual and lifetime counters were unchanged across samples about 22 minutes apart. When do they update, and does ACTENGYYEAR count Wh since January 1?
+
+The stock screen showed 931.6 miles added. We have no verified formula for that figure. The app leaves out annual totals and daily history until validated readings are available. The interactive design preview demonstrates these with simulated data.
+
+### CoastPlay navigation
+
+Enable notification access for Driftwood’s navigation listener in Driver display and leave direction sharing enabled under CoastPlay → Settings → Navigation. The [CoastPlay v1 fields](https://github.com/JusticeRox98577/Driftwood/pull/22#issuecomment-8096754139) are available starting with beta 26.12.26.0035. Android apps with notification access can also read these fields.
+
+Now and Range show the destination, remaining distance and ETA when supplied. Range also shows the current road. An active Driftwood route takes priority. For a phone route, estimated arrival charge equals current battery percentage multiplied by the fraction of current range left after driving the remaining distance. For example, at 80% with 200 km of range and 50 km to go, the estimate is 60%. A stop is labeled separately when CoastPlay identifies one. The estimate excludes future charging and route elevation. It disappears while rerouting or when inputs are missing.
+
+The receiver keeps only the latest snapshot in memory. It clears on arrival, removal or listener disconnect. No destination lookup or parallel routing is performed. The receiver has unit tests with sample extras. Live delivery on a Fisker ICC still needs verification.

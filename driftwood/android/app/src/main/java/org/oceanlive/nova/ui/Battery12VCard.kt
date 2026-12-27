@@ -217,7 +217,6 @@ internal fun says12V(): Boolean = V12Notice.current.collectAsState().value != nu
 fun Battery12VCompact(modifier: Modifier = Modifier) {
     val s by Battery12VGuard.state.collectAsState()
     val notice by V12Notice.current.collectAsState()
-    val context = androidx.compose.ui.platform.LocalContext.current
     val openTab = LocalOpenTab.current
     val canOpen = Tab.BATTERY in LocalTabs.current
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
@@ -233,8 +232,7 @@ fun Battery12VCompact(modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().heightIn(min = 56.dp).press {
             V12Notice.clear()
             if (canOpen) {
-                // Battery opens on the view it was left on: ask for Details, where the full 12 V card is
-                context.getSharedPreferences("nova", android.content.Context.MODE_PRIVATE).edit().putString("batteryView", "details").apply()
+                if (!Stock.on) org.oceanlive.nova.voice.VoiceNav.open(Tab.BATTERY, "details")
                 openTab(Tab.BATTERY)
             } else expanded = true
         }.glass(shape)

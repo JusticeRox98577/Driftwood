@@ -40,7 +40,7 @@ enum class StockKey(val label: String, val pic: StockPic, val tabs: List<Tab>) {
     MUSIC("Media", StockPic.MUSIC, listOf(Tab.MEDIA, Tab.WATCH)),
     /** Only in a build that has the Phone page (phone/Calls.kt); without it the keys close up. */
     PHONE("Phone", StockPic.PHONE, listOf(Tab.PHONE)),
-    CAR("Battery and car", StockPic.CAR, listOf(Tab.BATTERY, Tab.CAR, Tab.CHARGE, Tab.STATUS, Tab.ROAD)),
+    CAR("Energy and car", StockPic.CAR, listOf(Tab.BATTERY, Tab.CAR, Tab.CHARGE, Tab.STATUS, Tab.ROAD)),
     /** The divider is above this one. */
     APPS("Apps", StockPic.APPS, listOf(Tab.APPS, Tab.STORE)),
     /** No page of Driftwood's: it opens CoastPlay, where that is installed (ui/CoastPlayKey.kt). */
