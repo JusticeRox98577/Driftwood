@@ -175,6 +175,12 @@ fun SettingsScreen() {
         // On the Ocean's ICC: Nova while driving, and where the dock sits. The test tools are under Developer options.
         if (shows("Driftwood while driving")) DriveSettings()
 
+        // On the Ocean's ICC: turn the warning-only driver aids (ISA chime, blind-spot, cross-traffic, driver-attention …)
+        // off through the VHAL bridge (icc/DriverWarnings.kt). Warnings and chimes, never braking or steering.
+        if (shows("Driver warnings")) Group("Driver warnings") {
+            org.oceanlive.nova.icc.DriverWarningsSettings()
+        }
+
         // On the Ocean's ICC: the car's side camera with the turn signal (icc/TurnCamera.kt); off by default.
         if (shows("Side camera with the turn signal")) Group("Side camera with the turn signal") {
             TurnCameraSettings()

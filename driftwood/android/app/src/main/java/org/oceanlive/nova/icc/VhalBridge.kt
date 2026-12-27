@@ -215,7 +215,7 @@ object VhalBridge {
         fun writable(p: VhalProps.Prop): Boolean =
             VhalProps.byId[p.id] == p && ICC_PREFIXES.any { p.name.startsWith(it) } && (p.t == "I" || p.t == "F") &&
                 DENY.none { it in p.name } && p.id !in VhalProps.READ_ONLY_IDS && p.id !in VhalProps.GATED_IDS &&
-                p.id !in NEVER_WRITE && p.name !in GATED_COMPANIONS
+                p.id !in VhalProps.DRIVER_WARNING_IDS && p.id !in NEVER_WRITE && p.name !in GATED_COMPANIONS
 
         val WRITABLE: List<VhalProps.Prop> by lazy { VhalProps.ALL.filter(::writable) }
 
@@ -246,6 +246,30 @@ object VhalBridge {
 
         /** Pure: the set command for an allowed volume (a global INT: no area). */
         fun volumeCommand(value: Int): String = "SETI ${VhalProps.byName.getValue(VOLUME_SET).id} $value"
+
+        // ---- warning-only driver aids (icc/DriverWarnings.kt) ----
+
+        /**
+         * The driver-warning tier ([VhalProps.DRIVER_WARNING]): the ISA chime and the other alert-only ADAS settings
+         * the stock launcher's menu lets the driver switch off. Writable to 0 or 1 only, Park only, through
+         * [VhalBridge.writeWarning] alone — never braking or steering (AEB/RAEB, FACM/BACM, LKA/ELKA, ACC, APA are on
+         * the stay-off/read-only lists and stay refused). The off value isn't confirmed on a car yet, so both 0 and 1
+         * are allowed and icc/DriverWarnings.kt picks and lets the driver swap which one is sent.
+         */
+        val WARNING_IDS: Set<Int> get() = VhalProps.DRIVER_WARNING_IDS
+        val WARNING_VALUES = setOf(0, 1)
+
+        /** Pure: null when driver-warning setting [id] may be set to [value] now (Park only, not Demo), else why not. */
+        fun checkWarning(id: Int, value: Int, gear: Gear?, demo: Boolean): String? = when {
+            demo -> "not in Demo"
+            id !in WARNING_IDS -> "not a driver-warning setting"
+            value !in WARNING_VALUES -> "value $value not allowed (0 or 1)"
+            gear != Gear.P -> "only in Park (gear ${gear?.letter ?: "unknown"})"
+            else -> null
+        }
+
+        /** Pure: the set command for a driver-warning setting (a global INT: no area). */
+        fun warningCommand(id: Int, value: Int): String = "SETI $id $value"
 
         /**
          * Pure: null when the amplifier may be muted ([on]) or unmuted now (any gear, like the volume), otherwise why not. The
@@ -1498,6 +1522,29 @@ object VhalBridge {
      * icc/ScreenSleep.kt alone, which knows what Fisker's launcher can read. "refused: ..." always means that nothing went
      * out, also with no bridge there to take it; any other missing answer may mean that it did ([unanswered]).
      */
+    /**
+     * Sets one warning-only driver aid ([WriteRules.WARNING_IDS], e.g. the ISA chime) to [value] (0 or 1): a single
+     * SETI, the way Fisker's own ADAS settings menu does. The only path that writes these ids; the generic head-unit
+     * path refuses them ([WriteRules.writable] excludes [VhalProps.DRIVER_WARNING_IDS]). Park only (the head unit's own
+     * gear, at speed 0, never Demo; unknown is not Park), never on the main thread, only 0 or 1
+     * ([WriteRules.checkWarning]), re-checked with the gear as it is right before sending. Each one is logged. Sent by
+     * icc/DriverWarnings.kt alone. "refused: ..." always means nothing went out.
+     */
+    fun writeWarning(id: Int, value: Int): Result = synchronized(writeLock) {
+        fun why(): String? = WriteRules.checkWarning(id, value, gear(), demo())
+        fun refused(w: String): Result.Err {
+            logOnce("warn:$id:$w", "driver warning refused: $id=$value: $w")
+            return Result.Err("refused: $w")
+        }
+        why()?.let { return refused(it) }
+        notNow("driver warning")?.let { return it }
+        // asking the bridge may have taken seconds: the same check once more, with the gear as it is now
+        why()?.let { return refused(it) }
+        val r = send(WriteRules.warningCommand(id, value))
+        log("driver warning $id=$value gear=${gear()?.letter} -> ${r.text()}")
+        r
+    }
+
     fun writeSleep(value: Int): Result = synchronized(writeLock) {
         fun why(): String? = WriteRules.checkSleep(value, gear(), demo())
         fun refused(why: String): Result.Err {

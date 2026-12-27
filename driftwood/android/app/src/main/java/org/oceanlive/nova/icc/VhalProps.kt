@@ -1131,14 +1131,19 @@ object VhalProps {
      * tier may be read through every normal read path but is never written (VhalBridge.WriteRules.writable refuses
      * every id in [READ_ONLY_IDS]); the gated tier is written only through icc/GatedWrites.kt. The Road view's own
      * read-only entries keep their narrow path and are not in [ALL]; their ids are still in [READ_ONLY_IDS].
+     * The driver-warning tier ([DRIVER_WARNING]) is readable like the rest, and writable to 0/1 only through
+     * icc/DriverWarnings.kt (VhalBridge.writeWarning): it is kept out of the general head-unit write path by
+     * [DRIVER_WARNING_IDS] in WriteRules.writable, so the generic VHAL screen never sets it.
      * Stay-off and unknown properties are in none of these lists (VhalBridgeTest).
      */
     val READ_ONLY: List<Prop> = VhalReviewed.READ_ONLY
     val READ_ONLY_IDS: Set<Int> = (READ_ONLY.map { it.id } + ADAS_VIEW.map { it.id }).toSet()
     val GATED: List<Prop> = VhalReviewed.GATED
     val GATED_IDS: Set<Int> = GATED.map { it.id }.toSet()
+    val DRIVER_WARNING: List<Prop> = VhalReviewed.DRIVER_WARNING
+    val DRIVER_WARNING_IDS: Set<Int> = DRIVER_WARNING.map { it.id }.toSet()
 
-    val ALL: List<Prop> = GENERATED + READ_ONLY + GATED
+    val ALL: List<Prop> = GENERATED + READ_ONLY + GATED + DRIVER_WARNING
     val byName: Map<String, Prop> = ALL.associateBy { it.name }
     val byId: Map<Int, Prop> = ALL.associateBy { it.id }
     fun inCategory(c: String): List<Prop> = ALL.filter { it.category == c }

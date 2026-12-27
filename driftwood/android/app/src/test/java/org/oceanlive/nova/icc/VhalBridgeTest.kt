@@ -82,11 +82,12 @@ class VhalBridgeTest {
     @Test fun theReviewCoversEveryFormerlyForbiddenProperty() {
         assertEquals(958, reviewed.size)
         assertEquals(958, reviewed.map { it.second }.toSet().size)
-        assertEquals(setOf("read-only", "gated-write", "stay-off", "unknown"), reviewed.map { it.third }.toSet())
-        assertEquals(765, tier("read-only").size)
+        assertEquals(setOf("read-only", "gated-write", "stay-off", "unknown", "driver-warning"), reviewed.map { it.third }.toSet())
+        assertEquals(757, tier("read-only").size)
         assertEquals(12, tier("gated-write").size)
         assertEquals(82, tier("stay-off").size)
         assertEquals(99, tier("unknown").size)
+        assertEquals(8, tier("driver-warning").size)
         // the generated lists match the review exactly
         val road = VhalProps.ADAS_VIEW.map { it.id }.toSet()
         assertEquals(tier("read-only").map { it.second }.toSet(), VhalProps.READ_ONLY_IDS)
@@ -94,7 +95,11 @@ class VhalBridgeTest {
         assertEquals(tier("gated-write").map { it.second }.toSet(), VhalProps.GATED_IDS)
         assertEquals(VhalProps.GATED_IDS, GatedWrites.Target.GATED.map { it.id }.toSet())
         assertEquals(12, GatedWrites.Target.GATED.size)
-        for (p in VhalProps.READ_ONLY + VhalProps.GATED) assertEquals(p.name, reviewed.first { it.first == p.name }.second, p.id)
+        // the driver-warning tier: its own list, readable, and kept off the read-only and gated lists
+        assertEquals(tier("driver-warning").map { it.second }.toSet(), VhalProps.DRIVER_WARNING_IDS)
+        assertEquals(tier("driver-warning").map { it.second }.toSet(), VhalProps.DRIVER_WARNING.map { it.id }.toSet())
+        assertTrue(VhalProps.DRIVER_WARNING_IDS.none { it in VhalProps.READ_ONLY_IDS || it in VhalProps.GATED_IDS })
+        for (p in VhalProps.READ_ONLY + VhalProps.GATED + VhalProps.DRIVER_WARNING) assertEquals(p.name, reviewed.first { it.first == p.name }.second, p.id)
         // no id is on two lists
         assertEquals(VhalProps.ALL.size, VhalProps.ALL.map { it.id }.toSet().size)
         assertEquals(VhalProps.ALL.size, VhalProps.ALL.map { it.name }.toSet().size)
@@ -151,7 +156,7 @@ class VhalBridgeTest {
             assertNull(name, GatedWrites.Target.byId(id))
             assertTrue(name, VhalBridge.sendGated(id, 0) is Result.Err)
         }
-        assertEquals(641, readable)
+        assertEquals(633, readable)
         assertTrue(sets.isEmpty())
         // and a read goes out as a plain GET
         val gear = VhalProps.byName.getValue("FISKER_BUS1_VCU_GEARSIG")
@@ -484,6 +489,49 @@ class VhalBridgeTest {
         assertTrue(VhalBridge.writeAmbient(7) is Result.Err)
     }
 
+    @Test fun driverWarningWritesAreNarrowWarningOnlyAndParkOnly() {
+        reply = { "OK" }
+        val isa = VhalProps.byName.getValue("FISKER_BUS2_ICC_ISASETTING")
+        assertEquals("driver-warning", isa.category)
+        VhalBridge.gear = { Gear.P }
+        // readable like any reviewed property, but never a generic head-unit command
+        assertTrue(VhalBridge.readable(isa))
+        assertFalse(WriteRules.writable(isa))
+        assertTrue(WriteRules.WRITABLE.none { it.id == isa.id })
+        assertNotNull(WriteRules.checkProp(isa, "0", Gear.P))
+        assertTrue(VhalBridge.writeProp(isa, "0") is Result.Err)       // the generic write path refuses it
+        assertNull(GatedWrites.Target.byId(isa.id))
+        assertTrue(VhalBridge.sendGated(isa.id, 0) is Result.Err)      // the gated channel too
+        // checkWarning: the eight ids, 0 or 1 only, Park only, not Demo
+        for (id in VhalProps.DRIVER_WARNING_IDS) {
+            for (v in listOf(0, 1)) assertNull(WriteRules.checkWarning(id, v, Gear.P, false))
+            for (v in listOf(-1, 2, 5)) assertNotNull(WriteRules.checkWarning(id, v, Gear.P, false))
+            assertNotNull(WriteRules.checkWarning(id, 0, Gear.D, false))
+            assertNotNull(WriteRules.checkWarning(id, 0, Gear.P, true))
+        }
+        // writeWarning sends exactly SETI id value, in Park
+        assertTrue(VhalBridge.writeWarning(isa.id, 0).isOk)
+        assertTrue(VhalBridge.writeWarning(isa.id, 1).isOk)
+        assertEquals(listOf("SETI ${isa.id} 0", "SETI ${isa.id} 1"), sets)
+        // Park only, never Demo, never the main thread, nothing sent when refused
+        VhalBridge.gear = { Gear.D }; assertTrue(VhalBridge.writeWarning(isa.id, 0) is Result.Err)
+        VhalBridge.gear = { null }; assertTrue(VhalBridge.writeWarning(isa.id, 0) is Result.Err)
+        VhalBridge.gear = { Gear.P }
+        assertTrue(VhalBridge.writeWarning(isa.id, 2) is Result.Err)   // only 0 or 1
+        VhalBridge.demo = { true }; assertTrue(VhalBridge.writeWarning(isa.id, 0) is Result.Err)
+        VhalBridge.demo = { false }; VhalBridge.onMainThread = { true }
+        assertTrue(VhalBridge.writeWarning(isa.id, 0) is Result.Err)
+        VhalBridge.onMainThread = { false }
+        assertEquals(2, sets.size)                                     // only the two Park writes went out
+        // never braking or steering: AEB sensitivity, lane-keep, emergency-lane-keep steering, adaptive cruise switch
+        for (id in listOf(557844374, 557844378, 557844380, 557847348)) {
+            assertFalse(id in VhalProps.DRIVER_WARNING_IDS)
+            assertNotNull(WriteRules.checkWarning(id, 0, Gear.P, false))
+            assertTrue(VhalBridge.writeWarning(id, 0) is Result.Err)
+        }
+        assertEquals(2, sets.size)
+    }
+
     @Test fun nothingElseIsEverWritten() {
         VhalBridge.gear = { Gear.P }
         for (p in VhalProps.ALL) if (!WriteRules.writable(p)) assertTrue(VhalBridge.writeProp(p, "0") is Result.Err)
@@ -650,7 +698,7 @@ class VhalBridgeTest {
     // ---- the Developer tools list ----
 
     @Test fun catalogFilterAndSnapshot() {
-        assertEquals(listOf("audio", "charging/energy", "climate", "comfort/body", "gated", "info/other", "read-only"), VhalCatalog.categories)
+        assertEquals(listOf("audio", "charging/energy", "climate", "comfort/body", "driver-warning", "gated", "info/other", "read-only"), VhalCatalog.categories)
         val road = VhalProps.ADAS_VIEW.map { it.id }.toSet()
         assertTrue(VhalCatalog.filter("", null).none { it.id in road })   // the Road view's entries: not in the Car data list
         assertEquals(VhalProps.ALL.size, VhalCatalog.filter("", null).size)
