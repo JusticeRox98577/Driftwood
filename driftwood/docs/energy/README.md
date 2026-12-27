@@ -16,7 +16,9 @@ The main range is the validated vehicle reading or a labelled head-unit estimate
 
 ### Vehicle checks and open questions
 
-We compared raw bridge replies on an Ocean running Driftwood 2.8.3 with the car’s displays. The app changes have been built locally and still need an in-car UI test.
+**Tested in a Fisker Ocean on Android 8.1.** With the combined Driftwood 2.9.1-local.7 build, the first visit to Energy showed the previous 60 seconds of pack draw. Leaving and reopening the page preserved the trace. SolarSky displayed live generation in watts. The vehicle reported 92 W during testing.
+
+The original signal comparisons below used Driftwood 2.8.3. The standalone Energy branch also includes subsequent layout refinements to the first frame and tall chart. Those refinements were checked in screenshot tests.
 
 | Signal | Observation | How Energy uses it |
 | --- | --- | --- |
