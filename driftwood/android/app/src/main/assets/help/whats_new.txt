@@ -1,3 +1,8 @@
+2.10.0
+• A new Energy page, by lwarrenthompson: live power for the last minute, range, battery, trips, charging and SolarSky. Readings that aren't confirmed say so.
+• Charge limit: several quick taps go to the car as one change. In Park only, as before.
+• With CoastPlay's directions on, Energy can show the way left and an estimated charge at arrival. Not tried on a real drive yet.
+
 2.9.2
 • Important if you turned off "Front cross-traffic alert" in 2.9.0 or 2.9.1: that setting also holds the braking for crossing traffic, so it may be off in your car. The switch is gone; don't count on that braking.
 • Driver warnings now work the way the car's own settings do: a switch sends at once in Park, and your choices are sent again at every start. The switches for traffic signs and wheel vibration are gone: nothing shows they ever worked. Not confirmed in a car yet.
