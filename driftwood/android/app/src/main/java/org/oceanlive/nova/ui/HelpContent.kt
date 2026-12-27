@@ -40,7 +40,7 @@ sealed interface HelpTarget {
     data class Settings(val group: String, val then: String? = null) : HelpTarget
     /** A dock tab, by Tab's name ("NAVIGATE"). */
     data class OpenTab(val tab: String) : HelpTarget
-    /** Something Nova does at once ("check_updates", "tour", "drive_check", "whos_driving", "try_voice"). */
+    /** Something Nova does at once ("check_updates", "tour", "drive_check", "whos_driving", "try_voice", "buttons"). */
     data class Do(val what: String) : HelpTarget
 }
 
@@ -48,7 +48,7 @@ object HelpContent {
     const val ASSET = "help/nova_help.json"
 
     /** What a "do:" button may ask for; anything else (a newer asset in an older app) shows no button. */
-    val DO = setOf("check_updates", "test_mic", "tour", "drive_check", "whos_driving", "try_voice")
+    val DO = setOf("check_updates", "test_mic", "tour", "drive_check", "whos_driving", "try_voice", "buttons")
 
     /**
      * Pure: the asset's JSON as a [HelpDoc]. Bad entries are skipped, not fatal; a broken file gives an empty doc. An entry
@@ -251,8 +251,8 @@ object SettingsSections {
     val NO_HARDWARE_ONLY = setOf("Driving side", "Motion effects", "Car data")
     /** Only when this Nova has the tab they set up. */
     val WITH_TAB = mapOf("Phone" to Tab.PHONE, "Chargers" to Tab.CHARGE, "Map" to Tab.NAVIGATE, "Route planner" to Tab.ROUTE, "Road view" to Tab.ROAD)
-    /** "do:" buttons that About shows only on the head unit (the tour, the drive check). */
-    val ICC_ONLY_DO = setOf("tour", "drive_check")
+    /** "do:" buttons for the head unit alone (the tour, the drive check, the words beside the floating buttons). */
+    val ICC_ONLY_DO = setOf("tour", "drive_check", "buttons")
 
     /** [cluster]: a second display is there, or the demo car runs (without Nova hardware or an ICC, "Driver display" needs one). */
     fun shown(title: String, hardware: Boolean, icc: Boolean, platformTabs: Collection<Tab>, cluster: Boolean = false): Boolean = when {

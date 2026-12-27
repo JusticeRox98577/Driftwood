@@ -79,7 +79,7 @@ object DriveCheck {
             },
             coast?.let {
                 DriveCheckItem("Swap button", CoastPlaySwap.enabled(context), if (CoastPlaySwap.enabled(context)) "on" else "off",
-                    "Open CoastPlay with the ⇄ button before driving, so Driftwood keeps it up in Drive")
+                    "Open CoastPlay with the floating button that has its icon before driving, so Driftwood keeps it up in Drive")
             },
         )
     }

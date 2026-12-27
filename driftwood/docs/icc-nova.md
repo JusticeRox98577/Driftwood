@@ -194,6 +194,12 @@ that restarts at 1** for each; Android's `versionCode` is made from both (0.1.1 
 
 - **Floating Back and Home buttons** (`icc/BackButtonService.kt`, an accessibility service): Back, Home (opens
   Nova); long press on either opens **Fisker's app**, and Nova then stays out of the way until opened again.
+  With CoastPlay installed there is a third, which wears the icon of the app a tap opens (`icc/SwapIcon.kt`), read from
+  that app's launcher entry; an icon without a ground of its own (CoastPlay's) gets a black or a white one.
+- **A word beside each button** (`icc/ButtonHints.kt`): once, with Driftwood in front in Park (P read, no call, camera,
+  driving lock or question of Android's), and again from Help, "The floating buttons". Any touch ends it; one on a
+  button does that button's job too. "Seen" (`hintsSeen` in `back_button`) is kept after a second on the screen; one
+  that ended earlier comes at the next Park.
 - **Make Nova the home screen** / back to Fisker's (`cmd package set-home-activity`).
 - **Nova in Drive** (`icc/DriveOverlay.kt`): when the driving lock covers Nova, or Fisker's home comes up by itself
   (leaving Park, or at start), Nova comes back as a full-screen overlay of its accessibility service, which the lock

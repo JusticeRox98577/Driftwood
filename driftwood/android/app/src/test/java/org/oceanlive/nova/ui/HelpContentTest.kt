@@ -153,6 +153,8 @@ class HelpContentTest {
         // the mic test entry carries its button
         val mic = g.sections.first { it.id == "voice" }.entries.first { it.title == "Testing the microphone" }
         assertEquals(listOf("do:test_mic"), mic.actions.map { it.id })
+        val buttons = g.sections.first { it.id == "spaces" }.entries.first { it.title == "The floating buttons" }
+        assertTrue("do:buttons" in buttons.actions.map { it.id })
     }
 
     /** The list of looks in Help is the picker's, and Stock, whose Settings has other names, is explained. */
@@ -223,6 +225,10 @@ class HelpContentTest {
         // the tour and the drive check only on the head unit
         assertFalse(SettingsSections.available(HelpTarget.Do("tour"), hardware = false, icc = false, platformTabs = all))
         assertTrue(SettingsSections.available(HelpTarget.Do("drive_check"), hardware = false, icc = true, platformTabs = all))
+        // the words beside the floating buttons: only there are such buttons
+        assertEquals(HelpTarget.Do("buttons"), HelpContent.target("do:buttons"))
+        assertTrue(SettingsSections.available(HelpTarget.Do("buttons"), hardware = false, icc = true, platformTabs = all))
+        assertFalse(SettingsSections.available(HelpTarget.Do("buttons"), hardware = false, icc = false, platformTabs = all))
         assertTrue(SettingsSections.available(HelpTarget.Do("try_voice"), hardware = true, icc = false, platformTabs = all))
     }
 

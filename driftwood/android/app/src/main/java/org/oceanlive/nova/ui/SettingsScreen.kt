@@ -107,6 +107,7 @@ fun SettingsScreen() {
                     "drive_check" -> { helpPage = false; drivePage = true }
                     "whos_driving" -> org.oceanlive.nova.profile.Profiles.showPicker()
                     "try_voice" -> VoiceUi.open(context)
+                    "buttons" -> org.oceanlive.nova.icc.BackButtonService.explainButtons()?.let { toast(it) }
                 }
             }
         }

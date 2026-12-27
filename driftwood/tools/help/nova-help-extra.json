@@ -422,7 +422,7 @@
  "actions": [
   {"section": "install", "entry": "first-start tour", "add": ["do:tour"]},
   {"section": "spaces", "entry": "The dock", "add": ["settings:Dock tabs", "settings:Dock position"]},
-  {"section": "spaces", "entry": "floating buttons", "add": ["settings:Driving side"]},
+  {"section": "spaces", "entry": "floating buttons", "add": ["do:buttons", "settings:Driving side"]},
   {"section": "drive", "entry": "Navigate", "add": ["tab:NAVIGATE"]},
   {"section": "drive", "entry": "Route", "add": ["tab:ROUTE", "settings:Route planner"]},
   {"section": "drive", "entry": "Charge", "add": ["tab:CHARGE", "settings:Chargers"]},
@@ -517,6 +517,7 @@
   "do:drive_check": "Drive check",
   "do:whos_driving": "Who's driving?",
   "do:try_voice": "Try a command",
+  "do:buttons": "Show what each one does",
   "settings:Fisker's launcher": "Fisker's launcher settings"
  }
 }

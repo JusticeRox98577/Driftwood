@@ -195,10 +195,14 @@
       "• Back (‹): tap goes back in any app. Hold opens Fisker's screen.",
       "• Home (⌂): tap opens Driftwood. Hold opens Fisker's screen, which stays until you open Driftwood again.",
       "• Mic: shown while voice is on. Tap to talk, tap again to finish. Hold to open Driftwood's Settings.",
-      "• Swap (⇄): shown while CoastPlay is installed. Switches between Driftwood and CoastPlay, also while driving.",
+      "• Swap: shown while CoastPlay is installed. It has the icon of the app a tap opens: CoastPlay's, or Driftwood's when you are in CoastPlay. It works while driving too. Hold opens Fisker's screen.",
       "• The buttons stay together. Drag any one to move them all; they snap to the nearest of five spots on the left or right edge, and Driftwood remembers the spot."
      ],
      "actions": [
+      {
+       "id": "do:buttons",
+       "label": "Show what each one does"
+      },
       {
        "id": "settings:Driving side",
        "label": "Driving side"
@@ -2236,7 +2240,7 @@
       "• Update CoastPlay now downloads and installs the update in Park and shows its progress.",
       "• An older CoastPlay that can't update itself still gets its updates from Driftwood, in Park, once CoastPlay is closed and no CarPlay or Android Auto session is running in it.",
       "• The CoastPlay beta switch is gone from Driftwood. If you used it, choose the beta track in CoastPlay.",
-      "• The floating swap button (⇄) switches between Driftwood and CoastPlay, also while driving.",
+      "• The floating button with CoastPlay's icon opens CoastPlay, also while driving. In CoastPlay it has Driftwood's icon and brings you back.",
       "• If you've chosen CoastPlay and your phone isn't connected yet while you drive, Driftwood stays on screen. CoastPlay comes up by itself if the phone connects within 2 minutes. In Reverse it waits until you're out of Reverse. If you park first, CoastPlay opens as an app."
      ],
      "actions": [
