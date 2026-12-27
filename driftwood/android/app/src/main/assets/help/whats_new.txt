@@ -1,3 +1,6 @@
+2.9.1
+• OV Oops: while Driftwood navigates, the map on the main screen is the navigation's own, with your route and the road ahead, not just a plain map with your position.
+
 2.9.0
 • A button for car commands by voice: in Settings, Car buttons, press a button once, then choose "Car commands by voice". It listens for the climate, seats, vents and ambient lights only, never opens an app or asks the copilot, and the sound stays in the car.
 • Driver warnings, in Settings, Driving: turn off the speed-limit chime and other warnings that only beep, light up or buzz, in Park. Braking, lane keeping and cruise are never touched. All are left as they are until you choose. Not confirmed in a car yet: check each one after you change it.
