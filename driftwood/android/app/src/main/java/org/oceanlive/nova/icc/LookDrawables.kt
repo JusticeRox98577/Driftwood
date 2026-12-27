@@ -9,6 +9,7 @@ import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import androidx.compose.ui.graphics.toArgb
 import org.oceanlive.nova.ui.CornerStyle
 import org.oceanlive.nova.ui.NovaLook
 
@@ -27,20 +28,35 @@ internal object LookDrawables {
         if (look.roundPills) GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill); setStroke(strokeWidth, stroke) }
         else box(look, fill, stroke, strokeWidth, size * .5f)
 
-    /** The see-through plate of a floating button: a third of black, whatever the look, so what is under it shows. */
-    const val PLATE = 0x59000000
-    /** Its light line, read on black; the soft dark edge around that is read on white. */
-    const val LINE = 0xD9FFFFFF.toInt()
-    /** The dark edge's outermost pixel; each one further in is that much darker. */
-    private const val EDGE = 0x24000000
+    /**
+     * What a floating button is drawn with: its [line] and its [sign], both opaque, and the thin [rim] around them, their
+     * opposite, for the ground that has their own colour.
+     */
+    data class Signs(val line: Int, val sign: Int, val rim: Int)
 
-    /** The see-through ground of a floating button [size] px square, in [look]'s shape: [PLATE], [LINE], and a soft dark edge outside. */
-    fun glass(look: NovaLook, density: Float, size: Int): Drawable {
-        val edge = Math.round(3 * density).coerceAtLeast(2)
-        // each ring reaches in under the light line, so no gap shows between them
-        val rings = List(edge) { button(look, 0, EDGE, edge - it, size - 2 * it) }
-        val plate = button(look, PLATE, LINE, Math.round(1.5f * density).coerceAtLeast(1), size - 2 * edge)
-        return LayerDrawable((rings + plate).toTypedArray()).apply { for (i in 0..edge) setLayerInset(i, i, i, i, i) }
+    private const val WHITE = 0xFFFFFFFF.toInt()
+
+    /** Pure: how light a colour is, 0 to 1. */
+    fun light(c: Int): Double = (.2126 * (c shr 16 and 0xFF) + .7152 * (c shr 8 and 0xFF) + .0722 * (c and 0xFF)) / 255
+
+    /** White in a dark look; in a light one its own text colour, and its accent as the line where that is dark as well. */
+    fun signs(look: NovaLook): Signs {
+        val ink = look.palette.ink.toArgb() or 0xFF000000.toInt(); val accent = look.palette.accent.toArgb() or 0xFF000000.toInt()
+        return if (light(ink) >= .5) Signs(WHITE, WHITE, 0xBF000000.toInt()) else Signs(if (light(accent) < .4) accent else ink, ink, 0xCCFFFFFF.toInt())
+    }
+
+    /** How far the line stands from the button's edge, px. */
+    fun edge(density: Float): Int = Math.round(3 * density).coerceAtLeast(2)
+
+    /** A floating button [size] px square, in [look]'s shape: a thin line with its rim outside, and nothing inside. (A rim on
+     * both sides would be two rings on ground of the line's colour.) */
+    fun ring(look: NovaLook, density: Float, size: Int): Drawable {
+        val c = signs(look); val edge = edge(density)
+        val line = Math.round(1.5f * density).coerceAtLeast(1); val rim = Math.round(density).coerceIn(1, edge)
+        // one wide rim under the line, so no gap shows between them
+        return LayerDrawable(arrayOf(button(look, 0, c.rim, line + rim, size - 2 * (edge - rim)), button(look, 0, c.line, line, size - 2 * edge))).apply {
+            setLayerInset(0, edge - rim, edge - rim, edge - rim, edge - rim); setLayerInset(1, edge, edge, edge, edge)
+        }
     }
 }
 

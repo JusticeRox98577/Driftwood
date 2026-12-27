@@ -93,8 +93,8 @@ class FloatingButtonsScreensTest {
         override fun setColorFilter(colorFilter: ColorFilter?) {}
         @Deprecated("Deprecated in Java") override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
-    private fun coastPlay(): Drawable = Wave()
-    private fun driftwood(): Drawable = paparazzi.resources.getDrawable(R.drawable.ic_launcher_foreground, null)
+    private fun coastPlay(): List<Drawable> = listOf(ColorDrawable(0), Wave())
+    private fun driftwood(): List<Drawable> = listOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground).map { paparazzi.resources.getDrawable(it, null) }
 
     private val density get() = paparazzi.resources.displayMetrics.density
     private fun dp(v: Int) = (v * density).toInt()
@@ -115,9 +115,10 @@ class FloatingButtonsScreensTest {
                         "mic_" -> foreground = MicDrawable(density)
                         "" -> { text = "‹"; textSize = 34f }
                         "home_" -> { text = "⌂"; textSize = 28f }
-                        else -> foreground = SwapIcon.face(c.resources, SwapIcon.draw(if (toDriftwood) driftwood() else coastPlay(), true, Themes.current, SwapIcon.side(size, density))!!)
+                        else -> foreground = SwapIcon.face(c.resources, SwapIcon.draw(if (toDriftwood) driftwood() else coastPlay(), true, Themes.current, size, density)!!)
                     }
                     styleFloatingButton(this, size)
+                    if (tag == "swap_") background = null
                 }, FrameLayout.LayoutParams(size, size).apply { leftMargin = bx; topMargin = by })
             }
         }
@@ -163,27 +164,34 @@ class FloatingButtonsScreensTest {
         for (l in listOf(NovaLooks.Graphite, NovaLooks.Terminal, NovaLooks.Arcade, NovaLooks.Blossom)) shot("buttons-swap-${l.name.lowercase()}", look = l, words = false)
     }
 
-    /** One pixel of the picture for one of the button, no ground of the icon's own, and nothing at all of an empty one. */
+    /** One pixel of the picture for one of the button, as large as the others' circle and nothing around it, and none at all of an empty one. */
     @Test fun iconAtItsSize() {
-        val side = SwapIcon.side(51, .8f)
+        val size = 51; val side = SwapIcon.side(size, .8f); val edge = (size - side) / 2
+        fun solid(b: android.graphics.Bitmap) = (0 until size * size).filter { b.getPixel(it % size, it / size) ushr 24 > 200 }
         for (l in NovaLooks.all) {
-            val coast = SwapIcon.draw(coastPlay(), true, l, side)!!; val own = SwapIcon.draw(driftwood(), true, l, side)!!
-            for (b in listOf(coast, own)) { assertEquals(side, b.width); assertEquals(side, b.height); assertEquals("${l.name}: no ground", 0, b.getPixel(side / 2, 0) ushr 24) }
+            val coast = SwapIcon.draw(coastPlay(), true, l, size, .8f)!!; val own = SwapIcon.draw(driftwood(), true, l, size, .8f)!!
+            for (b in listOf(coast, own)) {
+                assertEquals(size, b.width); assertEquals(size, b.height)
+                val x = solid(b).map { it % size }
+                assertTrue("${l.name}: ${x.min()}..${x.max()}", x.min() in edge..edge + 1 && x.max() in size - edge - 2 until size - edge)
+                assertTrue("${l.name}: no more than a shadow around it", (0 until size).all { b.getPixel(it, 0) ushr 24 < 60 && b.getPixel(0, it) ushr 24 < 60 })
+            }
+            assertEquals("${l.name}: its own ground", 0xFFFBF4E6.toInt(), own.getPixel(size / 2, edge + 1))
+            assertEquals("${l.name}: no ground", 0, coast.getPixel(size / 2, edge + 1) ushr 24)
             // also where bitmaps are made for another density than the screen's
             coast.density = 320
-            assertEquals(l.name, side, SwapIcon.face(paparazzi.resources, coast).intrinsicWidth)
+            assertEquals(l.name, size, SwapIcon.face(paparazzi.resources, coast).intrinsicWidth)
         }
-        val old = SwapIcon.draw(ColorDrawable(0xFF336699.toInt()), NovaLooks.Ocean, side)
-        assertNotNull(old); assertEquals(0xFF336699.toInt(), old!!.getPixel(side / 2, side / 2))
-        assertNull(SwapIcon.draw(ColorDrawable(0), NovaLooks.Ocean, side))
+        val old = SwapIcon.draw(ColorDrawable(0xFF336699.toInt()), NovaLooks.Ocean, size, .8f)
+        assertNotNull(old); assertEquals(0xFF336699.toInt(), old!!.getPixel(size / 2, size / 2)); assertEquals("its corners stay", 0xFF336699.toInt(), old.getPixel(edge, edge))
+        assertNull(SwapIcon.draw(ColorDrawable(0), NovaLooks.Ocean, size, .8f))
     }
 
-    /** Every look's buttons let most of what is under them through, and their signs and line are read on black and on white, faded too. */
+    /** Every look's buttons are clear inside, and their signs and line are read on black and on white, faded too. */
     @Test fun seenThroughAndRead() {
-        fun light(c: Int) = (.2126 * (c shr 16 and 0xFF) + .7152 * (c shr 8 and 0xFF) + .0722 * (c and 0xFF)) / 255
         val size = 51
-        for (l in NovaLooks.all) for (sign in listOf("mic_", "home_")) for (faded in listOf(false, true)) {
-            Themes.setForPreview(l, night = false)
+        for (l in NovaLooks.all) for (night in listOf(false, true)) for (sign in listOf("mic_", "home_")) for (faded in listOf(false, true)) {
+            Themes.setForPreview(l, night = night)
             fun over(ground: Int): Pair<Double, Double> {
                 val v = FloatingSign(paparazzi.context).apply { gravity = Gravity.CENTER; styleFloatingButton(this, size); if (sign == "mic_") foreground = MicDrawable(.8f) else { text = "⌂"; textSize = 28f } }
                 v.measure(View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)); v.layout(0, 0, size, size)
@@ -191,14 +199,14 @@ class FloatingButtonsScreensTest {
                 val c = Canvas(b); c.drawColor(ground)
                 if (faded) c.saveLayerAlpha(0f, 0f, 51f, 51f, (IDLE_ALPHA * 255).toInt()) else c.save()
                 v.draw(c); c.restore()
-                val all = (0 until size * size).map { light(b.getPixel(it % size, it / size)) }
+                assertEquals("${l.name}: nothing inside", ground, b.getPixel(size / 2, 9))
+                val all = (0 until size * size).map { LookDrawables.light(b.getPixel(it % size, it / size)) }
                 return all.min() to all.max()
             }
             val (_, onBlack) = over(0xFF000000.toInt()); val (darkest, _) = over(0xFFFFFFFF.toInt())
-            assertTrue("${l.name} $sign on black: $onBlack", onBlack > .7)
-            assertTrue("${l.name} $sign on white: $darkest", darkest < .45)
+            assertTrue("${l.name} $sign on black: $onBlack", onBlack > .5)
+            assertTrue("${l.name} $sign on white: $darkest", darkest < .5)
         }
-        assertTrue(LookDrawables.PLATE ushr 24 <= .36 * 255)
     }
 
     /** It takes every touch, and says so as the finger goes up. */

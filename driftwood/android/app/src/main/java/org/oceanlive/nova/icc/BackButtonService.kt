@@ -567,7 +567,7 @@ class BackButtonService : AccessibilityService() {
         } else if (!canDrive(pkg)) {
             // the button itself says so: a toast would be hidden under Nova's Drive overlay
             buttons.firstOrNull { it.tag == "swap_" }?.let { b ->
-                b.foreground = null; (b as? TextView)?.text = "P"; b.contentDescription = "CoastPlay opens in Park only"
+                b.foreground = null; (b as? TextView)?.let { it.text = "P"; style(it, size) }; b.contentDescription = "CoastPlay opens in Park only"
                 swapSaysPark = true
                 main.removeCallbacks(swapSaid); main.postDelayed(swapSaid, 2000)
             }
@@ -852,6 +852,7 @@ class BackButtonService : AccessibilityService() {
         if (icon == null && swapWears == pkg && swapIcons.making(pkg, size)) return
         swapWears = pkg.takeIf { icon != null }
         b.foreground = icon
+        if (icon != null) b.background = null else style(b, size)            // the icon is the whole button
         b.text = if (icon != null) "" else if (toDriftwood) SWAP_TO_NOVA else SWAP_TO_COAST
     }
     private val swapIcons = SwapIcons(this) { if (!destroyed) swapLabel() }
@@ -948,7 +949,7 @@ class BackButtonService : AccessibilityService() {
             text = label
             textSize = textSp
             gravity = Gravity.CENTER
-            // in the chosen look's shape (Settings, Theme)
+            // in the chosen look (Settings, Theme): its shape, and dark or white
             org.oceanlive.nova.ui.Themes.load(this@BackButtonService)
             style(this, size)
             contentDescription = description
@@ -1002,7 +1003,7 @@ class BackButtonService : AccessibilityService() {
         }
     }
 
-    /** A floating button's see-through ground in the current look's shape: round on looks with round pills, else the look's square. */
+    /** A floating button in the current look's shape: round on looks with round pills, else the look's square. */
     private fun style(v: TextView, size: Int) = styleFloatingButton(v, size)
 
     /** The driving side was switched: the group goes to the same height on the other edge (a saved anchor follows). */
@@ -1915,37 +1916,34 @@ class BackButtonService : AccessibilityService() {
 /** How much of the floating buttons is left when nobody has touched them for a while: still read on black and on white. */
 internal const val IDLE_ALPHA = .85f
 
-/**
- * See [BackButtonService]'s buttons: [v] see-through, in the current look's shape. They stand over any app, black, a map or
- * a white page, so their colours aren't the look's: white signs with a dark shadow are read on all of them.
- */
+/** See [BackButtonService]'s buttons: [v]'s sign and line in the current look's shape, dark in a light look and white in a dark one, and clear inside. */
 internal fun styleFloatingButton(v: TextView, size: Int) {
-    val d = v.resources.displayMetrics.density
-    v.setTextColor(android.graphics.Color.WHITE)
-    v.setShadowLayer(3 * d, 0f, 0f, 0xE6000000.toInt())
-    v.background = LookDrawables.glass(org.oceanlive.nova.ui.Themes.current, d, size)
+    val look = org.oceanlive.nova.ui.Themes.current
+    v.setTextColor(LookDrawables.signs(look).sign)
+    v.background = LookDrawables.ring(look, v.resources.displayMetrics.density, size)
 }
 
 /** Pure: a floating button's spot moved so the whole [size] button is on a [w] x [h] screen. */
 internal fun clampSpot(x: Int, y: Int, size: Int, w: Int, h: Int): Pair<Int, Int> =
     FloatingGroup.clampGroup(x, y, size, size, w, h)
 
-/** A floating button's sign with a dark rim under it, as the mic's: a shadow alone is too faint around thin signs on white. */
+/** A floating button's sign with its thin rim under it (LookDrawables.signs), as the mic has. */
 internal class FloatingSign(context: android.content.Context) : TextView(context) {
-    private val dark = android.graphics.PorterDuffColorFilter(0xB3000000.toInt(), android.graphics.PorterDuff.Mode.SRC_IN)
-
     override fun onDraw(canvas: android.graphics.Canvas) {
         val p = paint                                              // (setTextColor in a draw would ask for the next one)
         p.style = android.graphics.Paint.Style.STROKE; p.strokeJoin = android.graphics.Paint.Join.ROUND
-        p.strokeWidth = 3 * resources.displayMetrics.density; p.colorFilter = dark
+        p.strokeWidth = 3.2f * resources.displayMetrics.density
+        p.colorFilter = android.graphics.PorterDuffColorFilter(LookDrawables.signs(org.oceanlive.nova.ui.Themes.current).rim, android.graphics.PorterDuff.Mode.SRC_IN)
         super.onDraw(canvas)
-        p.style = android.graphics.Paint.Style.FILL; p.strokeWidth = 0f; p.colorFilter = null
+        // a little stronger than the font's, or its rim alone would look like a sign of its own (a « of ‹)
+        p.style = android.graphics.Paint.Style.FILL_AND_STROKE; p.strokeWidth = .9f * resources.displayMetrics.density; p.colorFilter = null
         super.onDraw(canvas)
     }
 }
 
 /**
- * The mic on the floating voice button, drawn over the button's ground: white with a soft dark rim, as the other signs.
+ * The mic on the floating voice button, in the look's colour for the signs with their rim, read
+ * at each draw so a new look (restyle) applies at once.
  */
 internal class MicDrawable(private val density: Float) : android.graphics.drawable.Drawable() {
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -1959,7 +1957,9 @@ internal class MicDrawable(private val density: Float) : android.graphics.drawab
         val u = minOf(b.width(), b.height()) / 24f * 0.62f            // a 24-unit icon, about 60 % of the button
         val cx = b.exactCenterX(); val top = b.exactCenterY() - 12f * u
         val line = maxOf(2f * density, 2f * u)
-        for ((wider, color) in RIM) { paint.color = color; paint.strokeWidth = line + wider * density; mic(canvas, cx, top, u) }
+        val c = LookDrawables.signs(org.oceanlive.nova.ui.Themes.current)
+        paint.color = c.rim; paint.strokeWidth = line + 2.5f * density; mic(canvas, cx, top, u)
+        paint.color = c.sign; paint.strokeWidth = line; mic(canvas, cx, top, u)
     }
 
     private fun mic(canvas: android.graphics.Canvas, cx: Float, top: Float, u: Float) {
@@ -1978,6 +1978,4 @@ internal class MicDrawable(private val density: Float) : android.graphics.drawab
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
-
-    private companion object { val RIM = listOf(4f to 0x40000000, 2f to 0x73000000, 0f to android.graphics.Color.WHITE) }
 }
