@@ -2,6 +2,7 @@ package org.oceanlive.nova.ui
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.oceanlive.nova.Source
@@ -71,6 +72,17 @@ class StockFrameTextTest {
             emptyList(), 3.0, 5.0, "Crystal Cove", "", "")
         return NavUi(phase = phase, destination = NavPlace("Crystal Cove", "", 33.57, -117.84), route = route,
             guidance = GuidanceState(true, 33.6, -117.88, 180.0, 0.0, 3000.0, 300.0, next, 640.0, off, false, null, 0.0))
+    }
+
+    /** While a trip guides, the card's map is the navigation's, with the route; else, or where that one can't start, the plain one. */
+    @Test fun theMapCardShowsTheTrip() {
+        assertTrue(StockTurn.onTrip(trip())); assertTrue(StockTurn.onTrip(trip(NavPhase.ARRIVED)))
+        assertFalse(StockTurn.onTrip(NavUi())); assertFalse(StockTurn.onTrip(trip(NavPhase.PREVIEW))); assertFalse("no route", StockTurn.onTrip(trip().copy(route = null)))
+        val card = java.io.File("src/main/java/org/oceanlive/nova/ui/StockMapCard.kt").readText().substringAfter("internal fun StockMapCard(").substringBefore("\n}\n")
+        assertTrue("NavMapGate.blocked(context)" in card && "NavTripMap(trip, { failed = true }" in card && "} else StockMapView(" in card)
+        assertTrue("touches never reach the map", card.indexOf("NavTripMap(") in 0 until card.indexOf(".stockTap {"))
+        // never two of them: the pages with a map of their own have no card
+        assertEquals(StockSizes.Slot.WIDE, StockSizes.slot(Tab.NAVIGATE))
     }
 
     @Test fun theNextTurnOnTheMapCard() {

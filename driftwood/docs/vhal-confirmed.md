@@ -210,7 +210,8 @@ How a press reaches Driftwood (2.5.2):
   Until 2.5.1 that was no key at all while CoastPlay had the focus, and Driftwood never saw the press: the volume was left
   to CoastPlay, while what is heard is the amplifier's volume, which goes through the vehicle-data bridge. Now Driftwood
   lists and acts on the volume keys (and any key given a climate, fan or Home action) there too. Next, previous and play /
-  pause stay CoastPlay's, also behind another app while CoastPlay plays and its media session doesn't say it takes them. Nothing
+  pause go to CoastPlay's media session when that says it takes them (from 2.8.7: in one car CoastPlay did nothing with
+  them itself while it was on screen); else they stay CoastPlay's, also behind another app while CoastPlay plays and its media session doesn't say it takes them. Nothing
   is listed before this car was seen to write the lines with their writer.
 
 To test in the car (not tried there yet):
@@ -267,12 +268,16 @@ requests (windows, mirrors, trunk, California mode) are accepted by the VHAL but
 
 The other door windows (RIFRNT, LERE, RIRE) probably use the same scale; not yet checked.
 
-Rear "dog" windows (the small rear quarter glass, California mode), confirmed by the owner:
+Rear "dog" windows (the small rear quarter glass, California mode). Cars have **two scales**, both seen:
 
-| Property | Values |
-|---|---|
-| `FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO` (0x21600364, float) | 0 = fully down ... 127.5 = fully up (closed): reversed |
-| `FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO` (0x21600365, float) | same scale |
+| Property | One car (the first one read) | Another car (issue 24) |
+|---|---|---|
+| `FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO` (0x21600364), `..._RIREWINPOSNINFO` (0x21600365), float | 127.5 closed ... 0 all the way down | 0 closed ... 92.5 all the way down |
+| `FISKER_BUS2_BCM_AP_TL_LEREWINSTS` (557843303), `..._RIREWINSTS` (557843304), int | not read yet | 0 closed, 1 from the first opening until it is shut |
+
+`OpenParts.Scale`: the scale is the one whose closed end the position stands at while the status reads 0; it is kept on the car, and the newest
+one counts, but 0 with status 0 only turns a 127.5 car round once its status was seen at 1. Afterwards position and status have to agree, else nothing is said. The first car goes by the 127.5 alone until its status was read.
+**To read there:** both statuses closed, half way and all the way down. If they say the same, take `owners` out of `OpenParts`.
 
 `FISKER_BUS2_BCM_AP_RW_WINPOSNINFO` (0x21600366) is then probably the rear (tailgate) glass; not yet checked.
 
@@ -404,18 +409,19 @@ page says that too and the 0 follows as soon as it answers.
 ### The X in the car's own camera picture (to confirm in the car)
 
 `icc/CameraCross.kt`. The car opens a view by itself too, with an X at the top right, and leaves the taps to Fisker's launcher.
-Where that is gone, a place of 90 x 70 px over the X takes them, over every app, while `SVS_SHOWREQ` and `SVS_VIEWSTS` say that a view
-other than the rear camera's (4, 7) is sent, the gear is known and isn't reverse, and Driftwood's Cameras page isn't round it. A
-tap sends `ICC_VIEWREQ` = 0 once, as Close does.
+Where that is gone, or isn't what is on the screen, a place of 150 x 120 px over the X takes them, over every app and Driftwood's own windows, while
+`SVS_SHOWREQ` and `SVS_VIEWSTS` say that a view is sent, and the gear is known and isn't reverse. The rear camera's views (4, 7) only once the
+gear has not been reverse for a second and a half.
 
-**Not known:** a view the car opened by itself was never asked for, so the request already stands at 0, and one more 0 may change
-nothing. There is also a cancel request, `ICC_SVS_CAMVWCNCLREQ` (557846673), which
-Driftwood doesn't send. If the test below fails, that is the next thing to decide.
+A view the car opened by itself was never asked for: `ICC_VIEWREQ` stands at 0 already, and one more 0 changes nothing. That was
+the bug: nobody could close it. Now a tap sends the cancel, `ICC_SVS_CAMVWCNCLREQ` (557846673) = 1, 300 ms later 0, and then `ICC_VIEWREQ` = 0, at any
+speed. Selecting reverse in between doesn't leave the 1 standing. A tap on Close sends the same
+when the picture is still there. Without a tap Driftwood never sends the cancel.
 
 **Test, in Park.** 1. Side camera from the Cameras page, then Home with it open: tap the X. 2. Walk up to a parking sensor until
 the car opens a view by itself: tap the X. Does the picture go? If not, a line says so after three seconds, and the Drive log has
 "the X was tapped, and the car still sends view …". 3. With the picture up select R with the foot on the brake: the rear camera comes as
-fast as ever. 4. With the picture up, tap beside the X: the app under it takes the tap.
+fast as ever, also right after a tap on the X. 4. Back from R to P or D while the rear camera is still up: tap the X. 5. Next R: the rear camera comes again.
 
 ### Automatic brightness (to confirm in the car)
 
@@ -950,7 +956,7 @@ When these went well: set `ChargeCodes.CONFIRMED` to true.
 | Driver, passenger, rear left, rear right door | `FISKER_BUS1_BCM_DRFRNTDOORSTS` (557846579), `BCM_PASFRNTDOORSTS` (557846580), `BCM_LEREDOORSTS` (557842940), `BCM_RIREDOORSTS` (557842939) | 0 closed, 1 open |
 | Trunk | `FISKER_BUS1_PLGM_TRSTS` (557843022) | 0 closed, 1 open |
 | Door windows | `FISKER_BUS2_BCM_AP_FL_LEFRNT/RIFRNT/LERE/RIREWINPOSNINFO` | 0 up, 96.5 down (seen for the front left one) |
-| Small rear windows | `FISKER_BUS2_BCM_AP_TL_LERE/RIREWINPOSNINFO` | 127.5 up, 0 down (seen) |
+| Small rear windows ("doggy windows"; at 95 % down they count as all the way down) | `FISKER_BUS2_BCM_AP_TL_LERE/RIREWINPOSNINFO` with `..._LERE/RIREWINSTS` | two scales, see "Windows" above (both seen) |
 | Rear window | `FISKER_BUS2_BCM_AP_RW_WINPOSNINFO` (559940454) | a guess: as the small windows |
 | Roof | `FISKER_BUS1_BCM_SUNROOFPOSNINFO` (557842952) | a guess: 0 closed, 1 to 100 open |
 | Tire lamps | `FISKER_BUS1_ESP_TPMS_WARNLAMPFL/FR/RL/RR` (557843119 to 557843122) | 0 off, 1 lit, 2 blinking; all four alike: it doesn't say which |
@@ -958,8 +964,8 @@ When these went well: set `ChargeCodes.CONFIRMED` to true.
 The hood isn't in it: whether `BCM_FRNTHOODLIDSTS` is the hood is in doubt.
 
 A part counts (it lights up, is told on the card and on Home, and can be said to be closed) only once this car has said both,
-closed and open. What was seen is kept on the car (`open_parts`). The front left window and the two small ones count from the
-start. Before that an open door or window reads "may be open". The rear window and the roof never count, not even once both of their
+closed and open. What was seen is kept on the car (`open_parts`). The front left window counts from the
+start, a small one once it was seen closed. Before that an open door or window reads "may be open". The rear window and the roof never count, not even once both of their
 values were seen, as nobody knows which of the two is closed (`Part.guess`): so the page says "Doors, windows and trunk closed", and
 "All closed" only comes back with test 1. A value that isn't in the table is no reading.
 

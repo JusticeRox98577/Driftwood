@@ -73,12 +73,13 @@ internal fun rememberOpen(): OpenShown {
     val quick by OpenWatch.engine.raws.collectAsState()
     val seen by OpenWatch.engine.seen.collectAsState()
     val hub by org.oceanlive.nova.Hub.state.collectAsState()
-    LaunchedEffect(live) { if (live.isNotEmpty()) OpenWatch.engine.learn { live[it.prop]?.raw } }
+    // (not a doggy window's scale: its position and status are read at different moments here, together in OpenWatch)
+    LaunchedEffect(live) { if (live.isNotEmpty()) OpenWatch.engine.learn { p -> if (p.status == null) live[p.prop]?.raw else null } }
     // the tire lamps are read every half minute; and quick readings nobody renews any more have to go
     var lamps by remember { mutableStateOf(LowTire.Lamps()) }
     WhileShown { while (true) { lamps = LowTire.of(BackgroundCar.TIRE_LAMPS.map { BackgroundCar.raw(it) }); OpenWatch.engine.trim(); delay(5_000) } }
     return remember(sig, live, quick, seen, lamps, hub.linkUp) {
-        OpenShown(OpenParts.now(seen) { quick[it] ?: live[it.prop]?.raw }, OpenTires.wheels(lamps, sig), OpenTires.words(lamps, sig, hub.linkUp))
+        OpenShown(OpenParts.now(seen) { p -> quick[p] ?: OpenParts.raw(p) { live[it]?.raw } }, OpenTires.wheels(lamps, sig), OpenTires.words(lamps, sig, hub.linkUp))
     }
 }
 
@@ -89,7 +90,7 @@ internal fun OpenOverlay(shown: OpenShown, width: Dp, height: Dp, modifier: Modi
     val rhd = DriveSide.flow(LocalContext.current).collectAsState().value == true
     val day = Stock.on && Themes.current.palette.light
     Spacer(modifier.size(width, height).drawBehind {
-        drawIntoCanvas { OpenShapes.draw(it.nativeCanvas, 0f, 0f, size.width, size.height, shown.parts.open, shown.wheels, rhd, day) }
+        drawIntoCanvas { OpenShapes.draw(it.nativeCanvas, 0f, 0f, size.width, size.height, shown.parts.open, shown.wheels, rhd, day, shown.parts.amount) }
     })
 }
 
@@ -141,7 +142,8 @@ internal object OpenShapes {
         else -> "LEFT" in p.name
     }
 
-    fun draw(c: Canvas, x: Float, y: Float, w: Float, h: Float, open: List<Part>, wheels: List<Wheel>, rhd: Boolean, day: Boolean) {
+    fun draw(c: Canvas, x: Float, y: Float, w: Float, h: Float, open: List<Part>, wheels: List<Wheel>, rhd: Boolean, day: Boolean,
+             amount: Map<Part, Float> = emptyMap()) {
         val lit = (if (day) OPEN_DAY else OPEN_NIGHT).toInt()
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = w * .018f; strokeJoin = Paint.Join.ROUND; color = lit }
@@ -172,7 +174,14 @@ internal object OpenShapes {
             else -> {
                 val s = shape(GLASS.getValue(MIRROR[p] ?: p), p in MIRROR)
                 fill.color = if (p == Part.ROOF) soft(lit, 0x8C) else lit
-                c.drawPath(s, fill)
+                val part = amount[p]?.takeIf { it < OpenParts.ALL_DOWN }
+                if (part == null) c.drawPath(s, fill) else {
+                    // partly open: its outline, and as much of it filled as is open
+                    val b = android.graphics.RectF().also { s.computeBounds(it, true) }
+                    fill.color = soft(lit, 0x40); c.drawPath(s, fill)
+                    c.save(); c.clipRect(b.left, b.bottom - b.height() * part.coerceAtLeast(.12f), b.right, b.bottom); fill.color = lit; c.drawPath(s, fill); c.restore()
+                    c.drawPath(s, Paint(edge).apply { strokeWidth = w * .009f })
+                }
                 if (p == Part.ROOF) c.drawPath(s, edge)
             }
         }

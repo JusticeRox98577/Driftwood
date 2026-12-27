@@ -78,6 +78,22 @@ class LiveCameraScreensTest {
         for (g in listOf(true, false)) assertTrue(parkingAid(g).startsWith("A parking aid, not a blind-spot camera."))
     }
 
+    @Test fun projectionCameraKeepsSideKeysOutsideVideo() {
+        for (rhd in listOf(false, true)) {
+            val name = if (rhd) "panel-right" else "panel-left"
+            shot(name, NovaLooks.Stock) {
+                LiveCameraScreen(State(View.LEFT, Phase.SHOWN), rhd, corner = IntOffset.Zero,
+                    onView = {}, onClose = {}, compact = true)
+            }
+            val spot = CameraPlace.onScreen(rhd)
+            val p = looked.last!!
+            val railX = if (rhd) 1010 else 70
+            assertTrue(p[railX, spot.top + 80] != p[railX, spot.bottom - 80])
+            for (x in spot.left until spot.right step 4) for (y in spot.top until spot.bottom step 4)
+                assertEquals(black, p[x,y])
+        }
+    }
+
     @Test fun everyStateInBothLooks() {
         for (look in listOf(NovaLooks.Ocean, NovaLooks.Stock)) for ((name, st) in states) {
             val n = "$name-${look.name.lowercase()}"

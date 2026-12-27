@@ -17,32 +17,43 @@ import org.oceanlive.nova.car.Driving
 /**
  * The X in the car's own camera picture. The car opens a view by itself too (something is close), draws it above every app with
  * its name and an X at the top right (icc/CameraPlace.kt), and leaves the taps to Fisker's launcher. Where that launcher is
- * gone nobody took them. So while the car sends such a view, a small place of Driftwood's lies exactly over the X: nothing is
- * drawn, only that place takes touches, over every app. A tap closes the view as the Cameras page's Close does
- * ([SideCamera.cross]); if the car doesn't follow, a word says so. It never opens anything.
+ * gone, or another app is in front of it, nobody took them. So while the car sends such a view, a place of Driftwood's lies over
+ * the X: nothing is drawn, only that place takes touches, over every app and over Driftwood's own windows ([CameraCrossRunner.again]).
+ * A tap ends the view, whoever opened it ([SideCamera.cross]), and Driftwood's Cameras page with it; if the car doesn't follow,
+ * a word says so. It never opens anything.
  *
  * The rules are pure (CameraCrossTest); [CameraCrossRunner] looks at the car and has the window.
  */
 object CameraCross {
-    /** The outer top right corner of the picture, in the screen's own pixels. */
-    const val WIDTH = 90
-    const val HEIGHT = 70
+    /** The outer top right corner of the picture, in the screen's own pixels: the X and room for a finger. The picture covers what is under it anyway. */
+    const val WIDTH = 150
+    const val HEIGHT = 120
 
     /** Pure: the X's top left corner on the screen; the X is at the right in a right-hand-drive car too. */
     fun place(rhd: Boolean): CameraPlace.Spot = CameraPlace.onScreen(rhd).let { CameraPlace.Spot(it.left + CameraPlace.WIDTH - WIDTH, it.top) }
 
-    /** The views the X is taken for: front, left, right, two at once, cross traffic in front, all round. Never the rear camera's (4, 7). */
+    /** The views the X is taken for: front, left, right, two at once, cross traffic in front, all round. */
     val VIEWS = setOf(1, 2, 3, 5, 6, 8)
+    /** The rear camera's. In reverse nothing touches them; out of it one that stays up has its X too, after [REAR_MS]: the gear may only be on its way. */
+    val REAR = setOf(4, 7)
+    const val REAR_MS = 1_500L
 
     /**
      * What one look says. [view]: what the car sends ([GatedWrites.viewSent]); [reverse]: by any reading; [gear]: it is known;
-     * [sends]: a close could go out now; [launcherGone]: Fisker's launcher is known not to be there; [page]: Driftwood's own Cameras
-     * page is round the picture, with a Close of its own.
+     * [sends]: a close could go out now; [free]: nobody else takes the taps ([free]); [rearFor]: how long the gear has been known not to be
+     * reverse, look after look.
      */
-    data class Look(val view: Int?, val reverse: Boolean, val gear: Boolean, val sends: Boolean, val launcherGone: Boolean, val page: Boolean, val upright: Boolean)
+    data class Look(val view: Int?, val reverse: Boolean, val gear: Boolean, val sends: Boolean, val free: Boolean, val upright: Boolean, val rearFor: Long = 0)
 
     /** Pure: whether the place is there. One reading that is missing takes it away. */
-    fun shows(l: Look): Boolean = l.view in VIEWS && !l.reverse && l.gear && l.sends && l.launcherGone && !l.page && l.upright
+    fun shows(l: Look): Boolean = (l.view in VIEWS || (l.view in REAR && l.rearFor >= REAR_MS)) && !l.reverse && l.gear && l.sends && l.free && l.upright
+
+    /**
+     * Pure: whether the taps on the X are nobody else's: Fisker's launcher is gone, or it isn't what is on the screen: another app is
+     * in [front] (null: not known), or Driftwood's or CoastPlay's floating window ([over]) lies on it.
+     */
+    fun free(launcher: FiskerLauncher.State?, front: String?, over: Boolean): Boolean =
+        launcherGone(launcher) || over || (front != null && front != BackButtonService.FISKER)
 
     /** Pure: whether Fisker's launcher is known to be gone (not looked for yet, or not known: it may take the tap itself). */
     fun launcherGone(s: FiskerLauncher.State?): Boolean = s == FiskerLauncher.State.REMOVED || s == FiskerLauncher.State.UNINSTALLED || s == FiskerLauncher.State.DISABLED
@@ -110,7 +121,7 @@ object CameraCrossRunner {
     /** The place is up for the view [sent], or gone (null), if the run [gen] is still the one that runs. */
     @Synchronized private fun put(c: Context, sent: Int?, gen: Int) {
         if (gen != generation) return
-        if (sent == null) hide() else if (view != sent) { view = sent; show(c) }
+        if (sent == null) hide() else { view = sent; show(c) }          // (also once more, where Android refused it: [show] looks)
     }
 
     private var ownAt = Long.MIN_VALUE / 2
@@ -128,20 +139,33 @@ object CameraCrossRunner {
 
     /** One look; how long until the next. */
     private fun step(c: Context, gen: Int): Long {
-        if (!CameraCross.launcherGone(ClimateOverlay.launcher.value) || VhalBridge.demo() || !CarButtonsRunner.carOn(c)) { put(c, null, gen); return FAR_MS }
-        if (view == null && synchronized(tap) { !tap.waits } && glance() !in CameraCross.VIEWS) return IDLE_MS
+        // (without the buttons' service only Driftwood's own screen is known to be in front)
+        val free = CameraCross.free(ClimateOverlay.launcher.value, BackButtonService.frontApp.value ?: c.packageName.takeIf { org.oceanlive.nova.update.NovaFront.activityResumed },
+            DriveOverlay.showing || BackButtonService.coastUp.value)
+        if (!free || VhalBridge.demo() || !CarButtonsRunner.carOn(c)) { put(c, null, gen); forwardAt = null; timing = false; return if (free) FAR_MS else IDLE_MS }
+        // (a rear view that is being timed is looked at every time)
+        if (view == null && !timing && synchronized(tap) { !tap.waits } && glance().let { it !in CameraCross.VIEWS && it !in CameraCross.REAR }) { forwardAt = null; return IDLE_MS }
         val (r, sent) = GatedWrites.readCamera()
         if (synchronized(tap) { tap.look(sent, SystemClock.elapsedRealtime()) }) { DriveLog.add("camera: the X was tapped, and the car still sends view $sent"); say(c, CameraCross.STILL) }
         val reverse = GatedWrites.inReverse(r) || Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)
-        val look = CameraCross.Look(sent, reverse, GatedWrites.knownGear(r) != null, sends = GatedWrites.driven(r) || r.flashFlag.let { it == null || it == 0 },
-            launcherGone = true, page = LiveCamera.open.value && LiveCamera.page.shown, upright = LiveCamera.upright(c))
+        val gear = GatedWrites.knownGear(r) != null
+        val now = SystemClock.elapsedRealtime()
+        forwardAt = if (reverse || !gear) null else forwardAt ?: now
+        val look = CameraCross.Look(sent, reverse, gear, sends = GatedWrites.driven(r) || r.flashFlag.let { it == null || it == 0 },
+            free = true, upright = LiveCamera.upright(c), rearFor = forwardAt?.let { now - it } ?: 0)
         put(c, sent.takeIf { CameraCross.shows(look) }, gen)
-        return if (view == null && synchronized(tap) { !tap.waits }) IDLE_MS else LOOK_MS
+        timing = sent in CameraCross.REAR && forwardAt != null
+        return if (view == null && !timing && synchronized(tap) { !tap.waits }) IDLE_MS else LOOK_MS
     }
+    /** The rear camera's picture is up out of reverse, and its X waits for [CameraCross.REAR_MS]. */
+    private var timing = false
+    /** Since when the gear has been known not to be reverse, while a view is looked at. */
+    private var forwardAt: Long? = null
 
     private fun tapped(c: Context) {
         val v = view ?: return
         if (!synchronized(tap) { tap.begin(v, SystemClock.elapsedRealtime()) }) return
+        if (LiveCamera.open.value) LiveCamera.leave()          // Driftwood's page round the picture goes with it
         worker.execute {
             val why = runCatching { SideCamera.cross() }.getOrElse { it.message ?: "failed" }
             if (why != null && !why.endsWith(GatedWrites.LIVE_REVERSE)) say(c, "The camera couldn't be closed: ${why.removePrefix("refused: ")}.")
@@ -152,13 +176,20 @@ object CameraCrossRunner {
 
     // ---- the place itself (main thread) ----
 
-    private var window: Pair<WindowManager, View>? = null
+    @Volatile private var window: Pair<WindowManager, View>? = null
 
     private fun hide() { if (view == null) return; view = null; main.post { drop() } }
+
+    /** Another of Driftwood's windows came up: the place goes back on top of it (BackButtonService). Main thread. */
+    fun again() {
+        val was = window ?: return
+        drop()
+        view?.let { show(was.second.context.applicationContext ?: was.second.context) }
+    }
     private fun drop() { window?.let { (wm, v) -> runCatching { wm.removeView(v) } }; window = null }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun show(c: Context) { main.post {
+    private fun show(c: Context) { if (window == null) main.post {
         if (view == null || window != null) return@post
         // over other apps and Driftwood's own windows: in the floating buttons' service where that runs
         val service = BackButtonService.overlayService()

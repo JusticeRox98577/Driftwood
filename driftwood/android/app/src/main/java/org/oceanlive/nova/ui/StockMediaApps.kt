@@ -116,8 +116,9 @@ private fun MediaView(modifier: Modifier, extras: List<StockExtra>, onExtra: (St
                 Column(Modifier.weight(1f).heightIn(min = art), verticalArrangement = Arrangement.SpaceBetween) {
                     // the song's line never touches the words over it, where the column has no room to spare
                     Column(Modifier.padding(bottom = 12.dp)) {
+                        val titleSize = stockHeading(if (wide) StockType.Page else StockType.Title)
                         Text(StockSong.title(n, allowed), color = c.ink, fontFamily = Display, fontWeight = FontWeight.Bold,
-                            fontSize = stockHeading(if (wide) StockType.Page else StockType.Title), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            fontSize = titleSize, lineHeight = titleSize * 1.22f, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         StockLine(StockSong.line(n, allowed), Modifier.padding(top = 8.dp))
                         n?.app?.takeIf { wide && it.isNotBlank() }?.let { StockLine(it, Modifier.padding(top = 2.dp), NovaColors.Muted) }
                     }

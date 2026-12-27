@@ -8,9 +8,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.Dp
 
@@ -89,8 +89,22 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
 fun Icon(icon: NovaIcon, color: Color, size: Dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
         val s = this.size.minDimension / 24f
-        scale(s, s, pivot = androidx.compose.ui.geometry.Offset.Zero) {
-            drawPath(icon.path, color, style = if (icon.filled) Fill else Stroke(1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
+        drawPath(atSize(icon.path, s), color, style = if (icon.filled) Fill else Stroke(1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+private data class AtSize(val path: Path, val by: Float)
+private val sized by lazy { android.util.LruCache<AtSize, Path>(128) }
+
+/**
+ * [path] made [by] times as large, kept for the next time. Android 8 makes pixels of a path at the size its own numbers have and then
+ * stretches those by what the canvas is scaled: an icon of 24 units came out with steps at its edges. So the path itself is made as
+ * large as it is seen, and the canvas isn't scaled.
+ */
+internal fun atSize(path: Path, by: Float): Path {
+    if (by == 1f) return path
+    val key = AtSize(path, by)
+    return sized.get(key) ?: Path().also { to ->
+        path.asAndroidPath().transform(android.graphics.Matrix().apply { setScale(by, by) }, to.asAndroidPath()); sized.put(key, to)
     }
 }

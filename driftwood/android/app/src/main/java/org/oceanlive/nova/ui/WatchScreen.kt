@@ -234,7 +234,7 @@ internal fun OnAppsChanged(act: () -> Unit) {
         val watch = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { latest() } }
         val ok = runCatching {
             app.registerReceiver(watch, android.content.IntentFilter().apply {
-                addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_REPLACED)
+                addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_REPLACED); addAction(Intent.ACTION_PACKAGE_CHANGED)
                 addDataScheme("package")
             })
         }.isSuccess

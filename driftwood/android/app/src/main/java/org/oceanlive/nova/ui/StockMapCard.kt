@@ -22,7 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -51,9 +53,15 @@ import org.oceanlive.nova.nav.NavSession
 import org.oceanlive.nova.nav.NavUi
 import org.oceanlive.nova.nav.Turn
 import org.oceanlive.nova.nav.guide.NavFormat
+import org.oceanlive.nova.nav.map.MapStyleChoice
+import org.oceanlive.nova.nav.map.NavMapGate
+import org.oceanlive.nova.nav.ui.NavTripMap
 
 /** Pure: what the map card says while a trip guides. */
 internal object StockTurn {
+    /** Whether the card shows the navigation's own map, with the route: while a trip guides, until it is ended. */
+    fun onTrip(ui: NavUi): Boolean = ui.route != null && (ui.phase == NavPhase.GUIDING || ui.phase == NavPhase.ARRIVED)
+
     data class Next(val turn: Turn, val distance: String?, val street: String, val offRoute: Boolean = false)
 
     /** The next turn, or null: no trip, or nothing known of it yet. */
@@ -69,7 +77,8 @@ internal object StockTurn {
 }
 
 /**
- * The Stock look's map card: the live map with the car's place on it (nav/LiveMap.kt) and, on a trip, the next turn. A
+ * The Stock look's map card: the live map with the car's place on it (nav/LiveMap.kt), and on a trip the navigation's own
+ * map with the route and the next turn (the live map again where that one can't start: NavMapGate). A
  * tap opens the map page, or the installed navigation app where Driftwood has none. It is one and the same on Home and
  * over the other pages (only its height changes), so the map isn't made anew.
  */
@@ -82,7 +91,15 @@ internal fun StockMapCard(modifier: Modifier = Modifier) {
     val c = Stock.colours
     val trip by NavSession.ui.collectAsState()
     Box(modifier) {
-        StockMapView(Modifier.fillMaxSize(), c.ground)
+        val guides = StockTurn.onTrip(trip) && !LocalInspectionMode.current
+        // looked at once a trip, on the first card that shows it
+        var failed by remember(guides) { mutableStateOf(guides && NavMapGate.blocked(context) != null) }
+        if (guides && !failed) {
+            NavTripMap(trip, { failed = true }, Modifier.fillMaxSize().clipToBounds())
+            MapCorners(c.ground, c.ground, CORNER)
+            Text(MapStyleChoice.attribution(MapStyleChoice.Session.active.collectAsState().value), color = c.quiet, fontFamily = Body, fontSize = StockType.Small,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 24.dp, vertical = 12.dp))
+        } else StockMapView(Modifier.fillMaxSize(), c.ground)
         // over the map, which takes no touches itself
         Box(Modifier.fillMaxSize().stockTap {
             if (Tab.NAVIGATE in tabs) { openTab(Tab.NAVIGATE); return@stockTap }

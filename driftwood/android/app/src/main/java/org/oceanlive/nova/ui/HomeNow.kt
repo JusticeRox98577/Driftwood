@@ -71,7 +71,7 @@ internal object HomeNow {
             org.oceanlive.nova.icc.LowTire.words(wheels)?.let { Line(About.TIRE, it) } ?: if (tires == TireText.CHECK) Line(About.TIRE, "Check the tires") else null,
             if (charge == ChargeWords.Doing.ERROR) Line(About.CHARGE_ERROR, "Charging error. Connect the cable again") else null,
             if (parked) note?.let { Line(About.HEALTH, it) } else null,
-            if (parked && !meant && left.isNotEmpty()) Line(About.OPEN, big(OpenParts.names(left)) + " open") else null,
+            if (parked && !meant && left.isNotEmpty()) Line(About.OPEN, OpenParts.opened(left, parts?.amount.orEmpty())) else null,
             if (charge == ChargeWords.Doing.FINISHED) Line(About.CHARGED, "Charging is finished") else null,
             if (charge == ChargeWords.Doing.CHARGING && time != null) Line(About.CHARGING, "Charging done at $time") else null,
             if (parked) news?.let { Line(About.NEWS, "Driftwood $it: what's new") } else null,

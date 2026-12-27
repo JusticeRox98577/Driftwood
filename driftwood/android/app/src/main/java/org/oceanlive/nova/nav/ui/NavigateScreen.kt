@@ -969,6 +969,14 @@ private fun NavButton(text: String, on: Boolean, onClick: () -> Unit) {
 }
 
 /**
+ * The navigation's own map outside the Navigate page (the map card of ui/StockMapCard.kt): the route, and the road ahead
+ * up, following the car. Only a picture: whoever draws it takes the touches. The same map, freed the same way ([MapHost]).
+ */
+@Composable
+internal fun NavTripMap(ui: NavUi, onFailed: (String) -> Unit, modifier: Modifier) =
+    MapHost(ui, follow = true, recenter = 0, onGesture = {}, onFailed = onFailed, modifier = modifier)
+
+/**
  * The MapLibre view, alive only while this composable is: made on first composition (MapLibre's native library loads
  * here, not at Nova's start), follows the screen's lifecycle, destroyed on dispose. Any failure to start (no GL,
  * missing library) switches the screen to the turn list via [onFailed].

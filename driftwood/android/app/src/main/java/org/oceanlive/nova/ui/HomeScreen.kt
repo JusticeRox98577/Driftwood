@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,7 +74,7 @@ import kotlin.math.roundToInt
  * CoastPlay, Home). Everything else lives in its space: the car drawing in Car, the map in Drive.
  */
 @Composable
-fun HomeScreen(active: Boolean = true, restorePanel: Boolean = false, onRestorePanelChange: (Boolean) -> Unit = {}) {
+fun HomeScreen(projected: Boolean = false, openPanel: (() -> Unit)? = null) {
     // the start-up mark "Home drawn" (perf/Perf.kt): after the first frame with Home on it, once per process
     if (!androidx.compose.ui.platform.LocalInspectionMode.current) LaunchedEffect(Unit) {
         androidx.compose.runtime.withFrameNanos { }
@@ -98,13 +100,13 @@ fun HomeScreen(active: Boolean = true, restorePanel: Boolean = false, onRestoreP
     val line = rememberHomeNow()?.takeIf { it.about != HomeNow.About.CHARGING && it.about != HomeNow.About.CHARGE_ERROR }
     val notes: @Composable () -> Unit = { HomeNowLine(line); if (line?.about?.hides12 != true) Battery12VCompact() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val landscape = maxWidth > maxHeight
-        val panel = rememberHomeProjection(!landscape, active, restorePanel, onRestorePanelChange)
+        val landscape = !projected && maxWidth > maxHeight
         // the tiles' row: as tall as the design's on the car (about a quarter of the page), a slim row on short screens
         val tileH = (maxHeight * if (landscape) .27f else .14f).coerceIn(88.dp, 190.dp)
         val gap = if (maxHeight < 480.dp) 12.dp else 18.dp
         val roadH = HomeSizes.roadCard(maxHeight.value, tileH.value, gap.value, landscape).dp
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+        val body = if (projected) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize()
+        Column(body, verticalArrangement = Arrangement.spacedBy(gap)) {
             if (landscape) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 // with the Road view card the beach gives up some of its width too, so the card is wider as well as taller
                 Column(Modifier.weight(if (roadCard) 1f else 1.25f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -120,15 +122,14 @@ fun HomeScreen(active: Boolean = true, restorePanel: Boolean = false, onRestoreP
                 }
             } else {
                 val top = Modifier.weight(1f).fillMaxWidth()
-                if (panel == null) HeroCard(places, top)
-                else ProjectionSlot(top, panel) {
+                if (!projected && openPanel == null) HeroCard(places, top)
+                else if (!projected && openPanel != null) Box(top) {
                     HeroCard(places, Modifier.fillMaxSize())
                     Row(Modifier.align(Alignment.BottomEnd).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        if (restorePanel) BigButton("Stop restoring", false) { onRestorePanelChange(false) }
                         if (Tab.ROAD in tabs) BigButton(if (roadCard) "Hide Road view" else "Show Road view", false) {
                             RoadCardPref.set(context, !roadCard)
                         }
-                        BigButton("Open CoastPlay here", true, onClick = panel.open)
+                        BigButton("Open CoastPlay here", true, onClick = openPanel)
                     }
                 }
                 notes()
@@ -137,7 +138,7 @@ fun HomeScreen(active: Boolean = true, restorePanel: Boolean = false, onRestoreP
                 BatteryCard(Modifier.fillMaxWidth().height(210.dp))
                 NowPlayingCard(Modifier.fillMaxWidth())
             }
-            QuickTiles(places, roomy = this@BoxWithConstraints.maxWidth >= 900.dp, Modifier.fillMaxWidth().height(tileH), panel?.open)
+            QuickTiles(places, roomy = this@BoxWithConstraints.maxWidth >= 900.dp, Modifier.fillMaxWidth().height(tileH), openPanel)
         }
     }
 }

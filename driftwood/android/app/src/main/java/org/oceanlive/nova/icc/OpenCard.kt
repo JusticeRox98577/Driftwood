@@ -70,7 +70,8 @@ object OpenCard {
             if (parts.isEmpty()) return@post
             if (!mayStand(Hub.state.value.vehicle)) { OpenWatch.engine.notSeen(); return@post }
             if (!CampingWindows.allowed(c)) { DriveLog.add("Still open: no overlay permission, the card isn't shown"); return@post }
-            val v = build(c, parts) { OpenWatch.engine.dismiss() }
+            val e = OpenWatch.engine
+            val v = build(c, parts, amount = OpenParts.now(e.seen.value) { p -> e.raws.value[p] }.amount) { OpenWatch.engine.dismiss() }
             val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,     // CampingWindows sets it
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -90,7 +91,7 @@ object OpenCard {
     }
 
     /** The card's view, in the colours of the look on screen (OpenScreensTest draws it). */
-    internal fun build(c: Context, parts: List<Part>, rhd: Boolean = DriveSide.rhd, onOk: () -> Unit): View {
+    internal fun build(c: Context, parts: List<Part>, rhd: Boolean = DriveSide.rhd, amount: Map<Part, Float> = emptyMap(), onOk: () -> Unit): View {
         val d = c.resources.displayMetrics.density
         fun px(dp: Int) = Math.round(dp * d)
         val stock = Stock.on
@@ -98,7 +99,7 @@ object OpenCard {
         val palette = Themes.current.palette
         fun font(id: Int) = runCatching { c.resources.getFont(id) }.getOrDefault(Typeface.DEFAULT)
         val says = TextView(c).apply {
-            text = OpenParts.stillOpen(parts); textSize = 28f; maxWidth = px(520)
+            text = OpenParts.stillOpen(parts, amount); textSize = 28f; maxWidth = px(520)
             typeface = font(R.font.sora_bold); setTextColor((if (stock) s.ink else NovaColors.Ink).toArgb())
         }
         val guess = if (!OwnerPreview.tellsGuess(OpenParts.CONFIRMED) || parts.all { it.settled }) null else TextView(c).apply {
@@ -123,20 +124,20 @@ object OpenCard {
             background = GradientDrawable().apply { cornerRadius = px(if (stock) 20 else 28).toFloat(); setColor((if (stock) s.card else NovaColors.Panel.copy(alpha = 1f)).toArgb()); setStroke(px(2), (if (stock) s.secondary else NovaColors.Edge).toArgb()) }
             elevation = 8f * d
             // open doors aren't told here, so the car needs no room for them at its sides
-            addView(CarView(c, parts, rhd), LinearLayout.LayoutParams(px(150), px(290)).apply { marginEnd = px(34) })
+            addView(CarView(c, parts, rhd, amount), LinearLayout.LayoutParams(px(150), px(290)).apply { marginEnd = px(34) })
             addView(words)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
     }
 
     /** The car from above, in a plain view. */
-    private class CarView(c: Context, private val parts: List<Part>, private val rhd: Boolean) : View(c) {
+    private class CarView(c: Context, private val parts: List<Part>, private val rhd: Boolean, private val amount: Map<Part, Float>) : View(c) {
         private val car = c.getDrawable(R.drawable.car_top)
         override fun onDraw(canvas: Canvas) {
             val h = height * .94f; val w = h * OpenShapes.WIDE
             val x = (width - w) / 2
             car?.setBounds(x.toInt(), 0, (x + w).toInt(), h.toInt()); car?.draw(canvas)
-            OpenShapes.draw(canvas, x, 0f, w, h, parts, emptyList(), rhd, Stock.on && Themes.current.palette.light)
+            OpenShapes.draw(canvas, x, 0f, w, h, parts, emptyList(), rhd, Stock.on && Themes.current.palette.light, amount)
         }
     }
 }

@@ -1,0 +1,144 @@
+package org.oceanlive.nova.ui
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.graphics.Rect
+import android.graphics.Region
+import android.view.ViewTreeObserver
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.platform.LocalView
+import org.oceanlive.nova.icc.LiveCamera
+import java.lang.reflect.Proxy
+
+/** Only used in the API 27 freeform test. Keep the Home card transparent to both paint and input
+ * when a tap elsewhere brings the launcher above CoastPlay in the freeform stack. */
+internal class PanelWindow(val homeId: Int) {
+    // One-shot handoff to Home after verifying the existing player was resized.
+    var returned: Rect? = null
+    // Android may still list a covered freeform task as visible after Restore map.
+    var dismissed by mutableStateOf(false)
+    fun dismiss(close: (Boolean) -> Unit) {
+        dismissed = true
+        returned = null
+        close(false)
+    }
+    // A freeform player is a separate Android task. Removing the hole alone
+    // cannot put our other pages above it if the player still has focus.
+    var wasVisible = false
+    var slot by mutableStateOf<Rect?>(null)
+    var origin by mutableStateOf(Offset.Zero)
+
+    fun frame(modifier: Modifier) = modifier.onGloballyPositioned { origin = it.positionOnScreen() }
+        .drawWithContent {
+            drawContent()
+            slot?.let {
+                drawRect(Color.Transparent, Offset(it.left.toFloat(), it.top.toFloat()) - origin,
+                    Size(it.width().toFloat(), it.height().toFloat()), blendMode = BlendMode.Clear)
+            }
+        }
+}
+internal val LocalPanelWindow = staticCompositionLocalOf<PanelWindow?> { null }
+
+@Composable
+internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
+    if (!HomeProjection.freeform(activity)) { content(); return }
+    val panel = remember(activity) { PanelWindow(activity.taskId) }
+    // This effect belongs to the activity, outside the Home/Map branch which is
+    // removed in compact mode. Never resize a user-selected window on another display.
+    if (HomeProjection.localPanel()) {
+        val width = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        if (width < 900 && activity.isInMultiWindowMode) {
+            LaunchedEffect(panel, width) {
+                kotlinx.coroutines.delay(900)
+                kotlinx.coroutines.withTimeoutOrNull(15000L) {
+                    while (!OreoPanel.parked()) kotlinx.coroutines.delay(500)
+                    if (activity.isInMultiWindowMode && !activity.isFinishing)
+                        OreoPanel.recoverDefault(panel.homeId)
+                }
+            }
+        }
+    }
+    val root = LocalView.current.rootView
+    // Oreo recreates its caption on a stack change. Only hide our own maximize/close
+    // strip, and only if the framework supplies the expected decor hierarchy.
+    DisposableEffect(root, activity) {
+        val id = activity.resources.getIdentifier("caption", "id", "android")
+        val listener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            if (id != 0 && activity.isInMultiWindowMode) {
+                val bar = root.findViewById<android.view.View>(id)
+                if (bar != null && bar.visibility == android.view.View.VISIBLE &&
+                    bar.parent?.javaClass?.name == "com.android.internal.widget.DecorCaptionView") {
+                    bar.visibility = android.view.View.GONE
+                }
+            }
+        }
+        val observer = root.viewTreeObserver
+        observer.addOnGlobalLayoutListener(listener)
+        onDispose { if (observer.isAlive) observer.removeOnGlobalLayoutListener(listener) }
+    }
+    val cameraOpen = LiveCamera.open.collectAsState()
+    DisposableEffect(root) {
+        // Oreo's touchable region is local to the decor, including its caption.
+        val type = Class.forName("android.view.ViewTreeObserver\$OnComputeInternalInsetsListener")
+        val info = Class.forName("android.view.ViewTreeObserver\$InternalInsetsInfo")
+        val mode = info.getMethod("setTouchableInsets", Int::class.javaPrimitiveType)
+        val region = info.getField("touchableRegion")
+        val location = IntArray(2)
+        val listener = Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { self, method, args ->
+            when (method.name) {
+                "equals" -> self === args?.get(0)
+                "hashCode" -> System.identityHashCode(self)
+                "toString" -> "CoastPlay panel"
+                else -> {
+                    // Camera controls sit above the projection. Keep the video slot, but
+                    // let Driftwood receive Close and Retry until the camera is dismissed.
+                    panel.slot?.takeUnless { cameraOpen.value }?.let { rect ->
+                        root.getLocationOnScreen(location)
+                        val data = args!![0]
+                        mode.invoke(data, 3) // TOUCHABLE_INSETS_REGION
+                        val area = region.get(data) as Region
+                        area.set(0, 0, root.width, root.height)
+                        area.op(rect.left-location[0], rect.top-location[1], rect.right-location[0],
+                            rect.bottom-location[1], Region.Op.DIFFERENCE)
+                    }
+                    null
+                }
+            }
+        }
+        val observer = root.viewTreeObserver
+        ViewTreeObserver::class.java.getMethod("addOnComputeInternalInsetsListener", type).invoke(observer, listener)
+        onDispose {
+            if (observer.isAlive) ViewTreeObserver::class.java.getMethod(
+                "removeOnComputeInternalInsetsListener", type).invoke(observer, listener)
+        }
+    }
+    LaunchedEffect(panel.slot, cameraOpen.value) {
+        root.requestLayout()
+        if (panel.slot != null) {
+            panel.wasVisible = true
+        } else if (panel.wasVisible && !cameraOpen.value) {
+            // Let an expanded/Home handoff attach its replacement first.
+            withFrameNanos { }
+            if (panel.slot == null && !activity.isFinishing && !activity.isDestroyed) {
+                panel.wasVisible = false
+                if (activity.isInMultiWindowMode && root.isShown &&
+                    (!HomeProjection.localPanel() || OreoPanel.parked())) {
+                    runCatching {
+                        val manager = activity.getSystemService(ActivityManager::class.java)
+                        @Suppress("DEPRECATION")
+                        manager.appTasks.singleOrNull { it.taskInfo.id == panel.homeId }?.moveToFront()
+                    }.onFailure { android.util.Log.w("DWPanel", "Page focus: ${it.javaClass.simpleName}") }
+                }
+            }
+        }
+    }
+    CompositionLocalProvider(LocalPanelWindow provides panel, content = content)
+}

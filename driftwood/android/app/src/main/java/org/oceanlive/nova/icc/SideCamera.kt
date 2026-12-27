@@ -5,7 +5,8 @@ import org.oceanlive.nova.link.Gear
 
 /**
  * The car's own side camera view, asked for through the VHAL bridge: ICC_VIEWREQ 2 (left) or 3 (right) opens it, 0
- * closes it, nothing else is sent. The car draws the picture itself (icc/CameraPlace.kt). Two ask for it: the Cameras
+ * closes it; a picture that stays, or that the car opened by itself, is ended by a tap with the car's cancel ([GatedWrites.cameraDismiss]).
+ * Nothing else is sent. The car draws the picture itself (icc/CameraPlace.kt). Two ask for it: the Cameras
  * page with a tap (icc/LiveCamera.kt, [openLive]) and the turn signal (icc/TurnCamera.kt, [openTurn]). Every write goes
  * through the gated writer, which has the rule of each: any gear but reverse, at parking speed, and for the turn signal
  * only a forward gear. On the owner's car also at speed, with "Side cameras while driving" (icc/DrivingCameras.kt): it is asked
@@ -241,27 +242,27 @@ object SideCamera {
         val g = gone ?: return
         val (r, sent) = GatedWrites.readCamera()
         if (sent != g.side.value || GatedWrites.inReverse(r) || GatedWrites.knownGear(r) == null) return
-        if (GatedWrites.cameraAutoClose("side camera: tapped, the car still sends view $sent", keepsOffReverse = true).isOk) closedAt = GatedWrites.now()
+        dismiss("side camera: tapped, the car still sends view $sent")
     }
 
     /**
-     * The X in the car's own picture was tapped (icc/CameraCross.kt), whoever opened that view: closed as a view of Driftwood's is,
-     * with the 0 and what belongs to it, at any speed, but not in reverse and only with a known gear. Null: it went out; else why not.
+     * The X in the car's own picture was tapped (icc/CameraCross.kt), whoever opened that view: closed for good
+     * ([GatedWrites.cameraDismiss]), at any speed, but not in reverse and only with a known gear. Null: it went out; else why not.
      * Off the main thread.
      */
     fun cross(): String? {
+        crosses++
         val why = synchronized(lock) {
             val (r, sent) = GatedWrites.readCamera()
             when {
-                sent == null || sent == 0 -> "the car doesn't show its camera any more"
+                sent == null -> "Driftwood can't read the camera"
+                sent == 0 -> null                                  // it went by itself, or with the page
                 GatedWrites.inReverse(r) -> GatedWrites.LIVE_REVERSE
                 GatedWrites.knownGear(r) == null -> "Driftwood can't read the gear"
-                showing?.value == sent -> { mustClose = mustClose ?: CROSS; closeOrWait(); null }
                 else -> {
-                    if (showing != null) mustClose = mustClose ?: CROSS
-                    val res = GatedWrites.cameraAutoClose("side camera: $CROSS, the car sends view $sent", keepsOffReverse = true)
-                    if (res.isOk) closedAt = GatedWrites.now()
-                    (res as? VhalBridge.Result.Err)?.message
+                    // Driftwood's own view first gets its 0, and what is remembered of it
+                    if (showing != null) { mustClose = mustClose ?: CROSS; if (showing?.value == sent) closeOrWait() }
+                    (dismiss("side camera: $CROSS, the car sends view $sent") as? VhalBridge.Result.Err)?.message
                 }
             }
         }
@@ -269,6 +270,18 @@ object SideCamera {
         return why
     }
     private const val CROSS = "its X was tapped"
+    /** Counts those taps: the signal that is on then opens no camera any more (icc/TurnCamera.kt). */
+    @Volatile internal var crosses = 0
+        private set
+
+    /** [GatedWrites.cameraDismiss], with the pulse on the car's record first: ended in the middle of it, the next start sends its 0. The lock is held. */
+    private fun dismiss(why: String): VhalBridge.Result {
+        keep(encode(showing, true, by == By.SIGNAL, DrivingCameras.fast))
+        val res = GatedWrites.cameraDismiss(why)
+        if (res.isOk) closedAt = GatedWrites.now()
+        keepNow()
+        return res
+    }
 
     /** Pure: the car shows another view ([sent]) than [side], the one the turn signal opened: nothing of Driftwood's is written then. */
     internal fun held(sent: Int?, side: Side): Boolean = sent != null && sent != 0 && sent != side.value
@@ -285,6 +298,8 @@ object SideCamera {
     private fun closeOrWait(seen: Map<Watched, Int>? = null, car: Pair<GatedWrites.Readings, Int?>? = null) {
         val side = showing
         val signal = by == By.SIGNAL
+        // a cancel that may still stand at 1 comes first, in any gear, and whatever keeps the view open or waiting
+        if (side != null && GatedWrites.cameraCancelPending && VhalBridge.available()) { GatedWrites.cameraCancelOff("side camera: the cancel's 0 is still owed"); keepNow() }
         val (r, sent) = if (side != null && (signal || mustClose == null)) car ?: GatedWrites.readCamera() else null to null
         if (signal && side != null && r != null) {
             val back = backward(r)
@@ -334,6 +349,7 @@ object SideCamera {
             if (g.still) GatedWrites.sink("side camera: the picture is gone (view ${sent ?: "?"})")
             gone = null; runCatching { onGone?.invoke() }
         } else if (sent != null && t >= AGAIN_MS && gear != null && g.lastAt.let { it == null || (g.often && GatedWrites.now() - it >= if (t < 60_000) OFTEN_MS else SLOW_MS) }) {
+            // (the 0 alone: the car may want this view itself by now. Only a tap ends that)
             g.lastAt = GatedWrites.now()
             if (GatedWrites.cameraAutoClose("side camera: the car still sends view $sent", keepsOffReverse = true).isOk) closedAt = GatedWrites.now()
         } else if (sent != null && t >= STILL_MS && !g.still) {

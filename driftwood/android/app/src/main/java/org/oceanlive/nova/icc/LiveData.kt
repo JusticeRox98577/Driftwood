@@ -193,14 +193,17 @@ object LiveCatalog {
         Reading("FISKER_BUS2_BCM_AP_FL_RIFRNTWINPOSNINFO", Group.BODY, "Front right window", "%", G, Window(96.5), NORMAL),
         Reading("FISKER_BUS2_BCM_AP_FL_LEREWINPOSNINFO", Group.BODY, "Rear left window", "%", G, Window(96.5), NORMAL),
         Reading("FISKER_BUS2_BCM_AP_FL_RIREWINPOSNINFO", Group.BODY, "Rear right window", "%", G, Window(96.5), NORMAL),
-        Reading("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", Group.BODY, "Left quarter window", "%", C, Window(127.5, reversed = true, maxRaw = 130.0), NORMAL),
-        Reading("FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", Group.BODY, "Right quarter window", "%", C, Window(127.5, reversed = true, maxRaw = 130.0), NORMAL),
+        // the car's own number: cars have two scales (OpenParts.Scale)
+        Reading("FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", Group.BODY, "Left doggy window, position", "", G, Num(1), NORMAL),
+        Reading("FISKER_BUS2_BCM_AP_TL_LEREWINSTS", Group.BODY, "Left doggy window, status", "", G, Num(0), NORMAL),
+        // the car's own number: cars have two scales (OpenParts.Scale)
+        Reading("FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO", Group.BODY, "Right doggy window, position", "", G, Num(1), NORMAL),
+        Reading("FISKER_BUS2_BCM_AP_TL_RIREWINSTS", Group.BODY, "Right doggy window, status", "", G, Num(0), NORMAL),
         Reading("FISKER_BUS2_BCM_AP_RW_WINPOSNINFO", Group.BODY, "Tailgate glass", "", G, Num(1), NORMAL),
         Reading("FISKER_BUS1_BCM_DRFRNTDOORSTS", Group.BODY, "Driver door", "", G, Mapped(doorNames), NORMAL),
         Reading("FISKER_BUS1_BCM_PASFRNTDOORSTS", Group.BODY, "Passenger door", "", G, Mapped(doorNames), NORMAL),
         Reading("FISKER_BUS1_BCM_LEREDOORSTS", Group.BODY, "Rear left door", "", G, Mapped(doorNames), NORMAL),
         Reading("FISKER_BUS1_BCM_RIREDOORSTS", Group.BODY, "Rear right door", "", G, Mapped(doorNames), NORMAL),
-        Reading("FISKER_BUS1_BCM_FRNTHOODLIDSTS", Group.BODY, "Front trunk", "", G, Mapped(doorNames), NORMAL),
         Reading("FISKER_BUS1_BCM_CENLOCKSWTSTS", Group.BODY, "Central locking", "", F, Mapped(emptyMap()), NORMAL),
 
         // ---- connection and clock ----
@@ -272,7 +275,7 @@ object LiveCatalog {
         "FISKER_BUS2_BCM_AP_FL_LEREWINPOSNINFO", "FISKER_BUS2_BCM_AP_FL_RIREWINPOSNINFO",
         "FISKER_BUS2_BCM_AP_TL_LEREWINPOSNINFO", "FISKER_BUS2_BCM_AP_TL_RIREWINPOSNINFO")
     val DOORS = listOf("FISKER_BUS1_BCM_DRFRNTDOORSTS", "FISKER_BUS1_BCM_PASFRNTDOORSTS", "FISKER_BUS1_BCM_LEREDOORSTS",
-        "FISKER_BUS1_BCM_RIREDOORSTS", "FISKER_BUS1_BCM_FRNTHOODLIDSTS")
+        "FISKER_BUS1_BCM_RIREDOORSTS")
 
     /** The status reading that shows each climate control's state (ui/ClimateControls.kt). */
     val CLIMATE_STATUS: Map<ClimateControl.Control, String> = mapOf(

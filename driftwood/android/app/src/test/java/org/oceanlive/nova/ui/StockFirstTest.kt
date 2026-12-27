@@ -19,9 +19,10 @@ class StockFirstTest {
     @Test fun enoughOnEveryPageAndEachFromASection() {
         for (n in StockName.entries) {
             val o = StockFirst.of(n, icc = true, tabs = Tab.entries) { true }
-            // the owner's own car has one more on Display until its sleep time is confirmed; then one of them has to go behind "More"
+            // the owner's own car has one more on Display until its sleep time is confirmed; then one of them has to go behind "More".
+            // Driving has ten with "Driver warnings" at the top (ui/StockFirst.kt, WARN); the page scrolls.
             val usual = o.filter { it != StockFirst.SLEEP || org.oceanlive.nova.icc.ScreenSleep.CONFIRMED }
-            assertTrue("${n.label}: ${usual.size}", usual.size in 6..9)
+            assertTrue("${n.label}: ${usual.size}", usual.size in 6..10)
             assertEquals("$n: a name twice", o.size, o.map { it.title }.toSet().size)
         }
         for (o in StockFirst.entries) o.group?.let { g -> assertTrue("${o.name}: no section $g", sections.any { it.equals(g, ignoreCase = true) }) }

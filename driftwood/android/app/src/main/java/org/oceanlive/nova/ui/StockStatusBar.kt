@@ -156,11 +156,11 @@ private fun rememberRadios(): StockRadios {
  * of the middle, the passenger airbag mark, Wi-Fi and Bluetooth on the other side. What isn't known is left out.
  */
 @Composable
-internal fun StockStatusBar(small: Boolean, rhd: Boolean, modifier: Modifier = Modifier) {
+internal fun StockStatusBar(small: Boolean, rhd: Boolean, modifier: Modifier = Modifier, showClock: Boolean = true) {
     val k = if (small) .7f else 1f
     val end = (if (small) 14 else 36).dp
     Box(modifier) {
-        StockClock(k, Modifier.align(Alignment.Center), rhd)
+        if (showClock) StockClock(k, Modifier.align(Alignment.Center), rhd)
         val driver = Modifier.align(if (rhd) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = (if (small) 12 else 34).dp)
         val icons = Modifier.align(if (rhd) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = end)
         Row(driver, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

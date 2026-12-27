@@ -14,18 +14,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 
-/** The native car and Road cards keep their tap targets. Home notes sit above both pages. */
+/** The native car and Road cards keep their tap targets. Car notes travel with the car page. */
 @Composable
 internal fun ProjectionOverview(
     modifier: Modifier, initialPage: Int, onPage: (Int) -> Unit, panel: ProjectionPanel?,
 ) {
-    // Parking arcs must stay visible, even when Road view was the last page selected.
-    if (rememberParkSensors().isNotEmpty()) {
-        StockCarArea(modifier)
-        return
-    }
     val pager = rememberPagerState(initialPage = initialPage) { 2 }
     val window = LocalWindowInfo.current
+    val openWindow = LocalPanelWindow.current
     val currentPanel by rememberUpdatedState(panel)
     val currentOnPage by rememberUpdatedState(onPage)
     LaunchedEffect(pager) {
@@ -35,7 +31,7 @@ internal fun ProjectionOverview(
             currentOnPage(pager.settledPage)
             // Touching Driftwood can put the freeform window behind it. Bring it back
             // only after a swipe, never on composition, a camera tap or a tab change.
-            currentPanel?.let { if (window.isWindowFocused && !it.bounds.isEmpty) it.open() }
+            currentPanel?.let { if (openWindow == null && window.isWindowFocused && !it.bounds.isEmpty) it.open() }
         }
     }
     val c = Stock.colours
@@ -43,8 +39,12 @@ internal fun ProjectionOverview(
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize().semantics {
             stateDescription = if (pager.currentPage == 0) "Car overview, 1 of 2" else "Road view, 2 of 2"
         }, pageSpacing = 16.dp) { page ->
-            if (page == 0) StockCarArea(Modifier.fillMaxSize())
-            else RoadCard(Modifier.fillMaxSize())
+            if (page == 0) {
+                Box(Modifier.fillMaxSize()) {
+                    StockCarArea(Modifier.fillMaxSize())
+                    StockNotes(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 16.dp))
+                }
+            } else RoadCard(Modifier.fillMaxSize())
         }
         Row(Modifier.align(Alignment.BottomStart).padding(16.dp)
             .background(c.card, CircleShape).padding(horizontal = 14.dp, vertical = 10.dp),

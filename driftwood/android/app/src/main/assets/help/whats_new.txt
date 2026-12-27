@@ -1,3 +1,33 @@
+2.9.1
+• OV Oops: while Driftwood navigates, the map on the main screen is the navigation's own, with your route and the road ahead, not just a plain map with your position.
+
+2.9.0
+• A button for car commands by voice: in Settings, Car buttons, press a button once, then choose "Car commands by voice". It listens for the climate, seats, vents and ambient lights only, never opens an app or asks the copilot, and the sound stays in the car.
+• Driver warnings, in Settings, Driving: turn off the speed-limit chime and other warnings that only beep, light up or buzz, in Park. Braking, lane keeping and cruise are never touched. All are left as they are until you choose. Not confirmed in a car yet: check each one after you change it.
+• Ambient lights on and off by voice with that button (off in Park only). Not tried in a car yet.
+
+2.8.7
+• Next, previous and play / pause on the steering wheel also work while CarPlay or Android Auto is on the screen, and a second press after a pause plays on. Not confirmed in a car yet: please tell us if it works in yours.
+• Live car data no longer lists a front trunk. The Ocean has none.
+
+2.8.6
+• Turn CoastPlay off: a button in Settings, Updates (OV Oops: Connectivity), in Park. CoastPlay then neither shows nor starts, its floating button goes too, and it isn't installed again. The same button turns it back on, with your settings.
+
+2.8.5
+• Driftwood's own icons have smooth edges on the car's screen: they were drawn small and stretched.
+
+2.8.4
+• The doggy windows (the two small ones behind the rear doors) are back, for both kinds of car: "partly open" or "all the way down". Driftwood learns how your car reports them the first time it sees them closed. Please check once that it's right.
+
+2.8.3
+• The doggy windows (the two small ones behind the rear doors) are no longer called open while they are closed. Cars report them differently, so Driftwood says nothing about them until it knows how to read yours.
+
+2.8.2
+• Car now says how far a door window is down: "partly open" or "all the way down", in words and on the picture of the car.
+
+2.8.1
+• Cameras close again: tap the X at the top right of the car's camera picture, parked or driving, also when the car opened it by itself. Try it in Park first. If the picture stays, Driftwood says so.
+
 2.8.0
 • The climate's power key, SYNC, heat for the rear seats and the lock for the panel in the back: on the climate page of the OV Oops look. "Climate off" by voice works in every look.
 • On the lower strip of OV Oops a tap on the fan now switches the climate off and on, and a tap on a temperature is SYNC. Slide it for minus and plus.

@@ -203,6 +203,7 @@ class BackButtonService : AccessibilityService() {
         runCatching {
             androidx.core.content.ContextCompat.registerReceiver(this, packages, android.content.IntentFilter().apply {
                 addAction(android.content.Intent.ACTION_PACKAGE_ADDED); addAction(android.content.Intent.ACTION_PACKAGE_REMOVED)
+                addAction(android.content.Intent.ACTION_PACKAGE_CHANGED)          // turned off or on (CoastPlayOff)
                 addAction(android.content.Intent.ACTION_PACKAGE_REPLACED); addDataScheme("package")
             }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         }.onFailure { android.util.Log.w("NovaSwap", "package receiver", it) }
@@ -802,7 +803,7 @@ class BackButtonService : AccessibilityService() {
         if (want && have == null) {
             addButton("swap", if (coastChosen) SWAP_TO_NOVA else SWAP_TO_COAST, 26f, "Swap Driftwood and CoastPlay",
                 tap = { swap() }, long = { openFisker() })
-            if (DriveOverlay.showing) raiseButtons() else CampingWindows.again()
+            if (DriveOverlay.showing) raiseButtons() else { CampingWindows.again(); CameraCrossRunner.again() }
         } else if (!want && have != null) {
             runCatching { getSystemService(WindowManager::class.java)?.removeView(have) }
             buttons.remove(have)
@@ -823,7 +824,7 @@ class BackButtonService : AccessibilityService() {
                 tap = { org.oceanlive.nova.ui.VoiceUi.toggle(this) },
                 long = { org.oceanlive.nova.voice.VoiceActions.openTab(this, org.oceanlive.nova.ui.Tab.SETTINGS) })
             buttons.firstOrNull { it.tag == "mic_" }?.foreground = MicDrawable(resources.displayMetrics.density)
-            if (DriveOverlay.showing) raiseButtons() else CampingWindows.again()
+            if (DriveOverlay.showing) raiseButtons() else { CampingWindows.again(); CameraCrossRunner.again() }
         } else if (!want && have != null) {
             runCatching { getSystemService(WindowManager::class.java)?.removeView(have) }
             buttons.remove(have)
@@ -1528,7 +1529,7 @@ class BackButtonService : AccessibilityService() {
         var failed: Throwable? = null; var added = false
         for (v in buttons + listOfNotNull(noticeView)) if (v.parent == null) runCatching { wm.addView(v, v.layoutParams) }.onSuccess { added = true }.onFailure { failed = it }
         // above the buttons, also when one was only put back by a later try; a try that adds nothing leaves them (they'd flicker)
-        if (added || raiseTries == 0) CampingWindows.again()
+        if (added || raiseTries == 0) { CampingWindows.again(); CameraCrossRunner.again() }
         val e = failed ?: run { if (raiseTries > 0) DriveLog.add("floating buttons: back up"); return }
         if (raiseTries == 0) DriveLog.add("floating buttons: couldn't be put back (${e.javaClass.simpleName}), trying again")
         if (raiseTries++ < RAISE_TRIES) main.postDelayed(addAgain, 1_000) else DriveLog.add("floating buttons: gave up putting them back")
@@ -1656,6 +1657,8 @@ class BackButtonService : AccessibilityService() {
         /** Whether one did after [since]; without the service, which sees it: null. */
         fun coastCame(since: Long): Boolean? = if (isRunning()) coastSeenAt > since else null
 
+        /** CoastPlay was turned off or on (CoastPlayOff): its swap button goes or comes at once. */
+        fun coastPlayChanged() { running?.get()?.let { s -> s.main.post { if (!s.destroyed) { s.coastCache = null; s.canDriveCache.clear(); s.genuineCache.clear(); s.refreshSwapButton() } } } }
         /** The CoastPlay update notice (once per lock event). False when the service isn't running. */
         fun coastUpdateNotice(): Boolean = running?.get()?.let { s -> s.main.post { if (!s.destroyed) s.showCoastNotice() }; true } ?: false
 
@@ -1784,6 +1787,7 @@ class BackButtonService : AccessibilityService() {
         noticeView?.let { runCatching { wm?.removeView(it) } }; noticeView = null
         plainCoverView?.let { runCatching { wm?.removeView(it) } }; plainCoverView = null
         CampingWindows.again()                                    // camping mode's windows go on without this service
+        CameraCrossRunner.again()
         super.onDestroy()
     }
 }

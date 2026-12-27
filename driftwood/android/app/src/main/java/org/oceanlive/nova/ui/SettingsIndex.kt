@@ -161,6 +161,8 @@ object SettingsIndex {
             row("Driftwood climate strip", "Driftwood's own climate strip on the climate display", "bar temperature fan bottom lower screen display",
                 line = "Driftwood's own strip on the climate display")
         }
+        section("Driver warnings", words = "isa speed limit adas blind spot cross traffic sign light door exit driver attention drowsiness vibration haptic warning chime tsr turn off",
+            line = "Turn off the ISA chime and the other alert-only driver warnings")
         section("Side camera with the turn signal", words = "cameras camera blinker indicator blind spot left right parking view",
             line = "Signal below 14 km/h (9 mph) and that side's camera opens") {
             row("Open that side when I signal", "Signal left or right below 14 km/h (9 mph) and that side's camera opens over Driftwood.", "cameras blinker indicator blind spot",
@@ -375,7 +377,7 @@ object SettingsIndex {
         }
         section("Updates", words = "version upgrade software firmware") {
             row("Install updates by themselves", "Firmware and the Driftwood app install in Park", "automatic auto update", line = "In Park, as soon as they are out", first = StockFirst.AUTO_UPDATE)
-            row("Install CoastPlay", "CarPlay and Android Auto, as a separate app next to Driftwood.", "carplay apple iphone android auto",
+            row("Install CoastPlay", "CarPlay and Android Auto, as a separate app next to Driftwood.", "carplay apple iphone android auto turn off on disable hide remove swap button",
                 line = "CarPlay and Android Auto, as an app of its own that updates itself", only = { !hardware })
             row("Beta updates (earlier, less tested)", words = "channel preview early test", oops = "Beta updates",
                 line = "Driftwood's newest builds first, less tested", first = StockFirst.BETA)

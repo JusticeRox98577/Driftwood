@@ -1731,11 +1731,20 @@
      ]
     },
     {
+     "id": "driver-warnings",
+     "title": "Driver warnings",
+     "lines": [
+      "Speed-limit chime, traffic signs and lights, blind spot, door exit, front cross-traffic, driver attention, steering-wheel vibration: Turns off warnings that only beep, light up or buzz. Choose them, then press Apply now in Park. To bring one back, switch it back and press Apply now again. Emergency braking, lane keeping and cruise are never touched. Not confirmed in a car yet: check each one after you change it, and use its Swap if it did the opposite. You are responsible for what is allowed where you drive. Default: Left as they are."
+     ],
+     "actions": []
+    },
+    {
      "id": "car-buttons",
      "title": "Car buttons",
      "lines": [
       "What each button does: Give the car's volume, temperature, fan and Home buttons another job. Needs the vehicle-data bridge. While Fisker's launcher is still there it keeps these buttons: switch Use the car's buttons off and on once, here in Driftwood's Settings, to use them in Driftwood anyway. The steering-wheel buttons stay with Fisker's launcher until you remove it. Hold the car's own Home button in Park to turn the screen. Default: As printed.",
-      "Keys over other apps: The volume roller, the left scroll wheel and the left pad also work while another app is in front, such as Apple Music or a map. Over CoastPlay only the volume does; next, previous and play there are still CoastPlay's own. With CoastPlay installed, next, previous and play over other apps need Driftwood's floating buttons switched on. The line under the switch says whether it works in your car or what is missing: if it shows Allow it, tap that, and Driftwood restarts once. While Fisker's launcher is still there, it keeps these keys. Changing the volume needs the vehicle-data bridge. This is new and not confirmed in a car yet: if a key does something else than you expect, switch it off here. Default: On.",
+      "Car commands by voice: A job you can give any button, also one on the steering wheel: press the button once so it shows under learn mode, then choose Car commands by voice. Driftwood then listens for the climate, seats, vents and ambient lights only. It never opens an app or asks the copilot, and the sound stays in the car. Say \"ambient lights off\" (in Park) or \"warmer\". The overhead lights only work from their own buttons. Needs voice commands to be set up.",
+      "Keys over other apps: The volume roller, the left scroll wheel and the left pad also work while another app is in front, such as Apple Music or a map. Over CoastPlay too: next, previous and play go to CarPlay's or Android Auto's music. With CoastPlay installed, next, previous and play over other apps need Driftwood's floating buttons switched on. The line under the switch says whether it works in your car or what is missing: if it shows Allow it, tap that, and Driftwood restarts once. While Fisker's launcher is still there, it keeps these keys. Changing the volume needs the vehicle-data bridge. This is new and not confirmed in a car yet: if a key does something else than you expect, switch it off here. Default: On.",
       "Keys over AutoKit: The volume and media keys work while AutoKit is in front. Default: On.",
       "Button lights, Ambient lighting: The light behind the car's buttons and the cabin's ambient lighting. While Fisker's launcher is there, it looks after both; once it's removed, Driftwood does. Needs the vehicle-data bridge. Default: On.",
       "Screen at start: Turns the centre screen the way you choose after every start, in Park. Needs the vehicle-data bridge. Default: Leave as is."
@@ -2119,7 +2128,7 @@
      "id": "updates",
      "title": "Updates",
      "lines": [
-      "Install updates by themselves, Beta updates, Check for updates now, What's new, Car data bridge, Install CoastPlay, Install or Update CoastPlay now: See Updates and CoastPlay."
+      "Install updates by themselves, Beta updates, Check for updates now, What's new, Car data bridge, Install CoastPlay, Install or Update CoastPlay now, Turn CoastPlay off: See Updates and CoastPlay."
      ],
      "actions": [
       {
@@ -2132,7 +2141,7 @@
      "id": "about",
      "title": "About",
      "lines": [
-      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.8.0 (build 67)\"."
+      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.9.1 (build 76)\"."
      ],
      "actions": [
       {
@@ -2215,6 +2224,7 @@
      "lines": [
       "CoastPlay brings CarPlay and Android Auto as a separate app next to Driftwood. It's made by another developer.",
       "• Install CoastPlay (on) installs CoastPlay's stable release when it isn't there. It comes from fiskercharm.com, CoastPlay's own site. Install CoastPlay now downloads it straight away and opens Android's install screen in Park.",
+      "• Turn CoastPlay off beside it (with the OV Oops look: Turn off under Connectivity), in Park: CoastPlay neither shows nor starts any more, its floating button goes, and it isn't installed again. The same button turns it back on, with your settings.",
       "• By itself, Driftwood offers to install each CoastPlay version once, in Park with Driftwood in front (while Install updates by themselves is on). If the car leaves Park before the install screen opens, a card waits and you can tap Install in Park.",
       "• CoastPlay gets its own updates, on the stable or beta track you choose in CoastPlay, and offers them when you open it. Driftwood asks it to check whenever Driftwood checks for updates.",
       "• Update CoastPlay now downloads and installs the update in Park and shows its progress.",
