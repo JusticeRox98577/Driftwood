@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,7 +74,7 @@ import kotlin.math.roundToInt
  * CoastPlay, Home). Everything else lives in its space: the car drawing in Car, the map in Drive.
  */
 @Composable
-fun HomeScreen() {
+fun HomeScreen(projected: Boolean = false, openPanel: (() -> Unit)? = null) {
     // the start-up mark "Home drawn" (perf/Perf.kt): after the first frame with Home on it, once per process
     if (!androidx.compose.ui.platform.LocalInspectionMode.current) LaunchedEffect(Unit) {
         androidx.compose.runtime.withFrameNanos { }
@@ -98,12 +100,13 @@ fun HomeScreen() {
     val line = rememberHomeNow()?.takeIf { it.about != HomeNow.About.CHARGING && it.about != HomeNow.About.CHARGE_ERROR }
     val notes: @Composable () -> Unit = { HomeNowLine(line); if (line?.about?.hides12 != true) Battery12VCompact() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val landscape = maxWidth > maxHeight
+        val landscape = !projected && maxWidth > maxHeight
         // the tiles' row: as tall as the design's on the car (about a quarter of the page), a slim row on short screens
         val tileH = (maxHeight * if (landscape) .27f else .14f).coerceIn(88.dp, 190.dp)
         val gap = if (maxHeight < 480.dp) 12.dp else 18.dp
         val roadH = HomeSizes.roadCard(maxHeight.value, tileH.value, gap.value, landscape).dp
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+        val body = if (projected) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize()
+        Column(body, verticalArrangement = Arrangement.spacedBy(gap)) {
             if (landscape) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 // with the Road view card the beach gives up some of its width too, so the card is wider as well as taller
                 Column(Modifier.weight(if (roadCard) 1f else 1.25f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -118,14 +121,24 @@ fun HomeScreen() {
                     if (roadCard) RoadCard(Modifier.fillMaxWidth().height(roadH))
                 }
             } else {
-                HeroCard(places, Modifier.weight(1f).fillMaxWidth())
+                val top = Modifier.weight(1f).fillMaxWidth()
+                if (!projected && openPanel == null) HeroCard(places, top)
+                else if (!projected && openPanel != null) Box(top) {
+                    HeroCard(places, Modifier.fillMaxSize())
+                    Row(Modifier.align(Alignment.BottomEnd).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        if (Tab.ROAD in tabs) BigButton(if (roadCard) "Hide Road view" else "Show Road view", false) {
+                            RoadCardPref.set(context, !roadCard)
+                        }
+                        BigButton("Open CoastPlay here", true, onClick = openPanel)
+                    }
+                }
                 notes()
                 CopilotCard()
                 if (roadCard) RoadCard(Modifier.fillMaxWidth().height(roadH))
                 BatteryCard(Modifier.fillMaxWidth().height(210.dp))
                 NowPlayingCard(Modifier.fillMaxWidth())
             }
-            QuickTiles(places, roomy = this@BoxWithConstraints.maxWidth >= 900.dp, Modifier.fillMaxWidth().height(tileH))
+            QuickTiles(places, roomy = this@BoxWithConstraints.maxWidth >= 900.dp, Modifier.fillMaxWidth().height(tileH), openPanel)
         }
     }
 }
@@ -404,7 +417,7 @@ private data class QuickTile(val title: String, val sub: String, val icon: NovaI
  * fifth for Work once it is saved, where there is room ([roomy]). Home and Work start the way there with that one tap.
  */
 @Composable
-private fun QuickTiles(places: Pair<List<NavPlace>, List<NavPlace>>, roomy: Boolean, modifier: Modifier) {
+private fun QuickTiles(places: Pair<List<NavPlace>, List<NavPlace>>, roomy: Boolean, modifier: Modifier, openPanel: (() -> Unit)?) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val openTab = LocalOpenTab.current
     val tabs = LocalTabs.current
@@ -436,7 +449,7 @@ private fun QuickTiles(places: Pair<List<NavPlace>, List<NavPlace>>, roomy: Bool
         if (Tab.CHARGE in tabs) QuickTile("Charge", "Chargers near you", NovaIcon.PLUG, SEA_FOAM, short = "Nearby") { openTab(Tab.CHARGE) }
         else batteryTab?.let { t -> QuickTile("Battery", "Range, trips and 12 V", NovaIcon.BOLT, SEA_FOAM, short = "Range, 12 V") { openTab(t) } },
         if (coastPkg != null) QuickTile("CoastPlay", "CarPlay and Android Auto", NovaIcon.SCREEN, LAGOON, short = "CarPlay") {
-            org.oceanlive.nova.icc.CoastPlaySwap.openFromNova(context, coastPkg)
+            if (openPanel != null) openPanel() else org.oceanlive.nova.icc.CoastPlaySwap.openFromNova(context, coastPkg)
         } else if (Tab.APPS in tabs) QuickTile("Apps", "Everything installed", NovaIcon.APPS, LAGOON, short = "All apps") { openTab(Tab.APPS) } else null,
         if (Tab.NAVIGATE in tabs) QuickTile("Home", if (home == null) "Not saved yet" else homeAway ?: "Take me home", NovaIcon.HOME, SAND,
             short = if (home == null) "Not saved" else homeAway ?: "Go home") {

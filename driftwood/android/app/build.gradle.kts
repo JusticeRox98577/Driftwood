@@ -123,6 +123,15 @@ android {
             buildConfigField("boolean", "OWNER_PREVIEW_FEATURES", "false")  // nor is it a test build (initWith copied "true")
             buildConfigField("boolean", "OWN_SWITCHES", "false")
         }
+        // Opt-in CoastPlay window evaluation on an ICC. No signing or publishing channel.
+        if (project.findProperty("novaPanelPreview") == "true") {
+            create("iccLocal") {
+                initWith(getByName("iccPublic"))
+                signingConfig = null
+                matchingFallbacks += listOf("release")
+                resValue("string", "update_app_target", "local-icc-no-ota")
+            }
+        }
         // The testers' build: the public build (same key, same target, so it installs over it and back) as a test build, for
         // what is to be looked at before everybody gets it. Published only to channel "owner", which the update server gives to
         // the cars the owner put on the list (hardware/src/releases.ts allowCar). No owner key, and no untried commands to the

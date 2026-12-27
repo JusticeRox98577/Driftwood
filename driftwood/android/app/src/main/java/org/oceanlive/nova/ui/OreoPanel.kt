@@ -1,0 +1,301 @@
+package org.oceanlive.nova.ui
+
+import android.graphics.Rect
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.oceanlive.nova.Hub
+import org.oceanlive.nova.icc.LocalAdb
+import org.oceanlive.nova.icc.LiveCamera
+import org.oceanlive.nova.link.Gear
+
+/** Only touch the two named tasks, after an explicit panel launch in the local test build. */
+internal object OreoPanel {
+    enum class Entry { PANEL, STANDARD, BLOCKED }
+
+    fun entry(gear: Gear?, camera: Boolean): Entry = when {
+        camera || gear == Gear.R -> Entry.BLOCKED
+        gear == Gear.P -> Entry.PANEL
+        else -> Entry.STANDARD
+    }
+
+    fun entry(): Entry {
+        val vehicle = Hub.state.value.vehicle
+        return entry(vehicle?.gear, LiveCamera.open.value || org.oceanlive.nova.car.Driving.reversing(vehicle))
+    }
+
+    fun parked() = entry() == Entry.PANEL
+
+    data class Task(val stack: Int, val id: Int, val area: String)
+    private val stackPattern = Regex("""^Stack id=(\d+) bounds=\S+ displayId=(\d+) userId=(\d+)(?: |$)""")
+    private val taskPattern = Regex("""^taskId=(\d+): (\S+) bounds=(\S+)(?: displayId=0)? userId=0(?: |$)""")
+    fun task(list: String, component: String, taskId: Int? = null, stackId: Int? = null): Task? {
+        var stack = -1
+        val matches = mutableListOf<Task>()
+        for (raw in list.lineSequence()) {
+            val line = raw.trim()
+            if (line.startsWith("Stack ")) {
+                // On the Fisker ICC only the stack header identifies the display.
+                // Require primary display/owner there, and reject any conflicting task field.
+                val header = stackPattern.find(line)?.groupValues
+                stack = if (header != null && header[2] == "0" && header[3] == "0")
+                    header[1].toIntOrNull() ?: -1 else -1
+                continue
+            }
+            val row = taskPattern.find(line)?.groupValues ?: continue
+            if (row[2] != component || stack !in 0..2) continue
+            val id = row[1].toIntOrNull()?.takeIf { it > 0 } ?: continue
+            if (taskId != null && id != taskId || stackId != null && stack != stackId) continue
+            matches.add(Task(stack, id, row[3]))
+        }
+        return matches.singleOrNull()
+    }
+
+    private const val HOME = "org.oceanlive.nova/org.oceanlive.nova.ui.MainActivity"
+    private const val PLAYER = "com.coastplay/com.shilapi.xcertplay.CarPlayHostActivity"
+
+    // Oreo retains old task records in "am stack list" after an ICC restart.
+    // Match a running activity first, then verify its component, user and display in the stack.
+    private val playerRecord = Regex("""Hist #\d+: ActivityRecord\{\S+ u0 \Qcom.coastplay/com.shilapi.xcertplay.CarPlayHostActivity\E t(\d+)\}""")
+    fun runningPlayer(list: String, history: String): Task? {
+        val id = playerRecord.findAll(history).map { it.groupValues[1].toIntOrNull() }.singleOrNull() ?: return null
+        return task(list, PLAYER, taskId = id)?.takeIf { it.stack == 1 || it.stack == 2 }
+    }
+
+    // Oreo applies a small default rectangle immediately on entering stack 2.
+    // That can dispose the Home panel and cancel its coroutine before the next pass.
+    // Submit both operations in one shell request, and repair Home before reading slot bounds.
+    internal fun homeCommand(home: Task): String? {
+        require(home.id > 0 && home.stack in 0..2)
+        val resize = "am task resize ${home.id} 0 0 1080 1920"
+        return when {
+            home.stack != 2 -> "am stack move-task ${home.id} 2 false && $resize"
+            home.area != "[0,0][1080,1920]" -> resize
+            else -> null
+        }
+    }
+
+    // A launcher restart can create a second task after the fit coroutine has gone.
+    // Only repair Oreo's centered half-width default for this activity and display.
+    internal fun defaultHomeCommand(list: String, homeId: Int): String? {
+        val home = task(list, HOME, taskId = homeId, stackId = 2) ?: return null
+        val match = Regex("""\[270,(\d+)\]\[810,(\d+)\]""").matchEntire(home.area) ?: return null
+        val top = match.groupValues[1].toIntOrNull() ?: return null
+        val bottom = match.groupValues[2].toIntOrNull() ?: return null
+        if (top !in 400..480 || bottom !in 1200..1440 || kotlin.math.abs(bottom - 3 * top) > 2) return null
+        return homeCommand(home)
+    }
+
+    suspend fun recoverDefault(homeId: Int) = withContext(Dispatchers.IO) {
+        if (homeId <= 0 || !parked()) return@withContext
+        try {
+            val list = LocalAdb.exec("am stack list", timeoutMs = 3500, limit = 32768, waitMs = 500, retry = false)
+            val command = defaultHomeCommand(list, homeId) ?: return@withContext
+            ensureActive()
+            if (parked()) LocalAdb.exec(command, timeoutMs = 3500, waitMs = 500, retry = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("DWPanel", "Home resize failed: ${e.javaClass.simpleName}")
+        }
+    }
+
+    private fun valid(rect: Rect) = rect.left >= 0 && rect.top >= 0 && rect.width() >= 400 &&
+        rect.height() >= 200 && rect.right <= 1080 && rect.bottom <= 1920
+
+    data class Result(val bounds: Rect? = null, val reason: String = "")
+
+    // Only return window metadata for the two activities. A single shell round trip also
+    // avoids pairing one launch's cached task ID with the next launch's stack listing.
+    private const val INSPECT = "am stack list | grep -E '^Stack id=|taskId=.*: (org.oceanlive.nova/|com.coastplay/)'; " +
+        "dumpsys activity activities | grep 'Hist #.*com.coastplay/'"
+
+    // Ask for the view geometry only once after the task has settled. Never collect
+    // text, poll the player, or assume the caption is a fixed number of pixels.
+    internal const val CAPTION_INSPECT = INSPECT +
+        "; dumpsys activity com.coastplay | grep -E 'ACTIVITY |android:id/(caption|content)}'" +
+        "; dumpsys window windows | grep mCurrentFocus"
+
+    // Android 8.1's ICU rejects bare closing braces accepted by the desktop JVM.
+    // Keep optional parsing out of panel initialization and inside clearCaption's guard.
+    private val areaPattern by lazy { Regex("""\[(\d+),(\d+)\]\[(\d+),(\d+)\]""") }
+    private val contentPattern by lazy {
+        Regex("""FrameLayout\{\S+ V\.\S+ \S+ \d+,\d+-(\d+),(\d+) #\w+ android:id/content\}""")
+    }
+    private val captionPattern by lazy {
+        Regex("""LinearLayout\{\S+ V\.\S+ \S+ 0,0-(\d+),(\d+) #\w+ android:id/caption\}""")
+    }
+
+    internal fun captionCommand(info: String, homeId: Int, expected: Task): String? {
+        if (expected.stack != 2 || runningPlayer(info, info) != expected ||
+            !matches(info, homeId, expected.area)) return null
+        val lines = info.lines().map { it.trim() }
+        val player = lines.singleOrNull { it.startsWith("ACTIVITY ") } ?: return null
+        if (!player.startsWith("ACTIVITY $PLAYER ")) return null
+        val focus = lines.singleOrNull { it.startsWith("mCurrentFocus=") } ?: return null
+        if (!focus.endsWith(" u0 $PLAYER}") && !focus.endsWith(" u0 $HOME}")) return null
+        if (lines.none { it.startsWith("taskId=${expected.id}: $PLAYER ") && " visible=true" in it }) return null
+        val area = areaPattern.matchEntire(expected.area) ?: return null
+        val (x, y, right, bottom) = area.groupValues.drop(1).map { it.toIntOrNull() ?: return null }
+        if (right > 1080 || bottom > 1920 || right - x < 400 || bottom - y < 200) return null
+        fun dimensions(suffix: String, pattern: Regex): Pair<Int, Int>? {
+            val row = lines.singleOrNull { it.endsWith("android:id/$suffix}") } ?: return null
+            val groups = pattern.find(row)?.groupValues ?: return null
+            return (groups[1].toIntOrNull() ?: return null) to (groups[2].toIntOrNull() ?: return null)
+        }
+        val (width, height) = dimensions("content", contentPattern) ?: return null
+        val (barWidth, barHeight) = dimensions("caption", captionPattern) ?: return null
+        if (width != right - x || barWidth != width || barHeight !in 1..80 ||
+            bottom - y - height != barHeight) return null
+        // Keep the return and resize in the same request even if Home loses focus.
+        val id = expected.id
+        return "am stack move-task $id 1 true && (sleep 0.25; am stack move-task $id 2 true && " +
+            "am task resize $id $x $y $right $bottom)"
+    }
+
+    private val refreshing = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun clearCaption(homeId: Int, player: Task, bounds: () -> Rect, target: Rect) {
+        if (!refreshing.tryLock()) return
+        try {
+            if (!parked()) return
+            val info = LocalAdb.exec(CAPTION_INSPECT, timeoutMs = 2500, limit = 32768, waitMs = 200, retry = false)
+            val command = captionCommand(info, homeId, player) ?: return
+            if (!withContext(Dispatchers.Main) { bounds() == target } || !parked()) return
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            val response = LocalAdb.exec(command, timeoutMs = 4000, waitMs = 200, retry = false)
+            if (response.isNotBlank()) android.util.Log.w("DWPanel", "Caption refresh returned a message")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Optional decoration fix. A missing view dump must not close a working panel.
+            android.util.Log.w("DWPanel", "Caption refresh skipped: ${e.javaClass.simpleName}")
+        } finally {
+            refreshing.unlock()
+        }
+    }
+
+    /** Restore only an existing, correctly sized player. No launch, resize or focus request. */
+    fun matches(list: String, homeId: Int, area: String): Boolean {
+        val home = task(list, HOME, homeId, 2) ?: return false
+        val player = runningPlayer(list, list) ?: return false
+        return home.area == "[0,0][1080,1920]" && player.stack == 2 && player.area == area
+    }
+
+    // A replacement launcher can still be in stack 1. Only adjust our UI here,
+    // never use this relaxed check to issue a task or caption command.
+    internal fun canAdopt(list: String, homeId: Int, area: String, dismissed: Boolean): Boolean {
+        val home = task(list, HOME, homeId) ?: return false
+        if (home.area != "[0,0][1080,1920]") return false
+        val player = runningPlayer(list, list) ?: return false
+        if (player.stack != 2 || player.area != area) return false
+        val lines = list.lineSequence().map { it.trim() }
+        fun visible(id: Int, component: String) = lines.any {
+            it.startsWith("taskId=$id: $component ") && " visible=true" in it
+        }
+        if (!visible(homeId, HOME) || !visible(player.id, PLAYER)) return false
+        return !dismissed || lines.any { it.startsWith("mCurrentFocus=") && it.endsWith(" u0 $PLAYER}") }
+    }
+
+    suspend fun visiblePanel(homeId: Int, target: Rect, dismissed: Boolean): Boolean = withContext(Dispatchers.IO) {
+        if (!valid(target) || entry() == Entry.BLOCKED) return@withContext false
+        val area = "[${target.left},${target.top}][${target.right},${target.bottom}]"
+        // Avoid an activity dump on ordinary Home screens with no player in this slot.
+        val command = "am stack list | grep -E '^Stack id=|taskId=.*: (org.oceanlive.nova/|com.coastplay/)'"
+        try {
+            val list = LocalAdb.exec(command, timeoutMs = 1200, limit = 32768, waitMs = 200, retry = false)
+            if (list.lineSequence().none { "$PLAYER bounds=$area " in it && " visible=true" in it })
+                return@withContext false
+            val inspect = if (dismissed) "$INSPECT; dumpsys window windows | grep mCurrentFocus" else INSPECT
+            val verified = LocalAdb.exec(inspect, timeoutMs = 1800, limit = 32768, waitMs = 200, retry = false)
+            canAdopt(verified, homeId, area, dismissed)
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+    }
+
+    suspend fun ready(homeId: Int, target: Rect): Boolean = withContext(Dispatchers.IO) {
+        if (!valid(target) || entry() == Entry.BLOCKED) return@withContext false
+        val list = try {
+            LocalAdb.exec(INSPECT, timeoutMs = 1200, limit = 32768, waitMs = 200, retry = false)
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { return@withContext false }
+        val player = runningPlayer(list, list) ?: return@withContext false
+        if (list.lineSequence().map { it.trim() }.none {
+                it.startsWith("taskId=${player.id}: $PLAYER ") && " visible=true" in it
+            }) return@withContext false
+        matches(list, homeId, "[${target.left},${target.top}][${target.right},${target.bottom}]")
+    }
+
+    suspend fun fit(homeId: Int, windowed: Boolean, bounds: () -> Rect): Result = withContext(Dispatchers.IO) {
+        var stage = "checking the panel"
+        fun failure(reason: String): Result {
+            android.util.Log.w("DWPanel", "$stage · $reason")
+            return Result(reason = reason)
+        }
+        if (homeId <= 0) return@withContext failure("No Driftwood task ID")
+        if (!valid(withContext(Dispatchers.Main) { bounds() })) return@withContext failure("Panel outside display")
+        fun run(cmd: String): String {
+            ensureActive()
+            check(parked())
+            return LocalAdb.exec(cmd, timeoutMs = 3500, limit = 32768, waitMs = 500, retry = false)
+        }
+        var issue = "Window list unavailable"
+        val attempted = mutableSetOf<String>()
+        fun change(label: String, command: String) {
+            stage = label
+            issue = "Android did not finish $label"
+            if (!attempted.add(command)) return
+            val response = run(command)
+            if (response.isNotBlank()) android.util.Log.w("DWPanel", "$label returned a message")
+        }
+        try {
+            for (wait in listOf(250L, 350L, 500L, 600L, 700L, 800L)) {
+                delay(wait)
+                stage = "reading windows"
+                val list = run(INSPECT)
+                val dw = task(list, HOME, taskId = homeId)
+                if (dw == null) {
+                    issue = if ("Stack id=" in list) "Driftwood task not found" else "Window list unavailable"
+                    continue
+                }
+                val restoreHome = homeCommand(dw)
+                if (dw.stack == 2 && restoreHome != null) {
+                    change("sizing Driftwood", restoreHome)
+                    continue
+                }
+                val cp = runningPlayer(list, list)
+                if (cp == null) {
+                    issue = "No unique running CoastPlay window"
+                    continue
+                }
+                android.util.Log.i("DWPanel", "Home $dw Player $cp")
+                if (cp.stack == 1) {
+                    change("moving CoastPlay", "am stack move-task ${cp.id} 2 true")
+                    continue
+                }
+                if (restoreHome != null) {
+                    change("moving and sizing Driftwood", restoreHome)
+                    continue
+                }
+                val rect = withContext(Dispatchers.Main) { bounds() }
+                if (!valid(rect)) return@withContext failure("Resized panel outside display")
+                val slot = "[${rect.left},${rect.top}][${rect.right},${rect.bottom}]"
+                if (cp.area == slot) {
+                    if (windowed) clearCaption(homeId, cp, bounds, rect)
+                    return@withContext Result(rect)
+                }
+                change("sizing CoastPlay", "am task resize ${cp.id} ${rect.left} ${rect.top} ${rect.right} ${rect.bottom}")
+            }
+            failure(issue)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            when {
+                !parked() -> failure("Check Park and close the camera")
+                e is LocalAdb.StreamTimeout || e is java.net.SocketTimeoutException -> failure("Timeout $stage")
+                e is java.net.ConnectException -> failure("Local ADB unavailable")
+                else -> failure("$stage · ${e.javaClass.simpleName}")
+            }
+        }
+    }
+}

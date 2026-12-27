@@ -1,0 +1,216 @@
+package org.oceanlive.nova.ui
+
+import android.app.ActivityOptions
+import android.content.Context
+import android.content.Intent
+import android.graphics.Rect
+import android.os.Build
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.oceanlive.nova.BuildConfig
+import org.oceanlive.nova.Platform
+import org.oceanlive.nova.icc.CoastPlaySwap
+import kotlin.math.roundToInt
+
+/** The local ICC build never turns on freeform or falls back to split screen in the car. */
+internal object HomeProjection {
+    private val emulator get() = Build.HARDWARE in setOf("ranchu", "goldfish")
+    private fun enabled(context: Context) = Build.VERSION.SDK_INT == 27 &&
+        android.provider.Settings.Global.getInt(context.contentResolver, "enable_freeform_support", 0) == 1
+
+    fun available(context: Context) = Platform.isIcc(context) &&
+        ((BuildConfig.DEBUG && emulator) || (BuildConfig.BUILD_TYPE == "iccLocal" && enabled(context)))
+
+    fun freeform(context: Context) = available(context) && enabled(context)
+    fun localPanel() = BuildConfig.BUILD_TYPE == "iccLocal" && !emulator
+
+    fun open(context: Context, bounds: Rect): Boolean {
+        if (!available(context) || bounds.isEmpty) return false
+        val pm = context.packageManager
+        val pkg = CoastPlaySwap.installed(pm) ?: return false
+        val intent = pm.getLaunchIntentForPackage(pkg) ?: return false
+        intent.setClassName(pkg, "com.shilapi.xcertplay.CarPlayHostActivity")
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        return runCatching {
+            if (freeform(context)) {
+                // On Oreo the launcher and projection must share the freeform stack.
+                // Oreo can record the requested bounds while drawing a default centered task.
+                // The local build fits the tasks after launch. The AVD can use the external helper.
+                val initial = Rect(bounds).apply { bottom -= 1 }
+                val options = ActivityOptions.makeBasic().setLaunchBounds(initial).toBundle()
+                options.putInt("android.activity.launchStackId", 2)
+                context.startActivity(intent, options)
+                if (emulator) android.util.Log.i("DWPanel", bounds.flattenToString())
+            } else if (Build.VERSION.SDK_INT == 27) {
+                // Oreo groups freeform tasks over the wallpaper. Use the two split-screen
+                // stacks and give the secondary half to Driftwood instead of Recents.
+                fun stack(id: Int) = ActivityOptions.makeBasic().toBundle().apply {
+                    putInt("android.activity.launchStackId", id)
+                }
+                context.startActivity(intent, stack(3))
+                val lower = Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    runCatching { context.startActivity(lower, stack(1)) }
+                }, 650L)
+            } else {
+                val options = ActivityOptions.makeBasic().setLaunchBounds(bounds).toBundle()
+                options.putInt("android.activity.windowingMode", 5) // WINDOWING_MODE_FREEFORM
+                context.startActivity(intent, options)
+            }
+        }.isSuccess
+    }
+}
+
+internal val LocalPanelPreview = staticCompositionLocalOf<ProjectionPanel?> { null }
+
+/** The layout supplies a region and its usual content. No theme or Road View assumptions. */
+internal class ProjectionPanel(
+    val bounds: Rect,
+    val restoring: Boolean,
+    val open: () -> Unit,
+)
+
+@Composable
+internal fun rememberHomeProjection(
+    enabled: Boolean, active: Boolean, restore: Boolean, onRestoreChange: (Boolean) -> Unit,
+    expanded: Boolean = false,
+): ProjectionPanel? {
+    val context = LocalContext.current
+    if (!enabled || !HomeProjection.available(context)) return null
+    val bounds = remember { Rect() }
+    val host = LocalPanelWindow.current
+    val toast = LocalToast.current
+    val here = rememberHere()
+    val window = LocalWindowInfo.current
+    val scope = key(active) { rememberCoroutineScope() }
+    val open: () -> Unit = open@{
+        if (!active || bounds.isEmpty) return@open
+        val target = Rect(bounds)
+        if (HomeProjection.localPanel() && !OreoPanel.parked()) {
+            if (OreoPanel.entry() == OreoPanel.Entry.STANDARD) {
+                CoastPlaySwap.installed(context.packageManager)?.let { CoastPlayKey.tap(context, it, here) }
+            }
+            return@open
+        }
+        if (HomeProjection.localPanel() && host == null) {
+            toast("Turn off “Keep Driftwood on top in every gear” in Driving settings for windowed CoastPlay")
+            onRestoreChange(false)
+            return@open
+        }
+        val opened = HomeProjection.open(context, target)
+        if (opened) host?.let { it.dismissed = false; it.slot = target }
+        if (opened && host != null && HomeProjection.localPanel()) {
+            scope.launch {
+                // Entering freeform changes the decor insets on the ICC. Use the new
+                // on-screen coordinates once both tasks have joined the same stack.
+                val result = OreoPanel.fit(host.homeId, windowed = !expanded) { Rect(bounds) }
+                val placed = result.bounds
+                if (placed != null && host.slot == target) host.slot = placed
+                if (placed == null && host.slot == target) {
+                    host.slot = null
+                    onRestoreChange(false)
+                    toast("CoastPlay · ${result.reason}")
+                }
+            }
+        }
+        onRestoreChange(opened)
+        if (!opened) toast("Could not open CoastPlay")
+    }
+    // Keep the cutout through supported page changes. Clear it when the frame exits.
+    // Capture the outgoing theme's slot before Compose disposes its layout.
+    val priorSlot = remember(host, active) {
+        if (active && restore && !expanded) host?.slot?.let { Rect(it) } else null
+    }
+    DisposableEffect(host, active) {
+        onDispose { host?.slot = null }
+    }
+    // Restore once on entry, never just because the window was closed or Home recomposed.
+    var restoring by remember(active) { mutableStateOf(active && restore) }
+    LaunchedEffect(active) {
+        if (restoring) {
+            withTimeoutOrNull(800) {
+                while (bounds.isEmpty) withFrameNanos { }
+            }
+            val returned = host?.returned ?: priorSlot
+            host?.returned = null
+            val target = Rect(bounds)
+            if (returned != null && host != null && returned == target &&
+                (!HomeProjection.localPanel() || OreoPanel.entry() != OreoPanel.Entry.BLOCKED)) {
+                host.slot = returned
+            } else if (!expanded && host != null && HomeProjection.localPanel() && !OreoPanel.parked() &&
+                OreoPanel.ready(host.homeId, target) && target == bounds &&
+                OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
+                // Only reuse a correctly sized running player outside Park.
+                host.slot = target
+            } else if (HomeProjection.localPanel() && !OreoPanel.parked()) {
+                onRestoreChange(false)
+            } else if (!bounds.isEmpty && (window.isWindowFocused || withTimeoutOrNull(600) {
+                    snapshotFlow { window.isWindowFocused }.first { it }
+                } == true)) {
+                open()
+                // Reveal the normal controls if Android declines to bring the task forward.
+                withTimeoutOrNull(1500) { snapshotFlow { window.isWindowFocused }.first { !it } }
+            }
+            restoring = false
+        }
+    }
+    return ProjectionPanel(bounds, restoring, open)
+}
+
+@Composable
+internal fun ProjectionSlot(
+    modifier: Modifier, panel: ProjectionPanel, content: @Composable BoxScope.() -> Unit,
+) {
+    Box(modifier.onGloballyPositioned { layout ->
+        val pos = layout.positionOnScreen()
+        val x = pos.x.roundToInt()
+        val y = pos.y.roundToInt()
+        panel.bounds.set(x, y, x + layout.size.width, y + layout.size.height)
+    }) {
+        if (!panel.restoring) content()
+    }
+}
+
+/** Only a deliberate tap can open the standard CoastPlay activity while driving. */
+@Composable
+internal fun rememberPanelRequest(open: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val host = LocalPanelWindow.current
+    val here = rememberHere()
+    val toast = LocalToast.current
+    return {
+        if (!HomeProjection.localPanel()) open()
+        else when (OreoPanel.entry()) {
+            OreoPanel.Entry.BLOCKED -> Unit
+            OreoPanel.Entry.STANDARD -> CoastPlaySwap.installed(context.packageManager)?.let {
+                CoastPlayKey.tap(context, it, here)
+            }
+            OreoPanel.Entry.PANEL -> if (host != null) open()
+                else toast("Turn off “Keep Driftwood on top in every gear” in Driving settings for windowed CoastPlay")
+        }
+    }
+}
+
+/** A sibling of the header and page, outside AnimatedContent and all page scrolling. */
+@Composable
+internal fun DockedCoastPlay(region: FrameBox, panel: ProjectionPanel, close: () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(region.y.dp), contentAlignment = Alignment.Center) {
+        BigButton("Close CoastPlay", true, height = 56.dp, onClick = close)
+    }
+    ProjectionSlot(Modifier.fillMaxWidth().height(region.h.dp), panel) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            BigButton("Open CoastPlay here", true, onClick = panel.open)
+        }
+    }
+}

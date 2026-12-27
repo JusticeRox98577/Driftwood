@@ -11,6 +11,56 @@ import org.oceanlive.nova.ui.StockSizes.Slot
 
 /** The Stock look's frame: its sizes on the car's screen, and nothing over anything else on any screen. */
 class StockSizesTest {
+    @Test fun portraitThemesKeepTheSameVideoRectangle() {
+        val panel = portraitPanel(1350f, 2400f)!!
+        assertEquals(80f, panel.y * .8f, .5f)
+        assertEquals(1042f, panel.w * .8f, .5f)
+        assertEquals(793f, panel.h * .8f, .5f)
+        for (rhd in listOf(false, true)) {
+            val stock = StockSizes.of(1350f, 2400f, 8, Slot.HOME, 44f, rhd).withProjection(8, true)!!
+            assertEquals(stock.map, panel)
+        }
+        assertEquals(setOf(Tab.HOME, Tab.SETTINGS, Tab.APPS, Tab.BATTERY, Tab.MEDIA, Tab.CLIMATE, Tab.CAR),
+            Tab.entries.filter { it.supportsPanel() }.toSet())
+        assertNull(portraitPanel(2400f, 1350f))
+        assertNull(portraitPanel(800f, 900f))
+    }
+
+    @Test fun samePlayerAcrossPagesWithoutCoveringTheirContent() {
+        for (rhd in listOf(false, true)) for (keys in 7..9) for (lift in listOf(2f, 120f)) {
+            fun layout(slot: Slot) = StockSizes.of(1350f, 2400f, keys, slot, lift, rhd)
+            val home = layout(Slot.HOME).withProjection(keys, true)!!
+            for (tab in listOf(Tab.SETTINGS, Tab.MEDIA, Tab.APPS, Tab.CLIMATE, Tab.BATTERY, Tab.CAR)) {
+                val base = layout(if (tab == Tab.BATTERY) Slot.WIDE else Slot.UNDER_MAP)
+                val z = base.projectedPage(tab, home)!!
+                assertEquals(home.map, z.map)
+                assertEquals(home.menu, z.menu)
+                assertNull(z.car)
+                assertNull(z.road)
+                assertEquals(base.media, z.media)
+                assertFalse(z.map!!.overlaps(z.page))
+                assertFalse(z.menu.overlaps(z.page))
+                assertFalse(z.media!!.overlaps(z.page))
+                assertTrue(z.page.h > 800f)
+            }
+            for (tab in listOf(Tab.NAVIGATE, Tab.ROUTE, Tab.ROAD)) assertNull(layout(Slot.WIDE).projectedPage(tab, home))
+        }
+    }
+
+    @Test fun dockedOverviewGainsTheEntireDividerChange() {
+        for (rhd in listOf(false, true)) {
+            fun split(topPx: Int) = StockSizes.of(1350f, (1920 - topPx - 8 - 38) / .8f,
+                8, Slot.HOME, rhd = rhd).withDockedOverview()
+            val before = split(943)
+            val after = split(802)
+            assertEquals(141f, (after.car!!.h - before.car!!.h) * .8f, .5f)
+            assertEquals(before.page.h, after.page.h, .5f)
+            assertEquals(before.page.y * .8f + 943, after.page.y * .8f + 802, .5f)
+            assertFalse(after.car!!.overlaps(after.page))
+            assertNull(after.map)
+        }
+    }
+
     private fun StockSizes.parts(): Map<String, FrameBox> = listOfNotNull("status" to status, "menu" to menu, car?.let { "car" to it }, map?.let { "map" to it },
         road?.let { "road" to it }, "page" to page, media?.let { "media" to it }).toMap()
 

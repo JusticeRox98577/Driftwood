@@ -1,0 +1,152 @@
+package org.oceanlive.nova.ui
+
+import org.junit.Assert.*
+import org.junit.Test
+import org.oceanlive.nova.link.Gear
+
+class OreoPanelTest {
+    private val name = "com.coastplay/com.shilapi.xcertplay.CarPlayHostActivity"
+    private val list = """Stack id=2 bounds=[0,0][1080,1920] displayId=0 userId=0
+        taskId=9: $name bounds=[0,133][1080,926] displayId=0 userId=0 visible=true"""
+
+    @Test fun drivingUsesStandardCoastPlayAndNeverResizes() {
+        for (gear in listOf(Gear.D, Gear.N, Gear.UNKNOWN, null))
+            assertEquals(OreoPanel.Entry.STANDARD, OreoPanel.entry(gear, false))
+        assertEquals(OreoPanel.Entry.PANEL, OreoPanel.entry(Gear.P, false))
+        assertEquals(OreoPanel.Entry.BLOCKED, OreoPanel.entry(Gear.R, false))
+        for (gear in Gear.entries) assertEquals(OreoPanel.Entry.BLOCKED, OreoPanel.entry(gear, true))
+    }
+
+    @Test fun restoreOnlyTheExistingMatchingWindow() {
+        val state = list + "\n taskId=8: org.oceanlive.nova/org.oceanlive.nova.ui.MainActivity bounds=[0,0][1080,1920] userId=0 visible=true" +
+            "\n * Hist #0: ActivityRecord{165f89e u0 $name t9}"
+        assertTrue(OreoPanel.matches(state, 8, "[0,133][1080,926]"))
+        assertFalse(OreoPanel.matches(state, 8, "[0,0][1080,1920]"))
+        assertFalse(OreoPanel.matches(state, 7, "[0,133][1080,926]"))
+        assertFalse(OreoPanel.matches(list, 8, "[0,133][1080,926]"))
+    }
+
+    @Test fun adoptOnlyTheVisibleRunningPanelAfterLauncherReplacement() {
+        val area = "[19,80][1061,873]"
+        val state = """Stack id=1 bounds=[0,0][1080,1920] displayId=0 userId=0
+            taskId=460: org.oceanlive.nova/org.oceanlive.nova.ui.MainActivity bounds=[0,0][1080,1920] userId=0 visible=true
+            Stack id=2 bounds=[0,0][1080,1920] displayId=0 userId=0
+            taskId=429: $name bounds=$area userId=0 visible=true
+            * Hist #0: ActivityRecord{50f9dc7 u0 $name t429}"""
+        fun accepts(s: String) = OreoPanel.canAdopt(s, 460, area, false)
+        assertTrue(accepts(state))
+        assertFalse(OreoPanel.matches(state, 460, area))
+        assertFalse(accepts(state.replace("visible=true", "visible=false")))
+        assertFalse(accepts(state.replace("t429}", "t444}")))
+        assertFalse(accepts(state.replace(area, "[0,0][1080,1920]")))
+        assertFalse(accepts(state.replace("Stack id=2", "Stack id=1")))
+        assertFalse(OreoPanel.canAdopt(state, 460, area, true))
+        assertTrue(OreoPanel.canAdopt(state + "\nmCurrentFocus=Window{123 u0 $name}", 460, area, true))
+    }
+
+    @Test fun ignoreStaleTasksWithoutGuessingBetweenActiveMatches() {
+        val both = list + "\n" + list.replace("id=2", "id=1").replace("taskId=9", "taskId=10")
+        assertEquals(9, OreoPanel.task(both, name, stackId = 2)?.id)
+        assertEquals(10, OreoPanel.task(both, name, taskId = 10)?.id)
+        assertNull(OreoPanel.task(both, name, taskId = -1))
+        assertNull(OreoPanel.task(both + "\n" + list, name, stackId = 2))
+    }
+
+    @Test fun matchRunningPlayerAfterRestart() {
+        val history = "    * Hist #0: ActivityRecord{165f89e u0 $name t10}"
+        val stale = list + "\n" + list.replace("id=2", "id=1").replace("taskId=9", "taskId=10")
+        assertEquals(10, OreoPanel.runningPlayer(stale, history)?.id)
+        assertNull(OreoPanel.runningPlayer(stale, history.replace("u0", "u1")))
+        assertNull(OreoPanel.runningPlayer(stale, history.replace("t10", "t99")))
+        assertNull(OreoPanel.runningPlayer(stale, history + "\n" + history.replace("t10", "t9")))
+        assertNull(OreoPanel.runningPlayer(stale.replace("displayId=0", "displayId=1"), history))
+    }
+
+    @Test fun iccReportsDisplayOnlyOnStackHeader() {
+        val home = "org.oceanlive.nova/org.oceanlive.nova.ui.MainActivity"
+        val dump = """Stack id=1 bounds=[0,0][1080,1920] displayId=0 userId=0
+          taskId=383: $home bounds=[0,0][1080,1920] userId=0 visible=true topActivity=ComponentInfo{$home}
+          taskId=382: $name bounds=[0,0][1080,1920] userId=0 visible=true topActivity=ComponentInfo{$home}
+          taskId=334: $name bounds=[0,0][1080,1920] userId=0 visible=true topActivity=ComponentInfo{$home}
+          taskId=392: $home bounds=[0,0][1080,1920] userId=0 visible=true topActivity=ComponentInfo{$home}
+          Stack id=2 bounds=[0,0][1080,1920] displayId=0 userId=0
+          * Hist #0: ActivityRecord{165f89e u0 $name t382}"""
+        assertEquals(392, OreoPanel.task(dump, home, taskId = 392)?.id)
+        assertEquals(OreoPanel.Task(1,382,"[0,0][1080,1920]"), OreoPanel.runningPlayer(dump,dump))
+        for (bad in listOf(dump.replace("displayId=0","displayId=1"), dump.replace("displayId=0 ",""),
+            dump.replace("userId=0 visible","displayId=1 userId=0 visible"),
+            dump.replace("userId=0 visible","userId=1 visible"), dump.replace("userId=0\n","userId=1\n"))) {
+            assertNull(OreoPanel.runningPlayer(bad, bad))
+            assertNull(OreoPanel.task(bad, home, taskId = 392))
+        }
+    }
+
+    @Test fun homeResizeIsSubmittedBeforeThePanelCanDisappear() {
+        val home = OreoPanel.Task(1, 392, "[0,0][1080,1920]")
+        assertEquals("am stack move-task 392 2 false && am task resize 392 0 0 1080 1920",
+            OreoPanel.homeCommand(home))
+        assertEquals("am task resize 392 0 0 1080 1920",
+            OreoPanel.homeCommand(home.copy(stack = 2, area = "[270,960][810,1440]")))
+        assertNull(OreoPanel.homeCommand(home.copy(stack = 2)))
+    }
+
+    @Test fun recoverOnlyANewHomeInTheDefaultFreeformRectangle() {
+        val home = "org.oceanlive.nova/org.oceanlive.nova.ui.MainActivity"
+        val listing = """Stack id=2 bounds=[0,0][1080,1920] displayId=0 userId=0
+            taskId=393: $home bounds=[0,0][1080,1920] userId=0 visible=true
+            taskId=382: $name bounds=[0,114][1080,1920] userId=0 visible=true
+            taskId=394: $home bounds=[270,451][810,1353] userId=0 visible=true"""
+        assertEquals("am task resize 394 0 0 1080 1920", OreoPanel.defaultHomeCommand(listing,394))
+        for (id in listOf(393,382,395)) assertNull(OreoPanel.defaultHomeCommand(listing,id))
+        for (other in listOf(listing.replace("displayId=0","displayId=1"), listing.replace("id=2","id=1"),
+            listing.replace("270,451","240,451"), listing.replace("810,1353","810,1224")))
+            assertNull(OreoPanel.defaultHomeCommand(other,394))
+    }
+
+    @Test fun onlyAnUnambiguousTaskOnPrimaryDisplay() {
+        assertEquals(OreoPanel.Task(2, 9, "[0,133][1080,926]"), OreoPanel.task(list, name))
+        assertNull(OreoPanel.task(list.replace("displayId=0", "displayId=1"), name))
+        assertNull(OreoPanel.task(list.replace("userId=0", "userId=1"), name))
+        assertNull(OreoPanel.task(list.replace("id=2", "id=3"), name))
+        assertNull(OreoPanel.task(list.replace("taskId=9", "taskId=0"), name))
+        assertNull(OreoPanel.task(list, name + "Extra"))
+        assertNull(OreoPanel.task(list + "\n" + list.replace("taskId=9", "taskId=10"), name))
+    }
+
+    private val player = OreoPanel.Task(2, 429, "[19,80][1061,873]")
+    private val captionDump = """
+        Stack id=2 bounds=[0,0][1080,1920] displayId=0 userId=0
+          taskId=440: org.oceanlive.nova/org.oceanlive.nova.ui.MainActivity bounds=[0,0][1080,1920] userId=0 visible=true
+          taskId=429: $name bounds=[19,80][1061,873] userId=0 visible=true
+          * Hist #0: ActivityRecord{50f9dc7 u0 $name t429}
+        ACTIVITY $name 50f9dc7 pid=8101
+          android.widget.FrameLayout{d8a8853 V.E...... ........ 0,0-1042,746 #1020002 android:id/content}
+          android.widget.LinearLayout{31c651 V.E...... ........ 0,0-1042,47 #10201ed android:id/caption}
+        mCurrentFocus=Window{5098df1 u0 $name}
+    """.trimIndent()
+
+    @Test fun clearVisibleCaptionAndRestoreExactTaskBounds() {
+        val command = "am stack move-task 429 1 true && (sleep 0.25; am stack move-task 429 2 true && am task resize 429 19 80 1061 873)"
+        for (height in listOf(34, 47, 64)) {
+            val dump = captionDump.replace(",47 ", ",$height ").replace(",746 ", ",${793-height} ")
+            assertEquals(command, OreoPanel.captionCommand(dump, 440, player))
+        }
+    }
+
+    @Test fun leaveHiddenStaleAndAmbiguousPanelsAlone() {
+        for (bad in listOf(
+            captionDump.replace("31c651 V", "31c651 G"),
+            captionDump.replace(",746 ", ",793 "),
+            captionDump.replace(",47 ", ",64 "),
+            captionDump.replace("visible=true", "visible=false"),
+            captionDump.replace("t429}", "t430}"),
+            captionDump.replace("u0 $name}", "u0 camera/Camera}"),
+            captionDump.replace("android:id/caption", "missing"),
+            captionDump.replace("displayId=0", "displayId=1"),
+            captionDump.replace("userId=0", "userId=1"),
+            captionDump + "\n" + captionDump
+        )) assertNull(OreoPanel.captionCommand(bad, 440, player))
+        assertNull(OreoPanel.captionCommand(captionDump, 440, player.copy(id=430)))
+        assertNull(OreoPanel.captionCommand(captionDump, 441, player))
+    }
+}

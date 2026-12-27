@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -162,6 +163,43 @@ class StockPagesTest {
         for (t in icc) if (t != Tab.HOME && t != Tab.SETTINGS) page("${t.name.lowercase()}$state", t, night = night)
         for ((n, e) in parts) page("$n$state", e.tab, e.page, night)
         page("car-data$state", Tab.CAR, StockMore.ALL, night)
+    }
+
+    @Test fun projectedRoadKeepsItsWidthWithParkingReadings() {
+        data(true)
+        fun render(name: String, page: Int): Looked.Shot {
+            shot(name, true) { ProjectionOverview(Modifier.size(1160.dp, 430.dp), page, {}, null) }
+            return requireNotNull(looked.last)
+        }
+        ParkSensors.setForPreview(emptyMap())
+        val clear = render("road-clear", 1)
+        ParkSensors.setForPreview(ParkSensors.Sensor.entries.associateWith { 1 })
+        val near = render("road-near", 1)
+        assertTrue((0 until 344).all { y -> (0 until 928).all { x -> clear[x, y] == near[x, y] } })
+        render("car-near", 0)
+    }
+
+    @Test fun dockedThemes() {
+        data(true)
+        val looks = (NovaLooks.all + NovaLooks.Galaxy).filterNot { it.stock }
+        for (look in looks) {
+            val pages = listOf(Tab.HOME, Tab.MEDIA, Tab.BATTERY, Tab.CAR, Tab.APPS, Tab.SETTINGS, Tab.CLIMATE, Tab.NAVIGATE)
+            for (tab in pages) {
+                OpenTab.flow.value = null
+                Themes.setForPreview(look, hour = 20f, night = true)
+                val panel = ProjectionPanel(android.graphics.Rect(), true) {}
+                val label = "docked-" + look.name.replace(" ", "-") + "-" + tab.name
+                paparazzi.snapshot(label) {
+                    CompositionLocalProvider(LocalMotion provides false, LocalNow provides PREVIEW_NOW,
+                        LocalInspectionMode provides true, LocalContext provides context,
+                        LocalActivityResultRegistryOwner provides results, LocalPanelPreview provides panel) {
+                        NovaTheme { NovaApp(start = tab, hardware = false) }
+                    }
+                }
+                if (tab == Tab.NAVIGATE) assertTrue(label, panel.bounds.isEmpty)
+                else assertTrue("$label ${panel.bounds}", panel.bounds == android.graphics.Rect(19, 80, 1061, 873))
+            }
+        }
     }
 
     @Test fun everyPageWithTheCarAnswering() { data(true); all(""); full() }

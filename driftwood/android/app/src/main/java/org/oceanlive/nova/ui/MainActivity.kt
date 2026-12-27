@@ -120,7 +120,16 @@ class MainActivity : ComponentActivity() {
             StartupChores.schedule(this)
         }
         noteHomeIntent(intent)
-        setContent { NovaTheme { WindowFollowsLook(window); UnlessCovered { NovaApp() } } }
+        val freeform = HomeProjection.freeform(this)
+        if (freeform) {
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+        }
+        setContent { NovaTheme {
+            if (!freeform) WindowFollowsLook(window)
+            UnlessCovered { PanelHost(this@MainActivity) { NovaApp() } }
+        } }
         org.oceanlive.nova.icc.KeyFocus.watch(window.decorView)
         if (platform == org.oceanlive.nova.Platform.ICC) page?.let { org.oceanlive.nova.icc.QuietKeyboard.hold(it) }
         org.oceanlive.nova.perf.Perf.createEnded(this)
@@ -261,6 +270,7 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
     // The open tab was hidden (or isn't offered here): Home at once in this very frame (so the dock bubble doesn't
     // jump to the first key first), and saved as the open tab.
     val shown = if (tab in tabs) tab else Tab.HOME
+    var restorePanel by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(tabs) { if (tab !in tabs) tab = Tab.HOME }
     // "Open the battery tab" and friends, said to Nova (voice/VoiceNav.kt): this screen and the driving overlay's each act once
     val navRequest by org.oceanlive.nova.voice.VoiceNav.requests.collectAsState()
@@ -281,21 +291,65 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
         // Swipe down from the top edge: the quick settings sheet over everything (ui/QuickSettings.kt)
         QuickSettingsHost(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
+        Box(LocalPanelWindow.current?.frame(Modifier.fillMaxSize()) ?: Modifier.fillMaxSize()) {
             Backdrop()
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 // The Ocean's screen turns (Revolve): the dock is on the left in landscape, at the bottom in portrait.
                 val landscape = maxWidth > maxHeight
+                val stock = LocalNovaLook.current.stock
+                val host = LocalPanelWindow.current
+                val preview = if (LocalInspectionMode.current) LocalPanelPreview.current else null
+                val region = if (!landscape && (preview != null || HomeProjection.available(context)))
+                    portraitPanel(maxWidth.value, maxHeight.value) else null
+                // Reconcile a retained freeform player after task recreation, late startup
+                // or theme changes. No polling while the cutout is already in place.
+                if (host != null && region != null && shown.supportsPanel() &&
+                    HomeProjection.localPanel() && !org.oceanlive.nova.SafeStart.paused &&
+                    host.slot == null && !restorePanel) {
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val focused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+                    val dismissed = host.dismissed
+                    val target = with(density) {
+                        val x = region.x.dp.roundToPx()
+                        val y = region.y.dp.roundToPx()
+                        android.graphics.Rect(x, y, x + region.w.dp.roundToPx(), y + region.h.dp.roundToPx())
+                    }
+                    if (!dismissed || !focused) WhileShown(host, target, shown, LocalNovaLook.current, focused, dismissed) {
+                        delay(300)
+                        while (!restorePanel && host.slot == null && host.dismissed == dismissed) {
+                            if (OreoPanel.visiblePanel(host.homeId, target, dismissed) &&
+                                !restorePanel && host.slot == null && host.dismissed == dismissed &&
+                                OreoPanel.entry() != OreoPanel.Entry.BLOCKED) {
+                                host.dismissed = false
+                                host.returned = target
+                                restorePanel = true
+                                break
+                            }
+                            delay(5000)
+                        }
+                    }
+                }
+                val panel = when {
+                    stock || region == null || !shown.supportsPanel() -> null
+                    preview != null -> preview
+                    restorePanel -> rememberHomeProjection(true, true, true, { restorePanel = it })
+                    else -> null
+                }
+                val requestPanel = if (!stock && region != null && shown == Tab.HOME)
+                    rememberPanelRequest { restorePanel = true } else null
                 val pages: @Composable (Modifier) -> Unit = { m -> Box(m) {
                     AnimatedContent(
                         shown, Modifier.fillMaxSize(), label = "tab",
                         transitionSpec = {
-                            (fadeIn(tween(420)) + slideInVertically(tween(520)) { it / 30 } + scaleIn(tween(520), initialScale = .985f))
+                            if (targetState == Tab.HOME && restorePanel && !landscape)
+                                fadeIn(tween(120)).togetherWith(fadeOut(tween(100)))
+                            else (fadeIn(tween(420)) + slideInVertically(tween(520)) { it / 30 } + scaleIn(tween(520), initialScale = .985f))
                                 .togetherWith(fadeOut(tween(220)))
                         },
                     ) { t ->
                         Box(Modifier.fillMaxSize()) {
                             when (t) {
-                                Tab.HOME -> HomeScreen()
+                                Tab.HOME -> HomeScreen(panel != null, panel?.open ?: requestPanel)
                                 Tab.MEDIA -> MediaScreen()
                                 Tab.CAR -> CarScreen()
                                 Tab.BATTERY -> BatteryScreen()
@@ -317,10 +371,10 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                     if (LocalNovaLook.current.background == BackgroundStyle.GALAXY) GalaxyTabStreak(shown, Modifier.matchParentSize())
                 } }
                 // The Stock look has a frame of its own in place of the dock and the header (ui/StockFrame.kt).
-                if (LocalNovaLook.current.stock) {
+                if (stock) {
                     val lift by DockLift.flow(context).collectAsState()
                     val rhd by org.oceanlive.nova.icc.DriveSide.flow(context).collectAsState()
-                    StockFrame(shown, tabs, rhd == true, if (platform == org.oceanlive.nova.Platform.ICC) lift else 2, onPick = { tab = it }, pages = pages)
+                    StockFrame(shown, tabs, rhd == true, if (platform == org.oceanlive.nova.Platform.ICC) lift else 2, onPick = { tab = it }, restorePanel = restorePanel, onRestore = { restorePanel = it }, pages = pages)
                     return@BoxWithConstraints
                 }
                 // The five spaces (Spaces.kt): the tall dock on the left in landscape, a bar at the bottom in portrait
@@ -341,7 +395,12 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                         }
                     }
                 } else {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = PANEL_INSET.dp)) {
+                        if (panel != null && region != null) {
+                            DockedCoastPlay(region, panel) {
+                                host?.dismiss { restorePanel = it } ?: run { restorePanel = false }
+                            }
+                        }
                         Spacer(Modifier.height(18.dp))
                         SpaceHeader(space, segments, shown, brand = true) { tab = it }
                         Spacer(Modifier.height(14.dp))
@@ -356,6 +415,7 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                     }
                 }
             }
+        }
             ToastBar(toast, Modifier.align(Alignment.TopCenter))
             // Safe start after repeated crashes (CrashGuard.kt): what is paused, and Resume
             SafeStartNotice(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 72.dp))

@@ -187,3 +187,60 @@ data class StockSizes(
         return copy(menu = menu.m(), car = car?.m(), map = map?.m(), road = road?.m(), page = page.m(), media = media?.m())
     }
 }
+
+/** Portrait Home only. Reserve space for the car and all menu keys before sizing projection. */
+internal fun StockSizes.withProjection(keys: Int, divider: Boolean): StockSizes? {
+    if (kind != StockSizes.Kind.UPRIGHT || car == null || map == null) return null
+    val inset = PANEL_INSET
+    val width = status.w - 2 * inset
+    val top = status.bottom + StockSizes.GAP
+    val div = if (divider) StockSizes.DIVIDER_LINE + 2 * dividerGap else 0f
+    val height = minOf(panelHeight(width), page.y - top - 2 * StockSizes.GAP - StockSizes.CAR_MIN,
+        menu.bottom - top - StockSizes.GAP - div - keys * StockSizes.KEY_MIN)
+    if (height < 400f || width < 700f) return null
+    val y = top + height + StockSizes.GAP
+    val rail = menu.copy(y = y, h = menu.bottom - y)
+    val key = minOf(keyH, (rail.h - div) / keys.coerceAtLeast(1))
+    return copy(map = FrameBox(inset, top, width, height), road = null,
+        car = FrameBox(page.x, y, page.w, page.y - StockSizes.GAP - y),
+        menu = rail, keyH = key, icon = minOf(icon, key / StockSizes.KEY_H))
+}
+
+/** Keep the same player bounds and menu across pages. Only Home has the overview. */
+internal fun StockSizes.projectedPage(tab: Tab, home: StockSizes, more: Boolean = false): StockSizes? {
+    if (kind != StockSizes.Kind.UPRIGHT || home.map == null || home.car == null) return null
+    if (tab == Tab.HOME && !more) return home
+    if (!tab.supportsPanel()) return null
+    val top = home.menu.y
+    val height = page.bottom - top
+    if (height < 400f) return null
+    return copy(map = home.map, car = null, road = null,
+        page = page.copy(y = top, h = height), menu = home.menu,
+        keyH = home.keyH, icon = home.icon)
+}
+
+/** Keep the OV Oops controls at their 50/50 split height on the portrait ICC.
+ * The overview receives all additional space when the divider moves up. */
+internal fun StockSizes.withDockedOverview(): StockSizes {
+    val region = map ?: return this
+    val extra = (page.h - 743f).coerceAtLeast(0f)
+    return copy(car = region.copy(h = region.h + extra), map = null,
+        page = page.copy(y = page.y + extra, h = page.h - extra))
+}
+
+// Both frames must request the same video size when the driver changes themes.
+internal const val PANEL_INSET = 24f
+internal fun panelHeight(width: Float) = width * 793f / 1042f
+
+internal fun Tab.supportsPanel() = when (this) {
+    Tab.HOME, Tab.MEDIA, Tab.BATTERY, Tab.CAR, Tab.APPS, Tab.CLIMATE, Tab.SETTINGS -> true
+    else -> false
+}
+
+internal fun portraitPanel(width: Float, height: Float): FrameBox? {
+    val w = width - 2 * PANEL_INSET
+    val top = StockSizes.STATUS + StockSizes.GAP
+    val h = panelHeight(w)
+    if (width >= height || w < 700f || height - top - h < 800f) return null
+    return FrameBox(PANEL_INSET, top, w, h)
+}
