@@ -88,8 +88,10 @@ internal fun powerScale(peak: Double) = when {
         Heading("$label · " + (power?.let { "%.1f kW".format(abs(it)) } ?: "—"))
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.width(82.dp).height(chartHeight), verticalArrangement = Arrangement.SpaceBetween) {
-                for (tick in listOf(axis, 0, -axis))
-                    Text(tick.toString(), color = quiet, fontSize = NovaType.Secondary, lineHeight = 20.sp, maxLines = 1)
+                val ticks = if (chartHeight >= 400.dp) listOf(axis, axis / 2.0, 0, -axis / 2.0, -axis)
+                    else listOf(axis, 0, -axis)
+                for (tick in ticks)
+                    Text(tick.toString().removeSuffix(".0"), color = quiet, fontSize = NovaType.Secondary, lineHeight = 20.sp, maxLines = 1)
             }
             Column(Modifier.weight(1f)) {
                 Canvas(Modifier.fillMaxWidth().height(chartHeight).padding(vertical = 10.dp)) {

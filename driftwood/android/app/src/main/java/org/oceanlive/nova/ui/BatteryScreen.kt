@@ -63,7 +63,7 @@ fun BatteryScreen() {
     val target = detail
     DisposableEffect(frame, target) {
         frame?.energyOpen = target == null
-        onDispose { frame?.energyOpen = false }
+        onDispose { frame?.energyOpen = null }
     }
     if (target == null) {
         EnergyPage(selected, { selected = it }, { detail = it })
