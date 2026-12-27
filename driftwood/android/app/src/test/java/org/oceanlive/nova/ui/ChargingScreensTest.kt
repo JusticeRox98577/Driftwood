@@ -180,7 +180,7 @@ class ChargingScreensTest {
     /** Basic never means empty: Battery ends in the last fifth of its card, with no hole in it, while charging and with an error. */
     @Test fun batteryStaysFull() {
         val icc = DockTabs.platformTabs(false, Platform.ICC)
-        val box = StockSizes.of(1350f, 2255f, StockMenu.keys(icc, true).size, StockSizes.slot(Tab.BATTERY)).page
+        val box = StockSizes.of(1350f, 2255f, StockMenu.keys(icc, true).size, StockSizes.Slot.WIDE).page
         val c = Stock.Night
         for ((name, set) in listOf<Pair<String, () -> Unit>>("charging" to { car(7.2, 2) }, "error" to { car(-.4, 5) })) {
             set(); app("charging-full-$name", Tab.BATTERY)
