@@ -1731,6 +1731,14 @@
      ]
     },
     {
+     "id": "driver-warnings",
+     "title": "Driver warnings",
+     "lines": [
+      "Speed-limit chime, traffic signs and lights, blind spot, door exit, front cross-traffic, driver attention, steering-wheel vibration: Turns off warnings that only beep, light up or buzz. Choose them, then press Apply now in Park. To bring one back, switch it back and press Apply now again. Emergency braking, lane keeping and cruise are never touched. Not confirmed in a car yet: check each one after you change it, and use its Swap if it did the opposite. You are responsible for what is allowed where you drive. Default: Left as they are."
+     ],
+     "actions": []
+    },
+    {
      "id": "car-buttons",
      "title": "Car buttons",
      "lines": [

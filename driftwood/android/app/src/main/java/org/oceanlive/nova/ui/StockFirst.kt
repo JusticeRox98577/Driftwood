@@ -97,6 +97,7 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
     LIGHTS("Button lights", StockName.GENERAL, "Car buttons"),
     AMBIENT("Ambient lighting", StockName.GENERAL, "Car buttons"),
 
+    WARN("Driver warnings", StockName.DRIVING, "Driver warnings"),
     STAY("Stay on screen while driving", StockName.DRIVING, "Driftwood while driving"),
     TURN("Side camera with the turn signal", StockName.DRIVING, "Side camera with the turn signal", whole = true),
     LIMIT("Charge limit", StockName.DRIVING, "Charging"),
@@ -176,7 +177,7 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
 
     companion object {
         /** On the head unit only, though the section they are in is elsewhere too. */
-        private val ICC = setOf(KEYS, AUTOKIT, SCREEN, BRIGHTNESS, STRIP, AMBIENT, AUTO_CLIMATE, LIGHTS, TOUR, DEVELOPER, DIRECTIONS, BRIDGE)
+        private val ICC = setOf(WARN, KEYS, AUTOKIT, SCREEN, BRIGHTNESS, STRIP, AMBIENT, AUTO_CLIMATE, LIGHTS, TOUR, DEVELOPER, DIRECTIONS, BRIDGE)
 
         /** In the one list (ui/StockSettingsList.kt): what no section has, over the sections of its name and under them. The rest of the options is in the sections. */
         val TOP = setOf(VERSION, FROM, KARAOKE, PLAYING, LAYOUT)
@@ -283,6 +284,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         }
 
         // ---- Driving
+        StockFirst.WARN -> Opens(o, "Turn off the ISA chime and the other alert-only driver warnings", "Open", more)
         StockFirst.STAY -> {
             var on by remember { mutableStateOf(DriveOverlay.enabled(context)) }
             Switch(o, "Keeps your pages usable out of Park", on) { on = it; DriveOverlay.setEnabled(context, it) }

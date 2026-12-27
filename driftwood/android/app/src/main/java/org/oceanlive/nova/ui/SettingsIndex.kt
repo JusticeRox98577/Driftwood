@@ -161,6 +161,8 @@ object SettingsIndex {
             row("Driftwood climate strip", "Driftwood's own climate strip on the climate display", "bar temperature fan bottom lower screen display",
                 line = "Driftwood's own strip on the climate display")
         }
+        section("Driver warnings", words = "isa speed limit adas blind spot cross traffic sign light door exit driver attention drowsiness vibration haptic warning chime tsr turn off",
+            line = "Turn off the ISA chime and the other alert-only driver warnings")
         section("Side camera with the turn signal", words = "cameras camera blinker indicator blind spot left right parking view",
             line = "Signal below 14 km/h (9 mph) and that side's camera opens") {
             row("Open that side when I signal", "Signal left or right below 14 km/h (9 mph) and that side's camera opens over Driftwood.", "cameras blinker indicator blind spot",
