@@ -150,7 +150,10 @@ class StockPagesTest {
         // Battery opens on the part it had last; asked for one, it turns to it a moment later (not in a picture)
         context.getSharedPreferences("nova", 0).edit().putString("batteryView", part ?: "details").apply()
         shot("stock-page-$name", night) { CompositionLocalProvider(LocalStockFrame provides StockFrameState().apply { this.part = part }) { NovaApp(start = tab, hardware = false) } }
-        look(name, card(tab), night)
+        val box = if (tab == Tab.BATTERY && part == null)
+            StockSizes.of(W / density, H / density, StockMenu.keys(icc, true).size, StockSizes.Slot.WIDE).page
+        else card(tab)
+        look(name, box, night)
     }
 
     private val parts = listOf("trips" to StockMore.TRIPS, "12v" to StockMore.V12, "battery-dash" to StockMore.DASH)

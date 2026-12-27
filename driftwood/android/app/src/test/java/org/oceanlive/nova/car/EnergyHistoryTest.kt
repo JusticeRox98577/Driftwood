@@ -11,6 +11,23 @@ class EnergyHistoryTest {
         history.record(s, LiveRecording(true, id, i * speed / 1800, 0.0, kw, soc))
     }
 
+    @Test fun packDrawIsReadyBeforeFirstOpenAndSurvivesPageAndDriveChanges() {
+        for (i in 0..40) feed(i, kw = -8.0)
+        val first = history.packDraw(80000)
+        assertTrue(first.first().first <= 18.0)
+        assertEquals(80.0 to 8.0, first.last())
+        feed(41, id = 2, kw = 4.0)
+        history.record(TripSample(84000), null)
+        history.record(TripSample(86000), null, -2.0)
+        val again = history.packDraw(86000)
+        assertTrue(again.contains(80.0 to 8.0))
+        assertTrue(again.contains(82.0 to -4.0))
+        assertTrue(again[again.lastIndex - 1].second.isNaN())
+        assertEquals(86.0 to 2.0, again.last())
+        assertTrue(history.packDraw(92000).last().second.isNaN())
+        assertTrue(history.packDraw(160000).isEmpty())
+    }
+
     @Test fun consumptionIsMeasuredBoundedAndResets() {
         for (i in 0..1500) feed(i)
         val series = history.reading(3000000L)!!.consumption

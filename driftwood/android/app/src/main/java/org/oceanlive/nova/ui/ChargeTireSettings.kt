@@ -69,7 +69,7 @@ fun ChargingSettings() {
  * (null until the first read); [onBusy]: true while a press runs, so the caller can pause its reads.
  */
 @Composable
-internal fun ChargeLimitRow(snap: ChargeTireRunner.Snapshot?, onBusy: (Boolean) -> Unit = {}) {
+internal fun ChargeLimitRow(snap: ChargeTireRunner.Snapshot?, onBusy: (Boolean) -> Unit = {}, compact: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
@@ -94,7 +94,8 @@ internal fun ChargeLimitRow(snap: ChargeTireRunner.Snapshot?, onBusy: (Boolean) 
             }
         }
         val can = why == null && !working
-        SettingStepper(t.label, if (snap == null) "…" else ChargeTire.statusText(t, current), canLess = can, canMore = can, onStep = { press(if (it) 1 else -1) }) { Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (compact && snap != null) EnergyStepper(ChargeTire.statusText(t, current), can, can) { press(if (it) 1 else -1) }
+        else SettingStepper(t.label, if (snap == null) "…" else ChargeTire.statusText(t, current), canLess = can, canMore = can, onStep = { press(if (it) 1 else -1) }) { Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(t.label, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
             OutlinedButton(onClick = { press(-1) }, enabled = why == null && !working) { Text("−") }
             Text(if (snap == null) "…" else ChargeTire.statusText(t, current), fontSize = 18.sp,
@@ -120,7 +121,7 @@ internal fun ChargeLimitRow(snap: ChargeTireRunner.Snapshot?, onBusy: (Boolean) 
  * Drive log as a hint.
  */
 @Composable
-internal fun ChargeRateRow(snap: ChargeTireRunner.Snapshot?) {
+internal fun ChargeRateRow(snap: ChargeTireRunner.Snapshot?, stepper: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
@@ -139,7 +140,14 @@ internal fun ChargeRateRow(snap: ChargeTireRunner.Snapshot?) {
         }
     }
     val rates = ChargeTire.Rate.entries
-    if (Stock.on) StockSetting("Charge rate", null) {
+    val previousRate = chosen
+    if (stepper && previousRate != null) {
+        val i = previousRate.ordinal
+        val can = why == null && !working
+        EnergyStepper(previousRate.label, can && i > 0, can && i < rates.lastIndex) { plus ->
+            rates.getOrNull(i + if (plus) 1 else -1)?.let { press(it) }
+        }
+    } else if (Stock.on) StockSetting("Charge rate", null) {
         StockChoices(rates.map { it.label }, setOfNotNull(chosen?.ordinal), enabled = why == null && !working) { press(rates[it]) }
     } else Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         RowTitle("Charge rate", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(150.dp))
@@ -292,4 +300,13 @@ fun TiresSettings() {
             }) { Text("Reset") }
         },
     )
+}
+
+@Composable internal fun EnergyStepper(value: String, less: Boolean, more: Boolean, step: (Boolean) -> Unit) {
+    if (Stock.on) StockStepper(value, canLess = less, canMore = more, onStep = step)
+    else Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(enabled = less, onClick = { step(false) }) { Text("−") }
+        Text(value, color = energyInk, fontSize = 24.sp, modifier = Modifier.padding(horizontal = 18.dp))
+        OutlinedButton(enabled = more, onClick = { step(true) }) { Text("+") }
+    }
 }

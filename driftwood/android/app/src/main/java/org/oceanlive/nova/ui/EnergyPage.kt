@@ -4,6 +4,8 @@ import android.os.SystemClock
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.graphics.Color
 import org.oceanlive.nova.icc.LiveCarData
+import org.oceanlive.nova.icc.ChargeTire
+import org.oceanlive.nova.icc.ChargeTireRunner
 import org.oceanlive.nova.icc.LiveCatalog as Catalog
 import org.oceanlive.nova.Demo
 import androidx.compose.foundation.background
@@ -38,7 +40,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     val owner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val units = ClusterConfig.settings.collectAsState().value.units
-    var draw by remember { mutableStateOf(emptyList<Pair<Double, Double>>()) }
+    var draw by remember { mutableStateOf(TripLog.energyHistory.packDraw(SystemClock.elapsedRealtime())) }
     var live by remember { mutableStateOf(EnergyData()) }
     var reading by remember { mutableStateOf<EnergyReading?>(null) }
     var forecast by remember { mutableStateOf<Forecast?>(null) }
@@ -73,9 +75,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                     val history = TripLog.energyHistory
                     live = currentEnergy()
                     reading = history.reading(now)
-                    val kw = reading?.sample?.powerKw?.takeIf { it in -500.0..500.0 } ?: live.power
-                    val seconds = now / 1000.0
-                    draw = powerWindow(draw, seconds, kw)
+                    draw = history.packDraw(now)
                     val guiding = NavSession.ui.value.takeIf { it.phase == NavPhase.GUIDING }
                     phoneRoute = if (guiding == null) NavNotifications.coastRoute else null
                     val nav = guiding?.takeUnless { it.rerouting }
@@ -91,7 +91,6 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                 }
             } finally {
                 subscription.close()
-                draw = emptyList()
                 live = EnergyData()
                 reading = null
                 forecast = null
@@ -100,15 +99,19 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
             }
         }
     }
-    EnergyContent(page, select, openDetail, units, live.withSignals(signals), draw, reading, forecast, phoneRoute, nativeArrival,
-        stops, trips, charges, demo)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Use the space freed by removing the map. Keep the chart independent of incoming data.
+        val chartHeight = if (Stock.on && maxHeight > 1250.dp) 510.dp else 267.dp
+        EnergyContent(page, select, openDetail, units, live.withSignals(signals), if (demo) emptyList() else draw,
+            reading, forecast, phoneRoute, nativeArrival, stops, trips, charges, demo, chartHeight)
+    }
 }
 
 @Composable internal fun EnergyContent(
     page: String, select: (String) -> Unit, openDetail: (String) -> Unit, units: Units,
     live: EnergyData, draw: List<Pair<Double, Double>>, reading: EnergyReading?, forecast: Forecast?,
     phoneRoute: CoastRoute?, nativeArrival: Double?, stops: Boolean, trips: List<Trip>,
-    charges: List<ChargeSession>, demo: Boolean
+    charges: List<ChargeSession>, demo: Boolean, chartHeight: androidx.compose.ui.unit.Dp = 267.dp
 ) {
     val ink = if (Stock.on) Stock.colours.ink else NovaColors.Ink
     val quiet = energyQuiet
@@ -171,7 +174,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                 }
                 when (page) {
                     "Now" -> {
-                        LivePowerCard(draw)
+                        LivePowerCard(draw, chartHeight)
                         Metrics(temperature ?: Metric("Pack temperature", "—"),
                             highVoltage ?: Metric("High voltage", "—"), aux ?: Metric("12 V battery", "—"),
                             cards = true)
@@ -240,8 +243,11 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                     }
                     "Charging" -> {
                         var busy by remember { mutableStateOf(false) }
-                        val reads = if (icc && !demo) rememberChargingReads(busy) else null
-                        val target = reads?.tire?.limit
+                        val edit = if (icc && !demo) energyLimit.state.collectAsState().value else ChargeLimitEdit.State()
+                        val reads = if (icc && !demo) rememberChargingReads(busy, edit.revision) else null
+                        // Hold a verified choice until the refresh after a write arrives.
+                        val target = edit.desired ?: edit.verified?.takeIf { reads?.revision != edit.revision }
+                            ?: reads?.tire?.limit
                         if (reads != null) EnergyChargeNotice(reads, ink)
                         if (live.charging || live.soc != null || range != null) Column(panel) {
                             live.plugged?.let { Heading(if (it) "Plugged in" else "Unplugged") }
@@ -257,7 +263,10 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                                 live.added?.let { Metric("Energy added", "%.1f kWh".format(it), live.addedKm?.let { km -> distance(km) + " added (unconfirmed)" }) })
                             if (live.added == null) live.addedKm?.let { EnergyFact("Range added (unconfirmed)", distance(it)) }
                         }
-                        if (reads != null) EnergyControls(panel, ink, reads) { busy = it }
+                        if (reads != null) {
+                            EnergyControls(panel, reads, target, busy) { busy = it }
+                            edit.error?.let { SettingStatus(it, size = NovaType.Label) }
+                        }
                         if (icc) EnergyLink("Charge scheduling", ink) {
                             if (stock) openDetail("cheap") else {
                                 SettingsFocus.request("Charging")
@@ -306,18 +315,43 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
     }
 }
 
-@Composable private fun EnergyControls(panel: Modifier, ink: Color, reads: ChargingReads, onBusy: (Boolean) -> Unit) {
+@Composable private fun EnergyControls(panel: Modifier, reads: ChargingReads, target: Int?, busy: Boolean, onBusy: (Boolean) -> Unit) {
+    val context = LocalContext.current.applicationContext
     val state = reads.startStop?.state
     val controls = BatteryCharging.controls(reads.bridge, BatteryCharging.kind(reads.bridge, state))
-    val limit = controls.limit && reads.tire?.limit != null
+    val limit = controls.limit && target != null
     val rate = controls.rate && reads.tire != null
     val startStop = controls.startStop && reads.startStop?.button != null
     if (!limit && !rate && !startStop) return
     Column(panel) {
-        Text("Settings", color = ink, fontSize = 23.sp)
-        if (startStop) ChargeStartStopControl(reads.startStop, onBusy = { onBusy(it) }, showState = true)
-        if (limit) ChargeLimitRow(reads.tire) { onBusy(it) }
-        if (rate) ChargeRateRow(reads.tire)
+        Heading("Settings")
+        if (startStop) ChargeStartStopControl(reads.startStop, onBusy = onBusy, showState = true)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val field: @Composable (Boolean, Modifier) -> Unit = { isRate, modifier ->
+                Column(modifier, horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                    Heading(if (isRate) "AC current" else "Charge limit")
+                    if (isRate) ChargeRateRow(reads.tire, stepper = true)
+                    else if (target != null) {
+                        val t = ChargeTire.Target.LIMIT
+                        val available = !busy && reads.tire?.parked == true && !reads.tire.demo &&
+                            reads.tire.limit != null && ChargeTire.allowed(t, target)
+                        EnergyStepper(t.shown(target), available && target > t.range.first,
+                            available && target < t.range.last) { more ->
+                            energyLimit.tap(target, more) { from, to ->
+                                withContext(Dispatchers.IO) { ChargeTireRunner.engine(context).setLimit(from, to) }
+                            }
+                        }
+                    }
+                }
+            }
+            if (maxWidth >= 900.dp) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                if (limit) field(false, Modifier.weight(1f))
+                if (rate) field(true, Modifier.weight(1f))
+            } else Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                if (limit) field(false, Modifier.fillMaxWidth())
+                if (rate) field(true, Modifier.fillMaxWidth())
+            }
+        }
     }
 }
 

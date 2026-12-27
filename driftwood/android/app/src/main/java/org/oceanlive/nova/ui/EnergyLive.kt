@@ -21,12 +21,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
-// Keep one extra interval at either end of the one-minute graph. An unavailable
-// sample interrupts the line instead of inserting a zero or clearing the trace.
-internal fun powerWindow(old: List<Pair<Double, Double>>, now: Double, kw: Double?): List<Pair<Double, Double>> =
-    old.filter { now - it.first in 0.0..65.0 && it.first < now }.takeLast(34) +
-        (now to (kw?.takeIf { it in -500.0..500.0 }?.let { -it } ?: Double.NaN))
-
 @Composable internal fun NowHeadline(efficiency: Metric?, range: Metric) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val size = when {
@@ -65,7 +59,7 @@ internal fun powerScale(peak: Double) = when {
     else -> 500
 }
 
-@Composable internal fun LivePowerCard(points: List<Pair<Double, Double>>) {
+@Composable internal fun LivePowerCard(points: List<Pair<Double, Double>>, chartHeight: androidx.compose.ui.unit.Dp) {
     val owner = LocalLifecycleOwner.current
     val preview = LocalInspectionMode.current
     val last = points.lastOrNull()
@@ -93,12 +87,12 @@ internal fun powerScale(peak: Double) = when {
         val label = if (power != null && power < 0) "Into pack" else "Pack draw"
         Heading("$label · " + (power?.let { "%.1f kW".format(abs(it)) } ?: "—"))
         Row(Modifier.fillMaxWidth()) {
-            Column(Modifier.width(82.dp).height(267.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.width(82.dp).height(chartHeight), verticalArrangement = Arrangement.SpaceBetween) {
                 for (tick in listOf(axis, 0, -axis))
                     Text(tick.toString(), color = quiet, fontSize = NovaType.Secondary, lineHeight = 20.sp, maxLines = 1)
             }
             Column(Modifier.weight(1f)) {
-                Canvas(Modifier.fillMaxWidth().height(267.dp).padding(vertical = 10.dp)) {
+                Canvas(Modifier.fillMaxWidth().height(chartHeight).padding(vertical = 10.dp)) {
                     val middle = size.height / 2
                     for (i in 0..4) {
                         val y = size.height * i / 4

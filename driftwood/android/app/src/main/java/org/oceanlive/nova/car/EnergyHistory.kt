@@ -3,6 +3,12 @@ package org.oceanlive.nova.car
 import kotlin.math.abs
 import org.oceanlive.nova.link.Gear
 
+// Keep one extra interval at either end of the one-minute graph. An unavailable
+// sample interrupts the line instead of inserting a zero or clearing the trace.
+internal fun powerWindow(old: List<Pair<Double, Double>>, now: Double, kw: Double?): List<Pair<Double, Double>> =
+    old.filter { now - it.first in 0.0..65.0 && it.first < now }.takeLast(34) +
+        (now to (kw?.takeIf { it in -500.0..500.0 }?.let { -it } ?: Double.NaN))
+
 internal const val FORECAST_MIN_KM = 20 * 1.609344
 
 internal data class ChargePoint(val km: Double, val percent: Double)
@@ -58,7 +64,17 @@ internal class EnergyHistory {
         return bands.joinToString("|") { listOf(it.km, it.kwh, it.drives, it.last).joinToString(",") }
     }
 
-    @Synchronized fun record(s: TripSample, live: LiveRecording?) {
+    // The trip recorder owns this short trace, independent of pages and trip boundaries.
+    private var power = emptyList<Pair<Double, Double>>()
+    @Synchronized fun packDraw(nowMs: Long): List<Pair<Double, Double>> {
+        val now = nowMs / 1000.0
+        val points = power.filter { now - it.first in 0.0..65.0 }
+        if (points.isEmpty() || now - points.last().first <= 3.5) return points
+        return points + (now to Double.NaN)
+    }
+
+    @Synchronized fun record(s: TripSample, live: LiveRecording?, cachedKw: Double? = null) {
+        power = powerWindow(power, s.mono / 1000.0, s.powerKw?.takeIf { it in -500.0..500.0 } ?: cachedKw)
         val old = latest
         latest = s
         val id = live?.takeIf { it.trip }?.since

@@ -736,7 +736,11 @@ object TripLog {
                 if (reading != null) {
                     val adapter = Obd.state.value
                     val stale = adapter.status == ObdStatus.Live && reading.at - adapter.lastUpdate !in 0L..15000L
-                    energyHistory.record(if (stale || demo) TripSample(reading.at, reading.mono) else reading, live)
+                    val sample = if (stale || demo) TripSample(reading.at, reading.mono) else reading
+                    // Only consult the in-memory live feed if the trip source lacks pack power.
+                    val fallback = if (!demo && sample.powerKw?.takeIf { it in -500.0..500.0 } == null)
+                        runCatching { cachedPackKw() }.getOrNull() else null
+                    energyHistory.record(sample, live, fallback)
                     if (!demo) energyHistory.checkpoint(now)?.let { sp.edit().putString("cruise", it).apply() }
                 }
                 val history = dirty || legacyOpen

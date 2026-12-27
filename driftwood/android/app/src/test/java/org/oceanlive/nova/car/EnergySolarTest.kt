@@ -52,11 +52,15 @@ class EnergySolarTest {
         listOf(power, lifetime).map { if (it == null) Result.Err("missing") else Result.Ok(it) }
     }
 
-    @Test fun stockLifetimeRoundsTo293AndActivityHasNoAssumedUnit() {
+    @Test fun stockLifetimeAndOwnerConfirmedWatts() {
         val roof = car("78", "292510").validated(2000, date)
         assertEquals(292.510, roof.lifetimeKwh!!, .00001)
         assertTrue(roof.active == true)
-        assertNull(roof.watts)
+        assertEquals(78.0, roof.watts!!, 0.0)
+        assertEquals(92.0, car("92", "292665").watts!!, 0.0)
+        assertEquals(0.0, car("0", "292665").watts!!, 0.0)
+        assertNull(car("1023", "292665").watts)
+        assertNull(roof.validated(32000, date).watts)
         assertNull(roof.yearKwh)
         assertTrue(roof.days.isEmpty())
         assertEquals(false, car("0", "292510").active)

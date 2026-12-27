@@ -46,7 +46,7 @@ private fun solarEnergy(kwh: Double) =
                     val input = withContext(Dispatchers.IO) { SolarBridge.read(SystemClock.elapsedRealtime()) }
                     today = LocalDate.now()
                     report = input.validated(SystemClock.elapsedRealtime(), today)
-                    delay(10_000)
+                    delay(5_000)
                 }
             } finally { report = SolarReport() }
         }

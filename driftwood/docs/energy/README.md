@@ -22,11 +22,11 @@ We compared raw bridge replies on an Ocean running Driftwood 2.8.3 with the car�
 | --- | --- | --- |
 | `FISKER_BUS2_BCM_TOTMILG_ODO` | Converted from km and rounded to the mile, it matched the cluster. Both ICC odometer reads failed. | Trips shows the vehicle odometer separately from Driftwood’s recorded distance. |
 | `FISKER_BUS1_BMS_PVIU_ENERGYOVERALL` | 292510 Wh gives 292.51 kWh. Stock showed 293 kWh. | Lifetime generation and value at the shared electricity rate. |
-| `FISKER_BUS1_BMS_PVIU_ACTPOWER` | 77–78 in sun and 72 on a later read. | Positive values drive the synchronized two-second roof pulse. The page leaves out numerical power pending confirmation. |
+| `FISKER_BUS1_BMS_PVIU_ACTPOWER` | 77–78 in sun, then 72 and 92. | Positive values drive the synchronized two-second roof pulse. The owner confirmed 92 W on this Ocean. Display the live value in watts. |
 
-[The SolarSky reader](../../android/app/src/main/java/org/oceanlive/nova/car/EnergySolar.kt) batches the two roof properties every ten seconds while SolarSky is visible on the ICC. Trips reads the BCM odometer once a minute while visible. Neither reader runs in demo mode. Missing fields remain hidden. An all-zero roof response alone cannot establish that the car has a solar roof.
+[The SolarSky reader](../../android/app/src/main/java/org/oceanlive/nova/car/EnergySolar.kt) batches the two roof properties every five seconds while SolarSky is visible on the ICC. Trips reads the BCM odometer once a minute while visible. Neither reader runs in demo mode. Missing fields remain hidden. An all-zero roof response alone cannot establish that the car has a solar roof.
 
-**Which units and status flags are valid?** BatteryBuddy displays CAN solar power in W. Does the ICC’s ACTPOWER use that same scale? ACTUALPOWER_STATUS and ENERGYCOUNTERACTUAL_STATUS each returned both 0 and 1. Which values indicate valid readings? The annual and lifetime counters were unchanged across samples about 22 minutes apart. When do they update, and does ACTENGYYEAR count Wh since January 1?
+**Which units and status flags are valid?** Does the same watt scale apply across ICC versions? ACTUALPOWER_STATUS and ENERGYCOUNTERACTUAL_STATUS each returned both 0 and 1. Which values indicate valid readings? The annual and lifetime counters were unchanged across samples about 22 minutes apart. When do they update, and does ACTENGYYEAR count Wh since January 1?
 
 The stock screen showed 931.6 miles added. We have no verified formula for that figure. The app leaves out annual totals and daily history until validated readings are available. The interactive design preview demonstrates these with simulated data.
 

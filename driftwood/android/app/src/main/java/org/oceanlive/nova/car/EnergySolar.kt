@@ -4,8 +4,8 @@ import java.time.LocalDate
 import org.oceanlive.nova.icc.VhalBridge
 import org.oceanlive.nova.icc.VhalProps
 
-/** Read on the SolarSky tab only. The ICC lifetime counter is Wh. The live signal's
- * scale still needs confirmation, so it only drives the generating indicator. */
+/** Read on the SolarSky tab only. The ICC lifetime counter is Wh. Owner confirmed the live
+ * ACTPOWER value is watts on this Ocean. */
 internal object SolarBridge {
     private val fields = listOf("FISKER_BUS1_BMS_PVIU_ACTPOWER", "FISKER_BUS1_BMS_PVIU_ENERGYOVERALL")
         .map { VhalProps.byName.getValue(it) }
@@ -18,7 +18,7 @@ internal object SolarBridge {
         val lifetime = value(1)?.takeIf { it in 0..0xfffffe }
         // An unsupported roof can return all zeros. Never infer that a roof is present from zeros.
         if ((power ?: 0) == 0 && (lifetime ?: 0) == 0) return SolarReport()
-        return SolarReport(lifetimeKwh = lifetime?.div(1000.0),
+        return SolarReport(watts = power?.toDouble(), lifetimeKwh = lifetime?.div(1000.0),
             sampledAtElapsedMs = now, active = power?.let { it > 0 })
     }
 }

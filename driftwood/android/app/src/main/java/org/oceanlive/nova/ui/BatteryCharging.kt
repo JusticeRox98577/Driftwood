@@ -112,25 +112,25 @@ object BatteryCharging {
 }
 
 /** What the card reads every 2 s. */
-internal data class ChargingReads(val bridge: Boolean?, val startStop: ChargeStartStopRunner.Snapshot?, val tire: ChargeTireRunner.Snapshot?)
+internal data class ChargingReads(val bridge: Boolean?, val startStop: ChargeStartStopRunner.Snapshot?, val tire: ChargeTireRunner.Snapshot?, val revision: Long = 0)
 
 /** For the pictures of a car at the charger. */
 internal var chargingPreview: ChargingReads? = null
 
 /** The charging readings, every 2 s off the main thread while the page is in front; still while a press runs ([busy]). */
 @Composable
-internal fun rememberChargingReads(busy: Boolean): ChargingReads {
+internal fun rememberChargingReads(busy: Boolean, revision: Long = 0): ChargingReads {
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val lifeState by lifecycle.currentStateAsState()
     val visible = lifeState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
     var reads by remember { mutableStateOf(chargingPreview ?: ChargingReads(VhalBridge.availableCached(), null, null)) }
-    LaunchedEffect(visible, busy) {
+    LaunchedEffect(visible, busy, revision) {
         if (!visible || busy || chargingPreview != null) return@LaunchedEffect
         while (true) {
             withContext(Dispatchers.IO) {
                 runCatching {
-                    if (!VhalBridge.available()) ChargingReads(false, null, null)
-                    else ChargingReads(true, ChargeStartStopRunner.snapshot(), ChargeTireRunner.snapshot())
+                    if (!VhalBridge.available()) ChargingReads(false, null, null, revision)
+                    else ChargingReads(true, ChargeStartStopRunner.snapshot(), ChargeTireRunner.snapshot(), revision)
                 }.getOrNull()
             }?.let { reads = it }
             delay(2_000)

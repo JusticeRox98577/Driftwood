@@ -70,6 +70,13 @@ internal fun energyData(read: (String) -> Double?, obd: Snapshot?, guard: V12Hea
     )
 }
 
+internal fun cachedPackKw(): Double? {
+    val value = LiveCarData.latest(C.CHARGE_KW) ?: return null
+    val every = C.byProp[C.CHARGE_KW]?.every ?: return null
+    if (LiveCarData.ageMs(value) !in 0L..(every + 2) * LiveCarData.TICK_MS) return null
+    return LiveCarData.values.value[C.CHARGE_KW]?.number
+}
+
 internal fun currentEnergy(): EnergyData {
     val now = System.currentTimeMillis()
     val obd = Obd.state.value.takeIf { it.status == ObdStatus.Live && now - it.lastUpdate in 0L..15000L }
