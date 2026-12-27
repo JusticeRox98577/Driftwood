@@ -61,6 +61,8 @@ object CarButtons {
         FAN_DOWN("Fan slower", true),
         /** Turns the centre screen between portrait and landscape (icc/ScreenRotation.kt): known Park only. */
         ROTATE_SCREEN("Rotate screen", false),
+        /** Listens for a command for the car and nothing else (voice/CarVoice.kt). */
+        CAR_VOICE("Car commands by voice", false),
     }
 
     /** What a rocker does: its up and down halves. */

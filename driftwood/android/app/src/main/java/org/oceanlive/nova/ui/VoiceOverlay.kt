@@ -315,6 +315,8 @@ object VoiceUi {
         val help: Boolean = false,
         /** A problem of the panel's own (the engine didn't start), shown instead of the engine's state. */
         val problem: String? = null,
+        /** Opened by a button for car commands ([carKey]): it does nothing else. */
+        val carOnly: Boolean = false,
     )
 
     private val _panel = MutableStateFlow(Panel())
@@ -349,7 +351,20 @@ object VoiceUi {
     }
 
     /** Opens the panel and starts listening (not in Reverse: the camera is showing). */
-    fun open(context: Context) {
+    fun open(context: Context) = open(context, carOnly = false)
+
+    /** The car's own button for car commands (CarButtons.Action.CAR_VOICE): listen; pressed again while listening: that was all. */
+    fun carKey(context: Context) {
+        val c = context.applicationContext
+        if (!VoicePrefs.enabled(c)) { android.widget.Toast.makeText(c, "Voice commands are off. Turn them on in Settings, Voice", android.widget.Toast.LENGTH_LONG).show(); return }
+        when (VoiceEngine.state.value) {
+            is VoiceState.Listening -> VoiceEngine.stop()
+            is VoiceState.Thinking -> Unit
+            else -> open(c, carOnly = true)
+        }
+    }
+
+    private fun open(context: Context, carOnly: Boolean) {
         val c = context.applicationContext
         watch(c)
         if (!VoicePrefs.enabled(c) || inReverse()) return
@@ -357,13 +372,13 @@ object VoiceUi {
         VoiceTts.stop()                     // never listen to our own voice
         closeJob?.cancel(); work?.cancel()
         VoiceEngine.dismiss()
-        _panel.value = Panel(open = true, starting = true)
+        _panel.value = Panel(open = true, starting = true, carOnly = carOnly)
         work = scope.launch {
             val phrases = withContext(Dispatchers.Default) {
-                runCatching { VoiceCommands.vocabulary(VoiceActions.appsQuick(c).map { it.label }, VoiceActions.places(c)) }.getOrNull()
+                runCatching { if (carOnly) org.oceanlive.nova.voice.CarVoice.vocabulary() else VoiceCommands.vocabulary(VoiceActions.appsQuick(c).map { it.label }, VoiceActions.places(c)) }.getOrNull()
             }
             if (!_panel.value.open) return@launch
-            VoiceEngine.start(c, phrases)
+            VoiceEngine.start(c, phrases, carOnly)
             _panel.value = _panel.value.copy(starting = false)
             val s = VoiceEngine.state.value
             when {
@@ -397,7 +412,7 @@ object VoiceUi {
         when (VoiceEngine.state.value) {
             is VoiceState.Listening -> VoiceEngine.stop()
             is VoiceState.Thinking -> Unit
-            else -> open(context)
+            else -> open(context, _panel.value.carOnly)
         }
     }
 
@@ -461,6 +476,17 @@ object VoiceUi {
                 _panel.value = p.copy(heard = s.text)
                 work = scope.launch {
                     val speak = VoicePrefs.speakReplies(c)
+                    if (p.carOnly) {
+                        val said = withContext(Dispatchers.IO) { runCatching { org.oceanlive.nova.voice.CarVoice.run(c, s.text) }.getOrDefault("Sorry, that didn't work.") }
+                        if (speak && said != org.oceanlive.nova.voice.VoiceReplies.CANCEL) VoiceTts.sayNav(c, said)      // the car's own voice
+                        if (_panel.value.open) _panel.value = _panel.value.copy(reply = said)
+                        VoiceEngine.dismiss()
+                        if (_panel.value.open) closeIn(VoiceUiText.replyMs(said, false), waitForSpeech = true)
+                        delay(300)
+                        while (VoiceTts.busy()) delay(200)
+                        VoiceEngine.releaseFocus()
+                        return@launch
+                    }
                     val intent = withContext(Dispatchers.Default) { runCatching { VoiceActions.parse(c, s.text) }.getOrNull() }
                     // closed meanwhile: the command does not run (nothing opens, nothing is said)
                     if (!isActive || !_panel.value.open) { VoiceEngine.releaseFocus(); return@launch }

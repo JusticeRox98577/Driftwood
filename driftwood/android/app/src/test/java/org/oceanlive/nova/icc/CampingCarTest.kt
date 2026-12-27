@@ -805,9 +805,9 @@ class CampingCarTest {
         assertEquals("A/C and recirculation only", setOf("ClimateControl.Control.RECIRC", "ClimateControl.Control.AC"),
             Regex("""writeClimate\(([A-Za-z.]+), 1\)""").findAll(c).map { it.groupValues[1] }.toSet())
         assertEquals(Regex("""writeClimate\(""").findAll(c).count(), Regex("""writeClimate\([A-Za-z.]+, 1\)""").findAll(c).count())
-        // ambient off has this one caller
+        // ambient off: camping mode, and the driver's own word for it (Park only in both: WriteRules.checkAmbientOff)
         val callers = root.walkTopDown().filter { it.extension == "kt" && "writeAmbientOff()" in it.readText() }.map { it.name }.toSet()
-        assertEquals(setOf("CampingCar.kt", "VhalBridge.kt"), callers)
+        assertEquals(setOf("CampingCar.kt", "CarVoice.kt", "VhalBridge.kt"), callers)
         // Workshop Mode is turned on in one place only, and the prompt can only turn it off
         val on = root.walkTopDown().filter { it.extension == "kt" && "GatedWrites.workshopOn(" in it.readText() }.map { it.name }.toList()
         assertEquals(listOf("CampingCar.kt"), on)

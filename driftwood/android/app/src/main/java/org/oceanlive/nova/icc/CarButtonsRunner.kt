@@ -388,6 +388,7 @@ object CarButtonsRunner {
             CarButtons.Action.FAN_UP -> fan(+1, repeat)
             CarButtons.Action.FAN_DOWN -> fan(-1, repeat)
             CarButtons.Action.ROTATE_SCREEN -> ScreenRotator.toggle(c)
+            CarButtons.Action.CAR_VOICE -> main.post { runCatching { org.oceanlive.nova.ui.VoiceUi.carKey(c) } }
         }
     }
 

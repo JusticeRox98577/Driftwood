@@ -316,7 +316,7 @@ object VhalBridge {
 
         /**
          * Pure: null when ambient lighting may be switched off now (Fisker's setAmbientLightOn(false): the open command
-         * 0), otherwise why not. Park only and only for camping mode (icc/CampingCar.kt, [writeAmbientOff]): the generic
+         * 0), otherwise why not. Park only, for camping mode and by voice ([writeAmbientOff]): the generic
          * path keeps to [AMBIENT_OPEN_VALUES]. Not yet tested on the car.
          */
         fun checkAmbientOff(gear: Gear?, demo: Boolean): String? = when {
@@ -1476,7 +1476,7 @@ object VhalBridge {
 
     /**
      * Switches the cabin's ambient lighting off (Fisker's own off: the open command 0) for camping mode
-     * (icc/CampingCar.kt, its only caller). Park only, never in Demo, never on the main thread
+     * (icc/CampingCar.kt) and the driver's own word (voice/CarVoice.kt). Park only, never in Demo, never on the main thread
      * ([WriteRules.checkAmbientOff]); logged. [writeAmbient] switches it back on, in any gear.
      */
     fun writeAmbientOff(): Result = synchronized(writeLock) {
