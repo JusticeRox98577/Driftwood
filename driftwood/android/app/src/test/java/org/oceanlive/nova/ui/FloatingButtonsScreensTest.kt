@@ -11,7 +11,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.TextView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -40,8 +39,11 @@ import org.oceanlive.nova.car.CarKeys
 import org.oceanlive.nova.icc.ButtonHints
 import org.oceanlive.nova.icc.ButtonHintsView
 import org.oceanlive.nova.icc.FloatingGroup
+import org.oceanlive.nova.icc.FloatingSign
 import org.oceanlive.nova.icc.FloatingGroup.Anchor
 import org.oceanlive.nova.icc.FloatingGroup.Side
+import org.oceanlive.nova.icc.IDLE_ALPHA
+import org.oceanlive.nova.icc.LookDrawables
 import org.oceanlive.nova.icc.MicDrawable
 import org.oceanlive.nova.icc.SwapIcon
 import org.oceanlive.nova.icc.styleFloatingButton
@@ -91,8 +93,8 @@ class FloatingButtonsScreensTest {
         override fun setColorFilter(colorFilter: ColorFilter?) {}
         @Deprecated("Deprecated in Java") override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
-    private fun coastPlay(): List<Drawable> = listOf(ColorDrawable(0), Wave())
-    private fun driftwood(): List<Drawable> = listOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground).map { paparazzi.resources.getDrawable(it, null) }
+    private fun coastPlay(): Drawable = Wave()
+    private fun driftwood(): Drawable = paparazzi.resources.getDrawable(R.drawable.ic_launcher_foreground, null)
 
     private val density get() = paparazzi.resources.displayMetrics.density
     private fun dp(v: Int) = (v * density).toInt()
@@ -107,7 +109,7 @@ class FloatingButtonsScreensTest {
         return FrameLayout(c).apply {
             if (words) addView(ButtonHintsView(c, spots.map { (bx, by) -> FloatingGroup.Rect(bx, by, size, size) }, tags.map { ButtonHints.word(it, toDriftwood)!! }, ButtonHints.holds(tags, fisker = true), area))
             tags.zip(spots) { tag, (bx, by) ->
-                addView(TextView(c).apply {
+                addView(FloatingSign(c).apply {
                     gravity = Gravity.CENTER
                     when (tag) {
                         "mic_" -> foreground = MicDrawable(density)
@@ -161,21 +163,42 @@ class FloatingButtonsScreensTest {
         for (l in listOf(NovaLooks.Graphite, NovaLooks.Terminal, NovaLooks.Arcade, NovaLooks.Blossom)) shot("buttons-swap-${l.name.lowercase()}", look = l, words = false)
     }
 
-    /** One pixel of the picture for one of the button, a ground only where the icon has none, and nothing at all of an empty one. */
+    /** One pixel of the picture for one of the button, no ground of the icon's own, and nothing at all of an empty one. */
     @Test fun iconAtItsSize() {
         val side = SwapIcon.side(51, .8f)
         for (l in NovaLooks.all) {
             val coast = SwapIcon.draw(coastPlay(), true, l, side)!!; val own = SwapIcon.draw(driftwood(), true, l, side)!!
-            for (b in listOf(coast, own)) { assertEquals(side, b.width); assertEquals(side, b.height); assertEquals(l.name, 0xFF, b.getPixel(side / 2, 2) ushr 24) }
-            assertEquals("${l.name}: black under a light drawing", 0xFF000000.toInt(), coast.getPixel(side / 2, 2))
+            for (b in listOf(coast, own)) { assertEquals(side, b.width); assertEquals(side, b.height); assertEquals("${l.name}: no ground", 0, b.getPixel(side / 2, 0) ushr 24) }
             // also where bitmaps are made for another density than the screen's
             coast.density = 320
             assertEquals(l.name, side, SwapIcon.face(paparazzi.resources, coast).intrinsicWidth)
-            if (l.roundPills) assertEquals(l.name, 0, coast.getPixel(0, 0) ushr 24)
         }
         val old = SwapIcon.draw(ColorDrawable(0xFF336699.toInt()), NovaLooks.Ocean, side)
         assertNotNull(old); assertEquals(0xFF336699.toInt(), old!!.getPixel(side / 2, side / 2))
         assertNull(SwapIcon.draw(ColorDrawable(0), NovaLooks.Ocean, side))
+    }
+
+    /** Every look's buttons let most of what is under them through, and their signs and line are read on black and on white, faded too. */
+    @Test fun seenThroughAndRead() {
+        fun light(c: Int) = (.2126 * (c shr 16 and 0xFF) + .7152 * (c shr 8 and 0xFF) + .0722 * (c and 0xFF)) / 255
+        val size = 51
+        for (l in NovaLooks.all) for (sign in listOf("mic_", "home_")) for (faded in listOf(false, true)) {
+            Themes.setForPreview(l, night = false)
+            fun over(ground: Int): Pair<Double, Double> {
+                val v = FloatingSign(paparazzi.context).apply { gravity = Gravity.CENTER; styleFloatingButton(this, size); if (sign == "mic_") foreground = MicDrawable(.8f) else { text = "⌂"; textSize = 28f } }
+                v.measure(View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)); v.layout(0, 0, size, size)
+                val b = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+                val c = Canvas(b); c.drawColor(ground)
+                if (faded) c.saveLayerAlpha(0f, 0f, 51f, 51f, (IDLE_ALPHA * 255).toInt()) else c.save()
+                v.draw(c); c.restore()
+                val all = (0 until size * size).map { light(b.getPixel(it % size, it / size)) }
+                return all.min() to all.max()
+            }
+            val (_, onBlack) = over(0xFF000000.toInt()); val (darkest, _) = over(0xFFFFFFFF.toInt())
+            assertTrue("${l.name} $sign on black: $onBlack", onBlack > .7)
+            assertTrue("${l.name} $sign on white: $darkest", darkest < .45)
+        }
+        assertTrue(LookDrawables.PLATE ushr 24 <= .36 * 255)
     }
 
     /** It takes every touch, and says so as the finger goes up. */

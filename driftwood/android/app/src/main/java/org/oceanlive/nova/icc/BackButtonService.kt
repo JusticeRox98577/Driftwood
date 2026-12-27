@@ -912,6 +912,7 @@ class BackButtonService : AccessibilityService() {
         ).apply { title = "Driftwood: what the buttons do" }
         if (runCatching { wm.addView(v, lp) }.isFailure) return
         raiseButtons(call = false)                                // the buttons stay over it, and work
+        wake()
         hints = v
         hintsGear = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate).launch {
             org.oceanlive.nova.Hub.state.first { s -> !parked() || (s.vehicle?.speedCentiKmh ?: 0) != 0 }
@@ -943,11 +944,11 @@ class BackButtonService : AccessibilityService() {
             x = groupX
             y = groupY
         }
-        val v = TextView(this).apply {
+        val v = FloatingSign(this).apply {
             text = label
             textSize = textSp
             gravity = Gravity.CENTER
-            // in the chosen look (Settings, Theme): its text, panel and accent colours
+            // in the chosen look's shape (Settings, Theme)
             org.oceanlive.nova.ui.Themes.load(this@BackButtonService)
             style(this, size)
             contentDescription = description
@@ -957,8 +958,10 @@ class BackButtonService : AccessibilityService() {
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var dragging = false; var downAt = 0L
         var g: DragGeometry? = null
         v.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) wake()
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    wake(hold = true)
                     endHints()                                      // and the button does its job
                     snapAnim?.end(); snapAnim = null                // a snap still running jumps to its spot first
                     downX = e.rawX; downY = e.rawY; startX = groupX; startY = groupY; dragging = false; downAt = e.eventTime
@@ -983,10 +986,23 @@ class BackButtonService : AccessibilityService() {
             true
         }
         if (oops != null && px in FloatingGroup.LEFT_OUT) v.visibility = View.GONE
-        runCatching { wm.addView(v, lp) }.onSuccess { buttons += v; placeGroup() }
+        runCatching { wm.addView(v, lp) }.onSuccess { buttons += v; placeGroup(); wake() }
     }
 
-    /** Colours and corners of a floating button in the current look: round on looks with round pills, else the look's square. */
+    /** The buttons at full strength; [IDLE_MS] after the last touch they fade a little, all together. [hold]: a finger is on one. */
+    private fun wake(hold: Boolean = false) {
+        main.removeCallbacks(fade)
+        buttons.forEach { it.animate().cancel(); it.alpha = 1f }
+        if (!hold) main.postDelayed(fade, IDLE_MS)
+    }
+    private val fade: Runnable = object : Runnable {
+        override fun run() {
+            if (hints != null) { main.postDelayed(this, IDLE_MS); return }          // the words are about them
+            buttons.forEach { it.animate().alpha(IDLE_ALPHA).setDuration(400) }
+        }
+    }
+
+    /** A floating button's see-through ground in the current look's shape: round on looks with round pills, else the look's square. */
     private fun style(v: TextView, size: Int) = styleFloatingButton(v, size)
 
     /** The driving side was switched: the group goes to the same height on the other edge (a saved anchor follows). */
@@ -1680,6 +1696,8 @@ class BackButtonService : AccessibilityService() {
 
         private const val SWAP_TO_COAST = "⇄"
         private const val SWAP_TO_NOVA = "N"
+        /** The floating buttons fade to [IDLE_ALPHA] this long after the last touch. */
+        private const val IDLE_MS = 6_000L
         /** How long CoastPlay may take to answer a SHOW before Nova's own window covers the driving lock. */
         private const val COVER_AFTER_MS = 1_000L
         private const val ALWAYS_RETRY_MS = 30_000L
@@ -1894,22 +1912,40 @@ class BackButtonService : AccessibilityService() {
     }
 }
 
-/** See [BackButtonService]'s buttons: [v]'s text, panel and ring in the current look. */
+/** How much of the floating buttons is left when nobody has touched them for a while: still read on black and on white. */
+internal const val IDLE_ALPHA = .85f
+
+/**
+ * See [BackButtonService]'s buttons: [v] see-through, in the current look's shape. They stand over any app, black, a map or
+ * a white page, so their colours aren't the look's: white signs with a dark shadow are read on all of them.
+ */
 internal fun styleFloatingButton(v: TextView, size: Int) {
-    val look = org.oceanlive.nova.ui.Themes.current
-    val c = look.palette
-    v.setTextColor(c.ink.toArgb())
-    v.background = LookDrawables.button(look, c.navy.copy(alpha = .7f).toArgb(), c.accent.toArgb(),
-        (2 * v.resources.displayMetrics.density).toInt(), size)
+    val d = v.resources.displayMetrics.density
+    v.setTextColor(android.graphics.Color.WHITE)
+    v.setShadowLayer(3 * d, 0f, 0f, 0xE6000000.toInt())
+    v.background = LookDrawables.glass(org.oceanlive.nova.ui.Themes.current, d, size)
 }
 
 /** Pure: a floating button's spot moved so the whole [size] button is on a [w] x [h] screen. */
 internal fun clampSpot(x: Int, y: Int, size: Int, w: Int, h: Int): Pair<Int, Int> =
     FloatingGroup.clampGroup(x, y, size, size, w, h)
 
+/** A floating button's sign with a dark rim under it, as the mic's: a shadow alone is too faint around thin signs on white. */
+internal class FloatingSign(context: android.content.Context) : TextView(context) {
+    private val dark = android.graphics.PorterDuffColorFilter(0xB3000000.toInt(), android.graphics.PorterDuff.Mode.SRC_IN)
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val p = paint                                              // (setTextColor in a draw would ask for the next one)
+        p.style = android.graphics.Paint.Style.STROKE; p.strokeJoin = android.graphics.Paint.Join.ROUND
+        p.strokeWidth = 3 * resources.displayMetrics.density; p.colorFilter = dark
+        super.onDraw(canvas)
+        p.style = android.graphics.Paint.Style.FILL; p.strokeWidth = 0f; p.colorFilter = null
+        super.onDraw(canvas)
+    }
+}
+
 /**
- * The mic on the floating voice button, drawn over the button's look (its background) in the look's text colour, read
- * at each draw so a new look (restyle) applies at once.
+ * The mic on the floating voice button, drawn over the button's ground: white with a soft dark rim, as the other signs.
  */
 internal class MicDrawable(private val density: Float) : android.graphics.drawable.Drawable() {
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -1922,8 +1958,11 @@ internal class MicDrawable(private val density: Float) : android.graphics.drawab
         val b = bounds
         val u = minOf(b.width(), b.height()) / 24f * 0.62f            // a 24-unit icon, about 60 % of the button
         val cx = b.exactCenterX(); val top = b.exactCenterY() - 12f * u
-        paint.color = org.oceanlive.nova.ui.Themes.current.palette.ink.toArgb()
-        paint.strokeWidth = maxOf(2f * density, 2f * u)
+        val line = maxOf(2f * density, 2f * u)
+        for ((wider, color) in RIM) { paint.color = color; paint.strokeWidth = line + wider * density; mic(canvas, cx, top, u) }
+    }
+
+    private fun mic(canvas: android.graphics.Canvas, cx: Float, top: Float, u: Float) {
         // the capsule
         oval.set(cx - 3.5f * u, top + 2f * u, cx + 3.5f * u, top + 15f * u)
         canvas.drawRoundRect(oval, 3.5f * u, 3.5f * u, paint)
@@ -1935,8 +1974,10 @@ internal class MicDrawable(private val density: Float) : android.graphics.drawab
         canvas.drawLine(cx - 4f * u, top + 22f * u, cx + 4f * u, top + 22f * u, paint)
     }
 
-    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setAlpha(alpha: Int) {}
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+
+    private companion object { val RIM = listOf(4f to 0x40000000, 2f to 0x73000000, 0f to android.graphics.Color.WHITE) }
 }

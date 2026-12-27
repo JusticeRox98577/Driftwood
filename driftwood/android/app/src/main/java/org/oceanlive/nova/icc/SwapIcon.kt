@@ -3,6 +3,7 @@ package org.oceanlive.nova.icc
 import android.content.Context
 import android.content.res.Resources
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -21,26 +22,32 @@ import kotlin.concurrent.thread
 
 /**
  * What the floating swap button wears: the icon of the app a tap goes to, read from the installed app, so it is the one
- * on that app now. It is made once for the button's own pixels, in the button's shape of the look: larger first
- * ([OVER] times) and halved from there, so neither a small picture is stretched nor a path drawn at another size.
+ * on that app now. Only its drawing, on the button's see-through ground: an icon's own ground would make a solid block of
+ * it. It is made once for the button's own pixels: larger first ([OVER] times) and halved from there, so neither a small
+ * picture is stretched nor a path drawn at another size.
  */
 internal object SwapIcon {
     /** The button's edge around the icon, dp: the look's ring and a gap. */
     const val EDGE_DP = 5f
+    private const val BUTTON_DP = 64f
     /** How much larger the icon is drawn first; a power of two, for whole halvings. */
     private const val OVER = 4
     /** An icon from before Android 8's own shapes stands this large in the button's, so a square one keeps its corners. */
     private const val OLD_SCALE = .74f
+    /** An adaptive icon's drawing: this large, so the see-through ground shows around it. */
+    private const val SCALE = .84f
+    /** The soft rim around a drawing, dp. */
+    private const val RIM_DP = 2f
 
     /** Pure: the icon's side on a button of [size] px. */
     fun side(size: Int, density: Float): Int = (size - 2 * Math.round(EDGE_DP * density)).coerceAtLeast(1)
 
     /**
-     * Pure: what goes under an icon that can be seen through (CoastPlay's has no ground of its own), from its pixels [px]
-     * (not premultiplied; [inside]: which of them are in the button's shape). Black under a light drawing, white under a dark one, so
-     * it reads on every look and whatever is behind the button. Null: it has a ground, or there is nothing on it.
+     * Pure: the soft rim around an icon that can be seen through, from its pixels [px] (not premultiplied; [inside]: which of
+     * them are in the button's shape). Black around a light drawing, white around a dark one, so it reads whatever is behind
+     * the button. Null: it has a ground of its own, or there is nothing on it.
      */
-    fun ground(px: IntArray, inside: (Int) -> Boolean): Int? {
+    fun rim(px: IntArray, inside: (Int) -> Boolean): Int? {
         var all = 0; var open = 0; var seen = 0.0; var light = 0.0
         for (i in px.indices) {
             if (!inside(i)) continue
@@ -69,25 +76,31 @@ internal object SwapIcon {
 
     /** [icon] as a picture of [side] px in the shape [look] gives its buttons. */
     fun draw(icon: Drawable, look: NovaLook, side: Int): Bitmap? =
-        if (icon is AdaptiveIconDrawable) draw(listOfNotNull(icon.background, icon.foreground), true, look, side) else draw(listOf(icon), false, look, side)
+        if (icon is AdaptiveIconDrawable) icon.foreground?.let { draw(it, true, look, side) } ?: icon.background?.let { draw(it, true, look, side) }
+        else draw(icon, false, look, side)
 
-    /** The same from its [layers], the lowest first; [large]: they are an adaptive icon's, larger than what shows of them. */
-    fun draw(layers: List<Drawable>, large: Boolean, look: NovaLook, side: Int): Bitmap? {
+    /** The same from its [drawing]; [large]: it is an adaptive icon's, larger than what shows of it. */
+    fun draw(drawing: Drawable, large: Boolean, look: NovaLook, side: Int): Bitmap? {
         val n = side * OVER
         val shape = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         LookDrawables.button(look, Color.BLACK, Color.TRANSPARENT, 0, n).apply { setBounds(0, 0, n, n) }.draw(Canvas(shape))
         val drawn = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         val on = Canvas(drawn)
         // (the button's shape stands in for the one the system cuts an adaptive icon to)
-        val more = Math.round(n * if (large) AdaptiveIconDrawable.getExtraInsetFraction() else (OLD_SCALE - 1) / 2)
-        for (l in layers) { l.setBounds(-more, -more, n + more, n + more); l.draw(on) }
+        val more = Math.round(n * (if (large) (1 + 2 * AdaptiveIconDrawable.getExtraInsetFraction()) * SCALE - 1 else OLD_SCALE - 1) / 2)
+        drawing.setBounds(-more, -more, n + more, n + more); drawing.draw(on)
         val px = IntArray(n * n).also { drawn.getPixels(it, 0, n, 0, 0, n, n) }
         if (px.all { it ushr 24 == 0 }) return null
         val within = IntArray(n * n).also { shape.getPixels(it, 0, n, 0, 0, n, n) }
-        val ground = ground(px) { within[it] ushr 24 == 0xFF }
+        val rim = rim(px) { within[it] ushr 24 == 0xFF }
         var b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         Canvas(b).apply {
-            ground?.let { drawColor(it) }
+            if (rim != null) {
+                val at = IntArray(2)
+                val soft = drawn.extractAlpha(Paint().apply { maskFilter = BlurMaskFilter(n * RIM_DP / (BUTTON_DP - 2 * EDGE_DP), BlurMaskFilter.Blur.NORMAL) }, at)
+                val p = Paint().apply { color = rim }
+                repeat(2) { drawBitmap(soft, at[0].toFloat(), at[1].toFloat(), p) }
+            }
             drawBitmap(drawn, 0f, 0f, null)
             drawBitmap(shape, 0f, 0f, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
         }

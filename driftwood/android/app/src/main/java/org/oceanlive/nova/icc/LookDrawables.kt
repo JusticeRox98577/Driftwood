@@ -8,6 +8,7 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import org.oceanlive.nova.ui.CornerStyle
 import org.oceanlive.nova.ui.NovaLook
 
@@ -25,6 +26,22 @@ internal object LookDrawables {
     fun button(look: NovaLook, fill: Int, stroke: Int, strokeWidth: Int, size: Int): Drawable =
         if (look.roundPills) GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill); setStroke(strokeWidth, stroke) }
         else box(look, fill, stroke, strokeWidth, size * .5f)
+
+    /** The see-through plate of a floating button: a third of black, whatever the look, so what is under it shows. */
+    const val PLATE = 0x59000000
+    /** Its light line, read on black; the soft dark edge around that is read on white. */
+    const val LINE = 0xD9FFFFFF.toInt()
+    /** The dark edge's outermost pixel; each one further in is that much darker. */
+    private const val EDGE = 0x24000000
+
+    /** The see-through ground of a floating button [size] px square, in [look]'s shape: [PLATE], [LINE], and a soft dark edge outside. */
+    fun glass(look: NovaLook, density: Float, size: Int): Drawable {
+        val edge = Math.round(3 * density).coerceAtLeast(2)
+        // each ring reaches in under the light line, so no gap shows between them
+        val rings = List(edge) { button(look, 0, EDGE, edge - it, size - 2 * it) }
+        val plate = button(look, PLATE, LINE, Math.round(1.5f * density).coerceAtLeast(1), size - 2 * edge)
+        return LayerDrawable((rings + plate).toTypedArray()).apply { for (i in 0..edge) setLayerInset(i, i, i, i, i) }
+    }
 }
 
 /** A filled, outlined box with stair-stepped corners (3 steps), as PixelShape draws them in Compose. */
