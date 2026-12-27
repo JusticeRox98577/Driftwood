@@ -454,7 +454,7 @@ class Updater(private val context: Context, private val role: String = "box", pr
         val pkg = CoastPlaySwap.installed(pm)
         val old = pkg != null && (!CoastPlayUpdateAsk.hasProvider(pm, pkg) ||
             CoastPlayInstall.installedVersion(pm) == coastOld)
-        return CoastPlayInstall.supplier(CoastPlaySwap.present(pm), pkg, old, CoastPlayInstall.hidden(pm))
+        return CoastPlayInstall.supplier(CoastPlaySwap.present(pm), pkg, old)
     }
 
     /**
@@ -574,7 +574,7 @@ class Updater(private val context: Context, private val role: String = "box", pr
                     }
                 }
             Supplier.NOBODY -> {
-                val why = if (CoastPlayInstall.hidden(context.packageManager)) CoastPlayInstall.HIDDEN else CoastPlayInstall.OTHER_BUILD
+                val why = if (CoastPlayInstall.isOff(context.packageManager)) CoastPlayInstall.TURNED_OFF else CoastPlayInstall.OTHER_BUILD
                 status(why)
                 failFinal("coastplay", null, why)
             }

@@ -32,7 +32,7 @@ internal fun rememberCoastPlayOff(): CoastPlayOffState {
     var off by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     OnAppsChanged { looks++ }
-    LaunchedEffect(looks) { if (offered) off = withContext(Dispatchers.IO) { CoastPlayInstall.hidden(context.packageManager) } }
+    LaunchedEffect(looks) { if (offered) off = withContext(Dispatchers.IO) { CoastPlayInstall.isOff(context.packageManager) } }
     return CoastPlayOffState(offered, off, busy) { to ->
         if (!busy) { busy = true; scope.launch { try { toast(withContext(Dispatchers.IO) { CoastPlayOff.set(context, to) }) } finally { busy = false; looks++ } } }
     }
