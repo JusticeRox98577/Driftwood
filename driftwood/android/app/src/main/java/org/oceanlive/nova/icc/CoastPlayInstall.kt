@@ -44,21 +44,33 @@ object CoastPlayInstall {
         NOVA_UPDATE,
         /** CoastPlay itself; Nova only asks it to check. */
         COASTPLAY,
-        /** Another build of CoastPlay (another signer, a test build): Android would refuse the release over it. */
+        /** Another build of CoastPlay (another signer, a test build): Android would refuse the release over it. Or it is hidden ([hidden]). */
         NOBODY,
     }
 
     /**
      * Pure: see [Supplier]. [present]: whatever is installed under CoastPlay's name; [genuine]: the maintainer's build
      * (CoastPlaySwap.installed); [old]: it can't be asked to update itself (CoastPlayUpdateAsk). A test build stays its
-     * own: the release has another package name, and there is one CoastPlay per car.
+     * own: the release has another package name, and there is one CoastPlay per car. [hidden]: the driver turned it off (CoastPlayOff): it looks
+     * as if it weren't there, and installing it would bring it back.
      */
-    fun supplier(present: String?, genuine: String?, old: Boolean): Supplier = when {
+    fun supplier(present: String?, genuine: String?, old: Boolean, hidden: Boolean = false): Supplier = when {
+        present == null && hidden -> Supplier.NOBODY
         present == null -> Supplier.NOVA_FIRST
         genuine == null -> Supplier.NOBODY
         old && genuine == CoastPlaySwap.PACKAGES.first() -> Supplier.NOVA_UPDATE
         else -> Supplier.COASTPLAY
     }
+
+    /** Whether CoastPlay is on this car but turned off (CoastPlayOff), as [FiskerLauncher.stateFromFlags] tells it. */
+    fun hidden(pm: PackageManager): Boolean = CoastPlaySwap.PACKAGES.any { hidden(pm, it) }
+    fun hidden(pm: PackageManager, p: String): Boolean {
+        fun flags(more: Int) = runCatching { pm.getApplicationInfo(p, PackageManager.MATCH_DISABLED_COMPONENTS or more).flags }.getOrNull()
+        return FiskerLauncher.stateFromFlags(flags(0), flags(PackageManager.MATCH_UNINSTALLED_PACKAGES)) == FiskerLauncher.State.REMOVED
+    }
+
+    /** "Install CoastPlay now" while it is hidden. */
+    const val HIDDEN = "CoastPlay is turned off on this car. Turn it on first"
 
     /** Pure: whether a downloaded build of [version] is still for this car ([installed]: CoastPlay's version there, 0 = none). */
     fun keepsDownload(by: Supplier, version: Long, installed: Long): Boolean =

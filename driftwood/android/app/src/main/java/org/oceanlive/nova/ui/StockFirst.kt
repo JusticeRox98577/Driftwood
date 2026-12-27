@@ -404,17 +404,20 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         StockFirst.COASTPLAY -> {
             val there = rememberCoastPlay()
             val here = rememberHere()
+            val power = rememberCoastPlayOff()
             val status by Hub.updateStatus.collectAsState()
             // its beta track is chosen in CoastPlay itself now: said until it is updated from here (CoastPlayInstall.hadBeta)
             var moved by remember { mutableStateOf(CoastPlayInstall.hadBeta(context)) }
             // what it answered to "Update now" stands here, beside the button
-            val line = if (moved) COASTPLAY_BETA_MOVED else StockVersion.coastPlay(status) ?: if (there == null) "CarPlay and Android Auto, not installed yet" else "CarPlay and Android Auto"
+            val line = if (power.off) "Off: it neither shows nor starts" else if (moved) COASTPLAY_BETA_MOVED else StockVersion.coastPlay(status) ?: if (there == null) "CarPlay and Android Auto, not installed yet" else "CarPlay and Android Auto"
             Option(o, line) {
                 StockPills {
+                    if (power.off) { StockButton("Turn on", enabled = !power.busy) { power.set(false) }; return@StockPills }
                     if (there != null) StockButton("Open") { CoastPlayKey.tap(context, there, here) }
                     if (!LocalHardware.current) StockButton(if (there == null) "Install" else "Update now", filled = there == null) {
                         moved = false; AppUpdates.installCoastPlayNow(context); toast("Looking for the newest CoastPlay…")
                     }
+                    if (there != null && power.offered) StockButton("Turn off", filled = false, enabled = !power.busy) { power.set(true) }
                 }
             }
         }

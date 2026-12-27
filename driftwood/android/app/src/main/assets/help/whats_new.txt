@@ -1,3 +1,6 @@
+2.8.6
+• Turn CoastPlay off: a button in Settings, Updates (OV Oops: Connectivity), in Park. CoastPlay then neither shows nor starts, its floating button goes too, and it isn't installed again. The same button turns it back on, with your settings.
+
 2.8.5
 • Driftwood's own icons have smooth edges on the car's screen: they were drawn small and stretched.
 

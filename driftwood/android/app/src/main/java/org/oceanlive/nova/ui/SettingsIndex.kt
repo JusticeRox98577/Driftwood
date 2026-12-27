@@ -375,7 +375,7 @@ object SettingsIndex {
         }
         section("Updates", words = "version upgrade software firmware") {
             row("Install updates by themselves", "Firmware and the Driftwood app install in Park", "automatic auto update", line = "In Park, as soon as they are out", first = StockFirst.AUTO_UPDATE)
-            row("Install CoastPlay", "CarPlay and Android Auto, as a separate app next to Driftwood.", "carplay apple iphone android auto",
+            row("Install CoastPlay", "CarPlay and Android Auto, as a separate app next to Driftwood.", "carplay apple iphone android auto turn off on disable hide remove swap button",
                 line = "CarPlay and Android Auto, as an app of its own that updates itself", only = { !hardware })
             row("Beta updates (earlier, less tested)", words = "channel preview early test", oops = "Beta updates",
                 line = "Driftwood's newest builds first, less tested", first = StockFirst.BETA)

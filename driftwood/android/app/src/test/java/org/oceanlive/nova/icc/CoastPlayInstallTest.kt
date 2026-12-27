@@ -256,6 +256,7 @@ class CoastPlayInstallTest {
         val c = "com.coastplay"; val test = "com.coastplay.hudtest"
         for (old in listOf(true, false)) {
             assertEquals(CoastPlayInstall.Supplier.NOVA_FIRST, CoastPlayInstall.supplier(null, null, old))
+            assertEquals("hidden by its owner: not installed over that", CoastPlayInstall.Supplier.NOBODY, CoastPlayInstall.supplier(null, null, old, hidden = true))
             assertEquals(CoastPlayInstall.Supplier.NOBODY, CoastPlayInstall.supplier(c, null, old))          // another signer
             assertEquals(CoastPlayInstall.Supplier.NOBODY, CoastPlayInstall.supplier(test, null, old))       // a test build
             assertEquals(CoastPlayInstall.Supplier.COASTPLAY, CoastPlayInstall.supplier(test, test, old))    // (a debug Driftwood)

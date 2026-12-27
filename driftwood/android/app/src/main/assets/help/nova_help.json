@@ -2119,7 +2119,7 @@
      "id": "updates",
      "title": "Updates",
      "lines": [
-      "Install updates by themselves, Beta updates, Check for updates now, What's new, Car data bridge, Install CoastPlay, Install or Update CoastPlay now: See Updates and CoastPlay."
+      "Install updates by themselves, Beta updates, Check for updates now, What's new, Car data bridge, Install CoastPlay, Install or Update CoastPlay now, Turn CoastPlay off: See Updates and CoastPlay."
      ],
      "actions": [
       {
@@ -2132,7 +2132,7 @@
      "id": "about",
      "title": "About",
      "lines": [
-      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.8.5 (build 72)\"."
+      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.8.6 (build 73)\"."
      ],
      "actions": [
       {
@@ -2215,6 +2215,7 @@
      "lines": [
       "CoastPlay brings CarPlay and Android Auto as a separate app next to Driftwood. It's made by another developer.",
       "• Install CoastPlay (on) installs CoastPlay's stable release when it isn't there. It comes from fiskercharm.com, CoastPlay's own site. Install CoastPlay now downloads it straight away and opens Android's install screen in Park.",
+      "• Turn CoastPlay off beside it (with the OV Oops look: Turn off under Connectivity), in Park: CoastPlay neither shows nor starts any more, its floating button goes, and it isn't installed again. The same button turns it back on, with your settings.",
       "• By itself, Driftwood offers to install each CoastPlay version once, in Park with Driftwood in front (while Install updates by themselves is on). If the car leaves Park before the install screen opens, a card waits and you can tap Install in Park.",
       "• CoastPlay gets its own updates, on the stable or beta track you choose in CoastPlay, and offers them when you open it. Driftwood asks it to check whenever Driftwood checks for updates.",
       "• Update CoastPlay now downloads and installs the update in Park and shows its progress.",

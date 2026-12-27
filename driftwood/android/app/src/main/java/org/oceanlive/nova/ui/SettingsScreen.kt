@@ -405,6 +405,7 @@ fun SettingsScreen() {
             OnFirst(StockFirst.COASTPLAY) { OutlinedButton(onClick = { coast = true; org.oceanlive.nova.icc.AppUpdates.installCoastPlayNow(context) }, modifier = Modifier.padding(top = 8.dp)) {
                 Text(if (coastInstalled) "Update CoastPlay now" else "Install CoastPlay now")
             } }
+            OnFirst(StockFirst.COASTPLAY) { CoastPlayOffButton(coastInstalled) }
         }
         OnFirst(StockFirst.BETA) {
             SettingSwitch("Beta updates (earlier, less tested)", null, beta, { beta = it; prefs.channel = if (it) "beta" else "stable" }, Modifier.padding(top = 8.dp),
