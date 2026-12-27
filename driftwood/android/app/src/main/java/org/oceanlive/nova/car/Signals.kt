@@ -146,7 +146,7 @@ object CarKeys {
     //  driver display leaves it dark or blank on a real car; the Demo drive (cluster/ClusterDemo.kt) feeds
     //  them so the screens can be built and tested. POWER_KW above is also still pending on Nova hardware
     //  (only the OBD path gives it today).
-    const val DOOR_OPEN = "door_open"             // 0 all closed, 1 = any door, the tailgate or the frunk is open
+    const val DOOR_OPEN = "door_open"             // 0 all closed, 1 = any door or the tailgate is open
     const val DRIVE_MODE = "drive_mode"           // 0 Earth, 1 Fun, 2 Hyper
     const val SPEED_KMH = "speed_kmh"             // the car's speed from a frame of its own (link/Messages.kt, Vehicle.SPEED_SENT)
     // Warning and indicator lights, as [Lamp] says: 0 dark, 1 lit, for the tires also 2 blinking (cluster/Telltales.kt). Some are

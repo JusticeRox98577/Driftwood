@@ -203,6 +203,7 @@ class BackButtonService : AccessibilityService() {
         runCatching {
             androidx.core.content.ContextCompat.registerReceiver(this, packages, android.content.IntentFilter().apply {
                 addAction(android.content.Intent.ACTION_PACKAGE_ADDED); addAction(android.content.Intent.ACTION_PACKAGE_REMOVED)
+                addAction(android.content.Intent.ACTION_PACKAGE_CHANGED)          // turned off or on (CoastPlayOff)
                 addAction(android.content.Intent.ACTION_PACKAGE_REPLACED); addDataScheme("package")
             }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         }.onFailure { android.util.Log.w("NovaSwap", "package receiver", it) }
@@ -1656,6 +1657,8 @@ class BackButtonService : AccessibilityService() {
         /** Whether one did after [since]; without the service, which sees it: null. */
         fun coastCame(since: Long): Boolean? = if (isRunning()) coastSeenAt > since else null
 
+        /** CoastPlay was turned off or on (CoastPlayOff): its swap button goes or comes at once. */
+        fun coastPlayChanged() { running?.get()?.let { s -> s.main.post { if (!s.destroyed) { s.coastCache = null; s.canDriveCache.clear(); s.genuineCache.clear(); s.refreshSwapButton() } } } }
         /** The CoastPlay update notice (once per lock event). False when the service isn't running. */
         fun coastUpdateNotice(): Boolean = running?.get()?.let { s -> s.main.post { if (!s.destroyed) s.showCoastNotice() }; true } ?: false
 

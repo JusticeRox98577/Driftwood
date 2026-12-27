@@ -157,8 +157,8 @@ object CarKeyLogReader {
 
     private fun coast() = CarKeyLog.coastOnScreen(BackButtonService.frontApp.value, BackButtonService.coastUp.value, coastInstalled)
 
-    /** CoastPlay has the screen, and nothing else is heard or was paused there: the tracks are its own. */
-    private fun coastsTracks() = coast() && !org.oceanlive.nova.media.Media.besidesCoast.value
+    /** CoastPlay has the screen, and the tracks are its own to do there ([CarKeyLog.coastsTracks]). */
+    private fun coastsTracks() = CarKeyLog.coastsTracks(coast(), org.oceanlive.nova.media.Media.besidesCoast.value, org.oceanlive.nova.media.Media.last.value)
 
     private fun scope(c: Context, reading: Boolean) = CarKeyLog.scope(reading, ClimateOverlay.launcher.value, BackButtonService.frontApp.value, coastsTracks(),
         ProjectionKeys.enabled(c), CarKeyLog.coastKeepsTracks(org.oceanlive.nova.media.Media.last.value))

@@ -8,7 +8,14 @@ internal data class CoastRoute(
     val remainingSeconds: Long?,
     val stop: Boolean,
     val recalculating: Boolean,
+    val postedAtMs: Long? = null,
 ) {
+    fun etaMs(): Long? {
+        val at = postedAtMs?.takeIf { it > 0 } ?: return null
+        val seconds = remainingSeconds?.takeIf { it in 0..(Long.MAX_VALUE - at) / 1000 } ?: return null
+        return if (recalculating) null else at + seconds * 1000
+    }
+
     /** Linear estimate using Energy's learned range or the vehicle's validated range. */
     fun arrivalPercent(soc: Double?, rangeKm: Double?): Double? {
         if (recalculating || soc == null || soc !in 0.0..100.0 || rangeKm == null ||

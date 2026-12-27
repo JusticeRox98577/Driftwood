@@ -68,4 +68,10 @@ class CoastRouteTest {
         NavNotifications.disconnected()
         assertNull(NavNotifications.coastRoute)
     }
+    @Test fun etaIsAnchoredToTheNotification() {
+        val route = CoastRoute(null, null, null, 60, false, false, 1000L)
+        org.junit.Assert.assertEquals(61000L, route.etaMs()!!)
+        org.junit.Assert.assertNull(route.copy(postedAtMs = null).etaMs())
+        org.junit.Assert.assertNull(route.copy(remainingSeconds = Long.MAX_VALUE).etaMs())
+    }
 }

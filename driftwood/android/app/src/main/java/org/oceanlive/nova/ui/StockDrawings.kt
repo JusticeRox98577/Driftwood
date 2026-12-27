@@ -51,7 +51,10 @@ private inline fun DrawScope.dp(w: Float, h: Float, crossinline block: DrawScope
 private fun line(w: Float) = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
 /** One of Driftwood's icons in the middle of a place of [placeW] x [placeH] dp, what is seen of it as large as [w] x [h] hold, in lines of [weight]. */
-private fun DrawScope.icon(icon: NovaIcon, placeW: Float, placeH: Float, w: Float, h: Float, ink: Color, weight: Float = LINE) = dp(placeW, placeH) { fitted(icon.path, icon.filled, Rect(Offset((placeW - w) / 2, (placeH - h) / 2), Size(w, h)), ink, weight) }
+private fun DrawScope.icon(icon: NovaIcon, placeW: Float, placeH: Float, w: Float, h: Float, ink: Color, weight: Float = LINE) {
+    val s = minOf(size.width / placeW, size.height / placeH)
+    fitted(icon.path, icon.filled, Rect(Offset((size.width - w * s) / 2, (size.height - h * s) / 2), Size(w * s, h * s)), ink, weight * s)
+}
 
 /** A menu icon, [w] x [h] dp, in the middle of its key. */
 private fun DrawScope.menuIcon(icon: NovaIcon, w: Float, h: Float, ink: Color) = icon(icon, 110f, 140f, w, h, ink)
@@ -61,7 +64,8 @@ private fun DrawScope.fitted(path: Path, filled: Boolean, at: Rect, ink: Color, 
     val b = path.getBounds()
     val round = if (filled) 0f else weight
     val k = minOf((at.width - round) / b.width, (at.height - round) / b.height)
-    translate(at.center.x - b.center.x * k, at.center.y - b.center.y * k) { scale(k, k, Offset.Zero) { drawPath(path, ink, style = if (filled) Fill else line(weight / k)) } }
+    // (the path as large as it is seen: [atSize] says why)
+    translate(at.center.x - b.center.x * k, at.center.y - b.center.y * k) { drawPath(atSize(path, k), ink, style = if (filled) Fill else line(weight)) }
 }
 
 /** The look's usual line. */

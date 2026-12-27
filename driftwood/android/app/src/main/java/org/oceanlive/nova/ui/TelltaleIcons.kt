@@ -84,10 +84,9 @@ fun TelltaleIcon(t: Telltale, size: Dp, modifier: Modifier = Modifier, color: Co
             if (glow) drawCircle(color.copy(alpha = .16f), radius = this.size.minDimension * .62f)
         }) {
             val s = this.size.minDimension / 24f
-            scale(s, s, pivot = Offset.Zero) {
-                if (g.filled || g.solid) drawPath(g.path, color, style = Fill)
-                if (!g.filled) drawPath(g.path, color, style = Stroke(1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
+            val path = atSize(g.path, s)
+            if (g.filled || g.solid) drawPath(path, color, style = Fill)
+            if (!g.filled) drawPath(path, color, style = Stroke(1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         g.text?.let {
             Text(it, if (g.low) Modifier.align(Alignment.BottomCenter) else Modifier, color = color, fontFamily = Display, fontWeight = FontWeight.Bold,

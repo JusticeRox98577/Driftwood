@@ -118,7 +118,7 @@ object CarKeyLog {
     /**
      * Pure: [Scope] now. Nothing while the log isn't read ([reading]), or while Fisker's launcher is shown or not looked for
      * yet ([launcher]): its input service gets these keys and acts on them. [coast]: CoastPlay has the screen
-     * ([coastOnScreen]) and nothing else is heard (Media.besidesCoast). Over AutoKit nothing with "Keys over AutoKit" off ([overAutoKit]): AutoKit has its keys to itself.
+     * and its tracks to itself ([coastsTracks]). Over AutoKit nothing with "Keys over AutoKit" off ([overAutoKit]): AutoKit has its keys to itself.
      * [coastPlays]: CoastPlay's music plays behind the app in front, and its media session doesn't say it takes the track
      * buttons ([coastKeepsTracks]): Driftwood couldn't hand them on, so they stay CoastPlay's, as before the log was read.
      */
@@ -132,6 +132,14 @@ object CarKeyLog {
 
     /** Pure: whether the player the track buttons are about now ([last]: Media.last) is CoastPlay with a session that doesn't take them. */
     fun coastKeepsTracks(last: LastPlayer.Player?): Boolean = last != null && last.pkg in CoastPlaySwap.PACKAGES && last.session && !last.takesTracks
+
+    /**
+     * Pure: whether the tracks are CoastPlay's own to do while it has the screen ([coast]): not while something else is heard
+     * ([besides]), and not while CoastPlay is the player they are about ([last]) and its session takes them. Then Driftwood
+     * sends them there, as it does with any other app in front: on some cars CoastPlay does nothing with the keys itself.
+     */
+    fun coastsTracks(coast: Boolean, besides: Boolean, last: LastPlayer.Player?): Boolean = coast && !besides &&
+        !(last != null && last.pkg in CoastPlaySwap.PACKAGES && last.session && last.takesTracks)
 
     /**
      * Pure: whether CoastPlay has the screen: its app is in [front], or its drive window is up ([window]). Without the
@@ -157,7 +165,7 @@ object CarKeyLog {
      */
     fun stillListed(listed: Boolean, sinceMs: Long): Boolean = listed && sinceMs in 0..REREAD_MS
     /**
-     * Pure: with CoastPlay on screen and something else heard, whether a track press is CoastPlay's all the same: it hasn't read yet
+     * Pure: with CoastPlay on screen and the tracks Driftwood's, whether a track press is CoastPlay's all the same: it hasn't read yet
      * ([listed]) that Driftwood acts on it, so it does itself.
      */
     fun notYetListed(scope: Scope, action: CarButtons.Action?, listed: Boolean): Boolean = scope == Scope.ALL && action in TRACKS && !listed
@@ -208,7 +216,7 @@ object CarKeyLog {
         ASLEEP("Waiting for the car to be on"),
         /** It reads, and no key line has come yet on this car. */
         LISTENING("On. Press a wheel button now to check it"),
-        WORKS("Works over every app. Over CoastPlay, next, previous and play stay its own", true),
+        WORKS("Works over every app", true),
         NO_WRITER("Not on this car: its log doesn't say who wrote a key press"),
         NO_ACCESS("Missing: Driftwood may not read the car's log yet"),
         RESTART("Missing: Driftwood has to restart once before it may read the car's log"),

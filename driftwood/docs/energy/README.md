@@ -10,7 +10,11 @@ Try changing the drive state on Now, exploring a route on Range, and editing the
 
 The preview shows the intended design. The Android screen currently displays the measurements available through Driftwood and omits unsupported figures. The roof stays still when output is zero or unavailable. The price per kWh comes from the same setting as Trips.
 
-### Vehicle checks and questions for Justice
+SolarSky uses the same `car_top.webp` as the OV Oops overview. The animation follows the seven mirrored paths in [the stock car drawing script](../../tools/stock-car/comp.py#L51-L58).
+
+The main range is the validated vehicle reading or a labelled head-unit estimate. The separate driving estimate needs 20 miles (32.2 km) of measured driving. It uses up to the last 40 miles, weighting the most recent minute at 10% when usable. Speed comparisons need 20 miles at that speed over at least two drives. Unconfirmed remaining energy is flagged. Phone arrival charge uses the main range.
+
+### Vehicle checks and open questions
 
 We compared raw bridge replies on an Ocean running Driftwood 2.8.3 with the car’s displays. The app changes have been built locally and still need an in-car UI test.
 
@@ -22,7 +26,7 @@ We compared raw bridge replies on an Ocean running Driftwood 2.8.3 with the car�
 
 [The SolarSky reader](../../android/app/src/main/java/org/oceanlive/nova/car/EnergySolar.kt) batches the two roof properties every ten seconds while SolarSky is visible on the ICC. Trips reads the BCM odometer once a minute while visible. Neither reader runs in demo mode. Missing fields remain hidden. An all-zero roof response alone cannot establish that the car has a solar roof.
 
-**Justice, can you confirm the units and status flags?** BatteryBuddy displays CAN solar power in W. Does the ICC’s ACTPOWER use that same scale? ACTUALPOWER_STATUS and ENERGYCOUNTERACTUAL_STATUS each returned both 0 and 1. Which values indicate valid readings? The annual and lifetime counters were unchanged across samples about 22 minutes apart. When do they update, and does ACTENGYYEAR count Wh since January 1?
+**Which units and status flags are valid?** BatteryBuddy displays CAN solar power in W. Does the ICC’s ACTPOWER use that same scale? ACTUALPOWER_STATUS and ENERGYCOUNTERACTUAL_STATUS each returned both 0 and 1. Which values indicate valid readings? The annual and lifetime counters were unchanged across samples about 22 minutes apart. When do they update, and does ACTENGYYEAR count Wh since January 1?
 
 The stock screen showed 931.6 miles added. We have no verified formula for that figure. The app leaves out annual totals and daily history until validated readings are available. The interactive design preview demonstrates these with simulated data.
 

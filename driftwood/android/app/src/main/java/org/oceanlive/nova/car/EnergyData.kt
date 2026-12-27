@@ -17,7 +17,10 @@ internal data class EnergyData(
     val health: V12Health? = null, val minimum: Double? = null, val maximum: Double? = null,
     val spread: Double? = null, val limit: Double? = null, val added: Double? = null,
     val addedKm: Double? = null, val minutes: Double? = null, val chargingKw: Double? = null,
-    val power: Double? = null
+    val power: Double? = null, val plugged: Boolean? = null,
+    val unconfirmed: Set<String> = emptySet(),
+    val estimatedRange: Boolean = false,
+    val cold: Double? = null, val hot: Double? = null, val coolant: Double? = null
 ) {
     val battery get() = listOf(soc, remaining, capacity, temperature, volts, amps, aux, auxSoc,
         health, minimum, maximum, spread).any { it != null }
@@ -32,15 +35,20 @@ internal fun energyData(read: (String) -> Double?, obd: Snapshot?, guard: V12Hea
     val limit = value(C.CHARGE_LIMIT).valid(percent)
     val min = obd?.cellMin.valid(0.1..5.0)
     val max = obd?.cellMax.valid(0.1..5.0)
+    val guesses = mutableSetOf<String>()
+    fun measured(id: String, obdValue: Double?, bounds: ClosedFloatingPointRange<Double>): Double? =
+        obdValue.valid(bounds) ?: value(id).valid(bounds)?.also {
+            if (C.byProp[id]?.unconfirmed == true) guesses.add(id)
+        }
     return EnergyData(
         soc = value(C.SOC_SHOWN).valid(percent) ?: value(C.SOC_USABLE).valid(percent) ?: obd?.soc.valid(percent),
         range = value(C.RANGE).valid(0.0..2000.0).takeIf { value(C.RANGE_VALID) == 1.0 },
-        remaining = value(REMAINING).valid(0.0..200.0),
+        remaining = measured(REMAINING, null, 0.0..200.0),
         capacity = value(C.CAPACITY).valid(0.1..200.0),
-        temperature = (value(C.PACK_TEMP) ?: obd?.tempAvg).valid(-80.0..120.0),
-        volts = (value(C.PACK_V) ?: obd?.packVolts).valid(0.1..1000.0),
-        amps = (value(C.PACK_A) ?: obd?.packA).valid(-2000.0..2000.0),
-        aux = (value(C.V12_VOLTS) ?: obd?.aux12v).valid(0.1..20.0),
+        temperature = measured(C.PACK_TEMP, obd?.tempAvg, -80.0..120.0),
+        volts = measured(C.PACK_V, obd?.packVolts, 0.1..1000.0),
+        amps = measured(C.PACK_A, obd?.packA, -2000.0..2000.0),
+        aux = measured(C.V12_VOLTS, obd?.aux12v, 0.1..20.0),
         auxSoc = value(C.V12_SOC).valid(percent),
         health = guard?.takeUnless { it == V12Health.Unknown },
         minimum = min, maximum = max,
@@ -51,7 +59,14 @@ internal fun energyData(read: (String) -> Double?, obd: Snapshot?, guard: V12Hea
         minutes = value(if (limit == 100.0) C.TIME_TO_FULL else C.TIME_TO_LIMIT)
             .valid(0.0..10080.0).takeIf { plugged && limit != null },
         chargingKw = value(C.CHARGE_KW).valid(0.0..500.0).takeIf { plugged },
-        power = (value(C.PACK_KW) ?: obd?.powerKw).valid(-500.0..500.0)
+        unconfirmed = guesses.toSet(),
+        plugged = when (value(C.CABLE)) { 1.0 -> true; 0.0 -> false; else -> null },
+        cold = obd?.tempMin.valid(-80.0..120.0),
+        hot = obd?.tempMax.valid(-80.0..120.0),
+        coolant = obd?.coolantIn.valid(-80.0..120.0),
+        // VCU_HVBATTACTPWR and OBD use positive into the pack. The BMS field's
+        // sign and scaling are unconfirmed and cannot safely drive a signed plot.
+        power = value(C.CHARGE_KW).valid(-500.0..500.0) ?: obd?.powerKw.valid(-500.0..500.0)
     )
 }
 
@@ -73,4 +88,13 @@ internal fun currentEnergy(): EnergyData {
 internal fun energyOdometerKm(read: (String) -> VhalBridge.Result = { VhalBridge.read(it) }): Double? {
     val reply = read("FISKER_BUS2_BCM_TOTMILG_ODO") as? VhalBridge.Result.Ok
     return reply?.value?.toDoubleOrNull()?.takeIf { it > 0 && it < 10_000_000 }
+}
+
+/** Prefer vehicle range. An estimate in the head-unit feed must be identified as such. */
+internal fun EnergyData.withSignals(signals: Map<String, Double>): EnergyData {
+    val charge = soc ?: signals[CarKeys.SOC]?.takeIf { it in 0.0..100.0 }
+    val vehicle = RangeCheck.validKm(range, charge)
+    val fallback = RangeCheck.validKm(signals[CarKeys.RANGE_KM], charge)
+    return copy(soc = charge, range = vehicle ?: fallback,
+        estimatedRange = vehicle == null && fallback != null && signals[CarKeys.RANGE_ESTIMATED] == 1.0)
 }

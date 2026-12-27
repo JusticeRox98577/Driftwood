@@ -11,11 +11,36 @@ class EnergyHistoryTest {
         history.record(s, LiveRecording(true, id, i * speed / 1800, 0.0, kw, soc))
     }
 
+    @Test fun consumptionIsMeasuredBoundedAndResets() {
+        for (i in 0..1500) feed(i)
+        val series = history.reading(3000000L)!!.consumption
+        assertTrue(series.size in 60..120)
+        assertTrue(series.zipWithNext().all { (a,b) -> a.first < b.first })
+        assertTrue(series.all { kotlin.math.abs(it.second - .2) < .0001 })
+        feed(1501, 2)
+        assertTrue(history.reading(3002000L)!!.consumption.isEmpty())
+        for (i in 1502..1520) feed(i, 2, kw = speed * .2)
+        assertTrue(history.reading(3040000L)!!.consumption.last().second < 0)
+    }
+
+    @Test fun noForecastAfterShortDriveOrImplausibleRange() {
+        for (i in 0..553) feed(i)
+        assertNull(history.forecast(60.0).km)
+        for (i in 554..555) feed(i)
+        assertEquals(300.0, history.forecast(60.0).km!!, .01)
+        assertNull(history.forecast(180.0).km)
+    }
+
+    @Test fun slowDrivingStillBuildsHistory() {
+        for (i in 0..3200) feed(i, kw = -4.0, kmh = 20.0)
+        assertEquals(300.0, history.forecast(60.0).km!!, .01)
+    }
+
     @Test fun learnsOnlyAcrossDrivesAndPersists() {
-        for (i in 0..200) feed(i)
+        for (i in 0..600) feed(i)
         assertTrue(history.forecast(70.0).speeds.isEmpty())
         assertEquals(350.0, history.forecast(70.0).km!!, .001)
-        for (i in 201..220) feed(i, 2)
+        for (i in 601..620) feed(i, 2)
         val rows = history.forecast(70.0).speeds
         assertEquals(listOf(65), rows.map { it.mph })
         assertEquals(350.0, rows.single().km, .001)

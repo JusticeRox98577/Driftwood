@@ -59,7 +59,8 @@ object CoastPlaySwap {
 
     /** Whether [pkg] is installed and signed by CoastPlay's maintainer (his test build by anyone, in a debug Driftwood). */
     fun genuine(pm: PackageManager, pkg: String): Boolean {
-        val uid = runCatching { pm.getApplicationInfo(pkg, 0).uid }.getOrNull() ?: return false
+        // one that is turned off (CoastPlayOff) counts as not there: no key, no swap button, nothing that would open it
+        val uid = runCatching { pm.getApplicationInfo(pkg, 0).takeIf { it.enabled }?.uid }.getOrNull() ?: return false
         return genuineOf(pkg, CarDataProvider.allowedUid(pm, uid), org.oceanlive.nova.BuildConfig.DEBUG)
     }
 

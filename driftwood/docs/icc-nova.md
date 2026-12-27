@@ -293,8 +293,8 @@ anything else gets a SecurityException.
     (`CarKeyLog.takes`), whichever app is in front; never while Fisker's launcher is shown (its input service gets
     them first). Volume keys only while the bridge answers. A media key that only does its own thing goes on to the
     media session and isn't listed. From the log: only codes from 284 up, and no key whose action is NEXT_TRACK, PREVIOUS_TRACK
-    or PLAY_PAUSE while those are CoastPlay's: with CoastPlay on screen (its app in front, or its drive window up), and with
-    another app in front while CoastPlay is what played last and its media session doesn't say it takes them (PlaybackState
+    or PLAY_PAUSE while those are CoastPlay's: with CoastPlay on screen (its app in front, or its drive window up) or
+    another app in front, while CoastPlay is what played last and its media session doesn't say it takes them (PlaybackState
     actions: next, previous, and play / pause). With those actions Driftwood lists the track keys there and sends them to
     that session. So over CoastPlay the volume keys are usually listed now, and the track keys come and go as CoastPlay comes
     on screen and leaves it. For up to a second after it came on screen Driftwood still acts on a track key that the last answer

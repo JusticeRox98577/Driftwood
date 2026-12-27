@@ -25,7 +25,7 @@ dialog::backdrop{background:#000a}dialog input{min-height:25px}.preferences{marg
 .trackSOC{position:relative;height:48px;flex:1;border-radius:24px;background:color-mix(in srgb,var(--ink) 17%,var(--card));overflow:hidden}
 .trackSOC i{display:block;height:100%;width:var(--pct);background:var(--charge);border-radius:inherit}
 body{--green:#69dcaa;--amber:#ffbf53;--red:#ff7379}body.light{--green:#137a57;--amber:#a56100;--red:#c32f40}
-#headline .regen .number,#headline .regen em{color:var(--green)}
+#headline .recovered .number,#headline .recovered em{color:var(--green)}
 #headline{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:20px}
 #headline .number{font-size:clamp(34px,6vw,60px)}#headline em{font-size:clamp(15px,2.1vw,23px)}#headline small{font-size:17px}
 #headline b{white-space:nowrap}#headline .stop{font-size:clamp(22px,3.8vw,34px);color:var(--sun);white-space:normal}
@@ -365,11 +365,11 @@ function demoControls(){
  put('tempOptions',buttons(['Normal','Cold','Warm','Hot','Missing'],tempMode,'setTemp'))
  put('parkOptions',buttons(['Typical','Higher loss'],parkScenario,'changeParking'))
  put('cellOptions',buttons(['Balanced','Wide spread','Missing'],cellMode,'setCells'))
- put('modes',buttons(['Drive','Regen','Park','Charging'],charging?3:plug?-1:mode,'changeMode'))
+ put('modes',buttons(['Drive','Park','Charging'],charging?2:plug?-1:mode,'changeMode'))
  put('routeBtn',route?'End sample route':'Start sample route')
 }
 function changeMode(i){
- if(i===3){
+ if(i===2){
    chargeScenario(1);$('level').value=S.soc;previewCharge();if(page!==2&&page!==4)go(0)
  }else liveMode(i)
  demoControls()
@@ -380,18 +380,18 @@ function drivePower(t,speed){
  const q=(t%42+42)%42
  return q>=32&&q<38?-12-10*Math.sin((q-32)*.55):simulatedUse(speed)*speed+6*Math.sin(t/3)+3*Math.cos(t/1.7)
 }
-function power(t){return charging?-chargePower(S.soc)*(dc()?.95:.92):plug?.32:mode===1?-18-9*Math.sin(t/5):mode===2?.42+.1*Math.sin(t/5):drivePower(t,S.mph)}
+function power(t){return charging?-chargePower(S.soc)*(dc()?.95:.92):plug?.32:mode===1?.42+.1*Math.sin(t/5):drivePower(t,S.mph)}
 const volts=()=>340+.72*S.soc-power(tick)*.13
 function liveMode(i){mode=i;station=0;chargeStatus(0);render()}
 function currentEfficiency(){
- if(plug||mode===2)return num('Current efficiency','—','')
+ if(plug||mode===1)return num('Current efficiency','—','')
  // Constant simulated speed. Net energy divided by distance over the same five seconds.
  const rate=sum(seq(5,i=>power(tick-i)))/(5*S.mph)
  const magnitude=Math.abs(rate)
  if(unit()==='mi/kWh'&&magnitude<.01)return num('Current efficiency','—','','Near zero power')
  const text=eff(magnitude)
  const recovering=rate<0 && Number(text)!==0
- return '<div class="'+(recovering?'regen':'')+'">'+num('Current efficiency',(recovering?'−':'')+text,unit(),'Last 5 seconds')+'</div>'
+ return '<div class="'+(recovering?'recovered':'')+'">'+num('Current efficiency',(recovering?'−':'')+text,unit(),'Last 5 seconds')+'</div>'
 }
 function headline(m){
  if(charging){
@@ -423,14 +423,14 @@ function refresh(){
  }
  if(page===5){updateSolar();return}
  if(page!==0 && page!==2)return
- const p=power(tick),dir=charging?'Charging':p<0?'Regeneration':plug||mode===2?'Parked draw':'Pack draw'
+ const p=power(tick),dir=charging?'Charging':p<0?'Energy recovery':plug||mode===1?'Parked draw':'Pack draw'
  if(page===0){
    put('headline',headline(forecastModel()))
    put('packVoltage',f(volts(),0)+' V')
    put('packAmps',f(Math.abs(p*1000/volts()))+' A · '+(p<0?'in':'out'))
  }
  put('flow',charging?'Charging power':dir+' · '+f(Math.abs(p))+' kW')
- if($('flowPlot')){let a=seq(61,i=>power(tick+i-60));put('flowPlot',graph(a,mode===2&&!plug?0:Math.min(-5,Math.min(...a)-3),mode===2&&!plug?.8:Math.max(5,Math.max(...a)+4),p<0?'var(--green)':colors[0]))}
+ if($('flowPlot')){let a=seq(61,i=>power(tick+i-60));put('flowPlot',graph(a,mode===1&&!plug?0:Math.min(-5,Math.min(...a)-3),mode===1&&!plug?.8:Math.max(5,Math.max(...a)+4),p<0?'var(--green)':colors[0]))}
  if(page===2)put('pack',tile('Power',f(Math.abs(p))+' kW',dir)+tile('Pack voltage',f(volts())+' V','High voltage')+tile('Current',f(p*1000/volts())+' A','Positive = draw'))
 
 }
@@ -543,7 +543,7 @@ function range(){
 const spans={health:['1 year','3 years','All time'],balance:['24 h','7 days','30 days'],auxiliary:['24 h','7 days','30 days']}
 const selectedSpan={health:2,balance:0,auxiliary:0}
 let cellMode=0,selectedCell=16,historySamples={}
-const active12=()=>mode!==2||charging
+const active12=()=>mode!==1||charging
 let auxMode=0,tempMode=0
 function setAux(i){auxMode=i;demoControls();if(page===0||page===2)render()}
 function setTemp(i){tempMode=i;demoControls();if(page===0||page===2)render()}
@@ -557,7 +557,7 @@ function batteryState(){
  const dip=[11.96,11.55,11.12,10.64,null][auxMode]
  const v=active12()?13.8:auxMode===0?12.6:rest
  const aux=statusTag(['ok','warn','warn','critical','unknown'][auxMode],['Healthy','Watch','Weak battery','Critical','Health unknown'][auxMode])
- const normal=charging?['Cooling',84,90,94,77,83]:mode===2?['Idle',68,72,74,70,70]:['Circulating',72,78,82,73,76]
+ const normal=charging?['Cooling',84,90,94,77,83]:mode===1?['Idle',68,72,74,70,70]:['Circulating',72,78,82,73,76]
  const thermal=[normal,['Heating',20,26,30,44,38],['Cooling',95,101,106,84,92],['Cooling',113,121,127,96,105],null][tempMode]
  const pack=statusTag(['ok','warn','warn','critical','unknown'][tempMode],['Normal','Cold','Warm','High temperature','No data'][tempMode])
  return {rest,dip,v,aux,thermal,pack}
@@ -672,9 +672,9 @@ function battery(){
  '<p>Health reflects resting voltage and dips at wake. The converter can raise the live reading.</p></div><div class=hist id=auxiliary>'+(rest==null?'No voltage history yet':'')+'</div></div></article>'+
  parkPanel()+
  '<article>'+fold('Advanced diagnostics','<div id=pack class=grid style="--n:3"></div>'+rows([
- ['Battery status',charging?'Charging':plug?'Plugged in':'Unplugged'],['Discharge limit','480 A · 186 kW'],['Charge / regen limit','260 A · 101 kW'],
+ ['Battery status',charging?'Charging':plug?'Plugged in':'Unplugged'],['Discharge limit','480 A · 186 kW'],['Charge power limit','260 A · 101 kW'],
  ['Cell charge · low / high',cellMode===2?'Unavailable':f(Math.max(0,S.soc-.4))+' / '+f(Math.min(100,S.soc+.4))+'%'],
- ['Charge cycles · slow / fast','312 / 47'],['BMS boards','79 / 84 °F'],['Isolation','1,820 kΩ'],['Isolation −','1,760 kΩ'],['Speed',mode===2||plug?'0 mph':S.mph+' mph'],['Odometer','24,682 mi'],['Source','Demo · simulated']]))+
+ ['Charge cycles · slow / fast','312 / 47'],['BMS boards','79 / 84 °F'],['Isolation','1,820 kΩ'],['Isolation −','1,760 kΩ'],['Speed',mode===1||plug?'0 mph':S.mph+' mph'],['Odometer','24,682 mi'],['Source','Demo · simulated']]))+
  '</article><div class=row><button onclick="go(4)">Charge settings</button><small>Sample data only · No vehicle connected</small></div></div>'
 }
 function drawBattery(){
@@ -699,11 +699,11 @@ function saveTrips(){try{localStorage.setItem(tripKey,JSON.stringify(tripPrefs))
 function makeTrip(i,date,id){
  const mi=i===0?24:i===1?20:12+(i*11)%31
  const v=i===0?base:i===1?.39:.393+.05*Math.cos(i/58)+.054*Math.sin(i*1.65)
- const regen=i===0?1.6:mi*(.035+.024*(1+Math.sin(i*.83)))
+ const recovered=i===0?1.6:mi*(.035+.024*(1+Math.sin(i*.83)))
  const speed=i===0?38:24+i*7%43,temp=i===0?54:round(55+22*Math.sin(i/48))
  const climate=round(6+Math.abs(69-temp)*.31),thermal=round(3+Math.abs(69-temp)*.12)
- const k=mi*v,gross=k+regen,soc=i===0?71:42+i*7%32
- return {id,date,mi,v,k,regen,speed,temp,hours:mi/speed,gross,soc,shares:[96-climate-thermal,climate,thermal,4],time:id>0?'Demo '+id:i===5?'6:15 PM':i%2?'4:30 PM':'8:00 AM'}
+ const k=mi*v,gross=k+recovered,soc=i===0?71:42+i*7%32
+ return {id,date,mi,v,k,recovered,speed,temp,hours:mi/speed,gross,soc,shares:[96-climate-thermal,climate,thermal,4],time:id>0?'Demo '+id:i===5?'6:15 PM':i%2?'4:30 PM':'8:00 AM'}
 }
 function allDrives(){
  if(tripCache?.today!==ago(0)){
@@ -716,8 +716,8 @@ function allDrives(){
 }
 function stats(a){
  const total=key=>a.reduce((n,t)=>n+t[key],0)
- const mi=total('mi'),k=total('k'),regen=total('regen'),gross=k+regen,hours=total('hours')
- return {mi,k,regen,gross,hours,v:k/mi,speed:mi/hours,temp:total('temp')/a.length,
+ const mi=total('mi'),k=total('k'),recovered=total('recovered'),gross=k+recovered,hours=total('hours')
+ return {mi,k,recovered,gross,hours,v:k/mi,speed:mi/hours,temp:total('temp')/a.length,
  shares:seq(4,i=>a.reduce((n,t)=>n+t.shares[i]*t.gross,0)/gross)}
 }
 function pickPeriod(i){period=i;custom=-1;loaded=4;render()}
@@ -900,7 +900,7 @@ function tripPlot(groups,avg){
  '<linearGradient id="'+id+'" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop offset="'+zero+'%" stop-color="var(--use)"/><stop offset="'+zero+'%" stop-color="var(--green)"/></linearGradient>'+
  '<polygon points="'+x(0)+','+zero+' '+points+' '+x(n-1)+','+zero+'" fill="'+ink+'" opacity=".12"/>'+
  '<polyline vector-effect="non-scaling-stroke" points="'+points+'" fill="none" stroke="'+ink+'" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>'
- const markers=groups.map((g,i)=>'<i class="reading'+(n===1?' chosen':'')+'" style="left:'+x(i)+'%;top:'+y(data[i])+'%;--dot:var(--'+(g.v<0?'green':'use')+')" data-value="'+g.label+' · '+effText(g.v)+(g.v<0?' · Regen':'')+'"></i>').join('')
+ const markers=groups.map((g,i)=>'<i class="reading'+(n===1?' chosen':'')+'" style="left:'+x(i)+'%;top:'+y(data[i])+'%;--dot:var(--'+(g.v<0?'green':'use')+')" data-value="'+g.label+' · '+effText(g.v)+(g.v<0?' · Recovered':'')+'"></i>').join('')
  const count=Math.min(n,innerWidth<580?3:5)
  const labels=mi?seq(count,i=>f(i*mi/(count-1),mi%(count-1)?1:0)+' mi'):seq(count,i=>{
    const at=round(i*(n-1)/Math.max(count-1,1))
@@ -945,7 +945,7 @@ function routePreview(t){
 function tripDetails(el,i){
  if(!el.open||el.children.length>1)return
  const t=tripView[i]
- el.insertAdjacentHTML('beforeend',tripPlot(segments(t),t.v)+rows([['Time',duration(t.hours)],['Average speed',t.speed+' mph'],['Battery',f(t.soc+100*t.k/S.cap)+'% → '+t.soc+'%'],['Energy drawn',f(t.gross,2)+' kWh'],['Recovered',f(t.regen,2)+' kWh'],['Net used',f(t.k,2)+' kWh'],['Outside',t.temp+' °F']])+breakdown(t)+(t.id%3===0?routePreview(t):'<p>No route recorded</p>'))
+ el.insertAdjacentHTML('beforeend',tripPlot(segments(t),t.v)+rows([['Time',duration(t.hours)],['Average speed',t.speed+' mph'],['Battery',f(t.soc+100*t.k/S.cap)+'% → '+t.soc+'%'],['Energy drawn',f(t.gross,2)+' kWh'],['Recovered',f(t.recovered,2)+' kWh'],['Net used',f(t.k,2)+' kWh'],['Outside',t.temp+' °F']])+breakdown(t)+(t.id%3===0?routePreview(t):'<p>No route recorded</p>'))
 }
 function historyRows(offset=0){
  const list=tripView.slice(offset,loaded)
@@ -1032,11 +1032,11 @@ function trips(){
  (storageIssue?'<p>Changes are available only until this page reloads.</p>':'')+
  (t?'<div class="row meterName"><div><h2>'+safeName(t.name)+'</h2><small>'+shortDate(t.from,true)+' – '+(t.to?shortDate(t.to,true):'ongoing')+'</small></div><div class=tools><button onclick="editMeter('+custom+')">Edit</button><button onclick="confirmMeter('+custom+',false)">Reset</button></div></div>':'')
  if(!a.length)return start+'<article><h2>0.0 mi</h2><small>0.0 mi/day</small><p>No drives recorded for this trip yet.</p>'+(!t?.to?'<div class=tools><button onclick="addDrive()">Add sample drive</button></div>':'')+'</article></div>'
- const s=stats(a),rec=x=>100*x.regen/x.gross,delta=(1-s.v/all.v)*100,better=delta>0,similar=Math.abs(delta)<1
+ const s=stats(a),rec=x=>100*x.recovered/x.gross,delta=(1-s.v/all.v)*100,better=delta>0,similar=Math.abs(delta)<1
  const verdict=similar?'Typical efficiency':f(Math.abs(delta))+'% '+(better?'better':'worse')+' than usual'
  const compare=period===5?'Since tracking began':'<span style="color:var(--'+(similar?'mut':better?'green':'amber')+')">'+verdict+'</span>'
  const cost=s.k*price,gas=s.mi/tripPrefs.mpg*tripPrefs.gal
- const labels=['Speed','Outside temperature','Efficiency','Regeneration','Climate share']
+ const labels=['Speed','Outside temperature','Efficiency','Energy recovery','Climate share']
  const values=x=>[f(x.speed)+' mph',round(x.temp)+' °F',effText(x.v),f(rec(x))+'%',f(x.shares[1])+'%']
  const current=values(s),usual=values(all)
  const story=similar?'Energy use per mile is close to your long-term average.':'You used '+f(Math.abs(delta))+'% '+(better?'less':'more')+' energy per mile than usual.'
@@ -1047,8 +1047,8 @@ function trips(){
  (period===5?'<p>'+a.length+' drives since '+shortDate(a.at(-1).date,true)+' · Vehicle odometer '+f(24682+sum(a.filter(d=>d.id>0).map(d=>d.mi)),0)+' mi</p><small>Totals cover recorded drives only. Earlier energy use is unknown.</small>':'')+
  tripChart(a,s.v,w)+'</article>'+
  '<article><div class=row><h2>Where energy went</h2><small>Simulated breakdown</small></div>'+breakdown(s)+
- '<div class="bthree binfo">'+batteryStat('Drawn',f(s.gross,2)+' kWh')+batteryStat('Recovered','<span style="color:var(--green)">'+f(s.regen,2)+' kWh</span>')+batteryStat('Net used',f(s.k,2)+' kWh')+'</div><p>Regeneration recovered '+f(rec(s))+'% of the energy drawn.</p></article>'+
- '<article><h2>Driving insights</h2>'+(period===5?'':'<p>'+story+(Math.abs(recovery)>=.5?' Regeneration was '+f(Math.abs(recovery))+' percentage points '+(recovery>0?'higher.':'lower.'):'')+'</p><div class=compare><small>Average</small><small>Selected</small><small>Long-term</small>'+labels.map((l,i)=>'<span>'+l+'</span><b>'+current[i]+'</b><b>'+usual[i]+'</b>').join('')+'</div>')+annualMileage()+'</article>'+
+ '<div class="bthree binfo">'+batteryStat('Drawn',f(s.gross,2)+' kWh')+batteryStat('Recovered','<span style="color:var(--green)">'+f(s.recovered,2)+' kWh</span>')+batteryStat('Net used',f(s.k,2)+' kWh')+'</div><p>Braking recovered '+f(rec(s))+'% of the energy drawn.</p></article>'+
+ '<article><h2>Driving insights</h2>'+(period===5?'':'<p>'+story+(Math.abs(recovery)>=.5?' Energy recovery was '+f(Math.abs(recovery))+' percentage points '+(recovery>0?'higher.':'lower.'):'')+'</p><div class=compare><small>Average</small><small>Selected</small><small>Long-term</small>'+labels.map((l,i)=>'<span>'+l+'</span><b>'+current[i]+'</b><b>'+usual[i]+'</b>').join('')+'</div>')+annualMileage()+'</article>'+
  '<article><div class=row><h2>Driving costs</h2>'+rateButton()+'</div>'+
  rows([['Estimated electricity',money(cost)],['Cost per mile',f(100*cost/s.mi,1)+'¢']])+
  (tripPrefs.gas?rows([['Gasoline at '+tripPrefs.mpg+' mpg',money(gas)],[gas>=cost?'Estimated savings':'Additional EV cost',money(Math.abs(gas-cost))]]):'')+
@@ -1119,7 +1119,7 @@ function chargeCost(from,to,at){
 }
 function chargeStatus(next){
  chargeState=next;plug=next!==0;charging=next===1||next===2
- if(plug)mode=2
+ if(plug)mode=1
 }
 function chargeScenario(i){
  chargeClock=0;followSchedule=i===3

@@ -148,7 +148,6 @@ ROLES = {
     "door.fr": "FISKER_BUS1_BCM_PASFRNTDOORSTS",
     "door.rl": "FISKER_BUS1_BCM_LEREDOORSTS",
     "door.rr": "FISKER_BUS1_BCM_RIREDOORSTS",
-    "door.frunk": "FISKER_BUS1_BCM_FRNTHOODLIDSTS",
     "california.mode": "FISKER_BUS1_TBOX_CALIFORNIA_MODE",
     "california.req": "FISKER_BUS1_ICC_REQCALIFMODHMIBTN",
     "clock.hour": "FISKER_BUS1_TBOX_CRTTI_HR",

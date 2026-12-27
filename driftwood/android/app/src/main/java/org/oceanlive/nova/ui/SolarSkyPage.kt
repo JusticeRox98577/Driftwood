@@ -3,7 +3,6 @@ package org.oceanlive.nova.ui
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -52,7 +51,12 @@ private fun solarEnergy(kwh: Double) =
             } finally { report = SolarReport() }
         }
     }
-    val sun = Color(0xffffbf57)
+    SolarCards(trips, units, panel, ink, quiet, today, report)
+}
+
+@Composable internal fun SolarCards(trips: List<Trip>, units: Units, panel: Modifier, ink: Color,
+    quiet: Color, today: LocalDate, report: SolarReport) {
+    val sun = if (ink.luminance() > .5f) Color(0xffffbf57) else Color(0xff975600)
     val generating = report.watts?.let { it > 0 } ?: report.active
     val producing = generating == true
     val price by TripLog.pricePerKwh.collectAsState()
@@ -65,10 +69,10 @@ private fun solarEnergy(kwh: Double) =
             generating?.let { Text(if (producing) "Generating" else "Idle", color = if (producing) sun else quiet, fontSize = 19.sp) }
         }
         if (report.empty) Text("Solar roof data is unavailable from the vehicle bridge.", color = quiet, fontSize = 18.sp)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            report.watts?.let { EnergyFigure("Roof output", "%.0f W".format(it), if (producing) sun else ink) }
-            days[date]?.let { EnergyFigure("Today", solarEnergy(it), ink) }
-        }
+        Metrics(report.watts?.let { Metric("Generating now", "%.0f W".format(it), tint = sun) },
+            days[date]?.let { Metric("Today", solarEnergy(it)) },
+            solarPeriod(days, date, 1, trips, price, ZoneId.systemDefault())?.equivalentKm?.let {
+                Metric("Range equivalent", "%.1f ".format(units.distance(it)) + units.distance, "Today") })
         SolarRoof(producing)
     }
     if (days.isNotEmpty()) {
@@ -81,18 +85,22 @@ private fun solarEnergy(kwh: Double) =
         val summary = remember(days, date, period, trips, price) {
             solarPeriod(days, date, period.second, trips, price, ZoneId.systemDefault())
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((label, _) in periods) Text(label, fontSize = 18.sp, color = ink, modifier = Modifier
-                .background(ink.copy(alpha = if (label == period.first) .18f else .05f), RoundedCornerShape(18.dp))
-                .clickable { selected = label }.padding(14.dp))
-        }
+        EnergyTabs(periods.map { it.first }, period.first, sun = true) { selected = it }
         if (summary != null) {
             Column(panel) {
-                Text("Generation history", color = ink, fontSize = 22.sp)
+                Heading("Generation history")
                 EnergyFact("Generated", solarEnergy(summary.kwh))
                 if (summary.daily.size > 1) {
                     EnergyFact("Average per recorded day", solarEnergy(summary.kwh / summary.daily.size))
-                    SolarHistory(summary.daily, quiet, sun)
+                    DailyChart(summary.daily, "kWh", sun)
+                }
+            }
+            if (summary.contribution != null || summary.equivalentKm != null || summary.cost != null) Column(panel) {
+                Heading("Solar contribution")
+                summary.contribution?.let { share ->
+                    Box(Modifier.fillMaxWidth().height(18.dp).background(quiet.copy(alpha=.18f), RoundedCornerShape(50))) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth((share / 100).toFloat().coerceIn(0f,1f)).background(sun, RoundedCornerShape(50)))
+                    }
                 }
                 summary.equivalentKm?.let { EnergyFact("Range equivalent", "%.1f ".format(units.distance(it)) + units.distance) }
                 summary.contribution?.let { EnergyFact("Share of recorded driving energy", "%.1f%%".format(it)) }
@@ -103,38 +111,15 @@ private fun solarEnergy(kwh: Double) =
         }
     }
     if (report.lifetimeKwh != null || report.yearKwh != null) Column(panel) {
-        Text("Vehicle counters", color = ink, fontSize = 22.sp)
-        report.yearKwh?.let { EnergyFact("Year to date", solarEnergy(it)) }
-        report.lifetimeKwh?.let { lifetime ->
-            EnergyFact("Lifetime generation", solarEnergy(lifetime))
-            price?.let { EnergyFact("Value at current rate", TripText.money(lifetime * it)) }
-        }
+        Heading("Lifetime SolarSky")
+        Metrics(report.lifetimeKwh?.let { Metric("Generated", solarEnergy(it), tint = sun) },
+            report.yearKwh?.let { Metric("Year to date", solarEnergy(it)) },
+            report.lifetimeKwh?.let { kwh -> price?.let { Metric("Value at current rate", TripText.money(kwh * it)) } })
     }
     if (days.isNotEmpty() || report.lifetimeKwh != null) {
-        Text(price?.let { "Edit electricity rate  ·  %.3f / kWh".format(it) } ?: "Set price per kWh",
-            color = ink, fontSize = 18.sp, modifier = Modifier.clickable { editing = true }.padding(vertical = 16.dp))
+        ElectricityRateButton(price, ink) { editing = true }
     }
     if (editing) EnergyPriceDialog { editing = false }
-}
-
-@Composable private fun SolarHistory(days: Map<LocalDate, Double>, quiet: Color, sun: Color) {
-    val bars = remember(days) {
-        val fmt = DateTimeFormatter.ofPattern(if (days.size > 31) "MMM yy" else "MMM d")
-        val totals = if (days.size > 31) days.entries.groupBy { it.key.withDayOfMonth(1) }
-            .mapValues { (_, group) -> group.sumOf { it.value } } else days
-        totals.entries.reversed().take(24).map { it.key.format(fmt) to it.value }
-    }
-    val max = bars.maxOf { it.second }
-    Text(if (days.size > 31) "Monthly totals · latest 24 recorded months" else "Daily totals · newest first", color = quiet)
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
-        for ((label, kwh) in bars) Column(Modifier.width(92.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(solarEnergy(kwh), color = quiet)
-            Box(Modifier.height(100.dp).width(34.dp), contentAlignment = Alignment.BottomCenter) {
-                if (kwh > 0) Box(Modifier.fillMaxWidth().fillMaxHeight((kwh/max).toFloat()).background(sun, RoundedCornerShape(5.dp)))
-            }
-            Text(label, color = quiet)
-        }
-    }
 }
 
 @Composable private fun SolarRoof(producing: Boolean) {
@@ -147,7 +132,7 @@ private fun solarEnergy(kwh: Double) =
         }
     }
     val paths = remember {
-        // Paired traces in the coordinate system of the stock roof artwork.
+        // Seven mirrored paths from Driftwood tools/stock-car/comp.py, layered on car_top.webp.
         listOf(Triple(76,402,576), Triple(57,412,558), Triple(38,402,540), Triple(19,412,522),
             Triple(74,706,612), Triple(53,706,626), Triple(32,706,640)).map { (dx, edge, end) ->
             val turn = end + if (end > edge) -12 else 12

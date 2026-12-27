@@ -51,10 +51,6 @@ internal fun energyDetail(page: String?): String? = when (page) {
 @Composable
 fun BatteryScreen() {
     val frame = LocalStockFrame.current
-    DisposableEffect(frame) {
-        frame?.energyOpen = true
-        onDispose { frame?.energyOpen = false }
-    }
     val given = frame?.part
     var detail by remember { mutableStateOf(energyDetail(given)) }
     var selected by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Now") }
@@ -65,6 +61,10 @@ fun BatteryScreen() {
         org.oceanlive.nova.voice.VoiceNav.pendingTaken(request.id)
     }
     val target = detail
+    DisposableEffect(frame, target) {
+        frame?.energyOpen = target == null
+        onDispose { frame?.energyOpen = false }
+    }
     if (target == null) {
         EnergyPage(selected, { selected = it }, { detail = it })
         return
@@ -77,7 +77,7 @@ fun BatteryScreen() {
         else -> if (Stock.on) "12 V battery" else "Battery details"
     }
     Column(Modifier.fillMaxSize()) {
-        if (Stock.on) StockBackHeader(title, tall = false) { detail = null }
+        if (Stock.on) StockBackHeader(title, tall = target == "details") { detail = null }
         else {
             androidx.activity.compose.BackHandler { detail = null }
             androidx.compose.material3.TextButton(onClick = { detail = null }) { Text("‹  Energy     $title") }
@@ -88,7 +88,7 @@ fun BatteryScreen() {
                 "cheap" -> StockOffPeakPage(Modifier.fillMaxSize())
                 "dash" -> BatteryInstruments()
                 "pack" -> BatteryDetails()
-                else -> if (Stock.on) StockV12Page(Modifier.fillMaxSize()) else BatteryDetails()
+                else -> if (Stock.on) StockV12Page(Modifier.fillMaxSize()) { detail = "pack" } else BatteryDetails()
             }
         }
     }

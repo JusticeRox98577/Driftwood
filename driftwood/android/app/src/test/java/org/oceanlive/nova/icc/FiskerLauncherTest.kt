@@ -85,6 +85,10 @@ class FiskerLauncherTest {
         val anywhere = File("src/main/java").walkTopDown().filter { it.isFile }
             .filter { f -> f.readText().let { "pm hide" in it || "pm unhide" in it } }.map { it.name }.toSet()
         assertEquals(setOf("FiskerLauncher.kt"), anywhere)
+        // (CoastPlay's own switch turns CoastPlay alone off, over the car's ADB: CoastPlayOffTest)
+        val coast = File("src/main/java/org/oceanlive/nova/icc/CoastPlayOff.kt").readText()
+        for (no in listOf("tomtom", "fisker", "exchangeReply", "VhalBridge")) assertFalse(no, no in coast)
+        assertEquals("one place sends, and only what command() makes", 1, Regex("LocalAdb\\.exec\\(command\\(pkg, off\\)").findAll(coast).count()); assertEquals(1, Regex("LocalAdb\\.exec").findAll(coast).count())
         // (2) an "SH " line is built in exactly one place: Grants.sh()
         val builders = File("src/main/java").walkTopDown().filter { it.extension == "kt" }
             .filter { Regex("\"SH \\$|\"SH \" *\\+").containsMatchIn(code(it.readText())) }.map { it.name }.toSet()

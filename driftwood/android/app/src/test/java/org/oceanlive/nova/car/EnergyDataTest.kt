@@ -23,10 +23,30 @@ class EnergyDataTest {
     }
 
     @Test fun packDrawIsIndependentOfCharger() {
-        values[C.CHARGE_KW] = 0.0
-        assertNull(data().power)
         values[C.PACK_KW] = -20.0
+        assertNull(data().power)
+        values[C.CHARGE_KW] = -20.0
         assertEquals(-20.0, data().power!!, 0.0)
+        assertNull(data().chargingKw)
+        values[C.CHARGE_KW] = 0.0
+        assertEquals(0.0, data().power!!, 0.0)
+    }
+
+    @Test fun carRangeHasPriorityAndFallbackIsLabelled() {
+        val signals = mapOf(CarKeys.SOC to 70.0, CarKeys.RANGE_KM to 365.0, CarKeys.RANGE_ESTIMATED to 1.0)
+        val live = EnergyData(range = 318.0).withSignals(signals)
+        assertEquals(318.0, live.range!!, 0.0)
+        assertFalse(live.estimatedRange)
+        val fallback = EnergyData(range = 999.0).withSignals(signals)
+        assertTrue(fallback.estimatedRange)
+        assertEquals(365.0, fallback.range!!, 0.0)
+        assertNull(EnergyData(range = 999.0).withSignals(signals + (CarKeys.SOC to 5.0)).range)
+    }
+
+    @Test fun bridgeGuessesStayMarked() {
+        values.putAll(mapOf(REMAINING to 48.0, C.PACK_A to 0.0, C.PACK_V to 390.0,
+            C.PACK_TEMP to 25.0, C.V12_VOLTS to 12.4))
+        assertEquals(values.keys, data().unconfirmed)
     }
 
     @Test fun actualZerosSurvive() {

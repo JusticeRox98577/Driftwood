@@ -144,7 +144,7 @@ class NavListener : NotificationListenerService() {
         if (sbn.packageName == CoastRoute.PACKAGE) {
             val n = sbn.notification
             @Suppress("DEPRECATION") // Bundle.get preserves the difference between missing and zero on Oreo.
-            val route = runCatching { CoastRoute.read(n.category) { n.extras?.get(it) } }.getOrNull()
+            val route = runCatching { CoastRoute.read(n.category) { n.extras?.get(it) }?.copy(postedAtMs = sbn.postTime) }.getOrNull()
             NavNotifications.coastPosted(sbn.key, route)
             return
         }

@@ -44,7 +44,7 @@ internal object StockV12Facts {
  * big battery's cells and limits are under Energy → Battery → Pack details.
  */
 @Composable
-internal fun StockV12Page(modifier: Modifier = Modifier) {
+internal fun StockV12Page(modifier: Modifier = Modifier, openPack: () -> Unit) {
     val context = LocalContext.current
     val c = Stock.colours
     val s by Battery12VGuard.state.collectAsState()
@@ -57,6 +57,9 @@ internal fun StockV12Page(modifier: Modifier = Modifier) {
             StockSwitch(alerts, { V12AlertsSetting.set(context, it) }, Modifier.semantics { contentDescription = "Tell me when it gets weak" })
         } },
         { StockOption("The car's own figures", "Its charge and health can be wrong") { StockReadAll("Why, and what helps", V12_SENSOR_NOTE, top = 0.dp) } },
+        { StockOption("High-voltage battery", "Pack temperatures and cell readings") {
+            StockButton("Pack details", onClick = openPack)
+        } },
         if (volts == null) null else { { StockOption("Where the reading comes from", "The car, or an adapter in its diagnostics socket") { StockButton("Choose", onClick = link) } } },
     )
     StockSpread(modifier, options) { wide ->

@@ -163,6 +163,30 @@ class CarKeyLogTest {
         for (a in listOf(0L, next, next or previous, next or previous or play, previous or toggle, play or pause or toggle)) assertFalse("$a", CarButtons.takesTracks(a))
     }
 
+    /** CarPlay on screen: its music's keys go to its session when that takes them; what CoastPlay keeps, it keeps. */
+    @Test fun coastPlayOnScreenGetsItsTracksFromDriftwood() {
+        val coast = LastPlayer.Player("com.coastplay", session = true, takesTracks = true)
+        assertFalse(CarKeyLog.coastsTracks(coast = true, besides = false, last = coast))
+        for (own in listOf(null, coast.copy(takesTracks = false), coast.copy(session = false), LastPlayer.Player("com.apple.android.music", session = true, takesTracks = true)))
+            assertTrue("$own", CarKeyLog.coastsTracks(coast = true, besides = false, last = own))
+        assertFalse("another player is heard", CarKeyLog.coastsTracks(coast = true, besides = true, last = null))
+        assertFalse("not on screen", CarKeyLog.coastsTracks(coast = false, besides = false, last = null))
+        // never both: not before CoastPlay has read that Driftwood acts on it
+        assertTrue(CarKeyLog.notYetListed(Scope.ALL, Action.NEXT_TRACK, listed = false)); assertFalse(CarKeyLog.notYetListed(Scope.ALL, Action.NEXT_TRACK, listed = true))
+        // and the list is told anew when the player changes what it takes
+        assertTrue("Media.last" in java.io.File("src/main/java/org/oceanlive/nova/icc/SettingsProvider.kt").readText().substringAfter("val log = combine(").substringBefore("}"))
+    }
+
+    /** Pause, then the same key again: CoastPlay on screen and paused is still the one that gets "play". */
+    @Test fun aSecondPressResumesCarPlay() {
+        for (state in listOf(2, 1, 0, null)) {                                  // paused, stopped, none, says nothing
+            val list = listOf(CarButtons.Session("com.android.bluetooth", 2, front = false, last = false),
+                CarButtons.Session("com.coastplay", state, front = true, last = true))
+            assertEquals("$state", 1, CarButtons.bestSession(list))
+            assertFalse(CarButtons.sessionActive(state))                        // so the press says play, not pause
+        }
+    }
+
     /** CoastPlay comes up: until it has read /claimed again it leaves alone what was listed, so Driftwood still acts on that. */
     @Test fun noPressIsLostAsCoastPlayComesUp() {
         assertTrue(CarKeyLog.stillListed(listed = true, sinceMs = 0)); assertTrue(CarKeyLog.stillListed(true, SettingsProvider.NOTIFY_AFTER_MS + 300))

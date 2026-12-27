@@ -574,8 +574,9 @@ class Updater(private val context: Context, private val role: String = "box", pr
                     }
                 }
             Supplier.NOBODY -> {
-                status(CoastPlayInstall.OTHER_BUILD)
-                failFinal("coastplay", null, CoastPlayInstall.OTHER_BUILD)
+                val why = if (CoastPlayInstall.isOff(context.packageManager)) CoastPlayInstall.TURNED_OFF else CoastPlayInstall.OTHER_BUILD
+                status(why)
+                failFinal("coastplay", null, why)
             }
             else -> fetchCoastNow()
         }

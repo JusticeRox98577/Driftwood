@@ -97,6 +97,7 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
     LIGHTS("Button lights", StockName.GENERAL, "Car buttons"),
     AMBIENT("Ambient lighting", StockName.GENERAL, "Car buttons"),
 
+    WARN("Driver warnings", StockName.DRIVING, "Driver warnings"),
     STAY("Stay on screen while driving", StockName.DRIVING, "Driftwood while driving"),
     TURN("Side camera with the turn signal", StockName.DRIVING, "Side camera with the turn signal", whole = true),
     LIMIT("Charge limit", StockName.DRIVING, "Charging"),
@@ -176,7 +177,7 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
 
     companion object {
         /** On the head unit only, though the section they are in is elsewhere too. */
-        private val ICC = setOf(KEYS, AUTOKIT, SCREEN, BRIGHTNESS, STRIP, AMBIENT, AUTO_CLIMATE, LIGHTS, TOUR, DEVELOPER, DIRECTIONS, BRIDGE)
+        private val ICC = setOf(WARN, KEYS, AUTOKIT, SCREEN, BRIGHTNESS, STRIP, AMBIENT, AUTO_CLIMATE, LIGHTS, TOUR, DEVELOPER, DIRECTIONS, BRIDGE)
 
         /** In the one list (ui/StockSettingsList.kt): what no section has, over the sections of its name and under them. The rest of the options is in the sections. */
         val TOP = setOf(VERSION, FROM, KARAOKE, PLAYING, LAYOUT)
@@ -283,6 +284,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         }
 
         // ---- Driving
+        StockFirst.WARN -> Opens(o, "Turn off the ISA chime and the other alert-only driver warnings", "Open", more)
         StockFirst.STAY -> {
             var on by remember { mutableStateOf(DriveOverlay.enabled(context)) }
             Switch(o, "Keeps your pages usable out of Park", on) { on = it; DriveOverlay.setEnabled(context, it) }
@@ -404,17 +406,20 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         StockFirst.COASTPLAY -> {
             val there = rememberCoastPlay()
             val here = rememberHere()
+            val power = rememberCoastPlayOff()
             val status by Hub.updateStatus.collectAsState()
             // its beta track is chosen in CoastPlay itself now: said until it is updated from here (CoastPlayInstall.hadBeta)
             var moved by remember { mutableStateOf(CoastPlayInstall.hadBeta(context)) }
             // what it answered to "Update now" stands here, beside the button
-            val line = if (moved) COASTPLAY_BETA_MOVED else StockVersion.coastPlay(status) ?: if (there == null) "CarPlay and Android Auto, not installed yet" else "CarPlay and Android Auto"
+            val line = if (power.off) "Off: it neither shows nor starts" else if (moved) COASTPLAY_BETA_MOVED else StockVersion.coastPlay(status) ?: if (there == null) "CarPlay and Android Auto, not installed yet" else "CarPlay and Android Auto"
             Option(o, line) {
                 StockPills {
+                    if (power.off) { StockButton("Turn on", enabled = !power.busy) { power.set(false) }; return@StockPills }
                     if (there != null) StockButton("Open") { CoastPlayKey.tap(context, there, here) }
                     if (!LocalHardware.current) StockButton(if (there == null) "Install" else "Update now", filled = there == null) {
                         moved = false; AppUpdates.installCoastPlayNow(context); toast("Looking for the newest CoastPlay…")
                     }
+                    if (there != null && power.offered) StockButton("Turn off", filled = false, enabled = !power.busy) { power.set(true) }
                 }
             }
         }

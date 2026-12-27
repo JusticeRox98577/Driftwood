@@ -105,6 +105,8 @@ class MainActivity : ComponentActivity() {
             runCatching { org.oceanlive.nova.icc.MiniRadarOverlay.start(this) }
             // driver profiles' auto-apply on key fob (icc/CarProfiles.kt): reads the car only while a profile has it on
             org.oceanlive.nova.icc.CarProfiles.startWatch(this)
+            // re-assert the chosen "off" states for warning-only driver aids each drive, in Permanent mode (icc/DriverWarnings.kt)
+            org.oceanlive.nova.icc.DriverWarnings.start(this)
             // phone calls on this screen, where the page is offered and switched on
             org.oceanlive.nova.phone.Calls.start(this)
             // GPS only once the first frame is up (the Navigate card asks for it itself when it shows)

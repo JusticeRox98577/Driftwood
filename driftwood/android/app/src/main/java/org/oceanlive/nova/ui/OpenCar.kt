@@ -73,12 +73,13 @@ internal fun rememberOpen(): OpenShown {
     val quick by OpenWatch.engine.raws.collectAsState()
     val seen by OpenWatch.engine.seen.collectAsState()
     val hub by org.oceanlive.nova.Hub.state.collectAsState()
-    LaunchedEffect(live) { if (live.isNotEmpty()) OpenWatch.engine.learn { live[it.prop]?.raw } }
+    // (not a doggy window's scale: its position and status are read at different moments here, together in OpenWatch)
+    LaunchedEffect(live) { if (live.isNotEmpty()) OpenWatch.engine.learn { p -> if (p.status == null) live[p.prop]?.raw else null } }
     // the tire lamps are read every half minute; and quick readings nobody renews any more have to go
     var lamps by remember { mutableStateOf(LowTire.Lamps()) }
     WhileShown { while (true) { lamps = LowTire.of(BackgroundCar.TIRE_LAMPS.map { BackgroundCar.raw(it) }); OpenWatch.engine.trim(); delay(5_000) } }
     return remember(sig, live, quick, seen, lamps, hub.linkUp) {
-        OpenShown(OpenParts.now(seen) { quick[it] ?: live[it.prop]?.raw }, OpenTires.wheels(lamps, sig), OpenTires.words(lamps, sig, hub.linkUp))
+        OpenShown(OpenParts.now(seen) { p -> quick[p] ?: OpenParts.raw(p) { live[it]?.raw } }, OpenTires.wheels(lamps, sig), OpenTires.words(lamps, sig, hub.linkUp))
     }
 }
 
