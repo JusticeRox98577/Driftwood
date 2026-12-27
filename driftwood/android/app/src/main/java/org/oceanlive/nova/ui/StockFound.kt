@@ -67,7 +67,7 @@ internal object StockFound {
             StockFirst.LIGHTS to OptionSaid("Light behind the floating buttons", "brightness backlight"),
             StockFirst.AMBIENT to OptionSaid("The coloured light in the cabin", "interior lamps colored"),
 
-            StockFirst.WARN to OptionSaid("Turn off the ISA chime and the other alert-only driver warnings", "isa speed limit adas blind spot cross traffic driver attention warning chime tsr", door = true),
+            StockFirst.WARN to OptionSaid("Turn off the ISA chime and the other alert-only driver warnings", "isa speed limit adas blind spot traffic light driver attention warning chime tsr", door = true),
             StockFirst.STAY to OptionSaid("Keeps your pages usable out of Park", "drive overlay lock"),
             StockFirst.TURN to OptionSaid("Signal below 14 km/h (9 mph) and that side's camera opens", "cameras blinker indicator blind spot parking"),
             StockFirst.LIMIT to OptionSaid("Charging stops here. In Park only", "charging percent soc maximum target battery"),

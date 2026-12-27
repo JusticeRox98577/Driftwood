@@ -83,11 +83,11 @@ class VhalBridgeTest {
         assertEquals(958, reviewed.size)
         assertEquals(958, reviewed.map { it.second }.toSet().size)
         assertEquals(setOf("read-only", "gated-write", "stay-off", "unknown", "driver-warning"), reviewed.map { it.third }.toSet())
-        assertEquals(757, tier("read-only").size)
+        assertEquals(760, tier("read-only").size)
         assertEquals(12, tier("gated-write").size)
         assertEquals(82, tier("stay-off").size)
         assertEquals(99, tier("unknown").size)
-        assertEquals(8, tier("driver-warning").size)
+        assertEquals(5, tier("driver-warning").size)
         // the generated lists match the review exactly
         val road = VhalProps.ADAS_VIEW.map { it.id }.toSet()
         assertEquals(tier("read-only").map { it.second }.toSet(), VhalProps.READ_ONLY_IDS)
@@ -156,7 +156,7 @@ class VhalBridgeTest {
             assertNull(name, GatedWrites.Target.byId(id))
             assertTrue(name, VhalBridge.sendGated(id, 0) is Result.Err)
         }
-        assertEquals(633, readable)
+        assertEquals(636, readable)
         assertTrue(sets.isEmpty())
         // and a read goes out as a plain GET
         val gear = VhalProps.byName.getValue("FISKER_BUS1_VCU_GEARSIG")
@@ -502,7 +502,7 @@ class VhalBridgeTest {
         assertTrue(VhalBridge.writeProp(isa, "0") is Result.Err)       // the generic write path refuses it
         assertNull(GatedWrites.Target.byId(isa.id))
         assertTrue(VhalBridge.sendGated(isa.id, 0) is Result.Err)      // the gated channel too
-        // checkWarning: the eight ids, 0 or 1 only, Park only, not Demo
+        // checkWarning: these ids, 0 or 1 only, Park only, not Demo
         for (id in VhalProps.DRIVER_WARNING_IDS) {
             for (v in listOf(0, 1)) assertNull(WriteRules.checkWarning(id, v, Gear.P, false))
             for (v in listOf(-1, 2, 5)) assertNotNull(WriteRules.checkWarning(id, v, Gear.P, false))
@@ -524,7 +524,7 @@ class VhalBridgeTest {
         VhalBridge.onMainThread = { false }
         assertEquals(2, sets.size)                                     // only the two Park writes went out
         // never braking or steering: AEB sensitivity, lane-keep, emergency-lane-keep steering, adaptive cruise switch
-        for (id in listOf(557844374, 557844378, 557844380, 557847348)) {
+        for (id in listOf(557844374, 557844378, 557844380, 557847348, 557847554)) {   // and front cross-traffic, which can brake
             assertFalse(id in VhalProps.DRIVER_WARNING_IDS)
             assertNotNull(WriteRules.checkWarning(id, 0, Gear.P, false))
             assertTrue(VhalBridge.writeWarning(id, 0) is Result.Err)

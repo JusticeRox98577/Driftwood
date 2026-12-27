@@ -253,8 +253,7 @@ object VhalBridge {
          * The driver-warning tier ([VhalProps.DRIVER_WARNING]): the ISA chime and the other alert-only ADAS settings
          * the stock launcher's menu lets the driver switch off. Writable to 0 or 1 only, Park only, through
          * [VhalBridge.writeWarning] alone — never braking or steering (AEB/RAEB, FACM/BACM, LKA/ELKA, ACC, APA are on
-         * the stay-off/read-only lists and stay refused). The off value isn't confirmed on a car yet, so both 0 and 1
-         * are allowed and icc/DriverWarnings.kt picks and lets the driver swap which one is sent.
+         * the stay-off/read-only lists and stay refused). 0 is off, 1 the warning that is only shown.
          */
         val WARNING_IDS: Set<Int> get() = VhalProps.DRIVER_WARNING_IDS
         val WARNING_VALUES = setOf(0, 1)

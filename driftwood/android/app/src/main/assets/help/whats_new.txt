@@ -1,3 +1,7 @@
+2.9.2
+• Important if you turned off "Front cross-traffic alert" in 2.9.0 or 2.9.1: that setting also holds the braking for crossing traffic, so it may be off in your car. The switch is gone; don't count on that braking.
+• Driver warnings now work the way the car's own settings do: a switch sends at once in Park, and your choices are sent again at every start. The switches for traffic signs and wheel vibration are gone: nothing shows they ever worked. Not confirmed in a car yet.
+
 2.9.1
 • OV Oops: while Driftwood navigates, the map on the main screen is the navigation's own, with your route and the road ahead, not just a plain map with your position.
 

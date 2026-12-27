@@ -1734,7 +1734,7 @@
      "id": "driver-warnings",
      "title": "Driver warnings",
      "lines": [
-      "Speed-limit chime, traffic signs and lights, blind spot, door exit, front cross-traffic, driver attention, steering-wheel vibration: Turns off warnings that only beep, light up or buzz. Choose them, then press Apply now in Park. To bring one back, switch it back and press Apply now again. Emergency braking, lane keeping and cruise are never touched. Not confirmed in a car yet: check each one after you change it, and use its Swap if it did the opposite. You are responsible for what is allowed where you drive. Default: Left as they are."
+      "Speed-limit warning, traffic light, blind spot, door exit, driver attention: Turns off warnings that only beep, light up or show a message. A switch works in Park, right away. Keep them off turns your choices off again at every start; Let them turn back on leaves them to the car, as the EU wants. Emergency braking, lane keeping, cruise and cross-traffic are never touched. You are responsible for what is allowed where you drive. Default: Left as they are."
      ],
      "actions": []
     },
@@ -2141,7 +2141,7 @@
      "id": "about",
      "title": "About",
      "lines": [
-      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.9.1 (build 76)\"."
+      "Show the tour again, Drive check: Replay the tour, or check that driving features are set up. The version is on the first line of About, for example \"2.9.2 (build 77)\"."
      ],
      "actions": [
       {

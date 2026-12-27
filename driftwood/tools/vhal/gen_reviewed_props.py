@@ -9,8 +9,8 @@ Output:
   android/app/src/main/java/org/oceanlive/nova/icc/VhalReviewed.kt  (READ_ONLY, GATED and DRIVER_WARNING Prop lists)
   android/app/src/test/resources/vhal_forbidden.csv                 (name,id,tier for every reviewed property)
 
-The driver-warning tier is the warning-only driver aids (ISA chime, blind-spot, cross-traffic, driver-attention,
-traffic-sign/light, steering-wheel haptic) that icc/DriverWarnings.kt may switch off (0/1, Park only); never a
+The driver-warning tier is the warning-only driver aids (ISA chime, traffic-light, blind-spot, door-exit,
+driver-attention; not front cross-traffic, whose setting also holds its braking) that icc/DriverWarnings.kt may switch off (0/1, Park only); never a
 system that brakes or steers.
 
 The Road view's own entries (VhalProps.kt's read-only exception list) are left out of READ_ONLY: they keep their own
