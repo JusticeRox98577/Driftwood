@@ -210,7 +210,8 @@ How a press reaches Driftwood (2.5.2):
   Until 2.5.1 that was no key at all while CoastPlay had the focus, and Driftwood never saw the press: the volume was left
   to CoastPlay, while what is heard is the amplifier's volume, which goes through the vehicle-data bridge. Now Driftwood
   lists and acts on the volume keys (and any key given a climate, fan or Home action) there too. Next, previous and play /
-  pause stay CoastPlay's, also behind another app while CoastPlay plays and its media session doesn't say it takes them. Nothing
+  pause go to CoastPlay's media session when that says it takes them (from 2.8.7: in one car CoastPlay did nothing with
+  them itself while it was on screen); else they stay CoastPlay's, also behind another app while CoastPlay plays and its media session doesn't say it takes them. Nothing
   is listed before this car was seen to write the lines with their writer.
 
 To test in the car (not tried there yet):

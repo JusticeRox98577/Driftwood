@@ -1,3 +1,7 @@
+2.8.7
+• Next, previous and play / pause on the steering wheel also work while CarPlay or Android Auto is on the screen, and a second press after a pause plays on. Not confirmed in a car yet: please tell us if it works in yours.
+• Live car data no longer lists a front trunk. The Ocean has none.
+
 2.8.6
 • Turn CoastPlay off: a button in Settings, Updates (OV Oops: Connectivity), in Park. CoastPlay then neither shows nor starts, its floating button goes too, and it isn't installed again. The same button turns it back on, with your settings.
 

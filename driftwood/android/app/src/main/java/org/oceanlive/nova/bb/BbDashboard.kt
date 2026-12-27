@@ -3173,7 +3173,7 @@ class BbDashboard(base: Context, private val host: BbHostView) : android.view.Co
     private fun doorDuck(s: CanSnapshot) {
         val now = System.currentTimeMillis()
         val bits = s.doorBits
-        // Nova port: the Pulse's door bits, else Driftwood's own car data (one signal for the doors, the tailgate and the frunk)
+        // Nova port: the Pulse's door bits, else Driftwood's own car data (one signal for the doors and the tailgate)
         val open = prefs().getBoolean("duckDoors", true) && (if (bits != null && now - s.doorAt < 3000) (bits and 15) != 0 else s.anyDoorOpen == true)
         val am = getSystemService(AUDIO_SERVICE) as? android.media.AudioManager ?: return
         val st = android.media.AudioManager.STREAM_MUSIC
