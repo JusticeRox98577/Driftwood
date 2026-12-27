@@ -195,8 +195,8 @@ that restarts at 1** for each; Android's `versionCode` is made from both (0.1.1 
 - **Floating Back and Home buttons** (`icc/BackButtonService.kt`, an accessibility service): Back, Home (opens
   Nova); long press on either opens **Fisker's app**, and Nova then stays out of the way until opened again.
   With CoastPlay installed there is a third, which wears the icon of the app a tap opens (`icc/SwapIcon.kt`), read from
-  that app's launcher entry: the whole icon with nothing around it, as large as the others' circle; one with a ground of
-  its own is cut to the look's shape. The other buttons are clear
+  that app's launcher entry: the whole icon with nothing around it, as large as the others' circle; Driftwood's is its round
+  mark without the light ground, any other with a ground of its own is cut to the look's shape. The other buttons are clear
   inside: a thin line and a sign, white in a dark look and dark in a light one, each with a thin rim of the opposite so
   they are read on black and on white. All of them fade a little 6 s after the last touch.
 - **A word beside each button** (`icc/ButtonHints.kt`): once, with Driftwood in front in Park (P read, no call, camera,

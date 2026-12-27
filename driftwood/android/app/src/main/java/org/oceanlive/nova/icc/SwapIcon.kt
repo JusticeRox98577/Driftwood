@@ -61,17 +61,21 @@ internal object SwapIcon {
 
     /** [pkg]'s icon for a button of [size] px in [look]; null: arrows instead. Not on the main thread. */
     fun of(c: Context, pkg: String, look: NovaLook, size: Int): Bitmap? =
-        runCatching { source(c, pkg)?.let { draw(it, look, size, c.resources.displayMetrics.density) } }
+        runCatching { source(c, pkg)?.let { draw(layers(it, pkg == c.packageName), it is AdaptiveIconDrawable, look, size, c.resources.displayMetrics.density) } }
             .onFailure { android.util.Log.w("NovaSwap", "$pkg's icon", it) }.getOrNull()
+
+    /** [icon]'s layers, the lowest first; Driftwood's [own]: its round mark alone, without the light ground that is a ring around it. */
+    private fun layers(icon: Drawable, own: Boolean): List<Drawable> =
+        if (icon is AdaptiveIconDrawable) listOfNotNull(icon.background.takeUnless { own && icon.foreground != null }, icon.foreground) else listOf(icon)
 
     /** [icon] as a picture for a button of [size] px in [look]. */
     fun draw(icon: Drawable, look: NovaLook, size: Int, density: Float): Bitmap? =
-        if (icon is AdaptiveIconDrawable) draw(listOfNotNull(icon.background, icon.foreground), true, look, size, density) else draw(listOf(icon), false, look, size, density)
+        draw(layers(icon, false), icon is AdaptiveIconDrawable, look, size, density)
 
     /**
      * The same from its [layers], the lowest first; [large]: they are an adaptive icon's, larger than what shows of them. One
-     * with a ground is cut to the shape [look] gives its buttons, as the system cuts it to its own; one without (CoastPlay's)
-     * isn't cut, and what can be seen of it is as large as the others' circle.
+     * with a ground is cut to the shape [look] gives its buttons, as the system cuts it to its own; one without (CoastPlay's,
+     * Driftwood's own mark) isn't cut, and what can be seen of it is as large as the others' circle.
      */
     fun draw(layers: List<Drawable>, large: Boolean, look: NovaLook, size: Int, density: Float): Bitmap? {
         val n = side(size, density) * OVER; val whole = size * OVER; val edge = (whole - n) / 2

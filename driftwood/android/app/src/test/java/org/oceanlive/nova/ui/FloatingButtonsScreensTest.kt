@@ -94,7 +94,9 @@ class FloatingButtonsScreensTest {
         @Deprecated("Deprecated in Java") override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
     private fun coastPlay(): List<Drawable> = listOf(ColorDrawable(0), Wave())
-    private fun driftwood(): List<Drawable> = listOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground).map { paparazzi.resources.getDrawable(it, null) }
+    private fun grounded(): List<Drawable> = listOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground).map { paparazzi.resources.getDrawable(it, null) }
+    /** Driftwood's own: its round mark, without the light ground. */
+    private fun driftwood(): List<Drawable> = grounded().drop(1)
 
     private val density get() = paparazzi.resources.displayMetrics.density
     private fun dp(v: Int) = (v * density).toInt()
@@ -170,13 +172,15 @@ class FloatingButtonsScreensTest {
         fun solid(b: android.graphics.Bitmap) = (0 until size * size).filter { b.getPixel(it % size, it / size) ushr 24 > 200 }
         for (l in NovaLooks.all) {
             val coast = SwapIcon.draw(coastPlay(), true, l, size, .8f)!!; val own = SwapIcon.draw(driftwood(), true, l, size, .8f)!!
-            for (b in listOf(coast, own)) {
+            val whole = SwapIcon.draw(grounded(), true, l, size, .8f)!!
+            for (b in listOf(coast, own, whole)) {
                 assertEquals(size, b.width); assertEquals(size, b.height)
                 val x = solid(b).map { it % size }
                 assertTrue("${l.name}: ${x.min()}..${x.max()}", x.min() in edge..edge + 1 && x.max() in size - edge - 2 until size - edge)
                 assertTrue("${l.name}: no more than a shadow around it", (0 until size).all { b.getPixel(it, 0) ushr 24 < 60 && b.getPixel(0, it) ushr 24 < 60 })
             }
-            assertEquals("${l.name}: its own ground", 0xFFFBF4E6.toInt(), own.getPixel(size / 2, edge + 1))
+            assertEquals("${l.name}: its own ground", 0xFFFBF4E6.toInt(), whole.getPixel(size / 2, edge + 1))
+            assertEquals("${l.name}: no ring around Driftwood's mark", 0xFF0B4F6C.toInt(), own.getPixel(size / 2, edge + 1))
             assertEquals("${l.name}: no ground", 0, coast.getPixel(size / 2, edge + 1) ushr 24)
             // also where bitmaps are made for another density than the screen's
             coast.density = 320
