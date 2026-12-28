@@ -30,7 +30,7 @@ object ScreenLightRunner {
                      /** Android lets Driftwood set the brightness. */
                      val allowed: Boolean = true) {
         /** It sets the screens now. */
-        val works: Boolean get() = on && here && seen
+        val works: Boolean get() = on && here && seen && allowed
     }
     private val state = MutableStateFlow(Shown())
     val shown: StateFlow<Shown> get() = state
@@ -56,6 +56,7 @@ object ScreenLightRunner {
         savedShift = p.getInt(K_SHIFT, 0)
         synchronized(lock) { follow = ScreenLight.Follow(savedShift) }
         state.value = Shown(on = p.getBoolean(K_ON, true), seen = p.getBoolean(K_SEEN, false))
+        checkedAt = Long.MIN_VALUE / 2
         val mine = runs.incrementAndGet()
         thread = Thread({
             while (runs.get() == mine && !Thread.currentThread().isInterrupted) {
@@ -97,6 +98,12 @@ object ScreenLightRunner {
     private var dark = false
     private var lookAt = Long.MIN_VALUE / 2
 
+    /** Independent of READ_LOGS. Recheck on start, after returning from Settings and while denied. */
+    @Volatile private var checkedAt = Long.MIN_VALUE / 2
+    fun refreshAccess() {
+        synchronized(wake) { checkedAt = Long.MIN_VALUE / 2; wake.notifyAll() }
+    }
+
     /** One look (the runner's thread); how long until the next. */
     private fun step(c: Context): Long {
         val here = CameraCross.launcherGone(ClimateOverlay.launcher.value) && !VhalBridge.demo()
@@ -110,7 +117,17 @@ object ScreenLightRunner {
             // Driftwood's own day and night, as its pages have it
             if (now - lookAt >= 60_000) { Themes.nightNow(c)?.let { if (DriverDisplaySettings.send(DriverDisplaySettings.Setting.LOOK, if (it) 1 else 0) == null) lookAt = now } }
         }
+        val checkTime = SystemClock.elapsedRealtime()
+        if (checkTime - checkedAt >= FAR_MS) {
+            checkedAt = checkTime
+            val allowed = QuickControls.canSetBrightness(c)
+            if (allowed != state.value.allowed) {
+                synchronized(lock) { follow.forget() }
+                state.value = state.value.copy(allowed = allowed, level = null)
+            }
+        }
         if (!state.value.on) { QuickControls.brightness(c)?.let { driver(Math.round(it * 100)) }; return ScreenLight.LOOK_MS * 2 }
+        if (!state.value.allowed) return FAR_MS
         if (!VhalBridge.available()) return FAR_MS                   // a car without a bridge isn't asked for one all the time
         val lux = ScreenLight.lux((VhalBridge.read(ScreenLight.SENSOR) as? VhalBridge.Result.Ok)?.value)
         if (!state.value.seen) {
@@ -128,7 +145,7 @@ object ScreenLightRunner {
         if (now - handAt >= HAND_MS) synchronized(lock) { follow.shift }.let { if (it != savedShift) { savedShift = it; prefs(c).edit().putInt(K_SHIFT, it).apply() } }
         val next = if (now - handAt < HAND_MS) null else synchronized(lock) { follow.look(lux, now, at, day = !org.oceanlive.nova.nav.map.MapTheme.darkOutside(c)) }
         if (next != null && !QuickControls.setBrightness(c, next / 100f)) {      // not allowed yet
-            synchronized(lock) { follow.forget() }; state.value = state.value.copy(lux = lux, allowed = false); return FAR_MS
+            synchronized(lock) { follow.forget() }; state.value = state.value.copy(lux = lux, level = null, allowed = false); return FAR_MS
         }
         val level = next ?: synchronized(lock) { follow.set } ?: at
         state.value = state.value.copy(seen = true, lux = lux, level = level, allowed = true)

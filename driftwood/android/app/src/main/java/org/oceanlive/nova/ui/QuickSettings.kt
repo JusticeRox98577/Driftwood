@@ -388,7 +388,8 @@ fun QuickSheet(s: QsSnapshot, act: QsActions, modifier: Modifier = Modifier, det
                     }
                     @Composable fun brightness(m: Modifier) = s.brightness?.let { b ->
                         QsSlider(NovaIcon.SUN, "Brightness", b, s.canBrightness, act.brightness, col, m,
-                            hint = if (s.canBrightness) null else "Driftwood can't change brightness on this screen yet.",
+                            hint = if (s.canBrightness) null else if (s.autoLight != null) "In Park, open Automatic brightness in Settings."
+                                else "Driftwood can't change brightness on this screen yet.",
                             valueText = if (s.brightnessAuto && s.autoLight == null) "Auto" else null,
                             extra = if (s.autoLight != null && s.canBrightness) ({ QsSmallButton("Auto", col, on = s.autoLight, spoken = "Automatic brightness") { act.autoLight(!s.autoLight) } })
                                 else if (s.canAutoBrightness && s.canBrightness) ({ QsSmallButton("Auto", col, onClick = act.brightnessAuto) }) else null)
@@ -631,7 +632,7 @@ fun rememberQuickSnapshot(): QsSnapshot {
         ),
         brightness = sy?.brightness, canBrightness = sy?.canBrightness == true, volume = sy?.volume,
         brightnessAuto = sy?.brightnessAuto == true, canAutoBrightness = sy?.canAutoBrightness == true,
-        autoLight = autoLight.on.takeIf { autoLight.here && autoLight.seen },
+        autoLight = autoLight.on.takeIf { autoLight.here && (autoLight.seen || !autoLight.allowed) },
         notes = notes.takeIf { QuickNotes.enabled }.orEmpty(),
         driving = org.oceanlive.nova.car.Driving.knownDriving(state.vehicle),
     )

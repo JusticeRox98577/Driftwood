@@ -58,6 +58,9 @@ class VentsAndBrightnessScreensTest {
             ScreenLightRunner.setForPreview(s)
             shot("auto-brightness-$name", NovaLooks.Driftwood, true) { Column(verticalArrangement = Arrangement.spacedBy(20.dp)) { AutoBrightnessSetting() } }
         }
+        ScreenLightRunner.setForPreview(on.copy(allowed = false))
+        shot("brightness-access", NovaLooks.Driftwood, true) { AutoBrightnessSetting() }
+        shot("brightness-access-oops", NovaLooks.Stock, true) { StockFirstView(listOf(StockFirst.BRIGHTNESS), {}) }
         ScreenLightRunner.setForPreview(on)
         shot("auto-brightness-oops", NovaLooks.Stock, true) { AutoBrightnessSetting() }
         for (auto in listOf(true, false)) shot("quick-settings-auto-$auto", NovaLooks.Driftwood, true) {

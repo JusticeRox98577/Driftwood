@@ -3,6 +3,17 @@ package org.oceanlive.nova.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import org.oceanlive.nova.Hub
+import org.oceanlive.nova.car.Driving
+import org.oceanlive.nova.icc.ScreenLightRunner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,8 +34,8 @@ internal object AutoBrightnessText {
     /** One line: what it does, or why it does nothing in this car. */
     fun line(s: Shown): String = when {
         !s.here -> "Fisker's launcher does this itself while it is there"
-        !s.seen -> "Waiting for the car's light sensor"
         !s.allowed -> "Android doesn't let Driftwood change the brightness yet"
+        !s.seen -> "Waiting for the car's light sensor"
         else -> WHAT
     }
     /** [line] where nothing stands under it (OV Oops' Display page): with what becomes of the driver display. */
@@ -52,8 +63,34 @@ internal fun AutoBrightnessSetting() {
         OnFirst(StockFirst.BRIGHTNESS) {
             SettingSwitch("Automatic brightness", AutoBrightnessText.line(s) + ".", s.on, { org.oceanlive.nova.icc.ScreenLightRunner.setOn(context, it) }, line = AutoBrightnessText.line(s))
         }
+        BrightnessAccess(s)
         AutoBrightnessText.now(s)?.let { SettingStatus(it, Modifier.padding(top = 4.dp)) }
         AutoBrightnessText.driver(s, OwnerPreview.untriedCommands, DriverDisplaySettings.last(DriverDisplaySettings.Setting.BRIGHTNESS))
             ?.let { SettingStatus(it, Modifier.padding(top = 4.dp)) }
+    }
+}
+
+/** Only a driver's tap opens Android. Permission is decided there, never inferred from the activity result. */
+@Composable
+internal fun BrightnessAccess(s: Shown) {
+    if (!s.here || s.allowed) return
+    val context = LocalContext.current
+    val parked by rememberParked()
+    var unavailable by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        ScreenLightRunner.refreshAccess()
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        SettingStatus(when {
+            !parked -> "Put the car in Park to set up brightness access."
+            unavailable -> "Android could not open this page. In Special app access, choose Modify system settings, then Driftwood."
+            else -> "Modify system settings lets Driftwood change brightness and other Android settings."
+        })
+        if (parked) ChoiceChip("Open brightness access", on = false) {
+            if (Driving.parked(Hub.state.value.vehicle)) {
+                val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + context.packageName))
+                unavailable = runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure
+            }
+        }
     }
 }

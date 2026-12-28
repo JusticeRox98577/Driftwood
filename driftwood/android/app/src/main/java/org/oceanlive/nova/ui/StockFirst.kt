@@ -438,7 +438,11 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         StockFirst.DAY_NIGHT -> StockDayNight(page = true)
         StockFirst.BRIGHTNESS -> {
             val s by org.oceanlive.nova.icc.ScreenLightRunner.shown.collectAsState()
-            Switch(o, AutoBrightnessText.alone(s, org.oceanlive.nova.OwnerPreview.untriedCommands), s.on) { org.oceanlive.nova.icc.ScreenLightRunner.setOn(context, it) }
+            StockSettingAs(o.title, o.title, AutoBrightnessText.alone(s, org.oceanlive.nova.OwnerPreview.untriedCommands),
+                page = true, under = { BrightnessAccess(s) }) {
+                StockSwitch(s.on, { org.oceanlive.nova.icc.ScreenLightRunner.setOn(context, it) },
+                    Modifier.semantics { contentDescription = o.title })
+            }
         }
         StockFirst.LAYOUT -> {
             val list by StockSettingsLayout.flow(context).collectAsState()

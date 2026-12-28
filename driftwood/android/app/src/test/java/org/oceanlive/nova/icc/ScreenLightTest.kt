@@ -10,6 +10,18 @@ import org.oceanlive.nova.ui.AutoBrightnessText
 class ScreenLightTest {
     private val look = ScreenLight.LOOK_MS
 
+    @Test fun missingAccessIsVisibleEvenBeforeTheFirstLightReading() {
+        val blocked = ScreenLightRunner.Shown(here = true, allowed = false)
+        assertTrue(AutoBrightnessText.line(blocked).contains("Android"))
+        assertTrue(AutoBrightnessText.line(blocked.copy(here = false)).startsWith("Fisker's launcher"))
+        val seen = blocked.copy(seen = true, lux = 0, level = 85)
+        assertTrue(!seen.works)
+        assertNull(AutoBrightnessText.now(seen))
+        assertTrue(seen.copy(allowed = true).works)
+        assertTrue(AutoBrightnessText.now(seen.copy(allowed = true, level = 14))!!.contains("14 %"))
+        assertTrue(!seen.copy(allowed = true, on = false).works)
+    }
+
     @Test fun theCurve() {
         var before = 0.0
         for (lux in 0..30_000 step 10) { val l = ScreenLight.curve(ScreenLight.eye(lux.toDouble())); assertTrue("$lux", l >= before && l in 14.0..100.0); before = l }
