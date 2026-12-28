@@ -232,7 +232,7 @@ val driftwoodVersion = "2.11.3"
 
 // The owner's car is one version ahead while something is tried there first (now the Phone page, which has no notes yet).
 // When it goes to everybody, raise driftwoodVersion to this, with its notes.
-val ownerVersion = "2.12.3"
+val ownerVersion = "2.13.0"
 
 // The owner's test build shows its own; its versionCode keeps the 0.1.1 count above, so the owner's car (and the
 // app-icc channel's ordering) carries on unchanged.

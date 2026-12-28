@@ -65,6 +65,7 @@ import * as carsend from "./carsend";
 import * as shop from "./shop";
 import * as handupdate from "./handupdate";
 import * as maps from "./maps";
+import * as network from "./network";
 import * as trip from "./trip";
 import * as plan from "./plan";
 import { inviteAnswer, inviteInfo, pick, unpick } from "./testers";
@@ -409,6 +410,7 @@ export default {
       if (url.pathname.startsWith("/api/admin/")) return await admin(req, env, ctx, url.pathname, now);
       // trips from the phone (trip.ts) first: they share the /api/maps/ prefix, sign-in and limits
       if (trip.isTripPath(url.pathname)) return await trip.handle(req, env, ctx, url.pathname, now);
+      if (network.isNetworkPath(url.pathname)) return await network.handle(env, req, url.pathname, now, await netKey(req));
       if (url.pathname.startsWith("/api/maps/")) return await maps.handle(req, env, ctx, url.pathname, now);
       if (url.pathname.startsWith("/api/car/send/")) return await carsend.handle(env, req, url, now);
       const fileId = /^\/api\/updates\/file\/(\d+)$/.exec(url.pathname);
@@ -617,6 +619,7 @@ export default {
       ["shop", () => shop.cleanup(env, Date.now())],
       ["releases", () => releases.cleanup(env, Date.now())],
       ["trips", () => trip.cleanup(env, Date.now())],
+      ["network", () => network.cleanup(env, Date.now())],
     );
     for (const [name, job] of jobs) {
       try { await job(); } catch (e) { console.error(`scheduled cleanup ${name} failed: ${e instanceof Error ? e.message : String(e)}`); }

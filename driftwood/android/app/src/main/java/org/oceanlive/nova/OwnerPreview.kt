@@ -5,7 +5,7 @@ package org.oceanlive.nova
  *
  * [enabled]: the test builds, the owner's (iccFast, the app-icc channel) and the testers' (iccTester, channel "owner" of
  * app-icc-public: only the cars the owner put on the list get it). A new page or reading may start there; it is about what is
- * shown, never about what is sent. Today nothing waits there.
+ * shown, never about what is sent to the car. Today the Ocean network waits there (network/OceanNetwork.kt).
  *
  * [untriedCommands]: the owner's own car alone. With 2.8.0 the controls that were tried there first came to every build, as
  * normal settings; one that no car has confirmed yet says so where it stands ([NEW]), and looks whether the car followed. What

@@ -338,6 +338,8 @@ object SettingsIndex {
         }
         section("Chargers", "Optional: with a free Open Charge Map API key, the Charge tab also shows which chargers are working.", "charging stations map ocm", line = "With a free Open Charge Map key you also see which chargers work") {
             row("Open Charge Map key", words = "ocm api code charging stations")
+            row("Ocean network", words = "share chargers worked broken speed community other cars privacy delete",
+                line = "How fast chargers worked for other Oceans; off until you switch it on", only = { org.oceanlive.nova.network.OceanNetwork.available })
         }
         section("Voice", words = "speech assistant commands talk") {
             row("Voice commands", words = "speech assistant talk speak", first = StockFirst.COMMANDS)

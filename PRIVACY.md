@@ -1,6 +1,6 @@
 # Ocean Live privacy policy
 
-Last updated: 24 December 2026 (new: if you turn it on, Driftwood can share your trips with their routes, your charging and your 12 V battery history with CoastPlay; what else CoastPlay can read and change in Driftwood, and where it gets its updates)
+Last updated: 27 December 2026 (new: the Ocean network, which is off until you turn it on: how public fast chargers worked for other Oceans, and for yours)
 
 Ocean Live is an independent app for Fisker Ocean owners, made by Ocean Live LLC, a Washington
 company founded by an Ocean owner, Justice MontgomeryWalkup. Ocean Live LLC is responsible for the
@@ -40,7 +40,8 @@ data upgrade form, files you send us and the Driftwood report form.
   except what a feature you use has to send: update checks; maps, charger and weather lookups;
   lyrics, cover art and internet radio; the speech model download; the voice copilot, which is told
   things like the battery level or your recent trips when your question needs them, and the text of
-  spoken replies while the natural voice is on; trips and files you send to the car from your phone;
+  spoken replies while the natural voice is on; how public fast chargers worked, if you turn on the
+  Ocean network; trips and files you send to the car from your phone;
   driver profiles you link to your account; ABRP if you set it up; diagnostic reports you send and
   remote diagnostics you switch on; and the check-ins of a Driftwood Harbor. Only if you turn it on,
   it also shares your trip history with CoastPlay, a separate app in the car by another developer,
@@ -615,6 +616,26 @@ route is rounded to about 100 m and the destination to about 11 m; positions for
 chargers, near the car, a destination or along a route, to about 1 km; points for elevation to about
 11 m. A place search sends your words and only the wide area you're in.
 
+**Ocean network (only if you turn it on).** Driftwood can show how public fast chargers worked for
+other Oceans, and share how they worked for yours. It is off until you turn it on in Settings,
+Chargers.
+
+While it's on, your car sends two things to our server:
+
+* **After a fast charge at a public charger, or when you tap "Didn't charge here":** which charger
+  it was and whether it charged. After a charge, also the highest speed, the energy and the minutes.
+  We save the day, not the time.
+* **When chargers are listed:** which chargers are in your list, so we can send back their results.
+  We don't save that list.
+
+We never receive your name, account, VIN, battery level or location, or any charge at home. Your car
+uses a different random code at each charger, so results from one car can't be linked together. Your
+internet address is used only in scrambled form, to limit abuse, and is never saved with a result.
+
+Results count for 180 days and are deleted after a year. "Delete what I shared" removes yours right
+away. Resetting or uninstalling Driftwood first means we can no longer tell which ones are yours, so
+delete them before you do that.
+
 **Downloads from other sites.** Some downloads come straight from their makers, who then see the
 car's IP address: the offline speech model (alphacephei.com), apps from the Store (F-Droid),
 CoastPlay (above) and the Prime Video icon (primevideo.com, Amazon; fetched the first time the Watch
@@ -1030,6 +1051,9 @@ Ocean Live is meant for vehicle owners and is not directed at children.
 
 If this policy changes, the new version will be posted here with a new date.
 
+* 27 December 2026: added the Ocean network to the Driftwood section (off unless you turn it on):
+  what the car sends about public fast chargers, what is kept and for how long, and how to delete
+  it.
 * 24 December 2026: added sharing your trips with CoastPlay and its phone app CoastPilot to the
   Driftwood section (off unless you turn it on): what they can read, that Driftwood records routes
   for it, how to stop and how to delete. CoastPlay now gets its own updates, so an update check no
