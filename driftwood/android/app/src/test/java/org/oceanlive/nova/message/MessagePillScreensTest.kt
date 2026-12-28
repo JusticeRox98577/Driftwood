@@ -19,6 +19,7 @@ import com.android.resources.Density
 import com.android.resources.ScreenOrientation
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -108,8 +109,10 @@ class MessagePillScreensTest {
 
     @Test fun otherScreensAndLooks() {
         paparazzi.unsafeUpdateConfig(screen(1920, 1080)); shot("message-turned", long, NovaLooks.Stock, true, 1920, 1080)
+        shot("message-turned-short", short, NovaLooks.Stock, true, 1920, 1080); shot("message-turned-warning", warning, NovaLooks.Stock, true, 1920, 1080)
         paparazzi.unsafeUpdateConfig(screen(1024, 600, 160)); shot("message-1024x600", long, NovaLooks.Driftwood, false, 1024, 600)
         paparazzi.unsafeUpdateConfig(screen(800, 480, 160)); shot("message-800x480", longest, NovaLooks.Stock, false, 800, 480)
+        shot("message-800x480-short", short, NovaLooks.Stock, false, 800, 480); shot("message-800x480-warning", warning, NovaLooks.Stock, false, 800, 480)
         paparazzi.unsafeUpdateConfig(screen(800, 480, 160)); shot("message-800x480-arcade", short, NovaLooks.Arcade, false, 800, 480)
     }
 
@@ -120,7 +123,7 @@ class MessagePillScreensTest {
         paparazzi.snapshot(FrameLayout(paparazzi.context).apply {
             MessageIcon.entries.forEachIndexed { i, icon ->
                 val p = pill(Message("${icon.name.lowercase().replaceFirstChar { it.uppercase() }}: Volume 12 of 40", icon), 1080)
-                addView(p, FrameLayout.LayoutParams(p.measuredWidth, p.measuredHeight).apply { leftMargin = 40; topMargin = 20 + i * 90 })
+                addView(p, FrameLayout.LayoutParams(p.measuredWidth, p.measuredHeight).apply { leftMargin = 40; topMargin = 20 + i * 95 })
             }
         }, "message-icons")
     }
@@ -129,14 +132,33 @@ class MessagePillScreensTest {
         Themes.setForPreview(NovaLooks.Stock, hour = 12f, night = true)
         for ((w, h, dpi) in listOf(Triple(1080, 1920, 128), Triple(1920, 1080, 128), Triple(1024, 600, 160), Triple(800, 480, 160), Triple(1080, 1920, 240))) {
             paparazzi.unsafeUpdateConfig(screen(w, h, dpi))
-            for (look in listOf(NovaLooks.Stock, NovaLooks.Driftwood, NovaLooks.Ocean)) {
+            for (look in NovaLooks.all) {
                 Themes.setForPreview(look)
                 for (m in listOf(short, long, warning, longest)) pill(m, w).let { p ->
-                    assertTrue("$w x $h: ${p.measuredWidth} px wide", p.measuredWidth <= w - 2 * 24 * dpi / 160)
+                    val most = minOf(w - 2 * 24 * dpi / 160, Math.round(w * .85f), 1150 * dpi / 160 + 1)
+                    assertTrue("$w x $h: ${p.measuredWidth} px wide", p.measuredWidth <= most)
                     assertTrue("$w x $h: ${p.measuredHeight} px tall", p.measuredHeight < h / 2)
                     assertFalse("$w x $h: \"${m.text}\" is cut", p.cut)
                 }
             }
+        }
+    }
+
+    /** Words that take more than one line make a wide pill, never two half lines; a few words make a small one. */
+    @Test fun moreThanOneLineIsWide() {
+        assertEquals("the car's upright screen: 85 %", 918f, pill(Message("The car says so. ".repeat(12), MessageIcon.INFO), 1080).measuredWidth.toFloat(), 40f)
+        val more = listOf(long, longest) + (90..200 step 5).map { n -> Message("The car says it is so. ".repeat(10).take(n).trim(), MessageIcon.INFO) }
+        for (look in NovaLooks.all) {
+            Themes.setForPreview(look, hour = 12f, night = true)
+            val one = pill(short, 1080)
+            assertTrue("${look.title}: ${one.measuredWidth} px for a few words", one.measuredWidth < 1080 / 2)
+            var wrapped = 0
+            for (m in more) pill(m, 1080).let { p ->
+                if (p.measuredHeight == one.measuredHeight) return@let
+                wrapped++
+                assertTrue("${look.title}: ${p.measuredWidth} px for \"${m.text}\"", p.measuredWidth >= 1080 * 3 / 4)
+            }
+            assertTrue("${look.title}: some take more than one line", wrapped > 5)
         }
     }
 }
