@@ -10,6 +10,12 @@ import org.oceanlive.nova.icc.CoastPlaySwap.Route
 import org.oceanlive.nova.link.Gear
 
 class CoastPlaySwapTest {
+    @org.junit.Test fun coveredPlayerIsNotAnAvailableForegroundApp() {
+        val player = CoastPlaySwap.PACKAGES.first()
+        org.junit.Assert.assertTrue(CoastPlaySwap.openAsApp(player, false))
+        org.junit.Assert.assertFalse(CoastPlaySwap.openAsApp(player, false, covered = true))
+    }
+
     @Test fun tapGoesToTheOtherApp() {
         assertEquals(Front.COASTPLAY, CoastPlaySwap.target(Front.NOVA))
         assertEquals(Front.COASTPLAY, CoastPlaySwap.target(Front.FISKER))
@@ -259,7 +265,7 @@ class CoastPlaySwapTest {
         for (a in listOf(true, false)) for (b in listOf(true, false))
             assertFalse(CoastPlaySwap.coverWhileAsking(windowsOnly = true, fromFisker = a, fiskerInFront = b, lockUp = false, asApp = true))
         // the service: the decline, the cover and a CoastPlay that doesn't answer all ask that, and none of them the gear
-        assertTrue("CoastPlaySwap.openAsApp(lastPkg, lockUp)" in service.substringAfter("private fun coastIsApp()").substringBefore("\n"))
+        assertTrue("CoastPlaySwap.openAsApp(lastPkg, lockUp, DriveOverlay.showing)" in service.substringAfter("private fun coastIsApp()").substringBefore("\n"))
         assertTrue("asApp = coastIsApp())" in body("private fun declinedNext("))
         assertTrue("lockUp, coastIsApp())) showOverlay()" in body("private fun coverAsking("))
         assertTrue("onlyWindowsShow() && !coastIsApp()" in body("private fun coastFailed("))
@@ -819,11 +825,11 @@ class CoastPlaySwapTest {
             assertEquals(CoastPlaySwap.KEY_OPENING, says(s, 250)); assertEquals(line, says(s, 2_500)); assertNull("not for ever", says(s, CoastPlaySwap.KEY_DONE_MS))
         }
         fun says(s: CoastPlaySwap.KeyState, vararg words: String) = CoastPlaySwap.whyNotUp(s).let { l -> for (w in words) assertTrue("$w: $l", w in l) }
-        says(key(windowsOnly = true, noPhone = true), "phone", "Connect it", "In Park")
+        says(key(windowsOnly = true, noPhone = true), "driving window", "retry")
         says(key(windowsOnly = true), "didn't answer", "in Park")
         says(key(windowsOnly = true, canDrive = false), "in Park only", "Update it")
         says(key(gearRead = false), "gear isn't known", "vehicle-data bridge", "in Park")
-        says(key(gearRead = false, windowsOnly = true, noPhone = true), "phone", "gear isn't known", "vehicle-data bridge")
+        says(key(gearRead = false, windowsOnly = true, noPhone = true), "window", "gear isn't known", "vehicle-data bridge")
         says(key(reverse = true, windowsOnly = true), "Reverse")
         assertTrue("in good time", CoastPlaySwap.KEY_CHECK_MS in 2_000L..3_000L)
     }

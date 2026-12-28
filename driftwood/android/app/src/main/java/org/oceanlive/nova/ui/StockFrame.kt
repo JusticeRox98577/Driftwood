@@ -125,7 +125,7 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
                                     try {
                                         // Switching the Compose page alone leaves CoastPlay covering it.
                                         // Reuse the live task and wait for the final bounds before handing off.
-                                        val result = OreoPanel.fit(host.homeId, windowed = true) { android.graphics.Rect(destination.bounds) }
+                                        val result = OreoPanel.fit(host.homeId, windowed = true, returning = true) { android.graphics.Rect(destination.bounds) }
                                         if (result.bounds == null) {
                                             projectionToast("CoastPlay · ${result.reason}")
                                         } else {
@@ -180,7 +180,7 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
                     Box(Modifier.padding(20.dp)) { BigButton("Open CoastPlay here", true) {
                         if (handleDrivingTap()) return@BigButton
                         if (HomeProjection.localPanel() && host == null)
-                            projectionToast("Turn off “Keep Driftwood on top in every gear” in Driving settings for windowed CoastPlay")
+                            HomeProjection.requestHost(projectionToast)
                         else onRestore(true)
                     } }
                 }

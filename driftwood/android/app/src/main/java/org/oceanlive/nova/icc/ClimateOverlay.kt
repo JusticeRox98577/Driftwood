@@ -223,7 +223,7 @@ object ClimateOverlay {
         main.post {
             if (!watching) watching = runCatching { app.getSystemService(DisplayManager::class.java)!!.registerDisplayListener(displays, main) }.isSuccess
             tries = 0
-            if (Settings.canDrawOverlays(app)) show(app) else askOverlay(app)
+            apply(app) // Both the service and Home can start the same strip.
         }
     }
 

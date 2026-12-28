@@ -249,8 +249,29 @@ val LocalHardware = staticCompositionLocalOf { true }
 /** Opens another tab (the home screen's car opens Battery). */
 val LocalOpenTab = staticCompositionLocalOf<(Tab) -> Unit> { {} }
 
+internal val LocalRestartDriftwood = staticCompositionLocalOf<() -> Unit> { {} }
+
 @Composable
 fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
+    var generation by remember { mutableStateOf(0) }
+    val restart: () -> Unit = remember {
+        {
+            if (!org.oceanlive.nova.icc.LiveCamera.open.value &&
+                !org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)) {
+                OpenTab.flow.value = Tab.HOME
+                generation += 1
+            }
+        }
+    }
+    CompositionLocalProvider(LocalRestartDriftwood provides restart) {
+        androidx.compose.runtime.key(generation) {
+            NovaContent(if (generation == 0) start else Tab.HOME, hardware)
+        }
+    }
+}
+
+@Composable
+private fun NovaContent(start: Tab, hardware: Boolean?) {
     val context = LocalContext.current
     val hw = hardware ?: remember { org.oceanlive.nova.Demo.hardwarePresent(context) }
     val platform = remember { org.oceanlive.nova.Platform.get(context) }
@@ -301,6 +322,21 @@ fun NovaApp(start: Tab = Tab.HOME, hardware: Boolean? = null) {
                 val preview = if (LocalInspectionMode.current) LocalPanelPreview.current else null
                 val region = if (!landscape && (preview != null || HomeProjection.available(context)))
                     portraitPanel(maxWidth.value, maxHeight.value) else null
+                if (host != null && region != null && HomeProjection.localPanel()) {
+                    val request = HomeProjection.pendingPanel
+                    val window = androidx.compose.ui.platform.LocalWindowInfo.current
+                    LaunchedEffect(request, shown) {
+                        if (request == null) return@LaunchedEffect
+                        while (android.os.SystemClock.elapsedRealtime() - request < 3500 &&
+                            (!window.isWindowFocused || org.oceanlive.nova.icc.DriveOverlay.showing)) delay(80)
+                        if (HomeProjection.consumeHostRequest(request) && window.isWindowFocused &&
+                            !org.oceanlive.nova.icc.DriveOverlay.showing && shown.supportsPanel() &&
+                            !org.oceanlive.nova.SafeStart.paused && !host.sheetVisible) {
+                            host.dismissed = false
+                            restorePanel = true
+                        }
+                    }
+                }
                 // Reconcile a retained freeform player after task recreation, late startup
                 // or theme changes. No polling while the cutout is already in place.
                 if (host != null && region != null && shown.supportsPanel() &&

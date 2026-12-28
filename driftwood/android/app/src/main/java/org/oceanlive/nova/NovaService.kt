@@ -78,6 +78,12 @@ class NovaService : Service() {
         // What this car's update flag reads when idle (icc/VhalBridge.kt), before anything below may write; and a side
         // camera view that was open when Driftwood was stopped is closed (icc/SideCamera.kt). ICC only.
         if (org.oceanlive.nova.Platform.get(this) == org.oceanlive.nova.Platform.ICC) {
+            // Android can defer the Home activity until Park. Start an already
+            // authorized strip from the service too, without asking for access.
+            if (!SafeStart.paused && android.provider.Settings.canDrawOverlays(this)) {
+                runCatching { org.oceanlive.nova.icc.ClimateOverlay.start(this) }
+                    .onFailure { android.util.Log.w("NovaService", "Climate strip startup failed", it) }
+            }
             runCatching { org.oceanlive.nova.icc.VhalBridge.keepFlashIdle(this) }
             runCatching { org.oceanlive.nova.icc.SideCamera.atServiceStart(this) }
             runCatching { org.oceanlive.nova.icc.CameraBridge.giveBackLeft(this) }     // and the camera an older Driftwood held

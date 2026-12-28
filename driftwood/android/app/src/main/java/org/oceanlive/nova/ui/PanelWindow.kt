@@ -34,12 +34,14 @@ internal class PanelWindow(val homeId: Int) {
     // cannot put our other pages above it if the player still has focus.
     var wasVisible = false
     var slot by mutableStateOf<Rect?>(null)
+    var sheetVisible by mutableStateOf(false)
+    val exposedSlot get() = slot.takeUnless { sheetVisible }
     var origin by mutableStateOf(Offset.Zero)
 
     fun frame(modifier: Modifier) = modifier.onGloballyPositioned { origin = it.positionOnScreen() }
         .drawWithContent {
             drawContent()
-            slot?.let {
+            exposedSlot?.let {
                 drawRect(Color.Transparent, Offset(it.left.toFloat(), it.top.toFloat()) - origin,
                     Size(it.width().toFloat(), it.height().toFloat()), blendMode = BlendMode.Clear)
             }
@@ -100,7 +102,7 @@ internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
                 else -> {
                     // Camera controls sit above the projection. Keep the video slot, but
                     // let Driftwood receive Close and Retry until the camera is dismissed.
-                    panel.slot?.takeUnless { cameraOpen.value }?.let { rect ->
+                    panel.exposedSlot?.takeUnless { cameraOpen.value }?.let { rect ->
                         root.getLocationOnScreen(location)
                         val data = args!![0]
                         mode.invoke(data, 3) // TOUCHABLE_INSETS_REGION
@@ -120,10 +122,18 @@ internal fun PanelHost(activity: Activity, content: @Composable () -> Unit) {
                 "removeOnComputeInternalInsetsListener", type).invoke(observer, listener)
         }
     }
-    LaunchedEffect(panel.slot, cameraOpen.value) {
+    LaunchedEffect(panel.slot, cameraOpen.value, panel.sheetVisible) {
         root.requestLayout()
         if (panel.slot != null) {
             panel.wasVisible = true
+            if (panel.sheetVisible && !cameraOpen.value && !root.hasWindowFocus() &&
+                activity.isInMultiWindowMode && root.isShown && OreoPanel.parked()) {
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    activity.getSystemService(ActivityManager::class.java).appTasks
+                        .singleOrNull { it.taskInfo.id == panel.homeId }?.moveToFront()
+                }.onFailure { android.util.Log.w("DWPanel", "Sheet focus failed", it) }
+            }
         } else if (panel.wasVisible && !cameraOpen.value) {
             // Let an expanded/Home handoff attach its replacement first.
             withFrameNanos { }

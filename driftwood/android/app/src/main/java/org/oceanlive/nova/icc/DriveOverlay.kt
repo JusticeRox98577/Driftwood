@@ -58,6 +58,11 @@ object DriveOverlay {
     const val RESTORE_MS = 5 * 60_000L
 
     /** Pure: whether state kept [ageMs] ago is still given to a new overlay: later (another drive, hours on) it starts fresh. */
+    // Recovery is only for a missed startup event over our own Home task.
+    internal fun recoverHome(ageMs: Long, gear: org.oceanlive.nova.link.Gear?, ownHome: Boolean,
+                             ownFront: Boolean, busy: Boolean): Boolean =
+        ageMs in 2_000L..60_000L && gear == org.oceanlive.nova.link.Gear.D && ownHome && ownFront && !busy
+
     fun restoreAge(ageMs: Long): Boolean = ageMs in 0..RESTORE_MS
     val showing get() = view != null
     private val showingState = kotlinx.coroutines.flow.MutableStateFlow(false)

@@ -234,6 +234,12 @@ fun QuickSheetFrame(c: QsController, content: @Composable () -> Unit) {
     }
     c.shown = f
     if (f <= 0f && !c.open && !following) return
+    // Keep the task and its dimensions through the entire drag and exit animation.
+    val panel = LocalPanelWindow.current
+    androidx.compose.runtime.DisposableEffect(panel) {
+        panel?.sheetVisible = true
+        onDispose { panel?.sheetVisible = false }
+    }
     if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler(enabled = c.open || following) { c.close() }
     val density = LocalDensity.current.density
     BoxWithConstraints(Modifier.fillMaxSize()) {

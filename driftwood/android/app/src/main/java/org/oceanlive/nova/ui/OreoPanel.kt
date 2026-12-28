@@ -26,6 +26,8 @@ internal object OreoPanel {
         return entry(vehicle?.gear, LiveCamera.open.value || org.oceanlive.nova.car.Driving.reversing(vehicle))
     }
 
+    internal fun acceptHandoff(ageMs: Long, entry: Entry) = ageMs in 0L..3500L && entry == Entry.PANEL
+
     fun parked() = entry() == Entry.PANEL
 
     data class Task(val stack: Int, val id: Int, val area: String)
@@ -112,7 +114,7 @@ internal object OreoPanel {
     private const val INSPECT = "am stack list | grep -E '^Stack id=|taskId=.*: (org.oceanlive.nova/|com.coastplay/)'; " +
         "dumpsys activity activities | grep 'Hist #.*com.coastplay/'"
 
-    // Ask for the view geometry only once after the task has settled. Never collect
+    // Allow one late layout pass after a fullscreen handoff. Never collect
     // text, poll the player, or assume the caption is a fixed number of pixels.
     internal const val CAPTION_INSPECT = INSPECT +
         "; dumpsys activity com.coastplay | grep -E 'ACTIVITY |android:id/(caption|content)}'" +
@@ -122,7 +124,7 @@ internal object OreoPanel {
     // Keep optional parsing out of panel initialization and inside clearCaption's guard.
     private val areaPattern by lazy { Regex("""\[(\d+),(\d+)\]\[(\d+),(\d+)\]""") }
     private val contentPattern by lazy {
-        Regex("""FrameLayout\{\S+ V\.\S+ \S+ \d+,\d+-(\d+),(\d+) #\w+ android:id/content\}""")
+        Regex("""FrameLayout\{\S+ V\.\S+ \S+ 0,(\d+)-(\d+),(\d+) #\w+ android:id/content\}""")
     }
     private val captionPattern by lazy {
         Regex("""LinearLayout\{\S+ V\.\S+ \S+ 0,0-(\d+),(\d+) #\w+ android:id/caption\}""")
@@ -143,7 +145,11 @@ internal object OreoPanel {
         fun dimensions(suffix: String, pattern: Regex): Pair<Int, Int>? {
             val row = lines.singleOrNull { it.endsWith("android:id/$suffix}") } ?: return null
             val groups = pattern.find(row)?.groupValues ?: return null
-            return (groups[1].toIntOrNull() ?: return null) to (groups[2].toIntOrNull() ?: return null)
+            val top = if (suffix == "content") groups[1].toIntOrNull() ?: return null else 0
+            val w = groups[groups.lastIndex - 1].toIntOrNull() ?: return null
+            val end = groups.last().toIntOrNull() ?: return null
+            if (top != 0 && end != bottom - y) return null
+            return w to (end - top)
         }
         val (width, height) = dimensions("content", contentPattern) ?: return null
         val (barWidth, barHeight) = dimensions("caption", captionPattern) ?: return null
@@ -161,8 +167,14 @@ internal object OreoPanel {
         if (!refreshing.tryLock()) return
         try {
             if (!parked()) return
-            val info = LocalAdb.exec(CAPTION_INSPECT, timeoutMs = 2500, limit = 32768, waitMs = 200, retry = false)
-            val command = captionCommand(info, homeId, player) ?: return
+            fun inspect() = LocalAdb.exec(CAPTION_INSPECT, timeoutMs = 2500, limit = 32768, waitMs = 200, retry = false)
+            // The stack resize may be visible before Oreo has relaid out its decor.
+            // Re-read metadata once, never repeat the fullscreen transition.
+            val command = captionCommand(inspect(), homeId, player) ?: run {
+                delay(450)
+                if (!parked() || !withContext(Dispatchers.Main) { bounds() == target }) return
+                captionCommand(inspect(), homeId, player) ?: return
+            }
             if (!withContext(Dispatchers.Main) { bounds() == target } || !parked()) return
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val response = LocalAdb.exec(command, timeoutMs = 4000, waitMs = 200, retry = false)
@@ -226,7 +238,40 @@ internal object OreoPanel {
         matches(list, homeId, "[${target.left},${target.top}][${target.right},${target.bottom}]")
     }
 
-    suspend fun fit(homeId: Int, windowed: Boolean, bounds: () -> Rect): Result = withContext(Dispatchers.IO) {
+    // Oreo may reapply its default portrait bounds after a successful resize.
+    // Retry a resize once on fresh task evidence, never repeat a stack transfer.
+    internal class FitAttempts {
+        private val sent = mutableMapOf<String, Int>()
+        fun allow(command: String): Boolean {
+            val count = sent[command] ?: 0
+            if (count >= (if (command.startsWith("am task resize ")) 2 else 1)) return false
+            sent[command] = count + 1
+            return true
+        }
+    }
+
+    // The player can retain the caption-height inset after its decor is hidden.
+    // Refresh only the live task on a deliberate return. Keep shrink and restore
+    // in one shell request so disposing the Compose screen cannot strand it.
+    internal class ReturnRefresh(private val requested: Boolean) {
+        private var sent = false
+        fun command(info: String, homeId: Int, player: Task): String? {
+            if (!requested || sent || !matches(info, homeId, player.area) ||
+                runningPlayer(info, info) != player) return null
+            val lines = info.lineSequence().map { it.trim() }
+            val focus = lines.singleOrNull { it.startsWith("mCurrentFocus=") } ?: return null
+            if (!focus.endsWith(" u0 $HOME}") && !focus.endsWith(" u0 $PLAYER}")) return null
+            if (lines.none { it.startsWith("taskId=${player.id}: $PLAYER ") && " visible=true" in it }) return null
+            val area = areaPattern.matchEntire(player.area) ?: return null
+            val (x, y, right, bottom) = area.groupValues.drop(1).map { it.toIntOrNull() ?: return null }
+            if (right > 1080 || bottom > 1920 || right - x < 400 || bottom - y < 208) return null
+            sent = true
+            val resize = "am task resize ${player.id} $x $y $right"
+            return "trap '$resize $bottom' EXIT; $resize ${bottom - 8} && sleep 0.4; $resize $bottom && trap - EXIT"
+        }
+    }
+
+    suspend fun fit(homeId: Int, windowed: Boolean, returning: Boolean = false, bounds: () -> Rect): Result = withContext(Dispatchers.IO) {
         var stage = "checking the panel"
         fun failure(reason: String): Result {
             android.util.Log.w("DWPanel", "$stage · $reason")
@@ -240,19 +285,22 @@ internal object OreoPanel {
             return LocalAdb.exec(cmd, timeoutMs = 3500, limit = 32768, waitMs = 500, retry = false)
         }
         var issue = "Window list unavailable"
-        val attempted = mutableSetOf<String>()
+        val attempted = FitAttempts()
+        var captionChecked = false
+        val refresh = ReturnRefresh(windowed && returning)
         fun change(label: String, command: String) {
             stage = label
             issue = "Android did not finish $label"
-            if (!attempted.add(command)) return
+            if (!attempted.allow(command)) return
             val response = run(command)
             if (response.isNotBlank()) android.util.Log.w("DWPanel", "$label returned a message")
         }
         try {
-            for (wait in listOf(250L, 350L, 500L, 600L, 700L, 800L)) {
+            for (wait in listOf(250L, 350L, 500L, 600L, 700L, 800L, 400L, 400L, 350L, 350L)) {
                 delay(wait)
                 stage = "reading windows"
-                val list = run(INSPECT)
+                val list = run(if (returning && captionChecked)
+                    "$INSPECT; dumpsys window windows | grep mCurrentFocus" else INSPECT)
                 val dw = task(list, HOME, taskId = homeId)
                 if (dw == null) {
                     issue = if ("Stack id=" in list) "Driftwood task not found" else "Window list unavailable"
@@ -281,7 +329,17 @@ internal object OreoPanel {
                 if (!valid(rect)) return@withContext failure("Resized panel outside display")
                 val slot = "[${rect.left},${rect.top}][${rect.right},${rect.bottom}]"
                 if (cp.area == slot) {
-                    if (windowed) clearCaption(homeId, cp, bounds, rect)
+                    if (windowed && !captionChecked) {
+                        captionChecked = true
+                        clearCaption(homeId, cp, bounds, rect)
+                        issue = "CoastPlay bounds not confirmed after caption refresh"
+                        continue
+                    }
+                    val command = refresh.command(list, homeId, cp)
+                    if (command != null) {
+                        change("refreshing CoastPlay video", command)
+                        continue // verify Android restored the original rectangle
+                    }
                     return@withContext Result(rect)
                 }
                 change("sizing CoastPlay", "am task resize ${cp.id} ${rect.left} ${rect.top} ${rect.right} ${rect.bottom}")
