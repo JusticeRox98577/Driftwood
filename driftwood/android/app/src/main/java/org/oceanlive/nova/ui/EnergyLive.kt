@@ -53,7 +53,7 @@ import kotlin.math.abs
                         Text(" $unit", color = energyQuiet, modifier = Modifier.alignByBaseline(),
                             maxLines = 1, fontSize = (if (size >= 48) 22 else 15).sp)
                     }
-                    Text(metric.note ?: " ", color = energyQuiet, fontSize = if (stats.size >= 3) 17.sp else NovaType.Secondary, lineHeight = 22.sp, maxLines = 1)
+                    Text(metric.note ?: " ", color = energyQuiet, fontSize = NovaType.Secondary, lineHeight = 22.sp, maxLines = 1)
                 }
             }
         }
