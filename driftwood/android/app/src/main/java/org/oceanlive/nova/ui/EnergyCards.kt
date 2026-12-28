@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -123,7 +124,53 @@ internal data class Metric(val label: String, val value: String, val note: Strin
     }
 }
 
-@Composable internal fun Trace(points: List<Pair<Double,Double>>, color: Color, start: String, end: String,
+internal fun distanceLabels(firstKm: Double, lastKm: Double, units: Units, divisions: Int): List<String> {
+    val first = units.distance(firstKm)
+    val step = units.distance(lastKm - firstKm) / divisions
+    return (0..divisions).map { i ->
+        val value = first + step * i
+        val pattern = when {
+            abs(value - round(value)) < 1e-6 -> "%.0f"
+            step < .1 -> "%.2f"
+            else -> "%.1f"
+        }
+        pattern.format(value) + " " + units.distance
+    }
+}
+
+@Composable private fun DistanceAxis(first: Double, last: Double, units: Units, color: Color) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val divisions = when {
+            maxWidth >= 620.dp -> 4
+            maxWidth >= 480.dp -> 3
+            maxWidth >= 320.dp -> 2
+            else -> 1
+        }
+        val labels = distanceLabels(first, last, units, divisions)
+        Column {
+            Canvas(Modifier.fillMaxWidth().height(9.dp)) {
+                for (i in 0..divisions) {
+                    val x = size.width * i / divisions
+                    drawLine(color, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.5.dp.toPx())
+                }
+            }
+            Layout(content = {
+                labels.forEach { Text(it, color = color, fontSize = NovaType.Secondary, maxLines = 1) }
+            }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) { children, constraints ->
+                val ticks = children.map { it.measure(constraints.copy(minWidth = 0)) }
+                val width = constraints.maxWidth
+                layout(width, ticks.maxOf { it.height }) {
+                    ticks.forEachIndexed { i, tick ->
+                        val x = width * i / divisions - tick.width / 2
+                        tick.place(x.coerceIn(0, width - tick.width), 0)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable internal fun Trace(points: List<Pair<Double,Double>>, color: Color, units: Units,
     signed: Boolean = false, suffix: String = "") {
     if (points.size < 2) return
     val x0 = points.first().first
@@ -157,10 +204,7 @@ internal data class Metric(val label: String, val value: String, val note: Strin
                 drawPath(path, color.copy(alpha=.11f))
                 drawCircle(color, 6.dp.toPx(), Offset(size.width,y(points.last().second)))
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(start, color = quiet, fontSize = NovaType.Secondary)
-                Text(end, color = quiet, fontSize = NovaType.Secondary)
-            }
+            DistanceAxis(x0, points.last().first, units, quiet)
         }
     }
 }

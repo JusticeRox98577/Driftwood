@@ -14,6 +14,14 @@ internal const val FORECAST_MIN_KM = 20 * Units.KM_PER_MI
 internal const val CRUISE_MIN_KM = 10 * Units.KM_PER_MI
 internal val cruiseTargets = mapOf(Units.MI to listOf(45, 55, 65, 75), Units.KM to listOf(70, 90, 110, 120))
 
+// The ICC truncates SOC_SHOWN for its display. Restore only its matching fraction
+// for the distance trace, never an older whole percent or a different OBD value.
+internal fun tracePercent(reported: Double?, raw: String?): Double? {
+    val soc = reported?.takeIf { it in 0.0..100.0 } ?: return null
+    if (soc % 1.0 != 0.0) return soc
+    return raw?.trim()?.toDoubleOrNull()?.takeIf { it in 0.0..100.0 && it.toInt().toDouble() == soc } ?: soc
+}
+
 internal data class ChargePoint(val km: Double, val percent: Double)
 internal data class Cruise(val speed: Int, val km: Double?, val sampledKm: Double, val drives: Int) {
     val learned get() = sampledKm >= CRUISE_MIN_KM && drives >= 2
@@ -122,7 +130,7 @@ internal class EnergyHistory {
         return points + (now to Double.NaN)
     }
 
-    @Synchronized fun record(s: TripSample, live: LiveRecording?, cachedKw: Double? = null) {
+    @Synchronized fun record(s: TripSample, live: LiveRecording?, cachedKw: Double? = null, rawSoc: String? = null) {
         power = powerWindow(power, s.mono / 1000.0, s.powerKw?.takeIf { it in -500.0..500.0 } ?: cachedKw)
         val old = latest
         latest = s
@@ -155,8 +163,8 @@ internal class EnergyHistory {
             segmentKwh = 0.0
             return
         }
-        val charge = s.soc
-        if (charge != null && charge in 0.0..100.0 && live.km.isFinite()) {
+        val charge = tracePercent(s.soc, rawSoc)
+        if (charge != null && live.km.isFinite()) {
             if (trace.isEmpty() || live.km >= trace.last().km + step) {
                 if (trace.size == 120) {
                     for (i in 1..59) trace[i] = trace[2*i]

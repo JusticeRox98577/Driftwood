@@ -210,8 +210,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                             Text("Driving estimates use an unconfirmed reading for energy left.", color = quiet)
                         if (points.size > 1) Column(panel) {
                             Heading("Battery this drive")
-                            Trace(points.map { it.km to it.percent }, mint, distance(points.first().km),
-                                "Now · %.1f ".format(units.distance(points.last().km)) + units.distance, suffix = "%")
+                            Trace(points.map { it.km to it.percent }, mint, units, suffix = "%")
                         }
                         SpeedCard(speeds, units)
                         Column(panel) {
@@ -444,8 +443,7 @@ internal fun EnergyPage(page: String, select: (String) -> Unit, openDetail: (Str
                 Spacer(Modifier.height(16.dp))
                 Heading("Efficiency · kWh/" + units.distance)
                 Trace(consumption.map { it.first to units.whPer(it.second) }, energyAccent,
-                    "%.1f ".format(units.distance(consumption.first().first)) + units.distance,
-                    "%.1f ".format(units.distance(consumption.last().first)) + units.distance, signed = true)
+                    units, signed = true)
             }
             if (current == null) {
                 val daily = remember(selected, units) { dailyTotals(selected.map { it.start to units.distance(it.distanceKm) }) }

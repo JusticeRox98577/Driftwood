@@ -18,6 +18,8 @@ import org.oceanlive.nova.Prefs
 import org.oceanlive.nova.link.Gear
 import org.oceanlive.nova.obd.Battery
 import org.oceanlive.nova.obd.Obd
+import org.oceanlive.nova.icc.BackgroundCar
+import org.oceanlive.nova.icc.LiveCatalog
 import org.oceanlive.nova.obd.ObdStatus
 import java.io.File
 import kotlin.math.roundToInt
@@ -748,7 +750,9 @@ object TripLog {
                     // Only consult the in-memory live feed if the trip source lacks pack power.
                     val fallback = if (!demo && sample.powerKw?.takeIf { it in -500.0..500.0 } == null)
                         runCatching { cachedPackKw() }.getOrNull() else null
-                    energyHistory.record(sample, live, fallback)
+                    // BackgroundCar.raw reads its age-checked cache without polling the bridge.
+                    val rawSoc = if (live?.trip == true && sample.soc != null) BackgroundCar.raw(LiveCatalog.SOC_SHOWN) else null
+                    energyHistory.record(sample, live, fallback, rawSoc)
                     if (!demo) saveRecent(now)
                     if (!demo) energyHistory.checkpoint(now)?.let { sp.edit().putString("cruise", it).apply() }
                 }

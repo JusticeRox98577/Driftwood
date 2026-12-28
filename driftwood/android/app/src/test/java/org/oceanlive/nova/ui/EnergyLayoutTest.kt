@@ -46,6 +46,13 @@ class EnergyLayoutTest {
         check(powerScale(45.0) == 50)
     }
 
+    @Test fun distanceTicksFollowUnitsAndTripOffsets() {
+        check(distanceLabels(0.0, 24 * Units.KM_PER_MI, Units.MI, 4).map { it.substringBefore(' ') }
+            .take(4) == listOf("0", "6", "12", "18"))
+        check(distanceLabels(2.0, 14.0, Units.KM, 3).take(3) == listOf("2 km", "6 km", "10 km"))
+        check(distanceLabels(0.0, .5, Units.MI, 4).distinct().size == 5)
+    }
+
     @Test fun temperatureGuideAndLearningLabels() {
         check(packBand(Double.NaN) == null)
         check(packBand(14.9) == PackBand.Cool)

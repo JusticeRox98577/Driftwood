@@ -111,6 +111,20 @@ class EnergyHistoryTest {
         assertEquals(300.0, history.forecast(60.0).km!!, .01)
     }
 
+    @Test fun traceUsesOnlyMatchingFractionalBridgeReadings() {
+        assertNull(tracePercent(null, "77.2"))
+        assertEquals(77.0, tracePercent(77.0, "76.9")!!, 0.0)
+        assertEquals(77.0, tracePercent(77.0, "NaN")!!, 0.0)
+        assertEquals(77.4, tracePercent(77.4, "77.2")!!, 0.0)
+        val sample = TripSample(0, soc = 77.0)
+        val live = LiveRecording(true, 1, 0.0, 0.0, null, 77.0)
+        history.record(sample, live, rawSoc = "77.2")
+        history.record(sample.copy(mono = 2000), live.copy(km = 0.5), rawSoc = "77.1")
+        val reading = history.reading(2000)!!
+        assertEquals(listOf(77.2, 77.1), reading.points.map { it.percent })
+        assertEquals(77.0, reading.sample.soc!!, 0.0)
+    }
+
     @Test fun tenMilesPerSpeedDoesNotShortenTheDrivingEstimate() {
         for (i in 0..270) feed(i, if (i < 130) 1 else 2)
         val partial = history.forecast(null).speeds
