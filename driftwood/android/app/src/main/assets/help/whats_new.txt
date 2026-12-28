@@ -1,3 +1,6 @@
+2.11.4
+• The rear defroster turns off again. Until now Driftwood could only turn it on, from the climate strip, the climate page and by voice.
+
 2.11.3
 • Driftwood doesn't become the home screen, so Hide Fisker's launcher stays grey? There is a new button, Pick it myself: it opens Android's own list of home apps, where you choose Driftwood. It's in the tour, next to Hide Fisker's launcher, and in Developer tools, Home screen.
 • When Android doesn't take the change, Driftwood now says why, if Android does.

@@ -64,6 +64,17 @@ object ClimateControl {
     /** Pure: the level 0..3 of a seat's code; null for anything but 1..4 (a car without that seat's heat reads none of them). */
     fun seatLevel(code: Int?): Int? = code?.takeIf { it in SEAT_CODES }?.let { 4 - it }
 
+    /** Whether the rear window is being heated, as the body computer says it: 1 on, 0 off. */
+    const val REAR_DEFROST_STATUS = "FISKER_BUS1_BCM_REDEFRSTHEATGCMD"
+
+    /**
+     * Pure: what a press of the rear defrost sends, by how it is now ([on]; null: not known). Unlike the other buttons it
+     * isn't a toggle: 1 turns it on and 2 off, and 2 went alone when it was seen to work (docs/vhal-confirmed.md). Up to 2.11.3
+     * every press sent 1, so it could only be turned on. Not known: on, as before.
+     */
+    fun rearDefrostCommands(on: Boolean?): List<String> =
+        if (on == true) listOf("SETI ${VhalProps.byName.getValue(Control.REAR_DEFROST.prop).id} 2") else commands(Control.REAR_DEFROST, 1)
+
     /** Pure: the bridge commands for one press, in order (global properties: no area). [value]: a seat's level, not its code. */
     fun commands(c: Control, value: Int): List<String> {
         val id = VhalProps.byName.getValue(c.prop).id

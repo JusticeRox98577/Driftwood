@@ -28,7 +28,7 @@ front defrost toggles on and off immediately (owner, 2026-12-16). Earlier "nothi
 | Front defrost (max) | `ICC_ECCSYSSWTCMD` (557843898) = 1, `ICC_MAXFRNTDEFRSTSET` (557843872) = 1 | toggles defrost (from Driftwood's Set) |
 | A/C | marker, `ICC_ACSWTREQ` (557843868) = 1 | works (owner, shell, 3-word form) |
 | Recirculation | marker, `ICC_ECCINTEXTCIRCREQ` (557843870) = 1 | works |
-| Rear defrost | marker, `ICC_REDEFRSTOPENREQ` (557843809) = 1 | works |
+| Rear defrost | on: marker, `ICC_REDEFRSTOPENREQ` (557843809) = 1. Off: the same = 2, alone | both work (owner, 2026-12-27). Not a toggle: another 1 leaves it on. `BCM_REDEFRSTHEATGCMD` (557842914) follows within 0.1 s |
 | Steering wheel heat | marker, `ICC_SWH_REQ` (557843842) = 1 | works |
 | Driver seat heat | marker, `ICC_DRVRSEATHEATGREQ` (557843836) = 3 low, 2 middle, 1 high, 4 off | 1 and 3 confirmed (Driftwood up to 2.4.0 had them the wrong way round); 4 = off still to check |
 | AUTO | marker, `ICC_ECCAUTOREQ` (557843866) = 1 | works |

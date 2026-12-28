@@ -70,6 +70,20 @@ class ClimateControlTest {
         assertTrue(sent.none { it.startsWith("SET") })
     }
 
+    /** The rear defrost has a value for on and one for off (seen in the car): a press goes the other way than it is. */
+    @Test fun rearDefrostTurnsOffToo() {
+        val on = listOf("SETI 557843898 1", "SETI 557843809 1"); val off = listOf("SETI 557843809 2")
+        assertEquals(on, ClimateControl.rearDefrostCommands(false))
+        assertEquals(on, ClimateControl.rearDefrostCommands(null))
+        assertEquals(off, ClimateControl.rearDefrostCommands(true))
+        for ((status, want) in listOf("OK 0" to on, "OK 1" to off, "ERR x" to on, "OK 7" to on)) {
+            bridge { l -> if (l == "GETI 557842914") status else "OK" }
+            sent.clear()
+            assertTrue(VhalBridge.writeClimate(Control.REAR_DEFROST, 1).isOk)
+            assertEquals(status, want, sent.filter { it.startsWith("SET") })
+        }
+    }
+
     @Test fun stopsWhenTheMarkerFails() {
         bridge { l -> if (l.startsWith("SETI 557843898")) "ERR busy" else "OK" }
         assertTrue(VhalBridge.writeClimate(Control.AC, 1) is VhalBridge.Result.Err)

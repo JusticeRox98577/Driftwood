@@ -1277,7 +1277,10 @@ object VhalBridge {
         }
         notNow(c.label)?.let { return it }
         var r: Result = Result.Ok(null)
-        for (cmd in ClimateControl.commands(c, value)) {
+        // the one button whose press depends on how it is now: read right before, so a press always goes the other way
+        val cmds = if (c != ClimateControl.Control.REAR_DEFROST) ClimateControl.commands(c, value) else ClimateControl.rearDefrostCommands(
+            when ((read(ClimateControl.REAR_DEFROST_STATUS) as? Result.Ok)?.value?.trim()?.toDoubleOrNull()) { 1.0 -> true; 0.0 -> false; else -> null })
+        for (cmd in cmds) {
             r = send(cmd)
             if (r is Result.Err) break
         }
