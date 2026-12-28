@@ -202,13 +202,11 @@ fun VoiceSettings() {
         if (natural) {
             var voiceId by remember { mutableStateOf(org.oceanlive.nova.voice.CloudVoice.voice(context)) }
             val voices = org.oceanlive.nova.voice.CloudTts.VOICES
-            val out = leftOut(StockFirst.NATURAL)
             fun pick(i: Int) {
                 voiceId = voices[i].first; org.oceanlive.nova.voice.CloudVoice.setVoice(context, voiceId)
                 if (speak) org.oceanlive.nova.voice.VoiceTts.say(context, VoiceUiText.VOICE_SAMPLE)
             }
-            if (Stock.on && (out || LocalStockCompact.current)) SettingPick("Natural voice", voices.map { it.second }, voices.indexOfFirst { it.first == voiceId }, line = "Which one speaks", onPick = ::pick)
-            else if (Stock.on) SettingChoices(voices.map { it.second }, voices.indexOfFirst { it.first == voiceId }, onPick = ::pick)
+            if (Stock.on) SettingPick("Natural voice", voices.map { it.second }, voices.indexOfFirst { it.first == voiceId }, line = "Which one speaks", onPick = ::pick)
             else androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((id, name) in org.oceanlive.nova.voice.CloudTts.VOICES) org.oceanlive.nova.ui.kit.FilterChip(

@@ -255,11 +255,10 @@ object SettingsIndex {
             row("What each driver keeps", words = "profile own theme units apps shown first", line = "As it is for the one who drives now", only = { oops })
             row("Places and the trip planner's choices", words = "favorites home work saved", line = "Saved for each driver too", only = { oops })
         }
-        section("Theme", "The whole look: background, cards, corners, dock, fonts and colours.", "colors appearance style skin dark light night wallpaper look",
-            line = "How your screen looks") {
+        section("Theme", "The whole look: background, cards, corners, dock, fonts and colours.", "colors appearance style skin dark light night wallpaper look how your screen looks") {
             row("Galaxy theme", "Deep space, drifting stars and glowing energy accents.", "may 4 stars space", line = "Deep space and drifting stars, for May 4 or any day", within = StockFirst.THEME)
         }
-        section("Day or night", words = "dark mode light bright theme sun automatic auto colors", line = "Follows the sun, or stays how you like it", only = { oops })
+        section("Appearance", words = "day or night dark mode light bright theme sun automatic auto colors", line = "Follows the sun, or stays how you like it", only = { oops })
         section("Motion effects", words = "animation performance slow") {
             row("Moving background and animations", "Off keeps Driftwood fastest on this car: the background, wheels, equalizer and art stay still.", "slow smooth lag", oops = "Motion effects", line = "Moving glow and animations")
         }
@@ -271,7 +270,7 @@ object SettingsIndex {
             row("Left and right are swapped", "Only if the Road view draws a car on your right on the left", "mirrored mirror wrong side", line = "Only if cars on your right are drawn on your left")
         }
         section("Quick settings", words = "control center shade panel pull down", tells = "Where the swipe works, and your notifications") {
-            row("Swipe down for quick settings", "Pull down from the very top of the screen for Wi-Fi, Bluetooth, brightness, volume, day or night and more.", "gesture control center",
+            row("Swipe down for quick settings", "Pull down from the very top of the screen for Wi-Fi, Bluetooth, brightness, volume, appearance and more.", "gesture control center",
                 line = "Pull down from the top edge of the screen", first = StockFirst.QUICK)
             row("Over other apps", "The same swipe over maps, music and other apps, through Driftwood's buttons service (Accessibility).", "swipe gesture",
                 line = "The same swipe over maps, music and other apps", only = { icc })
@@ -417,7 +416,7 @@ object SettingsIndex {
         elsewhere("Sleep timer", "Pauses the music by itself", "music stop pause fall asleep", OtherPage(Tab.MEDIA, StockMore.MORE))
         elsewhere("Cameras", "The car's own side views", "camera left right side view parking", OtherPage(Tab.CAR), only = { icc && cameras })
         // over the sections in the other looks, where the open search stands in its place
-        elsewhere("Help", "The Driftwood guide: every tab, voice command and setting", HELP, OtherPage(Tab.SETTINGS, "help"), only = { !oops })
+        elsewhere("Help", "Every page, voice command and setting explained", HELP, OtherPage(Tab.SETTINGS, "help"), only = { !oops })
 
         // ---------------------------------------------------------------- Developer tools
         section("Driftwood World", "The 3D world, with a speed test that says how smoothly this screen draws it.", "3d speed test window demo", dev = true, only = { OwnTrial.there }) {

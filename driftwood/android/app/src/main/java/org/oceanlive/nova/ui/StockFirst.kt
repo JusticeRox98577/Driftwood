@@ -1,6 +1,7 @@
 package org.oceanlive.nova.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -127,7 +128,7 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
     SEND("Files from your phone", StockName.CONNECTIVITY, null),
 
     THEME("Theme", StockName.DISPLAY, "Theme", whole = true),
-    DAY_NIGHT("Day or night", StockName.DISPLAY, "Day or night", whole = true),
+    DAY_NIGHT("Appearance", StockName.DISPLAY, "Appearance", whole = true),
     BRIGHTNESS("Automatic brightness", StockName.DISPLAY, "Quick settings"),
     /** This very page: nine pages, or one list (ui/StockSettingsList.kt). */
     LAYOUT("Settings page", StockName.DISPLAY, null),
@@ -212,7 +213,7 @@ internal fun StockFirstView(options: List<StockFirst>, more: (String) -> Unit, p
 
 /** A name, a line, a control: one option of the settings page. */
 @Composable
-private fun Option(o: StockFirst, line: String?, title: String = o.title, control: @Composable () -> Unit) = StockOption(title, line, page = true, found = o.title, control = control)
+private fun Option(o: StockFirst, line: String?, title: String = o.title, control: @Composable () -> Unit) = StockSettingAs(o.title, title, line, page = true, control = control)
 
 @Composable
 private fun Switch(o: StockFirst, line: String, on: Boolean, set: (Boolean) -> Unit) =
@@ -221,16 +222,16 @@ private fun Switch(o: StockFirst, line: String, on: Boolean, set: (Boolean) -> U
 @Composable
 private fun Opens(o: StockFirst, line: String, button: String, onClick: () -> Unit) = Option(o, line) { StockButton(button, onClick = onClick) }
 
-/** The driver's picture with "Change" beside it, and under both, not beside them, what that opens. */
+/** The driver's picture with "Change" beside it, and under the whole row what that opens. */
 @Composable
-internal fun StockYourPicture(p: Profile, parked: Boolean, opened: Boolean = false) {
+internal fun StockYourPicture(p: Profile, line: String, parked: Boolean, opened: Boolean = false) {
     var picking by remember(p.id) { mutableStateOf(opened) }
-    Column {
+    val title = StockFirst.PICTURE.title
+    StockSettingAs(title, title, line, page = true, under = { if (picking) Box(Modifier.padding(top = 14.dp)) { ProfilePictureDialog(p) { picking = false } } }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             ProfileInitial(p, 70.dp)
-            StockButton("Change", Modifier.padding(vertical = 8.dp), enabled = parked) { picking = true }
+            StockButton("Change", enabled = parked) { picking = true }
         }
-        if (picking) ProfilePictureDialog(p) { picking = false }
     }
 }
 
@@ -289,7 +290,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
             var on by remember { mutableStateOf(DriveOverlay.enabled(context)) }
             Switch(o, "Keeps your pages usable out of Park", on) { on = it; DriveOverlay.setEnabled(context, it) }
         }
-        StockFirst.TURN -> Option(o, TurnCameraText.line(org.oceanlive.nova.icc.DrivingCameras.on.collectAsState().value)) { TurnCameraSwitch() }
+        StockFirst.TURN -> TurnCameraSwitch()
         StockFirst.LIMIT -> {
             var busy by remember { mutableStateOf(false) }
             val reads = rememberChargingReads(busy)
@@ -455,7 +456,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
             val modes = ScreenAtStart.Mode.entries
             Option(o, "Which way it stands") { StockChoices(modes.map { it.label }, setOf(mode.ordinal)) { mode = modes[it]; ScreenAtStartRunner.setMode(context, modes[it]) } }
         }
-        StockFirst.SLEEP -> Option(o, ScreenSleepText.WHAT) { ScreenSleepControl() }
+        StockFirst.SLEEP -> ScreenSleepControl(page = true)
         StockFirst.STRIP -> {
             // the same choice as quick settings' "Climate bar" tile, by the same rules (icc/ClimateBar.kt)
             val choice by ClimateOverlay.choice(context).collectAsState()
@@ -481,7 +482,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         // ---- Profile
         StockFirst.DRIVER -> {
             val s by Profiles.state.collectAsState()
-            Option(o, "Who is driving now") {
+            Option(o, null) {
                 if (s.profiles.size in 2..4) StockChoices(s.profiles.map { it.name }, setOf(s.profiles.indexOfFirst { it.id == s.active })) { Profiles.choose(context, s.profiles[it].id) }
                 else StockButton(s.current?.name ?: "Choose") { Profiles.showPicker() }
             }
@@ -493,9 +494,8 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         StockFirst.PICTURE -> {
             val p = Profiles.state.collectAsState().value.current
             val parked by rememberParked()
-            Option(o, if (parked) "Letters, an icon or an emoji, in your color" else "Letters, an icon or an emoji. Change it in Park") {
-                if (p == null) StockButton("Choose") { Profiles.showPicker() } else StockYourPicture(p, parked)
-            }
+            val line = if (parked) "Letters, an icon or an emoji, in your color" else "Letters, an icon or an emoji. Change it in Park"
+            if (p == null) Opens(o, line, "Choose") { Profiles.showPicker() } else StockYourPicture(p, line, parked)
         }
         StockFirst.ADD -> Opens(o, "Own theme, places and settings", "Add", more)
         StockFirst.MY_CLIMATE -> MyClimate(onAll = { StockClimateAsk.drivers = true; openTab(Tab.CLIMATE) }) { line, buttons -> Option(o, line) { StockPills { buttons() } } }
@@ -549,10 +549,9 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         StockFirst.BETA -> {
             val prefs = remember { Prefs(context) }
             var on by remember { mutableStateOf(prefs.channel == "beta") }
-            Option(o, "New things early, less tested") { Column {
+            StockSettingAs(o.title, o.title, "New things early, less tested", page = true, under = { LibraryIdRow(on) }) {
                 StockSwitch(on, { on = it; prefs.channel = if (it) "beta" else "stable" }, Modifier.semantics { contentDescription = o.title })
-                LibraryIdRow(on)
-            } }
+            }
         }
         StockFirst.BRIDGE -> {
             val b = rememberBridge()
@@ -675,7 +674,8 @@ private fun StockVersionOption(o: StockFirst, more: () -> Unit) {
     // the screen's own software, so that nobody mixes the two up
     val screen = remember { listOfNotNull(android.os.Build.VERSION.RELEASE?.let { "Android $it" }, android.os.Build.DISPLAY?.takeIf { it.isNotBlank() && it.length <= 40 }).joinToString(", ") }
     val notes = rememberWhatsNew()
-    Option(o, listOfNotNull(StockVersion.state(job, status), build).joinToString("  ·  "), title = StockVersion.title(version)) { Column {
+    StockSettingAs(o.title, StockVersion.title(version), listOfNotNull(StockVersion.state(job, status), build).joinToString("  ·  "), page = true,
+        under = { if (screen.isNotEmpty()) SettingStatus("The screen's own software: $screen") }) {
         StockPills {
             StockButton(does.label, filled = does != StockVersion.Does.NOTHING) {
                 when {
@@ -689,9 +689,7 @@ private fun StockVersionOption(o: StockFirst, more: () -> Unit) {
             }
             notes?.let { StockReadAll("What's new", it, top = 0.dp) { WhatsNew.seen(context) } }
         }
-        val small = LocalStockCompact.current
-        if (screen.isNotEmpty()) StockLine("The screen's own software: $screen", Modifier.padding(start = 10.dp, top = if (small) 8.dp else 18.dp), NovaColors.Muted, small = small)
-    } }
+    }
 }
 
 /** The sources of car data offered on this device; on a picture of the Ocean its own ones, though the PC has no Car API. */

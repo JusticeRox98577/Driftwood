@@ -15,6 +15,8 @@ owners can see exactly what Driftwood does on their car, and so others can build
 * **Hardware designs** (`hw/`, `light/` and `light2/` hardware: KiCad schematics and boards, enclosures,
   packaging): CERN Open Hardware Licence v2, Permissive (CERN-OHL-P-2.0), see [LICENSE-HARDWARE](../LICENSE-HARDWARE).
   Firmware and scripts inside those folders are MIT.
+* **Settings icons** (`android/icons/settings/`, drawn in the app by `ui/Icons.kt`): CC0 1.0, see
+  [their LICENSE](android/icons/settings/LICENSE).
 * The **"Driftwood" and "Ocean Live" names and logos** are not licensed: see [TRADEMARKS.md](../TRADEMARKS.md).
   A fork must use its own name and icons.
 

@@ -705,6 +705,9 @@ fun BoxFill(content: @Composable BoxScope.() -> Unit) = Box(Modifier.fillMaxSize
 fun Group(title: String, open: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     // Stock's settings page: no card and nothing to fold, the section stands under its name on the left (ui/StockSettings.kt)
     LocalStockSettings.current?.let { StockGroup(it, title, content); return }
+    // on another page of Settings (ui/SettingsStart.kt); a section inside an open one goes with it
+    val page = LocalSettingsCategory.current
+    if (page != null && LocalSettingsSection.current == null && SettingsCategory.of(title) != page) return
     var expanded by androidx.compose.runtime.saveable.rememberSaveable(title) { androidx.compose.runtime.mutableStateOf(open) }
     val turn by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
     val focus by SettingsFocus.flow.collectAsState()
@@ -798,7 +801,7 @@ private fun Modifier.dimmedTo(a: Float) = if (a < 1f) alpha(a) else this
 @Composable
 fun SettingSwitch(
     title: String, note: String?, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, line: String? = null,
-    stockTitle: String = title, enabled: Boolean = true, size: androidx.compose.ui.unit.TextUnit = 20.sp, end: Dp = 0.dp, noteColor: Color = NovaColors.Muted,
+    stockTitle: String = title, enabled: Boolean = true, size: androidx.compose.ui.unit.TextUnit = 20.sp, end: Dp = 16.dp, noteColor: Color = NovaColors.Muted,
 ) {
     if (Stock.on) { StockSetting(stockTitle, line ?: note?.let { stockLine(it) }) {
         // the name stands apart from the switch there: TalkBack hears it with it
@@ -842,6 +845,31 @@ fun SettingStatus(text: String, modifier: Modifier = Modifier, color: Color = No
     else Text(liveNumbers(text, live), modifier, color = color, fontSize = size, fontWeight = weight)
 }
 
+/** True inside [Beside]: a choice is no wider than its words want, so that it finds its place beside its name. */
+internal val LocalBeside = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** Pure: whether a control [control] dp wide stands beside its name in a row of [width] dp: the name keeps room to be read, one with no line under it ([alone]: its width) no more than it takes. */
+internal fun besideFits(width: Float, control: Float, alone: Float = 250f): Boolean = width - control - 20f >= minOf(alone, 250f)
+
+/** One setting's row, in every look: [words] at the left and [control] at the right, in the middle of them; one that doesn't fit there ([besideFits]) stands under them. [alone]: the words are just the name. */
+@Composable
+internal fun Beside(modifier: Modifier, alone: Boolean, words: @Composable () -> Unit, control: (@Composable () -> Unit)?) = androidx.compose.ui.layout.Layout({
+    Box { words() }
+    if (control != null) androidx.compose.runtime.CompositionLocalProvider(LocalBeside provides true) { Box { control() } }
+}, modifier) { m, k ->
+    val w = k.maxWidth
+    val loose = k.copy(minWidth = 0, minHeight = 0)
+    val keys = m.getOrNull(1)?.measure(loose)
+    val beside = keys != null && besideFits(w.toDp().value, keys.width.toDp().value, if (alone) m[0].maxIntrinsicWidth(k.maxHeight).toDp().value else 250f)
+    val said = m[0].measure(if (beside) loose.copy(maxWidth = w - keys!!.width - 20.dp.roundToPx()) else loose)
+    val under = said.height + 14.dp.roundToPx()
+    val h = if (keys == null) said.height else if (beside) maxOf(said.height, keys.height) else under + keys.height
+    layout(w, h) {
+        said.place(0, if (beside) (h - said.height) / 2 else 0)
+        keys?.place(if (beside) w - keys.width else 0, if (beside) (h - keys.height) / 2 else under)
+    }
+}
+
 /** How a choice is laid out in the looks that draw it with chips or buttons. */
 enum class ChoiceRow { ROW, FLOW, SCROLL }
 
@@ -872,7 +900,7 @@ fun SettingChoices(
 }
 
 /**
- * A choice with its name: [SettingTitle] and [SettingChoices] under it. In Stock's one list both stand in one row.
+ * A choice with its name, in one row where both fit ([Beside]).
  * [stockOnly]: the other looks don't say the name (the words of the choice do).
  */
 @Composable
@@ -880,9 +908,9 @@ fun SettingPick(
     title: String, options: List<String>, selected: Int?, titleModifier: Modifier = Modifier, size: androidx.compose.ui.unit.TextUnit = NovaType.Body, line: String? = null, stockOnly: Boolean = false,
     modifier: Modifier = Modifier, enabled: Boolean = true, buttons: Boolean = false, lay: ChoiceRow = ChoiceRow.ROW, onPick: (Int) -> Unit,
 ) {
-    if (Stock.on && LocalStockCompact.current) { StockSetting(title, line) { StockChoices(options, setOfNotNull(selected), enabled = enabled, onPick = onPick) }; return }
-    if (!stockOnly || Stock.on) SettingTitle(title, titleModifier, size, line)
-    SettingChoices(options, selected, modifier, enabled, buttons, lay, onPick = onPick)
+    if (Stock.on) { StockSetting(title, line) { StockChoices(options, setOfNotNull(selected), enabled = enabled, onPick = onPick) }; return }
+    if (stockOnly) SettingChoices(options, selected, modifier, enabled, buttons, lay, onPick = onPick)
+    else Beside(titleModifier.fillMaxWidth(), alone = true, { SettingTitle(title, size = size) }) { SettingChoices(options, selected, modifier, enabled, buttons, lay, onPick = onPick) }
 }
 
 /** A number with minus and plus: [other] is how the looks but Stock draw it; there the black pill with two bubbles. */

@@ -38,6 +38,8 @@ data class StockSizes(
         HOME,
         /** The car, the map, the page, the media bar. */
         UNDER_MAP,
+        /** The same without the map: the page has its room too (Settings, a long one). */
+        TALL,
         /** Pages that are a map or a picture themselves: no map card beside them. */
         WIDE,
     }
@@ -72,6 +74,7 @@ data class StockSizes(
         fun slot(tab: Tab): Slot = when (tab) {
             Tab.HOME -> Slot.HOME
             Tab.NAVIGATE, Tab.ROUTE, Tab.CHARGE, Tab.ROAD -> Slot.WIDE
+            Tab.SETTINGS -> Slot.TALL
             else -> Slot.UNDER_MAP
         }
 
@@ -117,13 +120,13 @@ data class StockSizes(
                 map = when (slot) {
                     Slot.HOME -> card(top, home - (roadH?.let { it + GAP } ?: 0f))
                     Slot.UNDER_MAP -> card(top, MAP)
-                    Slot.WIDE -> null
+                    Slot.TALL, Slot.WIDE -> null
                 },
                 road = roadH?.let { card(top + home - it, it) },
                 page = when (slot) {
                     Slot.HOME -> card(foot - HOME_ROW, HOME_ROW)
                     Slot.UNDER_MAP -> card(top + MAP + GAP, page)
-                    Slot.WIDE -> card(top, MAP + GAP + page)
+                    Slot.TALL, Slot.WIDE -> card(top, MAP + GAP + page)
                 },
                 media = if (slot == Slot.HOME) null else media,
             )
@@ -134,7 +137,7 @@ data class StockSizes(
             val x = 180f; val col = 560f; val edge = 19f
             val height = h - STATUS - edge
             val foot = STATUS + height
-            val car = height - MAP - GAP_MEDIA - MEDIA
+            val car = height - GAP_MEDIA - MEDIA - if (slot == Slot.TALL) 0f else MAP
             val px = x + col + GAP
             val pw = w - px - edge
             val menu = FrameBox(0f, STATUS, x, height)
@@ -148,12 +151,12 @@ data class StockSizes(
                 map = when (slot) {
                     Slot.HOME -> FrameBox(x, STATUS + car, col, height - car)
                     Slot.UNDER_MAP -> FrameBox(x, STATUS + car, col, MAP)
-                    Slot.WIDE -> null
+                    Slot.TALL, Slot.WIDE -> null
                 },
                 road = roadH?.let { FrameBox(px, foot - it, pw, it) },
                 page = if (slot == Slot.WIDE) FrameBox(x, STATUS, w - x - edge, height)
                     else FrameBox(px, STATUS, pw, height - (roadH?.let { it + GAP } ?: 0f)),
-                media = if (slot == Slot.UNDER_MAP) FrameBox(x, foot - MEDIA, col, MEDIA) else null,
+                media = if (slot == Slot.UNDER_MAP || slot == Slot.TALL) FrameBox(x, foot - MEDIA, col, MEDIA) else null,
             )
         }
 

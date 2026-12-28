@@ -102,7 +102,7 @@ class StockSearchScreensTest {
             shot("found-option", night, null, StockSettingsState(StockName.GENERAL, StockSettingsState.ALL))
             lit("steering wheel", "Steering wheel too", list = false)
             shot("found-row", night, null, StockSettingsState(StockName.VEHICLE, 6, down = 1100, more = true))
-            lit("dark", "Day or night", list = true)
+            lit("dark", "Appearance", list = true)
             shot("found-in-list", night, null, StockSettingsState(StockName.DISPLAY, list = true))
             lit("tyres", "Tires", list = false)
             shot("found-section", night, null, StockSettingsState(StockName.DRIVING, StockSettingsState.ALL, down = 9_999, more = true))

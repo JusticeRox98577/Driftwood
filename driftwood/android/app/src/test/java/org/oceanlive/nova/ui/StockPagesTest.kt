@@ -134,12 +134,12 @@ class StockPagesTest {
 
     /** What isn't as full as it should be, of all pages looked at; told together at the end. */
     private val empty = mutableListOf<String>()
-    private fun look(name: String, box: FrameBox, night: Boolean) {
+    private fun look(name: String, box: FrameBox, night: Boolean, end: Float = .8f) {
         val c = if (night) Stock.Night else Stock.Day
         // without the edge of the card: its round corners aren't content
-        val f = Fullness.of(looked.last!!, FrameBox(box.x + 22f, box.y, box.w - 44f, box.h - 22f), density, listOf(c.ground, c.card, c.body, c.footer, c.chosenRow).map { android.graphics.Color.argb(255, (it.red * 255).toInt(), (it.green * 255).toInt(), (it.blue * 255).toInt()) })
+        val f = Fullness.of(looked.last!!, FrameBox(box.x + 22f, box.y, box.w - 44f, box.h - 22f), density, listOf(c.ground, c.card, c.body, c.footer).map { android.graphics.Color.argb(255, (it.red * 255).toInt(), (it.green * 255).toInt(), (it.blue * 255).toInt()) })
         // the map page's map has the card's own grey by day, and is there down to the foot
-        if (f.end < .8f || f.gap > 200f && !name.startsWith("navigate")) empty += "%s: ends at %.2f, %.0f dp empty".format(name, f.end, f.gap)
+        if (f.end < end || f.gap > 200f && !name.startsWith("navigate")) empty += "%s: ends at %.2f, %.0f dp empty".format(name, f.end, f.gap)
     }
     private fun full() = assertTrue(empty.joinToString("\n", "pages that are too empty:\n"), empty.isEmpty())
 
@@ -255,7 +255,8 @@ class StockPagesTest {
             OpenTab.flow.value = null
             val name = "settings-${n.name.lowercase()}${if (more) "-more" else ""}"
             shot("stock-page-$name", true) { CompositionLocalProvider(LocalStockSettings provides StockSettingsState(n, StockSettingsState.ALL, more = more)) { NovaApp(start = Tab.SETTINGS, hardware = false) } }
-            look(name, right, true)
+            // Settings has the map's room too, and its controls stand beside their names: a short page ends earlier
+            look(name, right, true, end = .6f)
         }
         OpenTab.flow.value = null
         shot("stock-page-settings-shortcuts", true) {

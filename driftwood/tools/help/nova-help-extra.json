@@ -138,7 +138,7 @@
     "• Hold an app for its menu. Close ends that app right now, also while it plays or shows the way. In Park you can also show it first or hide it. Apps the car needs, apps set to start with the car and the ones on your list in Settings → Close apps in the background stay open, and the menu says so."],
    "actions": ["tab:APPS", "settings:Close apps in the background"]},
   {"section": "apps", "entry": "Settings", "lines": [
-    "• Can't find something? Tap the magnifier at the top right, in Park, and type a word: heat, camera, dark. Each result says where it stands; tap it, and Settings opens there and lights it up for a moment. Developer tools has the magnifier too.",
+    "• Can't find something? Tap Search settings at the top, in Park, and type a word: heat, camera, dark. Each result says where it stands; tap it, and Settings opens there and lights it up for a moment. Developer tools has it too.",
     "• Back closes the search first."]},
   {"section": "car", "entry": "Road (beta)", "lines": [
     "The way the car encodes these values hasn't been confirmed yet, so positions may be off in this beta. Long-press the title for the raw values and to record three minutes of them (saved on the head unit only)."],

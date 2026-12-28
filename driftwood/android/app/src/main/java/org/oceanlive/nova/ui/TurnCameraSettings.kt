@@ -1,7 +1,5 @@
 package org.oceanlive.nova.ui
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,18 +56,17 @@ internal fun TurnCameraSettings() {
     DrivingCamerasSettings()
 }
 
-/** The switch as one option of OV Oops' settings page. */
+/** The switch as one option of OV Oops' settings page, and under it what it says. */
 @Composable
 internal fun TurnCameraSwitch() {
     val context = LocalContext.current
     val on by TurnCamera.on(context).collectAsState()
     val driving by DrivingCameras.on.collectAsState()
-    Column(Modifier.fillMaxWidth()) {
-        StockSwitch(on, { TurnCamera.set(context, it) }, Modifier.semantics { contentDescription = TurnCamera.TITLE })
+    StockSettingAs(TurnCamera.TITLE, TurnCamera.TITLE, TurnCameraText.line(driving), page = true, under = {
         SettingStatus(TurnCameraText.ends(driving))
         TurnCameraWords(on)
         DrivingCamerasSettings()
-    }
+    }) { StockSwitch(on, { TurnCamera.set(context, it) }, Modifier.semantics { contentDescription = TurnCamera.TITLE }) }
 }
 
 /** "Side cameras while driving", under the turn signal's: only on the owner's car. It says too why it went off by itself, didn't go on, or waits. */

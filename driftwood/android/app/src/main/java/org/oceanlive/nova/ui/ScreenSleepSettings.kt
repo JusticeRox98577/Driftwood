@@ -57,7 +57,7 @@ internal object ScreenSleepText {
 
 /** "Screen sleep time": the car's own number between minus and plus (icc/ScreenSleep.kt), and what there is to say about it. */
 @Composable
-internal fun ScreenSleepControl() {
+internal fun ScreenSleepControl(page: Boolean = false) {
     val context = LocalContext.current
     val preview = LocalInspectionMode.current
     val s by ScreenSleep.shown.collectAsState()
@@ -66,16 +66,15 @@ internal fun ScreenSleepControl() {
     val less = parked && s.step(up = false) != null
     val more = parked && s.step(up = true) != null
     val step = { up: Boolean -> ScreenSleep.step(context, up) }
-    Column(Modifier.fillMaxWidth()) {
-        val keys = @Composable { StockStepper(ScreenSleepText.value(s), less = "Shorter", more = "Longer", canLess = less, canMore = more, onStep = step) }
-        // in the one list they stand in the row of its name
-        if (Stock.on && LocalStockCompact.current) StockSetting("Screen sleep time", ScreenSleepText.WHAT, keys)
-        else if (Stock.on) keys()
-        else Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    val said = @Composable { for (l in ScreenSleepText.lines(s, parked)) SettingStatus(l, Modifier.padding(top = 6.dp)) }
+    if (Stock.on) StockSettingAs("Screen sleep time", "Screen sleep time", line = ScreenSleepText.WHAT, page, said) {
+        StockStepper(ScreenSleepText.value(s), less = "Shorter", more = "Longer", canLess = less, canMore = more, onStep = step)
+    } else Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { step(false) }, enabled = less) { Text("−") }
             Text(ScreenSleepText.value(s), fontWeight = FontWeight.SemiBold, fontSize = 20.sp, modifier = Modifier.padding(horizontal = 18.dp))
             OutlinedButton(onClick = { step(true) }, enabled = more) { Text("+") }
         }
-        for (l in ScreenSleepText.lines(s, parked)) SettingStatus(l, Modifier.padding(top = 6.dp))
+        said()
     }
 }

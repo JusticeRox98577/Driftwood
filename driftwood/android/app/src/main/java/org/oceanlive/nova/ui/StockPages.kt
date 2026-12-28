@@ -110,9 +110,11 @@ internal fun carDataLink(): () -> Unit {
 @Composable
 internal fun StockChargeLimit(reads: ChargingReads, page: Boolean, onBusy: (Boolean) -> Unit) {
     val name = org.oceanlive.nova.icc.ChargeTire.Target.LIMIT.label
-    Column(Modifier.padding(bottom = if (page) 64.dp else LocalStockAir.current)) {
-        StockHeading(name, Modifier.padding(start = 10.dp), page = page)
-        StockLine("Charging stops here. In Park only", Modifier.padding(start = 10.dp, top = if (page) 12.dp else 8.dp))
+    val line = "Charging stops here. In Park only"
+    if (page) ChargeLimitRow(reads.tire, onBusy, first = line)
+    else Column(Modifier.padding(bottom = LocalStockAir.current)) {
+        StockHeading(name, Modifier.padding(start = 10.dp))
+        StockLine(line, Modifier.padding(start = 10.dp, top = 8.dp))
         // its own name isn't said again over its control (StockSetting)
         CompositionLocalProvider(LocalStockGroup provides name) { ChargeLimitRow(reads.tire, onBusy) }
     }

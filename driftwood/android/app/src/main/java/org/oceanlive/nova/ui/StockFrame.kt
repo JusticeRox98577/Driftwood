@@ -197,6 +197,10 @@ fun StockFrame(shown: Tab, tabs: List<Tab>, rhd: Boolean, liftDp: Int, onPick: (
             val cards = if (panel != null) z.page else z.map ?: z.page
             Box(Modifier.at(car.copy(x = cards.x, w = cards.w)), contentAlignment = Alignment.BottomCenter) { StockNotes(Modifier.fillMaxWidth().padding(bottom = 16.dp), aside = (car.x + car.w / 2 - cards.x - cards.w / 2).dp) }
         }
+        // no map over Settings, so a trip's next turn stands over the car's foot
+        if (panel == null && slot == StockSizes.Slot.TALL) z.car?.let { car ->
+            Box(Modifier.at(car), contentAlignment = Alignment.BottomCenter) { StockNextTurn(Modifier.padding(bottom = 16.dp)) }
+        }
         CompositionLocalProvider(LocalStockFrame provides frame) {
             Box(Modifier.at(z.page).then(if (shown != Tab.HOME || frame.homeMore) Modifier.background(c.body, RoundedCornerShape(20.dp)) else Modifier)) {
                 key(shown, again) {

@@ -76,6 +76,8 @@ secrets, fabrication outputs and vendor datasheets and 3D models are not committ
   its own MIT licence file ([emulator/LICENSE](emulator/LICENSE)).
 * **Hardware designs** (KiCad schematics and boards, enclosures, packaging under `driftwood/hw/`,
   `driftwood/light/` and `driftwood/light2/`): CERN-OHL-P-2.0, see [LICENSE-HARDWARE](LICENSE-HARDWARE).
+* **Settings icons** (`driftwood/android/icons/settings/`): CC0 1.0, see
+  [their LICENSE](driftwood/android/icons/settings/LICENSE).
 * The **"Driftwood" and "Ocean Live" names and logos** are not licensed: see [TRADEMARKS.md](TRADEMARKS.md). A fork
   must use its own name and icons.
 * Third-party works (libraries, fonts, the 3D car model) keep their own licences; see the website's credits page.

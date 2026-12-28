@@ -27,11 +27,11 @@ class StockLookTest {
         val n = Stock.colours(day = false); val d = Stock.colours(day = true)
         fun same(what: String, want: Long, got: Color) = assertEquals(what, Color(want), got)
         same("ground", 0xFF000000, n.ground); same("card", 0xFF232426, n.card); same("body", 0xFF2F3033, n.body); same("footer", 0xFF232426, n.footer)
-        same("control", 0xFF434546, n.control); same("chosen row", 0xFF232426, n.chosenRow); same("on", 0xFF7174A7, n.on)
+        same("control", 0xFF434546, n.control); same("on", 0xFF7174A7, n.on)
         same("key", 0xFF5A5D8A, n.key); same("home on", 0xFF5A5D8A, n.homeOn); same("quiet", 0xFF999B9E, n.quiet); same("knob ring", 0xFFB5B6BD, n.knobRing)
         same("divider", 0xFF808285, n.divider); same("dots off", 0xFF808285, n.dotOff); same("switch off", 0xFF808285, n.switchOff); same("heat", 0xFFFF6914, n.heat)
         same("ground", 0xFFFFFFFF, d.ground); same("card", 0xFFEAEAEE, d.card); same("body", 0xFFD6D7DC, d.body); same("footer", 0xFFD6D7DC, d.footer)
-        same("control", 0xFFEAEAEE, d.control); same("chosen row", 0xFFEFF1FB, d.chosenRow); same("on", 0xFF8187BF, d.on); same("dots off", 0xFF999B9E, d.dotOff)
+        same("control", 0xFFEAEAEE, d.control); same("on", 0xFF8187BF, d.on); same("dots off", 0xFF999B9E, d.dotOff)
         same("switch off", 0xFFB5B6BD, d.switchOff); same("knob ring", 0xFF808285, d.knobRing); same("quiet", 0xFF434546, d.quiet)
         // the look's palette stands on the same ground, cards and page
         val p = NovaLooks.Stock.after(true).palette; val q = NovaLooks.Stock.palette
@@ -43,7 +43,7 @@ class StockLookTest {
     @Test fun wordsRead() {
         for (day in listOf(false, true)) {
             val c = Stock.colours(day)
-            for ((bg, what) in listOf(c.ground to "ground", c.card to "card", c.body to "body", c.control to "control", c.secondary to "secondary", c.chosenRow to "chosen row"))
+            for ((bg, what) in listOf(c.ground to "ground", c.card to "card", c.body to "body", c.control to "control", c.secondary to "secondary"))
                 assertTrue("day $day: ink on $what ${contrast(c.ink, bg)}", contrast(c.ink, bg) >= 7.0)
             for ((bg, what) in listOf(c.ground to "ground", c.card to "card", c.body to "body"))
                 assertTrue("day $day: quiet on $what ${contrast(c.quiet, bg)}", contrast(c.quiet, bg) >= 4.5)

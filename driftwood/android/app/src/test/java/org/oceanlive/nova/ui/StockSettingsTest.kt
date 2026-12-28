@@ -149,18 +149,21 @@ class StockSettingsTest {
         val all = files.filterKeys { it.name != "StockSettingsList.kt" }.values.joinToString("\n")
         for (t in StockList.ONE) {
             assertTrue(t, t in titles())
-            assertTrue("$t has no option of that name", Regex("""(?:StockSetting|SettingSwitch|SettingPick|StockOptionOr|SwitchRow)\((?:page, )?"${Regex.escape(t)}"|stockTitle = "${Regex.escape(t)}"""").containsMatchIn(all))
+            assertTrue("$t has no option of that name", Regex("""(?:StockSetting|StockSettingAs|SettingSwitch|SettingPick|StockOptionOr|SwitchRow)\((?:page, )?"${Regex.escape(t)}"|stockTitle = "${Regex.escape(t)}"""").containsMatchIn(all))
         }
     }
 
     /** A control and its name share a row of the list wherever the name keeps room to be read. */
     @Test fun nameAndControlInOneRow() {
-        for (w in listOf(300f, 459f, 470f, 560f, 760f, 1100f)) {
-            val c = StockRowShares.control(w)
-            assertTrue("$w", c <= w); if (w >= 460f) assertTrue("$w", w - c - StockRowShares.GAP >= StockRowShares.words(w) - .01f)
-        }
-        val room = StockRowShares.control(760f)
-        for (items in listOf(listOf("5%", "10%", "15%", "20%", "25%"), listOf("Low", "Medium", "High", "Max"), listOf("Auto", "Day", "Night"), listOf("OV Oops", "Driftwood", "Ocean", "More")))
+        val switch = 180f; val stepper = 364f; val two = 2 * 155f; val three = 3 * 155f; val four = 4 * 155f
+        // the page on the car, on a wide low screen and on the least one
+        for ((width, fit) in listOf(760f to listOf(switch, stepper, two, three), 640f to listOf(switch, stepper, two), 500f to listOf(switch)))
+            for (c in listOf(switch, stepper, two, three, four)) assertEquals("$c in $width", c in fit, besideFits(width, c))
+        // a name with no line under it needs its own width only: "Theme" beside the names of four looks
+        assertTrue(besideFits(784f, four, alone = 125f)); assertFalse(besideFits(784f, four)); assertFalse(besideFits(784f, four, alone = 200f))
+        // the one list, with its smaller bubbles
+        val room = 760f - 270f; assertTrue(besideFits(760f, room))
+        for (items in listOf(listOf("5%", "10%", "15%", "20%", "25%"), listOf("Low", "Medium", "High", "Max"), listOf("Auto", "Day", "Night")))
             assertEquals("$items", 1, stockRows(items, room.dp, 30f, 6).size)
     }
 
