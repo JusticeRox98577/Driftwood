@@ -306,7 +306,7 @@ class FiskerLauncherTest {
     }
 
     @Test fun messages() {
-        assertEquals("Hidden (removed) - restart the screen to finish", FiskerLauncher.message(Outcome.Done(Command.REMOVE)))
+        assertEquals("Hidden. Restart the screen to finish", FiskerLauncher.message(Outcome.Done(Command.REMOVE)))
         assertEquals("Brought back - restart the screen", FiskerLauncher.message(Outcome.Done(Command.BRING_BACK)))
         assertEquals("Your bridge doesn't support this yet (needs a bridge with SH)", FiskerLauncher.message(Outcome.NoSh))
         assertEquals("Vehicle data bridge not connected", FiskerLauncher.message(Outcome.BridgeDown))
@@ -349,11 +349,11 @@ class FiskerLauncherTest {
 
     @Test fun stateTextAndButton() {
         assertEquals("Fisker's launcher: installed", FiskerLauncher.stateText(State.INSTALLED))
-        assertEquals("Fisker's launcher: hidden (removed)", FiskerLauncher.stateText(State.REMOVED))
+        assertEquals("Fisker's launcher: hidden", FiskerLauncher.stateText(State.REMOVED))
         assertEquals(Command.REMOVE, FiskerLauncher.commandFor(State.INSTALLED))
         assertEquals(Command.BRING_BACK, FiskerLauncher.commandFor(State.REMOVED))
         assertNull(FiskerLauncher.commandFor(State.UNKNOWN))
-        assertEquals("Remove Fisker's launcher", FiskerLauncher.buttonText(Command.REMOVE))
+        assertEquals("Hide Fisker's launcher", FiskerLauncher.buttonText(Command.REMOVE))
         assertEquals("Bring back Fisker's launcher", FiskerLauncher.buttonText(Command.BRING_BACK))
     }
 

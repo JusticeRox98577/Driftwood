@@ -1,3 +1,6 @@
+2.11.2
+• The button that turns off Fisker's launcher now says what it does: Hide Fisker's launcher. Nothing is deleted, and Bring back returns it. Settings, Software (or its own section).
+
 2.11.1
 • The setup now installs the car data bridge by itself and starts it: you only tap Install when Android asks. It also no longer says "On" when the bridge isn't there. Missing the climate, cameras or charging? Settings, About, Show the tour again, step 3.
 • The bridge starts by itself more reliably: it is on in "Start with the car", is started again whenever it has stopped, and Driftwood keeps trying. In Park, with Driftwood or Fisker's home screen showing.

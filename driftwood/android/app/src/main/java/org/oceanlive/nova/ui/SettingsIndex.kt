@@ -223,7 +223,7 @@ object SettingsIndex {
                 line = "How the screen stands when the car has started", first = StockFirst.SCREEN)
             row("Picture upside down in landscape?", words = "turn it round flip rotate right-hand drive wrong way up")
         }
-        section("Fisker's launcher", "Hides Fisker's own home app for this profile, so only Driftwood is left, or brings it back.", "home app remove disable restore original",
+        section("Fisker's launcher", "Hides Fisker's own home app for this profile, so only Driftwood is left, or brings it back.", "home app hide remove disable restore original",
             line = "Hides Fisker's own home app, or brings it back")
         section("Charging", words = "charge amps plug") {
             row("Charge rate", words = "ac amps current speed 8 a 16 a 32 a")

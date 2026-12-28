@@ -33,7 +33,7 @@ internal const val SLEEP_WARNING = "Before a factory reset, a Fisker update or b
 
 /**
  * Settings, Fisker's launcher (the ICC only): whether Fisker's home app is installed or hidden, and one button for the other
- * state (Remove / Bring back), each behind a confirmation. The work is in icc/FiskerLauncher.kt; the state is read
+ * state (Hide / Bring back), each behind a confirmation. The work is in icc/FiskerLauncher.kt; the state is read
  * off the main thread, the command is sent off it, and both buttons need the car known to be in Park.
  */
 @Composable
@@ -125,7 +125,7 @@ fun FiskerLauncherSettings() {
                     refresh()
                     busy = false
                 }
-            }) { Text(if (c == FiskerLauncher.Command.REMOVE) "Remove" else "Bring back") } },
+            }) { Text(if (c == FiskerLauncher.Command.REMOVE) "Hide" else "Bring back") } },
             dismissButton = { TextButton(onClick = { confirming = null }) { Text("Cancel") } })
     }
 }
