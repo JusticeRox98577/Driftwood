@@ -159,6 +159,8 @@ class StockSettingsTest {
         // the page on the car, on a wide low screen and on the least one
         for ((width, fit) in listOf(760f to listOf(switch, stepper, two, three), 640f to listOf(switch, stepper, two), 500f to listOf(switch)))
             for (c in listOf(switch, stepper, two, three, four)) assertEquals("$c in $width", c in fit, besideFits(width, c))
+        // a name with no line under it needs its own width only: "Theme" beside the names of four looks
+        assertTrue(besideFits(784f, four, alone = 125f)); assertFalse(besideFits(784f, four)); assertFalse(besideFits(784f, four, alone = 200f))
         // the one list, with its smaller bubbles
         val room = 760f - 270f; assertTrue(besideFits(760f, room))
         for (items in listOf(listOf("5%", "10%", "15%", "20%", "25%"), listOf("Low", "Medium", "High", "Max"), listOf("Auto", "Day", "Night")))

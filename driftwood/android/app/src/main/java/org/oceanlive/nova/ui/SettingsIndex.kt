@@ -255,8 +255,7 @@ object SettingsIndex {
             row("What each driver keeps", words = "profile own theme units apps shown first", line = "As it is for the one who drives now", only = { oops })
             row("Places and the trip planner's choices", words = "favorites home work saved", line = "Saved for each driver too", only = { oops })
         }
-        section("Theme", "The whole look: background, cards, corners, dock, fonts and colours.", "colors appearance style skin dark light night wallpaper look",
-            line = "How your screen looks") {
+        section("Theme", "The whole look: background, cards, corners, dock, fonts and colours.", "colors appearance style skin dark light night wallpaper look how your screen looks") {
             row("Galaxy theme", "Deep space, drifting stars and glowing energy accents.", "may 4 stars space", line = "Deep space and drifting stars, for May 4 or any day", within = StockFirst.THEME)
         }
         section("Appearance", words = "day or night dark mode light bright theme sun automatic auto colors", line = "Follows the sun, or stays how you like it", only = { oops })
@@ -420,6 +419,10 @@ object SettingsIndex {
         elsewhere("Help", "Every page, voice command and setting explained", HELP, OtherPage(Tab.SETTINGS, "help"), only = { !oops })
 
         // ---------------------------------------------------------------- Developer tools
+        section("Driftwood World", "The 3D world, with a speed test that says how smoothly this screen draws it.", "3d speed test window demo", dev = true, only = { OwnTrial.there }) {
+            row("Open the world", "In Park, about two minutes.", "3d speed test")
+            row("Driver's window test", words = "window down body", only = { OwnTrial.window != null })
+        }
         section("Driver display test", "Whether a picture of Driftwood's can be seen on the driver display, and where.", "cluster instrument inlay fields", dev = true, only = { OwnerPreview.untriedCommands }) {
             row("Open the driver display test", words = "cluster instrument inlay")
         }

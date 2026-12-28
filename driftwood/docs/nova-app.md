@@ -334,7 +334,7 @@ stale fix. When the website catches up, move those parts into the guide and dele
 Settings opens on a list of categories (`ui/SettingsStart.kt`), each a picture and a name; Android's Back goes from a
 page to the list, and from there out. `SettingsCategory` says which section is on which page. OV Oops has no start
 page: the car's own nine names (`StockName`) stand beside the open page, the one used last. Settings has the map card's room there (`StockSizes.Slot.TALL`); a trip's next turn then stands over the car's
-foot. A setting's control stands at the right of its name and line where it fits, else under them (`Beside`, one rule for
+foot. A setting's control stands at the right of its name and line where it fits (a name alone needs only its own width), else under them (`Beside`, one rule for
 every look). Developer tools is the last row while Developer options are on. **A new section goes into both tables**:
 `SettingsStartTest` fails while one is on no page or on two.
 

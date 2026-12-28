@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -65,6 +64,8 @@ import kotlinx.coroutines.launch
 import org.oceanlive.nova.icc.DogMode
 import org.oceanlive.nova.icc.DogModeLogic
 import kotlin.math.roundToInt
+import org.oceanlive.nova.message.MessageIcon
+import org.oceanlive.nova.message.Messages
 
 /**
  * Dog mode's full-screen page on the main display (icc/DogMode.kt): a calm, dark, large-type message for people
@@ -102,7 +103,7 @@ class DogModeActivity : ComponentActivity() {
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                runCatching { Toast.makeText(this@DogModeActivity, "Hold Exit for 2 seconds to end dog mode", Toast.LENGTH_SHORT).show() }
+                Messages.show(this@DogModeActivity, "Hold Exit for 2 seconds to end dog mode")
             }
         })
         org.oceanlive.nova.icc.KeyFocus.watch(window.decorView)
@@ -116,7 +117,7 @@ class DogModeActivity : ComponentActivity() {
                             DogModeLogic.ENDED_NO_GEAR -> "Dog mode ended: Driftwood lost the car's gear reading (the car may be locked or asleep)"
                             else -> null
                         }
-                        toast?.let { runCatching { Toast.makeText(this@DogModeActivity, it, Toast.LENGTH_LONG).show() } }
+                        toast?.let { Messages.show(this@DogModeActivity, it, MessageIcon.WARNING) }
                         finish()
                     }
                 }
@@ -333,7 +334,7 @@ fun DogModeEntry(modifier: Modifier = Modifier) {
                         main.post {
                             starting = false; confirm = false
                             if (why == null) runCatching { DogModeActivity.open(app) }
-                            else { msg = why; if (left.get()) runCatching { Toast.makeText(app, why, Toast.LENGTH_LONG).show() } }
+                            else { msg = why; if (left.get()) Messages.show(app, why, MessageIcon.WARNING) }
                         }
                     }
                 }) { Text("Start") }

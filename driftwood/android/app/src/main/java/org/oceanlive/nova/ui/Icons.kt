@@ -93,6 +93,12 @@ enum class NovaIcon(d: String, val filled: Boolean = false) {
     WRENCH("M20.2 4.4 17.3 7.3Q16.2 8.4 15.1 7.3L14.7 6.9Q13.6 5.8 14.7 4.7L16.3 3.1C12.4 2.3 9.3 5.4 10.1 9.1L3.8 15.4A3.3 3.3 0 0 0 8.5 20.1L14.8 13.8C18.5 14.6 21.6 11.5 20.8 7.6Z"),
     CHEVRON_LEFT("M15.5 5.5 9 12 15.5 18.5"),
     CHEVRON_RIGHT("M8.5 5.5 15 12 8.5 18.5"),
+    /** Short messages (message/MessageRules.kt): something to know, something that worked, something that didn't; camping mode; a file or an update. */
+    INFO("M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M12 11.2v5.3M12 7.7v.1"),
+    DONE("M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M7.8 12.4l3 3 5.6-6"),
+    WARNING("M12 4 21 19.5H3zM12 10v4.3M12 16.9v.1"),
+    TENT("M12 5.5 3 19.5h18zM12 12.5 8.2 19.5M12 12.5l3.8 7M12 5.5l-1.4-2.2M12 5.5l1.4-2.2"),
+    DOWNLOAD("M12 3.5v11.5M7.2 10.4 12 15l4.8-4.6M4.5 19.8h15"),
     ;
 
     /** Made when it is first drawn: the plain unit tests name icons and tabs without Android's graphics. */

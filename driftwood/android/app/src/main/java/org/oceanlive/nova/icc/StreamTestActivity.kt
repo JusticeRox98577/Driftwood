@@ -210,7 +210,7 @@ class StreamTestActivity : Activity() {
         stats.text = "Uploading…"
         Thread {
             val r = CarProbe.upload(report)
-            main.post { android.widget.Toast.makeText(this, r, android.widget.Toast.LENGTH_LONG).show(); finish() }
+            main.post { org.oceanlive.nova.message.Messages.show(this, r); finish() }
         }.start()
     }
 

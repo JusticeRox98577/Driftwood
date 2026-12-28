@@ -13,7 +13,8 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
+import org.oceanlive.nova.message.MessageIcon
+import org.oceanlive.nova.message.Messages
 
 /** When Workshop Mode is on without camping mode: what the owner is asked, and when Driftwood ends it itself. Pure. */
 object WorkshopPromptLogic {
@@ -138,7 +139,7 @@ object WorkshopPrompt {
                 if (step.turnOff || (asked && !o.camping)) {
                     val off = CampingMode.workshopOff(c, if (asked) "turned off by the owner" else "camping mode isn't running")
                     log("turned off ${if (asked) "by the owner" else "by Driftwood"}: ${if (off) "the car reads it off" else "not confirmed, trying again"}")
-                    if (off) main.post { runCatching { Toast.makeText(c, "Workshop Mode is off", Toast.LENGTH_LONG).show() } }
+                    if (off) Messages.show(c, "Workshop Mode is off", MessageIcon.DONE)
                 }
                 if (step.done) return
                 Thread.sleep(if (state.show == WorkshopPromptLogic.Show.NONE) POLL_MS else SHOWN_POLL_MS)
@@ -167,7 +168,7 @@ object WorkshopPrompt {
             if (s.show == WorkshopPromptLogic.Show.NONE) { toasted = null; detach(); return@post }
             val msg = WorkshopPromptLogic.text(s, SystemClock.elapsedRealtime())
             if (view == null && !attach(c)) {
-                if (toasted != s.show) { toasted = s.show; runCatching { Toast.makeText(c, "${WorkshopPromptLogic.TITLE}. $msg", Toast.LENGTH_LONG).show() } }
+                if (toasted != s.show) { toasted = s.show; Messages.show(c, "${WorkshopPromptLogic.TITLE}. $msg", MessageIcon.WARNING) }
                 return@post
             }
             val unreachable = s.show == WorkshopPromptLogic.Show.UNREACHABLE

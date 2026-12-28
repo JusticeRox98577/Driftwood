@@ -36,7 +36,10 @@ class PhoneGateTest {
     @Test fun theManifests() {
         val main = File("src/main/AndroidManifest.xml").readText(); val own = File("src/iccFast/AndroidManifest.xml").readText()
         for (p in listOf("CONTACTS", "CALL_LOG", "CALL_PHONE", "ANSWER_PHONE_CALLS", "InCallService", "INCALL", "ACTION_DIAL", "action.DIAL", "action.CALL")) assertFalse(p, p in main)
-        assertEquals(setOf("READ_CONTACTS", "READ_CALL_LOG"), Regex("android\\.permission\\.(\\w+)").findAll(own).map { it.groupValues[1] }.toSet()); assertFalse("<application" in own)
+        assertEquals(setOf("READ_CONTACTS", "READ_CALL_LOG"), Regex("android\\.permission\\.(\\w+)").findAll(own).map { it.groupValues[1] }.toSet()); 
+        // beside the phone's two: only what the owner tries on the owner's car, nobody else can open it, and it is never for driving
+        assertEquals(listOf("org.oceanlive.nova.world.WorldTestActivity", "org.oceanlive.nova.world.WindowTestActivity"), Regex("<(?:activity|activity-alias|service|receiver|provider)\\s+android:name=\"([^\"]+)\"").findAll(own).map { it.groupValues[1] }.toList())
+        assertEquals(2, Regex("android:exported=\"false\"").findAll(own).count()); assertFalse("exported=\"true\"" in own); assertFalse("intent-filter" in own); assertFalse("<meta-data" in own)
         assertEquals("no other build has a manifest of its own", listOf("iccFast"), File("src").listFiles()!!.filter { it.name != "main" && File(it, "AndroidManifest.xml").exists() }.map { it.name })
     }
 

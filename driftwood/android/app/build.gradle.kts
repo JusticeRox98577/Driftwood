@@ -35,6 +35,10 @@ val drawingsAsked: String? = (findProperty("driftwoodBackupDrawings") as String?
 val drawingsFolder: String? = drawingsAsked?.takeIf { it != "none" }
 val ownDrawings: File? = drawingsFolder?.let(::File)?.takeIf { it.isDirectory }
 
+// iccFast only: a folder outside this repository with something the owner tries on the owner's car first (java/ and assets/);
+// without the property, and in every other build, there is none of it.
+val ownTrial: File? = (findProperty("driftwoodOwnTrial") as String?)?.trim()?.takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isDirectory }
+
 // iccFast only: whether this build switches remote diagnostics on by itself, once (icc/RemoteDiag.kt).
 val ownSwitches: Boolean = (findProperty("driftwoodOwnSwitches") as String?)?.trim() == "on"
 
@@ -145,6 +149,7 @@ android {
     // the Gradle property driftwoodBackupDrawings names, wherever that is; without it, and in every other build, there are none.
     buildTypes.forEach { type ->
         sourceSets.getByName(type.name).java.srcDir(ownDrawings?.takeIf { type.name == "iccFast" } ?: "src/noBackup/java")
+        if (type.name == "iccFast" && ownTrial != null) sourceSets.getByName(type.name).apply { java.srcDir(File(ownTrial, "java")); assets.srcDir(File(ownTrial, "assets")) }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -159,6 +164,7 @@ android {
     }
     // Publishing runs no checks of the code (as in switcher and setup): lint would otherwise be part of assembleIcc*.
     lint { checkReleaseBuilds = false; abortOnError = false }
+    androidResources { noCompress += "bin" }     // read as it lies in the APK: nothing to unpack
 }
 
 dependencies {
@@ -232,7 +238,7 @@ val driftwoodVersion = "2.11.3"
 
 // The owner's car is one version ahead while something is tried there first (now the Phone page, which has no notes yet).
 // When it goes to everybody, raise driftwoodVersion to this, with its notes.
-val ownerVersion = "2.13.0"
+val ownerVersion = "2.14.0"
 
 // The owner's test build shows its own; its versionCode keeps the 0.1.1 count above, so the owner's car (and the
 // app-icc channel's ordering) carries on unchanged.

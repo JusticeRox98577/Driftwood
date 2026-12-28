@@ -1,11 +1,9 @@
 package org.oceanlive.nova.icc
 
-import androidx.compose.ui.graphics.toArgb
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -370,7 +368,7 @@ class BackButtonService : AccessibilityService() {
         val i = runCatching { packageManager.getLaunchIntentForPackage(FISKER) }.getOrNull()
         if (i == null) {
             DriveLog.add("Fisker's screen asked for, but Fisker's launcher isn't on this car: nothing changed")
-            runCatching { android.widget.Toast.makeText(this, FISKER_MISSING, android.widget.Toast.LENGTH_SHORT).show() }
+            org.oceanlive.nova.message.Messages.show(this, FISKER_MISSING)
             return
         }
         LiveCamera.leave()                                      // a side camera's late close would end a view opened on Fisker's screen
@@ -1023,7 +1021,6 @@ class BackButtonService : AccessibilityService() {
     private var lockSeq = 0
     private var noticeSeq = -1
     private var noticeAt: Long? = null
-    private var noticeView: View? = null
     /** The lock came up over CoastPlay in Reverse: its drive window once out of Reverse, never over the camera. */
     private var coastAfterReverse = false
 
@@ -1152,32 +1149,12 @@ class BackButtonService : AccessibilityService() {
 
     private fun reversing() = org.oceanlive.nova.car.Driving.reversing(org.oceanlive.nova.Hub.state.value.vehicle)
 
-    /** The CoastPlay update notice, above Nova's window and the lock (an accessibility overlay; a toast would be under). */
-    private fun showCoastNotice(): Boolean {
+    /** The CoastPlay update notice, above Nova's window and the lock. */
+    private fun showCoastNotice() {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (!CoastPlaySwap.noticeDue(lockSeq, noticeSeq, now, noticeAt)) return true
+        if (!CoastPlaySwap.noticeDue(lockSeq, noticeSeq, now, noticeAt)) return
         noticeSeq = lockSeq; noticeAt = now
-        val wm = getSystemService(WindowManager::class.java) ?: return false
-        noticeView?.let { runCatching { wm.removeView(it) } }
-        val pad = dp(16)
-        val v = TextView(this).apply {
-            text = CoastPlaySwap.UPDATE_NOTICE
-            textSize = 18f
-            setPadding(pad * 2, pad, pad * 2, pad)
-            val c = org.oceanlive.nova.ui.Themes.current.palette
-            setTextColor(c.ink.toArgb())
-            background = GradientDrawable().apply { setColor(c.navy.copy(alpha = .92f).toArgb()); cornerRadius = dp(20).toFloat() }
-            setOnClickListener { runCatching { wm.removeView(this) }; if (noticeView === this) noticeView = null }
-        }
-        val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = dp(48) }
-        if (runCatching { wm.addView(v, lp) }.isFailure) return false
-        noticeView = v
-        main.postDelayed({ runCatching { wm.removeView(v) }; if (noticeView === v) noticeView = null }, 6_000)
-        return true
+        org.oceanlive.nova.message.Messages.show(this, CoastPlaySwap.UPDATE_NOTICE, org.oceanlive.nova.message.MessageIcon.DOWNLOAD)
     }
 
     /** See onAccessibilityEvent: driving now means CoastPlay's window; still in Park means the owner left CoastPlay. */
@@ -1617,13 +1594,13 @@ class BackButtonService : AccessibilityService() {
         endHints()                                                // another window came up over the words
         val wm = getSystemService(WindowManager::class.java) ?: return
         if (call) org.oceanlive.nova.ui.CallWindow.again()       // a phone call lies over Driftwood's window, under the buttons
-        (buttons + listOfNotNull(noticeView)).forEach { v -> if (v.parent != null) runCatching { wm.removeView(v) } }
+        buttons.forEach { v -> if (v.parent != null) runCatching { wm.removeView(v) } }
         raiseTries = 0
         addMissing()
     }
 
     /**
-     * Adds every floating button (and the notice) that isn't up. One that Android refuses is tried again each second,
+     * Adds every floating button that isn't up. One that Android refuses is tried again each second,
      * up to [RAISE_TRIES] times: without its Back and Home the head unit has no way back.
      */
     private fun addMissing() {
@@ -1631,7 +1608,7 @@ class BackButtonService : AccessibilityService() {
         if (destroyed) return
         val wm = getSystemService(WindowManager::class.java) ?: return
         var failed: Throwable? = null; var added = false
-        for (v in buttons + listOfNotNull(noticeView)) if (v.parent == null) runCatching { wm.addView(v, v.layoutParams) }.onSuccess { added = true }.onFailure { failed = it }
+        for (v in buttons) if (v.parent == null) runCatching { wm.addView(v, v.layoutParams) }.onSuccess { added = true }.onFailure { failed = it }
         // above the buttons, also when one was only put back by a later try; a try that adds nothing leaves them (they'd flicker)
         if (added || raiseTries == 0) { CampingWindows.again(); CameraCrossRunner.again() }
         val e = failed ?: run { if (raiseTries > 0) DriveLog.add("floating buttons: back up"); return }
@@ -1804,7 +1781,7 @@ class BackButtonService : AccessibilityService() {
             s.main.post {
                 if (!start()) {
                     DriveLog.add("dock ${t.what}: didn't start (not in Park, or busy)")
-                    android.widget.Toast.makeText(s, "Fisker's ${t.what} didn't start", android.widget.Toast.LENGTH_SHORT).show()
+                    org.oceanlive.nova.message.Messages.show(s, "Fisker's ${t.what} didn't start", org.oceanlive.nova.message.MessageIcon.CAMERA)
                 }
             }
             return null
@@ -1905,7 +1882,6 @@ class BackButtonService : AccessibilityService() {
         val wm = getSystemService(WindowManager::class.java)
         buttons.forEach { b -> runCatching { wm?.removeView(b) } }
         buttons.clear()
-        noticeView?.let { runCatching { wm?.removeView(it) } }; noticeView = null
         plainCoverView?.let { runCatching { wm?.removeView(it) } }; plainCoverView = null
         CampingWindows.again()                                    // camping mode's windows go on without this service
         CameraCrossRunner.again()

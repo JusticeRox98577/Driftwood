@@ -318,15 +318,16 @@ object ClimateOverlay {
     }
 
     /**
-     * Feedback (the car's buttons, the strip's presses, the screen turn): on the strip when it is up, else a short toast
-     * on the main screen. Any thread. [refresh]: reread the car soon after (false for a held rocker's repeats).
+     * Feedback (the car's buttons, the strip's presses, the screen turn): on the strip when it is up, else a short message
+     * with [icon] on the main screen. Any thread. [refresh]: reread the car soon after (false for a held rocker's repeats).
      * [sent]: the value [text] tells of just went out, for a press made at [asked] (elapsedRealtime): the Stock look's
      * strip shows it in its place at once, and says it in words only where that place isn't in sight.
      */
-    fun flash(text: String, fallback: Context? = null, refresh: Boolean = true, sent: ClimatePages.Sent? = null, asked: Long = 0) = main.post {
+    fun flash(text: String, fallback: Context? = null, refresh: Boolean = true, sent: ClimatePages.Sent? = null, asked: Long = 0,
+              icon: org.oceanlive.nova.message.MessageIcon = org.oceanlive.nova.message.MessageIcon.CLIMATE) = main.post {
         val s = strip
         if (s != null) { if (sent == null || !showSent(s, sent, asked)) s.note(text); if (refresh) { main.removeCallbacks(poll); main.postDelayed(poll, 1200) } }
-        else (appContext ?: fallback)?.let { c -> runCatching { android.widget.Toast.makeText(c, text, android.widget.Toast.LENGTH_SHORT).show() } }
+        else (appContext ?: fallback)?.let { c -> org.oceanlive.nova.message.Messages.show(c, text, icon) }
     }
 
     /** [v] on the Stock look's strip at once, as after a step from the strip; whether it can be seen there now. Main thread. */

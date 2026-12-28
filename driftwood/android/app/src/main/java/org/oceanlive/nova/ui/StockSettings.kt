@@ -471,7 +471,7 @@ internal fun StockSettingAs(found: String, title: String, line: String?, page: B
     Column(Modifier.fillMaxWidth().padding(top = if (compact) 14.dp else if (page) 0.dp else if (own) 12.dp else 36.dp, bottom = if (page && !compact) 44.dp else 0.dp)
         .then(if (heads) Modifier.foundMark(LocalSettingsSection.current, null) else Modifier.settingsRow(found, close = compact || control == null))) {
         if (own && !heads && line.isNullOrBlank()) control?.invoke()
-        else Beside(Modifier, {
+        else Beside(Modifier, alone = line.isNullOrBlank(), {
             Column(Modifier.padding(start = 10.dp).heightIn(min = if (compact && control != null) 60.dp else 0.dp), verticalArrangement = Arrangement.Center) {
                 if (heads) StockHeading(section!!, Modifier.semantics { heading() })
                 else if (!own && compact) Text(title, color = Stock.colours.ink, fontFamily = Body, fontWeight = FontWeight.Medium, fontSize = StockType.Body, lineHeight = 28.sp)
@@ -542,7 +542,7 @@ internal fun StockThemePicker(page: Boolean = false) {
     // the search found Galaxy, which is only there with "More" open; this page may have stood under the open search
     LaunchedEffect(SettingsFound.target) { if (SettingsFound.waits("Theme", "Galaxy theme")) more = true }
     val usual = listOf(NovaLooks.Stock, NovaLooks.Driftwood, NovaLooks.Ocean)
-    StockOptionOr(page, "Theme", "How your screen looks") {
+    StockOptionOr(page, "Theme", null) {
         StockChoices(usual.map { it.title } + "More", setOf(if (more) usual.size else usual.indexOf(NovaLooks.Stock))) { i ->
             if (i == usual.size) more = !more else { more = false; if (usual[i].name != Themes.chosenName) Themes.set(context, usual[i]) }
         }
@@ -555,7 +555,7 @@ internal fun StockThemePicker(page: Boolean = false) {
 
 /** The same option on the first view ([page]: its big name, the wide gap after it) and among a section's. */
 @Composable
-private fun StockOptionOr(page: Boolean, title: String, line: String, control: @Composable () -> Unit) =
+private fun StockOptionOr(page: Boolean, title: String, line: String?, control: @Composable () -> Unit) =
     StockSettingAs(title, title, line, page, control = control)
 
 /** Day or night: by the sun, or always one of them. The same choice as the map's colours (nav/map/MapTheme.kt): screen and map turn together. */

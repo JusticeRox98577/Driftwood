@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import org.oceanlive.nova.media.Media
+import org.oceanlive.nova.message.MessageIcon.CLIMATE
+import org.oceanlive.nova.message.MessageIcon.VOLUME
 
 /**
  * Runs the car's buttons (icc/CarButtons.kt) while Driftwood's service runs on the ICC and the car is on (screens
@@ -459,7 +461,7 @@ object CarButtonsRunner {
         // louder while the speakers are off, whoever turned them off: they come back on, at the level they had (AmpMute.upUnmutes)
         if (dir > 0 && c != null) {
             if (up && offNow(c) && unmuteForUp(c, now, done)) return
-            if (!up && muteState(c).muted) ClimateOverlay.flash(AmpMute.OFF_NO_BRIDGE, c, refresh = !repeat)
+            if (!up && muteState(c).muted) ClimateOverlay.flash(AmpMute.OFF_NO_BRIDGE, c, refresh = !repeat, icon = VOLUME)
         }
         val step = AmpVolume.step(dir, pendingVol, now - pendingVolAt, up, presses,
             read = { levelAhead(now)?.let { VhalBridge.Result.Ok("$it") } ?: pressRead?.takeIf { r -> r != VhalBridge.Result.Err(VhalBridge.NO_REPLY) } ?: VhalBridge.read(AmpVolume.STATUS) }, write = { VhalBridge.writeVolume(it) })
@@ -471,12 +473,12 @@ object CarButtonsRunner {
             AmpVolume.Step.Android -> { pendingVol = null; repeat(presses - 1) { androidVolume(c, dir) { _, _ -> } }; androidVolume(c, dir, done) }
             is AmpVolume.Step.Shown -> {
                 val plan = step.plan
-                ClimateOverlay.flash(AmpVolume.note(plan), c, refresh = !repeat)
+                ClimateOverlay.flash(AmpVolume.note(plan), c, refresh = !repeat, icon = VOLUME)
                 done((plan as? AmpVolume.Plan.AtEnd)?.level ?: (plan as? AmpVolume.Plan.OutOfRange)?.level, AmpVolume.MAX)
             }
             is AmpVolume.Step.Failed -> {
                 levelLost()
-                ClimateOverlay.flash("Volume: ${step.message}", c, refresh = !repeat)
+                ClimateOverlay.flash("Volume: ${step.message}", c, refresh = !repeat, icon = VOLUME)
                 done(null, AmpVolume.MAX)
             }
             is AmpVolume.Step.Sent -> {
@@ -576,11 +578,11 @@ object CarButtonsRunner {
     fun observeVolume(c: Context, current: Int?, asked: Long): Boolean {
         val off = muteState(c).muted
         if (current != null) levelRead = LevelRead(current, asked)
-        if (current != null && !muteNow(c, current).muted && off) ClimateOverlay.flash(AmpMute.note(mute = false, current), c)
+        if (current != null && !muteNow(c, current).muted && off) ClimateOverlay.flash(AmpMute.note(mute = false, current), c, icon = VOLUME)
         val sent = pendingVol; val sentAt = pendingVolAt
         if (sent == null || current == null || !AmpVolume.notKept(sent, asked - sentAt, current) || pendingVolAt != sentAt) return false
         pendingVol = null
-        ClimateOverlay.flash(AmpVolume.notKeptNote(sent, current), c)
+        ClimateOverlay.flash(AmpVolume.notKeptNote(sent, current), c, icon = VOLUME)
         note("volume: sent $sent, the car says $current (Fisker's launcher: ${ClimateOverlay.launcher.value ?: "not looked for yet"})")
         return true
     }
@@ -609,7 +611,7 @@ object CarButtonsRunner {
             return when (val r = runCatching { VhalBridge.writeVolume(level) }.getOrElse { VhalBridge.Result.Err(it.message ?: "failed") }) {
                 is VhalBridge.Result.Err -> {
                     levelLost()
-                    ClimateOverlay.flash("Volume: ${if (r.message == VhalBridge.NOT_AVAILABLE) "bridge not answering" else r.message}", c)
+                    ClimateOverlay.flash("Volume: ${if (r.message == VhalBridge.NOT_AVAILABLE) "bridge not answering" else r.message}", c, icon = VOLUME)
                     null
                 }
                 else -> { pendingVol = level; pendingVolAt = SystemClock.elapsedRealtime(); level to AmpVolume.MAX }
@@ -639,7 +641,7 @@ object CarButtonsRunner {
         if (r is VhalBridge.Result.Err) {
             // no answer: it may have gone through all the same, so the next reading says
             if (VhalBridge.unanswered(r.message)) saveMute(c, muteState(c).copy(seen = true))
-            ClimateOverlay.flash("Speakers: ${if (r.message == VhalBridge.NOT_AVAILABLE) "bridge not answering" else r.message}", c)
+            ClimateOverlay.flash("Speakers: ${if (r.message == VhalBridge.NOT_AVAILABLE) "bridge not answering" else r.message}", c, icon = VOLUME)
             return false
         }
         val ok = t.level == null || setLevel(c, true, now, t.level) != null
@@ -659,7 +661,7 @@ object CarButtonsRunner {
         if (!speakers(c, now, t)) { done(null, AmpVolume.MAX); return true }
         val level = t.level ?: current
         val note = AmpMute.note(t.mute, level)
-        if (level != null) flashSent(note, volumeSent(c, level, AmpVolume.MAX), c) else ClimateOverlay.flash(note, c)
+        if (level != null) flashSent(note, volumeSent(c, level, AmpVolume.MAX), c) else ClimateOverlay.flash(note, c, icon = VOLUME)
         done(level, AmpVolume.MAX)
         return true
     }
@@ -712,7 +714,7 @@ object CarButtonsRunner {
         if (!ok) { done(false, null, null); return@task }
         val level = t.level ?: current
         val note = AmpMute.note(t.mute, level)
-        if (level != null) flashSent(note, volumeSent(c, level, AmpVolume.MAX), c) else ClimateOverlay.flash(note, c)
+        if (level != null) flashSent(note, volumeSent(c, level, AmpVolume.MAX), c) else ClimateOverlay.flash(note, c, icon = VOLUME)
         done(true, level, AmpVolume.MAX)
     }
 
@@ -823,7 +825,8 @@ object CarButtonsRunner {
 
     /** [text] about [v], which was just sent: the Stock look's strip shows the value itself. In a [task]. */
     private fun flashSent(text: String, v: ClimatePages.Sent, c: Context?, repeat: Boolean = false) =
-        ClimateOverlay.flash(text, c, refresh = !repeat, sent = v, asked = (if (v is ClimatePages.Sent.Volume) loud else air).askedAt)
+        ClimateOverlay.flash(text, c, refresh = !repeat, sent = v, asked = (if (v is ClimatePages.Sent.Volume) loud else air).askedAt,
+            icon = if (v is ClimatePages.Sent.Volume) VOLUME else CLIMATE)
     private fun volumeSent(c: Context?, level: Int, max: Int?) = ClimatePages.Sent.Volume(level, max, c != null && mutedShown(c, level))
 
     /** The climate module's "temperatures linked" reading (LiveCatalog: Temperatures linked). */

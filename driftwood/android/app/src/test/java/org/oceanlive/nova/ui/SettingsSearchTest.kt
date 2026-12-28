@@ -167,7 +167,7 @@ class SettingsSearchTest {
         for ((q, t) in listOf("side camera turn signal" to "Turn signal camera", "arrive with" to "Battery at arrival", "reach charging stop" to "Battery at charging stops", "chargers plan" to "Minimum charger power",
             "price" to "Electricity price", "playing" to "Now playing", "play music" to "Music source", "install updates" to "Automatic updates", "update by itself" to "Automatic updates",
             "car data comes" to "Car data source", "settings page" to "Settings layout", "live data abrp" to "ABRP live data", "yours in order" to "Your shortcuts", "add one" to "Add a shortcut", "climate bar lower screen" to "Climate bar",
-            "screen when the car starts" to "Screen orientation", "left and right swapped" to "Swap left and right")) assertTrue("$q: ${titles(q, oops())}", t in titles(q, oops()))
+            "screen when the car starts" to "Screen orientation", "how your screen looks" to "Theme", "who is driving now" to "Driver", "left and right swapped" to "Swap left and right")) assertTrue("$q: ${titles(q, oops())}", t in titles(q, oops()))
     }
 
     /** Two results of one name must say what each of them is, and the switch of the first view comes before the rest of its section. */
@@ -490,9 +490,9 @@ class SettingsSearchTest {
         assertEquals(emptyList<String>(), SettingsIndex.entries.filter { (it.oops?.line ?: "") !in said || (it.oops?.rest ?: "") !in said }.map { it.title })
         val first = File(main, "ui/StockFirst.kt").readText() + sources.getValue("TurnCameraSettings.kt") + sources.getValue("ScreenSleepSettings.kt") + sources.getValue("StockSettings.kt") + sources.getValue("StockPages.kt")
         assertEquals(emptyList<String>(), StockFound.OPTIONS.filter { (_, o) -> o.line !in first && !o.own }.map { it.key.name })
-        // one whose line changes with the car has the search's own: none of them says nothing
+        // one whose line changes with the car, or that has none, has the search's own: none of them says nothing
         assertEquals(emptyList<String>(), StockFound.OPTIONS.filter { (_, o) -> o.line.isBlank() }.map { it.key.name })
-        assertEquals(setOf("BRIGHTNESS", "PLAYING", "MY_CLIMATE", "PLACES", "VERSION", "CAR_DATA", "BRIDGE"), StockFound.OPTIONS.filter { it.value.own }.map { it.key.name }.toSet())
+        assertEquals(setOf("THEME", "DRIVER", "BRIGHTNESS", "PLAYING", "MY_CLIMATE", "PLACES", "VERSION", "CAR_DATA", "BRIDGE"), StockFound.OPTIONS.filter { it.value.own }.map { it.key.name }.toSet())
         // and it is the line of that very row: what the source has beside its name in OV Oops
         // ("Off now" is how it is and not what it does)
         val lines = oopsDrawn.flatMap { d -> d.rows.mapNotNull { r -> r.line?.let { l -> words(l) }?.firstOrNull()?.takeIf { it != "Off now" }?.let { (d.section to r.title) to it } } }.groupBy({ it.first }, { it.second })

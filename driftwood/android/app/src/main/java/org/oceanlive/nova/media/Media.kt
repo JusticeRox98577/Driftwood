@@ -168,8 +168,8 @@ object Media {
     fun askForAccess(context: Context) {
         runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .onFailure {
-                android.widget.Toast.makeText(context, "This device has no page for notification access. Look for it in Android's " +
-                    "Settings under Apps, Special access.", android.widget.Toast.LENGTH_LONG).show()
+                org.oceanlive.nova.message.Messages.show(context, "This device has no page for notification access. Look for it in Android's " +
+                    "Settings under Apps, Special access.")
             }
     }
 

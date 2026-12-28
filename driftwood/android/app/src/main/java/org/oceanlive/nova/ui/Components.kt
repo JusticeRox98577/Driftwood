@@ -848,19 +848,19 @@ fun SettingStatus(text: String, modifier: Modifier = Modifier, color: Color = No
 /** True inside [Beside]: a choice is no wider than its words want, so that it finds its place beside its name. */
 internal val LocalBeside = androidx.compose.runtime.staticCompositionLocalOf { false }
 
-/** Pure: whether a control [control] dp wide stands beside its name in a row of [width] dp: the name keeps room to be read. */
-internal fun besideFits(width: Float, control: Float): Boolean = width - control - 20f >= 250f
+/** Pure: whether a control [control] dp wide stands beside its name in a row of [width] dp: the name keeps room to be read, one with no line under it ([alone]: its width) no more than it takes. */
+internal fun besideFits(width: Float, control: Float, alone: Float = 250f): Boolean = width - control - 20f >= minOf(alone, 250f)
 
-/** One setting's row, in every look: [words] at the left and [control] at the right, in the middle of them; one that doesn't fit there ([besideFits]) stands under them. */
+/** One setting's row, in every look: [words] at the left and [control] at the right, in the middle of them; one that doesn't fit there ([besideFits]) stands under them. [alone]: the words are just the name. */
 @Composable
-internal fun Beside(modifier: Modifier, words: @Composable () -> Unit, control: (@Composable () -> Unit)?) = androidx.compose.ui.layout.Layout({
+internal fun Beside(modifier: Modifier, alone: Boolean, words: @Composable () -> Unit, control: (@Composable () -> Unit)?) = androidx.compose.ui.layout.Layout({
     Box { words() }
     if (control != null) androidx.compose.runtime.CompositionLocalProvider(LocalBeside provides true) { Box { control() } }
 }, modifier) { m, k ->
     val w = k.maxWidth
     val loose = k.copy(minWidth = 0, minHeight = 0)
     val keys = m.getOrNull(1)?.measure(loose)
-    val beside = keys != null && besideFits(w.toDp().value, keys.width.toDp().value)
+    val beside = keys != null && besideFits(w.toDp().value, keys.width.toDp().value, if (alone) m[0].maxIntrinsicWidth(k.maxHeight).toDp().value else 250f)
     val said = m[0].measure(if (beside) loose.copy(maxWidth = w - keys!!.width - 20.dp.roundToPx()) else loose)
     val under = said.height + 14.dp.roundToPx()
     val h = if (keys == null) said.height else if (beside) maxOf(said.height, keys.height) else under + keys.height
@@ -910,7 +910,7 @@ fun SettingPick(
 ) {
     if (Stock.on) { StockSetting(title, line) { StockChoices(options, setOfNotNull(selected), enabled = enabled, onPick = onPick) }; return }
     if (stockOnly) SettingChoices(options, selected, modifier, enabled, buttons, lay, onPick = onPick)
-    else Beside(titleModifier.fillMaxWidth(), { SettingTitle(title, size = size) }) { SettingChoices(options, selected, modifier, enabled, buttons, lay, onPick = onPick) }
+    else Beside(titleModifier.fillMaxWidth(), alone = true, { SettingTitle(title, size = size) }) { SettingChoices(options, selected, modifier, enabled, buttons, lay, onPick = onPick) }
 }
 
 /** A number with minus and plus: [other] is how the looks but Stock draw it; there the black pill with two bubbles. */

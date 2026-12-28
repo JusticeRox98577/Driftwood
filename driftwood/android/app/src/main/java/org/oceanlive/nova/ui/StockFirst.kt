@@ -482,7 +482,7 @@ private fun FirstOption(o: StockFirst, more: () -> Unit) {
         // ---- Profile
         StockFirst.DRIVER -> {
             val s by Profiles.state.collectAsState()
-            Option(o, "Who is driving now") {
+            Option(o, null) {
                 if (s.profiles.size in 2..4) StockChoices(s.profiles.map { it.name }, setOf(s.profiles.indexOfFirst { it.id == s.active })) { Profiles.choose(context, s.profiles[it].id) }
                 else StockButton(s.current?.name ?: "Choose") { Profiles.showPicker() }
             }

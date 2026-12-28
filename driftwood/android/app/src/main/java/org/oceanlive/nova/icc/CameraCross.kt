@@ -11,8 +11,9 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.Toast
 import org.oceanlive.nova.car.Driving
+import org.oceanlive.nova.message.MessageIcon
+import org.oceanlive.nova.message.Messages
 
 /**
  * The X in the car's own camera picture. The car opens a view by itself too (something is close), draws it above every app with
@@ -158,7 +159,9 @@ object CameraCrossRunner {
         return if (view == null && !timing && synchronized(tap) { !tap.waits }) IDLE_MS else LOOK_MS
     }
     /** The rear camera's picture is up out of reverse, and its X waits for [CameraCross.REAR_MS]. */
-    private var timing = false
+    @Volatile private var timing = false
+    /** The car sends a picture of its own, out of reverse. */
+    internal val pictureUp: Boolean get() = view != null || timing
     /** Since when the gear has been known not to be reverse, while a view is looked at. */
     private var forwardAt: Long? = null
 
@@ -172,7 +175,7 @@ object CameraCrossRunner {
         }
     }
 
-    private fun say(c: Context, words: String) { main.post { runCatching { Toast.makeText(c, words, Toast.LENGTH_LONG).show() } } }
+    private fun say(c: Context, words: String) = Messages.show(c, words, MessageIcon.CAMERA)
 
     // ---- the place itself (main thread) ----
 

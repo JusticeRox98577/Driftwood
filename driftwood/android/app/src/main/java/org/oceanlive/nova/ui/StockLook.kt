@@ -281,7 +281,7 @@ fun StockChoices(
         val height = if (small) 60.dp else 70.dp
         // the pill is as wide as its place, or as its bubbles want, whichever is less (two short words stay a short pill, and so does one beside its name)
         val tab = if (fills) maxWidth / across else if (small) minOf(maxWidth / across, stockTabWidth(items, 88.dp, SMALL_AIR))
-            else minOf(maxWidth / across, maxOf(stockTabWidth(items, 155.dp, 56f), if (items.size >= 3 && !LocalBeside.current) maxWidth / across else 0.dp))
+            else minOf(maxWidth / across, maxOf(stockTabWidth(items, 155.dp, 48f), if (items.size >= 3 && !LocalBeside.current) maxWidth / across else 0.dp))
         Column(Modifier.width(tab * across).background(c.ground, RoundedCornerShape(height / 2))) {
             var at = 0
             for (row in rows) {

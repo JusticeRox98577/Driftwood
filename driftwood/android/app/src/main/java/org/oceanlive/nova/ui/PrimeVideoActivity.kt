@@ -31,8 +31,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import org.oceanlive.nova.media.PrimeVideo
+import org.oceanlive.nova.message.MessageIcon
+import org.oceanlive.nova.message.Messages
 
 /**
  * Prime Video, full screen, like the app: Amazon's own website (primevideo.com) in the car's System WebView with no
@@ -439,7 +440,7 @@ class PrimeVideoActivity : Activity() {
 
     private fun hideCover() { cover.visibility = View.GONE; errorCover = false }
 
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+    private fun toast(s: String) = Messages.show(this, s, MessageIcon.VIDEO)
 
     // ---- lifecycle ----
 

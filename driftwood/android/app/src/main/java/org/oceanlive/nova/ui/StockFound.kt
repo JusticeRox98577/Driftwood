@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 /**
  * What an option of the first views says under its name, and other words for it. [door]: it is only the way to its section,
  * or to the row [to] in it, which the search has itself: then this is one more name for that one, and no result of its own.
- * [own]: its line on the page changes with the car ("3 saved"), so this one is only the search's and says what the option is.
+ * [own]: its line on the page changes with the car ("3 saved") or is not there, so this one is only the search's and says what the option is.
  */
 internal class OptionSaid(val line: String, val words: String = "", val door: Boolean = false, val to: String? = null, val own: Boolean = false)
 
@@ -81,7 +81,7 @@ internal object StockFound {
             StockFirst.ABRP to OptionSaid("Battery and speed for A Better Routeplanner", "telemetry a better route planner iternio token"),
             StockFirst.SEND to OptionSaid("Sends a file from your phone to this screen", "upload transfer apk photo document"),
 
-            StockFirst.THEME to OptionSaid("How your screen looks", "look skin appearance ov oops driftwood ocean"),
+            StockFirst.THEME to OptionSaid("How your screen looks", "look skin appearance ov oops driftwood ocean", own = true),
             StockFirst.DAY_NIGHT to OptionSaid("Follows the sun, or stays how you like it", "dark mode light bright automatic"),
             StockFirst.BRIGHTNESS to OptionSaid("The center screen follows the light outside", "bright dim auto light sensor", own = true),
             StockFirst.LAYOUT to OptionSaid("Nine pages, or all in one list to scroll", "page layout one list pages long scroll"),
@@ -92,7 +92,7 @@ internal object StockFound {
             StockFirst.PAGES to OptionSaid("Hide what you don't use", "menu tabs", door = true),
             StockFirst.SHORTCUTS to OptionSaid("Up to four of your own, on Home behind More", "", door = true),
 
-            StockFirst.DRIVER to OptionSaid("Who is driving now", "profile switch user person change"),
+            StockFirst.DRIVER to OptionSaid("Who is driving now", "profile switch user person change", own = true),
             StockFirst.ASK to OptionSaid("When the car starts", "profile question who"),
             StockFirst.PICTURE to OptionSaid("Letters, an icon or an emoji, in your color", "photo avatar initials profile"),
             StockFirst.ADD to OptionSaid("Own theme, places and settings", "", door = true, to = "Add a driver"),

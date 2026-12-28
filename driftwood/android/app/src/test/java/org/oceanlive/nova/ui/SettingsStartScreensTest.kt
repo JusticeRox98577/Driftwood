@@ -21,8 +21,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.oceanlive.nova.CarSource
 import org.oceanlive.nova.Hub
 import org.oceanlive.nova.Platform
+import org.oceanlive.nova.Source
 import org.oceanlive.nova.link.NovaState
 import org.oceanlive.nova.nav.NavPhase
 import org.oceanlive.nova.nav.NavSession
@@ -44,19 +46,21 @@ class SettingsStartScreensTest {
     private val cached = Platform::class.java.getDeclaredField("cached").apply { isAccessible = true }
     private var was: Any? = null
 
+    private val source = CarSource.current.value
     private val context by lazy { KeptSettings(paparazzi.context) }
 
     @Before fun onTheCar() {
         was = cached.get(null); cached.set(null, Platform.ICC)
         org.oceanlive.nova.SecretPrefs.of(context)
         Motion.setForPreview(false)
+        CarSource.setForPreview(Source.HEAD_UNIT)          // the Ocean reads its own data
         (Tour.flow(paparazzi.context) as MutableStateFlow<Boolean?>).value = false
         OpenTab.flow.value = null
         Hub.setState(NovaState()); Hub.setSignals(emptyMap())
     }
 
     @After fun back() {
-        cached.set(null, was)
+        cached.set(null, was); CarSource.setForPreview(source)
         developer(false); noFocus(); NavSession.setForPreview(NavUi())
         Themes.setForPreview(NovaLooks.Ocean, night = false)
     }

@@ -1,6 +1,5 @@
 package org.oceanlive.nova.ui
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +51,8 @@ import org.oceanlive.nova.icc.DogMode
 import org.oceanlive.nova.icc.DogModeLogic
 import org.oceanlive.nova.icc.DriveSide
 import org.oceanlive.nova.icc.StockClimate
+import org.oceanlive.nova.message.MessageIcon
+import org.oceanlive.nova.message.Messages
 import org.oceanlive.nova.ui.StockClimateLogic.More
 import org.oceanlive.nova.ui.kit.Button
 import org.oceanlive.nova.ui.kit.TextButton
@@ -269,7 +270,7 @@ private fun Dog(note: (String) -> Unit) {
                     main.post {
                         starting = false; confirm = false
                         if (why == null) runCatching { DogModeActivity.open(app) }
-                        else { note(why); if (left.get()) runCatching { Toast.makeText(app, why, Toast.LENGTH_LONG).show() } }
+                        else { note(why); if (left.get()) Messages.show(app, why, MessageIcon.WARNING) }
                     }
                 }
             }) { Text("Start") }

@@ -356,7 +356,7 @@ object VoiceUi {
     /** The car's own button for car commands (CarButtons.Action.CAR_VOICE): listen; pressed again while listening: that was all. */
     fun carKey(context: Context) {
         val c = context.applicationContext
-        if (!VoicePrefs.enabled(c)) { android.widget.Toast.makeText(c, "Voice commands are off. Turn them on in Settings, Voice", android.widget.Toast.LENGTH_LONG).show(); return }
+        if (!VoicePrefs.enabled(c)) { org.oceanlive.nova.message.Messages.show(c, "Voice commands are off. Turn them on in Settings, Voice", org.oceanlive.nova.message.MessageIcon.VOICE); return }
         when (VoiceEngine.state.value) {
             is VoiceState.Listening -> VoiceEngine.stop()
             is VoiceState.Thinking -> Unit
