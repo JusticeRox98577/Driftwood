@@ -61,9 +61,9 @@ fun RoutePlannerSettings() {
     Column(Modifier.fillMaxWidth()) {
         SettingNote(RouteSettingsText.ABOUT, line = "Plans with what your car really uses")
         if (!loaded) return@Column
-        OnFirst(StockFirst.RESERVE) { Choice("Arrive with at least", RouteSettingsText.RESERVE.map { "$it%" to it }, reserve) { reserve = it; save { p -> p.reservePct = it } } }
-        OnFirst(StockFirst.STOPS) { Choice("Reach each charging stop with", RouteSettingsText.STOP_MIN.map { "$it%" to it }, stopMin) { stopMin = it; save { p -> p.stopMinPct = it } } }
-        OnFirst(StockFirst.MIN_KW) { Choice("Chargers to plan with", RouteSettingsText.MIN_KW.map { "$it kW+" to it }, minKw) { minKw = it; save { p -> p.minChargerKw = it } } }
+        OnFirst(StockFirst.RESERVE) { Choice("Battery at arrival", RouteSettingsText.RESERVE.map { "$it%" to it }, reserve) { reserve = it; save { p -> p.reservePct = it } } }
+        OnFirst(StockFirst.STOPS) { Choice("Battery at charging stops", RouteSettingsText.STOP_MIN.map { "$it%" to it }, stopMin) { stopMin = it; save { p -> p.stopMinPct = it } } }
+        OnFirst(StockFirst.MIN_KW) { Choice("Minimum charger power", RouteSettingsText.MIN_KW.map { "$it kW+" to it }, minKw) { minKw = it; save { p -> p.minChargerKw = it } } }
         Choice("Plan for consumption", RouteSettingsText.CAUTION, RouteSettingsText.CAUTION.minByOrNull { kotlin.math.abs(it.second - z) }!!.second) {
             z = it; save { p -> p.cautiousZ = it }
         }

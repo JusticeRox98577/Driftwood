@@ -14,7 +14,7 @@ import org.oceanlive.nova.OwnerPreview
 import org.oceanlive.nova.icc.DrivingCameras
 import org.oceanlive.nova.icc.TurnCamera
 
-/** Pure: the words of "Side camera with the turn signal" (icc/TurnCamera.kt). */
+/** Pure: the words of "Turn signal camera" (icc/TurnCamera.kt). */
 internal object TurnCameraText {
     const val LINE = "Signal below 14 km/h (9 mph) and that side's camera opens"
     /** When it closes, where [WHAT] isn't shown. */

@@ -100,17 +100,17 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
 
     WARN("Driver warnings", StockName.DRIVING, "Driver warnings"),
     STAY("Stay on screen while driving", StockName.DRIVING, "Driftwood while driving"),
-    TURN("Side camera with the turn signal", StockName.DRIVING, "Side camera with the turn signal", whole = true),
+    TURN("Turn signal camera", StockName.DRIVING, "Turn signal camera", whole = true),
     LIMIT("Charge limit", StockName.DRIVING, "Charging"),
-    RESERVE("Arrive with at least", StockName.DRIVING, "Route planner"),
-    MIN_KW("Chargers to plan with", StockName.DRIVING, "Route planner"),
-    PRICE("Price of electricity", StockName.DRIVING, "Trips"),
+    RESERVE("Battery at arrival", StockName.DRIVING, "Route planner"),
+    MIN_KW("Minimum charger power", StockName.DRIVING, "Route planner"),
+    PRICE("Electricity price", StockName.DRIVING, "Trips"),
     /** Its section has the floating mini radar and the switch for swapped sides beside it. */
     ROAD("Road view on Home", StockName.DRIVING, "Road view"),
-    STOPS("Reach each charging stop with", StockName.DRIVING, "Route planner"),
+    STOPS("Battery at charging stops", StockName.DRIVING, "Route planner"),
     HISTORY("Trip history", StockName.DRIVING, "Trips", tab = Tab.BATTERY),
 
-    FROM("Play music from", StockName.AUDIO, "Media"),
+    FROM("Music source", StockName.AUDIO, "Media"),
     COVER("Cover art", StockName.AUDIO, "Media", whole = true),
     KARAOKE("Karaoke", StockName.AUDIO, "Media"),
     PAUSE("Pause music while you talk", StockName.AUDIO, "Voice"),
@@ -118,24 +118,24 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
     KEYS("The car's buttons", StockName.AUDIO, "Car buttons"),
     AUTOKIT("Keys over AutoKit", StockName.AUDIO, "Car buttons"),
     SOUND("Sound", StockName.AUDIO, "Sound"),
-    PLAYING("What is playing", StockName.AUDIO, "Media", tab = Tab.MEDIA),
+    PLAYING("Now playing", StockName.AUDIO, "Media", tab = Tab.MEDIA),
 
     WIFI("Wi-Fi", StockName.CONNECTIVITY, "Wi-Fi"),
     BLUETOOTH("Bluetooth", StockName.CONNECTIVITY, null, tab = Tab.MEDIA),
     PHONE_TRIPS("Trips from your phone", StockName.CONNECTIVITY, "Copilot"),
     COASTPLAY("CoastPlay", StockName.CONNECTIVITY, "Updates"),
-    ABRP("Live data for ABRP", StockName.CONNECTIVITY, "ABRP live data"),
+    ABRP("ABRP live data", StockName.CONNECTIVITY, "ABRP live data"),
     SEND("Files from your phone", StockName.CONNECTIVITY, null),
 
     THEME("Theme", StockName.DISPLAY, "Theme", whole = true),
     DAY_NIGHT("Appearance", StockName.DISPLAY, "Appearance", whole = true),
     BRIGHTNESS("Automatic brightness", StockName.DISPLAY, "Quick settings"),
     /** This very page: nine pages, or one list (ui/StockSettingsList.kt). */
-    LAYOUT("Settings page", StockName.DISPLAY, null),
+    LAYOUT("Settings layout", StockName.DISPLAY, null),
     DIRECTIONS("Directions on the driver display", StockName.DISPLAY, "Driver display"),
-    SCREEN("Screen when the car starts", StockName.DISPLAY, "Car buttons"),
+    SCREEN("Screen orientation", StockName.DISPLAY, "Car buttons"),
     SLEEP("Screen sleep time", StockName.DISPLAY, "Screen sleep time", whole = true),
-    STRIP("Climate bar on the lower screen", StockName.DISPLAY, "Driftwood while driving"),
+    STRIP("Climate bar", StockName.DISPLAY, "Driftwood while driving"),
     PAGES("Pages", StockName.DISPLAY, "Dock tabs"),
     SHORTCUTS("Shortcuts", StockName.DISPLAY, "Dock shortcuts"),
 
@@ -158,7 +158,7 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
 
     /** Always at the top of Software: its heading is Driftwood and the version that is installed. */
     VERSION("Driftwood", StockName.SOFTWARE, "Updates"),
-    AUTO_UPDATE("Update by itself", StockName.SOFTWARE, "Updates"),
+    AUTO_UPDATE("Automatic updates", StockName.SOFTWARE, "Updates"),
     BETA("Beta updates", StockName.SOFTWARE, "Updates"),
     BRIDGE("Car data bridge", StockName.SOFTWARE, "Updates"),
     HELP("Help", StockName.SOFTWARE, "Help", whole = true),
@@ -171,7 +171,7 @@ internal enum class StockFirst(val title: String, val under: StockName, val grou
     SEATS("Automatic heated seats", StockName.VEHICLE, "Automatic heated seats"),
     TIRES("Tire pressures", StockName.VEHICLE, "Tires"),
     CAMPING("Camping mode", StockName.VEHICLE, "Camping mode"),
-    CAR_DATA("Car data comes from", StockName.VEHICLE, "Car data"),
+    CAR_DATA("Car data source", StockName.VEHICLE, "Car data"),
     AUTO_CLIMATE("Climate on Auto at start", StockName.VEHICLE, "Driftwood while driving"),
     CODES("Fault codes", StockName.VEHICLE, "Fault code descriptions"),
     FISKER("Fisker's own settings", StockName.VEHICLE, "Fisker's own settings", whole = true);
@@ -629,8 +629,7 @@ internal object StockVersion {
             status.contains("up to date", ignoreCase = true) -> "Up to date"
             status.startsWith("Checking", ignoreCase = true) -> "Checking"
             status.isBlank() || status == "Not checked yet" -> "Not checked yet"
-            // "Install updates by themselves", as the sentence after it calls the switch, has another name on this page
-            AVAILABLE.containsMatchIn(status) -> "${AVAILABLE.find(status)!!.groupValues[1]} is available. Switch on Update by itself to get it"
+            AVAILABLE.containsMatchIn(status) -> "${AVAILABLE.find(status)!!.groupValues[1]} is available. Switch on Automatic updates to get it"
             ours(status) -> stockLine(status, 70)
             else -> null
         }

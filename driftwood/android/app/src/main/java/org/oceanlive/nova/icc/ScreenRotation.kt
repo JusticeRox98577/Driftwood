@@ -193,7 +193,7 @@ object ScreenRotator {
             val to = (d as ScreenRotation.Decision.Go).to
             manual++
             send(to)?.let { say(it, c); return }
-            ScreenAtStartRunner.remember(c, to)       // "Screen at start", Same as last time
+            ScreenAtStartRunner.remember(c, to)       // "Screen orientation", Same as last time
             say("Turning the screen to ${to.label}", c)
             val start = SystemClock.elapsedRealtime()
             while (true) {

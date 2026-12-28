@@ -42,7 +42,7 @@ class SettingsSearchTest {
         assertTrue("Copilot" in titles("co-pilot"))
         // from the text under a row
         assertTrue("Dry mode" in titles("fogged"))
-        assertTrue("Settings page" in titles("layout", oops()) && "Settings page" in titles("layout", oops(list = true)))
+        assertTrue("Settings layout" in titles("layout", oops()) && "Settings layout" in titles("layout", oops(list = true)))
     }
 
     /** "A/C" is one word, however it is typed, and a climate setting comes first: not a longer word that begins with those two letters. */
@@ -128,7 +128,7 @@ class SettingsSearchTest {
         val all = SettingsIndex.entries
         for (h in listOf(here(dev = true).copy(sound = true), oops(dev = true))) {
             fun offered(title: String) = SettingsIndex.of(h).any { it.title == title }
-            for (t in listOf("Charge in the cheap hours", "Side camera with the turn signal", "Screen sleep time")) assertTrue(t, offered(t))
+            for (t in listOf("Charge in the cheap hours", "Turn signal camera", "Screen sleep time")) assertTrue(t, offered(t))
             assertEquals(DrivingCameras.offeredHere, offered("Side cameras while driving")); assertEquals(OwnerPreview.untriedCommands, offered("Keep it on"))
             for (t in listOf("Car health", "Tell me what's open", if (h.oops) "Floating mini radar" else "Floating mini radar (Beta)")) assertTrue(t, offered(t))
             assertFalse(offered("New car controls (untested)")); assertEquals(OwnerPreview.untriedCommands, offered("Driver display test"))
@@ -146,20 +146,28 @@ class SettingsSearchTest {
     @Test fun otherWordsForTheNewThings() {
         for (h in listOf(here().copy(sound = true, cameras = true), oops(), oops(list = true))) for ((q, t) in listOf(
             "home and work" to "Home and Work", "go home" to "Home and Work", "address" to "Home and Work", "climate by voice" to "Climate by voice", "defrost by voice" to "Climate by voice",
-            "cameras" to "Cameras", "side camera" to "Side camera with the turn signal", "blinker" to "Side camera with the turn signal", "side cameras while driving" to "Side cameras while driving",
+            "cameras" to "Cameras", "side camera" to "Turn signal camera", "blinker" to "Turn signal camera", "side cameras while driving" to "Side cameras while driving",
             "sound" to "Sound", "equalizer" to "Sound", "equalizer" to "Equalizer", "eq" to "Equalizer", "bass boost" to "Equalizer", "bass" to "Bass", "deep bass" to "Deep bass", "treble" to "Treble",
             "high treble" to "High treble", "fade" to "Where it plays", "balance" to "Where it plays", "surround" to "Surround", "driver display" to "Driver display", "instrument cluster" to "Driver display",
             "what's open" to "Tell me what's open", "trunk" to "Tell me what's open", "car health" to "Car health", "brake pads" to "Car health", "service" to "Car health",
             "screen sleep time" to "Screen sleep time", "standby" to "Screen sleep time", "favourite apps" to "Your apps first", "hide apps" to "Your apps first", "sleep timer" to "Sleep timer",
             "phone key" to "Knows you by your phone", "night rate" to "Charge in the cheap hours", "upside down" to "Picture upside down in landscape?", "keypad" to "Accessibility key service",
         )) assertEquals("$q (${h.oops}, ${h.list}): ${titles(q, h)}", ONLY_IN[t] ?: true, t in titles(q, h))
-        for (h in listOf(oops(), oops(list = true))) for ((q, t) in listOf("dark" to "Appearance", "dark mode" to "Appearance", "karaoke" to "Karaoke", "lyrics" to "Karaoke", "one list" to "Settings page",
+        for (h in listOf(oops(), oops(list = true))) for ((q, t) in listOf("dark" to "Appearance", "dark mode" to "Appearance", "karaoke" to "Karaoke", "lyrics" to "Karaoke", "one list" to "Settings layout",
             "my climate" to "My climate", "home and work" to "Favorite places", "pages" to "Dock tabs", "factory settings" to "Fisker's own settings", "guide" to "Help")) assertTrue("$q (${h.list}): ${titles(q, h)}", t in titles(q, h))
         assertEquals("Appearance", titles("dark mode", oops()).first()); assertEquals("Sleep timer", titles("sleep timer", oops()).first())
         // the guide, and the two places: each look has them on a page of its own
         for (q in listOf("help", "guide")) for (h in listOf(here(), oops(), oops(list = true))) assertEquals("$q (${h.oops})", "Help", titles(q, h).first())
         assertEquals("Navigate / Home and Work", places("work", here()).first()); assertEquals("Home › More / Home and Work", places("work", oops()).first())
         assertTrue("no Navigate page: nowhere to save them", "Home and Work" !in titles("work", here().copy(pages = Tab.entries - Tab.NAVIGATE)))
+    }
+
+    /** Settings that got a shorter name, by the main words of the old one. */
+    @Test fun theOldNamesStillFind() {
+        for ((q, t) in listOf("side camera turn signal" to "Turn signal camera", "arrive with" to "Battery at arrival", "reach charging stop" to "Battery at charging stops", "chargers plan" to "Minimum charger power",
+            "price" to "Electricity price", "playing" to "Now playing", "play music" to "Music source", "install updates" to "Automatic updates", "update by itself" to "Automatic updates",
+            "car data comes" to "Car data source", "settings page" to "Settings layout", "live data abrp" to "ABRP live data", "yours in order" to "Your shortcuts", "add one" to "Add a shortcut", "climate bar lower screen" to "Climate bar",
+            "screen when the car starts" to "Screen orientation", "how your screen looks" to "Theme", "who is driving now" to "Driver", "left and right swapped" to "Swap left and right")) assertTrue("$q: ${titles(q, oops())}", t in titles(q, oops()))
     }
 
     /** Two results of one name must say what each of them is, and the switch of the first view comes before the rest of its section. */
@@ -279,7 +287,7 @@ class SettingsSearchTest {
         if (DrivingCameras.offeredHere) assertEquals(StockFirst.TURN, meant("side cameras while driving", "Side cameras while driving"))
         assertEquals(StockFirst.TURN, meant("side camera", StockFirst.TURN.title))
         assertNull("behind More", meant("clear history", "Clear history")); assertNull(meant("miles", "Units", oops(list = true)))
-        assertEquals(StockFirst.LAYOUT, meant("one list", "Settings page", oops(list = true)))
+        assertEquals(StockFirst.LAYOUT, meant("one list", "Settings layout", oops(list = true)))
         // a plain link means the option only when that is all there is in the section
         assertEquals(StockFirst.THEME, StockFirst.meant(SettingsFocus.Request("Theme", 1, 0))); assertNull(StockFirst.meant(SettingsFocus.Request("Voice", 1, 0)))
         // every option can be asked for by its name, and none of them by another one's
